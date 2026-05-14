@@ -21,6 +21,11 @@ public interface IWindow : IModule
         get;
     }
 
+    public IGestureManager GestureManager
+    {
+        get;
+    }
+
     public IUILayer UILayer
     {
         get;

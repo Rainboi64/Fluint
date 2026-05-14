@@ -98,6 +98,12 @@ public class Window : IWindow
         private set;
     }
 
+    public IGestureManager GestureManager
+    {
+        get;
+        private set;
+    }
+
     public void Close()
     {
         _provider.Close();
@@ -205,6 +211,9 @@ public class Window : IWindow
 
         InputManager = _packet.CreateScoped<IInputManager>();
         InputManager.Load(provider);
+
+        GestureManager = _packet.CreateScoped<IGestureManager>();
+        GestureManager.Load(provider);
     }
 
     public void Enqueue(Action action)
