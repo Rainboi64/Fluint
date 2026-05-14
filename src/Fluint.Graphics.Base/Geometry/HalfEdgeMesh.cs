@@ -1,0 +1,95 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Layer.EntityComponentSystem;
+using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Graphics.Geometry;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Graphics.Base.Geometry;
+
+public class HalfEdgeMesh : IGeometryMesh
+{
+    public IEntity Entity { get; set; }
+    private readonly List<GeometryVertex> _vertices = new();
+    private readonly List<GeometryEdge> _edges = new();
+    private readonly List<GeometryFace> _faces = new();
+    private readonly List<GeometryHalfEdge> _halfEdges = new();
+    private readonly Dictionary<(IVertex, IVertex), GeometryHalfEdge> _halfEdgeMap = new();
+
+    public IReadOnlyList<IVertex> Vertices => _vertices;
+    public IReadOnlyList<IEdge> Edges => _edges;
+    public IReadOnlyList<IFace> Faces => _faces;
+
+    public IVertex AddVertex(Vector3 position)
+    {
+        var v = new GeometryVertex { Position = position };
+        _vertices.Add(v);
+        return v;
+    }
+
+    public IFace AddFace(params IVertex[] vertices)
+    {
+        var n = vertices.Length;
+        var halfEdges = new GeometryHalfEdge[n];
+
+        for (var i = 0; i < n; i++)
+        {
+            halfEdges[i] = new GeometryHalfEdge { Origin = vertices[i] };
+            _halfEdges.Add(halfEdges[i]);
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            halfEdges[i].Next = halfEdges[(i + 1) % n];
+            halfEdges[i].Prev = halfEdges[(i - 1 + n) % n];
+        }
+
+        var face = new GeometryFace { HalfEdge = halfEdges[0] };
+        _faces.Add(face);
+
+        foreach (var he in halfEdges)
+            he.Face = face;
+
+        for (var i = 0; i < n; i++)
+        {
+            var v = (GeometryVertex)vertices[i];
+            if (v.HalfEdge == null)
+                v.HalfEdge = halfEdges[i];
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            var he = halfEdges[i];
+            var origin = he.Origin;
+            var dest = halfEdges[(i + 1) % n].Origin;
+
+            if (_halfEdgeMap.TryGetValue((dest, origin), out var twin))
+            {
+                he.Twin = twin;
+                twin.Twin = he;
+                he.Edge = twin.Edge;
+            }
+            else
+            {
+                var edge = new GeometryEdge { HalfEdge = he };
+                he.Edge = edge;
+                _edges.Add(edge);
+            }
+
+            _halfEdgeMap[(origin, dest)] = he;
+        }
+
+        return face;
+    }
+
+    public void RemoveVertex(IVertex v) => throw new NotImplementedException();
+    public void RemoveFace(IFace f) => throw new NotImplementedException();
+
+    public IEnumerable<IHalfEdge> GetVertexStar(IVertex v) => throw new NotImplementedException();
+    public IEnumerable<IHalfEdge> GetFaceLoop(IFace f) => throw new NotImplementedException();
+    public IEnumerable<IVertex> GetFaceVertices(IFace f) => throw new NotImplementedException();
+    public IEnumerable<IFace> GetAdjacentFaces(IFace f) => throw new NotImplementedException();
+
+    public PositionNormalUvtidVertex[] ToVertexArray() => throw new NotImplementedException();
+}
