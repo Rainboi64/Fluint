@@ -112,5 +112,11 @@
         <None Update="shaders\line.vert.glsl">
           <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
+        <None Update="shaders\mesh.vert.glsl">
+          <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
+        <None Update="shaders\mesh.frag.glsl">
+          <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+        </None>
     </ItemGroup>
 </Project>
