@@ -45,6 +45,12 @@ public class ViewportContext : IViewportContext
         private set;
     }
 
+    public IGestureManager GestureManager
+    {
+        get;
+        private set;
+    }
+
     public IBindingsManager BindingsManager
     {
         get;
@@ -98,6 +104,7 @@ public class ViewportContext : IViewportContext
         _viewportRenderer.Start();
 
         InputManager = UIContext.Window.InputManager;
+        GestureManager = UIContext.Window.GestureManager;
         BindingsManager.InputManager = InputManager;
 
         var tools = _packet.GetInstances<ITool>();
@@ -109,6 +116,7 @@ public class ViewportContext : IViewportContext
 
     public void Update()
     {
+        GestureManager.Update();
         OnTick?.Invoke(this, new TickEventArgs(UIContext.Window.FrameTime));
         _viewportRenderer.Render();
     }

@@ -27,6 +27,11 @@ public interface IViewportContext : IModule, IStatefulContext
         get;
     }
 
+    IGestureManager GestureManager
+    {
+        get;
+    }
+
     IBindingsManager BindingsManager
     {
         get;
