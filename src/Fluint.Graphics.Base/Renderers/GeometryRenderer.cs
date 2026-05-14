@@ -13,6 +13,9 @@ public class GeometryRenderer : LineRenderer, IGeometryRenderer
     private static readonly Vector4 DefaultColor = (Vector4)Color.DimGray;
     private static readonly Vector4 SelectedColor = (Vector4)Color.Yellow;
 
+    private int _cachedVersionSum       = -1;
+    private int _cachedSelectionVersion = -1;
+
     public GeometryRenderer(IGraphicsFactory graphicsFactory, IGeometrySystem system)
         : base(graphicsFactory, "Geometry")
     {
@@ -21,30 +24,42 @@ public class GeometryRenderer : LineRenderer, IGeometryRenderer
 
     public new void PreRender()
     {
-        var list = new List<PositionWidthColorVertex>();
-
+        var versionSum = 0;
         foreach (var mesh in _system.Meshes)
+            versionSum += mesh.Version;
+
+        var selectionVersion = _system.SelectionVersion;
+
+        if (versionSum != _cachedVersionSum || selectionVersion != _cachedSelectionVersion)
         {
-            foreach (var edge in mesh.Edges)
+            _cachedVersionSum       = versionSum;
+            _cachedSelectionVersion = selectionVersion;
+
+            var list = new List<PositionWidthColorVertex>();
+
+            foreach (var mesh in _system.Meshes)
             {
-                var he = edge.HalfEdge;
-                var a = he.Origin.Position;
-                var b = he.Twin?.Origin.Position ?? a;
+                foreach (var edge in mesh.Edges)
+                {
+                    var he = edge.HalfEdge;
+                    var a = he.Origin.Position;
+                    var b = he.Twin?.Origin.Position ?? a;
 
-                var selected = edge.Selected
-                    || he.Origin.Selected
-                    || (he.Twin?.Origin.Selected ?? false)
-                    || (he.Face?.Selected ?? false)
-                    || (he.Twin?.Face?.Selected ?? false);
+                    var selected = edge.Selected
+                        || he.Origin.Selected
+                        || (he.Twin?.Origin.Selected ?? false)
+                        || (he.Face?.Selected ?? false)
+                        || (he.Twin?.Face?.Selected ?? false);
 
-                var color = selected ? SelectedColor : DefaultColor;
-                list.Add(new PositionWidthColorVertex(a, 1f, color));
-                list.Add(new PositionWidthColorVertex(b, 1f, color));
+                    var color = selected ? SelectedColor : DefaultColor;
+                    list.Add(new PositionWidthColorVertex(a, 0.5f, color));
+                    list.Add(new PositionWidthColorVertex(b, 0.5f, color));
+                }
             }
-        }
 
-        VertexCount = Math.Min(list.Count, MaxVertices);
-        list.CopyTo(0, BufferObject.Vertex, 0, VertexCount);
+            VertexCount = Math.Min(list.Count, MaxVertices);
+            list.CopyTo(0, BufferObject.Vertex, 0, VertexCount);
+        }
 
         base.PreRender();
     }
