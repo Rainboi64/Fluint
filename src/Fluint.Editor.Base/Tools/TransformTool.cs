@@ -39,11 +39,11 @@ public class TransformTool : ITool
     private void OnTick(object sender, TickEventArgs e)
     {
         if (sender is not IViewportContext ctx || !ctx.Focused) return;
+        if (ctx.Camera == null || ctx.Viewport == null || ctx.InputManager == null) return;
 
         var input    = ctx.InputManager;
         var state    = ctx.GetState<TransformToolState>();
         var vp       = ctx.Viewport;
-        if (vp == null) return;
         var viewProj = ctx.Camera.GetViewMatrix() * ctx.Camera.GetProjectionMatrix();
         var vpSize   = new Vector2(vp.Width, vp.Height);
         var mouse    = input.MouseLocation;
