@@ -12,6 +12,10 @@ public interface IGeometryMesh : IComponent
     IReadOnlyList<IEdge> Edges { get; }
     IReadOnlyList<IFace> Faces { get; }
 
+    ShadingMode ShadingMode { get; set; }
+    Vector4     BaseColor   { get; set; }
+    int         Version     { get; }
+
     IEnumerable<IHalfEdge> GetVertexStar(IVertex v);
     IEnumerable<IHalfEdge> GetFaceLoop(IFace f);
     IEnumerable<IVertex> GetFaceVertices(IFace f);

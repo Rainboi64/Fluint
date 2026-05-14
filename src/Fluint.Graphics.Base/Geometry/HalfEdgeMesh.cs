@@ -17,12 +17,19 @@ public class HalfEdgeMesh : IGeometryMesh
     private readonly List<GeometryHalfEdge> _halfEdges = new();
     private readonly Dictionary<(IVertex, IVertex), GeometryHalfEdge> _halfEdgeMap = new();
 
+    private int _version;
+
+    public ShadingMode ShadingMode { get; set; } = ShadingMode.Flat;
+    public Vector4     BaseColor   { get; set; } = new Vector4(0.7f, 0.7f, 0.7f, 1.0f);
+    public int         Version     => _version;
+
     public IReadOnlyList<IVertex> Vertices => _vertices;
     public IReadOnlyList<IEdge> Edges => _edges;
     public IReadOnlyList<IFace> Faces => _faces;
 
     public IVertex AddVertex(Vector3 position)
     {
+        _version++;
         var v = new GeometryVertex { Position = position };
         _vertices.Add(v);
         return v;
@@ -30,6 +37,7 @@ public class HalfEdgeMesh : IGeometryMesh
 
     public IFace AddFace(params IVertex[] vertices)
     {
+        _version++;
         var n = vertices.Length;
         var halfEdges = new GeometryHalfEdge[n];
 
@@ -85,6 +93,7 @@ public class HalfEdgeMesh : IGeometryMesh
 
     public void RemoveFace(IFace f)
     {
+        _version++;
         foreach (var he in GetFaceLoop(f).ToList())
             ((GeometryHalfEdge)he).Face = null;
         _faces.Remove((GeometryFace)f);
@@ -92,6 +101,7 @@ public class HalfEdgeMesh : IGeometryMesh
 
     public void RemoveVertex(IVertex v)
     {
+        _version++;
         var adjacentFaces = GetVertexStar(v)
             .Where(he => he.Face != null)
             .Select(he => he.Face)

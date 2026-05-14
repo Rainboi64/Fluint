@@ -1,5 +1,6 @@
 using System.Linq;
 using Fluint.Graphics.Base.Geometry;
+using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Mathematics;
 using Xunit;
 
@@ -228,5 +229,60 @@ public class HalfEdgeMeshTests
         var arr = mesh.ToVertexArray();
         foreach (var vert in arr)
             Assert.True(System.Math.Abs(vert.Normal.Y) > 0.9f);
+    }
+
+    [Fact]
+    public void Version_StartsAtZero()
+    {
+        var mesh = new HalfEdgeMesh();
+        Assert.Equal(0, mesh.Version);
+    }
+
+    [Fact]
+    public void VersionIncrements_OnAddVertex()
+    {
+        var mesh = new HalfEdgeMesh();
+        var before = mesh.Version;
+        mesh.AddVertex(Vector3.Zero);
+        Assert.Equal(before + 1, mesh.Version);
+    }
+
+    [Fact]
+    public void VersionIncrements_OnAddFace()
+    {
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(Vector3.Zero);
+        var v1 = mesh.AddVertex(Vector3.UnitX);
+        var v2 = mesh.AddVertex(Vector3.UnitY);
+        var before = mesh.Version;
+        mesh.AddFace(v0, v1, v2);
+        Assert.Equal(before + 1, mesh.Version);
+    }
+
+    [Fact]
+    public void VersionIncrements_OnRemoveVertex()
+    {
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(Vector3.Zero);
+        var v1 = mesh.AddVertex(Vector3.UnitX);
+        var v2 = mesh.AddVertex(Vector3.UnitY);
+        mesh.AddFace(v0, v1, v2);
+        var before = mesh.Version;
+        mesh.RemoveVertex(v0);
+        Assert.True(mesh.Version > before);
+    }
+
+    [Fact]
+    public void ShadingMode_DefaultIsFlat()
+    {
+        var mesh = new HalfEdgeMesh();
+        Assert.Equal(ShadingMode.Flat, mesh.ShadingMode);
+    }
+
+    [Fact]
+    public void BaseColor_DefaultIsGray()
+    {
+        var mesh = new HalfEdgeMesh();
+        Assert.Equal(new Vector4(0.7f, 0.7f, 0.7f, 1.0f), mesh.BaseColor);
     }
 }
