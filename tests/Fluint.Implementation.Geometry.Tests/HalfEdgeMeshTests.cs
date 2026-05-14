@@ -189,4 +189,44 @@ public class HalfEdgeMeshTests
         Assert.DoesNotContain(v0, mesh.Vertices);
         Assert.Empty(mesh.Faces);
     }
+
+    [Fact]
+    public void ToVertexArray_Triangle_ProducesThreeVertices()
+    {
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(new Vector3(0, 0, 0));
+        var v1 = mesh.AddVertex(new Vector3(1, 0, 0));
+        var v2 = mesh.AddVertex(new Vector3(0, 1, 0));
+        mesh.AddFace(v0, v1, v2);
+
+        Assert.Equal(3, mesh.ToVertexArray().Length);
+    }
+
+    [Fact]
+    public void ToVertexArray_Quad_ProducesSixVertices()
+    {
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(new Vector3(0, 0, 0));
+        var v1 = mesh.AddVertex(new Vector3(1, 0, 0));
+        var v2 = mesh.AddVertex(new Vector3(1, 1, 0));
+        var v3 = mesh.AddVertex(new Vector3(0, 1, 0));
+        mesh.AddFace(v0, v1, v2, v3);
+
+        Assert.Equal(6, mesh.ToVertexArray().Length);
+    }
+
+    [Fact]
+    public void ToVertexArray_FlatQuad_NormalsPointUp()
+    {
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(new Vector3(0, 0, 0));
+        var v1 = mesh.AddVertex(new Vector3(1, 0, 0));
+        var v2 = mesh.AddVertex(new Vector3(1, 0, 1));
+        var v3 = mesh.AddVertex(new Vector3(0, 0, 1));
+        mesh.AddFace(v0, v1, v2, v3);
+
+        var arr = mesh.ToVertexArray();
+        foreach (var vert in arr)
+            Assert.True(System.Math.Abs(vert.Normal.Y) > 0.9f);
+    }
 }

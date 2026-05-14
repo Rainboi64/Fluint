@@ -156,5 +156,26 @@ public class HalfEdgeMesh : IGeometryMesh
         }
     }
 
-    public PositionNormalUvtidVertex[] ToVertexArray() => throw new NotImplementedException();
+    public PositionNormalUvtidVertex[] ToVertexArray()
+    {
+        var result = new List<PositionNormalUvtidVertex>();
+        foreach (var face in _faces)
+        {
+            var verts = GetFaceVertices(face).ToArray();
+            if (verts.Length < 3) continue;
+
+            var normal = Vector3.Normalize(
+                Vector3.Cross(
+                    verts[1].Position - verts[0].Position,
+                    verts[2].Position - verts[0].Position));
+
+            for (var i = 1; i < verts.Length - 1; i++)
+            {
+                result.Add(new PositionNormalUvtidVertex(verts[0].Position, normal, Vector2.Zero, 0));
+                result.Add(new PositionNormalUvtidVertex(verts[i].Position, normal, Vector2.Zero, 0));
+                result.Add(new PositionNormalUvtidVertex(verts[i + 1].Position, normal, Vector2.Zero, 0));
+            }
+        }
+        return result.ToArray();
+    }
 }
