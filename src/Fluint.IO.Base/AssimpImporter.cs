@@ -15,7 +15,7 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.IO.Base;
 
-public class AssimpImporter : IImporter
+public class AssimpImporter : IImporter, IGeometryImporter
 {
     private readonly ModulePacket _packet;
 
