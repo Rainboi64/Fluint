@@ -19,4 +19,22 @@ public interface IGeometrySystem : ISystem<IGeometryMesh>, IModule
 
     void RegisterOperation(IGeometryOperation operation);
     void ApplyOperation(string name, IGeometryMesh mesh);
+
+    // Editor mode
+    IGeometryMesh ActiveMesh { get; set; }
+    int SelectionVersion { get; }
+
+    // Object mode
+    bool PickMesh(Ray ray, out IGeometryMesh mesh);
+    void SelectMesh(IGeometryMesh mesh, bool additive = false);
+    void DeselectAllMeshes();
+
+    // Edit mode
+    void Select(IGeometryMesh mesh, IVertex v,  bool additive = false);
+    void Select(IGeometryMesh mesh, IEdge e,    bool additive = false);
+    void Select(IGeometryMesh mesh, IFace f,    bool additive = false);
+    void SelectAll();
+    void DeselectAll();
+
+    void InvalidateGeometry();
 }
