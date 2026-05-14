@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
@@ -112,6 +113,16 @@ public class GlWindowProvider : GameWindow, IWindowProvider
 
     public object NativeKeyboardObject => KeyboardState;
     public object NativeMouseObject => MouseState;
+
+    public unsafe IntPtr NativeWindowHandle
+    {
+        get
+        {
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+                return IntPtr.Zero;
+            return (IntPtr)GLFW.GetCocoaWindow(WindowPtr);
+        }
+    }
 
     public void Start()
     {

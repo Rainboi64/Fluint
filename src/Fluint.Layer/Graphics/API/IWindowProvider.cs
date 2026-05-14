@@ -29,6 +29,11 @@ public interface IWindowProvider : IModule
         get;
     }
 
+    public IntPtr NativeWindowHandle
+    {
+        get;
+    }
+
     public string WindowTitle
     {
         get;
