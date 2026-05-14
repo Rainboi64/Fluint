@@ -16,7 +16,7 @@ public class GL33IndexBuffer : IIndexBuffer
 
     private GL33IndexBuffer()
     {
-        GL.CreateBuffers(1, out _handle);
+        GL.GenBuffers(1, out _handle);
     }
 
     public bool Is16Bit
@@ -51,6 +51,8 @@ public class GL33IndexBuffer : IIndexBuffer
     private void Initialize<T>(T[] indices) where T : struct
     {
         var size = indices.Length * Marshal.SizeOf<T>();
-        GL.NamedBufferStorage(_handle, size, indices, BufferStorageFlags.DynamicStorageBit);
+        GL.BindBuffer(BufferTarget.ElementArrayBuffer, _handle);
+        GL.BufferData(BufferTarget.ElementArrayBuffer, size, indices, BufferUsageHint.DynamicDraw);
+        GL.BindBuffer(BufferTarget.ElementArrayBuffer, 0);
     }
 }
