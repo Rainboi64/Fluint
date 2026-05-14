@@ -37,6 +37,7 @@ public class EditTool : ITool
     private void OnTick(object sender, TickEventArgs e)
     {
         if (sender is not IViewportContext { Focused: true } context) return;
+        if (context.Camera is null) return;
         if (context.BindingsManager.GetState("MOVE_CAMERA") == InputState.Repeat) return;
 
         var ray = GetPickRay(context);
@@ -151,7 +152,7 @@ public class EditTool : ITool
 
         return Ray.GetPickRay(
             (int)mouse.X,
-            context.Viewport.Height - (int)mouse.Y,
+            context.Camera.Viewport.Height - (int)mouse.Y,
             context.Camera.Viewport,
             context.Camera.GetViewMatrix(),
             context.Camera.GetProjectionMatrix());
