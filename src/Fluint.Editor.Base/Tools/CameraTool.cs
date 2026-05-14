@@ -50,6 +50,38 @@ public class CameraTool : ITool
 
         var state = context.GetState<CameraToolState>();
 
+        // ── Gesture camera control (trackpad, always active when focused) ──
+        var gesture = context.GestureManager.Snapshot;
+
+        if (gesture.MagnificationDelta != 0f)
+        {
+            if (context.Camera.ProjectionMode == ProjectionMode.Orthogonal)
+            {
+                context.Camera.Zoom = Math.Clamp(
+                    context.Camera.Zoom - gesture.MagnificationDelta * 0.5f,
+                    0.01f, 100f);
+            }
+            else
+            {
+                context.Camera.Fov = Math.Clamp(
+                    context.Camera.Fov - gesture.MagnificationDelta * 0.5f,
+                    10f, 120f);
+            }
+        }
+
+        if (gesture.PanDelta != Vector2.Zero)
+        {
+            context.Camera.Position +=
+                context.Camera.Right * (-gesture.PanDelta.X * 0.01f) +
+                context.Camera.Up   * ( gesture.PanDelta.Y * 0.01f);
+        }
+
+        if (gesture.RotationDelta != 0f)
+        {
+            context.Camera.Yaw += gesture.RotationDelta * (180f / MathF.PI) * 0.5f;
+            context.Camera.UpdateVectors();
+        }
+        // ── End gesture block ─────────────────────────────────────────────
 
         state.MouseCapture.Update();
         const float camBoost = 0.1f;

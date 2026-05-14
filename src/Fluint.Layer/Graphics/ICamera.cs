@@ -71,4 +71,5 @@ public interface ICamera : IModule
 
     Matrix GetViewMatrix();
     Matrix GetProjectionMatrix();
+    void UpdateVectors();
 }

@@ -112,7 +112,7 @@ public class Camera : ICamera
         return Matrix.OrthoOffCenterRH(-x, x, -y, y, Viewport.MinDepth, Viewport.MaxDepth);
     }
 
-    private void UpdateVectors()
+    public void UpdateVectors()
     {
         var x = (float)Math.Cos(_pitch) * (float)Math.Cos(_yaw);
         var y = (float)Math.Sin(_pitch);
