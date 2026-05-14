@@ -27,9 +27,17 @@ public class GeometryRenderer : LineRenderer, IGeometryRenderer
         {
             foreach (var edge in mesh.Edges)
             {
-                var a = edge.HalfEdge.Origin.Position;
-                var b = edge.HalfEdge.Twin?.Origin.Position ?? a;
-                var color = edge.Selected ? SelectedColor : DefaultColor;
+                var he = edge.HalfEdge;
+                var a = he.Origin.Position;
+                var b = he.Twin?.Origin.Position ?? a;
+
+                var selected = edge.Selected
+                    || he.Origin.Selected
+                    || (he.Twin?.Origin.Selected ?? false)
+                    || (he.Face?.Selected ?? false)
+                    || (he.Twin?.Face?.Selected ?? false);
+
+                var color = selected ? SelectedColor : DefaultColor;
                 list.Add(new PositionWidthColorVertex(a, 1f, color));
                 list.Add(new PositionWidthColorVertex(b, 1f, color));
             }
