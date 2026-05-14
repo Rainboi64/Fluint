@@ -19,12 +19,10 @@ public class MeshRenderer : IMeshRenderer
         public Matrix  Model;
         public Matrix  View;
         public Matrix  Projection;
-        public Vector3 LightDir;
-        public float   Ambient;
+        public Vector4 LightDirAmbient;
         public Vector4 LightColor;
         public Vector4 BaseColor;
-        public Vector3 ViewPos;
-        public float   Pad;
+        public Vector4 ViewPosPad;
     }
 
     private struct MeshBuffers
@@ -74,7 +72,8 @@ public class MeshRenderer : IMeshRenderer
             isDepthEnabled: true,
             isScissorEnabled: false,
             isMultiSampleEnabled: false,
-            isAntialiasedLineEnabled: false);
+            isAntialiasedLineEnabled: false,
+            isPolygonOffsetEnabled: true);
 
         _pipeline = _factory.CreatePipeline(
             vert, frag,
@@ -111,6 +110,8 @@ public class MeshRenderer : IMeshRenderer
                 buf.Indices?.Dispose();
 
                 var (verts, indices) = MeshTriangulator.Triangulate(mesh, mesh.ShadingMode);
+                if (indices.Length == 0) continue;
+
                 buf.Vertices   = _factory.CreateVertexBuffer(verts);
                 buf.Indices    = _factory.CreateIndexBuffer(indices);
                 buf.IndexCount = indices.Length;
@@ -120,19 +121,20 @@ public class MeshRenderer : IMeshRenderer
 
             var mc = new MeshConstants
             {
-                Model      = Matrix.Identity,
-                View       = WorldView.View,
-                Projection = WorldView.Projection,
-                LightDir   = lightDir,
-                Ambient    = 0.15f,
-                LightColor = Vector4.One,
-                BaseColor  = mesh.BaseColor,
-                ViewPos    = viewPos,
-                Pad        = 0f
+                Model           = Matrix.Identity,
+                View            = WorldView.View,
+                Projection      = WorldView.Projection,
+                LightDirAmbient = new Vector4(lightDir, 0.35f),
+                LightColor      = Vector4.One,
+                BaseColor       = mesh.Selected
+                    ? new Vector4(0.3f, 0.5f, 1.0f, 1.0f)
+                    : mesh.BaseColor,
+                ViewPosPad      = new Vector4(viewPos, 0f)
             };
             _constants.UpdateBuffer(mc);
 
             _commandList.Begin("Mesh", _pipeline);
+            _commandList.SetRasterizerState(_pipeline.RasterizerState);
             _commandList.SetConstantBuffer(_constants, BufferScope.Global);
             _commandList.SetVertexBuffer(buf.Vertices);
             _commandList.SetIndexBuffer(buf.Indices);
