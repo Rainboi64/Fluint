@@ -37,6 +37,10 @@ public class ViewportRenderer : IViewportRenderer
         var sketchRenderer = packet.CreateScoped<ISketchRenderer>();
         sketchRenderer.Viewport = _viewport;
 
+        var meshRenderer = packet.CreateScoped<IMeshRenderer>();
+        meshRenderer.Viewport = _viewport;
+        meshRenderer.Camera = Camera;
+
         var debugRenderer = packet.CreateScoped<IDebugRenderer>();
         debugRenderer.Viewport = _viewport;
 
@@ -48,6 +52,7 @@ public class ViewportRenderer : IViewportRenderer
 
         Pipeline.Renderers.Add(gridRenderer);
         Pipeline.Renderers.Add(sketchRenderer);
+        Pipeline.Renderers.Add(meshRenderer);
         Pipeline.Renderers.Add(geometryRenderer);
         Pipeline.Renderers.Add(gizmoRenderer);
         Pipeline.Renderers.Add(debugRenderer);
