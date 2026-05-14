@@ -9,6 +9,7 @@ using Assimp;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Graphics;
 using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Graphics.Geometry;
 using Fluint.Layer.IO;
 using Fluint.Layer.Mathematics;
 
@@ -24,6 +25,28 @@ public class AssimpImporter : IImporter
     }
 
     public string[] FileExtenstions => new[] { "obj", "stl" };
+
+    public IGeometryMesh[] ImportGeometry(string fileName)
+    {
+        var results = new List<IGeometryMesh>();
+        var context = new AssimpContext();
+        var scene = context.ImportFile(fileName);
+
+        foreach (var mesh in scene.Meshes)
+        {
+            var builder = _packet.CreateScoped<IGeometryMeshBuilder>();
+
+            foreach (var v in mesh.Vertices)
+                builder.Vertex(new Vector3(v.X, v.Y, v.Z));
+
+            foreach (var face in mesh.Faces)
+                builder.Face(face.Indices.ToArray());
+
+            results.Add(builder.Build());
+        }
+
+        return results.ToArray();
+    }
 
     public unsafe IMesh[] Import(string fileName)
     {
