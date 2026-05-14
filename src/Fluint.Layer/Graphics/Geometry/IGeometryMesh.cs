@@ -15,6 +15,8 @@ public interface IGeometryMesh : IComponent
     ShadingMode ShadingMode { get; set; }
     Vector4     BaseColor   { get; set; }
     int         Version     { get; }
+    bool        Selected    { get; set; }
+    void Invalidate();
 
     IEnumerable<IHalfEdge> GetVertexStar(IVertex v);
     IEnumerable<IHalfEdge> GetFaceLoop(IFace f);

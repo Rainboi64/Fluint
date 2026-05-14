@@ -22,6 +22,8 @@ public class HalfEdgeMesh : IGeometryMesh
     public ShadingMode ShadingMode { get; set; } = ShadingMode.Flat;
     public Vector4     BaseColor   { get; set; } = new Vector4(0.7f, 0.7f, 0.7f, 1.0f);
     public int         Version     => _version;
+    public bool        Selected    { get; set; }
+    public void Invalidate() => _version++;
 
     public IReadOnlyList<IVertex> Vertices => _vertices;
     public IReadOnlyList<IEdge> Edges => _edges;
