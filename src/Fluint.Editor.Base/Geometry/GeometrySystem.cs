@@ -93,4 +93,91 @@ public class GeometrySystem : IGeometrySystem
         if (_operations.TryGetValue(name, out var op) && op.CanApply(mesh))
             op.Apply(mesh);
     }
+
+    // ── Selection ────────────────────────────────────────────────────────
+
+    private int _selectionVersion;
+    public IGeometryMesh ActiveMesh { get; set; }
+    public int SelectionVersion => _selectionVersion;
+
+    public bool PickMesh(Ray ray, out IGeometryMesh mesh)
+    {
+        foreach (var m in _meshes)
+        {
+            if (Pick(ray, out IFace _))
+            {
+                mesh = m;
+                return true;
+            }
+        }
+        mesh = null;
+        return false;
+    }
+
+    public void SelectMesh(IGeometryMesh mesh, bool additive = false)
+    {
+        if (!additive)
+            foreach (var m in _meshes) m.Selected = false;
+        mesh.Selected = true;
+        _selectionVersion++;
+    }
+
+    public void DeselectAllMeshes()
+    {
+        foreach (var m in _meshes) m.Selected = false;
+        _selectionVersion++;
+    }
+
+    public void Select(IGeometryMesh mesh, IVertex v, bool additive = false)
+    {
+        if (!additive) ClearEditSelection(mesh);
+        v.Selected = true;
+        _selectionVersion++;
+    }
+
+    public void Select(IGeometryMesh mesh, IEdge e, bool additive = false)
+    {
+        if (!additive) ClearEditSelection(mesh);
+        e.Selected = true;
+        _selectionVersion++;
+    }
+
+    public void Select(IGeometryMesh mesh, IFace f, bool additive = false)
+    {
+        if (!additive) ClearEditSelection(mesh);
+        f.Selected = true;
+        _selectionVersion++;
+    }
+
+    public void SelectAll()
+    {
+        foreach (var mesh in _meshes)
+        {
+            if (SelectionMode == SelectionMode.Vertex)
+                foreach (var v in mesh.Vertices) v.Selected = true;
+            else if (SelectionMode == SelectionMode.Edge)
+                foreach (var e in mesh.Edges) e.Selected = true;
+            else
+                foreach (var f in mesh.Faces) f.Selected = true;
+        }
+        _selectionVersion++;
+    }
+
+    public void DeselectAll()
+    {
+        foreach (var mesh in _meshes) ClearEditSelection(mesh);
+        _selectionVersion++;
+    }
+
+    public void InvalidateGeometry()
+    {
+        foreach (var mesh in _meshes) mesh.Invalidate();
+    }
+
+    private static void ClearEditSelection(IGeometryMesh mesh)
+    {
+        foreach (var v in mesh.Vertices) v.Selected = false;
+        foreach (var e in mesh.Edges)    e.Selected = false;
+        foreach (var f in mesh.Faces)    f.Selected = false;
+    }
 }
