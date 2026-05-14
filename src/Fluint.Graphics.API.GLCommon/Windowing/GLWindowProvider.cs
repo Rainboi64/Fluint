@@ -40,7 +40,8 @@ public class GlWindowProvider : GameWindow, IWindowProvider
             Flags = ContextFlags.ForwardCompatible,
             APIVersion = new Version(configurationManager.Get<GlfwWindowConfiguration>().MajorOpenGLVersion, configurationManager.Get<GlfwWindowConfiguration>().MinorOpenGLVersion),
             Size = new Vector2i(800, 600),
-            NumberOfSamples = 0
+            NumberOfSamples = 0,
+            DepthBits = 24
         })
     {
 

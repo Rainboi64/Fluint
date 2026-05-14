@@ -5,22 +5,24 @@ in vec3 fs_world_pos;
 in vec4 fs_base_color;
 
 layout(std140) uniform MeshConstants {
-    mat4  model;
-    mat4  view;
-    mat4  projection;
-    vec3  light_dir;
-    float ambient;
-    vec4  light_color;
-    vec4  base_color;
-    vec3  view_pos;
-    float _pad;
+    mat4 model;
+    mat4 view;
+    mat4 projection;
+    vec4 light_dir_ambient;
+    vec4 light_color;
+    vec4 base_color;
+    vec4 view_pos_pad;
 };
 
 out vec4 out_color;
 
 void main() {
-    vec3  n        = normalize(fs_normal);
-    float diff     = max(dot(n, light_dir), 0.0);
+    vec3  light_dir = light_dir_ambient.xyz;
+    float ambient   = light_dir_ambient.w;
+    vec3  view_pos  = view_pos_pad.xyz;
+
+    vec3  n    = normalize(fs_normal);
+    float diff = max(dot(n, light_dir), 0.0);
 
     vec3  view_dir = normalize(view_pos - fs_world_pos);
     vec3  halfway  = normalize(light_dir + view_dir);

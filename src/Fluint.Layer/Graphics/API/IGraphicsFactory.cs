@@ -26,7 +26,8 @@ public interface IGraphicsFactory : IModule
         Viewport viewport, PrimitiveTopology primitiveTopology);
 
     IRasterizerState CreateRasterizerState(CullMode cullMode, FillMode fillMode, bool isDepthEnabled,
-        bool isScissorEnabled, bool isMultiSampleEnabled, bool isAntialiasedLineEnabled);
+        bool isScissorEnabled, bool isMultiSampleEnabled, bool isAntialiasedLineEnabled,
+        bool isPolygonOffsetEnabled = false);
 
     ISampler CreateSampler(TextureAddressMode addressModeU, TextureAddressMode addressModeV, Filter filter,
         ComparisonFunction comparisonFunction);
@@ -44,4 +45,6 @@ public interface IGraphicsFactory : IModule
     IVertexBuffer CreateVertexBuffer<T>(T[] vertices) where T : struct;
 
     IIndexBuffer CreateIndexBuffer<T>(T[] indices) where T : struct;
+
+    IBufferTexture CreateBufferTexture();
 }

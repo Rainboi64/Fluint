@@ -35,6 +35,8 @@ internal class GL46CommandList : ICommandList
             SetProgramPipeline((GL46Pipeline)pipeline);
             SetInputLayout(pipeline.InputLayout);
             SetPrimitiveTopology(pipeline.PrimitiveTopology);
+            if (pipeline.RasterizerState != null)
+                SetRasterizerState(pipeline.RasterizerState);
         }
     }
 
@@ -170,7 +172,12 @@ internal class GL46CommandList : ICommandList
 
     public void SetRasterizerState(IRasterizerState rasterizerState)
     {
-        throw new NotImplementedException();
+        var command = new OpenGlCommand
+        {
+            Type = CommandType.SetRasterizerState,
+            RasterizerState = rasterizerState
+        };
+        _commandList.Add(command);
     }
 
     public void SetRenderTarget(TextureView renderTargets, TextureView depthStencilView)
@@ -211,6 +218,16 @@ internal class GL46CommandList : ICommandList
         _commandList.Add(command);
     }
 
+    public void SetBufferTexture(IBufferTexture bufferTexture, int slot)
+    {
+        _commandList.Add(new OpenGlCommand
+        {
+            Type = CommandType.SetBufferTexture,
+            BufferTextureHandle = bufferTexture.TextureHandle,
+            BufferTextureSlot = slot
+        });
+    }
+
     public void SetVertexBuffer(IVertexBuffer vertexBuffer)
     {
         var command = new OpenGlCommand
@@ -247,11 +264,6 @@ internal class GL46CommandList : ICommandList
             switch (command.Type)
             {
                 case CommandType.Begin:
-                    GL.Enable(EnableCap.DepthTest);
-                    GL.DepthMask(true);
-                    GL.DepthFunc(DepthFunction.Lequal);
-                    GL.DepthRange(-1f, 1f);
-
                     GL.Enable(EnableCap.Blend);
                     GL.Enable(EnableCap.LineSmooth);
                     GL.Enable(EnableCap.Multisample);
@@ -264,8 +276,8 @@ internal class GL46CommandList : ICommandList
                     GL.DrawArrays(_currentPrimitiveType, 0, command.DrawVertexCount);
                     break;
                 case CommandType.DrawIndexed:
-                    GL.DrawElements(_currentPrimitiveType, command.DrawIndexCount, DrawElementsType.UnsignedByte,
-                        command.DrawVertexCount);
+                    GL.DrawElements(_currentPrimitiveType, command.DrawIndexCount, DrawElementsType.UnsignedInt,
+                        command.DrawIndexOffset * sizeof(uint));
                     break;
                 case CommandType.SetViewport:
                     GL.Viewport(GLExtensions.Viewport(command.Viewport));
@@ -284,6 +296,40 @@ internal class GL46CommandList : ICommandList
                 case CommandType.SetDepthStencilState:
                     break;
                 case CommandType.SetRasterizerState:
+                    if (command.RasterizerState == null) break;
+                    if (command.RasterizerState.IsDepthEnabled)
+                    {
+                        GL.Enable(EnableCap.DepthTest);
+                        GL.DepthMask(true);
+                        GL.DepthFunc(DepthFunction.Lequal);
+                    }
+                    else
+                    {
+                        GL.Disable(EnableCap.DepthTest);
+                    }
+                    switch (command.RasterizerState.CullMode)
+                    {
+                        case CullMode.None:
+                            GL.Disable(EnableCap.CullFace);
+                            break;
+                        case CullMode.Front:
+                            GL.Enable(EnableCap.CullFace);
+                            GL.CullFace(CullFaceMode.Front);
+                            break;
+                        case CullMode.Back:
+                            GL.Enable(EnableCap.CullFace);
+                            GL.CullFace(CullFaceMode.Back);
+                            break;
+                    }
+                    if (command.RasterizerState.IsPolygonOffsetEnabled)
+                    {
+                        GL.Enable(EnableCap.PolygonOffsetFill);
+                        GL.PolygonOffset(1f, 1f);
+                    }
+                    else
+                    {
+                        GL.Disable(EnableCap.PolygonOffsetFill);
+                    }
                     break;
                 case CommandType.SetBlendState:
                     break;
@@ -322,6 +368,10 @@ internal class GL46CommandList : ICommandList
                     break;
                 case CommandType.SetPipeline:
                     GL.BindProgramPipeline(command.Pipeline);
+                    break;
+                case CommandType.SetBufferTexture:
+                    GL.ActiveTexture(TextureUnit.Texture0 + command.BufferTextureSlot);
+                    GL.BindTexture(TextureTarget.TextureBuffer, command.BufferTextureHandle);
                     break;
                 default:
                     throw new ArgumentOutOfRangeException();

@@ -13,12 +13,13 @@ public class GL33Pipeline : IPipeline
 {
     private readonly int _handle;
 
-    public GL33Pipeline(IShader vertexGL46Shader, IShader pixelGL46Shader, IInputLayout inputLayout, Viewport viewport,
-        PrimitiveTopology primitiveTopology)
+    public GL33Pipeline(IShader vertexGL46Shader, IShader pixelGL46Shader, IInputLayout inputLayout,
+        IRasterizerState rasterizerState, Viewport viewport, PrimitiveTopology primitiveTopology)
     {
         VertexShader = vertexGL46Shader;
         PixelShader = pixelGL46Shader;
         InputLayout = inputLayout;
+        RasterizerState = rasterizerState;
         Viewport = viewport;
         PrimitiveTopology = primitiveTopology;
 
@@ -50,6 +51,7 @@ public class GL33Pipeline : IPipeline
     public IRasterizerState RasterizerState
     {
         get;
+        set;
     }
 
     public IDepthStencilState DepthStencilState

@@ -51,6 +51,8 @@ public interface ICommandList
 
     void SetTexture(TextureView textureView);
 
+    void SetBufferTexture(IBufferTexture bufferTexture, int slot);
+
     void SetVertexBuffer(IVertexBuffer vertexBuffer);
 
     void SetVertexShader(IShader vertexShader);

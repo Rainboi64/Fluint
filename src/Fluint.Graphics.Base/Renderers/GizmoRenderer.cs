@@ -27,10 +27,9 @@ public class GizmoRenderer : LineRenderer, IGizmoRenderer
             list.AddRange(gizmo.GetVertices());
         }
 
-        var len = Math.Min(list.Count, MaxVertices);
-        var arr = list.ToArray();
-        Array.Copy(arr, BufferObject.Vertex, len);
-        
+        VertexCount = Math.Min(list.Count, MaxVertices);
+        list.CopyTo(0, BufferObject.Vertex, 0, VertexCount);
+
         base.PreRender();
     }
 }

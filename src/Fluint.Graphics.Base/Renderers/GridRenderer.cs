@@ -26,8 +26,6 @@ public class GridRenderer : LineRenderer, IGridRenderer
     {
         GenerateGrid();
         base.Start();
-        CommandList.ClearDepthStencil(null, 1, 0);
-
     }
 
     public new void PreRender()
@@ -39,6 +37,9 @@ public class GridRenderer : LineRenderer, IGridRenderer
         }
 
         base.PreRender();
+
+        // Append depth clear after the base command list is built
+        CommandList.ClearDepthStencil(null, 1, 0);
     }
 
     private void GenerateGrid()
@@ -80,6 +81,8 @@ public class GridRenderer : LineRenderer, IGridRenderer
             vertices.Add(new PositionWidthColorVertex(new Vector3(Grid.Size.X, 0, y), LineWidth, color));
         }
 
-        Array.Copy(vertices.ToArray(), BufferObject.Vertex, vertices.Count);
+        var count = Math.Min(vertices.Count, MaxVertices);
+        vertices.CopyTo(0, BufferObject.Vertex, 0, count);
+        VertexCount = count;
     }
 }

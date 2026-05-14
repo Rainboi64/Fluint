@@ -42,11 +42,11 @@ public partial class MainWindowLayout
     {
         _layer = layer;
 
-        _watcher = new FileSystemWatcher(_directory);
-        _watcher.Changed += WatcherOnChanged;
-        
         if (Directory.Exists(_directory))
         {
+            _watcher = new FileSystemWatcher(_directory);
+            _watcher.Changed += WatcherOnChanged;
+
             var files = Directory.GetFiles(_directory);
             _watcher.Filter = "*.layout.xml";
             _watcher.NotifyFilter = NotifyFilters.LastWrite;

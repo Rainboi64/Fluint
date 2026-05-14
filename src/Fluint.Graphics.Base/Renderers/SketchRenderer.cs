@@ -43,24 +43,19 @@ public class SketchRenderer : LineRenderer, ISketchRenderer
         }
         
         var lineVertices = _system.GetVertices();
-        var vertLen = lineVertices.Length;
-        
-        var colors = _system.GetColors();
-        var colorsLen = colors.Length;
-        
-        var len = Math.Min(lineVertices.Length, BufferObject.Vertex.Length);
-        
-        BufferObject.Vertex = new PositionWidthColorVertex[MaxVertices];
 
-        var sketchesLen = _system.Sketches.Count;
+        var len = Math.Min(lineVertices.Length, MaxVertices);
+
         Parallel.For(0, len, i =>
         {
             BufferObject.Vertex[i] = new PositionWidthColorVertex(lineVertices[i], LineWidth, Color.White.ToVector4());
         });
-        
-        if (lineVertices.Length > BufferObject.Vertex.Length && !_overflowed)
+
+        VertexCount = len;
+
+        if (lineVertices.Length > MaxVertices && !_overflowed)
         {
-            _logger.Warning("[{0}] Uniform Buffer Exhaustion", "Sketch Renderer");
+            _logger.Warning("[{0}] Buffer capacity exceeded", "Sketch Renderer");
             _overflowed = true;
         }
         

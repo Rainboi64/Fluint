@@ -157,6 +157,10 @@ public class GestureManager : IGestureManager
             Sel("initWithTarget:action:"),
             target,
             Sel(action));
+        // Prevent recognizer from delaying or consuming normal mouse button events
+        SendVPtr(recognizer, Sel("setDelaysPrimaryMouseButtonEvents:"), IntPtr.Zero);
+        SendVPtr(recognizer, Sel("setDelaysSecondaryMouseButtonEvents:"), IntPtr.Zero);
+        SendVPtr(recognizer, Sel("setDelaysOtherMouseButtonEvents:"), IntPtr.Zero);
         Send(view, Sel("addGestureRecognizer:"), recognizer);
     }
 
@@ -169,6 +173,10 @@ public class GestureManager : IGestureManager
             target,
             Sel("handlePan:"));
         SendVPtr(recognizer, Sel("setNumberOfTouchesRequired:"), (IntPtr)2);
+        // Prevent recognizer from delaying or consuming normal mouse button events
+        SendVPtr(recognizer, Sel("setDelaysPrimaryMouseButtonEvents:"), IntPtr.Zero);
+        SendVPtr(recognizer, Sel("setDelaysSecondaryMouseButtonEvents:"), IntPtr.Zero);
+        SendVPtr(recognizer, Sel("setDelaysOtherMouseButtonEvents:"), IntPtr.Zero);
         Send(view, Sel("addGestureRecognizer:"), recognizer);
     }
 

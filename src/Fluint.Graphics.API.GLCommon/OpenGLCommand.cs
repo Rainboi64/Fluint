@@ -17,6 +17,9 @@ public class OpenGlCommand
 
     public int ConstantBuffer;
 
+    public int BufferTextureHandle;
+    public int BufferTextureSlot;
+
     public int DrawIndexCount;
 
     public int DrawIndexOffset;
@@ -28,6 +31,7 @@ public class OpenGlCommand
     public int IndexBuffer;
 
     public IInputLayout InputLayout;
+    public IRasterizerState RasterizerState;
     public int VertexShader;
 
     public string Name;

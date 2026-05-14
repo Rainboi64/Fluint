@@ -52,14 +52,15 @@ public class GL46GraphicsFactory : IGraphicsFactory
         IDepthStencilState depthStencilState, IRasterizerState rasterizerState, Viewport viewport,
         PrimitiveTopology primitiveTopology)
     {
-        return new GL46Pipeline(vertexShader, pixelShader, inputLayout, viewport, primitiveTopology);
+        return new GL46Pipeline(vertexShader, pixelShader, inputLayout, rasterizerState, viewport, primitiveTopology);
     }
 
     public IRasterizerState CreateRasterizerState(CullMode cullMode, FillMode fillMode, bool isDepthEnabled,
-        bool isScissorEnabled,
-        bool isMultiSampleEnabled, bool isAntialiasedLineEnabled)
+        bool isScissorEnabled, bool isMultiSampleEnabled, bool isAntialiasedLineEnabled,
+        bool isPolygonOffsetEnabled = false)
     {
-        return null;
+        return new GLRasterizerState(cullMode, fillMode, isDepthEnabled, isScissorEnabled,
+            isMultiSampleEnabled, isAntialiasedLineEnabled, isPolygonOffsetEnabled);
     }
 
     public ISampler CreateSampler(TextureAddressMode addressModeU, TextureAddressMode addressModeV, Filter filter,

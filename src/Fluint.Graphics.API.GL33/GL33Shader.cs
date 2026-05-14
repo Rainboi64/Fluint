@@ -61,5 +61,10 @@ internal class GL33Shader : Shader
             GL.DeleteShader(_nativeShader);
             throw new EngineApiException("GL33", programLog);
         }
+
+        // Bind any samplerBuffer uniforms to their texture units (GL 4.1 DSA)
+        var lineDataLoc = GL.GetUniformLocation(_nativeShader, "u_line_data");
+        if (lineDataLoc >= 0)
+            GL.ProgramUniform1(_nativeShader, lineDataLoc, 0);
     }
 }

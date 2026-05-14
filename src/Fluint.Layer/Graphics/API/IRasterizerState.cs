@@ -39,4 +39,9 @@ public interface IRasterizerState : IDisposable
     {
         get;
     }
+
+    bool IsPolygonOffsetEnabled
+    {
+        get;
+    }
 }

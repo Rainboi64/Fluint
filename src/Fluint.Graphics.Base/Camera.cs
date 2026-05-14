@@ -29,7 +29,7 @@ public class Camera : ICamera
     {
         get;
         set;
-    }
+    } = new Vector3(0f, 3f, 5f);
 
     public Viewport Viewport
     {
@@ -60,8 +60,7 @@ public class Camera : ICamera
         get => MathUtil.RadiansToDegrees(_pitch);
         set
         {
-            var angle = MathUtil.Clamp(value, -89f, 89f);
-            _pitch = MathUtil.DegreesToRadians(angle);
+            _pitch = MathUtil.DegreesToRadians(value);
             UpdateVectors();
         }
     }
@@ -119,9 +118,10 @@ public class Camera : ICamera
         var z = (float)Math.Cos(_pitch) * (float)Math.Sin(_yaw);
 
         Front = new Vector3(x, y, z);
-        Vector3.Normalize(Front);
 
-        Right = Vector3.Normalize(Vector3.Cross(Front, Vector3.UnitY));
+        // flip world-up past the poles so Right stays consistent during full orbits
+        var worldUp = (float)Math.Cos(_pitch) >= 0f ? Vector3.UnitY : -Vector3.UnitY;
+        Right = Vector3.Normalize(Vector3.Cross(Front, worldUp));
         Up = Vector3.Normalize(Vector3.Cross(Right, Front));
     }
 
