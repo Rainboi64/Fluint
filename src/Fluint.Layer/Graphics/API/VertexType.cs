@@ -10,6 +10,7 @@ public enum VertexType
     Unknown,
     Position,
     PositionColor,
+    PositionNormal,
     PositionTexture,
     PositionTextureNormalTangent
 }

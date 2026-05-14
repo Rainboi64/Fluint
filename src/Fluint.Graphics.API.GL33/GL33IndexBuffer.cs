@@ -32,7 +32,7 @@ public class GL33IndexBuffer : IIndexBuffer
 
     public static IIndexBuffer Create<T>(T[] indices) where T : struct
     {
-        if (typeof(T) != typeof(ushort) || typeof(T) != typeof(uint))
+        if (typeof(T) != typeof(ushort) && typeof(T) != typeof(uint))
         {
             throw new InvalidOperationException();
         }

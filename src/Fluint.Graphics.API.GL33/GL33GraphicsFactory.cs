@@ -114,6 +114,11 @@ public class GL33GraphicsFactory : IGraphicsFactory
         return GL33IndexBuffer.Create(indices);
     }
 
+    public IBufferTexture CreateBufferTexture()
+    {
+        return new GL33BufferTexture();
+    }
+
     public void Dispose()
     {
         _graphicsDevice?.Dispose();
@@ -131,6 +136,10 @@ public class GL33GraphicsFactory : IGraphicsFactory
             case VertexType.PositionColor:
                 attributes.Add(new GLVertexAttribute("i_position", 0, VertexAttribType.Float, 3, 0));
                 attributes.Add(new GLVertexAttribute("i_color", 1, VertexAttribType.Float, 4, 12));
+                break;
+            case VertexType.PositionNormal:
+                attributes.Add(new GLVertexAttribute("i_position", 0, VertexAttribType.Float, 3, 0));
+                attributes.Add(new GLVertexAttribute("i_normal",   1, VertexAttribType.Float, 3, 12));
                 break;
             case VertexType.PositionTexture:
                 attributes.Add(new GLVertexAttribute("i_position", 0, VertexAttribType.Float, 3, 0));
