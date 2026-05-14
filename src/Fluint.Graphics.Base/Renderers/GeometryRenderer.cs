@@ -1,0 +1,44 @@
+using System;
+using System.Collections.Generic;
+using Fluint.Layer.Editor.Geometry;
+using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Graphics.Renderers;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Graphics.Base.Renderers;
+
+public class GeometryRenderer : LineRenderer, IGeometryRenderer
+{
+    private readonly IGeometrySystem _system;
+    private static readonly Vector4 DefaultColor = (Vector4)Color.DimGray;
+    private static readonly Vector4 SelectedColor = (Vector4)Color.Yellow;
+
+    public GeometryRenderer(IGraphicsFactory graphicsFactory, IGeometrySystem system)
+        : base(graphicsFactory, "Geometry")
+    {
+        _system = system;
+    }
+
+    public new void PreRender()
+    {
+        var list = new List<PositionWidthColorVertex>();
+
+        foreach (var mesh in _system.Meshes)
+        {
+            foreach (var edge in mesh.Edges)
+            {
+                var a = edge.HalfEdge.Origin.Position;
+                var b = edge.HalfEdge.Twin?.Origin.Position ?? a;
+                var color = edge.Selected ? SelectedColor : DefaultColor;
+                list.Add(new PositionWidthColorVertex(a, 1f, color));
+                list.Add(new PositionWidthColorVertex(b, 1f, color));
+            }
+        }
+
+        var len = Math.Min(list.Count, MaxVertices);
+        var arr = list.ToArray();
+        Array.Copy(arr, BufferObject.Vertex, len);
+
+        base.PreRender();
+    }
+}
