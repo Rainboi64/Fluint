@@ -12,6 +12,7 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Base.Tools;
 
+[Tool("Edit Tool", "./assets/tools/edit_tool_48px.png")]
 public class EditTool : ITool
 {
     private readonly IGeometrySystem _system;
