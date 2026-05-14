@@ -5,6 +5,7 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Graphics.Geometry;
 
+[Initialization(InitializationMethod.Scoped)]
 public interface IGeometryMesh : IComponent
 {
     IReadOnlyList<IVertex> Vertices { get; }

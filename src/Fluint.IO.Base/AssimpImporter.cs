@@ -30,7 +30,8 @@ public class AssimpImporter : IImporter, IGeometryImporter
     {
         var results = new List<IGeometryMesh>();
         var context = new AssimpContext();
-        var scene = context.ImportFile(fileName);
+        var scene = context.ImportFile(fileName,
+            PostProcessSteps.JoinIdenticalVertices | PostProcessSteps.Triangulate);
 
         foreach (var mesh in scene.Meshes)
         {
