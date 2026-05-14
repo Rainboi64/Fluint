@@ -43,8 +43,12 @@ public class ViewportRenderer : IViewportRenderer
         var gizmoRenderer = packet.CreateScoped<IGizmoRenderer>();
         gizmoRenderer.Viewport = _viewport;
 
+        var geometryRenderer = packet.CreateScoped<IGeometryRenderer>();
+        geometryRenderer.Viewport = _viewport;
+
         Pipeline.Renderers.Add(gridRenderer);
         Pipeline.Renderers.Add(sketchRenderer);
+        Pipeline.Renderers.Add(geometryRenderer);
         Pipeline.Renderers.Add(gizmoRenderer);
         Pipeline.Renderers.Add(debugRenderer);
     }
