@@ -18,6 +18,11 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <PackageReference Include="ImGui.NET" Version="1.89.7.1" />
+    </ItemGroup>
+
+    <ItemGroup>
         <ProjectReference Include="..\Fluint.Layer\Fluint.Layer.csproj"/>
+        <ProjectReference Include="..\Fluint.Editor.Base\Fluint.Editor.Base.csproj"/>
     </ItemGroup>
 </Project>

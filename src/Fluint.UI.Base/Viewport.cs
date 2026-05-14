@@ -10,6 +10,7 @@ using Fluint.Layer.UI;
 using ImGuiNET;
 using Vector2 = System.Numerics.Vector2;
 
+
 namespace Fluint.UI.Base;
 
 public class Viewport : IViewport
@@ -35,6 +36,7 @@ public class Viewport : IViewport
     public void Tick()
     {
         ImGui.Image(new IntPtr(SwapChain.TextureView.Handle), new Vector2(Size.X, Size.Y));
+        OverlayAction?.Invoke();
     }
 
     public ISwapChain SwapChain
@@ -51,5 +53,11 @@ public class Viewport : IViewport
             _size = value;
             SwapChain.Modify(new SwapChainDescriptor(_size.X, _size.Y, false, false, SwapEffect.Discard));
         }
+    }
+
+    public Action OverlayAction
+    {
+        get;
+        set;
     }
 }
