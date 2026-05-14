@@ -1,4 +1,4 @@
-#version 410 core
+#version 330 core
 
 out gl_PerVertex
 {
@@ -8,7 +8,7 @@ out gl_PerVertex
 layout(location = 0) in vec3 i_position;
 layout(location = 1) in vec3 i_normal;
 
-layout(std140, binding = 0) uniform MeshConstants {
+layout(std140) uniform MeshConstants {
     mat4  model;
     mat4  view;
     mat4  projection;

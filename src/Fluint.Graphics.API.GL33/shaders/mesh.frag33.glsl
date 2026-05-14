@@ -1,10 +1,10 @@
-#version 410 core
+#version 330 core
 
 in vec3 fs_normal;
 in vec3 fs_world_pos;
 in vec4 fs_base_color;
 
-layout(std140, binding = 0) uniform MeshConstants {
+layout(std140) uniform MeshConstants {
     mat4  model;
     mat4  view;
     mat4  projection;
