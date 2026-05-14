@@ -143,4 +143,50 @@ public class HalfEdgeMeshTests
         Assert.True(star.Count >= 2);
         Assert.All(star, he => Assert.Equal(v0, he.Origin));
     }
+
+    [Fact]
+    public void RemoveFace_SingleTriangle_FaceIsGone()
+    {
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(Vector3.Zero);
+        var v1 = mesh.AddVertex(Vector3.UnitX);
+        var v2 = mesh.AddVertex(Vector3.UnitY);
+        var face = mesh.AddFace(v0, v1, v2);
+
+        mesh.RemoveFace(face);
+
+        Assert.Empty(mesh.Faces);
+    }
+
+    [Fact]
+    public void RemoveFace_HalfEdgesBecomesBoundary()
+    {
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(Vector3.Zero);
+        var v1 = mesh.AddVertex(Vector3.UnitX);
+        var v2 = mesh.AddVertex(Vector3.UnitY);
+        var face = mesh.AddFace(v0, v1, v2);
+        var he = face.HalfEdge;
+
+        mesh.RemoveFace(face);
+
+        Assert.Null(he.Face);
+        Assert.Null(he.Next.Face);
+        Assert.Null(he.Next.Next.Face);
+    }
+
+    [Fact]
+    public void RemoveVertex_RemovesVertexAndAdjacentFaces()
+    {
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(Vector3.Zero);
+        var v1 = mesh.AddVertex(Vector3.UnitX);
+        var v2 = mesh.AddVertex(Vector3.UnitY);
+        mesh.AddFace(v0, v1, v2);
+
+        mesh.RemoveVertex(v0);
+
+        Assert.DoesNotContain(v0, mesh.Vertices);
+        Assert.Empty(mesh.Faces);
+    }
 }

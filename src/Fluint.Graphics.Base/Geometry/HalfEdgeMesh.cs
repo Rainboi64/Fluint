@@ -83,8 +83,27 @@ public class HalfEdgeMesh : IGeometryMesh
         return face;
     }
 
-    public void RemoveVertex(IVertex v) => throw new NotImplementedException();
-    public void RemoveFace(IFace f) => throw new NotImplementedException();
+    public void RemoveFace(IFace f)
+    {
+        foreach (var he in GetFaceLoop(f).ToList())
+            ((GeometryHalfEdge)he).Face = null;
+        _faces.Remove((GeometryFace)f);
+    }
+
+    public void RemoveVertex(IVertex v)
+    {
+        var adjacentFaces = GetVertexStar(v)
+            .Where(he => he.Face != null)
+            .Select(he => he.Face)
+            .Distinct()
+            .ToList();
+
+        foreach (var f in adjacentFaces)
+            RemoveFace(f);
+
+        ((GeometryVertex)v).HalfEdge = null;
+        _vertices.Remove((GeometryVertex)v);
+    }
 
     public IEnumerable<IHalfEdge> GetFaceLoop(IFace f)
     {
