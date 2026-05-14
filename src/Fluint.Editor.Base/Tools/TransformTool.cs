@@ -42,8 +42,9 @@ public class TransformTool : ITool
 
         var input    = ctx.InputManager;
         var state    = ctx.GetState<TransformToolState>();
-        var viewProj = ctx.Camera.GetViewMatrix() * ctx.Camera.GetProjectionMatrix();
         var vp       = ctx.Viewport;
+        if (vp == null) return;
+        var viewProj = ctx.Camera.GetViewMatrix() * ctx.Camera.GetProjectionMatrix();
         var vpSize   = new Vector2(vp.Width, vp.Height);
         var mouse    = input.MouseLocation;
 
