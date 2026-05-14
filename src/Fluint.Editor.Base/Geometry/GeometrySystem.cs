@@ -14,6 +14,8 @@ public class GeometrySystem : IGeometrySystem
 
     public IReadOnlyCollection<IGeometryMesh> Meshes => _meshes;
     public SelectionMode SelectionMode { get; set; } = SelectionMode.Vertex;
+    public bool RenderSurfaces  { get; set; } = true;
+    public bool RenderWireframe { get; set; } = true;
 
     public void Register(IGeometryMesh component) => _meshes.Add(component);
     public void Purge(IGeometryMesh component) => _meshes.Remove(component);

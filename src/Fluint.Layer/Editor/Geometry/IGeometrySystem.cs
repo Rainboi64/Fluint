@@ -10,6 +10,8 @@ public interface IGeometrySystem : ISystem<IGeometryMesh>, IModule
 {
     IReadOnlyCollection<IGeometryMesh> Meshes { get; }
     SelectionMode SelectionMode { get; set; }
+    bool RenderSurfaces  { get; set; }
+    bool RenderWireframe { get; set; }
 
     bool Pick(Ray ray, out IVertex vertex);
     bool Pick(Ray ray, out IEdge edge);
