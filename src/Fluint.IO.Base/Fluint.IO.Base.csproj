@@ -73,4 +73,20 @@
     <ItemGroup>
         <ProjectReference Include="..\Fluint.Layer\Fluint.Layer.csproj"/>
     </ItemGroup>
+
+    <!-- On Apple Silicon, replace the bundled x86_64 libassimp with the Homebrew arm64 build -->
+    <Target Name="ReplaceAssimpWithArm64"
+            AfterTargets="Build"
+            Condition="$([MSBuild]::IsOSPlatform('OSX')) AND $([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture) == 'Arm64'">
+        <PropertyGroup>
+            <HomebrewPrefix Condition="Exists('/opt/homebrew/lib/libassimp.dylib')">/opt/homebrew/lib</HomebrewPrefix>
+            <HomebrewPrefix Condition="'$(HomebrewPrefix)' == '' AND Exists('/usr/local/lib/libassimp.dylib')">/usr/local/lib</HomebrewPrefix>
+        </PropertyGroup>
+        <Warning Condition="'$(HomebrewPrefix)' == ''"
+                 Text="arm64 libassimp not found. Run: brew install assimp" />
+        <Copy Condition="'$(HomebrewPrefix)' != ''"
+              SourceFiles="$(HomebrewPrefix)/libassimp.dylib"
+              DestinationFiles="$(OutputPath)libassimp.dylib"
+              OverwriteReadOnlyFiles="true" />
+    </Target>
 </Project>
