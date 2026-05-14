@@ -86,10 +86,56 @@ public class HalfEdgeMesh : IGeometryMesh
     public void RemoveVertex(IVertex v) => throw new NotImplementedException();
     public void RemoveFace(IFace f) => throw new NotImplementedException();
 
-    public IEnumerable<IHalfEdge> GetVertexStar(IVertex v) => throw new NotImplementedException();
-    public IEnumerable<IHalfEdge> GetFaceLoop(IFace f) => throw new NotImplementedException();
-    public IEnumerable<IVertex> GetFaceVertices(IFace f) => throw new NotImplementedException();
-    public IEnumerable<IFace> GetAdjacentFaces(IFace f) => throw new NotImplementedException();
+    public IEnumerable<IHalfEdge> GetFaceLoop(IFace f)
+    {
+        var start = f.HalfEdge;
+        var current = start;
+        do
+        {
+            yield return current;
+            current = current.Next;
+        } while (current != start);
+    }
+
+    public IEnumerable<IVertex> GetFaceVertices(IFace f)
+    {
+        foreach (var he in GetFaceLoop(f))
+            yield return he.Origin;
+    }
+
+    public IEnumerable<IFace> GetAdjacentFaces(IFace f)
+    {
+        foreach (var he in GetFaceLoop(f))
+        {
+            if (he.Twin?.Face != null)
+                yield return he.Twin.Face;
+        }
+    }
+
+    public IEnumerable<IHalfEdge> GetVertexStar(IVertex v)
+    {
+        if (v.HalfEdge is null) yield break;
+        var start = v.HalfEdge;
+        var current = start;
+        var hitBoundary = false;
+
+        do
+        {
+            yield return current;
+            if (current.Twin is null) { hitBoundary = true; break; }
+            current = current.Twin.Next;
+        } while (current != start);
+
+        if (!hitBoundary) yield break;
+
+        // Walk backward via Prev.Twin to capture the other side of a boundary vertex
+        current = start.Prev?.Twin;
+        while (current != null && current != start)
+        {
+            yield return current;
+            current = current.Prev?.Twin;
+        }
+    }
 
     public PositionNormalUvtidVertex[] ToVertexArray() => throw new NotImplementedException();
 }

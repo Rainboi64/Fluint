@@ -77,4 +77,70 @@ public class HalfEdgeMeshTests
         Assert.Equal(h0, h0.Prev.Prev.Prev);
         Assert.Equal(h0, h0.Next.Prev);
     }
+
+    [Fact]
+    public void GetFaceLoop_Triangle_YieldsThreeHalfEdges()
+    {
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(Vector3.Zero);
+        var v1 = mesh.AddVertex(Vector3.UnitX);
+        var v2 = mesh.AddVertex(Vector3.UnitY);
+        var face = mesh.AddFace(v0, v1, v2);
+
+        var loop = mesh.GetFaceLoop(face).ToList();
+        Assert.Equal(3, loop.Count);
+    }
+
+    [Fact]
+    public void GetFaceVertices_Quad_YieldsFourVerticesInOrder()
+    {
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(new Vector3(0, 0, 0));
+        var v1 = mesh.AddVertex(new Vector3(1, 0, 0));
+        var v2 = mesh.AddVertex(new Vector3(1, 1, 0));
+        var v3 = mesh.AddVertex(new Vector3(0, 1, 0));
+        var face = mesh.AddFace(v0, v1, v2, v3);
+
+        var verts = mesh.GetFaceVertices(face).ToList();
+        Assert.Equal(new[] { v0, v1, v2, v3 }, verts);
+    }
+
+    [Fact]
+    public void GetAdjacentFaces_TwoTriangles_FindsNeighbour()
+    {
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(new Vector3(0, 0, 0));
+        var v1 = mesh.AddVertex(new Vector3(1, 0, 0));
+        var v2 = mesh.AddVertex(new Vector3(0, 1, 0));
+        var v3 = mesh.AddVertex(new Vector3(1, 1, 0));
+        var f0 = mesh.AddFace(v0, v1, v2);
+        var f1 = mesh.AddFace(v1, v3, v2);
+
+        var neighbours = mesh.GetAdjacentFaces(f0).ToList();
+        Assert.Contains(f1, neighbours);
+    }
+
+    [Fact]
+    public void GetVertexStar_IsolatedVertex_YieldsNothing()
+    {
+        var mesh = new HalfEdgeMesh();
+        var v = mesh.AddVertex(Vector3.Zero);
+        Assert.Empty(mesh.GetVertexStar(v));
+    }
+
+    [Fact]
+    public void GetVertexStar_SharedVertex_YieldsBothOutgoingHalfEdges()
+    {
+        var mesh = new HalfEdgeMesh();
+        var v0 = mesh.AddVertex(new Vector3(0, 0, 0));
+        var v1 = mesh.AddVertex(new Vector3(1, 0, 0));
+        var v2 = mesh.AddVertex(new Vector3(0, 1, 0));
+        var v3 = mesh.AddVertex(new Vector3(-1, 0, 0));
+        mesh.AddFace(v0, v1, v2);
+        mesh.AddFace(v0, v2, v3);
+
+        var star = mesh.GetVertexStar(v0).ToList();
+        Assert.True(star.Count >= 2);
+        Assert.All(star, he => Assert.Equal(v0, he.Origin));
+    }
 }
