@@ -46,6 +46,7 @@ public class RayTracerRenderer
 
         while (_running)
         {
+            world.Update(0f);
             var pixels = new Color4[_width * _height];
             var tiles = BuildTiles(16);
 

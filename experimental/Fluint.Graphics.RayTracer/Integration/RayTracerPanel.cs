@@ -18,7 +18,7 @@ public class RayTracerPanel : IRayTracerPanel
         _packet = packet;
         Width = 512;
         Height = 512;
-        SamplesPerPixel = 4;
+        SamplesPerPixel = 1;
         MaxDepth = 8;
         Scene = new CornellBox();
     }

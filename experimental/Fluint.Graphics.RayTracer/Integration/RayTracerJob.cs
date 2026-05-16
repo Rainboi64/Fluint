@@ -1,7 +1,9 @@
 using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Editor.Geometry;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Jobs;
 using Fluint.Layer.Windowing;
+using Fluint.Graphics.RayTracer.Scenes;
 
 namespace Fluint.Graphics.RayTracer.Integration;
 
@@ -21,6 +23,7 @@ public class RayTracerJob : IJob
         {
             var window = (IWindow)args.Invoker;
             _panel = _packet.CreateScoped<IRayTracerPanel>();
+            _panel.Scene = new GeometryMeshWorld(_packet.GetSingleton<IGeometrySystem>());
             _panel.Initialize(window.UILayer, _packet.CreateScoped<IGraphicsFactory>());
         }
         _panel.Tick();
