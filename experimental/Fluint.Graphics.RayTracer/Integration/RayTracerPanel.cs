@@ -31,6 +31,8 @@ public class RayTracerPanel : IRayTracerPanel
 
     public void Initialize(IUILayer layer, IGraphicsFactory factory)
     {
+        if (_renderer != null) return;
+
         var texFactory = factory.CreateTextureFactory();
         _texture = texFactory.CreateTexture(Width, Height);
 
@@ -55,6 +57,6 @@ public class RayTracerPanel : IRayTracerPanel
     {
         var buf = _renderer?.ConsumeBuffer();
         if (buf != null)
-            _texture!.SetData(buf);
+            _texture?.SetData(buf);
     }
 }
