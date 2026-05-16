@@ -44,11 +44,18 @@ public class RayTracerRenderer
     {
         world.Start();
 
+        var accum  = new float[_width * _height * 3]; // R,G,B sums per pixel
+        int passes = 0;
+        var tiles  = BuildTiles(16);
+
         while (_running)
         {
-            world.Update(0f);
-            var pixels = new Color4[_width * _height];
-            var tiles = BuildTiles(16);
+            bool dirty = world.Update(0f);
+            if (dirty)
+            {
+                Array.Clear(accum, 0, accum.Length);
+                passes = 0;
+            }
 
             Parallel.ForEach(tiles,
                 new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) },
@@ -59,27 +66,22 @@ public class RayTracerRenderer
                     for (int y = tile.y; y < ey; y++)
                     for (int x = tile.x; x < ex; x++)
                     {
-                        var acc = new Color4(0f);
                         for (int s = 0; s < _spp; s++)
                         {
                             float u = (x + RayMath.RandomFloat()) / (_width  - 1);
                             float v = (y + RayMath.RandomFloat()) / (_height - 1);
-                            var ray   = world.Camera.GetRay(u, v);
-                            var color = Trace(ray, world, _maxDepth);
-                            acc.Red   += color.Red;
-                            acc.Green += color.Green;
-                            acc.Blue  += color.Blue;
+                            var color = Trace(world.Camera.GetRay(u, v), world, _maxDepth);
+                            // flip Y: ray tracer origin is bottom-left, texture origin is top-left
+                            int idx = ((_height - 1 - y) * _width + x) * 3;
+                            accum[idx]     += color.Red;
+                            accum[idx + 1] += color.Green;
+                            accum[idx + 2] += color.Blue;
                         }
-                        acc.Red   /= _spp;
-                        acc.Green /= _spp;
-                        acc.Blue  /= _spp;
-                        acc.Alpha  = 1f;
-                        // flip Y: ray tracer origin is bottom-left, texture origin is top-left
-                        pixels[(_height - 1 - y) * _width + x] = acc;
                     }
                 });
 
-            Interlocked.Exchange(ref _readyBuffer, ToRgba8(pixels));
+            passes++;
+            Interlocked.Exchange(ref _readyBuffer, ToRgba8(accum, passes * _spp));
         }
     }
 
@@ -103,14 +105,15 @@ public class RayTracerRenderer
             1f);
     }
 
-    private byte[] ToRgba8(Color4[] pixels)
+    private byte[] ToRgba8(float[] accum, int totalSamples)
     {
-        var buf = new byte[pixels.Length * 4];
-        for (int i = 0; i < pixels.Length; i++)
+        var buf = new byte[_width * _height * 4];
+        float inv = 1f / totalSamples;
+        for (int i = 0; i < _width * _height; i++)
         {
-            buf[i*4+0] = RayMath.GammaToByte(pixels[i].Red);
-            buf[i*4+1] = RayMath.GammaToByte(pixels[i].Green);
-            buf[i*4+2] = RayMath.GammaToByte(pixels[i].Blue);
+            buf[i*4+0] = RayMath.GammaToByte(accum[i*3+0] * inv);
+            buf[i*4+1] = RayMath.GammaToByte(accum[i*3+1] * inv);
+            buf[i*4+2] = RayMath.GammaToByte(accum[i*3+2] * inv);
             buf[i*4+3] = 255;
         }
         return buf;

@@ -9,7 +9,8 @@ public abstract class World : HittableList
     public TracerCamera Camera { get; protected set; } = null!;
 
     public abstract void Start();
-    public virtual void Update(float deltaTime) { }
+    // Returns true if the scene was rebuilt this tick (renderer should reset accumulation).
+    public virtual bool Update(float deltaTime) => false;
 
     // Return sky/background color for rays that miss all geometry.
     // Default is black (correct for enclosed scenes like Cornell Box).

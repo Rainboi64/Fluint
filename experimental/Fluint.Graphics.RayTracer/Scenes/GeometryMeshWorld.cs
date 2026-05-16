@@ -23,13 +23,14 @@ public class GeometryMeshWorld : World
 
     public override void Start() => Rebuild();
 
-    public override void Update(float deltaTime)
+    public override bool Update(float deltaTime)
     {
         var meshes = _geometry.Meshes;
         bool dirty = meshes.Count != _versions.Count
             || meshes.Any(m => !_versions.TryGetValue(m, out int v) || v != m.Version);
 
         if (dirty) Rebuild();
+        return dirty;
     }
 
     private void Rebuild()
