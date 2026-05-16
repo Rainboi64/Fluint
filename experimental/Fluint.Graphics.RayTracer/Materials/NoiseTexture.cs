@@ -5,7 +5,7 @@ namespace Fluint.Graphics.RayTracer.Materials;
 
 public class NoiseTexture : IProceduralTexture
 {
-    private readonly PerlinNoise _noise = new(new Random());
+    private readonly PerlinNoise _noise = new(Random.Shared);
     private readonly float _scale;
 
     public NoiseTexture(float scale = 1f) => _scale = scale;
