@@ -35,6 +35,7 @@ public class RayTracerPanel : IRayTracerPanel
 
         var texFactory = factory.CreateTextureFactory();
         _texture = texFactory.CreateTexture(Width, Height);
+        _texture.SetData(new byte[Width * Height * 4]); // initialize with black so texture is valid before first frame
 
         var texView = _packet.CreateScoped<ITextureView>();
         texView.Size = new Vector2i(Width, Height);
