@@ -42,8 +42,10 @@ public static class RayMath
         }
     }
 
+    // v and n must be normalized
     public static Vector3 Reflect(Vector3 v, Vector3 n) => v - 2f * Vector3.Dot(v, n) * n;
 
+    // uv and n must be normalized unit vectors
     public static Vector3 Refract(Vector3 uv, Vector3 n, float etaiOverEtat)
     {
         float cosTheta = MathF.Min(Vector3.Dot(-uv, n), 1f);
@@ -52,9 +54,9 @@ public static class RayMath
         return rOutPerp + rOutParallel;
     }
 
-    public static float Reflectance(float cosine, float refIdx)
+    public static float Reflectance(float cosine, float refRatio)
     {
-        float r0 = (1f - refIdx) / (1f + refIdx);
+        float r0 = (1f - refRatio) / (1f + refRatio);
         r0 *= r0;
         return r0 + (1f - r0) * MathF.Pow(1f - cosine, 5f);
     }
@@ -65,6 +67,7 @@ public static class RayMath
         return MathF.Abs(v.X) < s && MathF.Abs(v.Y) < s && MathF.Abs(v.Z) < s;
     }
 
+    // gamma 2.0 (linear to sRGB approx): sqrt(linear) * 255
     public static byte GammaToByte(float v) =>
         (byte)(MathF.Sqrt(Math.Clamp(v, 0f, 1f)) * 255f + 0.5f);
 }
