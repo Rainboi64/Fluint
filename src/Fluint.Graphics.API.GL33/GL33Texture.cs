@@ -64,22 +64,25 @@ internal class GL33Texture : ITexture, IDisposable
         _height = height;
         _nativeTexture = GL.GenTexture();
         GL.BindTexture(TextureTarget.Texture2D, _nativeTexture);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)nearest.MinFilterToOpenTK());
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)nearest.MagFilterToOpenTK());
         GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapR, (int)textureAddressMode.ToOpenTK());
         GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)textureAddressMode.ToOpenTK());
 
         GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba, _width, _height, 0, PixelFormat.Rgba, PixelType.UnsignedByte, IntPtr.Zero);
 
-        View = new GL33TextureView(this);    }
+        View = new GL33TextureView(this);
+    }
 
     public void SetData<T>(T[] data) where T : struct
     {
-        GL.TexImage2D(
+        GL.BindTexture(TextureTarget.Texture2D, _nativeTexture);
+        GL.TexSubImage2D(
             TextureTarget.Texture2D,
             0,
-            PixelInternalFormat.Rgba,
+            0, 0,
             _width,
             _height,
-            0,
             PixelFormat.Rgba,
             PixelType.UnsignedByte,
             data);
