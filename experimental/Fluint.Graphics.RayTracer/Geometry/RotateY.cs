@@ -48,7 +48,7 @@ public class RotateY : IHittable
         var p  = new Vector3( _cos*record!.Point.X  + _sin*record.Point.Z,  record.Point.Y,  -_sin*record.Point.X  + _cos*record.Point.Z);
         var n  = new Vector3( _cos*record.Normal.X  + _sin*record.Normal.Z, record.Normal.Y, -_sin*record.Normal.X  + _cos*record.Normal.Z);
         record.Point = p;
-        record.SetFaceNormal(rot, n);
+        record.SetFaceNormal(ray, n);
         return true;
     }
 
