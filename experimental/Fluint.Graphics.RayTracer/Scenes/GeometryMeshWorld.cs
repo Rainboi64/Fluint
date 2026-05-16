@@ -99,6 +99,17 @@ public class GeometryMeshWorld : World
         return new TracerCamera(lookFrom, center, Vector3.UnitY, 60f, 1f, 0f, dist);
     }
 
+    public override Color4 Background(TracerRay ray)
+    {
+        // Sky gradient: pale blue at horizon, white overhead
+        float t = 0.5f * (Vector3.Normalize(ray.Direction).Y + 1f);
+        return new Color4(
+            1f - t * 0.3f,
+            1f - t * 0.1f,
+            1f,
+            1f);
+    }
+
     private static TracerCamera FallbackCamera() =>
         new(new Vector3(0f, 0f, 5f), Vector3.Zero, Vector3.UnitY, 60f, 1f, 0f, 5f);
 }

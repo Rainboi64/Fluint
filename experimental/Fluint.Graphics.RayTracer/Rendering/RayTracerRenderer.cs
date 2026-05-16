@@ -83,12 +83,12 @@ public class RayTracerRenderer
         }
     }
 
-    private static Color4 Trace(TracerRay ray, IHittable world, int depth)
+    private static Color4 Trace(TracerRay ray, World world, int depth)
     {
         if (depth <= 0) return Color4.Black;
 
         if (!world.Hit(ray, 0.001f, float.MaxValue, out var rec))
-            return Color4.Black;
+            return world.Background(ray);
 
         var emitted = rec!.Material!.Emitted(rec.U, rec.V, rec.Point);
 
