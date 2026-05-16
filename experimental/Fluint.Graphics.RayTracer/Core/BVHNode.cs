@@ -11,7 +11,13 @@ public class BVHNode : IHittable
     private readonly AABB _box;
 
     public BVHNode(IList<IHittable> objects, float time0, float time1)
-        : this(objects, 0, objects.Count, time0, time1, new Random()) { }
+        : this(CheckNotEmpty(objects), 0, objects.Count, time0, time1, Random.Shared) { }
+
+    private static IList<IHittable> CheckNotEmpty(IList<IHittable> objects)
+    {
+        if (objects.Count == 0) throw new ArgumentException("Cannot build BVH from empty list.", nameof(objects));
+        return objects;
+    }
 
     private BVHNode(IList<IHittable> objects, int start, int end, float time0, float time1, Random rng)
     {
@@ -47,7 +53,7 @@ public class BVHNode : IHittable
         if (!_box.Hit(ray, tMin, tMax)) return false;
 
         bool hitLeft  = _left.Hit(ray, tMin, tMax, out record);
-        bool hitRight = _right.Hit(ray, tMin, hitLeft ? record!.T : tMax, out var rr);
+        bool hitRight = _right.Hit(ray, tMin, hitLeft && record != null ? record.T : tMax, out var rr);
 
         if (hitRight) record = rr;
         return hitLeft || hitRight;
