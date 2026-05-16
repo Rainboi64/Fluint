@@ -14,6 +14,7 @@ public struct AABB
     {
         for (int a = 0; a < 3; a++)
         {
+            // IEEE 754: 1/0 = ±Infinity; the slab test still works correctly with Infinity values
             float invD = 1f / GetComponent(ray.Direction, a);
             float t0 = (GetComponent(Min, a) - GetComponent(ray.Position, a)) * invD;
             float t1 = (GetComponent(Max, a) - GetComponent(ray.Position, a)) * invD;

@@ -19,6 +19,7 @@ public class Canvas
         _counts = new int[width * height];
     }
 
+    // Not thread-safe — call from a single thread only; the renderer uses local arrays for parallel work
     public void AddSample(int x, int y, Color4 color)
     {
         int i = y * Width + x;
