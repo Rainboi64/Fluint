@@ -1,4 +1,4 @@
-# Black Hole Ray Tracer — Design Spec
+x2# Black Hole Ray Tracer — Design Spec
 _Date: 2026-05-17_
 
 ## Overview
