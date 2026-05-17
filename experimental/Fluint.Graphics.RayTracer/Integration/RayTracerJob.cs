@@ -17,13 +17,16 @@ public class RayTracerJob : IJob
     public JobSchedule Schedule => JobSchedule.WindowRender;
     public int Priority => 50;
 
+    public static GeometryMeshWorld? ActiveWorld { get; private set; }
+
     public void Start(JobArgs args)
     {
         if (_panel == null)
         {
             var window = (IWindow)args.Invoker;
             _panel = _packet.CreateScoped<IRayTracerPanel>();
-            _panel.Scene = new GeometryMeshWorld(_packet.GetSingleton<IGeometrySystem>());
+            ActiveWorld = new GeometryMeshWorld(_packet.GetSingleton<IGeometrySystem>());
+            _panel.Scene = ActiveWorld;
             _panel.Initialize(window.UILayer, _packet.CreateScoped<IGraphicsFactory>());
         }
         _panel.Tick();

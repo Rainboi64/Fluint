@@ -1,0 +1,73 @@
+using Fluint.Layer;
+using Fluint.Layer.Mathematics;
+using Fluint.Layer.SDK;
+using Fluint.Graphics.RayTracer.Objects;
+
+namespace Fluint.Graphics.RayTracer.Integration;
+
+[Module("Black Hole", "Add or remove a black hole from the active ray tracer scene",
+    "blackhole add [x y z [rs]]  |  blackhole clear")]
+public class BlackHoleLambda : ILambda
+{
+    public string Command => "blackhole";
+
+    public LambdaObject Run(string[] args)
+    {
+        var world = RayTracerJob.ActiveWorld;
+        if (world is null)
+            return LambdaObject.Error("No active ray tracer scene — open the Ray Tracer panel first.");
+
+        if (args.Length == 0)
+            return LambdaObject.Error("usage: blackhole add [x y z [rs]]  |  blackhole clear");
+
+        switch (args[0])
+        {
+            case "clear":
+                world.BlackHoles.Clear();
+                world.Rebuild();
+                return new LambdaObject("Black hole removed.", LambdaStatus.Success);
+
+            case "add":
+            {
+                var p = new BlackHoleParams
+                {
+                    Position            = new Vector3(0f, 0f, 0f),
+                    SchwarzschildRadius = 1.0f,
+                    DiskInnerRadius     = 2.0f,
+                    DiskOuterRadius     = 6.0f,
+                    DiskBrightness      = 3.0f,
+                    DiskAngularVelocity = 0.3f,
+                    InfluenceRadius     = 20.0f
+                };
+
+                if (args.Length >= 4 &&
+                    float.TryParse(args[1], out float x) &&
+                    float.TryParse(args[2], out float y) &&
+                    float.TryParse(args[3], out float z))
+                {
+                    p.Position = new Vector3(x, y, z);
+                }
+
+                if (args.Length >= 5 && float.TryParse(args[4], out float rs))
+                {
+                    p.SchwarzschildRadius = rs;
+                    p.InfluenceRadius     = rs * 20f;
+                }
+
+                if (world.BlackHoles.Count == 0)
+                    world.BlackHoles.Add(p);
+                else
+                    world.BlackHoles[0] = p;
+
+                world.Rebuild();
+
+                return new LambdaObject(
+                    $"Black hole added at ({p.Position.X:F1}, {p.Position.Y:F1}, {p.Position.Z:F1}), rs={p.SchwarzschildRadius:F2}.",
+                    LambdaStatus.Success);
+            }
+
+            default:
+                return LambdaObject.Error($"Unknown subcommand '{args[0]}'. Use: blackhole add | blackhole clear");
+        }
+    }
+}
