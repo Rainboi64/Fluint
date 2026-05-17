@@ -35,7 +35,10 @@ public class Viewport : IViewport
 
     public void Tick()
     {
-        ImGui.Image(new IntPtr(SwapChain.TextureView.Handle), new Vector2(Size.X, Size.Y));
+        // Flip UV vertically: OpenGL FBO stores Y=0 at the bottom, so without the flip
+        // the texture would display upside-down in ImGui (which expects V=0 at the top).
+        ImGui.Image(new IntPtr(SwapChain.TextureView.Handle), new Vector2(Size.X, Size.Y),
+                    new Vector2(0, 1), new Vector2(1, 0));
         OverlayAction?.Invoke();
     }
 

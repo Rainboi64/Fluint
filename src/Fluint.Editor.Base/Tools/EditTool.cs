@@ -113,6 +113,8 @@ public class EditTool : ITool
 
         foreach (var v in movedVertices)
             v.Position += delta;
+
+        _system.InvalidateGeometry();
     }
 
     private void RebuildGizmos()

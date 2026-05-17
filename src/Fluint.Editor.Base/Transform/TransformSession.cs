@@ -43,10 +43,44 @@ public sealed class TransformSession
         _targets = new List<IVertex>();
         foreach (var mesh in system.Meshes)
         {
-            if (system.ActiveMesh != null && mesh == system.ActiveMesh)
-                _targets.AddRange(mesh.Vertices.Where(v => v.Selected));
-            else if (mesh.Selected)
+            if (mesh.Selected)
+            {
                 _targets.AddRange(mesh.Vertices);
+                continue;
+            }
+            if (system.ActiveMesh == null || mesh != system.ActiveMesh) continue;
+
+            switch (system.SelectionMode)
+            {
+                case SelectionMode.Vertex:
+                    _targets.AddRange(mesh.Vertices.Where(v => v.Selected));
+                    break;
+                case SelectionMode.Edge:
+                {
+                    var seen = new HashSet<IVertex>();
+                    foreach (var e in mesh.Edges.Where(e => e.Selected))
+                    {
+                        if (seen.Add(e.HalfEdge.Origin))      _targets.Add(e.HalfEdge.Origin);
+                        if (seen.Add(e.HalfEdge.Next.Origin)) _targets.Add(e.HalfEdge.Next.Origin);
+                    }
+                    break;
+                }
+                case SelectionMode.Face:
+                {
+                    var seen = new HashSet<IVertex>();
+                    foreach (var f in mesh.Faces.Where(f => f.Selected))
+                    {
+                        var he = f.HalfEdge;
+                        var start = he;
+                        do
+                        {
+                            if (seen.Add(he.Origin)) _targets.Add(he.Origin);
+                            he = he.Next;
+                        } while (he != start);
+                    }
+                    break;
+                }
+            }
         }
 
         _beforeSnapshot = new Dictionary<IVertex, Vector3>(_targets.Count);
@@ -59,7 +93,8 @@ public sealed class TransformSession
         _centroid = _targets.Count > 0 ? sum / _targets.Count : Vector3.Zero;
     }
 
-    public void Update(Vector2 mouseDelta, Matrix viewProj, Vector2 viewportSize, Vector2 mousePos)
+    public void Update(Vector2 mouseDelta, Matrix viewProj, Vector2 viewportSize, Vector2 mousePos,
+                       Vector2 vpPos = default)
     {
         if (_firstUpdate)
         {
@@ -75,9 +110,9 @@ public sealed class TransformSession
 
         switch (Type)
         {
-            case TransformType.Translate: ApplyTranslate(mouseDelta, viewProj, viewportSize); break;
-            case TransformType.Scale:     ApplyScale(mousePos);                               break;
-            case TransformType.Rotate:    ApplyRotate(mousePos, viewProj, viewportSize);      break;
+            case TransformType.Translate: ApplyTranslate(mouseDelta, viewProj, viewportSize);        break;
+            case TransformType.Scale:     ApplyScale(mousePos);                                      break;
+            case TransformType.Rotate:    ApplyRotate(mousePos, viewProj, viewportSize, vpPos);      break;
         }
 
         _prevMousePos = mousePos;
@@ -140,40 +175,62 @@ public sealed class TransformSession
 
     private void ApplyTranslate(Vector2 mouseDelta, Matrix viewProj, Vector2 viewportSize)
     {
-        _ndcAccumulated += new Vector2(
-             mouseDelta.X / viewportSize.X * 2f,
-            -mouseDelta.Y / viewportSize.Y * 2f
-        );
+        if (Constraint == AxisConstraint.Free)
+        {
+            // Free: accumulate 2D NDC offset and unproject to world
+            _ndcAccumulated += new Vector2(
+                 mouseDelta.X / viewportSize.X * 2f,
+                -mouseDelta.Y / viewportSize.Y * 2f
+            );
+            var invVP    = Matrix.Invert(viewProj);
+            var centClip = Vector4.Transform(new Vector4(_centroid, 1f), viewProj);
+            var centNdc  = centClip / centClip.W;
+            var tNdc     = new Vector4(centNdc.X + _ndcAccumulated.X,
+                                       centNdc.Y + _ndcAccumulated.Y,
+                                       centNdc.Z, 1f);
+            var tWorld   = Vector4.Transform(tNdc, invVP); tWorld /= tWorld.W;
+            var delta    = new Vector3(tWorld.X, tWorld.Y, tWorld.Z) - _centroid;
+            foreach (var v in _targets) v.Position = _beforeSnapshot[v] + delta;
+            return;
+        }
 
-        var invVP        = Matrix.Invert(viewProj);
-        var centroidClip = Vector4.Transform(new Vector4(_centroid, 1f), viewProj);
-        var centroidNdc  = centroidClip / centroidClip.W;
+        // Constrained: project mouse movement onto the screen-space direction of the world axis.
+        // This ensures dragging along the visible axis arrow produces movement on that axis,
+        // regardless of camera orientation.
+        var worldAxis  = ConstraintToWorldAxis();
+        var screenAxis = ProjectAxisToScreen(worldAxis, viewProj, viewportSize);
+        float axisLen  = screenAxis.Length();
+        if (axisLen < float.Epsilon) return;
 
-        var targetNdc  = new Vector4(centroidNdc.X + _ndcAccumulated.X,
-                                     centroidNdc.Y + _ndcAccumulated.Y,
-                                     centroidNdc.Z, 1f);
-        var targetWorld = Vector4.Transform(targetNdc, invVP);
-        targetWorld    /= targetWorld.W;
+        // mouseDelta and screenAxis are both in ImGui screen space (Y-down);
+        // ProjectAxisToScreen already negates Y for the NDC→screen conversion.
+        var screenDelta = new Vector2(mouseDelta.X, mouseDelta.Y);
+        float projPx    = Vector2.Dot(screenDelta, screenAxis / axisLen);
 
-        var totalDelta = new Vector3(targetWorld.X, targetWorld.Y, targetWorld.Z) - _centroid;
-        totalDelta     = ConstrainTranslate(totalDelta, viewProj);
+        // projPx pixels = (projPx / axisLen) world units along worldAxis
+        _ndcAccumulated.X += projPx / axisLen;
 
-        foreach (var v in _targets)
-            v.Position = _beforeSnapshot[v] + totalDelta;
+        var totalDelta = worldAxis * _ndcAccumulated.X;
+        foreach (var v in _targets) v.Position = _beforeSnapshot[v] + totalDelta;
     }
 
-    private Vector3 ConstrainTranslate(Vector3 delta, Matrix viewProj)
+    /// <summary>
+    /// Returns the screen-space vector (in pixels, viewport-relative) that corresponds
+    /// to moving 1 world unit along <paramref name="worldAxis"/> from the centroid.
+    /// vpPos cancels out in the delta, so only vpSize is needed.
+    /// </summary>
+    private Vector2 ProjectAxisToScreen(Vector3 worldAxis, Matrix viewProj, Vector2 viewportSize)
     {
-        return Constraint switch
-        {
-            AxisConstraint.X      => new Vector3(delta.X, 0, 0),
-            AxisConstraint.Y      => new Vector3(0, delta.Y, 0),
-            AxisConstraint.Z      => new Vector3(0, 0, delta.Z),
-            AxisConstraint.LocalX => ProjectOntoAxis(delta, GetLocalAxis(0)),
-            AxisConstraint.LocalY => ProjectOntoAxis(delta, GetLocalAxis(1)),
-            AxisConstraint.LocalZ => ProjectOntoAxis(delta, GetLocalAxis(2)),
-            _                     => delta
-        };
+        var c0 = Vector4.Transform(new Vector4(_centroid,             1f), viewProj);
+        var c1 = Vector4.Transform(new Vector4(_centroid + worldAxis, 1f), viewProj);
+        if (MathF.Abs(c0.W) < float.Epsilon || MathF.Abs(c1.W) < float.Epsilon) return Vector2.Zero;
+        var ndc0 = new Vector2(c0.X / c0.W, c0.Y / c0.W);
+        var ndc1 = new Vector2(c1.X / c1.W, c1.Y / c1.W);
+        // NDC → screen pixels; Y flipped (NDC +Y = screen −Y)
+        return new Vector2(
+             (ndc1.X - ndc0.X) * viewportSize.X * 0.5f,
+            -(ndc1.Y - ndc0.Y) * viewportSize.Y * 0.5f
+        );
     }
 
     // ── Scale ──────────────────────────────────────────────────────────────
@@ -212,12 +269,12 @@ public sealed class TransformSession
 
     // ── Rotate ────────────────────────────────────────────────────────────
 
-    private void ApplyRotate(Vector2 mousePos, Matrix viewProj, Vector2 viewportSize)
+    private void ApplyRotate(Vector2 mousePos, Matrix viewProj, Vector2 viewportSize, Vector2 vpPos)
     {
         var clip     = Vector4.Transform(new Vector4(_centroid, 1f), viewProj);
         var ndc      = clip / clip.W;
-        var screenCx = (ndc.X * 0.5f + 0.5f) * viewportSize.X;
-        var screenCy = (1f - (ndc.Y * 0.5f + 0.5f)) * viewportSize.Y;
+        var screenCx = (ndc.X * 0.5f + 0.5f) * viewportSize.X + vpPos.X;
+        var screenCy = (1f - (ndc.Y * 0.5f + 0.5f)) * viewportSize.Y + vpPos.Y;
         var screenC  = new Vector2(screenCx, screenCy);
 
         var prev = _prevMousePos - screenC;

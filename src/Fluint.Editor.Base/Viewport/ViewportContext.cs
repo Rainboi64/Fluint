@@ -97,9 +97,9 @@ public class ViewportContext : IViewportContext
 
         Camera.Viewport = new Layer.Mathematics.Viewport(0, 0, 500, 500, cameraConfig.MinDepth, cameraConfig.MaxDepth);
         Camera.ProjectionMode = cameraConfig.ProjectionMode;
-        Camera.Position = new Vector3(0, 0, 0);
+        Camera.Position = new Vector3(0f, 5f, 10f);
         Camera.Zoom = cameraConfig.Zoom;
-        Camera.Pitch = -90;
+        Camera.Pitch = -27f;
 
         _viewportRenderer.Start();
 

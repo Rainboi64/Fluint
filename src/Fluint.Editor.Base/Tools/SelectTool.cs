@@ -1,4 +1,5 @@
 using System;
+using Fluint.Layer.Diagnostics;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Editor;
 using Fluint.Layer.Editor.Geometry;
@@ -21,11 +22,13 @@ public class SelectTool : ITool
 
     private readonly IGeometrySystem    _system;
     private readonly IEditorModeManager _modeManager;
+    private readonly ILogger            _logger;
 
     public SelectTool(ModulePacket packet)
     {
         _system      = packet.GetSingleton<IGeometrySystem>();
         _modeManager = packet.GetSingleton<IEditorModeManager>();
+        _logger      = packet.GetSingleton<ILogger>();
     }
 
     public void Begin(IViewportContext context)
@@ -37,20 +40,24 @@ public class SelectTool : ITool
     private void OnTick(object sender, TickEventArgs e)
     {
         if (sender is not IViewportContext ctx || !ctx.Focused) return;
-        if (ctx.Camera == null || ctx.Viewport == null || ctx.InputManager == null) return;
+        if (ctx.Camera is null || ctx.Viewport is null || ctx.InputManager is null) return;
 
         var input = ctx.InputManager;
         var state = ctx.GetState<SelectToolState>();
 
-        if (input.WasKeyPressed(Key.Tab))
+        if (ctx.BindingsManager.Get("MOVE_CAMERA") == InputState.Repeat) return;
+
+        if (input.IsKeyReleased(Key.Tab))
         {
             _modeManager.ToggleMode();
+            _logger.Information("[SelectTool] Mode toggled → {0}", _modeManager.Mode);
             return;
         }
 
         if (input.WasKeyPressed(Key.A))
         {
             ToggleSelectAll();
+            _logger.Debug("[SelectTool] Toggle-select-all in mode={0}", _modeManager.Mode);
             return;
         }
 
@@ -58,24 +65,27 @@ public class SelectTool : ITool
         {
             state.BoxSelectActive = true;
             state.BoxSelectStart  = input.MouseLocation;
+            _logger.Debug("[SelectTool] Box-select started at {0}", state.BoxSelectStart);
             return;
         }
 
         if (state.BoxSelectActive)
         {
-            if (input.WasMouseButtonPressed(MouseButton.Left))
+            if (input.StopDragging(MouseButton.Left))
             {
                 ExecuteBoxSelect(ctx, state.BoxSelectStart, input.MouseLocation);
+                _logger.Debug("[SelectTool] Box-select confirmed: {0} → {1}", state.BoxSelectStart, input.MouseLocation);
                 state.BoxSelectActive = false;
             }
             else if (input.WasKeyPressed(Key.Escape))
             {
                 state.BoxSelectActive = false;
+                _logger.Debug("[SelectTool] Box-select cancelled");
             }
             return;
         }
 
-        if (!input.WasMouseButtonPressed(MouseButton.Left)) return;
+        if (!input.StopDragging(MouseButton.Left)) return;
 
         var additive = input.IsKeyPressed(Key.LeftShift);
         var ray      = ScreenPointToRay(input.MouseLocation, ctx);
@@ -89,9 +99,15 @@ public class SelectTool : ITool
     private void HandleObjectPick(Ray ray, bool additive)
     {
         if (_system.PickMesh(ray, out var mesh))
+        {
             _system.SelectMesh(mesh, additive);
+            _logger.Information("[SelectTool] Mesh selected (additive={0})", additive);
+        }
         else if (!additive)
+        {
             _system.DeselectAllMeshes();
+            _logger.Debug("[SelectTool] Deselected all meshes");
+        }
     }
 
     private void HandleEditPick(Ray ray, bool additive)
@@ -99,13 +115,25 @@ public class SelectTool : ITool
         var mode = _system.SelectionMode;
 
         if (mode == SelectionMode.Vertex && _system.Pick(ray, out IVertex v))
+        {
             _system.Select(_system.ActiveMesh, v, additive);
+            _logger.Debug("[SelectTool] Vertex selected (additive={0})", additive);
+        }
         else if (mode == SelectionMode.Edge && _system.Pick(ray, out IEdge edge))
+        {
             _system.Select(_system.ActiveMesh, edge, additive);
+            _logger.Debug("[SelectTool] Edge selected (additive={0})", additive);
+        }
         else if (mode == SelectionMode.Face && _system.Pick(ray, out IFace face))
+        {
             _system.Select(_system.ActiveMesh, face, additive);
+            _logger.Debug("[SelectTool] Face selected (additive={0})", additive);
+        }
         else if (!additive)
+        {
             _system.DeselectAll();
+            _logger.Debug("[SelectTool] Deselected all sub-elements");
+        }
     }
 
     private void ToggleSelectAll()

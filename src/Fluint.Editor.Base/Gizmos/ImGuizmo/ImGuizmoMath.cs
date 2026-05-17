@@ -39,11 +39,15 @@ public static class ImGuizmoMath
         if (MathF.Abs(p0.W) < float.Epsilon) return 1f;
         p0 /= p0.W; p1 /= p1.W;
 
-        float clipLen = new Vector2(p1.X - p0.X, p1.Y - p0.Y).Length();
-        float aspect  = viewportSize.X / MathF.Max(viewportSize.Y, 1f);
-        if (aspect > 1f) clipLen /= aspect;
+        // Compute in pixel space so aspect ratio cancels out: 1 world unit along X and Y
+        // both produce the same pixel footprint for a standard perspective projection.
+        float clipLen = new Vector2(
+            (p1.X - p0.X) * viewportSize.X * 0.5f,
+            (p1.Y - p0.Y) * viewportSize.Y * 0.5f
+        ).Length();
 
-        return clipLen > float.Epsilon ? gizmoSizeClipSpace / clipLen : 1f;
+        float desiredPixels = gizmoSizeClipSpace * MathF.Min(viewportSize.X, viewportSize.Y) * 0.5f;
+        return clipLen > float.Epsilon ? desiredPixels / clipLen : 1f;
     }
 
     /// <summary>
