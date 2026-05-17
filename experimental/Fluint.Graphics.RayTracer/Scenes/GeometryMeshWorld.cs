@@ -8,6 +8,7 @@ using Fluint.Graphics.RayTracer.Camera;
 using Fluint.Graphics.RayTracer.Core;
 using Fluint.Graphics.RayTracer.Geometry;
 using Fluint.Graphics.RayTracer.Materials;
+using Fluint.Graphics.RayTracer.Objects;
 
 namespace Fluint.Graphics.RayTracer.Scenes;
 
@@ -15,6 +16,8 @@ public class GeometryMeshWorld : World
 {
     private readonly IGeometrySystem _geometry;
     private readonly Dictionary<IGeometryMesh, int> _versions = new();
+
+    public List<BlackHoleParams> BlackHoles { get; } = new();
 
     public GeometryMeshWorld(IGeometrySystem geometry)
     {
@@ -33,7 +36,7 @@ public class GeometryMeshWorld : World
         return dirty;
     }
 
-    private void Rebuild()
+    public void Rebuild()
     {
         Objects.Clear();
 
@@ -75,12 +78,17 @@ public class GeometryMeshWorld : World
             }
         }
 
+        var geometryScene = new HittableList();
         if (Objects.Count > 0)
         {
             var bvh = new BVHNode(Objects, 0f, 1f);
             Objects.Clear();
             Objects.Add(bvh);
+            geometryScene.Add(bvh);
         }
+
+        foreach (var bhp in BlackHoles)
+            Objects.Add(new BlackHole(bhp, geometryScene));
 
         Camera = FitCamera(aabbMin, aabbMax);
     }
