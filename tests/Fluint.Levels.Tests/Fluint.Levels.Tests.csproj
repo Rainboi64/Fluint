@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="xunit" Version="2.9.3"/>
+        <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0"/>
+        <!-- A glTF reader that was written by somebody else, to check the exporter with. -->
+        <PackageReference Include="SharpGLTF.Core" Version="1.0.7"/>
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Storage\Fluint.Storage.csproj"/>
+        <!--
+            Built before the tests but not referenced: the tests cannot name a class of a module, only ask for its
+            contract, exactly like the program. The DLLs are put into folders that the module loader scans.
+        -->
+        <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="CommandModule"/>
+        <ProjectReference Include="..\Fluint.Levels.Tests.Extension\Fluint.Levels.Tests.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionModule"/>
+        <Content Include="..\..\samples\levels\*.json" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
+    </ItemGroup>
+    <Target Name="CopyModules" AfterTargets="Build">
+        <Copy SourceFiles="@(LevelModule)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
+        <Copy SourceFiles="@(LevelModule);@(ExtensionModule)" DestinationFolder="$(OutDir)base-extended" SkipUnchangedFiles="true"/>
+        <Copy SourceFiles="@(LevelModule);@(CommandModule)" DestinationFolder="$(OutDir)base-commands" SkipUnchangedFiles="true"/>
+    </Target>
+</Project>

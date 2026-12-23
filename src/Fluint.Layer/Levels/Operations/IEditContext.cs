@@ -1,0 +1,95 @@
+//
+// IEditContext.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+#nullable enable
+
+using System.Collections.Generic;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Layer.Levels.Operations;
+
+/// <summary>
+///     What an operation works with: the document, the user who asked, and the only means of changing anything.
+///     Valid until the operation returns.
+/// </summary>
+public interface IEditContext
+{
+    LevelDocument Document
+    {
+        get;
+    }
+
+    LevelSession Session
+    {
+        get;
+    }
+
+    /// <summary>
+    ///     Finds an object by name or id.
+    /// </summary>
+    /// <exception cref="LevelEditException">There is none, or several share the name. Names the closest matches.</exception>
+    Entity Find(string reference);
+
+    /// <summary>
+    ///     Finds several objects. The word <c>@selection</c> stands for everything the user has selected. Each
+    ///     object is listed once.
+    /// </summary>
+    /// <exception cref="LevelEditException">The list is empty or something in it does not exist.</exception>
+    IReadOnlyList<Entity> FindAll(IReadOnlyList<string> references);
+
+    /// <summary>
+    ///     Like <see cref="FindAll" />, but a group or layer stands for everything in it and is itself left out.
+    /// </summary>
+    IReadOnlyList<Entity> FindMembers(IReadOnlyList<string> references);
+
+    /// <summary>Like <see cref="FindMembers" />, but only solids.</summary>
+    /// <exception cref="LevelEditException">None of them is a solid.</exception>
+    IReadOnlyList<Entity> FindSolids(IReadOnlyList<string> references);
+
+    /// <summary>The ids of the faces meant. See <see cref="FaceSelector" />.</summary>
+    /// <exception cref="LevelEditException">The solid has no such face. Lists the ones it has.</exception>
+    IReadOnlyList<int> FindFaces(Entity solid, FaceSelector faces);
+
+    /// <summary>The point moved to the user's grid, or unchanged when the user has snapping off.</summary>
+    Vector3 Snap(Vector3 point);
+
+    /// <summary>
+    ///     Creates an empty object on the user's active layer. Add components with <see cref="Set{T}" />.
+    /// </summary>
+    /// <param name="name">The name the caller asked for, or null.</param>
+    /// <param name="defaultName">Used with a number when <paramref name="name" /> is null: <c>box</c> gives <c>box-1</c>.</param>
+    /// <exception cref="LevelEditException">The name is taken or not allowed.</exception>
+    Entity Create(string? name, string defaultName);
+
+    /// <summary>
+    ///     Creates a solid from a shape given in world space. Its origin is put in the middle of its bounds.
+    /// </summary>
+    Entity CreateSolid(string? name, string defaultName, Solid worldShape);
+
+    /// <summary>Gives a new or existing object a name, after checking that it is free.</summary>
+    void Rename(Entity entity, string name);
+
+    /// <summary>A name that is free: <paramref name="wanted" /> itself or with a number behind it.</summary>
+    string FreeName(string wanted);
+
+    /// <summary>
+    ///     Adds or replaces a component. The type must be one of those in <c>Fluint.Layer.Levels</c>.
+    /// </summary>
+    void Set<T>(Entity entity, T component) where T : struct;
+
+    bool Remove<T>(Entity entity) where T : struct;
+
+    /// <summary>Copies an object with all its components under a new id. The name is not copied; give it one.</summary>
+    Entity Copy(Entity entity, string name);
+
+    /// <summary>Deletes an object. Deleting a group deletes what is in it.</summary>
+    void Delete(Entity entity);
+
+    /// <summary>Tells the caller about something that worked but may not be what they expected.</summary>
+    void Warn(string message);
+}

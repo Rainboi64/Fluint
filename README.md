@@ -40,6 +40,7 @@ Currently these modules include :
 * [``Fluint.SDK.Base``](.) is a module that provides a toolset to make the debugging and module creation process for developers and third-parties easier.
 * [``Fluint.SDK.Commands.Base``](.) is a module that contains the built-in console commands (the ones typed at the ``λ`` prompt).
 * [``Fluint.Mcp.Base``](.) is an optional module that offers the commands to AI agents as tools, through a Model Context Protocol server on this computer only. It is off unless started with ``--mcp``.
+* [``Fluint.Levels.*``](docs/articles/levels.md) are the modules of the level core: editing, operations, queries, export, pictures and commands for levels.
 * [``Fluint.Tasks.Base``](.) is a module for creating scheduled tasks that run at Fluint's runtime.
 * [``Fluint.Graphics.Base``](.) is a module responsible for rendering in Fluint which is abstracted over the individual graphics APIs.
 * [``Fluint.UI.Base``](.) contains an ImGui implementation of the UI library provided by Fluint.

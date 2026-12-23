@@ -1,0 +1,112 @@
+//
+// LevelPicture.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System.IO;
+using Fluint.Layer.Commands;
+using Fluint.Layer.Levels;
+
+namespace Fluint.Levels.Commands;
+
+[Command("level-picture", "Draws the current level into a PNG file in the folder \"pictures\" of the project and returns its path. " +
+                          "top, front (seen from the south) and side (seen from the west, z to the right) are drawings with a grid, " +
+                          "coordinates in metres and names; perspective is shaded 3D.",
+    Access = CommandAccess.Write)]
+public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRenderer? renderer = null,
+    ILevelEditor? editor = null, ILevelPaths? paths = null) : LevelCommand<LevelPicture.Arguments>(workspace)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        LevelBounds? focus = null;
+        foreach (var entity in arguments.Focus.Length == 0 ? [] : Need(editor).Find(Session, arguments.Focus))
+        {
+            focus = LevelBounds.Union(focus, Level.BoundsOf(entity));
+        }
+
+        var name = string.IsNullOrEmpty(arguments.File) ? $"{arguments.View.ToString().ToLowerInvariant()}.png" : arguments.File;
+        var path = Need(paths).Resolve(Path.Combine(Workspace.ProjectFolder, "pictures"), name, ".png");
+        var image = Need(renderer).Render(Level, new LevelViewOptions
+        {
+            View = arguments.View,
+            Width = arguments.Width,
+            Height = arguments.Height,
+            Labels = arguments.Labels,
+            Section = arguments.Section,
+            Focus = focus,
+            CameraPosition = Vector("camera", arguments.Camera),
+            CameraTarget = Vector("target", arguments.Target)
+        });
+        // Pictures are for looking at once, so the previous one of the same name is replaced without asking.
+        ProjectFiles.Write(path, Need(renderer).ToPng(image));
+        return Answer(new { File = Path.GetRelativePath(Workspace.ProjectFolder, path), FullPath = path, image.Width, image.Height, image.Notes },
+            string.Join('\n', [$"Drew {path}.", .. image.Notes]));
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Which view.")]
+        public LevelView View
+        {
+            get;
+            init;
+        } = LevelView.Perspective;
+
+        [Parameter("Names or ids of the objects to fill the picture with. Everything when left out.")]
+        public string[] Focus
+        {
+            get;
+            init;
+        } = [];
+
+        [Parameter("Cuts the level open: hides what is above this height (top), south of this z (front) or east of this x (side), in metres. Use 1.5 with top for a floor plan.")]
+        public float? Section
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Where the 3D camera is: x y z in metres. Chosen automatically when left out.")]
+        public float[]? Camera
+        {
+            get;
+            init;
+        }
+
+        [Parameter("The point the 3D camera looks at: x y z in metres.")]
+        public float[]? Target
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Which names to write: none, those of groups and single objects (outermost), or all.")]
+        public LevelLabels Labels
+        {
+            get;
+            init;
+        } = LevelLabels.Outermost;
+
+        [Parameter("Width in pixels.", Minimum = 64, Maximum = 4096)]
+        public int Width
+        {
+            get;
+            init;
+        } = 1024;
+
+        [Parameter("Height in pixels.", Minimum = 64, Maximum = 4096)]
+        public int Height
+        {
+            get;
+            init;
+        } = 1024;
+
+        [Parameter("File name ending in .png. The name of the view when left out.")]
+        public string? File
+        {
+            get;
+            init;
+        }
+    }
+}

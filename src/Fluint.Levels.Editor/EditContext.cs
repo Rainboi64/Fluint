@@ -1,0 +1,398 @@
+//
+// EditContext.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Linq;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Levels.Editor;
+
+/// <summary>What an operation sees. Lives for one edit.</summary>
+internal sealed class EditContext(LevelSession session) : IEditContext
+{
+    private const string SelectionWord = "@selection";
+    private const int LongestName = 100;
+
+    private readonly List<string> _warnings = [];
+    private HashSet<string>? _names;
+
+    public IReadOnlyList<string> Warnings => _warnings;
+
+    private Registry Registry => Document.Registry;
+
+    public LevelDocument Document => Session.Document;
+
+    public LevelSession Session
+    {
+        get;
+    } = session;
+
+    public Entity Find(string reference)
+    {
+        if (string.IsNullOrWhiteSpace(reference))
+        {
+            throw new LevelEditException("unknown_object", "The name of the object is empty.", KnownNames(""));
+        }
+
+        if (reference == SelectionWord)
+        {
+            var selected = FindAll([reference]);
+            return selected.Count == 1
+                ? selected[0]
+                : throw new LevelEditException("ambiguous_object",
+                    $"This needs a single object, but {selected.Count} are selected.", "Name one of them.");
+        }
+
+        var named = Document.FindByName(reference);
+        return named.Count switch
+        {
+            1 => named[0],
+            // Names first: "bed-1" is a sensible name and also a valid way to write an id.
+            0 when StableId.TryParse(reference, out var id) && Registry.TryGetEntity(id, out var byId) => byId,
+            0 => throw new LevelEditException("unknown_object", $"There is no object with the name or id \"{reference}\".",
+                KnownNames(reference)),
+            _ => throw new LevelEditException("ambiguous_object",
+                $"{named.Count} objects are called \"{reference}\".",
+                $"Use an id: {string.Join(", ", named.Select(Document.IdOf))}.")
+        };
+    }
+
+    public IReadOnlyList<Entity> FindAll(IReadOnlyList<string> references)
+    {
+        var found = new List<Entity>();
+        foreach (var reference in references)
+        {
+            if (reference == SelectionWord)
+            {
+                found.AddRange(Session.SelectedObjects());
+                if (found.Count == 0)
+                {
+                    throw new LevelEditException("nothing_selected", "Nothing is selected.",
+                        "Select something first, or name the objects.");
+                }
+            }
+            else
+            {
+                found.Add(Find(reference));
+            }
+        }
+
+        return found.Count > 0
+            ? found.Distinct().ToList()
+            : throw new LevelEditException("unknown_object", "The list of objects is empty.", KnownNames(""));
+    }
+
+    public IReadOnlyList<Entity> FindMembers(IReadOnlyList<string> references)
+    {
+        var members = new List<Entity>();
+        foreach (var entity in FindAll(references))
+        {
+            AddMembers(entity, members);
+        }
+
+        return members.Count > 0
+            ? members.Distinct().ToList()
+            : throw new LevelEditException("empty_group", $"There is nothing in {string.Join(", ", references)}.");
+    }
+
+    public IReadOnlyList<Entity> FindSolids(IReadOnlyList<string> references)
+    {
+        var solids = FindMembers(references).Where(Registry.Has<SolidShape>).ToList();
+        return solids.Count > 0
+            ? solids
+            : throw new LevelEditException("not_a_solid",
+                $"There is no solid in {string.Join(", ", references)}.", "This works on blocks only.");
+    }
+
+    public IReadOnlyList<int> FindFaces(Entity solid, FaceSelector faces)
+    {
+        if (!Document.TryGetSolid(solid, out var shape))
+        {
+            throw new LevelEditException("not_a_solid", $"{Document.NameOf(solid)} is not a solid.");
+        }
+
+        var pose = Document.PoseOf(solid);
+        var bySide = shape.Faces.ToLookup(
+            face => LevelAxes.Nearest(pose.DirectionToWorld(shape.Normal(face)).ToVector3()), face => face.Id);
+        var found = new SortedSet<int>();
+        foreach (var item in faces.Items)
+        {
+            if (int.TryParse(item, NumberStyles.Integer, CultureInfo.InvariantCulture, out var id))
+            {
+                if (!shape.TryGetFace(id, out _))
+                {
+                    throw NoSuchFace(solid, shape, pose, item);
+                }
+
+                found.Add(id);
+                continue;
+            }
+
+            var word = item.ToLowerInvariant();
+            if (word == "all")
+            {
+                found.UnionWith(shape.Faces.Select(face => face.Id));
+                continue;
+            }
+
+            word = word switch { "top" => "up", "bottom" => "down", _ => word };
+            if (word.Length == 0 || !char.IsLetter(word[0]) || !Enum.TryParse<LevelDirection>(word, true, out var side)
+                || !bySide.Contains(side))
+            {
+                throw NoSuchFace(solid, shape, pose, item);
+            }
+
+            found.UnionWith(bySide[side]);
+        }
+
+        return found.Count > 0 ? found.ToList() : throw NoSuchFace(solid, shape, pose, "");
+    }
+
+    public Vector3 Snap(Vector3 point)
+    {
+        if (!Session.Grid.Snap)
+        {
+            return point;
+        }
+
+        var snapped = Session.Grid.SnapPoint(point);
+        if ((snapped - point).Length() > 1e-5f)
+        {
+            Warn(string.Create(CultureInfo.InvariantCulture,
+                $"[{point.X}, {point.Y}, {point.Z}] was moved to [{snapped.X}, {snapped.Y}, {snapped.Z}] on the {Session.Grid.Size} m grid."));
+        }
+
+        return snapped;
+    }
+
+    public Entity Create(string? name, string defaultName)
+    {
+        name = name == null ? Numbered(defaultName) : CheckedName(name);
+        var entity = Registry.Create();
+        SetName(entity, name);
+        if (Registry.TryGetEntity(Session.ActiveLayer, out _))
+        {
+            Registry.Set(entity, new OnLayer(Session.ActiveLayer));
+        }
+
+        return entity;
+    }
+
+    public Entity CreateSolid(string? name, string defaultName, Solid worldShape)
+    {
+        ArgumentNullException.ThrowIfNull(worldShape);
+        if (worldShape.Bounds() is not { } bounds)
+        {
+            throw new LevelEditException("empty_shape", "The shape has no faces.");
+        }
+
+        var entity = Create(name, defaultName);
+        var pose = Pose.At(bounds.Center);
+        Registry.Set(entity, pose);
+        Registry.Set(entity, new SolidShape(
+            worldShape.WithPositions(vertex => pose.ToLocal(vertex.Position).ToVector3())));
+        return entity;
+    }
+
+    public void Rename(Entity entity, string name)
+    {
+        if (Document.NameOf(entity) != name)
+        {
+            SetName(entity, CheckedName(name));
+        }
+    }
+
+    public string FreeName(string wanted)
+    {
+        if (!Names().Contains(wanted))
+        {
+            return wanted;
+        }
+
+        // box-3 becomes box-4, not box-3-1.
+        var dash = wanted.LastIndexOf('-');
+        var hasNumber = dash > 0 && int.TryParse(wanted.AsSpan(dash + 1), NumberStyles.None, null, out _);
+        return Numbered(hasNumber ? wanted[..dash] : wanted);
+    }
+
+    public void Set<T>(Entity entity, T component) where T : struct
+    {
+        // Other types would tie the open document to the module that defines them, or not be saved.
+        if (typeof(T).Assembly != typeof(LevelDocument).Assembly || !ComponentTypes.TryGetName(typeof(T), out _))
+        {
+            throw new ArgumentException(
+                $"{typeof(T)} cannot be stored in a level. Use the components of Fluint.Layer.Levels; " +
+                "put data of your own into EntityClass.Properties.", nameof(component));
+        }
+
+        Registry.Set(entity, component);
+        _names = typeof(T) == typeof(ObjectName) ? null : _names;
+    }
+
+    public bool Remove<T>(Entity entity) where T : struct
+    {
+        return Registry.Remove<T>(entity);
+    }
+
+    public Entity Copy(Entity entity, string name)
+    {
+        var copy = Registry.Create();
+        var id = Document.IdOf(copy);
+        foreach (var component in Registry.GetComponents(entity))
+        {
+            Registry.Apply(Change.ComponentAdded(id, component.TypeName, component.Value));
+        }
+
+        SetName(copy, CheckedName(name));
+        return copy;
+    }
+
+    public void Delete(Entity entity)
+    {
+        if (Registry.Has<GroupMarker>(entity))
+        {
+            foreach (var member in Document.AllMembersOf(entity))
+            {
+                Registry.Destroy(member);
+            }
+        }
+
+        Registry.Destroy(entity);
+        _names = null;
+    }
+
+    public void Warn(string message)
+    {
+        if (!_warnings.Contains(message))
+        {
+            _warnings.Add(message);
+        }
+    }
+
+    private void AddMembers(Entity entity, List<Entity> members)
+    {
+        switch (Document.KindOf(entity))
+        {
+            case LevelObjectKind.Group:
+                members.AddRange(Document.AllMembersOf(entity)
+                    .Where(member => Document.KindOf(member) != LevelObjectKind.Group));
+                break;
+            case LevelObjectKind.Layer:
+                foreach (var member in Document.Objects().Where(member => Document.LayerOf(member) == entity))
+                {
+                    if (Document.KindOf(member) != LevelObjectKind.Layer)
+                    {
+                        AddMembers(member, members);
+                    }
+                }
+
+                break;
+            default:
+                members.Add(entity);
+                break;
+        }
+    }
+
+    private LevelEditException NoSuchFace(Entity entity, Solid shape, Pose pose, string item)
+    {
+        var name = Document.NameOf(entity);
+        var known = shape.Faces.Take(40).Select(face =>
+            $"{face.Id} ({LevelAxes.Nearest(pose.DirectionToWorld(shape.Normal(face)).ToVector3()).ToString().ToLowerInvariant()})");
+        return new LevelEditException("unknown_face",
+            item.Length == 0 ? "No faces were given." : $"{name} has no face \"{item}\".",
+            $"Its faces are {string.Join(", ", known)}{(shape.Faces.Length > 40 ? " …" : "")}. \"all\" means every face.");
+    }
+
+    private HashSet<string> Names()
+    {
+        return _names ??= [.. Document.Objects().Select(Document.NameOf)];
+    }
+
+    private void SetName(Entity entity, string name)
+    {
+        Registry.Set(entity, new ObjectName(name));
+        _names?.Add(name);
+    }
+
+    private string Numbered(string prefix)
+    {
+        var names = Names();
+        for (var number = 1;; number++)
+        {
+            var name = string.Create(CultureInfo.InvariantCulture, $"{prefix}-{number}");
+            if (!names.Contains(name))
+            {
+                return name;
+            }
+        }
+    }
+
+    private string CheckedName(string name)
+    {
+        const string rule = "Use 1 to 100 letters, digits, spaces or signs, not starting with @, for example \"wall-3\".";
+        if (string.IsNullOrWhiteSpace(name) || name.Length > LongestName || name.Trim() != name || name[0] == '@'
+            || name.Any(char.IsControl))
+        {
+            throw new LevelEditException("invalid_name", $"\"{name}\" cannot be a name.", rule);
+        }
+
+        if (StableId.TryParse(name, out var id) && Registry.TryGetEntity(id, out _))
+        {
+            throw new LevelEditException("invalid_name", $"\"{name}\" cannot be a name, because it is an object's id.", rule);
+        }
+
+        if (Names().Contains(name))
+        {
+            throw new LevelEditException("name_taken", $"There is already an object called \"{name}\".",
+                $"\"{FreeName(name)}\" is free.");
+        }
+
+        return name;
+    }
+
+    private string KnownNames(string wanted)
+    {
+        var names = Document.Objects().Select(Document.NameOf).Distinct().ToList();
+        if (names.Count == 0)
+        {
+            return "The level is empty.";
+        }
+
+        var close = names.Select(name => (Name: name, Distance: Distance(name, wanted)))
+            .Where(pair => wanted.Length > 0 && (pair.Distance <= Math.Max(1, wanted.Length / 3)
+                                                 || pair.Name.Contains(wanted, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(pair => pair.Distance).ThenBy(pair => pair.Name, StringComparer.Ordinal).Take(5)
+            .Select(pair => pair.Name).ToImmutableArray();
+        return close.Length > 0
+            ? $"Did you mean {string.Join(" or ", close)}?"
+            : $"Objects: {string.Join(", ", names.Take(20))}{(names.Count > 20 ? $" and {names.Count - 20} more" : "")}.";
+    }
+
+    /// <summary>How many letters have to be typed differently to get from one word to the other (Levenshtein).</summary>
+    internal static int Distance(string a, string b)
+    {
+        var row = Enumerable.Range(0, b.Length + 1).ToArray();
+        for (var i = 1; i <= a.Length; i++)
+        {
+            var diagonal = row[0];
+            row[0] = i;
+            for (var j = 1; j <= b.Length; j++)
+            {
+                var same = char.ToLowerInvariant(a[i - 1]) == char.ToLowerInvariant(b[j - 1]);
+                (diagonal, row[j]) = (row[j], Math.Min(Math.Min(row[j], row[j - 1]) + 1, diagonal + (same ? 0 : 1)));
+            }
+        }
+
+        return row[b.Length];
+    }
+}

@@ -1,0 +1,141 @@
+//
+// OperationHelpers.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Levels.Operations;
+
+/// <summary>Checks that several operations share.</summary>
+internal static class OperationHelpers
+{
+    /// <summary>The box between two corners on the user's grid.</summary>
+    /// <exception cref="LevelEditException">It is flat.</exception>
+    public static LevelBounds SnapBox(this IEditContext context, Vector3 min, Vector3 max)
+    {
+        var box = LevelBounds.FromCorners(context.Snap(min), context.Snap(max));
+        var size = box.Size;
+        if (Math.Min(size.X, Math.Min(size.Y, size.Z)) < 0.001f)
+        {
+            throw new LevelEditException("invalid_size",
+                FormattableString.Invariant($"The box is {size.X} x {size.Y} x {size.Z} m, which is flat."),
+                "min and max must differ by at least 0.001 on every axis"
+                + (context.Session.Grid.Snap ? $"; they are snapped to a grid of {context.Session.Grid.Size} m." : "."));
+        }
+
+        return box;
+    }
+
+    /// <exception cref="LevelEditException">It is outside the limits.</exception>
+    public static void CheckRange(string parameter, int value, int min, int max)
+    {
+        if (value < min || value > max)
+        {
+            throw new LevelEditException("out_of_range", $"{parameter} is {value}.", $"Use {min} to {max}.");
+        }
+    }
+
+    /// <exception cref="LevelEditException">It is not a direction one can walk in.</exception>
+    public static void CheckHorizontal(string parameter, LevelDirection direction)
+    {
+        if (direction is LevelDirection.Up or LevelDirection.Down)
+        {
+            throw new LevelEditException("out_of_range", $"{parameter} is {direction.ToString().ToLowerInvariant()}.",
+                "Use north, south, east or west.");
+        }
+    }
+
+    /// <summary>Files an object under a group given by name or id. Null does nothing.</summary>
+    public static void PutInGroup(this IEditContext context, Entity entity, string? group)
+    {
+        if (group == null)
+        {
+            return;
+        }
+
+        var target = context.Find(group);
+        var document = context.Document;
+        if (document.KindOf(target) != LevelObjectKind.Group)
+        {
+            throw new LevelEditException("not_a_group", $"{document.NameOf(target)} is not a group.",
+                "Create one with the group operation.");
+        }
+
+        var seen = new HashSet<Entity>(); // Two users can put groups into each other; do not run in circles.
+        for (Entity? outer = target; outer is { } current && seen.Add(current); outer = document.GroupOf(current))
+        {
+            if (current == entity)
+            {
+                throw new LevelEditException("group_in_itself",
+                    $"{document.NameOf(entity)} cannot be put into {document.NameOf(target)}, because that is inside it.");
+            }
+        }
+
+        context.Set(entity, new GroupMember(document.IdOf(target)));
+    }
+
+    /// <summary>The middle of the box around all objects, for operations without a pivot.</summary>
+    public static Vector3 MiddleOf(this IEditContext context, IEnumerable<Entity> objects)
+    {
+        LevelBounds? all = null;
+        foreach (var entity in objects)
+        {
+            all = LevelBounds.Union(all, context.Document.BoundsOf(entity));
+        }
+
+        return all?.Center ?? Vector3.Zero;
+    }
+
+    public static Solid SolidOf(this IEditContext context, Entity entity)
+    {
+        return context.Document.TryGetSolid(entity, out var solid)
+            ? solid
+            : throw new LevelEditException("not_a_solid", $"{context.Document.NameOf(entity)} is not a solid.",
+                "This works on blocks only.");
+    }
+
+    /// <summary>Cuts a solid and makes sure that the parts are as closed as the whole was.</summary>
+    /// <exception cref="LevelEditException">They are not, which happens when the solid passes through itself.</exception>
+    public static SolidSplit SplitChecked(this ISolidSplitter splitter, Solid solid, SolidPlane plane, string? material,
+        string name)
+    {
+        var parts = splitter.Split(solid, plane, material);
+        if (solid.Topology.IsClosed && (parts.Front is { Topology.IsClosed: false } || parts.Back is { Topology.IsClosed: false }))
+        {
+            throw new LevelEditException("cannot_cut", $"{name} cannot be cut cleanly here; its surface passes through itself.",
+                "Undo the last changes to its faces, or build it from simpler blocks.");
+        }
+
+        parts.Front?.CheckNotInsideOut(solid, name);
+        parts.Back?.CheckNotInsideOut(solid, name);
+        return parts;
+    }
+
+    /// <summary>
+    ///     Makes sure that a change has not pushed one side of a solid out through the opposite one. This finds a
+    ///     solid that is inside out as a whole, not every place where a surface passes through itself.
+    /// </summary>
+    /// <returns>The solid.</returns>
+    /// <exception cref="LevelEditException">It has.</exception>
+    public static Solid CheckNotInsideOut(this Solid after, Solid before, string name)
+    {
+        return IsInsideOut(after) && !IsInsideOut(before)
+            ? throw new LevelEditException("inside_out", $"{name} would be turned inside out: a side would come out through the opposite one.",
+                "Use a smaller distance.")
+            : after;
+
+        static bool IsInsideOut(Solid solid)
+        {
+            var volume = solid.SignedVolume();
+            return solid.Topology.IsClosed && Math.Abs(volume) > 1e-9 && volume > 0 != (solid.Orientation == SolidOrientation.Outward);
+        }
+    }
+}

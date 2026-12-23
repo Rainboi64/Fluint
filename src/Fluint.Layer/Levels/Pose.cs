@@ -1,0 +1,147 @@
+//
+// Pose.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+#nullable enable
+
+using System;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Layer.Levels;
+
+/// <summary>
+///     Where an object is and how it is turned, in world space. (Position plus rotation without scale is called
+///     a <i>pose</i> or a <i>rigid transform</i>.)
+/// </summary>
+/// <remarks>
+///     <para>
+///         There is no scale on purpose. Scaling a solid changes its vertices instead, so a solid that says it is
+///         0.2 m thick always is, normals never need correcting, and a rotated object that is stretched along a
+///         world axis (which no position/rotation/scale triple can express) still comes out right.
+///     </para>
+///     <para>
+///         Poses are in world space also for objects inside a group: a group only organises. Moving a group
+///         therefore records one change per member, and exporters get world positions without walking up a tree.
+///     </para>
+/// </remarks>
+[Component("fluint.transform")]
+public readonly record struct Pose(Vector3 Position, Quaternion Rotation)
+{
+    public static Pose Identity => new(Vector3.Zero, Quaternion.Identity);
+
+    public static Pose At(Vector3 position)
+    {
+        return new Pose(position, Quaternion.Identity);
+    }
+
+    /// <summary>
+    ///     The rotation that turns by <paramref name="degrees" />.X about the X axis, then .Y about the Y axis,
+    ///     then .Z about the Z axis, all of them the world's axes.
+    /// </summary>
+    public static Quaternion RotationFromDegrees(Vector3 degrees)
+    {
+        var x = About(LevelAxis.X, degrees.X);
+        var y = About(LevelAxis.Y, degrees.Y);
+        var z = About(LevelAxis.Z, degrees.Z);
+
+        // With quaternions the rotation that happens first is written last.
+        return Quaternion.Normalize(z * y * x);
+    }
+
+    /// <summary>
+    ///     The rotation about one of the world's axes; positive is counter-clockwise when the axis points at you.
+    ///     Quarter turns are exact, so that a box turned by 90 degrees still has straight sides.
+    /// </summary>
+    public static Quaternion About(LevelAxis axis, double degrees)
+    {
+        var (sin, cos) = Math.SinCos(degrees * Math.PI / 360);
+        sin = Math.Abs(sin) < 1e-12 ? 0 : sin;
+        cos = Math.Abs(cos) < 1e-12 ? 0 : cos;
+        var direction = axis.ToVector() * (float)sin;
+        return new Quaternion(direction.X, direction.Y, direction.Z, (float)cos);
+    }
+
+    /// <summary>The angles that <see cref="RotationFromDegrees" /> turns back into this rotation.</summary>
+    public static Vector3 RotationToDegrees(Quaternion q)
+    {
+        var sinY = 2.0 * (q.W * q.Y - q.Z * q.X);
+        double x, y, z;
+        if (Math.Abs(sinY) > 0.9999999)
+        {
+            // Looking straight along the middle axis, X and Z turn about the same line ("gimbal lock").
+            // Put the whole turn in X.
+            y = Math.CopySign(Math.PI / 2, sinY);
+            z = 0;
+            x = 2 * Math.Atan2(q.X, q.W);
+        }
+        else
+        {
+            x = Math.Atan2(2.0 * (q.W * q.X + q.Y * q.Z), 1 - 2.0 * (q.X * q.X + q.Y * q.Y));
+            y = Math.Asin(sinY);
+            z = Math.Atan2(2.0 * (q.W * q.Z + q.X * q.Y), 1 - 2.0 * (q.Y * q.Y + q.Z * q.Z));
+        }
+
+        const double degrees = 180 / Math.PI;
+        return new Vector3((float)(x * degrees), (float)(y * degrees), (float)(z * degrees));
+    }
+
+    /// <summary>A point given relative to this object, in world space.</summary>
+    public Double3 ToWorld(Double3 local)
+    {
+        return Rotate(Rotation, local) + Position;
+    }
+
+    /// <summary>A world-space point, relative to this object.</summary>
+    public Double3 ToLocal(Double3 world)
+    {
+        return Rotate(Conjugate(Rotation), world - Position);
+    }
+
+    /// <summary>Turns a direction from the object's frame into the world's.</summary>
+    public Double3 DirectionToWorld(Double3 local)
+    {
+        return Rotate(Rotation, local);
+    }
+
+    /// <summary>Turns a direction from the world's frame into the object's.</summary>
+    public Double3 DirectionToLocal(Double3 world)
+    {
+        return Rotate(Conjugate(Rotation), world);
+    }
+
+    /// <summary>Rotates a vector by a unit quaternion.</summary>
+    public static Double3 Rotate(Quaternion q, Double3 v)
+    {
+        if (q.X == 0 && q.Y == 0 && q.Z == 0)
+        {
+            return v; // Not rotated: return the number itself, not the number after rounding.
+        }
+
+        // A float quaternion is a unit only to 7 digits. Dividing by its squared length keeps sizes exact.
+        var u = new Double3(q.X, q.Y, q.Z);
+        double w = q.W;
+        var scale = 2 / (u.LengthSquared + w * w);
+        var cross = Double3.Cross(u, v);
+        return v + (cross * w + Double3.Cross(u, cross)) * scale;
+    }
+
+    // Vector3.Equals and Quaternion.Equals accept a small difference; undo needs "exactly the value I left".
+    public bool Equals(Pose other)
+    {
+        return Exact.Same(Position, other.Position) && Exact.Same(Rotation, other.Rotation);
+    }
+
+    public override int GetHashCode()
+    {
+        return HashCode.Combine(Exact.Hash(Position), Rotation.X, Rotation.Y, Rotation.Z, Rotation.W);
+    }
+
+    private static Quaternion Conjugate(Quaternion q)
+    {
+        return new Quaternion(-q.X, -q.Y, -q.Z, q.W);
+    }
+}

@@ -181,4 +181,22 @@ public class SnapshotTests
         Assert.Equal(1, target.EntityCount);
         Assert.Equal(0, target.Pool<Position>().Count);
     }
+
+    [Fact]
+    public void GetComponents_IsTheEntitysPartOfASnapshot()
+    {
+        var registry = new Registry();
+        var entity = registry.Create();
+        registry.Set(entity, new Position(1, 2));
+        registry.Set(entity, new Name("a"));
+        registry.Set(entity, new Scratch(3)); // Has no name, so it is not part of the document.
+        registry.Set(registry.Create(), new Health(5));
+        var id = registry.GetStableId(entity);
+
+        Assert.Equal(
+            [new ComponentRecord(id, "test.name", new Name("a")), new ComponentRecord(id, "test.position", new Position(1, 2))],
+            registry.GetComponents(entity));
+        registry.Destroy(entity);
+        Assert.Empty(registry.GetComponents(entity));
+    }
 }
