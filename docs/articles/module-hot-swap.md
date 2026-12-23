@@ -35,8 +35,43 @@ again, and `greeter Sam` gives the new answer in the same process.
 | `module-watch` | update on every save |
 | `module-log` | what was done, and by whom |
 
-All of them are marked `Dangerous`. An agent connected through MCP does not see them unless you add them to
-`AllowedForAgents`, and even then they do nothing without `--hotswap`.
+Without `--hotswap` none of them builds or changes anything.
+
+## Modules written by an agent
+
+An agent connected through MCP can write a module, but **its code runs only after you allow it, every time**.
+
+```
+module-create My.SpiralStairs
+module-write  My.SpiralStairs SpiralStairsTool.cs ...
+module-build  My.SpiralStairs                          compiles; runs nothing
+module-ask    My.SpiralStairs 1 "Adds a tool that draws spiral stairs"
+module-answer 1                                        waiting, refused and why, or how it went
+```
+
+`module-ask` puts a button in the menu bar of the map editor. Click it to see who asks, what they say the module does, and
+which lines differ from the version in use. Nothing opens by itself, so the question cannot take a click or a key that was
+meant for your level. **Allow** tries the version in a separate process and swaps it in; **Undo** stays in the menu bar
+until you choose **Keep it**, and goes back to exactly what was there before.
+
+* A yes is good for one version and one run. If the source or the built files change after the question, nothing runs and
+  the agent has to ask again.
+* Only a click in the window allows it. Escape means no, and Enter does nothing. There is no command that answers. Clicks
+  from `window-input` do not count when an agent plays them; they do when you type the command into Fluint's own console,
+  which is how the prompt is tested.
+* Without the map editor's window (`Fluint.SDK`, `--editor classic`) the request is refused.
+* An agent sees `module-list`, `-create`, `-files`, `-read`, `-write`, `-build`, `-versions`, `-ask` and `-answer`. The
+  others are `Dangerous`: they run code, or change which code runs, without asking. If you add one of those to
+  `AllowedForAgents`, the agent may use it **without the question**.
+* While you use `module-watch` on a module, an agent cannot write to it, because every save would run.
+* Fluint does not run anything from a project file, but an IDE may as soon as you open the folder. Look at the `.csproj` of
+  an agent's module before you do that.
+* A version you allowed is loaded again at the next start with the same `--hotswap` folder, like every swapped version.
+
+A tool for the map editor is a class that implements `IMapTool`. It appears in the tool bar when it is swapped in. If it is
+taken away while it is in use, the editor changes to the select tool.
+
+Other actions that need a person's yes can use the same question: see `IApprovalRequests`.
 
 To change a module that comes with Fluint, copy its folder from `src/` into your folder. The name decides which
 module is replaced.
@@ -100,7 +135,7 @@ Steps 2 to 4 happen between two frames on the main thread and usually take a few
 
 ## Where things are kept
 
-Source is in your folder. Built versions are next to it in `.fluint/versions`, with a fingerprint: a file that was
+Source is in your folder. Built versions are next to it in `.fluint/versions`, with a copy of their source and a fingerprint: a file that was
 changed afterwards is not loaded. Nothing is loaded from anywhere else. Old versions are not deleted automatically.
 
 Which version is in use, the last good set, the log, disabled modules and preferred implementations are in the
