@@ -110,6 +110,9 @@ public sealed class CommandTests : IDisposable
         Assert.Contains("overwrite", Fail("level-export"));
         Do("level-export", new { overwrite = true });
         Assert.Contains("obj", Fail("level-export", new { format = "fbx" }));
+        Do("level-export", new { format = "obj", name = "cut", triangulate = true });
+        Assert.All(File.ReadLines(Path.Combine(_folder, "exports", "cut.obj")).Where(line => line.StartsWith("f ", StringComparison.Ordinal)),
+            line => Assert.Equal(4, line.Split(' ').Length));
 
         var status = Do("level");
         Assert.Equal("house.fluint", status.GetProperty("files")[0].GetString());

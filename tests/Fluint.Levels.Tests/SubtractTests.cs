@@ -39,6 +39,20 @@ public class SubtractTests
     private static readonly string[] DoorAndTwoWindows = [Hole(1, 0, 2, 2.1), Hole(2.5, 1, 3.5, 2), Hole(4, 1, 5.5, 2)];
 
     [Fact]
+    public void ABentFaceThatCannotBeCutCanAfterTriangulating()
+    {
+        using var level = new Level();
+        level.Do("""{"op": "create_box", "name": "box", "min": [0,0,0], "max": [4,2,2]}""");
+        var corner = level.Info("box").Vertices!.Single(pair => pair.Value is { X: 4, Y: 2, Z: 2 }).Key;
+        level.Do($$"""{"op": "move_elements", "object": "box", "vertices": [{{corner}}], "by": [0, 1, 0]}""");
+        const string cut = """{"op": "subtract", "objects": ["box"], "min": [1,1,0.5], "max": [2,9,1.5]}""";
+        Assert.Contains("triangulate_faces", level.Fail(cut).Hint);
+        level.Do("""{"op": "triangulate_faces", "object": "box"}""");
+        level.Do(cut);
+        Assert.Empty(level.Check("box").Problems);
+    }
+
+    [Fact]
     public void AWallWithADoorAndTwoWindowsStaysOneObject()
     {
         using var level = Wall(DoorAndTwoWindows);

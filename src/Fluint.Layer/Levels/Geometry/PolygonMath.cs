@@ -116,29 +116,4 @@ public static class PolygonMath
 
         return inside;
     }
-
-    /// <summary>Whether a counter-clockwise polygon never turns right. Corners on a straight line are allowed.</summary>
-    public static bool IsConvex(ReadOnlySpan<Double2> polygon)
-    {
-        var turned = 0.0;
-        for (var i = 0; i < polygon.Length; i++)
-        {
-            var before = polygon[(i + polygon.Length - 1) % polygon.Length];
-            var here = polygon[i];
-            var after = polygon[(i + 1) % polygon.Length];
-            var (incoming, outgoing) = (here - before, after - here);
-            var turn = Double2.Cross(incoming, outgoing);
-            var lengths = Math.Sqrt((incoming.X * incoming.X + incoming.Y * incoming.Y)
-                                    * (outgoing.X * outgoing.X + outgoing.Y * outgoing.Y));
-            if (turn < -1e-7 * lengths - 1e-12)
-            {
-                return false;
-            }
-
-            turned += Math.Atan2(turn, incoming.X * outgoing.X + incoming.Y * outgoing.Y);
-        }
-
-        // A star that winds twice also only turns left; one full turn rules it out.
-        return Math.Abs(turned - 2 * Math.PI) < 1e-3;
-    }
 }

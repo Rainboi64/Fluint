@@ -183,6 +183,39 @@ internal static class SolidEdits
         return builder.Build();
     }
 
+    /// <summary>Cuts faces into triangles between the corners they have. The first triangle keeps the face's id.</summary>
+    /// <returns>The solid, and the faces that were left whole because their outline cannot be cut up.</returns>
+    public static (Solid Solid, List<int> Whole) Triangulate(Solid solid, IReadOnlyList<int> faces, ISolidTriangulator triangulator)
+    {
+        var builder = new SolidBuilder(solid);
+        var whole = new List<int>();
+        foreach (var id in faces)
+        {
+            var face = solid.Face(id);
+            var triangles = triangulator.Triangulate(solid, face);
+            if (triangles.Length != (face.Vertices.Length - 2) * 3)
+            {
+                whole.Add(id); // Triangles without area were left out. Without them the solid would be open here.
+                continue;
+            }
+
+            for (var i = 0; i < triangles.Length; i += 3)
+            {
+                int[] corners = [face.Vertices[triangles[i]], face.Vertices[triangles[i + 1]], face.Vertices[triangles[i + 2]]];
+                if (i == 0)
+                {
+                    builder.SetFace(face with { Vertices = [.. corners] });
+                }
+                else
+                {
+                    builder.AddFace(corners, face.Material, face.Mapping);
+                }
+            }
+        }
+
+        return (builder.Build(), whole);
+    }
+
     /// <summary>Replaces several vertices by the first of them, at a new position.</summary>
     public static Solid MergeVertices(Solid solid, IReadOnlyList<int> vertices, Double3 at)
     {

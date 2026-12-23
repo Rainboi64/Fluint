@@ -35,7 +35,7 @@ namespace Fluint.Levels.Operations.Geometry;
 ///         <b>Where it gives up.</b> The result is checked, not trusted: it must be closed if the solid was, its
 ///         volume and that of the removed piece must add up to the old one, and it may not have a kind of problem the
 ///         solid did not have. The usual reason to fail is a cut that leaves two parts joined by nothing but a line,
-///         which is no solid shape. Others are solids that pass through themselves and very uneven faces.
+///         which is no solid shape. Others are solids that pass through themselves and strongly bent faces.
 ///     </para>
 /// </remarks>
 public sealed class SolidSubtractor(ILevelQueries queries) : ISolidSubtractor
@@ -253,14 +253,17 @@ public sealed class SolidSubtractor(ILevelQueries queries) : ISolidSubtractor
                 "Make the hole a little larger or smaller, so that it overlaps the other opening or leaves some material between them.");
         }
 
-        var known = queries.Validate(before).Problems.Select(problem => problem.Kind).Append(SolidProblemKind.NotPlanar).ToHashSet();
+        var report = queries.Validate(before);
+        var known = report.Problems.Select(problem => problem.Kind).ToHashSet();
         var area = before.Faces.Sum(face => PolygonMath.AreaVector(before.Corners(face)).Length);
         var lost = Math.Abs(before.SignedVolume()) - Math.Abs(after.SignedVolume()) - Math.Abs(removed.SignedVolume());
         if (Math.Abs(lost) > 2 * Solid.Tolerance * area + 1e-6
             || queries.Validate(after).Problems.Any(problem => !known.Contains(problem.Kind)))
         {
             throw new LevelEditException("cannot_cut", "This cut would leave a broken surface.",
-                "Move the hole a little. If that does not help, the solid passes through itself: build it from simpler blocks.");
+                report.IsPlanar
+                    ? "Move the hole a little. If that does not help, the solid passes through itself: build it from simpler blocks."
+                    : "The solid has bent faces, which cannot be cut everywhere. Cut them into triangles with triangulate_faces first, or move the hole.");
         }
     }
 

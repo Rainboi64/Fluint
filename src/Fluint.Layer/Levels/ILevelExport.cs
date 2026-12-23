@@ -40,7 +40,11 @@ public sealed record LevelExportFormat(string Name, string Description);
 
 /// <param name="Name">The file name without folder and ending.</param>
 /// <param name="IncludeHidden">Also export hidden objects.</param>
-public sealed record LevelExportOptions(string Name = "level", bool IncludeHidden = false);
+/// <param name="Triangulate">
+///     Cut every face into triangles. Otherwise a face stays one face, bent or not and with any number of corners, in
+///     formats that can hold it.
+/// </param>
+public sealed record LevelExportOptions(string Name = "level", bool IncludeHidden = false, bool Triangulate = false);
 
 /// <summary>Finished files.</summary>
 /// <param name="Files">The main file first. Names have no folder.</param>
@@ -177,9 +181,12 @@ public sealed record ExportMesh(IReadOnlyList<ExportPolygon> Polygons, bool IsCo
 /// <param name="Normal">The direction it looks in, length 1.</param>
 /// <param name="Corners">Counter-clockwise seen from the front.</param>
 /// <param name="Triangles">Three positions in <paramref name="Corners" /> per triangle, counter-clockwise.</param>
-/// <param name="IsConvexAndFlat">Whether programs that split polygons their own way will get it right.</param>
+/// <param name="HasHoles">
+///     Whether <paramref name="Corners" /> walks to a hole and back, as in a wall around a doorway. Most formats have no
+///     way to say that, and programs that read such an outline draw it wrongly: write the triangles instead.
+/// </param>
 public sealed record ExportPolygon(string Material, Vector3 Normal, ImmutableArray<ExportCorner> Corners,
-    ImmutableArray<int> Triangles, bool IsConvexAndFlat);
+    ImmutableArray<int> Triangles, bool HasHoles);
 
 /// <summary>A corner of a face.</summary>
 /// <param name="Position">Relative to the node's pose.</param>

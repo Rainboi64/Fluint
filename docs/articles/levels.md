@@ -47,9 +47,20 @@ How it works, in `SolidSubtractor`:
 2. The surface of the result is the old surface outside, plus the sides of the shape where they were inside the solid, turned around.
 3. Pieces of the same face are put back together: an edge that two of them share cancels out. So a face that was not touched stays as it was, with its id and texture.
 4. A face can now have a hole, but a face is one closed outline. So the outline gets a **bridge**: it goes in to the hole, around it and back along the same line. `Solid.Loops` takes a face apart into its outline and holes again, `SolidTopology` does not count bridges as edges and pictures do not draw them.
-5. The result is checked: closed, flat, no new problems, and the volume that is missing is the volume that was cut.
+5. The result is checked: closed, no new problems, and the volume that is missing is the volume that was cut.
 
-It refuses with `cannot_cut`, and changes nothing, when parts would hang together only by a line or a point, when the solid goes through itself, when a face is very uneven, or when the check in step 5 fails. Nothing is cut a little wrong.
+It refuses with `cannot_cut`, and changes nothing, when parts would hang together only by a line or a point, when the solid goes through itself, when a face is strongly bent, or when the check in step 5 fails. For a bent face, `triangulate_faces` first helps. Nothing is cut a little wrong.
+
+## Bent faces
+
+A face stays the one face that was made, whatever its number of corners, also when a corner is moved out of its plane. That is not a problem and nothing reports it as one. A bent face is drawn with a crease: `ISolidTriangulator` decides where, and drawing, measuring and exporting all ask it, so the crease is in the same place everywhere.
+
+- OBJ keeps every face as it is, bent or concave. A program that reads it may put the crease elsewhere. The only faces that are cut are those with a hole in them, such as a wall around a window, because the format has no way to write a hole; `level-export` says how many.
+- glTF (`glb`, `gltf`) can hold nothing but triangles, so it gets the ones that Fluint draws.
+- `level-export obj --triangulate` cuts everything, for a program that wants triangles. The level stays as it is.
+- `{"op": "triangulate_faces", "object": "floor", "faces": "up"}` cuts faces in the level itself, all of them without `faces`. The first triangle keeps the id of the face, and all keep its material and texture settings. On a strongly bent face the texture can shift, because each triangle now looks in its own direction.
+
+`SolidReport.IsPlanar` says whether all faces are flat, for calculations that need to know.
 
 ## Checking a level
 
@@ -63,7 +74,7 @@ It refuses with `cannot_cut`, and changes nothing, when parts would hang togethe
 | `door` | doorways that are too narrow or too low, or with too little free width in or in front of them | `min_width` 0.7 m, `min_height` 1.9 m, `clearance` 0.5 m | arches; openings without a floor beside them, closed completely, deeper than 1 m, lower than 1.2 m or narrower than 0.4 m; obstacles below 0.4 m |
 | `stairs` | flights of three or more equal steps that are too steep or have too little space above | `max_rise` 0.22 m, `min_run` 0.2 m, `min_headroom` 2 m | ramps; unequal steps; the step from the floor to the first one; where the stairs lead |
 | `entity` | entities inside a solid | `depth` 0.01 m | whether there is enough room around them; solids with a class, such as triggers, are allowed |
-| `geometry` | holes in the surface, faces that look inwards, are not flat or cross themselves | none | faces of one solid that go through each other |
+| `geometry` | holes in the surface, faces that look inwards or cross themselves | none | faces of one solid that go through each other |
 
 The limits are what is comfortable for a person, not a building code. The door and stairs rules recognise shapes, so an unusual one can be missed. "Nothing found" means that these seven rules found nothing.
 
