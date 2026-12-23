@@ -11,14 +11,17 @@ using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using ImGuiNET;
 using Native = System.Numerics.Vector2;
+using Picture = Fluint.Layer.Graphics.API.TextureView;
 using Vector2 = Fluint.Layer.Mathematics.Vector2;
 
 namespace Fluint.UI.Base.Panels;
 
-/// <summary>The marks look the same as those of the tools in the map views.</summary>
-internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native origin, Native size, Native? pointer, bool isHeld) : ICanvas
+/// <summary>A canvas is drawn into the window that is open now, and the tools of the map draw into one too.</summary>
+internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native origin, Native size, Native? pointer, bool isHeld, Func<bool> isUpsideDown)
+    : ICanvas
 {
     private const float Dash = 5;
+    private const float Small = 13;
 
     public Vector2 Size => new(size.X, size.Y);
 
@@ -26,9 +29,17 @@ internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native 
 
     public bool IsHeld => isHeld;
 
+    public Vector2 Position => new(origin.X, origin.Y);
+
+    public Vector2 Scale => ImGui.GetIO().DisplayFramebufferScale is var scale ? new Vector2(Math.Max(scale.X, 0.5f), Math.Max(scale.Y, 0.5f)) : default;
+
     public void Line(Vector2 from, Vector2 to, CanvasColor color, float width = 1.5f)
     {
-        list.AddLine(Place(from), Place(to), Color(color), width);
+        // Far outside, a line has coordinates too large to draw exactly; the canvas is cut off there anyway.
+        if (IsNear(from) && IsNear(to))
+        {
+            list.AddLine(Place(from), Place(to), Color(color), width);
+        }
     }
 
     public void Rectangle(Vector2 from, Vector2 to, CanvasColor color, bool dashed = false)
@@ -82,11 +93,39 @@ internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native 
 
     public void Label(Vector2 center, string text, CanvasColor color)
     {
-        var plate = ImGui.CalcTextSize(text) + new Native(12, 6);
+        var plate = new Native(WidthOf(text) + 12, Small + 6);
         // Kept inside: a number that cannot be read is no use.
-        var min = Native.Clamp(new Native(center.X, center.Y) - plate / 2, Native.Zero, Native.Max(size - plate, Native.Zero));
+        var edge = new Native(4, 4);
+        var min = Native.Clamp(new Native(center.X, center.Y) - plate / 2, edge, Native.Max(size - plate - edge, edge));
         list.AddRectFilled(origin + min, origin + min + plate, Color(ThemeColor.Backdrop, 0.88f), 4);
-        list.AddText(origin + min + new Native(6, 3), Color(color), text);
+        Text(new Vector2(min.X + 6, min.Y + 3), text, color);
+    }
+
+    public void Fill(Vector2 from, Vector2 to, CanvasColor color, float opacity = 1, float rounding = 0)
+    {
+        list.AddRectFilled(Place(from), Place(to), Color(color, opacity), rounding);
+    }
+
+    public void Text(Vector2 at, string text, CanvasColor color, float size = Small)
+    {
+        // On whole points, because a letter between two pixels is blurred.
+        list.AddText(ImGui.GetFont(), size, new Native(MathF.Round(origin.X + at.X), MathF.Round(origin.Y + at.Y)), Color(color), text);
+    }
+
+    public float WidthOf(string text, float size = Small)
+    {
+        return ImGui.CalcTextSize(text).X * size / ImGui.GetFontSize();
+    }
+
+    public void Image(Picture picture, Vector2 from, Vector2 to)
+    {
+        var (top, bottom) = isUpsideDown() ? (1f, 0f) : (0f, 1f);
+        list.AddImage(picture.Id, Place(from), Place(to), new Native(0, top), new Native(1, bottom));
+    }
+
+    private static bool IsNear(Vector2 point)
+    {
+        return Math.Abs(point.X) < 1e5f && Math.Abs(point.Y) < 1e5f;
     }
 
     private Native Place(Vector2 point)
