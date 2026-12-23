@@ -60,6 +60,8 @@ A face stays the one face that was made, whatever its number of corners, also wh
 - `level-export obj --triangulate` cuts everything, for a program that wants triangles. The level stays as it is.
 - `{"op": "triangulate_faces", "object": "floor", "faces": "up"}` cuts faces in the level itself, all of them without `faces`. The first triangle keeps the id of the face, and all keep its material and texture settings. On a strongly bent face the texture can shift, because each triangle now looks in its own direction.
 
+`move_elements` refuses what would collapse a solid, let a face cross itself or turn the solid inside out. In the map editor a person does the same with the mouse; see [Edit mode](edit-mode.md).
+
 `SolidReport.IsPlanar` says whether all faces are flat, for calculations that need to know.
 
 ## Checking a level
