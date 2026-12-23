@@ -35,14 +35,7 @@ public class GlWindowProvider : GameWindow, IWindowProvider
 
     public GlWindowProvider(ModulePacket packet, ILogger logger, IJobManager jobManager,
         IConfigurationManager configurationManager) :
-        base(new GameWindowSettings(), new NativeWindowSettings
-        {
-            Flags = ContextFlags.ForwardCompatible,
-            APIVersion = new Version(configurationManager.Get<GlfwWindowConfiguration>().MajorOpenGLVersion, configurationManager.Get<GlfwWindowConfiguration>().MinorOpenGLVersion),
-            ClientSize = new Vector2i(800, 600),
-            NumberOfSamples = 0,
-            DepthBits = 24
-        })
+        base(new GameWindowSettings(), CreateSettings(packet))
     {
 
         _packet = packet;
@@ -52,6 +45,25 @@ public class GlWindowProvider : GameWindow, IWindowProvider
 
         VSync = VSyncMode.On;
         FrameQueue = new ConcurrentQueue<Action>();
+    }
+
+    /// <summary>
+    ///     The context version is not a user setting: each backend knows which OpenGL version its calls need, so
+    ///     the window asks the active device.
+    /// </summary>
+    private static NativeWindowSettings CreateSettings(ModulePacket packet)
+    {
+        var device = GLDevice.From(packet.GetSingleton<IGraphicsDevice>());
+
+        return new NativeWindowSettings
+        {
+            Profile = ContextProfile.Core,
+            Flags = device.ContextFlags,
+            APIVersion = device.ContextVersion,
+            ClientSize = new Vector2i(800, 600),
+            NumberOfSamples = 0,
+            DepthBits = 24
+        };
     }
 
     public IWindow Client
@@ -109,8 +121,7 @@ public class GlWindowProvider : GameWindow, IWindowProvider
         get;
     }
 
-    public object NativeKeyboardObject => KeyboardState;
-    public object NativeMouseObject => MouseState;
+
 
     public unsafe IntPtr NativeWindowHandle
     {
@@ -157,6 +168,13 @@ public class GlWindowProvider : GameWindow, IWindowProvider
         Client.OnLoad();
 
         base.OnLoad();
+    }
+
+    protected override void OnUnload()
+    {
+        // The context is still current here, which is what releasing GPU resources needs.
+        _jobManager.Invoke(JobSchedule.WindowDisposing, new JobArgs(Client));
+        base.OnUnload();
     }
 
     protected override void OnUpdateFrame(FrameEventArgs args)

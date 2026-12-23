@@ -3,7 +3,6 @@
 //
 // Copyright (C) 2023 Yaman Alhalabi
 
-using System.Linq;
 using System.Runtime.InteropServices;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Graphics.Common;
@@ -12,13 +11,17 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Graphics.Base.Renderers;
 
+/// <summary>
+///     Draws line segments with a width in pixels. Subclasses fill <see cref="BufferObject" /> with end points and
+///     set <see cref="VertexCount" />; this class turns every pair into a screen-facing quad.
+/// </summary>
 public abstract class LineRenderer : ILineRenderer
 {
     protected const int MaxVertices = 65536;
 
-    // Small UBO — just transforms and viewport, no vertex array
+    // Must match the LineConstants block in line.vert, member for member.
     [StructLayout(LayoutKind.Sequential)]
-    private struct LineUboData
+    private struct LineConstants
     {
         public ModelViewProjection WorldView;
         public Vector2 Resolution;
@@ -47,12 +50,14 @@ public abstract class LineRenderer : ILineRenderer
 
     private readonly string _passName = "Lines";
     private readonly IGraphicsFactory _graphicsFactory;
-    private IPipeline _pipeline;
-    private IConstantBuffer _uboBuffer;
-    private IBufferTexture _bufferTexture;
+    private IBlendState _blendState;
+    private IConstantBuffer _constants;
+    private IDepthStencilState _depthStencilState;
     private Shader _fragmentShader;
+    private IStructuredBuffer _lineData;
+    private IPipeline _pipeline;
+    private IRasterizerState _rasterizerState;
     private Shader _vertexShader;
-
     protected LineShaderBufferObject BufferObject;
 
     protected LineRenderer(IGraphicsFactory graphicsFactory)
@@ -61,10 +66,8 @@ public abstract class LineRenderer : ILineRenderer
         BufferObject = new LineShaderBufferObject(WorldView, Vector2.Zero, new Vector2(2, 2), new PositionWidthColorVertex[MaxVertices]);
     }
 
-    protected LineRenderer(IGraphicsFactory graphicsFactory, string passName)
+    protected LineRenderer(IGraphicsFactory graphicsFactory, string passName) : this(graphicsFactory)
     {
-        _graphicsFactory = graphicsFactory;
-        BufferObject = new LineShaderBufferObject(WorldView, Vector2.Zero, new Vector2(2, 2), new PositionWidthColorVertex[MaxVertices]);
         _passName = passName;
     }
 
@@ -80,24 +83,30 @@ public abstract class LineRenderer : ILineRenderer
         set;
     }
 
-    public void Start()
+    public virtual void Start()
     {
         CommandList = _graphicsFactory.CreateCommandList();
-        _vertexShader = _graphicsFactory.CreateShaderFromFile(
-            ShaderStage.Vertex,
-            "./base/shaders/line.vert",
-            VertexType.Unknown,
-            []);
 
-        _fragmentShader = _graphicsFactory.CreateShaderFromFile(
-            ShaderStage.Pixel,
-            "./base/shaders/line.frag",
-            VertexType.Unknown,
-            []);
+        // The shader builds its quads from gl_VertexID, so there is no vertex buffer and no vertex layout.
+        _vertexShader = _graphicsFactory.CreateShaderFromFile(ShaderStage.Vertex, "line.vert", VertexType.Unknown, []);
+        _fragmentShader = _graphicsFactory.CreateShaderFromFile(ShaderStage.Pixel, "line.frag", VertexType.Unknown, []);
 
-        var rasterizer = _graphicsFactory.CreateRasterizerState(
+        // The pixel shader fades the rim of each line through alpha. That only smooths anything if alpha is used
+        // to mix the line with what is behind it, so this pass asks for blending instead of hoping it is on.
+        // The alpha channel gets its own factors so the target ends up holding premultiplied alpha, which is
+        // what ISwapChain asks of everything drawn into a viewport.
+        _blendState = _graphicsFactory.CreateBlendState(true,
+            Blend.SourceAlpha, Blend.InverseSourceAlpha, BlendOperation.Add,
+            Blend.One, Blend.InverseSourceAlpha, BlendOperation.Add);
+
+        _depthStencilState = _graphicsFactory.CreateDepthStencilState(
+            isDepthTestEnabled: true,
+            isDepthWriteEnabled: true,
+            depthComparison: ComparisonFunction.LessEqual);
+
+        _rasterizerState = _graphicsFactory.CreateRasterizerState(
             CullMode.None, FillMode.Solid,
-            isDepthEnabled: true,
+            isDepthClipEnabled: true,
             isScissorEnabled: false,
             isMultiSampleEnabled: false,
             isAntialiasedLineEnabled: false);
@@ -106,53 +115,64 @@ public abstract class LineRenderer : ILineRenderer
             _vertexShader,
             _fragmentShader,
             _vertexShader.InputLayout,
-            null, null, rasterizer,
+            _blendState, _depthStencilState, _rasterizerState,
             Viewport,
             PrimitiveTopology.TriangleList);
 
-        _uboBuffer = _graphicsFactory.CreateConstantBuffer(new LineUboData());
-        _bufferTexture = _graphicsFactory.CreateBufferTexture();
-        // Prime the TBO so the texture object is valid before the first draw
-        _bufferTexture.UpdateData(new PositionWidthColorVertex[2], 2);
+        _constants = _graphicsFactory.CreateConstantBuffer(new LineConstants());
+        _lineData = _graphicsFactory.CreateStructuredBuffer();
     }
 
-    public void PreRender()
+    public virtual void PreRender()
     {
         BufferObject.Resolution = new Vector2(Viewport.Width, Viewport.Height);
 
-        var ubo = new LineUboData
+        var constants = new LineConstants
         {
             WorldView = BufferObject.WorldView,
             Resolution = BufferObject.Resolution,
             AntiAliasRadius = BufferObject.AntiAliasRadius
         };
-        _uboBuffer.UpdateBuffer(ubo);
-
-        if (VertexCount > 0)
-            _bufferTexture.UpdateData(BufferObject.Vertex, VertexCount);
 
         _pipeline.Viewport = Viewport;
 
         CommandList.Clear();
+
+        if (VertexCount < 2)
+        {
+            return;
+        }
+
+        // Uploaded right away rather than through the list: this renderer fills the buffer once per frame and
+        // draws it once, so "now" and "when the list runs" see the same data.
+        _lineData.UpdateData(BufferObject.Vertex, VertexCount);
+
         CommandList.Begin(_passName, _pipeline);
-        CommandList.SetConstantBuffer(_uboBuffer, BufferScope.VertexShader);
-        CommandList.SetBufferTexture(_bufferTexture, 0);
+        CommandList.SetConstantBuffer(_constants, 0);
+        CommandList.UpdateConstantBuffer(_constants, in constants);
+        CommandList.SetStructuredBuffer(_lineData, 0);
         CommandList.Draw(6 * (VertexCount / 2));
         CommandList.End();
     }
 
-    public void Render()
+    public virtual void Render()
     {
         CommandList.Submit();
     }
 
-    public void PostRender()
+    public virtual void PostRender()
     {
     }
 
-    public void Dispose()
+    public virtual void Dispose()
     {
-        _uboBuffer?.Dispose();
-        _bufferTexture?.Dispose();
+        _pipeline?.Dispose();
+        _vertexShader?.Dispose();
+        _fragmentShader?.Dispose();
+        _constants?.Dispose();
+        _lineData?.Dispose();
+        _blendState?.Dispose();
+        _depthStencilState?.Dispose();
+        _rasterizerState?.Dispose();
     }
 }

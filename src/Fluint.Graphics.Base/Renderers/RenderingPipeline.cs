@@ -8,6 +8,10 @@ using Fluint.Layer.Graphics.Renderers;
 
 namespace Fluint.Graphics.Base.Renderers;
 
+/// <summary>
+///     An ordered list of renderers that are started, drawn and disposed together. Whoever adds a renderer hands
+///     its ownership to the pipeline.
+/// </summary>
 public class RenderingPipeline : IRenderingPipeline
 {
     public ICollection<IRenderer> Renderers
@@ -45,5 +49,15 @@ public class RenderingPipeline : IRenderingPipeline
         {
             renderer.PostRender();
         }
+    }
+
+    public void Dispose()
+    {
+        foreach (var renderer in Renderers)
+        {
+            renderer.Dispose();
+        }
+
+        Renderers.Clear();
     }
 }

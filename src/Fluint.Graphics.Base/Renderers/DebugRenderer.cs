@@ -4,7 +4,6 @@
 // Copyright (C) 2022 Yaman Alhalabi
 
 using System;
-using System.Linq;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Graphics.Common;
 using Fluint.Layer.Graphics.Debug;
@@ -13,30 +12,30 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Graphics.Base.Renderers;
 
+/// <summary>
+///     Draws whatever was last handed to <see cref="IDebugServer.DrawVertices" /> as one-pixel line segments.
+/// </summary>
 public class DebugRenderer : IDebugRenderer
 {
     private readonly IGraphicsFactory _graphicsFactory;
     private readonly IDebugServer _server;
-
+    private IBlendState _blendState;
     private ICommandList _commandList;
     private Shader _fragmentShader;
 
-    // for thread-safety
-    private bool _needsUpdate = true;
-
+    // Set from whichever thread calls the debug server, read on the render thread.
+    private volatile bool _needsUpdate = true;
     private IPipeline _pipeline;
     private IVertexBuffer _vertexBuffer;
     private int _vertexCount;
-
     private Shader _vertexShader;
-    private Viewport _viewport;
-    private bool _viewportUpdated;
     private IConstantBuffer _worldViewBuffer;
 
     public DebugRenderer(IDebugServer server, IGraphicsFactory graphicsFactory)
     {
         _server = server;
         _server.OnVertexChanged += ServerOnOnVertexChanged;
+
         _graphicsFactory = graphicsFactory;
     }
 
@@ -48,37 +47,34 @@ public class DebugRenderer : IDebugRenderer
 
     public Viewport Viewport
     {
-        get => _viewport;
-        set
-        {
-            _viewportUpdated = true;
-            _viewport = value;
-        }
+        get;
+        set;
     }
-
 
     public void Start()
     {
         _commandList = _graphicsFactory.CreateCommandList();
-        _vertexShader = _graphicsFactory.CreateShaderFromFile(
-            ShaderStage.Vertex,
-            "./base/shaders/grid.vert",
-            VertexType.PositionColor,
-            []);
 
-        _fragmentShader = _graphicsFactory.CreateShaderFromFile(
-            ShaderStage.Pixel,
-            "./base/shaders/grid.frag",
-            VertexType.PositionColor,
-            []);
+        // The shader's constant block is exactly a ModelViewProjection, and its inputs are exactly a
+        // PositionColorVertex. Both halves of that sentence have to stay true together.
+        _vertexShader = _graphicsFactory.CreateShaderFromFile(ShaderStage.Vertex, "debug.vert",
+            VertexType.PositionColor, []);
+        _fragmentShader = _graphicsFactory.CreateShaderFromFile(ShaderStage.Pixel, "debug.frag",
+            VertexType.PositionColor, []);
+
+        // Overwrite, with the colour multiplied by its alpha as it is written: the same rule MeshRenderer
+        // follows for a viewport target.
+        _blendState = _graphicsFactory.CreateBlendState(true,
+            Blend.SourceAlpha, Blend.Zero, BlendOperation.Add,
+            Blend.One, Blend.Zero, BlendOperation.Add);
 
         _pipeline = _graphicsFactory.CreatePipeline(
             _vertexShader,
             _fragmentShader,
             _vertexShader.InputLayout,
-            null, null, null,
+            _blendState, null, null,
             Viewport,
-            PrimitiveTopology.Lines);
+            PrimitiveTopology.LineList);
 
         _worldViewBuffer = _graphicsFactory.CreateConstantBuffer(WorldView);
         _vertexBuffer = _graphicsFactory.CreateVertexBuffer(Array.Empty<PositionColorVertex>());
@@ -88,24 +84,32 @@ public class DebugRenderer : IDebugRenderer
     {
         if (_needsUpdate)
         {
-            Update();
+            _needsUpdate = false;
+
+            var vertices = _server.Vertices;
+            _vertexCount = vertices.Length;
+            _vertexBuffer.Initialize(vertices);
         }
 
-        if (!_viewportUpdated)
+        _pipeline.Viewport = Viewport;
+
+        _commandList.Clear();
+
+        if (_vertexCount == 0)
         {
             return;
         }
 
-        _pipeline.Viewport = _viewport;
-        Update();
-
-        _viewportUpdated = false;
+        _commandList.Begin("Debug", _pipeline);
+        _commandList.SetConstantBuffer(_worldViewBuffer, 0);
+        _commandList.UpdateConstantBuffer(_worldViewBuffer, WorldView);
+        _commandList.SetVertexBuffer(_vertexBuffer);
+        _commandList.Draw(_vertexCount);
+        _commandList.End();
     }
 
     public void Render()
     {
-        _pipeline.Viewport = Viewport;
-        _worldViewBuffer.UpdateBuffer(WorldView);
         _commandList.Submit();
     }
 
@@ -115,30 +119,18 @@ public class DebugRenderer : IDebugRenderer
 
     public void Dispose()
     {
+        _server.OnVertexChanged -= ServerOnOnVertexChanged;
+
+        _pipeline?.Dispose();
+        _vertexShader?.Dispose();
+        _fragmentShader?.Dispose();
+        _worldViewBuffer?.Dispose();
+        _vertexBuffer?.Dispose();
+        _blendState?.Dispose();
     }
 
     private void ServerOnOnVertexChanged(object sender, EventArgs e)
     {
         _needsUpdate = true;
-    }
-
-    private void Update()
-    {
-        _vertexCount = _server.Vertices.Length;
-        _vertexBuffer.Initialize(_server.Vertices);
-
-        GenerateCommandList();
-
-        _needsUpdate = false;
-    }
-
-    private void GenerateCommandList()
-    {
-        _commandList.Clear();
-        _commandList.Begin("Debug", _pipeline);
-        _commandList.SetConstantBuffer(_worldViewBuffer, BufferScope.VertexShader);
-        _commandList.SetVertexBuffer(_vertexBuffer);
-        _commandList.Draw(_vertexCount);
-        _commandList.End();
     }
 }

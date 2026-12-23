@@ -22,7 +22,7 @@ public class GeometryRenderer : LineRenderer, IGeometryRenderer
         _system = system;
     }
 
-    public new void PreRender()
+    public override void PreRender()
     {
         var versionSum = 0;
         foreach (var mesh in _system.Meshes)
@@ -41,13 +41,16 @@ public class GeometryRenderer : LineRenderer, IGeometryRenderer
             {
                 foreach (var edge in mesh.Edges)
                 {
+                    // A half-edge runs from its own origin to the origin of the next half-edge around the face.
+                    // Going through the twin instead only works for edges shared by two faces; an edge on the
+                    // border of an open mesh has no twin.
                     var he = edge.HalfEdge;
                     var a = he.Origin.Position;
-                    var b = he.Twin?.Origin.Position ?? a;
+                    var b = he.Next.Origin.Position;
 
                     var selected = edge.Selected
                         || he.Origin.Selected
-                        || (he.Twin?.Origin.Selected ?? false)
+                        || he.Next.Origin.Selected
                         || (he.Face?.Selected ?? false)
                         || (he.Twin?.Face?.Selected ?? false);
 
@@ -64,7 +67,7 @@ public class GeometryRenderer : LineRenderer, IGeometryRenderer
         base.PreRender();
     }
 
-    public new void Render()
+    public override void Render()
     {
         if (!_system.RenderWireframe) return;
         base.Render();

@@ -19,16 +19,6 @@ public interface IWindowProvider : IModule
         get;
     }
 
-    public object NativeKeyboardObject
-    {
-        get;
-    }
-
-    public object NativeMouseObject
-    {
-        get;
-    }
-
     public IntPtr NativeWindowHandle
     {
         get;

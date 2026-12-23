@@ -1,0 +1,1152 @@
+//
+// Suite.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+
+using System;
+using System.Runtime.InteropServices;
+using Fluint.Graphics.API.GLCommon;
+using Fluint.Graphics.API.GLCommon.UI;
+using Fluint.Graphics.Base.Renderers;
+using Fluint.Layer.Diagnostics;
+using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Graphics.Common;
+using Fluint.Layer.Mathematics;
+using ImGuiNET;
+using OpenTK.Graphics.OpenGL4;
+using Vector2 = Fluint.Layer.Mathematics.Vector2;
+using Vector3 = Fluint.Layer.Mathematics.Vector3;
+using Vector4 = Fluint.Layer.Mathematics.Vector4;
+
+namespace Fluint.Graphics.Backend.Smoke;
+
+/// <summary>
+///     The checks. Each one draws into a 64x64 target through the same interfaces the renderers use, then compares
+///     individual pixels. Pixel coordinates are (x, y) from the top left, like the contract's rectangles.
+/// </summary>
+internal sealed class Suite
+{
+    public const int Size = 64;
+
+    private static readonly Color4 Blue = new(0f, 0f, 1f, 1f);
+
+    private const string FlatVertex =
+        """
+        layout(location = 0) in vec3 i_position;
+        UNIFORM_BLOCK(0, FlatConstants) { vec4 color; vec4 offset; };
+        void main() { gl_Position = vec4(i_position + offset.xyz, 1.0); }
+        """;
+
+    private const string FlatPixel =
+        """
+        UNIFORM_BLOCK(0, FlatConstants) { vec4 color; vec4 offset; };
+        out vec4 o_color;
+        void main() { o_color = color; }
+        """;
+
+    private const string TexturedVertex =
+        """
+        layout(location = 0) in vec3 i_position;
+        layout(location = 1) in vec2 i_uv;
+        out vec2 fs_uv;
+        void main() { fs_uv = i_uv; gl_Position = vec4(i_position, 1.0); }
+        """;
+
+    private const string TexturedPixel =
+        """
+        TEXTURE_2D(0, u_texture);
+        in vec2 fs_uv;
+        out vec4 o_color;
+        void main() { o_color = texture(u_texture, fs_uv); }
+        """;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FlatConstants
+    {
+        public Vector4 Color;
+        public Vector4 Offset;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MeshConstants
+    {
+        public Matrix Model;
+        public Matrix View;
+        public Matrix Projection;
+        public Vector4 LightDirAmbient;
+        public Vector4 LightColor;
+        public Vector4 BaseColor;
+        public Vector4 ViewPosPad;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PositionUv
+    {
+        public Vector3 Position;
+        public Vector2 Uv;
+    }
+
+    private readonly GLDevice _device;
+    private readonly IGraphicsFactory _factory;
+    private readonly CollectingLogger _logger;
+    private readonly Viewport _viewport = new(0, 0, Size, Size);
+    private int _failed;
+    private ISwapChain _target;
+
+    public Suite(GLDevice device, CollectingLogger logger)
+    {
+        _device = device;
+        _logger = logger;
+        _factory = new GLGraphicsFactory((IGraphicsDevice)device, logger);
+    }
+
+    public int Run()
+    {
+        _target = _factory.CreateSwapchain(new SwapChainDescriptor(Size, Size, false, false, SwapEffect.Discard));
+
+        Check("clear fills the colour target", ClearFillsTarget);
+        Check("constant updates recorded in a list apply per draw", ConstantUpdatesApplyPerDraw);
+        Check("an immediate constant update reaches every recorded draw", ImmediateUpdateReachesEveryDraw);
+        Check("indexed draw: 16-bit indices, index offset, vertex offset", () => IndexedDraw(false));
+        Check("indexed draw: 32-bit indices, index offset, vertex offset", () => IndexedDraw(true));
+        Check("viewport rectangle is measured from the top left", ViewportIsTopLeft);
+        Check("scissor clips draws and is measured from the top left", ScissorClipsDraws);
+        Check("clears ignore the scissor rectangle", ClearIgnoresScissor);
+        Check("blend state mixes source and destination", BlendStateMixes);
+        Check("default blend state replaces the destination", DefaultBlendReplaces);
+        Check("depth test keeps the nearer surface", DepthTestKeepsNearer);
+        Check("clearing depth lets a farther surface draw again", DepthClearReallyClears);
+        Check("depth test can be switched off", DepthTestCanBeDisabled);
+        Check("texture: first data row is sampled at v = 0", TextureOrientation);
+        Check("sampler overrides the texture's addressing", SamplerOverridesAddressing);
+        Check("short texture data is rejected instead of read out of bounds", ShortTextureDataRejected);
+        Check("mesh shaders: two surfaces, one constant buffer, two colours", MeshShadersPerDrawColour);
+        Check("line shaders: structured buffer, blending", LineShaders);
+        Check("debug shaders: coloured line list", DebugShaders);
+        Check("a constant buffer smaller than the shader block is reported", SmallConstantBufferReported);
+        Check("a draw without its constant buffer is reported", MissingConstantBufferReported);
+        Check("a shader that does not compile throws with the log", BadShaderThrows);
+        Check("stages that do not fit together fail at pipeline creation", MismatchedStagesThrow);
+        Check("using a disposed buffer is reported", DisposedBufferReported);
+        Check("both viewport blend states leave premultiplied colour", ViewportTargetIsPremultiplied);
+        Check("UI renderer composites a viewport image and leaves scene passes intact", UiRendererThenScene);
+        Check("resizing the swap chain replaces its targets", SwapChainResize);
+        Check("render target returns to the window", RenderTargetReturnsToWindow);
+        Check("disposing resources empties the device's list", DisposeBalances);
+        Check("the device releases what is left at shutdown", DeviceReleasesLeftovers);
+
+        return _failed;
+    }
+
+    #region Checks
+
+    private void ClearFillsTarget()
+    {
+        var list = BeginFrame(new Color4(0.25f, 0.5f, 0.75f, 1f));
+        list.Submit();
+
+        var pixels = ReadTarget();
+        Expect(pixels, 0, 0, 64, 128, 191, 255, "top left");
+        Expect(pixels, 63, 63, 64, 128, 191, 255, "bottom right");
+    }
+
+    private void ConstantUpdatesApplyPerDraw()
+    {
+        using var scene = new FlatScene(_factory, _viewport, null, null, null);
+        using var leftHalf = _factory.CreateVertexBuffer(Quad(-1, -1, 0, 1));
+
+        var list = BeginFrame(Blue);
+        list.Begin("Two Colours", scene.Pipeline);
+        list.SetConstantBuffer(scene.Constants, 0);
+        list.SetVertexBuffer(leftHalf);
+
+        list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 1));
+        list.Draw(6);
+
+        list.UpdateConstantBuffer(scene.Constants, Flat(0, 1, 0, 1, offsetX: 1));
+        list.Draw(6);
+        list.End();
+        list.Submit();
+
+        var pixels = ReadTarget();
+        Expect(pixels, 16, 32, 255, 0, 0, 255, "first draw (left half)");
+        Expect(pixels, 48, 32, 0, 255, 0, 255, "second draw (right half)");
+    }
+
+    private void ImmediateUpdateReachesEveryDraw()
+    {
+        // The behaviour MeshRenderer used to rely on by accident: UpdateBuffer happens now, the draws later, so
+        // both draws see the last value. It is documented behaviour of the immediate call, checked here so the
+        // difference to the recorded call stays visible.
+        using var scene = new FlatScene(_factory, _viewport, null, null, null);
+        using var leftHalf = _factory.CreateVertexBuffer(Quad(-1, -1, 0, 1));
+        using var rightHalf = _factory.CreateVertexBuffer(Quad(0, -1, 1, 1));
+
+        var list = BeginFrame(Blue);
+        list.Begin("Immediate", scene.Pipeline);
+        list.SetConstantBuffer(scene.Constants, 0);
+
+        scene.Constants.UpdateBuffer(Flat(1, 0, 0, 1));
+        list.SetVertexBuffer(leftHalf);
+        list.Draw(6);
+
+        scene.Constants.UpdateBuffer(Flat(0, 1, 0, 1));
+        list.SetVertexBuffer(rightHalf);
+        list.Draw(6);
+        list.End();
+        list.Submit();
+
+        var pixels = ReadTarget();
+        Expect(pixels, 16, 32, 0, 255, 0, 255, "left half shows the last value");
+        Expect(pixels, 48, 32, 0, 255, 0, 255, "right half shows the last value");
+    }
+
+    private void IndexedDraw(bool wide)
+    {
+        using var scene = new FlatScene(_factory, _viewport, null, null, null);
+
+        // Vertices 0-3: a quad over the left half. Vertices 4-7: the same quad over the right half.
+        var vertices = new[]
+        {
+            V(-1, -1), V(0, -1), V(0, 1), V(-1, 1),
+            V(0, -1), V(1, -1), V(1, 1), V(0, 1)
+        };
+
+        // Three indices of padding, then the quad. With vertexOffset 4 the quad's indices 0-3 mean vertices 4-7.
+        using var vertexBuffer = _factory.CreateVertexBuffer(vertices);
+        using var indexBuffer = wide
+            ? _factory.CreateIndexBuffer(new uint[] { 0, 0, 0, 0, 1, 2, 0, 2, 3 })
+            : _factory.CreateIndexBuffer(new ushort[] { 0, 0, 0, 0, 1, 2, 0, 2, 3 });
+
+        if (indexBuffer.Is16Bit == wide)
+        {
+            throw new Exception($"Is16Bit is {indexBuffer.Is16Bit} for {(wide ? "uint" : "ushort")} indices");
+        }
+
+        var list = BeginFrame(Blue);
+        list.Begin("Indexed", scene.Pipeline);
+        list.SetConstantBuffer(scene.Constants, 0);
+        list.UpdateConstantBuffer(scene.Constants, Flat(1, 1, 0, 1));
+        list.SetVertexBuffer(vertexBuffer);
+        list.SetIndexBuffer(indexBuffer);
+        list.DrawIndexed(6, 3, 4);
+        list.End();
+        list.Submit();
+
+        var pixels = ReadTarget();
+        Expect(pixels, 16, 32, 0, 0, 255, 255, "left half untouched");
+        Expect(pixels, 48, 32, 255, 255, 0, 255, "right half drawn");
+    }
+
+    private void ViewportIsTopLeft()
+    {
+        using var scene = new FlatScene(_factory, _viewport, null, null, null);
+        using var everything = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1));
+
+        var list = BeginFrame(Blue);
+        list.Begin("Viewport", scene.Pipeline);
+        list.SetViewport(new Viewport(0, 0, 32, 32));
+        list.SetConstantBuffer(scene.Constants, 0);
+        list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 1));
+        list.SetVertexBuffer(everything);
+        list.Draw(6);
+        list.End();
+        list.Submit();
+
+        var pixels = ReadTarget();
+        Expect(pixels, 16, 16, 255, 0, 0, 255, "top left quadrant drawn");
+        Expect(pixels, 16, 48, 0, 0, 255, 255, "bottom left quadrant untouched");
+        Expect(pixels, 48, 16, 0, 0, 255, 255, "top right quadrant untouched");
+    }
+
+    private void ScissorClipsDraws()
+    {
+        using var scissored = _factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, true, false, false);
+        using var scene = new FlatScene(_factory, _viewport, null, null, scissored);
+        using var everything = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1));
+
+        var list = BeginFrame(Blue);
+        list.Begin("Scissor", scene.Pipeline);
+        list.SetScissorRectangle(new Rectangle(0, 0, 32, 16));
+        list.SetConstantBuffer(scene.Constants, 0);
+        list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 1));
+        list.SetVertexBuffer(everything);
+        list.Draw(6);
+        list.End();
+        list.Submit();
+
+        var pixels = ReadTarget();
+        Expect(pixels, 8, 8, 255, 0, 0, 255, "inside the rectangle");
+        Expect(pixels, 8, 24, 0, 0, 255, 255, "below the rectangle");
+        Expect(pixels, 40, 8, 0, 0, 255, 255, "right of the rectangle");
+
+        // The next pass does not ask for scissoring, so it must not inherit it.
+        using var plain = new FlatScene(_factory, _viewport, null, null, null);
+        var second = _factory.CreateCommandList();
+        second.Begin("No Scissor", plain.Pipeline);
+        second.SetConstantBuffer(plain.Constants, 0);
+        second.UpdateConstantBuffer(plain.Constants, Flat(0, 1, 0, 1));
+        second.SetVertexBuffer(everything);
+        second.Draw(6);
+        second.End();
+        second.Submit();
+
+        Expect(ReadTarget(), 40, 40, 0, 255, 0, 255, "pass without scissor covers everything");
+    }
+
+    private void ClearIgnoresScissor()
+    {
+        using var scissored = _factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, true, false, false);
+        using var scene = new FlatScene(_factory, _viewport, null, null, scissored);
+
+        var list = BeginFrame(Blue);
+        list.Begin("Scissored Clear", scene.Pipeline);
+        list.SetScissorRectangle(new Rectangle(0, 0, 8, 8));
+        list.ClearRenderTarget(_target.TextureView, new Color4(0f, 1f, 0f, 1f));
+        list.End();
+        list.Submit();
+
+        Expect(ReadTarget(), 48, 48, 0, 255, 0, 255, "outside the scissor rectangle");
+    }
+
+    private void BlendStateMixes()
+    {
+        using var alpha = _factory.CreateBlendState(true, Blend.SourceAlpha, Blend.InverseSourceAlpha,
+            BlendOperation.Add, Blend.One, Blend.InverseSourceAlpha, BlendOperation.Add);
+        using var scene = new FlatScene(_factory, _viewport, alpha, null, null);
+        using var everything = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1));
+
+        var list = BeginFrame(Blue);
+        list.Begin("Blend", scene.Pipeline);
+        list.SetConstantBuffer(scene.Constants, 0);
+        list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 0.5f));
+        list.SetVertexBuffer(everything);
+        list.Draw(6);
+        list.End();
+        list.Submit();
+
+        Expect(ReadTarget(), 32, 32, 128, 0, 128, 255, "half red over blue");
+    }
+
+    private void DefaultBlendReplaces()
+    {
+        using var scene = new FlatScene(_factory, _viewport, null, null, null);
+        using var everything = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1));
+
+        var list = BeginFrame(Blue);
+        list.Begin("No Blend", scene.Pipeline);
+        list.SetConstantBuffer(scene.Constants, 0);
+        list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 0.5f));
+        list.SetVertexBuffer(everything);
+        list.Draw(6);
+        list.End();
+        list.Submit();
+
+        Expect(ReadTarget(), 32, 32, 255, 0, 0, 128, "source written as is");
+    }
+
+    private void DepthTestKeepsNearer()
+    {
+        using var scene = new FlatScene(_factory, _viewport, null, null, null);
+        using var near = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, -0.5f));
+        using var far = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, 0.5f));
+
+        var list = BeginFrame(Blue);
+        list.Begin("Depth", scene.Pipeline);
+        list.SetConstantBuffer(scene.Constants, 0);
+
+        list.UpdateConstantBuffer(scene.Constants, Flat(0, 1, 0, 1));
+        list.SetVertexBuffer(near);
+        list.Draw(6);
+
+        list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 1));
+        list.SetVertexBuffer(far);
+        list.Draw(6);
+        list.End();
+        list.Submit();
+
+        Expect(ReadTarget(), 32, 32, 0, 255, 0, 255, "near surface survives");
+    }
+
+    private void DepthClearReallyClears()
+    {
+        using var scene = new FlatScene(_factory, _viewport, null, null, null);
+        using var near = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, -0.5f));
+        using var far = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, 0.5f));
+
+        var list = BeginFrame(Blue);
+        list.Begin("Depth Clear", scene.Pipeline);
+        list.SetConstantBuffer(scene.Constants, 0);
+
+        list.UpdateConstantBuffer(scene.Constants, Flat(0, 1, 0, 1));
+        list.SetVertexBuffer(near);
+        list.Draw(6);
+
+        // Null: the depth buffer of the current target, the way GridRenderer uses it.
+        list.ClearDepthStencil(null, 1f, 0);
+
+        list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 1));
+        list.SetVertexBuffer(far);
+        list.Draw(6);
+        list.End();
+        list.Submit();
+
+        Expect(ReadTarget(), 32, 32, 255, 0, 0, 255, "far surface drawn after the clear");
+    }
+
+    private void DepthTestCanBeDisabled()
+    {
+        using var noDepth = _factory.CreateDepthStencilState(false, false, ComparisonFunction.Always);
+        using var scene = new FlatScene(_factory, _viewport, null, noDepth, null);
+        using var near = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, -0.5f));
+        using var far = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, 0.5f));
+
+        var list = BeginFrame(Blue);
+        list.Begin("No Depth", scene.Pipeline);
+        list.SetConstantBuffer(scene.Constants, 0);
+
+        list.UpdateConstantBuffer(scene.Constants, Flat(0, 1, 0, 1));
+        list.SetVertexBuffer(near);
+        list.Draw(6);
+
+        list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 1));
+        list.SetVertexBuffer(far);
+        list.Draw(6);
+        list.End();
+        list.Submit();
+
+        Expect(ReadTarget(), 32, 32, 255, 0, 0, 255, "last draw wins");
+    }
+
+    private void TextureOrientation()
+    {
+        using var scene = new TexturedScene(_factory, _viewport, 1f);
+
+        var list = BeginFrame(Blue);
+        list.Begin("Texture", scene.Pipeline);
+        list.SetTexture(scene.Texture.View, 0);
+        list.SetSampler(null, 0);
+        list.SetVertexBuffer(scene.Vertices);
+        list.Draw(6);
+        list.End();
+        list.Submit();
+
+        // The quad maps v = 0 to the bottom of the target, so the first data row (red, green) is at the bottom.
+        var pixels = ReadTarget();
+        Expect(pixels, 16, 48, 255, 0, 0, 255, "texel (0,0)");
+        Expect(pixels, 48, 48, 0, 255, 0, 255, "texel (1,0)");
+        Expect(pixels, 16, 16, 0, 0, 255, 255, "texel (0,1)");
+        Expect(pixels, 48, 16, 255, 255, 255, 255, "texel (1,1)");
+    }
+
+    private void SamplerOverridesAddressing()
+    {
+        // UVs run from 0 to 2. The texture itself clamps, so without a sampler everything past 1 repeats the edge
+        // texel; a wrapping sampler bound to the same slot must repeat the whole image instead.
+        using var scene = new TexturedScene(_factory, _viewport, 2f);
+        using var wrap = _factory.CreateSampler(TextureAddressMode.Wrap, TextureAddressMode.Wrap, Filter.Nearest,
+            ComparisonFunction.Never);
+
+        var list = BeginFrame(Blue);
+        list.Begin("Clamped", scene.Pipeline);
+        list.SetTexture(scene.Texture.View, 0);
+        list.SetSampler(null, 0);
+        list.SetVertexBuffer(scene.Vertices);
+        list.Draw(6);
+        list.End();
+        list.Submit();
+
+        // (40, 56) is u = 1.25, v = 0.25.
+        Expect(ReadTarget(), 40, 56, 0, 255, 0, 255, "clamped: edge texel (1,0)");
+
+        list = BeginFrame(Blue);
+        list.Begin("Wrapped", scene.Pipeline);
+        list.SetTexture(scene.Texture.View, 0);
+        list.SetSampler(wrap, 0);
+        list.SetVertexBuffer(scene.Vertices);
+        list.Draw(6);
+        list.SetSampler(null, 0);
+        list.End();
+        list.Submit();
+
+        Expect(ReadTarget(), 40, 56, 255, 0, 0, 255, "wrapped: texel (0,0) again");
+    }
+
+    private void ShortTextureDataRejected()
+    {
+        using var texture = _factory.CreateTextureFactory().CreateTexture(8, 8);
+        ExpectThrows<ArgumentException>(() => texture.SetData(Array.Empty<byte>()), "empty array for an 8x8 texture");
+        texture.SetData(new byte[8 * 8 * 4]);
+    }
+
+    private void MeshShadersPerDrawColour()
+    {
+        using var vertexShader = _factory.CreateShaderFromFile(ShaderStage.Vertex, "mesh.vert",
+            VertexType.PositionNormal, []);
+        using var pixelShader = _factory.CreateShaderFromFile(ShaderStage.Pixel, "mesh.frag",
+            VertexType.PositionNormal, []);
+        using var rasterizer = _factory.CreateRasterizerState(CullMode.Back, FillMode.Solid, true, false, false,
+            false, true);
+        using var pipeline = _factory.CreatePipeline(vertexShader, pixelShader, vertexShader.InputLayout, null, null,
+            rasterizer, _viewport, PrimitiveTopology.TriangleList);
+        using var constants = _factory.CreateConstantBuffer(new MeshConstants());
+
+        var normal = new Vector3(0, 0, 1);
+        using var left = _factory.CreateVertexBuffer(Array.ConvertAll(Quad(-1, -1, 0, 1),
+            vertex => new PositionNormalVertex(vertex.Position, normal)));
+        using var right = _factory.CreateVertexBuffer(Array.ConvertAll(Quad(0, -1, 1, 1),
+            vertex => new PositionNormalVertex(vertex.Position, normal)));
+        using var indices = _factory.CreateIndexBuffer(new uint[] { 0, 1, 2, 3, 4, 5 });
+
+        var list = BeginFrame(new Color4(0f, 0f, 0f, 0f));
+        list.Begin("Mesh", pipeline);
+        list.SetConstantBuffer(constants, 0);
+
+        list.UpdateConstantBuffer(constants, Mesh(new Vector4(1, 0, 0, 1)));
+        list.SetVertexBuffer(left);
+        list.SetIndexBuffer(indices);
+        list.DrawIndexed(6, 0, 0);
+
+        list.UpdateConstantBuffer(constants, Mesh(new Vector4(0, 0, 1, 1)));
+        list.SetVertexBuffer(right);
+        list.SetIndexBuffer(indices);
+        list.DrawIndexed(6, 0, 0);
+        list.End();
+        list.Submit();
+
+        var pixels = ReadTarget();
+        var first = Pixel(pixels, 16, 32);
+        var second = Pixel(pixels, 48, 32);
+
+        // Lighting adds a highlight to every channel, so only the dominant channel is compared exactly.
+        if (first.R != 255 || first.B > 120 || first.A != 255)
+        {
+            throw new Exception($"first surface should be red, is {first}");
+        }
+
+        if (second.B != 255 || second.R > 120 || second.A != 255)
+        {
+            throw new Exception($"second surface should be blue, is {second}");
+        }
+    }
+
+    private void LineShaders()
+    {
+        using var lines = new SmokeLines(_factory)
+        {
+            Viewport = _viewport,
+            WorldView = new ModelViewProjection(Matrix.Identity, Matrix.Identity, Matrix.Identity)
+        };
+
+        lines.Start();
+        lines.Set(
+            new PositionWidthColorVertex(new Vector3(-0.5f, 0, 0), 6f, Vector4.One),
+            new PositionWidthColorVertex(new Vector3(0.5f, 0, 0), 6f, Vector4.One));
+
+        BeginFrame(Blue).Submit();
+        lines.PreRender();
+        lines.Render();
+
+        var pixels = ReadTarget();
+        Expect(pixels, 32, 32, 255, 255, 255, 255, "on the line");
+        Expect(pixels, 32, 8, 0, 0, 255, 255, "away from the line");
+        Expect(pixels, 4, 32, 0, 0, 255, 255, "past the end of the line");
+
+        // The rim of the quad is faded by the shader; with blending it lands between line and background.
+        var foundRim = false;
+        for (var y = 20; y < 32 && !foundRim; y++)
+        {
+            var pixel = Pixel(pixels, 32, y);
+            foundRim = pixel.R is > 10 and < 245 && pixel.B == 255;
+        }
+
+        if (!foundRim)
+        {
+            throw new Exception("no blended rim found above the line; the edge is not anti-aliased");
+        }
+    }
+
+    private void DebugShaders()
+    {
+        using var vertexShader = _factory.CreateShaderFromFile(ShaderStage.Vertex, "debug.vert",
+            VertexType.PositionColor, []);
+        using var pixelShader = _factory.CreateShaderFromFile(ShaderStage.Pixel, "debug.frag",
+            VertexType.PositionColor, []);
+        using var pipeline = _factory.CreatePipeline(vertexShader, pixelShader, vertexShader.InputLayout, null, null,
+            null, _viewport, PrimitiveTopology.LineList);
+
+        var worldView = new ModelViewProjection(Matrix.Identity, Matrix.Identity, Matrix.Identity);
+        using var constants = _factory.CreateConstantBuffer(worldView);
+
+        // The centre of pixel row 20, in clip space.
+        const float y = 1f - 20.5f * 2f / Size;
+        var yellow = new Vector4(1, 1, 0, 1);
+        using var vertices = _factory.CreateVertexBuffer(new[]
+        {
+            new PositionColorVertex(new Vector3(-1, y, 0), yellow),
+            new PositionColorVertex(new Vector3(1, y, 0), yellow)
+        });
+
+        var list = BeginFrame(Blue);
+        list.Begin("Debug", pipeline);
+        list.SetConstantBuffer(constants, 0);
+        list.UpdateConstantBuffer(constants, worldView);
+        list.SetVertexBuffer(vertices);
+        list.Draw(2);
+        list.End();
+        list.Submit();
+
+        var pixels = ReadTarget();
+        Expect(pixels, 32, 20, 255, 255, 0, 255, "on the line");
+        Expect(pixels, 32, 40, 0, 0, 255, 255, "away from the line");
+    }
+
+    private void SmallConstantBufferReported()
+    {
+        using var scene = new FlatScene(_factory, _viewport, null, null, null);
+        using var tooSmall = _factory.CreateConstantBuffer(new Vector4(1, 0, 0, 1));
+        using var everything = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1));
+
+        var list = BeginFrame(Blue);
+        list.Begin("Too Small", scene.Pipeline);
+        list.SetConstantBuffer(tooSmall, 0);
+        list.SetVertexBuffer(everything);
+        list.Draw(6);
+        list.End();
+
+        var exception = ExpectThrows<EngineApiException>(list.Submit, "16 bytes bound to a 32 byte block");
+        if (!exception.Message.Contains("FlatConstants") || !exception.Message.Contains("32"))
+        {
+            throw new Exception($"message does not name the block and its size: {exception.Message}");
+        }
+
+        EndFrame();
+    }
+
+    private void MissingConstantBufferReported()
+    {
+        using var scene = new FlatScene(_factory, _viewport, null, null, null);
+        using var everything = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1));
+
+        var list = BeginFrame(Blue);
+        list.Begin("Missing", scene.Pipeline);
+        list.SetVertexBuffer(everything);
+        list.Draw(6);
+        list.End();
+
+        ExpectThrows<EngineApiException>(list.Submit, "draw without a constant buffer");
+        EndFrame();
+    }
+
+    private void BadShaderThrows()
+    {
+        var before = _device.LiveResourceCount;
+        var exception = ExpectThrows<EngineApiException>(
+            () => _factory.CreateShader(ShaderStage.Pixel, "void main() { this is not glsl; }", VertexType.Unknown, []),
+            "invalid GLSL");
+
+        if (exception.Message.Length < 40)
+        {
+            throw new Exception($"message carries no compiler log: {exception.Message}");
+        }
+
+        if (_device.LiveResourceCount != before)
+        {
+            throw new Exception("the failed shader left a resource behind");
+        }
+    }
+
+    private void MismatchedStagesThrow()
+    {
+        var before = _device.LiveResourceCount;
+
+        using (var vertexShader = _factory.CreateShader(ShaderStage.Vertex,
+                   "out vec3 link; void main() { link = vec3(1.0); gl_Position = vec4(0.0); }", VertexType.Unknown,
+                   []))
+        using (var pixelShader = _factory.CreateShader(ShaderStage.Pixel,
+                   "in vec4 link; out vec4 o_color; void main() { o_color = link; }", VertexType.Unknown, []))
+        {
+            ExpectThrows<EngineApiException>(
+                () => _factory.CreatePipeline(vertexShader, pixelShader, vertexShader.InputLayout, null, null, null,
+                    _viewport, PrimitiveTopology.TriangleList), "vec3 output feeding a vec4 input");
+        }
+
+        if (_device.LiveResourceCount != before)
+        {
+            throw new Exception("the failed pipeline left a resource behind");
+        }
+    }
+
+    private void DisposedBufferReported()
+    {
+        using var scene = new FlatScene(_factory, _viewport, null, null, null);
+        var vertices = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1));
+
+        var list = BeginFrame(Blue);
+        list.Begin("Disposed", scene.Pipeline);
+        list.SetConstantBuffer(scene.Constants, 0);
+        list.SetVertexBuffer(vertices);
+        list.Draw(6);
+        list.End();
+
+        vertices.Dispose();
+        vertices.Dispose();
+
+        ExpectThrows<ObjectDisposedException>(list.Submit, "submitting a list that uses a disposed buffer");
+        EndFrame();
+    }
+
+    private void ViewportTargetIsPremultiplied()
+    {
+        // The two blend states the renderers use, each drawing half-transparent red into an empty target. Both
+        // must leave colour-times-alpha behind, which is what the UI renderer expects to find.
+        using var overwrite = _factory.CreateBlendState(true, Blend.SourceAlpha, Blend.Zero, BlendOperation.Add,
+            Blend.One, Blend.Zero, BlendOperation.Add);
+        using var over = _factory.CreateBlendState(true, Blend.SourceAlpha, Blend.InverseSourceAlpha,
+            BlendOperation.Add, Blend.One, Blend.InverseSourceAlpha, BlendOperation.Add);
+        using var everything = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1));
+
+        foreach (var (blend, name) in new[] { (overwrite, "opaque geometry"), (over, "translucent geometry") })
+        {
+            using var scene = new FlatScene(_factory, _viewport, blend, null, null);
+
+            var list = BeginFrame(new Color4(0f, 0f, 0f, 0f));
+            list.Begin(name, scene.Pipeline);
+            list.SetConstantBuffer(scene.Constants, 0);
+            list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 0.5f));
+            list.SetVertexBuffer(everything);
+            list.Draw(6);
+            list.End();
+            list.Submit();
+
+            Expect(ReadTarget(), 32, 32, 128, 0, 0, 128, name);
+        }
+    }
+
+    private void UiRendererThenScene()
+    {
+        // The viewport: half-transparent red over nothing, written the way MeshRenderer writes it.
+        using var overwrite = _factory.CreateBlendState(true, Blend.SourceAlpha, Blend.Zero, BlendOperation.Add,
+            Blend.One, Blend.Zero, BlendOperation.Add);
+        using var everything = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1));
+
+        using (var scene = new FlatScene(_factory, _viewport, overwrite, null, null))
+        {
+            var list = BeginFrame(new Color4(0f, 0f, 0f, 0f));
+            list.Begin("Viewport Content", scene.Pipeline);
+            list.SetConstantBuffer(scene.Constants, 0);
+            list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 0.5f));
+            list.SetVertexBuffer(everything);
+            list.Draw(6);
+            list.End();
+            list.Submit();
+        }
+
+        // A second target stands in for the window: blue, with the UI drawn on top.
+        using var windowTarget =
+            _factory.CreateSwapchain(new SwapChainDescriptor(Size, Size, false, false, SwapEffect.Discard));
+
+        var toWindow = _factory.CreateCommandList();
+        toWindow.SetRenderTarget(windowTarget.TextureView, windowTarget.DepthStencilView);
+        toWindow.ClearRenderTarget(windowTarget.TextureView, Blue);
+        toWindow.Submit();
+
+        var window = new StubWindow(Size, Size);
+        var puppet = new ImGuiPuppet(_logger, new StubConfiguration(), (IGraphicsDevice)_device);
+        puppet.SetPossessed(window);
+        puppet.OnLoad();
+
+        // One borderless ImGui window that shows the viewport image over the bottom half only.
+        ImGui.SetNextWindowPos(new System.Numerics.Vector2(0, 0));
+        ImGui.SetNextWindowSize(new System.Numerics.Vector2(Size, Size));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, System.Numerics.Vector2.Zero);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
+        ImGui.Begin("Smoke", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground);
+        ImGui.SetCursorPos(new System.Numerics.Vector2(0, Size / 2));
+        ImGui.Image(_target.TextureView.NativeHandle, new System.Numerics.Vector2(Size, Size / 2));
+        ImGui.End();
+        ImGui.PopStyleVar(2);
+
+        // The window provider sets the viewport before the UI is drawn; the puppet relies on that.
+        GL.Viewport(0, 0, Size, Size);
+        puppet.PreRender(1.0 / 60.0);
+        _device.ThrowOnError("UI renderer");
+
+        var composited = Read(windowTarget);
+        Expect(composited, 32, 16, 0, 0, 255, 255, "above the image: untouched window");
+        Expect(composited, 32, 48, 128, 0, 128, 255, "viewport image blended over the window");
+
+        // The UI renderer leaves blending on and off again, scissoring, its own program and vertex array. A scene
+        // pass that follows must look exactly as it does on its own.
+        ConstantUpdatesApplyPerDraw();
+        DepthTestKeepsNearer();
+
+        puppet.Dispose();
+    }
+
+    private void SwapChainResize()
+    {
+        var oldColor = _target.TextureView;
+
+        _target.Modify(new SwapChainDescriptor(128, 32, false, false, SwapEffect.Discard));
+
+        if (_target.TextureView.Width != 128 || _target.TextureView.Height != 32 ||
+            _target.DepthStencilView.Width != 128)
+        {
+            throw new Exception("views do not report the new size");
+        }
+
+        var stale = _factory.CreateCommandList();
+        stale.SetRenderTarget(oldColor, null);
+        ExpectThrows<ObjectDisposedException>(stale.Submit, "rendering into the replaced colour view");
+
+        var list = _factory.CreateCommandList();
+        list.SetRenderTarget(_target.TextureView, _target.DepthStencilView);
+        list.ClearRenderTarget(_target.TextureView, new Color4(1f, 0f, 0f, 1f));
+        list.Submit();
+
+        var pixels = ReadTarget();
+        if (pixels.Length != 128 * 32 * 4 || pixels[(31 * 128 + 127) * 4] != 255)
+        {
+            throw new Exception("the resized target was not cleared to red");
+        }
+
+        _target.Modify(new SwapChainDescriptor(Size, Size, false, false, SwapEffect.Discard));
+        EndFrame();
+    }
+
+    private void RenderTargetReturnsToWindow()
+    {
+        BeginFrame(Blue).Submit();
+        if (_device.CurrentFramebuffer == 0)
+        {
+            throw new Exception("the off-screen target is not bound after SetRenderTarget");
+        }
+
+        EndFrame();
+        if (_device.CurrentFramebuffer != 0)
+        {
+            throw new Exception("SetRenderTarget(null, null) did not return to the window");
+        }
+
+        GL.GetInteger(GetPName.DrawFramebufferBinding, out int bound);
+        if (bound != 0)
+        {
+            throw new Exception($"OpenGL still has framebuffer {bound} bound");
+        }
+    }
+
+    private void DisposeBalances()
+    {
+        var before = _device.LiveResourceCount;
+
+        var textures = _factory.CreateTextureFactory();
+        var texture = textures.CreateTexture(4, 4, Format.R8G8B8A8UNorm);
+        var target = textures.CreateRenderTarget(4, 4, Format.R16G16B16A16Float);
+        var swapChain = _factory.CreateSwapchain(new SwapChainDescriptor(16, 16, false, false, SwapEffect.Discard));
+        var sampler = _factory.CreateSampler(TextureAddressMode.Clamp, TextureAddressMode.Clamp, Filter.Linear,
+            ComparisonFunction.Never);
+        var structured = _factory.CreateStructuredBuffer();
+        var scene = new FlatScene(_factory, _viewport, null, null, null);
+
+        if (_device.LiveResourceCount <= before)
+        {
+            throw new Exception("creating resources did not register them");
+        }
+
+        texture.Dispose();
+        target.Dispose();
+        swapChain.Dispose();
+        sampler.Dispose();
+        structured.Dispose();
+        scene.Dispose();
+
+        if (_device.LiveResourceCount != before)
+        {
+            throw new Exception($"{_device.LiveResourceCount - before} resource(s) still registered after Dispose");
+        }
+    }
+
+    private void DeviceReleasesLeftovers()
+    {
+        _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1));
+        _factory.CreateTextureFactory().CreateTexture(4, 4);
+
+        _device.Dispose();
+
+        if (_device.LiveResourceCount != 0)
+        {
+            throw new Exception($"{_device.LiveResourceCount} resource(s) survived the device");
+        }
+
+        ExpectThrows<ObjectDisposedException>(() => _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1)),
+            "creating a resource on a disposed device");
+    }
+
+    #endregion
+
+    #region Helpers
+
+    private void Check(string name, Action check)
+    {
+        _logger.Lines.Clear();
+        _device.DiscardStaleErrors();
+
+        try
+        {
+            check();
+            _device.ThrowOnError("after the check");
+            Console.WriteLine($"  ok    {name}");
+        }
+        catch (Exception exception)
+        {
+            _failed++;
+            Console.WriteLine($"  FAIL  {name}");
+            Console.WriteLine($"        {exception.GetType().Name}: {exception.Message}");
+
+            if (_logger.Echo)
+            {
+                Console.WriteLine(exception.StackTrace);
+            }
+
+            foreach (var line in _logger.Lines)
+            {
+                Console.WriteLine($"        {line}");
+            }
+
+            try
+            {
+                EndFrame();
+            }
+            catch
+            {
+                // The device may already be gone in the last checks.
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Records "draw into the off-screen target and clear it", the way ViewportRenderer starts a frame.
+    /// </summary>
+    private ICommandList BeginFrame(Color4 clearColor)
+    {
+        var list = _factory.CreateCommandList();
+        list.Begin("Begin Frame", null);
+        list.SetRenderTarget(_target.TextureView, _target.DepthStencilView);
+        list.ClearRenderTarget(_target.TextureView, clearColor);
+        list.ClearDepthStencil(_target.DepthStencilView, 1f, 0);
+        list.End();
+        return list;
+    }
+
+    private void EndFrame()
+    {
+        var list = _factory.CreateCommandList();
+        list.SetRenderTarget(null, null);
+        list.Submit();
+    }
+
+    /// <summary>
+    ///     Copies the colour target back from the GPU. OpenGL returns the bottom row first.
+    /// </summary>
+    private byte[] ReadTarget()
+    {
+        return Read(_target);
+    }
+
+    private static byte[] Read(ISwapChain swapChain)
+    {
+        var view = swapChain.TextureView;
+        var pixels = new byte[view.Width * view.Height * 4];
+
+        GL.ActiveTexture(TextureUnit.Texture0);
+        GL.BindTexture(TextureTarget.Texture2D, (int)view.NativeHandle);
+        GL.PixelStore(PixelStoreParameter.PackAlignment, 1);
+        GL.GetTexImage(TextureTarget.Texture2D, 0, PixelFormat.Rgba, PixelType.UnsignedByte, pixels);
+        GL.BindTexture(TextureTarget.Texture2D, 0);
+
+        return pixels;
+    }
+
+    private static (byte R, byte G, byte B, byte A) Pixel(byte[] pixels, int x, int yFromTop)
+    {
+        var index = ((Size - 1 - yFromTop) * Size + x) * 4;
+        return (pixels[index], pixels[index + 1], pixels[index + 2], pixels[index + 3]);
+    }
+
+    private static void Expect(byte[] pixels, int x, int yFromTop, int r, int g, int b, int a, string what)
+    {
+        const int tolerance = 2;
+        var pixel = Pixel(pixels, x, yFromTop);
+
+        if (Math.Abs(pixel.R - r) > tolerance || Math.Abs(pixel.G - g) > tolerance ||
+            Math.Abs(pixel.B - b) > tolerance || Math.Abs(pixel.A - a) > tolerance)
+        {
+            throw new Exception($"{what}: pixel ({x}, {yFromTop}) is {pixel}, expected ({r}, {g}, {b}, {a})");
+        }
+    }
+
+    private static T ExpectThrows<T>(Action action, string what) where T : Exception
+    {
+        try
+        {
+            action();
+        }
+        catch (T expected)
+        {
+            return expected;
+        }
+
+        throw new Exception($"{what}: expected {typeof(T).Name}, nothing was thrown");
+    }
+
+    private static PositionVertex V(float x, float y, float z = 0f)
+    {
+        return new PositionVertex(new Vector3(x, y, z));
+    }
+
+    /// <summary>
+    ///     Two counter-clockwise triangles covering a rectangle in clip space (x right, y up, -1..1).
+    /// </summary>
+    private static PositionVertex[] Quad(float x0, float y0, float x1, float y1, float z = 0f)
+    {
+        return
+        [
+            V(x0, y0, z), V(x1, y0, z), V(x1, y1, z),
+            V(x0, y0, z), V(x1, y1, z), V(x0, y1, z)
+        ];
+    }
+
+    private static FlatConstants Flat(float r, float g, float b, float a, float offsetX = 0f)
+    {
+        return new FlatConstants
+        {
+            Color = new Vector4(r, g, b, a),
+            Offset = new Vector4(offsetX, 0, 0, 0)
+        };
+    }
+
+    private static MeshConstants Mesh(Vector4 baseColor)
+    {
+        return new MeshConstants
+        {
+            Model = Matrix.Identity,
+            View = Matrix.Identity,
+            Projection = Matrix.Identity,
+            LightDirAmbient = new Vector4(0, 0, 1, 0.35f),
+            LightColor = Vector4.One,
+            BaseColor = baseColor,
+            ViewPosPad = new Vector4(0, 0, 5, 0)
+        };
+    }
+
+    /// <summary>
+    ///     A pipeline that paints one colour, with the state objects a check wants to exercise.
+    /// </summary>
+    private sealed class FlatScene : IDisposable
+    {
+        private readonly Shader _pixelShader;
+        private readonly Shader _vertexShader;
+
+        public FlatScene(IGraphicsFactory factory, Viewport viewport, IBlendState blend, IDepthStencilState depth,
+            IRasterizerState rasterizer)
+        {
+            _vertexShader = factory.CreateShader(ShaderStage.Vertex, FlatVertex, VertexType.Position, []);
+            _pixelShader = factory.CreateShader(ShaderStage.Pixel, FlatPixel, VertexType.Position, []);
+            Pipeline = factory.CreatePipeline(_vertexShader, _pixelShader, _vertexShader.InputLayout, blend, depth,
+                rasterizer, viewport, PrimitiveTopology.TriangleList);
+            Constants = factory.CreateConstantBuffer(new FlatConstants());
+        }
+
+        public IPipeline Pipeline
+        {
+            get;
+        }
+
+        public IConstantBuffer Constants
+        {
+            get;
+        }
+
+        public void Dispose()
+        {
+            Pipeline.Dispose();
+            Constants.Dispose();
+            _vertexShader.Dispose();
+            _pixelShader.Dispose();
+        }
+    }
+
+    /// <summary>
+    ///     A full-target quad showing a 2x2 texture: red and green in the first data row, blue and white in the
+    ///     second.
+    /// </summary>
+    private sealed class TexturedScene : IDisposable
+    {
+        private readonly Shader _pixelShader;
+        private readonly Shader _vertexShader;
+
+        public TexturedScene(IGraphicsFactory factory, Viewport viewport, float uvScale)
+        {
+            _vertexShader = factory.CreateShader(ShaderStage.Vertex, TexturedVertex, VertexType.PositionTexture, []);
+            _pixelShader = factory.CreateShader(ShaderStage.Pixel, TexturedPixel, VertexType.PositionTexture, []);
+            Pipeline = factory.CreatePipeline(_vertexShader, _pixelShader, _vertexShader.InputLayout, null, null,
+                null, viewport, PrimitiveTopology.TriangleList);
+
+            Texture = factory.CreateTextureFactory().CreateTexture(2, 2);
+            Texture.SetData(new byte[]
+            {
+                255, 0, 0, 255, 0, 255, 0, 255,
+                0, 0, 255, 255, 255, 255, 255, 255
+            });
+
+            Vertices = factory.CreateVertexBuffer(Array.ConvertAll(Quad(-1, -1, 1, 1), vertex => new PositionUv
+            {
+                Position = vertex.Position,
+                Uv = new Vector2((vertex.Position.X + 1f) / 2f * uvScale, (vertex.Position.Y + 1f) / 2f * uvScale)
+            }));
+        }
+
+        public IPipeline Pipeline
+        {
+            get;
+        }
+
+        public ITexture Texture
+        {
+            get;
+        }
+
+        public IVertexBuffer Vertices
+        {
+            get;
+        }
+
+        public void Dispose()
+        {
+            Pipeline.Dispose();
+            Texture.Dispose();
+            Vertices.Dispose();
+            _vertexShader.Dispose();
+            _pixelShader.Dispose();
+        }
+    }
+
+    /// <summary>
+    ///     The real line renderer with hand-placed segments.
+    /// </summary>
+    private sealed class SmokeLines : LineRenderer
+    {
+        public SmokeLines(IGraphicsFactory factory) : base(factory, "Smoke Lines")
+        {
+        }
+
+        public void Set(params PositionWidthColorVertex[] vertices)
+        {
+            vertices.CopyTo(BufferObject.Vertex, 0);
+            VertexCount = vertices.Length;
+        }
+    }
+
+    #endregion
+}

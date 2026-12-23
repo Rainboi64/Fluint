@@ -15,10 +15,12 @@ namespace Fluint.UI.Base;
 
 public class Viewport : IViewport
 {
+    private readonly IGraphicsDevice _device;
     private Vector2i _size;
 
-    public Viewport()
+    public Viewport(IGraphicsDevice device)
     {
+        _device = device;
         _size = new Vector2i(750, 750);
     }
 
@@ -35,10 +37,12 @@ public class Viewport : IViewport
 
     public void Tick()
     {
-        // Flip UV vertically: OpenGL FBO stores Y=0 at the bottom, so without the flip
-        // the texture would display upside-down in ImGui (which expects V=0 at the top).
-        ImGui.Image(new IntPtr(SwapChain.TextureView.Handle), new Vector2(Size.X, Size.Y),
-                    new Vector2(0, 1), new Vector2(1, 0));
+        // ImGui expects V=0 at the top of an image. A render target only stores its first row at the top on
+        // some graphics APIs (OpenGL keeps it at the bottom), so the device says whether to flip.
+        var flip = _device.IsTextureOriginBottomLeft;
+
+        ImGui.Image(SwapChain.TextureView.NativeHandle, new Vector2(Size.X, Size.Y),
+                    new Vector2(0, flip ? 1 : 0), new Vector2(1, flip ? 0 : 1));
         OverlayAction?.Invoke();
     }
 

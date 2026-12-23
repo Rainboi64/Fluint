@@ -2,15 +2,25 @@
 // IShader.cs
 //
 // Copyright (C) 2021 Yaman Alhalabi
-//
 
 using System;
 
 namespace Fluint.Layer.Graphics.API;
 
-[Initialization(InitializationMethod.Scoped)]
-public interface IShader : IModule, IDisposable
+/// <summary>
+///     One compiled shader stage. A stage does nothing on its own; <see cref="IGraphicsFactory.CreatePipeline" />
+///     combines a vertex and a pixel stage into something that can draw.
+/// </summary>
+public interface IShader : IDisposable
 {
+    ShaderStage Stage
+    {
+        get;
+    }
+
+    /// <summary>
+    ///     For a vertex shader, the vertex layout it was compiled for; null for other stages.
+    /// </summary>
     IInputLayout InputLayout
     {
         get;

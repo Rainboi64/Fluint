@@ -8,7 +8,7 @@ using System.Collections.Generic;
 namespace Fluint.Layer.Graphics.Renderers;
 
 [Initialization(InitializationMethod.Scoped)]
-public interface IRenderingPipeline : IModule
+public interface IRenderingPipeline : IModule, System.IDisposable
 {
     public ICollection<IRenderer> Renderers
     {
