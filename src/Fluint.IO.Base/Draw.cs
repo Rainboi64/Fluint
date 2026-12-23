@@ -30,7 +30,7 @@ public class Draw : Command<Draw.Arguments>
     public override CommandResult Run(Arguments arguments)
     {
         var server = _packet.GetSingleton<IDebugServer>();
-        var context = new AssimpContext();
+        var context = AssimpNative.CreateContext();
         var scene = context.ImportFile(arguments.Path);
         var random = new Random();
         foreach (var mesh in scene.Meshes)

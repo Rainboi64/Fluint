@@ -29,7 +29,7 @@ public class AssimpImporter : IImporter, IGeometryImporter
     public IGeometryMesh[] ImportGeometry(string fileName)
     {
         var results = new List<IGeometryMesh>();
-        var context = new AssimpContext();
+        var context = AssimpNative.CreateContext();
         var scene = context.ImportFile(fileName,
             PostProcessSteps.JoinIdenticalVertices | PostProcessSteps.Triangulate);
 
@@ -52,7 +52,7 @@ public class AssimpImporter : IImporter, IGeometryImporter
     public unsafe IMesh[] Import(string fileName)
     {
         var newMeshes = new List<IMesh>();
-        var context = new AssimpContext();
+        var context = AssimpNative.CreateContext();
         var scene = context.ImportFile(fileName);
         foreach (var mesh in scene.Meshes)
         {
