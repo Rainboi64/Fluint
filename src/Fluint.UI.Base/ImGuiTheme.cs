@@ -67,6 +67,13 @@ internal static class ImGuiTheme
         style.WindowMenuButtonPosition = ImGuiDir.None; // It would hide the tab, and there is a menu for that.
     }
 
+    /// <summary>The same as the number that a draw list takes. Asked for with every line and letter, so it stays out of native code.</summary>
+    public static uint PackedColorOf(uint rgb, float opacity = 1)
+    {
+        var alpha = (uint)(float.Clamp(opacity, 0, 1) * 255 + 0.5f);
+        return (alpha << 24) | ((rgb & 255) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 255);
+    }
+
     public static Vector4 ColorOf(ThemeValues theme, ThemeColor role, float opacity = 1)
     {
         var color = theme[role];

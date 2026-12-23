@@ -137,6 +137,22 @@ public sealed class WindowTests : IDisposable
     }
 
     [Fact]
+    public void AFrameInWhichNothingHappens_AllocatesLittle()
+    {
+        for (var i = 0; i < 40; i++)
+        {
+            Box($"b{i}", new V3(i, 0, 0), new V3(i + 1, 1, 1));
+        }
+
+        _lab.Frame(200);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        _lab.Frame(100);
+        var perFrame = (GC.GetAllocatedBytesForCurrentThread() - before) / 100;
+        // About 60,000. Lists and texts that are made anew for every panel or row add up unnoticed; this is where it shows.
+        Assert.True(perFrame < 90_000, $"{perFrame} bytes");
+    }
+
+    [Fact]
     public void AClickInAView_SelectsThere_AndAClickInAPanelDoesNot()
     {
         Box("crate", new V3(-1, 0, -1), new V3(1, 1, 1));

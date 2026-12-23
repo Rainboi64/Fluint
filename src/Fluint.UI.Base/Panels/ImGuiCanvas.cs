@@ -31,7 +31,11 @@ internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native 
 
     public Vector2 Position => new(origin.X, origin.Y);
 
-    public Vector2 Scale => ImGui.GetIO().DisplayFramebufferScale is var scale ? new Vector2(Math.Max(scale.X, 0.5f), Math.Max(scale.Y, 0.5f)) : default;
+    // A canvas lives for one frame, in which it does not change. A grid asks for it with every line.
+    public Vector2 Scale
+    {
+        get;
+    } = ImGui.GetIO().DisplayFramebufferScale is var scale ? new Vector2(Math.Max(scale.X, 0.5f), Math.Max(scale.Y, 0.5f)) : default;
 
     public void Line(Vector2 from, Vector2 to, CanvasColor color, float width = 1.5f)
     {
@@ -135,7 +139,6 @@ internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native 
 
     private uint Color(CanvasColor color, float opacity = 1)
     {
-        var rgb = color.In(theme);
-        return ImGui.ColorConvertFloat4ToU32(new System.Numerics.Vector4((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, opacity * 255) / 255);
+        return ImGuiTheme.PackedColorOf(color.In(theme), opacity);
     }
 }

@@ -794,6 +794,6 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
     private uint Color(ThemeColor role, float opacity = 1)
     {
-        return ImGui.ColorConvertFloat4ToU32(ImGuiTheme.ColorOf(theme, role, opacity));
+        return ImGuiTheme.PackedColorOf(theme[role], opacity);
     }
 }

@@ -136,20 +136,49 @@ public sealed class MapKeys
     /// <inheritdoc cref="IsPressed(InputFrame,string,bool)" />
     public bool IsPressed(IInputManager input, string action, bool anyModifiers = false)
     {
-        return CombinationsOf(action).Any(keys =>
+        return _actions.TryGetValue(action, out var binding)
+               && (IsPressed(input, binding.MainCombination, anyModifiers) || IsPressed(input, binding.SecondaryCombination, anyModifiers));
+    }
+
+    // Every shortcut asks this on every frame, and almost always the answer is no. So it allocates nothing.
+    private static bool IsPressed(IInputManager input, Key[]? keys, bool anyModifiers)
+    {
+        var isNew = false;
+        foreach (var key in keys ?? [])
         {
-            var triggers = keys.Where(key => !Chord.IsModifier(key)).ToList();
-            return triggers.Count > 0 && triggers.All(key => IsDown(input, key))
-                                      && triggers.Any(key => input.IsKeyJustPressed(key) || (key == Key.Delete && input.IsKeyJustPressed(Key.Backspace)))
-                   && ModifiersFit(input, keys, anyModifiers);
-        });
+            if (Chord.IsModifier(key))
+            {
+                continue;
+            }
+
+            if (!IsDown(input, key))
+            {
+                return false;
+            }
+
+            isNew |= input.IsKeyJustPressed(key) || (key == Key.Delete && input.IsKeyJustPressed(Key.Backspace));
+        }
+
+        return isNew && ModifiersFit(input, keys!, anyModifiers);
     }
 
     /// <summary>Whether the keys of an action are down.</summary>
     public bool IsHeld(IInputManager input, string action)
     {
-        return CombinationsOf(action).Any(keys => keys.Where(key => !Chord.IsModifier(key)).All(key => IsDown(input, key))
-                                                  && ModifiersFit(input, keys, true));
+        return _actions.TryGetValue(action, out var binding) && (IsHeld(input, binding.MainCombination) || IsHeld(input, binding.SecondaryCombination));
+    }
+
+    private static bool IsHeld(IInputManager input, Key[]? keys)
+    {
+        foreach (var key in keys ?? [])
+        {
+            if (!Chord.IsModifier(key) && !IsDown(input, key))
+            {
+                return false;
+            }
+        }
+
+        return keys is { Length: > 0 } && ModifiersFit(input, keys, true);
     }
 
     /// <summary>The first combination of an action as a person reads it, for example "Cmd+Z". Empty when it has none.</summary>
