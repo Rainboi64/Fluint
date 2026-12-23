@@ -1,0 +1,218 @@
+//
+// PanelCommands.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Layer.Commands;
+using Fluint.Layer.UI.Panels;
+
+namespace Fluint.UI.Base.Panels;
+
+/// <summary>What the commands for panels share: a refusal is an answer, and a control always looks the same.</summary>
+/// <remarks>
+///     They run on the main thread, between two frames. A panel therefore runs inside the command, as the one who called it: a
+///     command that a panel runs through <see cref="ICommandRunner" /> when an agent presses a button is checked for that agent.
+/// </remarks>
+public abstract class PanelCommand<TArguments> : Command<TArguments> where TArguments : class
+{
+    public sealed override CommandResult Run(TArguments arguments)
+    {
+        try
+        {
+            return Answer(arguments);
+        }
+        catch (PanelException exception)
+        {
+            return CommandResult.Error(exception.Message);
+        }
+    }
+
+    protected abstract CommandResult Answer(TArguments arguments);
+
+    /// <summary>Only what there is something to say about, because an agent pays for every word.</summary>
+    internal static Dictionary<string, object> Describe(PanelControl control)
+    {
+        var data = new Dictionary<string, object> { ["kind"] = CommandNaming.ToSnakeCase(control.Kind.ToString()) };
+        if (control.Id == null)
+        {
+            data["text"] = control.Label;
+            return data;
+        }
+
+        data["id"] = control.Id;
+        data["label"] = control.Label;
+        Add("value", control.Value);
+        Add("min", control.Min);
+        Add("max", control.Max);
+        Add("whole_number", control.IsWholeNumber ? true : null);
+        Add("choices", control.Choices);
+        Add("allows_other", control.AllowsOther ? true : null);
+        Add("depth", control.Depth > 0 ? control.Depth : null);
+        Add("selected", control.IsSelected ? true : null);
+        Add("expanded", control.IsExpanded);
+        Add("hint", control.Hint);
+        data["enabled"] = control.IsEnabled;
+        Add("person_only", control.IsPersonOnly ? true : null);
+        return data;
+
+        void Add(string name, object? value)
+        {
+            if (value != null)
+            {
+                data[name] = value;
+            }
+        }
+    }
+
+    /// <summary>What became of the control that was used, and the problem if the panel has one now.</summary>
+    protected static CommandResult Outcome(PanelContent content, string control, string text)
+    {
+        var after = content.Controls.FirstOrDefault(item => item.Id == control);
+        return content.Panel.Problem is { } problem
+            ? CommandResult.Error($"{text} But the panel cannot be shown now: {problem}")
+            : CommandResult.Ok(new { control = after == null ? null : Describe(after) }, after == null ? $"{text} It is not in the panel any more." : text);
+    }
+}
+
+[Command("panels", "Lists the panels of the editor, also those that are not on the screen. Read one with panel-read.", Access = CommandAccess.Read)]
+public sealed class PanelsCommand(IPanelHost host) : PanelCommand<NoArguments>
+{
+    protected override CommandResult Answer(NoArguments arguments)
+    {
+        var panels = host.Panels.Select(panel => panel.Problem == null
+            ? (object)new { id = panel.Id, title = panel.Title }
+            : new { id = panel.Id, title = panel.Title, problem = panel.Problem }).ToList();
+        return CommandResult.Ok(new { panels });
+    }
+}
+
+[Command("panel-read", "Shows what is in a panel now: its texts and its controls with id, kind, label, value and limits. It works for a panel that is not on " +
+                       "the screen too. Change a value with panel-set and press a button with panel-press. A control with person_only is for " +
+                       "the person at the screen, and one with enabled=false for nobody.", Access = CommandAccess.Read)]
+public sealed class PanelReadCommand(IPanelHost host) : PanelCommand<PanelReadCommand.Arguments>
+{
+    /// <summary>How many controls one answer has at most.</summary>
+    public const int Most = 100;
+
+    protected override CommandResult Answer(Arguments arguments)
+    {
+        var content = host.Read(arguments.Panel);
+        var found = content.Controls.Where(control => arguments.Find is not { Length: > 0 } word
+                                                      || control.Label.Contains(word, StringComparison.OrdinalIgnoreCase)
+                                                      || control.Id?.Contains(word, StringComparison.OrdinalIgnoreCase) == true).ToList();
+        var shown = found.Skip(Math.Max(arguments.Skip, 0)).Take(Most).ToList();
+        var data = new Dictionary<string, object>
+        {
+            ["panel"] = content.Panel.Id, ["title"] = content.Panel.Title, ["controls"] = shown.Select(Describe).ToList()
+        };
+        if (content.Panel.Problem is { } problem)
+        {
+            data["problem"] = problem;
+        }
+
+        if (shown.Count < found.Count)
+        {
+            data["total"] = found.Count;
+        }
+
+        return CommandResult.Ok(data);
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The id of the panel, from the command panels.")]
+        public required string Panel
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Only what has this in its id or label, for a long list.")]
+        public string? Find
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Leaves out this many at the start. An answer has at most 100, and says how many there are in total when there are more.")]
+        public int Skip
+        {
+            get;
+            init;
+        }
+    }
+}
+
+[Command("panel-set", "Gives a control in a panel a new value, within the same limits as for a person. The panel does what it would do for a person, and the " +
+                      "screen shows it on the next frame. A control with person_only refuses.", Access = CommandAccess.Write)]
+public sealed class PanelSetCommand(IPanelHost host) : PanelCommand<PanelSetCommand.Arguments>
+{
+    protected override CommandResult Answer(Arguments arguments)
+    {
+        return Outcome(host.Set(arguments.Panel, arguments.Control, arguments.Value), arguments.Control, $"Set {arguments.Control}.");
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The id of the panel.")]
+        public required string Panel
+        {
+            get;
+            init;
+        }
+
+        [Parameter("The id of the control, from panel-read.")]
+        public required string Control
+        {
+            get;
+            init;
+        }
+
+        [Parameter("The new value as text, for example 7.5, true or Oak.", Rest = true)]
+        public required string Value
+        {
+            get;
+            init;
+        }
+    }
+}
+
+[Command("panel-press", "Presses a button in a panel or clicks a row of a list, as a person would. A control with person_only refuses.",
+    Access = CommandAccess.Write)]
+public sealed class PanelPressCommand(IPanelHost host) : PanelCommand<PanelPressCommand.Arguments>
+{
+    protected override CommandResult Answer(Arguments arguments)
+    {
+        return Outcome(host.Press(arguments.Panel, arguments.Control, arguments.Action), arguments.Control, $"Pressed {arguments.Control}.");
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The id of the panel.")]
+        public required string Panel
+        {
+            get;
+            init;
+        }
+
+        [Parameter("The id of the button or row, from panel-read.")]
+        public required string Control
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Only for a row: select it, add it to the selection, extend the selection to it, activate it (a double click), or toggle what is below it.")]
+        public RowAction Action
+        {
+            get;
+            init;
+        } = RowAction.Select;
+    }
+}
