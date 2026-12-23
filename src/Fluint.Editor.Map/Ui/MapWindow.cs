@@ -58,7 +58,7 @@ public sealed class MapWindow : IDisposable
     public MapWindow(ModulePacket packet, IGraphicsFactory factory, IGraphicsDevice device, LevelWorkspace workspace,
         ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator, IMaterialPalette materials, IVirtualFileSystem? project = null, ILevelExport? export = null,
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
-        IApprovalRequests? approvals = null, ILocalizationManager? texts = null)
+        IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null)
     {
         _themes = themes;
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -67,7 +67,7 @@ public sealed class MapWindow : IDisposable
         _script = script;
         // A view and not a copy: it follows when a module with a tool is added or replaced.
         _tools = packet.ViewInstances<IReadOnlyList<IMapTool>>(modules => [.. modules.OfType<IMapTool>()]);
-        _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings));
+        _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings), prefabs);
         _files = new MapFiles(workspace, documents, project, export, _controller.Say);
         _dialogs = new Dialogs(_controller, _files, _theme);
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);

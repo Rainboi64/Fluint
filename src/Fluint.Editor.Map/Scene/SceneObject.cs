@@ -18,7 +18,9 @@ namespace Fluint.Editor.Map.Scene;
 /// <param name="Normal">The direction its visible side looks in.</param>
 /// <param name="Corners">Positions in <see cref="SceneObject.Points" />.</param>
 /// <param name="Triangles">Positions in <paramref name="Corners" />, three per triangle.</param>
-public sealed record SceneFace(Vector3 Normal, int[] Corners, int[] Triangles, string Material);
+/// <param name="Material">The name of its material.</param>
+/// <param name="IsMarker">Whether it is a side of the diamond that stands for an entity.</param>
+public sealed record SceneFace(Vector3 Normal, int[] Corners, int[] Triangles, string Material, bool IsMarker = false);
 
 /// <summary>
 ///     One object of the level in the form that views need: corners in world space, each line once, faces cut into
@@ -35,6 +37,7 @@ public sealed class SceneObject
     private static readonly int[][] MarkerFaces =
         [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]];
 
+    private SceneShape? _copied;
     private Pose _pose;
     private Solid? _solid;
 
@@ -135,7 +138,7 @@ public sealed class SceneObject
         private set;
     }
 
-    /// <summary>The same as <see cref="LevelDocument.BoundsOf" /> for a solid or an entity.</summary>
+    /// <summary>The same as <see cref="LevelDocument.BoundsOf" /> for a solid, an entity or a copy of a prefab.</summary>
     public LevelBounds Bounds
     {
         get;
@@ -170,7 +173,29 @@ public sealed class SceneObject
             (Points, Edges, Faces) = ([], [], []);
         }
 
-        _solid = solid;
+        (_solid, _copied) = (solid, null);
+        return true;
+    }
+
+    /// <summary>The same for a copy of a prefab.</summary>
+    /// <param name="shape">What is in the prefab. The same object means the same content.</param>
+    /// <param name="pose">Where the copy is.</param>
+    internal bool UpdateCopy(SceneShape shape, Pose pose)
+    {
+        if (ReferenceEquals(shape, _copied) && pose == _pose)
+        {
+            return false;
+        }
+
+        (Kind, _pose, _copied, _solid) = (LevelObjectKind.Copy, pose, shape, null);
+        Version++;
+        Points = Array.ConvertAll(shape.Points, point => pose.ToWorld(point).ToVector3());
+        // Which corners belong together is the same in all copies, and those lists are shared.
+        Edges = shape.Edges;
+        Faces = Array.ConvertAll(shape.Faces, face => face with { Normal = pose.DirectionToWorld(face.Normal).ToVector3() });
+        DrawnBounds = LevelBounds.Around(Points) ?? new LevelBounds(pose.Position, pose.Position);
+        Bounds = shape.Core == shape.Points ? DrawnBounds
+            : LevelBounds.Around(shape.Core.Select(point => pose.ToWorld(point).ToVector3())) ?? DrawnBounds;
         return true;
     }
 

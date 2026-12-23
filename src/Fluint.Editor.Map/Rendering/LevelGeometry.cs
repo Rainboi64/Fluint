@@ -165,7 +165,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
                 AddLines(batch, item, item.Class == null ? palette.Wire : palette.Entity, 1);
                 foreach (var face in item.Faces)
                 {
-                    var color = item.Class != null ? Palette.Rgb(palette.Entity) : colorOf(face.Material);
+                    var color = item.Class != null || face.IsMarker ? Palette.Rgb(palette.Entity) : colorOf(face.Material);
                     AddFace(batch, item, face, new Vector4(Palette.Shade(color, face.Normal), 1));
                 }
             }

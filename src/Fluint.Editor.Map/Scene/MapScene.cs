@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
@@ -26,9 +27,12 @@ public sealed class MapScene(ISolidTriangulator triangulator)
 {
     private readonly Dictionary<StableId, SceneObject> _objects = [];
     private readonly HashSet<StableId> _seen = [];
+    // Calculated once for all copies. Forgotten together with the content, so nobody has to clean up.
+    private readonly ConditionalWeakTable<PrefabContent, SceneShape> _shapes = [];
     private Dictionary<StableId, MaterialLook> _looks = [];
     private LevelDocument? _document;
     private List<SceneObject> _ordered = [];
+    private long _prefabs = -1;
     private long _revision = -1;
 
     /// <summary>Everything in the level, oldest first, including groups and layers.</summary>
@@ -70,12 +74,19 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             MaterialVersion++;
         }
 
-        if (document.Revision == _revision)
+        // The content of a prefab can change without a change in the level.
+        if (document.ContentRevision == _revision)
         {
             return false;
         }
 
-        _revision = document.Revision;
+        _revision = document.ContentRevision;
+        if (document.Prefabs.Version != _prefabs)
+        {
+            _prefabs = document.Prefabs.Version;
+            MaterialVersion++; // Prefabs bring the colours of their materials along.
+        }
+
         Version++;
         _seen.Clear();
         var registry = document.Registry;
@@ -103,8 +114,16 @@ public sealed class MapScene(ISolidTriangulator triangulator)
                 membership = true;
             }
 
-            var solid = registry.TryGet<SolidShape>(entity, out var shape) ? shape.Solid : null;
-            item.Update(document.KindOf(entity), solid, document.PoseOf(entity), triangulator);
+            if (document.ContentOf(entity) is { } content)
+            {
+                item.UpdateCopy(_shapes.GetValue(content, inside => SceneShape.Of(inside, triangulator)), document.PoseOf(entity));
+            }
+            else
+            {
+                var solid = registry.TryGet<SolidShape>(entity, out var shape) ? shape.Solid : null;
+                item.Update(document.KindOf(entity), solid, document.PoseOf(entity), triangulator);
+            }
+
             item.Name = document.NameOf(entity);
             item.Class = registry.TryGet<EntityClass>(entity, out var role) ? role.ClassName : null;
             item.Group = registry.TryGet<GroupMember>(entity, out var member) ? member.Group : StableId.None;
