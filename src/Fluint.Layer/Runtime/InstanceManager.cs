@@ -56,7 +56,15 @@ public class InstanceManager
     ///     <c>m => m.DeactivateAssembly("Fluint.Graphics.API.GL33")</c>. Changes made here apply to this run and
     ///     are not written to the manifest file.
     /// </param>
-    public InstanceManager(StartupManifest manifest, Action<ModuleManifest> configureModules = null)
+    /// <param name="configureServices">
+    ///     Called once with the registrations after the modules were registered and before any runtime (and so
+    ///     any packet) exists. This is the place to hand the modules an object the host already built, for
+    ///     example <c>services => services.AddInstance&lt;IDatabase&gt;(database)</c>. The host keeps owning
+    ///     such an object: killing a runtime does not dispose it. See
+    ///     <see cref="ModuleCollection.AddInstance(Type, object)" />.
+    /// </param>
+    public InstanceManager(StartupManifest manifest, Action<ModuleManifest> configureModules = null,
+        Action<ModuleCollection> configureServices = null)
     {
         _manifest = manifest;
 
@@ -106,7 +114,7 @@ public class InstanceManager
 
         configureModules?.Invoke(_moduleManifest);
 
-        _collection = ModulesManager.LoadManifest(_moduleManifest, manifestFolder);
+        _collection = ModulesManager.LoadManifest(_moduleManifest, manifestFolder, configureServices);
     }
 
     public IReadOnlyDictionary<int, IRuntime> Instances => _instances;
@@ -150,6 +158,7 @@ public class InstanceManager
     /// <summary>
     ///     Stops a runtime, then disposes its packet: every disposable singleton and instanced module the packet
     ///     built is disposed, newest first. The packet is disposed even if the runtime's own <c>Kill</c> throws.
+    ///     Instances the host registered are left alone; the host disposes them after this.
     /// </summary>
     public void Kill(int id)
     {

@@ -600,6 +600,83 @@ public sealed class SlowService : ISlowService
     }
 }
 
+// ---------------------------------------------------------------------------------------------------------
+// Host instances: objects the host builds itself and registers with ModuleCollection.AddInstance
+// ---------------------------------------------------------------------------------------------------------
+
+/// <summary>A host service. Deliberately not an IModule and without [Initialization]: no scan finds it.</summary>
+public interface IHostDatabase
+{
+    bool Disposed { get; }
+}
+
+public sealed class HostDatabase : IHostDatabase, IDisposable
+{
+    public bool Disposed { get; private set; }
+
+    public void Dispose()
+    {
+        Disposed = true;
+    }
+}
+
+[Initialization(InitializationMethod.Singleton)]
+public interface IReportService : IModule
+{
+    IHostDatabase Database { get; }
+    bool Disposed { get; }
+}
+
+/// <summary>A singleton module that receives the host's object as a constructor parameter.</summary>
+public sealed class ReportService : IReportService, IDisposable
+{
+    public ReportService(IHostDatabase database)
+    {
+        Database = database;
+    }
+
+    public IHostDatabase Database { get; }
+    public bool Disposed { get; private set; }
+
+    public void Dispose()
+    {
+        Disposed = true;
+    }
+}
+
+[Initialization(InitializationMethod.Transient)]
+public interface IQuery : IModule
+{
+    IHostDatabase Database { get; }
+}
+
+/// <summary>A transient module that receives the host's object as a constructor parameter.</summary>
+public sealed class Query : IQuery
+{
+    public Query(IHostDatabase database)
+    {
+        Database = database;
+    }
+
+    public IHostDatabase Database { get; }
+}
+
+/// <summary>A module interface that the host may also provide an instance for.</summary>
+[Initialization(InitializationMethod.Singleton)]
+public interface IClock : IModule
+{
+}
+
+/// <summary>The module a scan would find for IClock.</summary>
+public sealed class SystemClock : IClock
+{
+}
+
+/// <summary>What the host registers for IClock instead.</summary>
+public sealed class FixedClock : IClock
+{
+}
+
 internal static class Build
 {
     /// <summary>A collection that already knows the event log, which almost every fixture needs.</summary>

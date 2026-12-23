@@ -128,12 +128,19 @@ public static class ModulesManager
     /// <param name="relativeTo">
     ///     The folder relative DLL paths in the manifest start from. Defaults to the application's folder.
     /// </param>
+    /// <param name="configure">
+    ///     Called with the collection after every module was registered and before conflicts are reported. The
+    ///     host uses it to add what a scan cannot find, such as
+    ///     <see cref="ModuleCollection.AddInstance(Type, object)" /> for an object it already built.
+    /// </param>
     /// <remarks>
     ///     When several active classes implement the same interface, one is picked by the rule described on
-    ///     <see cref="ModuleCollection" /> and a warning names all of them. The result is in
+    ///     <see cref="ModuleCollection" /> and a warning names all of them. The same goes for a module that
+    ///     implements a type the host registered an instance for: the instance wins. The result is in
     ///     <see cref="ModuleCollection.Conflicts" />.
     /// </remarks>
-    public static ModuleCollection LoadManifest(ModuleManifest manifest, string relativeTo = null)
+    public static ModuleCollection LoadManifest(ModuleManifest manifest, string relativeTo = null,
+        Action<ModuleCollection> configure = null)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         relativeTo ??= AppContext.BaseDirectory;
@@ -184,6 +191,8 @@ public static class ModulesManager
                     $"The module manifest entry for {module.Implementation} cannot be used: {e.Message}", e);
             }
         }
+
+        configure?.Invoke(moduleCollection);
 
         foreach (var conflict in moduleCollection.Conflicts)
         {

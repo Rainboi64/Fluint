@@ -37,6 +37,12 @@ namespace Fluint.Layer.DependencyInjection;
 ///         </item>
 ///     </list>
 ///     <para>
+///         <b>Host instances.</b> An object the host registered with
+///         <see cref="ModuleCollection.AddInstance(Type, object)" /> is handed out as it is, to constructor
+///         parameters and to <see cref="Resolve{T}" />. The packet did not create it, so the packet never
+///         disposes it.
+///     </para>
+///     <para>
 ///         <b>Order does not matter.</b> Nothing is built when the packet is created, so a singleton may depend
 ///         on any other singleton no matter which DLL was scanned first. If two modules need each other in a
 ///         circle, the packet throws a <see cref="ModuleException" /> that names the whole chain instead of
@@ -50,8 +56,9 @@ namespace Fluint.Layer.DependencyInjection;
 ///         that does not exist yet. That is a deadlock.
 ///     </para>
 ///     <para>
-///         <b>Disposal.</b> <see cref="Dispose" /> disposes every <see cref="IDisposable" /> singleton and
-///         instanced module, newest first. Transients are not tracked.
+///         <b>Disposal.</b> Whoever creates an object disposes it. <see cref="Dispose" /> disposes every
+///         <see cref="IDisposable" /> singleton and instanced module, newest first, because the packet built
+///         them. Transients belong to the caller that asked for them, and host instances to the host.
 ///     </para>
 /// </remarks>
 public sealed class ModulePacket : IDisposable
@@ -73,6 +80,10 @@ public sealed class ModulePacket : IDisposable
     private readonly ConcurrentDictionary<Type, ConstructionPlan> _constructionPlans = new();
 
     private readonly Lock _gate = new();
+
+    // Objects the host built and registered. Never modified after the constructor, never disposed here.
+    private readonly Dictionary<Type, object> _hostInstances;
+
     private readonly IReadOnlyList<Type> _instancedTypes;
 
     // Everything the packet built and owns, in the order construction finished. Guarded by _gate.
@@ -89,9 +100,12 @@ public sealed class ModulePacket : IDisposable
     private volatile IModule[] _instances;
 
     internal ModulePacket(IRuntime runtime, IEnumerable<ModuleRegistration> registrations,
-        IEnumerable<Type> instancedTypes)
+        IEnumerable<Type> instancedTypes, IReadOnlyDictionary<Type, object> hostInstances)
     {
         CurrentRuntime = runtime;
+
+        // A copy: registering more instances on the collection later does not change a packet that exists.
+        _hostInstances = new Dictionary<Type, object>(hostInstances);
 
         foreach (var registration in registrations)
         {
@@ -138,6 +152,11 @@ public sealed class ModulePacket : IDisposable
     ///     reverse creation order. A module is always finished after the modules its constructor asked for,
     ///     so going backwards disposes a module before the things it depends on.
     /// </summary>
+    /// <remarks>
+    ///     Only what the packet created. Transients belong to their callers, and instances the host registered
+    ///     with <see cref="ModuleCollection.AddInstance(Type, object)" /> belong to the host, which disposes
+    ///     them after this.
+    /// </remarks>
     /// <exception cref="AggregateException">
     ///     One or more modules threw from <c>Dispose</c>. The rest were still disposed.
     /// </exception>
@@ -187,9 +206,10 @@ public sealed class ModulePacket : IDisposable
     }
 
     /// <summary>
-    ///     Resolves <paramref name="type" /> whatever its lifetime is: a registered module interface (transient
-    ///     or singleton), <see cref="ModulePacket" /> itself, <c>IEnumerable&lt;IModule&gt;</c> (the instanced
-    ///     modules), or any concrete class, which is built on the spot with its constructor parameters filled in.
+    ///     Resolves <paramref name="type" /> whatever its lifetime is: an instance the host registered, a
+    ///     registered module interface (transient or singleton), <see cref="ModulePacket" /> itself,
+    ///     <c>IEnumerable&lt;IModule&gt;</c> (the instanced modules), or any concrete class, which is built on
+    ///     the spot with its constructor parameters filled in.
     /// </summary>
     /// <exception cref="ModuleException">Nothing implements <paramref name="type" />, or building it failed.</exception>
     public object Resolve(Type type)
@@ -227,6 +247,16 @@ public sealed class ModulePacket : IDisposable
     public T CreateTransient<T>() where T : IModule
     {
         var type = typeof(T);
+
+        if (_hostInstances.TryGetValue(type, out var hosted))
+        {
+            ThrowIfDisposed();
+            throw new ModuleException(
+                $"CreateTransient<{type.Name}>() was called, but the host registered an instance " +
+                $"({TypeNames.Describe(hosted.GetType())}) for {TypeNames.Describe(type)}, so there is exactly " +
+                "one and a new one cannot be created. Call Resolve to get it.");
+        }
+
         var registration = RequireRegistration(type, InitializationMethod.Transient, $"CreateTransient<{type.Name}>()");
         return (T)Construct(Close(registration, type), type, null, false);
     }
@@ -241,7 +271,8 @@ public sealed class ModulePacket : IDisposable
     }
 
     /// <summary>
-    ///     Returns the one shared object for a singleton module interface, building it on the first call.
+    ///     Returns the one shared object for a singleton module interface, building it on the first call. If the
+    ///     host registered an instance for the interface, that instance is returned.
     /// </summary>
     /// <exception cref="ModuleException">
     ///     Nothing implements <typeparamref name="T" />, it is registered as transient, or it depends on itself.
@@ -249,6 +280,13 @@ public sealed class ModulePacket : IDisposable
     public T GetSingleton<T>() where T : IModule
     {
         var type = typeof(T);
+
+        if (_hostInstances.TryGetValue(type, out var hosted))
+        {
+            ThrowIfDisposed();
+            return (T)hosted;
+        }
+
         var registration = RequireRegistration(type, InitializationMethod.Singleton, $"GetSingleton<{type.Name}>()");
         return (T)GetOrCreateSingleton(type, registration, null);
     }
@@ -320,12 +358,13 @@ public sealed class ModulePacket : IDisposable
     }
 
     /// <summary>
-    ///     Whether <paramref name="type" /> is a registered transient or singleton module interface. A closed
-    ///     generic such as <c>IRepository&lt;Mesh&gt;</c> counts when <c>IRepository&lt;&gt;</c> is registered.
+    ///     Whether <paramref name="type" /> is a registered transient or singleton module interface, or a type
+    ///     the host registered an instance for. A closed generic such as <c>IRepository&lt;Mesh&gt;</c> counts
+    ///     when <c>IRepository&lt;&gt;</c> is registered.
     /// </summary>
     public bool IsRegistered(Type type)
     {
-        return type is not null && TryGetRegistration(type, out _);
+        return type is not null && (_hostInstances.ContainsKey(type) || TryGetRegistration(type, out _));
     }
 
     private object Resolve(Type type, ParameterInfo requestedBy)
@@ -340,6 +379,12 @@ public sealed class ModulePacket : IDisposable
         if (type == typeof(IEnumerable<IModule>))
         {
             return GetInstances();
+        }
+
+        // Before the modules: an instance the host registered on purpose beats a module found by scanning.
+        if (_hostInstances.TryGetValue(type, out var hosted))
+        {
+            return hosted;
         }
 
         if (TryGetRegistration(type, out var registration))
@@ -534,8 +579,8 @@ public sealed class ModulePacket : IDisposable
                 $"{TypeNames.Describe(implementation)} has {constructors.Length} public constructors and the " +
                 $"module loader cannot supply the parameters of any of them{DescribeChainSuffix()}: " +
                 $"{string.Join("; ", constructors.Select(DescribeConstructor))}. A constructor parameter must " +
-                "be a module interface that some module implements, a ModulePacket, an IEnumerable<IModule> " +
-                "or a concrete class.");
+                "be a module interface that some module implements, a type the host registered an instance for, " +
+                "a ModulePacket, an IEnumerable<IModule> or a concrete class.");
         }
 
         var most = usable.Max(constructor => constructor.GetParameters().Length);
@@ -625,6 +670,7 @@ public sealed class ModulePacket : IDisposable
     {
         return type == typeof(ModulePacket)
                || type == typeof(IEnumerable<IModule>)
+               || _hostInstances.ContainsKey(type)
                || TryGetRegistration(type, out _)
                || IsConstructible(type);
     }
@@ -654,6 +700,16 @@ public sealed class ModulePacket : IDisposable
             chain = $" It was reached{chain}.";
         }
 
+        if ((type.IsInterface || type.IsAbstract) && !typeof(IModule).IsAssignableFrom(type))
+        {
+            // Not a module interface, so no DLL scan will ever find an implementation. Only the host can
+            // provide it.
+            return new ModuleException(
+                $"Nothing can supply {TypeNames.Describe(type)}.{requester}{chain} It is not a module interface " +
+                "(it does not derive from IModule), so it has to be a host service: the host must register an " +
+                "instance for it with ModuleCollection.AddInstance before the packet is generated.");
+        }
+
         if (type.IsInterface || type.IsAbstract)
         {
             return new ModuleException(
@@ -664,7 +720,8 @@ public sealed class ModulePacket : IDisposable
 
         return new ModuleException(
             $"The module loader cannot supply a value of type {TypeNames.Describe(type)}.{requester}{chain} " +
-            "It can only supply module interfaces, ModulePacket, IEnumerable<IModule> and concrete classes.");
+            "It can only supply module interfaces, instances registered by the host, ModulePacket, " +
+            "IEnumerable<IModule> and concrete classes.");
     }
 
     /// <summary>" while resolving A -> B -> C" for this thread's current chain, or "" when nothing is being built.</summary>

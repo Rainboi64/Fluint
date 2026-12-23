@@ -36,9 +36,10 @@ public class InstanceManagerTests : IDisposable
         File.WriteAllText(_manifestPath, JsonSerializer.Serialize(new ModuleManifest(pairs)));
     }
 
-    private InstanceManager Manager(string[] arguments = null, Action<ModuleManifest> configure = null)
+    private InstanceManager Manager(string[] arguments = null, Action<ModuleManifest> configure = null,
+        Action<ModuleCollection> services = null)
     {
-        return new InstanceManager(new StartupManifest(arguments ?? [], _manifestPath, "test"), configure);
+        return new InstanceManager(new StartupManifest(arguments ?? [], _manifestPath, "test"), configure, services);
     }
 
     [Fact]
@@ -111,6 +112,40 @@ public class InstanceManagerTests : IDisposable
         // The runtime sees the manifest as configured; the file on disk is untouched.
         Assert.False(runtime.ModuleManifest.IsAssemblyActive("Fluint.Layer.Tests"));
         Assert.Empty(JsonSerializer.Deserialize<ModuleManifest>(File.ReadAllText(_manifestPath)).InactiveAssemblies);
+    }
+
+    [Fact]
+    public void ConfigureServices_GivesModulesAnObjectTheHostBuilt_AndKillLeavesItAlone()
+    {
+        WriteManifest(Pair<IReportService, ReportService>(InitializationMethod.Singleton));
+
+        // The host opens its database first, then hands it to the modules.
+        var database = new HostDatabase();
+        var manager = Manager(services: services => services.AddInstance<IHostDatabase>(database));
+
+        var one = manager.Instances[manager.CreateInstance<TestRuntime>()];
+        var two = manager.Instances[manager.CreateInstance<TestRuntime>()];
+        var report = one.Packet.GetSingleton<IReportService>();
+
+        Assert.Same(database, report.Database);
+        Assert.Same(database, two.Packet.Resolve<IHostDatabase>()); // one object for every runtime
+
+        manager.KillAll();
+
+        Assert.True(report.Disposed);
+        Assert.False(database.Disposed);
+    }
+
+    [Fact]
+    public void ConfigureServices_BeatsAModuleFromTheManifestForTheSameType()
+    {
+        WriteManifest(Pair<IClock, SystemClock>(InitializationMethod.Singleton));
+
+        var clock = new FixedClock();
+        var manager = Manager(services: services => services.AddInstance<IClock>(clock));
+        var runtime = manager.Instances[manager.CreateInstance<TestRuntime>()];
+
+        Assert.Same(clock, runtime.Packet.GetSingleton<IClock>());
     }
 
     [Theory]

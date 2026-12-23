@@ -33,38 +33,67 @@ namespace Fluint.Layer.DependencyInjection;
 ///         The order in which the classes were registered does not matter, so the result does not depend on the
 ///         order DLLs happen to be found on disk.
 ///     </para>
+///     <para>
+///         <b>Host instances.</b> <see cref="AddInstance(Type, object)" /> registers an object the host already
+///         built (a database it opened before any module was loaded). It is the one registration that is not a
+///         module: its type needs no <see cref="IModule" /> and no <see cref="InitializationAttribute" />. If a
+///         scanned module implements the same type, the host's instance wins and the module is reported in
+///         <see cref="Conflicts" />: something a person registered on purpose beats something a scan found.
+///     </para>
 ///     <para>This type is not thread-safe. Build it on one thread; the packet it produces is thread-safe.</para>
 /// </remarks>
 public class ModuleCollection
 {
     private readonly Dictionary<Type, List<ModuleRegistration>> _candidates = [];
+    private readonly Dictionary<Type, object> _hostInstances = [];
     private readonly List<Type> _instanced = [];
 
-    /// <summary>The registration that won for each transient or singleton interface.</summary>
+    /// <summary>
+    ///     The registration that won for each transient or singleton interface. An interface that is answered
+    ///     by a host instance (see <see cref="HostInstances" />) is not listed: no module is built for it.
+    /// </summary>
     public IReadOnlyList<ModuleRegistration> Registrations
     {
         get
         {
-            return _candidates.Values.Select(candidates => Rank(candidates)[0]).ToList();
+            return _candidates
+                .Where(pair => !_hostInstances.ContainsKey(pair.Key))
+                .Select(pair => Rank(pair.Value)[0])
+                .ToList();
         }
     }
+
+    /// <summary>The objects registered with <see cref="AddInstance(Type, object)" />, by the type they answer.</summary>
+    public IReadOnlyDictionary<Type, object> HostInstances => _hostInstances;
 
     /// <summary>The instanced module classes, in the order they were added. They are created in this order.</summary>
     public IReadOnlyList<Type> Instanced => _instanced;
 
     /// <summary>
-    ///     One entry for every interface that has more than one registered implementation. Empty when there is
-    ///     nothing ambiguous.
+    ///     One entry for every type that has more than one candidate: several module classes for one interface,
+    ///     or module classes for a type the host registered an instance for. Empty when there is nothing
+    ///     ambiguous.
     /// </summary>
     public IReadOnlyList<ModuleConflict> Conflicts
     {
         get
         {
             return _candidates
-                .Where(pair => pair.Value.Count > 1)
+                .Where(pair => pair.Value.Count > 1 || _hostInstances.ContainsKey(pair.Key))
                 .Select(pair =>
                 {
                     var ranked = Rank(pair.Value);
+
+                    // The host's instance beats every module, so all of them are on the losing side.
+                    if (_hostInstances.TryGetValue(pair.Key, out var instance))
+                    {
+                        return new ModuleConflict(
+                            pair.Key,
+                            instance.GetType(),
+                            ranked.Select(registration => registration.Implementation).ToList(),
+                            true);
+                    }
+
                     return new ModuleConflict(
                         pair.Key,
                         ranked[0].Implementation,
@@ -81,7 +110,104 @@ public class ModuleCollection
     /// </summary>
     public ModulePacket GenerateModulePacket(IRuntime runtime)
     {
-        return new ModulePacket(runtime, Registrations, _instanced);
+        return new ModulePacket(runtime, Registrations, _instanced, _hostInstances);
+    }
+
+    /// <summary>
+    ///     Registers an object that already exists, so modules can receive it as a constructor parameter or
+    ///     through <see cref="ModulePacket.Resolve{T}" />. Meant for services the host creates before the
+    ///     modules are loaded, such as a database it has already opened.
+    /// </summary>
+    /// <param name="abstraction">
+    ///     The type other code asks for, usually an interface. It does not have to derive from
+    ///     <see cref="IModule" /> or carry <see cref="InitializationAttribute" />: it is a host service, not a
+    ///     module that the scan discovers.
+    /// </param>
+    /// <param name="instance">The object to hand out. Every request for <paramref name="abstraction" /> gets this exact object.</param>
+    /// <remarks>
+    ///     <para>
+    ///         <b>Ownership.</b> Whoever creates an object disposes it. The container did not create this one,
+    ///         so <see cref="ModulePacket.Dispose" /> never disposes it; the host does, after it has killed the
+    ///         runtimes that use it.
+    ///     </para>
+    ///     <para>
+    ///         <b>Sharing.</b> Every packet generated from this collection hands out the same object, so it is
+    ///         shared by all runtimes (unlike a singleton module, which is one per packet). Make it thread-safe
+    ///         if modules use it from several threads.
+    ///     </para>
+    ///     <para>
+    ///         <b>Conflict with a module.</b> If a module class implements <paramref name="abstraction" /> as a
+    ///         transient or singleton, the instance wins, no matter whether it was registered before or after
+    ///         the module, and <see cref="Conflicts" /> names both. Instanced modules are not affected: they
+    ///         are found by type, not by this key, and are still created.
+    ///     </para>
+    ///     <para>
+    ///         Registering the same object for the same type again does nothing. Registering a different object
+    ///         for a type that already has one is an error: it would not be clear which one modules get.
+    ///     </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="abstraction" /> or <paramref name="instance" /> is null.</exception>
+    /// <exception cref="ArgumentException">
+    ///     The instance is not an <paramref name="abstraction" />, the type cannot be a key (an open generic, a
+    ///     value type, or a type the packet answers itself), or another instance is already registered for it.
+    /// </exception>
+    public void AddInstance(Type abstraction, object instance)
+    {
+        ArgumentNullException.ThrowIfNull(abstraction);
+        ArgumentNullException.ThrowIfNull(instance);
+
+        if (abstraction.ContainsGenericParameters)
+        {
+            throw new ArgumentException(
+                $"{TypeNames.Describe(abstraction)} is an open generic type. An instance has one definite type, " +
+                "so register it under a closed type such as IRepository<Mesh>.",
+                nameof(abstraction));
+        }
+
+        if (abstraction.IsValueType)
+        {
+            throw new ArgumentException(
+                $"{TypeNames.Describe(abstraction)} is a value type. Every request would get its own copy, not " +
+                "the same object, so it cannot be registered as an instance.",
+                nameof(abstraction));
+        }
+
+        if (abstraction == typeof(ModulePacket) || abstraction == typeof(IEnumerable<IModule>))
+        {
+            throw new ArgumentException(
+                $"{TypeNames.Describe(abstraction)} is answered by the packet itself and cannot be replaced by " +
+                "an instance.",
+                nameof(abstraction));
+        }
+
+        if (!abstraction.IsInstanceOfType(instance))
+        {
+            throw new ArgumentException(
+                $"The instance is a {TypeNames.Describe(instance.GetType())}, which is not a " +
+                $"{TypeNames.Describe(abstraction)}, so it cannot be registered under that type.",
+                nameof(instance));
+        }
+
+        if (_hostInstances.TryGetValue(abstraction, out var existing) && !ReferenceEquals(existing, instance))
+        {
+            throw new ArgumentException(
+                $"An instance ({TypeNames.Describe(existing.GetType())}) is already registered for " +
+                $"{TypeNames.Describe(abstraction)}. Only one object can answer a type; register each type once.",
+                nameof(abstraction));
+        }
+
+        _hostInstances[abstraction] = instance;
+    }
+
+    /// <inheritdoc cref="AddInstance(Type, object)" />
+    /// <typeparam name="TAbstraction">
+    ///     The type other code asks for. Write it out: <c>AddInstance&lt;IDatabase&gt;(database)</c>. If it is
+    ///     left to the compiler, it becomes the class of the variable, and a module asking for the interface
+    ///     would not find the instance.
+    /// </typeparam>
+    public void AddInstance<TAbstraction>(TAbstraction instance) where TAbstraction : class
+    {
+        AddInstance(typeof(TAbstraction), instance);
     }
 
     /// <summary>
