@@ -384,14 +384,33 @@ public sealed class MapController : IMapContext
     {
         Tools = [.. _tools().OrderBy(tool => tool.Order).ThenBy(tool => tool.Id, StringComparer.Ordinal)];
         Keys.DefineTools(Tools);
-        var wanted = Tools.FirstOrDefault(tool => tool.Id == State.Tool) ?? Tools.FirstOrDefault();
+        var wanted = Tools.FirstOrDefault(tool => tool.Id == State.Tool)
+                     ?? Tools.FirstOrDefault(tool => tool.Id == SelectTool.ToolId) ?? Tools.FirstOrDefault();
         if (ReferenceEquals(wanted, _activeTool))
         {
             return;
         }
 
-        _activeTool?.Cancel(this);
+        StopTool();
         _activeTool = wanted;
         State.Tool = wanted?.Id ?? State.Tool;
+    }
+
+    // The tool may be one of a module that is gone already, and it may have been in the middle of a drag.
+    private void StopTool()
+    {
+        try
+        {
+            _activeTool?.Cancel(this);
+        }
+        catch (Exception exception)
+        {
+            Say(exception.Message, true);
+        }
+
+        if (IsDragging)
+        {
+            Editor.Rollback(Session);
+        }
     }
 }
