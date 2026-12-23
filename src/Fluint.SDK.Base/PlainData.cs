@@ -46,8 +46,14 @@ internal static class PlainData
             case Enum:
                 return value.ToString();
             case IDictionary dictionary:
-                return dictionary.Cast<DictionaryEntry>()
-                    .ToDictionary(entry => entry.Key.ToString()!, entry => Convert(entry.Value, depth + 1));
+                // Not Cast<DictionaryEntry>(): a Dictionary<,> hands out pairs of another type that way.
+                var copy = new Dictionary<string, object>();
+                foreach (DictionaryEntry entry in dictionary)
+                {
+                    copy.Add(entry.Key.ToString()!, Convert(entry.Value, depth + 1));
+                }
+
+                return copy;
             case IEnumerable list and not string:
                 return list.Cast<object>().Select(item => Convert(item, depth + 1)).ToList();
         }

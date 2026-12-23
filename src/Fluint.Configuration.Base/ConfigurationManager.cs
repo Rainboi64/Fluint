@@ -21,7 +21,7 @@ using Newtonsoft.Json.Converters;
 namespace Fluint.Configuration.Base;
 
 /// <summary>
-///     Settings a person edits by hand (theme, key bindings, window options), one JSON file per configuration
+///     Settings a person edits by hand (key bindings, window options), one JSON file per configuration
 ///     class under <c>configs/</c> next to the executable. State the program writes for itself does not belong
 ///     here; it goes to the application database (<c>Fluint.Layer.Storage</c>).
 /// </summary>
@@ -236,8 +236,12 @@ public class ConfigurationManager : IConfigurationManager
     private static void WriteFile(IConfiguration configuration, string path)
     {
         // Serialise before touching the disk: if this throws, no file has changed.
-        var json = JsonConvert.SerializeObject(configuration, JsonSettings);
+        WriteFile(JsonConvert.SerializeObject(configuration, JsonSettings), path);
+    }
 
+    /// <inheritdoc cref="WriteFile(IConfiguration, string)" />
+    internal static void WriteFile(string json, string path)
+    {
         var directory = Path.GetDirectoryName(path)!;
         Directory.CreateDirectory(directory);
 

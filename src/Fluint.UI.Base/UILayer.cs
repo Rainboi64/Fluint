@@ -5,7 +5,6 @@
 
 using System;
 using System.Collections.Generic;
-using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.UI;
 using ImGuiNET;
@@ -14,14 +13,15 @@ namespace Fluint.UI.Base;
 
 public class UILayer : IUILayer
 {
-    private readonly IConfigurationManager _configurationManager;
     private readonly ModulePacket _packet;
+    private readonly ITheme _theme;
 
     private UIContext _context;
+    private int _styleVersion = -1;
     
-    public UILayer(IConfigurationManager configurationManager, ModulePacket packet)
+    public UILayer(ITheme theme, ModulePacket packet)
     {
-        _configurationManager = configurationManager;
+        _theme = theme;
         _packet = packet; 
     }
     
@@ -51,6 +51,7 @@ public class UILayer : IUILayer
 
     public void Render()
     {
+        UpdateStyle();
         if(Dockspace)
         {
             ImGui.DockSpaceOverViewport(0, ImGui.GetWindowViewport());
@@ -64,8 +65,7 @@ public class UILayer : IUILayer
 
     public void Load()
     {
-        var style = ImGui.GetStyle();
-        SetStyleFromConfig(style);
+        UpdateStyle();
     }
 
     public void InitializeContext(UIContext context)
@@ -73,61 +73,14 @@ public class UILayer : IUILayer
         _context = context;
     }
 
-    private void SetStyleFromConfig(ImGuiStylePtr style)
+    // ImGui keeps its style until somebody changes it, so this only has work to do after the theme changed.
+    private void UpdateStyle()
     {
-        ImGui.StyleColorsDark();
-    
-        var theme = _configurationManager.Get<ThemeConfiguration>();
-    
-        style.WindowPadding = theme.WindowPadding;
-        style.WindowRounding = theme.WindowRounding;
-        style.TabRounding = theme.TabRounding;
-        style.FramePadding = theme.FramePadding;
-        style.FrameRounding = theme.FrameRounding;
-        style.ItemSpacing = theme.ItemSpacing;
-        style.ItemInnerSpacing = theme.ItemInnerSpacing;
-        style.IndentSpacing = theme.IndentSpacing;
-        style.ScrollbarSize = theme.ScrollbarSize;
-        style.ScrollbarRounding = theme.ScrollbarRounding;
-        style.GrabMinSize = theme.GrabMinSize;
-        style.GrabRounding = theme.GrabRounding;
-    
-        style.Colors[(int)ImGuiCol.Text] = theme.Text;
-        style.Colors[(int)ImGuiCol.TextDisabled] = theme.TextDisabled;
-        style.Colors[(int)ImGuiCol.WindowBg] = theme.WindowBg;
-        style.Colors[(int)ImGuiCol.ChildBg] = theme.ChildBg;
-        style.Colors[(int)ImGuiCol.PopupBg] = theme.PopupBg;
-        style.Colors[(int)ImGuiCol.Border] = theme.Border;
-        style.Colors[(int)ImGuiCol.BorderShadow] = theme.BorderShadow;
-        style.Colors[(int)ImGuiCol.FrameBg] = theme.FrameBg;
-        style.Colors[(int)ImGuiCol.FrameBgHovered] = theme.FrameBgHovered;
-        style.Colors[(int)ImGuiCol.FrameBgActive] = theme.FrameBgActive;
-        style.Colors[(int)ImGuiCol.TitleBg] = theme.TitleBg;
-        style.Colors[(int)ImGuiCol.TitleBgCollapsed] = theme.TitleBgCollapsed;
-        style.Colors[(int)ImGuiCol.TitleBgActive] = theme.TitleBgActive;
-        style.Colors[(int)ImGuiCol.MenuBarBg] = theme.MenuBarBg;
-        style.Colors[(int)ImGuiCol.ScrollbarBg] = theme.ScrollbarBg;
-        style.Colors[(int)ImGuiCol.ScrollbarGrab] = theme.ScrollbarGrab;
-        style.Colors[(int)ImGuiCol.ScrollbarGrabHovered] = theme.ScrollbarGrabHovered;
-        style.Colors[(int)ImGuiCol.ScrollbarGrabActive] = theme.ScrollbarGrabActive;
-        style.Colors[(int)ImGuiCol.CheckMark] = theme.CheckMark;
-        style.Colors[(int)ImGuiCol.SliderGrab] = theme.SliderGrab;
-        style.Colors[(int)ImGuiCol.SliderGrabActive] = theme.SliderGrabActive;
-        style.Colors[(int)ImGuiCol.Button] = theme.Button;
-        style.Colors[(int)ImGuiCol.ButtonHovered] = theme.ButtonHovered;
-        style.Colors[(int)ImGuiCol.ButtonActive] = theme.ButtonActive;
-        style.Colors[(int)ImGuiCol.Header] = theme.Header;
-        style.Colors[(int)ImGuiCol.HeaderHovered] = theme.HeaderHovered;
-        style.Colors[(int)ImGuiCol.HeaderActive] = theme.HeaderActive;
-        style.Colors[(int)ImGuiCol.ResizeGrip] = theme.ResizeGrip;
-        style.Colors[(int)ImGuiCol.ResizeGripHovered] = theme.ResizeGripHovered;
-        style.Colors[(int)ImGuiCol.ResizeGripActive] = theme.ResizeGripActive;
-        style.Colors[(int)ImGuiCol.PlotLines] = theme.PlotLines;
-        style.Colors[(int)ImGuiCol.PlotLinesHovered] = theme.PlotLinesHovered;
-        style.Colors[(int)ImGuiCol.PlotHistogram] = theme.PlotHistogram;
-        style.Colors[(int)ImGuiCol.PlotHistogramHovered] = theme.PlotHistogramHovered;
-        style.Colors[(int)ImGuiCol.TextSelectedBg] = theme.TextSelectedBg;
-        style.Colors[(int)ImGuiCol.Separator] = theme.Separator;
+        var theme = _theme.Current;
+        if (theme.Version != _styleVersion)
+        {
+            _styleVersion = theme.Version;
+            ImGuiTheme.Apply(ImGui.GetStyle(), theme);
+        }
     }
-    
 }
