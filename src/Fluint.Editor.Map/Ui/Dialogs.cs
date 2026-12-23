@@ -7,14 +7,16 @@
 using System;
 using System.IO;
 using System.Linq;
+using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Rendering;
+using Fluint.Layer.UI.Panels;
 using ImGuiNET;
 using Vector2 = System.Numerics.Vector2;
 
 namespace Fluint.Editor.Map.Ui;
 
 /// <summary>The questions in the middle of the window: which level to open, under which name to save, what to do with changes.</summary>
-internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
+internal sealed class Dialogs(MapController map, MapFiles files, IPanelLayout layout, Theme theme)
 {
     private string _format = "glb";
     private string _name = "";
@@ -29,7 +31,8 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
         None,
         Open,
         SaveAs,
-        Export
+        Export,
+        SaveLayout
     }
 
     private Theme Theme => theme;
@@ -64,6 +67,12 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
         Show(Kind.Export);
     }
 
+    public void SaveLayout()
+    {
+        _name = layout.Workspace.IsBuiltIn ? "" : layout.Workspace.Title;
+        Show(Kind.SaveLayout);
+    }
+
     public void Draw()
     {
         // The question comes first; the dialog for a name is part of its answer "Save".
@@ -84,6 +93,9 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
                 break;
             case Kind.Export:
                 Window("Export level", 440, DrawExport, Close);
+                break;
+            case Kind.SaveLayout:
+                Window("Save layout", 420, DrawSaveLayout, Close);
                 break;
         }
     }
@@ -107,7 +119,7 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
     {
         Wrapped($"{MapFiles.NameOf(files.Question!)} has changes that are not saved. They will be lost if you do not save them.");
         ImGui.Dummy(new Vector2(0, 8));
-        if (Inspector.Primary(theme, "Save", 110) || ImGui.IsKeyPressed(ImGuiKey.Enter, false))
+        if (theme.Primary("Save", 110) || ImGui.IsKeyPressed(ImGuiKey.Enter, false))
         {
             if (files.Question!.Path == null)
             {
@@ -161,7 +173,7 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
                 list.AddRectFilled(at, at + new Vector2(width, 30), Theme.Color(Palette.Hover), 4);
             }
 
-            Icons.Draw(list, Icon.Solid, at + new Vector2(16, 15), Theme.Color(path == map.Document.Path ? Palette.Accent : Palette.Muted), 15);
+            Theme.Icon(list, Icons.Block, at + new Vector2(16, 15), Theme.Color(path == map.Document.Path ? Palette.Accent : Palette.Muted), 15);
             Theme.Text(list, at + new Vector2(32, 7), name, Theme.Color(Palette.Text), 16);
             var when = changed.Date == DateTime.Today ? changed.ToString("HH:mm") : changed.ToString("d MMM yyyy");
             Theme.Text(list, at + new Vector2(width - Theme.Width(when, Theme.Small) - 10, 9), when, Theme.Color(Palette.Muted));
@@ -186,7 +198,7 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
         }
 
         ImGui.BeginDisabled(_name.Trim().Length == 0);
-        var save = Inspector.Primary(theme, exists ? "Replace" : "Save", 110);
+        var save = theme.Primary(exists ? "Replace" : "Save", 110);
         ImGui.EndDisabled();
 
         // Enter does the harmless thing only: replacing another level needs a click.
@@ -229,7 +241,7 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
 
         ImGui.Dummy(new Vector2(0, 2));
         ImGui.BeginDisabled(_name.Trim().Length == 0 || files.Formats.All(format => format.Name != _format));
-        if (Inspector.Primary(theme, "Export", 110) && files.Export(_name.Trim(), _format) != null)
+        if (theme.Primary("Export", 110) && files.Export(_name.Trim(), _format) != null)
         {
             Close();
         }
@@ -243,7 +255,43 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
         }
     }
 
-    private void NameField()
+    private void DrawSaveLayout()
+    {
+        NameField("For example: lighting");
+        Wrapped("The panels as they are now become a workspace of your own, for all levels.");
+        ImGui.Dummy(new Vector2(0, 4));
+        var name = _name.Trim();
+        var exists = layout.Workspaces.Any(workspace => !workspace.IsBuiltIn && string.Equals(workspace.Title, name, StringComparison.OrdinalIgnoreCase));
+        if (exists)
+        {
+            Problem($"{name} exists already and will be replaced.");
+        }
+
+        ImGui.BeginDisabled(name.Length == 0);
+        var save = theme.Primary(exists ? "Replace" : "Save", 110);
+        ImGui.EndDisabled();
+        if (save || (!exists && name.Length > 0 && ImGui.IsKeyPressed(ImGuiKey.Enter, false)))
+        {
+            try
+            {
+                layout.Save(name, "You");
+                Close();
+                return;
+            }
+            catch (PanelException exception)
+            {
+                map.Say(exception.Message, true);
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel", new Vector2(100, 30)))
+        {
+            Close();
+        }
+    }
+
+    private void NameField(string example = "For example: harbour")
     {
         Theme.Heading("Name");
         if (_isNew)
@@ -253,7 +301,7 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
         }
 
         ImGui.SetNextItemWidth(-1);
-        ImGui.InputTextWithHint("##levelname", "For example: harbour", ref _name, 80, ImGuiInputTextFlags.AutoSelectAll);
+        ImGui.InputTextWithHint("##levelname", example, ref _name, 80, ImGuiInputTextFlags.AutoSelectAll);
     }
 
     private void Folder()

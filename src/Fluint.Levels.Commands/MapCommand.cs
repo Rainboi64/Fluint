@@ -61,7 +61,7 @@ public sealed class MapStatus(LevelWorkspace? workspace = null) : MapCommand<NoA
                 map.FrameTime
             },
             $"{map.User} uses the {map.Tool} tool{pending}, grid {person.Grid.Size} m, " +
-            $"{(map.Maximised is { } single ? $"only the {single} view" : "four views")}, selected: {(selected.Count == 0 ? "nothing" : string.Join(", ", selected))}. " +
+            $"views: {(views.Count == 0 ? "none" : string.Join(", ", views.Select(view => view.View)))}, selected: {(selected.Count == 0 ? "nothing" : string.Join(", ", selected))}. " +
             $"The editor needs {map.FrameTime:0.0} ms per frame.");
     }
 }

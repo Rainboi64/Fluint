@@ -22,6 +22,8 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
     // ImGui needs this many frames until a layout, or the end of a drag, is in its text.
     private const int Settling = 3;
 
+    private const float Smallest = 16;
+
     private readonly DockText _text = new();
     private PanelArrangement? _applied;
     private (PanelArrangement Of, string? Alone, PanelArrangement Shown)? _alone;
@@ -80,10 +82,12 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         foreach (var id in ids)
         {
             var isVisible = Window(id, out var isOpen);
-            if (isVisible)
+            // A new window has no size yet in its first frame, and a view would fit the level into nothing.
+            if (isVisible && ImGui.GetContentRegionAvail() is { X: > Smallest, Y: > Smallest })
             {
                 var isDisabled = isBlocked && !IsView(id);
-                ImGui.PushStyleVar(ImGuiStyleVar.DisabledAlpha, 1);
+                // Only for a moment, so it does not turn pale.
+                ImGui.PushStyleVar(ImGuiStyleVar.DisabledAlpha, isDisabled ? 1 : ImGui.GetStyle().DisabledAlpha);
                 ImGui.BeginDisabled(isDisabled);
                 host.Draw(id);
                 ImGui.EndDisabled();

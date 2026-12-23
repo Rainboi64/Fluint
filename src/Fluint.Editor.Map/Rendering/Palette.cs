@@ -5,7 +5,6 @@
 //
 
 using System;
-using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
 
@@ -75,21 +74,6 @@ internal sealed class Palette(ThemeValues theme)
     public uint GroundMinor => theme[ThemeColor.GroundMinor];
 
     public uint GroundMajor => theme[ThemeColor.GroundMajor];
-
-    public uint Of(MapColor color)
-    {
-        return color switch
-        {
-            MapColor.Text => Text,
-            MapColor.Muted => Muted,
-            MapColor.Accent => Accent,
-            MapColor.Pending => Pending,
-            MapColor.Problem => Problem,
-            MapColor.AxisX => AxisX,
-            MapColor.AxisY => AxisY,
-            _ => AxisZ
-        };
-    }
 
     public static Vector3 Rgb(uint color)
     {

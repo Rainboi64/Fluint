@@ -82,4 +82,16 @@ internal static class Snapping
     {
         return value.ToString("0.###", CultureInfo.InvariantCulture) + " m";
     }
+
+    /// <summary>A size for people: <c>2 × 3 × 0.5 m</c>.</summary>
+    public static string Metres(Vector3 size)
+    {
+        return $"{Number(size.X)} × {Number(size.Y)} × {Number(size.Z)} m";
+
+        static string Number(float value)
+        {
+            // -0 is a leftover of rounding and looks like a mistake.
+            return (MathF.Round(value, 3) + 0f).ToString("0.###", CultureInfo.InvariantCulture);
+        }
+    }
 }

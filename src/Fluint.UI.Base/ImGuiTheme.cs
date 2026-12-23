@@ -64,6 +64,7 @@ internal static class ImGuiTheme
         style.GrabMinSize = theme[ThemeSize.GrabMinSize].X;
         style.GrabRounding = theme[ThemeSize.GrabRounding].X;
         style.TabRounding = theme[ThemeSize.TabRounding].X;
+        style.WindowMenuButtonPosition = ImGuiDir.None; // It would hide the tab, and there is a menu for that.
     }
 
     public static Vector4 ColorOf(ThemeValues theme, ThemeColor role, float opacity = 1)

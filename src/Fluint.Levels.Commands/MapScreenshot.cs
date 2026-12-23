@@ -44,7 +44,7 @@ public sealed class MapScreenshot(LevelWorkspace? workspace = null, IWindowCaptu
         if (arguments.View is { } view)
         {
             var pane = dispatcher.Invoke(() => Map.Panes.TryGetValue(view, out var found) ? found : (MapPane?)null)
-                       ?? throw new LevelEditException("not_shown", $"The {view} view is not shown at the moment.", "Use map-layout first.");
+                       ?? throw new LevelEditException("not_shown", $"The {view} view is not shown at the moment.", "Use map-layout or panel-open first.");
             image = Cut(image, pane);
         }
 

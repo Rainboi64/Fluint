@@ -127,7 +127,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         if (icon != null)
         {
             var center = at + new Vector2(size.X, ImGui.GetFrameHeight()) / 2;
-            var color = Color(primary ? ThemeColor.Backdrop : ImGui.IsItemHovered() ? ThemeColor.Text : ThemeColor.Muted, IsEnabled ? 1 : 0.5f);
+            var color = Color(primary ? ThemeColor.Backdrop : ImGui.IsItemHovered() ? ThemeColor.Text : ThemeColor.Muted, Opacity);
             PanelDrawing.Icon(ImGui.GetWindowDrawList(), icon, center, color, ImGui.GetFontSize() * 0.75f);
         }
 
@@ -207,10 +207,10 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
                 var at = ImGui.GetCursorScreenPos();
                 var size = new Vector2(width, ImGui.GetFrameHeight());
                 var list = ImGui.GetWindowDrawList();
-                list.AddRectFilled(at, at + size, Color(ThemeColor.Backdrop, IsEnabled ? 1 : 0.5f), theme[ThemeSize.FrameRounding].X);
+                list.AddRectFilled(at, at + size, Color(ThemeColor.Backdrop, Opacity), theme[ThemeSize.FrameRounding].X);
                 var isPart = Handle(name, new Vector2(letter, size.Y)) && Drag(name, ref part, min, null, step);
                 list.AddText(ImGui.GetFont(), ImGui.GetFontSize() * 0.75f, at + new Vector2(6, size.Y * 0.24f),
-                    Color(ThemeColor.AxisX + axis, IsEnabled ? 1 : 0.5f), "xyz"[axis].ToString());
+                    Color(ThemeColor.AxisX + axis, Opacity), "xyz"[axis].ToString());
                 ImGui.SameLine(0, 0);
                 ImGui.SetNextItemWidth(MathF.Max(width - letter, 1));
                 isPart |= Entry(name, ref part, min, null, unit, 3);
@@ -451,7 +451,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
         var arrow = size.Y * 0.6f;
         var x = at.X + theme[ThemeSize.ItemInnerSpacing].X + depth * theme[ThemeSize.IndentSpacing].X;
-        var opacity = IsEnabled ? look?.IsFaded == true ? 0.45f : 1 : 0.5f;
+        var opacity = look?.IsFaded == true ? 0.45f : Opacity;
         var middle = at.Y + size.Y / 2;
         if (expanded is { } isOpen)
         {
@@ -548,6 +548,9 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
     // A little smaller than other text: a list has many of them.
     private const float RowText = 0.85f;
 
+    // Whoever draws the panels sets the alpha to 1 when they are only off for a moment, so that they do not flicker.
+    private float Opacity => IsEnabled ? 1 : MathF.Max(ImGui.GetStyle().DisabledAlpha, 0.5f);
+
     private static float RowHeight => MathF.Round(ImGui.GetFontSize() * 1.35f);
 
     private bool Picture(string id, PanelPicture choice, bool isChosen)
@@ -561,7 +564,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         Hint(choice.Hint);
 
         var list = ImGui.GetWindowDrawList();
-        var (rounding, opacity) = (theme[ThemeSize.FrameRounding].X, IsEnabled ? 1 : 0.5f);
+        var (rounding, opacity) = (theme[ThemeSize.FrameRounding].X, Opacity);
         list.AddRectFilled(at, at + size, isChosen ? Color(ThemeColor.Accent, 0.16f) : Color(isHovered ? ThemeColor.Hover : ThemeColor.Raised), rounding);
         if (isChosen)
         {
@@ -696,7 +699,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
             var list = ImGui.GetWindowDrawList();
             list.PushClipRect(at, at + size, true);
-            list.AddText(at + new Vector2(0, isAbove ? 0 : theme[ThemeSize.FramePadding].Y), Color(isHot ? ThemeColor.Text : ThemeColor.Muted, IsEnabled ? 1 : 0.5f), text);
+            list.AddText(at + new Vector2(0, isAbove ? 0 : theme[ThemeSize.FramePadding].Y), Color(isHot ? ThemeColor.Text : ThemeColor.Muted, Opacity), text);
             list.PopClipRect();
             if (ColumnCount > 0 && needed > part)
             {
@@ -741,6 +744,12 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             {
                 picked = choices[i];
             }
+        }
+
+        // ImGui does this by itself only with its keyboard navigation, which is off.
+        if (ImGui.IsKeyPressed(ImGuiKey.Escape, false))
+        {
+            ImGui.CloseCurrentPopup();
         }
 
         return picked;
