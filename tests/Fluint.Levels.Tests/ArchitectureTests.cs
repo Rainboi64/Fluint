@@ -52,7 +52,8 @@ public class ArchitectureTests
         using var host = new TestHost();
         Assert.Empty(host.Modules.Conflicts);
         var contracts = typeof(LevelDocument).Assembly.GetExportedTypes()
-            .Where(type => type.IsInterface && type.Namespace!.StartsWith("Fluint.Layer.Levels", StringComparison.Ordinal) && typeof(Fluint.Layer.IModule).IsAssignableFrom(type)).ToList();
+            .Where(type => type.IsInterface && type.Namespace!.StartsWith("Fluint.Layer.Levels", StringComparison.Ordinal) && typeof(Fluint.Layer.IModule).IsAssignableFrom(type)
+                           && type.Namespace != typeof(Fluint.Layer.Levels.Map.MapState).Namespace).ToList(); // The map editor has tests of its own.
         Assert.Contains(typeof(ILevelEditor), contracts);
         foreach (var contract in contracts)
         {

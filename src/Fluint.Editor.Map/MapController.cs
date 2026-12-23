@@ -1,0 +1,388 @@
+//
+// MapController.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Editor.Map.Scene;
+using Fluint.Editor.Map.Tools;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Editor.Tools;
+using Fluint.Layer.Input;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Editor.Map;
+
+/// <summary>
+///     The map editor without its looks: which level and session it works on, the four cameras, and who gets the input.
+///     It draws nothing and knows no window, so tests drive it with a made-up mouse.
+/// </summary>
+/// <remarks>
+///     Input goes to one consumer: the borders between the views, then the cameras, then the active tool, then keyboard
+///     shortcuts. Whoever uses it marks it as used, and the ones after it see nothing.
+/// </remarks>
+public sealed class MapController : IMapContext
+{
+    // How often the list of operations is asked for again, in frames. A new module shows up within half a second.
+    private const int OperationsRefresh = 30;
+
+    private readonly PaneLayout _layout;
+    private readonly Navigation _navigation = new();
+    private readonly Func<IEnumerable<IMapTool>> _tools;
+    private readonly LevelWorkspace _workspace;
+    private IMapTool? _activeTool;
+    private LevelView? _captured;
+    private LevelDocument? _document;
+    private long _frame;
+    private IReadOnlyList<OperationInfo> _operations = [];
+    private LevelBounds? _selectionBounds;
+    private (int, LevelSelection?) _selectionBoundsOf;
+
+    /// <param name="workspace">What is open.</param>
+    /// <param name="editor">Makes the changes.</param>
+    /// <param name="documents">Makes new levels.</param>
+    /// <param name="triangulator">For the faces in the 3D view.</param>
+    /// <param name="tools">Asked for on every frame, because tools can be added and replaced while the program runs.</param>
+    public MapController(LevelWorkspace workspace, ILevelEditor editor, ILevelDocuments documents,
+        ISolidTriangulator triangulator, Func<IEnumerable<IMapTool>> tools)
+    {
+        _workspace = workspace;
+        _tools = tools;
+        Editor = editor;
+        Documents = documents;
+        Scene = new MapScene(triangulator);
+        _layout = new PaneLayout(workspace.Map);
+        Actions = new MapActions(this);
+        View = new MapView(LevelView.Top, new LevelCamera(Vector3.Zero, Vector3.Zero, 0.02f), new Vector2(1, 1));
+        EnsureLevel();
+    }
+
+    public MapScene Scene
+    {
+        get;
+    }
+
+    public MapActions Actions
+    {
+        get;
+    }
+
+    public PaneLayout Layout => _layout;
+
+    /// <summary>The last thing to tell the person, and whether something went wrong.</summary>
+    public (string Text, bool IsProblem, double Age) Message
+    {
+        get;
+        private set;
+    } = ("", false, double.PositiveInfinity);
+
+    /// <summary>Where the mouse is in the world, or null when it is over no flat view.</summary>
+    public Vector3? Cursor
+    {
+        get;
+        private set;
+    }
+
+    public bool IsFlying => _navigation.IsBusy;
+
+    /// <summary>Whether a drag is under way. Undo, delete and the like have to wait for its end.</summary>
+    public bool IsDragging => Session.History.Transaction != null;
+
+    public MapState State => _workspace.Map;
+
+    public LevelDocument Document => _document!;
+
+    public LevelSession Session => State.SessionIn(Document);
+
+    public ILevelEditor Editor
+    {
+        get;
+    }
+
+    public ILevelDocuments Documents
+    {
+        get;
+    }
+
+    public IReadOnlyList<OperationInfo> Operations
+    {
+        get
+        {
+            if (_operations.Count == 0)
+            {
+                _operations = Editor.GetOperations();
+            }
+
+            return _operations;
+        }
+    }
+
+    public MapView View
+    {
+        get;
+        private set;
+    }
+
+    public bool HasPointer
+    {
+        get;
+        private set;
+    }
+
+    public float GridStep
+    {
+        get;
+        private set;
+    }
+
+    public StableId Hovered
+    {
+        get;
+        set;
+    }
+
+    public LevelBounds? SelectionBounds
+    {
+        get
+        {
+            // Asked for several times per frame, also in the middle of a drag, so the scene is brought up to date first.
+            Scene.Update(Document);
+            var now = (Scene.Version, (LevelSelection?)Session.Selection);
+            if (!ReferenceEquals(now.Item2, _selectionBoundsOf.Item2) || now.Version != _selectionBoundsOf.Item1)
+            {
+                _selectionBoundsOf = now;
+                _selectionBounds = Scene.BoundsOf(Session.Selection.Objects);
+            }
+
+            return _selectionBounds;
+        }
+    }
+
+    /// <summary>The tools there are, in the order of the tool bar.</summary>
+    public IReadOnlyList<IMapTool> Tools
+    {
+        get;
+        private set;
+    } = [];
+
+    public IMapTool? ActiveTool => _activeTool;
+
+    public StableId RootOf(StableId id)
+    {
+        return Scene.Find(id)?.Root ?? id;
+    }
+
+    public IReadOnlyList<MapHit> Pick(Vector2 point)
+    {
+        Scene.Update(Document);
+        return ScenePicker.At(Scene, View, point);
+    }
+
+    public IReadOnlyList<StableId> PickInside(Vector2 from, Vector2 to, bool whole)
+    {
+        Scene.Update(Document);
+        return ScenePicker.Inside(Scene, View, from, to, whole);
+    }
+
+    public EditResult? Execute(object request)
+    {
+        return Run(() => Editor.Execute(Session, request));
+    }
+
+    public EditResult? ExecuteJson(string json)
+    {
+        return Run(() => Editor.ExecuteJson(Session, json));
+    }
+
+    public void Say(string message, bool isProblem = false)
+    {
+        Message = (message, isProblem, 0);
+    }
+
+    /// <summary>Runs something that may be refused, and shows the reason if it is.</summary>
+    public EditResult? Run(Func<EditResult> edit)
+    {
+        // The numbers were snapped by whoever calculated them, or the person holds the key that switches snapping off.
+        var session = Session;
+        var grid = session.Grid;
+        session.Grid = grid with { Snap = false };
+        try
+        {
+            var result = edit();
+            if (result.Ok)
+            {
+                return result;
+            }
+
+            Refuse(result.Error!);
+        }
+        catch (LevelEditException exception)
+        {
+            Refuse(LevelError.From(exception));
+        }
+        finally
+        {
+            session.Grid = grid;
+        }
+
+        return null;
+
+        void Refuse(LevelError error)
+        {
+            Say(error.Hint == null ? error.Message : $"{error.Message} {error.Hint}", true);
+        }
+    }
+
+    /// <summary>One view as it is now, or null when it is not shown.</summary>
+    public MapView? ViewOf(LevelView kind)
+    {
+        return State.Panes.TryGetValue(kind, out var pane) ? ViewOf(kind, pane.Size) : null;
+    }
+
+    /// <summary>Gives the views their places. Call it at the start of every frame.</summary>
+    /// <param name="position">The top-left corner of the space for the views, in window points.</param>
+    /// <param name="size">Its size.</param>
+    public void Arrange(Vector2 position, Vector2 size)
+    {
+        _layout.Arrange(position, size);
+    }
+
+    /// <summary>One frame: takes over what others did to the level, then hands out the input.</summary>
+    /// <param name="input">Mouse and keyboard; the mouse in window points.</param>
+    /// <param name="time">Seconds since the last frame.</param>
+    /// <param name="mouse">False while the mouse is over a panel or a menu.</param>
+    /// <param name="keyboard">False while a text field has the keyboard.</param>
+    public void Update(IInputManager input, double time, bool mouse, bool keyboard)
+    {
+        Message = Message with { Age = Message.Age + time };
+        if (_frame++ % OperationsRefresh == 0)
+        {
+            _operations = Editor.GetOperations();
+        }
+
+        EnsureLevel();
+        Scene.Update(Document);
+        ChooseTool();
+
+        var pointer = input.MouseLocation;
+        var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right)
+                                                               || input.IsMouseButtonHeld(MouseButton.Middle);
+        var isPressed = input.IsMouseButtonJustPressed(MouseButton.Left) || input.IsMouseButtonJustPressed(MouseButton.Right)
+                                                                        || input.IsMouseButtonJustPressed(MouseButton.Middle);
+        var borders = _captured == null && _layout.Update(pointer, input.IsMouseButtonJustPressed(MouseButton.Left),
+            input.IsMouseButtonHeld(MouseButton.Left), mouse);
+
+        // A drag belongs to the view where the button went down, even when the mouse leaves it.
+        var under = mouse && !borders ? _layout.At(pointer) : null;
+        if (!isHeld && !JustReleased(input))
+        {
+            _captured = null;
+        }
+        else if (isPressed && _captured == null)
+        {
+            _captured = under;
+        }
+
+        // Pressed somewhere else, on a panel or a border: the views do not react until all buttons are up.
+        var kind = _captured ?? (isHeld ? null : under);
+        HasPointer = kind != null && State.Panes.ContainsKey(kind.Value);
+        if (HasPointer)
+        {
+            State.ActiveView = kind!.Value;
+        }
+        else if (!State.Panes.ContainsKey(State.ActiveView))
+        {
+            State.ActiveView = State.Panes.Keys.FirstOrDefault(LevelView.Top);
+        }
+
+        var pane = State.Panes.GetValueOrDefault(State.ActiveView, new MapPane(Vector2.Zero, new Vector2(800, 600)));
+        View = ViewOf(State.ActiveView, pane.Size);
+        var frame = new InputFrame(input, null, pointer - pane.Position, time, HasPointer, keyboard);
+        GridStep = Session.Grid.Snap && !(keyboard && input.IsCommandHeld()) ? Session.Grid.Size : 0;
+        Hovered = StableId.None;
+
+        if (!IsDragging)
+        {
+            _navigation.Update(State, Session, View, HasPointer, SelectionBounds?.Center ?? View.Camera.Target, frame);
+            View = ViewOf(State.ActiveView, pane.Size);
+        }
+
+        Cursor = HasPointer && View.IsFlat ? View.ToWorld(frame.Pointer) : null;
+        _activeTool?.Update(this, frame);
+        if (!IsDragging && !isHeld && !_navigation.IsBusy)
+        {
+            Actions.Shortcuts(frame);
+        }
+    }
+
+    /// <summary>Stops whatever is under way. Call it before the editor goes away.</summary>
+    public void Close()
+    {
+        _activeTool?.Cancel(this);
+        _activeTool = null;
+        State.Panes.Clear();
+    }
+
+    private static bool JustReleased(IInputManager input)
+    {
+        return input.IsMouseButtonJustReleased(MouseButton.Left) || input.IsMouseButtonJustReleased(MouseButton.Right)
+                                                                 || input.IsMouseButtonJustReleased(MouseButton.Middle);
+    }
+
+    private MapView ViewOf(LevelView kind, Vector2 size)
+    {
+        var view = MapView.Of(Session, kind, size);
+        // Kept, so that a new level does not zoom out by itself with every block that is added.
+        Session.Cameras.TryAdd(MapView.NameOf(kind), view.Camera);
+        return view;
+    }
+
+    private void EnsureLevel()
+    {
+        if (_workspace.Current is not { } current)
+        {
+            current = Documents.Create();
+            _workspace.Documents.Add(current);
+            _workspace.Current = current;
+        }
+
+        if (ReferenceEquals(current, _document))
+        {
+            return;
+        }
+
+        if (_document != null)
+        {
+            _activeTool?.Cancel(this);
+        }
+
+        _document = current;
+
+        // Left over from an editor module that was replaced in the middle of a drag.
+        if (Session.History.Transaction != null)
+        {
+            Editor.Rollback(Session);
+        }
+    }
+
+    // Looked up by name on every frame: a command may have chosen another one, or a module may have replaced it.
+    private void ChooseTool()
+    {
+        Tools = [.. _tools().OrderBy(tool => tool.Order).ThenBy(tool => tool.Id, StringComparer.Ordinal)];
+        var wanted = Tools.FirstOrDefault(tool => tool.Id == State.Tool) ?? Tools.FirstOrDefault();
+        if (ReferenceEquals(wanted, _activeTool))
+        {
+            return;
+        }
+
+        _activeTool?.Cancel(this);
+        _activeTool = wanted;
+        State.Tool = wanted?.Id ?? State.Tool;
+    }
+}

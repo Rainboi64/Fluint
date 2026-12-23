@@ -111,4 +111,12 @@ public sealed record OperationInfo(string Name, string Description, IReadOnlyLis
 /// <param name="Description">What it means.</param>
 /// <param name="Choices">The allowed words of a <c>choice</c>.</param>
 public sealed record OperationParameter(string Name, string Type, bool Required, string Description,
-    IReadOnlyList<string>? Choices);
+    IReadOnlyList<string>? Choices)
+{
+    /// <summary>The value it has when it is left out, as JSON; null when there is none to name.</summary>
+    public string? Default
+    {
+        get;
+        init;
+    }
+}

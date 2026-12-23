@@ -1,0 +1,188 @@
+//
+// MapScene.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Editor.Map.Scene;
+
+/// <summary>
+///     A copy of the level that is quick to draw and to hit with the mouse, kept up to date by comparing.
+/// </summary>
+/// <remarks>
+///     Nobody has to tell it about changes. Once per frame it compares the document's revision with the last one it saw,
+///     and when that went up, each object with its own copy. So it does not matter who edited, the person or an agent,
+///     and there is no event subscription that could keep a replaced module alive.
+/// </remarks>
+public sealed class MapScene(ISolidTriangulator triangulator)
+{
+    private readonly Dictionary<StableId, SceneObject> _objects = [];
+    private readonly HashSet<StableId> _seen = [];
+    private LevelDocument? _document;
+    private List<SceneObject> _ordered = [];
+    private long _revision = -1;
+
+    /// <summary>Everything in the level, oldest first, including groups and layers.</summary>
+    public IReadOnlyList<SceneObject> Objects => _ordered;
+
+    /// <summary>Goes up whenever anything in the level changed.</summary>
+    public int Version
+    {
+        get;
+        private set;
+    }
+
+    public SceneObject? Find(StableId id)
+    {
+        return _objects.GetValueOrDefault(id);
+    }
+
+    /// <summary>Brings the copy up to date. Cheap when nothing happened.</summary>
+    /// <returns>Whether anything changed.</returns>
+    public bool Update(LevelDocument document)
+    {
+        if (!ReferenceEquals(document, _document))
+        {
+            _objects.Clear();
+            _ordered = [];
+            _document = document;
+            _revision = -1;
+        }
+
+        if (document.Revision == _revision)
+        {
+            return false;
+        }
+
+        _revision = document.Revision;
+        Version++;
+        _seen.Clear();
+        var registry = document.Registry;
+        var membership = false;
+        foreach (var entity in registry.Entities)
+        {
+            var id = registry.GetStableId(entity);
+            if (id.IsNone)
+            {
+                continue;
+            }
+
+            _seen.Add(id);
+            if (!_objects.TryGetValue(id, out var item) || item.Entity != entity)
+            {
+                _objects[id] = item = new SceneObject { Id = id, Entity = entity };
+                membership = true;
+            }
+
+            var solid = registry.TryGet<SolidShape>(entity, out var shape) ? shape.Solid : null;
+            item.Update(document.KindOf(entity), solid, document.PoseOf(entity), triangulator);
+            item.Name = document.NameOf(entity);
+            item.Class = registry.TryGet<EntityClass>(entity, out var role) ? role.ClassName : null;
+            item.Group = registry.TryGet<GroupMember>(entity, out var member) ? member.Group : StableId.None;
+            item.Layer = registry.TryGet<OnLayer>(entity, out var layer) ? layer.Layer : StableId.None;
+            item.IsMarkedHidden = registry.Has<HiddenMarker>(entity);
+        }
+
+        if (_seen.Count != _objects.Count)
+        {
+            foreach (var id in _objects.Keys.Where(id => !_seen.Contains(id)).ToList())
+            {
+                _objects.Remove(id);
+            }
+
+            membership = true;
+        }
+
+        if (membership)
+        {
+            _ordered = [.. _objects.Values.OrderBy(item => item.Id)];
+        }
+
+        foreach (var item in _ordered)
+        {
+            Inherit(item);
+        }
+
+        return true;
+    }
+
+    /// <summary>The box around objects; a group stands for what is in it.</summary>
+    public LevelBounds? BoundsOf(IEnumerable<StableId> ids)
+    {
+        var wanted = ids.ToHashSet();
+        if (wanted.Count == 0)
+        {
+            return null;
+        }
+
+        return _ordered.Where(item => item.HasGeometry && IsIn(item, wanted))
+            .Aggregate((LevelBounds?)null, (box, item) => LevelBounds.Union(box, item.Bounds));
+    }
+
+    /// <summary>The box around everything that is not hidden, or null when there is nothing.</summary>
+    public LevelBounds? VisibleBounds()
+    {
+        return _ordered.Where(item => item is { HasGeometry: true, IsHidden: false })
+            .Aggregate((LevelBounds?)null, (box, item) => LevelBounds.Union(box, item.Bounds));
+    }
+
+    /// <summary>Whether the object is one of these or in a group or layer that is.</summary>
+    public bool IsIn(SceneObject item, HashSet<StableId> ids)
+    {
+        if (ids.Contains(item.Id) || (!item.Layer.IsNone && ids.Contains(item.Layer)))
+        {
+            return true;
+        }
+
+        var current = item;
+        for (var depth = 0; depth < 64 && !current.Group.IsNone; depth++)
+        {
+            if (ids.Contains(current.Group))
+            {
+                return true;
+            }
+
+            if (Find(current.Group) is not { } group)
+            {
+                return false;
+            }
+
+            current = group;
+        }
+
+        return false;
+    }
+
+    // What an object takes over from the groups and layers around it. The limit is for two users who put two groups
+    // into each other at the same time.
+    private void Inherit(SceneObject item)
+    {
+        var hidden = false;
+        var current = item;
+        for (var depth = 0; depth < 64; depth++)
+        {
+            hidden |= current.IsMarkedHidden || (!current.Layer.IsNone && Find(current.Layer) is { IsMarkedHidden: true });
+            if (current.Group.IsNone || Find(current.Group) is not { } group || group == item)
+            {
+                break;
+            }
+
+            current = group;
+        }
+
+        item.Root = current.Id;
+        if (hidden != item.IsHidden)
+        {
+            item.IsHidden = hidden;
+            item.Version++;
+        }
+    }
+}

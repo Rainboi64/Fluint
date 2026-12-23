@@ -1,0 +1,85 @@
+//
+// Snapping.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Globalization;
+using Fluint.Layer.Input;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Editor.Map.Tools;
+
+/// <summary>Small calculations that all tools share.</summary>
+internal static class Snapping
+{
+    /// <param name="value">In metres.</param>
+    /// <param name="step">See <c>IMapContext.GridStep</c>; 0 leaves the value alone.</param>
+    public static float Snap(float value, float step)
+    {
+        return new LevelGrid(step, true).SnapValue(value);
+    }
+
+    public static Vector3 Snap(Vector3 point, float step)
+    {
+        return new LevelGrid(step, true).SnapPoint(point);
+    }
+
+    /// <summary>
+    ///     How far to move a box so that its lower corner lands on the grid. Along an axis where the mouse has moved less
+    ///     than half a step it stays exactly where it is, even when it is not on the grid.
+    /// </summary>
+    public static Vector3 SnapMove(LevelBounds box, Vector3 by, float step)
+    {
+        var result = by;
+        for (var axis = 0; axis < 3 && step > 0; axis++)
+        {
+            result[axis] = Math.Abs(by[axis]) < step * 0.5f ? 0 : Snap(box.Min[axis] + by[axis], step) - box.Min[axis];
+        }
+
+        return result;
+    }
+
+    /// <summary>The box with one side moved, but never through the opposite one.</summary>
+    /// <param name="sign">1 for the side with the larger coordinate, -1 for the other, 0 for none.</param>
+    public static LevelBounds MoveSide(LevelBounds box, int axis, int sign, float by, float step)
+    {
+        var (min, max) = (box.Min, box.Max);
+        var least = step > 0 ? step : 0.01f;
+        if (sign > 0)
+        {
+            max[axis] = Math.Max(Snap(max[axis] + by, step), min[axis] + least);
+        }
+        else if (sign < 0)
+        {
+            min[axis] = Math.Min(Snap(min[axis] + by, step), max[axis] - least);
+        }
+
+        return new LevelBounds(min, max);
+    }
+
+    public static bool IsShiftHeld(this IInputManager input)
+    {
+        return input.IsKeyHeld(Key.LeftShift) || input.IsKeyHeld(Key.RightShift);
+    }
+
+    public static bool IsAltHeld(this IInputManager input)
+    {
+        return input.IsKeyHeld(Key.LeftAlt) || input.IsKeyHeld(Key.RightAlt);
+    }
+
+    /// <summary>Ctrl, or Cmd on a Mac.</summary>
+    public static bool IsCommandHeld(this IInputManager input)
+    {
+        return input.IsKeyHeld(Key.LeftControl) || input.IsKeyHeld(Key.RightControl)
+                                                || input.IsKeyHeld(Key.LeftSuper) || input.IsKeyHeld(Key.RightSuper);
+    }
+
+    /// <summary>A length for people: <c>2.5 m</c>.</summary>
+    public static string Metres(float value)
+    {
+        return value.ToString("0.###", CultureInfo.InvariantCulture) + " m";
+    }
+}

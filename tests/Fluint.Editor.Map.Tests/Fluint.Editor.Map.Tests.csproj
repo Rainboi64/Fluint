@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="xunit" Version="2.9.3"/>
+        <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0"/>
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Storage\Fluint.Storage.csproj"/>
+        <!-- The one module these tests know from the inside. The level modules behind it are loaded like the program does. -->
+        <ProjectReference Include="..\..\src\Fluint.Editor.Map\Fluint.Editor.Map.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\Fluint.Levels.Tests.Extension\Fluint.Levels.Tests.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionModule"/>
+        <Compile Include="..\Fluint.Levels.Tests\TestHost.cs" Link="TestHost.cs"/>
+        <Compile Include="..\Fluint.Implementation.Geometry.Tests\Support\ScriptedInput.cs" Link="ScriptedInput.cs"/>
+    </ItemGroup>
+    <Target Name="CopyModules" AfterTargets="Build">
+        <Copy SourceFiles="@(LevelModule)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
+        <Copy SourceFiles="@(LevelModule);@(ExtensionModule)" DestinationFolder="$(OutDir)base-extended" SkipUnchangedFiles="true"/>
+    </Target>
+</Project>

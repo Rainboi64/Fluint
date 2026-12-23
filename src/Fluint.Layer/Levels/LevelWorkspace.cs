@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Fluint.Layer.Levels.Map;
 
 namespace Fluint.Layer.Levels;
 
@@ -52,6 +53,12 @@ public sealed class LevelWorkspace
         get;
         set;
     }
+
+    /// <summary>How the map editor is set up, whether or not one is on screen.</summary>
+    public MapState Map
+    {
+        get;
+    } = new();
 
     /// <summary>The session of a user in a document, opened when there is none yet.</summary>
     public static LevelSession SessionFor(LevelDocument document, string user, LevelUserKind kind)

@@ -64,7 +64,7 @@ public sealed record LevelSelection(ImmutableArray<StableId> Objects, ImmutableA
 /// <summary>A camera one user left behind in a view, so that it can be shown again.</summary>
 /// <param name="Position">Where it is.</param>
 /// <param name="Target">What it looks at.</param>
-/// <param name="Zoom">Flat views: metres per pixel. The 3D view: the vertical angle of view in degrees.</param>
+/// <param name="Zoom">Flat views: metres per point (a Retina pixel is half a point). The 3D view: the vertical angle of view in degrees.</param>
 public readonly record struct LevelCamera(Vector3 Position, Vector3 Target, float Zoom);
 
 /// <summary>

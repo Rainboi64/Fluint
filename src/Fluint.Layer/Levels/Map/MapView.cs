@@ -1,0 +1,358 @@
+//
+// MapView.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+#nullable enable
+
+using System;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Layer.Levels.Map;
+
+/// <summary>A half-line. <paramref name="Direction" /> has length 1.</summary>
+public readonly record struct MapRay(Vector3 Origin, Vector3 Direction)
+{
+    public Vector3 At(float distance)
+    {
+        return Origin + Direction * distance;
+    }
+}
+
+/// <summary>
+///     The connection between points on the screen and points in the level, for one view with one camera.
+/// </summary>
+/// <remarks>
+///     <para>
+///         Screen positions are in points (a Retina display has two pixels per point), from the view's top-left corner,
+///         with y growing downwards. The flat views are described at <see cref="LevelView" />.
+///     </para>
+///     <para>
+///         It never changes: moving the camera means calculating a new <see cref="LevelCamera" /> with one of the methods
+///         here and storing it in <see cref="LevelSession.Cameras" />. That keeps it free of side effects, so tools,
+///         commands and tests all calculate the same way.
+///     </para>
+/// </remarks>
+public sealed class MapView
+{
+    /// <summary>The most and fewest metres per point that the flat views can be zoomed to.</summary>
+    public const float MinimumZoom = 0.0002f, MaximumZoom = 5;
+
+    // In the 3D view nothing closer than this can be seen.
+    private const float Near = 0.05f;
+
+    // The camera's own axes in the world. Forward points into the picture.
+    private readonly Vector3 _right, _up, _forward;
+
+    // In the 3D view: half the height of the picture one metre in front of the camera.
+    private readonly float _slope;
+
+    public MapView(LevelView kind, LevelCamera camera, Vector2 size)
+    {
+        Kind = kind;
+        Size = new Vector2(Math.Max(size.X, 1), Math.Max(size.Y, 1));
+        (_right, _up, _forward) = kind switch
+        {
+            LevelView.Top => (Axis(0), -Axis(2), -Axis(1)),
+            LevelView.Front => (Axis(0), Axis(1), -Axis(2)),
+            LevelView.Side => (Axis(2), Axis(1), Axis(0)),
+            _ => Basis(camera)
+        };
+        Camera = IsFlat
+            ? camera with { Zoom = Math.Clamp(camera.Zoom, MinimumZoom, MaximumZoom) }
+            : camera with { Zoom = Math.Clamp(camera.Zoom, 10, 120) };
+        _slope = MathF.Tan(Camera.Zoom * MathF.PI / 360);
+    }
+
+    public LevelView Kind
+    {
+        get;
+    }
+
+    public LevelCamera Camera
+    {
+        get;
+    }
+
+    /// <summary>In points.</summary>
+    public Vector2 Size
+    {
+        get;
+    }
+
+    /// <summary>True for the three drawings, false for the 3D view.</summary>
+    public bool IsFlat => Kind != LevelView.Perspective;
+
+    /// <summary>The world axis that runs across a flat view.</summary>
+    public LevelAxis Across => Kind == LevelView.Side ? LevelAxis.Z : LevelAxis.X;
+
+    /// <summary>The world axis that runs along the height of a flat view.</summary>
+    public LevelAxis Along => Kind == LevelView.Top ? LevelAxis.Z : LevelAxis.Y;
+
+    /// <summary>The world axis a flat view looks along, which cannot be seen or changed in it.</summary>
+    public LevelAxis Depth => Kind switch
+    {
+        LevelView.Top => LevelAxis.Y,
+        LevelView.Front => LevelAxis.Z,
+        _ => LevelAxis.X
+    };
+
+    /// <summary>The direction that is right on the screen, in the world.</summary>
+    public Vector3 Right => _right;
+
+    /// <summary>The direction that is up on the screen, in the world.</summary>
+    public Vector3 Up => _up;
+
+    /// <summary>The direction the viewer looks in.</summary>
+    public Vector3 Forward => _forward;
+
+    /// <summary>The key under which <see cref="LevelSession.Cameras" /> keeps the camera of a view.</summary>
+    public static string NameOf(LevelView view)
+    {
+        return view.ToString().ToLowerInvariant();
+    }
+
+    /// <summary>The view as the user left it, or a sensible first one that shows the level.</summary>
+    public static MapView Of(LevelSession session, LevelView kind, Vector2 size)
+    {
+        if (session.Cameras.TryGetValue(NameOf(kind), out var camera))
+        {
+            return new MapView(kind, camera, size);
+        }
+
+        // Nothing built yet: about 16 metres, a comfortable room and its surroundings.
+        var first = new MapView(kind, FirstCamera(kind), size);
+        var bounds = session.Document.Bounds() ?? new LevelBounds(new Vector3(-6, 0, -6), new Vector3(6, 4, 6));
+        return new MapView(kind, first.Framing(bounds), size);
+    }
+
+    /// <summary>Where a point in the world is on the screen. For the 3D view see <see cref="TryToScreen" />.</summary>
+    public Vector2 ToScreen(Vector3 world)
+    {
+        TryToScreen(world, out var screen);
+        return screen;
+    }
+
+    /// <summary>Where a point in the world is on the screen. False when it is behind the 3D camera.</summary>
+    public bool TryToScreen(Vector3 world, out Vector2 screen)
+    {
+        if (IsFlat)
+        {
+            var offset = world - Camera.Target;
+            screen = Size * 0.5f + new Vector2(Vector3.Dot(offset, _right), -Vector3.Dot(offset, _up)) / Camera.Zoom;
+            return true;
+        }
+
+        var away = world - Camera.Position;
+        var depth = Vector3.Dot(away, _forward);
+        var scale = Size.Y * 0.5f / (Math.Max(depth, Near) * _slope);
+        screen = Size * 0.5f + new Vector2(Vector3.Dot(away, _right), -Vector3.Dot(away, _up)) * scale;
+        return depth >= Near;
+    }
+
+    /// <summary>
+    ///     Cuts off the part of a line that is behind the 3D camera, because a point behind it has no place on the screen.
+    ///     False when nothing is left.
+    /// </summary>
+    public bool ClipToFront(ref Vector3 from, ref Vector3 to)
+    {
+        if (IsFlat)
+        {
+            return true;
+        }
+
+        var a = Vector3.Dot(from - Camera.Position, _forward) - Near;
+        var b = Vector3.Dot(to - Camera.Position, _forward) - Near;
+        if (a < 0 && b < 0)
+        {
+            return false;
+        }
+
+        if (a < 0)
+        {
+            from += (to - from) * (a / (a - b));
+        }
+        else if (b < 0)
+        {
+            to += (from - to) * (b / (b - a));
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    ///     The point in the world under a point on the screen. Flat views: at the depth of the camera's target. The 3D
+    ///     view: at the distance of the target.
+    /// </summary>
+    public Vector3 ToWorld(Vector2 screen)
+    {
+        if (IsFlat)
+        {
+            var offset = (screen - Size * 0.5f) * Camera.Zoom;
+            return Camera.Target + _right * offset.X - _up * offset.Y;
+        }
+
+        var ray = RayAt(screen);
+        var distance = Vector3.Dot(Camera.Target - Camera.Position, _forward);
+        return ray.At(distance / Vector3.Dot(ray.Direction, _forward));
+    }
+
+    /// <summary>Everything in the world that is under a point on the screen, starting at the viewer.</summary>
+    public MapRay RayAt(Vector2 screen)
+    {
+        if (IsFlat)
+        {
+            return new MapRay(ToWorld(screen) - _forward * 1e5f, _forward);
+        }
+
+        var offset = (screen - Size * 0.5f) * (_slope / (Size.Y * 0.5f));
+        return new MapRay(Camera.Position, Vector3.Normalize(_forward + _right * offset.X - _up * offset.Y));
+    }
+
+    /// <summary>How many metres one point on the screen is, at a place in the world.</summary>
+    public float MetresPerPoint(Vector3 at)
+    {
+        return IsFlat
+            ? Camera.Zoom
+            : Math.Max(Vector3.Dot(at - Camera.Position, _forward), Near) * _slope / (Size.Y * 0.5f);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Moving the camera
+    // ---------------------------------------------------------------------------------------------------------
+
+    /// <summary>The camera after dragging the picture by some points.</summary>
+    public LevelCamera Panned(Vector2 points)
+    {
+        var scale = MetresPerPoint(Camera.Target);
+        return Moved((_up * points.Y - _right * points.X) * scale);
+    }
+
+    /// <summary>The camera after moving it, and what it looks at, through the world.</summary>
+    public LevelCamera Moved(Vector3 by)
+    {
+        return Camera with { Position = Camera.Position + by, Target = Camera.Target + by };
+    }
+
+    /// <summary>
+    ///     The camera after zooming so that what is under <paramref name="screen" /> stays there. A factor below 1 shows
+    ///     less, larger. The 3D camera moves instead of changing its angle.
+    /// </summary>
+    public LevelCamera ZoomedAt(Vector2 screen, float factor)
+    {
+        if (!IsFlat)
+        {
+            // Forwards by a part of the distance to the target; the target stays a little ahead, so that zooming in
+            // again and again does not get stuck in front of it.
+            var distance = Vector3.Distance(Camera.Position, Camera.Target);
+            var step = RayAt(screen).Direction * (distance * (1 - factor));
+            var ahead = Math.Max(distance * factor, 0.5f);
+            return Camera with { Position = Camera.Position + step, Target = Camera.Position + step + _forward * ahead };
+        }
+
+        var before = ToWorld(screen);
+        var zoomed = new MapView(Kind, Camera with { Zoom = Camera.Zoom * factor }, Size);
+        return zoomed.Moved(before - zoomed.ToWorld(screen));
+    }
+
+    /// <summary>The 3D camera after turning around a point: <paramref name="degrees" />.X sideways, .Y up and down.</summary>
+    public LevelCamera Orbited(Vector3 pivot, Vector2 degrees)
+    {
+        return Turned(degrees, pivot);
+    }
+
+    /// <summary>The 3D camera after turning on the spot, like a head.</summary>
+    public LevelCamera Looked(Vector2 degrees)
+    {
+        return Turned(degrees, Camera.Position);
+    }
+
+    /// <summary>The camera moved so that a box fills most of the view. The 3D camera keeps its direction.</summary>
+    public LevelCamera Framing(LevelBounds bounds)
+    {
+        var center = bounds.Center;
+        if (IsFlat)
+        {
+            var width = Math.Abs(Vector3.Dot(bounds.Size, _right));
+            var height = Math.Abs(Vector3.Dot(bounds.Size, _up));
+            // At least a metre, so that a single point does not fill the screen; a sixth of the view stays free.
+            var zoom = Math.Max(Math.Max(width, 1) / Size.X, Math.Max(height, 1) / Size.Y) * 1.35f;
+            return new LevelCamera(center, center, Math.Clamp(zoom, MinimumZoom, MaximumZoom));
+        }
+
+        var radius = Math.Max(bounds.Size.Length() * 0.5f, 0.75f);
+        var slope = _slope * Math.Min(1, Size.X / Size.Y);
+        var distance = radius / MathF.Sin(MathF.Atan(slope)) * 1.05f;
+        return Camera with { Position = center - _forward * distance, Target = center };
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // For drawing
+    // ---------------------------------------------------------------------------------------------------------
+
+    /// <summary>The matrix that puts the world in front of the camera.</summary>
+    public Matrix ViewMatrix()
+    {
+        var eye = IsFlat ? Camera.Target : Camera.Position;
+        return Matrix.LookAtRH(eye, eye + _forward, _up);
+    }
+
+    public Matrix ProjectionMatrix()
+    {
+        if (IsFlat)
+        {
+            var half = Size * (Camera.Zoom * 0.5f);
+            return Matrix.OrthoOffCenterRH(-half.X, half.X, -half.Y, half.Y, -1e5f, 1e5f);
+        }
+
+        // Far enough for a large level seen from outside.
+        var far = Math.Max(1000, Vector3.Distance(Camera.Position, Camera.Target) * 10);
+        return Matrix.PerspectiveFovRH(Camera.Zoom * MathF.PI / 180, Size.X / Size.Y, Near, far);
+    }
+
+    private static LevelCamera FirstCamera(LevelView kind)
+    {
+        // From above the south-east corner, like the pictures that commands draw.
+        return new LevelCamera(new Vector3(1, 0.9f, 1.25f), Vector3.Zero, kind == LevelView.Perspective ? 60 : 0.02f);
+    }
+
+    private LevelCamera Turned(Vector2 degrees, Vector3 pivot)
+    {
+        // Straight up and down is left out: there "north is up on the screen" stops meaning anything.
+        const float steepest = 89 * MathF.PI / 180;
+        var pitch = MathF.Asin(Math.Clamp(_forward.Y, -1, 1));
+        var yaw = MathF.Atan2(_forward.X, -_forward.Z);
+        var newPitch = Math.Clamp(pitch + degrees.Y * MathF.PI / 180, -steepest, steepest);
+        var newYaw = yaw + degrees.X * MathF.PI / 180;
+
+        var forward = Direction(newYaw, newPitch);
+        var turned = new MapView(Kind, Camera with { Target = Camera.Position + forward }, Size);
+
+        // Where the pivot is, measured along the camera's own axes, stays the same.
+        var offset = pivot - Camera.Position;
+        var position = pivot - turned._right * Vector3.Dot(offset, _right) - turned._up * Vector3.Dot(offset, _up)
+                       - turned._forward * Vector3.Dot(offset, _forward);
+        var distance = Vector3.Distance(Camera.Position, Camera.Target);
+        return Camera with { Position = position, Target = position + forward * distance };
+    }
+
+    private static Vector3 Direction(float yaw, float pitch)
+    {
+        return new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), -MathF.Cos(yaw) * MathF.Cos(pitch));
+    }
+
+    private static (Vector3 Right, Vector3 Up, Vector3 Forward) Basis(LevelCamera camera)
+    {
+        var forward = camera.Target - camera.Position;
+        forward = forward.Length() > 1e-6f ? Vector3.Normalize(forward) : -Axis(2);
+        var right = Vector3.Cross(forward, Axis(1));
+        right = right.Length() > 1e-4f ? Vector3.Normalize(right) : Axis(0);
+        return (right, Vector3.Cross(right, forward), forward);
+    }
+
+    private static Vector3 Axis(int index)
+    {
+        return ((LevelAxis)index).ToVector();
+    }
+}
