@@ -41,7 +41,7 @@ public class Viewport : IViewport
         // some graphics APIs (OpenGL keeps it at the bottom), so the device says whether to flip.
         var flip = _device.IsTextureOriginBottomLeft;
 
-        ImGui.Image(SwapChain.TextureView.NativeHandle, new Vector2(Size.X, Size.Y),
+        ImGui.Image(SwapChain.TextureView.Id, new Vector2(Size.X, Size.Y),
                     new Vector2(0, flip ? 1 : 0), new Vector2(1, flip ? 0 : 1));
         OverlayAction?.Invoke();
     }

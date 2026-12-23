@@ -1,6 +1,6 @@
 // Screen-space lines with a width in pixels, vertex stage.
 // There is no vertex buffer: the draw call asks for six vertices per segment and this shader builds a quad around
-// the segment from gl_VertexID, reading both end points from a structured buffer.
+// the segment from VERTEX_ID, reading both end points from a structured buffer.
 
 UNIFORM_BLOCK(0, LineConstants) {
     mat4 model;
@@ -13,13 +13,13 @@ UNIFORM_BLOCK(0, LineConstants) {
 // Each end point occupies two texels: (position.xyz, width) and (color).
 STRUCTURED_BUFFER(0, u_line_data);
 
-out vec4 v_col;
-out float v_u;
-out float v_v;
-out float v_line_width;
-out float v_line_length;
-out vec2 _u_aa_radius;
-out vec4 ps_vertex_position;
+VARYING(0) out vec4 v_col;
+VARYING(1) out float v_u;
+VARYING(2) out float v_v;
+VARYING(3) out float v_line_width;
+VARYING(4) out float v_line_length;
+VARYING(5) out vec2 _u_aa_radius;
+VARYING(6) out vec4 ps_vertex_position;
 
 void main()
 {
@@ -31,16 +31,16 @@ void main()
     float u_height = u_viewport_size[1];
     float u_aspect_ratio = u_height / u_width;
 
-    int line_id_0 = (gl_VertexID / 6) * 2;
+    int line_id_0 = (VERTEX_ID / 6) * 2;
     int line_id_1 = line_id_0 + 1;
-    int quad_id   = gl_VertexID % 6;
+    int quad_id   = VERTEX_ID % 6;
     ivec2 quad[6] = ivec2[6](ivec2(0, -1), ivec2(0, 1), ivec2(1,  1),
                               ivec2(0, -1), ivec2(1, 1), ivec2(1, -1));
 
-    vec4 pos_width_a = texelFetch(u_line_data, line_id_0 * 2);
-    vec4 color_a     = texelFetch(u_line_data, line_id_0 * 2 + 1);
-    vec4 pos_width_b = texelFetch(u_line_data, line_id_1 * 2);
-    vec4 color_b     = texelFetch(u_line_data, line_id_1 * 2 + 1);
+    vec4 pos_width_a = STRUCTURED_LOAD(u_line_data, line_id_0 * 2);
+    vec4 color_a     = STRUCTURED_LOAD(u_line_data, line_id_0 * 2 + 1);
+    vec4 pos_width_b = STRUCTURED_LOAD(u_line_data, line_id_1 * 2);
+    vec4 color_b     = STRUCTURED_LOAD(u_line_data, line_id_1 * 2 + 1);
 
     vec4 clip_pos_a = u_mvp * vec4(pos_width_a.xyz, 1.0);
     vec4 clip_pos_b = u_mvp * vec4(pos_width_b.xyz, 1.0);

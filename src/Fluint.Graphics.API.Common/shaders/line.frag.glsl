@@ -1,15 +1,15 @@
 // Screen-space lines, pixel stage: fades the edge of the quad for anti-aliasing and fades the whole line with
 // distance.
 
-in vec2 _u_aa_radius;
-in vec4 v_col;
-in vec4 ps_vertex_position;
-in float v_u;
-in float v_v;
-in float v_line_width;
-in float v_line_length;
+VARYING(5) in vec2 _u_aa_radius;
+VARYING(0) in vec4 v_col;
+VARYING(6) in vec4 ps_vertex_position;
+VARYING(1) in float v_u;
+VARYING(2) in float v_v;
+VARYING(3) in float v_line_width;
+VARYING(4) in float v_line_length;
 
-out vec4 frag_color;
+layout(location = 0) out vec4 frag_color;
 
 void main()
 {

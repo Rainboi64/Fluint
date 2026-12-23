@@ -1,5 +1,5 @@
 //
-// GLCanvasRenderer.cs
+// CanvasRenderer.cs
 //
 // Copyright (C) 2022 Yaman Alhalabi
 
@@ -7,20 +7,20 @@ using Fluint.Layer.Graphics;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Graphics.Renderers;
 
-namespace Fluint.Graphics.API.GLCommon;
+namespace Fluint.Graphics.API.Common;
 
 /// <summary>
 ///     Copies a CPU-side <see cref="ICanvas" /> into a texture so it can be shown.
 /// </summary>
-public sealed class GLCanvasRenderer : ICanvasRenderer
+public sealed class CanvasRenderer : ICanvasRenderer
 {
-    private readonly GLDevice _device;
+    private readonly GraphicsDeviceBase _device;
     private ICanvas _canvas;
-    private GLTexture _texture;
+    private ITexture _texture;
 
-    public GLCanvasRenderer(IGraphicsDevice device)
+    public CanvasRenderer(IGraphicsDevice device)
     {
-        _device = GLDevice.From(device);
+        _device = GraphicsDeviceBase.From(device);
     }
 
     public ITexture Texture => _texture;
@@ -47,8 +47,9 @@ public sealed class GLCanvasRenderer : ICanvasRenderer
         if (_texture == null || _texture.Width != _canvas.Width || _texture.Height != _canvas.Height)
         {
             _texture?.Dispose();
-            _texture = new GLTexture(_device, _canvas.Width, _canvas.Height, Format.R8G8B8A8UNorm, Filter.Linear,
-                TextureAddressMode.Clamp, false, TextureViewType.ShaderResource);
+            _texture = _device.CreateTexture(new TextureDescription(_canvas.Width, _canvas.Height,
+                Format.R8G8B8A8UNorm, Filter.Linear, TextureAddressMode.Clamp, false,
+                TextureViewType.ShaderResource));
         }
 
         _texture.SetData(_canvas.Pixels);

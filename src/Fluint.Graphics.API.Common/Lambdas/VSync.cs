@@ -11,7 +11,7 @@ using Fluint.Layer.Diagnostics;
 using Fluint.Layer.SDK;
 using Fluint.Layer.UI;
 
-namespace Fluint.Graphics.API.GLCommon.Lambdas;
+namespace Fluint.Graphics.API.Common.Lambdas;
 
 [Module("VSync Toggle Command", "Toggles the virtual sync of the main window", "type the command to toggle vsync")]
 public class VSync : ILambda

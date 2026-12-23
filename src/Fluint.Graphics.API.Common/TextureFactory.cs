@@ -1,27 +1,22 @@
 //
-// GLTextureFactory.cs
+// TextureFactory.cs
 //
 // Copyright (C) 2021 Yaman Alhalabi
 
 using System.IO;
-using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
 using SixLabors.ImageSharp;
 using SixLabors.ImageSharp.PixelFormats;
 
-namespace Fluint.Graphics.API.GLCommon;
+namespace Fluint.Graphics.API.Common;
 
-public sealed class GLTextureFactory : ITextureFactory
+public sealed class TextureFactory : ITextureFactory
 {
-    private const TextureViewType Sampled = TextureViewType.ShaderResource;
+    private readonly GraphicsDeviceBase _device;
 
-    private readonly GLDevice _device;
-    private readonly ILogger _logger;
-
-    public GLTextureFactory(GLDevice device, ILogger logger)
+    public TextureFactory(GraphicsDeviceBase device)
     {
         _device = device;
-        _logger = logger;
     }
 
     public void Dispose()
@@ -30,14 +25,14 @@ public sealed class GLTextureFactory : ITextureFactory
 
     public ITexture CreateRenderTarget(int width, int height, Format format)
     {
-        return new GLTexture(_device, width, height, format, Filter.Nearest, TextureAddressMode.Clamp, false,
-            TextureViewType.RenderTarget | Sampled);
+        return _device.CreateTexture(new TextureDescription(width, height, format, Filter.Nearest,
+            TextureAddressMode.Clamp, false, TextureViewType.RenderTarget | TextureViewType.ShaderResource));
     }
 
     public ITexture CreateTexture(int width, int height, Format format, bool createMipMaps = true)
     {
-        return new GLTexture(_device, width, height, format, Filter.Nearest, TextureAddressMode.Clamp,
-            createMipMaps, Sampled);
+        return _device.CreateTexture(new TextureDescription(width, height, format, Filter.Nearest,
+            TextureAddressMode.Clamp, createMipMaps, TextureViewType.ShaderResource));
     }
 
     public ITexture CreateTexture(int width, int height)
@@ -49,7 +44,7 @@ public sealed class GLTextureFactory : ITextureFactory
     {
         if (!File.Exists(filePath))
         {
-            _logger?.Error("[{0}] Texture not found {1}", _device.BackendName, filePath);
+            _device.Logger?.Error("[{0}] Texture not found {1}", _device.BackendName, filePath);
             return CreateMissingTexture(createMipMaps);
         }
 

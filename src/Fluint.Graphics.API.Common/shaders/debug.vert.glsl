@@ -9,7 +9,7 @@ UNIFORM_BLOCK(0, DebugConstants) {
     mat4 projection;
 };
 
-out vec4 fs_color;
+VARYING(0) out vec4 fs_color;
 
 void main() {
     fs_color    = i_color;

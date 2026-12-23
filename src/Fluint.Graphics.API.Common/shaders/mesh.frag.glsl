@@ -1,8 +1,8 @@
 // Lit surfaces, pixel stage: ambient + diffuse + a Blinn-Phong highlight from one directional light.
 
-in vec3 fs_normal;
-in vec3 fs_world_pos;
-in vec4 fs_base_color;
+VARYING(0) in vec3 fs_normal;
+VARYING(1) in vec3 fs_world_pos;
+VARYING(2) in vec4 fs_base_color;
 
 UNIFORM_BLOCK(0, MeshConstants) {
     mat4 model;
@@ -14,7 +14,7 @@ UNIFORM_BLOCK(0, MeshConstants) {
     vec4 view_pos_pad;
 };
 
-out vec4 out_color;
+layout(location = 0) out vec4 out_color;
 
 void main() {
     vec3  light_dir = light_dir_ambient.xyz;

@@ -7,7 +7,7 @@
 using Fluint.Layer.Input;
 using ImGuiNET;
 
-namespace Fluint.Graphics.API.GLCommon.Input;
+namespace Fluint.Graphics.API.Common.Input;
 
 /// <summary>
 ///     Feeds keyboard state into Dear ImGui through its key event API.

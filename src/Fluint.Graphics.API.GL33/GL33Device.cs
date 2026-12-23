@@ -20,7 +20,7 @@ namespace Fluint.Graphics.API.GL33;
 ///         names the backend and states which context and shading language version it wants.
 ///     </para>
 /// </summary>
-public sealed class GL33Device : GLDevice, IGraphicsDevice
+public sealed class GL33Device : GLDevice
 {
     public GL33Device(ModulePacket packet) : base(packet)
     {

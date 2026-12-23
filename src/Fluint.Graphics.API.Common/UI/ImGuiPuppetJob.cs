@@ -7,7 +7,7 @@
 using Fluint.Layer.Jobs;
 using Fluint.Layer.Windowing;
 
-namespace Fluint.Graphics.API.GLCommon.UI;
+namespace Fluint.Graphics.API.Common.UI;
 
 /// <summary>
 ///     Attaches the ImGui renderer to the window as soon as the window exists.

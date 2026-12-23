@@ -5,7 +5,7 @@
 
 using Fluint.Layer.Configuration;
 
-namespace Fluint.Graphics.API.GLCommon.Windowing;
+namespace Fluint.Graphics.API.Common.Windowing;
 
 [Configuration("Windowing")]
 public class GlfwWindowConfiguration : IConfiguration

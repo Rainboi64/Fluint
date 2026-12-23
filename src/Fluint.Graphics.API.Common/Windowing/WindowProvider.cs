@@ -1,5 +1,5 @@
 ﻿//
-// GLWindowProvider.cs
+// WindowProvider.cs
 //
 // Copyright (C) 2021 Yaman Alhalabi
 //
@@ -16,18 +16,23 @@ using Fluint.Layer.Miscellaneous;
 using Fluint.Layer.Threading;
 using Fluint.Layer.UI;
 using Fluint.Layer.Windowing;
-using OpenTK.Graphics.OpenGL4;
 using OpenTK.Windowing.Common;
 using OpenTK.Windowing.Desktop;
 using OpenTK.Windowing.GraphicsLibraryFramework;
 using Vector2 = Fluint.Layer.Mathematics.Vector2;
 using Vector2i = OpenTK.Mathematics.Vector2i;
 
-namespace Fluint.Graphics.API.GLCommon.Windowing;
+namespace Fluint.Graphics.API.Common.Windowing;
 
-public class GlWindowProvider : GameWindow, IWindowProvider
+/// <summary>
+///     The editor window, for every backend. It runs the loop and passes input on; everything that involves a
+///     graphics API is asked of the device: what kind of window it needs, the image to draw a frame into, and
+///     showing that image.
+/// </summary>
+public class WindowProvider : GameWindow, IWindowProvider
 {
     private readonly IConfigurationManager _configurationManager;
+    private readonly GraphicsDeviceBase _device;
     private readonly IJobManager _jobManager;
     private readonly ILogger _logger;
 
@@ -41,7 +46,7 @@ public class GlWindowProvider : GameWindow, IWindowProvider
     private volatile string _title;
     private volatile bool _vSync;
 
-    public GlWindowProvider(ModulePacket packet, ILogger logger, IJobManager jobManager,
+    public WindowProvider(ModulePacket packet, ILogger logger, IJobManager jobManager,
         IConfigurationManager configurationManager, IMainThreadDispatcher dispatcher) :
         base(new GameWindowSettings(), CreateSettings(packet))
     {
@@ -51,7 +56,11 @@ public class GlWindowProvider : GameWindow, IWindowProvider
         _logger = logger;
         _configurationManager = configurationManager;
 
-        VSync = VSyncMode.On;
+
+        // The device starts as soon as there is a window: the layout creates textures before the loop runs.
+        _device = GraphicsDeviceBase.From(packet.GetSingleton<IGraphicsDevice>());
+        _device.AttachWindow(this);
+        _device.SetVSync(true);
         _vSync = true;
         _title = Title;
 
@@ -61,23 +70,16 @@ public class GlWindowProvider : GameWindow, IWindowProvider
         _pump = dispatcher.IsBound ? null : dispatcher.BindToCurrentThread(OnQueuedActionFailed);
     }
 
-    /// <summary>
-    ///     The context version is not a user setting: each backend knows which OpenGL version its calls need, so
-    ///     the window asks the active device.
-    /// </summary>
     private static NativeWindowSettings CreateSettings(ModulePacket packet)
     {
-        var device = GLDevice.From(packet.GetSingleton<IGraphicsDevice>());
-
-        return new NativeWindowSettings
+        var settings = new NativeWindowSettings
         {
-            Profile = ContextProfile.Core,
-            Flags = device.ContextFlags,
-            APIVersion = device.ContextVersion,
             ClientSize = new Vector2i(800, 600),
-            NumberOfSamples = 0,
-            DepthBits = 24
+            NumberOfSamples = 0
         };
+
+        GraphicsDeviceBase.From(packet.GetSingleton<IGraphicsDevice>()).ConfigureWindow(settings);
+        return settings;
     }
 
     public IWindow Client
@@ -88,7 +90,7 @@ public class GlWindowProvider : GameWindow, IWindowProvider
 
     public void SetMouseLocation(Vector2 location)
     {
-        MousePosition = GLExtensions.Vector2(location);
+        MousePosition = OpenTKConversions.ToOpenTK(location);
     }
 
     public string WindowTitle
@@ -107,20 +109,20 @@ public class GlWindowProvider : GameWindow, IWindowProvider
         set
         {
             _vSync = value;
-            ApplyOnMainThread(() => VSync = _vSync ? VSyncMode.On : VSyncMode.Off);
+            ApplyOnMainThread(() => _device.SetVSync(_vSync));
         }
     }
 
     public Layer.Mathematics.Vector2i WindowSize
     {
-        get => GLExtensions.Vector2I(ClientSize);
-        set => ClientSize = GLExtensions.Vector2I(value);
+        get => OpenTKConversions.ToFluint(ClientSize);
+        set => ClientSize = OpenTKConversions.ToOpenTK(value);
     }
 
     public Layer.Mathematics.Vector2i WindowLocation
     {
-        get => GLExtensions.Vector2I(ClientLocation);
-        set => ClientLocation = GLExtensions.Vector2I(value);
+        get => OpenTKConversions.ToFluint(ClientLocation);
+        set => ClientLocation = OpenTKConversions.ToOpenTK(value);
     }
 
     public Layer.Mathematics.Vector2i ScreenSize
@@ -188,7 +190,7 @@ public class GlWindowProvider : GameWindow, IWindowProvider
 
         GLFW.SetInputMode(WindowPtr, StickyAttributes.StickyMouseButtons, true);
         
-        ClientSize = GLExtensions.Vector2I(config.WindowSize);
+        ClientSize = OpenTKConversions.ToOpenTK(config.WindowSize);
         WindowBorder = config.Resizable ? WindowBorder.Resizable : WindowBorder.Fixed;
 
         UpdateFrequency = config.FrameLimit;
@@ -204,7 +206,7 @@ public class GlWindowProvider : GameWindow, IWindowProvider
 
     protected override void OnUnload()
     {
-        // The context is still current here, which is what releasing GPU resources needs.
+        // The window still exists here, which is what releasing GPU resources needs.
         _jobManager.Invoke(JobSchedule.WindowDisposing, new JobArgs(Client));
         base.OnUnload();
     }
@@ -225,15 +227,12 @@ public class GlWindowProvider : GameWindow, IWindowProvider
 
         ScaleRate = new Vector2((float)WindowSize.X / width, (float)WindowSize.Y / height);
 
-        GL.Viewport(0, 0, width, height);
-
-        GL.ClearColor(GLExtensions.Color4(new Color(12, 12, 12, 255)));
-        GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit | ClearBufferMask.StencilBufferBit);
+        _device.BeginFrame(new Color(12, 12, 12, 255));
 
         _jobManager.Invoke(JobSchedule.WindowRender, new JobArgs(Client));
         Client.OnRender(args.Time);
 
-        SwapBuffers();
+        _device.EndFrame();
 
         base.OnRenderFrame(args);
     }
@@ -241,7 +240,7 @@ public class GlWindowProvider : GameWindow, IWindowProvider
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
         _jobManager.Invoke(JobSchedule.WindowMouseScroll, new JobArgs(e.OffsetY));
-        Client.OnMouseWheelMoved(GLExtensions.Vector2(e.Offset));
+        Client.OnMouseWheelMoved(OpenTKConversions.ToFluint(e.Offset));
 
         _logger.Debug("[{0}] Scrolled Delta: {1}", "OpenTK Window", e.Offset);
 
@@ -253,7 +252,6 @@ public class GlWindowProvider : GameWindow, IWindowProvider
         GLFW.GetFramebufferSize(this.WindowPtr, out var width, out var height);
         ScaleRate = new Vector2((float)width / WindowSize.X, (float)height / WindowSize.Y);
 
-        GL.Viewport(0, 0, width, height);
 
         _logger.Debug("[{0}] Resized to ({1}, {2})", "OpenTK Window", e.Width, e.Height);
 

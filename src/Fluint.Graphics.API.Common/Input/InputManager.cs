@@ -11,7 +11,7 @@ using Fluint.Layer.Windowing;
 using OpenTK.Windowing.GraphicsLibraryFramework;
 using MouseButton = Fluint.Layer.Input.MouseButton;
 
-namespace Fluint.Graphics.API.GLCommon.Input;
+namespace Fluint.Graphics.API.Common.Input;
 
 public class InputManager : IInputManager
 {
@@ -24,7 +24,7 @@ public class InputManager : IInputManager
         _windowProvider = windowProvider;
         // Keyboard and mouse state are OpenTK types, so they are taken from the OpenTK window directly and are
         // not part of the IWindowProvider contract.
-        var window = (Windowing.GlWindowProvider)windowProvider;
+        var window = (Windowing.WindowProvider)windowProvider;
         _nativeKeyboard = window.KeyboardState;
         _nativeMouse = window.MouseState;
     }
@@ -74,16 +74,16 @@ public class InputManager : IInputManager
         return new ButtonState(_nativeMouse.IsButtonDown(native), _nativeMouse.WasButtonDown(native));
     }
 
-    public Vector2 MouseScroll => GLExtensions.Vector2(_nativeMouse.Scroll);
+    public Vector2 MouseScroll => OpenTKConversions.ToFluint(_nativeMouse.Scroll);
 
-    public Vector2 MouseScrollDelta => GLExtensions.Vector2(_nativeMouse.ScrollDelta);
+    public Vector2 MouseScrollDelta => OpenTKConversions.ToFluint(_nativeMouse.ScrollDelta);
 
     Vector2 IInputManager.MouseLocation
     {
-        get => GLExtensions.Vector2(_nativeMouse.Position);
+        get => OpenTKConversions.ToFluint(_nativeMouse.Position);
         set => _windowProvider.SetMouseLocation(value);
     }
 
-    public Vector2 LastMouseLocation => GLExtensions.Vector2(_nativeMouse.PreviousPosition);
-    public Vector2 MouseMovementDelta => GLExtensions.Vector2(_nativeMouse.Delta);
+    public Vector2 LastMouseLocation => OpenTKConversions.ToFluint(_nativeMouse.PreviousPosition);
+    public Vector2 MouseMovementDelta => OpenTKConversions.ToFluint(_nativeMouse.Delta);
 }
