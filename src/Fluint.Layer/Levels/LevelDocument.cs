@@ -79,7 +79,17 @@ public sealed class LevelDocument
 
     public bool IsModified => Revision != SavedRevision;
 
-    /// <summary>Everybody who is editing.</summary>
+    /// <summary>
+    ///     Who else is here from other programs and what they may do, or null while the level is not shared. Set by the
+    ///     multiplayer module.
+    /// </summary>
+    public LevelSharing? Sharing
+    {
+        get;
+        set;
+    }
+
+    /// <summary>Everybody who is editing in this program.</summary>
     public IReadOnlyList<LevelSession> Sessions => _sessions;
 
     /// <summary>Adds a user: a person, a console or an agent, with their own selection, grid and undo history.</summary>

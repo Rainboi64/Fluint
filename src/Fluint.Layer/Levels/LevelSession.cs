@@ -169,6 +169,23 @@ public sealed class LevelTransaction(string label)
     {
         get;
     } = [];
+
+    /// <summary>In a shared level: the number of this drag, which its holds carry. Otherwise 0.</summary>
+    public long Drag
+    {
+        get;
+        init;
+    }
+
+    /// <summary>
+    ///     Set when the host of a shared level refused it. The changes are taken back already; all that is left to do
+    ///     is to close it.
+    /// </summary>
+    public string? Refusal
+    {
+        get;
+        set;
+    }
 }
 
 /// <summary>One user's undo and redo stacks. The newest step is last.</summary>

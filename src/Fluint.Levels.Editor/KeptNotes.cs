@@ -57,12 +57,18 @@ internal sealed class KeptNotes(LevelSession session, KeptVerb verb, string labe
     public string WhoChanged(StableId id, string type, object? now)
     {
         return Who(change => change.EntityId == id && change.TypeName == type && Equals(change.NewValue, now))
-               ?? Who(change => change.EntityId == id && change.TypeName == type) ?? Somebody;
+               ?? FromElsewhere(id) ?? Who(change => change.EntityId == id && change.TypeName == type) ?? Somebody;
     }
 
     public string WhoDeleted(StableId id)
     {
-        return Who(change => change.EntityId == id && change.Kind == ChangeKind.EntityDestroyed) ?? Somebody;
+        return Who(change => change.EntityId == id && change.Kind == ChangeKind.EntityDestroyed) ?? FromElsewhere(id) ?? Somebody;
+    }
+
+    // Of people in other programs only the name is known here, not the history.
+    private string? FromElsewhere(StableId id)
+    {
+        return session.Document.Sharing?.ChangedBy.GetValueOrDefault(id);
     }
 
     private string Sentence(string what, StableId id, string who, bool isPartly, bool isDeleted)
