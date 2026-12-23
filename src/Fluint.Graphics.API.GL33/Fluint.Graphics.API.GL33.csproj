@@ -27,14 +27,7 @@
 
     <ItemGroup>
       <PackageReference Include="ImGui.NET" Version="1.89.7.1" />
-      <PackageReference Include="SixLabors.ImageSharp" Version="3.1.4" />
-      <PackageReference Include="System.Drawing.Common" Version="5.0.2" />
-    </ItemGroup>
-
-    <ItemGroup>
-      <Reference Include="System.Drawing.Common">
-        <HintPath>..\..\output\debug\AnyCPU\base\System.Drawing.Common.dll</HintPath>
-      </Reference>
+      <PackageReference Include="SixLabors.ImageSharp" Version="3.2.1" />
     </ItemGroup>
 
     <ItemGroup>

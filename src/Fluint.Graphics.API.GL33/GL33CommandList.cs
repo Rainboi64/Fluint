@@ -289,7 +289,7 @@ internal class GL33CommandList : ICommandList
             {
                 case CommandType.Begin:
                     _passName = command.Name;
-                    GL.PolygonMode(MaterialFace.FrontAndBack, PolygonMode.Fill);
+                    GL.PolygonMode(TriangleFace.FrontAndBack, PolygonMode.Fill);
                     break;
                 case CommandType.End:
                     // GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
@@ -338,11 +338,11 @@ internal class GL33CommandList : ICommandList
                             break;
                         case CullMode.Front:
                             GL.Enable(EnableCap.CullFace);
-                            GL.CullFace(CullFaceMode.Front);
+                            GL.CullFace(TriangleFace.Front);
                             break;
                         case CullMode.Back:
                             GL.Enable(EnableCap.CullFace);
-                            GL.CullFace(CullFaceMode.Back);
+                            GL.CullFace(TriangleFace.Back);
                             break;
                     }
                     if (command.RasterizerState.IsPolygonOffsetEnabled)

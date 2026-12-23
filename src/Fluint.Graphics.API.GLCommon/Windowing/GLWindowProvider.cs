@@ -39,7 +39,7 @@ public class GlWindowProvider : GameWindow, IWindowProvider
         {
             Flags = ContextFlags.ForwardCompatible,
             APIVersion = new Version(configurationManager.Get<GlfwWindowConfiguration>().MajorOpenGLVersion, configurationManager.Get<GlfwWindowConfiguration>().MinorOpenGLVersion),
-            Size = new Vector2i(800, 600),
+            ClientSize = new Vector2i(800, 600),
             NumberOfSamples = 0,
             DepthBits = 24
         })
@@ -79,25 +79,22 @@ public class GlWindowProvider : GameWindow, IWindowProvider
 
     public Layer.Mathematics.Vector2i WindowSize
     {
-        get => GLExtensions.Vector2I(Size);
-        set => Size = GLExtensions.Vector2I(value);
+        get => GLExtensions.Vector2I(ClientSize);
+        set => ClientSize = GLExtensions.Vector2I(value);
     }
 
     public Layer.Mathematics.Vector2i WindowLocation
     {
-        get => GLExtensions.Vector2I(Location);
-        set => Location = GLExtensions.Vector2I(value);
+        get => GLExtensions.Vector2I(ClientLocation);
+        set => ClientLocation = GLExtensions.Vector2I(value);
     }
 
     public Layer.Mathematics.Vector2i ScreenSize
     {
         get
         {
-            unsafe
-            {
-                var videoMode = GLFW.GetVideoMode(CurrentMonitor.ToUnsafePtr<Monitor>());
-                return new Layer.Mathematics.Vector2i(videoMode->Width, videoMode->Height);
-            }
+            var videoMode = CurrentMonitor.CurrentVideoMode;
+            return new Layer.Mathematics.Vector2i(videoMode.Width, videoMode.Height);
         }
     }
 
@@ -148,10 +145,9 @@ public class GlWindowProvider : GameWindow, IWindowProvider
 
         GLFW.SetInputMode(WindowPtr, StickyAttributes.StickyMouseButtons, true);
         
-        Size = GLExtensions.Vector2I(config.WindowSize);
+        ClientSize = GLExtensions.Vector2I(config.WindowSize);
         WindowBorder = config.Resizable ? WindowBorder.Resizable : WindowBorder.Fixed;
 
-        RenderFrequency = config.FrameLimit;
         UpdateFrequency = config.FrameLimit;
 
         _logger.Debug("[{0}] Loaded", "OpenTK Window");

@@ -5,10 +5,7 @@
 //
 
 using System;
-using System.Drawing;
-using System.Drawing.Imaging;
 using OpenTK.Graphics.OpenGL4;
-using PixelFormat = System.Drawing.Imaging.PixelFormat;
 
 namespace Fluint.Graphics.API.GL33.ImGuiImpl;
 
@@ -38,49 +35,6 @@ internal class ImGuiTexture33 : IDisposable
     static ImGuiTexture33()
     {
         MaxAniso = GL.GetFloat((GetPName)0x84FF);
-    }
-
-    public ImGuiTexture33(string name, Bitmap image, bool generateMipmaps, bool srgb)
-    {
-        Name = name;
-        Width = image.Width;
-        Height = image.Height;
-        InternalFormat = srgb ? (PixelInternalFormat)Srgb8Alpha8 : PixelInternalFormat.Rgba;
-
-        if (generateMipmaps)
-        {
-            // Calculate how many levels to generate for this texture
-            MipmapLevels = (int)Math.Floor(Math.Log(Math.Max(Width, Height), 2));
-        }
-        else
-        {
-            // There is only one level
-            MipmapLevels = 1;
-        }
-
-        Util.CheckGlError("Clear");
-
-        GL.GenTextures(1, out GlTexture);
-        GL.BindTexture(TextureTarget.Texture2D, GlTexture);
-        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
-        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
-        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
-        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-
-        var data = image.LockBits(new Rectangle(0, 0, Width, Height),
-            ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-
-        GL.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat, Width, Height, 0, OpenTK.Graphics.OpenGL4.PixelFormat.Bgra, PixelType.UnsignedByte, data.Scan0);
-        Util.CheckGlError("TexImage2D");
-
-        image.UnlockBits(data);
-
-        if (generateMipmaps)
-        {
-            GL.GenerateMipmap(GenerateMipmapTarget.Texture2D);
-        }
-
-        GL.BindTexture(TextureTarget.Texture2D, 0);
     }
 
     public ImGuiTexture33(string name, int glTex, int width, int height, int mipmaplevels,

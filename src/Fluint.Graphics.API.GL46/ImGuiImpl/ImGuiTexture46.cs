@@ -5,10 +5,7 @@
 //
 
 using System;
-using System.Drawing;
-using System.Drawing.Imaging;
 using OpenTK.Graphics.OpenGL4;
-using PixelFormat = System.Drawing.Imaging.PixelFormat;
 
 namespace Fluint.Graphics.API.GL46.ImGuiImpl;
 
@@ -37,61 +34,6 @@ internal class ImGuiTexture46 : IDisposable
     static ImGuiTexture46()
     {
         MaxAniso = GL.GetFloat(MaxTextureMaxAnisotropy);
-    }
-
-    public ImGuiTexture46(string name, Bitmap image, bool generateMipmaps, bool srgb)
-    {
-        Name = name;
-        Width = image.Width;
-        Height = image.Height;
-        InternalFormat = srgb ? Srgb8Alpha8 : SizedInternalFormat.Rgba8;
-
-        if (generateMipmaps)
-        {
-            // Calculate how many levels to generate for this texture
-            MipmapLevels = (int)Math.Floor(Math.Log(Math.Max(Width, Height), 2));
-        }
-        else
-        {
-            // There is only one level
-            MipmapLevels = 1;
-        }
-
-        Util.CheckGlError("Clear");
-
-        Util.CreateTexture(TextureTarget.Texture2D, Name, out GlTexture);
-        GL.TextureStorage2D(GlTexture, MipmapLevels, InternalFormat, Width, Height);
-        Util.CheckGlError("Storage2d");
-
-        var data = image.LockBits(new Rectangle(0, 0, Width, Height),
-            ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-
-        GL.TextureSubImage2D(GlTexture, 0, 0, 0, Width, Height, OpenTK.Graphics.OpenGL4.PixelFormat.Bgra,
-            PixelType.UnsignedByte,
-            data.Scan0);
-        Util.CheckGlError("SubImage");
-
-        image.UnlockBits(data);
-
-        if (generateMipmaps)
-        {
-            GL.GenerateTextureMipmap(GlTexture);
-        }
-
-        GL.TextureParameter(GlTexture, TextureParameterName.TextureWrapS, (int)TextureWrapMode.Repeat);
-        Util.CheckGlError("WrapS");
-        GL.TextureParameter(GlTexture, TextureParameterName.TextureWrapT, (int)TextureWrapMode.Repeat);
-        Util.CheckGlError("WrapT");
-
-        GL.TextureParameter(GlTexture, TextureParameterName.TextureMinFilter,
-            (int)(generateMipmaps ? TextureMinFilter.Linear : TextureMinFilter.LinearMipmapLinear));
-        GL.TextureParameter(GlTexture, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
-        Util.CheckGlError("Filtering");
-
-        GL.TextureParameter(GlTexture, TextureParameterName.TextureMaxLevel, MipmapLevels - 1);
-
-        // This is a bit weird to do here
-        image.Dispose();
     }
 
     public ImGuiTexture46(string name, int glTex, int width, int height, int mipmaplevels,

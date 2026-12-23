@@ -68,10 +68,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="5.0.1"/>
-    </ItemGroup>
-
-    <ItemGroup>
         <ProjectReference Include="..\Fluint.Layer\Fluint.Layer.csproj"/>
     </ItemGroup>
 </Project>
