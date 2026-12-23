@@ -270,6 +270,156 @@ public sealed class WindowTests : IDisposable
         Assert.Equal(before, Control("map.details", "position").Value);
     }
 
+    // A menu begins where the mouse was. These are the middles of its lines with the font of the tests.
+    private void Choose(Vector2 at, int line, int separators)
+    {
+        _lab.Click(at + new Vector2(30, 8 + 6 + line * 21 + separators * 9));
+    }
+
+    private static bool IsAnyOpen()
+    {
+        return ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
+    }
+
+    private void Type(string text)
+    {
+        ImGui.GetIO().AddInputCharactersUTF8(text);
+        _lab.Frame(3);
+    }
+
+    [Fact]
+    public void ARightClickMakesAPrefab_WhichIsOpenedByDoubleClick_AndLeftAgain()
+    {
+        Box("crate-1", new V3(-1, 0, -1), new V3(1, 1, 1));
+        Session.Selection = LevelSelection.Empty;
+        var steps = Session.History.Undo.Count;
+        var at = _lab.On(LevelView.Top, new V3(-1, 1, 0));
+        _lab.RightClick(at);
+        Assert.Equal(["crate-1"], Selected());
+        Assert.True(IsAnyOpen());
+
+        const int makePrefab = 7;
+        Choose(at, makePrefab, 2);
+        Assert.True(_lab.Window.IsAsking);
+        _lab.Press(Key.Enter, ImGuiKey.Enter);
+        _lab.Frame(4);
+        Assert.False(IsAnyOpen());
+        Assert.Equal(["crate-1"], Selected());
+        Assert.Equal("prefabs/crate.prefab", Map.Actions.SelectedPrefab);
+        Assert.Equal(steps + 1, Session.History.Undo.Count);
+
+        var level = Map.Document;
+        _lab.DoubleClick(at);
+        Assert.Equal((true, "prefabs/crate.prefab"), (Map.Document.IsPrefab, Map.Document.Path));
+        Assert.Contains(level, _lab.Workspace.Documents);
+        Assert.Contains("ring", string.Concat(_lab.Panels.Read("map.details").Controls.Select(control => control.Label)));
+
+        // The way back is in the tool bar.
+        for (var x = 500f; x < 900 && Map.Document != level; x += 20)
+        {
+            _lab.Click(new Vector2(x, 52));
+        }
+
+        Assert.Same(level, Map.Document);
+        Assert.Equal(["crate-1"], Selected());
+        Map.Actions.Undo();
+        Assert.Null(Map.Actions.SelectedPrefab);
+        Assert.Equal(steps, Session.History.Undo.Count);
+    }
+
+    [Fact]
+    public void ATakenNameIsSaid_AndAnotherOneCanBeTyped()
+    {
+        Box("crate", new V3(-1, 0, -1), new V3(1, 1, 1));
+        Select("crate");
+        Assert.Null(Map.Actions.MakePrefab("crate"));
+        Box("stone", new V3(3, 0, 3), new V3(4, 2, 4));
+        Select("stone");
+        var file = _lab.Project.Read("prefabs/crate.prefab");
+        _lab.Window.Menu.Object.Single(entry => entry.Item.Id == "make_prefab").Run();
+        _lab.Frame(4);
+        Type("crate");
+        _lab.Press(Key.Enter, ImGuiKey.Enter);
+        _lab.Frame(4);
+        Assert.True(IsAnyOpen());
+        Assert.Null(Map.Actions.SelectedPrefab);
+        Assert.Equal(file, _lab.Project.Read("prefabs/crate.prefab"));
+        Type("crate-2");
+        _lab.Press(Key.Enter, ImGuiKey.Enter);
+        _lab.Frame(4);
+        Assert.False(IsAnyOpen());
+        Assert.Equal("prefabs/crate-2.prefab", Map.Actions.SelectedPrefab);
+    }
+
+    [Fact]
+    public void ObjectsAndDetailsKnowCopies_AndAgentsSeeTheSame()
+    {
+        Box("crate", new V3(-1, 0, -1), new V3(1, 1, 1));
+        Box("stone", new V3(3, 0, 3), new V3(4, 2, 4));
+        Select("crate");
+        Map.Actions.MakePrefab("crate");
+        Session.Selection = LevelSelection.Empty;
+        _lab.Frame(4);
+        var id = $"object.{Find("crate")}";
+        Assert.Equal("copy of a prefab", Control("map.objects", id).Look?.Icon?.Name);
+        Assert.False(Control("map.objects", "menu.detach_copy").IsEnabled);
+
+        var row = Row("crate");
+        Row("stone");
+        _lab.RightClick(row);
+        Assert.Equal(["crate"], Selected());
+        Assert.True(IsAnyOpen());
+        _lab.Press(Key.Escape, ImGuiKey.Escape);
+        Assert.False(IsAnyOpen());
+        Assert.Equal(["crate"], Selected()); // Esc was for the menu.
+
+        Assert.Contains(_lab.Panels.Read("map.details").Controls, control => control.Label == "A copy of prefabs/crate.prefab");
+        Assert.True(Control("map.objects", "menu.make_prefab").IsPersonOnly);
+        Assert.Throws<PanelException>(() => _lab.Panels.Press("map.objects", "menu.make_prefab"));
+
+        // A placeholder says why.
+        var trashed = _lab.Project.Delete("prefabs/crate.prefab");
+        _lab.Frame(4);
+        Assert.Contains("no prefab", Control("map.objects", id).Look?.Mark?.Text);
+        Assert.Contains(_lab.Panels.Read("map.details").Controls, control => control.Label.Contains("There is no prefab"));
+        _lab.Project.Move(trashed, "prefabs/crate.prefab");
+        _lab.Frame(4);
+
+        var level = Map.Document;
+        _lab.DoubleClick(row);
+        Assert.Equal("prefabs/crate.prefab", Map.Document.Path);
+        _lab.Workspace.Current = level;
+        _lab.Frame(4);
+        _lab.Panels.Press("map.details", "open_prefab");
+        _lab.Frame(4);
+        Assert.Equal("prefabs/crate.prefab", Map.Document.Path);
+        _lab.Workspace.Current = level;
+        _lab.Frame(4);
+        _lab.Panels.Press("map.top", "menu.detach_copy");
+        _lab.Frame(4);
+        Assert.Equal(LevelObjectKind.Solid, Map.Scene.Find(Find("crate"))!.Kind);
+        Assert.Equal(["crate"], Selected());
+    }
+
+    [Fact]
+    public void ANewPrefabIsSavedWherePrefabsAre()
+    {
+        Box("crate", new V3(-1, 0, -1), new V3(1, 1, 1));
+        _lab.Click(new Vector2(24, 15));
+        Choose(new Vector2(8, 27), 1, 0); // New prefab, right below New.
+        Assert.True(Map.Document.IsPrefab);
+        Assert.Equal(2, _lab.Workspace.Documents.Count);
+        Box("leaf", new V3(0, 0, 0), new V3(1, 2, 1));
+        _lab.Input.Press(Key.LeftControl);
+        _lab.Press(Key.S, ImGuiKey.S);
+        _lab.Input.Release(Key.LeftControl);
+        _lab.Frame(4);
+        Type("door");
+        _lab.Press(Key.Enter, ImGuiKey.Enter);
+        _lab.Frame(4);
+        Assert.Equal(("prefabs/door.prefab", false), (Map.Document.Path, Map.Document.IsModified));
+    }
+
     [Fact]
     public void NoLayoutChangeAndNoPanelButton_ReachesTheQuestion()
     {

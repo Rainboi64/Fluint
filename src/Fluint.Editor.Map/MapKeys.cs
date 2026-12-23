@@ -37,7 +37,9 @@ namespace Fluint.Editor.Map;
 public sealed class MapKeys
 {
     public const string New = "map.file.new", Open = "map.file.open", Save = "map.file.save", SaveAs = "map.file.save_as",
-        Export = "map.file.export";
+        Export = "map.file.export", NewPrefab = "map.file.new_prefab", SaveAsPrefab = "map.file.save_as_prefab", Back = "map.file.back";
+
+    public const string MakePrefab = "map.make_prefab", OpenPrefab = "map.open_prefab", DetachCopy = "map.detach_copy";
 
     public const string Undo = "map.undo", Redo = "map.redo", Duplicate = "map.duplicate", Delete = "map.delete",
         SelectAll = "map.select_all", SelectNothing = "map.select_nothing", Group = "map.group", Ungroup = "map.ungroup",
@@ -68,6 +70,8 @@ public sealed class MapKeys
     [
         (New, [Key.LeftControl, Key.N], []), (Open, [Key.LeftControl, Key.O], []), (Save, [Key.LeftControl, Key.S], []),
         (SaveAs, [Key.LeftControl, Key.LeftShift, Key.S], []), (Export, [Key.LeftControl, Key.E], []),
+        // No keys, but a person can give them some.
+        (NewPrefab, [], []), (SaveAsPrefab, [], []), (Back, [], []), (MakePrefab, [], []), (OpenPrefab, [], []), (DetachCopy, [], []),
         (Undo, [Key.LeftControl, Key.Z], []), (Redo, [Key.LeftControl, Key.LeftShift, Key.Z], [Key.LeftControl, Key.Y]),
         (Duplicate, [Key.LeftControl, Key.D], [Key.LeftShift, Key.D]), (Delete, [Key.Delete], [Key.X]),
         (SelectAll, [Key.LeftControl, Key.A], []), (SelectNothing, [Key.Escape], []),

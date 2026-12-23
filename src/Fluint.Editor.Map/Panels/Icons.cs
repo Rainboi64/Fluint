@@ -22,6 +22,11 @@ internal static class Icons
     public static readonly PanelIcon Block = new("block",
         [Loop((0, -8), (7, -4), (7, 4), (0, 8), (-7, 4), (-7, -4)), Line((-7, -4), (0, 0), (7, -4)), Line((0, 0), (0, 8))]);
 
+    /// <summary>A block with a filled top: a copy of a prefab.</summary>
+    public static readonly PanelIcon Copy = new("copy of a prefab", Block.Lines) { Areas = [Line((0, -8), (7, -4), (0, 0), (-7, -4))] };
+
+    public static readonly PanelIcon Back = new("back", [Line((7, 0), (-7, 0)), Line((-2, -5), (-7, 0), (-2, 5))]);
+
     public static readonly PanelIcon Move = new("move",
     [
         Line((-8, 0), (8, 0)), Line((0, -8), (0, 8)),

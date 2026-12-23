@@ -35,8 +35,14 @@ public sealed class SelectTool : IMapTool
 
     private const float AngleStep = 15;
 
+    // Two clicks within this many seconds are a double click.
+    private const double DoubleClick = 0.3;
+
     private static readonly string[] Selection = ["@selection"];
 
+    // What the last click was on, unless it was the second of two already.
+    private StableId _clicked;
+    private double _sinceClick = double.MaxValue;
     private Drag _drag;
     private Vector3 _grabPoint;
     private BoxHandle? _handle;
@@ -91,6 +97,7 @@ public sealed class SelectTool : IMapTool
             Drag.Rotate => $"Steps of 15°   {MapKeys.Command}: any angle   {cancel}: put it back",
             Drag.Marquee => "To the right: what is completely inside   To the left: everything it touches",
             _ when context.Session.Selection.Objects.IsEmpty => "Click or drag a box to select   Shift: add or remove   Alt: one part of a group",
+            _ when context is MapController { Actions.SelectedPrefab: not null } => $"{ByKey()}   Double click: open the prefab, to change all copies",
             _ => context.View.IsFlat
                 ? $"{ByKey()}   Drag to move   Alt+drag: copy   Arrow keys: one grid step   Click again: what is underneath"
                 : $"{ByKey()}   Drag the selection along the ground   Click again: what is behind"
@@ -104,6 +111,7 @@ public sealed class SelectTool : IMapTool
 
     public void Update(IMapContext context, InputFrame input)
     {
+        _sinceClick += input.Time;
         if (_drag == Drag.None)
         {
             Hover(context, input);
@@ -281,6 +289,17 @@ public sealed class SelectTool : IMapTool
 
         // A second click at the same place means "not that one, the one under it".
         var samePlace = Vector2.Distance(_lastClick, _pressPoint) < DragThreshold;
+        var isSecond = samePlace && !adds && _sinceClick <= DoubleClick;
+        _sinceClick = 0;
+        if (isSecond && context is MapController map && choices.Contains(_clicked) && map.Actions.PrefabOf(_clicked) != null)
+        {
+            session.Selection = LevelSelection.Of(_clicked);
+            (_clicked, _lastClick) = (StableId.None, new Vector2(float.NaN, float.NaN));
+            map.Actions.OpenPrefab();
+            return;
+        }
+
+        _clicked = isSecond || adds ? StableId.None : samePlace && selected.Length == 1 && choices.Contains(selected[0]) ? selected[0] : choice;
         if (samePlace && !adds && selected.Length == 1 && choices.IndexOf(selected[0]) is >= 0 and var current)
         {
             choice = choices[(current + 1) % choices.Count];
@@ -293,7 +312,7 @@ public sealed class SelectTool : IMapTool
     }
 
     /// <summary>What a click can select: the groups that the objects are in, or with Alt the objects themselves.</summary>
-    private static List<StableId> Choices(IMapContext context, IReadOnlyList<MapHit> hits, bool parts)
+    internal static List<StableId> Choices(IMapContext context, IReadOnlyList<MapHit> hits, bool parts)
     {
         return hits.Select(hit => parts ? hit.Id : context.RootOf(hit.Id)).Distinct().ToList();
     }

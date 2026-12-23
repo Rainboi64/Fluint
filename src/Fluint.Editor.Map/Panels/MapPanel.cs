@@ -58,13 +58,6 @@ public abstract class MapPanel : IEditorPanel
     /// <param name="values">What stands for {0}, {1} and so on.</param>
     protected string Text(string name, string english, params ReadOnlySpan<object> values)
     {
-        // Not string.Format: a mistake in a translation must not end the panel.
-        var text = _texts.Fetch($"map.{name}", english);
-        for (var i = 0; i < values.Length; i++)
-        {
-            text = text.Replace($"{{{i}}}", values[i].ToString());
-        }
-
-        return text;
+        return MapTexts.Of(_texts, name, english, values);
     }
 }
