@@ -96,7 +96,7 @@ public sealed class ToastTests : IDisposable
     {
         private readonly ThemeValues _values = new();
 
-        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        protected override object Invoke(MethodInfo method, object[] args)
         {
             return method!.ReturnType == typeof(ThemeValues) ? _values : null;
         }
