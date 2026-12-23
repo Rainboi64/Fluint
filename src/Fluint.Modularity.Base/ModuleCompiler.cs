@@ -14,6 +14,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Fluint.Layer;
 using Fluint.Layer.Modularity;
+using Fluint.Layer.Runtime;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Emit;
@@ -32,7 +33,7 @@ namespace Fluint.Modularity.Base;
 ///         code of the module at all.
 ///     </para>
 ///     <para>
-///         The price: only the project settings below are understood, and there are no NuGet packages and no source
+///         The price: only the project settings below are understood, no NuGet package is downloaded, and no source
 ///         generators. Anything else in the project file that would change the result is reported as an error
 ///         instead of being ignored.
 ///     </para>
@@ -90,7 +91,7 @@ internal static class ModuleCompiler
             nullableContextOptions: project.Nullable);
 
         var compilation = CSharpCompilation.Create(module, trees,
-            PlatformReferences.Value.Concat(libraries.Where(IsAssembly)
+            PlatformReferences.Value.Concat(libraries.Where(IsAssembly).Concat(project.SharedLibraries)
                 .Select(path => MetadataReference.CreateFromFile(path))), options);
 
         using var assembly = new MemoryStream();
@@ -123,7 +124,7 @@ internal static class ModuleCompiler
     {
         var name = module + ".csproj";
         var path = Path.Combine(folder, name);
-        var project = new Project(false, NullableContextOptions.Disable, false, LanguageVersion.Default);
+        var project = new Project(false, NullableContextOptions.Disable, false, LanguageVersion.Default, []);
 
         // Not required: a folder with C# files is enough.
         if (!File.Exists(path))
@@ -150,10 +151,14 @@ internal static class ModuleCompiler
 
             switch (element.Name.LocalName)
             {
+                // A library Fluint already ships is shared by all modules, so there is nothing to download.
+                case "PackageReference" when FindShared(include) is { } shared:
+                    project = project with { SharedLibraries = [.. project.SharedLibraries, shared] };
+                    break;
                 case "PackageReference":
                     Report("FLUINT1001",
-                        $"NuGet packages are not supported here. Put the DLL of {include} into the {LibraryFolder} " +
-                        "folder of the module.");
+                        $"Fluint does not ship {include}, and NuGet packages are not downloaded here. Put its DLL " +
+                        $"into the {LibraryFolder} folder of the module.");
                     break;
                 case "ProjectReference" when FileName(include) != "Fluint.Layer.csproj":
                     Report("FLUINT1002",
@@ -194,6 +199,19 @@ internal static class ModuleCompiler
 
         static bool IsOn(XElement element) => element.Value.Trim().ToLowerInvariant() is "enable" or "true";
         static string FileName(string path) => path[(path.LastIndexOfAny(['/', '\\']) + 1)..];
+    }
+
+    /// <summary>A library in the folder the modules came in. By package name, which nearly always is the DLL's name.</summary>
+    private static string? FindShared(string package)
+    {
+        // The project file is just text somebody wrote; it must not be able to name a path.
+        if (package.Length == 0 || Path.GetFileName(package) != package)
+        {
+            return null;
+        }
+
+        var path = Path.Combine(AppContext.BaseDirectory, InstanceManager.ModulesFolderName, package + ".dll");
+        return File.Exists(path) ? path : null;
     }
 
     private static IReadOnlyList<string> FindLibraries(string folder)
@@ -249,5 +267,6 @@ internal static class ModuleCompiler
         bool ImplicitUsings,
         NullableContextOptions Nullable,
         bool AllowUnsafe,
-        LanguageVersion Language);
+        LanguageVersion Language,
+        IReadOnlyList<string> SharedLibraries);
 }

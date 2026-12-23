@@ -221,7 +221,7 @@ public class ModuleVersions(IModuleWorkshop workshop) : Command<ModuleArguments>
     {
         var versions = workshop.GetVersions(arguments.Module);
         return CommandResult.Ok(versions, string.Join("\n", versions.Select(version =>
-            $"{version.Version}  {version.BuiltAt:yyyy-MM-dd HH:mm:ss}  " +
+            $"{version.Version}  {version.BuiltAt.ToLocalTime():yyyy-MM-dd HH:mm:ss}  " +
             version.Tested switch { true => "passed", false => "failed", null => "not tested" })));
     }
 }

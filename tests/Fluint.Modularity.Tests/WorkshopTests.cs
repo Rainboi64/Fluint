@@ -105,6 +105,25 @@ public sealed class WorkshopTests : IDisposable
     }
 
     [Fact]
+    public void APackageThatFluintShips_IsUsed_WithoutADownload()
+    {
+        const string library = "Newtonsoft.Json";
+        var modules = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "base"));
+        File.Copy(Path.Combine(AppContext.BaseDirectory, library + ".dll"),
+            Path.Combine(modules.FullName, library + ".dll"), true);
+
+        Workshop.Create(Module);
+        Edit(Module + ".csproj", "</ItemGroup>", $"<PackageReference Include=\"{library}\" Version=\"13.0.3\"/></ItemGroup>");
+        Workshop.WriteFile(Module, "Uses.cs",
+            "namespace X;\n\npublic class Uses { public string Text => Newtonsoft.Json.JsonConvert.SerializeObject(1); }\n");
+
+        var report = Workshop.Build(Module);
+
+        Assert.True(report.Succeeded, report.ToString());
+        Assert.Empty(report.Diagnostics);
+    }
+
+    [Fact]
     public void UnchangedSource_GivesTheSameVersion()
     {
         Workshop.Create(Module);
@@ -171,6 +190,6 @@ public sealed class WorkshopTests : IDisposable
     public void BadModuleNames_AreRefused(string name)
     {
         Assert.Throws<ModuleException>(() => Workshop.Create(name));
-        Assert.Empty(Directory.GetDirectories(_lab.Source).Where(path => !path.EndsWith(".fluint")));
+        Assert.DoesNotContain(Directory.GetDirectories(_lab.Source), path => !path.EndsWith(".fluint"));
     }
 }

@@ -2,7 +2,8 @@
 
     <!-- Fluint compiles the module itself when it hot swaps it. This file is for your editor, and for the few
          settings the hot swap build reads: ImplicitUsings, Nullable, AllowUnsafeBlocks and LangVersion.
-         DLLs that only this module needs go into a folder called "lib"; NuGet packages are not supported. -->
+         DLLs that only this module needs go into a folder called "lib". A PackageReference works only for a
+         library that Fluint ships itself; nothing is downloaded. -->
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
