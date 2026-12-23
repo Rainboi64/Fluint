@@ -49,15 +49,11 @@ public sealed class ThemeShow(ITheme theme = null) : Command<NoArguments>
             return CommandResult.Error("No loaded module provides a theme.");
         }
 
-        var values = theme.Current;
-        var roles = ThemeRole.All.Select(role => new
-        {
-            role = CommandNaming.ToSnakeCase(role.Name), kind = role.IsColor ? "color" : "size", value = values[role],
-            @default = role.Default, description = role.Description
-        }).ToList();
-        return CommandResult.Ok(new { roles },
-            string.Join('\n', roles.Select(role => $"{role.role,-20} {role.value,-8} {(role.value == role.@default ? " " : "*")} {role.description}")) +
-            "\n* is not the default");
+        var current = theme.Current;
+        var values = ThemeRole.All.ToDictionary(role => CommandNaming.ToSnakeCase(role.Name), role => current[role]);
+        return CommandResult.Ok(new { values },
+            string.Join('\n', ThemeRole.All.Select(role =>
+                $"{CommandNaming.ToSnakeCase(role.Name),-20} {current[role],-8} {(current[role] == role.Default ? " " : $"(default {role.Default})")} {role.Description}")));
     }
 }
 

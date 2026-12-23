@@ -21,13 +21,20 @@ namespace Fluint.Levels.Editor;
 /// <summary>What an operation sees. Lives for one edit.</summary>
 /// <param name="session">On whose behalf.</param>
 /// <param name="operations">The operations there are, for those that use others.</param>
-internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILevelOperation>> operations) : IEditContext
+/// <param name="replaced">
+///     The step that this edit takes the place of. New objects get the names and ids of the ones it had created, so that
+///     whoever refers to them still finds them.
+/// </param>
+internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILevelOperation>> operations,
+    IEnumerable<Change>? replaced = null) : IEditContext
 {
     private const string SelectionWord = "@selection";
     private const int LongestName = 100;
     private const int DeepestNesting = 8;
 
+    private readonly List<(StableId Id, string Name)> _former = FormerObjects(replaced ?? []);
     private readonly List<string> _warnings = [];
+    private bool _hasCreated;
     private HashSet<string>? _names;
     private int _depth;
 
@@ -182,8 +189,8 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
 
     public Entity Create(string? name, string defaultName)
     {
-        name = name == null ? Numbered(defaultName) : CheckedName(name);
-        var entity = Registry.Create();
+        name = name == null ? FormerName(defaultName) ?? Numbered(defaultName) : CheckedName(name);
+        var entity = FormerId(name) is { IsNone: false } id ? Registry.Create(id) : Registry.Create();
         SetName(entity, name);
         if (Registry.TryGetEntity(Session.ActiveLayer, out _))
         {
@@ -334,6 +341,38 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
         {
             _warnings.Add(message);
         }
+    }
+
+    private static List<(StableId, string)> FormerObjects(IEnumerable<Change> replaced)
+    {
+        var changes = replaced.ToList();
+        var names = changes.Where(change => change.NewValue is ObjectName).ToDictionary(change => change.EntityId, change => ((ObjectName)change.NewValue!).Value);
+        return changes.Where(change => change.Kind == ChangeKind.EntityCreated)
+            .Select(change => (change.EntityId, names.GetValueOrDefault(change.EntityId, ""))).ToList();
+    }
+
+    // box-2 stays box-2, even when box-1 has become free.
+    private string? FormerName(string prefix)
+    {
+        return _former.Select(former => former.Name).FirstOrDefault(name => name.StartsWith($"{prefix}-", StringComparison.Ordinal)
+            && int.TryParse(name.AsSpan(prefix.Length + 1), NumberStyles.None, null, out _) && !Names().Contains(name));
+    }
+
+    // The object of the same name, such as room-1.floor. When a box becomes stairs there is none; then the first new
+    // object follows the first old one.
+    private StableId FormerId(string name)
+    {
+        var index = _former.FindIndex(former => former.Name == name);
+        index = index < 0 && !_hasCreated && _former.Count > 0 ? 0 : index;
+        _hasCreated = true;
+        if (index < 0)
+        {
+            return StableId.None;
+        }
+
+        var id = _former[index].Id;
+        _former.RemoveAt(index);
+        return id;
     }
 
     private void AddMembers(Entity entity, List<Entity> members)
