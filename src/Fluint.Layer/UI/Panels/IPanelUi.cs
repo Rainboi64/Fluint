@@ -146,6 +146,16 @@ public interface IPanelUi
     /// <param name="look">An icon, a mark, and a button at the end.</param>
     RowAction Row(string id, string label, int depth = 0, bool selected = false, bool? expanded = null, string? hint = null, RowLook? look = null);
 
+    /// <summary>A menu that opens where the mouse is, usually after a right click. It takes no space while it is closed.</summary>
+    /// <remarks>
+    ///     An agent does not open it: it sees every item as a control of its own with the id <c>id.item</c>, and presses that.
+    /// </remarks>
+    /// <param name="id">Unique in the panel.</param>
+    /// <param name="open">True on the frame on which it should open, for example when <see cref="Row" /> returned <see cref="RowAction.Menu" />.</param>
+    /// <param name="items">Asked for only while the menu is open or an agent reads the panel.</param>
+    /// <returns>The <see cref="PanelMenuItem.Id" /> of the item that was chosen, or null.</returns>
+    string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items);
+
     /// <summary>
     ///     A free area for what the other controls cannot show, such as a colour wheel or a graph. An agent sees only that it is
     ///     there and its description, so put what can be changed here into another control as well.
@@ -195,5 +205,8 @@ public enum RowAction
     Toggle,
 
     /// <summary>A click on the <see cref="RowLook.Button" />.</summary>
-    Button
+    Button,
+
+    /// <summary>A right click, which usually selects the row and opens a menu, see <see cref="IPanelUi.Menu" />.</summary>
+    Menu
 }

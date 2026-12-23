@@ -181,6 +181,24 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         return input.Action;
     }
 
+    public string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items)
+    {
+        Claim(id);
+        string? chosen = null;
+        foreach (var item in items())
+        {
+            var name = $"{id}.{item.Id}";
+            Claim(name);
+            using (Disabled(!item.IsEnabled))
+            using (item.IsPersonOnly ? PersonOnly() : null)
+            {
+                chosen = IsPressed(Add(new PanelControl(PanelControlKind.MenuItem, name, item.Label))) ? item.Id : chosen;
+            }
+        }
+
+        return chosen;
+    }
+
     public void Canvas(string id, float height, Action<ICanvas> draw, string? description = null)
     {
         Claim(id);

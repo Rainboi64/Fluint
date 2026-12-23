@@ -55,3 +55,12 @@ public sealed record RowMark(ThemeColor Color, string Text);
 /// <param name="Label">What it does, in a word or two. Shown when the mouse rests on it.</param>
 /// <param name="IsAlwaysShown">Otherwise only while the mouse is on the row.</param>
 public sealed record RowButton(PanelIcon Icon, string Label, bool IsAlwaysShown = false);
+
+/// <summary>One line of a menu.</summary>
+/// <param name="Id">What the menu reports. Unique in the menu, and never translated.</param>
+/// <param name="Label">What is written there.</param>
+/// <param name="Keys">The keys that do the same, as a person reads them, or empty.</param>
+/// <param name="IsEnabled">Whether it can be chosen now.</param>
+/// <param name="StartsGroup">Whether there is a line above it.</param>
+/// <param name="IsPersonOnly">Whether agents can only see it, see <see cref="IPanelUi.PersonOnly" />.</param>
+public sealed record PanelMenuItem(string Id, string Label, string Keys = "", bool IsEnabled = true, bool StartsGroup = false, bool IsPersonOnly = false);
