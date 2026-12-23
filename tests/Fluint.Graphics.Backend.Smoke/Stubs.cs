@@ -24,7 +24,11 @@ internal sealed class StubWindow : IWindow
         Size = new Vector2i(width, height);
     }
 
-    public IInputManager InputManager => null;
+    public IInputManager InputManager
+    {
+        get;
+    } = System.Reflection.DispatchProxy.Create<IInputManager, IdleInput>();
+
     public IGestureManager GestureManager => null;
     public IUILayer UILayer => null;
     public IFrameProfiler Profiler => null;
@@ -136,5 +140,17 @@ internal sealed class StubConfiguration : IConfigurationManager
     public bool Contains<T>() where T : IConfiguration
     {
         return true;
+    }
+}
+
+/// <summary>
+///     An input manager for which nothing is ever pressed: every call returns the default of its type.
+/// </summary>
+public class IdleInput : System.Reflection.DispatchProxy
+{
+    protected override object Invoke(System.Reflection.MethodInfo targetMethod, object[] args)
+    {
+        var type = targetMethod!.ReturnType;
+        return type.IsValueType && type != typeof(void) ? Activator.CreateInstance(type) : null;
     }
 }

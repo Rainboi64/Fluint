@@ -33,6 +33,15 @@ public sealed class GraphicsBackendAttribute : Attribute
     }
 
     /// <summary>
+    ///     Other names a person might ask for this backend by, such as "Vulkan" for VK.
+    /// </summary>
+    public string[] Aliases
+    {
+        get;
+        set;
+    } = [];
+
+    /// <summary>
     ///     Backends that share support code name the same family ("GL" for GL33 and GL46). Assemblies marked with
     ///     <see cref="GraphicsBackendFamilyAttribute" /> for that family must be active whenever this backend is.
     /// </summary>

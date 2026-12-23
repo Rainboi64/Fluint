@@ -9,13 +9,13 @@
 
     <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug With Modules Setup|$(Platform)'">
         <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
-        <OutputPath>$(SolutionDir)output\debug\$(Platform)\backends\D3D11</OutputPath>
+        <OutputPath>$(SolutionDir)output\debug\$(Platform)\base</OutputPath>
         <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release With Modules Setup|$(Platform)'">
         <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
-        <OutputPath>$(SolutionDir)output\release\$(Platform)\backends\D3D11</OutputPath>
+        <OutputPath>$(SolutionDir)output\release\$(Platform)\base</OutputPath>
         <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     </PropertyGroup>
 

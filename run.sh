@@ -4,4 +4,5 @@ echo -----------------------------------------------
 echo                 Build Completed
 echo -----------------------------------------------
 cd ./output/debug/AnyCPU/
-dotnet Fluint.Editor.Runtime.dll --rebuild
+# Arguments go to the editor: ./run.sh --backend Metal
+dotnet Fluint.Editor.Runtime.dll --rebuild "$@"

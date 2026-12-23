@@ -12,14 +12,17 @@ namespace Fluint.Layer.Graphics.API;
 public abstract class TextureView
 {
     /// <summary>
-    ///     An opaque, pointer-sized token for the backend object behind this view. Only the backend that created the
-    ///     view may interpret it: it is a texture name in OpenGL, a shader-resource-view pointer in Direct3D 11, an
-    ///     <c>MTLTexture</c> pointer in Metal. Its one legitimate use outside a backend is to hand it to that same
-    ///     backend's UI renderer as an ImGui texture id.
+    ///     A number that identifies this view for as long as the program runs. ImGui remembers textures as plain
+    ///     numbers, so this is what is passed to <c>ImGui.Image</c>; the UI renderer turns it back into the view.
+    ///     <para>
+    ///         It is not a GPU handle. Those are reused once an object is deleted, so an old one can silently point
+    ///         at something else; an id is never given out twice, and looking up a dead one simply finds nothing.
+    ///     </para>
     /// </summary>
-    public abstract nint NativeHandle
+    public nint Id
     {
         get;
+        protected init;
     }
 
     public TextureViewType Type

@@ -5,6 +5,7 @@
 
 using System;
 using System.Collections.Generic;
+using Fluint.Graphics.API.Common;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Mathematics;
@@ -19,35 +20,22 @@ namespace Fluint.Graphics.API.GLCommon;
 ///         mismatch fails here, when the pipeline is created, and not as a black screen at draw time.
 ///     </para>
 /// </summary>
-public sealed class GLPipeline : GLResource, IPipeline
+public sealed class GLPipeline : BackendPipeline
 {
-    /// <summary>
-    ///     A uniform block of the linked program: where it is bound and how many bytes the shader will read.
-    /// </summary>
-    public readonly record struct UniformBlock(string Name, int Slot, int SizeInBytes);
-
+    private readonly GLDevice _device;
     private readonly List<UniformBlock> _uniformBlocks = [];
 
     public GLPipeline(GLDevice device, GLShader vertexShader, GLShader pixelShader, IInputLayout inputLayout,
         IBlendState blendState, IDepthStencilState depthStencilState, IRasterizerState rasterizerState,
-        Viewport viewport, PrimitiveTopology primitiveTopology) : base(device)
+        Viewport viewport, PrimitiveTopology primitiveTopology)
+        : base(device, vertexShader, pixelShader, blendState, depthStencilState, rasterizerState, viewport,
+            primitiveTopology)
     {
+        _device = device;
+
         try
         {
-            if (vertexShader?.Stage != ShaderStage.Vertex || pixelShader?.Stage != ShaderStage.Pixel)
-            {
-                throw new ArgumentException("A pipeline needs one vertex shader and one pixel shader.");
-            }
-
-            VertexShader = vertexShader;
-            PixelShader = pixelShader;
             Layout = GLInputLayout.From(inputLayout ?? vertexShader.InputLayout);
-            Blend = GLBlendState.From(blendState);
-            DepthStencil = GLDepthStencilState.From(depthStencilState);
-            Rasterizer = GLRasterizerState.From(rasterizerState);
-            Viewport = viewport;
-            PrimitiveTopology = primitiveTopology;
-
             Program = Link(vertexShader, pixelShader);
             AssignBindings(vertexShader, pixelShader);
         }
@@ -66,61 +54,13 @@ public sealed class GLPipeline : GLResource, IPipeline
         get;
     }
 
-    public IReadOnlyList<UniformBlock> UniformBlocks => _uniformBlocks;
+    public override IReadOnlyList<UniformBlock> UniformBlocks => _uniformBlocks;
+
+    public override IInputLayout InputLayout => Layout;
 
     internal GLInputLayout Layout
     {
         get;
-    }
-
-    internal GLBlendState Blend
-    {
-        get;
-    }
-
-    internal GLDepthStencilState DepthStencil
-    {
-        get;
-    }
-
-    internal GLRasterizerState Rasterizer
-    {
-        get;
-    }
-
-    public PrimitiveTopology PrimitiveTopology
-    {
-        get;
-    }
-
-    public IShader VertexShader
-    {
-        get;
-    }
-
-    public IShader PixelShader
-    {
-        get;
-    }
-
-    public IInputLayout InputLayout => Layout;
-
-    public IRasterizerState RasterizerState => Rasterizer;
-
-    public IDepthStencilState DepthStencilState => DepthStencil;
-
-    public IBlendState BlendState => Blend;
-
-    public Viewport Viewport
-    {
-        get;
-        set;
-    }
-
-    internal static GLPipeline From(IPipeline pipeline)
-    {
-        return pipeline as GLPipeline ??
-               throw new ArgumentException("The pipeline was not created by the OpenGL backend.");
     }
 
     protected override void Release()
@@ -142,7 +82,7 @@ public sealed class GLPipeline : GLResource, IPipeline
         // Ties each vertex attribute to its location by name. A layout(location = n) in the shader wins over this.
         foreach (var attribute in Layout.Attributes)
         {
-            GL.BindAttribLocation(program, attribute.Index, attribute.Name);
+            GL.BindAttribLocation(program, attribute.Location, attribute.Name);
         }
 
         GL.LinkProgram(program);
@@ -156,11 +96,11 @@ public sealed class GLPipeline : GLResource, IPipeline
         {
             var log = GL.GetProgramInfoLog(program);
             GL.DeleteProgram(program);
-            Device.Logger?.Error("[{0}] {1} failed to link: {2}", Device.BackendName, name, log);
-            throw new EngineApiException(Device.BackendName, $"{name} failed to link:\n{log}");
+            _device.Logger?.Error("[{0}] {1} failed to link: {2}", _device.BackendName, name, log);
+            throw new EngineApiException(_device.BackendName, $"{name} failed to link:\n{log}");
         }
 
-        Device.Label(ObjectLabelIdentifier.Program, program, name);
+        _device.Label(ObjectLabelIdentifier.Program, program, name);
         return program;
     }
 
@@ -180,9 +120,9 @@ public sealed class GLPipeline : GLResource, IPipeline
             if (!vertexShader.UniformBlockSlots.TryGetValue(blockName, out var slot) &&
                 !pixelShader.UniformBlockSlots.TryGetValue(blockName, out slot))
             {
-                Device.Logger?.Warning(
+                _device.Logger?.Warning(
                     "[{0}] Uniform block '{1}' is not declared with UNIFORM_BLOCK(slot, name); it reads slot 0",
-                    Device.BackendName, blockName);
+                    _device.BackendName, blockName);
                 slot = 0;
             }
 

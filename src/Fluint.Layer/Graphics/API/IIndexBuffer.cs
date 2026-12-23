@@ -1,5 +1,5 @@
 //
-//
+// IIndexBuffer.cs
 //
 // Copyright (C) 2021 Yaman Alhalabi
 //
@@ -14,4 +14,10 @@ public interface IIndexBuffer : IDisposable
     {
         get;
     }
+
+    /// <summary>
+    ///     Replaces the contents immediately. <typeparamref name="T" /> must be <see cref="ushort" /> or
+    ///     <see cref="uint" />.
+    /// </summary>
+    void Initialize<T>(ReadOnlySpan<T> indices) where T : unmanaged;
 }

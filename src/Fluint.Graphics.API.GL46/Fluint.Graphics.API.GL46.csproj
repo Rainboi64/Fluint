@@ -7,18 +7,15 @@
         <RootNamespace>Fluint.Graphics.API.GL46</RootNamespace>
     </PropertyGroup>
 
-    <!-- Not the default backend, so it does not build into the module folder (base) that the runtime scans: two
-         backends there would both claim the same module interfaces. It gets a complete folder of its own,
-         including its copy of the shared OpenGL modules and shaders. -->
     <PropertyGroup Condition="'$(Configuration)'=='Debug With Modules Setup'">
         <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
-        <OutputPath>$(SolutionDir)output\debug\$(Platform)\backends\GL46</OutputPath>
+        <OutputPath>$(SolutionDir)output\debug\$(Platform)\base</OutputPath>
         <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)'=='Release With Modules Setup'">
         <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
-        <OutputPath>$(SolutionDir)output\release\$(Platform)\backends\GL46</OutputPath>
+        <OutputPath>$(SolutionDir)output\release\$(Platform)\base</OutputPath>
         <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     </PropertyGroup>
 

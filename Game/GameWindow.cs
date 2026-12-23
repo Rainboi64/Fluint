@@ -49,7 +49,7 @@ public class GameWindow : IPuppet
     public void PostRender(double delay)
     {
         ImGui.Begin("Main Canvas", ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.NoTitleBar);
-        ImGui.Image(_canvasRenderer.Texture.View.NativeHandle, _possessor.Size.ToNumericsVector2());
+        ImGui.Image(_canvasRenderer.Texture.View.Id, _possessor.Size.ToNumericsVector2());
         ImGui.End();
     }
 

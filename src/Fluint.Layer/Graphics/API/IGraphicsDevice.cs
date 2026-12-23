@@ -46,4 +46,11 @@ public interface IGraphicsDevice : IModule, IDisposable
     {
         get;
     }
+
+    /// <summary>
+    ///     Copies a colour texture back from the GPU, tightly packed in the texture's own format; the first row is
+    ///     the one sampled at v = 0. It waits until the GPU has finished everything submitted so far, so it is for
+    ///     screenshots and tests, not for every frame.
+    /// </summary>
+    byte[] ReadTexture(TextureView view);
 }
