@@ -56,7 +56,7 @@ public sealed class CommandTests : IDisposable
     public void AgentsAreOfferedAllLevelCommandsWithASchema()
     {
         var offered = _gateway.List(Ann).Where(command => command.Descriptor.Name.StartsWith("level", StringComparison.Ordinal)).ToList();
-        Assert.Equal(["level", "level-close", "level-compare", "level-describe", "level-edit", "level-export", "level-grid", "level-history",
+        Assert.Equal(["level", "level-check", "level-close", "level-compare", "level-describe", "level-edit", "level-export", "level-grid", "level-history",
             "level-in-box", "level-new", "level-open", "level-operations", "level-picture", "level-raycast", "level-run", "level-save"],
             offered.Select(command => command.Descriptor.Name));
         Assert.All(offered, command =>
@@ -64,6 +64,25 @@ public sealed class CommandTests : IDisposable
             Assert.NotEmpty(command.InputSchema.GetRawText()); // Fails when a default cannot be written as JSON.
             Assert.All(command.Descriptor.Parameters, parameter => Assert.NotEmpty(parameter.Description));
         });
+    }
+
+    [Fact]
+    public void LevelCheckListsFindingsAndTakesOtherLimits()
+    {
+        Do("level-new");
+        Do("level-edit", new
+        {
+            operations = """[{"op": "create_box", "name": "a", "min": [0,0,0], "max": [1,1,1]}, {"op": "create_box", "name": "b", "min": [0.5,0,0], "max": [2,1,1]}, {"op": "create_box", "name": "c", "min": [0,5,0], "max": [1,6,1]}]"""
+        });
+        var all = Do("level-check");
+        Assert.Equal(2, all.GetProperty("count").GetInt32());
+        Assert.Equal(1, all.GetProperty("by_rule").GetProperty("floating").GetInt32());
+        Assert.Equal("a and b share 0.5 m³.", all.GetProperty("findings")[1].GetProperty("message").GetString());
+        Assert.Equal(1, Do("level-check", new { rules = new[] { "overlap" } }).GetProperty("count").GetInt32());
+        Assert.Equal(1, Do("level-check", new { objects = new[] { "c" } }).GetProperty("count").GetInt32());
+        Assert.Equal(1, Do("level-check", new { set = new[] { "overlap.volume=0.6" } }).GetProperty("count").GetInt32());
+        Assert.Contains("name=value", Fail("level-check", new { set = new[] { "overlap.volume" } }));
+        Assert.Contains("door.min_width", Do("level-check", new { explain = true }).GetRawText());
     }
 
     [Fact]
