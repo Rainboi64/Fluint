@@ -93,12 +93,19 @@ public sealed class McpCommandServer : ICommandServer, IDisposable
         {
             var token = McpAccessToken.LoadOrCreate();
 
+            var log = settings.LogTraffic ? new McpTrafficLog() : null;
+
             _core = new McpToolServer(_gateway);
-            _transport = new McpHttpTransport(_core, token, ReadPort(arguments) ?? settings.Port, settings.AllowedOrigins);
+            _transport = new McpHttpTransport(_core, token, ReadPort(arguments) ?? settings.Port, settings.AllowedOrigins, log);
             _transport.Start();
 
             _logger.Information("[{0}] Listening on {1} (this computer only).", "MCP", _transport.Url);
             _logger.Information("[{0}] The access token is in \"{1}\". Anyone who has it can drive the editor.", "MCP", token.Path);
+            if (log is not null)
+            {
+                _logger.Information("[{0}] Everything clients send is logged in \"{1}\".", "MCP", log.Path);
+            }
+
             _logger.Information(
                 "[{0}] Connect Claude Code with: claude mcp add --transport http fluint {1} --header \"Authorization: Bearer $(cat '{2}')\"",
                 "MCP", _transport.Url, token.Path);
