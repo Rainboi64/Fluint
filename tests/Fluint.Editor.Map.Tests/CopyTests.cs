@@ -5,6 +5,7 @@
 //
 
 using System.Diagnostics;
+using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
 using Xunit;
@@ -59,6 +60,16 @@ public class CopyTests(ITestOutputHelper output)
         map.Drag(LevelView.Top, new(-0.75f, 0, -0.5f), new(-0.75f, 0, -2.5f));
         Assert.Equal(new Vector3(0, 0, -2), map.Document.PoseOf(map.Document.FindByName("gate")[0]).Position);
         Assert.Equal(new Vector3(0, 0, 4), map.Document.PoseOf(map.Document.FindByName("second")[0]).Position);
+    }
+
+    [Fact]
+    public void ACopyHasNoEditModeAndItSaysWhatToDoInstead()
+    {
+        using var map = WithCopies();
+        map.Click(LevelView.Top, new(-0.75f, 0, -0.5f));
+        map.Press(Key.Tab);
+        Assert.False(map.Map.Edit.IsOn);
+        Assert.Contains("copy of a prefab", map.Map.Message.Text);
     }
 
     [Fact]

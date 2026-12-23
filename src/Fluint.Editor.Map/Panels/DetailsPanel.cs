@@ -56,7 +56,11 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
         // While something is dragged in a view, or follows the mouse, the level belongs to that.
         using (ui.Disabled(map.IsDragging))
         {
-            if (map.ActiveTool is IShapeBuilder builder)
+            if (map.Edit.Block is { } block)
+            {
+                DrawElements(ui, map, block);
+            }
+            else if (map.ActiveTool is IShapeBuilder builder)
             {
                 DrawShape(ui, map, builder);
             }
@@ -334,6 +338,54 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
         }
     }
 
+    // ---------------------------------------------------------------------------------------------------------
+    // Edit mode
+    // ---------------------------------------------------------------------------------------------------------
+
+    private void DrawElements(IPanelUi ui, MapController map, SceneObject block)
+    {
+        var edit = map.Edit;
+        ui.Heading(Text("edit.title", "Edit mode: {0}", block.Name), true);
+        var kind = edit.Kind.ToString();
+        if (ui.Pictures("edit.kind", ref kind, [.. Enum.GetValues<ElementKind>().Select(one => new PanelPicture(one.ToString(), Texts.NameOf(one), Icons.Of(one)))]))
+        {
+            edit.Choose(Enum.Parse<ElementKind>(kind));
+        }
+
+        var picked = map.Session.Selection.Picked.ToList();
+        ui.Text(picked.Count == 0 ? Text("edit.none", "Nothing is picked.")
+            : Text("edit.picked", "{0} picked", Texts.Count(edit.Kind, picked.Count)), picked.Count == 0 ? ThemeColor.Muted : ThemeColor.Text);
+        if (map.SelectionBounds is { } box)
+        {
+            // The field belongs to what is picked, so that half a number typed for one corner cannot end up in the next.
+            var position = box.Min;
+            if (ui.Vector($"edit.position.{block.Id}.{picked[0]}+{picked.Count - 1}", ref position, Text("details.position", "Position"), unit: "m",
+                    hint: box.Size.Length() > 0 ? Text("details.position.hint", "The lowest x, y and z of the box around it.") : null))
+            {
+                var from = Begin(ui, box);
+                Drag(ui, map, SelectionRequests.Move(map, position - from.Min));
+            }
+
+            if (box.Size.Length() > 0)
+            {
+                ui.Text(Text("edit.size", "{0} in size", Snapping.Metres(box.Size)), ThemeColor.Muted);
+            }
+        }
+
+        using (ui.Columns(2))
+        {
+            if (ui.Button("edit.all", Text("edit.all", "Pick all"), hint: map.Keys.NameOf(MapKeys.SelectAll)))
+            {
+                edit.PickAll();
+            }
+
+            if (ui.Button("edit.leave", Text("edit.leave", "Leave Edit mode"), hint: map.Keys.NameOf(MapKeys.EditMode)))
+            {
+                edit.Leave();
+            }
+        }
+    }
+
     // Everything is calculated from where the drag began, because that is what the step before is taken back to.
     private LevelBounds Begin(IPanelUi ui, LevelBounds box)
     {
@@ -348,7 +400,7 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
     private void Drag(IPanelUi ui, MapController map, object request)
     {
         var steps = map.Session.History.Undo;
-        var json = LevelJson.Serialize(request);
+        var json = SelectionRequests.AsJson(request);
         var isMore = ui.IsContinuing && _drag.Step != null && ReferenceEquals(steps.LastOrDefault(), _drag.Step);
         var before = isMore ? steps.ElementAtOrDefault(steps.Count - 2) : steps.LastOrDefault();
         if ((isMore ? map.Run(() => map.Editor.Amend(map.Session, json)) : map.ExecuteJson(json)) != null)

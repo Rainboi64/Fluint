@@ -26,7 +26,7 @@ internal sealed class MapDriver : IDisposable
     public MapDriver(TestHost? host = null, IReadOnlyList<IMapTool>? tools = null)
     {
         Host = host ?? new TestHost(workspace: new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-map-").FullName));
-        tools ??= [new SelectTool(), new BlockTool()];
+        tools ??= [new SelectTool(), new BlockTool(), new ElementTool()];
         Map = new MapController(Host.Workspace, Host.Editor, Host.Documents, Host.Packet.GetSingleton<ISolidTriangulator>(), () => tools, prefabs: Host.Packet.GetSingleton<IPrefabs>());
 
         // Four views of 398 x 298 points. The flat ones show 1 metre as 40 points, with the origin in the middle.

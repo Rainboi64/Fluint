@@ -49,12 +49,14 @@ public sealed class MapWindow : IDisposable
     private readonly IPanelHost _panels;
     private readonly MapRenderer _renderer;
     private readonly IInputScript? _script;
+    private readonly ILocalizationManager? _texts;
     private readonly Theme _theme;
     private readonly ITheme? _themes;
     private readonly InstancedView<IReadOnlyList<IMapTool>> _tools;
     private readonly LevelWorkspace _workspace;
     private bool _hadPopup;
     private LayoutChange? _layoutChange;
+    private MapNote? _note;
     private int _themeVersion;
     private string _title = "";
     private (string Text, Action Undo)? _undoable;
@@ -65,7 +67,7 @@ public sealed class MapWindow : IDisposable
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null)
     {
-        _themes = themes;
+        (_themes, _texts) = (themes, texts);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
         _themeVersion = _theme.Palette.Version;
         _workspace = workspace;
@@ -74,13 +76,14 @@ public sealed class MapWindow : IDisposable
         _tools = packet.ViewInstances<IReadOnlyList<IMapTool>>(modules => [.. modules.OfType<IMapTool>()]);
         _entities = packet.ViewInstances<IReadOnlyList<string>>(modules =>
             [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Classes).Distinct(StringComparer.Ordinal)]);
-        _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings), prefabs);
+        _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings), prefabs, texts);
         _files = new MapFiles(workspace, documents, project, export, _controller.Say);
         (_layout, _panels, _layoutChange) = (layout, panels, layout.LastChange);
         _dialogs = new Dialogs(_controller, _files, layout, _theme);
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
         _renderer = new MapRenderer(factory, materials, _theme.Palette);
         workspace.Map.IsOpen = true;
+        _note = workspace.Map.Note;
     }
 
     internal MapController Controller => _controller;
@@ -105,6 +108,7 @@ public sealed class MapWindow : IDisposable
         var start = Stopwatch.GetTimestamp();
         FollowTheme();
         FollowLayout();
+        FollowNote();
         DrawFrame(window);
 
         var state = _workspace.Map;
@@ -142,6 +146,32 @@ public sealed class MapWindow : IDisposable
         {
             _layoutChange = change;
             Tell(change.Text, change.IsUndo ? null : () => _layout.Undo(Person));
+        }
+    }
+
+    // And for what a command picked or moved in Edit mode for the person.
+    private void FollowNote()
+    {
+        if (_workspace.Map.Note is not { } note || ReferenceEquals(note, _note))
+        {
+            return;
+        }
+
+        _note = note;
+        if (note.Session == _controller.Session)
+        {
+            var step = note.Session.History.Undo.LastOrDefault();
+            Tell(note.Text, () =>
+            {
+                if (note.Before is { } before)
+                {
+                    note.Session.Selection = before;
+                }
+                else if (ReferenceEquals(note.Session.History.Undo.LastOrDefault(), step)) // Otherwise it would take back something else.
+                {
+                    _controller.Actions.Undo();
+                }
+            });
         }
     }
 
@@ -240,12 +270,15 @@ public sealed class MapWindow : IDisposable
         var map = _controller;
         // The menu is closed by the same Esc that would leave a tool, and by now it is closed already.
         var hasPopup = _hadPopup || ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
+        // ImGui goes to the first field of a panel with Tab, also when nobody is typing. In a view that key is for Edit mode.
+        ImGui.PushItemFlag(ImGuiItemFlags.NoTabStop, !io.WantTextInput);
         _layout.Draw(new PanelFrame(new Layer.Mathematics.Vector2(position.X, position.Y), new Layer.Mathematics.Vector2(area.X, area.Y))
         {
             Alone = map.State.Maximised is { } view ? ViewPanel.IdOf(view) : null,
             IsHeld = IsAsking || map.IsDragging,
             Update = Update
         });
+        ImGui.PopItemFlag();
         return;
 
         bool Update(string? panel)
@@ -263,7 +296,8 @@ public sealed class MapWindow : IDisposable
             HasSeveralViews = map.State.Panes.Count > 1;
             map.State.Panes.Clear();
             var others = map.Document.Sessions.Where(session => session != map.Session).SelectMany(session => session.Selection.Objects).ToList();
-            _renderer.Update(map.Scene, Palette, map.Session.Selection.Objects, others, map.IsDragging ? default : map.Hovered);
+            _renderer.Update(map.Scene, Palette, map.Session.Selection.Objects, others, map.IsDragging ? default : map.Hovered,
+                map.Edit.Block is { } block ? (block, map.Session.Selection, map.IsDragging ? [] : map.HoveredElements) : null);
             return map.IsDragging;
         }
     }
@@ -309,6 +343,19 @@ public sealed class MapWindow : IDisposable
             Item("Duplicate", keys.NameOf(MapKeys.Duplicate), actions.Duplicate, actions.HasSelection);
             Item("Delete", keys.NameOf(MapKeys.Delete), actions.Delete, actions.HasSelection);
             Item("Select all", keys.NameOf(MapKeys.SelectAll), actions.SelectAll);
+            ImGui.Separator();
+            if (ImGui.MenuItem(_texts.Text("edit.menu", "Edit mode"), keys.NameOf(MapKeys.EditMode), map.Edit.IsOn))
+            {
+                map.Edit.Toggle();
+            }
+
+            foreach (var kind in Enum.GetValues<ElementKind>())
+            {
+                if (ImGui.MenuItem(_texts.NameOf(kind), keys.NameOf(MapKeys.KindAction(kind)), map.Edit.IsOn && map.Edit.Kind == kind, map.Edit.IsOn))
+                {
+                    map.Edit.Choose(kind);
+                }
+            }
         });
         Menu("Object", () =>
         {
@@ -317,7 +364,7 @@ public sealed class MapWindow : IDisposable
             Item("Hide", keys.NameOf(MapKeys.Hide), actions.HideSelection, actions.HasSelection);
             Item("Show all", keys.NameOf(MapKeys.ShowAll), actions.ShowAll);
             ImGui.Separator();
-            if (ImGui.BeginMenu("Add entity"))
+            if (ImGui.BeginMenu("Add entity", !map.Edit.IsOn))
             {
                 foreach (var name in _entities.Value)
                 {
@@ -476,16 +523,33 @@ public sealed class MapWindow : IDisposable
         var state = map.State;
         foreach (var tool in map.Tools)
         {
-            if (Tool(tool.Id, tool.Icon, tool.Title, state.Tool == tool.Id, map.Keys.Describe(tool.Title, MapKeys.ToolAction(tool.Id))))
+            if (Tool(tool.Id, tool.Icon, tool.Title, map.ActiveTool == tool, map.Keys.Describe(tool.Title, MapKeys.ToolAction(tool.Id))))
             {
-                state.Tool = tool.Id;
+                map.Choose(tool);
             }
         }
 
         Gap();
+        var edit = map.Edit;
+        var title = _texts.Text("edit.button", "Edit");
+        if (Tool("edit", Icons.Edit, title, edit.IsOn, map.Keys.Describe(_texts.Text("edit.button.hint", "Edit the corners, edges and faces of the selected block"), MapKeys.EditMode)))
+        {
+            edit.Toggle();
+        }
+
+        foreach (var kind in edit.IsOn ? Enum.GetValues<ElementKind>() : [])
+        {
+            if (Tool(kind.ToString(), Icons.Of(kind), "", edit.Kind == kind, map.Keys.Describe(_texts.NameOf(kind), MapKeys.KindAction(kind))))
+            {
+                edit.Choose(kind);
+            }
+        }
+
+        Gap();
+        // What is picked in Edit mode always has the arrows.
         foreach (var gizmo in Enum.GetValues<MapGizmo>())
         {
-            if (Tool(gizmo.ToString(), Icons.Of(gizmo), "", state.Gizmo == gizmo, $"{gizmo} in the 3D view"))
+            if (Tool(gizmo.ToString(), Icons.Of(gizmo), "", state.Gizmo == gizmo && !edit.IsOn, $"{gizmo} in the 3D view", !edit.IsOn))
             {
                 state.Gizmo = gizmo;
             }

@@ -380,4 +380,65 @@ public sealed class CommandTests : IDisposable
         var result = alone.Run(CommandBinder.FromTokens(alone.Descriptor, []));
         Assert.Contains("ILevelDocuments", result.Message);
     }
+
+    // ---- the person's Edit mode ----
+
+    /// <summary>What the map editor would have: a person with a box on the screen.</summary>
+    private LevelSession Screen()
+    {
+        Do("level-new");
+        Do("level-edit", new { operations = """[{"op": "create_box", "name": "crate", "min": [0,0,0], "max": [1,1,1]}, {"op": "create_entity", "name": "lamp", "class": "light", "position": [2,2,2]}]""" });
+        _host.Workspace.Map.IsOpen = true;
+        return _host.Workspace.Map.SessionIn(_host.Workspace.Current!);
+    }
+
+    [Fact]
+    public void AnAgentCanOpenPickMoveAndLeave_InThePersonsOwnSession()
+    {
+        var person = Screen();
+        Assert.Contains("Select a block", Fail("map-edit"));
+        Assert.Contains("not a block", Fail("map-edit", new { block = "lamp" }));
+
+        Assert.Equal("crate", Do("map-edit", new { block = "crate", elements = "faces", pick = new[] { "up" } }).GetProperty("editing").GetString());
+        Assert.Equal(ElementKind.Faces, person.Selection.Editing);
+        Assert.Single(person.Selection.Faces);
+        Assert.Contains("ann picked 1 face of crate", _host.Workspace.Map.Note!.Text);
+        Assert.Null(_host.Workspace.Map.Note.Before!.Editing);
+        Assert.Contains("1 face picked", Call("map").Message);
+
+        Do("map-edit", new { by = new[] { 0, 1, 0 } });
+        var crate = _host.Workspace.Current!.FindByName("crate").Single();
+        Assert.Equal(2, _host.Workspace.Current.BoundsOf(crate)!.Value.Max.Y);
+        Assert.Single(person.History.Undo); // The person can take it back.
+        Assert.Null(_host.Workspace.Map.Note.Before);
+
+        var picked = Do("map-edit", new { elements = "corners" }).GetProperty("picked");
+        Assert.Equal(4, picked.GetArrayLength());
+        Do("map-edit", new { pick = new[] { "none" } });
+        Assert.Empty(person.Selection.Picked);
+        Do("map-edit", new { pick = new[] { "0", "1" } });
+        Do("map-edit", new { pick = new[] { "2" }, add = true });
+        Assert.Equal([0, 1, 2], person.Selection.Vertices.ToArray());
+
+        Do("map-edit", new { leave = true });
+        Assert.Null(person.Selection.Editing);
+        Assert.Single(person.Selection.Objects);
+    }
+
+    [Fact]
+    public void AnAgentsMoveThatIsRefusedChangesNothing()
+    {
+        var person = Screen();
+        Do("map-edit", new { block = "crate", elements = "faces" });
+        var before = person.Selection;
+        Assert.Contains("Nothing is picked", Fail("map-edit", new { by = new[] { 0, 1, 0 } }));
+        Assert.Contains("no faces \"77\"", Fail("map-edit", new { pick = new[] { "77" } }));
+        Assert.Contains("flat", Fail("map-edit", new { pick = new[] { "up" }, by = new[] { 0, -1, 0 } }));
+        Assert.Same(before, person.Selection);
+        Assert.Empty(person.History.Undo);
+
+        // Nor in the middle of something the person does.
+        _host.Editor.Begin(person, "move");
+        Assert.Contains("in the middle", Fail("map-edit", new { leave = true }));
+    }
 }

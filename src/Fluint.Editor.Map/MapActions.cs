@@ -29,7 +29,8 @@ public sealed class MapActions(MapController map)
 
     private static readonly string[] Selection = ["@selection"];
 
-    public bool HasSelection => map.Session.Selection.Objects.Any(id => map.Scene.Find(id) != null);
+    /// <summary>Whether whole objects are selected. In Edit mode none are, even though one is being edited.</summary>
+    public bool HasSelection => !map.Edit.IsOn && map.Session.Selection.Objects.Any(id => map.Scene.Find(id) != null);
 
     public bool CanUndo => map.Session.History is { Undo.Count: > 0, Transaction: null };
 
@@ -59,7 +60,7 @@ public sealed class MapActions(MapController map)
 
     public void Delete()
     {
-        if (HasSelection && Do("delete") is { } result)
+        if (!map.Edit.Refuses() && HasSelection && Do("delete") is { } result)
         {
             map.Session.Selection = LevelSelection.Empty;
             map.Say(result.Deleted.Count == 1 ? $"Deleted {result.Deleted[0].Name}" : $"Deleted {result.Deleted.Count} objects");
@@ -71,7 +72,7 @@ public sealed class MapActions(MapController map)
     {
         var step = map.Session.Grid.Size;
         var offset = map.View.IsFlat ? (map.View.Right - map.View.Up) * step : new Vector3(step, 0, step);
-        if (HasSelection && Do("duplicate", new { offset }) is { } result)
+        if (!map.Edit.Refuses() && HasSelection && Do("duplicate", new { offset }) is { } result)
         {
             map.Session.Selection = SelectTool.Outermost(map, result);
         }
@@ -79,7 +80,7 @@ public sealed class MapActions(MapController map)
 
     public void Group()
     {
-        if (HasSelection && Do("group") is { } result)
+        if (!map.Edit.Refuses() && HasSelection && Do("group") is { } result)
         {
             map.Session.Selection = LevelSelection.Of(result.Created.Where(info => info.Kind == LevelObjectKind.Group).Select(info => info.Id));
         }
@@ -87,6 +88,11 @@ public sealed class MapActions(MapController map)
 
     public void Ungroup()
     {
+        if (map.Edit.Refuses())
+        {
+            return;
+        }
+
         var groups = map.Session.Selection.Objects.Where(id => map.Scene.Find(id) is { Kind: LevelObjectKind.Group }).ToList();
         if (groups.Count == 0)
         {
@@ -112,6 +118,11 @@ public sealed class MapActions(MapController map)
 
     public void HideSelection()
     {
+        if (map.Edit.Refuses())
+        {
+            return;
+        }
+
         SetHidden(map.Session.Selection.Objects.Where(id => map.Scene.Find(id) != null), true);
         map.Session.Selection = LevelSelection.Empty;
     }
@@ -121,12 +132,12 @@ public sealed class MapActions(MapController map)
         SetHidden(map.Scene.Objects.Where(item => item.IsMarkedHidden).Select(item => item.Id), false);
     }
 
-    /// <summary>Moves the selection by one grid step along an axis.</summary>
+    /// <summary>Moves the selection, or what is picked in Edit mode, by one grid step along an axis.</summary>
     public void Nudge(Vector3 direction)
     {
-        if (HasSelection)
+        if (map.Edit.IsOn ? map.Session.Selection.Picked.Any() : HasSelection)
         {
-            map.Execute(new TranslateRequest { Objects = Selection, By = direction * map.Session.Grid.Size });
+            SelectionRequests.Run(map, SelectionRequests.Move(map, direction * map.Session.Grid.Size));
         }
     }
 
@@ -150,8 +161,27 @@ public sealed class MapActions(MapController map)
 
     public void SelectAll()
     {
+        if (map.Edit.IsOn)
+        {
+            map.Edit.PickAll();
+            return;
+        }
+
         map.Session.Selection = LevelSelection.Of(map.Scene.Objects.Where(item => item is { HasGeometry: true, IsHidden: false })
             .Select(item => item.Root).Distinct());
+    }
+
+    /// <summary>In Edit mode this is the way out, and the block stays selected.</summary>
+    public void SelectNothing()
+    {
+        if (map.Edit.IsOn)
+        {
+            map.Edit.Leave();
+        }
+        else
+        {
+            map.Session.Selection = LevelSelection.Empty;
+        }
     }
 
     public void SetGrid(float size)
@@ -170,7 +200,7 @@ public sealed class MapActions(MapController map)
     /// <summary>Shows the selection, or the whole level, in every view.</summary>
     public void Frame()
     {
-        if ((map.SelectionBounds ?? map.Scene.VisibleBounds()) is not { } bounds)
+        if ((map.SelectionBounds ?? map.Edit.Block?.Bounds ?? map.Scene.VisibleBounds()) is not { } bounds)
         {
             return;
         }
@@ -193,7 +223,7 @@ public sealed class MapActions(MapController map)
     {
         if (map.Tools.FirstOrDefault(tool => map.Keys.IsPressed(input, MapKeys.ToolAction(tool.Id))) is { } chosen)
         {
-            map.State.Tool = chosen.Id;
+            map.Choose(chosen);
             return;
         }
 
@@ -222,7 +252,7 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.Duplicate, Duplicate);
         yield return (MapKeys.Delete, Delete);
         yield return (MapKeys.SelectAll, SelectAll);
-        yield return (MapKeys.SelectNothing, () => map.Session.Selection = LevelSelection.Empty);
+        yield return (MapKeys.SelectNothing, SelectNothing);
         yield return (MapKeys.Group, Group);
         yield return (MapKeys.Ungroup, Ungroup);
         yield return (MapKeys.Hide, HideSelection);
@@ -232,12 +262,26 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.GridSmaller, () => SetGrid(map.Session.Grid.Size / 2));
         yield return (MapKeys.GridLarger, () => SetGrid(map.Session.Grid.Size * 2));
         yield return (MapKeys.Snap, ToggleSnap);
-        // A tool that takes this key gets it first, see above.
-        yield return (MapKeys.EditMode, () => map.Say("Editing single faces is not built yet."));
+        yield return (MapKeys.EditMode, map.Edit.Toggle);
+        foreach (var kind in map.Edit.IsOn ? Enum.GetValues<ElementKind>() : [])
+        {
+            yield return (MapKeys.KindAction(kind), () => map.Edit.Choose(kind));
+        }
+
         // Last, so that a key a person had given to something else keeps doing that.
-        yield return (MapKeys.Move, () => map.Transform.Begin(map, MapGizmo.Move, map.Pointer));
-        yield return (MapKeys.Rotate, () => map.Transform.Begin(map, MapGizmo.Rotate, map.Pointer));
-        yield return (MapKeys.Scale, () => map.Transform.Begin(map, MapGizmo.Resize, map.Pointer));
+        yield return (MapKeys.Move, () => Transform(MapGizmo.Move));
+        yield return (MapKeys.Rotate, () => Transform(MapGizmo.Rotate));
+        yield return (MapKeys.Scale, () => Transform(MapGizmo.Resize));
+    }
+
+    private void Transform(MapGizmo mode)
+    {
+        if (!map.Edit.CanTransform(mode))
+        {
+            return;
+        }
+
+        map.Transform.Begin(map, mode, map.Pointer);
     }
 
     // Arrow keys move the way they point on the screen. In the 3D view that is the nearest direction along the ground.
