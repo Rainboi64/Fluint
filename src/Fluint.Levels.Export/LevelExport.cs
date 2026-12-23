@@ -131,8 +131,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
                     })
                 ],
                 [.. triangles],
-                PolygonMath.IsConvex(PolygonMath.Flatten(corners, normal))
-                && PolygonMath.Unevenness(corners) <= 2 * Solid.Tolerance));
+                solid.Loops(face).Length > 1));
         }
 
         return new ExportMesh(polygons, queries.Validate(solid).IsConvex);

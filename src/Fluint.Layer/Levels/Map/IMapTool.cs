@@ -11,6 +11,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Layer.Levels.Map;
 
@@ -52,6 +53,9 @@ public interface IMapTool : IModule
     {
         get;
     }
+
+    /// <summary>For the tool bar. Without one, the first letter of the title stands for it.</summary>
+    PanelIcon? Icon => null;
 
     /// <summary>
     ///     The key that chooses it, until the person sets another one: the key binding is called <c>map.tool.</c> and then

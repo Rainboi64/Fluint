@@ -4,197 +4,364 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Text;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Storage;
-using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Fluint.Levels.Tests;
 
-/// <summary>Saving and opening <c>.fluint</c> files.</summary>
+/// <summary>Saving levels as text, and opening them and those of older versions.</summary>
 public sealed class ProjectFileTests : IDisposable
 {
-    private readonly string _folder = Directory.CreateTempSubdirectory("fluint-levels-").FullName;
+    private const string Path1 = "levels/house.level";
 
-    private string File => Path.Combine(_folder, "level.fluint");
+    private readonly string _folder = Directory.CreateTempSubdirectory("fluint-levels-").FullName;
+    private readonly TestHost _host;
+
+    public ProjectFileTests()
+    {
+        _host = new TestHost(workspace: new LevelWorkspace(_folder));
+    }
+
+    private string Full => Path.Combine(_folder, "levels", "house.level");
 
     public void Dispose()
     {
+        _host.Dispose();
         Directory.Delete(_folder, true);
     }
 
-    private static Level Sample()
+    private Level Sample()
     {
-        var level = new Level();
-        level.Do(System.IO.File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "two-rooms.json")));
-        level.Do("""[{"op": "rotate", "objects": ["gallery"], "degrees": 12.3}, {"op": "flip", "objects": ["pillar"]}, {"op": "arrange", "objects": ["hall-light"], "hidden": true}]""");
+        var level = new Level(_host);
+        level.Do(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "two-rooms.json")));
+        level.Do("""
+                 [{"op": "rotate", "objects": ["gallery"], "degrees": 12.3}, {"op": "flip", "objects": ["pillar"]},
+                  {"op": "arrange", "objects": ["hall-light"], "hidden": true},
+                  {"op": "set_entity", "objects": ["spawn"], "set": {"title": "Tür – بيت 🏠\nzweite \"Zeile\"", "list": [1.50, {"a": null}]}},
+                  {"op": "create_box", "name": "tür-بيت", "min": [0,9,0], "max": [1,10,1]},
+                  {"op": "set_material_color", "material": "brick", "color": "#aa4422"}]
+                 """);
         return level;
+    }
+
+    private Level Saved()
+    {
+        var level = Sample();
+        _host.Documents.Save(level.Document, Path1);
+        return level;
+    }
+
+    private static string Everything(LevelDocument document)
+    {
+        return string.Join('\n', document.Everything().Select(entity => $"{document.IdOf(entity)}: " + string.Join(", ", document.Registry.GetComponents(entity)
+            .Select(record => $"{record.TypeName} {LevelJson.Serialize(record.Value)}").Order(StringComparer.Ordinal))));
+    }
+
+    private LevelEditException Refused(string text)
+    {
+        File.WriteAllText(Full, text);
+        return Assert.Throws<LevelEditException>(() => _host.Documents.Open(Path1));
     }
 
     [Fact]
     public void ALevelComesBackExactlyAsItWasSaved()
     {
-        using var level = Sample();
-        level.Host.Documents.Save(level.Document, File);
-        Assert.Equal(File, level.Document.Path);
+        var level = Saved();
+        Assert.Equal(Path1, level.Document.Path);
         Assert.False(level.Document.IsModified);
 
-        var loaded = level.Host.Documents.Open(File);
-        Assert.Equal(level.State(), Level.State(loaded));
+        var loaded = _host.Documents.Open(Path1);
+        Assert.Equal(Everything(level.Document), Everything(loaded));
         Assert.False(loaded.IsModified);
         Assert.Equal(level.Document.Objects().Select(level.Document.IdOf), loaded.Objects().Select(loaded.IdOf));
+        Assert.False(_host.Documents.HasChangedOnDisk(loaded));
     }
 
     [Fact]
-    public void ALoadedLevelCanBeEditedSavedAndLoadedAgain()
+    public void TheFileIsTextWithOneObjectPerLine()
     {
-        using var level = Sample();
-        level.Host.Documents.Save(level.Document, File);
-        using var second = new Level(document: level.Host.Documents.Open(File));
-        second.Do("""[{"op": "delete", "objects": ["corridor"]}, {"op": "create_box", "name": "crate", "min": [1,0,1], "max": [2,1,2]}, {"op": "set_entity", "objects": ["spawn"], "set": {"team": 2}}, {"op": "arrange", "objects": ["trophy"], "layer": ""}]""");
-        Assert.True(second.Document.IsModified);
-        second.Host.Documents.Save(second.Document);
-        Assert.Equal(second.State(), Level.State(level.Host.Documents.Open(File)));
+        var level = Saved();
+        var text = File.ReadAllText(Full);
+        Assert.DoesNotContain('\r', text);
+        Assert.EndsWith("}\n", text);
+        Assert.NotEqual(0xEF, File.ReadAllBytes(Full)[0]); // No byte order mark.
+        var lines = text.TrimEnd('\n').Split('\n');
+        Assert.Equal("""{"fluint_level":1,"unit":"metre","axes":"right-handed, x east, y up, z south"}""", lines[0]);
+        Assert.Equal(level.Document.Everything().Select(entity => $"{{\"id\":\"{level.Document.IdOf(entity)}\""), lines[1..].Select(line => line.Split(",\"")[0]));
+        Assert.Contains("tür-بيت", text);
     }
 
     [Fact]
-    public void TheFileIsASqliteDatabaseWithItsOwnIdAndReadableRows()
+    public void SavingAnUnchangedLevelGivesTheSameBytes()
     {
-        using var level = Sample();
-        level.Host.Documents.Save(level.Document, File);
-        Assert.Equal([".fluint"], Directory.GetFiles(_folder).Select(Path.GetExtension)); // No -wal file is left behind.
+        Saved();
+        var before = File.ReadAllBytes(Full);
+        using var other = new TestHost(workspace: new LevelWorkspace(_folder));
+        var loaded = other.Documents.Open(Path1);
+        other.Documents.Save(loaded);
+        other.Documents.Save(loaded, "copy.level");
+        Assert.Equal(before, File.ReadAllBytes(Full));
+        Assert.Equal(before, File.ReadAllBytes(Path.Combine(_folder, "copy.level")));
+    }
 
-        using var connection = new SqliteConnection($"Data Source={File};Pooling=False");
-        connection.Open();
-        Assert.Equal((long)LevelFileStore.ApplicationId, Scalar("PRAGMA application_id"));
-        Assert.Equal(1L, Scalar("PRAGMA user_version"));
-        Assert.Equal(16L, Scalar("SELECT max(length(id)) FROM objects"));
-        Assert.Equal("\"spawn\"", Scalar("SELECT json_extract(value, '$') FROM components WHERE type = 'fluint.name' AND value LIKE '%spawn%'")?.ToString() is { } value && value.Contains("spawn") ? "\"spawn\"" : "");
-        Assert.Equal("metre", Scalar("SELECT value FROM metadata WHERE name = 'unit'"));
+    [Theory]
+    [InlineData("""{"op": "translate", "objects": ["pillar"], "by": [0.1, 0, 0]}""", 1, 1)]
+    [InlineData("""{"op": "arrange", "objects": ["trophy"], "layer": ""}""", 1, 1)]
+    [InlineData("""{"op": "set_entity", "objects": ["spawn"], "set": {"team": 2}}""", 1, 1)]
+    [InlineData("""{"op": "create_box", "name": "crate", "min": [1,0,1], "max": [2,1,2]}""", 0, 1)]
+    [InlineData("""{"op": "delete", "objects": ["trophy"]}""", 1, 0)]
+    public void OneChangedObjectIsOneChangedLine(string operation, int removed, int added)
+    {
+        Saved();
+        var before = File.ReadAllLines(Full);
+        var level = new Level(_host, _host.Documents.Open(Path1));
+        level.Do(operation);
+        _host.Documents.Save(level.Document);
+        var after = File.ReadAllLines(Full);
+        Assert.Equal(removed, before.Except(after).Count());
+        Assert.Equal(added, after.Except(before).Count());
+        Assert.Equal(before.Intersect(after), after.Intersect(before)); // And the others stay in their order.
+        Assert.Equal(Everything(level.Document), Everything(_host.Documents.Open(Path1)));
+    }
 
-        object? Scalar(string sql)
-        {
-            using var command = connection.CreateCommand();
-            command.CommandText = sql;
-            return command.ExecuteScalar();
-        }
+    [Fact]
+    public void ALevelOfAnOlderVersionIsOpenedAndSavedAsText()
+    {
+        var level = Sample();
+        var file = Path.Combine(_folder, "new-house.fluint");
+        OldLevelFile.Write(file, level.Document);
+        var bytes = File.ReadAllBytes(file);
+
+        var old = _host.Documents.Open("new-house.fluint");
+        Assert.Equal(Everything(level.Document), Everything(old));
+        Assert.Equal("new-house.fluint", old.Path);
+        _host.Documents.Save(old);
+        Assert.Equal("levels/new-house.level", old.Path);
+        Assert.False(old.IsModified);
+        Assert.Equal(Everything(level.Document), Everything(_host.Documents.Open("levels/new-house.level")));
+
+        Assert.Equal(bytes, File.ReadAllBytes(file));
+        Assert.Equal([".gitignore", "levels", "new-house.fluint"], Directory.GetFileSystemEntries(_folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+
+        // A second time there is a newer text form, which must not be lost.
+        var again = _host.Documents.Open("new-house.fluint");
+        Assert.Equal("file_exists", Assert.Throws<LevelEditException>(() => _host.Documents.Save(again)).Code);
+        Assert.Equal("invalid_path", Assert.Throws<LevelEditException>(() => _host.Documents.Save(again, "new-house.fluint", true)).Code);
+        Assert.Equal(["levels/new-house.level", "new-house.fluint"], LevelFiles.In(_host.Project).Select(entry => entry.Path));
     }
 
     [Fact]
     public void ComponentsThisVersionDoesNotKnowSurviveLoadingEditingUndoingAndSaving()
     {
-        using var level = new Level();
-        level.Do("""{"op": "create_box", "name": "box", "min": [0,0,0], "max": [1,1,1]}""");
-        level.Host.Documents.Save(level.Document, File);
         const string json = """{"radius":1.50,"tags":["a","ü"],"deep":{"x":null}}""";
-        Execute($"INSERT INTO components SELECT id, 'future.glow', '{json}' FROM objects");
+        var level = new Level(_host);
+        level.Do("""{"op": "create_box", "name": "box", "min": [0,0,0], "max": [1,1,1]}""");
+        _host.Documents.Save(level.Document, Path1);
+        File.WriteAllText(Full, File.ReadAllText(Full).Replace("""},"fluint.solid":""", "},\"future.glow\":" + json + ""","fluint.solid":"""));
 
-        using var second = new Level(document: level.Host.Documents.Open(File));
+        var second = new Level(_host, _host.Documents.Open(Path1));
         second.Do("""[{"op": "translate", "objects": ["box"], "by": [1,0,0]}, {"op": "duplicate", "objects": ["box"], "offset": [2,0,0]}]""");
         second.Do("""{"op": "delete", "objects": ["box"]}""");
-        second.Host.Editor.Undo(second.Session);
-        second.Host.Documents.Save(second.Document);
+        _host.Editor.Undo(second.Session);
+        _host.Documents.Save(second.Document);
 
-        var rows = new LevelFileStore().Read(File).Components.Where(row => row.TypeName == "future.glow").ToList();
-        Assert.Equal(2, rows.Count); // The copy has it too.
-        Assert.All(rows, row => Assert.Equal(json, row.Json)); // Untouched, down to the spelling of 1.50.
+        // Both, also the copy, and untouched, down to the spelling of 1.50.
+        Assert.Equal(3, File.ReadAllText(Full).Split("\"future.glow\":" + json).Length);
     }
 
     [Fact]
-    public void AFailedSaveLeavesTheOldFile()
+    public void ValuesOnSeveralLinesBecomeOneLine()
     {
-        using var level = Sample();
-        level.Host.Documents.Save(level.Document, File);
-        var store = new LevelFileStore();
-        var before = store.Read(File);
+        var id = new StableId(1, 1);
+        OldLevelFile.Write(Path.Combine(_folder, "old.fluint"), [id],
+        [
+            new LevelFileComponent(id, "fluint.entity", "{\"class_name\": \"light\",\r\n \"properties\": {\"list\": [\n1,\n2]}}"),
+            new LevelFileComponent(id, "future.thing", "{\n  \"text\": \"a\\nb\"\n}")
+        ]);
+        _host.Documents.Save(_host.Documents.Open("old.fluint"));
+        var lines = File.ReadAllLines(Path.Combine(_folder, "levels", "old.level"));
+        Assert.Equal(2, lines.Length);
+        Assert.Contains("""a\nb""", lines[1]);
+        _host.Documents.Open("levels/old.level");
+    }
 
-        // A component of an object that does not exist breaks a rule of the database, at the very end of the write.
-        var broken = before with
+    [Fact]
+    public void AMergedFileMayHaveAnotherOrderAndOtherLineEnds()
+    {
+        var level = Saved();
+        var lines = File.ReadAllLines(Full);
+        File.WriteAllText(Full, "\uFEFF" + string.Join("\r\n", [lines[0], .. lines[1..].Reverse(), "", ""]));
+        var loaded = _host.Documents.Open(Path1);
+        Assert.Equal(Everything(level.Document), Everything(loaded));
+        _host.Documents.Save(loaded);
+        Assert.Equal(lines, File.ReadAllLines(Full));
+    }
+
+    [Fact]
+    public void AMergeConflictIsReportedWithItsLine()
+    {
+        Saved();
+        var lines = File.ReadAllLines(Full).ToList();
+        lines.InsertRange(4, ["<<<<<<< HEAD", lines[4], "=======", lines[4], ">>>>>>> other"]);
+        var error = Refused(string.Join('\n', lines));
+        Assert.Equal("merge_conflict", error.Code);
+        Assert.Contains("this file has an unresolved Git merge conflict at line 5", error.Message);
+        Assert.NotNull(error.Hint);
+
+        // Also in the first line, and when only the last marker was forgotten.
+        Assert.Contains("line 1", Refused("<<<<<<< HEAD\n" + string.Join('\n', lines)).Message);
+        Assert.Contains("line 3", Refused(string.Join('\n', [.. lines[..2], ">>>>>>> other"])).Message);
+    }
+
+    [Fact]
+    public void ADamagedFileIsRefusedWithTheLine()
+    {
+        Saved();
+        var lines = File.ReadAllLines(Full);
+        var solid = Array.FindIndex(lines, line => line.Contains("fluint.solid"));
+
+        Line(3, lines[2][..(lines[2].Length / 2)]);
+        Line(3, lines[2] + lines[2]);
+        Line(3, "[1, 2]");
+        Line(3, """{"fluint.name":{"value":"x"}}""", "\"id\"");
+        Line(3, """{"id":"hello"}""", "\"id\"");
+        Line(4, lines[2], "already in line 3");
+        Line(3, lines[2][..^1] + ""","fluint.name":{"value":"x"}}""", "twice");
+        Line(3, """{"id":"1-1","fluint.name":5}""", "fluint.name of 1-1");
+        Line(3, """{"id":"1-1","fluint.name":null}""", "fluint.name of 1-1");
+        Line(3, """{"id":"1-1","fluint.name":{"value":"x","colour":1}}""", "colour");
+        Line(solid + 1, lines[solid].Replace("\"vertices\":[[", "\"vertices\":[[\"a\","), "fluint.solid");
+        Line(solid + 1, lines[solid].Replace("\"vertices\":[[", "\"vertices\":[[0.5,1,1,1],["), "fluint.solid");
+        Line(1, lines[0].Replace("metre", "inch"), "metre");
+
+        var bytes = File.ReadAllBytes(Full);
+        File.WriteAllText(Full, string.Join('\n', lines));
+        var broken = File.ReadAllBytes(Full);
+        broken[lines[0].Length + 5] = 0xFF;
+        File.WriteAllBytes(Full, broken);
+        Assert.Contains("line 2: it is not text", Assert.Throws<LevelEditException>(() => _host.Documents.Open(Path1)).Message);
+
+        void Line(int number, string text, string expected = "")
         {
-            Objects = before.Objects.Take(1).ToList(),
-            Components = [new LevelFileComponent(new StableId(1, 1), "x", "1")]
-        };
-        Assert.Throws<LevelEditException>(() => store.Write(File, broken));
-
-        var after = store.Read(File);
-        Assert.Equal(before.Objects, after.Objects);
-        Assert.Equal(before.Components, after.Components);
+            var error = Refused(string.Join('\n', [.. lines[..(number - 1)], text, .. lines[number..]]));
+            Assert.Equal("damaged_file", error.Code);
+            Assert.Contains($"line {number}:", error.Message);
+            Assert.Contains(expected, error.Message);
+            Assert.DoesNotContain("LineNumber", error.Message); // That one counts inside of the line.
+        }
     }
 
     [Fact]
     public void OtherFilesAreRefusedAndLeftAlone()
     {
-        using var level = Sample();
-        var missing = Assert.Throws<LevelEditException>(() => level.Host.Documents.Open(File));
-        Assert.Equal("file_not_found", missing.Code);
-        Assert.False(System.IO.File.Exists(File));
+        Saved();
+        Assert.Equal("file_not_found", Assert.Throws<LevelEditException>(() => _host.Documents.Open("nothing.level")).Code);
+        Assert.Equal("not_a_level", Refused("").Code);
+        Assert.Equal("not_a_level", Refused("just text").Code);
+        Assert.Equal("not_a_level", Refused("{\"a\": 1}\n").Code);
+        var newer = Refused("{\"fluint_level\":2,\"unit\":\"metre\"}\n");
+        Assert.Equal("not_a_level", newer.Code);
+        Assert.Contains("version 2", newer.Message);
 
-        System.IO.File.WriteAllText(File, "This is a text file, and quite a long one, so that it is longer than a header of a database file.");
-        var text = System.IO.File.ReadAllBytes(File);
-        Assert.Throws<LevelEditException>(() => level.Host.Documents.Open(File));
-        Assert.Throws<LevelEditException>(() => level.Host.Documents.Save(level.Document, File));
-        Assert.Equal(text, System.IO.File.ReadAllBytes(File));
+        // Something with the ending of older versions that is none.
+        foreach (var name in new[] { "text.fluint", "state.fluint" })
+        {
+            var file = Path.Combine(_folder, name);
+            if (name.StartsWith("text"))
+            {
+                File.WriteAllText(file, "This is a text file, and quite a long one, so that it is longer than a header of a database file.");
+            }
+            else
+            {
+                ApplicationDatabase.Open(file).Dispose(); // SQLite as well, but no level.
+            }
+
+            var bytes = File.ReadAllBytes(file);
+            Assert.Contains(name, Assert.Throws<LevelEditException>(() => _host.Documents.Open(name)).Message);
+            Assert.Equal(bytes, File.ReadAllBytes(file));
+        }
+    }
+
+    [Fact]
+    public void AnOldFileFromANewerVersionOrWithADamagedComponentIsRefused()
+    {
+        var file = Path.Combine(_folder, "a.fluint");
+        var id = new StableId(1, 1);
+        OldLevelFile.Write(file, [id], [new LevelFileComponent(id, "fluint.solid", "{\"solid\": 5}")]);
+        Assert.Equal("damaged_file", Assert.Throws<LevelEditException>(() => _host.Documents.Open("a.fluint")).Code);
+        using (var connection = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={file};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA user_version = 99";
+            command.ExecuteNonQuery();
+        }
+
+        Assert.Equal("not_a_level", Assert.Throws<LevelEditException>(() => _host.Documents.Open("a.fluint")).Code);
+    }
+
+    [Fact]
+    public void AFileThatSomethingElseChangedIsNotReplaced()
+    {
+        var level = Saved();
+        var text = File.ReadAllText(Full);
+        level.Do("""{"op": "delete", "objects": ["trophy"]}""");
+
+        // The same content again, as after going to another branch and back, is no change.
+        File.WriteAllText(Full, text);
+        Assert.False(_host.Documents.HasChangedOnDisk(level.Document));
+
+        var other = text.Replace("pillar", "column");
+        File.WriteAllText(Full, other);
+        Assert.True(_host.Documents.HasChangedOnDisk(level.Document));
+        Assert.Equal("changed_on_disk", Assert.Throws<LevelEditException>(() => _host.Documents.Save(level.Document)).Code);
+        Assert.Equal(other, File.ReadAllText(Full));
         Assert.True(level.Document.IsModified);
 
-        // The program's own state database is SQLite as well, but no level.
-        var state = Path.Combine(_folder, "state.db");
-        ApplicationDatabase.Open(state).Dispose();
-        Assert.Equal("not_a_project_file", Assert.Throws<LevelEditException>(() => level.Host.Documents.Save(level.Document, state)).Code);
+        File.Delete(Full);
+        Assert.Equal("changed_on_disk", Assert.Throws<LevelEditException>(() => _host.Documents.Save(level.Document)).Code);
+        _host.Documents.Save(level.Document, overwrite: true);
+        Assert.False(_host.Documents.HasChangedOnDisk(level.Document));
+        _host.Documents.Save(level.Document);
+        Assert.Equal(Everything(level.Document), Everything(_host.Documents.Open(Path1)));
     }
 
     [Fact]
-    public void AFileFromANewerVersionIsRefused()
+    public void AnotherLevelIsOnlyReplacedWhenAskedTo()
     {
-        using var level = Sample();
-        level.Host.Documents.Save(level.Document, File);
-        Execute("PRAGMA user_version = 99");
-        Assert.Equal("not_a_project_file", Assert.Throws<LevelEditException>(() => level.Host.Documents.Open(File)).Code);
+        Saved();
+        var second = _host.Documents.Create();
+        var before = File.ReadAllText(Full);
+        Assert.Equal("file_exists", Assert.Throws<LevelEditException>(() => _host.Documents.Save(second, Path1)).Code);
+        Assert.Equal("no_path", Assert.Throws<LevelEditException>(() => _host.Documents.Save(second)).Code);
+        Assert.Equal(before, File.ReadAllText(Full));
+        Assert.Null(second.Path);
+        _host.Documents.Save(second, Path1, true);
+        Assert.Empty(_host.Documents.Open(Path1).Objects());
     }
 
+    // For a real level of an older version: FLUINT_OLD_LEVEL=/path/to/a/copy.fluint dotnet test ...
     [Fact]
-    public void ADamagedComponentIsReportedAndNotGuessed()
+    public void ARealOldLevelIsTheSameAsText()
     {
-        using var level = Sample();
-        level.Host.Documents.Save(level.Document, File);
-        Execute("UPDATE components SET value = '{\"solid\": 5}' WHERE type = 'fluint.solid'");
-        Assert.Equal("damaged_file", Assert.Throws<LevelEditException>(() => level.Host.Documents.Open(File)).Code);
-    }
-
-    [Theory]
-    [InlineData("a.fluint", true)]
-    [InlineData("deep/er/a.FLUINT", true)]
-    [InlineData("../a.fluint", false)]
-    [InlineData("deep/../../a.fluint", false)]
-    [InlineData("/tmp/a.fluint", false)]
-    [InlineData("C:\\a.fluint", false)]
-    [InlineData("..\\a.fluint", false)]
-    [InlineData("~/a.fluint", false)]
-    [InlineData("a.exe", false)]
-    [InlineData("", false)]
-    [InlineData("link/a.fluint", false)]
-    public void PathsStayInTheProjectFolder(string path, bool allowed)
-    {
-        var project = Directory.CreateDirectory(Path.Combine(_folder, "project")).FullName;
-        Directory.CreateSymbolicLink(Path.Combine(project, "link"), _folder);
-        using var host = new TestHost();
-        var paths = host.Packet.GetSingleton<ILevelPaths>();
-        if (allowed)
+        if (Environment.GetEnvironmentVariable("FLUINT_OLD_LEVEL") is not { Length: > 0 } source)
         {
-            Assert.StartsWith(project + Path.DirectorySeparatorChar, paths.Resolve(project, path, ".fluint"));
+            return;
         }
-        else
-        {
-            Assert.Equal("invalid_path", Assert.Throws<LevelEditException>(() => paths.Resolve(project, path, ".fluint")).Code);
-        }
-    }
 
-    private void Execute(string sql)
-    {
-        using var connection = new SqliteConnection($"Data Source={File};Pooling=False");
-        connection.Open();
-        using var command = connection.CreateCommand();
-        command.CommandText = sql;
-        command.ExecuteNonQuery();
+        File.Copy(source, Path.Combine(_folder, "real.fluint"));
+        var old = _host.Documents.Open("real.fluint");
+        var before = Everything(old);
+        _host.Documents.Save(old);
+        var text = _host.Documents.Open("levels/real.level");
+        Assert.Equal(before, Everything(text));
+        var bytes = File.ReadAllBytes(Path.Combine(_folder, "levels", "real.level"));
+        _host.Documents.Save(text);
+        Assert.Equal(bytes, File.ReadAllBytes(Path.Combine(_folder, "levels", "real.level")));
+        File.Copy(Path.Combine(_folder, "levels", "real.level"), source + ".level", true);
+        Assert.Contains("fluint_level", Encoding.UTF8.GetString(bytes));
     }
 }

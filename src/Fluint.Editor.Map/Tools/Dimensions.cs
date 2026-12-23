@@ -7,13 +7,14 @@
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI;
 
 namespace Fluint.Editor.Map.Tools;
 
 /// <summary>Writes the size of a box beside it.</summary>
 internal static class Dimensions
 {
-    public static void Draw(IMapPainter painter, LevelBounds box, MapColor color)
+    public static void Draw(IMapPainter painter, LevelBounds box, ThemeColor color)
     {
         var view = painter.View;
         var size = box.Size;

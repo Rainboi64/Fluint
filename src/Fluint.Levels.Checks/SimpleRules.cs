@@ -177,7 +177,7 @@ public sealed class GeometryRule(ILevelQueries queries) : ILevelRule
     public string Name => "geometry";
 
     public string Description =>
-        "Solids with a broken surface: holes in it, edges with more than two faces, faces that look inwards, are not flat, have no area or cross themselves. " +
+        "Solids with a broken surface: holes in it, edges with more than two faces, faces that look inwards, have no area or cross themselves. " +
         "Not noticed: faces of one solid that go through each other.";
 
     public IReadOnlyList<LevelRuleSetting> Settings => [];

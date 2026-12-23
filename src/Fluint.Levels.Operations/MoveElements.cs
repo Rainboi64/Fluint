@@ -18,7 +18,7 @@ public sealed class MoveElements : LevelOperation<MoveElementsRequest>
     public override string Name => "move_elements";
 
     public override string Description =>
-        "Moves vertices, edges or faces of one solid. Moving a single corner of a box makes the faces around it uneven, which the result reports.";
+        "Moves vertices, edges or faces of one solid. Moving a single corner of a box bends the faces around it. They stay single faces; triangulate_faces cuts them if you want that.";
 
     protected override void Execute(MoveElementsRequest request, IEditContext context)
     {

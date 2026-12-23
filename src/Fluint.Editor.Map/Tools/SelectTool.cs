@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Editor.Tools;
@@ -15,6 +16,8 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map.Tools;
 
@@ -70,6 +73,8 @@ public sealed class SelectTool : IMapTool
     public string Id => ToolId;
 
     public string Title => "Select";
+
+    public PanelIcon Icon => Icons.Select;
 
     public Key Shortcut => Key.V;
 
@@ -153,7 +158,7 @@ public sealed class SelectTool : IMapTool
         {
             if (painter.View.Kind == _pressView)
             {
-                painter.Rectangle(_pressPoint, _marqueeEnd, MapColor.Accent, _marqueeEnd.X < _pressPoint.X);
+                painter.Rectangle(_pressPoint, _marqueeEnd, ThemeColor.Accent, _marqueeEnd.X < _pressPoint.X);
             }
 
             return;
@@ -168,17 +173,17 @@ public sealed class SelectTool : IMapTool
         if (painter.View.IsFlat)
         {
             var (min, max) = BoxHandles.Rectangle(painter.View, box);
-            painter.Rectangle(min, max, MapColor.Accent, true);
+            painter.Rectangle(min, max, ThemeColor.Accent, true);
             if (_drag is Drag.None or Drag.Pressed or Drag.Resize && HasSize(painter.View, box))
             {
-                BoxHandles.Draw(painter, box, isHere ? _handle ?? _hotHandle : null, MapColor.Accent);
+                BoxHandles.Draw(painter, box, isHere ? _handle ?? _hotHandle : null, ThemeColor.Accent);
             }
 
             if (_drag is Drag.None or Drag.Pressed or Drag.Rotate)
             {
                 var knob = Knob(painter.View, box);
-                painter.Line(new Vector2(knob.X, min.Y), knob, MapColor.Accent, 1);
-                painter.Handle(knob, MapColor.Accent, isHere && (_knob || _hotKnob), true);
+                painter.Line(new Vector2(knob.X, min.Y), knob, ThemeColor.Accent, 1);
+                painter.Handle(knob, ThemeColor.Accent, isHere && (_knob || _hotKnob), true);
             }
         }
         else if (_drag is Drag.None or Drag.Pressed || (_part != null && isHere))
@@ -188,14 +193,14 @@ public sealed class SelectTool : IMapTool
 
         if (_drag is Drag.Resize)
         {
-            Dimensions.Draw(painter, box, MapColor.Accent);
+            Dimensions.Draw(painter, box, ThemeColor.Accent);
         }
         else if (_drag is Drag.Move or Drag.Rotate && isHere && _progress.Length > 0)
         {
             var at = painter.View.IsFlat
                 ? BoxHandles.Rectangle(painter.View, box).Max + new Vector2(0, 20)
                 : painter.View.ToScreen(box.Center) + new Vector2(0, 110);
-            painter.Label(at, _progress, MapColor.Accent);
+            painter.Label(at, _progress, ThemeColor.Accent);
         }
     }
 

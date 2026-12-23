@@ -8,6 +8,7 @@ using System;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI;
 
 namespace Fluint.Editor.Map.Tools;
 
@@ -60,7 +61,7 @@ internal static class BoxHandles
         return Snapping.MoveSide(Snapping.MoveSide(box, across, handle.X, by[across], step), along, down, by[along], step);
     }
 
-    public static void Draw(IMapPainter painter, LevelBounds box, BoxHandle? hot, MapColor color)
+    public static void Draw(IMapPainter painter, LevelBounds box, BoxHandle? hot, ThemeColor color)
     {
         foreach (var handle in All)
         {

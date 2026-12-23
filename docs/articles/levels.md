@@ -16,11 +16,11 @@ level-run two-rooms.json
 level-picture top --section 1.5
 level-edit {"op": "create_box", "name": "crate", "min": [1,0,1], "max": [2,1,2], "material": "wood"}
 level-history undo
-level-save two-rooms.fluint
+level-save two-rooms
 level-export glb
 ```
 
-`--project <folder>` chooses another project folder. Commands cannot read or write level files outside of it. `level-operations` lists what `level-edit` accepts, `level-operations create_room subtract` explains these two with their defaults, `level-operations all` everything.
+`--project <folder>` chooses another project folder. Commands cannot read or write files outside of it; see [Project files](project-files.md). `level-operations` lists what `level-edit` accepts, `level-operations create_room subtract` explains these two with their defaults, `level-operations all` everything.
 
 ![Plan of the sample level](../../samples/levels/pictures/plan.png)
 
@@ -47,9 +47,20 @@ How it works, in `SolidSubtractor`:
 2. The surface of the result is the old surface outside, plus the sides of the shape where they were inside the solid, turned around.
 3. Pieces of the same face are put back together: an edge that two of them share cancels out. So a face that was not touched stays as it was, with its id and texture.
 4. A face can now have a hole, but a face is one closed outline. So the outline gets a **bridge**: it goes in to the hole, around it and back along the same line. `Solid.Loops` takes a face apart into its outline and holes again, `SolidTopology` does not count bridges as edges and pictures do not draw them.
-5. The result is checked: closed, flat, no new problems, and the volume that is missing is the volume that was cut.
+5. The result is checked: closed, no new problems, and the volume that is missing is the volume that was cut.
 
-It refuses with `cannot_cut`, and changes nothing, when parts would hang together only by a line or a point, when the solid goes through itself, when a face is very uneven, or when the check in step 5 fails. Nothing is cut a little wrong.
+It refuses with `cannot_cut`, and changes nothing, when parts would hang together only by a line or a point, when the solid goes through itself, when a face is strongly bent, or when the check in step 5 fails. For a bent face, `triangulate_faces` first helps. Nothing is cut a little wrong.
+
+## Bent faces
+
+A face stays the one face that was made, whatever its number of corners, also when a corner is moved out of its plane. That is not a problem and nothing reports it as one. A bent face is drawn with a crease: `ISolidTriangulator` decides where, and drawing, measuring and exporting all ask it, so the crease is in the same place everywhere.
+
+- OBJ keeps every face as it is, bent or concave. A program that reads it may put the crease elsewhere. The only faces that are cut are those with a hole in them, such as a wall around a window, because the format has no way to write a hole; `level-export` says how many.
+- glTF (`glb`, `gltf`) can hold nothing but triangles, so it gets the ones that Fluint draws.
+- `level-export obj --triangulate` cuts everything, for a program that wants triangles. The level stays as it is.
+- `{"op": "triangulate_faces", "object": "floor", "faces": "up"}` cuts faces in the level itself, all of them without `faces`. The first triangle keeps the id of the face, and all keep its material and texture settings. On a strongly bent face the texture can shift, because each triangle now looks in its own direction.
+
+`SolidReport.IsPlanar` says whether all faces are flat, for calculations that need to know.
 
 ## Checking a level
 
@@ -63,7 +74,7 @@ It refuses with `cannot_cut`, and changes nothing, when parts would hang togethe
 | `door` | doorways that are too narrow or too low, or with too little free width in or in front of them | `min_width` 0.7 m, `min_height` 1.9 m, `clearance` 0.5 m | arches; openings without a floor beside them, closed completely, deeper than 1 m, lower than 1.2 m or narrower than 0.4 m; obstacles below 0.4 m |
 | `stairs` | flights of three or more equal steps that are too steep or have too little space above | `max_rise` 0.22 m, `min_run` 0.2 m, `min_headroom` 2 m | ramps; unequal steps; the step from the floor to the first one; where the stairs lead |
 | `entity` | entities inside a solid | `depth` 0.01 m | whether there is enough room around them; solids with a class, such as triggers, are allowed |
-| `geometry` | holes in the surface, faces that look inwards, are not flat or cross themselves | none | faces of one solid that go through each other |
+| `geometry` | holes in the surface, faces that look inwards or cross themselves | none | faces of one solid that go through each other |
 
 The limits are what is comfortable for a person, not a building code. The door and stairs rules recognise shapes, so an unusual one can be missed. "Nothing found" means that these seven rules found nothing.
 
@@ -88,7 +99,7 @@ context.Do("subtract", new { Objects = new[] { "house.south" }, Min = low, Max =
 | Contract (`Fluint.Layer`) | Lifetime | Implemented in | Who replaces or extends it |
 |---|---|---|---|
 | `ILevelEditor` | singleton | `Fluint.Levels.Editor` | replace, to change how edits, transactions and undo work |
-| `ILevelDocuments`, `ILevelPaths` | singleton | `Fluint.Levels.Editor` | replace |
+| `ILevelDocuments` | singleton | `Fluint.Levels.Editor` | replace |
 | `ILevelOperation` | instanced | `Fluint.Levels.Operations` | **add your own**: a new operation appears in `level-edit` by itself |
 | | | `Fluint.Levels.Blocks` | doors, windows, roofs, railings, spiral stairs |
 | `ISolidSplitter`, `ISolidSubtractor` | singleton | `Fluint.Levels.Operations` | replace, for a better cutting algorithm |
@@ -101,7 +112,8 @@ context.Do("subtract", new { Objects = new[] { "house.south" }, Min = low, Max =
 | `ILevelExporter` | instanced | `Fluint.Levels.Export` | **add your own**: a new format appears in `level-export` |
 | `ILevelViewRenderer` | singleton | `Fluint.Levels.Rendering` | replace |
 | `ICommand` | instanced | `Fluint.Levels.Commands` | add your own |
-| `ILevelFileStore` | host instance | `Fluint.Storage` | the program that hosts the modules |
+| `IVirtualFileSystem` | singleton | `Fluint.VirtualFileSystem.Base` | replace, to keep projects in another way |
+| `ILevelFileStore` | host instance | `Fluint.Storage` | the program that hosts the modules; only reads old files |
 
 No module refers to another one, and none keeps state: documents, sessions and undo histories are plain data that the host holds. That is why all modules can be replaced while a level is open.
 
@@ -114,6 +126,23 @@ The question is: *would two implementations that differ here corrupt documents o
 - **Stays**: `Solid`, `SolidTopology` (what "neighbour" and "closed" mean), `TextureMapping.Project` (what the stored numbers mean), `LevelJson` (the file and request format), and the parts of `PolygonMath` with one right answer, such as an area or a normal.
 - **In modules**: triangulation, cutting, validation, comparing, path rules, every operation. There are several good ways to do these.
 
-## Project files
+## Level files
 
-A `.fluint` file is an SQLite database with the application id `FLPR`: a row per object, and a row of JSON per component. Saving is one transaction. Components that this version does not know are kept as they are.
+A level is a text file, `levels/<name>.level`. The first line is about the file, and then there is one line of JSON for each object with all of its components:
+
+```
+{"fluint_level":1,"unit":"metre","axes":"right-handed, x east, y up, z south"}
+{"id":"ead488b70676c6f8-1","fluint.name":{"value":"lamps"},"fluint.group":{}}
+{"id":"ead488b70676c6f8-2","fluint.name":{"value":"lamp"},"fluint.entity":{"class_name":"light","properties":{"intensity":5}},"fluint.member":{"group":"ead488b70676c6f8-1"},"fluint.transform":{"position":[2,2.4,3],"rotation":[0,0,0,1]}}
+```
+
+- Objects are sorted by id, and in a line the name comes first and the other components follow in the order of the alphabet. So a moved door is one changed line in Git, and saving an unchanged level gives the same bytes.
+- It is UTF-8 with `\n` on every system. Reading also accepts the line ends of Windows and objects in another order, as a merge may leave them.
+- Components that this version does not know are kept as they are.
+- A damaged file is refused with the line and the reason, and so is one with an unresolved merge conflict. Nothing is guessed.
+
+`LevelDocuments` does this, in a module, with the text itself in `LevelText`.
+
+**When the file changes while the level is open**, for example by a Git checkout, saving refuses. `level-save --overwrite` replaces the file, `level-open <name> --reload` reads it again and loses unsaved changes. In the map editor, "Save as" with the same name replaces it, and opening it again reads it. The content is compared and not the time, so going to another branch and back is no change.
+
+**Files of older versions** (`.fluint`, an SQLite database) can be opened. Saving such a level writes `levels/<name>.level` and leaves the old file as it was.

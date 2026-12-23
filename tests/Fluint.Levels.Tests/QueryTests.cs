@@ -105,7 +105,6 @@ public class QueryTests
     [InlineData("SelfCrossing")]
     [InlineData("NonManifold")]
     [InlineData("Open")]
-    [InlineData("NotPlanar")]
     public void EachKindOfProblemIsFound(string kindName)
     {
         var kind = Enum.Parse<SolidProblemKind>(kindName);
@@ -118,7 +117,6 @@ public class QueryTests
             SolidProblemKind.InconsistentWinding => box.WithFaces(face => face.Id == 0 ? face with { Vertices = [.. face.Vertices.Reverse()] } : face),
             SolidProblemKind.Degenerate => box.WithPositions(vertex => vertex.Position with { Y = 0 }),
             SolidProblemKind.SelfCrossing => box.WithPositions(vertex => vertex.Id == box.Faces[0].Vertices[0] ? Beyond(box) : vertex.Position),
-            SolidProblemKind.NotPlanar => box.WithPositions(vertex => vertex.Id == 0 ? vertex.Position * 1.5f : vertex.Position),
             _ => null
         };
         if (broken == null)

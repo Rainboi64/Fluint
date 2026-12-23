@@ -24,8 +24,8 @@ namespace Fluint.Editor.Map;
 ///     It draws nothing and knows no window, so tests drive it with a made-up mouse.
 /// </summary>
 /// <remarks>
-///     Input goes to one consumer: a move, turn or scale that was started with a key, then the borders between the views,
-///     then the cameras, then the active tool, then keyboard shortcuts. Whoever uses it marks it as used, and the ones after it see nothing.
+///     Input goes to one consumer: a move, turn or scale that was started with a key, then the cameras, then the active tool,
+///     then keyboard shortcuts. Whoever uses it marks it as used, and the ones after it see nothing.
 /// </remarks>
 public sealed class MapController : IMapContext
 {
@@ -35,7 +35,6 @@ public sealed class MapController : IMapContext
     // Fingers that rest for this many seconds have finished; what comes next may be for another view.
     private const double TouchPause = 0.25;
 
-    private readonly PaneLayout _layout;
     private readonly Navigation _navigation = new();
     private readonly Func<IEnumerable<IMapTool>> _tools;
     private readonly LevelWorkspace _workspace;
@@ -66,7 +65,6 @@ public sealed class MapController : IMapContext
         Editor = editor;
         Documents = documents;
         Scene = new MapScene(triangulator);
-        _layout = new PaneLayout(workspace.Map);
         Actions = new MapActions(this);
         View = new MapView(LevelView.Top, new LevelCamera(Vector3.Zero, Vector3.Zero, 0.02f), new Vector2(1, 1));
         EnsureLevel();
@@ -87,8 +85,6 @@ public sealed class MapController : IMapContext
     {
         get;
     } = new();
-
-    public PaneLayout Layout => _layout;
 
     /// <summary>Which keys do what.</summary>
     public MapKeys Keys
@@ -289,21 +285,13 @@ public sealed class MapController : IMapContext
         return State.Panes.TryGetValue(kind, out var pane) ? ViewOf(kind, pane.Size) : null;
     }
 
-    /// <summary>Gives the views their places. Call it at the start of every frame.</summary>
-    /// <param name="position">The top-left corner of the space for the views, in window points.</param>
-    /// <param name="size">Its size.</param>
-    public void Arrange(Vector2 position, Vector2 size)
-    {
-        _layout.Arrange(position, size);
-    }
-
     /// <summary>One frame: takes over what others did to the level, then hands out the input.</summary>
     /// <param name="input">Mouse and keyboard; the mouse in window points.</param>
     /// <param name="time">Seconds since the last frame.</param>
-    /// <param name="mouse">False while the mouse is over a panel or a menu.</param>
+    /// <param name="over">The view the mouse is over, or null when it is over something else, such as a list or a menu.</param>
     /// <param name="keyboard">False while a text field has the keyboard.</param>
     /// <param name="fingers">What happened on the touchpad.</param>
-    public void Update(IInputManager input, double time, bool mouse, bool keyboard, GestureSnapshot fingers = default)
+    public void Update(IInputManager input, double time, LevelView? over, bool keyboard, GestureSnapshot fingers = default)
     {
         Message = Message with { Age = Message.Age + time };
         if (_frame++ % OperationsRefresh == 0)
@@ -326,11 +314,10 @@ public sealed class MapController : IMapContext
                                                                || input.IsMouseButtonHeld(MouseButton.Middle);
         var isPressed = input.IsMouseButtonJustPressed(MouseButton.Left) || input.IsMouseButtonJustPressed(MouseButton.Right)
                                                                         || input.IsMouseButtonJustPressed(MouseButton.Middle);
-        var borders = _captured == null && _layout.Update(pointer, input.IsMouseButtonJustPressed(MouseButton.Left),
-            input.IsMouseButtonHeld(MouseButton.Left), mouse && !Transform.IsRunning);
 
         // A drag belongs to the view where the button went down, even when the mouse leaves it.
-        var under = mouse && !borders ? _layout.At(pointer) : null;
+        // The tab above a view belongs to the panel but not to the view.
+        var under = over is { } view && State.Panes.TryGetValue(view, out var place) && place.Contains(pointer) ? over : null;
         if (!isHeld && !JustReleased(input))
         {
             _captured = null;
@@ -340,7 +327,7 @@ public sealed class MapController : IMapContext
             _captured = under;
         }
 
-        // Pressed somewhere else, on a panel or a border: the views do not react until all buttons are up.
+        // Pressed somewhere else, on a list or a border: the views do not react until all buttons are up.
         // What follows the mouse without a button stays in the view where it began.
         var kind = Transform.IsRunning ? Transform.View : _captured ?? (isHeld ? null : under);
         HasPointer = kind != null && State.Panes.ContainsKey(kind.Value);
@@ -348,9 +335,9 @@ public sealed class MapController : IMapContext
         {
             State.ActiveView = kind!.Value;
         }
-        else if (!State.Panes.ContainsKey(State.ActiveView))
+        else if (State.Panes.Count > 0 && !State.Panes.ContainsKey(State.ActiveView))
         {
-            State.ActiveView = State.Panes.Keys.FirstOrDefault(LevelView.Top);
+            State.ActiveView = State.Panes.Keys.First();
         }
 
         var pane = State.Panes.GetValueOrDefault(State.ActiveView, new MapPane(Vector2.Zero, new Vector2(800, 600)));

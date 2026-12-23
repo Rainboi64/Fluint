@@ -5,11 +5,11 @@
 //
 
 using System;
-using System.IO;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Threading;
+using Fluint.Layer.VirtualFileSystem;
 using Fluint.Layer.Windowing;
 
 namespace Fluint.Levels.Commands;
@@ -19,14 +19,15 @@ namespace Fluint.Levels.Commands;
                            "of the project. For a clean drawing of the level use level-picture.", Access = CommandAccess.Write)]
 [CommandThread(CommandThread.Caller)]
 public sealed class MapScreenshot(LevelWorkspace? workspace = null, IWindowCapture? capture = null, IMainThreadDispatcher? dispatcher = null,
-    ILevelViewRenderer? renderer = null, ILevelPaths? paths = null) : MapCommand<MapScreenshot.Arguments>(workspace)
+    ILevelViewRenderer? renderer = null, IVirtualFileSystem? project = null) : MapCommand<MapScreenshot.Arguments>(workspace)
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
 
     protected override CommandResult Execute(Arguments arguments)
     {
         var name = string.IsNullOrEmpty(arguments.File) ? "window.png" : arguments.File;
-        var path = Need(paths).Resolve(Path.Combine(Workspace.ProjectFolder, "pictures"), name, ".png");
+        var path = "pictures/" + WithEnding(name, ".png", "window.png");
+        Need(project).Find(path); // Refuses a bad name before the work is done.
         if (Need(dispatcher).IsMainThread)
         {
             throw new LevelEditException("cannot_wait", "The picture cannot be taken from the main thread, which would have to draw it.");
@@ -44,14 +45,14 @@ public sealed class MapScreenshot(LevelWorkspace? workspace = null, IWindowCaptu
         if (arguments.View is { } view)
         {
             var pane = dispatcher.Invoke(() => Map.Panes.TryGetValue(view, out var found) ? found : (MapPane?)null)
-                       ?? throw new LevelEditException("not_shown", $"The {view} view is not shown at the moment.", "Use map-layout first.");
+                       ?? throw new LevelEditException("not_shown", $"The {view} view is not shown at the moment.", "Use map-layout or panel-open first.");
             image = Cut(image, pane);
         }
 
         var png = Need(renderer).ToPng(new LevelImage(image.Width, image.Height, image.Pixels, []));
-        ProjectFiles.Write(path, png);
-        return Answer(new { File = Path.GetRelativePath(Workspace.ProjectFolder, path), FullPath = path, image.Width, image.Height },
-            $"Took {path}, {image.Width} x {image.Height}.", new CommandImage(png));
+        project!.Write(path, png);
+        return Answer(new { File = path, FullPath = FullPath(path), image.Width, image.Height },
+            $"Took {FullPath(path)}, {image.Width} x {image.Height}.", new CommandImage(png));
     }
 
     private static WindowImage Cut(WindowImage image, MapPane pane)

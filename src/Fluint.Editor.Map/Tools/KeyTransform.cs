@@ -13,6 +13,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI;
 
 namespace Fluint.Editor.Map.Tools;
 
@@ -151,12 +152,12 @@ public sealed class KeyTransform
         if (painter.View.IsFlat)
         {
             var (min, max) = BoxHandles.Rectangle(painter.View, box);
-            painter.Rectangle(min, max, MapColor.Accent, true);
+            painter.Rectangle(min, max, ThemeColor.Accent, true);
         }
 
         if (_mode == MapGizmo.Resize)
         {
-            Dimensions.Draw(painter, box, MapColor.Accent);
+            Dimensions.Draw(painter, box, ThemeColor.Accent);
         }
 
         if (painter.View.Kind == View)
@@ -164,7 +165,7 @@ public sealed class KeyTransform
             var at = painter.View.IsFlat
                 ? BoxHandles.Rectangle(painter.View, box).Max + new Vector2(0, 42)
                 : painter.View.ToScreen(box.Center) + new Vector2(0, 110);
-            painter.Label(at, _progress, _axis is { } axis ? SpatialGizmo.ColorOf(axis) : MapColor.Accent);
+            painter.Label(at, _progress, _axis is { } axis ? SpatialGizmo.ColorOf(axis) : ThemeColor.Accent);
         }
     }
 

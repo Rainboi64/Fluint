@@ -17,24 +17,15 @@ using Microsoft.Data.Sqlite;
 namespace Fluint.Storage;
 
 /// <summary>
-///     Project files (<c>.fluint</c>): one SQLite database per level, with its own schema and application id. See
-///     <see cref="ILevelFileStore" /> for why the host has this and not a module.
+///     Reads the levels of older versions (<c>.fluint</c>): one SQLite database per level, with its own schema and application
+///     id. See <see cref="ILevelFileStore" /> for why the host has this and not a module. New levels are text.
 /// </summary>
-/// <remarks>
-///     Unlike the application database a project file is not kept open: it is opened, read or written, and closed
-///     again. Between saves it is one complete file that can be copied, mailed or committed.
-/// </remarks>
 public sealed class LevelFileStore : ILevelFileStore
 {
     /// <summary>"FLPR" in ASCII (FLuint PRoject), stored in the file header.</summary>
     public const int ApplicationId = 0x464C5052;
 
-    /// <summary>To change it, add a migration at the end; never edit one that has shipped.</summary>
-    /// <remarks>
-    ///     Objects are rows and components are rows with their stable name and their value as JSON. That way a new
-    ///     component needs no new table, one that this version does not know can still be kept, and the file can be
-    ///     read with any SQLite tool.
-    /// </remarks>
+    /// <summary>What such a file looks like. It has shipped and is not developed further, so never edit it.</summary>
     public static DatabaseSchema Schema
     {
         get;
@@ -67,7 +58,7 @@ public sealed class LevelFileStore : ILevelFileStore
     /// </summary>
     /// <param name="services">The container that is being filled.</param>
     /// <param name="commandLine">
-    ///     <c>--project &lt;folder&gt;</c> chooses the only folder that commands may write to. Without it that is
+    ///     <c>--project &lt;folder&gt;</c> chooses the folder of the project. Without it that is
     ///     <c>projects</c> next to the program.
     /// </param>
     public static void RegisterWith(ModuleCollection services, IReadOnlyList<string> commandLine)
@@ -88,83 +79,37 @@ public sealed class LevelFileStore : ILevelFileStore
         services.AddInstance(new LevelWorkspace(folder));
     }
 
-    public void Write(string path, LevelFile content)
+    public LevelFile Read(byte[] content, byte[]? log = null)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
         ArgumentNullException.ThrowIfNull(content);
 
-        Guard(path, "written", () =>
+        // A copy, because SQLite writes into the folder of a file even when it only reads.
+        var folder = Directory.CreateTempSubdirectory("fluint-level-");
+        try
         {
-            using var database = SqliteDatabase.Open(path, Schema);
-            database.Write(connection => Replace(connection, content));
-            return true;
-        });
-    }
+            var path = Path.Combine(folder.FullName, "level.fluint");
+            File.WriteAllBytes(path, content);
+            if (log != null)
+            {
+                File.WriteAllBytes(path + "-wal", log);
+            }
 
-    public LevelFile Read(string path)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        if (!File.Exists(path))
-        {
-            // Opening would create an empty one.
-            throw new LevelEditException("file_not_found", $"There is no file \"{path}\".");
-        }
-
-        return Guard(path, "read", () =>
-        {
             using var database = SqliteDatabase.Open(path, Schema);
             return database.Read(ReadAll);
-        });
-    }
-
-    // Writes only the rows that differ, so saving a large level after a small change is quick. The caller's
-    // transaction makes it all or nothing.
-    private static void Replace(SqliteConnection connection, LevelFile content)
-    {
-        var old = ReadAll(connection);
-        var objects = content.Objects.ToHashSet();
-        var oldObjects = old.Objects.ToHashSet();
-        var components = content.Components.ToDictionary(row => (row.ObjectId, row.TypeName), row => row.Json);
-        var oldComponents = old.Components.ToDictionary(row => (row.ObjectId, row.TypeName), row => row.Json);
-
-        foreach (var id in oldObjects.Where(id => !objects.Contains(id)))
-        {
-            Execute("DELETE FROM objects WHERE id = $id", ("$id", ToBytes(id))); // Takes its components with it.
         }
-
-        foreach (var (id, type) in oldComponents.Keys.Where(key => objects.Contains(key.ObjectId) && !components.ContainsKey(key)))
+        catch (StorageException exception)
         {
-            Execute("DELETE FROM components WHERE object_id = $id AND type = $type", ("$id", ToBytes(id)), ("$type", type));
+            // Modules know nothing of SQLite, so its errors become the one kind of error the level editor has.
+            throw new LevelEditException("not_a_level", exception.Message, "Choose another file.");
         }
-
-        foreach (var id in content.Objects.Where(id => !oldObjects.Contains(id)))
+        catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException
+                                              or ArgumentException or InvalidCastException)
         {
-            Execute("INSERT INTO objects (id) VALUES ($id)", ("$id", ToBytes(id)));
+            throw new LevelEditException("file_error", $"The file could not be read: {exception.Message}");
         }
-
-        foreach (var (key, json) in components)
+        finally
         {
-            if (!oldComponents.TryGetValue(key, out var before) || before != json)
-            {
-                Execute("""
-                        INSERT INTO components (object_id, type, value) VALUES ($id, $type, $value)
-                        ON CONFLICT (object_id, type) DO UPDATE SET value = excluded.value
-                        """, ("$id", ToBytes(key.ObjectId)), ("$type", key.TypeName), ("$value", json));
-            }
-        }
-
-        foreach (var (name, value) in content.Metadata)
-        {
-            Execute("""
-                    INSERT INTO metadata (name, value) VALUES ($name, $value)
-                    ON CONFLICT (name) DO UPDATE SET value = excluded.value
-                    """, ("$name", name), ("$value", value));
-        }
-
-        void Execute(string sql, params ReadOnlySpan<(string, object?)> parameters)
-        {
-            using var command = connection.Command(sql, parameters);
-            command.ExecuteNonQuery();
+            folder.Delete(true);
         }
     }
 
@@ -190,47 +135,11 @@ public sealed class LevelFileStore : ILevelFileStore
             }
         }
 
-        var metadata = new Dictionary<string, string>();
-        using (var command = connection.Command("SELECT name, value FROM metadata"))
-        using (var reader = command.ExecuteReader())
-        {
-            while (reader.Read())
-            {
-                metadata.Add(reader.GetString(0), reader.GetString(1));
-            }
-        }
-
-        return new LevelFile(objects, components, metadata);
-    }
-
-    private static byte[] ToBytes(StableId id)
-    {
-        var bytes = new byte[16];
-        BinaryPrimitives.WriteUInt64BigEndian(bytes, id.Peer);
-        BinaryPrimitives.WriteUInt64BigEndian(bytes.AsSpan(8), id.Sequence);
-        return bytes;
+        return new LevelFile(objects, components);
     }
 
     private static StableId ToId(byte[] bytes)
     {
         return new StableId(BinaryPrimitives.ReadUInt64BigEndian(bytes), BinaryPrimitives.ReadUInt64BigEndian(bytes.AsSpan(8)));
-    }
-
-    // Modules know nothing of SQLite, so its errors become the one kind of error the level editor has.
-    private static T Guard<T>(string path, string verb, Func<T> work)
-    {
-        try
-        {
-            return work();
-        }
-        catch (StorageException exception)
-        {
-            throw new LevelEditException("not_a_project_file", exception.Message, "Choose another file.");
-        }
-        catch (Exception exception) when (exception is SqliteException or IOException or UnauthorizedAccessException
-                                              or ArgumentException or InvalidCastException)
-        {
-            throw new LevelEditException("file_error", $"\"{path}\" could not be {verb}: {exception.Message}");
-        }
     }
 }

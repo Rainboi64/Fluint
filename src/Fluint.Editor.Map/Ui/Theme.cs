@@ -5,15 +5,18 @@
 //
 
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Fluint.Editor.Map.Rendering;
 using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
 using ImGuiNET;
 using Vector2 = System.Numerics.Vector2;
 using Vector4 = System.Numerics.Vector4;
 
 namespace Fluint.Editor.Map.Ui;
 
-/// <summary>The theme of Fluint as the panels of this editor use it, and small helpers for drawing.</summary>
+/// <summary>The theme of Fluint, and small helpers, for the parts that still draw with ImGui: menu, tool bar, status bar and dialogs.</summary>
 /// <remarks>ImGui's own style is set from the same theme for the whole program, so only what is drawn by hand is here.</remarks>
 internal sealed class Theme(ThemeValues values)
 {
@@ -78,6 +81,45 @@ internal sealed class Theme(ThemeValues values)
         var at = ImGui.GetCursorScreenPos();
         Text(ImGui.GetWindowDrawList(), at, text, Color(Palette.Muted));
         ImGui.Dummy(new Vector2(0, Small + 2));
+    }
+
+    /// <summary>The one button of a dialog that most people want.</summary>
+    public bool Primary(string text, float width)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Button, Vector(Palette.Accent));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Vector(Palette.AccentHover));
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Vector(Palette.AccentPressed));
+        ImGui.PushStyleColor(ImGuiCol.Text, Vector(Palette.Backdrop));
+        var pressed = ImGui.Button(text, new Vector2(width, 30));
+        ImGui.PopStyleColor(4);
+        return pressed;
+    }
+
+    /// <summary>What <see cref="IPanelUi" /> does with an icon, for the buttons of the tool bar.</summary>
+    public static void Icon(ImDrawListPtr list, PanelIcon icon, Vector2 center, uint color, float size = 18)
+    {
+        foreach (var line in icon.Lines)
+        {
+            Path(line);
+            list.PathStroke(color, line.Count > 2 && line[0] == line[^1] ? ImDrawFlags.Closed : ImDrawFlags.None, icon.LineWidth ?? Math.Max(size / 12, 1.3f));
+        }
+
+        foreach (var area in icon.Areas)
+        {
+            Path(area);
+            list.PathFillConvex(color);
+        }
+
+        return;
+
+        void Path(IReadOnlyList<Layer.Mathematics.Vector2> points)
+        {
+            list.PathClear();
+            foreach (var point in points.Count > 2 && points[0] == points[^1] ? points.Skip(1) : points)
+            {
+                list.PathLineTo(center + new Vector2(point.X - 0.5f, point.Y - 0.5f) * size);
+            }
+        }
     }
 
     public static void Tooltip(string text)

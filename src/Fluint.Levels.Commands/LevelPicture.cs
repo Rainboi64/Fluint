@@ -4,9 +4,9 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using System.IO;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
+using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Levels.Commands;
 
@@ -15,7 +15,7 @@ namespace Fluint.Levels.Commands;
                           "coordinates in metres and names; perspective is shaded 3D.",
     Access = CommandAccess.Write)]
 public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRenderer? renderer = null,
-    ILevelEditor? editor = null, ILevelPaths? paths = null) : LevelCommand<LevelPicture.Arguments>(workspace)
+    ILevelEditor? editor = null, IVirtualFileSystem? project = null) : LevelCommand<LevelPicture.Arguments>(workspace)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -26,7 +26,8 @@ public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRen
         }
 
         var name = string.IsNullOrEmpty(arguments.File) ? $"{arguments.View.ToString().ToLowerInvariant()}.png" : arguments.File;
-        var path = Need(paths).Resolve(Path.Combine(Workspace.ProjectFolder, "pictures"), name, ".png");
+        var path = "pictures/" + WithEnding(name, ".png", "plan.png");
+        Need(project).Find(path); // Refuses a bad name before the work is done.
         var image = Need(renderer).Render(Level, new LevelViewOptions
         {
             View = arguments.View,
@@ -40,9 +41,9 @@ public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRen
         });
         // Pictures are for looking at once, so the previous one of the same name is replaced without asking.
         var png = Need(renderer).ToPng(image);
-        ProjectFiles.Write(path, png);
-        return Answer(new { File = Path.GetRelativePath(Workspace.ProjectFolder, path), FullPath = path, image.Width, image.Height, image.Notes },
-            string.Join('\n', [$"Drew {path}.", .. image.Notes]), new CommandImage(png));
+        project!.Write(path, png);
+        return Answer(new { File = path, FullPath = FullPath(path), image.Width, image.Height, image.Notes },
+            string.Join('\n', [$"Drew {FullPath(path)}.", .. image.Notes]), new CommandImage(png));
     }
 
     public sealed class Arguments

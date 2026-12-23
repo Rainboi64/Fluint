@@ -32,6 +32,7 @@ public sealed class ObjExporter : ILevelExporter
 
         // OBJ counts from 1 and through the whole file, not per object.
         var (positionCount, uvCount, normalCount) = (0, 0, 0);
+        var cut = 0;
         foreach (var node in scene.Nodes)
         {
             if (node.Mesh is not { } mesh)
@@ -73,12 +74,14 @@ public sealed class ObjExporter : ILevelExporter
                     text.Append("usemtl ").Append(materialNames[material]).Append('\n');
                 }
 
-                // Programs split polygons in their own way, which only works for flat convex ones.
-                if (polygon.IsConvexAndFlat)
+                // A face stays the one face that the person made, also when it is bent or concave.
+                if (!polygon.HasHoles && !options.Triangulate)
                 {
                     text.Append("f ").AppendJoin(' ', corners).Append('\n');
                     continue;
                 }
+
+                cut++;
 
                 for (var i = 0; i < polygon.Triangles.Length; i += 3)
                 {
@@ -95,12 +98,23 @@ public sealed class ObjExporter : ILevelExporter
         }
 
         var entities = scene.Nodes.Count(node => node.Kind == LevelObjectKind.Entity);
+        var warnings = new List<string>();
+        if (entities > 0)
+        {
+            warnings.Add($"OBJ cannot hold entities; {entities} were left out. Use glb to keep them.");
+        }
+
+        if (cut > 0 && !options.Triangulate)
+        {
+            warnings.Add($"OBJ cannot hold a face with a hole in it, such as a wall around a doorway; {cut} {(cut == 1 ? "face was" : "faces were")} cut into triangles.");
+        }
+
         return new LevelExportResult(
             [
                 new LevelExportFile(options.Name + ".obj", Encoding.UTF8.GetBytes(text.ToString())),
                 new LevelExportFile(options.Name + ".mtl", Encoding.UTF8.GetBytes(library.ToString()))
             ],
-            entities > 0 ? [$"OBJ cannot hold entities; {entities} were left out. Use glb to keep them."] : []);
+            warnings);
     }
 
     private static void Line(StringBuilder text, string kind, Double3 value)

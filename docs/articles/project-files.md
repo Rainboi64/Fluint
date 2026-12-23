@@ -1,0 +1,80 @@
+# Project files
+
+A project is a normal folder, so Git works with it from the first day:
+
+```
+house/
+  .gitignore
+  levels/house.level
+  prefabs/door.prefab
+  textures/brick.png
+  exports/            made by level-export, ignored by Git
+  pictures/           made by level-picture and map-screenshot, ignored by Git
+  .trash/             deleted files, ignored by Git
+```
+
+`--project <folder>` chooses it. Without that it is `projects` next to the program.
+
+## For modules: `IVirtualFileSystem`
+
+Everything that reads or writes a file of the project goes through `IVirtualFileSystem` in `Fluint.Layer`, never through `System.IO`. Today `Fluint.VirtualFileSystem.Base` keeps the files in a folder. Something that packs a project into one file can replace it later, and no caller changes.
+
+```csharp
+public sealed class BrickCounter(IVirtualFileSystem project)
+{
+    private long _seen = -1;
+    private int _count;
+
+    public int Count
+    {
+        get
+        {
+            if (project.Revision is var now && now != _seen)
+            {
+                _seen = now;
+                _count = project.List("textures").Count(file => file.Name.StartsWith("brick"));
+            }
+
+            return _count;
+        }
+    }
+}
+```
+
+There is no event. A subscription would keep a replaced module in memory, so callers compare `Revision`. It also goes up when another program changed something, such as a Git checkout or an image editor. Somebody has to ask for that: then the folder is looked through on another thread, at most four times a second, and less often when the project is so large that looking takes long. Asking costs next to nothing, so it may be done on every frame.
+
+## Paths
+
+A file has exactly one path, so paths can be compared as text.
+
+- Relative to the project, with `/` on every system. No `..`, no absolute paths, no `\`.
+- **Capitals count everywhere.** `Brick.png` for a file called `brick.png` is refused with the right spelling. Windows and macOS would find it, and the project would break on Linux. `Move` can change the capitals of a name.
+- A new name has to work on Windows, macOS and Linux: no `: * ? " < > |`, no space or dot at the end, no `con` or `aux.png`.
+- Names that start with a dot are not part of the project. `.git` can be neither seen nor changed.
+- Links are not part of the project, wherever they lead.
+- Folders that Fluint loads code from are closed: the source of modules (`--hotswap`), the modules, and the program itself, should they be inside the project.
+
+## Writing and deleting
+
+A file is first written beside its place and then moved over the old one, so nobody ever sees half a file.
+
+Deleting moves to `.trash/<date and time>/<path>`. To get something back, move it out by hand, or use `file-move` with the path that `file-delete` answered. The trash is never emptied by itself; delete the folder when you do not need it any more.
+
+The `.gitignore` is written together with the first folder of a project, if there is none. It is never changed afterwards. Fluint does not run Git.
+
+## Commands
+
+| Command | |
+|---|---|
+| `files [folder] --all` | lists files with their sizes, at most 300 |
+| `file-read <path> --from 1 --lines 500` | shows a text file, at most about 50,000 characters at once |
+| `file-write <path> <text>` | writes `.level`, `.prefab`, `.json`, `.txt`, `.md` or `.csv` |
+| `file-move <from> <to>` | moves or renames, and brings back from the trash |
+| `file-delete <path>` | moves to the trash |
+
+Agents may use them all, so they are careful:
+
+- Only data can be written, no scripts or libraries, and a move cannot change the ending.
+- Nothing is replaced without `--overwrite`, and then the old file goes to the trash.
+- A level that is open with unsaved changes is not written, and an open level is not deleted. When one is moved, the open level follows.
+- A level that was written but cannot be opened is reported at once, with the line.

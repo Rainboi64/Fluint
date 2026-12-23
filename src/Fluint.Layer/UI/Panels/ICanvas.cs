@@ -6,14 +6,14 @@
 
 #nullable enable
 
+using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.UI.Panels;
 
 /// <summary>A free area in a panel. Positions and sizes are in points from its top-left corner.</summary>
 /// <remarks>
-///     These are the flat marks of <see cref="Levels.Map.IMapPainter" />, with the same names and parameters. When the map views become
-///     panels, that interface can extend this one and keep only what it adds: the view, and lines in the world.
+///     A canvas over a view of the level is a <see cref="Levels.Map.IMapPainter" />, which adds the view and lines in the world.
 /// </remarks>
 public interface ICanvas
 {
@@ -34,6 +34,18 @@ public interface ICanvas
         get;
     }
 
+    /// <summary>Where its corner is in the window, in points. The mouse of <see cref="Input.IInputManager" /> is measured from there too.</summary>
+    Vector2 Position
+    {
+        get;
+    }
+
+    /// <summary>Pixels per point, for a picture that is as sharp as the display.</summary>
+    Vector2 Scale
+    {
+        get;
+    }
+
     void Line(Vector2 from, Vector2 to, CanvasColor color, float width = 1.5f);
 
     /// <summary>A rectangle with a faint filling.</summary>
@@ -46,6 +58,18 @@ public interface ICanvas
 
     /// <summary>A short text on a dark plate, centred on a point and kept inside the canvas.</summary>
     void Label(Vector2 center, string text, CanvasColor color);
+
+    /// <summary>A filled rectangle without a border.</summary>
+    void Fill(Vector2 from, Vector2 to, CanvasColor color, float opacity = 1, float rounding = 0);
+
+    /// <summary>One line of text that begins at a point.</summary>
+    void Text(Vector2 at, string text, CanvasColor color, float size = 13);
+
+    /// <summary>How wide a text will be, in points.</summary>
+    float WidthOf(string text, float size = 13);
+
+    /// <summary>A picture from the graphics card, for example a view that was drawn into a render target. Its first row is always at the top.</summary>
+    void Image(TextureView picture, Vector2 from, Vector2 to);
 }
 
 /// <summary>A colour of the theme: just write <c>ThemeColor.Accent</c>. Or one that is itself what is shown, as in a colour wheel.</summary>
