@@ -32,12 +32,17 @@ public sealed class MapController : IMapContext
     // How often the list of operations is asked for again, in frames. A new module shows up within half a second.
     private const int OperationsRefresh = 30;
 
+    // Fingers that rest for this many seconds have finished; what comes next may be for another view.
+    private const double TouchPause = 0.25;
+
     private readonly PaneLayout _layout;
     private readonly Navigation _navigation = new();
     private readonly Func<IEnumerable<IMapTool>> _tools;
     private readonly LevelWorkspace _workspace;
     private IMapTool? _activeTool;
     private LevelView? _captured;
+    private LevelView? _touched;
+    private double _sinceTouch = double.MaxValue;
     private LevelDocument? _document;
     private long _frame;
     private IReadOnlyList<OperationInfo> _operations = [];
@@ -295,7 +300,8 @@ public sealed class MapController : IMapContext
     /// <param name="time">Seconds since the last frame.</param>
     /// <param name="mouse">False while the mouse is over a panel or a menu.</param>
     /// <param name="keyboard">False while a text field has the keyboard.</param>
-    public void Update(IInputManager input, double time, bool mouse, bool keyboard)
+    /// <param name="fingers">What happened on the touchpad.</param>
+    public void Update(IInputManager input, double time, bool mouse, bool keyboard, GestureSnapshot fingers = default)
     {
         Message = Message with { Age = Message.Age + time };
         if (_frame++ % OperationsRefresh == 0)
@@ -353,7 +359,8 @@ public sealed class MapController : IMapContext
 
         if (!IsDragging)
         {
-            _navigation.Update(State, Session, View, HasPointer, SelectionBounds?.Center ?? View.Camera.Target, frame, Keys);
+            _navigation.Update(State, Session, View, HasPointer, SelectionBounds?.Center ?? View.Camera.Target, frame, Keys, fingers.IsTouchpadScroll);
+            Follow(fingers, input, time, under, pointer, isHeld);
             View = ViewOf(State.ActiveView, pane.Size);
         }
 
@@ -378,6 +385,40 @@ public sealed class MapController : IMapContext
         _activeTool?.Cancel(this);
         _activeTool = null;
         State.Panes.Clear();
+    }
+
+    // Like a drag, a gesture belongs to the view where it began. That matters most for the inertia after a swipe, during
+    // which the mouse is often on its way to somewhere else.
+    private void Follow(GestureSnapshot fingers, IInputManager input, double time, LevelView? under, Vector2 pointer, bool isHeld)
+    {
+        _sinceTouch += time;
+        if (isHeld)
+        {
+            _touched = null; // A click stops the inertia.
+        }
+
+        if (fingers.IsEmpty)
+        {
+            return;
+        }
+
+        if (fingers.HasBegun || _sinceTouch > TouchPause)
+        {
+            _touched = isHeld ? null : under;
+        }
+
+        _sinceTouch = 0;
+        if (_touched is not { } kind || !State.Panes.TryGetValue(kind, out var pane))
+        {
+            return;
+        }
+
+        var view = ViewOf(kind, pane.Size);
+        Navigation.Follow(Session, view, pointer - pane.Position, SelectionBounds?.Center ?? view.Camera.Target, fingers, input);
+        if (fingers.IsDoubleTap)
+        {
+            Actions.Frame();
+        }
     }
 
     private static bool JustReleased(IInputManager input)

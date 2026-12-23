@@ -45,6 +45,9 @@ internal sealed class MapDriver : IDisposable
 
     public ScriptedInput Input { get; } = new();
 
+    /// <summary>For the next frame.</summary>
+    public GestureSnapshot Fingers { get; set; }
+
     public LevelDocument Document => Map.Document;
 
     public LevelSession Session => Map.Session;
@@ -59,7 +62,8 @@ internal sealed class MapDriver : IDisposable
         for (var i = 0; i < count; i++)
         {
             Map.Arrange(Vector2.Zero, new Vector2(800, 600));
-            Map.Update(Input, 1 / 60.0, true, true);
+            Map.Update(Input, 1 / 60.0, true, true, Fingers);
+            Fingers = default;
             Input.NextFrame();
             Input.MouseScrollDelta = Vector2.Zero;
         }

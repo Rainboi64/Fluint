@@ -204,7 +204,8 @@ public sealed class MapWindow : IDisposable
 
         var map = _controller;
         map.Arrange(new Layer.Mathematics.Vector2(position.X, position.Y), new Layer.Mathematics.Vector2(area.X, area.Y));
-        map.Update(window.InputManager, io.DeltaTime, hasMouse && !_dialogs.IsOpen, !io.WantTextInput && !_dialogs.IsOpen);
+        map.Update(window.InputManager, io.DeltaTime, hasMouse && !_dialogs.IsOpen, !io.WantTextInput && !_dialogs.IsOpen,
+            window.GestureManager?.Snapshot ?? default);
         map.Arrange(new Layer.Mathematics.Vector2(position.X, position.Y), new Layer.Mathematics.Vector2(area.X, area.Y));
 
         var others = map.Document.Sessions.Where(session => session != map.Session).SelectMany(session => session.Selection.Objects).ToList();

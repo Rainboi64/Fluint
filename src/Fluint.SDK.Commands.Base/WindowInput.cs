@@ -18,7 +18,7 @@ namespace Fluint.SDK.Commands.Base;
 /// <summary>Plays a made-up mouse and keyboard in the real window, for testing the editor from end to end.</summary>
 [Command("window-input", "Moves a made-up mouse and presses keys in the editor window, for tests. Only works when Fluint was started with --scripted-input. " +
                          "Steps are separated by \";\": move X Y, down|up left|right|middle, click X Y [left|right|middle], drag X1 Y1 X2 Y2 [button], " +
-                         "wheel N, key Ctrl+Z, hold Shift, release Shift, text hello, wait FRAMES. Positions are in window points.",
+                         "wheel N, swipe DX DY (two fingers), pinch 0.2, twist DEGREES, doubletap, key Ctrl+Z, hold Shift, release Shift, text hello, wait FRAMES. Positions are in window points.",
     Access = CommandAccess.Write)]
 [CommandThread(CommandThread.Caller)]
 public sealed class WindowInput(IInputScript script = null) : Command<WindowInput.Arguments>
@@ -58,6 +58,8 @@ public sealed class WindowInput(IInputScript script = null) : Command<WindowInpu
     // Turns steps into one entry per frame.
     private sealed class Recorder
     {
+        private const int GestureFrames = 8;
+
         private readonly List<InputScriptFrame> _frames = [];
         private ImmutableHashSet<MouseButton> _buttons;
         private ImmutableHashSet<Key> _keys;
@@ -110,6 +112,19 @@ public sealed class WindowInput(IInputScript script = null) : Command<WindowInpu
                     case "wheel":
                         Frame(new Vector2(0, Number(words, 1)));
                         break;
+                    case "swipe":
+                        var way = new Vector2(Number(words, 1), Number(words, 2)) / GestureFrames;
+                        Gesture(new GestureSnapshot { PanDelta = way, IsTouchpadScroll = true }, way / 10);
+                        break;
+                    case "pinch":
+                        Gesture(new GestureSnapshot { MagnificationDelta = Number(words, 1) / GestureFrames });
+                        break;
+                    case "twist":
+                        Gesture(new GestureSnapshot { RotationDelta = Number(words, 1) / GestureFrames * MathF.PI / 180 });
+                        break;
+                    case "doubletap":
+                        _frames.Add(new InputScriptFrame(_pointer, _keys, _buttons, default, "", new GestureSnapshot { IsDoubleTap = true, HasBegun = true }));
+                        break;
                     case "key":
                         var keys = Keys(words);
                         var held = _keys;
@@ -149,6 +164,15 @@ public sealed class WindowInput(IInputScript script = null) : Command<WindowInpu
             _pointer = to;
             Frame();
             Frame(); // The UI notices what is under the mouse one frame later.
+        }
+
+        // The wheel moves with it, like it does with a real touchpad.
+        private void Gesture(GestureSnapshot step, Vector2 scroll = default)
+        {
+            for (var i = 0; i < GestureFrames; i++)
+            {
+                _frames.Add(new InputScriptFrame(_pointer, _keys, _buttons, scroll, "", step with { HasBegun = i == 0 }));
+            }
         }
 
         private void Press(MouseButton button)

@@ -172,6 +172,7 @@ public class Window : IWindow
         Profiler.Begin("Update");
 
         FrameTime = delay;
+        GestureManager?.Update();
 
         foreach (var ghost in _puppets)
         {
