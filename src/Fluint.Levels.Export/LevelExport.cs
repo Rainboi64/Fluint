@@ -44,13 +44,20 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             .Where(exporter => string.Equals(exporter.Format.Name, format, StringComparison.OrdinalIgnoreCase)).ToList();
         return matches.Count switch
         {
-            1 => matches[0].Export(BuildScene(document, options), options),
+            1 => WithPrefabProblems(matches[0].Export(BuildScene(document, options), options)),
             0 => throw new LevelEditException("unknown_format", $"There is no exporter for \"{format}\".",
                 $"There are: {string.Join(", ", GetFormats().Select(known => known.Name))}."),
             _ => throw new LevelEditException("ambiguous_format",
                 $"Several modules export \"{format}\": {string.Join(", ", matches.Select(m => m.GetType().FullName))}.",
                 "Deactivate all but one of them in the module manifest.")
         };
+
+        LevelExportResult WithPrefabProblems(LevelExportResult result)
+        {
+            var problems = document.PrefabProblems().Where(item => options.IncludeHidden || !document.IsHidden(item.Copy))
+                .GroupBy(item => item.Problem).Select(group => $"{group.Count()} {(group.Count() == 1 ? "copy is" : "copies are")} not complete in the file. {group.Key}").ToList();
+            return problems.Count > 0 ? result with { Warnings = [.. problems, .. result.Warnings] } : result;
+        }
     }
 
     public ExportScene BuildScene(LevelDocument document, LevelExportOptions? options = null)
@@ -59,6 +66,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
         var includeHidden = options?.IncludeHidden ?? false;
         var nodes = new List<ExportNode>();
         var added = new HashSet<Entity>();
+        var shared = new Dictionary<Solid, (Pose Texture, ExportMesh Mesh)>(ReferenceEqualityComparer.Instance);
 
         // Objects outside of any group first, and the members of a group right after it.
         var children = document.Objects().ToLookup(document.GroupOf);
@@ -87,6 +95,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             }
 
             var pose = kind == LevelObjectKind.Group ? Pose.Identity : document.PoseOf(entity);
+            var content = document.ContentOf(entity);
             var isEntity = document.Registry.TryGet<EntityClass>(entity, out var data);
             nodes.Add(new ExportNode
             {
@@ -95,10 +104,11 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
                 Parent = parent,
                 Kind = kind,
                 Pose = pose,
+                Prefab = content?.Path,
                 Layer = document.LayerOf(entity) is { } layer ? document.NameOf(layer) : null,
                 EntityClass = isEntity ? data.ClassName : null,
                 Properties = isEntity ? data.Properties : PropertyMap.Empty,
-                Mesh = document.TryGetSolid(entity, out var solid) ? BuildMesh(solid, pose) : null
+                Mesh = content == null && document.TryGetSolid(entity, out var solid) ? BuildMesh(solid, pose) : null
             });
 
             var index = nodes.Count - 1;
@@ -106,6 +116,33 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             {
                 Add(member, index);
             }
+
+            foreach (var part in content?.Pieces.Where(part => !part.IsPlaceholder && (includeHidden || !part.IsHidden)) ?? [])
+            {
+                nodes.Add(new ExportNode
+                {
+                    Id = part.Id,
+                    Name = $"{document.NameOf(entity)}/{part.Name}",
+                    Parent = index,
+                    Kind = part.Solid != null ? LevelObjectKind.Solid : LevelObjectKind.Entity,
+                    Pose = pose.ToWorld(part.Pose),
+                    Local = part.Pose,
+                    Layer = nodes[index].Layer,
+                    EntityClass = part.Role?.ClassName,
+                    Properties = part.Role?.Properties ?? PropertyMap.Empty,
+                    Mesh = part.Solid != null ? SharedMesh(part.Solid, part.TexturePose) : null
+                });
+            }
+        }
+
+        ExportMesh SharedMesh(Solid solid, Pose texture)
+        {
+            if (!shared.TryGetValue(solid, out var known) || known.Texture != texture)
+            {
+                shared[solid] = known = (texture, BuildMesh(solid, texture));
+            }
+
+            return known.Mesh;
         }
     }
 
