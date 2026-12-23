@@ -1,11 +1,11 @@
 using System.Numerics;
 using System.Reflection;
 using Fluint.Diagnostics.Base;
-using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Threading;
+using Fluint.Layer.UI;
 using Fluint.Tasks.Base;
 using Fluint.UI.Base;
 using ImGuiNET;
@@ -33,7 +33,7 @@ public sealed class ToastTests : IDisposable
         modules.AddInstance<INotificationProvider>(_provider);
         // Not bound to a loop, so it runs what is posted at once.
         modules.AddInstance<IMainThreadDispatcher>(new MainThreadDispatcher());
-        modules.AddInstance<IConfigurationManager>(new InMemoryConfigurationManager());
+        modules.AddInstance<ITheme>(DispatchProxy.Create<ITheme, DefaultTheme>());
         modules.AddInstance<ILocalizationManager>(DispatchProxy.Create<ILocalizationManager, Untranslated>());
         _toast = new Toast(modules.GenerateModulePacket(null));
         _toast.Begin("toast");
@@ -89,6 +89,16 @@ public sealed class ToastTests : IDisposable
         protected override object Invoke(MethodInfo targetMethod, object[] args)
         {
             return targetMethod.ReturnType == typeof(string) ? args.FirstOrDefault() ?? "" : null;
+        }
+    }
+
+    public class DefaultTheme : DispatchProxy
+    {
+        private readonly ThemeValues _values = new();
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            return method!.ReturnType == typeof(ThemeValues) ? _values : null;
         }
     }
 }
