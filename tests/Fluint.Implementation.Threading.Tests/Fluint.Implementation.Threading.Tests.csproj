@@ -18,7 +18,7 @@
         <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Jobs.Base\Fluint.Jobs.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj"/>
-        <ProjectReference Include="..\..\src\Fluint.SDK.Lambdas.Base\Fluint.SDK.Lambdas.Base.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.SDK.Commands.Base\Fluint.SDK.Commands.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Graphics.Base\Fluint.Graphics.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Editor.Base\Fluint.Editor.Base.csproj"/>
         <ProjectReference Include="..\..\experimental\Fluint.Graphics.RayTracer\Fluint.Graphics.RayTracer.csproj"/>

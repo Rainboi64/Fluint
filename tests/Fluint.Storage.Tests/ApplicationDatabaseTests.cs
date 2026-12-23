@@ -373,7 +373,7 @@ public class ApplicationDatabaseTests
 
         Assert.True(overrides.ClearPreferredImplementation(renderer));
         Assert.Null(overrides.GetPreferredImplementation(renderer));
-        Assert.Single(overrides.Snapshot().PreferredImplementations);
+        Assert.DoesNotContain(renderer, overrides.Snapshot().PreferredImplementations.Keys);
     }
 
     [Fact]

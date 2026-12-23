@@ -43,7 +43,7 @@ public enum InitializationMethod
     /// <summary>
     ///     Every class that implements the interface is created once, and all of them are handed out together
     ///     as a list (<see cref="DependencyInjection.ModulePacket.GetInstances()" />). Used for plug-in style
-    ///     modules such as jobs, console lambdas and tools. The packet owns them, like singletons.
+    ///     modules such as jobs, console commands and tools. The packet owns them, like singletons.
     /// </summary>
     Instanced = 2
 }

@@ -127,7 +127,7 @@ public sealed class TestModules
             private set;
         }
 
-        public void Push(ICommand command)
+        public void Push(IUndoableEdit command)
         {
             Pushes++;
             _inner.Push(command);

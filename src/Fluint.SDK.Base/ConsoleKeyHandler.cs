@@ -33,6 +33,16 @@ public class ConsoleKeyHandler
 
     private string[] _suggestions;
 
+    /// <summary>
+    ///     Asked on the first Tab press: given the text typed so far, which whole lines could it become?
+    ///     Further Tab presses step through the answers, Shift+Tab steps back. Null switches completion off.
+    /// </summary>
+    public Func<string, string[]> Completer
+    {
+        get;
+        set;
+    }
+
     public ConsoleKeyHandler(List<string> history)
     {
         _history = history;
@@ -87,7 +97,9 @@ public class ConsoleKeyHandler
                     Backspace();
                 }
             },
-            ["ControlT"] = TransposeCharacters
+            ["ControlT"] = TransposeCharacters,
+            ["Tab"] = Complete,
+            ["ShiftTab"] = PreviousSuggestion
         };
     }
 
@@ -341,12 +353,39 @@ public class ConsoleKeyHandler
         AppendString(_suggestions[_suggestionIndex]);
     }
 
+    private void Complete()
+    {
+        if (_suggestions is not null)
+        {
+            NextSuggestion();
+            return;
+        }
+
+        // Only at the end of the line: completing in the middle would have to keep the text after the cursor.
+        if (Completer is null || !IsEndOfLine())
+        {
+            return;
+        }
+
+        var suggestions = Completer(_buffer.ToString());
+
+        if (suggestions is null || suggestions.Length == 0)
+        {
+            return;
+        }
+
+        _suggestions = suggestions;
+        InitialSuggestion();
+    }
+
     private void NextSuggestion()
     {
         while (_cursorPosition > _suggestionStart)
         {
             Backspace();
         }
+
+        _suggestionIndex++;
 
         if (_suggestionIndex == _suggestions.Length)
         {
@@ -358,6 +397,11 @@ public class ConsoleKeyHandler
 
     private void PreviousSuggestion()
     {
+        if (_suggestions is null)
+        {
+            return;
+        }
+
         while (_cursorPosition > _suggestionStart)
         {
             Backspace();

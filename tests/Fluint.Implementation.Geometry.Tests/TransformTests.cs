@@ -16,7 +16,7 @@ namespace Fluint.Implementation.Geometry.Tests;
 
 public class UndoStackTests
 {
-    private sealed class TrackingCommand : ICommand
+    private sealed class TrackingCommand : IUndoableEdit
     {
         public readonly List<string> Log = [];
         public void Execute() => Log.Add("execute");
