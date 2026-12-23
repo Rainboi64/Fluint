@@ -25,6 +25,7 @@ public sealed class CommandTests : IDisposable
             modules.AddInstanced(type);
         }
 
+        modules.AddInstanced(typeof(ListedHandler));
         _packet = modules.GenerateModulePacket(null);
         _runner = new CommandRunner(_packet);
         _bench.Handle("echo", work => work.Data<JsonElement>());
@@ -121,6 +122,63 @@ public sealed class CommandTests : IDisposable
     }
 
     [Fact]
+    public void Promote_RunsADelayedJobNow()
+    {
+        Run("work-add", "echo", "--delay", "3600");
+        Assert.Equal(CommandStatus.Success, Run("work-promote", "1").Status);
+        Assert.Equal(CommandStatus.Success, Run("work-wait", "1").Status);
+        Assert.Contains("not delayed", Run("work-promote", "1").Message);
+    }
+
+    [Fact]
+    public void Remove_DeletesOneJobOnly()
+    {
+        Run("work-add", "echo", "--delay", "3600");
+        Run("work-add", "echo", "--delay", "3600");
+        Assert.Equal(CommandStatus.Success, Run("work-remove", "1").Status);
+        Assert.Equal(CommandStatus.Failure, Run("work-remove", "1").Status);
+        Assert.Equal("2", Data("work-list").GetProperty("jobs")[0].GetProperty("id").GetString());
+        Assert.Equal(1, Data("work-list").GetProperty("total").GetInt32());
+    }
+
+    [Fact]
+    public void Logs_ShowTheNewestLinesInOrder()
+    {
+        _bench.Handle("chatty", work =>
+        {
+            work.Log("one");
+            work.Log("two");
+            work.Log("three");
+            return null;
+        });
+        Run("work-add", "chatty");
+        Run("work-wait", "1");
+
+        var lines = Data("work-logs", "1", "--lines", "2").EnumerateArray()
+            .Select(line => line.GetProperty("message").GetString());
+        Assert.Equal(["two", "three"], lines);
+        Assert.Contains("no job 'x'", Run("work-logs", "x").Message);
+    }
+
+    [Fact]
+    public void Handlers_AreListedWithTheirModule()
+    {
+        var handler = Assert.Single(Data("work-handlers").EnumerateArray());
+        Assert.Equal("listed", handler.GetProperty("name").GetString());
+        Assert.Equal("Fluint.Work.Tests", handler.GetProperty("module").GetString());
+    }
+
+    public sealed class ListedHandler : IWorkHandler
+    {
+        public string Name => "listed";
+
+        public Task<object> RunAsync(IWorkContext work, CancellationToken cancellation)
+        {
+            return Task.FromResult<object>(null);
+        }
+    }
+
+    [Fact]
     public void Mistakes_AreExplained()
     {
         Assert.Contains("not valid JSON", Run("work-add", "echo", "{path").Message);
@@ -135,6 +193,10 @@ public sealed class CommandTests : IDisposable
     [InlineData("work-list", CommandAccess.Read)]
     [InlineData("work-show", CommandAccess.Read)]
     [InlineData("work-schedules", CommandAccess.Read)]
+    [InlineData("work-logs", CommandAccess.Read)]
+    [InlineData("work-handlers", CommandAccess.Read)]
+    [InlineData("work-promote", CommandAccess.Write)]
+    [InlineData("work-remove", CommandAccess.Dangerous)]
     [InlineData("work-cancel", CommandAccess.Write)]
     [InlineData("work-pause", CommandAccess.Write)]
     [InlineData("work-resume", CommandAccess.Write)]
@@ -149,7 +211,7 @@ public sealed class CommandTests : IDisposable
         Assert.True(_runner.TryGetCommand(name, out var descriptor));
         Assert.Equal(access, descriptor.Access);
         Assert.Equal(CommandThread.Caller, descriptor.Thread);
-        Assert.Equal(name == "work-show", descriptor.Restricted);
-        Assert.Equal(13, _runner.Commands.Count);
+        Assert.Equal(name is "work-show" or "work-logs", descriptor.Restricted);
+        Assert.Equal(17, _runner.Commands.Count);
     }
 }

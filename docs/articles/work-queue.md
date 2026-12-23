@@ -46,6 +46,16 @@ var added = queue.Add(new WorkRequest
 
 Or from the console: `work-add bake-lights {"lights":12} --attempts 3`. `help work-add` lists the options.
 
+## Managing jobs from the console
+
+| To | Use |
+|---|---|
+| look around | `work-queues`, `work-list`, `work-handlers`, `work-schedules` |
+| inspect one job | `work-show`, `work-logs`, `work-wait` |
+| add jobs | `work-add`, `work-schedule`, `work-unschedule` |
+| change one job | `work-retry`, `work-cancel`, `work-promote`, `work-remove` |
+| change a queue | `work-pause`, `work-resume`, `work-clean` |
+
 ## Rules for handlers
 
 * **Running twice must be harmless.** A job runs at least once, not exactly once. If the program dies after the

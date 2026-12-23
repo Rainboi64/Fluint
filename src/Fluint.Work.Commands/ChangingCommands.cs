@@ -144,6 +144,32 @@ public class WorkCancel(ModulePacket packet) : WorkCommand<JobArguments>(packet)
     }
 }
 
+// Not dangerous, unlike work-retry: the job was going to run anyway, this only moves it forward.
+[Command("work-promote", "Runs a delayed job now instead of later.", Access = CommandAccess.Write)]
+[CommandThread(CommandThread.Caller)]
+public class WorkPromote(ModulePacket packet) : WorkCommand<JobArguments>(packet)
+{
+    public override CommandResult Run(JobArguments arguments)
+    {
+        return Queue.Promote(arguments.Id) is { } item
+            ? CommandResult.Ok(WorkText.Summary(item), $"Job {item.Id} no longer waits for its time.")
+            : WorkText.NotFound(arguments.Id, "it is not delayed");
+    }
+}
+
+// Dangerous for the same reason as work-clean.
+[Command("work-remove", "Deletes one job and its log.", Access = CommandAccess.Dangerous)]
+[CommandThread(CommandThread.Caller)]
+public class WorkRemove(ModulePacket packet) : WorkCommand<JobArguments>(packet)
+{
+    public override CommandResult Run(JobArguments arguments)
+    {
+        return Queue.Remove(arguments.Id)
+            ? CommandResult.Text($"Job {arguments.Id} is deleted.")
+            : WorkText.NotFound(arguments.Id, "it is running, or an unfinished parent needs it");
+    }
+}
+
 /// <summary>For the commands that take nothing but a queue.</summary>
 public sealed class QueueArguments
 {

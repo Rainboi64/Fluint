@@ -180,6 +180,59 @@ public class WorkShow(ModulePacket packet) : WorkCommand<WorkShow.Arguments>(pac
     }
 }
 
+// Restricted like work-show: a handler may log anything.
+[Command("work-logs", "Shows the log of one queued job, oldest line first.",
+    Access = CommandAccess.Read, Restricted = true)]
+[CommandThread(CommandThread.Caller)]
+public class WorkLogs(ModulePacket packet) : WorkCommand<WorkLogs.Arguments>(packet)
+{
+    public override CommandResult Run(Arguments arguments)
+    {
+        if (Queue.Get(arguments.Id) is not { } item)
+        {
+            return WorkText.NotFound(arguments.Id);
+        }
+
+        var log = Queue.Logs(item.Id, arguments.Lines);
+
+        return CommandResult.Ok(log.Select(line => new { time = line.Time, message = line.Message }).ToArray(),
+            log.Count == 0
+                ? $"Job {item.Id} has logged nothing."
+                : string.Join('\n', log.Select(line => $"{WorkText.Time(line.Time)}  {line.Message}")));
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The job's id.")]
+        public required string Id { get; init; }
+
+        [Parameter("How many of the newest lines to show.", Minimum = 1, Maximum = 1000)]
+        public int Lines { get; init; } = 1000;
+    }
+}
+
+[Command("work-handlers", "Lists the kinds of jobs that can run: the names work-add accepts.",
+    Access = CommandAccess.Read)]
+[CommandThread(CommandThread.Caller)]
+public class WorkHandlers(ModulePacket packet) : WorkCommand<NoArguments>(packet)
+{
+    // The base class keeps its packet to itself.
+    private readonly ModulePacket _modules = packet;
+
+    public override CommandResult Run(NoArguments arguments)
+    {
+        // Asked for every time, because modules can be replaced while the program runs.
+        var handlers = _modules.GetInstances<IWorkHandler>()
+            .Select(handler => new { name = handler.Name, module = handler.GetType().Assembly.GetName().Name })
+            .OrderBy(handler => handler.name, StringComparer.Ordinal)
+            .ToArray();
+
+        return CommandResult.Ok(handlers, handlers.Length == 0
+            ? "No loaded module handles jobs."
+            : WorkText.Table(["job", "module"], handlers.Select(handler => (object[])[handler.name, handler.module])));
+    }
+}
+
 // Dangerous by the rule for commands that block for a long time.
 [Command("work-wait", "Waits until a queued job has finished and shows how it ended.",
     Access = CommandAccess.Dangerous)]
