@@ -16,6 +16,8 @@
     <ItemGroup>
         <ProjectReference Include="..\..\src\Fluint.Storage\Fluint.Storage.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Work.Base\Fluint.Work.Base.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Work.Commands\Fluint.Work.Commands.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.IO.Base\Fluint.IO.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Jobs.Base\Fluint.Jobs.Base.csproj"/>
     </ItemGroup>

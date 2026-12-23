@@ -1,5 +1,6 @@
 using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Work;
 
 namespace Fluint.Layer.Runtime;
 
@@ -48,6 +49,14 @@ public class SdkInstance : IRuntime
 
     public void Start()
     {
+        // The editor also does this when its window opens; whoever is second does nothing. Without a window there
+        // is no such moment, so the console-only program relies on this line. The check is for a manifest that
+        // was written before the queue existed, or one in which it is disabled.
+        if (Packet.IsRegistered(typeof(IWorkQueue)))
+        {
+            Packet.GetSingleton<IWorkQueue>().Start();
+        }
+
         var listener = Packet.CreateScoped<ICommandConsole>();
         listener.Listen();
     }
