@@ -10,6 +10,7 @@ using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Threading;
 using Fluint.Layer.UI;
 using ImGuiNET;
 
@@ -31,6 +32,9 @@ public class
     private readonly List<ToastNotification> _notifications = [];
     private readonly INotificationProvider _provider;
     private readonly ModulePacket _packet;
+    private readonly IMainThreadDispatcher _dispatcher;
+
+    private int _nextId;
     
     private ILocalizationManager _localizationManager;
     private ThemeConfiguration _theme;
@@ -38,6 +42,7 @@ public class
     public Toast(ModulePacket packet)
     {
         _packet = packet;
+        _dispatcher = _packet.GetSingleton<IMainThreadDispatcher>();
         _provider = _packet.GetSingleton<INotificationProvider>();
         _provider.Subscribe(this);
     }
@@ -96,7 +101,10 @@ public class
             ImGui.SetNextWindowPos(new Vector2(size.X - XPadding, size.Y - YPadding - height), ImGuiCond.Always,
                 new Vector2(1, 1));
 
-            ImGui.Begin(notification.Title, ref open, NotificationFlags);
+            // ImGui identifies a window by its name and aborts on an empty one, and the logger raises
+            // notifications without a title. The part after "###" is the identity: unique per toast, so
+            // two notifications with the same title do not end up drawn into one window either.
+            ImGui.Begin($"{notification.Title}###toast{notification.Id}", ref open, NotificationFlags);
             {
                 ImGui.PushTextWrapPos(size.X / 3f);
                 ImGui.TextColored(color with { W = opacity },
@@ -118,14 +126,23 @@ public class
 
     public void AddNotification(Notification notification)
     {
-        _notifications.Add(new ToastNotification(notification.Type, notification.Title, notification.Message));
+        // Notifications come from the logger, which any thread may call, and Tick enumerates the list
+        // every frame: add on the main thread, at the start of the next frame.
+        _dispatcher.Post(() => _notifications.Add(
+            new ToastNotification(_nextId++, notification.Type, notification.Title, notification.Message)));
     }
     
     private class ToastNotification : Notification
     {
-        public ToastNotification(NotificationType type, string title, string message) : base(type, title, message)
+        public ToastNotification(int id, NotificationType type, string title, string message) : base(type, title, message)
         {
+            Id = id;
             LifeCycle = DefaultLifeCycle;
+        }
+
+        public int Id
+        {
+            get;
         }
         
         public float LifeCycle
