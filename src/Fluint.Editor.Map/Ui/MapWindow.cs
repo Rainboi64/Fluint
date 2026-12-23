@@ -52,7 +52,7 @@ public sealed class MapWindow : IDisposable
     private string _undoable = "";
 
     public MapWindow(ModulePacket packet, IGraphicsFactory factory, IGraphicsDevice device, LevelWorkspace workspace,
-        ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator, ILevelPaths? paths = null, ILevelExport? export = null,
+        ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator, IMaterialPalette materials, ILevelPaths? paths = null, ILevelExport? export = null,
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null)
     {
         _themes = themes;
@@ -67,7 +67,7 @@ public sealed class MapWindow : IDisposable
         _dialogs = new Dialogs(_controller, _files, _theme);
         _objects = new ObjectList(_controller, _theme);
         _inspector = new Inspector(_controller, _theme);
-        _renderer = new MapRenderer(factory, _theme.Palette);
+        _renderer = new MapRenderer(factory, materials, _theme.Palette);
         _panes = new PaneView(_controller, _renderer, _theme, device.IsTextureOriginBottomLeft);
         workspace.Map.IsOpen = true;
     }

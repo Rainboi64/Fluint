@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map.Rendering;
@@ -17,15 +18,17 @@ namespace Fluint.Editor.Map.Rendering;
 /// <remarks>
 ///     One buffer per object would mean thousands of draw calls; one buffer for everything would mean copying the whole
 ///     level whenever a single crate moves. So the objects are packed into chunks, and only a chunk with a changed object
-///     in it is copied again. The colours are in there too, so a changed theme copies all of them.
+///     in it is copied again. The colours are in there too, so a changed theme or material colour copies all of them.
 /// </remarks>
-internal sealed class LevelGeometry(IGraphicsFactory factory) : IDisposable
+internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette materials) : IDisposable
 {
     public const int ChunkSize = 64;
 
     private readonly List<Chunk> _chunks = [];
+    private readonly Dictionary<string, Vector3> _materialColors = [];
     private readonly HashSet<SceneObject> _present = [];
     private readonly Dictionary<SceneObject, int> _slots = [];
+    private int _materialVersion = -1;
     private int _paletteVersion = -1;
     private int _version = -1;
 
@@ -40,22 +43,44 @@ internal sealed class LevelGeometry(IGraphicsFactory factory) : IDisposable
 
     public void Update(MapScene scene, Palette palette)
     {
-        var isRecoloured = palette.Version != _paletteVersion;
+        var isRecoloured = palette.Version != _paletteVersion || scene.MaterialVersion != _materialVersion;
         if (scene.Version == _version && !isRecoloured)
         {
             return;
         }
 
-        (_version, _paletteVersion) = (scene.Version, palette.Version);
+        if (isRecoloured)
+        {
+            _materialColors.Clear();
+        }
+
+        (_version, _paletteVersion, _materialVersion) = (scene.Version, palette.Version, scene.MaterialVersion);
         Assign(scene);
         foreach (var chunk in _chunks)
         {
             if (isRecoloured || chunk.IsChanged())
             {
-                chunk.Fill(palette);
+                chunk.Fill(palette, material => ColorOf(scene, palette, material));
                 Uploads++;
             }
         }
+    }
+
+    // The colour of a material belongs to the level; only what has no material looks as the theme says.
+    private Vector3 ColorOf(MapScene scene, Palette palette, string material)
+    {
+        if (material.Length == 0 || scene.Document == null)
+        {
+            return Palette.Rgb(palette.Surface);
+        }
+
+        if (!_materialColors.TryGetValue(material, out var color))
+        {
+            var (r, g, b) = materials.ColorOf(scene.Document, material);
+            _materialColors.Add(material, color = new Vector3(r, g, b) / 255f);
+        }
+
+        return color;
     }
 
     public void Dispose()
@@ -125,7 +150,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory) : IDisposable
             return false;
         }
 
-        public void Fill(Palette palette)
+        public void Fill(Palette palette, Func<string, Vector3> colorOf)
         {
             batch.Clear();
             for (var i = 0; i < ChunkSize; i++)
@@ -140,7 +165,8 @@ internal sealed class LevelGeometry(IGraphicsFactory factory) : IDisposable
                 AddLines(batch, item, item.Class == null ? palette.Wire : palette.Entity, 1);
                 foreach (var face in item.Faces)
                 {
-                    AddFace(batch, item, face, new Vector4(palette.Shade(face.Material, item.Class != null, face.Normal), 1));
+                    var color = item.Class != null ? Palette.Rgb(palette.Entity) : colorOf(face.Material);
+                    AddFace(batch, item, face, new Vector4(Palette.Shade(color, face.Normal), 1));
                 }
             }
 

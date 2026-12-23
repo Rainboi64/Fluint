@@ -26,6 +26,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
 {
     private readonly Dictionary<StableId, SceneObject> _objects = [];
     private readonly HashSet<StableId> _seen = [];
+    private Dictionary<StableId, MaterialLook> _looks = [];
     private LevelDocument? _document;
     private List<SceneObject> _ordered = [];
     private long _revision = -1;
@@ -35,6 +36,16 @@ public sealed class MapScene(ISolidTriangulator triangulator)
 
     /// <summary>Goes up whenever anything in the level changed.</summary>
     public int Version
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>The level this is a copy of, or null before the first <see cref="Update" />.</summary>
+    public LevelDocument? Document => _document;
+
+    /// <summary>Goes up when somebody set the colour of a material, and with another level.</summary>
+    public int MaterialVersion
     {
         get;
         private set;
@@ -55,6 +66,8 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             _ordered = [];
             _document = document;
             _revision = -1;
+            _looks = [];
+            MaterialVersion++;
         }
 
         if (document.Revision == _revision)
@@ -67,11 +80,19 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         _seen.Clear();
         var registry = document.Registry;
         var membership = false;
+        var looks = new Dictionary<StableId, MaterialLook>();
         foreach (var entity in registry.Entities)
         {
             var id = registry.GetStableId(entity);
             if (id.IsNone)
             {
+                continue;
+            }
+
+            // Saved with the level, but not an object in it.
+            if (registry.TryGet<MaterialLook>(entity, out var look))
+            {
+                looks.Add(id, look);
                 continue;
             }
 
@@ -89,6 +110,12 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             item.Group = registry.TryGet<GroupMember>(entity, out var member) ? member.Group : StableId.None;
             item.Layer = registry.TryGet<OnLayer>(entity, out var layer) ? layer.Layer : StableId.None;
             item.IsMarkedHidden = registry.Has<HiddenMarker>(entity);
+        }
+
+        if (looks.Count != _looks.Count || looks.Except(_looks).Any())
+        {
+            _looks = looks;
+            MaterialVersion++;
         }
 
         if (_seen.Count != _objects.Count)

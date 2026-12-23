@@ -43,7 +43,7 @@ public class ThemeTests
         using var map = new MapDriver();
         map.Box("box", Vector3.Zero, Vector3.One);
         var graphics = new FakeGraphics();
-        using var renderer = new MapRenderer(graphics.Factory, new Palette(new ThemeValues()));
+        using var renderer = new MapRenderer(graphics.Factory, map.Host.Packet.GetSingleton<IMaterialPalette>(), new Palette(new ThemeValues()));
         var view = map.Map.ViewOf(LevelView.Perspective)!;
 
         Draw(new ThemeValues());
@@ -68,6 +68,76 @@ public class ThemeTests
         {
             renderer.Update(map.Map.Scene, new Palette(theme), [], [], StableId.None);
             renderer.Draw(view, new Vector2(1, 1), 1);
+        }
+    }
+
+    [Fact]
+    public void AMaterialHasTheColourOfTheLevelAndNotOfTheTheme()
+    {
+        using var map = new MapDriver();
+        Do("""{"op":"create_box","name":"lawn","min":[0,0,0],"max":[1,1,1],"material":"grass"}""");
+        Do("""{"op":"create_box","name":"crate","min":[2,0,0],"max":[3,1,1],"material":"wood"}""");
+        var materials = map.Host.Packet.GetSingleton<IMaterialPalette>();
+        var graphics = new FakeGraphics();
+        using var renderer = new MapRenderer(graphics.Factory, materials, new Palette(new ThemeValues()));
+        var view = map.Map.ViewOf(LevelView.Perspective)!;
+
+        Draw(new ThemeValues());
+        Assert.Equal((1, 1), renderer.Work);
+        var (grass, wood) = (materials.Guess("grass"), materials.Guess("wood"));
+        AssertColors(grass, wood);
+        Assert.True(grass.G > grass.R && grass.G > grass.B);
+
+        // Anybody may set it, here as an agent does.
+        var objects = map.Map.Scene.Objects.Count;
+        Do("""{"op":"set_material_color","material":"grass","color":"#800080"}""");
+        Draw(new ThemeValues());
+        Assert.Equal((2, 2), renderer.Work);
+        AssertColors(new MaterialColor(0x80, 0, 0x80), wood);
+        Assert.Equal(objects, map.Map.Scene.Objects.Count); // The setting is not an object that could be selected.
+
+        Do("""{"op":"set_material_color","material":"grass","color":"#112233"}""");
+        Draw(new ThemeValues());
+        AssertColors(new MaterialColor(0x11, 0x22, 0x33), wood);
+
+        // The theme has no say in it.
+        Draw(With(1, ("surface", "#ff0000")));
+        AssertColors(new MaterialColor(0x11, 0x22, 0x33), wood);
+
+        Do("""{"op":"set_material_color","material":"grass","color":""}""");
+        Draw(With(1, ("surface", "#ff0000")));
+        AssertColors(grass, wood);
+        return;
+
+        // Not through the editor's own session.
+        void Do(string edit)
+        {
+            var result = map.Host.Editor.ExecuteJson(LevelWorkspace.SessionFor(map.Document, "claude", LevelUserKind.Agent), edit);
+            Assert.True(result.Ok, result.Error?.Message);
+            map.Frame();
+        }
+
+        void Draw(ThemeValues theme)
+        {
+            renderer.Update(map.Map.Scene, new Palette(theme), [], [], StableId.None);
+            renderer.Draw(view, new Vector2(1, 1), 1);
+        }
+
+        // Light makes a colour darker, but keeps its proportions.
+        void AssertColors(params MaterialColor[] expected)
+        {
+            var hues = expected.Select(Hue).ToHashSet();
+            Assert.Equal(hues, graphics.Faces().Select(color => Rounded(color.X, color.Y, color.Z)).ToHashSet());
+
+            (double, double) Hue(MaterialColor color)
+            {
+                return Rounded(color.R, color.G, color.B);
+            }
+
+            (double, double) Rounded(float r, float g, float b)
+            {
+                return (Math.Round(r / (r + g + b), 3), Math.Round(g / (r + g + b), 3));
+            }
         }
     }
 

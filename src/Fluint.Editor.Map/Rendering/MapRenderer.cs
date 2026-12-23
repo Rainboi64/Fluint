@@ -49,11 +49,11 @@ internal sealed class MapRenderer : IDisposable
     private Palette _palette;
     private int _sceneVersion = -1;
 
-    public MapRenderer(IGraphicsFactory factory, Palette palette)
+    public MapRenderer(IGraphicsFactory factory, IMaterialPalette materials, Palette palette)
     {
         _palette = palette;
         _factory = factory;
-        _geometry = new LevelGeometry(factory);
+        _geometry = new LevelGeometry(factory, materials);
         _grid = new LineBatch(factory);
         _highlights = new LineBatch(factory);
         _commands = factory.CreateCommandList();
