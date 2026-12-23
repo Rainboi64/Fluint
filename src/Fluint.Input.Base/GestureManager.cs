@@ -5,216 +5,185 @@
 
 using System;
 using System.Runtime.InteropServices;
-using System.Threading;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Input.Base;
 
-public class GestureManager : IGestureManager
+/// <summary>Reads the touchpad on macOS. Elsewhere there is only what a script plays: GLFW reports a wheel, not fingers.</summary>
+/// <remarks>
+///     AppKit shows every event of this program to a <i>local event monitor</i> before the window gets it. That is the only
+///     place that has all of it: pinching, turning, and whether a scroll came from fingers or from a wheel. It runs on the
+///     main thread, while the window asks for its events, so nothing here needs a lock. Events are passed on unchanged.
+/// </remarks>
+public sealed class GestureManager(IInputScript script = null) : IGestureManager, IDisposable
 {
-    // ── ObjC runtime ─────────────────────────────────────────────────────────
+    private const string ObjC = "/usr/lib/libobjc.A.dylib";
 
-    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_getClass")]
-    private static extern IntPtr ObjcGetClass(string name);
+    // NSEventType.
+    private const int Rotate = 18, ScrollWheel = 22, Magnify = 30, SmartMagnify = 32;
 
-    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "sel_registerName")]
-    private static extern IntPtr Sel(string name);
+    // NSEventPhase.
+    private const long Began = 1;
 
-    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_allocateClassPair")]
-    private static extern IntPtr ObjcAllocateClassPair(IntPtr superclass, string name, int extra);
+    private IntPtr _block;
+    private GestureSnapshot _collected;
+    private IntPtr _monitor;
 
-    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_registerClassPair")]
-    private static extern void ObjcRegisterClassPair(IntPtr cls);
+    // Kept here, or the garbage collector would take away what AppKit calls.
+    private EventHandler _handler;
+    private IntPtr _window;
 
-    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "class_addMethod")]
-    private static extern bool ClassAddMethod(IntPtr cls, IntPtr sel, IntPtr imp, string types);
-
-    // objc_msgSend variants — same native entry point, different C# signatures
-    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
-    private static extern IntPtr Send(IntPtr r, IntPtr s);
-
-    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
-    private static extern IntPtr Send(IntPtr r, IntPtr s, IntPtr a1);
-
-    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
-    private static extern IntPtr Send(IntPtr r, IntPtr s, IntPtr a1, IntPtr a2);
-
-    // double-returning send (ARM64: same entry point handles all returns)
-    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
-    private static extern double SendD(IntPtr r, IntPtr s);
-
-    // void send with double arg (setMagnification:/setRotation:)
-    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
-    private static extern void SendVD(IntPtr r, IntPtr s, double v);
-
-    // NSInteger arg (setNumberOfTouchesRequired:)
-    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
-    private static extern void SendVPtr(IntPtr r, IntPtr s, IntPtr nsi);
-
-    // CGPoint-returning send (translationInView:) — ARM64 returns struct in v0/v1
-    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
-    private static extern CGPoint SendCGPoint(IntPtr r, IntPtr s, IntPtr view);
-
-    // void send with CGPoint + IntPtr (setTranslation:inView:)
-    [DllImport("/usr/lib/libobjc.A.dylib", EntryPoint = "objc_msgSend")]
-    private static extern void SendVCGPointPtr(IntPtr r, IntPtr s, CGPoint p, IntPtr view);
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct CGPoint
-    {
-        public double X;
-        public double Y;
-    }
-
-    // ── Callback delegate type ────────────────────────────────────────────────
-    // ObjC method signature: (id self, SEL _cmd, id recognizer)
+    // A block, Objective-C's lambda, is called with itself as the first argument.
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate void GestureCallback(IntPtr self, IntPtr sel, IntPtr recognizer);
+    private delegate IntPtr EventHandler(IntPtr block, IntPtr nsEvent);
 
-    // ── Accumulators (written from AppKit thread, drained on main thread) ────
-    private float _magnification;
-    private float _rotation;
-    private float _panX;
-    private float _panY;
-    private bool _enabled;
-
-    // Hold delegates in fields to prevent GC collection
-    private GestureCallback _magnifyDelegate;
-    private GestureCallback _rotateDelegate;
-    private GestureCallback _panDelegate;
-
-    public GestureSnapshot Snapshot { get; private set; }
-
-    // ── IGestureManager ───────────────────────────────────────────────────────
+    public GestureSnapshot Snapshot
+    {
+        get;
+        private set;
+    }
 
     public void Load(IWindowProvider provider)
     {
-        if (!RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+        if (!OperatingSystem.IsMacOS() || provider.NativeWindowHandle == IntPtr.Zero || _monitor != IntPtr.Zero)
+        {
             return;
+        }
 
-        var nsWindow = provider.NativeWindowHandle;
-        if (nsWindow == IntPtr.Zero) return;
-
-        var nsView = Send(nsWindow, Sel("contentView"));
-        if (nsView == IntPtr.Zero) return;
-
-        // AllocateClassPair returns IntPtr.Zero if name already registered (safe on hot reload)
-        var nsObjectClass = ObjcGetClass("NSObject");
-        var delegateClass = ObjcAllocateClassPair(nsObjectClass, "FluintGestureDelegate", 0);
-        if (delegateClass == IntPtr.Zero) return;
-
-        // Root the delegates in fields before passing pointers to the ObjC runtime
-        _magnifyDelegate = OnMagnify;
-        _rotateDelegate = OnRotate;
-        _panDelegate = OnPan;
-
-        // type encoding "v@:@" = void return, id self, SEL _cmd, id arg
-        ClassAddMethod(delegateClass, Sel("handleMagnify:"),
-            Marshal.GetFunctionPointerForDelegate(_magnifyDelegate), "v@:@");
-        ClassAddMethod(delegateClass, Sel("handleRotate:"),
-            Marshal.GetFunctionPointerForDelegate(_rotateDelegate), "v@:@");
-        ClassAddMethod(delegateClass, Sel("handlePan:"),
-            Marshal.GetFunctionPointerForDelegate(_panDelegate), "v@:@");
-
-        ObjcRegisterClassPair(delegateClass);
-
-        var delegateInstance = Send(Send(delegateClass, Sel("alloc")), Sel("init"));
-
-        AttachRecognizer(nsView, delegateInstance, "NSMagnificationGestureRecognizer", "handleMagnify:");
-        AttachRecognizer(nsView, delegateInstance, "NSRotationGestureRecognizer", "handleRotate:");
-        AttachPanRecognizer(nsView, delegateInstance);
-
-        _enabled = true;
+        _window = provider.NativeWindowHandle;
+        _handler = OnEvent;
+        _block = CreateBlock(Marshal.GetFunctionPointerForDelegate(_handler));
+        _monitor = Send(GetClass("NSEvent"), Selector("addLocalMonitorForEventsMatchingMask:handler:"),
+            (1UL << Rotate) | (1UL << ScrollWheel) | (1UL << Magnify) | (1UL << SmartMagnify), _block);
+        Send(_monitor, Selector("retain"));
     }
 
     public void Update()
     {
-        if (!_enabled)
+        Snapshot = script?.Current is { } played ? played.Gestures : _collected;
+        _collected = default;
+    }
+
+    public void Dispose()
+    {
+        if (_monitor == IntPtr.Zero)
         {
-            Snapshot = default;
             return;
         }
 
-        Snapshot = new GestureSnapshot
+        Send(GetClass("NSEvent"), Selector("removeMonitor:"), _monitor);
+        Send(_monitor, Selector("release"));
+        Marshal.FreeHGlobal(_block);
+        _monitor = _block = IntPtr.Zero;
+    }
+
+    private IntPtr OnEvent(IntPtr block, IntPtr nsEvent)
+    {
+        if (Send(nsEvent, Selector("window")) == _window)
         {
-            MagnificationDelta = Interlocked.Exchange(ref _magnification, 0f),
-            RotationDelta = Interlocked.Exchange(ref _rotation, 0f),
-            PanDelta = new Vector2(
-                Interlocked.Exchange(ref _panX, 0f),
-                Interlocked.Exchange(ref _panY, 0f))
-        };
+            Collect(nsEvent);
+        }
+
+        return nsEvent;
     }
 
-    // ── Private helpers ───────────────────────────────────────────────────────
-
-    private static void AttachRecognizer(IntPtr view, IntPtr target, string className, string action)
+    private void Collect(IntPtr nsEvent)
     {
-        var cls = ObjcGetClass(className);
-        var recognizer = Send(
-            Send(cls, Sel("alloc")),
-            Sel("initWithTarget:action:"),
-            target,
-            Sel(action));
-        // Prevent recognizer from delaying or consuming normal mouse button events
-        SendVPtr(recognizer, Sel("setDelaysPrimaryMouseButtonEvents:"), IntPtr.Zero);
-        SendVPtr(recognizer, Sel("setDelaysSecondaryMouseButtonEvents:"), IntPtr.Zero);
-        SendVPtr(recognizer, Sel("setDelaysOtherMouseButtonEvents:"), IntPtr.Zero);
-        Send(view, Sel("addGestureRecognizer:"), recognizer);
-    }
-
-    private static void AttachPanRecognizer(IntPtr view, IntPtr target)
-    {
-        var cls = ObjcGetClass("NSPanGestureRecognizer");
-        var recognizer = Send(
-            Send(cls, Sel("alloc")),
-            Sel("initWithTarget:action:"),
-            target,
-            Sel("handlePan:"));
-        SendVPtr(recognizer, Sel("setNumberOfTouchesRequired:"), (IntPtr)2);
-        // Prevent recognizer from delaying or consuming normal mouse button events
-        SendVPtr(recognizer, Sel("setDelaysPrimaryMouseButtonEvents:"), IntPtr.Zero);
-        SendVPtr(recognizer, Sel("setDelaysSecondaryMouseButtonEvents:"), IntPtr.Zero);
-        SendVPtr(recognizer, Sel("setDelaysOtherMouseButtonEvents:"), IntPtr.Zero);
-        Send(view, Sel("addGestureRecognizer:"), recognizer);
-    }
-
-    // ── Gesture callbacks (called from AppKit thread) ─────────────────────────
-
-    private void OnMagnify(IntPtr self, IntPtr sel, IntPtr recognizer)
-    {
-        var delta = (float)SendD(recognizer, Sel("magnification"));
-        // Reset so each callback gives an incremental delta, not cumulative
-        SendVD(recognizer, Sel("setMagnification:"), 0.0);
-        AddToAccumulator(ref _magnification, delta);
-    }
-
-    private void OnRotate(IntPtr self, IntPtr sel, IntPtr recognizer)
-    {
-        var delta = (float)SendD(recognizer, Sel("rotation"));
-        SendVD(recognizer, Sel("setRotation:"), 0.0);
-        AddToAccumulator(ref _rotation, delta);
-    }
-
-    private void OnPan(IntPtr self, IntPtr sel, IntPtr recognizer)
-    {
-        var translation = SendCGPoint(recognizer, Sel("translationInView:"), IntPtr.Zero);
-        // Reset so next callback gives incremental delta
-        SendVCGPointPtr(recognizer, Sel("setTranslation:inView:"),
-            new CGPoint { X = 0, Y = 0 }, IntPtr.Zero);
-        AddToAccumulator(ref _panX, (float)translation.X);
-        AddToAccumulator(ref _panY, (float)translation.Y);
-    }
-
-    // Thread-safe float add via CAS loop
-    private static void AddToAccumulator(ref float field, float delta)
-    {
-        float current, updated;
-        do
+        switch ((int)Send(nsEvent, Selector("type")))
         {
-            current = field;
-            updated = current + delta;
-        } while (Interlocked.CompareExchange(ref field, updated, current) != current);
+            case Magnify:
+                _collected = _collected with
+                {
+                    MagnificationDelta = _collected.MagnificationDelta + (float)SendDouble(nsEvent, Selector("magnification")),
+                    HasBegun = _collected.HasBegun || HasPhase("phase", Began)
+                };
+                break;
+
+            case Rotate:
+                _collected = _collected with
+                {
+                    RotationDelta = _collected.RotationDelta + SendFloat(nsEvent, Selector("rotation")) * MathF.PI / 180,
+                    HasBegun = _collected.HasBegun || HasPhase("phase", Began)
+                };
+                break;
+
+            case SmartMagnify:
+                _collected = _collected with { IsDoubleTap = true, HasBegun = true };
+                break;
+
+            // A wheel has no phases: only fingers are put down, moved and lifted.
+            case ScrollWheel when HasPhase("phase", -1) || HasPhase("momentumPhase", -1):
+                _collected = _collected with
+                {
+                    PanDelta = _collected.PanDelta + new Vector2((float)SendDouble(nsEvent, Selector("scrollingDeltaX")),
+                        (float)SendDouble(nsEvent, Selector("scrollingDeltaY"))),
+                    IsTouchpadScroll = true,
+                    HasBegun = _collected.HasBegun || HasPhase("phase", Began)
+                };
+                break;
+        }
+
+        bool HasPhase(string name, long which)
+        {
+            return ((long)Send(nsEvent, Selector(name)) & which) != 0;
+        }
     }
+
+    // What the C compiler makes of a block that captures nothing.
+    private static IntPtr CreateBlock(IntPtr function)
+    {
+        const int isGlobal = 1 << 28;
+        var size = Marshal.SizeOf<Block>();
+        var block = Marshal.AllocHGlobal(size + Marshal.SizeOf<BlockDescriptor>());
+        Marshal.StructureToPtr(new BlockDescriptor { Size = (ulong)size }, block + size, false);
+        Marshal.StructureToPtr(new Block
+        {
+            Class = NativeLibrary.GetExport(NativeLibrary.Load("/usr/lib/libSystem.dylib"), "_NSConcreteGlobalBlock"),
+            Flags = isGlobal,
+            Function = function,
+            Descriptor = block + size
+        }, block, false);
+        return block;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Block
+    {
+        public IntPtr Class;
+        public int Flags;
+        public int Reserved;
+        public IntPtr Function;
+        public IntPtr Descriptor;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BlockDescriptor
+    {
+        public ulong Reserved;
+        public ulong Size;
+    }
+
+    [DllImport(ObjC, EntryPoint = "objc_getClass")]
+    private static extern IntPtr GetClass(string name);
+
+    [DllImport(ObjC, EntryPoint = "sel_registerName")]
+    private static extern IntPtr Selector(string name);
+
+    // One native function; its real signature is that of the method it calls.
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")]
+    private static extern IntPtr Send(IntPtr receiver, IntPtr selector);
+
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")]
+    private static extern IntPtr Send(IntPtr receiver, IntPtr selector, IntPtr argument);
+
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")]
+    private static extern IntPtr Send(IntPtr receiver, IntPtr selector, ulong mask, IntPtr block);
+
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")]
+    private static extern double SendDouble(IntPtr receiver, IntPtr selector);
+
+    [DllImport(ObjC, EntryPoint = "objc_msgSend")]
+    private static extern float SendFloat(IntPtr receiver, IntPtr selector);
 }

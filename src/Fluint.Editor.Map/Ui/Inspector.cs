@@ -530,15 +530,27 @@ internal sealed class Inspector(MapController map, Theme theme)
         Theme.Heading("Getting around");
         var keys = map.Keys;
         var fly = string.Concat(((string[])[MapKeys.FlyForward, MapKeys.FlyLeft, MapKeys.FlyBack, MapKeys.FlyRight]).Select(keys.NameOf));
-        foreach (var (what, how) in ((string, string)[])
-                 [
+        Rows([
                      ("Draw a block", $"{keys.NameOf(MapKeys.ToolAction(BlockTool.ToolId))}, then drag"), ("Select", $"{keys.NameOf(MapKeys.ToolAction(SelectTool.ToolId))}, then click"), ("Zoom", "wheel"), ("Move the view", "right drag"),
                      ("Look and fly in 3D", $"right + {fly}"), ("Circle in 3D", "middle drag"), ("Show selection", keys.NameOf(MapKeys.Frame)),
                      ("One view, four views", keys.NameOf(MapKeys.Maximise)), ("Grid size", $"{keys.NameOf(MapKeys.GridSmaller)}  {keys.NameOf(MapKeys.GridLarger)}")
-                 ])
+                 ]);
+        if (OperatingSystem.IsMacOS())
         {
-            Fields.Label(what, 156);
-            ImGui.TextUnformatted(how);
+            Theme.Heading("On the touchpad");
+            Rows([
+                ("Circle in 3D", "two fingers"), ("Move the view", "Shift + two fingers"), ("Zoom", "pinch"), ("Turn the 3D view", "twist"),
+                ("Show selection", "tap twice with two")
+            ]);
+        }
+
+        void Rows((string, string)[] rows)
+        {
+            foreach (var (what, how) in rows)
+            {
+                Fields.Label(what, 156);
+                ImGui.TextUnformatted(how);
+            }
         }
     }
 

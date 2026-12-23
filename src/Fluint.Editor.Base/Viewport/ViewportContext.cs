@@ -143,8 +143,6 @@ public class ViewportContext : IViewportContext
 
     public void Update()
     {
-        GestureManager.Update();
-
         // Tools read the viewport's size, which is unknown until the panel has been laid out once.
         if (Viewport is not null)
         {

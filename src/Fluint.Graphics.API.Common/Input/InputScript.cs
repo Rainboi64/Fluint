@@ -73,10 +73,10 @@ public sealed class InputScript : IInputScript
                 Previous ??= next.Frame with { Keys = new HashSet<Key>(), Buttons = new HashSet<MouseButton>() };
                 (Current, _done) = next;
             }
-            else if (Current is { } last && (last.Scroll != Vector2.Zero || last.Text.Length > 0))
+            else if (Current is { } last && (last.Scroll != Vector2.Zero || last.Text.Length > 0 || !last.Gestures.IsEmpty))
             {
                 // Buttons stay down, but the wheel does not go on turning.
-                Current = last with { Scroll = Vector2.Zero, Text = "" };
+                Current = last with { Scroll = Vector2.Zero, Text = "", Gestures = default };
             }
         }
     }
