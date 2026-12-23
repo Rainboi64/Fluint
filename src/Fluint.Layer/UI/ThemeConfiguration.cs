@@ -68,236 +68,283 @@ public class ThemeConfiguration : IConfiguration
     public float FrameRounding
     {
         get;
+        set;
     }
 
     public float IndentSpacing
     {
         get;
+        set;
     }
 
     public float ScrollbarSize
     {
         get;
+        set;
     }
 
     public float ScrollbarRounding
     {
         get;
+        set;
     }
 
     public float GrabMinSize
     {
         get;
+        set;
     }
 
     public float GrabRounding
     {
         get;
+        set;
     }
 
     public float WindowRounding
     {
         get;
+        set;
     }
 
     public Vector2 WindowPadding
     {
         get;
+        set;
     }
 
     public Vector2 FramePadding
     {
         get;
+        set;
     }
 
     public Vector2 ItemSpacing
     {
         get;
+        set;
     }
 
     public Vector2 ItemInnerSpacing
     {
         get;
+        set;
     }
 
     public Vector4 Text
     {
         get;
+        set;
     }
 
     public Vector4 TextDisabled
     {
         get;
+        set;
     }
 
     public Vector4 WindowBg
     {
         get;
+        set;
     }
 
     public Vector4 ChildBg
     {
         get;
+        set;
     }
 
     public Vector4 PopupBg
     {
         get;
+        set;
     }
 
     public Vector4 Border
     {
         get;
+        set;
     }
 
     public Vector4 BorderShadow
     {
         get;
+        set;
     }
 
     public Vector4 FrameBg
     {
         get;
+        set;
     }
 
     public Vector4 FrameBgHovered
     {
         get;
+        set;
     }
 
     public Vector4 FrameBgActive
     {
         get;
+        set;
     }
 
     public Vector4 TitleBg
     {
         get;
+        set;
     }
 
     public Vector4 TitleBgCollapsed
     {
         get;
+        set;
     }
 
     public Vector4 TitleBgActive
     {
         get;
+        set;
     }
 
     public Vector4 MenuBarBg
     {
         get;
+        set;
     }
 
     public Vector4 ScrollbarBg
     {
         get;
+        set;
     }
 
     public Vector4 ScrollbarGrab
     {
         get;
+        set;
     }
 
     public Vector4 ScrollbarGrabHovered
     {
         get;
+        set;
     }
 
     public Vector4 ScrollbarGrabActive
     {
         get;
+        set;
     }
 
     public Vector4 CheckMark
     {
         get;
+        set;
     }
 
     public Vector4 SliderGrab
     {
         get;
+        set;
     }
 
     public Vector4 SliderGrabActive
     {
         get;
+        set;
     }
 
     public Vector4 Button
     {
         get;
+        set;
     }
 
     public Vector4 ButtonHovered
     {
         get;
+        set;
     }
 
     public Vector4 ButtonActive
     {
         get;
+        set;
     }
 
     public Vector4 Header
     {
         get;
+        set;
     }
 
     public Vector4 HeaderHovered
     {
         get;
+        set;
     }
 
     public Vector4 HeaderActive
     {
         get;
+        set;
     }
 
     public Vector4 ResizeGrip
     {
         get;
+        set;
     }
 
     public Vector4 ResizeGripHovered
     {
         get;
+        set;
     }
 
     public Vector4 ResizeGripActive
     {
         get;
+        set;
     }
 
     public Vector4 PlotLines
     {
         get;
+        set;
     }
 
     public Vector4 PlotLinesHovered
     {
         get;
+        set;
     }
 
     public Vector4 PlotHistogram
     {
         get;
+        set;
     }
 
     public Vector4 PlotHistogramHovered
     {
         get;
+        set;
     }
 
     public Vector4 TextSelectedBg
     {
         get;
+        set;
     }
 
     public float TabRounding
     {
         get;
+        set;
     }
 
     public Vector4 Separator
