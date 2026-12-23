@@ -504,6 +504,12 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             return expanded != null && ImGui.GetMousePos().X < x + arrow ? RowAction.None : RowAction.Activate;
         }
 
+        // When it is let go: pressing it closes a menu that is open.
+        if (IsEnabled && isHovered && ImGui.IsMouseReleased(ImGuiMouseButton.Right))
+        {
+            return RowAction.Menu;
+        }
+
         if (!isClicked)
         {
             return RowAction.None;
@@ -514,6 +520,46 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             : io.KeyShift ? RowAction.Extend
             : io.KeyCtrl || io.KeySuper ? RowAction.Add
             : RowAction.Select;
+    }
+
+    public string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items)
+    {
+        Claim(id);
+        var name = Named("", id);
+        if (open && IsEnabled)
+        {
+            ImGui.OpenPopup(name);
+        }
+
+        if (!ImGui.IsPopupOpen(name))
+        {
+            return null;
+        }
+
+        // Before anything of ImGui is open, because this is code of the panel and may throw.
+        var lines = items();
+        string? chosen = null;
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 8));
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(12, 8));
+        if (ImGui.BeginPopup(name, ImGuiWindowFlags.NoMove))
+        {
+            for (var i = 0; i < lines.Count; i++)
+            {
+                var item = lines[i];
+                if (item.StartsGroup && i > 0)
+                {
+                    ImGui.Separator();
+                }
+
+                chosen = ImGui.MenuItem(Named(item.Label, item.Id), item.Keys, false, item.IsEnabled && IsEnabled) ? item.Id : chosen;
+            }
+
+            CloseWithEsc();
+            ImGui.EndPopup();
+        }
+
+        ImGui.PopStyleVar(2);
+        return chosen;
     }
 
     public void Canvas(string id, float height, Action<ICanvas> draw, string? description = null)
@@ -746,13 +792,17 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             }
         }
 
-        // ImGui does this by itself only with its keyboard navigation, which is off.
+        CloseWithEsc();
+        return picked;
+    }
+
+    // ImGui does this by itself only with its keyboard navigation, which is off.
+    private static void CloseWithEsc()
+    {
         if (ImGui.IsKeyPressed(ImGuiKey.Escape, false))
         {
             ImGui.CloseCurrentPopup();
         }
-
-        return picked;
     }
 
     // ImGui ends the program with an assertion when a slider goes further than half of what its type can hold.

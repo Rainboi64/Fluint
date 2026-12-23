@@ -106,6 +106,114 @@ public sealed class MapActions(MapController map)
         }
     }
 
+    /// <summary>The copies of prefabs among the selection.</summary>
+    private IEnumerable<SceneObject> SelectedCopies =>
+        map.Session.Selection.Objects.Select(map.Scene.Find).OfType<SceneObject>().Where(item => item.Kind == LevelObjectKind.Copy);
+
+    /// <summary>The prefab that everything selected is a copy of, or null.</summary>
+    public string? SelectedPrefab
+    {
+        get
+        {
+            var paths = map.Session.Selection.Objects.Select(PrefabOf).Distinct().Take(2).ToList();
+            return paths.Count == 1 ? paths[0] : null;
+        }
+    }
+
+    /// <summary>Whether there is a copy in the selection, also inside of a group.</summary>
+    public bool CanDetach
+    {
+        get
+        {
+            if (SelectedCopies.Any())
+            {
+                return true;
+            }
+
+            var ids = map.Session.Selection.Objects.ToHashSet();
+            return ids.Count > 0 && map.Scene.Objects.Any(item => item.Kind == LevelObjectKind.Copy && map.Scene.IsIn(item, ids));
+        }
+    }
+
+    /// <summary>The path of the prefab that an object is a copy of, or null.</summary>
+    public string? PrefabOf(StableId id)
+    {
+        return map.Scene.Find(id) is { Kind: LevelObjectKind.Copy } item && map.Document.Registry.TryGet<PrefabLink>(item.Entity, out var link) ? link.Path : null;
+    }
+
+    /// <summary>A name for a prefab of the selection: that of the group or object, or what the names have in common.</summary>
+    public string PrefabName()
+    {
+        var names = map.Session.Selection.Objects.Select(map.Scene.Find).OfType<SceneObject>().Select(item => item.Name).ToList();
+        var name = names.Count == 0 ? "" : names[0];
+        foreach (var other in names.Skip(1))
+        {
+            var same = name.Zip(other).TakeWhile(pair => pair.First == pair.Second).Count();
+            // Only whole words: "table" and "tap" have nothing in common.
+            var end = same == name.Length && (same == other.Length || !char.IsLetterOrDigit(other[same])) ? same : name[..same].LastIndexOfAny(['.', '-', '_', ' ']);
+            name = end > 0 ? name[..end] : "";
+        }
+
+        // "crate-3" is the third crate, but its prefab is any crate.
+        name = name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9') is { Length: > 1 } start && start[^1] == '-' ? start : name;
+        name = string.Concat(name.Select(letter => char.IsLetterOrDigit(letter) || letter is '_' or ' ' ? letter : '-')).Trim('-', ' ');
+        return name.Length > 0 ? name : "prefab";
+    }
+
+    /// <summary>Makes a prefab of the selection and puts its first copy there, which is then selected.</summary>
+    /// <returns>Null when it worked, or else why it did not.</returns>
+    public LevelError? MakePrefab(string name)
+    {
+        LevelError? problem = null;
+        var result = map.Run(() =>
+        {
+            var tried = map.Editor.ExecuteJson(map.Session, LevelJson.Serialize(new { op = "make_prefab", objects = Selection, prefab = name.Trim() }));
+            problem = tried.Error;
+            return tried;
+        });
+        if (result != null)
+        {
+            map.Session.Selection = SelectTool.Outermost(map, result);
+            Report(result, $"Made {LevelFiles.PrefabPathFor(name)}. What was selected is its first copy now.");
+        }
+        else if (problem != null)
+        {
+            // The dialog that asked for the name gives the reason, in its own words.
+            map.Say("");
+        }
+
+        return problem;
+    }
+
+    /// <summary>Opens the prefab of the selected copies, to change all copies of it.</summary>
+    public void OpenPrefab()
+    {
+        if (SelectedPrefab is { } path)
+        {
+            map.OpenFile?.Invoke(path);
+        }
+    }
+
+    public void DetachCopy()
+    {
+        if (CanDetach && Do("detach_copy") is { } result)
+        {
+            Report(result, "Detached. These are normal objects now, and no longer change with the prefab.");
+        }
+    }
+
+    /// <summary>
+    ///     A right click means what is under it. Something that is selected already stays selected together with the rest, and in
+    ///     Edit mode it is always the block that is edited.
+    /// </summary>
+    public void SelectForMenu(StableId id)
+    {
+        if (!map.Edit.IsOn && !id.IsNone && !map.Session.Selection.Objects.Contains(id))
+        {
+            map.Session.Selection = LevelSelection.Of(id);
+        }
+    }
+
     /// <summary>Hides objects, or shows them again.</summary>
     public void SetHidden(IEnumerable<StableId> ids, bool hidden)
     {
@@ -255,6 +363,8 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.SelectNothing, SelectNothing);
         yield return (MapKeys.Group, Group);
         yield return (MapKeys.Ungroup, Ungroup);
+        yield return (MapKeys.OpenPrefab, OpenPrefab);
+        yield return (MapKeys.DetachCopy, DetachCopy);
         yield return (MapKeys.Hide, HideSelection);
         yield return (MapKeys.ShowAll, ShowAll);
         yield return (MapKeys.Frame, Frame);

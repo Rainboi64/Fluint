@@ -66,7 +66,7 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
             var reveal = map.Session.Selection.Objects is [var first, ..] ? _rows.FindIndex(entry => entry.Item.Id == first) : -1;
             var isFree = ui.List("list", _rows.Count, i =>
             {
-                if (DrawRow(ui, i, selected, others) is not RowAction.None and var action)
+                if (DrawRow(ui, map, i, selected, others) is not RowAction.None and var action)
                 {
                     (done, row) = (action, i);
                 }
@@ -82,23 +82,36 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
         {
             Do(map, done, row);
         }
+
+        using (ui.Disabled(map.IsDragging))
+        {
+            window.Menu.Show(ui, done == RowAction.Menu);
+        }
     }
 
-    private RowAction DrawRow(IPanelUi ui, int index, HashSet<StableId> selected, Dictionary<StableId, string> others)
+    private RowAction DrawRow(IPanelUi ui, MapController map, int index, HashSet<StableId> selected, Dictionary<StableId, string> others)
     {
         var (item, depth, hasMembers) = _rows[index];
         var icon = item.Kind switch
         {
             LevelObjectKind.Group => Icons.Group,
             LevelObjectKind.Layer => Icons.Layer,
+            LevelObjectKind.Copy => Icons.Copy,
             _ => item.Class == null ? Icons.Block : Icons.Entity
         };
         // The eye is only shown where it says something: on what is hidden, and under the mouse.
         var eye = item.IsMarkedHidden ? new RowButton(Icons.Hidden, Text("objects.show", "Show"), true) : new RowButton(Icons.Shown, Text("objects.hide", "Hide"));
-        var mark = others.TryGetValue(item.Id, out var user) ? new RowMark(ThemeColor.Other, Text("objects.other", "Selected by {0}", user)) : null;
+        var mark = others.TryGetValue(item.Id, out var user) ? new RowMark(ThemeColor.Other, Text("objects.other", "Selected by {0}", user))
+            : ProblemOf(map, item) is { } problem ? new RowMark(ThemeColor.Problem, problem) : null;
         bool? isOpen = hasMembers ? _expanded.Contains(item.Id) || _filter.Length > 0 : null;
         return ui.Row($"object.{item.Id}", item.Name, depth, selected.Contains(item.Id), isOpen,
             look: new RowLook(icon, item.Class == null ? ThemeColor.Muted : ThemeColor.Entity, item.IsHidden, mark, eye));
+    }
+
+    // Why a copy is a placeholder.
+    private static string? ProblemOf(MapController map, SceneObject item)
+    {
+        return item.Kind == LevelObjectKind.Copy ? map.Document.ContentOf(item.Entity)?.Problem : null;
     }
 
     private void Do(MapController map, RowAction action, int row)
@@ -106,6 +119,14 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
         var item = _rows[row].Item;
         switch (action)
         {
+            case RowAction.Activate when item.Kind == LevelObjectKind.Copy:
+                map.Session.Selection = _seen = LevelSelection.Of(item.Id);
+                map.Actions.OpenPrefab();
+                break;
+            case RowAction.Menu:
+                map.Actions.SelectForMenu(item.Id);
+                _seen = map.Session.Selection;
+                break;
             case RowAction.Activate:
                 map.Actions.Frame();
                 break;

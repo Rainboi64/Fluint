@@ -94,7 +94,7 @@ place stays and says so, until the module is back or the person closes it.
 | `panels` | Read | every panel, and the problem of one that failed |
 | `panel-read <panel> [find] [skip]` | Read | what it shows now, at most 100 things at once |
 | `panel-set <panel> <control> <value>` | Write | a new value, within the same limits as for a person |
-| `panel-press <panel> <control> [action]` | Write | presses a button or clicks a row |
+| `panel-press <panel> <control> [action]` | Write | presses a button, clicks a row or chooses a menu item |
 
 These commands draw the panel once into a list instead of onto the screen, so they work the same for a panel that is not
 visible, and never disturb what a person is typing. An agent's value goes to its control in the middle of that, where a
@@ -152,6 +152,18 @@ ui.Pictures("shape", ref shape, [new PanelPicture("box", "Box", Icons.Box), new 
 A **list** scrolls by itself and only draws the rows that can be seen, so thousands are fine. An agent still gets them all, and
 presses the button of a row with `panel-press <panel> <row> button`. **Pictures** are a choice that is easier to see than to read; an
 agent sees an ordinary choice. A `PanelIcon` is a few lines in a square, so it takes the colours of the theme.
+
+A **menu** opens where the mouse is. `ui.Row` returns `RowAction.Menu` for a right click:
+
+```csharp
+if (ui.Menu("menu", open: clicked == RowAction.Menu, () => [new("rename", "Rename"), new("delete", "Delete", "Del", StartsGroup: true)]) is { } chosen)
+{
+    Do(chosen);
+}
+```
+
+An agent does not have to open it. It sees each item as a control (`menu.delete`) and presses that. Use `IsPersonOnly` for an item
+that rule 3 is about.
 
 A **canvas** is a free area for a graph, a colour wheel or an image from the graphics card (`ICanvas.Image`). `IMapPainter`, which
 the tools of the map editor draw with, is a canvas that also knows lines in 3D. An agent sees only its description, so put what can

@@ -188,7 +188,7 @@ public sealed class PanelSetCommand(IPanelHost host) : PanelCommand<PanelSetComm
     }
 }
 
-[Command("panel-press", "Presses a button in a panel or clicks a row of a list, as a person would. A control with person_only refuses.",
+[Command("panel-press", "Presses a button in a panel, clicks a row of a list, or chooses a menu item, as a person would. A control with person_only refuses.",
     Access = CommandAccess.Write)]
 public sealed class PanelPressCommand(IPanelHost host) : PanelCommand<PanelPressCommand.Arguments>
 {
@@ -206,14 +206,14 @@ public sealed class PanelPressCommand(IPanelHost host) : PanelCommand<PanelPress
             init;
         }
 
-        [Parameter("The id of the button or row, from panel-read.")]
+        [Parameter("The id of the button, row or menu item, from panel-read.")]
         public required string Control
         {
             get;
             init;
         }
 
-        [Parameter("Only for a row: select it, add it to the selection, extend the selection to it, activate it (a double click), toggle what is below it, or press its button.")]
+        [Parameter("Only for a row: select it, add it to the selection, extend the selection to it, activate it (a double click), toggle what is below it, press its button, or right-click it (menu), which selects it; the items of the menu are controls of their own.")]
         public RowAction Action
         {
             get;

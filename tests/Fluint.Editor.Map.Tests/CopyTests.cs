@@ -7,6 +7,7 @@
 using System.Diagnostics;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
 using Xunit;
 using Xunit.Abstractions;
@@ -99,6 +100,128 @@ public class CopyTests(ITestOutputHelper output)
         map.Frame();
         Assert.Equal(16, map.Map.Scene.Objects[0].Points.Length);
         Assert.DoesNotContain("There is no prefab", map.Map.Message.Text);
+    }
+
+    private static void Quickly(MapDriver map, LevelView view, Vector3 at, int clicks)
+    {
+        map.MoveTo(view, at);
+        map.Frame(60);
+        for (var i = 0; i < clicks; i++)
+        {
+            map.Input.Press(MouseButton.Left);
+            map.Frame(2);
+            map.Input.Release(MouseButton.Left);
+            map.Frame(2);
+        }
+    }
+
+    [Fact]
+    public void ADoubleClickOpensThePrefabOfACopy_AndStillLooksBelowOtherThings()
+    {
+        using var map = WithCopies();
+        var opened = new List<string>();
+        map.Map.OpenFile = opened.Add;
+        var on = new Vector3(-0.75f, 0, -0.5f);
+        Quickly(map, LevelView.Top, on, 2);
+        Assert.Equal(["prefabs/gate.prefab"], opened);
+        Assert.Equal(["gate"], map.Selected());
+
+        // Slowly, the second click means what is under it, as before. Quickly it is about the copy that was clicked first.
+        map.Box("floor", new(-3, -1, -0.5f), new(3, -0.5f, 0.5f));
+        map.Click(LevelView.Top, on);
+        map.Frame(60);
+        map.Click(LevelView.Top, on);
+        Assert.Equal(["floor"], map.Selected());
+        map.Frame(60);
+        map.Click(LevelView.Top, on);
+        Assert.Equal(["gate"], map.Selected());
+        Quickly(map, LevelView.Top, on, 2);
+        Assert.Equal((2, "gate"), (opened.Count, map.Selected()[0]));
+
+        // In a group it is the group that is clicked.
+        Do(map, """{"op": "group", "name": "pair", "objects": ["gate", "second"]}""");
+        map.Frame();
+        Quickly(map, LevelView.Top, on, 2);
+        Assert.Equal(["floor"], map.Selected());
+        Assert.Equal(2, opened.Count);
+
+        // Two blocks on top of each other take turns, however fast.
+        map.Box("low", new(3.5f, 0, -3), new(4.5f, 1, -2));
+        map.Box("high", new(3.5f, 1, -3), new(4.5f, 2, -2));
+        Quickly(map, LevelView.Top, new(3.5f, 0, -2.5f), 2);
+        Assert.Equal(["low"], map.Selected());
+    }
+
+    [Fact]
+    public void ARightClickSelectsAndOpensTheMenu_AndARightDragMovesTheCamera()
+    {
+        using var map = WithCopies();
+        var on = new Vector3(-0.75f, 0, -0.5f);
+        var camera = map.Session.Cameras["top"];
+        Assert.Equal(LevelView.Top, Right(map.On(LevelView.Top, on), new Vector2(2, 1)));
+        Assert.Equal(["gate"], map.Selected());
+        Assert.Equal(camera, map.Session.Cameras["top"]); // The shaky hand moved nothing.
+        map.Frame();
+        Assert.Null(map.Map.MenuView);
+
+        // What is selected stays selected with the rest, and nothing is lost beside everything.
+        map.Map.Actions.SelectAll();
+        Right(map.On(LevelView.Top, on), default);
+        Assert.Equal(2, map.Selected().Length);
+        Assert.Equal(LevelView.Top, Right(map.On(LevelView.Top, new(3, 0, -3)), default));
+        Assert.Equal(2, map.Selected().Length);
+
+        Assert.Null(Right(map.On(LevelView.Top, on), new Vector2(40, 0)));
+        Assert.NotEqual(camera, map.Session.Cameras["top"]);
+
+        // Flying without moving the mouse is no click either.
+        var center = map.Map.State.Panes[LevelView.Perspective].Position + new Vector2(150, 100);
+        Assert.Null(Right(center, default, Key.W));
+        Assert.Equal(LevelView.Perspective, Right(center, default));
+
+        // While the selection follows the mouse, the right button puts it back.
+        map.MoveTo(LevelView.Top, on);
+        map.Press(Key.G);
+        Assert.True(map.Map.Transform.IsRunning);
+        Assert.Null(Right(map.On(LevelView.Top, on), default));
+        Assert.False(map.Map.Transform.IsRunning);
+        return;
+
+        LevelView? Right(Vector2 from, Vector2 by, params Key[] held)
+        {
+            map.Input.MouseLocation = from;
+            map.Frame();
+            map.Input.Press(MouseButton.Right).Press(held);
+            map.Frame(3);
+            map.Input.MouseLocation = from + by;
+            map.Frame(2);
+            map.Input.Release(MouseButton.Right).Release(held);
+            map.Frame();
+            return map.Map.MenuView;
+        }
+    }
+
+    [Theory]
+    [InlineData("door", "door")]
+    [InlineData("crate", "crate-7")]
+    [InlineData("table", "table.leg-1", "table.leg-2", "table.top")]
+    [InlineData("prefab", "table", "tap")]
+    [InlineData("12", "12")]
+    [InlineData("a-b", "a/b")]
+    [InlineData("prefab", "../")]
+    public void TheSuggestedNameIsWhatTheObjectsAreCalled(string expected, params string[] names)
+    {
+        using var map = new MapDriver();
+        for (var i = 0; i < names.Length; i++)
+        {
+            map.Box("x", new(i, 0, 0), new(i + 1, 1, 1));
+            var entity = map.Document.FindByName("x")[0];
+            map.Document.Registry.Set(entity, new ObjectName(names[i]));
+        }
+
+        map.Frame();
+        map.Map.Actions.SelectAll();
+        Assert.Equal(expected, map.Map.Actions.PrefabName());
     }
 
     [Fact]

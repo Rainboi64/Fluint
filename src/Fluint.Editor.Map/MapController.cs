@@ -152,6 +152,20 @@ public sealed class MapController : IMapContext
         }
     }
 
+    /// <summary>The view in which the menu of the selection opens in this frame, because of a right click, or null.</summary>
+    public LevelView? MenuView
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>Opens a file of the project for the person, with the question about unsaved changes when there has to be one. Set by the window.</summary>
+    public Action<string>? OpenFile
+    {
+        get;
+        set;
+    }
+
     public MapView View
     {
         get;
@@ -277,7 +291,7 @@ public sealed class MapController : IMapContext
 
     public void Say(string message, bool isProblem = false)
     {
-        Message = (message, isProblem, 0);
+        Message = (message, isProblem, message.Length == 0 ? double.PositiveInfinity : 0);
     }
 
     // Somebody else removed or broke a file, so nothing the person just did explains the placeholders.
@@ -426,12 +440,18 @@ public sealed class MapController : IMapContext
         GridStep = Session.Grid.Snap && !(keyboard && input.IsCommandHeld()) ? Session.Grid.Size : 0;
         Hovered = StableId.None;
         HoveredElements = [];
+        MenuView = null;
 
         if (!IsDragging)
         {
             _navigation.Update(State, Session, View, HasPointer, SelectionBounds?.Center ?? View.Camera.Target, frame, Keys, fingers.IsTouchpadScroll);
             Follow(fingers, input, time, under, pointer, isHeld);
             View = ViewOf(State.ActiveView, pane.Size);
+            if (_navigation.WasClicked && HasPointer)
+            {
+                MenuView = View.Kind;
+                Actions.SelectForMenu(SelectTool.Choices(this, Pick(Pointer), input.IsAltHeld()).FirstOrDefault());
+            }
         }
 
         Cursor = HasPointer && View.IsFlat ? View.ToWorld(frame.Pointer) : null;

@@ -295,12 +295,18 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
             }
         }
 
+        if (single is { Kind: LevelObjectKind.Copy })
+        {
+            DrawCopy(ui, map, single);
+        }
+
         if (map.SelectionBounds is { } box)
         {
             DrawBox(ui, map, key, box);
         }
 
-        var solids = Parts(map, objects).Where(item => item.Class == null && item.Faces.Length > 0).ToList();
+        // What is in a copy belongs to its prefab.
+        var solids = Parts(map, objects).Where(item => item.Kind != LevelObjectKind.Copy && item.Class == null && item.Faces.Length > 0).ToList();
         if (solids.Count > 0)
         {
             var used = solids.SelectMany(item => item.Faces).Select(face => face.Material).Distinct().Take(2).ToList();
@@ -318,6 +324,15 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
         }
 
         DrawActions(ui, map, objects);
+    }
+
+    private void DrawCopy(IPanelUi ui, MapController map, SceneObject copy)
+    {
+        ui.Text(Text("details.copy", "A copy of {0}", map.Actions.PrefabOf(copy.Id) ?? ""), ThemeColor.Muted);
+        foreach (var problem in map.Document.ContentOf(copy.Entity)?.Problems ?? [])
+        {
+            ui.Text(problem, ThemeColor.Problem);
+        }
     }
 
     private void DrawBox(IPanelUi ui, MapController map, string key, LevelBounds box)
@@ -531,6 +546,18 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
                 }
             }
 
+            if (actions.SelectedPrefab != null && ui.Button("open_prefab", Text("details.open_prefab", "Open prefab"),
+                    hint: Text("details.open_prefab.hint", "To change all copies of it. A double click on a copy does the same.")))
+            {
+                actions.OpenPrefab();
+            }
+
+            if (actions.CanDetach && ui.Button("detach_copy", Text("details.detach_copy", "Detach copy"),
+                    hint: Text("details.detach_copy.hint", "Turns it into normal objects, which no longer change with the prefab.")))
+            {
+                actions.DetachCopy();
+            }
+
             if (ui.Button("delete", Text("details.delete", "Delete"), hint: map.Keys.NameOf(MapKeys.Delete)))
             {
                 actions.Delete();
@@ -548,13 +575,20 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
         var visible = map.Scene.Objects.Count(item => item.HasGeometry);
         ui.Text(visible switch
         {
+            0 when map.Document.IsPrefab => Text("details.empty_prefab", "An empty prefab."),
             0 => Text("details.empty", "An empty level."),
             1 => Text("details.one", "1 object"),
             _ => Text("details.several", "{0} objects", visible)
         }, ThemeColor.Muted);
+        if (map.Document.IsPrefab)
+        {
+            ui.Text(Text("details.prefab", "This is a prefab. Its copies change when it is saved. The ring in the views is the zero point, where a copy is placed."),
+                ThemeColor.Muted);
+        }
+
         if (map.Scene.VisibleBounds() is { } box)
         {
-            ui.Heading(Text("details.level_size", "Size of the level"));
+            ui.Heading(map.Document.IsPrefab ? Text("details.prefab_size", "Size of the prefab") : Text("details.level_size", "Size of the level"));
             ui.Text(Snapping.Metres(box.Size));
         }
 

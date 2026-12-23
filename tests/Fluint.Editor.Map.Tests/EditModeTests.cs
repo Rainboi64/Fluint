@@ -419,6 +419,23 @@ public class EditModeTests
     }
 
     [Fact]
+    public void ARightClickOnSomethingElseStaysInEditMode()
+    {
+        using var map = Editing();
+        map.Map.Edit.Leave();
+        map.Box("b", V(-3, 0, 0), V(-1, 2, 2));
+        var (a, b) = (map.Document.IdOf(map.Document.FindByName("a")[0]), map.Document.IdOf(map.Document.FindByName("b")[0]));
+        map.Session.Selection = LevelSelection.Of(a);
+        map.Press(Key.Tab);
+        map.Map.Actions.SelectForMenu(b);
+        Assert.True(map.Map.Edit.IsOn);
+        Assert.Equal(a, Assert.Single(map.Session.Selection.Objects));
+        map.Press(Key.Tab);
+        map.Map.Actions.SelectForMenu(b);
+        Assert.Equal(b, Assert.Single(map.Session.Selection.Objects));
+    }
+
+    [Fact]
     public void AReplacedEditorGoesOnWhereTheOldOneWas()
     {
         using var map = Editing(ElementKind.Faces);
