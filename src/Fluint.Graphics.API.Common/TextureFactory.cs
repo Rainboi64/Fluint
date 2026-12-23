@@ -3,10 +3,10 @@
 //
 // Copyright (C) 2021 Yaman Alhalabi
 
+using System;
 using System.IO;
 using Fluint.Layer.Graphics.API;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
+using StbImageSharp;
 
 namespace Fluint.Graphics.API.Common;
 
@@ -48,12 +48,21 @@ public sealed class TextureFactory : ITextureFactory
             return CreateMissingTexture(createMipMaps);
         }
 
-        using var image = Image.Load<Rgba32>(filePath);
-        var pixels = new byte[image.Width * image.Height * 4];
-        image.CopyPixelDataTo(pixels);
+        ImageResult image;
+        try
+        {
+            // PNG, JPEG, BMP, TGA, PSD, GIF (its first frame) and HDR, always as four bytes per pixel.
+            image = ImageResult.FromMemory(File.ReadAllBytes(filePath), ColorComponents.RedGreenBlueAlpha);
+        }
+        catch (Exception exception)
+        {
+            // A damaged or unknown file is any exception here, and no reason to stop the program.
+            _device.Logger?.Error("[{0}] Texture {1} could not be read: {2}", _device.BackendName, filePath, exception.Message);
+            return CreateMissingTexture(createMipMaps);
+        }
 
         var texture = CreateTexture(image.Width, image.Height, Format.R8G8B8A8UNorm, createMipMaps);
-        texture.SetData(pixels);
+        texture.SetData(image.Data);
         return texture;
     }
 

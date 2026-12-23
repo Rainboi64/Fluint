@@ -46,11 +46,22 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
 
     public EditResult ExecuteJson(LevelSession session, string json, string? label = null)
     {
+        var step = string.IsNullOrWhiteSpace(label) ? null : label.Trim();
+        return ExecuteJson(session, json, (user, name, edit) => Run(user, name, edit, step));
+    }
+
+    public EditResult Amend(LevelSession session, string json)
+    {
+        return ExecuteJson(session, json, RunInstead);
+    }
+
+    private EditResult ExecuteJson(LevelSession session, string json,
+        Func<LevelSession, string, Action<IEditContext>, EditResult> run)
+    {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(json);
 
         var name = "batch";
-        label = string.IsNullOrWhiteSpace(label) ? null : label.Trim();
         int? current = null;
         try
         {
@@ -60,7 +71,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
             {
                 var (operation, request) = OperationCatalogue.Read(Operations(), root);
                 name = operation.Name;
-                return Run(session, name, context => operation.Execute(request, context), label);
+                return run(session, name, context => operation.Execute(request, context));
             }
 
             if (root.GetArrayLength() == 0)
@@ -68,7 +79,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
                 throw new LevelEditException("invalid_json", "The list of steps is empty.");
             }
 
-            return Run(session, name, context =>
+            return run(session, name, context =>
             {
                 current = 0;
                 foreach (var step in root.EnumerateArray())
@@ -77,7 +88,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
                     operation.Execute(request, context);
                     current++;
                 }
-            }, label);
+            });
         }
         catch (LevelEditException exception)
         {
@@ -112,12 +123,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
     public void Begin(LevelSession session, string label)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
-        if (session.History.Transaction is { } open)
-        {
-            throw new LevelEditException("transaction_open", $"The transaction \"{open.Label}\" is still open.",
-                "Commit it or roll it back first.");
-        }
-
+        RequireNoTransaction(session);
         session.History.Transaction = new LevelTransaction(label);
     }
 
@@ -131,7 +137,8 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
     public EditResult Rollback(LevelSession session, bool keepOpen = false)
     {
         var transaction = RequireTransaction(session);
-        var (changes, kept) = Record(session, () => ChangeSet.Revert(session.Document, transaction.Changes));
+        var (changes, kept) = Record(session, () => ChangeSet.Revert(session, transaction.Changes,
+            new KeptNotes(session, KeptVerb.TakeBack, transaction.Label)));
         transaction.Changes.Clear();
         if (!keepOpen)
         {
@@ -143,12 +150,12 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
 
     public EditResult Undo(LevelSession session)
     {
-        return Step(session, "undo", session.History.Undo, session.History.Redo);
+        return Step(session, "undo", KeptVerb.Undo, session.History.Undo, session.History.Redo);
     }
 
     public EditResult Redo(LevelSession session)
     {
-        return Step(session, "redo", session.History.Redo, session.History.Undo);
+        return Step(session, "redo", KeptVerb.Redo, session.History.Redo, session.History.Undo);
     }
 
     private static JsonDocument Parse(string json)
@@ -162,6 +169,15 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
         {
             throw new LevelEditException("invalid_json", $"This is not JSON: {exception.Message}",
                 "Expected {\"op\": \"...\", ...} or a list of those.");
+        }
+    }
+
+    private static void RequireNoTransaction(LevelSession session)
+    {
+        if (session.History.Transaction is { } open)
+        {
+            throw new LevelEditException("transaction_open", $"The transaction \"{open.Label}\" is still open.",
+                "Commit it or roll it back first.");
         }
     }
 
@@ -231,14 +247,44 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
         return Report(session, label, net, warnings) with { Label = net.Length > 0 ? label : null };
     }
 
-    private EditResult Step(LevelSession session, string name, List<LevelUndoStep> from, List<LevelUndoStep> to)
+    /// <summary>Takes the newest step back and runs something else in its place, as if that had been done at once.</summary>
+    private EditResult RunInstead(LevelSession session, string label, Action<IEditContext> edit)
     {
-        if (session.History.Transaction is { } open)
+        RequireNoTransaction(session);
+        var steps = session.History.Undo;
+        if (steps.Count == 0)
         {
-            throw new LevelEditException("transaction_open", $"The transaction \"{open.Label}\" is still open.",
-                "Commit it or roll it back first.");
+            throw new LevelEditException("nothing_to_amend", "There is no step to change.", "Only your own edits are in this list.");
         }
 
+        var step = steps[^1];
+        var context = new EditContext(session, Operations, step.Changes);
+        var (changes, _) = Record(session, () =>
+        {
+            var kept = ChangeSet.Revert(session, step.Changes, new KeptNotes(session, KeptVerb.Change, step.Label));
+            if (kept.Count > 0)
+            {
+                throw new LevelEditException("changed_since", kept[0]);
+            }
+
+            edit(context);
+            return true;
+        });
+
+        steps.RemoveAt(steps.Count - 1);
+        var net = ChangeSet.Net(step.Changes.Concat(changes));
+        if (net.Length > 0)
+        {
+            steps.Add(new LevelUndoStep(label, net));
+        }
+
+        session.History.Redo.Clear();
+        return Report(session, label, ChangeSet.Net(changes), context.Warnings);
+    }
+
+    private EditResult Step(LevelSession session, string name, KeptVerb verb, List<LevelUndoStep> from, List<LevelUndoStep> to)
+    {
+        RequireNoTransaction(session);
         if (from.Count == 0)
         {
             throw new LevelEditException($"nothing_to_{name}", $"There is nothing to {name}.",
@@ -246,7 +292,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
         }
 
         var step = from[^1];
-        var (changes, kept) = Record(session, () => ChangeSet.Revert(session.Document, step.Changes));
+        var (changes, kept) = Record(session, () => ChangeSet.Revert(session, step.Changes, new KeptNotes(session, verb, step.Label)));
         from.RemoveAt(from.Count - 1);
 
         // What was really changed is what the opposite direction has to take back.

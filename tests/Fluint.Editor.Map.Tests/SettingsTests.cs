@@ -56,6 +56,30 @@ public class SettingsTests
     }
 
     [Fact]
+    public void AFileWithTheOldDefaultsGetsTheNewOnesOnce_AndChosenKeysStay()
+    {
+        var settings = new Settings([
+            new Binding { Tag = MapKeys.Snap, MainCombination = [Key.G], SecondaryCombination = [] },
+            new Binding { Tag = MapKeys.Delete, MainCombination = [Key.Delete], SecondaryCombination = [Key.Backspace] },
+            new Binding { Tag = MapKeys.Duplicate, MainCombination = [Key.LeftControl, Key.D] },
+            new Binding { Tag = MapKeys.ShowAll, MainCombination = [Key.LeftShift, Key.J], SecondaryCombination = [] }, // Chosen by a person.
+            new Binding { Tag = "map.gizmo.scale", MainCombination = [Key.R], SecondaryCombination = [] }]);
+        var keys = new MapKeys(settings);
+        Assert.Equal("Shift+Tab", keys.NameOf(MapKeys.Snap));
+        Assert.Equal([Key.X], settings.GetBinding(MapKeys.Delete).SecondaryCombination);
+        Assert.Equal([Key.LeftShift, Key.D], settings.GetBinding(MapKeys.Duplicate).SecondaryCombination);
+        Assert.Equal("Shift+J", keys.NameOf(MapKeys.ShowAll));
+        Assert.Equal("G", keys.NameOf(MapKeys.Move));
+        Assert.True(settings.Saved > 0);
+
+        // Whoever wants an old key back after that keeps it.
+        settings.GetBinding(MapKeys.Snap).MainCombination = [Key.G];
+        var again = new Settings(settings.All);
+        Assert.Equal("G", new MapKeys(again).NameOf(MapKeys.Snap));
+        Assert.Equal(0, again.Saved);
+    }
+
+    [Fact]
     public void AgentsHaveShortNamesThatDiffer()
     {
         using var map = new MapDriver();

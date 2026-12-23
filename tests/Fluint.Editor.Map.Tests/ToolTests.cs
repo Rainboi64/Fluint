@@ -32,15 +32,14 @@ public class ToolTests
         Assert.Equal("block", map.Map.State.Tool);
 
         map.Drag(LevelView.Top, V(-1.03f, 0, -1.02f), V(2.05f, 0, 0.98f));
-        Near(new LevelBounds(V(-1, 0, -1), V(2, 1, 1)), map.Map.State.PendingBlock!.Value);
-        Assert.Empty(map.Document.Objects()); // Nobody else sees it yet.
+        Assert.Null(map.Map.State.PendingBlock); // Built when the mouse is released.
+        Assert.Equal(["box-1"], map.Selected());
+        Near(new LevelBounds(V(-1, 0, -1), V(2, 1, 1)), map.Bounds("box-1"));
+        Assert.Equal("block", map.Map.State.Tool);
 
         // The handle in the middle of the top edge, in the view from the south.
         map.Drag(LevelView.Front, V(0.5f, 1, 0), V(0.5f, 2.52f, 0));
-        Near(new LevelBounds(V(-1, 0, -1), V(2, 2.5f, 1)), map.Map.State.PendingBlock!.Value);
         map.Press(Key.Enter);
-
-        Assert.Null(map.Map.State.PendingBlock);
         Assert.Equal(["box-1"], map.Selected());
         Near(new LevelBounds(V(-1, 0, -1), V(2, 2.5f, 1)), map.Bounds("box-1"));
         Assert.Equal("create_box", Assert.Single(map.Session.History.Undo).Label);
@@ -52,31 +51,32 @@ public class ToolTests
 
         // The next one starts with the height of the last one.
         map.Drag(LevelView.Side, V(0, 0, 2), V(0, 1, 3));
-        Near(new LevelBounds(V(-1, 0, 2), V(2, 1, 3)), map.Map.State.PendingBlock!.Value);
+        Near(new LevelBounds(V(-1, 0, 2), V(2, 1, 3)), map.Bounds(Assert.Single(map.Selected())));
         map.Press(Key.Escape);
-        Assert.Null(map.Map.State.PendingBlock);
-        Assert.Single(map.Document.Objects());
+        Assert.Equal("block", map.Map.State.Tool);
+        Assert.Equal(2, map.Document.Objects().Count); // Esc keeps the block.
         map.Press(Key.Escape);
         Assert.Equal("select", map.Map.State.Tool);
     }
 
     [Fact]
-    public void EscapeInTheMiddleOfAStretchPutsThePendingBoxBack()
+    public void EscapeInTheMiddleOfAStretchPutsTheBlockBack()
     {
         using var map = new MapDriver();
         map.Press(Key.B);
         map.Drag(LevelView.Top, V(0, 0, 0), V(2, 0, 2));
-        var before = map.Map.State.PendingBlock;
+        var before = map.Bounds("box-1");
         map.Hold(map.On(LevelView.Top, V(2, 0, 1)), map.On(LevelView.Top, V(4, 0, 1)));
-        Assert.NotEqual(before, map.Map.State.PendingBlock);
+        Near(new LevelBounds(V(0, 0, 0), V(4, 1, 2)), map.Bounds("box-1")); // Built again while the mouse moves.
         map.Press(Key.Escape);
-        Assert.Equal(before, map.Map.State.PendingBlock);
+        Near(before, map.Bounds("box-1"));
         map.Input.Release(MouseButton.Left);
         map.Frame();
 
         // Dragging inside moves it.
         map.Drag(LevelView.Top, V(1, 0, 1), V(2, 0, 1));
-        Near(new LevelBounds(V(1, 0, 0), V(3, 1, 2)), map.Map.State.PendingBlock!.Value);
+        Near(new LevelBounds(V(1, 0, 0), V(3, 1, 2)), map.Bounds("box-1"));
+        Assert.Single(map.Session.History.Undo);
     }
 
     [Theory]
@@ -94,14 +94,13 @@ public class ToolTests
         map.Map.State.Shape = shape;
         map.Press(Key.B);
         map.Drag(LevelView.Top, V(-2, 0, -2), V(2, 0, 2));
+        Assert.False(map.Map.Message.IsProblem, map.Map.Message.Text);
+        var id = map.Document.IdOf(Assert.Single(map.Session.SelectedObjects()));
         map.Drag(LevelView.Front, V(0, 1, 0), V(0, 3, 0));
 
-        var preview = new BlockTool().Preview(map.Map, map.Map.State.PendingBlock!.Value);
-        Assert.Null(preview.Problem);
-        Assert.NotEmpty(preview.Lines);
-        map.Press(Key.Enter);
         Assert.False(map.Map.Message.IsProblem, map.Map.Message.Text);
         var made = Assert.Single(map.Session.SelectedObjects());
+        Assert.Equal(id, map.Document.IdOf(made)); // Still the same object to everybody else.
         Near(new LevelBounds(V(-2, 0, -2), V(2, 3, 2)), map.Document.BoundsOf(made)!.Value);
         Assert.Single(map.Session.History.Undo);
     }
@@ -114,10 +113,17 @@ public class ToolTests
         map.Map.State.ShapeOptions["create_room"] = PropertyMap.Empty.WithNumber("wall_thickness", 3);
         map.Press(Key.B);
         map.Drag(LevelView.Top, V(0, 0, 0), V(1, 0, 1));
-        map.Press(Key.Enter);
         Assert.True(map.Map.Message.IsProblem);
         Assert.NotNull(map.Map.State.PendingBlock);
         Assert.Empty(map.Document.Objects());
+        Assert.Empty(map.Session.History.Undo);
+
+        // Its handles make it large enough, and then it is built.
+        map.Drag(LevelView.Top, V(1, 0, 1), V(8, 0, 7));
+        map.Drag(LevelView.Front, V(4, 1, 0), V(4, 7, 0));
+        Assert.Null(map.Map.State.PendingBlock);
+        Assert.Single(map.Selected());
+        Assert.Single(map.Session.History.Undo);
     }
 
     // ---- selecting ----
@@ -324,13 +330,14 @@ public class ToolTests
         map.Drag(LevelView.Perspective, V(0, 1 + length * 0.8f, 0), V(0, 1 + length * 0.8f + 1.1f, 0));
         Near(new LevelBounds(V(-1, 1, -1), V(1, 3, 1)), map.Bounds("a"));
 
-        map.Press(Key.R);
-        Assert.Equal(MapGizmo.Resize, map.Map.State.Gizmo);
+        map.Map.State.Gizmo = MapGizmo.Resize; // The button in the tool bar.
+        map.Frame();
         var outside = map.Map.ViewOf(LevelView.Perspective)!.MetresPerPoint(V(0, 2, 0)) * 14;
         map.Drag(LevelView.Perspective, V(1 + outside, 2, 0), V(2 + outside, 2, 0));
         Near(new LevelBounds(V(-1, 1, -1), V(2, 3, 1)), map.Bounds("a"));
 
-        map.Press(Key.E);
+        map.Map.State.Gizmo = MapGizmo.Rotate;
+        map.Frame();
         var ring = map.Map.ViewOf(LevelView.Perspective)!.MetresPerPoint(V(0.5f, 2, 0)) * 84;
         map.Drag(LevelView.Perspective, V(0.5f, 2, ring), V(0.5f + ring, 2, 0)); // A quarter turn around the upright axis.
         Near(new LevelBounds(V(-0.5f, 1, -1.5f), V(1.5f, 3, 1.5f)), map.Bounds("a"));
@@ -383,7 +390,7 @@ public class ToolTests
         Assert.True(map.Document.IsHidden(map.Document.Objects()[1]));
         map.Press(Key.LeftSuper, Key.A);
         Assert.Equal(["a"], map.Selected()); // What is hidden is left alone.
-        map.Press(Key.LeftShift, Key.H);
+        map.Press(Key.LeftAlt, Key.H);
         Assert.False(map.Document.IsHidden(map.Document.Objects()[1]));
         map.Press(Key.Backspace);
         Assert.Single(map.Document.Objects());
@@ -392,8 +399,13 @@ public class ToolTests
         Assert.Single(map.Map.State.Panes);
         map.Press(Key.Space);
         Assert.Equal(4, map.Map.State.Panes.Count);
-        map.Press(Key.G);
+        map.Press(Key.LeftShift, Key.Tab);
         Assert.False(map.Session.Grid.Snap);
+        map.Press(Key.LeftSuper, Key.A);
+        map.Press(Key.LeftShift, Key.D);
+        Assert.Equal(2, map.Document.Objects().Count);
+        map.Press(Key.X);
+        Assert.Single(map.Document.Objects());
     }
 
     // ---- others ----
@@ -456,10 +468,13 @@ public class ToolTests
         using var map = new MapDriver();
         map.Box("a", V(0, 0, 0), V(1, 1, 1));
         map.Press(Key.LeftSuper, Key.A);
+        map.Map.State.Shape = "create_room";
+        map.Map.State.ShapeOptions["create_room"] = PropertyMap.Empty.WithNumber("wall_thickness", 3);
         map.Map.State.Tool = "block";
         map.Frame();
         map.Drag(LevelView.Top, V(-3, 0, -3), V(-2, 0, -2));
-        var pending = map.Map.State.PendingBlock;
+        var pending = map.Map.State.PendingBlock; // Too small, so it is not built.
+        Assert.NotNull(pending);
         map.Host.Editor.Begin(map.Session, "move"); // As if a drag had been under way.
 
         var next = new MapController(map.Host.Workspace, map.Host.Editor, map.Host.Documents,

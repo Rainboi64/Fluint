@@ -44,7 +44,7 @@ internal sealed class PaneView(MapController map, MapRenderer renderer, Theme th
         var (top, bottom) = isImageUpsideDown ? (1f, 0f) : (0f, 1f);
         list.AddImage(picture.Id, min, max, new Native(0, top), new Native(1, bottom));
 
-        map.ActiveTool?.Draw(map, new ImGuiPainter(list, view, pane.Position, theme));
+        map.Draw(new ImGuiPainter(list, view, pane.Position, theme));
         DrawLabels(list, view, pane);
         list.PopClipRect();
 
