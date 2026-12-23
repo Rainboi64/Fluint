@@ -25,17 +25,20 @@ public sealed class TestModules
 {
     public TestModules()
     {
-        Packet = new ModulePacket(null, [], [], []);
+        var modules = new ModuleCollection();
 
-        Packet.SingletonMappings[typeof(ILogger)] = DispatchProxy.Create<ILogger, SilentLogger>();
-        Packet.SingletonMappings[typeof(IConfigurationManager)] = new EmptyConfiguration();
-        Packet.SingletonMappings[typeof(IGeometrySystem)] = Geometry;
-        Packet.SingletonMappings[typeof(IEditorModeManager)] = Modes;
-        Packet.SingletonMappings[typeof(IUndoStack)] = Undo;
-        Packet.SingletonMappings[typeof(IGizmoProvider)] = Gizmos;
+        // Objects the tests build themselves and want to inspect afterwards.
+        modules.AddInstance<ILogger>(DispatchProxy.Create<ILogger, SilentLogger>());
+        modules.AddInstance<IConfigurationManager>(new EmptyConfiguration());
+        modules.AddInstance<IGeometrySystem>(Geometry);
+        modules.AddInstance<IEditorModeManager>(Modes);
+        modules.AddInstance<IUndoStack>(Undo);
+        modules.AddInstance<IGizmoProvider>(Gizmos);
 
-        Packet.ScopedMappings[typeof(IMouseCapture)] = typeof(StillMouseCapture);
-        Packet.ScopedMappings[typeof(IGizmoCube)] = typeof(PlainGizmoCube);
+        modules.MapTransient(typeof(IMouseCapture), typeof(StillMouseCapture));
+        modules.MapTransient(typeof(IGizmoCube), typeof(PlainGizmoCube));
+
+        Packet = modules.GenerateModulePacket(null);
     }
 
     public ModulePacket Packet

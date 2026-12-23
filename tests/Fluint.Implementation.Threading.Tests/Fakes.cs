@@ -18,21 +18,22 @@ internal static class TestPacket
     /// </summary>
     public static ModulePacket Create(params Type[] instanced)
     {
-        return new ModulePacket(
-            null,
-            new Dictionary<Type, Type>
-            {
-                [typeof(ILambdaParser)] = typeof(LambdaParser),
-                [typeof(ILambdaListener)] = typeof(LambdaListener),
-                [typeof(IJobManager)] = typeof(JobManager)
-            },
-            new Dictionary<Type, Type>
-            {
-                [typeof(IMainThreadDispatcher)] = typeof(MainThreadDispatcher),
-                [typeof(ILogger)] = typeof(RecordingLogger),
-                [typeof(IConfigurationManager)] = typeof(InMemoryConfigurationManager)
-            },
-            instanced.ToList());
+        var modules = new ModuleCollection();
+
+        modules.MapTransient(typeof(ILambdaParser), typeof(LambdaParser));
+        modules.MapTransient(typeof(ILambdaListener), typeof(LambdaListener));
+        modules.MapTransient(typeof(IJobManager), typeof(JobManager));
+
+        modules.MapSingleton(typeof(IMainThreadDispatcher), typeof(MainThreadDispatcher));
+        modules.MapSingleton(typeof(ILogger), typeof(RecordingLogger));
+        modules.MapSingleton(typeof(IConfigurationManager), typeof(InMemoryConfigurationManager));
+
+        foreach (var type in instanced)
+        {
+            modules.AddInstanced(type);
+        }
+
+        return modules.GenerateModulePacket(null);
     }
 }
 
