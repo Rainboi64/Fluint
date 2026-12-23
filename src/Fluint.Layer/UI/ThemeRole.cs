@@ -89,7 +89,7 @@ public sealed class ThemeRole
         digits = digits.StartsWith('#') ? digits[1..] : digits;
         return digits.Length == 6 && uint.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var color)
             ? color
-            : throw Refuse(text, "is not a colour. Write it as #RRGGBB, for example #F2B155");
+            : throw Refuse(text, "is not a colour. Write it as #RRGGBB, for example #ED6AFF");
     }
 
     internal Vector2 ReadSize(string text)

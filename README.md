@@ -95,7 +95,7 @@ public class MeshColorCommand : Command<MeshColorCommand.Arguments>
 Every command has an access level: ``Read`` (only looks), ``Write`` (changes the editor or the scene) or ``Dangerous`` (ends the program, touches files or the network, blocks, or runs other commands). A command that declares nothing is ``Dangerous``.
 
 ## Theme
-All of Fluint has one theme: named roles for colours (``accent``, ``panel``, ``text``, ``problem``, the axes, ...) and for sizes (``window_padding``, ``frame_rounding``, ...). It is in ``configs/UI/ThemeConfiguration.json`` next to the program. Edit that file while Fluint runs and the window follows; a value that makes no sense is reported and does not count.
+All of Fluint has one theme: named roles for colours (``accent``, ``panel``, ``text``, ``problem``, the axes, ...) and for sizes (``window_padding``, ``frame_rounding``, ...). It is in ``configs/UI/ThemeConfiguration.json`` next to the program. It only has what differs from the defaults, for example ``{ "Version": 2, "Colors": { "Accent": "#800080" }, "Sizes": { "FrameRounding": 4 } }``; the command ``theme`` shows every name with its value and default. Edit that file while Fluint runs and the window follows; a value that makes no sense is reported and does not count.
 
 The same from the console, or for an AI agent: ``theme`` lists the roles, ``theme-set accent=#800080 window_padding=12,12`` changes some, ``theme-reset accent`` brings back a default, and ``theme-undo`` takes back the last change. It has its own undo because a colour is not part of a level.
 

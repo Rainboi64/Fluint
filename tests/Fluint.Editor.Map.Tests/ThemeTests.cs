@@ -29,7 +29,7 @@ public class ThemeTests
     public void PanelsFollowTheTheme()
     {
         var theme = new Theme(new ThemeValues());
-        Assert.Equal(0xF2B155u, theme.Palette.Accent);
+        Assert.Equal(0xED6AFFu, theme.Palette.Accent);
         Assert.Equal((8, 12), (theme.Space, theme.Padding));
 
         theme.Update(With(1, ("accent", "#800080"), ("item_spacing", "3 4"), ("window_padding", "5 6")));

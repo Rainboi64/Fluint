@@ -199,7 +199,7 @@ public sealed unsafe class ApprovalPromptTests : IDisposable
         Frame(40);
         var before = Dialog();
         var values = new ThemeValues().With(ThemeRole.All.Select(role => new KeyValuePair<ThemeRole, string>(role,
-            role.IsColor ? "#262A32" : role.Default.Contains(' ') ? "30 30" : role.Name.Contains("Border") ? "4" : "30")), 1);
+            role.IsColor ? "#333333" : role.Default.Contains(' ') ? "30 30" : role.Name.Contains("Border") ? "4" : "30")), 1);
         _theme.Update(values);
         var style = ImGui.GetStyle();
         for (var i = 0; i < (int)ImGuiCol.COUNT; i++)
