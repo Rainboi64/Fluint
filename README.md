@@ -48,6 +48,7 @@ Currently these modules include :
 * [``Fluint.Tasks.Base``](.) is a module for creating scheduled tasks that run at Fluint's runtime.
 * [``Fluint.Graphics.Base``](.) is a module responsible for rendering in Fluint which is abstracted over the individual graphics APIs.
 * [``Fluint.UI.Base``](.) contains an ImGui implementation of the UI library provided by Fluint, and the panels with their docking, which people and agents use alike. See [the article](docs/articles/panels.md).
+* [``Fluint.Editor.Map``](docs/articles/edit-mode.md) is the map editor. The article is about Edit mode, where one works on the corners, edges and faces of a block.
 * [``Fluint.UI.Layout.Base``](.) is the module which contains the base layout of the application.
 * [``Fluint.Logic.Base``](.) is a module which contains separate pieces of logic which are reusable across the entirety of the project.
 * [``Fluint.Work.Base``](.) is a module that runs queued background jobs, in the style of BullMQ. See [the article](docs/articles/work-queue.md).

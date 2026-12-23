@@ -1,0 +1,55 @@
+//
+// Texts.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Localization;
+
+namespace Fluint.Editor.Map;
+
+/// <summary>The texts of the map editor in the language of the person.</summary>
+internal static class Texts
+{
+    /// <param name="texts">The translations, or null for English.</param>
+    /// <param name="name">Without the <c>map.</c> in front.</param>
+    /// <param name="english">What it says in English.</param>
+    /// <param name="values">What stands for {0}, {1} and so on.</param>
+    public static string Text(this ILocalizationManager? texts, string name, string english, params ReadOnlySpan<object> values)
+    {
+        // Not string.Format: a mistake in a translation must not end the panel.
+        var text = texts?.Fetch($"map.{name}", english) ?? english;
+        for (var i = 0; i < values.Length; i++)
+        {
+            text = text.Replace($"{{{i}}}", values[i].ToString());
+        }
+
+        return text;
+    }
+
+    public static string NameOf(this ILocalizationManager? texts, ElementKind kind)
+    {
+        return kind switch
+        {
+            ElementKind.Corners => texts.Text("edit.corners", "Corners"),
+            ElementKind.Edges => texts.Text("edit.edges", "Edges"),
+            _ => texts.Text("edit.faces", "Faces")
+        };
+    }
+
+    /// <summary>"4 corners", with the right word for one.</summary>
+    public static string Count(this ILocalizationManager? texts, ElementKind kind, int count)
+    {
+        return (kind, count) switch
+        {
+            (ElementKind.Corners, 1) => texts.Text("edit.one_corner", "1 corner"),
+            (ElementKind.Corners, _) => texts.Text("edit.some_corners", "{0} corners", count),
+            (ElementKind.Edges, 1) => texts.Text("edit.one_edge", "1 edge"),
+            (ElementKind.Edges, _) => texts.Text("edit.some_edges", "{0} edges", count),
+            (_, 1) => texts.Text("edit.one_face", "1 face"),
+            _ => texts.Text("edit.some_faces", "{0} faces", count)
+        };
+    }
+}

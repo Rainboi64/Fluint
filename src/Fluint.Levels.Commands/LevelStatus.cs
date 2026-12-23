@@ -24,6 +24,7 @@ public sealed class LevelStatus(LevelWorkspace? workspace = null, IVirtualFileSy
         {
             Number = index + 1,
             File = level.Path,
+            Prefab = level.IsPrefab ? true : (bool?)null,
             Objects = level.Objects().Count,
             Unsaved = level.IsModified,
             ChangedOnDisk = documents?.HasChangedOnDisk(level) ?? false,
@@ -35,7 +36,7 @@ public sealed class LevelStatus(LevelWorkspace? workspace = null, IVirtualFileSy
         var text = new StringBuilder();
         foreach (var level in open)
         {
-            text.AppendLine($"{(level.Current ? "*" : " ")} {level.Number}  {level.File ?? "(never saved)"}, {level.Objects} objects{(level.Unsaved ? ", unsaved changes" : "")}{(level.ChangedOnDisk ? ", changed on disk by something else" : "")}");
+            text.AppendLine($"{(level.Current ? "*" : " ")} {level.Number}  {level.File ?? (level.Prefab == true ? "(a prefab, never saved)" : "(never saved)")}, {level.Objects} objects{(level.Unsaved ? ", unsaved changes" : "")}{(level.ChangedOnDisk ? ", changed on disk by something else" : "")}");
         }
 
         text.Append(open.Count == 0 ? "No level is open; use level-new or level-open. " : "");

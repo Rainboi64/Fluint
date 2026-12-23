@@ -27,7 +27,13 @@ public sealed class Navigation
     private const float DegreesPerPoint = 0.25f;
     private const float ZoomPerPoint = 0.01f;
 
+    // Less movement than this between press and release, in points, is a click with a shaky hand and not a drag.
+    private const float ClickReach = 4;
+
+    private LevelCamera _before;
+    private bool _isClick;
     private Vector3 _pivot;
+    private Vector2 _way;
 
     private enum Mode
     {
@@ -80,10 +86,19 @@ public sealed class Navigation
     /// <summary>While flying, the keys steer and choose nothing.</summary>
     public bool IsBusy => _mode != Mode.None;
 
+    /// <summary>Whether the right button was let go in this frame without having moved the camera: a click, which is not for the camera.</summary>
+    public bool WasClicked
+    {
+        get;
+        private set;
+    }
+
     public void Update(MapState state, LevelSession session, MapView view, bool isInView, Vector3 pivot, InputFrame input, MapKeys keys,
         bool isTouchpad)
     {
         var raw = input.Raw;
+        var camera = view.Camera;
+        WasClicked = false;
         if (_mode == Mode.None && isInView)
         {
             var right = input.IsMouseButtonJustPressed(MouseButton.Right);
@@ -93,14 +108,18 @@ public sealed class Navigation
                 : middle || raw.IsAltHeld() ? Mode.Orbit
                 : Mode.Fly;
             _pivot = pivot;
+            (_before, _way, _isClick) = (camera, Vector2.Zero, right && !raw.IsMouseButtonHeld(MouseButton.Left));
         }
         else if (!raw.IsMouseButtonHeld(MouseButton.Right) && !raw.IsMouseButtonHeld(MouseButton.Middle))
         {
+            WasClicked = _mode != Mode.None && _isClick && (_way + raw.MouseMovementDelta).Length() < ClickReach;
+            camera = WasClicked ? _before : camera; // Without what the shaky hand did.
             _mode = Mode.None;
         }
 
-        var camera = view.Camera;
         var moved = raw.MouseMovementDelta;
+        _way += moved;
+        _isClick &= _way.Length() < ClickReach;
         var turned = new Vector2(moved.X, -moved.Y) * DegreesPerPoint;
         switch (_mode)
         {
@@ -112,11 +131,14 @@ public sealed class Navigation
                 break;
             case Mode.Fly:
                 camera = view.Looked(turned);
+                var looked = camera;
                 camera = Fly(new MapView(view.Kind, camera, view.Size), state.FlySpeed * (raw.IsShiftHeld() ? 4 : 1), input, keys);
+                _isClick &= camera == looked;
                 break;
         }
 
         var wheel = isInView || IsBusy ? input.ScrollDelta.Y : 0;
+        _isClick &= wheel == 0 && !raw.IsMouseButtonHeld(MouseButton.Middle);
         if (wheel != 0 && _mode == Mode.Fly)
         {
             state.FlySpeed = Math.Clamp(state.FlySpeed * MathF.Pow(1.2f, wheel), 0.5f, 200);

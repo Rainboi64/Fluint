@@ -306,9 +306,13 @@ public sealed class MapView
             return Matrix.OrthoOffCenterRH(-half.X, half.X, -half.Y, half.Y, -1e5f, 1e5f);
         }
 
-        // Far enough for a large level seen from outside.
-        var far = Math.Max(1000, Vector3.Distance(Camera.Position, Camera.Target) * 10);
-        return Matrix.PerspectiveFovRH(Camera.Zoom * MathF.PI / 180, Size.X / Size.Y, Near, far);
+        return Matrix.PerspectiveFovRH(Camera.Zoom * MathF.PI / 180, Size.X / Size.Y, Near, Reach(Camera));
+    }
+
+    /// <summary>How far the 3D view shows anything, in metres: enough for a large level seen from outside.</summary>
+    public static float Reach(LevelCamera camera)
+    {
+        return Math.Max(1000, Vector3.Distance(camera.Position, camera.Target) * 10);
     }
 
     private static LevelCamera FirstCamera(LevelView kind)

@@ -39,11 +39,7 @@ public sealed class LevelDocuments(IVirtualFileSystem? project = null, IPrefabs?
         ArgumentNullException.ThrowIfNull(document);
         path ??= LevelFiles.SavePathOf(document) ?? throw new LevelEditException("no_path", "The level has not been saved before.",
             "Give it a name such as \"house\".");
-        if (!LevelFiles.IsLevel(path) && !LevelFiles.IsPrefab(path))
-        {
-            throw new LevelEditException("invalid_path", $"\"{path}\" does not end in {LevelFiles.Extension} or {LevelFiles.PrefabExtension}.", "Give a name such as \"house\".");
-        }
-
+        CheckEnding(path);
         if (!overwrite && path == document.Path && HasChangedOnDisk(document))
         {
             throw new LevelEditException("changed_on_disk",
@@ -56,6 +52,40 @@ public sealed class LevelDocuments(IVirtualFileSystem? project = null, IPrefabs?
             prefabs?.CheckCycle(document, path);
         }
 
+        var bytes = Write(document, path, overwrite);
+        document.Path = path;
+        document.FileFingerprint = LevelReader.FingerprintOf(bytes);
+        document.SavedRevision = document.Revision;
+    }
+
+    public void SaveCopy(LevelDocument document, string path, bool overwrite = false)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        CheckEnding(path);
+        if (path == document.Path)
+        {
+            throw new LevelEditException("same_file", $"\"{path}\" is the file that is open, so it cannot get a copy of itself.", "Use another name, or save it.");
+        }
+
+        if (LevelFiles.IsPrefab(path))
+        {
+            prefabs?.CheckUsable(document, path);
+        }
+
+        Write(document, path, overwrite);
+    }
+
+    private static void CheckEnding(string path)
+    {
+        if (!LevelFiles.IsLevel(path) && !LevelFiles.IsPrefab(path))
+        {
+            throw new LevelEditException("invalid_path", $"\"{path}\" does not end in {LevelFiles.Extension} or {LevelFiles.PrefabExtension}.", "Give a name such as \"house\".");
+        }
+    }
+
+    private byte[] Write(LevelDocument document, string path, bool overwrite)
+    {
         var bytes = LevelText.Write(ContentOf(document), LevelFiles.IsPrefab(path));
         if (!overwrite && path != document.Path && Project.Find(path) is { } there && !IsSamePrefab(there))
         {
@@ -63,9 +93,7 @@ public sealed class LevelDocuments(IVirtualFileSystem? project = null, IPrefabs?
         }
 
         Project.Write(path, bytes);
-        document.Path = path;
-        document.FileFingerprint = LevelReader.FingerprintOf(bytes);
-        document.SavedRevision = document.Revision;
+        return bytes;
 
         // Undoing make_prefab leaves the file, so making it again finds one with the same content.
         bool IsSamePrefab(FileEntry entry)

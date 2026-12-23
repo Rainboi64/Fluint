@@ -139,6 +139,58 @@ public sealed class PanelControlTests
     }
 
     [Fact]
+    public void ARightClickOpensAMenu_AndAnAgentSeesItsItemsAsControls()
+    {
+        var (chosen, isReady) = (new List<string>(), true);
+        using var lab = new PanelLab(ui =>
+        {
+            var action = ui.Row("a", "A");
+            if (ui.Menu("menu", action == RowAction.Menu, () =>
+                [new("rename", "Rename", "F2", isReady), new("save", "Save", StartsGroup: true, IsPersonOnly: true)]) is { } item)
+            {
+                chosen.Add(item);
+            }
+        });
+        var io = ImGui.GetIO();
+        var row = PanelLab.Origin + new Vector2(60, 8);
+        RightClick();
+        Assert.True(ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup));
+        lab.Click(row + new Vector2(20, 18)); // The menu begins where the mouse was.
+        Assert.Equal(["rename"], chosen);
+        Assert.False(ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup));
+
+        // One that cannot be chosen does nothing, and a click beside the menu closes it.
+        isReady = false;
+        RightClick();
+        lab.Click(row + new Vector2(20, 18));
+        lab.Click(row + new Vector2(20, 200));
+        Assert.Equal(["rename"], chosen);
+        Assert.False(ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup));
+
+        Assert.EndsWith("""{"kind":"menu_item","id":"menu.rename","label":"Rename","enabled":false},{"kind":"menu_item","id":"menu.save","label":"Save","enabled":true,"person_only":true}]}""",
+            PanelLab.Json(lab.Ask("panel-read", new { panel = "test.first" })));
+        Assert.Contains("disabled", lab.Ask("panel-press", new { panel = "test.first", control = "menu.rename" }).Message);
+        Assert.Contains("Only the person", lab.Ask("panel-press", new { panel = "test.first", control = "menu.save" }).Message);
+        isReady = true;
+        Assert.Equal(CommandStatus.Success, lab.Ask("panel-press", new { panel = "test.first", control = "menu.rename" }).Status);
+        Assert.Equal(["rename", "rename"], chosen);
+        return;
+
+        void RightClick()
+        {
+            io.AddMousePosEvent(row.X, row.Y);
+            lab.Frame("test.first");
+            foreach (var isDown in new[] { true, false })
+            {
+                io.AddMouseButtonEvent(1, isDown);
+                lab.Frame("test.first");
+            }
+
+            lab.Frame("test.first");
+        }
+    }
+
+    [Fact]
     public void PicturesAreAChoice()
     {
         var shape = "box";

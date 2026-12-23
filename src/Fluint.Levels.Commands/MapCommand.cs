@@ -46,12 +46,16 @@ public sealed class MapStatus(LevelWorkspace? workspace = null) : MapCommand<NoA
             Camera = ViewOf(pane.Key).Camera
         }).ToList();
         var pending = map.PendingBlock is { } block ? $", drawing a {map.Shape[(map.Shape.IndexOf('_') + 1)..]} of {block.Size}" : "";
+        var isEditing = person.Selection.Editing != null;
+        var tool = isEditing ? map.ElementTool : map.Tool;
+        var edit = isEditing ? $" In Edit mode with {MapEdit.Count(person.Selection)} picked." : "";
         return Answer(new
             {
                 Person = map.User,
                 map.Maximised,
                 map.ActiveView,
-                map.Tool,
+                Tool = tool,
+                EditMode = MapEdit.Describe(Level, person.Selection),
                 map.Gizmo,
                 map.Shape,
                 map.PendingBlock,
@@ -60,8 +64,8 @@ public sealed class MapStatus(LevelWorkspace? workspace = null) : MapCommand<NoA
                 Views = views,
                 map.FrameTime
             },
-            $"{map.User} uses the {map.Tool} tool{pending}, grid {person.Grid.Size} m, " +
-            $"views: {(views.Count == 0 ? "none" : string.Join(", ", views.Select(view => view.View)))}, selected: {(selected.Count == 0 ? "nothing" : string.Join(", ", selected))}. " +
+            $"{map.User} uses the {tool} tool{pending}, grid {person.Grid.Size} m, " +
+            $"views: {(views.Count == 0 ? "none" : string.Join(", ", views.Select(view => view.View)))}, selected: {(selected.Count == 0 ? "nothing" : string.Join(", ", selected))}.{edit} " +
             $"The editor needs {map.FrameTime:0.0} ms per frame.");
     }
 }

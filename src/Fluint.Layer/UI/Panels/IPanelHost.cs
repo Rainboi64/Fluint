@@ -68,7 +68,10 @@ public enum PanelControlKind
     Canvas,
 
     /// <summary>The list that the rows after it are in. Pressing it means the free space below them.</summary>
-    List
+    List,
+
+    /// <summary>One line of a menu that a person opens with the right mouse button.</summary>
+    MenuItem
 }
 
 /// <summary>One thing in a panel, as data.</summary>

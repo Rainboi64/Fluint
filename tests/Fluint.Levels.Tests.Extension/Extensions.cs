@@ -95,3 +95,41 @@ public sealed class BrokenRule : ILevelRule
         throw new System.InvalidOperationException("This rule has a mistake.");
     }
 }
+
+/// <summary>What a module has to bring so that S works in Edit mode.</summary>
+public sealed record ScaleElementsRequest
+{
+    public required string Object { get; init; }
+
+    public IReadOnlyList<int> Vertices { get; init; } = [];
+
+    public IReadOnlyList<SolidEdge> Edges { get; init; } = [];
+
+    public FaceSelector? Faces { get; init; }
+
+    public required Vector3 Factor { get; init; }
+
+    public required Vector3 Pivot { get; init; }
+}
+
+public sealed class ScaleElements : LevelOperation<ScaleElementsRequest>
+{
+    public override string Name => "scale_elements";
+
+    public override string Description => "Scales corners, edges or faces of one solid.";
+
+    protected override void Execute(ScaleElementsRequest request, IEditContext context)
+    {
+        var entity = context.Find(request.Object);
+        if (!context.Document.TryGetSolid(entity, out var solid))
+        {
+            throw new LevelEditException("not_solid", "This is not a solid.");
+        }
+
+        var corners = request.Vertices.Concat(request.Edges.SelectMany(edge => new[] { edge.A, edge.B }))
+            .Concat(request.Faces == null ? [] : context.FindFaces(entity, request.Faces).SelectMany(face => solid.Face(face).Vertices)).ToHashSet();
+        var pose = context.Document.PoseOf(entity);
+        context.Set(entity, new SolidShape(solid.WithPositions(corner => !corners.Contains(corner.Id) ? corner.Position
+            : pose.ToLocal(request.Pivot + (pose.ToWorld(corner.Position).ToVector3() - request.Pivot) * request.Factor).ToVector3())));
+    }
+}

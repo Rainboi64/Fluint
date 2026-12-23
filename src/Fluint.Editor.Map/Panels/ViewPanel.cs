@@ -36,7 +36,9 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
 
     internal override void Draw(IPanelUi ui, MapWindow window)
     {
+        var map = window.Controller;
         ui.Canvas("view", 0, canvas => Draw(canvas, window), Text("view.description", "A view of the level. The command map-screenshot makes a picture of it."));
+        window.Menu.Show(ui, map.MenuView == kind);
     }
 
     private void Draw(ICanvas canvas, MapWindow window)
@@ -53,15 +55,22 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
         }
 
         canvas.Image(window.Renderer.Draw(view, canvas.Scale, step), Vector2.Zero, canvas.Size);
+        if (map.Document.IsPrefab)
+        {
+            DrawZero(canvas, view);
+        }
+
         map.Draw(new MapPainter(canvas, view));
         DrawAxes(canvas, view);
-        if (map.State.ActiveView == kind && window.HasSeveralViews)
+        // In Edit mode every view has a frame in the colour of what is picked, so that nobody has to wonder.
+        if (map.Edit.IsOn || (map.State.ActiveView == kind && window.HasSeveralViews))
         {
+            var color = map.Edit.IsOn ? ThemeColor.Accent : ThemeColor.Faint;
             var (across, down) = (new Vector2(canvas.Size.X, 1), new Vector2(1, canvas.Size.Y));
-            canvas.Fill(Vector2.Zero, across, ThemeColor.Faint);
-            canvas.Fill(Vector2.Zero, down, ThemeColor.Faint);
-            canvas.Fill(canvas.Size - across, canvas.Size, ThemeColor.Faint);
-            canvas.Fill(canvas.Size - down, canvas.Size, ThemeColor.Faint);
+            canvas.Fill(Vector2.Zero, across, color);
+            canvas.Fill(Vector2.Zero, down, color);
+            canvas.Fill(canvas.Size - across, canvas.Size, color);
+            canvas.Fill(canvas.Size - down, canvas.Size, color);
         }
     }
 
@@ -136,6 +145,31 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
         for (var step = Math.Max(size, 1); step < 1e6f; step *= size > 1 ? 8 : 10)
         {
             yield return step;
+        }
+    }
+
+    // In a prefab the zero point is where a copy is placed: a ring around it, below what the tools draw.
+    private static void DrawZero(ICanvas canvas, MapView view)
+    {
+        const int sides = 20;
+        const float radius = 6;
+        if (!view.TryToScreen(Vector3.Zero, out var center))
+        {
+            return;
+        }
+
+        for (var i = 0; i < sides; i++)
+        {
+            canvas.Line(On(i), On(i + 1), ThemeColor.Text, 1.4f);
+        }
+
+        canvas.Fill(center - new Vector2(1.5f, 1.5f), center + new Vector2(1.5f, 1.5f), ThemeColor.Text, 1, 1.5f);
+        return;
+
+        Vector2 On(int side)
+        {
+            var angle = side * MathF.Tau / sides;
+            return center + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius;
         }
     }
 

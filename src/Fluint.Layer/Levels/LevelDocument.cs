@@ -67,6 +67,16 @@ public sealed class LevelDocument
     }
 
     /// <summary>
+    ///     Whether this is a prefab and not a level. The ending of the file says so. A new document has none yet, so whoever
+    ///     starts one as a prefab sets this; saving it under a name then puts it where prefabs are.
+    /// </summary>
+    public bool IsPrefab
+    {
+        get => Path != null ? LevelFiles.IsPrefab(Path) : field;
+        set;
+    }
+
+    /// <summary>
     ///     What was in that file then, as a short text. <see cref="ILevelDocuments" /> compares it, so that a save does not
     ///     replace what another program wrote since.
     /// </summary>

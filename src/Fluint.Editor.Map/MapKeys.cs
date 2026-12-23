@@ -11,6 +11,7 @@ using System.Linq;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
+using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 
 namespace Fluint.Editor.Map;
@@ -37,7 +38,9 @@ namespace Fluint.Editor.Map;
 public sealed class MapKeys
 {
     public const string New = "map.file.new", Open = "map.file.open", Save = "map.file.save", SaveAs = "map.file.save_as",
-        Export = "map.file.export";
+        Export = "map.file.export", NewPrefab = "map.file.new_prefab", SaveAsPrefab = "map.file.save_as_prefab", Back = "map.file.back";
+
+    public const string MakePrefab = "map.make_prefab", OpenPrefab = "map.open_prefab", DetachCopy = "map.detach_copy";
 
     public const string Undo = "map.undo", Redo = "map.redo", Duplicate = "map.duplicate", Delete = "map.delete",
         SelectAll = "map.select_all", SelectNothing = "map.select_nothing", Group = "map.group", Ungroup = "map.ungroup",
@@ -61,13 +64,15 @@ public sealed class MapKeys
     /// <summary>Done; and stop, put it back or throw it away.</summary>
     public const string Build = "map.build", Cancel = "map.cancel";
 
-    /// <summary>For working on the faces and corners of one solid, which is not built yet.</summary>
-    public const string EditMode = "map.edit_mode";
+    /// <summary>In and out of working on the corners, edges and faces of one block, and which of these.</summary>
+    public const string EditMode = "map.edit_mode", Corners = "map.edit.corners", Edges = "map.edit.edges", Faces = "map.edit.faces";
 
     private static readonly (string Action, Key[] Main, Key[] Second)[] Defaults =
     [
         (New, [Key.LeftControl, Key.N], []), (Open, [Key.LeftControl, Key.O], []), (Save, [Key.LeftControl, Key.S], []),
         (SaveAs, [Key.LeftControl, Key.LeftShift, Key.S], []), (Export, [Key.LeftControl, Key.E], []),
+        // No keys, but a person can give them some.
+        (NewPrefab, [], []), (SaveAsPrefab, [], []), (Back, [], []), (MakePrefab, [], []), (OpenPrefab, [], []), (DetachCopy, [], []),
         (Undo, [Key.LeftControl, Key.Z], []), (Redo, [Key.LeftControl, Key.LeftShift, Key.Z], [Key.LeftControl, Key.Y]),
         (Duplicate, [Key.LeftControl, Key.D], [Key.LeftShift, Key.D]), (Delete, [Key.Delete], [Key.X]),
         (SelectAll, [Key.LeftControl, Key.A], []), (SelectNothing, [Key.Escape], []),
@@ -81,7 +86,8 @@ public sealed class MapKeys
         (NudgeCloser, [Key.PageUp], []), (NudgeAway, [Key.PageDown], []),
         (FlyForward, [Key.W], []), (FlyBack, [Key.S], []), (FlyLeft, [Key.A], []), (FlyRight, [Key.D], []),
         (FlyUp, [Key.E], []), (FlyDown, [Key.Q], []),
-        (Build, [Key.Enter], [Key.KeyPadEnter]), (Cancel, [Key.Escape], []), (EditMode, [Key.Tab], [])
+        (Build, [Key.Enter], [Key.KeyPadEnter]), (Cancel, [Key.Escape], []), (EditMode, [Key.Tab], []),
+        (Corners, [Key.D1], []), (Edges, [Key.D2], []), (Faces, [Key.D3], [])
     ];
 
     /// <summary>What the keys were before G, R and S moved, turned and scaled.</summary>
@@ -173,6 +179,17 @@ public sealed class MapKeys
                 words.Add(word);
             }
         }
+    }
+
+    /// <summary>The action that chooses what is picked in Edit mode.</summary>
+    public static string KindAction(ElementKind kind)
+    {
+        return kind switch
+        {
+            ElementKind.Corners => Corners,
+            ElementKind.Edges => Edges,
+            _ => Faces
+        };
     }
 
     /// <summary>A text for a tooltip with the keys behind it: "Undo (Cmd+Z)".</summary>

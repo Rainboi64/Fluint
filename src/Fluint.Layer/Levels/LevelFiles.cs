@@ -74,6 +74,12 @@ public static class LevelFiles
         return (name.Contains('/') ? "" : $"{Folder}/") + name + (IsLevel(name) ? "" : Extension);
     }
 
+    /// <summary>The path for a name that somebody typed to save this document: a prefab stays a prefab.</summary>
+    public static string PathFor(LevelDocument document, string name)
+    {
+        return document.IsPrefab && !IsLevel(name.Trim()) ? PrefabPathFor(name) : PathFor(name);
+    }
+
     /// <summary>Where the document is saved when nobody says where, or null when it has no file yet.</summary>
     public static string? SavePathOf(LevelDocument document)
     {

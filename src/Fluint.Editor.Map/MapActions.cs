@@ -29,7 +29,8 @@ public sealed class MapActions(MapController map)
 
     private static readonly string[] Selection = ["@selection"];
 
-    public bool HasSelection => map.Session.Selection.Objects.Any(id => map.Scene.Find(id) != null);
+    /// <summary>Whether whole objects are selected. In Edit mode none are, even though one is being edited.</summary>
+    public bool HasSelection => !map.Edit.IsOn && map.Session.Selection.Objects.Any(id => map.Scene.Find(id) != null);
 
     public bool CanUndo => map.Session.History is { Undo.Count: > 0, Transaction: null };
 
@@ -59,7 +60,7 @@ public sealed class MapActions(MapController map)
 
     public void Delete()
     {
-        if (HasSelection && Do("delete") is { } result)
+        if (!map.Edit.Refuses() && HasSelection && Do("delete") is { } result)
         {
             map.Session.Selection = LevelSelection.Empty;
             map.Say(result.Deleted.Count == 1 ? $"Deleted {result.Deleted[0].Name}" : $"Deleted {result.Deleted.Count} objects");
@@ -71,7 +72,7 @@ public sealed class MapActions(MapController map)
     {
         var step = map.Session.Grid.Size;
         var offset = map.View.IsFlat ? (map.View.Right - map.View.Up) * step : new Vector3(step, 0, step);
-        if (HasSelection && Do("duplicate", new { offset }) is { } result)
+        if (!map.Edit.Refuses() && HasSelection && Do("duplicate", new { offset }) is { } result)
         {
             map.Session.Selection = SelectTool.Outermost(map, result);
         }
@@ -79,7 +80,7 @@ public sealed class MapActions(MapController map)
 
     public void Group()
     {
-        if (HasSelection && Do("group") is { } result)
+        if (!map.Edit.Refuses() && HasSelection && Do("group") is { } result)
         {
             map.Session.Selection = LevelSelection.Of(result.Created.Where(info => info.Kind == LevelObjectKind.Group).Select(info => info.Id));
         }
@@ -87,6 +88,11 @@ public sealed class MapActions(MapController map)
 
     public void Ungroup()
     {
+        if (map.Edit.Refuses())
+        {
+            return;
+        }
+
         var groups = map.Session.Selection.Objects.Where(id => map.Scene.Find(id) is { Kind: LevelObjectKind.Group }).ToList();
         if (groups.Count == 0)
         {
@@ -97,6 +103,114 @@ public sealed class MapActions(MapController map)
         if (map.ExecuteJson(Json("ungroup", "groups", groups)) != null)
         {
             map.Session.Selection = LevelSelection.Of(map.Session.Selection.Objects.Except(groups).Concat(members));
+        }
+    }
+
+    /// <summary>The copies of prefabs among the selection.</summary>
+    private IEnumerable<SceneObject> SelectedCopies =>
+        map.Session.Selection.Objects.Select(map.Scene.Find).OfType<SceneObject>().Where(item => item.Kind == LevelObjectKind.Copy);
+
+    /// <summary>The prefab that everything selected is a copy of, or null.</summary>
+    public string? SelectedPrefab
+    {
+        get
+        {
+            var paths = map.Session.Selection.Objects.Select(PrefabOf).Distinct().Take(2).ToList();
+            return paths.Count == 1 ? paths[0] : null;
+        }
+    }
+
+    /// <summary>Whether there is a copy in the selection, also inside of a group.</summary>
+    public bool CanDetach
+    {
+        get
+        {
+            if (SelectedCopies.Any())
+            {
+                return true;
+            }
+
+            var ids = map.Session.Selection.Objects.ToHashSet();
+            return ids.Count > 0 && map.Scene.Objects.Any(item => item.Kind == LevelObjectKind.Copy && map.Scene.IsIn(item, ids));
+        }
+    }
+
+    /// <summary>The path of the prefab that an object is a copy of, or null.</summary>
+    public string? PrefabOf(StableId id)
+    {
+        return map.Scene.Find(id) is { Kind: LevelObjectKind.Copy } item && map.Document.Registry.TryGet<PrefabLink>(item.Entity, out var link) ? link.Path : null;
+    }
+
+    /// <summary>A name for a prefab of the selection: that of the group or object, or what the names have in common.</summary>
+    public string PrefabName()
+    {
+        var names = map.Session.Selection.Objects.Select(map.Scene.Find).OfType<SceneObject>().Select(item => item.Name).ToList();
+        var name = names.Count == 0 ? "" : names[0];
+        foreach (var other in names.Skip(1))
+        {
+            var same = name.Zip(other).TakeWhile(pair => pair.First == pair.Second).Count();
+            // Only whole words: "table" and "tap" have nothing in common.
+            var end = same == name.Length && (same == other.Length || !char.IsLetterOrDigit(other[same])) ? same : name[..same].LastIndexOfAny(['.', '-', '_', ' ']);
+            name = end > 0 ? name[..end] : "";
+        }
+
+        // "crate-3" is the third crate, but its prefab is any crate.
+        name = name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9') is { Length: > 1 } start && start[^1] == '-' ? start : name;
+        name = string.Concat(name.Select(letter => char.IsLetterOrDigit(letter) || letter is '_' or ' ' ? letter : '-')).Trim('-', ' ');
+        return name.Length > 0 ? name : "prefab";
+    }
+
+    /// <summary>Makes a prefab of the selection and puts its first copy there, which is then selected.</summary>
+    /// <returns>Null when it worked, or else why it did not.</returns>
+    public LevelError? MakePrefab(string name)
+    {
+        LevelError? problem = null;
+        var result = map.Run(() =>
+        {
+            var tried = map.Editor.ExecuteJson(map.Session, LevelJson.Serialize(new { op = "make_prefab", objects = Selection, prefab = name.Trim() }));
+            problem = tried.Error;
+            return tried;
+        });
+        if (result != null)
+        {
+            map.Session.Selection = SelectTool.Outermost(map, result);
+            Report(result, $"Made {LevelFiles.PrefabPathFor(name)}. What was selected is its first copy now.");
+        }
+        else if (problem != null)
+        {
+            // The dialog that asked for the name gives the reason, in its own words.
+            map.Say("");
+        }
+
+        return problem;
+    }
+
+    /// <summary>Opens the prefab of the selected copies, to change all copies of it.</summary>
+    public void OpenPrefab()
+    {
+        if (SelectedPrefab is { } path)
+        {
+            map.OpenFile?.Invoke(path);
+        }
+    }
+
+    public void DetachCopy()
+    {
+        if (CanDetach && Do("detach_copy") is { } result)
+        {
+            Report(result, "Detached. These are normal objects now, and no longer change with the prefab.");
+        }
+    }
+
+    /// <summary>
+    ///     A right click means what is under it. Something that is selected already stays selected together with the rest, and in
+    ///     Edit mode it is always the block that is edited.
+    /// </summary>
+    public void SelectForMenu(StableId id)
+    {
+        if (!map.Edit.IsOn && !id.IsNone && !map.Session.Selection.Objects.Contains(id))
+        {
+            map.Session.Selection = LevelSelection.Of(id);
         }
     }
 
@@ -112,6 +226,11 @@ public sealed class MapActions(MapController map)
 
     public void HideSelection()
     {
+        if (map.Edit.Refuses())
+        {
+            return;
+        }
+
         SetHidden(map.Session.Selection.Objects.Where(id => map.Scene.Find(id) != null), true);
         map.Session.Selection = LevelSelection.Empty;
     }
@@ -121,12 +240,12 @@ public sealed class MapActions(MapController map)
         SetHidden(map.Scene.Objects.Where(item => item.IsMarkedHidden).Select(item => item.Id), false);
     }
 
-    /// <summary>Moves the selection by one grid step along an axis.</summary>
+    /// <summary>Moves the selection, or what is picked in Edit mode, by one grid step along an axis.</summary>
     public void Nudge(Vector3 direction)
     {
-        if (HasSelection)
+        if (map.Edit.IsOn ? map.Session.Selection.Picked.Any() : HasSelection)
         {
-            map.Execute(new TranslateRequest { Objects = Selection, By = direction * map.Session.Grid.Size });
+            SelectionRequests.Run(map, SelectionRequests.Move(map, direction * map.Session.Grid.Size));
         }
     }
 
@@ -150,8 +269,27 @@ public sealed class MapActions(MapController map)
 
     public void SelectAll()
     {
+        if (map.Edit.IsOn)
+        {
+            map.Edit.PickAll();
+            return;
+        }
+
         map.Session.Selection = LevelSelection.Of(map.Scene.Objects.Where(item => item is { HasGeometry: true, IsHidden: false })
             .Select(item => item.Root).Distinct());
+    }
+
+    /// <summary>In Edit mode this is the way out, and the block stays selected.</summary>
+    public void SelectNothing()
+    {
+        if (map.Edit.IsOn)
+        {
+            map.Edit.Leave();
+        }
+        else
+        {
+            map.Session.Selection = LevelSelection.Empty;
+        }
     }
 
     public void SetGrid(float size)
@@ -170,7 +308,7 @@ public sealed class MapActions(MapController map)
     /// <summary>Shows the selection, or the whole level, in every view.</summary>
     public void Frame()
     {
-        if ((map.SelectionBounds ?? map.Scene.VisibleBounds()) is not { } bounds)
+        if ((map.SelectionBounds ?? map.Edit.Block?.Bounds ?? map.Scene.VisibleBounds()) is not { } bounds)
         {
             return;
         }
@@ -193,7 +331,7 @@ public sealed class MapActions(MapController map)
     {
         if (map.Tools.FirstOrDefault(tool => map.Keys.IsPressed(input, MapKeys.ToolAction(tool.Id))) is { } chosen)
         {
-            map.State.Tool = chosen.Id;
+            map.Choose(chosen);
             return;
         }
 
@@ -222,9 +360,11 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.Duplicate, Duplicate);
         yield return (MapKeys.Delete, Delete);
         yield return (MapKeys.SelectAll, SelectAll);
-        yield return (MapKeys.SelectNothing, () => map.Session.Selection = LevelSelection.Empty);
+        yield return (MapKeys.SelectNothing, SelectNothing);
         yield return (MapKeys.Group, Group);
         yield return (MapKeys.Ungroup, Ungroup);
+        yield return (MapKeys.OpenPrefab, OpenPrefab);
+        yield return (MapKeys.DetachCopy, DetachCopy);
         yield return (MapKeys.Hide, HideSelection);
         yield return (MapKeys.ShowAll, ShowAll);
         yield return (MapKeys.Frame, Frame);
@@ -232,12 +372,26 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.GridSmaller, () => SetGrid(map.Session.Grid.Size / 2));
         yield return (MapKeys.GridLarger, () => SetGrid(map.Session.Grid.Size * 2));
         yield return (MapKeys.Snap, ToggleSnap);
-        // A tool that takes this key gets it first, see above.
-        yield return (MapKeys.EditMode, () => map.Say("Editing single faces is not built yet."));
+        yield return (MapKeys.EditMode, map.Edit.Toggle);
+        foreach (var kind in map.Edit.IsOn ? Enum.GetValues<ElementKind>() : [])
+        {
+            yield return (MapKeys.KindAction(kind), () => map.Edit.Choose(kind));
+        }
+
         // Last, so that a key a person had given to something else keeps doing that.
-        yield return (MapKeys.Move, () => map.Transform.Begin(map, MapGizmo.Move, map.Pointer));
-        yield return (MapKeys.Rotate, () => map.Transform.Begin(map, MapGizmo.Rotate, map.Pointer));
-        yield return (MapKeys.Scale, () => map.Transform.Begin(map, MapGizmo.Resize, map.Pointer));
+        yield return (MapKeys.Move, () => Transform(MapGizmo.Move));
+        yield return (MapKeys.Rotate, () => Transform(MapGizmo.Rotate));
+        yield return (MapKeys.Scale, () => Transform(MapGizmo.Resize));
+    }
+
+    private void Transform(MapGizmo mode)
+    {
+        if (!map.Edit.CanTransform(mode))
+        {
+            return;
+        }
+
+        map.Transform.Begin(map, mode, map.Pointer);
     }
 
     // Arrow keys move the way they point on the screen. In the 3D view that is the nearest direction along the ground.

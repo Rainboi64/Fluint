@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
@@ -43,10 +44,14 @@ public readonly record struct LevelGrid(float Size, bool Snap)
 }
 
 /// <summary>What one user has selected. Immutable; assign a new one to change it.</summary>
+/// <remarks>
+///     Edit mode is part of it: whoever selects something else has left it, whichever way they did that. See
+///     <see cref="SolidElements" /> for how to enter it and what to do in it.
+/// </remarks>
 /// <param name="Objects">The selected objects.</param>
-/// <param name="Faces">In edit mode: selected faces of the first object.</param>
-/// <param name="Edges">In edit mode: selected edges of the first object.</param>
-/// <param name="Vertices">In edit mode: selected vertices of the first object.</param>
+/// <param name="Faces">In Edit mode: the picked faces of the only object.</param>
+/// <param name="Edges">In Edit mode: the picked edges of the only object.</param>
+/// <param name="Vertices">In Edit mode: the picked corners of the only object.</param>
 public sealed record LevelSelection(ImmutableArray<StableId> Objects, ImmutableArray<int> Faces,
     ImmutableArray<SolidEdge> Edges, ImmutableArray<int> Vertices)
 {
@@ -54,6 +59,17 @@ public sealed record LevelSelection(ImmutableArray<StableId> Objects, ImmutableA
     {
         get;
     } = new([], [], [], []);
+
+    /// <summary>What is picked in Edit mode, or null while whole objects are selected.</summary>
+    public ElementKind? Editing
+    {
+        get;
+        init;
+    }
+
+    /// <summary>In Edit mode: the picked corners, edges or faces, sorted by their ids.</summary>
+    public IEnumerable<SolidElement> Picked => Vertices.Select(SolidElement.Corner).Concat(Edges.Select(SolidElement.Of))
+        .Concat(Faces.Select(SolidElement.Face));
 
     public static LevelSelection Of(params IEnumerable<StableId> objects)
     {
