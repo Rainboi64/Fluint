@@ -29,9 +29,6 @@ public enum SolidProblemKind
     /// <summary>The faces look inwards on a solid that is meant to be seen from outside, or the reverse.</summary>
     InsideOut,
 
-    /// <summary>The corners of a face are not in one plane, so it is drawn with a crease.</summary>
-    NotPlanar,
-
     /// <summary>A face has no area, or two of its corners are in the same place.</summary>
     Degenerate,
 
@@ -58,7 +55,10 @@ public sealed record SolidProblem(SolidProblemKind Kind, string Message)
 /// <summary>What the validation found out about a solid.</summary>
 /// <param name="IsClosed">Every edge has exactly two faces that agree about the outside. Only then is there a volume.</param>
 /// <param name="IsManifold">No edge has more than two faces.</param>
-/// <param name="IsPlanar">Every face is flat.</param>
+/// <param name="IsPlanar">
+///     Every face is flat. A bent face is not a problem: it stays one face and is drawn with a crease. Some calculations
+///     need to know.
+/// </param>
 /// <param name="IsConvex">
 ///     Closed, in one piece and without dents. Not a problem by itself, but brush formats such as Quake's
 ///     <c>.map</c> can only store convex solids.

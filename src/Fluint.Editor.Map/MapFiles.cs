@@ -132,7 +132,7 @@ public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents
             }
 
             main = $"exports/{result.Files[0].Name}";
-            say($"Exported {main}{(result.Warnings.Count > 0 ? ". " + result.Warnings[0] : "")}", false);
+            say($"Exported {main}{string.Concat(result.Warnings.Select(warning => ". " + warning.TrimEnd('.')))}", false);
         });
         return main;
     }

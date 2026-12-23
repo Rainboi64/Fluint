@@ -39,7 +39,7 @@ public readonly record struct SolidVertex(int Id, Vector3 Position)
 }
 
 /// <summary>
-///     A flat polygon of a solid, with any number of corners (an <i>n-gon</i>).
+///     A polygon of a solid, with any number of corners (an <i>n-gon</i>). It is usually flat, but may be bent.
 /// </summary>
 /// <param name="Id">Stays the same for as long as the face exists, also when it is moved or resized.</param>
 /// <param name="Vertices">
@@ -102,7 +102,7 @@ public sealed record SolidFace(int Id, ImmutableArray<int> Vertices, string Mate
 /// </remarks>
 public sealed class Solid : IEquatable<Solid>
 {
-    /// <summary>Points closer than this, in metres, count as the same point; a face may be this uneven.</summary>
+    /// <summary>Points closer than this, in metres, count as the same point.</summary>
     public const double Tolerance = 1e-4;
 
     private readonly Dictionary<int, int> _faceIndex;

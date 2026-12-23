@@ -192,6 +192,17 @@ public class CheckTests
     }
 
     [Fact]
+    public void ABentFaceIsNoFinding()
+    {
+        using var level = new Level();
+        level.Do("""{"op": "create_box", "name": "box", "min": [0,0,0], "max": [1,1,1]}""");
+        level.Do($$"""{"op": "move_elements", "object": "box", "vertices": [{{level.Solid("box").Vertices.First(vertex => vertex.Position.Y > 0).Id}}], "by": [0, 0.5, 0]}""");
+        Assert.False(level.Check("box").IsPlanar);
+        Assert.Empty(Check(level).Findings);
+        Assert.Empty(level.Host.Queries.Describe(level.Document).ObjectsWithProblems);
+    }
+
+    [Fact]
     public void UnknownRulesAndSettingsAreRefusedWithTheNamesThereAre()
     {
         using var level = new Level();

@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Globalization;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
@@ -195,7 +196,7 @@ public class OperationTests
     }
 
     [Fact]
-    public void MovingOneCornerIsReportedAsUneven()
+    public void MovingOneCornerBendsFacesAndThatIsNoProblem()
     {
         using var level = WithBox();
         var corner = level.Info("box").Vertices!.First(pair => pair.Value == new Vector3(4, 2, 2)).Key;
@@ -203,7 +204,10 @@ public class OperationTests
         var report = level.Check("box");
         Assert.True(report.IsClosed);
         Assert.False(report.IsPlanar);
-        Assert.NotEmpty(result.Warnings.Concat(Assert.Single(result.Changed).Problems!.Select(problem => problem.Message)));
+        Assert.True(report.IsSound);
+        Assert.Equal(6, level.Solid("box").Faces.Length);
+        Assert.Empty(result.Warnings);
+        Assert.Null(Assert.Single(result.Changed).Problems);
     }
 
     [Fact]
@@ -248,8 +252,133 @@ public class OperationTests
         level.Do("""{"op": "extrude_faces", "object": "box", "faces": ["up", "east"], "distance": 1}""");
         var report = level.Check("box");
         Assert.True(report.IsClosed);
-        Assert.DoesNotContain(report.Problems, problem => problem.Kind != SolidProblemKind.NotPlanar);
+        Assert.Empty(report.Problems);
         Assert.True(report.Volume > 16);
+    }
+
+    [Fact]
+    public void TriangulatingKeepsIdsMaterialsMappingAndTheTrianglesThatAreDrawn()
+    {
+        using var level = WithBox();
+        var corner = level.Info("box").Vertices!.First(pair => pair.Value == new Vector3(4, 2, 2)).Key;
+        level.Do($$"""
+                   [{"op": "move_elements", "object": "box", "vertices": [{{corner}}], "by": [0, 1, 0]},
+                    {"op": "set_material", "objects": ["box"], "faces": "up", "material": "grass"},
+                    {"op": "set_uv", "objects": ["box"], "faces": "up", "scale": [2, 3], "rotation": 30}]
+                   """);
+        var before = level.Solid("box");
+        var state = level.State();
+        var up = before.Faces.Single(face => face.Material == "grass");
+        var drawn = Drawn(level, before);
+
+        var steps = level.Session.History.Undo.Count;
+        level.Do("""{"op": "triangulate_faces", "object": "box", "faces": "up"}""");
+        var one = level.Solid("box");
+        Assert.Equal(7, one.Faces.Length);
+        Assert.Equal(2, one.Faces.Count(face => face.Material == "grass" && face.Mapping == up.Mapping && face.Vertices.Length == 3));
+        Assert.Equal(3, one.Face(up.Id).Vertices.Length);
+        Assert.Equal(before.NextFaceId, one.Faces[^1].Id);
+        Assert.Equal(before.Faces.Remove(up).AsEnumerable(), one.Faces.Where(face => face.Material != "grass"));
+
+        level.Do("""{"op": "triangulate_faces", "object": "box"}""");
+        var all = level.Solid("box");
+        Assert.Equal(12, all.Faces.Length);
+        Assert.Equal(before.Vertices.AsEnumerable(), all.Vertices);
+        Assert.Superset(before.Faces.Select(face => face.Id).ToHashSet(), all.Faces.Select(face => face.Id).ToHashSet());
+        Assert.Equal(drawn, Drawn(level, all));
+        Assert.True(level.Check("box") is { IsSound: true, IsClosed: true, IsPlanar: true });
+
+        // Nothing is left to do, and that makes no step to undo.
+        Assert.Contains("already", Assert.Single(level.Do("""{"op": "triangulate_faces", "object": "box"}""").Warnings));
+        Assert.Equal(steps + 2, level.Session.History.Undo.Count);
+        level.Host.Editor.Undo(level.Session);
+        level.Host.Editor.Undo(level.Session);
+        Assert.Equal(state, level.State());
+    }
+
+    [Fact]
+    public void TheVolumeOfABentSolidIsThatOfTheShapeThatIsDrawn()
+    {
+        for (var corner = 0; corner < 8; corner++)
+        {
+            using var level = WithBox();
+            level.Do($$"""{"op": "move_elements", "object": "box", "vertices": [{{level.Solid("box").Vertices[corner].Id}}], "by": [0, 1, 1]}""");
+            Assert.False(level.Check("box").IsPlanar);
+            var volume = level.Check("box").Volume!.Value;
+            level.Do("""{"op": "triangulate_faces", "object": "box"}""");
+            Assert.Equal(volume, level.Check("box").Volume!.Value, 4);
+        }
+    }
+
+    [Fact]
+    public void FacesWithManyCornersOrAHoleAreTriangulatedToo()
+    {
+        using var level = new Level();
+        level.Do("""
+                 [{"op": "create_cylinder", "name": "pillar", "sides": 12, "min": [0,0,0], "max": [2,3,2]},
+                  {"op": "create_arch", "name": "arch", "min": [4,0,0], "max": [8,3,1], "thickness": 0.5},
+                  {"op": "create_box", "name": "wall", "min": [10,0,0], "max": [16,3,0.2]},
+                  {"op": "subtract", "objects": ["wall"], "min": [11,1,-1], "max": [12,2,1]},
+                  {"op": "subtract", "objects": ["wall"], "min": [13,1,-1], "max": [14,2,1]},
+                  {"op": "rotate", "objects": ["wall"], "degrees": 45, "axis": "x"}]
+                 """);
+        foreach (var name in new[] { "pillar", "arch", "wall" })
+        {
+            var before = level.Solid(name);
+            var volume = level.Check(name).Volume!.Value;
+            var drawn = Drawn(level, before);
+            var textured = Textured();
+            level.Do($$"""{"op": "triangulate_faces", "object": "{{name}}"}""");
+            var after = level.Solid(name);
+            Assert.All(after.Faces, face => Assert.Equal(3, face.Vertices.Length));
+            Assert.Equal(drawn, Drawn(level, after));
+            Assert.True(level.Check(name) is { IsSound: true, IsClosed: true });
+            Assert.Equal(volume, level.Check(name).Volume!.Value, 4);
+            Assert.Equal(textured, Textured());
+
+            // Where the corners are and what part of the texture lies there.
+            HashSet<string> Textured()
+            {
+                var mesh = level.Host.Export.BuildScene(level.Document).Nodes.Single(node => node.Name == name).Mesh!;
+                return mesh.Polygons.SelectMany(polygon => polygon.Corners.Select(corner => string.Create(CultureInfo.InvariantCulture,
+                    $"{polygon.Material} {corner.Position} {Math.Round(corner.Uv.X, 3) + 0.0} {Math.Round(corner.Uv.Y, 3) + 0.0}"))).ToHashSet();
+            }
+        }
+    }
+
+    [Fact]
+    public void TriangulatingRefusesAnEdgeWithFourFaces()
+    {
+        // The corner below another one is merged into it, so the sides already meet in one diagonal of the top.
+        var codes = new List<string?>();
+        for (var i = 0; i < 4; i++)
+        {
+            using var level = WithBox();
+            var top = level.Solid("box").Faces.Single(face => level.Solid("box").Normal(face).Y > 0.9).Vertices;
+            var solid = level.Solid("box");
+            var from = solid.Position(top[(i + 2) % 4]);
+            var below = solid.Vertices.Single(vertex => vertex.Position.X == from.X && vertex.Position.Z == from.Z && vertex.Position.Y != from.Y).Id;
+            var at = level.Info("box").Vertices![top[i]];
+            level.Do(string.Create(CultureInfo.InvariantCulture, $$"""{"op": "merge_vertices", "object": "box", "vertices": [{{top[i]}}, {{below}}], "at": [{{at.X}}, {{at.Y}}, {{at.Z}}]}"""));
+            var before = level.State();
+            var result = level.Host.Editor.ExecuteJson(level.Session, $$"""{"op": "triangulate_faces", "object": "box", "faces": "up"}""");
+            codes.Add(result.Error?.Code);
+            Assert.True(result.Ok ? level.Check("box").IsManifold : level.State() == before);
+        }
+
+        Assert.Contains("cannot_triangulate", codes);
+    }
+
+    // The corners of all triangles that are shown, whichever faces they belong to.
+    private static HashSet<string> Drawn(Level level, Solid solid)
+    {
+        var triangulator = level.Host.Packet.GetSingleton<ISolidTriangulator>();
+        return solid.Faces.SelectMany(face => triangulator.Triangulate(solid, face).Chunk(3).Select(triangle =>
+        {
+            var ids = triangle.Select(corner => face.Vertices[corner]).ToArray();
+            var start = Array.IndexOf(ids, ids.Min()); // The same triangle can start at any corner.
+            return $"{ids[start]} {ids[(start + 1) % 3]} {ids[(start + 2) % 3]}";
+        })).ToHashSet();
     }
 
     [Fact]

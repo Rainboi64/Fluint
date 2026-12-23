@@ -168,7 +168,7 @@ public class ExportTests
     {
         using var level = Sample();
         var result = level.Host.Export.Export(level.Document, "obj");
-        Assert.Contains("entities", Assert.Single(result.Warnings));
+        Assert.Collection(result.Warnings, warning => Assert.Contains("entities", warning), warning => Assert.Contains("hole", warning));
         var materials = Encoding.UTF8.GetString(result.Files[1].Content).Split('\n').Where(line => line.StartsWith("newmtl ")).Select(line => line[7..]).ToHashSet();
 
         var positions = new List<V3>();
@@ -225,6 +225,121 @@ public class ExportTests
         {
             return float.Parse(text, CultureInfo.InvariantCulture);
         }
+    }
+
+    [Fact]
+    public void ABentFaceStaysOneFaceInObjUnlessThePersonWantsTriangles()
+    {
+        using var level = new Level();
+        level.Do("""{"op": "create_box", "name": "box", "min": [0, 0, 0], "max": [4, 2, 2]}""");
+        Bend(level, "box", new V3(4, 2, 2));
+        Assert.False(level.Check("box").IsPlanar);
+        Assert.Equal(Enumerable.Repeat(4, 6), ObjFaces(level).Select(face => face.Length));
+        Assert.Equal(Enumerable.Repeat(3, 12), ObjFaces(level, true).Select(face => face.Length));
+    }
+
+    [Fact]
+    public void AConcaveBentFaceStaysOneFaceInObj()
+    {
+        // An L-shaped floor, built directly because no operation makes one in a single step.
+        using var level = new Level();
+        level.Do("""{"op": "create_box", "name": "floor", "min": [-2, -0.5, -2], "max": [2, 0.5, 2]}""");
+        var builder = new SolidBuilder { Material = "stone" };
+        (float X, float Z)[] outline = [(-2, 2), (2, 2), (2, 0), (0, 0), (0, -2), (-2, -2)]; // Counter-clockwise from above.
+        var low = outline.Select(p => builder.AddVertex(new Fluint.Layer.Mathematics.Vector3(p.X, -0.5f, p.Z))).ToArray();
+        var high = outline.Select(p => builder.AddVertex(new Fluint.Layer.Mathematics.Vector3(p.X, p is (-2, -2) ? 1 : 0.5f, p.Z))).ToArray();
+        var top = builder.AddFace(high);
+        builder.AddFace(low.Reverse().ToArray());
+        for (var i = 0; i < outline.Length; i++)
+        {
+            var next = (i + 1) % outline.Length;
+            builder.AddFace(low[i], low[next], high[next], high[i]);
+        }
+
+        level.Document.Registry.Set(level.Document.FindByName("floor")[0], new SolidShape(builder.Build()));
+        var report = level.Check("floor");
+        Assert.True(report is { IsClosed: true, IsPlanar: false, IsSound: true });
+
+        var faces = ObjFaces(level);
+        Assert.Equal([4, 4, 4, 4, 4, 4, 6, 6], faces.Select(face => face.Length).Order());
+        Assert.Empty(level.Host.Export.Export(level.Document, "obj").Warnings);
+        var expected = level.Solid("floor").Face(top).Vertices.Select(id => level.Info("floor").Vertices![id]).Select(p => new V3(p.X, p.Y, p.Z));
+        Assert.Contains(faces, face => face.SequenceEqual(expected));
+        Assert.Equal(4 + 4 + 6 * 2, ObjFaces(level, true).Count);
+    }
+
+    [Fact]
+    public void TheEndOfACylinderIsOneFaceInObj()
+    {
+        using var level = new Level();
+        level.Do("""{"op": "create_cylinder", "name": "pillar", "sides": 12, "min": [0,0,0], "max": [2,3,2]}""");
+        Assert.Equal([.. Enumerable.Repeat(4, 12), 12, 12], ObjFaces(level).Select(face => face.Length).Order());
+    }
+
+    [Fact]
+    public void OnlyFacesWithAHoleAreCutInObjAndTheAnswerSaysSo()
+    {
+        using var level = new Level();
+        level.Do("""
+                 [{"op": "create_box", "name": "wall", "min": [0,0,0], "max": [4,3,0.2]},
+                  {"op": "subtract", "objects": ["wall"], "min": [1,1,-1], "max": [2,2,1]}]
+                 """);
+        var result = level.Host.Export.Export(level.Document, "obj");
+        Assert.Contains("2 faces were cut", Assert.Single(result.Warnings));
+
+        // Two sides with a hole have 8 corners and 2 more for the bridge: 8 triangles each. 4 sides, 4 in the hole.
+        Assert.Equal([.. Enumerable.Repeat(3, 16), .. Enumerable.Repeat(4, 8)], ObjFaces(level).Select(face => face.Length).Order());
+        Assert.Empty(level.Host.Export.Export(level.Document, "obj", new LevelExportOptions { Triangulate = true }).Warnings);
+        Assert.Empty(level.Host.Export.Export(level.Document, "glb").Warnings);
+
+        // A doorway down to the floor is no hole but a notch, so the side of that wall is one concave face.
+        level.Do("""
+                 [{"op": "delete", "objects": ["wall"]}, {"op": "create_box", "name": "front", "min": [0,0,0], "max": [4,3,0.2]},
+                  {"op": "subtract", "objects": ["front"], "min": [1,-1,-1], "max": [2,2,1]}]
+                 """);
+        Assert.Empty(level.Host.Export.Export(level.Document, "obj").Warnings);
+        Assert.Equal(2, ObjFaces(level).Count(face => face.Length == 8));
+    }
+
+    [Fact]
+    public void GltfHasTheSameTrianglesBeforeAndAfterTriangulating()
+    {
+        using var level = new Level();
+        level.Do("""{"op": "create_box", "name": "box", "min": [0, 0, 0], "max": [4, 2, 2]}""");
+        Bend(level, "box", new V3(4, 2, 2));
+        var before = Triangles();
+        Assert.Equal(12, before.Count);
+        level.Do("""{"op": "triangulate_faces", "object": "box"}""");
+        Assert.Equal(before, Triangles());
+
+        HashSet<string> Triangles()
+        {
+            var node = Read(level, "glb").LogicalNodes[0];
+            return node.Mesh.Primitives.SelectMany(primitive =>
+            {
+                var positions = primitive.GetVertexAccessor("POSITION").AsVector3Array();
+                return primitive.GetTriangleIndices().Select(t =>
+                    string.Join(' ', new[] { positions[t.A], positions[t.B], positions[t.C] }.Select(p => p.ToString()).Order()));
+            }).ToHashSet();
+        }
+    }
+
+    private static void Bend(Level level, string name, V3 at)
+    {
+        var corner = level.Info(name).Vertices!.First(pair => pair.Value.X == at.X && pair.Value.Y == at.Y && pair.Value.Z == at.Z).Key;
+        level.Do($$"""{"op": "move_elements", "object": "{{name}}", "vertices": [{{corner}}], "by": [0, 1, 0]}""");
+    }
+
+    /// <summary>The corners of every face in the OBJ file.</summary>
+    private static List<V3[]> ObjFaces(Level level, bool triangulate = false)
+    {
+        var file = level.Host.Export.Export(level.Document, "obj", new LevelExportOptions { Triangulate = triangulate }).Files[0];
+        var lines = Encoding.UTF8.GetString(file.Content).Split('\n').Select(line => line.Split(' ')).ToList();
+        var positions = lines.Where(words => words[0] == "v")
+            .Select(words => words.Skip(1).Select(word => float.Parse(word, CultureInfo.InvariantCulture)).ToArray())
+            .Select(p => new V3(p[0], p[1], p[2])).ToList();
+        return lines.Where(words => words[0] == "f")
+            .Select(words => words.Skip(1).Select(word => positions[int.Parse(word.Split('/')[0], CultureInfo.InvariantCulture) - 1]).ToArray()).ToList();
     }
 
     [Fact]

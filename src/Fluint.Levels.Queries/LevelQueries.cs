@@ -89,7 +89,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
     public SolidReport Validate(Solid solid)
     {
         ArgumentNullException.ThrowIfNull(solid);
-        return SolidValidator.Check(solid);
+        return SolidValidator.Check(solid, triangulator);
     }
 
     public IReadOnlyList<LevelRayHit> Raycast(LevelDocument document, Vector3 origin, Vector3 direction,

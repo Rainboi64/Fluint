@@ -19,7 +19,7 @@ internal static class SolidValidator
     // Cutting treats points within Tolerance of the plane as lying in it, so a sound face can be off by twice that.
     private const double Unevenness = 2 * Solid.Tolerance;
 
-    public static SolidReport Check(Solid solid)
+    public static SolidReport Check(Solid solid, ISolidTriangulator triangulator)
     {
         var topology = solid.Topology;
         var problems = ImmutableArray.CreateBuilder<SolidProblem>();
@@ -30,7 +30,8 @@ internal static class SolidValidator
             "join two faces that look to opposite sides");
 
         var degenerate = new List<int>();
-        var uneven = new List<int>();
+        var isPlanar = true;
+        var creases = 0.0;
         var crossing = new List<int>();
         foreach (var face in solid.Faces)
         {
@@ -44,7 +45,8 @@ internal static class SolidValidator
 
             if (PolygonMath.Unevenness(corners) > Unevenness)
             {
-                uneven.Add(face.Id);
+                isPlanar = false;
+                creases += CreaseVolume(corners, triangulator.Triangulate(solid, face));
             }
 
             if (CrossesItself(PolygonMath.Flatten(corners, area.Normalized())) || HasStrayHole(solid, face, area.Normalized()))
@@ -54,13 +56,12 @@ internal static class SolidValidator
         }
 
         AddFaces(SolidProblemKind.Degenerate, degenerate, "have no area or two corners in the same place");
-        AddFaces(SolidProblemKind.NotPlanar, uneven, "are not flat, so they are drawn with a crease");
         AddFaces(SolidProblemKind.SelfCrossing, crossing, "have an outline that crosses itself or a hole outside of it");
 
         double? volume = null;
         if (topology.IsClosed)
         {
-            var signed = solid.SignedVolume();
+            var signed = solid.SignedVolume() + creases;
             volume = Math.Abs(signed);
             if (volume > 1e-9 && signed > 0 != (solid.Orientation == SolidOrientation.Outward))
             {
@@ -71,9 +72,9 @@ internal static class SolidValidator
             }
         }
 
-        var convex = topology.IsClosed && topology.Shells.Length == 1 && uneven.Count == 0 && degenerate.Count == 0
+        var convex = topology.IsClosed && topology.Shells.Length == 1 && isPlanar && degenerate.Count == 0
                      && IsConvex(solid);
-        return new SolidReport(topology.IsClosed, topology.CrowdedEdges.IsEmpty, uneven.Count == 0, convex, volume,
+        return new SolidReport(topology.IsClosed, topology.CrowdedEdges.IsEmpty, isPlanar, convex, volume,
             problems.ToImmutable());
 
         void AddEdges(SolidProblemKind kind, ImmutableArray<SolidEdge> edges, string what)
@@ -91,6 +92,20 @@ internal static class SolidValidator
                 problems.Add(new SolidProblem(kind, $"{faces.Count} faces {what}.") { Faces = [.. faces] });
             }
         }
+    }
+
+    // Solid.SignedVolume measures a face as a fan from its first corner. A bent one is drawn with the triangulator's
+    // creases instead, and this is the volume between the two. The fan itself adds nothing, seen from that corner.
+    private static double CreaseVolume(Double3[] corners, int[] triangles)
+    {
+        var six = 0.0;
+        for (var i = 0; i < triangles.Length; i += 3)
+        {
+            six += Double3.Dot(corners[triangles[i]] - corners[0], Double3.Cross(
+                corners[triangles[i + 1]] - corners[0], corners[triangles[i + 2]] - corners[0]));
+        }
+
+        return six / 6;
     }
 
     // Convex means: seen from any face, the whole solid is behind it.

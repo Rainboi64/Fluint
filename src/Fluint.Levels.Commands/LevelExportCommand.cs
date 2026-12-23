@@ -19,7 +19,7 @@ public sealed class LevelExportCommand(LevelWorkspace? workspace = null, ILevelE
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        var result = Need(export).Export(Level, arguments.Format, new LevelExportOptions(arguments.Name, arguments.IncludeHidden));
+        var result = Need(export).Export(Level, arguments.Format, new LevelExportOptions(arguments.Name, arguments.IncludeHidden, arguments.Triangulate));
 
         // All of them first, so that nothing is written when one is in the way.
         var files = result.Files.Select(file => (Path: $"exports/{file.Name}", file.Content)).ToList();
@@ -56,6 +56,13 @@ public sealed class LevelExportCommand(LevelWorkspace? workspace = null, ILevelE
 
         [Parameter("Export hidden objects too.")]
         public bool IncludeHidden
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Cut every face into triangles. Otherwise obj keeps every face whole, except those with a hole in them. glb and gltf always hold triangles.")]
+        public bool Triangulate
         {
             get;
             init;
