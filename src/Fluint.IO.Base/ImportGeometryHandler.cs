@@ -71,6 +71,7 @@ public class ImportGeometryHandler(ModulePacket packet) : IWorkHandler
             }
         }).WaitAsync(cancellation).ConfigureAwait(false);
 
+        work.ReportProgress(100);
         work.Log($"Added {meshes.Length} mesh(es) to the scene");
         return new { path, meshes = meshes.Length };
     }
