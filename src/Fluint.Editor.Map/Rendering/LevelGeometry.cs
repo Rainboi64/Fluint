@@ -17,15 +17,16 @@ namespace Fluint.Editor.Map.Rendering;
 /// <remarks>
 ///     One buffer per object would mean thousands of draw calls; one buffer for everything would mean copying the whole
 ///     level whenever a single crate moves. So the objects are packed into chunks, and only a chunk with a changed object
-///     in it is copied again.
+///     in it is copied again. The colours are in there too, so a changed theme copies all of them.
 /// </remarks>
-internal sealed class LevelGeometry(IGraphicsFactory factory, Palette palette) : IDisposable
+internal sealed class LevelGeometry(IGraphicsFactory factory) : IDisposable
 {
     public const int ChunkSize = 64;
 
     private readonly List<Chunk> _chunks = [];
     private readonly HashSet<SceneObject> _present = [];
     private readonly Dictionary<SceneObject, int> _slots = [];
+    private int _paletteVersion = -1;
     private int _version = -1;
 
     /// <summary>How many chunks were copied in total. For measuring and tests.</summary>
@@ -37,20 +38,21 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, Palette palette) :
 
     public IEnumerable<LineBatch> Batches => _chunks.Select(chunk => chunk.Batch);
 
-    public void Update(MapScene scene)
+    public void Update(MapScene scene, Palette palette)
     {
-        if (scene.Version == _version)
+        var isRecoloured = palette.Version != _paletteVersion;
+        if (scene.Version == _version && !isRecoloured)
         {
             return;
         }
 
-        _version = scene.Version;
+        (_version, _paletteVersion) = (scene.Version, palette.Version);
         Assign(scene);
         foreach (var chunk in _chunks)
         {
-            if (chunk.IsChanged())
+            if (isRecoloured || chunk.IsChanged())
             {
-                chunk.Fill();
+                chunk.Fill(palette);
                 Uploads++;
             }
         }
@@ -91,7 +93,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, Palette palette) :
 
             if (free == _chunks.Count * ChunkSize)
             {
-                _chunks.Add(new Chunk(new LineBatch(factory), palette));
+                _chunks.Add(new Chunk(new LineBatch(factory)));
             }
 
             _chunks[free / ChunkSize].Items[free % ChunkSize] = item;
@@ -99,7 +101,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, Palette palette) :
         }
     }
 
-    private sealed class Chunk(LineBatch batch, Palette palette)
+    private sealed class Chunk(LineBatch batch)
     {
         private readonly (SceneObject? Item, int Version)[] _filled = new (SceneObject?, int)[ChunkSize];
 
@@ -123,7 +125,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, Palette palette) :
             return false;
         }
 
-        public void Fill()
+        public void Fill(Palette palette)
         {
             batch.Clear();
             for (var i = 0; i < ChunkSize; i++)

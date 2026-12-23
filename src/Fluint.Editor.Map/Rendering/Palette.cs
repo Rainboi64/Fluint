@@ -5,56 +5,76 @@
 //
 
 using System;
-using System.Globalization;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
 
 namespace Fluint.Editor.Map.Rendering;
 
-/// <summary>The colours of the map editor as numbers, read from <see cref="MapColors" /> in the theme settings.</summary>
-internal sealed class Palette
+/// <summary>The colours of the map editor as numbers, read from the theme of Fluint.</summary>
+internal sealed class Palette(ThemeValues theme)
 {
     private static readonly Vector3 Light = Vector3.Normalize(new Vector3(0.45f, 1, 0.65f));
 
-    public Palette(MapColors? colors = null)
-    {
-        colors ??= new MapColors();
-        var defaults = new MapColors();
-        Backdrop = Read(colors.Backdrop, defaults.Backdrop);
-        Pane = Read(colors.Pane, defaults.Pane);
-        Panel = Read(colors.Panel, defaults.Panel);
-        Raised = Read(colors.Raised, defaults.Raised);
-        Hover = Read(colors.Hover, defaults.Hover);
-        Pressed = Read(colors.Pressed, defaults.Pressed);
-        Border = Read(colors.Border, defaults.Border);
-        Text = Read(colors.Text, defaults.Text);
-        Muted = Read(colors.Muted, defaults.Muted);
-        Faint = Read(colors.Faint, defaults.Faint);
-        Accent = Read(colors.Accent, defaults.Accent);
-        AccentHover = Read(colors.AccentHover, defaults.AccentHover);
-        AccentPressed = Read(colors.AccentPressed, defaults.AccentPressed);
-        Pending = Read(colors.Pending, defaults.Pending);
-        Problem = Read(colors.Problem, defaults.Problem);
-        Other = Read(colors.Other, defaults.Other);
-        AxisX = Read(colors.AxisX, defaults.AxisX);
-        AxisY = Read(colors.AxisY, defaults.AxisY);
-        AxisZ = Read(colors.AxisZ, defaults.AxisZ);
-        Wire = Read(colors.Wire, defaults.Wire);
-        Entity = Read(colors.Entity, defaults.Entity);
-        Hovered = Read(colors.Hovered, defaults.Hovered);
-        Surface = Read(colors.Surface, defaults.Surface);
-        GridMinor = Read(colors.GridMinor, defaults.GridMinor);
-        GridMajor = Read(colors.GridMajor, defaults.GridMajor);
-        GridCoarse = Read(colors.GridCoarse, defaults.GridCoarse);
-        GroundMinor = Read(colors.GroundMinor, defaults.GroundMinor);
-        GroundMajor = Read(colors.GroundMajor, defaults.GroundMajor);
-    }
+    /// <summary>Another number when the theme changed. What was drawn or copied with the old colours has to be made again.</summary>
+    public int Version => theme.Version;
 
     // Red, green and blue, one byte each.
-    public readonly uint Backdrop, Pane, Panel, Raised, Hover, Pressed, Border, Text, Muted,
-        Faint, Accent, AccentHover, AccentPressed, Pending, Problem, Other, AxisX, AxisY,
-        AxisZ, Wire, Entity, Hovered, Surface, GridMinor, GridMajor, GridCoarse, GroundMinor, GroundMajor;
+    public uint Backdrop => theme[ThemeColor.Backdrop];
+
+    public uint Pane => theme[ThemeColor.Pane];
+
+    public uint Panel => theme[ThemeColor.Panel];
+
+    public uint Raised => theme[ThemeColor.Raised];
+
+    public uint Hover => theme[ThemeColor.Hover];
+
+    public uint Pressed => theme[ThemeColor.Pressed];
+
+    public uint Border => theme[ThemeColor.Border];
+
+    public uint Text => theme[ThemeColor.Text];
+
+    public uint Muted => theme[ThemeColor.Muted];
+
+    public uint Faint => theme[ThemeColor.Faint];
+
+    public uint Accent => theme[ThemeColor.Accent];
+
+    public uint AccentHover => theme[ThemeColor.AccentHover];
+
+    public uint AccentPressed => theme[ThemeColor.AccentPressed];
+
+    public uint Pending => theme[ThemeColor.Pending];
+
+    public uint Problem => theme[ThemeColor.Problem];
+
+    public uint Other => theme[ThemeColor.Other];
+
+    public uint AxisX => theme[ThemeColor.AxisX];
+
+    public uint AxisY => theme[ThemeColor.AxisY];
+
+    public uint AxisZ => theme[ThemeColor.AxisZ];
+
+    public uint Wire => theme[ThemeColor.Wire];
+
+    public uint Entity => theme[ThemeColor.Entity];
+
+    public uint Hovered => theme[ThemeColor.Hovered];
+
+    public uint Surface => theme[ThemeColor.Surface];
+
+    public uint GridMinor => theme[ThemeColor.GridMinor];
+
+    public uint GridMajor => theme[ThemeColor.GridMajor];
+
+    public uint GridCoarse => theme[ThemeColor.GridCoarse];
+
+    public uint GroundMinor => theme[ThemeColor.GroundMinor];
+
+    public uint GroundMajor => theme[ThemeColor.GroundMajor];
 
     public uint Of(MapColor color)
     {
@@ -85,18 +105,6 @@ internal sealed class Palette
         var color = isEntity ? Rgb(Entity) : material.Length == 0 ? Rgb(Surface) : Tint(material);
         var light = 0.5f + 0.36f * Vector3.Dot(normal, Light) + 0.06f * normal.X;
         return color * Math.Clamp(light, 0.16f, 1);
-    }
-
-    private static uint Read(string? text, string otherwise)
-    {
-        return TryRead(text, out var color) || TryRead(otherwise, out color) ? color : 0;
-    }
-
-    private static bool TryRead(string? text, out uint color)
-    {
-        text = text?.Trim().TrimStart('#') ?? "";
-        color = 0;
-        return text.Length == 6 && uint.TryParse(text, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out color);
     }
 
     private static Vector3 Tint(string material)

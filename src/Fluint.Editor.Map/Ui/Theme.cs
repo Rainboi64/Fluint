@@ -6,39 +6,41 @@
 
 using System;
 using Fluint.Editor.Map.Rendering;
+using Fluint.Layer.UI;
 using ImGuiNET;
 using Vector2 = System.Numerics.Vector2;
 using Vector4 = System.Numerics.Vector4;
 
 namespace Fluint.Editor.Map.Ui;
 
-/// <summary>The look of the panels, and the few numbers that keep their spacing the same everywhere.</summary>
-/// <remarks>
-///     ImGui keeps styles and fonts for the whole program. This editor puts its own on at the start of a frame and takes them
-///     off at the end, so the old editor's look is not touched and nothing stays behind when the module is replaced.
-/// </remarks>
-internal sealed class Theme(Palette palette)
+/// <summary>The theme of Fluint as the panels of this editor use it, and small helpers for drawing.</summary>
+/// <remarks>ImGui's own style is set from the same theme for the whole program, so only what is drawn by hand is here.</remarks>
+internal sealed class Theme(ThemeValues values)
 {
-    public const float Space = 8, Padding = 12, Row = 26, Small = 13;
+    public const float Small = 13;
 
-    private const int Vars = 13;
+    private ThemeValues _values = values;
 
-    private readonly (ImGuiCol Slot, uint Color, float Opacity)[] _colors =
-    [
-        (ImGuiCol.Text, palette.Text, 1), (ImGuiCol.TextDisabled, palette.Muted, 1),
-        (ImGuiCol.WindowBg, palette.Panel, 1), (ImGuiCol.ChildBg, palette.Panel, 1), (ImGuiCol.PopupBg, palette.Raised, 1),
-        (ImGuiCol.MenuBarBg, palette.Panel, 1), (ImGuiCol.Border, palette.Pressed, 0.7f), (ImGuiCol.BorderShadow, 0, 0),
-        (ImGuiCol.FrameBg, palette.Backdrop, 1), (ImGuiCol.FrameBgHovered, palette.Raised, 1), (ImGuiCol.FrameBgActive, palette.Backdrop, 1),
-        (ImGuiCol.Button, palette.Raised, 1), (ImGuiCol.ButtonHovered, palette.Hover, 1), (ImGuiCol.ButtonActive, palette.Pressed, 1),
-        (ImGuiCol.Header, palette.Raised, 1), (ImGuiCol.HeaderHovered, palette.Hover, 1), (ImGuiCol.HeaderActive, palette.Pressed, 1),
-        (ImGuiCol.CheckMark, palette.Accent, 1), (ImGuiCol.TextSelectedBg, palette.Accent, 0.35f),
-        (ImGuiCol.Separator, palette.Border, 1), (ImGuiCol.TitleBg, palette.Raised, 1), (ImGuiCol.TitleBgActive, palette.Raised, 1),
-        (ImGuiCol.ModalWindowDimBg, palette.Backdrop, 0.6f), (ImGuiCol.ScrollbarBg, palette.Panel, 0),
-        (ImGuiCol.ScrollbarGrab, palette.Hover, 1), (ImGuiCol.ScrollbarGrabHovered, palette.Pressed, 1),
-        (ImGuiCol.ScrollbarGrabActive, palette.Faint, 1), (ImGuiCol.NavCursor, palette.Accent, 0.8f)
-    ];
+    public Palette Palette
+    {
+        get;
+        private set;
+    } = new(values);
 
-    public Palette Palette => palette;
+    /// <summary>Between two things next to each other.</summary>
+    public float Space => _values[ThemeSize.ItemSpacing].X;
+
+    /// <summary>Between the edge of a panel and what is in it.</summary>
+    public float Padding => _values[ThemeSize.WindowPadding].X;
+
+    /// <summary>Takes over a changed theme. Call it at the start of a frame.</summary>
+    public void Update(ThemeValues values)
+    {
+        if (values.Version != _values.Version)
+        {
+            (_values, Palette) = (values, new Palette(values));
+        }
+    }
 
     public static uint Color(uint rgb, float opacity = 1)
     {
@@ -50,34 +52,6 @@ internal sealed class Theme(Palette palette)
     public static Vector4 Vector(uint rgb, float opacity = 1)
     {
         return new Vector4(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, opacity);
-    }
-
-    public void Push()
-    {
-        foreach (var (slot, color, opacity) in _colors)
-        {
-            ImGui.PushStyleColor(slot, Vector(color, opacity));
-        }
-
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(Padding, Padding));
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, 6);
-        ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 0);
-        ImGui.PushStyleVar(ImGuiStyleVar.PopupRounding, 6);
-        ImGui.PushStyleVar(ImGuiStyleVar.FrameRounding, 4);
-        ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarRounding, 6);
-        ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarSize, 10);
-        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 4));
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(Space, 6));
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemInnerSpacing, new Vector2(6, 4));
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0);
-        ImGui.PushStyleVar(ImGuiStyleVar.PopupBorderSize, 1);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowTitleAlign, new Vector2(0, 0.5f));
-    }
-
-    public void Pop()
-    {
-        ImGui.PopStyleVar(Vars);
-        ImGui.PopStyleColor(_colors.Length);
     }
 
     public static float Width(string text, float size)

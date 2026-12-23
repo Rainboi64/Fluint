@@ -6,7 +6,6 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Editor.Viewport;
@@ -22,22 +21,18 @@ namespace Fluint.Editor.Layout.Controls;
 /// </summary>
 public class ToolboxControl : Control
 {
-    private readonly Color4 _active;
-    private readonly Color4 _inactive;
+    private readonly ITheme _theme;
     private readonly IViewportRegistry _viewports;
 
     private readonly Dictionary<ITool, IImageButton> _imageButtons = [];
     private readonly Dictionary<ITool, (IButton Button, string Label)> _textButtons = [];
 
     public ToolboxControl(ModulePacket packet, ILocalizationManager localizationManager,
-        IConfigurationManager configManager)
+        ITheme theme)
     {
         _viewports = packet.GetSingleton<IViewportRegistry>();
 
-        var theme = configManager.Get<ThemeConfiguration>();
-
-        _active = new Color4(theme.ButtonActive.X, theme.ButtonActive.Y, theme.ButtonActive.Z, theme.ButtonActive.W);
-        _inactive = new Color4(theme.Button.X, theme.Button.Y, theme.Button.Z, theme.Button.W);
+        _theme = theme;
 
         var container = packet.CreateScoped<IContainer>();
         container.Title = localizationManager.Fetch("toolbox");
@@ -83,9 +78,11 @@ public class ToolboxControl : Control
         // panel, a shortcut, a different viewport becoming current).
         var activeTool = _viewports.Current?.Tools?.ActiveTool;
 
+        var theme = _theme.Current;
+        var (active, inactive) = (ColorOf(theme[ThemeColor.Pressed]), ColorOf(theme[ThemeColor.Raised]));
         foreach (var (tool, button) in _imageButtons)
         {
-            button.BackgroundColor = ReferenceEquals(tool, activeTool) ? _active : _inactive;
+            button.BackgroundColor = ReferenceEquals(tool, activeTool) ? active : inactive;
         }
 
         foreach (var (tool, (button, label)) in _textButtons)
@@ -94,6 +91,11 @@ public class ToolboxControl : Control
         }
 
         base.Tick();
+    }
+
+    private static Color4 ColorOf(uint color)
+    {
+        return new Color4(((color >> 16) & 255) / 255f, ((color >> 8) & 255) / 255f, (color & 255) / 255f, 1);
     }
 
     private void Activate(ITool tool)
