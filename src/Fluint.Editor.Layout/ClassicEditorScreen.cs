@@ -6,6 +6,7 @@
 
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.UI;
+using Fluint.Layer.Windowing;
 
 namespace Fluint.Editor.Layout;
 
@@ -16,8 +17,8 @@ public sealed class ClassicEditorScreen(ModulePacket packet) : IEditorScreen
 
     public string Description => "The original editor for meshes and sketches.";
 
-    public void Open(IUILayer layer)
+    public void Open(IWindow window)
     {
-        new MainWindowLayout(packet).Initialize(layer);
+        new MainWindowLayout(packet).Initialize(window.UILayer);
     }
 }

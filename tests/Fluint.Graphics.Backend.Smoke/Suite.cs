@@ -753,7 +753,7 @@ internal sealed class Suite
         toWindow.Submit();
 
         var window = new StubWindow(Size, Size);
-        var puppet = new ImGuiPuppet(_logger, new StubConfiguration(), _device, _factory);
+        var puppet = new ImGuiPuppet(_logger, new StubConfiguration(), _device, _factory, new WindowCapture());
         puppet.SetPossessed(window);
         puppet.OnLoad();
         unsafe

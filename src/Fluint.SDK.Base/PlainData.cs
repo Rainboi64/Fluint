@@ -29,7 +29,7 @@ internal static class PlainData
     {
         return result?.Data is null or string || !command.GetType().IsCollectible
             ? result
-            : new CommandResult(result.Status, Convert(result.Data, 0), result.Message);
+            : new CommandResult(result.Status, Convert(result.Data, 0), result.Message) { Image = result.Image };
     }
 
     private static object Convert(object value, int depth)

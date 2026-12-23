@@ -31,6 +31,8 @@ internal sealed class StubWindow : IWindow
 
     public IGestureManager GestureManager => null;
     public IUILayer UILayer => null;
+    public bool AsksBeforeClosing { get; set; }
+    public bool IsCloseRequested { get; set; }
     public IFrameProfiler Profiler => null;
     public double FrameTime => 1.0 / 60.0;
 

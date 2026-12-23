@@ -81,7 +81,7 @@ internal static class Scene
         using var screen = factory.CreateSwapchain(new SwapChainDescriptor(Width, Height, false, false,
             SwapEffect.Discard));
 
-        var puppet = new ImGuiPuppet(logger, new StubConfiguration(), device, factory);
+        var puppet = new ImGuiPuppet(logger, new StubConfiguration(), device, factory, new WindowCapture());
         puppet.SetPossessed(new StubWindow(Width, Height));
         puppet.OnLoad();
         unsafe

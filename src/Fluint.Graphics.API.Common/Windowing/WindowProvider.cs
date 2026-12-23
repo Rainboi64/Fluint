@@ -5,11 +5,13 @@
 //
 
 using System;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Input;
 using Fluint.Layer.Jobs;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Miscellaneous;
@@ -33,6 +35,7 @@ public class WindowProvider : GameWindow, IWindowProvider
 {
     private readonly IConfigurationManager _configurationManager;
     private readonly GraphicsDeviceBase _device;
+    private readonly IInputScript _inputScript;
     private readonly IJobManager _jobManager;
     private readonly ILogger _logger;
 
@@ -47,12 +50,13 @@ public class WindowProvider : GameWindow, IWindowProvider
     private volatile bool _vSync;
 
     public WindowProvider(ModulePacket packet, ILogger logger, IJobManager jobManager,
-        IConfigurationManager configurationManager, IMainThreadDispatcher dispatcher) :
-        base(new GameWindowSettings(), CreateSettings(packet))
+        IConfigurationManager configurationManager, IMainThreadDispatcher dispatcher, IInputScript inputScript) :
+        base(new GameWindowSettings(), CreateSettings(packet, inputScript))
     {
 
         _packet = packet;
         _jobManager = jobManager;
+        _inputScript = inputScript;
         _logger = logger;
         _configurationManager = configurationManager;
 
@@ -70,12 +74,14 @@ public class WindowProvider : GameWindow, IWindowProvider
         _pump = dispatcher.IsBound ? null : dispatcher.BindToCurrentThread(OnQueuedActionFailed);
     }
 
-    private static NativeWindowSettings CreateSettings(ModulePacket packet)
+    private static NativeWindowSettings CreateSettings(ModulePacket packet, IInputScript inputScript)
     {
         var settings = new NativeWindowSettings
         {
             ClientSize = new Vector2i(800, 600),
-            NumberOfSamples = 0
+            NumberOfSamples = 0,
+            // A test must not take the keyboard away from the person who works in another window.
+            StartFocused = !inputScript.IsEnabled
         };
 
         GraphicsDeviceBase.From(packet.GetSingleton<IGraphicsDevice>()).ConfigureWindow(settings);
@@ -211,14 +217,46 @@ public class WindowProvider : GameWindow, IWindowProvider
         base.OnUnload();
     }
 
+    protected override void OnClosing(CancelEventArgs e)
+    {
+        if (Client is { AsksBeforeClosing: true })
+        {
+            Client.IsCloseRequested = true;
+            e.Cancel = true;
+        }
+
+        base.OnClosing(e);
+    }
+
     protected override void OnUpdateFrame(FrameEventArgs args)
     {
+        PlayInputScript();
         _jobManager.Invoke(JobSchedule.WindowUpdate, new JobArgs(Client));
         _pump?.RunPending();
 
         Client.OnUpdate(args.Time);
 
         base.OnUpdateFrame(args);
+    }
+
+    // Mouse and keys are read from the script by the input manager; the wheel and typed text come as events.
+    private void PlayInputScript()
+    {
+        _inputScript.NextFrame();
+        if (_inputScript.Current is not { } frame)
+        {
+            return;
+        }
+
+        if (frame.Scroll != Vector2.Zero)
+        {
+            Client.OnMouseWheelMoved(frame.Scroll);
+        }
+
+        foreach (var character in frame.Text)
+        {
+            Client.OnTextReceived(character, character.ToString());
+        }
     }
 
     protected override unsafe void OnRenderFrame(FrameEventArgs args)
@@ -239,6 +277,11 @@ public class WindowProvider : GameWindow, IWindowProvider
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
+        if (_inputScript.Current != null)
+        {
+            return;
+        }
+
         _jobManager.Invoke(JobSchedule.WindowMouseScroll, new JobArgs(e.OffsetY));
         Client.OnMouseWheelMoved(OpenTKConversions.ToFluint(e.Offset));
 

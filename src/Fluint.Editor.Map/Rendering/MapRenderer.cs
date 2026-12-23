@@ -1,0 +1,350 @@
+//
+// MapRenderer.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using Fluint.Editor.Map.Scene;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Graphics.Common;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Editor.Map.Rendering;
+
+/// <summary>Draws the level into one picture per view. The panels and the grid of the flat views are drawn around it with ImGui.</summary>
+/// <remarks>
+///     A view is only drawn again when something in it changed. An editor waits for its user most of the time, and a laptop
+///     should stay cool meanwhile.
+/// </remarks>
+public sealed class MapRenderer : IDisposable
+{
+    private const float Pull = 0.0015f;
+
+    private readonly ICommandList _commands;
+    private readonly IConstantBuffer _faceConstants;
+    private readonly IPipeline _faces;
+    private readonly IGraphicsFactory _factory;
+    private readonly LevelGeometry _geometry;
+    private readonly LineBatch _grid;
+    private readonly LineBatch _highlights;
+    private readonly IPipeline _hiddenLines;
+    private readonly IConstantBuffer _lineConstants;
+    private readonly IPipeline _lines;
+    private readonly List<IDisposable> _owned = [];
+    private readonly IPipeline _spatialLines;
+    private readonly Dictionary<LevelView, Target> _targets = [];
+    private readonly IPipeline _tint;
+    private (int, int) _gridAt = (int.MinValue, 0);
+    private float _gridStep;
+    private int _highlightVersion;
+    private string _highlightsOf = "";
+    private int _sceneVersion = -1;
+
+    public MapRenderer(IGraphicsFactory factory)
+    {
+        _factory = factory;
+        _geometry = new LevelGeometry(factory);
+        _grid = new LineBatch(factory);
+        _highlights = new LineBatch(factory);
+        _commands = factory.CreateCommandList();
+        _faceConstants = Own(factory.CreateConstantBuffer(new ModelViewProjection()));
+        _lineConstants = Own(factory.CreateConstantBuffer(new LineConstants()));
+
+        var lineVertex = Own(factory.CreateShader(ShaderStage.Vertex, MapShaders.LineVertex, VertexType.Unknown, []));
+        var linePixel = Own(factory.CreateShader(ShaderStage.Pixel, MapShaders.LinePixel, VertexType.Unknown, []));
+        var faceVertex = Own(factory.CreateShaderFromFile(ShaderStage.Vertex, "debug.vert", VertexType.PositionColor, []));
+        var facePixel = Own(factory.CreateShaderFromFile(ShaderStage.Pixel, "debug.frag", VertexType.PositionColor, []));
+
+        // The pictures are laid over the panel, so their own opacity has to come out right as well.
+        var blend = Own(factory.CreateBlendState(true, Blend.SourceAlpha, Blend.InverseSourceAlpha, BlendOperation.Add,
+            Blend.One, Blend.InverseSourceAlpha, BlendOperation.Add));
+        var opaque = Own(factory.CreateBlendState(false, Blend.One, Blend.Zero, BlendOperation.Add, Blend.One, Blend.Zero, BlendOperation.Add));
+        var flat = Own(factory.CreateDepthStencilState(false, false, ComparisonFunction.Always));
+        var solid = Own(factory.CreateDepthStencilState(true, true, ComparisonFunction.LessEqual));
+        var inFront = Own(factory.CreateDepthStencilState(true, false, ComparisonFunction.LessEqual));
+        var behind = Own(factory.CreateDepthStencilState(true, false, ComparisonFunction.Greater));
+        var bothSides = Own(factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, false, false, false));
+        var outside = Own(factory.CreateRasterizerState(CullMode.Back, FillMode.Solid, true, false, false, false));
+
+        _lines = Pipeline(lineVertex, linePixel, blend, flat, bothSides);
+        _spatialLines = Pipeline(lineVertex, linePixel, blend, inFront, bothSides);
+        _hiddenLines = Pipeline(lineVertex, linePixel, blend, behind, bothSides);
+        _faces = Pipeline(faceVertex, facePixel, opaque, solid, outside);
+        _tint = Pipeline(faceVertex, facePixel, blend, inFront, outside);
+    }
+
+    /// <summary>How many views were really drawn and how many chunks copied. For measuring.</summary>
+    public (int Views, int Chunks) Work => (_drawn, _geometry.Uploads);
+
+    private int _drawn;
+
+    /// <summary>Draws what belongs to all views: the level and what stands out in it. Call it once per frame, first.</summary>
+    /// <param name="scene">What to draw.</param>
+    /// <param name="selected">The person's own selection.</param>
+    /// <param name="others">What everybody else has selected.</param>
+    /// <param name="hovered">What a click would take.</param>
+    public void Update(MapScene scene, IReadOnlyCollection<StableId> selected, IReadOnlyCollection<StableId> others, StableId hovered)
+    {
+        _geometry.Update(scene);
+        var key = $"{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}";
+        if (scene.Version == _sceneVersion && key == _highlightsOf)
+        {
+            return;
+        }
+
+        (_sceneVersion, _highlightsOf) = (scene.Version, key);
+        _highlightVersion++;
+        _highlights.Clear();
+        var (mine, theirs) = (selected.ToHashSet(), others.ToHashSet());
+        var pointed = hovered.IsNone ? [] : new HashSet<StableId> { hovered };
+        foreach (var item in scene.Objects)
+        {
+            if (!item.HasGeometry || item.IsHidden)
+            {
+                continue;
+            }
+
+            var isMine = mine.Count > 0 && scene.IsIn(item, mine);
+            var isPointed = pointed.Count > 0 && scene.IsIn(item, pointed);
+            if (!isMine && theirs.Count > 0 && scene.IsIn(item, theirs))
+            {
+                LevelGeometry.AddLines(_highlights, item, Palette.Other, 1.3f);
+            }
+
+            if (isMine || isPointed)
+            {
+                LevelGeometry.AddLines(_highlights, item, isMine ? Palette.Accent : Palette.Hovered, isMine ? 1.7f : 1.2f);
+            }
+
+            if (isMine)
+            {
+                var tint = new Vector4(Palette.Rgb(Palette.Accent), 0.16f);
+                foreach (var face in item.Faces)
+                {
+                    LevelGeometry.AddFace(_highlights, item, face, tint);
+                }
+            }
+        }
+
+        _highlights.Upload();
+    }
+
+    /// <summary>One view as a picture with a transparent background (flat views) or a finished one (3D).</summary>
+    /// <param name="view">Which part of the level.</param>
+    /// <param name="scale">Pixels per point.</param>
+    /// <param name="gridSize">For the ground in the 3D view.</param>
+    public TextureView Draw(MapView view, Vector2 scale, float gridSize)
+    {
+        var width = Math.Max((int)MathF.Round(view.Size.X * scale.X), 1);
+        var height = Math.Max((int)MathF.Round(view.Size.Y * scale.Y), 1);
+        if (!_targets.TryGetValue(view.Kind, out var target))
+        {
+            var size = Describe(width, height);
+            _targets[view.Kind] = target = new Target(_factory.CreateSwapchain(size)) { Size = (width, height) };
+        }
+
+        if (target.Size != (width, height))
+        {
+            target.Picture.Modify(Describe(width, height));
+            target.Size = (width, height);
+            target.Shows = default;
+        }
+
+        var shows = (view.Camera, view.Size, _sceneVersion, _highlightVersion, gridSize);
+        if (target.Shows == shows)
+        {
+            return target.Picture.TextureView;
+        }
+
+        target.Shows = shows;
+        _drawn++;
+        if (!view.IsFlat)
+        {
+            UpdateGround(view, gridSize);
+        }
+
+        _commands.Clear();
+        Record(view, target.Picture, new Viewport(0, 0, width, height), scale.Y);
+        _commands.Begin("Map: back to the window", null);
+        _commands.SetRenderTarget(null, null);
+        _commands.End();
+        _commands.Submit();
+        target.Picture.Present();
+        return target.Picture.TextureView;
+    }
+
+    public void Dispose()
+    {
+        foreach (var target in _targets.Values)
+        {
+            target.Picture.Dispose();
+        }
+
+        _geometry.Dispose();
+        _grid.Dispose();
+        _highlights.Dispose();
+        foreach (var resource in Enumerable.Reverse(_owned))
+        {
+            resource.Dispose();
+        }
+    }
+
+    private void Record(MapView view, ISwapChain picture, Viewport viewport, float scale)
+    {
+        var background = view.IsFlat ? new Color4(0, 0, 0, 0) : new Color4(Palette.Rgb(Palette.Pane), 1);
+        _commands.Begin("Map: clear", null);
+        _commands.SetRenderTarget(picture.TextureView, picture.DepthStencilView);
+        _commands.ClearRenderTarget(picture.TextureView, background);
+        _commands.ClearDepthStencil(picture.DepthStencilView, 1, 0);
+        _commands.End();
+
+        var constants = new LineConstants
+        {
+            View = view.ViewMatrix(),
+            Projection = view.ProjectionMatrix(),
+            Screen = new Vector4(viewport.Width, viewport.Height, scale * 1.15f, view.IsFlat ? 0 : 0.055f)
+        };
+        if (view.IsFlat)
+        {
+            Lines("Map: level", _lines, 0.85f, 0, _geometry.Batches);
+            Lines("Map: highlights", _lines, 1, 0, [_highlights]);
+            return;
+        }
+
+        var matrices = new ModelViewProjection(Matrix.Identity, constants.View, constants.Projection);
+        Faces("Map: faces", _faces, _geometry.Batches);
+        Lines("Map: ground", _spatialLines, 0.6f, 0, [_grid], _gridStep * 60);
+        Lines("Map: edges", _spatialLines, 0.32f, Pull, _geometry.Batches);
+        Faces("Map: selected faces", _tint, [_highlights]);
+        Lines("Map: hidden highlights", _hiddenLines, 0.22f, Pull, [_highlights]);
+        Lines("Map: highlights", _spatialLines, 1, Pull * 1.5f, [_highlights]);
+        return;
+
+        void Lines(string name, IPipeline pipeline, float opacity, float pull, IEnumerable<LineBatch> batches, float fade = 0)
+        {
+            constants.Style = new Vector4(opacity, pull, fade, 0);
+            Begin(name, pipeline);
+            _commands.SetConstantBuffer(_lineConstants, 0);
+            _commands.UpdateConstantBuffer(_lineConstants, in constants);
+            foreach (var batch in batches)
+            {
+                batch.DrawLines(_commands);
+            }
+
+            _commands.End();
+        }
+
+        void Faces(string name, IPipeline pipeline, IEnumerable<LineBatch> batches)
+        {
+            Begin(name, pipeline);
+            _commands.SetConstantBuffer(_faceConstants, 0);
+            _commands.UpdateConstantBuffer(_faceConstants, in matrices);
+            foreach (var batch in batches)
+            {
+                batch.DrawTriangles(_commands);
+            }
+
+            _commands.End();
+        }
+
+        void Begin(string name, IPipeline pipeline)
+        {
+            _commands.Begin(name, pipeline);
+            _commands.SetRenderTarget(picture.TextureView, picture.DepthStencilView);
+            _commands.SetViewport(viewport);
+        }
+    }
+
+    // Lines on the ground around the place the camera looks at. They fade with the distance, so the end is never seen.
+    private void UpdateGround(MapView view, float gridSize)
+    {
+        var height = Math.Max(Math.Abs(view.Camera.Position.Y), Vector3.Distance(view.Camera.Position, view.Camera.Target) * 0.35f);
+        var step = Math.Max(gridSize, 1 / 32f);
+        while (step < height / 14)
+        {
+            step *= 2;
+        }
+
+        const int reach = 64, part = 8;
+        var at = ((int)MathF.Round(view.Camera.Position.X / (step * part)), (int)MathF.Round(view.Camera.Position.Z / (step * part)));
+        if (at == _gridAt && step == _gridStep)
+        {
+            return;
+        }
+
+        (_gridAt, _gridStep) = (at, step);
+        var center = new Vector3(at.Item1, 0, at.Item2) * (step * part);
+        _grid.Clear();
+        for (var i = -reach; i <= reach; i++)
+        {
+            // Every line in pieces, because the fading is calculated at the ends of a piece.
+            for (var j = -reach; j < reach; j += part)
+            {
+                Piece(new Vector3(i, 0, j), new Vector3(i, 0, j + part), center.X + i * step, Palette.AxisZ);
+                Piece(new Vector3(j, 0, i), new Vector3(j + part, 0, i), center.Z + i * step, Palette.AxisX);
+            }
+
+            continue;
+
+            void Piece(Vector3 from, Vector3 to, float position, uint axis)
+            {
+                var isAxis = Math.Abs(position) < step * 0.01f;
+                var isMajor = Math.Abs(position / (step * part) - MathF.Round(position / (step * part))) < 0.01f;
+                _grid.Line(center + from * step, center + to * step, isAxis ? axis : isMajor ? 0x59626F : 0x3A414C, isAxis ? 1.4f : 1);
+            }
+        }
+
+        _grid.Upload();
+    }
+
+    private IPipeline Pipeline(Shader vertex, Shader pixel, IBlendState blend, IDepthStencilState depth, IRasterizerState raster)
+    {
+        return Own(_factory.CreatePipeline(vertex, pixel, vertex.InputLayout, blend, depth, raster, new Viewport(0, 0, 1, 1),
+            PrimitiveTopology.TriangleList));
+    }
+
+    private T Own<T>(T resource) where T : IDisposable
+    {
+        _owned.Add(resource);
+        return resource;
+    }
+
+    private static SwapChainDescriptor Describe(int width, int height)
+    {
+        return new SwapChainDescriptor(width, height, true, false, SwapEffect.Discard);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LineConstants
+    {
+        public Matrix View;
+        public Matrix Projection;
+        public Vector4 Screen;
+        public Vector4 Style;
+    }
+
+    private sealed class Target(ISwapChain picture)
+    {
+        public ISwapChain Picture => picture;
+
+        public (int, int) Size
+        {
+            get;
+            set;
+        }
+
+        /// <summary>What was drawn last time. When it is the same again there is nothing to do.</summary>
+        public (LevelCamera, Vector2, int, int, float) Shows
+        {
+            get;
+            set;
+        }
+    }
+}

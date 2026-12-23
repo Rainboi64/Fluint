@@ -13,7 +13,7 @@ using MouseButton = Fluint.Layer.Input.MouseButton;
 
 namespace Fluint.Graphics.API.Common.Input;
 
-public class InputManager : IInputManager
+public class InputManager(IInputScript script) : IInputManager
 {
     private KeyboardState _nativeKeyboard;
     private MouseState _nativeMouse;
@@ -64,26 +64,38 @@ public class InputManager : IInputManager
     // be tested without a window.
     private ButtonState StateOf(Key key)
     {
+        if (script.Current is { } now)
+        {
+            return new ButtonState(now.Keys.Contains(key), script.Previous.Keys.Contains(key));
+        }
+
         var native = (Keys)key;
         return new ButtonState(_nativeKeyboard.IsKeyDown(native), _nativeKeyboard.WasKeyDown(native));
     }
 
     private ButtonState StateOf(MouseButton button)
     {
+        if (script.Current is { } now)
+        {
+            return new ButtonState(now.Buttons.Contains(button), script.Previous.Buttons.Contains(button));
+        }
+
         var native = (OpenTK.Windowing.GraphicsLibraryFramework.MouseButton)button;
         return new ButtonState(_nativeMouse.IsButtonDown(native), _nativeMouse.WasButtonDown(native));
     }
 
     public Vector2 MouseScroll => OpenTKConversions.ToFluint(_nativeMouse.Scroll);
 
-    public Vector2 MouseScrollDelta => OpenTKConversions.ToFluint(_nativeMouse.ScrollDelta);
+    public Vector2 MouseScrollDelta => script.Current?.Scroll ?? OpenTKConversions.ToFluint(_nativeMouse.ScrollDelta);
 
     Vector2 IInputManager.MouseLocation
     {
-        get => OpenTKConversions.ToFluint(_nativeMouse.Position);
+        get => script.Current?.Pointer ?? OpenTKConversions.ToFluint(_nativeMouse.Position);
         set => _windowProvider.SetMouseLocation(value);
     }
 
-    public Vector2 LastMouseLocation => OpenTKConversions.ToFluint(_nativeMouse.PreviousPosition);
-    public Vector2 MouseMovementDelta => OpenTKConversions.ToFluint(_nativeMouse.Delta);
+    public Vector2 LastMouseLocation => script.Previous?.Pointer ?? OpenTKConversions.ToFluint(_nativeMouse.PreviousPosition);
+    public Vector2 MouseMovementDelta => script.Current is { } now
+        ? now.Pointer - script.Previous.Pointer
+        : OpenTKConversions.ToFluint(_nativeMouse.Delta);
 }

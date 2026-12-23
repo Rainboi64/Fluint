@@ -75,6 +75,24 @@ public interface IWindow : IModule
         set;
     }
 
+    /// <summary>
+    ///     While true, closing the window by its button or the system's quit command only sets
+    ///     <see cref="IsCloseRequested" />. Whoever sets this shows a question ("Save changes?") and then calls
+    ///     <see cref="Close" /> with this switched off.
+    /// </summary>
+    public bool AsksBeforeClosing
+    {
+        get;
+        set;
+    }
+
+    /// <summary>Somebody tried to close the window while <see cref="AsksBeforeClosing" /> was set.</summary>
+    public bool IsCloseRequested
+    {
+        get;
+        set;
+    }
+
     public event EventHandler Load;
     public event EventHandler<RenderEvent> Render;
     public event EventHandler<RenderEvent> Update;

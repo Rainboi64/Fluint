@@ -137,6 +137,13 @@ public sealed class MapState
         set;
     } = new(Vector3.Zero, Vector3.One);
 
+    /// <summary>How long the map editor's own part of a frame takes on average, in milliseconds.</summary>
+    public double FrameTime
+    {
+        get;
+        set;
+    }
+
     /// <summary>The views that were drawn in the last frame.</summary>
     public Dictionary<LevelView, MapPane> Panes
     {

@@ -13,6 +13,7 @@ using Fluint.Layer.Commands;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Input;
 using Fluint.Layer.Jobs;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Miscellaneous;
@@ -68,11 +69,13 @@ public static class Editor
 
         packet.GetSingleton<ILocalizationManager>().ActiveLanguage = uiConfiguration.Language;
 
+        packet.GetSingleton<IInputScript>().IsEnabled = manifest.CommandLineArguments.Contains("--scripted-input", StringComparer.OrdinalIgnoreCase);
+
         var provider = packet.CreateScoped<IWindowProvider>();
         var window = packet.CreateScoped<IWindow>();
         
         provider.Adopt(window);
-        EditorScreens.Choose(packet, manifest.CommandLineArguments).Open(window.UILayer);
+        ScreenHost.Show(packet, manifest.CommandLineArguments, window);
 
         // Started only now: creating the provider bound the dispatcher to this thread, so a command typed
         // before the first frame waits in the queue instead of running beside the startup code above.

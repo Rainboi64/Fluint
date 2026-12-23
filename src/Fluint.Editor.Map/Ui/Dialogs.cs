@@ -1,0 +1,314 @@
+//
+// Dialogs.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.IO;
+using System.Linq;
+using Fluint.Editor.Map.Rendering;
+using ImGuiNET;
+using Vector2 = System.Numerics.Vector2;
+
+namespace Fluint.Editor.Map.Ui;
+
+/// <summary>The questions in the middle of the window: which level to open, under which name to save, what to do with changes.</summary>
+internal sealed class Dialogs(MapController map, MapFiles files)
+{
+    private string _format = "glb";
+    private string _name = "";
+    private bool _isNew;
+    private Kind _kind;
+
+    // Set when saving under a name is the answer to "Save changes?".
+    private bool _thenGoOn;
+
+    private enum Kind
+    {
+        None,
+        Open,
+        SaveAs,
+        Export
+    }
+
+    public bool IsOpen => _kind != Kind.None || files.Question != null;
+
+    public void Open()
+    {
+        Show(Kind.Open);
+    }
+
+    public void Save()
+    {
+        if (!files.Save() && map.Document.Path == null)
+        {
+            SaveAs();
+        }
+    }
+
+    public void SaveAs()
+    {
+        _name = map.Document.Path == null ? "" : MapFiles.NameOf(map.Document);
+        _thenGoOn = false;
+        Show(Kind.SaveAs);
+    }
+
+    public void Export()
+    {
+        _name = map.Document.Path == null ? "level" : MapFiles.NameOf(map.Document);
+        Show(Kind.Export);
+    }
+
+    public void Draw()
+    {
+        // The question comes first; the dialog for a name is part of its answer "Save".
+        if (files.Question != null && _kind != Kind.SaveAs)
+        {
+            _kind = Kind.None;
+            Window("Save changes?", 420, Question, files.Cancel);
+            return;
+        }
+
+        switch (_kind)
+        {
+            case Kind.Open:
+                Window("Open level", 460, DrawOpen, Close);
+                break;
+            case Kind.SaveAs:
+                Window("Save level", 420, DrawSaveAs, Close);
+                break;
+            case Kind.Export:
+                Window("Export level", 440, DrawExport, Close);
+                break;
+        }
+    }
+
+    private void Show(Kind kind)
+    {
+        (_kind, _isNew) = (kind, true);
+    }
+
+    private void Close()
+    {
+        if (_kind == Kind.SaveAs && _thenGoOn)
+        {
+            files.Cancel();
+        }
+
+        (_kind, _thenGoOn) = (Kind.None, false);
+    }
+
+    private void Question()
+    {
+        Wrapped($"{MapFiles.NameOf(files.Question!)} has changes that are not saved. They will be lost if you do not save them.");
+        ImGui.Dummy(new Vector2(0, 8));
+        if (Inspector.Primary("Save", 110) || ImGui.IsKeyPressed(ImGuiKey.Enter, false))
+        {
+            if (files.Question!.Path == null)
+            {
+                SaveAs();
+                _thenGoOn = true;
+            }
+            else
+            {
+                files.SaveAndGoOn();
+            }
+
+            return;
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Do not save", new Vector2(120, 30)))
+        {
+            files.GoOn();
+            return;
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel", new Vector2(100, 30)))
+        {
+            files.Cancel();
+        }
+    }
+
+    private void DrawOpen()
+    {
+        var levels = files.List();
+        if (levels.Count == 0)
+        {
+            Wrapped($"There are no levels in {files.Folder} yet.");
+        }
+
+        ImGui.BeginChild("levels", new Vector2(0, Math.Clamp(levels.Count, 1, 9) * 32 + 4));
+        foreach (var (name, path, changed) in levels)
+        {
+            var at = ImGui.GetCursorScreenPos();
+            var width = ImGui.GetContentRegionAvail().X;
+            if (ImGui.InvisibleButton(path, new Vector2(width, 30)))
+            {
+                Close();
+                files.Open(path);
+            }
+
+            var list = ImGui.GetWindowDrawList();
+            if (ImGui.IsItemHovered())
+            {
+                list.AddRectFilled(at, at + new Vector2(width, 30), Theme.Color(Palette.Hover), 4);
+            }
+
+            Icons.Draw(list, Icon.Solid, at + new Vector2(16, 15), Theme.Color(path == map.Document.Path ? Palette.Accent : Palette.Muted), 15);
+            Theme.Text(list, at + new Vector2(32, 7), name, Theme.Color(Palette.Text), 16);
+            var when = changed.Date == DateTime.Today ? changed.ToString("HH:mm") : changed.ToString("d MMM yyyy");
+            Theme.Text(list, at + new Vector2(width - Theme.Width(when, Theme.Small) - 10, 9), when, Theme.Color(Palette.Muted));
+        }
+
+        ImGui.EndChild();
+        Folder();
+        if (ImGui.Button("Cancel", new Vector2(100, 30)))
+        {
+            Close();
+        }
+    }
+
+    private void DrawSaveAs()
+    {
+        NameField();
+        Folder();
+        var exists = files.Exists(_name);
+        if (exists)
+        {
+            Problem($"{_name.Trim()} exists already and will be replaced.");
+        }
+
+        ImGui.BeginDisabled(_name.Trim().Length == 0);
+        var save = Inspector.Primary(exists ? "Replace" : "Save", 110);
+        ImGui.EndDisabled();
+
+        // Enter does the harmless thing only: replacing another level needs a click.
+        if ((save || (!exists && _name.Trim().Length > 0 && ImGui.IsKeyPressed(ImGuiKey.Enter, false))) && files.SaveAs(_name))
+        {
+            var goOn = _thenGoOn;
+            (_kind, _thenGoOn) = (Kind.None, false);
+            if (goOn)
+            {
+                files.GoOn();
+            }
+
+            return;
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel", new Vector2(100, 30)))
+        {
+            Close();
+        }
+    }
+
+    private void DrawExport()
+    {
+        NameField();
+        Theme.Heading("Format");
+        foreach (var format in files.Formats)
+        {
+            if (ImGui.RadioButton(format.Name, format.Name == _format))
+            {
+                _format = format.Name;
+            }
+
+            ImGui.Indent(26);
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(Palette.Muted));
+            Wrapped(format.Description);
+            ImGui.PopStyleColor();
+            ImGui.Unindent(26);
+        }
+
+        ImGui.Dummy(new Vector2(0, 2));
+        ImGui.BeginDisabled(_name.Trim().Length == 0 || files.Formats.All(format => format.Name != _format));
+        if (Inspector.Primary("Export", 110) && files.Export(_name.Trim(), _format) != null)
+        {
+            Close();
+        }
+
+        ImGui.EndDisabled();
+        Theme.Tooltip($"Into {Path.Combine(files.Folder, "exports")}, replacing files of the same name");
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel", new Vector2(100, 30)))
+        {
+            Close();
+        }
+    }
+
+    private void NameField()
+    {
+        Theme.Heading("Name");
+        if (_isNew)
+        {
+            ImGui.SetKeyboardFocusHere();
+            _isNew = false;
+        }
+
+        ImGui.SetNextItemWidth(-1);
+        ImGui.InputTextWithHint("##levelname", "For example: harbour", ref _name, 80, ImGuiInputTextFlags.AutoSelectAll);
+    }
+
+    private void Folder()
+    {
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(Palette.Muted));
+        Wrapped($"Project folder: {files.Folder}");
+        ImGui.PopStyleColor();
+        ImGui.Dummy(new Vector2(0, 4));
+    }
+
+    // A failure from the status bar is repeated where the person is looking.
+    private void Window(string title, float width, Action content, Action close)
+    {
+        var id = $"{title}###dialog";
+        if (!ImGui.IsPopupOpen("###dialog"))
+        {
+            ImGui.OpenPopup("###dialog");
+        }
+
+        var screen = ImGui.GetMainViewport();
+        ImGui.SetNextWindowPos(screen.Pos + screen.Size / 2, ImGuiCond.Always, new Vector2(0.5f, 0.5f));
+        ImGui.SetNextWindowSize(new Vector2(width, 0));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(18, 16));
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(10, 6));
+        if (ImGui.BeginPopupModal(id, ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings))
+        {
+            content();
+            if (map.Message is { IsProblem: true, Age: < 6 } problem)
+            {
+                Problem(problem.Text);
+            }
+
+            if (ImGui.IsKeyPressed(ImGuiKey.Escape, false))
+            {
+                close();
+            }
+
+            if (!IsOpen)
+            {
+                ImGui.CloseCurrentPopup();
+            }
+
+            ImGui.EndPopup();
+        }
+
+        ImGui.PopStyleVar(2);
+    }
+
+    private static void Problem(string text)
+    {
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(Palette.Problem));
+        Wrapped(text);
+        ImGui.PopStyleColor();
+    }
+
+    private static void Wrapped(string text)
+    {
+        ImGui.PushTextWrapPos();
+        ImGui.TextUnformatted(text);
+        ImGui.PopTextWrapPos();
+    }
+}

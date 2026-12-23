@@ -11,25 +11,112 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map.Tools;
 
 /// <summary>
-///     The shapes that the block tool offers: every registered operation whose name starts with <c>create_</c> and that
-///     fills a box given as <c>min</c> and <c>max</c>. A shape that another module adds appears by itself, with fields for
-///     its own parameters.
+///     The shapes that the block tool offers: every registered operation whose name starts with <c>create_</c> and whose
+///     place and size can be read from a box that somebody drew. A shape that another module adds appears by itself, with
+///     fields for its own parameters.
 /// </summary>
+/// <remarks>
+///     Most shapes ask for the box itself, as <c>min</c> and <c>max</c>. Others ask for a point and some lengths, such as
+///     <c>center</c>, <c>radius</c> and <c>height</c>; <see cref="Placement" /> works those out from the same box, so the
+///     person draws every shape the same way.
+/// </remarks>
 public static class Shapes
 {
     private const string Prefix = "create_";
 
-    // Filled in by the tool itself or from fields that are always there.
-    private static readonly string[] Common = ["min", "max", "name", "material", "group"];
+    // Filled in from fields that are always there.
+    private static readonly string[] Common = ["name", "material", "group"];
+
+    private static readonly LevelBounds AnyBox = new(Vector3.Zero, Vector3.One);
 
     public static IReadOnlyList<OperationInfo> Of(IEnumerable<OperationInfo> operations)
     {
         return operations.Where(operation => operation.Name.StartsWith(Prefix, StringComparison.Ordinal)
-                                                         && IsCorner(operation, "min") && IsCorner(operation, "max")).ToList();
+                                             && Placement(operation, AnyBox) != null).ToList();
+    }
+
+    /// <summary>Operations that make something solid but need more than a box, such as a list of corners.</summary>
+    public static IReadOnlyList<OperationInfo> NotDrawable(IEnumerable<OperationInfo> operations)
+    {
+        return operations.Where(operation => operation.Name.StartsWith(Prefix, StringComparison.Ordinal)
+                                             && Has(operation, "material") && Placement(operation, AnyBox) == null).ToList();
+    }
+
+    /// <summary>
+    ///     The parameters that say where the shape is and how large, calculated from the box. Null when they cannot be: then
+    ///     the shape cannot be drawn with the mouse.
+    /// </summary>
+    public static JsonObject? Placement(OperationInfo shape, LevelBounds box)
+    {
+        var placed = new JsonObject();
+        var (hasPlace, hasSize) = (false, false);
+        foreach (var parameter in shape.Parameters)
+        {
+            switch (parameter)
+            {
+                case { Name: "min", Type: "vector3" }:
+                    placed["min"] = Json(box.Min);
+                    hasPlace = true;
+                    break;
+                case { Name: "max", Type: "vector3" }:
+                    placed["max"] = Json(box.Max);
+                    hasSize = true;
+                    break;
+                case { Name: "center" or "centre" or "middle" or "base" or "base_center" or "bottom" or "position" or "origin", Type: "vector3" }:
+                    placed[parameter.Name] = Json(IsOnFloor(parameter) ? box.Center with { Y = box.Min.Y } : box.Center);
+                    hasPlace = true;
+                    break;
+                case { Name: "size", Type: "vector3" }:
+                    placed["size"] = Json(box.Size);
+                    hasSize = true;
+                    break;
+                case { Type: "number", Name: "height" or "width" or "depth" or "length" or "radius" or "outer_radius" or "diameter" }:
+                    var ground = Math.Min(box.Size.X, box.Size.Z);
+                    placed[parameter.Name] = parameter.Name switch
+                    {
+                        "height" => box.Size.Y,
+                        "width" => box.Size.X,
+                        "depth" or "length" => box.Size.Z,
+                        "diameter" => ground,
+                        _ => ground / 2
+                    };
+                    hasSize |= parameter.Required;
+                    break;
+            }
+        }
+
+        // A box shape may have a "height" that means something else, for example that of a door.
+        if (placed.ContainsKey("min") && placed.ContainsKey("max"))
+        {
+            foreach (var name in placed.Select(entry => entry.Key).Where(name => name is not ("min" or "max")).ToList())
+            {
+                placed.Remove(name);
+            }
+        }
+
+        var missing = shape.Parameters.Any(parameter => parameter.Required && !placed.ContainsKey(parameter.Name)
+                                                                            && (parameter.Type.StartsWith("vector", StringComparison.Ordinal)
+                                                                                || parameter.Type is "faces" or "edge" or "object"
+                                                                                || parameter.Type.EndsWith("[]", StringComparison.Ordinal)));
+        return hasPlace && hasSize && !missing ? placed : null;
+    }
+
+    // "center" can be the middle of the shape or of the circle it stands on. Only the description tells.
+    private static bool IsOnFloor(OperationParameter parameter)
+    {
+        return parameter.Name is "base" or "base_center" or "bottom" or "position" or "origin"
+               || ((string[])["bottom", "floor", "foot", "ground", "base"]).Any(word =>
+                   parameter.Description.Contains(word, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static JsonArray Json(Vector3 vector)
+    {
+        return new JsonArray(vector.X, vector.Y, vector.Z);
     }
 
     /// <summary><c>create_round_tower</c> becomes "Round tower".</summary>
@@ -43,7 +130,8 @@ public static class Shapes
     /// <summary>The parameters that are this shape's own.</summary>
     public static IEnumerable<OperationParameter> OptionsOf(OperationInfo shape)
     {
-        return shape.Parameters.Where(parameter => !Common.Contains(parameter.Name));
+        var placed = Placement(shape, AnyBox);
+        return shape.Parameters.Where(parameter => !Common.Contains(parameter.Name) && placed?.ContainsKey(parameter.Name) != true);
     }
 
     /// <summary>
@@ -80,13 +168,9 @@ public static class Shapes
     /// <summary>The request that builds the shape, for <see cref="ILevelEditor.ExecuteJson" />.</summary>
     public static string Request(MapState state, OperationInfo shape, LevelBounds box)
     {
-        var request = new JsonObject
-        {
-            ["op"] = shape.Name,
-            ["min"] = new JsonArray(box.Min.X, box.Min.Y, box.Min.Z),
-            ["max"] = new JsonArray(box.Max.X, box.Max.Y, box.Max.Z)
-        };
-        if (state.Material.Length > 0 && shape.Parameters.Any(parameter => parameter.Name == "material"))
+        var request = Placement(shape, box) ?? [];
+        request["op"] = shape.Name;
+        if (state.Material.Length > 0 && Has(shape, "material"))
         {
             request["material"] = state.Material;
         }
@@ -102,8 +186,8 @@ public static class Shapes
         return request.ToJsonString();
     }
 
-    private static bool IsCorner(OperationInfo operation, string name)
+    private static bool Has(OperationInfo operation, string name)
     {
-        return operation.Parameters.Any(parameter => parameter is { Type: "vector3", Required: true } && parameter.Name == name);
+        return operation.Parameters.Any(parameter => parameter.Name == name);
     }
 }

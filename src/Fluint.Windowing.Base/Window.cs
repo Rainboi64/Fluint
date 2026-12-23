@@ -45,6 +45,18 @@ public class Window : IWindow
     public event EventHandler<RenderEvent>? Update;
     public event EventHandler<ResizeEvent>? Resize;
 
+    public bool AsksBeforeClosing
+    {
+        get;
+        set;
+    }
+
+    public bool IsCloseRequested
+    {
+        get;
+        set;
+    }
+
     public IUILayer UILayer
     {
         get;

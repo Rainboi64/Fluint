@@ -27,6 +27,7 @@ namespace Fluint.Graphics.API.Common.UI;
 /// </summary>
 public class ImGuiPuppet : IPuppet
 {
+    private readonly IWindowCapture _capture;
     private readonly IConfigurationManager _configurationManager;
     private readonly GraphicsDeviceBase _device;
     private readonly IGraphicsFactory _factory;
@@ -35,6 +36,7 @@ public class ImGuiPuppet : IPuppet
     private ICommandList _commandList;
     private IConstantBuffer _constants;
     private ITexture _fontTexture;
+    private float _fontScale = 1;
     private bool _frameBegun;
     private IIndexBuffer _indexBuffer;
     private ushort[] _indices = new ushort[4096];
@@ -51,12 +53,13 @@ public class ImGuiPuppet : IPuppet
     private int _windowWidth;
 
     public ImGuiPuppet(ILogger logger, IConfigurationManager configurationManager, IGraphicsDevice device,
-        IGraphicsFactory factory)
+        IGraphicsFactory factory, IWindowCapture capture)
     {
         _logger = logger;
         _configurationManager = configurationManager;
         _device = GraphicsDeviceBase.From(device);
         _factory = factory;
+        _capture = capture;
     }
 
     public void SetPossessed(IWindow possessor)
@@ -66,7 +69,6 @@ public class ImGuiPuppet : IPuppet
 
     public void OnLoad()
     {
-        var config = _configurationManager.Get<UIConfiguration>();
         _windowWidth = _possessedWindow.Size.X;
         _windowHeight = _possessedWindow.Size.Y;
 
@@ -77,6 +79,25 @@ public class ImGuiPuppet : IPuppet
         io.BackendFlags |= ImGuiBackendFlags.RendererHasVtxOffset;
         io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;
         io.ConfigWindowsMoveFromTitleBarOnly = true;
+
+        LoadFonts();
+        CreateDeviceResources();
+        SetPerFrameImGuiData(1f / 60f);
+
+        ImGui.NewFrame();
+        _frameBegun = true;
+    }
+
+    /// <summary>
+    ///     Draws the letters into the font texture with as many pixels as the display has. ImGui works in window points;
+    ///     on a Retina display one point is two pixels, and letters drawn at half the size would be blurred when stretched.
+    /// </summary>
+    private void LoadFonts()
+    {
+        var config = _configurationManager.Get<UIConfiguration>();
+        var io = ImGui.GetIO();
+        io.Fonts.Clear();
+        io.FontGlobalScale = 1 / _fontScale;
 
         unsafe
         {
@@ -98,17 +119,26 @@ public class ImGuiPuppet : IPuppet
                         font.FontPath, font.FontSize);
                 }
 
-                io.Fonts.AddFontFromFileTTF(font.FontPath, font.FontSize, null, ranges.Data);
+                io.Fonts.AddFontFromFileTTF(font.FontPath, font.FontSize * _fontScale, null, ranges.Data);
             }
 
             io.Fonts.Build();
         }
+    }
 
-        CreateDeviceResources();
-        SetPerFrameImGuiData(1f / 60f);
+    // The scale is not known before the window is shown, and it changes when the window moves to another display.
+    private void MatchFontsToDisplay()
+    {
+        var scale = Math.Max(_scaleFactor.X, _scaleFactor.Y);
+        if (!float.IsFinite(scale) || scale < 0.5f || Math.Abs(scale - _fontScale) < 0.01f)
+        {
+            return;
+        }
 
-        ImGui.NewFrame();
-        _frameBegun = true;
+        _fontScale = scale;
+        LoadFonts();
+        _fontTexture?.Dispose();
+        CreateFontTexture();
     }
 
     public void OnResize(int width, int height)
@@ -129,7 +159,49 @@ public class ImGuiPuppet : IPuppet
 
         _frameBegun = false;
         ImGui.Render();
-        RenderImDrawData(ImGui.GetDrawData());
+
+        var drawData = ImGui.GetDrawData();
+        drawData.ScaleClipRects(ImGui.GetIO().DisplayFramebufferScale);
+        RenderImDrawData(drawData, null);
+        if (_capture.IsWanted)
+        {
+            Capture(drawData);
+        }
+    }
+
+    // The window's own image cannot be read back on every backend, so the frame is drawn once more into a texture.
+    private void Capture(ImDrawDataPtr drawData)
+    {
+        try
+        {
+            var size = new SwapChainDescriptor(_windowWidth, _windowHeight, true, false, SwapEffect.Discard);
+            using var picture = _factory.CreateSwapchain(size);
+            RenderImDrawData(drawData, picture);
+            var pixels = _device.ReadTexture(picture.TextureView);
+            if (_device.IsTextureOriginBottomLeft)
+            {
+                var row = _windowWidth * 4;
+                var kept = new byte[row];
+                for (var (top, bottom) = (0, _windowHeight - 1); top < bottom; top++, bottom--)
+                {
+                    pixels.AsSpan(top * row, row).CopyTo(kept);
+                    pixels.AsSpan(bottom * row, row).CopyTo(pixels.AsSpan(top * row, row));
+                    kept.CopyTo(pixels, bottom * row);
+                }
+            }
+
+            // What is left of transparency says nothing here: behind the window's image there is nothing.
+            for (var i = 3; i < pixels.Length; i += 4)
+            {
+                pixels[i] = 255;
+            }
+
+            _capture.Deliver(new WindowImage(_windowWidth, _windowHeight, pixels, new Layer.Mathematics.Vector2(_scaleFactor.X, _scaleFactor.Y)));
+        }
+        catch (Exception exception)
+        {
+            _capture.Fail(exception);
+        }
     }
 
     /// <summary>
@@ -143,6 +215,7 @@ public class ImGuiPuppet : IPuppet
         }
 
         SetPerFrameImGuiData((float)delay);
+        MatchFontsToDisplay();
         UpdateImGuiInput(_possessedWindow.InputManager);
 
         _frameBegun = true;
@@ -269,7 +342,7 @@ public class ImGuiPuppet : IPuppet
         io.Fonts.ClearTexData();
     }
 
-    private void RenderImDrawData(ImDrawDataPtr drawData)
+    private void RenderImDrawData(ImDrawDataPtr drawData, ISwapChain target)
     {
         if (drawData.CmdListsCount == 0 || drawData.TotalVtxCount == 0 || _pipeline == null)
         {
@@ -277,8 +350,6 @@ public class ImGuiPuppet : IPuppet
         }
 
         var io = ImGui.GetIO();
-        drawData.ScaleClipRects(io.DisplayFramebufferScale);
-
         UploadGeometry(drawData);
 
         // Maps window points (origin top left, y down) to clip space (origin in the middle, y up).
@@ -287,7 +358,20 @@ public class ImGuiPuppet : IPuppet
         _pipeline.Viewport = new Viewport(0, 0, _windowWidth, _windowHeight);
 
         _commandList.Clear();
+        if (target != null)
+        {
+            _commandList.Begin("UI picture", null);
+            _commandList.SetRenderTarget(target.TextureView, target.DepthStencilView);
+            _commandList.ClearRenderTarget(target.TextureView, new Color4(12 / 255f, 12 / 255f, 12 / 255f, 1f));
+            _commandList.End();
+        }
+
         _commandList.Begin("UI", _pipeline);
+        if (target != null)
+        {
+            _commandList.SetRenderTarget(target.TextureView, target.DepthStencilView);
+        }
+
         _commandList.SetConstantBuffer(_constants, 0);
         _commandList.UpdateConstantBuffer(_constants, in projection);
         _commandList.SetVertexBuffer(_vertexBuffer);
@@ -346,6 +430,7 @@ public class ImGuiPuppet : IPuppet
 
         _commandList.End();
         _commandList.Submit();
+        target?.Present();
     }
 
     /// <summary>

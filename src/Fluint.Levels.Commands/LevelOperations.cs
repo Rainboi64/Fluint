@@ -27,7 +27,7 @@ public sealed class LevelOperations(ILevelEditor? editor = null) : LevelCommand<
                     ?? throw new LevelEditException("unknown_operation", $"There is no operation \"{arguments.Name}\".",
                         $"There are {string.Join(", ", operations.Select(operation => operation.Name))}.");
         return Answer(found, string.Join('\n', [$"{found.Name}: {found.Description}",
-            .. found.Parameters.Select(parameter => $"  {parameter.Name} ({parameter.Type}{(parameter.Required ? ", required" : "")}): {parameter.Description}")]));
+            .. found.Parameters.Select(parameter => $"  {parameter.Name} ({parameter.Type}{(parameter.Required ? ", required" : parameter.Default != null ? $", default {parameter.Default}" : "")}): {parameter.Description}")]));
     }
 
     public sealed class Arguments

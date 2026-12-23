@@ -4,6 +4,8 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using Fluint.Layer.Windowing;
+
 namespace Fluint.Layer.UI;
 
 /// <summary>
@@ -29,6 +31,21 @@ public interface IEditorScreen : IModule
         get;
     }
 
-    /// <summary>Puts the screen into the window. Called once, before the first frame.</summary>
-    void Open(IUILayer layer);
+    /// <summary>
+    ///     The screen is now the one in the window. Called on the main thread: before the first frame, or in the middle of
+    ///     a session when the module was replaced by a new version.
+    /// </summary>
+    void Open(IWindow window);
+
+    /// <summary>
+    ///     Draws the screen with ImGui. Called every frame. A screen made of <see cref="Control" />s, which the UI layer
+    ///     draws by itself, has nothing to do here.
+    /// </summary>
+    /// <remarks>
+    ///     A module that should be replaceable while Fluint runs draws here and does not hand controls to the UI layer:
+    ///     the layer would hold on to the old ones.
+    /// </remarks>
+    void Draw()
+    {
+    }
 }

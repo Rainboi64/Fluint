@@ -47,6 +47,18 @@ public sealed class LevelStatus(LevelWorkspace? workspace = null) : LevelCommand
         }
 
         var history = Session.History;
+        // What the others have selected is often what they are talking about: "make this one higher".
+        var others = Level.Sessions.Where(session => session != Session).Select(session => new
+        {
+            session.User,
+            Kind = session.Kind.ToString().ToLowerInvariant(),
+            Selected = session.SelectedObjects().Select(Level.NameOf).Take(20).ToList()
+        }).ToList();
+        foreach (var other in others)
+        {
+            text.Append($"\n{other.User} ({other.Kind}) also works here{(other.Selected.Count > 0 ? $" and has selected: {string.Join(", ", other.Selected)}" : "")}.");
+        }
+
         return Answer(new
         {
             Open = open,
@@ -59,7 +71,8 @@ public sealed class LevelStatus(LevelWorkspace? workspace = null) : LevelCommand
                 CanUndo = history.Undo.Select(step => step.Label).Reverse().Take(10),
                 CanRedo = history.Redo.Select(step => step.Label).Reverse().Take(10),
                 Transaction = history.Transaction?.Label
-            }
+            },
+            Others = others
         }, text.ToString());
     }
 }
