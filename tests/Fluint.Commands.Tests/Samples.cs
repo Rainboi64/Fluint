@@ -234,7 +234,25 @@ public class RestNotLast : Command<RestNotLast.Arguments>
         public string Text { get; init; }
 
         [Parameter("After it.")]
-        public string More { get; init; }
+        public required string More { get; init; }
+    }
+}
+
+[Command("rest-with-options", "Options after the Rest parameter are given by name.")]
+public class RestWithOptions : Command<RestWithOptions.Arguments>
+{
+    public override CommandResult Run(Arguments arguments) => CommandResult.Success;
+
+    public sealed class Arguments
+    {
+        [Parameter("The text.", Rest = true)]
+        public required string Text { get; init; }
+
+        [Parameter("A title.")]
+        public string Title { get; init; }
+
+        [Parameter("A switch.")]
+        public bool Loud { get; init; }
     }
 }
 

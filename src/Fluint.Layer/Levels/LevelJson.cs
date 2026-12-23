@@ -54,9 +54,13 @@ public static class LevelJson
         return (T)Deserialize(json, typeof(T));
     }
 
-    // JsonSerializerOptions remembers every type it has seen, for good. For a request type that comes from a
-    // module that would keep the module's DLL in memory after it was replaced, so those get options of their own.
-    private static JsonSerializerOptions OptionsFor(Type type)
+    /// <summary>The settings to read or write this type with a <see cref="JsonSerializer" /> directly.</summary>
+    /// <remarks>
+    ///     <see cref="JsonSerializerOptions" /> remembers every type it has seen, for good. For a request type that
+    ///     comes from a module that would keep the module's DLL in memory after it was replaced, so those get options
+    ///     of their own.
+    /// </remarks>
+    public static JsonSerializerOptions OptionsFor(Type type)
     {
         return type.Assembly == typeof(LevelJson).Assembly ? Shared : CreateOptions();
     }

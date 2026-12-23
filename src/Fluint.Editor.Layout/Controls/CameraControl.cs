@@ -44,7 +44,7 @@ public class CameraControl : Control
         _viewportContext.AttachRenderer(viewportRenderer);
 
         _container            = packet.CreateScoped<IContainer>();
-        _container.Title      = localizationManager.Fetch("camera");
+        _container.Title      = localizationManager.Fetch("camera", "Camera");
         _container.ScrollBar  = false;
 
         _container.Add("Viewport", _viewport);

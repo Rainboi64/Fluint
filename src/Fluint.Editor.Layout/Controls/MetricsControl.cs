@@ -27,7 +27,7 @@ public class MetricsControl : Control
         _repository = packet.GetSingleton<IDebugRepository>();
         
         var localizationManager = packet.GetSingleton<ILocalizationManager>();
-        _template = localizationManager.Fetch("fps_frametime");
+        _template = localizationManager.Fetch("fps_frametime", "{0:0} FPS, {1:0.00} ms per frame, {2:N0} KB");
 
         var container = packet.CreateScoped<IContainer>();
 
@@ -36,7 +36,7 @@ public class MetricsControl : Control
         _debugLabel = packet.CreateScoped<ITextLabel>();
 
 
-        container.Title = localizationManager.Fetch("metrics");
+        container.Title = localizationManager.Fetch("metrics", "Metrics");
 
         versionLabel.Text = $"Fluint - {packet.CurrentRuntime.StartupManifest.VersionDetails}";
         

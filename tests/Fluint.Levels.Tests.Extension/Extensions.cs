@@ -66,3 +66,32 @@ public sealed class NameListExporter : ILevelExporter
         ], []);
     }
 }
+
+/// <summary>A rule of a game: no object may keep the name it was given automatically.</summary>
+public sealed class NamingRule : ILevelRule
+{
+    public string Name => "naming";
+
+    public string Description => "Objects called box. Not noticed: other lazy names.";
+
+    public IReadOnlyList<LevelRuleSetting> Settings => [];
+
+    public IEnumerable<LevelFinding> Check(LevelRuleContext context)
+    {
+        return context.Solids.Where(solid => solid.Name == "box").Select(solid => new LevelFinding("Think of a better name.", [solid.Name], null));
+    }
+}
+
+public sealed class BrokenRule : ILevelRule
+{
+    public string Name => "broken";
+
+    public string Description => "Always fails. Not noticed: anything.";
+
+    public IReadOnlyList<LevelRuleSetting> Settings => [];
+
+    public IEnumerable<LevelFinding> Check(LevelRuleContext context)
+    {
+        throw new System.InvalidOperationException("This rule has a mistake.");
+    }
+}

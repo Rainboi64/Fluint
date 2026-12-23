@@ -28,7 +28,7 @@ public sealed record ArrangeRequest
         init;
     }
 
-    [Description("Name or id of the group to move them into; \"\" takes them out of their group.")]
+    [Description("Name or id of the group to move them into, created when there is none with that name; \"\" takes them out of their group.")]
     public string? Group
     {
         get;

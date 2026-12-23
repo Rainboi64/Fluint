@@ -56,7 +56,7 @@ public sealed class CommandTests : IDisposable
     public void AgentsAreOfferedAllLevelCommandsWithASchema()
     {
         var offered = _gateway.List(Ann).Where(command => command.Descriptor.Name.StartsWith("level", StringComparison.Ordinal)).ToList();
-        Assert.Equal(["level", "level-close", "level-compare", "level-describe", "level-edit", "level-export", "level-grid", "level-history",
+        Assert.Equal(["level", "level-check", "level-close", "level-compare", "level-describe", "level-edit", "level-export", "level-grid", "level-history",
             "level-in-box", "level-new", "level-open", "level-operations", "level-picture", "level-raycast", "level-run", "level-save"],
             offered.Select(command => command.Descriptor.Name));
         Assert.All(offered, command =>
@@ -67,12 +67,32 @@ public sealed class CommandTests : IDisposable
     }
 
     [Fact]
+    public void LevelCheckListsFindingsAndTakesOtherLimits()
+    {
+        Do("level-new");
+        Do("level-edit", new
+        {
+            operations = """[{"op": "create_box", "name": "a", "min": [0,0,0], "max": [1,1,1]}, {"op": "create_box", "name": "b", "min": [0.5,0,0], "max": [2,1,1]}, {"op": "create_box", "name": "c", "min": [0,5,0], "max": [1,6,1]}]"""
+        });
+        var all = Do("level-check");
+        Assert.Equal(2, all.GetProperty("count").GetInt32());
+        Assert.Equal(1, all.GetProperty("by_rule").GetProperty("floating").GetInt32());
+        Assert.Equal("a and b share 0.5 m³.", all.GetProperty("findings")[1].GetProperty("message").GetString());
+        Assert.Equal(1, Do("level-check", new { rules = new[] { "overlap" } }).GetProperty("count").GetInt32());
+        Assert.Equal(1, Do("level-check", new { objects = new[] { "c" } }).GetProperty("count").GetInt32());
+        Assert.Equal(1, Do("level-check", new { set = new[] { "overlap.volume=0.6" } }).GetProperty("count").GetInt32());
+        Assert.Contains("name=value", Fail("level-check", new { set = new[] { "overlap.volume" } }));
+        Assert.Contains("door.min_width", Do("level-check", new { explain = true }).GetRawText());
+    }
+
+    [Fact]
     public void AnAgentCanBuildLookAtSaveAndExportALevel()
     {
         Assert.Contains("level-new", Fail("level-describe"));
         Do("level-new");
         var made = Do("level-edit", new { operations = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "two-rooms.json")) });
-        Assert.True(made.GetProperty("created").GetArrayLength() > 20);
+        Assert.True(made.GetProperty("counts").GetProperty("created").GetInt32() > 20);
+        Assert.InRange(made.GetRawText().Length, 100, 2000); // Short, whatever was built.
         Assert.NotEmpty(made.GetProperty("created")[0].GetProperty("id").GetString()!);
 
         Assert.Contains("Name the objects", Fail("level-describe", new { geometry = true }));
@@ -123,7 +143,83 @@ public sealed class CommandTests : IDisposable
         Assert.Contains("bx", result.Message);
         Assert.Equal("unknown_object", ((JsonElement)result.Data).GetProperty("error").GetProperty("code").GetString());
         Assert.Empty(_host.Workspace.Current!.Objects());
-        Assert.Contains("create_box", Fail("level-operations", new { name = "nope" }));
+        Assert.Contains("create_box", Fail("level-operations", new { names = new[] { "create_box", "nope" } }));
+    }
+
+    [Fact]
+    public void EditsAnswerWithNamesAndCountsAndInFullOnRequest()
+    {
+        Do("level-new");
+        var made = Do("level-edit", new { label = "a hall", operations = """[{"op": "create_room", "name": "hall", "min": [0,0,0], "max": [6,3,5]}, {"op": "create_box", "name": "crate", "min": [1,0,1], "max": [2,1,2]}]""" });
+        Assert.Equal(["hall", "crate"], made.GetProperty("created").EnumerateArray().Select(item => item.GetProperty("name").GetString()));
+        Assert.Equal(7, made.GetProperty("counts").GetProperty("created").GetInt32() - 1);
+        Assert.Equal(6, made.GetProperty("created")[0].GetProperty("members").GetInt32());
+        Assert.False(made.TryGetProperty("warnings", out _));
+        Assert.Equal("a hall", Do("level").GetProperty("you").GetProperty("can_undo")[0].GetString());
+
+        // All of a group changed: it is named instead of its parts. A single part is named itself.
+        var moved = Do("level-edit", new { operations = """{"op": "translate", "objects": ["hall"], "by": [1, 0, 0]}""" });
+        Assert.Equal("hall", Assert.Single(moved.GetProperty("changed").EnumerateArray()).GetProperty("name").GetString());
+        moved = Do("level-edit", new { operations = """{"op": "translate", "objects": ["hall.floor"], "by": [1, 0, 0]}""" });
+        Assert.Equal("hall.floor", Assert.Single(moved.GetProperty("changed").EnumerateArray()).GetProperty("name").GetString());
+
+        var full = Do("level-edit", new { details = true, operations = """{"op": "translate", "objects": ["crate"], "by": [1, 0, 0]}""" });
+        Assert.Equal(1, full.GetProperty("changed")[0].GetProperty("volume").GetDouble());
+
+        var undone = Do("level-history", new { @do = "undo" });
+        Assert.Equal("translate", undone.GetProperty("label").GetString());
+        Do("level-history", new { @do = "undo" });
+        Do("level-history", new { @do = "undo" });
+        Assert.Equal("a hall", Do("level-history", new { @do = "undo" }).GetProperty("label").GetString());
+    }
+
+    [Fact]
+    public void TheConsoleCanLabelAnEdit()
+    {
+        Do("level-new");
+        var result = _gateway.Invoke(CommandCaller.Console, "level-edit", (string[])["--label", "one", "{\"op\":", "\"create_box\",", "\"min\":", "[0,0,0],", "\"max\":", "[1,1,1]}"]);
+        Assert.True(result.Status == CommandStatus.Success, result.Message);
+        Assert.Equal("one", _host.Workspace.Current!.Sessions.Single(session => session.Kind == LevelUserKind.Console).History.Undo[0].Label);
+    }
+
+    [Fact]
+    public void ADescriptionIsASummaryUnlessAskedForMore()
+    {
+        Do("level-new");
+        Do("level-edit", new { operations = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "two-rooms.json")) });
+        Do("level-edit", new { operations = """{"op": "delete_faces", "object": "pillar", "faces": "up"}""" });
+        var summary = Do("level-describe");
+        Assert.True(summary.GetRawText().Length < 2500, summary.GetRawText());
+        Assert.Contains("hall", summary.GetProperty("groups").EnumerateArray().Select(group => group.GetProperty("name").GetString()));
+        Assert.Equal("pillar", summary.GetProperty("problems")[0].GetProperty("name").GetString());
+        Assert.Equal(["pillar"], Names(new { problems = true }));
+        Assert.All(Names(new { group = "hall" }), name => Assert.StartsWith("hall", name));
+        Assert.All(Names(new { kind = "entity" }), name => Assert.DoesNotContain("wall", name));
+        Assert.Equal(["hall.floor"], Names(new { group = "hall", name = "floor" }));
+        Assert.Equal(["hall.floor"], Names(new { name = "hall.fl*" }));
+        Assert.Contains("not a group", Fail("level-describe", new { group = "pillar" }));
+
+        var line = Do("level-describe", new { name = "hall.floor" }).GetProperty("objects")[0];
+        Assert.False(line.TryGetProperty("volume", out _));
+        Assert.True(Do("level-describe", new { name = "hall.floor", full = true }).GetProperty("objects")[0].TryGetProperty("volume", out _));
+        Assert.True(Do("level-describe", new { limit = 2, name = "*" }).GetProperty("not_listed").GetInt32() > 5);
+        Assert.DoesNotContain("\"size\"", summary.GetRawText()); // Where 0.19999981 came from.
+
+        IEnumerable<string> Names(object arguments)
+        {
+            return Do("level-describe", arguments).GetProperty("objects").EnumerateArray().Select(item => item.GetProperty("name").GetString()!);
+        }
+    }
+
+    [Fact]
+    public void SeveralOperationsAreExplainedAtOnceWithDefaults()
+    {
+        var two = Do("level-operations", new { names = new[] { "create_stairs", "set_material" } }).GetProperty("operations");
+        Assert.Equal(2, two.GetArrayLength());
+        var rises = two[0].GetProperty("parameters").EnumerateArray().Single(parameter => parameter.GetProperty("name").GetString() == "rises");
+        Assert.Equal("\"north\"", rises.GetProperty("default").GetString());
+        Assert.Equal(["north", "south", "east", "west"], rises.GetProperty("choices").EnumerateArray().Select(word => word.GetString()));
+        Assert.Equal(_host.Editor.GetOperations().Count, Do("level-operations", new { names = new[] { "all" } }).GetProperty("operations").GetArrayLength());
     }
 
     [Fact]

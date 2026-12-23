@@ -28,9 +28,37 @@ internal static class SolidEdits
 
     public static Solid MoveVertices(Solid solid, IReadOnlySet<int> vertices, Double3 offset)
     {
-        return solid.WithPositions(vertex => vertices.Contains(vertex.Id)
+        return Rebridge(solid.WithPositions(vertex => vertices.Contains(vertex.Id)
             ? (vertex.Position + offset).ToVector3()
-            : vertex.Position);
+            : vertex.Position));
+    }
+
+    /// <summary>
+    ///     Joins the holes of faces to their outlines anew, for after vertices were moved: a hole or a corner may
+    ///     have come to lie on the old bridge.
+    /// </summary>
+    public static Solid Rebridge(Solid solid)
+    {
+        var positions = Positions(solid);
+        return solid.WithFaces(face =>
+        {
+            var loops = solid.Loops(face);
+            var joined = loops.Length < 2 ? null : Join(loops, positions, solid.Normal(face));
+
+            // Shorter means that a hole could not be reached. The old outline stays, and validation reports it.
+            return joined == null || joined.Count < face.Vertices.Length ? face : face with { Vertices = [.. joined] };
+        });
+    }
+
+    private static List<int> Join(ImmutableArray<ImmutableArray<int>> loops, IReadOnlyDictionary<int, Double3> positions,
+        Double3 normal)
+    {
+        return FaceRegions.Join(loops[0], loops.Skip(1).Select(loop => (IReadOnlyList<int>)loop), positions, normal);
+    }
+
+    private static Dictionary<int, Double3> Positions(Solid solid)
+    {
+        return solid.Vertices.ToDictionary(vertex => vertex.Id, vertex => (Double3)vertex.Position);
     }
 
     /// <summary>
@@ -105,16 +133,17 @@ internal static class SolidEdits
         foreach (var id in faces)
         {
             var face = solid.Face(id);
-            var corners = solid.Corners(face);
-            var normal = PolygonMath.AreaVector(corners).Normalized();
-            if (Shrink(corners, normal, distance) is not { } inner)
+            var loops = solid.Loops(face);
+            var outlines = loops.Select(loop => solid.Corners(face with { Vertices = loop })).ToList();
+            var normal = solid.Normal(face);
+            if (ShrinkAll(outlines, normal, distance) is not { } inner)
             {
                 // Find the widest rim that fits by halving the interval; quicker to write than to derive.
                 var (fits, tooWide) = (0.0, distance);
                 for (var i = 0; i < 30; i++)
                 {
                     var middle = (fits + tooWide) / 2;
-                    (fits, tooWide) = Shrink(corners, normal, middle) == null ? (fits, middle) : (middle, tooWide);
+                    (fits, tooWide) = ShrinkAll(outlines, normal, middle) == null ? (fits, middle) : (middle, tooWide);
                 }
 
                 throw new LevelEditException("too_wide", string.Create(CultureInfo.InvariantCulture,
@@ -122,13 +151,22 @@ internal static class SolidEdits
                     string.Create(CultureInfo.InvariantCulture, $"Use less than {Math.Floor(fits * 1000) / 1000} m."));
             }
 
-            var ids = inner.Select(builder.AddVertex).ToArray();
-            builder.SetFace(face with { Vertices = [.. ids] });
-            for (var i = 0; i < ids.Length; i++)
+            // A rim along the outline and one around every hole.
+            var positions = new Dictionary<int, Double3>();
+            var innerLoops = ImmutableArray.CreateBuilder<ImmutableArray<int>>();
+            foreach (var (loop, points) in loops.Zip(inner))
             {
-                var next = (i + 1) % ids.Length;
-                builder.AddFace([face.Vertices[i], face.Vertices[next], ids[next], ids[i]], face.Material, face.Mapping);
+                var ids = points.Select(builder.AddVertex).ToArray();
+                innerLoops.Add([.. ids]);
+                for (var i = 0; i < ids.Length; i++)
+                {
+                    var next = (i + 1) % ids.Length;
+                    positions.Add(ids[i], points[i]);
+                    builder.AddFace([loop[i], loop[next], ids[next], ids[i]], face.Material, face.Mapping);
+                }
             }
+
+            builder.SetFace(face with { Vertices = [.. Join(innerLoops.ToImmutable(), positions, normal)] });
         }
 
         return builder.Build();
@@ -152,11 +190,20 @@ internal static class SolidEdits
         var gone = vertices.ToHashSet();
         var builder = new SolidBuilder(solid);
         builder.MoveVertex(keep, at.ToVector3());
+        var positions = Positions(solid);
+        positions[keep] = at;
         foreach (var face in solid.Faces.Where(face => face.Vertices.Any(gone.Contains)))
         {
             // Where the outline now passes the same vertex twice, it falls into several outlines. Those with fewer
             // than three corners are lines and disappear.
-            var outlines = Outlines(face.Vertices.Select(vertex => gone.Contains(vertex) ? keep : vertex));
+            var loops = solid.Loops(face);
+            var outlines = loops.SelectMany(loop => Solid.SeparateLoops([.. loop.Select(vertex => gone.Contains(vertex) ? keep : vertex)]))
+                .Select(outline => outline.ToList()).ToList();
+            if (loops.Length > 1)
+            {
+                outlines = FaceRegions.ToOutlines(outlines.SelectMany(FaceRegions.EdgesOf), positions, solid.Normal(face));
+            }
+
             builder.RemoveFace(face.Id);
             for (var i = 0; i < outlines.Count; i++)
             {
@@ -189,26 +236,6 @@ internal static class SolidEdits
         return builder.Build();
     }
 
-    private static List<List<int>> Outlines(IEnumerable<int> corners)
-    {
-        var outlines = new List<List<int>>();
-        var walk = new List<int>();
-        foreach (var vertex in corners)
-        {
-            var seen = walk.IndexOf(vertex);
-            if (seen >= 0)
-            {
-                outlines.Add(walk.GetRange(seen, walk.Count - seen));
-                walk.RemoveRange(seen, walk.Count - seen);
-            }
-
-            walk.Add(vertex);
-        }
-
-        outlines.Add(walk);
-        return outlines.Where(outline => outline.Count >= 3).ToList();
-    }
-
     private static string Key(IEnumerable<int> outline)
     {
         // The same outline can start at any corner, so start at the smallest id.
@@ -217,7 +244,62 @@ internal static class SolidEdits
         return string.Join(",", ids.Skip(start).Concat(ids.Take(start)));
     }
 
-    private static Double3[]? Shrink(Double3[] corners, Double3 normal, double distance)
+    private static List<Double3[]>? ShrinkAll(List<Double3[]> outlines, Double3 normal, double distance)
+    {
+        var inner = new List<Double3[]>();
+        foreach (var outline in outlines)
+        {
+            if (Shrink(outline, normal, distance, inner.Count > 0) is not { } points)
+            {
+                return null;
+            }
+
+            inner.Add(points);
+        }
+
+        // The rims of the outline and of the holes grow towards each other and may not meet.
+        var flat = inner.ConvertAll(points => Array.ConvertAll(points, Flat));
+        for (var i = 0; i < flat.Count; i++)
+        {
+            for (var j = 0; j < i; j++)
+            {
+                if (Array.Exists(flat[i], point => PolygonMath.Contains(flat[j], point) != (j == 0))
+                    || Array.Exists(flat[j], point => PolygonMath.Contains(flat[i], point)) || Cross(flat[i], flat[j]))
+                {
+                    return null;
+                }
+            }
+        }
+
+        return inner;
+
+        Double2 Flat(Double3 point)
+        {
+            var (u, v) = PolygonMath.PlaneAxes(normal);
+            return new Double2(Double3.Dot(point - outlines[0][0], u), Double3.Dot(point - outlines[0][0], v));
+        }
+
+        static bool Cross(Double2[] first, Double2[] second)
+        {
+            for (var i = 0; i < first.Length; i++)
+            {
+                var (a, b) = (first[i], first[(i + 1) % first.Length]);
+                for (var j = 0; j < second.Length; j++)
+                {
+                    var (c, d) = (second[j], second[(j + 1) % second.Length]);
+                    if (Double2.Turn(a, b, c) > 0 != Double2.Turn(a, b, d) > 0 && Double2.Turn(c, d, a) > 0 != Double2.Turn(c, d, b) > 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+    }
+
+    // A hole's outline runs the other way around, so its rim grows outwards.
+    private static Double3[]? Shrink(Double3[] corners, Double3 normal, double distance, bool isHole)
     {
         var inner = new Double3[corners.Length];
         for (var i = 0; i < corners.Length; i++)
@@ -242,6 +324,11 @@ internal static class SolidEdits
             {
                 return null; // This edge has shrunk to nothing or turned around.
             }
+        }
+
+        if (isHole)
+        {
+            return inner;
         }
 
         var axes = PolygonMath.PlaneAxes(normal);

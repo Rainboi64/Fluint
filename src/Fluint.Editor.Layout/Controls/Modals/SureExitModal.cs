@@ -20,8 +20,8 @@ public class SureExitModal : Control
         messageBox.Open = true;
 
         messageBox.Buttons = MessageBoxButton.OkCancel;
-        messageBox.Title = localizationManager.Fetch("exit_confirmation_title");
-        messageBox.Prompt = localizationManager.Fetch("exit_confirmation_message");
+        messageBox.Title = localizationManager.Fetch("exit_confirmation_title", "Exit Fluint?");
+        messageBox.Prompt = localizationManager.Fetch("exit_confirmation_message", "Do you really want to exit?");
 
         messageBox.OnClick =
         [

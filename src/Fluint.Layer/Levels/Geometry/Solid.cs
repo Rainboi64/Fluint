@@ -44,7 +44,10 @@ public readonly record struct SolidVertex(int Id, Vector3 Position)
 /// <param name="Id">Stays the same for as long as the face exists, also when it is moved or resized.</param>
 /// <param name="Vertices">
 ///     The ids of the corners, counter-clockwise when looking at the side that is meant to be seen. This order
-///     (the <i>winding</i>) is the only thing that decides where the front of a face is.
+///     (the <i>winding</i>) is the only thing that decides where the front of a face is. A face with a hole, such as
+///     the side of a wall around a window, is written as one outline that walks to the hole, around it and back
+///     along the same line (a <i>bridge</i>), so a corner can be listed twice. <see cref="Solid.Loops" /> takes it
+///     apart again.
 /// </param>
 /// <param name="Material">The material's name. The empty string means "not chosen yet".</param>
 /// <param name="Mapping">How the texture lies on the face.</param>
@@ -239,6 +242,95 @@ public sealed class Solid : IEquatable<Solid>
         }
 
         return corners;
+    }
+
+    /// <summary>
+    ///     The outlines of a face without the bridges between them: the outer one first, counter-clockwise, then
+    ///     the holes, clockwise. The area is on the left of all of them. Nearly every face has just one.
+    /// </summary>
+    public ImmutableArray<ImmutableArray<int>> Loops(SolidFace face)
+    {
+        var loops = SeparateLoops(face.Vertices);
+        if (loops.Length < 2)
+        {
+            return loops.IsEmpty ? [face.Vertices] : loops;
+        }
+
+        var normal = Normal(face);
+        return
+        [
+            .. loops.OrderByDescending(loop =>
+                Double3.Dot(PolygonMath.AreaVector([.. loop.Select(id => (Double3)Position(id))]), normal))
+        ];
+    }
+
+    /// <summary>
+    ///     Takes a walk that passes some corners twice apart into simple outlines. Lines walked there and back are
+    ///     left out.
+    /// </summary>
+    public static ImmutableArray<ImmutableArray<int>> SeparateLoops(IReadOnlyList<int> outline)
+    {
+        ArgumentNullException.ThrowIfNull(outline);
+        var loops = ImmutableArray.CreateBuilder<ImmutableArray<int>>();
+        var walk = new List<int>();
+        foreach (var vertex in outline)
+        {
+            // Back at a corner: what was walked since then is an outline of its own.
+            var seen = walk.IndexOf(vertex);
+            if (seen >= 0)
+            {
+                Add(walk.GetRange(seen, walk.Count - seen));
+                walk.RemoveRange(seen, walk.Count - seen);
+            }
+
+            walk.Add(vertex);
+        }
+
+        Add(walk);
+        return loops.ToImmutable();
+
+        void Add(List<int> loop)
+        {
+            if (loop.Count >= 3)
+            {
+                loops.Add([.. loop]);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     Whether a point, relative to the solid's origin, is inside. For a point on the surface either answer may
+    ///     come. Only meaningful when the solid is closed.
+    /// </summary>
+    /// <remarks>
+    ///     Adds up how much of the view from the point each face covers, with a sign for its side (its <i>solid
+    ///     angle</i>). From inside that is the whole view, from outside it cancels to nothing. Unlike counting what a
+    ///     ray hits, this has no trouble with rays that pass through an edge.
+    /// </remarks>
+    public bool Contains(Double3 point)
+    {
+        return Math.Abs(ViewCovered(point, Faces)) > 0.5;
+    }
+
+    /// <summary>The part of the view from a point that faces cover: 1 is all around; negative from behind.</summary>
+    public double ViewCovered(Double3 point, IEnumerable<SolidFace> faces)
+    {
+        var sum = 0.0;
+        foreach (var face in faces)
+        {
+            var corners = Corners(face);
+            for (var i = 1; i < corners.Length - 1; i++)
+            {
+                // Van Oosterom and Strackee's formula for the solid angle of a triangle.
+                var (a, b, c) = (corners[0] - point, corners[i] - point, corners[i + 1] - point);
+                var (la, lb, lc) = (a.Length, b.Length, c.Length);
+                var above = Double3.Dot(a, Double3.Cross(b, c));
+                var below = la * lb * lc + Double3.Dot(a, b) * lc + Double3.Dot(b, c) * la + Double3.Dot(c, a) * lb;
+                sum += Math.Atan2(above, below);
+            }
+        }
+
+        return sum / (2 * Math.PI);
     }
 
     /// <summary>The direction the visible side of a face looks in. Zero for a face without area.</summary>

@@ -96,7 +96,15 @@ public interface ILevelExporter : IModule
 /// <summary>A level ready for writing to a file. Axes and unit are those of <see cref="LevelDirection" />.</summary>
 /// <param name="Nodes">Every group, solid and entity; a group comes before its members.</param>
 /// <param name="Materials">The names of all materials in use, sorted.</param>
-public sealed record ExportScene(IReadOnlyList<ExportNode> Nodes, IReadOnlyList<string> Materials);
+public sealed record ExportScene(IReadOnlyList<ExportNode> Nodes, IReadOnlyList<string> Materials)
+{
+    /// <summary>The colour of every material in <see cref="Materials" />, for formats that can hold one.</summary>
+    public IReadOnlyDictionary<string, MaterialColor> Colors
+    {
+        get;
+        init;
+    } = new Dictionary<string, MaterialColor>();
+}
 
 /// <summary>One object of an exported level.</summary>
 public sealed record ExportNode

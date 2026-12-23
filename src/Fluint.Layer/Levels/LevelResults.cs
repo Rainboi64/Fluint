@@ -285,6 +285,13 @@ public sealed record EditResult
         init;
     }
 
+    /// <summary>The name of the undo step that was made, taken back or done again. Null when there is none.</summary>
+    public string? Label
+    {
+        get;
+        init;
+    }
+
     public IReadOnlyList<LevelObjectInfo> Created
     {
         get;

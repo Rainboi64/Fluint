@@ -7,6 +7,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 
 namespace Fluint.Layer.Levels.Geometry;
@@ -35,6 +36,38 @@ public interface ISolidSplitter : IModule
 /// <param name="BackCap">The faces that close the cut on the back part.</param>
 public readonly record struct SolidSplit(Solid? Front, Solid? Back, ImmutableArray<int> FrontCap,
     ImmutableArray<int> BackCap);
+
+/// <summary>Takes a convex shape, such as a box, out of a solid. Stateless.</summary>
+/// <remarks>
+///     <para>
+///         What is left stays one solid with a hole in it, and its faces keep their ids: the side of a wall is still
+///         the same face after a window was cut into it. Only when the cut really separates it are there several parts.
+///     </para>
+///     <para>
+///         An implementation gives a sound result or none: when the solid was sound and the result would not be, it
+///         throws.
+///     </para>
+/// </remarks>
+[Initialization(InitializationMethod.Singleton)]
+public interface ISolidSubtractor : IModule
+{
+    /// <param name="solid">What to cut. It may be concave, hollow and have holes.</param>
+    /// <param name="cutter">
+    ///     The sides of the shape to take away, relative to the solid's own origin, facing out of that shape. The
+    ///     shape is what lies behind all of them.
+    /// </param>
+    /// <param name="material">The material of the new faces. Null takes the solid's most used one.</param>
+    /// <exception cref="LevelEditException">There is no sound result.</exception>
+    SolidDifference Subtract(Solid solid, IReadOnlyList<SolidPlane> cutter, string? material = null);
+}
+
+/// <summary>What is left of a solid after something was taken out of it.</summary>
+/// <param name="Missed">Nothing was cut; <paramref name="Parts" /> is the solid itself.</param>
+/// <param name="Parts">
+///     The solids that are left, largest first. Usually one; none when the solid was completely inside the cutter.
+///     All keep the ids of the faces and vertices they got from the original.
+/// </param>
+public sealed record SolidDifference(bool Missed, ImmutableArray<Solid> Parts);
 
 /// <summary>
 ///     Cuts polygons into triangles, also concave ones. Stateless. Everything that draws, measures or exports uses

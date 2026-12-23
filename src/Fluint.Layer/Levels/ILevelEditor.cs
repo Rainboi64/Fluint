@@ -59,11 +59,14 @@ public interface ILevelEditor : IModule
     ///     if one of its operations fails, none of them happened. Later ones can refer to objects that earlier ones
     ///     created by the names they were given.
     /// </summary>
+    /// <param name="session">On whose behalf.</param>
+    /// <param name="json">The operations.</param>
+    /// <param name="label">What to call the undo step. Left out: the operation's name, or <c>batch</c> for a list.</param>
     /// <returns>
     ///     Always a result: a mistake in the JSON or a request that cannot be done gives <c>ok: false</c> and an
     ///     error that says what would be valid.
     /// </returns>
-    EditResult ExecuteJson(LevelSession session, string json);
+    EditResult ExecuteJson(LevelSession session, string json, string? label = null);
 
     /// <summary>
     ///     Runs code as if it were an operation. For parts of the program that edit directly, such as a mouse drag;

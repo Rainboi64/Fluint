@@ -105,7 +105,8 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         var hits = new List<LevelRayHit>();
         foreach (var entity in document.Objects())
         {
-            if (document.IsHidden(entity) || !document.TryGetSolid(entity, out var solid))
+            if (document.IsHidden(entity) || !document.TryGetSolid(entity, out var solid)
+                                          || document.BoundsOf(entity) is not { } bounds || !Meets(origin, along, maxDistance, bounds))
             {
                 continue;
             }
@@ -201,6 +202,32 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
 
             return (Triangles(solid, document.PoseOf(entity)), solid.Topology.IsClosed);
         }
+    }
+
+    /// <summary>Whether a ray goes through a box. Much cheaper than looking at every triangle in it.</summary>
+    private static bool Meets(Double3 origin, Double3 along, double maxDistance, LevelBounds box)
+    {
+        const double margin = 1e-3;
+        var (from, to) = (0.0, maxDistance + margin);
+        Double3 min = box.Min, max = box.Max;
+        for (var axis = 0; axis < 3; axis++)
+        {
+            if (Math.Abs(along[axis]) < 1e-12)
+            {
+                if (origin[axis] < min[axis] - margin || origin[axis] > max[axis] + margin)
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            // The stretch of the ray between the two sides of the box on this axis.
+            var (a, b) = ((min[axis] - margin - origin[axis]) / along[axis], (max[axis] + margin - origin[axis]) / along[axis]);
+            (from, to) = (Math.Max(from, Math.Min(a, b)), Math.Min(to, Math.Max(a, b)));
+        }
+
+        return from <= to;
     }
 
     private static LevelFaceInfo Describe(Solid solid, SolidFace face, Pose pose)

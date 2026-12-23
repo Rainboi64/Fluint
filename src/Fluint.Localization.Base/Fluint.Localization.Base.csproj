@@ -73,4 +73,8 @@
     <ItemGroup>
         <ProjectReference Include="..\Fluint.Layer\Fluint.Layer.csproj"/>
     </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="Fluint.Localization.Tests"/>
+    </ItemGroup>
 </Project>

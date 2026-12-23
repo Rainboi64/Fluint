@@ -103,6 +103,12 @@ public sealed class LevelDocument
     /// <summary>Every object, oldest first (objects made in one sitting are in creation order).</summary>
     public IReadOnlyList<Entity> Objects()
     {
+        return Everything().Where(entity => !Registry.Has<MaterialLook>(entity)).ToList();
+    }
+
+    /// <summary>The objects and what else is saved with the level: the colours of materials.</summary>
+    public IReadOnlyList<Entity> Everything()
+    {
         var objects = new List<(StableId Id, Entity Entity)>();
         foreach (var entity in Registry.Entities)
         {
@@ -125,7 +131,9 @@ public sealed class LevelDocument
     /// <summary>The object's name, or its id when it has none.</summary>
     public string NameOf(Entity entity)
     {
-        return Registry.TryGet<ObjectName>(entity, out var name) ? name.Value : IdOf(entity).ToString();
+        return Registry.TryGet<ObjectName>(entity, out var name) ? name.Value
+            : Registry.TryGet<MaterialLook>(entity, out var look) ? $"material {look.Material}"
+            : IdOf(entity).ToString();
     }
 
     public LevelObjectKind KindOf(Entity entity)
@@ -134,7 +142,25 @@ public sealed class LevelDocument
             : Registry.Has<GroupMarker>(entity) ? LevelObjectKind.Group
             : Registry.Has<LayerMarker>(entity) ? LevelObjectKind.Layer
             : Registry.Has<EntityClass>(entity) ? LevelObjectKind.Entity
+            : Registry.Has<MaterialLook>(entity) ? LevelObjectKind.Material
             : LevelObjectKind.Other;
+    }
+
+    /// <summary>The entity that says how a material looks, or null when nobody has set that.</summary>
+    public Entity? MaterialEntry(string material)
+    {
+        // The newest, should two users have set the same material at the same moment.
+        return Everything().Where(entity => Registry.TryGet<MaterialLook>(entity, out var look) && look.Material == material)
+            .Select(entity => (Entity?)entity).LastOrDefault();
+    }
+
+    /// <summary>The colour somebody set for a material, or null.</summary>
+    public MaterialColor? ColorSetFor(string material)
+    {
+        return MaterialEntry(material) is { } entry && Registry.TryGet<MaterialLook>(entry, out var look)
+                                                    && MaterialColor.TryParse(look.Color, out var color)
+            ? color
+            : null;
     }
 
     public Pose PoseOf(Entity entity)

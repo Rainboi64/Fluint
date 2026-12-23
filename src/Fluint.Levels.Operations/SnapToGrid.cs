@@ -10,6 +10,7 @@ using System.ComponentModel;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
+using Fluint.Levels.Operations.Geometry;
 
 namespace Fluint.Levels.Operations;
 
@@ -56,8 +57,8 @@ public sealed class SnapToGrid : LevelOperation<SnapToGridRequest>
                 continue;
             }
 
-            context.Set(entity, new SolidShape(solid.WithPositions(vertex =>
-                pose.ToLocal(grid.SnapPoint(pose.ToWorld(vertex.Position).ToVector3())).ToVector3())));
+            context.Set(entity, new SolidShape(SolidEdits.Rebridge(solid.WithPositions(vertex =>
+                pose.ToLocal(grid.SnapPoint(pose.ToWorld(vertex.Position).ToVector3())).ToVector3()))));
         }
     }
 }

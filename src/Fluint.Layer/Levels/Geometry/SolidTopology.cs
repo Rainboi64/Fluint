@@ -59,7 +59,8 @@ public readonly record struct SolidHalfEdge(int From, int To, int FaceId, int Ne
 /// <remarks>
 ///     Every edge between two faces is stored as two half-edges in opposite directions, one per face. Following
 ///     <c>Next</c> walks around a face; jumping to <c>Twin</c> crosses to its neighbour. It is calculated from the
-///     solid and never edited, so it cannot disagree with it.
+///     solid and never edited, so it cannot disagree with it. A face with a hole walks the bridge to it in both
+///     directions, so there a half-edge and its twin belong to the same face.
 /// </remarks>
 public sealed class SolidTopology
 {
@@ -101,6 +102,11 @@ public sealed class SolidTopology
                 halfEdges[list[0]] = halfEdges[list[0]] with { Twin = opposite[0] };
             }
 
+            if (list.Count == 1 && opposite.Count == 1 && halfEdges[list[0]].FaceId == halfEdges[opposite[0]].FaceId)
+            {
+                continue; // The bridge from the outline of a face to a hole in it is no edge of the solid.
+            }
+
             if (!edges.Add(edge))
             {
                 continue; // Seen from the other direction already.
@@ -133,7 +139,7 @@ public sealed class SolidTopology
         get;
     }
 
-    /// <summary>Every edge once, sorted.</summary>
+    /// <summary>Every edge once, sorted. The bridges between a face's outline and its holes are not edges.</summary>
     public ImmutableArray<SolidEdge> Edges
     {
         get;

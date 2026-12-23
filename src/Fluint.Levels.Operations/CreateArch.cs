@@ -65,7 +65,7 @@ public sealed record CreateArchRequest
         init;
     } = "";
 
-    [Description("Name or id of the group to put it in.")]
+    [Description("Name or id of the group to put it in. Created when there is none with that name.")]
     public string? Group
     {
         get;
@@ -95,7 +95,7 @@ public sealed class CreateArch : LevelOperation<CreateArchRequest>
         {
             throw new LevelEditException("out_of_range",
                 FormattableString.Invariant($"thickness is {request.Thickness} m, which leaves no opening."),
-                FormattableString.Invariant($"Use more than 0 and less than {widest}: half the width and the height are the limits."));
+                FormattableString.Invariant($"Use more than 0 and less than {widest:0.####}: half the width and the height are the limits."));
         }
 
         var shape = SolidShapes.Arch(box, request.Axis, request.Thickness, request.Segments, request.Material);

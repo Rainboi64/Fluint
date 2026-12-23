@@ -100,6 +100,16 @@ The same from the console, or for an AI agent: ``theme`` lists the roles, ``them
 
 A module takes ``ITheme`` in its constructor and asks for a role, never for a colour of its own. Whoever keeps something made from the theme compares ``Current.Version`` and makes it again when the number changed.
 
+## Languages
+
+The English text stands in the code beside its name, so it is never missing:
+
+```csharp
+texts.Fetch("map.tool.block", "Block")
+```
+
+A translation replaces it. It comes from ``langs/<language>.json`` next to the program, or from a module with an ``ITranslationPack``; the file wins. Fetch the text on every frame instead of keeping it, and a new language shows at once. ``language load fr`` switches, ``language record map.tool.block Bloc`` stores a text.
+
 ## AI agents (MCP)
 
 Fluint can offer its commands to an AI agent as tools, using the [Model Context Protocol](https://modelcontextprotocol.io). The server is off by default. Start Fluint (the editor or the console-only ``Fluint.SDK``) with ``--mcp`` to switch it on; ``--mcp-port 5000`` picks another port than 47130.

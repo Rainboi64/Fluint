@@ -40,9 +40,9 @@ public sealed class LevelHistoryCommand(LevelWorkspace? workspace = null, ILevel
                 return Report(arguments.Do == Action.Undo ? edits.Undo(Session) : edits.Redo(Session));
         }
 
-        static CommandResult Report(EditResult result)
+        CommandResult Report(EditResult result)
         {
-            return Answer(result, result.Summary());
+            return Answer(result.Brief(Level), result.Summary(Level));
         }
     }
 

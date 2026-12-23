@@ -26,7 +26,7 @@ public class SceneHierarchyControl : Control
         var localizationManager = packet.GetSingleton<ILocalizationManager>();
 
         _container = packet.CreateScoped<IContainer>();
-        _container.Title = localizationManager.Fetch("scene_heirarchy");
+        _container.Title = localizationManager.Fetch("scene_hierarchy", "Scene hierarchy");
         _container.ScrollBar = false;
         Children.Add(_container);
 

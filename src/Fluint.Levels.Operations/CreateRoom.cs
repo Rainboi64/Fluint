@@ -74,7 +74,7 @@ public sealed record CreateRoomRequest
         init;
     }
 
-    [Description("Name or id of the group to put it in.")]
+    [Description("Name or id of the group to put it in. Created when there is none with that name.")]
     public string? Group
     {
         get;
@@ -98,7 +98,7 @@ public sealed class CreateRoom : LevelOperation<CreateRoomRequest>
         {
             throw new LevelEditException("out_of_range",
                 FormattableString.Invariant($"wall_thickness is {wall} m, which leaves no space inside."),
-                FormattableString.Invariant($"Use more than 0 and less than {smallest / 2}, half the smallest side of the room."));
+                FormattableString.Invariant($"Use more than 0 and less than {smallest / 2:0.####}, half the smallest side of the room."));
         }
 
         var room = context.Create(request.Name, "room");

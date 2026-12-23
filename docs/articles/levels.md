@@ -20,13 +20,68 @@ level-save two-rooms.fluint
 level-export glb
 ```
 
-`--project <folder>` chooses another project folder. Commands cannot read or write level files outside of it. `level-operations` lists what `level-edit` accepts, `level-operations create_room` explains one.
+`--project <folder>` chooses another project folder. Commands cannot read or write level files outside of it. `level-operations` lists what `level-edit` accepts, `level-operations create_room subtract` explains these two with their defaults, `level-operations all` everything.
 
 ![Plan of the sample level](../../samples/levels/pictures/plan.png)
 
 ## Conventions
 
 1 unit is 1 metre. Right-handed: x points east, y up, z south, so "forwards" is -z (north). Angles are in degrees, counter-clockwise when the axis points at you. glTF uses the same axes, so nothing is turned on export.
+
+## Short answers
+
+An agent reads every character of an answer, so the commands say little unless asked.
+
+- `level-edit` and `level-run` answer with counts and with the names and ids of what was created, changed or deleted. What is in a new group is only counted. `--details` gives the full objects.
+- `level-edit --label "front door"` names the undo step.
+- `level-describe` gives a summary. `--problems`, `--group`, `--name "*.door"` and `--kind entity` list the objects that fit, one line each; names of objects give everything about those; `--full` everything about all.
+- Positions and sizes in answers are rounded to 0.1 mm. Files and exports keep the exact numbers.
+
+## Holes
+
+`subtract` leaves a real hole: a wall with a door and two windows is one object with its old name. Only when a cut really separates it does it become several, called `wall`, `wall.part-2` and so on, with a warning.
+
+How it works, in `SolidSubtractor`:
+
+1. The planes of the cutting shape saw the solid into pieces. Each piece is outside of the shape or inside.
+2. The surface of the result is the old surface outside, plus the sides of the shape where they were inside the solid, turned around.
+3. Pieces of the same face are put back together: an edge that two of them share cancels out. So a face that was not touched stays as it was, with its id and texture.
+4. A face can now have a hole, but a face is one closed outline. So the outline gets a **bridge**: it goes in to the hole, around it and back along the same line. `Solid.Loops` takes a face apart into its outline and holes again, `SolidTopology` does not count bridges as edges and pictures do not draw them.
+5. The result is checked: closed, flat, no new problems, and the volume that is missing is the volume that was cut.
+
+It refuses with `cannot_cut`, and changes nothing, when parts would hang together only by a line or a point, when the solid goes through itself, when a face is very uneven, or when the check in step 5 fails. Nothing is cut a little wrong.
+
+## Checking a level
+
+`level-check` looks at the whole level. `level-check --explain` prints the rules with their limits; `--set door.min_width=0.8` changes a limit for one check, `--rules overlap door` chooses rules, `--objects kitchen` keeps what concerns the kitchen. Hidden objects are left out.
+
+| Rule | Reports | Limits | Does not notice |
+|---|---|---|---|
+| `overlap` | solids that share space, by exact volume; contact is fine | `volume` 0.0001 m³ | solids with an open surface; a solid that overlaps itself |
+| `floating` | solids that nothing connects to the ground, together with what they touch | `gap` 0.01 m, `ground` the lowest point of the level | whether it would stay up; loose pieces inside one solid |
+| `duplicate` | the same box and volume, or the same entity class, in the same place | `distance` 0.001 m | copies that were changed a little |
+| `door` | doorways that are too narrow or too low, or with too little free width in or in front of them | `min_width` 0.7 m, `min_height` 1.9 m, `clearance` 0.5 m | arches; openings without a floor beside them, closed completely, deeper than 1 m, lower than 1.2 m or narrower than 0.4 m; obstacles below 0.4 m |
+| `stairs` | flights of three or more equal steps that are too steep or have too little space above | `max_rise` 0.22 m, `min_run` 0.2 m, `min_headroom` 2 m | ramps; unequal steps; the step from the floor to the first one; where the stairs lead |
+| `entity` | entities inside a solid | `depth` 0.01 m | whether there is enough room around them; solids with a class, such as triggers, are allowed |
+| `geometry` | holes in the surface, faces that look inwards, are not flat or cross themselves | none | faces of one solid that go through each other |
+
+The limits are what is comfortable for a person, not a building code. The door and stairs rules recognise shapes, so an unusual one can be missed. "Nothing found" means that these seven rules found nothing.
+
+## Colours
+
+A material has the colour its name suggests: `grass` is green, `dark_oak` a dark brown. A name without a known word gets a colour calculated from its letters. Either way it depends on the name alone, so it never changes because something else was added. `{"op": "set_material_color", "material": "grass", "color": "#6fa03f"}` chooses one; it is saved with the level, can be undone and is exported to glTF and OBJ.
+
+## Building blocks
+
+`Fluint.Levels.Blocks` adds `create_door`, `create_window`, `create_gable_roof`, `create_railing` and `create_spiral_stairs`. Each makes a named group. A door or window is moved to the middle of the wall it is put into, which may run in any direction, and is refused where it does not fit.
+
+It is also the example for extending the editor. The module refers to `Fluint.Layer` only and has no list of its operations anywhere: that the DLL is there is enough. An operation can use others:
+
+```csharp
+context.Do("subtract", new { Objects = new[] { "house.south" }, Min = low, Max = high });
+```
+
+`Do` finds the operation by name, whichever module it is from, and everything becomes one undo step. If any part fails, nothing was changed. Start reading with `CreateDoor.cs`.
 
 ## The parts
 
@@ -35,9 +90,13 @@ level-export glb
 | `ILevelEditor` | singleton | `Fluint.Levels.Editor` | replace, to change how edits, transactions and undo work |
 | `ILevelDocuments`, `ILevelPaths` | singleton | `Fluint.Levels.Editor` | replace |
 | `ILevelOperation` | instanced | `Fluint.Levels.Operations` | **add your own**: a new operation appears in `level-edit` by itself |
-| `ISolidSplitter` | singleton | `Fluint.Levels.Operations` | replace, for a better cutting algorithm |
+| | | `Fluint.Levels.Blocks` | doors, windows, roofs, railings, spiral stairs |
+| `ISolidSplitter`, `ISolidSubtractor` | singleton | `Fluint.Levels.Operations` | replace, for a better cutting algorithm |
 | `ISolidTriangulator` | singleton | `Fluint.Levels.Queries` | replace |
 | `ILevelQueries` | singleton | `Fluint.Levels.Queries` | replace |
+| `IMaterialPalette` | singleton | `Fluint.Levels.Queries` | replace, to guess other colours |
+| `ILevelChecker` | singleton | `Fluint.Levels.Checks` | replace |
+| `ILevelRule` | instanced | `Fluint.Levels.Checks` | **add your own**: a new rule appears in `level-check` |
 | `ILevelExport` | singleton | `Fluint.Levels.Export` | replace |
 | `ILevelExporter` | instanced | `Fluint.Levels.Export` | **add your own**: a new format appears in `level-export` |
 | `ILevelViewRenderer` | singleton | `Fluint.Levels.Rendering` | replace |
@@ -46,7 +105,7 @@ level-export glb
 
 No module refers to another one, and none keeps state: documents, sessions and undo histories are plain data that the host holds. That is why all modules can be replaced while a level is open.
 
-The documentation of `ILevelOperation` has a complete operation to copy. `tests/Fluint.Levels.Tests.Extension` is a module that adds one operation and one exporter.
+The documentation of `ILevelOperation` has a complete operation to copy. `tests/Fluint.Levels.Tests.Extension` is a module that adds an operation, an exporter and a rule.
 
 ## What belongs into Fluint.Layer
 

@@ -21,7 +21,7 @@ public partial class MainWindowLayout
         // File
         _mainMenuFileMenuItem = _packet.CreateScoped<IMenuItem>();
         _mainMenu["FileMenuItem"] = _mainMenuFileMenuItem;
-        _mainMenuFileMenuItem.Text = _localizationManager.Fetch("file");
+        _mainMenuFileMenuItem.Text = _localizationManager.Fetch("file", "File");
 
         // File -> Exit
         _mainMenuFileExitItem = _packet.CreateScoped<IMenuItem>();
@@ -33,12 +33,12 @@ public partial class MainWindowLayout
                 _layer.SpawnControl<SureExitModal>();
             }
         };
-        _mainMenuFileExitItem.Text = _localizationManager.Fetch("exit");
+        _mainMenuFileExitItem.Text = _localizationManager.Fetch("exit", "Exit");
 
         // Tools
         _mainMenuToolsItem = _packet.CreateScoped<IMenuItem>();
         _mainMenu["ToolsMenuItem"] = _mainMenuToolsItem;
-        _mainMenuToolsItem.Text = _localizationManager.Fetch("tools");
+        _mainMenuToolsItem.Text = _localizationManager.Fetch("tools", "Tools");
 
         // Tools -> Camera
         _mainMenuToolsCameraItem = _packet.CreateScoped<IMenuItem>();
@@ -50,7 +50,7 @@ public partial class MainWindowLayout
                 _layer.SpawnControl<CameraControl>();
             }
         };
-        _mainMenuToolsCameraItem.Text = _localizationManager.Fetch("camera");
+        _mainMenuToolsCameraItem.Text = _localizationManager.Fetch("camera", "Camera");
 
         // Tools -> Toolbox
         _mainMenuToolsToolboxItem = _packet.CreateScoped<IMenuItem>();
@@ -62,7 +62,7 @@ public partial class MainWindowLayout
                 _layer.SpawnControl<ToolboxControl>();
             }
         };
-        _mainMenuToolsToolboxItem.Text = _localizationManager.Fetch("toolbox");
+        _mainMenuToolsToolboxItem.Text = _localizationManager.Fetch("toolbox", "Toolbox");
 
         // Tools -> Scene Hierarchy
         _mainMenuToolsSceneHierarchyItem = _packet.CreateScoped<IMenuItem>();
@@ -74,17 +74,17 @@ public partial class MainWindowLayout
                 _layer.SpawnControl<SceneHierarchyControl>();
             }
         };
-        _mainMenuToolsSceneHierarchyItem.Text = _localizationManager.Fetch("scene_hierarchy");
+        _mainMenuToolsSceneHierarchyItem.Text = _localizationManager.Fetch("scene_hierarchy", "Scene hierarchy");
 
         // Window
         _mainMenuWindowItem = _packet.CreateScoped<IMenuItem>();
         _mainMenu["WindowMenuItem"] = _mainMenuWindowItem;
-        _mainMenuWindowItem.Text = _localizationManager.Fetch("window");
+        _mainMenuWindowItem.Text = _localizationManager.Fetch("window", "Window");
         
         // Window -> Notifications
         _mainMenuWindowNotificationsItem = _packet.CreateScoped<IMenuItem>();
         _mainMenuWindowItem["WindowMenuNotificationItem"] = _mainMenuWindowNotificationsItem;
-        _mainMenuWindowNotificationsItem.Text = _localizationManager.Fetch("notifications");
+        _mainMenuWindowNotificationsItem.Text = _localizationManager.Fetch("notifications", "Notifications");
         _mainMenuWindowNotificationsItem.OnClick = new ModularAction
         {
             () =>
@@ -96,7 +96,7 @@ public partial class MainWindowLayout
         // Debug
         _mainMenuDebugItem = _packet.CreateScoped<IMenuItem>();
         _mainMenu["DebugMenuItem"] = _mainMenuDebugItem;
-        _mainMenuDebugItem.Text = _localizationManager.Fetch("debug");
+        _mainMenuDebugItem.Text = _localizationManager.Fetch("debug", "Debug");
 
         // Debug -> Metrics
 
@@ -104,7 +104,7 @@ public partial class MainWindowLayout
         
         _mainMenuDebugMetricsItem = _packet.CreateScoped<IMenuItem>();
         _mainMenuDebugItem["DebugMetricsMenuItem"] = _mainMenuDebugMetricsItem;
-        _mainMenuDebugMetricsItem.Text = _localizationManager.Fetch("metrics");
+        _mainMenuDebugMetricsItem.Text = _localizationManager.Fetch("metrics", "Metrics");
         _mainMenuDebugMetricsItem.OnClick = new ModularAction
         {
             () =>
@@ -132,7 +132,7 @@ public partial class MainWindowLayout
         // Help
         _mainMenuHelpMenuItem = _packet.CreateScoped<IMenuItem>();
         _mainMenu["HelpMenuItem"] = _mainMenuHelpMenuItem;
-        _mainMenuHelpMenuItem.Text = _localizationManager.Fetch("help");
+        _mainMenuHelpMenuItem.Text = _localizationManager.Fetch("help", "Help");
 
         // Help -> About
         _mainMenuHelpAboutItem = _packet.CreateScoped<IMenuItem>();
@@ -144,6 +144,6 @@ public partial class MainWindowLayout
                 _layer.SpawnControl<AboutControl>();
             }
         };
-        _mainMenuHelpAboutItem.Text = _localizationManager.Fetch("about");
+        _mainMenuHelpAboutItem.Text = _localizationManager.Fetch("about", "About");
     }
 }
