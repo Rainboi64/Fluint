@@ -41,6 +41,9 @@ public sealed class SqliteDatabase : IDisposable
     private readonly Lock _writeGate = new();
     private bool _disposed;
 
+    // Only set for an in-memory database, which exists for as long as this connection is open.
+    private SqliteConnection? _memory;
+
     private SqliteDatabase(string path)
     {
         Path = path;
@@ -66,7 +69,7 @@ public sealed class SqliteDatabase : IDisposable
     }
 
     /// <summary>
-    ///     The absolute path of the database file.
+    ///     The absolute path of the database file, or <c>:memory:</c>.
     /// </summary>
     public string Path
     {
@@ -113,6 +116,34 @@ public sealed class SqliteDatabase : IDisposable
     }
 
     /// <summary>
+    ///     Creates an empty database that is never written to disk and disappears when this object is disposed.
+    /// </summary>
+    /// <remarks>
+    ///     Such a database belongs to the one connection that created it, so here the readers and writers take
+    ///     turns on that connection instead of each opening their own. That is no loss: without a disk to wait
+    ///     for, every turn is short.
+    /// </remarks>
+    public static SqliteDatabase OpenInMemory(DatabaseSchema schema)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+
+        var database = new SqliteDatabase(":memory:");
+        try
+        {
+            database._memory = database.OpenConnection();
+            using var transaction = database._memory.BeginTransaction(deferred: false);
+            database.SchemaVersion = schema.Migrate(database._memory, database.Path);
+            transaction.Commit();
+            return database;
+        }
+        catch
+        {
+            database.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>
     ///     Runs a query. Everything inside <paramref name="query" /> sees one consistent snapshot of the
     ///     database, even if another thread commits a write in the middle.
     /// </summary>
@@ -124,6 +155,11 @@ public sealed class SqliteDatabase : IDisposable
     {
         ArgumentNullException.ThrowIfNull(query);
         ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (_memory is not null)
+        {
+            return Write(query);
+        }
 
         using var connection = OpenConnection();
         // "Deferred" takes no lock until the first statement runs, and then only a read lock.
@@ -164,15 +200,27 @@ public sealed class SqliteDatabase : IDisposable
 
         lock (_writeGate)
         {
+            if (_memory is not null)
+            {
+                // Again, now that it is this thread's turn: Dispose closes the connection under the same lock.
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                return InTransaction(_memory, work);
+            }
+
             using var connection = OpenConnection();
-            // "Immediate" takes the write lock now. A deferred transaction would take it at the first INSERT,
-            // and fail there if another process got in first after this one had already read something.
-            using var transaction = connection.BeginTransaction(deferred: false);
-            var result = work(connection);
-            transaction.Commit();
-            // Reaching the end of the using block without Commit (because work threw) rolls back.
-            return result;
+            return InTransaction(connection, work);
         }
+    }
+
+    private static T InTransaction<T>(SqliteConnection connection, Func<SqliteConnection, T> work)
+    {
+        // "Immediate" takes the write lock now. A deferred transaction would take it at the first INSERT,
+        // and fail there if another process got in first after this one had already read something.
+        using var transaction = connection.BeginTransaction(deferred: false);
+        var result = work(connection);
+        transaction.Commit();
+        // Reaching the end of the method without Commit (because work threw) rolls back.
+        return result;
     }
 
     /// <summary>
@@ -192,6 +240,12 @@ public sealed class SqliteDatabase : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
         ArgumentOutOfRangeException.ThrowIfLessThan(maxRows, 1);
         ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (_memory is not null)
+        {
+            // There is no file for a second, read-only connection to open.
+            throw new NotSupportedException("An in-memory database cannot be inspected.");
+        }
 
         const int sqliteReadOnly = 8; // SQLITE_READONLY: "attempt to write a readonly database"
 
@@ -251,6 +305,16 @@ public sealed class SqliteDatabase : IDisposable
         }
 
         _disposed = true;
+
+        if (_memory is not null)
+        {
+            lock (_writeGate)
+            {
+                _memory.Dispose();
+            }
+
+            return;
+        }
 
         using var connection = new SqliteConnection(_connectionString);
         SqliteConnection.ClearPool(connection);

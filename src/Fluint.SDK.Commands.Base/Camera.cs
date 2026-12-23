@@ -23,7 +23,7 @@ internal static class Cameras
 
         if (viewports is null || viewports.Viewports.Count == 0)
         {
-            error = CommandResult.Error("There is no viewport: the editor is running without a window.");
+            error = CommandResult.Error("There is no viewport: no camera view is open. In the editor, open one with Tools > Camera.");
             return null;
         }
 
