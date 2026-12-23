@@ -455,7 +455,7 @@ public sealed class MapWindow : IDisposable
         }
     }
 
-    private static void Items(IReadOnlyList<MapMenuEntry> entries)
+    private void Items(IReadOnlyList<MapMenuEntry> entries)
     {
         foreach (var (item, run) in entries)
         {
@@ -468,9 +468,13 @@ public sealed class MapWindow : IDisposable
         }
     }
 
-    private static void Item(string text, string shortcut, Action action, bool isEnabled = true)
+    private void Item(string text, string shortcut, Action action, bool isEnabled = true)
     {
-        if (ImGui.MenuItem(text, shortcut, false, isEnabled))
+        // The window switches the fading of disabled things off, so the color has to show it.
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(isEnabled ? Palette.Text : Palette.Muted));
+        var isChosen = ImGui.MenuItem(text, shortcut, false, isEnabled);
+        ImGui.PopStyleColor();
+        if (isChosen)
         {
             action();
         }
