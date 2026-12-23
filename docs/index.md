@@ -39,7 +39,6 @@ Currently these modules include :
 - [`Fluint.UI.Base`](.) contains an ImGui implementation of the UI library provided by Fluint.
 - [`Fluint.UI.Layout.Base`](.) is the module which contains the base layout of the application.
 - [`Fluint.Logic.Base`](.) is a module which contains separate pieces of logic which are reusable across the entirety of the project.
-- [`Fluint.StateManagement.Base`](.) is a module which contains separate pieces of logic which are reusable across the entirety of the project.
 
 There are also engine modules, which house components for rendering in different APIs, and these include :
 
