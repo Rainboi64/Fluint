@@ -142,13 +142,13 @@ public class ThemeTests
     }
 
     /// <summary>A graphics card that only remembers which triangles it was given.</summary>
-    private sealed class FakeGraphics
+    internal sealed class FakeGraphics
     {
         private readonly List<Buffer> _buffers = [];
 
         public FakeGraphics()
         {
-            Factory = Idle.Of<IGraphicsFactory>(type => type == typeof(IVertexBuffer) ? Add() : null);
+            Factory = Idle.Of<IGraphicsFactory>(type => type == typeof(IVertexBuffer) ? Add() : type == typeof(TextureView) ? new NoPicture() : null);
         }
 
         public IGraphicsFactory Factory { get; }
@@ -179,6 +179,10 @@ public class ThemeTests
         public void Dispose()
         {
         }
+    }
+
+    private sealed class NoPicture : TextureView
+    {
     }
 
     private sealed class NoShader : Shader

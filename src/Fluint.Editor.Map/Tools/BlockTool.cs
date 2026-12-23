@@ -6,12 +6,15 @@
 
 using System;
 using System.Linq;
+using Fluint.Editor.Map.Panels;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map.Tools;
 
@@ -27,7 +30,7 @@ namespace Fluint.Editor.Map.Tools;
 ///         for its shape.
 ///     </para>
 /// </remarks>
-public sealed class BlockTool : IMapTool
+public sealed class BlockTool : IMapTool, IShapeBuilder
 {
     public const string ToolId = "block";
 
@@ -63,6 +66,8 @@ public sealed class BlockTool : IMapTool
     public string Id => ToolId;
 
     public string Title => "Block";
+
+    public PanelIcon Icon => Icons.Block;
 
     public Key Shortcut => Key.B;
 
@@ -173,7 +178,7 @@ public sealed class BlockTool : IMapTool
 
         // What is built is in the picture already. Its handles look like those of the selection, which it is.
         var preview = context.State.PendingBlock == null ? null : Preview(context, box);
-        var color = preview == null ? MapColor.Accent : preview.Problem == null ? MapColor.Pending : MapColor.Problem;
+        var color = preview == null ? ThemeColor.Accent : preview.Problem == null ? ThemeColor.Pending : ThemeColor.Problem;
         foreach (var (from, to) in preview?.Lines ?? [])
         {
             painter.Line(from, to, color, 2);
@@ -209,7 +214,7 @@ public sealed class BlockTool : IMapTool
         Finish(context);
     }
 
-    /// <summary>What a box would become. The panel shows its problem, if there is one.</summary>
+    /// <summary>What a box would become.</summary>
     public ShapePreview Preview(IMapContext context, LevelBounds box)
     {
         var request = Request(context, box);
@@ -224,19 +229,22 @@ public sealed class BlockTool : IMapTool
         return _preview;
     }
 
-    /// <summary>The box that has the handles: of the block that can be adjusted, or of one that is not built. Null when there is none.</summary>
+    /// <summary>The box that has the handles.</summary>
     public LevelBounds? BoxOf(IMapContext context)
     {
         return context.State.PendingBlock ?? Current(context)?.Box;
     }
 
-    /// <summary>The name of the block that can be adjusted, or null.</summary>
     public string? Adjusted(IMapContext context)
     {
         return Current(context)?.Name;
     }
 
-    /// <summary>For the panel: the person has chosen another box, shape or option there.</summary>
+    public string? ProblemOf(IMapContext context)
+    {
+        return context.State.PendingBlock is { } box ? Preview(context, box).Problem : null;
+    }
+
     public void Change(IMapContext context, LevelBounds box)
     {
         if (_drag == Drag.None)
@@ -389,7 +397,7 @@ public sealed class BlockTool : IMapTool
 
     private void SayProblem(IMapContext context)
     {
-        if (context.State.PendingBlock is { } box && Preview(context, box).Problem is { } problem)
+        if (ProblemOf(context) is { } problem)
         {
             context.Say(problem, true);
         }
@@ -469,7 +477,7 @@ public sealed class BlockTool : IMapTool
         return new LevelBounds(box.Min + by, box.Max + by);
     }
 
-    private static void DrawFrame(IMapPainter painter, LevelBounds box, MapColor color)
+    private static void DrawFrame(IMapPainter painter, LevelBounds box, ThemeColor color)
     {
         var corners = box.Corners();
         for (var i = 0; i < 8; i++)

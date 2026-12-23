@@ -9,6 +9,7 @@ using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI;
 
 namespace Fluint.Editor.Map.Tools;
 
@@ -26,9 +27,9 @@ internal static class SpatialGizmo
     private const float Length = 84, Reach = 8;
     private const int RingSteps = 64;
 
-    public static MapColor ColorOf(int axis)
+    public static ThemeColor ColorOf(int axis)
     {
-        return MapColor.AxisX + axis;
+        return ThemeColor.AxisX + axis;
     }
 
     public static GizmoPart? At(MapView view, LevelBounds box, MapGizmo mode, Vector2 point)
@@ -83,7 +84,7 @@ internal static class SpatialGizmo
         for (var axis = 0; axis < 3; axis++)
         {
             var isHot = hot is { } part && part.Axis == axis;
-            var color = isHot && mode != MapGizmo.Resize ? MapColor.Accent : ColorOf(axis);
+            var color = isHot && mode != MapGizmo.Resize ? ThemeColor.Accent : ColorOf(axis);
             switch (mode)
             {
                 case MapGizmo.Move:

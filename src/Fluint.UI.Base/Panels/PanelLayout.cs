@@ -1,0 +1,350 @@
+//
+// PanelLayout.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Diagnostics;
+using Fluint.Layer.Storage;
+using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
+
+namespace Fluint.UI.Base.Panels;
+
+/// <inheritdoc cref="IPanelLayout" />
+/// <remarks>
+///     The arrangement here is what counts. <see cref="PanelDock" /> makes ImGui show it, and tells what the person did to it with
+///     the mouse. So everything except a drag works without a screen.
+/// </remarks>
+public sealed class PanelLayout : IPanelLayout
+{
+    /// <summary>What a person is called in messages.</summary>
+    public const string Person = "You";
+
+    private const int MaximumHistory = 100;
+    private const int LongestName = 40;
+
+    // Beside a view, a panel with controls needs less space than the view.
+    private const float ShareOfControls = 0.25f;
+
+    private readonly Dictionary<string, PanelArrangement> _builtIn = new(StringComparer.Ordinal);
+    private readonly WeakReference<IReadOnlyList<IPanelWorkspace>> _builtInOf = new(null!);
+    private readonly PanelDock _dock;
+    private readonly List<(PanelLayoutState Before, string What)> _history = [];
+    private readonly IPanelHost _host;
+    private readonly ILogger? _logger;
+    private readonly PanelLayoutStore _store;
+    private readonly Dictionary<string, string> _titles = new(StringComparer.Ordinal);
+    private readonly InstancedView<IReadOnlyList<IPanelWorkspace>> _workspaces;
+    private PanelLayoutState _state;
+
+    public PanelLayout(ModulePacket packet, IPanelHost host, ITheme theme, IApplicationStorage? storage = null, ILogger? logger = null)
+    {
+        (_host, _logger) = (host, logger);
+        _workspaces = packet.ViewInstances<IReadOnlyList<IPanelWorkspace>>(modules =>
+        [
+            .. modules.OfType<IPanelWorkspace>().OrderBy(workspace => workspace.Order).ThenBy(workspace => workspace.Id, StringComparer.Ordinal)
+        ]);
+        _store = new PanelLayoutStore(storage, logger);
+        _state = _store.Read();
+        _dock = new PanelDock(this, host, theme);
+    }
+
+    public IReadOnlyList<PanelWorkspace> Workspaces =>
+    [
+        .. _workspaces.Value.Select(workspace => new PanelWorkspace(workspace.Id, workspace.Title, true)),
+        .. _state.Saved.Keys.Order(StringComparer.CurrentCultureIgnoreCase).Select(name => new PanelWorkspace(name, name, false))
+    ];
+
+    public PanelWorkspace Workspace => Workspaces is var all && all.FirstOrDefault(IsCurrent) is { } current ? current
+        : all.FirstOrDefault() ?? new PanelWorkspace("", "", true);
+
+    public PanelArrangement Arrangement => ArrangementOf(Workspace);
+
+    public int Version
+    {
+        get;
+        private set;
+    }
+
+    public LayoutChange? LastChange
+    {
+        get;
+        private set;
+    }
+
+    public bool CanUndo => _history.Count > 0;
+
+    public bool IsOpen(string panel)
+    {
+        return Arrangement.Has(panel);
+    }
+
+    public LayoutChange? Switch(string workspace, string by)
+    {
+        var wanted = Need(workspace);
+        return wanted.Id == Workspace.Id ? null
+            : Keep(_state with { Current = wanted.Id }, $"{by} switched to the workspace {wanted.Title}.", $"the switch to {wanted.Title}");
+    }
+
+    public LayoutChange? Reset(string by)
+    {
+        var workspace = Workspace;
+        return _state.Working.ContainsKey(workspace.Id)
+            ? Keep(_state with { Working = _state.Working.Remove(workspace.Id) }, $"{by} reset the layout of {workspace.Title}.",
+                $"the reset of {workspace.Title}")
+            : null;
+    }
+
+    public LayoutChange? Save(string name, string by)
+    {
+        name = name.Trim();
+        if (name.Length is 0 or > LongestName || name.Any(char.IsControl))
+        {
+            throw new PanelException($"The name of a workspace has 1 to {LongestName} characters.");
+        }
+
+        if (Workspaces.Any(workspace => workspace.IsBuiltIn && (Same(workspace.Id, name) || Same(workspace.Title, name))))
+        {
+            throw new PanelException($"{name} comes with Fluint and stays as it is. Give another name.");
+        }
+
+        var arrangement = Arrangement;
+        // Removed first, so that another spelling of the same name replaces the old one too.
+        return Keep(new PanelLayoutState(name, _state.Working.Remove(name), _state.Saved.Remove(name).Add(name, arrangement)),
+            $"{by} saved the workspace {name}.", $"saving {name}");
+    }
+
+    public LayoutChange? Delete(string workspace, string by)
+    {
+        var unwanted = Need(workspace);
+        return unwanted.IsBuiltIn
+            ? throw new PanelException($"{unwanted.Title} comes with Fluint and cannot be deleted.")
+            : Keep(new PanelLayoutState(IsCurrent(unwanted) ? null : _state.Current, _state.Working.Remove(unwanted.Id), _state.Saved.Remove(unwanted.Id)),
+                $"{by} deleted the workspace {unwanted.Title}.", $"deleting {unwanted.Title}");
+    }
+
+    public LayoutChange? Open(string panel, string by)
+    {
+        var all = Arrangement;
+        var title = TitleOf(panel);
+        if (PanelTree.TabsOf(all, panel) is { } tabs)
+        {
+            return PanelTree.FrontOf(tabs) == panel ? null
+                : Keep(With(PanelTree.Front(all, panel)), $"{by} brought {title} to the front.", $"showing {title}");
+        }
+
+        if (_host.Panels.All(known => known.Id != panel))
+        {
+            throw Missing(panel);
+        }
+
+        var spot = all.Closed.GetValueOrDefault(panel) ?? PanelTree.SpotOf(DefinitionOf(Workspace), panel) ?? new PanelSpot(PanelSide.Right, null, ShareOfControls);
+        return Keep(With(PanelTree.With(all, panel, spot)), $"{by} opened {title}.", $"opening {title}");
+    }
+
+    public LayoutChange? Close(string panel, string by)
+    {
+        var all = Arrangement;
+        if (PanelTree.SpotOf(all, panel) is not { } spot)
+        {
+            return _host.Panels.Any(known => known.Id == panel) ? null : throw Missing(panel);
+        }
+
+        var without = PanelTree.Without(all, panel);
+        var closed = without.Closed.Where(other => other.Key != panel).Append(new KeyValuePair<string, PanelSpot>(panel, spot)).ToDictionary();
+        return Keep(With(without with { Closed = closed }), $"{by} closed {TitleOf(panel)}.", $"closing {TitleOf(panel)}");
+    }
+
+    public LayoutChange? Move(string panel, PanelSide side, string? beside, string by)
+    {
+        var all = Arrangement;
+        if (!all.Has(panel) && _host.Panels.All(known => known.Id != panel))
+        {
+            throw Missing(panel);
+        }
+
+        var title = TitleOf(panel);
+        if (side == PanelSide.Float)
+        {
+            beside = null;
+        }
+        else if (beside == null ? side == PanelSide.Tab : beside == panel || !all.Has(beside))
+        {
+            throw new PanelException(beside == null ? "Say of which panel it becomes a tab."
+                : beside == panel ? $"{title} cannot be beside itself."
+                : $"{TitleOf(beside)} is not open, so nothing can be put beside it.");
+        }
+
+        var isView = IsView(panel);
+        var share = beside != null && IsView(beside) == isView ? 0.5f : isView ? 1 - ShareOfControls : ShareOfControls;
+        var next = PanelTree.With(PanelTree.Without(all, panel), panel, new PanelSpot(side, beside == null ? null : [beside], share));
+        if (PanelTree.IsAlike(all, next, true))
+        {
+            return null; // It is there already, and keeps the size the person gave it.
+        }
+
+        var other = beside == null ? "everything" : TitleOf(beside);
+        var place = side switch
+        {
+            PanelSide.Float => "into a window of its own",
+            PanelSide.Tab => $"to the tabs of {other}",
+            PanelSide.Left => $"to the left of {other}",
+            PanelSide.Right => $"to the right of {other}",
+            PanelSide.Above => $"above {other}",
+            _ => $"below {other}"
+        };
+        return Keep(With(next), $"{by} moved {title} {place}.", $"moving {title}");
+    }
+
+    public LayoutChange Undo(string by)
+    {
+        if (_history.Count == 0)
+        {
+            throw new PanelException("There is no change of the layout to take back.");
+        }
+
+        var (before, what) = _history[^1];
+        _history.RemoveAt(_history.Count - 1);
+        Set(before);
+        return Tell(new LayoutChange($"{by} took back {what}.", true));
+    }
+
+    public void Draw(PanelFrame frame)
+    {
+        _dock.Draw(frame);
+    }
+
+    /// <summary>What a panel is called, also when its module is gone.</summary>
+    internal string TitleOf(string panel)
+    {
+        return TitleOf(panel, _host.Panels.FirstOrDefault(known => known.Id == panel));
+    }
+
+    internal string TitleOf(string panel, PanelInfo? found)
+    {
+        return found == null ? _titles.GetValueOrDefault(panel, panel) : _titles[panel] = found.Title;
+    }
+
+    internal bool IsView(string panel)
+    {
+        return _host.Panels.Any(known => known.Id == panel && known.IsView);
+    }
+
+    /// <summary>The person did something with the mouse, and it is on the screen already.</summary>
+    /// <param name="next">What the screen shows.</param>
+    /// <param name="moved">The panel that is somewhere else, or null when only sizes changed.</param>
+    internal void Follow(PanelArrangement next, string? moved)
+    {
+        if (moved == null)
+        {
+            Remember("changing sizes");
+            Set(With(next));
+            return;
+        }
+
+        Keep(With(next), $"{Person} moved {TitleOf(moved)}.", $"moving {TitleOf(moved)}");
+    }
+
+    /// <summary>Sizes that follow from the size of the window, or another tab in front. Nobody would want to undo that.</summary>
+    internal void Adopt(PanelArrangement next, bool save)
+    {
+        _state = With(next);
+        if (save)
+        {
+            Version++;
+            _store.Write(_state);
+        }
+    }
+
+    private LayoutChange Keep(PanelLayoutState next, string text, string what)
+    {
+        Remember(what);
+        Set(next);
+        return Tell(new LayoutChange(text, false));
+    }
+
+    private void Remember(string what)
+    {
+        _history.Add((_state, what));
+        if (_history.Count > MaximumHistory)
+        {
+            _history.RemoveAt(0);
+        }
+    }
+
+    private void Set(PanelLayoutState next)
+    {
+        _state = next;
+        Version++;
+        _store.Write(next);
+    }
+
+    private LayoutChange Tell(LayoutChange change)
+    {
+        _logger?.Information("[{0}] {1}", "Panels", change.IsUndo ? change.Text : $"{change.Text} The command layout-undo takes it back.");
+        return LastChange = change;
+    }
+
+    private PanelLayoutState With(PanelArrangement arrangement)
+    {
+        return _state with { Working = _state.Working.SetItem(Workspace.Id, arrangement) };
+    }
+
+    private PanelArrangement ArrangementOf(PanelWorkspace workspace)
+    {
+        return _state.Working.GetValueOrDefault(workspace.Id) ?? DefinitionOf(workspace);
+    }
+
+    private PanelArrangement DefinitionOf(PanelWorkspace workspace)
+    {
+        if (_state.Saved.GetValueOrDefault(workspace.Id) is { } saved)
+        {
+            return saved;
+        }
+
+        // Asked for once, so that the same arrangement is the same object. Weak, because a replaced module must be able to go.
+        var all = _workspaces.Value;
+        if (!_builtInOf.TryGetTarget(out var known) || !ReferenceEquals(known, all))
+        {
+            _builtInOf.SetTarget(all);
+            _builtIn.Clear();
+        }
+
+        if (!_builtIn.TryGetValue(workspace.Id, out var arrangement))
+        {
+            arrangement = PanelTree.Repaired(all.FirstOrDefault(one => one.Id == workspace.Id)?.Arrangement) ?? new PanelArrangement(null);
+            _builtIn[workspace.Id] = arrangement;
+        }
+
+        return arrangement;
+    }
+
+    private bool IsCurrent(PanelWorkspace workspace)
+    {
+        return Same(workspace.Id, _state.Current);
+    }
+
+    private PanelWorkspace Need(string workspace)
+    {
+        var all = Workspaces;
+        return all.FirstOrDefault(known => Same(known.Id, workspace)) ?? all.FirstOrDefault(known => Same(known.Title, workspace))
+            ?? throw new PanelException($"There is no workspace \"{workspace}\". There are: {string.Join(", ", all.Select(known => known.Id))}.");
+    }
+
+    private PanelException Missing(string panel)
+    {
+        return new PanelException($"There is no panel \"{panel}\". There are: {string.Join(", ", _host.Panels.Select(known => known.Id))}.");
+    }
+
+    private static bool Same(string? one, string? other)
+    {
+        return string.Equals(one, other, StringComparison.OrdinalIgnoreCase);
+    }
+}

@@ -152,20 +152,6 @@ public class ViewTests
     }
 
     [Fact]
-    public void TheBordersBetweenTheViewsCanBeDragged()
-    {
-        using var map = new MapDriver();
-        map.Drag(new Vector2(400, 100), new Vector2(200, 100));
-        Assert.Equal(0.25f, map.Map.State.SplitX, 2);
-        Assert.Equal(0.5f, map.Map.State.SplitY, 2);
-        Assert.InRange(map.Map.State.Panes[LevelView.Top].Size.X, 190, 210);
-        Assert.Empty(map.Selected());
-        map.Drag(new Vector2(map.Map.State.Panes[LevelView.Top].Size.X + 2, 300), new Vector2(400, 150)); // The crossing.
-        Assert.Equal(0.5f, map.Map.State.SplitX, 2);
-        Assert.Equal(0.25f, map.Map.State.SplitY, 2);
-    }
-
-    [Fact]
     public void FShowsTheSelectionInEveryView()
     {
         using var map = new MapDriver();
@@ -186,7 +172,7 @@ public class ViewTests
         map.Box("a", Vector3.Zero, Vector3.One);
         map.Input.MouseLocation = map.On(LevelView.Top, new Vector3(0.5f, 0, 0.5f));
         map.Input.Press(MouseButton.Left).Press(Key.B);
-        map.Map.Update(map.Input, 0.01, false, false);
+        map.Map.Update(map.Input, 0.01, null, false);
         map.Input.NextFrame();
         map.Frame(); // The button is still down when the mouse gets into the view.
         map.Input.Release(MouseButton.Left);

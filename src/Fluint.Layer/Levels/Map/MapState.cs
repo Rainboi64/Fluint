@@ -55,7 +55,7 @@ public sealed class MapState
         set;
     } = Environment.UserName is { Length: > 0 } name ? name : "you";
 
-    /// <summary>The view that fills the whole area, or null when all four are shown.</summary>
+    /// <summary>The view that has the space of all views for a while, or null when they are where the workspace has them.</summary>
     public LevelView? Maximised
     {
         get;
@@ -68,20 +68,6 @@ public sealed class MapState
         get;
         set;
     } = LevelView.Top;
-
-    /// <summary>How much of the width the left column of views has, 0 to 1.</summary>
-    public float SplitX
-    {
-        get;
-        set;
-    } = 0.5f;
-
-    /// <summary>How much of the height the upper row of views has, 0 to 1.</summary>
-    public float SplitY
-    {
-        get;
-        set;
-    } = 0.5f;
 
     /// <summary>The <see cref="IMapTool.Id" /> of the active tool.</summary>
     public string Tool

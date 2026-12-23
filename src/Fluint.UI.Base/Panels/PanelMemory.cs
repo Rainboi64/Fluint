@@ -1,0 +1,74 @@
+//
+// PanelMemory.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+
+namespace Fluint.UI.Base.Panels;
+
+/// <summary>What a panel on the screen has to know from one frame to the next, apart from what ImGui remembers itself.</summary>
+internal sealed class PanelMemory
+{
+    private readonly Dictionary<string, string> _reasons = new(StringComparer.Ordinal);
+
+    /// <summary>How wide the longest label was in the last frame. All fields begin behind it.</summary>
+    public float LabelWidth
+    {
+        get;
+        set;
+    }
+
+    /// <summary>The same for this frame, so far.</summary>
+    public float WidestLabel
+    {
+        get;
+        set;
+    }
+
+    /// <summary>The control that is, or was last, dragged.</summary>
+    public string? Drag
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>The value it had then.</summary>
+    public double DragStart
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>Whether this drag has changed anything yet.</summary>
+    public bool HasReported
+    {
+        get;
+        private set;
+    }
+
+    public void BeginDrag(string control, double value)
+    {
+        (Drag, DragStart, HasReported) = (control, value, false);
+    }
+
+    /// <summary>The drag has changed the value. Returns whether it had before.</summary>
+    public bool Report(string control)
+    {
+        var isContinuing = Drag == control && HasReported;
+        HasReported = Drag == control;
+        return isContinuing;
+    }
+
+    /// <summary>Whether a list has another reason to scroll than the last time it was asked.</summary>
+    public bool IsNewReason(string list, string reason)
+    {
+        var isNew = _reasons.GetValueOrDefault(list) != reason;
+        _reasons[list] = reason;
+        return isNew;
+    }
+}
