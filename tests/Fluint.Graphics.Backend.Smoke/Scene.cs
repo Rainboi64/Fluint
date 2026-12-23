@@ -4,10 +4,12 @@
 // Copyright (C) 2026 Yaman Alhalabi
 
 using System;
+using System.IO;
 using System.Linq;
 using Fluint.Editor.Base.Geometry;
 using Fluint.Graphics.API.Common;
 using Fluint.Graphics.API.Common.UI;
+using Fluint.Graphics.API.Common.Windowing;
 using Fluint.Graphics.Base;
 using Fluint.Graphics.Base.Geometry;
 using Fluint.Graphics.Base.Renderers;
@@ -16,9 +18,8 @@ using Fluint.Layer.Editor.Viewport;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Graphics.Common;
 using Fluint.Layer.Mathematics;
+using Fluint.Levels.Rendering;
 using ImGuiNET;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 
 namespace Fluint.Graphics.Backend.Smoke;
 
@@ -146,13 +147,12 @@ internal static class Scene
         }
 
         var pixels = device.ReadTexture(screen.TextureView);
-        using var image = SixLabors.ImageSharp.Image.LoadPixelData<Rgba32>(pixels, Width, Height);
         if (device.IsTextureOriginBottomLeft)
         {
-            Flip(image);
+            Flip(pixels);
         }
 
-        image.SaveAsPng(path);
+        File.WriteAllBytes(path, PngWriter.Write(Width, Height, pixels));
 
         puppet.Dispose();
         pipeline.Dispose();
@@ -192,19 +192,17 @@ internal static class Scene
         mesh.Invalidate();
     }
 
-    private static void Flip(Image<Rgba32> image)
+    private static void Flip(byte[] pixels)
     {
-        image.ProcessPixelRows(rows =>
+        const int stride = Width * 4;
+        var spare = new byte[stride];
+        for (var y = 0; y < Height / 2; y++)
         {
-            var spare = new Rgba32[rows.Width];
-            for (var y = 0; y < rows.Height / 2; y++)
-            {
-                var top = rows.GetRowSpan(y);
-                var bottom = rows.GetRowSpan(rows.Height - 1 - y);
-                top.CopyTo(spare);
-                bottom.CopyTo(top);
-                spare.CopyTo(bottom);
-            }
-        });
+            var top = pixels.AsSpan(y * stride, stride);
+            var bottom = pixels.AsSpan((Height - 1 - y) * stride, stride);
+            top.CopyTo(spare);
+            bottom.CopyTo(top);
+            spare.CopyTo(bottom);
+        }
     }
 }
