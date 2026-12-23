@@ -116,7 +116,11 @@ public class CommandConsole : ICommandConsole
             return _commandRunner.Run(command.ToLower(), args) ?? CommandResult.Unknown;
         }
 
-        return _gateway.Invoke(CommandCaller.Console, command.ToLower(), args) ?? CommandResult.Unknown;
+        // Normally the caller is the console. When a command drives this console ('load' runs a script
+        // through it), the lines belong to whoever called that command.
+        var caller = CommandContext.Current?.Caller ?? CommandCaller.Console;
+
+        return _gateway.Invoke(caller, command.ToLower(), args) ?? CommandResult.Unknown;
     }
 
     private string ReadLine()

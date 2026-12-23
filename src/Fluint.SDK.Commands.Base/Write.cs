@@ -7,7 +7,6 @@
 using System.IO;
 using System.Text.Json;
 using Fluint.Layer.Commands;
-using Fluint.Layer.DependencyInjection;
 
 namespace Fluint.SDK.Commands.Base;
 
@@ -16,18 +15,10 @@ namespace Fluint.SDK.Commands.Base;
 [CommandThread(CommandThread.Caller)]
 public class Write : Command<Write.Arguments>
 {
-    private readonly ModulePacket _packet;
-
-    public Write(ModulePacket packet)
-    {
-        _packet = packet;
-    }
-
     public override CommandResult Run(Arguments arguments)
     {
-        var runner = _packet.CreateScoped<ICommandRunner>();
-
-        var output = runner.Run(arguments.Command, arguments.CommandArguments);
+        // Through the context: the inner command runs for whoever called 'write'.
+        var output = Context.Run(arguments.Command, arguments.CommandArguments);
 
         // What the console would have shown: the message, or else the data as JSON.
         var text = output.Message

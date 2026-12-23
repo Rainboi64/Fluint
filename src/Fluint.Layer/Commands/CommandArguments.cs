@@ -29,8 +29,24 @@ public sealed class CommandArguments
         get;
     }
 
+    /// <summary>
+    ///     Who is calling and how to run other commands for them. Set by the runner; null for arguments that
+    ///     were bound by hand and never given to one.
+    /// </summary>
+    public CommandContext Context
+    {
+        get;
+        private init;
+    }
+
     /// <summary>The values the caller gave, by parameter name. Parameters that were left out are not in here.</summary>
     public IReadOnlyDictionary<string, object> Given => _values;
+
+    /// <summary>The same arguments, carrying <paramref name="context" />. For the code that runs a command.</summary>
+    public CommandArguments WithContext(CommandContext context)
+    {
+        return new CommandArguments(Descriptor, _values) { Context = context };
+    }
 
     /// <summary>Arguments for a call that gives none. Fails if the command has a required parameter.</summary>
     public static CommandArguments None(CommandDescriptor descriptor)

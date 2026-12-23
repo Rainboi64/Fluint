@@ -51,17 +51,17 @@ public class CommandGateway : ICommandGateway
     public CommandResult Invoke(CommandCaller caller, string name, JsonElement arguments)
     {
         var text = arguments.ValueKind == JsonValueKind.Undefined ? null : arguments.GetRawText();
-        return Invoke(caller, name, text, runner => runner.Run(name, arguments));
+        return Invoke(caller, name, text, (runner, context) => runner.Run(name, arguments, context));
     }
 
     public CommandResult Invoke(CommandCaller caller, string name, IReadOnlyList<string> tokens)
     {
         var text = tokens is null || tokens.Count == 0 ? null : JsonSerializer.Serialize(tokens);
-        return Invoke(caller, name, text, runner => runner.Run(name, tokens));
+        return Invoke(caller, name, text, (runner, context) => runner.Run(name, tokens, context));
     }
 
     private CommandResult Invoke(CommandCaller caller, string name, string arguments,
-        Func<ICommandRunner, CommandResult> run)
+        Func<ICommandRunner, CommandContext, CommandResult> run)
     {
         ArgumentNullException.ThrowIfNull(caller);
 
@@ -88,7 +88,13 @@ public class CommandGateway : ICommandGateway
         try
         {
             // Through the runner, so the command runs on the thread it declared, exactly as from the console.
-            result = run(_runner) ?? CommandResult.Unknown;
+            // The command is told who called it. If it runs other commands, those come back here as calls
+            // of the same caller: checked by the policy and written to the log like any other.
+            var context = new CommandContext(caller,
+                (inner, tokens) => Invoke(caller, inner, tokens),
+                (inner, json) => Invoke(caller, inner, json));
+
+            result = run(_runner, context) ?? CommandResult.Unknown;
         }
         catch (Exception e)
         {

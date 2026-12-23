@@ -30,8 +30,13 @@ public enum CommandAccess
 
     /// <summary>
     ///     Anything that reaches beyond the editor's own state: ends the process, reads or writes files the
-    ///     caller names, opens network connections, blocks for a long time, or runs other commands (which
-    ///     would let a caller reach a command it was not offered).
+    ///     caller names, opens network connections, blocks or starts threads without limit, or reaches into
+    ///     arbitrary modules.
     /// </summary>
+    /// <remarks>
+    ///     A command that runs other commands (<c>repeat</c>, <c>write</c>) is not dangerous for that reason:
+    ///     the inner command is checked against the caller's rights again (see <see cref="CommandContext" />).
+    ///     Such commands are Dangerous for what they add themselves: a file, a wait, a thread.
+    /// </remarks>
     Dangerous = 2
 }

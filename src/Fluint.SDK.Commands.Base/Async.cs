@@ -7,7 +7,7 @@ using Fluint.Layer.Diagnostics;
 namespace Fluint.SDK.Commands.Base;
 
 // Only starts a thread. The command it runs is marshalled by the runner like any other.
-// Dangerous: it runs another command by name, so whoever may call it may call everything.
+// Dangerous: it starts threads without limit. (The inner command is still checked against the caller's rights.)
 [Command("async", "Runs another command on a background thread and returns at once.",
     Access = CommandAccess.Dangerous)]
 [CommandThread(CommandThread.Caller)]
@@ -22,7 +22,9 @@ public class Async : Command<Async.Arguments>
 
     public override CommandResult Run(Arguments arguments)
     {
-        var runner = _packet.CreateScoped<ICommandRunner>();
+        // Copied into a local before the thread starts: the thread must run the inner command for the
+        // caller of this 'async', whatever else is running by the time it gets going.
+        var context = Context;
         var logger = _packet.GetSingleton<ILogger>();
 
         var command = arguments.Command;
@@ -34,7 +36,7 @@ public class Async : Command<Async.Arguments>
         {
             try
             {
-                var result = runner.Run(command, commandArguments);
+                var result = context.Run(command, commandArguments);
 
                 if (result.Status == CommandStatus.Failure)
                 {

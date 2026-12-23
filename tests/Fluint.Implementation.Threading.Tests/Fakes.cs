@@ -175,9 +175,16 @@ public class WhereAmI : Command<WhereAmI.Arguments>
         private set;
     }
 
+    public CommandCaller LastCaller
+    {
+        get;
+        private set;
+    }
+
     public override CommandResult Run(Arguments arguments)
     {
         LastThreadId = Environment.CurrentManagedThreadId;
+        LastCaller = Context.Caller;
         Ran.Release();
 
         return CommandResult.Ok(LastThreadId);

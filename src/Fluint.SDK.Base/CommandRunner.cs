@@ -28,19 +28,43 @@ public class CommandRunner : ICommandRunner
         _dispatcher = dispatcher;
     }
 
-    public CommandResult Run(string name, IReadOnlyList<string> tokens)
+    public CommandResult Run(string name, IReadOnlyList<string> tokens, CommandContext context = null)
     {
-        return Run(name, descriptor => CommandBinder.FromTokens(descriptor, tokens));
+        // Called without a context from inside a running command: a command running another one. That call
+        // belongs to the outer command's caller, so it goes back through that caller's context, where the
+        // access policy is applied again. A wrapper can therefore never run more than its caller may.
+        if (context is null && CommandContext.Current is { } outer)
+        {
+            return outer.Run(name, tokens);
+        }
+
+        return Run(name, context ?? ConsoleContext(), descriptor => CommandBinder.FromTokens(descriptor, tokens));
     }
 
-    public CommandResult Run(string name, JsonElement arguments)
+    public CommandResult Run(string name, JsonElement arguments, CommandContext context = null)
     {
-        return Run(name, descriptor => CommandBinder.FromJson(descriptor, arguments));
+        if (context is null && CommandContext.Current is { } outer)
+        {
+            return outer.Run(name, arguments);
+        }
+
+        return Run(name, context ?? ConsoleContext(), descriptor => CommandBinder.FromJson(descriptor, arguments));
+    }
+
+    // Nobody said who is calling and no command is running: this is the trusted, direct use of the runner
+    // (the console in a host without a gateway, a test). Commands it runs may run others the same way.
+    private CommandContext ConsoleContext()
+    {
+        CommandContext context = null;
+        context = new CommandContext(CommandCaller.Console,
+            (name, tokens) => Run(name, tokens, context),
+            (name, arguments) => Run(name, arguments, context));
+        return context;
     }
 
     // Every way of running a command (the console, 'load', 'repeat', 'async', 'write', the gateway) comes
     // through here, so this is the one place that binds arguments and decides which thread it runs on.
-    private CommandResult Run(string name, Func<CommandDescriptor, CommandArguments> bind)
+    private CommandResult Run(string name, CommandContext context, Func<CommandDescriptor, CommandArguments> bind)
     {
         if (string.IsNullOrWhiteSpace(name) || name.StartsWith('#'))
         {
@@ -61,7 +85,7 @@ public class CommandRunner : ICommandRunner
         {
             // Bound here, on the caller's thread: a call with bad arguments is answered at once and never
             // takes a slot in the main thread's queue.
-            arguments = bind(descriptor);
+            arguments = bind(descriptor).WithContext(context);
         }
         catch (CommandBindingException e)
         {
@@ -70,9 +94,19 @@ public class CommandRunner : ICommandRunner
 
         try
         {
+            // The context is made current on the thread that really runs the command: for a main-thread
+            // command that is the editor's thread, not the caller's, so it is set inside the queued work.
+            CommandResult Execute()
+            {
+                using (CommandContext.Enter(context))
+                {
+                    return command.Run(arguments);
+                }
+            }
+
             var result = _dispatcher is null || descriptor.Thread == CommandThread.Caller
-                ? command.Run(arguments)
-                : _dispatcher.Invoke(() => command.Run(arguments));
+                ? Execute()
+                : _dispatcher.Invoke(Execute);
 
             return result ?? CommandResult.Unknown;
         }

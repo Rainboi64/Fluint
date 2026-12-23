@@ -28,6 +28,8 @@ internal static class Packets
         modules.MapSingleton(typeof(ICommandAccessPolicy), typeof(CommandAccessPolicy));
         modules.AddInstance<ICommandAuditLog>(new RecordingAuditLog());
         modules.AddInstance<IConfigurationManager>(configuration);
+        modules.MapTransient(typeof(ICommandConsole), typeof(CommandConsole));
+        modules.AddInstance<Fluint.Layer.Diagnostics.ILogger>(SilentLogger.Create());
         modules.AddInstanced(typeof(HelpCommand));
         modules.AddInstanced(typeof(ListCommand));
 
