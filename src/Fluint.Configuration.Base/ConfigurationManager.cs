@@ -51,6 +51,11 @@ public class ConfigurationManager : IConfigurationManager
     private readonly string _rootDirectory;
     private readonly Action<string> _warn;
 
+    // Warnings found while _gate is held. They are reported after it is released: reporting goes through the
+    // logger, the logger comes from the container, and the container has locks of its own. Calling out of this
+    // class while holding _gate is how two threads end up waiting for each other forever (a deadlock).
+    private readonly List<string> _pendingWarnings = [];
+
     // The container builds modules through their first public constructor, so this stays the only public one.
     public ConfigurationManager(ModulePacket packet) : this(DefaultRootDirectory, null)
     {
@@ -76,6 +81,8 @@ public class ConfigurationManager : IConfigurationManager
     public T Get<T>() where T : IConfiguration
     {
         var type = typeof(T);
+        T result;
+        string[] warnings;
 
         lock (_gate)
         {
@@ -101,14 +108,25 @@ public class ConfigurationManager : IConfigurationManager
                     }
                     catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
                     {
-                        _warn($"Could not write default settings to '{path}': {exception.Message}");
+                        _pendingWarnings.Add(
+                            $"Could not write default settings to '{path}': {exception.Message}");
                     }
                 }
             }
 
             _configs[type] = loaded;
-            return (T)loaded;
+            result = (T)loaded;
+
+            warnings = _pendingWarnings.ToArray();
+            _pendingWarnings.Clear();
         }
+
+        foreach (var warning in warnings)
+        {
+            _warn(warning);
+        }
+
+        return result;
     }
 
     public void Add(IConfiguration configuration)
@@ -165,7 +183,7 @@ public class ConfigurationManager : IConfigurationManager
         {
             // The file is there but cannot be read right now (locked by an editor, no permission). It may be
             // perfectly good, so it must not be replaced.
-            _warn($"Could not read settings file '{path}', using defaults for this run: {exception.Message}");
+            _pendingWarnings.Add($"Could not read settings file '{path}', using defaults for this run: {exception.Message}");
             mayWriteDefaults = false;
             return null;
         }
@@ -194,13 +212,14 @@ public class ConfigurationManager : IConfigurationManager
         try
         {
             File.Move(path, aside, overwrite: true);
-            _warn($"Settings file '{path}' could not be read ({problem}). " +
-                  $"It was kept as '{aside}' and the defaults are used instead.");
+            _pendingWarnings.Add($"Settings file '{path}' could not be read ({problem}). " +
+                                 $"It was kept as '{aside}' and the defaults are used instead.");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
-            _warn($"Settings file '{path}' could not be read ({problem}) and could not be moved aside " +
-                  $"({exception.Message}). The defaults are used for this run and the file is left as it is.");
+            _pendingWarnings.Add(
+                $"Settings file '{path}' could not be read ({problem}) and could not be moved aside " +
+                $"({exception.Message}). The defaults are used for this run and the file is left as it is.");
             mayWriteDefaults = false;
         }
 
@@ -262,14 +281,17 @@ public class ConfigurationManager : IConfigurationManager
 
     private void WarnThroughLogger(string message)
     {
-        // The logger is a module like this one, and may not exist yet when the first settings are read
-        // during startup. The console always does.
+        // The logger is a module like this one. It may be missing, or be in the middle of being built by the
+        // very call that led here. The console is always there.
         ILogger logger = null;
         try
         {
-            logger = _packet?.GetSingleton<ILogger>();
+            if (_packet is not null && _packet.IsRegistered(typeof(ILogger)))
+            {
+                logger = _packet.GetSingleton<ILogger>();
+            }
         }
-        catch (KeyNotFoundException)
+        catch (Exception exception) when (exception is ModuleException or ObjectDisposedException)
         {
         }
 

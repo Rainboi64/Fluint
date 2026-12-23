@@ -6,8 +6,10 @@
 using System;
 using System.IO;
 using Fluint.Layer;
+using Fluint.Layer.Miscellaneous;
 using Fluint.Layer.Runtime;
 using Fluint.Layer.SDK;
+using Fluint.Storage;
 
 namespace Fluint.SDK;
 
@@ -20,7 +22,12 @@ public class Sdk
     {
         var moduleDirectory = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, BaseFileLocation);
         var manifest = new StartupManifest(Environment.GetCommandLineArgs(), moduleDirectory, VersionDetails);
-        var manager = new InstanceManager(manifest);
+
+        // Opened by the host before any module is loaded; see Editor.Start for the same lines.
+        using var storage = ApplicationDatabase.OpenOrRecover(null, aside => ConsoleHelper.WriteWarning(
+            $"The state database was damaged and has been replaced by an empty one. The old file was kept as \"{aside}\"."));
+
+        var manager = new InstanceManager(manifest, configureServices: storage.RegisterWith);
 
         manager.CreateInstance<SdkInstance>();
         manager.StartAll();

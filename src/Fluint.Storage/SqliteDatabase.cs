@@ -5,8 +5,10 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
+using Fluint.Layer.Storage;
 using Microsoft.Data.Sqlite;
 
 namespace Fluint.Storage;
@@ -35,6 +37,7 @@ namespace Fluint.Storage;
 public sealed class SqliteDatabase : IDisposable
 {
     private readonly string _connectionString;
+    private readonly string _readOnlyConnectionString;
     private readonly Lock _writeGate = new();
     private bool _disposed;
 
@@ -49,6 +52,16 @@ public sealed class SqliteDatabase : IDisposable
             // per connection, not stored in the file, so it has to be asked for on every connection.
             ForeignKeys = true,
             Pooling = true
+        }.ToString();
+
+        // For Inspect. The file is opened read-only by SQLite itself, so no statement run on such a
+        // connection can change it. Not pooled: it is used rarely and must never be mixed up with the
+        // connections above.
+        _readOnlyConnectionString = new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false
         }.ToString();
     }
 
@@ -159,6 +172,70 @@ public sealed class SqliteDatabase : IDisposable
             transaction.Commit();
             // Reaching the end of the using block without Commit (because work threw) rolls back.
             return result;
+        }
+    }
+
+    /// <summary>
+    ///     Runs SQL typed by a person (the console's <c>sql</c> command) and returns the rows of the first
+    ///     statement that produces any. The SQL is not checked or parsed here; it is safe because the connection
+    ///     it runs on was opened read-only, so SQLite refuses every change.
+    /// </summary>
+    /// <remarks>
+    ///     This is the one place SQL text comes from outside the program. That is acceptable only because the
+    ///     person typing it already owns the file, and the connection cannot write. Application code never
+    ///     builds SQL from values; see <see cref="SqliteCommandExtensions.Command" />.
+    /// </remarks>
+    /// <exception cref="StorageException">The statement tried to change the database.</exception>
+    /// <exception cref="SqliteException">The SQL is not valid.</exception>
+    public StorageQueryResult Inspect(string sql, int maxRows)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sql);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxRows, 1);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        const int sqliteReadOnly = 8; // SQLITE_READONLY: "attempt to write a readonly database"
+
+        try
+        {
+            using var connection = new SqliteConnection(_readOnlyConnectionString);
+            connection.Open();
+
+            using var command = connection.Command(sql);
+            using var reader = command.ExecuteReader();
+
+            var columns = new string[reader.FieldCount];
+            for (var index = 0; index < columns.Length; index++)
+            {
+                columns[index] = reader.GetName(index);
+            }
+
+            var rows = new List<IReadOnlyList<object>>();
+            var truncated = false;
+
+            while (reader.Read())
+            {
+                if (rows.Count == maxRows)
+                {
+                    truncated = true;
+                    break;
+                }
+
+                var row = new object[columns.Length];
+                for (var index = 0; index < row.Length; index++)
+                {
+                    row[index] = reader.IsDBNull(index) ? null! : reader.GetValue(index);
+                }
+
+                rows.Add(row);
+            }
+
+            return new StorageQueryResult(columns, rows, truncated);
+        }
+        catch (SqliteException exception) when (exception.SqliteErrorCode == sqliteReadOnly)
+        {
+            throw new StorageException(
+                "That statement would change the database, and this connection can only read. " +
+                "Nothing was changed.", exception);
         }
     }
 

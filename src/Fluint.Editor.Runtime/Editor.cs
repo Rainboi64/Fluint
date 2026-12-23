@@ -18,6 +18,7 @@ using Fluint.Layer.Runtime;
 using Fluint.Layer.SDK;
 using Fluint.Layer.UI;
 using Fluint.Layer.Windowing;
+using Fluint.Storage;
 
 namespace Fluint.Runtime;
 
@@ -36,7 +37,13 @@ public static class Editor
             $"Good {timeName} [blue]{username}[/blue] Welcome to [red]Fluint[/red] [magenta]{VersionDetails}[/magenta].");
 
         var manifest = new StartupManifest(Environment.GetCommandLineArgs(), moduleDirectory, VersionDetails);
-        var manager = new InstanceManager(manifest);
+
+        // The application database is opened by the host, before any module is loaded, and closed when this
+        // method returns. The modules receive it through the container; they never open it themselves.
+        using var storage = ApplicationDatabase.OpenOrRecover(null, aside => ConsoleHelper.WriteWarning(
+            $"The state database was damaged and has been replaced by an empty one. The old file was kept as \"{aside}\"."));
+
+        var manager = new InstanceManager(manifest, configureServices: storage.RegisterWith);
 
         ModulePacket packet;
         

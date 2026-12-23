@@ -13,12 +13,12 @@ namespace Fluint.Layer.Storage;
 /// </summary>
 /// <remarks>
 ///     This is only the contract. The implementation lives in <c>Fluint.Storage</c>, which the executables
-///     reference directly: the host opens the database before any module is loaded and hands this instance to
-///     the container. It is marked <see cref="IModule" /> only so the container can hand it out like any other
-///     service; it is never discovered by scanning the <c>base</c> folder.
+///     reference directly: the host opens the database before any module is loaded and registers the open
+///     instance with <c>ModuleCollection.AddInstance</c>. It is a host service, not a module: it is never
+///     discovered by scanning the <c>base</c> folder, so it does not derive from <see cref="IModule" />.
+///     A module receives it as a constructor parameter or through <c>ModulePacket.Resolve</c>.
 /// </remarks>
-[Initialization(InitializationMethod.Singleton)]
-public interface IApplicationStorage : IModule
+public interface IApplicationStorage
 {
     /// <summary>
     ///     Small named values such as window layout or recent files.

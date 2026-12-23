@@ -7,6 +7,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Storage;
 using Microsoft.Data.Sqlite;
 
@@ -39,9 +40,10 @@ public sealed class ApplicationDatabaseOptions
 /// <summary>
 ///     The application database: one SQLite file per install that holds what the program writes for itself
 ///     (state, console history, module overrides). The host creates it at startup, before modules load, and
-///     disposes it at exit. Modules only ever see it as <see cref="IApplicationStorage" />.
+///     disposes it at exit. Modules only ever see it as <see cref="IApplicationStorage" />; tools that look
+///     inside it see it as <see cref="IStorageInspector" />.
 /// </summary>
-public sealed class ApplicationDatabase : IApplicationStorage, IDisposable
+public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector, IDisposable
 {
     public const string DefaultFileName = "fluint-state.db";
 
@@ -158,6 +160,29 @@ public sealed class ApplicationDatabase : IApplicationStorage, IDisposable
             onRecovered(aside);
             return Open(path, options);
         }
+    }
+
+    /// <summary>
+    ///     Hands this open database to the module container, under the two contracts modules may ask for.
+    ///     Pass it to <c>InstanceManager</c> as <c>configureServices: storage.RegisterWith</c>.
+    /// </summary>
+    /// <remarks>
+    ///     The host still owns the database: the container never disposes an instance it was given, so the
+    ///     host disposes it after the runtimes have stopped.
+    /// </remarks>
+    public void RegisterWith(ModuleCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.AddInstance<IApplicationStorage>(this);
+        services.AddInstance<IStorageInspector>(this);
+    }
+
+    string IStorageInspector.Path => Database.Path;
+
+    StorageQueryResult IStorageInspector.Query(string sql, int maxRows)
+    {
+        return Database.Inspect(sql, maxRows);
     }
 
     public void Dispose()

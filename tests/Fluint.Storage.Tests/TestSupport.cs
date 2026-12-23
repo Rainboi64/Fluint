@@ -59,7 +59,7 @@ public sealed class ManualTimeProvider(DateTimeOffset now) : TimeProvider
     }
 }
 
-internal static class Sql
+internal static class SqliteTestExtensions
 {
     public static void Execute(this SqliteConnection connection, string sql,
         params (string Name, object Value)[] parameters)
