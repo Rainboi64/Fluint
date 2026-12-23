@@ -119,7 +119,7 @@ public struct Matrix3x2
     /// </summary>
     public Vector2 Row1
     {
-        get => new(M11, M12);
+        readonly get => new(M11, M12);
         set
         {
             M11 = value.X;
@@ -132,7 +132,7 @@ public struct Matrix3x2
     /// </summary>
     public Vector2 Row2
     {
-        get => new(M21, M22);
+        readonly get => new(M21, M22);
         set
         {
             M21 = value.X;
@@ -145,7 +145,7 @@ public struct Matrix3x2
     /// </summary>
     public Vector2 Row3
     {
-        get => new(M31, M32);
+        readonly get => new(M31, M32);
         set
         {
             M31 = value.X;
@@ -158,7 +158,7 @@ public struct Matrix3x2
     /// </summary>
     public Vector3 Column1
     {
-        get => new(M11, M21, M31);
+        readonly get => new(M11, M21, M31);
         set
         {
             M11 = value.X;
@@ -172,7 +172,7 @@ public struct Matrix3x2
     /// </summary>
     public Vector3 Column2
     {
-        get => new(M12, M22, M32);
+        readonly get => new(M12, M22, M32);
         set
         {
             M12 = value.X;
@@ -186,7 +186,7 @@ public struct Matrix3x2
     /// </summary>
     public Vector2 TranslationVector
     {
-        get => new(M31, M32);
+        readonly get => new(M31, M32);
         set
         {
             M31 = value.X;
@@ -199,7 +199,7 @@ public struct Matrix3x2
     /// </summary>
     public Vector2 ScaleVector
     {
-        get => new(M11, M22);
+        readonly get => new(M11, M22);
         set
         {
             M11 = value.X;
@@ -227,7 +227,7 @@ public struct Matrix3x2
     /// </exception>
     public float this[int index]
     {
-        get
+        readonly get
         {
             return index switch
             {
@@ -322,7 +322,7 @@ public struct Matrix3x2
     ///     Creates an array containing the elements of the matrix.
     /// </summary>
     /// <returns>A sixteen-element array containing the components of the matrix.</returns>
-    public float[] ToArray()
+    public readonly float[] ToArray()
     {
         return [M11, M12, M21, M22, M31, M32];
     }
@@ -681,7 +681,7 @@ public struct Matrix3x2
     ///     Calculates the determinant of this matrix.
     /// </summary>
     /// <returns>Result of the determinant.</returns>
-    public float Determinant()
+    public readonly float Determinant()
     {
         return M11 * M22 - M12 * M21;
     }
@@ -1055,7 +1055,7 @@ public struct Matrix3x2
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public override string ToString()
+    public override readonly string ToString()
     {
         return string.Format(CultureInfo.CurrentCulture, "[M11:{0} M12:{1}] [M21:{2} M22:{3}] [M31:{4} M32:{5}]",
             M11, M12, M21, M22, M31, M32);
@@ -1089,7 +1089,7 @@ public struct Matrix3x2
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public string ToString(IFormatProvider formatProvider)
+    public readonly string ToString(IFormatProvider formatProvider)
     {
         return string.Format(formatProvider, "[M11:{0} M12:{1}] [M21:{2} M22:{3}] [M31:{4} M32:{5}]",
             M11.ToString(formatProvider), M12.ToString(formatProvider),
@@ -1124,7 +1124,7 @@ public struct Matrix3x2
     /// <returns>
     ///     A hash code for this instance, suitable for use in hashing algorithms and data structures like a hash table.
     /// </returns>
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         unchecked
         {
@@ -1145,7 +1145,7 @@ public struct Matrix3x2
     /// <returns>
     ///     <c>true</c> if the specified <see cref="Matrix3x2" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
-    public bool Equals(ref Matrix3x2 other)
+    public readonly bool Equals(ref Matrix3x2 other)
     {
         return MathUtil.NearEqual(other.M11, M11) &&
                MathUtil.NearEqual(other.M12, M12) &&

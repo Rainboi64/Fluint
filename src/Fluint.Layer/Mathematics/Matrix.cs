@@ -117,7 +117,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </summary>
     public Vector3 Up
     {
-        get
+        readonly get
         {
             Vector3 vector3;
             vector3.X = M21;
@@ -138,7 +138,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </summary>
     public Vector3 Down
     {
-        get
+        readonly get
         {
             Vector3 vector3;
             vector3.X = -M21;
@@ -159,7 +159,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </summary>
     public Vector3 Right
     {
-        get
+        readonly get
         {
             Vector3 vector3;
             vector3.X = M11;
@@ -180,7 +180,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </summary>
     public Vector3 Left
     {
-        get
+        readonly get
         {
             Vector3 vector3;
             vector3.X = -M11;
@@ -201,7 +201,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </summary>
     public Vector3 Forward
     {
-        get
+        readonly get
         {
             Vector3 vector3;
             vector3.X = -M31;
@@ -222,7 +222,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </summary>
     public Vector3 Backward
     {
-        get
+        readonly get
         {
             Vector3 vector3;
             vector3.X = M31;
@@ -340,7 +340,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </summary>
     public Vector4 Row1
     {
-        get => new(M11, M12, M13, M14);
+        readonly get => new(M11, M12, M13, M14);
         set
         {
             M11 = value.X;
@@ -355,7 +355,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </summary>
     public Vector4 Row2
     {
-        get => new(M21, M22, M23, M24);
+        readonly get => new(M21, M22, M23, M24);
         set
         {
             M21 = value.X;
@@ -370,7 +370,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </summary>
     public Vector4 Row3
     {
-        get => new(M31, M32, M33, M34);
+        readonly get => new(M31, M32, M33, M34);
         set
         {
             M31 = value.X;
@@ -385,7 +385,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </summary>
     public Vector4 Row4
     {
-        get => new(M41, M42, M43, M44);
+        readonly get => new(M41, M42, M43, M44);
         set
         {
             M41 = value.X;
@@ -400,7 +400,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </summary>
     public Vector4 Column1
     {
-        get => new(M11, M21, M31, M41);
+        readonly get => new(M11, M21, M31, M41);
         set
         {
             M11 = value.X;
@@ -415,7 +415,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </summary>
     public Vector4 Column2
     {
-        get => new(M12, M22, M32, M42);
+        readonly get => new(M12, M22, M32, M42);
         set
         {
             M12 = value.X;
@@ -430,7 +430,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </summary>
     public Vector4 Column3
     {
-        get => new(M13, M23, M33, M43);
+        readonly get => new(M13, M23, M33, M43);
         set
         {
             M13 = value.X;
@@ -445,7 +445,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </summary>
     public Vector4 Column4
     {
-        get => new(M14, M24, M34, M44);
+        readonly get => new(M14, M24, M34, M44);
         set
         {
             M14 = value.X;
@@ -460,7 +460,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </summary>
     public Vector3 TranslationVector
     {
-        get => new(M41, M42, M43);
+        readonly get => new(M41, M42, M43);
         set
         {
             M41 = value.X;
@@ -474,7 +474,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </summary>
     public Vector3 ScaleVector
     {
-        get => new(M11, M22, M33);
+        readonly get => new(M11, M22, M33);
         set
         {
             M11 = value.X;
@@ -503,7 +503,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// </exception>
     public float this[int index]
     {
-        get
+        readonly get
         {
             return index switch
             {
@@ -638,7 +638,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     ///     Calculates the determinant of the matrix.
     /// </summary>
     /// <returns>The determinant of the matrix.</returns>
-    public float Determinant()
+    public readonly float Determinant()
     {
         var temp1 = M33 * M44 - M34 * M43;
         var temp2 = M32 * M44 - M34 * M42;
@@ -782,7 +782,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// <remarks>
     ///     This method is designed to decompose an SRT transformation matrix only. also I bet this is fucky wucky slow :(
     /// </remarks>
-    public bool Decompose(out Vector3 scale, out Quaternion rotation, out Vector3 translation)
+    public readonly bool Decompose(out Vector3 scale, out Quaternion rotation, out Vector3 translation)
     {
         //Source: Unknown
         //References: http://www.gamedev.net/community/forums/topic.asp?topic_id=441695
@@ -836,7 +836,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// <remarks>
     ///     This method is designed to decompose only an SRT transformation matrix that has the same scale in every axis.
     /// </remarks>
-    public bool DecomposeUniformScale(out float scale, out Quaternion rotation, out Vector3 translation)
+    public readonly bool DecomposeUniformScale(out float scale, out Quaternion rotation, out Vector3 translation)
     {
         //Get the translation.
         translation.X = M41;
@@ -982,7 +982,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     ///     Creates an array containing the elements of the matrix.
     /// </summary>
     /// <returns>A sixteen-element array containing the components of the matrix.</returns>
-    public float[] ToArray()
+    public readonly float[] ToArray()
     {
         return [M11, M12, M13, M14, M21, M22, M23, M24, M31, M32, M33, M34, M41, M42, M43, M44];
     }
@@ -3351,7 +3351,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public override string ToString()
+    public override readonly string ToString()
     {
         return string.Format(CultureInfo.CurrentCulture,
             "[M11:{0} M12:{1} M13:{2} M14:{3}] [M21:{4} M22:{5} M23:{6} M24:{7}] [M31:{8} M32:{9} M33:{10} M34:{11}] [M41:{12} M42:{13} M43:{14} M44:{15}]",
@@ -3391,7 +3391,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public string ToString(IFormatProvider formatProvider)
+    public readonly string ToString(IFormatProvider formatProvider)
     {
         return string.Format(formatProvider,
             "[M11:{0} M12:{1} M13:{2} M14:{3}] [M21:{4} M22:{5} M23:{6} M24:{7}] [M31:{8} M32:{9} M33:{10} M34:{11}] [M41:{12} M42:{13} M43:{14} M44:{15}]",
@@ -3438,7 +3438,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// <returns>
     ///     A hash code for this instance, suitable for use in hashing algorithms and data structures like a hash table.
     /// </returns>
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         unchecked
         {
@@ -3469,7 +3469,7 @@ public struct Matrix : IEquatable<Matrix>, IFormattable
     /// <returns>
     ///     <c>true</c> if the specified <see cref="Matrix" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
-    public bool Equals(ref Matrix other)
+    public readonly bool Equals(ref Matrix other)
     {
         return MathUtil.NearEqual(other.M11, M11) &&
                MathUtil.NearEqual(other.M12, M12) &&

@@ -124,7 +124,7 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
     /// </summary>
     public float Revolutions
     {
-        get => MathUtil.RadiansToRevolutions(radians);
+        readonly get => MathUtil.RadiansToRevolutions(radians);
         set => radians = MathUtil.RevolutionsToRadians(value);
     }
 
@@ -133,7 +133,7 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
     /// </summary>
     public float Degrees
     {
-        get => MathUtil.RadiansToDegrees(radians);
+        readonly get => MathUtil.RadiansToDegrees(radians);
         set => radians = MathUtil.DegreesToRadians(value);
     }
 
@@ -145,7 +145,7 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
     /// </summary>
     public float Minutes
     {
-        get
+        readonly get
         {
             var degrees = MathUtil.RadiansToDegrees(radians);
 
@@ -178,7 +178,7 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
     /// </summary>
     public float Seconds
     {
-        get
+        readonly get
         {
             var degrees = MathUtil.RadiansToDegrees(radians);
 
@@ -220,7 +220,7 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
     /// </summary>
     public float Radians
     {
-        get => radians;
+        readonly get => radians;
         set => radians = value;
     }
 
@@ -230,7 +230,7 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
     /// </summary>
     public float Milliradians
     {
-        get => radians / (Milliradian * MathUtil.TwoPi);
+        readonly get => radians / (Milliradian * MathUtil.TwoPi);
         set => radians = value * (Milliradian * MathUtil.TwoPi);
     }
 
@@ -239,7 +239,7 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
     /// </summary>
     public float Gradians
     {
-        get => MathUtil.RadiansToGradians(radians);
+        readonly get => MathUtil.RadiansToGradians(radians);
         set => radians = MathUtil.RadiansToGradians(value);
     }
 
@@ -247,53 +247,53 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
     ///     Gets a System.Boolean that determines whether this SharpDX.Angle
     ///     is a right angle (i.e. 90° or π/2).
     /// </summary>
-    public bool IsRight => radians == MathUtil.PiOverTwo;
+    public readonly bool IsRight => radians == MathUtil.PiOverTwo;
 
     /// <summary>
     ///     Gets a System.Boolean that determines whether this SharpDX.Angle
     ///     is a straight angle (i.e. 180° or π).
     /// </summary>
-    public bool IsStraight => radians == MathUtil.Pi;
+    public readonly bool IsStraight => radians == MathUtil.Pi;
 
     /// <summary>
     ///     Gets a System.Boolean that determines whether this SharpDX.Angle
     ///     is a full rotation angle (i.e. 360° or 2π).
     /// </summary>
-    public bool IsFullRotation => radians == MathUtil.TwoPi;
+    public readonly bool IsFullRotation => radians == MathUtil.TwoPi;
 
     /// <summary>
     ///     Gets a System.Boolean that determines whether this SharpDX.Angle
     ///     is an oblique angle (i.e. is not 90° or a multiple of 90°).
     /// </summary>
-    public bool IsOblique => WrapPositive(this).radians != MathUtil.PiOverTwo;
+    public readonly bool IsOblique => WrapPositive(this).radians != MathUtil.PiOverTwo;
 
     /// <summary>
     ///     Gets a System.Boolean that determines whether this SharpDX.Angle
     ///     is an acute angle (i.e. less than 90° but greater than 0°).
     /// </summary>
-    public bool IsAcute => radians > 0.0 && radians < MathUtil.PiOverTwo;
+    public readonly bool IsAcute => radians > 0.0 && radians < MathUtil.PiOverTwo;
 
     /// <summary>
     ///     Gets a System.Boolean that determines whether this SharpDX.Angle
     ///     is an obtuse angle (i.e. greater than 90° but less than 180°).
     /// </summary>
-    public bool IsObtuse => radians > MathUtil.PiOverTwo && radians < MathUtil.Pi;
+    public readonly bool IsObtuse => radians > MathUtil.PiOverTwo && radians < MathUtil.Pi;
 
     /// <summary>
     ///     Gets a System.Boolean that determines whether this SharpDX.Angle
     ///     is a reflex angle (i.e. greater than 180° but less than 360°).
     /// </summary>
-    public bool IsReflex => radians > MathUtil.Pi && radians < MathUtil.TwoPi;
+    public readonly bool IsReflex => radians > MathUtil.Pi && radians < MathUtil.TwoPi;
 
     /// <summary>
     ///     Gets a SharpDX.AngleSingle instance that complements this angle (i.e. the two angles add to 90°).
     /// </summary>
-    public AngleSingle Complement => new(MathUtil.PiOverTwo - radians, AngleType.Radian);
+    public readonly AngleSingle Complement => new(MathUtil.PiOverTwo - radians, AngleType.Radian);
 
     /// <summary>
     ///     Gets a SharpDX.AngleSingle instance that supplements this angle (i.e. the two angles add to 180°).
     /// </summary>
-    public AngleSingle Supplement => new(MathUtil.Pi - radians, AngleType.Radian);
+    public readonly AngleSingle Supplement => new(MathUtil.Pi - radians, AngleType.Radian);
 
     /// <summary>
     ///     Wraps the SharpDX.AngleSingle given in the value argument to be in the range [π, -π].
@@ -563,7 +563,7 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
     ///     to the other. If the value is greater than zero, the current instance is
     ///     greater than the other.
     /// </returns>
-    public int CompareTo(object other)
+    public readonly int CompareTo(object other)
     {
         if (other == null)
         {
@@ -603,7 +603,7 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
     ///     to the other. If the value is greater than zero, the current instance is
     ///     greater than the other.
     /// </returns>
-    public int CompareTo(AngleSingle other)
+    public readonly int CompareTo(AngleSingle other)
     {
         if (radians > other.radians)
         {
@@ -627,7 +627,7 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
     ///     Returns true if this SharpDX.AngleSingle object and another have the same value;
     ///     otherwise, false.
     /// </returns>
-    public bool Equals(AngleSingle other)
+    public readonly bool Equals(AngleSingle other)
     {
         return this == other;
     }
@@ -638,7 +638,7 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public override string ToString()
+    public override readonly string ToString()
     {
         return string.Format(CultureInfo.CurrentCulture, MathUtil.RadiansToDegrees(radians).ToString("0.##°"));
     }
@@ -668,7 +668,7 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public string ToString(IFormatProvider formatProvider)
+    public readonly string ToString(IFormatProvider formatProvider)
     {
         return string.Format(formatProvider, MathUtil.RadiansToDegrees(radians).ToString("0.##°"));
     }
@@ -696,7 +696,7 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
     ///     Returns a hash code for this SharpDX.AngleSingle instance.
     /// </summary>
     /// <returns>A 32-bit signed integer hash code.</returns>
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         return radiansInt;
     }
@@ -712,7 +712,7 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
     ///     its value is equal to the value of the current SharpDX.Angle
     ///     object; otherwise, false.
     /// </returns>
-    public override bool Equals(object obj)
+    public override readonly bool Equals(object obj)
     {
         return obj is AngleSingle && this == (AngleSingle)obj;
     }

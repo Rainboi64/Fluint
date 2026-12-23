@@ -50,7 +50,7 @@ public struct Point : IEquatable<Point>
     ///     <c>true</c> if the specified <see cref="System.Object" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(ref Point other)
+    public readonly bool Equals(ref Point other)
     {
         return other.X == X && other.Y == Y;
     }
@@ -81,7 +81,7 @@ public struct Point : IEquatable<Point>
     }
 
     /// <inheritdoc />
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         unchecked
         {
@@ -117,7 +117,7 @@ public struct Point : IEquatable<Point>
         return !left.Equals(ref right);
     }
 
-    public override string ToString()
+    public override readonly string ToString()
     {
         return string.Format("({0},{1})", X, Y);
     }

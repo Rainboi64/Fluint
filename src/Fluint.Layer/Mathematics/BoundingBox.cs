@@ -41,27 +41,27 @@ public struct BoundingBox : IEquatable<BoundingBox>, IFormattable
     /// <summary>
     ///     Returns the width of the bounding box
     /// </summary>
-    public float Width => Maximum.X - Minimum.X;
+    public readonly float Width => Maximum.X - Minimum.X;
 
     /// <summary>
     ///     Returns the height of the bounding box
     /// </summary>
-    public float Height => Maximum.Y - Minimum.Y;
+    public readonly float Height => Maximum.Y - Minimum.Y;
 
     /// <summary>
     ///     Returns the height of the bounding box
     /// </summary>
-    public float Depth => Maximum.Z - Minimum.Z;
+    public readonly float Depth => Maximum.Z - Minimum.Z;
 
     /// <summary>
     ///     Returns the size of the bounding box
     /// </summary>
-    public Vector3 Size => Maximum - Minimum;
+    public readonly Vector3 Size => Maximum - Minimum;
 
     /// <summary>
     ///     Returns the size of the bounding box
     /// </summary>
-    public Vector3 Center => (Maximum + Minimum) * 0.5f;
+    public readonly Vector3 Center => (Maximum + Minimum) * 0.5f;
 
     /// <summary>
     ///     Retrieves the eight corners of the bounding box.
@@ -78,7 +78,7 @@ public struct BoundingBox : IEquatable<BoundingBox>, IFormattable
     ///     Retrieves the eight corners of the bounding box.
     /// </summary>
     /// <returns>An array of points representing the eight corners of the bounding box.</returns>
-    public void GetCorners(Vector3[] corners)
+    public readonly void GetCorners(Vector3[] corners)
     {
         corners[0] = new Vector3(Minimum.X, Maximum.Y, Maximum.Z);
         corners[1] = new Vector3(Maximum.X, Maximum.Y, Maximum.Z);
@@ -484,7 +484,7 @@ public struct BoundingBox : IEquatable<BoundingBox>, IFormattable
     ///     <c>true</c> if the specified <see cref="Vector4" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(ref BoundingBox value)
+    public readonly bool Equals(ref BoundingBox value)
     {
         return Minimum == value.Minimum && Maximum == value.Maximum;
     }

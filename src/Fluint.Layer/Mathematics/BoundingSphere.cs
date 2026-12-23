@@ -466,7 +466,7 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, IFormattable
     ///     <c>true</c> if the specified <see cref="Vector4" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(ref BoundingSphere value)
+    public readonly bool Equals(ref BoundingSphere value)
     {
         return Center == value.Center && Radius == value.Radius;
     }

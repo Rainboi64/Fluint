@@ -213,7 +213,7 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, IFormattable
     /// </exception>
     public byte this[int index]
     {
-        get
+        readonly get
         {
             return index switch
             {
@@ -252,7 +252,7 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, IFormattable
     ///     Converts the color into a packed integer.
     /// </summary>
     /// <returns>A packed integer containing all four color components.</returns>
-    public int ToBgra()
+    public readonly int ToBgra()
     {
         int value = B;
         value |= G << 8;
@@ -266,7 +266,7 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, IFormattable
     ///     Converts the color into a packed integer.
     /// </summary>
     /// <returns>A packed integer containing all four color components.</returns>
-    public int ToRgba()
+    public readonly int ToRgba()
     {
         int value = R;
         value |= G << 8;
@@ -280,7 +280,7 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, IFormattable
     ///     Converts the color into a three component vector.
     /// </summary>
     /// <returns>A three component vector containing the red, green, and blue components of the color.</returns>
-    public Vector3 ToVector3()
+    public readonly Vector3 ToVector3()
     {
         return new Vector3(R / 255.0f, G / 255.0f, B / 255.0f);
     }
@@ -289,7 +289,7 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, IFormattable
     ///     Converts the color into a three component color.
     /// </summary>
     /// <returns>A three component color containing the red, green, and blue components of the color.</returns>
-    public Color3 ToColor3()
+    public readonly Color3 ToColor3()
     {
         return new Color3(R / 255.0f, G / 255.0f, B / 255.0f);
     }
@@ -298,7 +298,7 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, IFormattable
     ///     Converts the color into a four component vector.
     /// </summary>
     /// <returns>A four component vector containing all four color components.</returns>
-    public Vector4 ToVector4()
+    public readonly Vector4 ToVector4()
     {
         return new Vector4(R / 255.0f, G / 255.0f, B / 255.0f, A / 255.0f);
     }
@@ -307,7 +307,7 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, IFormattable
     ///     Creates an array containing the elements of the color.
     /// </summary>
     /// <returns>A four-element array containing the components of the color in BGRA order.</returns>
-    public byte[] ToArray()
+    public readonly byte[] ToArray()
     {
         return [B, G, R, A];
     }
@@ -318,7 +318,7 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, IFormattable
     /// <returns>
     ///     The Hue-Saturation-Brightness (HSB) saturation for this <see cref="DXPlayground.Mathematics.Color" />
     /// </returns>
-    public float GetBrightness()
+    public readonly float GetBrightness()
     {
         var r = R / 255.0f;
         var g = G / 255.0f;
@@ -358,7 +358,7 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, IFormattable
     /// <returns>
     ///     The Hue-Saturation-Brightness (HSB) saturation for this <see cref="DXPlayground.Mathematics.Color" />
     /// </returns>
-    public float GetHue()
+    public readonly float GetHue()
     {
         if (R == G && G == B)
         {
@@ -427,7 +427,7 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, IFormattable
     /// <returns>
     ///     The Hue-Saturation-Brightness (HSB) saturation for this <see cref="DXPlayground.Mathematics.Color" />
     /// </returns>
-    public float GetSaturation()
+    public readonly float GetSaturation()
     {
         var r = R / 255.0f;
         var g = G / 255.0f;
@@ -1155,7 +1155,7 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public string ToString(IFormatProvider formatProvider)
+    public readonly string ToString(IFormatProvider formatProvider)
     {
         return string.Format(formatProvider, toStringFormat, A, R, G, B);
     }
@@ -1189,7 +1189,7 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, IFormattable
     /// <returns>
     ///     A hash code for this instance, suitable for use in hashing algorithms and data structures like a hash table.
     /// </returns>
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         unchecked
         {
@@ -1209,7 +1209,7 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, IFormattable
     ///     <c>true</c> if the specified <see cref="ColorBGRA" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(ref ColorBGRA other)
+    public readonly bool Equals(ref ColorBGRA other)
     {
         return R == other.R && G == other.G && B == other.B && A == other.A;
     }

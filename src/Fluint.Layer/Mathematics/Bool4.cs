@@ -77,7 +77,7 @@ public struct Bool4 : IEquatable<Bool4>, IFormattable
     /// </summary>
     public bool X
     {
-        get => iX != 0;
+        readonly get => iX != 0;
         set => iX = value ? 1 : 0;
     }
 
@@ -86,7 +86,7 @@ public struct Bool4 : IEquatable<Bool4>, IFormattable
     /// </summary>
     public bool Y
     {
-        get => iY != 0;
+        readonly get => iY != 0;
         set => iY = value ? 1 : 0;
     }
 
@@ -95,7 +95,7 @@ public struct Bool4 : IEquatable<Bool4>, IFormattable
     /// </summary>
     public bool Z
     {
-        get => iZ != 0;
+        readonly get => iZ != 0;
         set => iZ = value ? 1 : 0;
     }
 
@@ -104,7 +104,7 @@ public struct Bool4 : IEquatable<Bool4>, IFormattable
     /// </summary>
     public bool W
     {
-        get => iW != 0;
+        readonly get => iW != 0;
         set => iW = value ? 1 : 0;
     }
 
@@ -287,7 +287,7 @@ public struct Bool4 : IEquatable<Bool4>, IFormattable
     /// <returns>
     ///     A hash code for this instance, suitable for use in hashing algorithms and data structures like a hash table.
     /// </returns>
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         unchecked
         {

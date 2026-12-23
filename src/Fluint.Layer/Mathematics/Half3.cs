@@ -191,7 +191,7 @@ public struct Half3 : IEquatable<Half3>
     /// <returns>
     ///     <c>true</c> if the current instance is equal to the specified object; <c>false</c> otherwise.
     /// </returns>
-    public bool Equals(Half3 other)
+    public readonly bool Equals(Half3 other)
     {
         return X == other.X && Y == other.Y && Z == other.Z;
     }

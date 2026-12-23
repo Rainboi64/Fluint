@@ -184,7 +184,7 @@ public struct Half
     ///     Converts the value of the object to its equivalent string representation.
     /// </summary>
     /// <returns>The string representation of the value of this instance.</returns>
-    public override string ToString()
+    public override readonly string ToString()
     {
         float num = this;
         return num.ToString(CultureInfo.CurrentCulture);
@@ -194,7 +194,7 @@ public struct Half
     ///     Returns the hash code for this instance.
     /// </summary>
     /// <returns>A 32-bit signed integer hash code.</returns>
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         var num = RawValue;
         return (num * 3 / 2) ^ num;
@@ -222,7 +222,7 @@ public struct Half
     /// <returns>
     ///     <c>true</c> if the current instance is equal to the specified object; <c>false</c> otherwise.
     /// </returns>
-    public bool Equals(Half other)
+    public readonly bool Equals(Half other)
     {
         return other.RawValue == RawValue;
     }

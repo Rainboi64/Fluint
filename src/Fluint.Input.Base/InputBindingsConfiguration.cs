@@ -10,7 +10,7 @@ using Fluint.Layer.Input;
 
 namespace Fluint.Input.Base;
 
-public struct InputBindingsConfiguration : IConfiguration
+public readonly struct InputBindingsConfiguration : IConfiguration
 {
     public InputBindingsConfiguration(Dictionary<string, List<Binding>> bindings)
     {

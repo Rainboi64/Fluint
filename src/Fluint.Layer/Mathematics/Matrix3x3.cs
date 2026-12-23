@@ -159,7 +159,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     /// </summary>
     public Vector3 Row1
     {
-        get => new(M11, M12, M13);
+        readonly get => new(M11, M12, M13);
         set
         {
             M11 = value.X;
@@ -173,7 +173,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     /// </summary>
     public Vector3 Row2
     {
-        get => new(M21, M22, M23);
+        readonly get => new(M21, M22, M23);
         set
         {
             M21 = value.X;
@@ -187,7 +187,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     /// </summary>
     public Vector3 Row3
     {
-        get => new(M31, M32, M33);
+        readonly get => new(M31, M32, M33);
         set
         {
             M31 = value.X;
@@ -201,7 +201,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     /// </summary>
     public Vector3 Column1
     {
-        get => new(M11, M21, M31);
+        readonly get => new(M11, M21, M31);
         set
         {
             M11 = value.X;
@@ -215,7 +215,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     /// </summary>
     public Vector3 Column2
     {
-        get => new(M12, M22, M32);
+        readonly get => new(M12, M22, M32);
         set
         {
             M12 = value.X;
@@ -229,7 +229,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     /// </summary>
     public Vector3 Column3
     {
-        get => new(M13, M23, M33);
+        readonly get => new(M13, M23, M33);
         set
         {
             M13 = value.X;
@@ -243,7 +243,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     /// </summary>
     public Vector3 ScaleVector
     {
-        get => new(M11, M22, M33);
+        readonly get => new(M11, M22, M33);
         set
         {
             M11 = value.X;
@@ -272,7 +272,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     /// </exception>
     public float this[int index]
     {
-        get
+        readonly get
         {
             return index switch
             {
@@ -379,7 +379,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     ///     Calculates the determinant of the Matrix3x3.
     /// </summary>
     /// <returns>The determinant of the Matrix3x3.</returns>
-    public float Determinant()
+    public readonly float Determinant()
     {
         return M11 * M22 * M33 + M12 * M23 * M31 + M13 * M21 * M32 - M13 * M22 * M31 - M12 * M21 * M33 -
                M11 * M23 * M32;
@@ -504,7 +504,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     /// <remarks>
     ///     This method is designed to decompose an SRT transformation Matrix3x3 only.
     /// </remarks>
-    public bool Decompose(out Vector3 scale, out Quaternion rotation)
+    public readonly bool Decompose(out Vector3 scale, out Quaternion rotation)
     {
         //Source: Unknown
         //References: http://www.gamedev.net/community/forums/topic.asp?topic_id=441695
@@ -550,7 +550,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     /// <remarks>
     ///     This method is designed to decompose only an SRT transformation matrix that has the same scale in every axis.
     /// </remarks>
-    public bool DecomposeUniformScale(out float scale, out Quaternion rotation)
+    public readonly bool DecomposeUniformScale(out float scale, out Quaternion rotation)
     {
         //Scaling is the length of the rows. ( just take one row since this is a uniform matrix)
         scale = (float)Math.Sqrt(M11 * M11 + M12 * M12 + M13 * M13);
@@ -683,7 +683,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     ///     Creates an array containing the elements of the Matrix3x3.
     /// </summary>
     /// <returns>A 9-element array containing the components of the Matrix3x3.</returns>
-    public float[] ToArray()
+    public readonly float[] ToArray()
     {
         return [M11, M12, M13, M21, M22, M23, M31, M32, M33];
     }
@@ -2172,7 +2172,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public override string ToString()
+    public override readonly string ToString()
     {
         return string.Format(CultureInfo.CurrentCulture,
             "[M11:{0} M12:{1} M13:{2}] [M21:{3} M22:{4} M23:{5}] [M31:{6} M32:{7} M33:{8}]",
@@ -2210,7 +2210,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public string ToString(IFormatProvider formatProvider)
+    public readonly string ToString(IFormatProvider formatProvider)
     {
         return string.Format(formatProvider,
             "[M11:{0} M12:{1} M13:{2}] [M21:{3} M22:{4} M23:{5}] [M31:{6} M32:{7} M33:{8}]",
@@ -2250,7 +2250,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     /// <returns>
     ///     A hash code for this instance, suitable for use in hashing algorithms and data structures like a hash table.
     /// </returns>
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         unchecked
         {
@@ -2274,7 +2274,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     /// <returns>
     ///     <c>true</c> if the specified <see cref="Matrix3x3" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
-    public bool Equals(ref Matrix3x3 other)
+    public readonly bool Equals(ref Matrix3x3 other)
     {
         return MathUtil.NearEqual(other.M11, M11) &&
                MathUtil.NearEqual(other.M12, M12) &&

@@ -25,7 +25,7 @@ public struct Vector2i : IEquatable<Vector2i>
         Y = y;
     }
 
-    public bool Equals(Vector2i other)
+    public readonly bool Equals(Vector2i other)
     {
         return other.X == X && other.Y == Y;
     }
@@ -35,7 +35,7 @@ public struct Vector2i : IEquatable<Vector2i>
         return obj is Vector2i && Equals((Vector2i)obj);
     }
 
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         return base.GetHashCode();
     }
@@ -50,17 +50,17 @@ public struct Vector2i : IEquatable<Vector2i>
         return !(left == right);
     }
 
-    public Vector2 ToVector2()
+    public readonly Vector2 ToVector2()
     {
         return new Vector2(X, Y);
     } 
     
-    public System.Numerics.Vector2 ToNumericsVector2()
+    public readonly System.Numerics.Vector2 ToNumericsVector2()
     {
         return new System.Numerics.Vector2(X, Y);
     } 
     
-    public override string ToString()
+    public override readonly string ToString()
     {
         return $"({X}, {Y})";
     }

@@ -12,7 +12,7 @@ namespace Fluint.Layer.EntityComponentSystem;
 public class Entity : IEntity
 {
     private int _id;
-    private Dictionary<Type, IComponent> _components = [];
+    private readonly Dictionary<Type, IComponent> _components = [];
 
     public int Id
     {

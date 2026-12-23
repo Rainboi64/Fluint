@@ -24,7 +24,7 @@ public struct PositionColorVertex
         Color = color;
     }
 
-    public override string ToString()
+    public override readonly string ToString()
     {
         return $"Position: {Position}; Color: {Color}";
     }

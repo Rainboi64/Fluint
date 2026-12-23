@@ -411,7 +411,7 @@ public struct Ray : IEquatable<Ray>, IFormattable
     ///     <c>true</c> if the specified <see cref="Vector4" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(ref Ray value)
+    public readonly bool Equals(ref Ray value)
     {
         return Position == value.Position && Direction == value.Direction;
     }

@@ -9,7 +9,7 @@ using Fluint.Layer.Mathematics;
 namespace Fluint.Layer.Graphics.Common;
 
 [StructLayout(LayoutKind.Sequential)]
-public struct ModelViewProjection
+public readonly struct ModelViewProjection
 {
     public ModelViewProjection(Matrix model, Matrix view, Matrix projection)
     {

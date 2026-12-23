@@ -132,7 +132,7 @@ public struct Int3 : IEquatable<Int3>, IFormattable
     /// </exception>
     public int this[int index]
     {
-        get
+        readonly get
         {
             return index switch
             {
@@ -167,7 +167,7 @@ public struct Int3 : IEquatable<Int3>, IFormattable
     ///     Creates an array containing the elements of the vector.
     /// </summary>
     /// <returns>A four-element array containing the components of the vector.</returns>
-    public int[] ToArray()
+    public readonly int[] ToArray()
     {
         return [X, Y, Z];
     }
@@ -526,7 +526,7 @@ public struct Int3 : IEquatable<Int3>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public override string ToString()
+    public override readonly string ToString()
     {
         return string.Format(CultureInfo.CurrentCulture, "X:{0} Y:{1} Z:{2}", X, Y, Z);
     }
@@ -558,7 +558,7 @@ public struct Int3 : IEquatable<Int3>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public string ToString(IFormatProvider formatProvider)
+    public readonly string ToString(IFormatProvider formatProvider)
     {
         return string.Format(formatProvider, "X:{0} Y:{1} Z:{2}", X, Y, Z);
     }
@@ -588,7 +588,7 @@ public struct Int3 : IEquatable<Int3>, IFormattable
     /// <returns>
     ///     A hash code for this instance, suitable for use in hashing algorithms and data structures like a hash table.
     /// </returns>
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         unchecked
         {
@@ -607,7 +607,7 @@ public struct Int3 : IEquatable<Int3>, IFormattable
     ///     <c>true</c> if the specified <see cref="Int3" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(ref Int3 other)
+    public readonly bool Equals(ref Int3 other)
     {
         return other.X == X && other.Y == Y && other.Z == Z;
     }

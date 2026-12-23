@@ -144,7 +144,7 @@ public struct Plane : IEquatable<Plane>, IFormattable
     /// </exception>
     public float this[int index]
     {
-        get
+        readonly get
         {
             return index switch
             {
@@ -196,7 +196,7 @@ public struct Plane : IEquatable<Plane>, IFormattable
     ///     Creates an array containing the elements of the plane.
     /// </summary>
     /// <returns>A four-element array containing the components of the plane.</returns>
-    public float[] ToArray()
+    public readonly float[] ToArray()
     {
         return [Normal.X, Normal.Y, Normal.Z, D];
     }
@@ -310,7 +310,7 @@ public struct Plane : IEquatable<Plane>, IFormattable
     /// </summary>
     /// <param name="plane">The plane for which the reflection occurs. This parameter is assumed to be normalized.</param>
     /// <param name="result">When the method completes, contains the reflection matrix.</param>
-    public void Reflection(out Matrix result)
+    public readonly void Reflection(out Matrix result)
     {
         var x = Normal.X;
         var y = Normal.Y;
@@ -357,7 +357,7 @@ public struct Plane : IEquatable<Plane>, IFormattable
     ///     W component is 1, the light is a point light.
     /// </param>
     /// <param name="result">When the method completes, contains the shadow matrix.</param>
-    public void Shadow(ref Vector4 light, out Matrix result)
+    public readonly void Shadow(ref Vector4 light, out Matrix result)
     {
         var dot = Normal.X * light.X + Normal.Y * light.Y + Normal.Z * light.Z + D * light.W;
         var x = -Normal.X;
@@ -404,7 +404,7 @@ public struct Plane : IEquatable<Plane>, IFormattable
     ///     This plane is assumed to be normalized
     /// </summary>
     /// <param name="result">When the method completes, contains the reflection Matrix3x3.</param>
-    public void Reflection(out Matrix3x3 result)
+    public readonly void Reflection(out Matrix3x3 result)
     {
         var x = Normal.X;
         var y = Normal.Y;
@@ -844,7 +844,7 @@ public struct Plane : IEquatable<Plane>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public override string ToString()
+    public override readonly string ToString()
     {
         return string.Format(CultureInfo.CurrentCulture, "A:{0} B:{1} C:{2} D:{3}", Normal.X, Normal.Y, Normal.Z, D);
     }
@@ -856,7 +856,7 @@ public struct Plane : IEquatable<Plane>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public string ToString(string format)
+    public readonly string ToString(string format)
     {
         return string.Format(CultureInfo.CurrentCulture, "A:{0} B:{1} C:{2} D:{3}",
             Normal.X.ToString(format, CultureInfo.CurrentCulture),
@@ -871,7 +871,7 @@ public struct Plane : IEquatable<Plane>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public string ToString(IFormatProvider formatProvider)
+    public readonly string ToString(IFormatProvider formatProvider)
     {
         return string.Format(formatProvider, "A:{0} B:{1} C:{2} D:{3}", Normal.X, Normal.Y, Normal.Z, D);
     }
@@ -884,7 +884,7 @@ public struct Plane : IEquatable<Plane>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public string ToString(string format, IFormatProvider formatProvider)
+    public readonly string ToString(string format, IFormatProvider formatProvider)
     {
         return string.Format(formatProvider, "A:{0} B:{1} C:{2} D:{3}", Normal.X.ToString(format, formatProvider),
             Normal.Y.ToString(format, formatProvider), Normal.Z.ToString(format, formatProvider),
@@ -913,7 +913,7 @@ public struct Plane : IEquatable<Plane>, IFormattable
     ///     <c>true</c> if the specified <see cref="Vector4" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(ref Plane value)
+    public readonly bool Equals(ref Plane value)
     {
         return Normal == value.Normal && D == value.D;
     }

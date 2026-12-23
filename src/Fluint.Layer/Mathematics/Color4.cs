@@ -193,7 +193,7 @@ public struct Color4 : IEquatable<Color4>, IFormattable
     /// </exception>
     public float this[int index]
     {
-        get
+        readonly get
         {
             return index switch
             {
@@ -232,7 +232,7 @@ public struct Color4 : IEquatable<Color4>, IFormattable
     ///     Converts the color into a packed integer.
     /// </summary>
     /// <returns>A packed integer containing all four color components.</returns>
-    public int ToBgra()
+    public readonly int ToBgra()
     {
         var a = (uint)(Alpha * 255.0f) & 255;
         var r = (uint)(Red * 255.0f) & 255;
@@ -251,7 +251,7 @@ public struct Color4 : IEquatable<Color4>, IFormattable
     ///     Converts the color into a packed integer.
     /// </summary>
     /// <returns>A packed integer containing all four color components.</returns>
-    public void ToBgra(out byte r, out byte g, out byte b, out byte a)
+    public readonly void ToBgra(out byte r, out byte g, out byte b, out byte a)
     {
         a = (byte)(Alpha * 255.0f);
         r = (byte)(Red * 255.0f);
@@ -263,7 +263,7 @@ public struct Color4 : IEquatable<Color4>, IFormattable
     ///     Converts the color into a packed integer.
     /// </summary>
     /// <returns>A packed integer containing all four color components.</returns>
-    public int ToRgba()
+    public readonly int ToRgba()
     {
         var a = (uint)(Alpha * 255.0f) & 255;
         var r = (uint)(Red * 255.0f) & 255;
@@ -282,7 +282,7 @@ public struct Color4 : IEquatable<Color4>, IFormattable
     ///     Converts the color into a three component vector.
     /// </summary>
     /// <returns>A three component vector containing the red, green, and blue components of the color.</returns>
-    public Vector3 ToVector3()
+    public readonly Vector3 ToVector3()
     {
         return new Vector3(Red, Green, Blue);
     }
@@ -291,7 +291,7 @@ public struct Color4 : IEquatable<Color4>, IFormattable
     ///     Converts the color into a four component vector.
     /// </summary>
     /// <returns>A four component vector containing all four color components.</returns>
-    public Vector4 ToVector4()
+    public readonly Vector4 ToVector4()
     {
         return new Vector4(Red, Green, Blue, Alpha);
     }
@@ -300,7 +300,7 @@ public struct Color4 : IEquatable<Color4>, IFormattable
     ///     Creates an array containing the elements of the color.
     /// </summary>
     /// <returns>A four-element array containing the components of the color.</returns>
-    public float[] ToArray()
+    public readonly float[] ToArray()
     {
         return [Red, Green, Blue, Alpha];
     }
@@ -910,7 +910,7 @@ public struct Color4 : IEquatable<Color4>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public string ToString(IFormatProvider formatProvider)
+    public readonly string ToString(IFormatProvider formatProvider)
     {
         return string.Format(formatProvider, toStringFormat, Alpha, Red, Green, Blue);
     }
@@ -944,7 +944,7 @@ public struct Color4 : IEquatable<Color4>, IFormattable
     /// <returns>
     ///     A hash code for this instance, suitable for use in hashing algorithms and data structures like a hash table.
     /// </returns>
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         unchecked
         {
@@ -964,7 +964,7 @@ public struct Color4 : IEquatable<Color4>, IFormattable
     ///     <c>true</c> if the specified <see cref="Color4" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(ref Color4 other)
+    public readonly bool Equals(ref Color4 other)
     {
         return Alpha == other.Alpha && Red == other.Red && Green == other.Green && Blue == other.Blue;
     }

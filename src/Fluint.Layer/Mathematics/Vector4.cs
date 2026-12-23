@@ -160,12 +160,12 @@ public struct Vector4 : IEquatable<Vector4>, IFormattable
     /// <summary>
     ///     Gets a value indicting whether this instance is normalized.
     /// </summary>
-    public bool IsNormalized => MathUtil.IsOne(X * X + Y * Y + Z * Z + W * W);
+    public readonly bool IsNormalized => MathUtil.IsOne(X * X + Y * Y + Z * Z + W * W);
 
     /// <summary>
     ///     Gets a value indicting whether this vector is zero
     /// </summary>
-    public bool IsZero => X == 0 && Y == 0 && Z == 0 && W == 0;
+    public readonly bool IsZero => X == 0 && Y == 0 && Z == 0 && W == 0;
 
     /// <summary>
     ///     Gets or sets the component at the specified index.
@@ -182,7 +182,7 @@ public struct Vector4 : IEquatable<Vector4>, IFormattable
     /// </exception>
     public float this[int index]
     {
-        get
+        readonly get
         {
             return index switch
             {
@@ -225,7 +225,7 @@ public struct Vector4 : IEquatable<Vector4>, IFormattable
     ///     <see cref="Vector4.LengthSquared" /> may be preferred when only the relative length is needed
     ///     and speed is of the essence.
     /// </remarks>
-    public float Length()
+    public readonly float Length()
     {
         return (float)Math.Sqrt(X * X + Y * Y + Z * Z + W * W);
     }
@@ -238,7 +238,7 @@ public struct Vector4 : IEquatable<Vector4>, IFormattable
     ///     This method may be preferred to <see cref="Vector4.Length" /> when only a relative length is needed
     ///     and speed is of the essence.
     /// </remarks>
-    public float LengthSquared()
+    public readonly float LengthSquared()
     {
         return X * X + Y * Y + Z * Z + W * W;
     }
@@ -263,7 +263,7 @@ public struct Vector4 : IEquatable<Vector4>, IFormattable
     ///     Creates an array containing the elements of the vector.
     /// </summary>
     /// <returns>A four-element array containing the components of the vector.</returns>
-    public float[] ToArray()
+    public readonly float[] ToArray()
     {
         return [X, Y, Z, W];
     }
@@ -1459,7 +1459,7 @@ public struct Vector4 : IEquatable<Vector4>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public override string ToString()
+    public override readonly string ToString()
     {
         return string.Format(CultureInfo.CurrentCulture, "X:{0} Y:{1} Z:{2} W:{3}", X, Y, Z, W);
     }
@@ -1491,7 +1491,7 @@ public struct Vector4 : IEquatable<Vector4>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public string ToString(IFormatProvider formatProvider)
+    public readonly string ToString(IFormatProvider formatProvider)
     {
         return string.Format(formatProvider, "X:{0} Y:{1} Z:{2} W:{3}", X, Y, Z, W);
     }
@@ -1521,7 +1521,7 @@ public struct Vector4 : IEquatable<Vector4>, IFormattable
     /// <returns>
     ///     A hash code for this instance, suitable for use in hashing algorithms and data structures like a hash table.
     /// </returns>
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         unchecked
         {
@@ -1540,7 +1540,7 @@ public struct Vector4 : IEquatable<Vector4>, IFormattable
     /// <returns>
     ///     <c>true</c> if the specified <see cref="Vector4" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
-    public bool Equals(ref Vector4 other)
+    public readonly bool Equals(ref Vector4 other)
     {
         return MathUtil.NearEqual(other.X, X) &&
                MathUtil.NearEqual(other.Y, Y) &&

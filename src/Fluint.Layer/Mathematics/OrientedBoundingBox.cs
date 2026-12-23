@@ -199,7 +199,7 @@ public struct OrientedBoundingBox : IEquatable<OrientedBoundingBox>, IFormattabl
     ///     The property will return the actual size even if the scaling is applied using Scale method,
     ///     but if the scaling is applied to transformation matrix, use GetSize Function instead.
     /// </remarks>
-    public Vector3 Size => Extents * 2;
+    public readonly Vector3 Size => Extents * 2;
 
     /// <summary>
     ///     Returns the size of the <see cref="OrientedBoundingBox" /> taking into consideration the scaling applied to the
@@ -690,7 +690,7 @@ public struct OrientedBoundingBox : IEquatable<OrientedBoundingBox>, IFormattabl
         return Intersects(ref ray, out var point);
     }
 
-    private Vector3[] GetLocalCorners()
+    private readonly Vector3[] GetLocalCorners()
     {
         var xv = new Vector3(Extents.X, 0, 0);
         var yv = new Vector3(0, Extents.Y, 0);
@@ -834,7 +834,7 @@ public struct OrientedBoundingBox : IEquatable<OrientedBoundingBox>, IFormattabl
     ///     <c>true</c> if the specified <see cref="Vector4" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(ref OrientedBoundingBox value)
+    public readonly bool Equals(ref OrientedBoundingBox value)
     {
         return Extents == value.Extents && Transformation == value.Transformation;
     }

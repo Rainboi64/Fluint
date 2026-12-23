@@ -224,7 +224,7 @@ public struct Half4 : IEquatable<Half4>
     /// <returns>
     ///     <c>true</c> if the current instance is equal to the specified object; <c>false</c> otherwise.
     /// </returns>
-    public bool Equals(Half4 other)
+    public readonly bool Equals(Half4 other)
     {
         return X == other.X && Y == other.Y && Z == other.Z && W == other.W;
     }

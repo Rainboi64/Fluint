@@ -20,7 +20,7 @@ namespace Fluint.Diagnostics.Base;
 public class SerilogLogger : ILogger
 {
     private INotificationProvider _notificationsProvider;
-    private ModulePacket _packet;
+    private readonly ModulePacket _packet;
     public SerilogLogger(ModulePacket packet)
     {
         _packet = packet;

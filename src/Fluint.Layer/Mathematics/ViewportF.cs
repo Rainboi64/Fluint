@@ -103,7 +103,7 @@ public struct ViewportF : IEquatable<ViewportF>
     /// <value>The bounds.</value>
     public RectangleF Bounds
     {
-        get => new(X, Y, Width, Height);
+        readonly get => new(X, Y, Width, Height);
 
         set
         {
@@ -121,7 +121,7 @@ public struct ViewportF : IEquatable<ViewportF>
     /// <returns>
     ///     <c>true</c> if the specified <see cref="ViewportF" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
-    public bool Equals(ref ViewportF other)
+    public readonly bool Equals(ref ViewportF other)
     {
         return MathUtil.NearEqual(X, other.X) &&
                MathUtil.NearEqual(Y, other.Y) &&
@@ -168,7 +168,7 @@ public struct ViewportF : IEquatable<ViewportF>
     /// <returns>
     ///     A hash code for this instance, suitable for use in hashing algorithms and data structures like a hash table.
     /// </returns>
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         unchecked
         {
@@ -210,7 +210,7 @@ public struct ViewportF : IEquatable<ViewportF>
     ///     Retrieves a string representation of this object.
     /// </summary>
     /// <returns>A <see cref="System.String" /> that represents this instance.</returns>
-    public override string ToString()
+    public override readonly string ToString()
     {
         return string.Format(CultureInfo.CurrentCulture,
             "{{X:{0} Y:{1} Width:{2} Height:{3} MinDepth:{4} MaxDepth:{5}}}", X, Y, Width, Height, MinDepth, MaxDepth);
@@ -239,7 +239,7 @@ public struct ViewportF : IEquatable<ViewportF>
     /// <param name="source">The vector to project.</param>
     /// <param name="matrix">A combined WorldViewProjection matrix.</param>
     /// <param name="vector">The projected vector.</param>
-    public void Project(ref Vector3 source, ref Matrix matrix, out Vector3 vector)
+    public readonly void Project(ref Vector3 source, ref Matrix matrix, out Vector3 vector)
     {
         Vector3.Transform(ref source, ref matrix, out vector);
         var a = source.X * matrix.M14 + source.Y * matrix.M24 + source.Z * matrix.M34 + matrix.M44;
@@ -278,7 +278,7 @@ public struct ViewportF : IEquatable<ViewportF>
     /// <param name="source">The vector to project.</param>
     /// <param name="matrix">An inverted combined WorldViewProjection matrix.</param>
     /// <param name="vector">The unprojected vector.</param>
-    public void Unproject(ref Vector3 source, ref Matrix matrix, out Vector3 vector)
+    public readonly void Unproject(ref Vector3 source, ref Matrix matrix, out Vector3 vector)
     {
         vector.X = (source.X - X) / Width * 2f - 1f;
         vector.Y = -((source.Y - Y) / Height * 2f - 1f);
@@ -297,7 +297,7 @@ public struct ViewportF : IEquatable<ViewportF>
     ///     Gets the aspect ratio used by the viewport.
     /// </summary>
     /// <value>The aspect ratio.</value>
-    public float AspectRatio
+    public readonly float AspectRatio
     {
         get
         {

@@ -171,12 +171,12 @@ public struct Vector3 : IEquatable<Vector3>, IFormattable
     /// <summary>
     ///     Gets a value indicting whether this instance is normalized.
     /// </summary>
-    public bool IsNormalized => MathUtil.IsOne(X * X + Y * Y + Z * Z);
+    public readonly bool IsNormalized => MathUtil.IsOne(X * X + Y * Y + Z * Z);
 
     /// <summary>
     ///     Gets a value indicting whether this vector is zero
     /// </summary>
-    public bool IsZero => X == 0 && Y == 0 && Z == 0;
+    public readonly bool IsZero => X == 0 && Y == 0 && Z == 0;
 
     /// <summary>
     ///     Gets or sets the component at the specified index.
@@ -193,7 +193,7 @@ public struct Vector3 : IEquatable<Vector3>, IFormattable
     /// </exception>
     public float this[int index]
     {
-        get
+        readonly get
         {
             return index switch
             {
@@ -232,7 +232,7 @@ public struct Vector3 : IEquatable<Vector3>, IFormattable
     ///     <see cref="Vector3.LengthSquared" /> may be preferred when only the relative length is needed
     ///     and speed is of the essence.
     /// </remarks>
-    public float Length()
+    public readonly float Length()
     {
         return (float)Math.Sqrt(X * X + Y * Y + Z * Z);
     }
@@ -245,7 +245,7 @@ public struct Vector3 : IEquatable<Vector3>, IFormattable
     ///     This method may be preferred to <see cref="Vector3.Length" /> when only a relative length is needed
     ///     and speed is of the essence.
     /// </remarks>
-    public float LengthSquared()
+    public readonly float LengthSquared()
     {
         return X * X + Y * Y + Z * Z;
     }
@@ -269,7 +269,7 @@ public struct Vector3 : IEquatable<Vector3>, IFormattable
     ///     Creates an array containing the elements of the vector.
     /// </summary>
     /// <returns>A three-element array containing the components of the vector.</returns>
-    public float[] ToArray()
+    public readonly float[] ToArray()
     {
         return [X, Y, Z];
     }
@@ -1841,7 +1841,7 @@ public struct Vector3 : IEquatable<Vector3>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public override string ToString()
+    public override readonly string ToString()
     {
         return string.Format(CultureInfo.CurrentCulture, "X:{0} Y:{1} Z:{2}", X, Y, Z);
     }
@@ -1872,7 +1872,7 @@ public struct Vector3 : IEquatable<Vector3>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public string ToString(IFormatProvider formatProvider)
+    public readonly string ToString(IFormatProvider formatProvider)
     {
         return string.Format(formatProvider, "X:{0} Y:{1} Z:{2}", X, Y, Z);
     }
@@ -1902,7 +1902,7 @@ public struct Vector3 : IEquatable<Vector3>, IFormattable
     /// <returns>
     ///     A hash code for this instance, suitable for use in hashing algorithms and data structures like a hash table.
     /// </returns>
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         unchecked
         {
@@ -1921,7 +1921,7 @@ public struct Vector3 : IEquatable<Vector3>, IFormattable
     ///     <c>true</c> if the specified <see cref="Vector3" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(ref Vector3 other)
+    public readonly bool Equals(ref Vector3 other)
     {
         return MathUtil.NearEqual(other.X, X) && MathUtil.NearEqual(other.Y, Y) && MathUtil.NearEqual(other.Z, Z);
     }

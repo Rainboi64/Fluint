@@ -136,7 +136,7 @@ public struct Color3 : IEquatable<Color3>, IFormattable
     /// </exception>
     public float this[int index]
     {
-        get
+        readonly get
         {
             return index switch
             {
@@ -174,7 +174,7 @@ public struct Color3 : IEquatable<Color3>, IFormattable
     ///     A packed integer containing all three color components.
     ///     The alpha channel is set to 255.
     /// </returns>
-    public int ToRgba()
+    public readonly int ToRgba()
     {
         uint a = 255;
         var r = (uint)(Red * 255.0f) & 255;
@@ -196,7 +196,7 @@ public struct Color3 : IEquatable<Color3>, IFormattable
     ///     A packed integer containing all three color components.
     ///     The alpha channel is set to 255.
     /// </returns>
-    public int ToBgra()
+    public readonly int ToBgra()
     {
         uint a = 255;
         var r = (uint)(Red * 255.0f) & 255;
@@ -215,7 +215,7 @@ public struct Color3 : IEquatable<Color3>, IFormattable
     ///     Converts the color into a three component vector.
     /// </summary>
     /// <returns>A three component vector containing the red, green, and blue components of the color.</returns>
-    public Vector3 ToVector3()
+    public readonly Vector3 ToVector3()
     {
         return new Vector3(Red, Green, Blue);
     }
@@ -224,7 +224,7 @@ public struct Color3 : IEquatable<Color3>, IFormattable
     ///     Creates an array containing the elements of the color.
     /// </summary>
     /// <returns>A three-element array containing the components of the color.</returns>
-    public float[] ToArray()
+    public readonly float[] ToArray()
     {
         return [Red, Green, Blue];
     }
@@ -759,7 +759,7 @@ public struct Color3 : IEquatable<Color3>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public string ToString(IFormatProvider formatProvider)
+    public readonly string ToString(IFormatProvider formatProvider)
     {
         return string.Format(formatProvider, toStringFormat, Red, Green, Blue);
     }
@@ -792,7 +792,7 @@ public struct Color3 : IEquatable<Color3>, IFormattable
     /// <returns>
     ///     A hash code for this instance, suitable for use in hashing algorithms and data structures like a hash table.
     /// </returns>
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         unchecked
         {
@@ -811,7 +811,7 @@ public struct Color3 : IEquatable<Color3>, IFormattable
     ///     <c>true</c> if the specified <see cref="Color3" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(ref Color3 other)
+    public readonly bool Equals(ref Color3 other)
     {
         return Red == other.Red && Green == other.Green && Blue == other.Blue;
     }

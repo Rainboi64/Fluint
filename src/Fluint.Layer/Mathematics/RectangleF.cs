@@ -86,7 +86,7 @@ public struct RectangleF : IEquatable<RectangleF>
     /// <value>The X position.</value>
     public float X
     {
-        get => Left;
+        readonly get => Left;
         set
         {
             Right = value + Width;
@@ -100,7 +100,7 @@ public struct RectangleF : IEquatable<RectangleF>
     /// <value>The Y position.</value>
     public float Y
     {
-        get => Top;
+        readonly get => Top;
         set
         {
             Bottom = value + Height;
@@ -114,7 +114,7 @@ public struct RectangleF : IEquatable<RectangleF>
     /// <value>The width.</value>
     public float Width
     {
-        get => Right - Left;
+        readonly get => Right - Left;
         set => Right = Left + value;
     }
 
@@ -124,7 +124,7 @@ public struct RectangleF : IEquatable<RectangleF>
     /// <value>The height.</value>
     public float Height
     {
-        get => Bottom - Top;
+        readonly get => Bottom - Top;
         set => Bottom = Top + value;
     }
 
@@ -165,25 +165,25 @@ public struct RectangleF : IEquatable<RectangleF>
     ///     Gets the position of the top-left corner of the rectangle.
     /// </summary>
     /// <value>The top-left corner of the rectangle.</value>
-    public Vector2 TopLeft => new(Left, Top);
+    public readonly Vector2 TopLeft => new(Left, Top);
 
     /// <summary>
     ///     Gets the position of the top-right corner of the rectangle.
     /// </summary>
     /// <value>The top-right corner of the rectangle.</value>
-    public Vector2 TopRight => new(Right, Top);
+    public readonly Vector2 TopRight => new(Right, Top);
 
     /// <summary>
     ///     Gets the position of the bottom-left corner of the rectangle.
     /// </summary>
     /// <value>The bottom-left corner of the rectangle.</value>
-    public Vector2 BottomLeft => new(Left, Bottom);
+    public readonly Vector2 BottomLeft => new(Left, Bottom);
 
     /// <summary>
     ///     Gets the position of the bottom-right corner of the rectangle.
     /// </summary>
     /// <value>The bottom-right corner of the rectangle.</value>
-    public Vector2 BottomRight => new(Right, Bottom);
+    public readonly Vector2 BottomRight => new(Right, Bottom);
 
     /// <summary>Changes the position of the rectangle.</summary>
     /// <param name="amount">The values to adjust the position of the rectangle by.</param>
@@ -222,7 +222,7 @@ public struct RectangleF : IEquatable<RectangleF>
     /// <summary>Determines whether this rectangle contains a specified Point.</summary>
     /// <param name="value">The Point to evaluate.</param>
     /// <param name="result">[OutAttribute] true if the specified Point is contained within this rectangle; false otherwise.</param>
-    public void Contains(ref Vector2 value, out bool result)
+    public readonly void Contains(ref Vector2 value, out bool result)
     {
         result = value.X >= Left && value.X <= Right && value.Y >= Top && value.Y <= Bottom;
     }
@@ -251,7 +251,7 @@ public struct RectangleF : IEquatable<RectangleF>
     /// <param name="x">X point coordinate.</param>
     /// <param name="y">Y point coordinate.</param>
     /// <returns><c>true</c> if point is inside <see cref="RectangleF" />, otherwise <c>false</c>.</returns>
-    public bool Contains(float x, float y)
+    public readonly bool Contains(float x, float y)
     {
         return x >= Left && x <= Right && y >= Top && y <= Bottom;
     }
@@ -378,7 +378,7 @@ public struct RectangleF : IEquatable<RectangleF>
     /// <returns>
     ///     <c>true</c> if the specified <see cref="RectangleF" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
-    public bool Equals(ref RectangleF other)
+    public readonly bool Equals(ref RectangleF other)
     {
         return MathUtil.NearEqual(other.Left, Left) &&
                MathUtil.NearEqual(other.Right, Right) &&
@@ -405,7 +405,7 @@ public struct RectangleF : IEquatable<RectangleF>
     /// <returns>
     ///     A hash code for this instance, suitable for use in hashing algorithms and data structures like a hash table.
     /// </returns>
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         unchecked
         {

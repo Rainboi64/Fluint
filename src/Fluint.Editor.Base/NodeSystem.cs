@@ -12,7 +12,7 @@ namespace Fluint.Editor.Base;
 
 public class NodeSystem : INodeSystem
 {
-    private List<INode> _nodes = [];
+    private readonly List<INode> _nodes = [];
    
     public IReadOnlyCollection<INode> Nodes
     {

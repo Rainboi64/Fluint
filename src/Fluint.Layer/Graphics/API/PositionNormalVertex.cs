@@ -11,7 +11,7 @@ namespace Fluint.Layer.Graphics.API;
 /// <summary>
 ///     A data structure to be loaded into buffers, contains position, and normal.
 /// </summary>
-public struct PositionNormalVertex
+public readonly struct PositionNormalVertex
 {
     public readonly Vector3 Position
     {

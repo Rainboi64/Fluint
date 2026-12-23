@@ -165,13 +165,13 @@ public struct Quaternion : IEquatable<Quaternion>, IFormattable
     /// <summary>
     ///     Gets a value indicting whether this instance is normalized.
     /// </summary>
-    public bool IsNormalized => MathUtil.IsOne(X * X + Y * Y + Z * Z + W * W);
+    public readonly bool IsNormalized => MathUtil.IsOne(X * X + Y * Y + Z * Z + W * W);
 
     /// <summary>
     ///     Gets the angle of the quaternion.
     /// </summary>
     /// <value>The quaternion's angle.</value>
-    public float Angle
+    public readonly float Angle
     {
         get
         {
@@ -189,7 +189,7 @@ public struct Quaternion : IEquatable<Quaternion>, IFormattable
     ///     Gets the axis components of the quaternion.
     /// </summary>
     /// <value>The axis components of the quaternion.</value>
-    public Vector3 Axis
+    public readonly Vector3 Axis
     {
         get
         {
@@ -219,7 +219,7 @@ public struct Quaternion : IEquatable<Quaternion>, IFormattable
     /// </exception>
     public float this[int index]
     {
-        get
+        readonly get
         {
             return index switch
             {
@@ -289,7 +289,7 @@ public struct Quaternion : IEquatable<Quaternion>, IFormattable
     ///     <see cref="Quaternion.LengthSquared" /> may be preferred when only the relative length is needed
     ///     and speed is of the essence.
     /// </remarks>
-    public float Length()
+    public readonly float Length()
     {
         return (float)Math.Sqrt(X * X + Y * Y + Z * Z + W * W);
     }
@@ -302,7 +302,7 @@ public struct Quaternion : IEquatable<Quaternion>, IFormattable
     ///     This method may be preferred to <see cref="Quaternion.Length" /> when only a relative length is needed
     ///     and speed is of the essence.
     /// </remarks>
-    public float LengthSquared()
+    public readonly float LengthSquared()
     {
         return X * X + Y * Y + Z * Z + W * W;
     }
@@ -327,7 +327,7 @@ public struct Quaternion : IEquatable<Quaternion>, IFormattable
     ///     Creates an array containing the elements of the quaternion.
     /// </summary>
     /// <returns>A four-element array containing the components of the quaternion.</returns>
-    public float[] ToArray()
+    public readonly float[] ToArray()
     {
         return [X, Y, Z, W];
     }
@@ -1310,7 +1310,7 @@ public struct Quaternion : IEquatable<Quaternion>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public override string ToString()
+    public override readonly string ToString()
     {
         return string.Format(CultureInfo.CurrentCulture, "X:{0} Y:{1} Z:{2} W:{3}", X, Y, Z, W);
     }
@@ -1342,7 +1342,7 @@ public struct Quaternion : IEquatable<Quaternion>, IFormattable
     /// <returns>
     ///     A <see cref="System.String" /> that represents this instance.
     /// </returns>
-    public string ToString(IFormatProvider formatProvider)
+    public readonly string ToString(IFormatProvider formatProvider)
     {
         return string.Format(formatProvider, "X:{0} Y:{1} Z:{2} W:{3}", X, Y, Z, W);
     }
@@ -1372,7 +1372,7 @@ public struct Quaternion : IEquatable<Quaternion>, IFormattable
     /// <returns>
     ///     A hash code for this instance, suitable for use in hashing algorithms and data structures like a hash table.
     /// </returns>
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         unchecked
         {
@@ -1392,7 +1392,7 @@ public struct Quaternion : IEquatable<Quaternion>, IFormattable
     ///     <c>true</c> if the specified <see cref="Quaternion" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(ref Quaternion other)
+    public readonly bool Equals(ref Quaternion other)
     {
         return MathUtil.NearEqual(other.X, X) && MathUtil.NearEqual(other.Y, Y) && MathUtil.NearEqual(other.Z, Z) &&
                MathUtil.NearEqual(other.W, W);

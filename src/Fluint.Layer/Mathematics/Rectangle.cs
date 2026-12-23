@@ -69,7 +69,7 @@ public struct Rectangle : IEquatable<Rectangle>
     /// <value>The X position.</value>
     public int X
     {
-        get => Left;
+        readonly get => Left;
         set
         {
             Right = value + Width;
@@ -83,7 +83,7 @@ public struct Rectangle : IEquatable<Rectangle>
     /// <value>The Y position.</value>
     public int Y
     {
-        get => Top;
+        readonly get => Top;
         set
         {
             Bottom = value + Height;
@@ -97,7 +97,7 @@ public struct Rectangle : IEquatable<Rectangle>
     /// <value>The width.</value>
     public int Width
     {
-        get => Right - Left;
+        readonly get => Right - Left;
         set => Right = Left + value;
     }
 
@@ -107,7 +107,7 @@ public struct Rectangle : IEquatable<Rectangle>
     /// <value>The height.</value>
     public int Height
     {
-        get => Bottom - Top;
+        readonly get => Bottom - Top;
         set => Bottom = Top + value;
     }
 
@@ -272,7 +272,7 @@ public struct Rectangle : IEquatable<Rectangle>
     /// <param name="x">X point coordinate.</param>
     /// <param name="y">Y point coordinate.</param>
     /// <returns><c>true</c> if point is inside <see cref="Rectangle" />, otherwise <c>false</c>.</returns>
-    public bool Contains(float x, float y)
+    public readonly bool Contains(float x, float y)
     {
         return x >= Left && x <= Right && y >= Top && y <= Bottom;
     }
@@ -390,7 +390,7 @@ public struct Rectangle : IEquatable<Rectangle>
     ///     <c>true</c> if the specified <see cref="Rectangle" /> is equal to this instance; otherwise, <c>false</c>.
     /// </returns>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public bool Equals(ref Rectangle other)
+    public readonly bool Equals(ref Rectangle other)
     {
         return other.Left == Left && other.Top == Top && other.Right == Right && other.Bottom == Bottom;
     }
@@ -414,7 +414,7 @@ public struct Rectangle : IEquatable<Rectangle>
     /// <returns>
     ///     A hash code for this instance, suitable for use in hashing algorithms and data structures like a hash table.
     /// </returns>
-    public override int GetHashCode()
+    public override readonly int GetHashCode()
     {
         unchecked
         {
