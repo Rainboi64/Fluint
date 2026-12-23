@@ -17,16 +17,29 @@ namespace Fluint.SDK.Base;
 
 public class CommandRunner : ICommandRunner
 {
-    // By normalised name ('-' and '_' are the same, case is ignored).
-    private readonly Dictionary<string, ICommand> _commands = new(StringComparer.Ordinal);
+    // Commands registered by hand with Add. All names are normalised ('-' and '_' are the same, case is ignored).
+    private readonly Dictionary<string, ICommand> _added = new(StringComparer.Ordinal);
+
+    // The commands of all modules. A view, so that a module swapped in while Fluint runs brings its commands along.
+    private readonly InstancedView<Dictionary<string, ICommand>> _fromModules;
     private readonly IMainThreadDispatcher _dispatcher;
 
     public CommandRunner(ModulePacket packet)
     {
-        foreach (var command in packet.GetInstances().OfType<ICommand>())
+        _fromModules = packet.ViewInstances(modules =>
         {
-            Add(command);
-        }
+            var commands = new Dictionary<string, ICommand>(StringComparer.Ordinal);
+
+            foreach (var command in modules.OfType<ICommand>())
+            {
+                AddTo(commands, command);
+            }
+
+            return commands;
+        });
+
+        // Now, so that a wrongly declared command is reported at the start.
+        _ = _fromModules.Value;
 
         // A module manifest written before the dispatcher existed does not list it. Without one there is
         // no main loop to marshal to, so commands run on the calling thread.
@@ -37,7 +50,9 @@ public class CommandRunner : ICommandRunner
     }
 
     public IReadOnlyList<CommandDescriptor> Commands =>
-        _commands.Values
+        _fromModules.Value
+            .Concat(_added.Where(added => !_fromModules.Value.ContainsKey(added.Key)))
+            .Select(command => command.Value)
             .Select(command => command.Descriptor)
             .OrderBy(descriptor => descriptor.Name, StringComparer.Ordinal)
             .ToList();
@@ -51,7 +66,12 @@ public class CommandRunner : ICommandRunner
     public void Add(ICommand command)
     {
         ArgumentNullException.ThrowIfNull(command);
+        AddTo(_added, command, _fromModules.Value);
+    }
 
+    private static void AddTo(Dictionary<string, ICommand> commands, ICommand command,
+        IReadOnlyDictionary<string, ICommand> taken = null)
+    {
         CommandDescriptor descriptor;
 
         try
@@ -68,7 +88,8 @@ public class CommandRunner : ICommandRunner
 
         var key = CommandNaming.Normalize(descriptor.Name);
 
-        if (_commands.TryGetValue(key, out var existing) && !ReferenceEquals(existing, command))
+        if ((commands.TryGetValue(key, out var existing) || taken?.TryGetValue(key, out existing) == true)
+            && !ReferenceEquals(existing, command))
         {
             ConsoleHelper.WriteWarning(
                 $"Two commands are called '{descriptor.Name}': {existing.GetType().FullName} and " +
@@ -76,7 +97,7 @@ public class CommandRunner : ICommandRunner
             return;
         }
 
-        _commands[key] = command;
+        commands[key] = command;
     }
 
     public CommandResult Run(string name, IReadOnlyList<string> tokens)
@@ -125,7 +146,7 @@ public class CommandRunner : ICommandRunner
                 ? command.Run(arguments)
                 : _dispatcher.Invoke(() => command.Run(arguments));
 
-            return result ?? CommandResult.Unknown;
+            return PlainData.Detach(command, result) ?? CommandResult.Unknown;
         }
         catch (OperationCanceledException)
         {
@@ -139,8 +160,12 @@ public class CommandRunner : ICommandRunner
 
     private ICommand Find(string name)
     {
-        return string.IsNullOrWhiteSpace(name)
-            ? null
-            : _commands.GetValueOrDefault(CommandNaming.Normalize(name));
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return null;
+        }
+
+        var key = CommandNaming.Normalize(name);
+        return _fromModules.Value.GetValueOrDefault(key) ?? _added.GetValueOrDefault(key);
     }
 }
