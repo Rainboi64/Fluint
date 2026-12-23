@@ -8,7 +8,6 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using Fluint.Editor.Layout;
 using Fluint.Layer;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Configuration;
@@ -74,10 +73,7 @@ public static class Editor
         var window = packet.CreateScoped<IWindow>();
         
         provider.Adopt(window);
-        {
-            var layout = new MainWindowLayout(packet);
-            layout.Initialize(window.UILayer);
-        }
+        EditorScreens.Choose(packet, manifest.CommandLineArguments).Open(window.UILayer);
 
         // Started only now: creating the provider bound the dispatcher to this thread, so a command typed
         // before the first frame waits in the queue instead of running beside the startup code above.
