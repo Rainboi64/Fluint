@@ -1,0 +1,145 @@
+//
+// ObjExporter.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+
+namespace Fluint.Levels.Export;
+
+/// <summary>
+///     Wavefront OBJ with an MTL file: old, simple text that almost every 3D program reads. It has no hierarchy, no
+///     positions of objects and no properties, so everything is written in world space and entities are left out.
+/// </summary>
+public sealed class ObjExporter : ILevelExporter
+{
+    public LevelExportFormat Format => new("obj",
+        "Wavefront OBJ plus an MTL file, for simple tools. Geometry, names and materials only: no hierarchy, no entities.");
+
+    public LevelExportResult Export(ExportScene scene, LevelExportOptions options)
+    {
+        var materialNames = MaterialNames(scene.Materials);
+        var text = new StringBuilder();
+        text.Append("# Fluint level. Metres, Y up, right-handed.\n");
+        text.Append("mtllib ").Append(Word(options.Name)).Append(".mtl\n");
+
+        // OBJ counts from 1 and through the whole file, not per object.
+        var (positionCount, uvCount, normalCount) = (0, 0, 0);
+        foreach (var node in scene.Nodes)
+        {
+            if (node.Mesh is not { } mesh)
+            {
+                continue;
+            }
+
+            text.Append("o ").Append(Word(node.Name)).Append('\n');
+            if (Groups(scene, node) is { Length: > 0 } groups)
+            {
+                text.Append("g ").Append(groups).Append('\n');
+            }
+
+            // Faces share their corners here, so that the solid is still closed when it is imported.
+            var positions = new Dictionary<(float, float, float), int>();
+            string? material = null;
+            foreach (var polygon in mesh.Polygons)
+            {
+                var corners = new string[polygon.Corners.Length];
+                normalCount++;
+                for (var i = 0; i < corners.Length; i++)
+                {
+                    var corner = polygon.Corners[i];
+                    var key = (corner.Position.X, corner.Position.Y, corner.Position.Z);
+                    if (!positions.TryGetValue(key, out var position))
+                    {
+                        positions.Add(key, position = ++positionCount);
+                        Line(text, "v", node.Pose.ToWorld(corner.Position));
+                    }
+
+                    text.Append(CultureInfo.InvariantCulture, $"vt {corner.Uv.X} {corner.Uv.Y}\n");
+                    corners[i] = string.Create(CultureInfo.InvariantCulture, $"{position}/{++uvCount}/{normalCount}");
+                }
+
+                Line(text, "vn", node.Pose.DirectionToWorld(polygon.Normal));
+                if (polygon.Material != material)
+                {
+                    material = polygon.Material;
+                    text.Append("usemtl ").Append(materialNames[material]).Append('\n');
+                }
+
+                // Programs split polygons in their own way, which only works for flat convex ones.
+                if (polygon.IsConvexAndFlat)
+                {
+                    text.Append("f ").AppendJoin(' ', corners).Append('\n');
+                    continue;
+                }
+
+                for (var i = 0; i < polygon.Triangles.Length; i += 3)
+                {
+                    text.Append("f ").AppendJoin(' ', polygon.Triangles.Skip(i).Take(3).Select(corner => corners[corner])).Append('\n');
+                }
+            }
+        }
+
+        var library = new StringBuilder("# Fluint materials. The colours are placeholders.\n");
+        foreach (var name in scene.Materials)
+        {
+            var (r, g, b) = MaterialColor.For(name);
+            library.Append(CultureInfo.InvariantCulture, $"newmtl {materialNames[name]}\nKd {r} {g} {b}\nillum 1\n");
+        }
+
+        var entities = scene.Nodes.Count(node => node.Kind == LevelObjectKind.Entity);
+        return new LevelExportResult(
+            [
+                new LevelExportFile(options.Name + ".obj", Encoding.UTF8.GetBytes(text.ToString())),
+                new LevelExportFile(options.Name + ".mtl", Encoding.UTF8.GetBytes(library.ToString()))
+            ],
+            entities > 0 ? [$"OBJ cannot hold entities; {entities} were left out. Use glb to keep them."] : []);
+    }
+
+    private static void Line(StringBuilder text, string kind, Double3 value)
+    {
+        var v = value.ToVector3();
+        text.Append(CultureInfo.InvariantCulture, $"{kind} {v.X} {v.Y} {v.Z}\n");
+    }
+
+    private static string Groups(ExportScene scene, ExportNode node)
+    {
+        var names = new List<string>();
+        for (var parent = node.Parent; parent >= 0; parent = scene.Nodes[parent].Parent)
+        {
+            names.Insert(0, Word(scene.Nodes[parent].Name));
+        }
+
+        return string.Join(' ', names);
+    }
+
+    private static Dictionary<string, string> MaterialNames(IReadOnlyList<string> materials)
+    {
+        var names = new Dictionary<string, string>();
+        foreach (var material in materials)
+        {
+            var name = material.Length > 0 ? Word(material) : "default";
+            while (names.ContainsValue(name))
+            {
+                name += "_"; // "red brick" and "red_brick" must not become the same material.
+            }
+
+            names.Add(material, name);
+        }
+
+        return names;
+    }
+
+    // Names end at a space in this format.
+    private static string Word(string name)
+    {
+        return string.Concat(name.Select(letter => char.IsWhiteSpace(letter) ? '_' : letter));
+    }
+}
