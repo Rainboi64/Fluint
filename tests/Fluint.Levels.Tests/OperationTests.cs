@@ -312,9 +312,10 @@ public class OperationTests
         level.Do("""{"op": "create_box", "name": "wall", "min": [0, 0, 0], "max": [6, 3, 0.2]}""");
         level.Do("""{"op": "subtract", "min": [2, 0, -1], "max": [3, 2, 1]}""");
         var infos = level.Host.Queries.Describe(level.Document).Objects;
-        Assert.All(infos, info => Assert.True(info.Convex));
-        Assert.Equal((18 - 2) * 0.2, infos.Sum(info => info.Volume!.Value), 3);
-        Assert.Contains(infos, info => info.Name == "wall");
+        var info = Assert.Single(infos);
+        Assert.Equal("wall", info.Name);
+        Assert.Null(info.Problems);
+        Assert.Equal((18 - 2) * 0.2, info.Volume!.Value, 3);
         Assert.Empty(level.Host.Queries.Raycast(level.Document, new Vector3(2.5f, 1, -5), new Vector3(0, 0, 1)));
         Assert.NotEmpty(level.Host.Queries.Raycast(level.Document, new Vector3(2.5f, 2.5f, -5), new Vector3(0, 0, 1)));
     }

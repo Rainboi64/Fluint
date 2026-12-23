@@ -139,6 +139,11 @@ internal sealed class SceneModel
         for (var i = 0; i < halfEdges.Length; i++)
         {
             var edge = halfEdges[i];
+            if (edge.Twin >= 0 && halfEdges[edge.Twin].FaceId == edge.FaceId)
+            {
+                continue; // The line that joins a hole to the outline of its face is not to be seen.
+            }
+
             if (edge.Twin < 0 || edge.Twin > i)
             {
                 Edges.Add(new SceneEdge(pose.ToWorld(solid.Position(edge.From)), pose.ToWorld(solid.Position(edge.To)),

@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -15,7 +16,7 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Operations;
 
-/// <summary>Cuts a box-shaped hole, such as a doorway or window. A solid that is cut becomes several, so that all of them stay simple.</summary>
+/// <summary>Cuts a box-shaped hole, such as a doorway or window. The solid keeps its name and the ids of its faces.</summary>
 public sealed record SubtractRequest
 {
     [Description("One corner of the hole, in metres. Let it stick out of the wall a little on both sides.")]
@@ -47,12 +48,12 @@ public sealed record SubtractRequest
     }
 }
 
-public sealed class Subtract(ISolidSplitter splitter) : LevelOperation<SubtractRequest>
+public sealed class Subtract(ISolidSubtractor subtractor) : LevelOperation<SubtractRequest>
 {
     public override string Name => "subtract";
 
     public override string Description =>
-        "Cuts a box-shaped hole, such as a doorway or window, through everything it touches or through the solids named.";
+        "Cuts a box-shaped hole, such as a doorway or window, through everything it touches or through the solids named. A wall stays one object with a hole in it, however often it is cut.";
 
     protected override void Execute(SubtractRequest request, IEditContext context)
     {
@@ -75,43 +76,54 @@ public sealed class Subtract(ISolidSplitter splitter) : LevelOperation<SubtractR
         }
     }
 
-    // Saw off what is outside of the hole, one side after the other. What remains at the end is inside the hole. The
-    // east and west sides go first, so a doorway leaves two full-height pieces and one above the door.
     private bool Cut(IEditContext context, Entity entity, LevelBounds hole, string? material)
     {
-        var pose = context.Document.PoseOf(entity);
-        var rest = context.SolidOf(entity);
-        var pieces = new List<Solid>();
-        foreach (var side in (LevelDirection[])[LevelDirection.West, LevelDirection.East, LevelDirection.North, LevelDirection.South, LevelDirection.Down, LevelDirection.Up])
+        var document = context.Document;
+        var name = document.NameOf(entity);
+        var pose = document.PoseOf(entity);
+        var before = context.SolidOf(entity);
+        var sides = Enum.GetValues<LevelDirection>().Select(side => SolidPlane.FromPointNormal(
+            pose.ToLocal(side is LevelDirection.East or LevelDirection.Up or LevelDirection.South ? hole.Max : hole.Min),
+            pose.DirectionToLocal(side.ToVector()))).ToList();
+        SolidDifference left;
+        try
         {
-            Double3 corner = side is LevelDirection.East or LevelDirection.Up or LevelDirection.South ? hole.Max : hole.Min;
-            var plane = SolidPlane.FromPointNormal(pose.ToLocal(corner), pose.DirectionToLocal(side.ToVector()));
-            var parts = splitter.SplitChecked(rest, plane, material, context.Document.NameOf(entity));
-            if (parts.Back == null)
-            {
-                return false; // Nothing is inside: only the boxes around them overlapped.
-            }
-
-            if (parts.Front != null)
-            {
-                pieces.Add(parts.Front);
-            }
-
-            rest = parts.Back;
+            left = subtractor.Subtract(before, sides, material);
+        }
+        catch (LevelEditException e)
+        {
+            throw new LevelEditException(e.Code, $"{name} cannot be cut here. {e.Message}", e.Hint);
         }
 
-        var name = context.Document.NameOf(entity);
-        if (pieces.Count == 0)
+        if (left.Missed)
+        {
+            return false; // Nothing is inside: only the boxes around them overlapped.
+        }
+
+        if (left.Parts.IsEmpty)
         {
             context.Warn($"{name} was completely inside the hole and is deleted.");
             context.Delete(entity);
             return true;
         }
 
-        context.Set(entity, new SolidShape(pieces[0]));
-        foreach (var piece in pieces.Skip(1))
+        if (!before.Topology.IsClosed)
         {
-            context.Set(context.Copy(entity, context.FreeName(name)), new SolidShape(piece));
+            context.Warn($"{name} was not closed before the cut, so the hole may lack walls.");
+        }
+
+        var others = new List<string>();
+        foreach (var part in left.Parts.Skip(1))
+        {
+            var other = context.Copy(entity, context.FreeName($"{name}.part-{others.Count + 2}"));
+            context.SetCutShape(other, before, part);
+            others.Add(document.NameOf(other));
+        }
+
+        context.SetCutShape(entity, before, left.Parts[0]);
+        if (others.Count > 0)
+        {
+            context.Warn($"The hole cut {name} into {others.Count + 1} separate parts. The largest is still called {name}; the others are {string.Join(", ", others)}.");
         }
 
         return true;

@@ -120,6 +120,36 @@ internal static class OperationHelpers
     }
 
     /// <summary>
+    ///     Stores what is left of a solid after a cut. An object whose position was the middle of its shape, which is
+    ///     how blocks are created, gets it back there, so position and bounds keep telling the same story.
+    /// </summary>
+    public static void SetCutShape(this IEditContext context, Entity entity, Solid before, Solid after)
+    {
+        if (before.Bounds() is { } old && old.Center.Length() < 1e-3f && after.Bounds() is { } bounds
+            && bounds.Center.Length() > 1e-5f)
+        {
+            Double3 middle = bounds.Center;
+            var cut = after;
+            var pose = context.Document.PoseOf(entity);
+
+            // A texture that is fixed to the object would move along, so shift it back.
+            after = after.WithFaces(face => face.Mapping.Space == TextureSpace.Object
+                    ? face with { Mapping = face.Mapping with { Offset = OffsetAt(face) } }
+                    : face)
+                .WithPositions(vertex => ((Double3)vertex.Position - middle).ToVector3());
+            context.Set(entity, pose with { Position = pose.ToWorld(middle).ToVector3() });
+
+            Vector2 OffsetAt(SolidFace face)
+            {
+                var (u, v) = face.Mapping.Project(middle, cut.Normal(face), pose);
+                return new Vector2((float)u, (float)v);
+            }
+        }
+
+        context.Set(entity, new SolidShape(after));
+    }
+
+    /// <summary>
     ///     Makes sure that a change has not pushed one side of a solid out through the opposite one. This finds a
     ///     solid that is inside out as a whole, not every place where a surface passes through itself.
     /// </summary>
