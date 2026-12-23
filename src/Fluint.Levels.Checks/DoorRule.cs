@@ -22,12 +22,14 @@ public sealed class DoorRule(ILevelQueries queries) : ILevelRule
     // Less than this is a niche, a shelf or the space under a table; more depth is a corridor; a higher sill makes it a window.
     private const double SmallestHeight = 1.2, SmallestWidth = 0.4, LargestWidth = 4, LargestHeight = 5, LargestDepth = 1, HighestSill = 0.35;
 
+    private const int Strips = 12;
+
     public string Name => "door";
 
     public string Description =>
-        "Doorways that are too narrow or too low, or that something stands in or right in front of. Door leaves do not count: solids of a class or with a last name that contains \"door\" or \"leaf\". " +
+        "Doorways that are too narrow or too low, or where something in it or right in front of it leaves less than min_width free. Door leaves do not count: solids of a class or with a last name that contains \"door\" or \"leaf\". " +
         "A doorway is an opening with a flat top and upright sides, at least 0.4 m wide and 1.2 m high, at most 1 m deep, that starts at most 0.35 m above the floor. " +
-        "Not noticed: arches, openings without anything overhead or without a floor next to them, and obstacles lower than 0.4 m.";
+        "Not noticed: arches, openings without anything overhead or without a floor next to them, openings that a solid closes completely, and obstacles lower than 0.4 m.";
 
     public IReadOnlyList<LevelRuleSetting> Settings =>
     [
@@ -63,10 +65,11 @@ public sealed class DoorRule(ILevelQueries queries) : ILevelRule
                     yield return new LevelFinding(RuleHelpers.Text($"The doorway in {solid.Name} is only {door.Height:0.##} m high; {minHeight:0.##} m is the least."), [solid.Name], place);
                 }
 
-                var blocking = Blocking(context, door);
-                if (blocking.Count > 0)
+                var (free, blocking) = Blocking(context, door);
+                if (blocking.Count > 0 && free < Math.Min(minWidth, door.Width) - door.Width / Strips)
                 {
-                    yield return new LevelFinding($"The doorway in {solid.Name} is blocked by {RuleHelpers.List(blocking)}.", [solid.Name, .. blocking], place);
+                    yield return new LevelFinding(RuleHelpers.Text($"The doorway in {solid.Name} is blocked by {RuleHelpers.List(blocking)}: about {free:0.#} m of its {door.Width:0.##} m is free."),
+                        [solid.Name, .. blocking], place);
                 }
             }
         }
@@ -131,6 +134,14 @@ public sealed class DoorRule(ILevelQueries queries) : ILevelRule
             return null;
         }
 
+        // Closed from side to side at the back: a bookcase against a wall is a niche, not a way through.
+        var half = top with { Y = floor + height / 2 };
+        if (new[] { -1, 1 }.Any(side => context.Solids.Any(solid => new[] { -0.45, 0, 0.45 }.All(part =>
+                solid.Contains(half + through * (side * (depth / 2 + 0.03)) + across * (width * part))))))
+        {
+            return null;
+        }
+
         // Upright sides all the way up, no wider apart than the face above.
         var narrowest = double.PositiveInfinity;
         foreach (var part in new[] { 0.25, 0.5, 0.9 })
@@ -148,31 +159,39 @@ public sealed class DoorRule(ILevelQueries queries) : ILevelRule
         return narrowest < SmallestWidth ? null : new Doorway(top with { Y = floor + height / 2 }, across, through, narrowest, height, depth, floor);
     }
 
-    private List<string> Blocking(LevelRuleContext context, Doorway door)
+    /// <summary>What is in the way, and the width of the widest part that stays free.</summary>
+    private (double Free, List<string> Names) Blocking(LevelRuleContext context, Doorway door)
     {
-        // Looks through the opening from both sides along a grid of lines. It leaves out the rim and what one can step over.
+        // Looks through the opening from both sides, in upright strips next to each other, above what one can step over.
         var reach = door.Depth / 2 + context.Get("clearance");
         var names = new List<string>();
-        for (var i = 0; i < 5; i++)
+        var (free, widest) = (0, 0);
+        for (var i = 0; i < Strips; i++)
         {
+            var hit = false;
             for (var j = 0; j < 4; j++)
             {
-                var point = door.Middle + door.Across * ((door.Width / 2 - 0.05) * (i / 2.0 - 1));
+                var point = door.Middle + door.Across * (door.Width * ((i + 0.5) / Strips - 0.5));
                 point = point with { Y = door.Floor + 0.4 + (Math.Min(door.Height, 1.9) - 0.5) * j / 3 };
                 foreach (var way in new[] { door.Through, -door.Through })
                 {
-                    foreach (var hit in queries.Raycast(context.Document, (point - way * reach).ToVector3(), way.ToVector3(), (float)(2 * reach)))
+                    foreach (var name in queries.Raycast(context.Document, (point - way * reach).ToVector3(), way.ToVector3(), (float)(2 * reach))
+                                 .Where(found => !IsLeaf(context, found)).Select(found => found.Name))
                     {
-                        if (!names.Contains(hit.Name) && !IsLeaf(context, hit))
+                        hit = true;
+                        if (!names.Contains(name))
                         {
-                            names.Add(hit.Name);
+                            names.Add(name);
                         }
                     }
                 }
             }
+
+            free = hit ? 0 : free + 1;
+            widest = Math.Max(widest, free);
         }
 
-        return names;
+        return (door.Width * widest / Strips, names);
     }
 
     private IEnumerable<double> Hits(LevelRuleContext context, Double3 from, Double3 direction, double distance)
