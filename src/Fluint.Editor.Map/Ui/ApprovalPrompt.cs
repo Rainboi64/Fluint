@@ -275,7 +275,7 @@ internal sealed class ApprovalPrompt(MapController map, Theme bar, IApprovalRequ
                 {
                     ApprovalMark.Added => ("+ ", Palette.Accent),
                     ApprovalMark.Removed => ("- ", Palette.Problem),
-                    ApprovalMark.Note => ("... ", Palette.Faint),
+                    ApprovalMark.Note => ("... ", Palette.Muted),
                     _ => ("  ", Palette.Muted)
                 };
                 // Wrapped and not cut off, so that nothing can hide far to the right.
@@ -306,7 +306,7 @@ internal sealed class ApprovalPrompt(MapController map, Theme bar, IApprovalRequ
         }
 
         var list = ImGui.GetWindowDrawList();
-        list.AddRectFilled(at, at + new Vector2(width, 22), Theme.Color(ImGui.IsItemHovered() ? Palette.Hover : Palette.Raised), 4);
+        list.AddRectFilled(at, at + new Vector2(width, 22), Theme.Color(ImGui.IsItemHovered() ? Palette.Hover : Palette.Raised), _look.Rounding);
         var count = $"+{change.Added}  -{change.Removed}";
         list.PushClipRect(at, at + new Vector2(width - Theme.Width(count, Theme.Small) - 20, 22), true);
         Theme.Text(list, at + new Vector2(8, 4), $"{(_folded.Contains(change.Path) ? "+" : "-")}  {change.Path}", Theme.Color(Palette.Text));

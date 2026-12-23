@@ -170,7 +170,7 @@ internal sealed class Dialogs(MapController map, MapFiles files, IPanelLayout la
             var list = ImGui.GetWindowDrawList();
             if (ImGui.IsItemHovered())
             {
-                list.AddRectFilled(at, at + new Vector2(width, 30), Theme.Color(Palette.Hover), 4);
+                list.AddRectFilled(at, at + new Vector2(width, 30), Theme.Color(Palette.Hover), Theme.Rounding);
             }
 
             Theme.Icon(list, Icons.Block, at + new Vector2(16, 15), Theme.Color(path == map.Document.Path ? Palette.Accent : Palette.Muted), 15);
@@ -326,6 +326,11 @@ internal sealed class Dialogs(MapController map, MapFiles files, IPanelLayout la
         ImGui.SetNextWindowSize(new Vector2(width, 0));
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Theme.Inside(6, 4));
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(10, 6));
+        // ImGui counts a dialog as a window, but it lies above everything like a menu, so it has the same line around it.
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, ImGui.GetStyle().PopupBorderSize);
+        // One step lighter than the dialog, which has the colour that buttons usually have.
+        ImGui.PushStyleColor(ImGuiCol.Button, Theme.Vector(Palette.Hover));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.Vector(Palette.Pressed));
         if (ImGui.BeginPopupModal(id, ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings))
         {
             content();
@@ -347,7 +352,8 @@ internal sealed class Dialogs(MapController map, MapFiles files, IPanelLayout la
             ImGui.EndPopup();
         }
 
-        ImGui.PopStyleVar(2);
+        ImGui.PopStyleColor(2);
+        ImGui.PopStyleVar(3);
     }
 
     private void Problem(string text)

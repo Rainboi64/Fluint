@@ -23,7 +23,7 @@ internal readonly struct DefaultStyle : IDisposable
     [
         (ImGuiCol.Text, ThemeColor.Text, 1), (ImGuiCol.TextDisabled, ThemeColor.Muted, 1), (ImGuiCol.TextSelectedBg, ThemeColor.Accent, 0.35f),
         (ImGuiCol.PopupBg, ThemeColor.Raised, 1), (ImGuiCol.ChildBg, ThemeColor.Panel, 1),
-        (ImGuiCol.TitleBg, ThemeColor.Raised, 1), (ImGuiCol.TitleBgActive, ThemeColor.Raised, 1),
+        (ImGuiCol.TitleBg, ThemeColor.Panel, 1), (ImGuiCol.TitleBgActive, ThemeColor.Panel, 1),
         (ImGuiCol.Border, ThemeColor.Pressed, 0.7f), (ImGuiCol.BorderShadow, ThemeColor.Backdrop, 0),
         (ImGuiCol.FrameBg, ThemeColor.Backdrop, 1), (ImGuiCol.FrameBgHovered, ThemeColor.Raised, 1), (ImGuiCol.FrameBgActive, ThemeColor.Backdrop, 1),
         (ImGuiCol.Button, ThemeColor.Raised, 1), (ImGuiCol.ButtonHovered, ThemeColor.Hover, 1), (ImGuiCol.ButtonActive, ThemeColor.Pressed, 1),
@@ -34,7 +34,7 @@ internal readonly struct DefaultStyle : IDisposable
 
     private static readonly (ImGuiStyleVar Part, ThemeSize Role)[] Sizes =
     [
-        (ImGuiStyleVar.WindowRounding, ThemeSize.WindowRounding), (ImGuiStyleVar.WindowBorderSize, ThemeSize.WindowBorderSize),
+        (ImGuiStyleVar.WindowRounding, ThemeSize.WindowRounding), (ImGuiStyleVar.WindowBorderSize, ThemeSize.PopupBorderSize),
         (ImGuiStyleVar.ChildRounding, ThemeSize.ChildRounding), (ImGuiStyleVar.PopupRounding, ThemeSize.PopupRounding),
         (ImGuiStyleVar.PopupBorderSize, ThemeSize.PopupBorderSize), (ImGuiStyleVar.FrameRounding, ThemeSize.FrameRounding),
         (ImGuiStyleVar.IndentSpacing, ThemeSize.IndentSpacing), (ImGuiStyleVar.ScrollbarSize, ThemeSize.ScrollbarSize),

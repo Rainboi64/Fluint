@@ -71,8 +71,8 @@ public sealed class ViewCubeRenderer : IInputLayer
         var ortho    = Matrix.OrthoOffCenterRH(-OrthoHalf, OrthoHalf, -OrthoHalf, OrthoHalf, -10f, 10f);
         var widgetVP = view * ortho;
 
-        dl.AddRectFilled(origin, origin + new SNV2(CubeSize, CubeSize), 0x88000000, 4f);
-        dl.AddRect      (origin, origin + new SNV2(CubeSize, CubeSize), 0xFF888888, 4f);
+        dl.AddRectFilled(origin, origin + new SNV2(CubeSize, CubeSize), 0x88000000);
+        dl.AddRect      (origin, origin + new SNV2(CubeSize, CubeSize), 0xFF888888);
 
         foreach (var (normal, label, color) in Faces)
         {

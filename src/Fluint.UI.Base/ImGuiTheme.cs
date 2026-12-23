@@ -19,7 +19,7 @@ internal static class ImGuiTheme
         (ImGuiCol.TextLink, ThemeColor.Accent, 1), (ImGuiCol.TextSelectedBg, ThemeColor.Accent, 0.35f),
         (ImGuiCol.WindowBg, ThemeColor.Panel, 1), (ImGuiCol.ChildBg, ThemeColor.Panel, 1), (ImGuiCol.PopupBg, ThemeColor.Raised, 1),
         (ImGuiCol.MenuBarBg, ThemeColor.Panel, 1), (ImGuiCol.ModalWindowDimBg, ThemeColor.Backdrop, 0.6f),
-        (ImGuiCol.TitleBg, ThemeColor.Raised, 1), (ImGuiCol.TitleBgActive, ThemeColor.Raised, 1), (ImGuiCol.TitleBgCollapsed, ThemeColor.Raised, 1),
+        (ImGuiCol.TitleBg, ThemeColor.Panel, 1), (ImGuiCol.TitleBgActive, ThemeColor.Panel, 1), (ImGuiCol.TitleBgCollapsed, ThemeColor.Panel, 1),
         (ImGuiCol.Border, ThemeColor.Pressed, 0.7f), (ImGuiCol.BorderShadow, ThemeColor.Backdrop, 0),
         (ImGuiCol.FrameBg, ThemeColor.Backdrop, 1), (ImGuiCol.FrameBgHovered, ThemeColor.Raised, 1), (ImGuiCol.FrameBgActive, ThemeColor.Backdrop, 1),
         (ImGuiCol.Button, ThemeColor.Raised, 1), (ImGuiCol.ButtonHovered, ThemeColor.Hover, 1), (ImGuiCol.ButtonActive, ThemeColor.Pressed, 1),
@@ -27,7 +27,7 @@ internal static class ImGuiTheme
         (ImGuiCol.CheckMark, ThemeColor.Accent, 1), (ImGuiCol.SliderGrab, ThemeColor.Accent, 1), (ImGuiCol.SliderGrabActive, ThemeColor.AccentPressed, 1),
         (ImGuiCol.ScrollbarBg, ThemeColor.Panel, 0), (ImGuiCol.ScrollbarGrab, ThemeColor.Hover, 1),
         (ImGuiCol.ScrollbarGrabHovered, ThemeColor.Pressed, 1), (ImGuiCol.ScrollbarGrabActive, ThemeColor.Faint, 1),
-        (ImGuiCol.Separator, ThemeColor.Border, 1), (ImGuiCol.SeparatorHovered, ThemeColor.Accent, 0.6f), (ImGuiCol.SeparatorActive, ThemeColor.Accent, 1),
+        (ImGuiCol.Separator, ThemeColor.Pressed, 0.7f), (ImGuiCol.SeparatorHovered, ThemeColor.Accent, 0.6f), (ImGuiCol.SeparatorActive, ThemeColor.Accent, 1),
         (ImGuiCol.ResizeGrip, ThemeColor.Faint, 0.5f), (ImGuiCol.ResizeGripHovered, ThemeColor.Accent, 0.6f), (ImGuiCol.ResizeGripActive, ThemeColor.Accent, 1),
         (ImGuiCol.Tab, ThemeColor.Panel, 1), (ImGuiCol.TabHovered, ThemeColor.Hover, 1),
         (ImGuiCol.TabSelected, ThemeColor.Raised, 1), (ImGuiCol.TabSelectedOverline, ThemeColor.Accent, 1),
@@ -64,6 +64,7 @@ internal static class ImGuiTheme
         style.GrabMinSize = theme[ThemeSize.GrabMinSize].X;
         style.GrabRounding = theme[ThemeSize.GrabRounding].X;
         style.TabRounding = theme[ThemeSize.TabRounding].X;
+        style.TabBarOverlineSize = 2; // The line that says which tab is in front.
         style.WindowMenuButtonPosition = ImGuiDir.None; // It would hide the tab, and there is a menu for that.
     }
 
