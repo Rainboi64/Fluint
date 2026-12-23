@@ -1,7 +1,7 @@
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
-using Fluint.Layer.Runtime;
 
-namespace Fluint.Layer.SDK;
+namespace Fluint.Layer.Runtime;
 
 public class SdkInstance : IRuntime
 {
@@ -48,7 +48,7 @@ public class SdkInstance : IRuntime
 
     public void Start()
     {
-        var listener = Packet.CreateScoped<ILambdaListener>();
+        var listener = Packet.CreateScoped<ICommandConsole>();
         listener.Listen();
     }
 

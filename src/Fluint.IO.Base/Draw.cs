@@ -11,11 +11,11 @@ using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Graphics.Debug;
 using Fluint.Layer.Mathematics;
-using Fluint.Layer.SDK;
+using Fluint.Layer.Commands;
 
 namespace Fluint.IO.Base;
 
-public class Draw : ILambda
+public class Draw : ICommand
 {
     private readonly ModulePacket _packet;
 
@@ -26,7 +26,7 @@ public class Draw : ILambda
 
     public string Command => "draw";
 
-    public LambdaObject Run(string[] args)
+    public CommandResult Run(string[] args)
     {
         var server = _packet.GetSingleton<IDebugServer>();
         var context = new AssimpContext();
@@ -51,6 +51,6 @@ public class Draw : ILambda
             server.DrawVertices(vertices);
         }
 
-        return LambdaObject.Success;
+        return CommandResult.Success;
     }
 }

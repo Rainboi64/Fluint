@@ -4,7 +4,7 @@ using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Jobs;
-using Fluint.Layer.SDK;
+using Fluint.Layer.Commands;
 using Fluint.Layer.Threading;
 using Fluint.SDK.Base;
 using Fluint.Tasks.Base;
@@ -14,14 +14,14 @@ namespace Fluint.Implementation.Threading.Tests;
 internal static class TestPacket
 {
     /// <summary>
-    ///     A module packet with the real dispatcher, parser and listener, and the given lambdas and jobs.
+    ///     A module packet with the real dispatcher, parser and listener, and the given commands and jobs.
     /// </summary>
     public static ModulePacket Create(params Type[] instanced)
     {
         var modules = new ModuleCollection();
 
-        modules.MapTransient(typeof(ILambdaParser), typeof(LambdaParser));
-        modules.MapTransient(typeof(ILambdaListener), typeof(LambdaListener));
+        modules.MapTransient(typeof(ICommandRunner), typeof(CommandRunner));
+        modules.MapTransient(typeof(ICommandConsole), typeof(CommandConsole));
         modules.MapTransient(typeof(IJobManager), typeof(JobManager));
 
         modules.MapSingleton(typeof(IMainThreadDispatcher), typeof(MainThreadDispatcher));
@@ -125,9 +125,9 @@ public class RecordingLogger : ILogger
 }
 
 /// <summary>
-///     A lambda with no attribute: it must run on the main thread. Returns the id of the thread it ran on.
+///     A command with no attribute: it must run on the main thread. Returns the id of the thread it ran on.
 /// </summary>
-public class WhereAmI : ILambda
+public class WhereAmI : ICommand
 {
     public SemaphoreSlim Ran
     {
@@ -142,44 +142,44 @@ public class WhereAmI : ILambda
 
     public string Command => "whereami";
 
-    public LambdaObject Run(string[] args)
+    public CommandResult Run(string[] args)
     {
         LastThreadId = Environment.CurrentManagedThreadId;
         Ran.Release();
 
-        return new LambdaObject(LastThreadId, LambdaStatus.Success);
+        return new CommandResult(LastThreadId, CommandStatus.Success);
     }
 }
 
 /// <summary>
-///     A lambda that opted out of the main thread, as 'sleep' and 'listen' do.
+///     A command that opted out of the main thread, as 'sleep' and 'listen' do.
 /// </summary>
-[LambdaThread(LambdaThread.Caller)]
-public class WhereAmIOnCaller : ILambda
+[CommandThread(CommandThread.Caller)]
+public class WhereAmIOnCaller : ICommand
 {
     public string Command => "whereami-caller";
 
-    public LambdaObject Run(string[] args)
+    public CommandResult Run(string[] args)
     {
-        return new LambdaObject(Environment.CurrentManagedThreadId, LambdaStatus.Success);
+        return new CommandResult(Environment.CurrentManagedThreadId, CommandStatus.Success);
     }
 }
 
-public class Boom : ILambda
+public class Boom : ICommand
 {
     public string Command => "boom";
 
-    public LambdaObject Run(string[] args)
+    public CommandResult Run(string[] args)
     {
         throw new InvalidOperationException("boom");
     }
 }
 
-public class ReturnsNothing : ILambda
+public class ReturnsNothing : ICommand
 {
     public string Command => "nothing";
 
-    public LambdaObject Run(string[] args)
+    public CommandResult Run(string[] args)
     {
         return null;
     }

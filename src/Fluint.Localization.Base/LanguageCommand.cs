@@ -5,7 +5,7 @@
 
 using Fluint.Layer;
 using Fluint.Layer.Localization;
-using Fluint.Layer.SDK;
+using Fluint.Layer.Commands;
 
 namespace Fluint.Localization.Base;
 
@@ -15,7 +15,7 @@ namespace Fluint.Localization.Base;
     "[record x y] places a record where 'x' is the record name, and 'y' is the record data. (needs to be loaded)\n" +
     "[load x] loads the language with the abbreviation 'x'. (note: loading a non-existing language will create one with the corresponding abbreviation)\n" +
     "[fetch x] prints the corresponding record data for the loaded language")]
-public class Language : ILambda
+public class Language : ICommand
 {
     private readonly ILocalizationManager _localizationManager;
 
@@ -26,16 +26,16 @@ public class Language : ILambda
 
     public string Command => "language";
 
-    public LambdaObject Run(string[] args)
+    public CommandResult Run(string[] args)
     {
         if (args is null)
         {
-            return LambdaObject.Error("invalid argument try running 'help language'");
+            return CommandResult.Error("invalid argument try running 'help language'");
         }
 
         if (args.Length < 1)
         {
-            return LambdaObject.Error("invalid argument try running 'help language'");
+            return CommandResult.Error("invalid argument try running 'help language'");
         }
 
         switch (args[0].ToLower())
@@ -43,7 +43,7 @@ public class Language : ILambda
             case "record":
                 if (args.Length < 3)
                 {
-                    return LambdaObject.Error("invalid argument try running 'help language'");
+                    return CommandResult.Error("invalid argument try running 'help language'");
                 }
 
                 Record(args[1], args[2]);
@@ -54,15 +54,15 @@ public class Language : ILambda
             case "fetch":
                 if (args.Length < 2)
                 {
-                    return LambdaObject.Error("invalid argument try running 'help language'");
+                    return CommandResult.Error("invalid argument try running 'help language'");
                 }
 
-                return new LambdaObject(Fetch(args[1]));
+                return new CommandResult(Fetch(args[1]));
             default:
-                return LambdaObject.Error("invalid argument try running 'help language'");
+                return CommandResult.Error("invalid argument try running 'help language'");
         }
 
-        return LambdaObject.Failure;
+        return CommandResult.Failure;
     }
 
     private string Fetch(string key)

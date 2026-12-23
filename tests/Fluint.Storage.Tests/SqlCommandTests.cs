@@ -1,9 +1,9 @@
 using System;
 using System.IO;
 using Fluint.Layer.DependencyInjection;
-using Fluint.Layer.SDK;
+using Fluint.Layer.Commands;
 using Fluint.Layer.Storage;
-using Fluint.SDK.Lambdas.Base;
+using Fluint.SDK.Commands.Base;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
@@ -33,11 +33,11 @@ public class SqlCommandTests
         return services.GenerateModulePacket(null);
     }
 
-    private static (LambdaObject Result, string Output) RunSql(ModulePacket packet, string line)
+    private static (CommandResult Result, string Output) RunSql(ModulePacket packet, string line)
     {
         // The same splitting the console does: on spaces.
         var args = line.Length == 0 ? [] : line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var command = Assert.Single(packet.GetInstances<ILambda>(), lambda => lambda.Command == "sql");
+        var command = Assert.Single(packet.GetInstances<ICommand>(), candidate => candidate.Command == "sql");
 
         var original = Console.Out;
         using var captured = new StringWriter();
@@ -235,7 +235,7 @@ public class SqlCommandTests
 
         var (result, output) = RunSql(packet, "");
 
-        Assert.Equal(LambdaStatus.Success, result.Status);
+        Assert.Equal(CommandStatus.Success, result.Status);
         Assert.Contains(storage.Database.Path, output);
         foreach (var table in (string[])
                  ["state", "console_history", "module_disabled_assembly", "module_preferred_implementation"])
@@ -258,7 +258,7 @@ public class SqlCommandTests
 
         var (result, output) = RunSql(packet, "select key, value from state where scope = 'editor' order by key");
 
-        Assert.Equal(LambdaStatus.Success, result.Status);
+        Assert.Equal(CommandStatus.Success, result.Status);
 
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         Assert.Matches(@"^\|\s*key\s*\|\s*value\s*\|$", lines[0]);
@@ -288,7 +288,7 @@ public class SqlCommandTests
 
         var (result, _) = RunSql(packet, "select 1");
 
-        Assert.Equal(LambdaStatus.Failure, result.Status);
+        Assert.Equal(CommandStatus.Failure, result.Status);
         Assert.Contains("did not open an application database", (string)result.Data);
     }
 

@@ -150,7 +150,7 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Editor", "Editor", "{D1AACA
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "SDK", "SDK", "{B4B7EAFC-E7FB-4ACD-AF06-9E12F1BD07A2}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fluint.SDK.Lambdas.Base", "src\Fluint.SDK.Lambdas.Base\Fluint.SDK.Lambdas.Base.csproj", "{1088E041-3529-4376-9EFB-88BE29C23974}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fluint.SDK.Commands.Base", "src\Fluint.SDK.Commands.Base\Fluint.SDK.Commands.Base.csproj", "{1088E041-3529-4376-9EFB-88BE29C23974}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Experimental", "Experimental", "{E710EDFD-DDF7-4396-92EB-7D9170AC951A}"
 EndProject
