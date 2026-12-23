@@ -73,4 +73,9 @@
     <ItemGroup>
         <ProjectReference Include="..\Fluint.Layer\Fluint.Layer.csproj"/>
     </ItemGroup>
+
+    <ItemGroup>
+        <!-- Lets the tests build a manager on a temporary folder through the internal constructor. -->
+        <InternalsVisibleTo Include="Fluint.Implementation.Configuration.Tests"/>
+    </ItemGroup>
 </Project>

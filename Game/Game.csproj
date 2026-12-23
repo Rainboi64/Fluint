@@ -21,6 +21,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\src\Fluint.Layer\Fluint.Layer.csproj" />
+      <ProjectReference Include="..\src\Fluint.Storage\Fluint.Storage.csproj" />
     </ItemGroup>
 
     <ItemGroup>
