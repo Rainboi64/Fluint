@@ -18,6 +18,6 @@ public static class FastActivator
     private static class FastActivatorImpl<T> where T : new()
     {
         public static readonly Func<T> Create =
-            DynamicModuleLambdaCompiler.GenerateFactory<T>();
+            DynamicModuleFactoryCompiler.GenerateFactory<T>();
     }
 }

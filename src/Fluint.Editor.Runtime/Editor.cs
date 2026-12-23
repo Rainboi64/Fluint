@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Fluint.Editor.Layout;
 using Fluint.Layer;
+using Fluint.Layer.Commands;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
@@ -17,7 +18,6 @@ using Fluint.Layer.Jobs;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Miscellaneous;
 using Fluint.Layer.Runtime;
-using Fluint.Layer.SDK;
 using Fluint.Layer.UI;
 using Fluint.Layer.Windowing;
 using Fluint.Storage;
@@ -53,7 +53,7 @@ public static class Editor
 
         if (manifest.CommandLineArguments.Any(x => x.ToUpper() == "--SDK"))
         {
-            // Console only. No window loop ever binds the main thread dispatcher, so every lambda runs
+            // Console only. No window loop ever binds the main thread dispatcher, so every command runs
             // inline on this thread. The console loop does not return.
             var sdk = manager.CreateInstance<SdkInstance>();
             manager.Instances[sdk].Start();
@@ -82,6 +82,10 @@ public static class Editor
         // Started only now: creating the provider bound the dispatcher to this thread, so a command typed
         // before the first frame waits in the queue instead of running beside the startup code above.
         StartConsole(manifest, manager, fluint);
+
+        // For the same reason, servers that let other programs run commands (the MCP server, when enabled)
+        // start only now.
+        CommandServers.StartAll(packet);
 
         try
         {

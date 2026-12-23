@@ -5,10 +5,10 @@ namespace Fluint.Editor.Base;
 
 public class UndoStack : IUndoStack
 {
-    private readonly Stack<ICommand> _undo = new();
-    private readonly Stack<ICommand> _redo = new();
+    private readonly Stack<IUndoableEdit> _undo = new();
+    private readonly Stack<IUndoableEdit> _redo = new();
 
-    public void Push(ICommand command)
+    public void Push(IUndoableEdit command)
     {
         command.Execute();
         _undo.Push(command);

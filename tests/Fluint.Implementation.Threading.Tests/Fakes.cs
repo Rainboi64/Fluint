@@ -4,7 +4,7 @@ using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Jobs;
-using Fluint.Layer.SDK;
+using Fluint.Layer.Commands;
 using Fluint.Layer.Threading;
 using Fluint.SDK.Base;
 using Fluint.Tasks.Base;
@@ -14,19 +14,27 @@ namespace Fluint.Implementation.Threading.Tests;
 internal static class TestPacket
 {
     /// <summary>
-    ///     A module packet with the real dispatcher, parser and listener, and the given lambdas and jobs.
+    ///     A module packet with the real dispatcher, parser and listener, and the given commands and jobs.
     /// </summary>
     public static ModulePacket Create(params Type[] instanced)
     {
         var modules = new ModuleCollection();
 
-        modules.MapTransient(typeof(ILambdaParser), typeof(LambdaParser));
-        modules.MapTransient(typeof(ILambdaListener), typeof(LambdaListener));
+        modules.MapTransient(typeof(ICommandRunner), typeof(CommandRunner));
+        modules.MapSingleton(typeof(ICommandRegistry), typeof(CommandRegistry));
+        modules.MapSingleton(typeof(ICommandGateway), typeof(CommandGateway));
+        modules.MapSingleton(typeof(ICommandAccessPolicy), typeof(CommandAccessPolicy));
+        modules.AddInstance<ICommandAuditLog>(new RecordingAuditLog());
+        modules.MapTransient(typeof(ICommandConsole), typeof(CommandConsole));
         modules.MapTransient(typeof(IJobManager), typeof(JobManager));
 
         modules.MapSingleton(typeof(IMainThreadDispatcher), typeof(MainThreadDispatcher));
         modules.MapSingleton(typeof(ILogger), typeof(RecordingLogger));
         modules.MapSingleton(typeof(IConfigurationManager), typeof(InMemoryConfigurationManager));
+
+        // 'help' and 'list' live beside the runner, so they are always there.
+        modules.AddInstanced(typeof(HelpCommand));
+        modules.AddInstanced(typeof(ListCommand));
 
         foreach (var type in instanced)
         {
@@ -125,10 +133,37 @@ public class RecordingLogger : ILogger
 }
 
 /// <summary>
-///     A lambda with no attribute: it must run on the main thread. Returns the id of the thread it ran on.
+///     Keeps the audit entries in memory, so the tests write no file.
 /// </summary>
-public class WhereAmI : ILambda
+public class RecordingAuditLog : ICommandAuditLog
 {
+    public ConcurrentQueue<CommandAuditEntry> Entries
+    {
+        get;
+    } = new();
+
+    public void Record(CommandAuditEntry entry)
+    {
+        Entries.Enqueue(entry);
+    }
+}
+
+/// <summary>
+///     A command with no attribute: it must run on the main thread. Returns the id of the thread it ran on.
+/// </summary>
+[Command("whereami", "Returns the id of the thread it ran on.", Access = CommandAccess.Read)]
+public class WhereAmI : Command<WhereAmI.Arguments>
+{
+    public sealed class Arguments
+    {
+        [Parameter("Ignored. Only here so the command can be called with something after its name.", Rest = true)]
+        public string Note
+        {
+            get;
+            init;
+        }
+    }
+
     public SemaphoreSlim Ran
     {
         get;
@@ -140,46 +175,48 @@ public class WhereAmI : ILambda
         private set;
     }
 
-    public string Command => "whereami";
+    public CommandCaller LastCaller
+    {
+        get;
+        private set;
+    }
 
-    public LambdaObject Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
         LastThreadId = Environment.CurrentManagedThreadId;
+        LastCaller = Context.Caller;
         Ran.Release();
 
-        return new LambdaObject(LastThreadId, LambdaStatus.Success);
+        return CommandResult.Ok(LastThreadId);
     }
 }
 
 /// <summary>
-///     A lambda that opted out of the main thread, as 'sleep' and 'listen' do.
+///     A command that opted out of the main thread, as 'sleep' and 'listen' do.
 /// </summary>
-[LambdaThread(LambdaThread.Caller)]
-public class WhereAmIOnCaller : ILambda
+[Command("whereami-caller", "Returns the id of the thread it ran on.", Access = CommandAccess.Read)]
+[CommandThread(CommandThread.Caller)]
+public class WhereAmIOnCaller : Command<NoArguments>
 {
-    public string Command => "whereami-caller";
-
-    public LambdaObject Run(string[] args)
+    public override CommandResult Run(NoArguments arguments)
     {
-        return new LambdaObject(Environment.CurrentManagedThreadId, LambdaStatus.Success);
+        return CommandResult.Ok(Environment.CurrentManagedThreadId);
     }
 }
 
-public class Boom : ILambda
+[Command("boom", "Always throws.")]
+public class Boom : Command<NoArguments>
 {
-    public string Command => "boom";
-
-    public LambdaObject Run(string[] args)
+    public override CommandResult Run(NoArguments arguments)
     {
         throw new InvalidOperationException("boom");
     }
 }
 
-public class ReturnsNothing : ILambda
+[Command("nothing", "Returns null instead of a result.")]
+public class ReturnsNothing : Command<NoArguments>
 {
-    public string Command => "nothing";
-
-    public LambdaObject Run(string[] args)
+    public override CommandResult Run(NoArguments arguments)
     {
         return null;
     }

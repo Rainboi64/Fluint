@@ -1,7 +1,7 @@
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
-using Fluint.Layer.Runtime;
 
-namespace Fluint.Layer.SDK;
+namespace Fluint.Layer.Runtime;
 
 public class SdkInstance : IRuntime
 {
@@ -48,7 +48,11 @@ public class SdkInstance : IRuntime
 
     public void Start()
     {
-        var listener = Packet.CreateScoped<ILambdaListener>();
+        // Servers that offer the commands to other programs (the MCP server, when it is enabled). Started
+        // here so that the console-only host has them too; in the editor this is a second, harmless call.
+        CommandServers.StartAll(Packet);
+
+        var listener = Packet.CreateScoped<ICommandConsole>();
         listener.Listen();
     }
 

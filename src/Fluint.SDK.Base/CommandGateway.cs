@@ -1,0 +1,125 @@
+//
+// CommandGateway.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Text.Json;
+using Fluint.Layer.Commands;
+
+namespace Fluint.SDK.Base;
+
+public class CommandGateway : ICommandGateway
+{
+    private readonly ICommandAuditLog _audit;
+    private readonly ICommandAccessPolicy _policy;
+    private readonly ICommandRegistry _registry;
+    private readonly ICommandRunner _runner;
+
+    // Everything the gateway needs is named here, so the container (and a reader) can see what it depends
+    // on, and a test can hand in a different policy or log.
+    public CommandGateway(ICommandRegistry registry, ICommandRunner runner, ICommandAccessPolicy policy,
+        ICommandAuditLog audit)
+    {
+        _registry = registry;
+        _runner = runner;
+        _policy = policy;
+        _audit = audit;
+    }
+
+    // Passed straight on: the registry's subscribers become this event's subscribers.
+    public event Action CommandsChanged
+    {
+        add => _registry.Changed += value;
+        remove => _registry.Changed -= value;
+    }
+
+    public IReadOnlyList<GatewayCommand> List(CommandCaller caller)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+
+        return _registry.Commands
+            .Where(command => _policy.IsAllowed(caller, command))
+            .Select(command => new GatewayCommand(command, CommandSchema.ForArguments(command)))
+            .ToList();
+    }
+
+    public CommandResult Invoke(CommandCaller caller, string name, JsonElement arguments)
+    {
+        var text = arguments.ValueKind == JsonValueKind.Undefined ? null : arguments.GetRawText();
+        return Invoke(caller, name, text, (runner, context) => runner.Run(name, arguments, context));
+    }
+
+    public CommandResult Invoke(CommandCaller caller, string name, IReadOnlyList<string> tokens)
+    {
+        var text = tokens is null || tokens.Count == 0 ? null : JsonSerializer.Serialize(tokens);
+        return Invoke(caller, name, text, (runner, context) => runner.Run(name, tokens, context));
+    }
+
+    private CommandResult Invoke(CommandCaller caller, string name, string arguments,
+        Func<ICommandRunner, CommandContext, CommandResult> run)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+
+        var started = Stopwatch.GetTimestamp();
+        var command = _registry.Find(name)?.Descriptor;
+        var known = command is not null;
+
+        // The order matters: decide first, run second. Nothing of the command executes before the policy
+        // has said yes, not even the binding of its arguments.
+        if (!known || !_policy.IsAllowed(caller, command))
+        {
+            Record(caller, name, command, arguments, known ? CommandAuditOutcome.Denied : CommandAuditOutcome.Unknown,
+                null, started);
+
+            // One answer for "does not exist" and "not for you": a caller that is refused learns nothing
+            // about which hidden commands there are. The audit log keeps the real reason.
+            return CommandResult.Error(caller.Kind == CommandCallerKind.Console
+                ? $"Unknown command '{name}'. Type 'list' to see the commands."
+                : $"The command '{name}' is not available.");
+        }
+
+        CommandResult result;
+
+        try
+        {
+            // Through the runner, so the command runs on the thread it declared, exactly as from the console.
+            // The command is told who called it. If it runs other commands, those come back here as calls
+            // of the same caller: checked by the policy and written to the log like any other.
+            var context = new CommandContext(caller,
+                (inner, tokens) => Invoke(caller, inner, tokens),
+                (inner, json) => Invoke(caller, inner, json));
+
+            result = run(_runner, context) ?? CommandResult.Unknown;
+        }
+        catch (Exception e)
+        {
+            // The runner already turns a command's exception into a failure; this is for anything else.
+            result = CommandResult.Error(e.Message);
+        }
+
+        Record(caller, name, command, arguments, CommandAuditOutcome.Ran, result, started);
+        return result;
+    }
+
+    private void Record(CommandCaller caller, string name, CommandDescriptor command, string arguments,
+        CommandAuditOutcome outcome, CommandResult result, long started)
+    {
+        _audit.Record(new CommandAuditEntry
+        {
+            Time = DateTimeOffset.UtcNow,
+            Caller = caller,
+            Command = command?.Name ?? name ?? "",
+            Access = command?.Access,
+            Arguments = arguments,
+            Outcome = outcome,
+            Status = result?.Status,
+            Error = result?.Status == CommandStatus.Failure ? result.Message : null,
+            DurationMilliseconds = Stopwatch.GetElapsedTime(started).TotalMilliseconds
+        });
+    }
+}

@@ -292,7 +292,7 @@ public sealed class ModulePacket : IDisposable
     }
 
     /// <summary>
-    ///     Every instanced module (jobs, lambdas, tools, ...). They are all built by the first call and the same
+    ///     Every instanced module (jobs, commands, tools, ...). They are all built by the first call and the same
     ///     objects are returned from then on.
     /// </summary>
     public IEnumerable<IModule> GetInstances()
