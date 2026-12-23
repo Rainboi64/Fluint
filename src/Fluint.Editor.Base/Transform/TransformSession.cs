@@ -16,6 +16,9 @@ public sealed class TransformSession
     public AxisConstraint Constraint { get; private set; }
     public string         NumericInput => _numericInput;
 
+    /// <summary>How many vertices the session moves. Zero means nothing was selected when it was created.</summary>
+    public int            TargetCount  => _targets.Count;
+
     private readonly IGeometrySystem               _system;
     private readonly IUndoStack                    _undoStack;
     private readonly Dictionary<IVertex, Vector3>  _beforeSnapshot;

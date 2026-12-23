@@ -18,71 +18,134 @@ public class GeometrySystem : IGeometrySystem
     public bool RenderWireframe { get; set; } = true;
 
     public void Register(IGeometryMesh component) => _meshes.Add(component);
-    public void Purge(IGeometryMesh component) => _meshes.Remove(component);
+
+    public void Purge(IGeometryMesh component)
+    {
+        _meshes.Remove(component);
+        if (ReferenceEquals(ActiveMesh, component))
+        {
+            ActiveMesh = null;
+        }
+    }
+
+    // ── Picking ──────────────────────────────────────────────────────────
+    //
+    // A pick ray usually passes several candidates: the front and the back of a cube, or two meshes that
+    // overlap on screen. Every method here looks at all of them and keeps the one with the smallest distance
+    // along the ray, which is the one the user sees under the cursor. Returning the first match instead
+    // returns whatever happens to come first in the list.
+
+    private const float VertexPickRadius = 0.15f;
+    private const float EdgePickRadius   = 0.1f;
 
     public bool Pick(Ray ray, out IVertex vertex)
     {
-        const float threshold = 0.15f;
+        vertex = null;
+        var nearest = float.MaxValue;
         foreach (var mesh in _meshes)
         {
-            foreach (var v in mesh.Vertices)
-            {
-                var toPoint = v.Position - ray.Position;
-                var proj = MathF.Max(0f, Vector3.Dot(toPoint, ray.Direction));
-                var closest = ray.Position + ray.Direction * proj;
-                if ((v.Position - closest).Length() < threshold)
-                {
-                    vertex = v;
-                    return true;
-                }
-            }
+            PickNearest(mesh, ray, ref vertex, ref nearest);
         }
-        vertex = null;
-        return false;
+        return vertex is not null;
     }
 
     public bool Pick(Ray ray, out IEdge edge)
     {
-        const float threshold = 0.1f;
+        edge = null;
+        var nearest = float.MaxValue;
         foreach (var mesh in _meshes)
         {
-            foreach (var e in mesh.Edges)
-            {
-                var a = e.HalfEdge.Origin.Position;
-                var b = e.HalfEdge.Twin?.Origin.Position ?? a;
-                if (Collision.RayIsCloseToSegment(ray, a, b, threshold, out _))
-                {
-                    edge = e;
-                    return true;
-                }
-            }
+            PickNearest(mesh, ray, ref edge, ref nearest);
         }
-        edge = null;
-        return false;
+        return edge is not null;
     }
 
     public bool Pick(Ray ray, out IFace face)
     {
+        face = null;
+        var nearest = float.MaxValue;
         foreach (var mesh in _meshes)
         {
-            foreach (var f in mesh.Faces)
+            PickNearest(mesh, ray, ref face, ref nearest);
+        }
+        return face is not null;
+    }
+
+    public bool Pick(Ray ray, IGeometryMesh mesh, out IVertex vertex)
+    {
+        vertex = null;
+        var nearest = float.MaxValue;
+        if (mesh is not null) PickNearest(mesh, ray, ref vertex, ref nearest);
+        return vertex is not null;
+    }
+
+    public bool Pick(Ray ray, IGeometryMesh mesh, out IEdge edge)
+    {
+        edge = null;
+        var nearest = float.MaxValue;
+        if (mesh is not null) PickNearest(mesh, ray, ref edge, ref nearest);
+        return edge is not null;
+    }
+
+    public bool Pick(Ray ray, IGeometryMesh mesh, out IFace face)
+    {
+        face = null;
+        var nearest = float.MaxValue;
+        if (mesh is not null) PickNearest(mesh, ray, ref face, ref nearest);
+        return face is not null;
+    }
+
+    // Each PickNearest replaces `best` only when it finds something closer than `nearest`, so the same pair
+    // can be carried across several meshes.
+
+    private static void PickNearest(IGeometryMesh mesh, Ray ray, ref IVertex best, ref float nearest)
+    {
+        foreach (var v in mesh.Vertices)
+        {
+            var along   = MathF.Max(0f, Vector3.Dot(v.Position - ray.Position, ray.Direction));
+            var closest = ray.Position + ray.Direction * along;
+            if ((v.Position - closest).Length() >= VertexPickRadius || along >= nearest) continue;
+
+            nearest = along;
+            best    = v;
+        }
+    }
+
+    private static void PickNearest(IGeometryMesh mesh, Ray ray, ref IEdge best, ref float nearest)
+    {
+        foreach (var e in mesh.Edges)
+        {
+            // An edge runs from its half-edge's origin to the next half-edge's origin. The twin is the same
+            // edge seen from the neighbouring face, and an edge on the border of a mesh has no twin.
+            if (e.HalfEdge?.Next is null) continue;
+
+            var a = e.HalfEdge.Origin.Position;
+            var b = e.HalfEdge.Next.Origin.Position;
+            var distance = Collision.DistanceRayToSegment(ref ray, ref a, ref b, out var along);
+            if (distance >= EdgePickRadius || along >= nearest) continue;
+
+            nearest = along;
+            best    = e;
+        }
+    }
+
+    private static void PickNearest(IGeometryMesh mesh, Ray ray, ref IFace best, ref float nearest)
+    {
+        foreach (var f in mesh.Faces)
+        {
+            var verts = mesh.GetFaceVertices(f).ToArray();
+            for (var i = 1; i < verts.Length - 1; i++)
             {
-                var verts = mesh.GetFaceVertices(f).ToArray();
-                for (var i = 1; i < verts.Length - 1; i++)
-                {
-                    var v0 = verts[0].Position;
-                    var v1 = verts[i].Position;
-                    var v2 = verts[i + 1].Position;
-                    if (Collision.RayIntersectsTriangle(ref ray, ref v0, ref v1, ref v2, out Vector3 _))
-                    {
-                        face = f;
-                        return true;
-                    }
-                }
+                var v0 = verts[0].Position;
+                var v1 = verts[i].Position;
+                var v2 = verts[i + 1].Position;
+                if (!Collision.RayIntersectsTriangle(ref ray, ref v0, ref v1, ref v2, out float along)) continue;
+                if (along >= nearest) continue;
+
+                nearest = along;
+                best    = f;
             }
         }
-        face = null;
-        return false;
     }
 
     public void RegisterOperation(IGeometryOperation operation) =>
@@ -99,21 +162,29 @@ public class GeometrySystem : IGeometrySystem
     // ── Selection ────────────────────────────────────────────────────────
 
     private int _selectionVersion;
+
+    /// <summary>
+    ///     The mesh Edit mode works on. Set by <see cref="SelectMesh" />; it stays active when the mesh is
+    ///     deselected and is cleared when the mesh is removed.
+    /// </summary>
     public IGeometryMesh ActiveMesh { get; set; }
     public int SelectionVersion => _selectionVersion;
 
     public bool PickMesh(Ray ray, out IGeometryMesh mesh)
     {
+        mesh = null;
+        var nearest = float.MaxValue;
         foreach (var m in _meshes)
         {
-            if (Pick(ray, out IFace _))
+            IFace face = null;
+            var before = nearest;
+            PickNearest(m, ray, ref face, ref nearest);
+            if (nearest < before)
             {
                 mesh = m;
-                return true;
             }
         }
-        mesh = null;
-        return false;
+        return mesh is not null;
     }
 
     public void SelectMesh(IGeometryMesh mesh, bool additive = false)
@@ -127,6 +198,9 @@ public class GeometrySystem : IGeometrySystem
         }
 
         mesh.Selected = true;
+
+        // The mesh selected last is the active one: the mesh Edit mode works on.
+        ActiveMesh = mesh;
         _selectionVersion++;
     }
 
@@ -222,28 +296,25 @@ public class GeometrySystem : IGeometrySystem
 
     private static void ClearEditSelection(IGeometryMesh mesh)
     {
-        foreach (var v in mesh?.Vertices)
+        // "No mesh" is a normal case (nothing is active yet), and it has nothing to clear.
+        if (mesh is null)
         {
-            if (v is not null)
-            {
-                v.Selected = false;
-            }
+            return;
         }
 
-        foreach (var e in mesh?.Edges)
+        foreach (var v in mesh.Vertices)
         {
-            if (e is not null)
-            {
-                e.Selected = false;
-            }
+            v.Selected = false;
         }
 
-        foreach (var f in mesh?.Faces)
+        foreach (var e in mesh.Edges)
         {
-            if (f is not null)
-            {
-                f.Selected = false;
-            }
+            e.Selected = false;
+        }
+
+        foreach (var f in mesh.Faces)
+        {
+            f.Selected = false;
         }
     }
 }

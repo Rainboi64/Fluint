@@ -18,7 +18,6 @@ public class BindingsManager : IBindingsManager
     {
         new Binding { Tag = "GRID_SIZE_INCREASE", MainCombination = [Key.KeyPadAdd, Key.LeftControl] },
         new Binding { Tag = "SAVE_CONFIG", MainCombination = [Key.S, Key.LeftControl] },
-        new Binding { Tag = "SKETCH_ENABLE", MainCombination = [Key.S, Key.B] },
         new Binding { Tag = "MOVE_CAMERA", MainCombination = [Key.Space] }
     };
 
@@ -50,30 +49,28 @@ public class BindingsManager : IBindingsManager
         set;
     }
 
-    public InputState GetState(string bindName)
+    public bool IsHeld(string bindName)
     {
-        var binding = GetBinding(bindName);
-        return GetState(binding);
+        return IsHeld(GetBinding(bindName));
     }
 
-    public InputState GetState(Binding binding)
+    public bool IsHeld(Binding binding)
     {
-        return binding.MainCombination.Aggregate(
-            InputState.Press, (current, key) =>
-            {
-                if (current is InputState.Release)
-                {
-                    return InputState.Release;
-                }
+        return binding is not null &&
+               (Chord.IsHeld(InputManager, binding.MainCombination) ||
+                Chord.IsHeld(InputManager, binding.SecondaryCombination));
+    }
 
-                var isPressed = InputManager.IsKeyPressed(key);
-                if (isPressed && InputManager.WasKeyPressed(key))
-                {
-                    return InputState.Repeat;
-                }
+    public bool IsJustPressed(string bindName)
+    {
+        return IsJustPressed(GetBinding(bindName));
+    }
 
-                return isPressed ? InputState.Press : InputState.Release;
-            });
+    public bool IsJustPressed(Binding binding)
+    {
+        return binding is not null &&
+               (Chord.IsJustPressed(InputManager, binding.MainCombination) ||
+                Chord.IsJustPressed(InputManager, binding.SecondaryCombination));
     }
 
     public Binding GetBinding(string bindName)
@@ -133,15 +130,5 @@ public class BindingsManager : IBindingsManager
     public void LoadBindings(IEnumerable<Binding> bindings)
     {
         _bindingsDictionary[_current].AddRange(bindings);
-    }
-
-    public InputState Get(Binding binding)
-    {
-        return GetState(binding);
-    }
-
-    public InputState Get(string binding)
-    {
-        return GetState(GetBinding(binding));
     }
 }

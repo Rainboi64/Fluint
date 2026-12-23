@@ -9,8 +9,19 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Base.Tools;
 
+/// <summary>
+///     Camera navigation: the always-on layer beneath the active tool.
+///     <para>
+///         Trackpad gestures work at any time. Holding the MOVE_CAMERA binding (Space) starts fly navigation
+///         as a modal operation: while it runs it sits above the active tool in the input chain and consumes
+///         everything, so W/A/S/D and the left mouse button steer the camera and nothing else. That is why
+///         Space+S flies backward instead of starting a Scale.
+///     </para>
+/// </summary>
 public class CameraTool : ITool
 {
+    private const string MoveCameraBinding = "MOVE_CAMERA";
+
     private readonly ModulePacket _packet;
     private readonly ILogger      _logger;
 
@@ -20,24 +31,46 @@ public class CameraTool : ITool
         _logger = packet.GetSingleton<ILogger>();
     }
 
-    public void Begin(IViewportContext context)
+    public bool AlwaysOn => true;
+
+    public void Activate(IViewportContext context)
     {
         var state = new CameraToolState(_packet.CreateScoped<IMouseCapture>());
         state.MouseCapture.Begin(context.UIContext.Window);
+        state.Fly = new FlyOperation(this, state);
         context.AddState(state);
-        context.OnTick += OnTick;
 
-        _logger.Debug("[CameraTool] Begin — camera tool attached to viewport");
+        _logger.Debug("[CameraTool] Activate — camera navigation attached to viewport");
     }
 
-    private void OnTick(object sender, TickEventArgs e)
+    public void Deactivate(IViewportContext context)
     {
-        if (sender is not IViewportContext ctx || !ctx.Focused) return;
-        if (ctx.Camera is null || ctx.Viewport is null || ctx.InputManager is null) return;
+        context.RemoveState<CameraToolState>();
+    }
 
+    public void Tick(IViewportContext ctx, InputFrame input)
+    {
         var state = ctx.GetState<CameraToolState>();
 
-        // ── Gesture camera control (trackpad) ────────────────────────────
+        // While flying, FlyOperation.Tick has already run this frame, higher up the chain.
+        if (ReferenceEquals(ctx.Tools.Modal, state.Fly)) return;
+
+        state.MouseCapture.Update();
+        ApplyGestures(ctx, input);
+
+        if (input.IsBindingHeld(MoveCameraBinding) && ctx.Tools.TryBeginModal(state.Fly))
+        {
+            input.ConsumeKeyboard();
+        }
+    }
+
+    // ── Gesture camera control (trackpad) ────────────────────────────────
+
+    private void ApplyGestures(IViewportContext ctx, InputFrame input)
+    {
+        // Gestures are pointer input: they belong to the viewport under the cursor.
+        if (!input.MouseAvailable) return;
+
         var gesture = ctx.GestureManager.Snapshot;
 
         if (gesture.MagnificationDelta != 0f)
@@ -57,7 +90,7 @@ public class CameraTool : ITool
             _logger.Verbose("[CameraTool] Pinch-zoom — fov={0:F2} zoom={1:F2}", ctx.Camera.Fov, ctx.Camera.Zoom);
         }
 
-        if (gesture.PanDelta != Vector2.Zero && ctx.InputManager.IsKeyPressed(Key.LeftShift))
+        if (gesture.PanDelta != Vector2.Zero && input.Raw.IsKeyHeld(Key.LeftShift))
         {
             ctx.Camera.Position +=
                 ctx.Camera.Right * (-gesture.PanDelta.X * 0.01f) +
@@ -71,16 +104,51 @@ public class CameraTool : ITool
             ctx.Camera.UpdateVectors();
             _logger.Verbose("[CameraTool] Trackpad rotate — yaw={0:F2}", ctx.Camera.Yaw);
         }
+    }
 
-        // ── MOVE_CAMERA (Space held) ──────────────────────────────────────
-        state.MouseCapture.Update();
+    // ── MOVE_CAMERA (Space held) ─────────────────────────────────────────
 
-        if (ctx.BindingsManager.Get("MOVE_CAMERA") != InputState.Repeat || ctx.InputManager.IsMouseButtonPressed(MouseButton.Middle))
-            return;
+    /// <summary>Fly navigation. Runs from the frame after MOVE_CAMERA goes down until it comes up.</summary>
+    private sealed class FlyOperation : IModalOperation
+    {
+        private readonly CameraToolState _state;
+        private readonly CameraTool      _tool;
 
-        ctx.Camera.Zoom -= ctx.InputManager.MouseScrollDelta.Y / 100f;
+        public FlyOperation(CameraTool tool, CameraToolState state)
+        {
+            _tool  = tool;
+            _state = state;
+        }
 
-        if (ctx.InputManager.IsMouseButtonPressed(MouseButton.Button1))
+        public bool Tick(IViewportContext ctx, InputFrame input)
+        {
+            _state.MouseCapture.Update();
+            _tool.ApplyGestures(ctx, input);
+
+            if (!input.IsBindingHeld(MoveCameraBinding))
+            {
+                _state.IsOrbiting = false;
+                return false;
+            }
+
+            _tool.Fly(ctx, input, _state);
+            return true;
+        }
+
+        public void Cancel(IViewportContext ctx)
+        {
+            _state.IsOrbiting = false;
+        }
+    }
+
+    private void Fly(IViewportContext ctx, InputFrame input, CameraToolState state)
+    {
+        // The middle button belongs to the sketch tool; leave the camera alone while it is down.
+        if (input.Raw.IsMouseButtonHeld(MouseButton.Middle)) return;
+
+        ctx.Camera.Zoom -= input.ScrollDelta.Y / 100f;
+
+        if (input.IsMouseButtonHeld(MouseButton.Left))
         {
             state.MouseCapture.Capture();
 
@@ -110,7 +178,8 @@ public class CameraTool : ITool
             state.IsOrbiting = false;
         }
 
-        if (ctx.InputManager.WasKeyPressed(Key.K))
+        // An edge: one press flips the projection once, however long K stays down.
+        if (input.IsKeyJustPressed(Key.K))
         {
             var prev = ctx.Camera.ProjectionMode;
             ctx.Camera.ProjectionMode = prev == ProjectionMode.Orthogonal
@@ -120,21 +189,22 @@ public class CameraTool : ITool
                 prev, ctx.Camera.ProjectionMode);
         }
 
-        var boost = ctx.InputManager.IsKeyPressed(Key.LeftShift) ? 20f : 10f;
+        // Levels: movement continues for as long as the keys are held.
+        var boost = input.IsKeyHeld(Key.LeftShift) ? 20f : 10f;
         var move  = Vector3.Zero;
 
-        if (ctx.InputManager.IsKeyPressed(Key.W))
+        if (input.IsKeyHeld(Key.W))
             move += ctx.Camera.ProjectionMode == ProjectionMode.Orthogonal ? ctx.Camera.Up    : ctx.Camera.Front;
-        if (ctx.InputManager.IsKeyPressed(Key.S))
+        if (input.IsKeyHeld(Key.S))
             move -= ctx.Camera.ProjectionMode == ProjectionMode.Orthogonal ? ctx.Camera.Up    : ctx.Camera.Front;
-        if (ctx.InputManager.IsKeyPressed(Key.A))
+        if (input.IsKeyHeld(Key.A))
             move -= ctx.Camera.Right;
-        if (ctx.InputManager.IsKeyPressed(Key.D))
+        if (input.IsKeyHeld(Key.D))
             move += ctx.Camera.Right;
 
         if (move != Vector3.Zero)
         {
-            ctx.Camera.Position += Vector3.Normalize(move) * boost * (float)e.Time;
+            ctx.Camera.Position += Vector3.Normalize(move) * boost * (float)input.Time;
             _logger.Verbose("[CameraTool] Fly — pos={0}", ctx.Camera.Position);
         }
     }

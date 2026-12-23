@@ -145,17 +145,17 @@ public static class ImGuiKeyboard
     {
         // Modifiers go first so a shortcut such as Ctrl+C sees the modifier on the same frame as the key.
         io.AddKeyEvent(ImGuiKey.ModCtrl,
-            inputManager.IsKeyPressed(Key.LeftControl) || inputManager.IsKeyPressed(Key.RightControl));
+            inputManager.IsKeyHeld(Key.LeftControl) || inputManager.IsKeyHeld(Key.RightControl));
         io.AddKeyEvent(ImGuiKey.ModShift,
-            inputManager.IsKeyPressed(Key.LeftShift) || inputManager.IsKeyPressed(Key.RightShift));
+            inputManager.IsKeyHeld(Key.LeftShift) || inputManager.IsKeyHeld(Key.RightShift));
         io.AddKeyEvent(ImGuiKey.ModAlt,
-            inputManager.IsKeyPressed(Key.LeftAlt) || inputManager.IsKeyPressed(Key.RightAlt));
+            inputManager.IsKeyHeld(Key.LeftAlt) || inputManager.IsKeyHeld(Key.RightAlt));
         io.AddKeyEvent(ImGuiKey.ModSuper,
-            inputManager.IsKeyPressed(Key.LeftSuper) || inputManager.IsKeyPressed(Key.RightSuper));
+            inputManager.IsKeyHeld(Key.LeftSuper) || inputManager.IsKeyHeld(Key.RightSuper));
 
         foreach (var (key, imGuiKey) in KeyMap)
         {
-            io.AddKeyEvent(imGuiKey, inputManager.IsKeyPressed(key));
+            io.AddKeyEvent(imGuiKey, inputManager.IsKeyHeld(key));
         }
     }
 }

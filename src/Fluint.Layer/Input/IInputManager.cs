@@ -51,18 +51,25 @@ public interface IInputManager : IModule
     }
 
     void Load(IWindowProvider bindingContext);
-    InputState State(Key key);
-    InputState State(MouseButton button);
 
-    bool IsKeyPressed(Key key);
-    bool IsKeyReleased(Key key);
-    bool WasKeyPressed(Key key);
+    // Every query below describes the current frame. "Held" is a level (true for as long as the button is down);
+    // "JustPressed" and "JustReleased" are edges (true for the single frame the level changes). See ButtonState.
 
-    bool IsMouseButtonPressed(MouseButton button);
-    bool IsMouseButtonReleased(MouseButton button);
-    bool WasMouseButtonPressed(MouseButton button);
+    /// <summary>Level: the key is down right now.</summary>
+    bool IsKeyHeld(Key key);
 
-    bool StartDragging(MouseButton button);
-    bool IsDragging(MouseButton button);
-    bool StopDragging(MouseButton button);
+    /// <summary>Edge: the key went down this frame.</summary>
+    bool IsKeyJustPressed(Key key);
+
+    /// <summary>Edge: the key came up this frame.</summary>
+    bool IsKeyJustReleased(Key key);
+
+    /// <summary>Level: the mouse button is down right now.</summary>
+    bool IsMouseButtonHeld(MouseButton button);
+
+    /// <summary>Edge: the mouse button went down this frame.</summary>
+    bool IsMouseButtonJustPressed(MouseButton button);
+
+    /// <summary>Edge: the mouse button came up this frame.</summary>
+    bool IsMouseButtonJustReleased(MouseButton button);
 }

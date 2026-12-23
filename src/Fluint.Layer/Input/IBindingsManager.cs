@@ -26,12 +26,22 @@ public interface IBindingsManager : IModule
         set;
     }
 
-    InputState GetState(string bindName);
-    InputState GetState(Binding binding);
+    /// <summary>Level: every key of the binding is down right now. An unknown binding is never held.</summary>
+    bool IsHeld(string bindName);
+
+    /// <inheritdoc cref="IsHeld(string)" />
+    bool IsHeld(Binding binding);
+
+    /// <summary>
+    ///     Edge: the binding fired this frame (see <see cref="Chord.IsJustPressed" />). An unknown binding never fires.
+    /// </summary>
+    bool IsJustPressed(string bindName);
+
+    /// <inheritdoc cref="IsJustPressed(string)" />
+    bool IsJustPressed(Binding binding);
+
     Binding GetBinding(string bindName);
     IEnumerable<Binding> GetBindings();
-    InputState Get(Binding binding);
-    InputState Get(string binding);
     void LoadCollection(string collectionTag);
     IEnumerable<Binding> GetCollection(string tag);
     void SaveCurrentCollection(string tag);

@@ -1,15 +1,28 @@
 using Fluint.Editor.Base.Gizmos.ImGuizmo;
 using Fluint.Editor.Base.Transform;
+using Fluint.Editor.Base.Viewport;
 using Fluint.Layer.Editor;
 using Fluint.Layer.Editor.Geometry;
+using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Editor.Transform;
+using Fluint.Layer.Editor.Viewport;
 using Fluint.Layer.Graphics.Geometry;
+using Fluint.Layer.Input;
 using Fluint.Layer.Mathematics;
 using ImGuiNET;
 
 namespace Fluint.Editor.Base.Gizmos;
 
-public sealed class TransformGizmo
+/// <summary>
+///     The move / scale / rotate handles drawn on the selection.
+///     <para>
+///         It has two halves that run at different times. <see cref="Tick" /> is the input half: the tool
+///         manager calls it first in the input chain, so a press on a handle is consumed before any tool can
+///         treat it as a click on the scene. <see cref="Draw" /> is the picture half: the viewport panel calls
+///         it while the UI is being drawn.
+///     </para>
+/// </summary>
+public sealed class TransformGizmo : IInputLayer
 {
     private readonly IGeometrySystem _system;
     private readonly IUndoStack      _undoStack;
@@ -25,16 +38,40 @@ public sealed class TransformGizmo
         _undoStack = undoStack;
     }
 
-    public void Tick(Vector2 mousePos, Vector2 mouseDelta, bool mouseDown, bool mouseReleased,
-                     Matrix viewProj, Vector2 vpPos, Vector2 vpSize)
+    public void Tick(IViewportContext ctx, InputFrame input)
     {
-        // Switch gizmo mode when no drag is in progress (G/S/R, matching keyboard tool shortcuts)
-        if (_session == null)
+        var viewProj = ViewportPicking.ViewProjectionOf(ctx);
+        var vpPos    = new Vector2(ctx.Location.X, ctx.Location.Y);
+        var vpSize   = ViewportPicking.SizeOf(ctx);
+        var mousePos = input.Raw.MouseLocation;
+
+        // A handle is being dragged: the drag owns the frame until the button comes up.
+        if (_session != null)
         {
-            if (ImGui.IsKeyReleased(ImGuiKey.G)) _mode = TransformType.Translate;
-            if (ImGui.IsKeyReleased(ImGuiKey.S)) _mode = TransformType.Scale;
-            if (ImGui.IsKeyReleased(ImGuiKey.R)) _mode = TransformType.Rotate;
+            _session.Update(input.Raw.MouseMovementDelta, viewProj, vpSize, mousePos, vpPos);
+            if (!input.Raw.IsMouseButtonHeld(MouseButton.Left))
+            {
+                _session.Confirm();
+                _session = null;
+                _active  = GizmoHandle.None;
+            }
+
+            input.ConsumeAll();
+            return;
         }
+
+        _hovered = GizmoHandle.None;
+
+        // A modal operation (a G/S/R session, fly navigation) is already transforming or steering; starting
+        // a second transform on the same vertices from a handle would make the two fight.
+        if (ctx.Tools.Modal != null) return;
+
+        // Show the handles that match the last transform shortcut (G/S/R, same keys as TransformTool).
+        if (input.IsShortcutJustPressed(Key.G)) _mode = TransformType.Translate;
+        if (input.IsShortcutJustPressed(Key.S)) _mode = TransformType.Scale;
+        if (input.IsShortcutJustPressed(Key.R)) _mode = TransformType.Rotate;
+
+        if (!input.MouseAvailable) return;
 
         var centroid = ComputeCentroid();
         if (centroid == null) return;
@@ -43,25 +80,27 @@ public sealed class TransformGizmo
         var screenFactor = ImGuizmoMath.ComputeScreenFactor(c, viewProj, vpSize);
         _hovered = TestHit(mousePos, c, screenFactor, viewProj, vpPos, vpSize);
 
-        if (mouseDown && _session == null && _hovered != GizmoHandle.None)
+        if (_hovered != GizmoHandle.None && input.IsMouseButtonJustPressed(MouseButton.Left))
         {
             _active  = _hovered;
             _session = new TransformSession(
                 HandleToTransformType(_hovered),
                 HandleToAxisConstraint(_hovered),
                 _system, _undoStack);
-        }
 
-        if (_session != null)
-        {
-            _session.Update(mouseDelta, viewProj, vpSize, mousePos, vpPos);
-            if (mouseReleased)
-            {
-                _session.Confirm();
-                _session = null;
-                _active  = GizmoHandle.None;
-            }
+            // The press landed on a handle, so nothing below may also treat it as a click on the scene.
+            input.ConsumeAll();
         }
+    }
+
+    /// <summary>Draws the handles. Call it from the UI pass, with the rectangle the viewport's picture occupies.</summary>
+    public void Draw(Matrix viewProj, Vector2 vpPos, Vector2 vpSize)
+    {
+        var centroid = ComputeCentroid();
+        if (centroid == null) return;
+        var c = centroid.Value;
+
+        var screenFactor = ImGuizmoMath.ComputeScreenFactor(c, viewProj, vpSize);
 
         var dl = ImGui.GetForegroundDrawList();
         switch (_mode)
