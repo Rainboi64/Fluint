@@ -40,7 +40,7 @@ public class ToolboxControl : Control
         _inactive = new Color4(theme.Button.X, theme.Button.Y, theme.Button.Z, theme.Button.W);
 
         var container = packet.CreateScoped<IContainer>();
-        container.Title = localizationManager.Fetch("toolbox");
+        container.Title = localizationManager.Fetch("toolbox", "Toolbox");
         container.Resizable = false;
 
         // Always-on tools (camera navigation, shortcuts) are never "the active tool", so they get no button.

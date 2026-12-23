@@ -50,7 +50,7 @@ public class MessageBox : IMessageBox
         {
             case MessageBoxButton.Ok:
             {
-                if (ImGui.Button(_localizationManager.Fetch("ok")))
+                if (ImGui.Button(_localizationManager.Fetch("ok", "OK")))
                 {
                     Result = MessageBoxResult.Ok;
                     OnClick?.Invoke();
@@ -61,7 +61,7 @@ public class MessageBox : IMessageBox
             }
             case MessageBoxButton.OkCancel:
             {
-                if (ImGui.Button(_localizationManager.Fetch("ok")))
+                if (ImGui.Button(_localizationManager.Fetch("ok", "OK")))
                 {
                     Result = MessageBoxResult.Ok;
                     OnClick?.Invoke();
@@ -69,7 +69,7 @@ public class MessageBox : IMessageBox
                 }
 
                 ImGui.SameLine();
-                if (ImGui.Button(_localizationManager.Fetch("cancel")))
+                if (ImGui.Button(_localizationManager.Fetch("cancel", "Cancel")))
                 {
                     Result = MessageBoxResult.Cancel;
                     OnClick?.Invoke();

@@ -93,6 +93,16 @@ public class MeshColorCommand : Command<MeshColorCommand.Arguments>
 
 Every command has an access level: ``Read`` (only looks), ``Write`` (changes the editor or the scene) or ``Dangerous`` (ends the program, touches files or the network, blocks, or runs other commands). A command that declares nothing is ``Dangerous``.
 
+## Languages
+
+The English text stands in the code beside its name, so it is never missing:
+
+```csharp
+texts.Fetch("map.tool.block", "Block")
+```
+
+A translation replaces it. It comes from ``langs/<language>.json`` next to the program, or from a module with an ``ITranslationPack``; the file wins. Fetch the text on every frame instead of keeping it, and a new language shows at once. ``language load fr`` switches, ``language record map.tool.block Bloc`` stores a text.
+
 ## AI agents (MCP)
 
 Fluint can offer its commands to an AI agent as tools, using the [Model Context Protocol](https://modelcontextprotocol.io). The server is off by default. Start Fluint (the editor or the console-only ``Fluint.SDK``) with ``--mcp`` to switch it on; ``--mcp-port 5000`` picks another port than 47130.

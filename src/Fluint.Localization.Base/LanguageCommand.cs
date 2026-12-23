@@ -8,8 +8,8 @@ using Fluint.Layer.Localization;
 
 namespace Fluint.Localization.Base;
 
-[Command("language", "Works with the translation records: 'load' switches the active language (and creates it " +
-                     "if it does not exist), 'fetch' reads a record, 'record' writes one.",
+[Command("language", "Works with the translation records: 'load' switches the active language (one without translations " +
+                     "shows English), 'fetch' reads a record, 'record' writes one to the active language's file.",
     Access = CommandAccess.Write)]
 public class Language : Command<Language.Arguments>
 {
@@ -41,7 +41,15 @@ public class Language : Command<Language.Arguments>
                 return CommandResult.Success;
 
             case Action.Load:
-                _localizationManager.ActiveLanguage = arguments.Name;
+                try
+                {
+                    _localizationManager.ActiveLanguage = arguments.Name;
+                }
+                catch (System.ArgumentException exception)
+                {
+                    return CommandResult.Error(exception.Message);
+                }
+
                 return CommandResult.Ok(new { active_language = _localizationManager.ActiveLanguage });
 
             default:
