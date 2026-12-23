@@ -77,6 +77,19 @@ public interface IModuleWorkshop : IModule
     UpdateReport Update(string module, CancellationToken cancellation = default);
 
     /// <summary>
+    ///     Asks the person at the window whether a built version may be tested and swapped in, and returns at once. If they
+    ///     allow it, both happen in the background. This is how an agent gets its module to run:
+    ///     <see cref="Test" /> already runs the module's code, so the question comes before it.
+    /// </summary>
+    /// <param name="module">The module.</param>
+    /// <param name="version">
+    ///     A version from <see cref="Build" />. The answer counts for this version alone and only once, and only while the
+    ///     module's source is still what the version was built from.
+    /// </param>
+    /// <param name="words">One sentence for the person: what the module does.</param>
+    Approvals.ApprovalRequest AskToUpdate(string module, int version, string words);
+
+    /// <summary>
     ///     Goes back to the newest tested version before the current one, or, when there is none, to the DLL that
     ///     came with Fluint.
     /// </summary>

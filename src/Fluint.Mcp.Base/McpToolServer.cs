@@ -105,7 +105,9 @@ public sealed class McpToolServer : IDisposable
                 "and level-picture show the result. You and the person work on the same level at the same time. " +
                 "'map' and the map-… tools control and photograph the map editor they are looking at. " +
                 "For the older mesh editor, call 'scene' to see which meshes exist, 'selection' and 'editor-state' " +
-                "for what the user is doing, and 'camera' for the view. Tools marked read-only change nothing.",
+                "for what the user is doing, and 'camera' for the view. Tools marked read-only change nothing. " +
+                "To add something to the editor itself, such as a new tool, write a module: module-create, module-write, " +
+                "module-build, then module-ask, which asks the person whether it may run. This needs Fluint started with --hotswap <folder>.",
             Capabilities = new ServerCapabilities { Tools = new ToolsCapability { ListChanged = true } },
             Handlers = new McpServerHandlers
             {

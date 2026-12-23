@@ -52,14 +52,23 @@ internal static class ModuleCompiler
     // Reading the .NET libraries is the slow part of the first build, so they are kept.
     private static readonly Lazy<IReadOnlyList<MetadataReference>> PlatformReferences = new(FindPlatformReferences);
 
+    /// <param name="module">The assembly's name.</param>
+    /// <param name="folder">Where the module is, for its libraries and for the paths in messages.</param>
+    /// <param name="sources">
+    ///     The C# files and the project file, by path. Their content and not only their names, so that what is compiled is
+    ///     exactly what the caller keeps, whatever somebody writes into the folder meanwhile.
+    /// </param>
+    /// <param name="diagnostics">Errors and warnings are added here.</param>
+    /// <param name="cancellation">Stops the build.</param>
     /// <returns>The built files by name, or null when there were errors.</returns>
-    public static IReadOnlyDictionary<string, byte[]>? Compile(string module, string folder,
-        IReadOnlyList<string> sources, List<BuildDiagnostic> diagnostics, CancellationToken cancellation)
+    public static Dictionary<string, byte[]>? Compile(string module, string folder,
+        IReadOnlyDictionary<string, byte[]> sources, List<BuildDiagnostic> diagnostics, CancellationToken cancellation)
     {
         var libraries = FindLibraries(folder);
-        var project = ReadProject(module, folder, libraries, diagnostics);
+        var project = ReadProject(module, sources, libraries, diagnostics);
+        var code = sources.Where(source => IsCode(source.Key)).ToArray();
 
-        if (sources.Count == 0)
+        if (code.Length == 0)
         {
             diagnostics.Add(new BuildDiagnostic(true, "", 0, 0, "FLUINT1003", "The module has no .cs files."));
         }
@@ -71,11 +80,10 @@ internal static class ModuleCompiler
 
         var parseOptions = new CSharpParseOptions(project.Language, DocumentationMode.Parse, SourceCodeKind.Regular,
             ["TRACE"]);
-        var trees = sources.Select(path =>
+        var trees = code.Select(source =>
         {
-            using var stream = File.OpenRead(Path.Combine(folder, path));
-            var text = SourceText.From(stream, Encoding.UTF8, SourceHashAlgorithm.Sha256);
-            return CSharpSyntaxTree.ParseText(text, parseOptions, Path.Combine(folder, path), cancellation);
+            var text = SourceText.From(new MemoryStream(source.Value), Encoding.UTF8, SourceHashAlgorithm.Sha256);
+            return CSharpSyntaxTree.ParseText(text, parseOptions, Path.Combine(folder, source.Key), cancellation);
         }).ToList();
 
         if (project.ImplicitUsings)
@@ -119,15 +127,19 @@ internal static class ModuleCompiler
         return files;
     }
 
-    private static Project ReadProject(string module, string folder, IReadOnlyList<string> libraries,
+    public static bool IsCode(string path)
+    {
+        return path.EndsWith(".cs", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static Project ReadProject(string module, IReadOnlyDictionary<string, byte[]> sources, IReadOnlyList<string> libraries,
         List<BuildDiagnostic> diagnostics)
     {
         var name = module + ".csproj";
-        var path = Path.Combine(folder, name);
         var project = new Project(false, NullableContextOptions.Disable, false, LanguageVersion.Default, []);
 
         // Not required: a folder with C# files is enough.
-        if (!File.Exists(path))
+        if (!sources.TryGetValue(name, out var content))
         {
             return project;
         }
@@ -136,7 +148,7 @@ internal static class ModuleCompiler
 
         try
         {
-            document = XDocument.Load(path, LoadOptions.SetLineInfo);
+            document = XDocument.Load(new MemoryStream(content), LoadOptions.SetLineInfo);
         }
         catch (XmlException exception)
         {
@@ -214,7 +226,7 @@ internal static class ModuleCompiler
         return File.Exists(path) ? path : null;
     }
 
-    private static IReadOnlyList<string> FindLibraries(string folder)
+    public static IReadOnlyList<string> FindLibraries(string folder)
     {
         var libraries = Path.Combine(folder, LibraryFolder);
 
