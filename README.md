@@ -24,7 +24,7 @@ Fluint has scripts to automatically build and setup the file structure, mainly f
 included is also a shell script for building and running fluint in the output directory.
 
 ## Running 
-`./run.sh` builds Fluint and starts the editor. Nothing has to be copied by hand: native libraries are found inside the modules folder. Open the 3D view with **Tools → Camera**.
+`./run.sh` builds Fluint and starts the editor. Nothing has to be copied by hand: native libraries are found inside the modules folder. It opens the map editor. The old editor is still there with `./run.sh --editor classic`; it is the one that can import models.
 
 ### AI agents
 Start Fluint with `--mcp` and point the agent at `tools/fluint-mcp.py`, for example `claude mcp add fluint -- python3 "$PWD/tools/fluint-mcp.py"`. It reads the access token by itself and reconnects when Fluint is restarted.

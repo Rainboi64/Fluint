@@ -12,7 +12,7 @@ using Fluint.Layer.Windowing;
 
 namespace Fluint.Editor.Map;
 
-/// <summary>The map editor as a screen the host can choose: <c>--editor map</c>.</summary>
+/// <summary>The map editor as a screen: what Fluint shows unless <c>--editor</c> says otherwise.</summary>
 /// <remarks>
 ///     It gets the packet and not its parts, because all screens are constructed to be able to list them, also in a program
 ///     without a window. What needs the graphics device is created when the screen is opened.

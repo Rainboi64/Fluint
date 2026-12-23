@@ -21,8 +21,8 @@ namespace Fluint.Runtime;
 /// </remarks>
 internal sealed class ScreenHost : IGuiComponent
 {
-    // The old editor stays the default until the new one can replace it.
-    private const string Default = "classic";
+    // The old editor is still there with --editor classic, until the new one can also import models.
+    private const string Default = "map";
 
     // Weak, because a strong reference would keep the DLL of a replaced version in memory until the next frame.
     private readonly WeakReference<IEditorScreen> _open = new(null);
