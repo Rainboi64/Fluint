@@ -17,8 +17,9 @@
     <ItemGroup>
         <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Storage\Fluint.Storage.csproj"/>
-        <!-- The modules these tests know from the inside: the editor, and the format of the key settings. The level modules behind it are loaded like the program does. -->
+        <!-- The modules these tests know from the inside: the editor, what shows its panels, and the format of the key settings. The level modules behind it are loaded like the program does. -->
         <ProjectReference Include="..\..\src\Fluint.Editor.Map\Fluint.Editor.Map.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.UI.Base\Fluint.UI.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Input.Base\Fluint.Input.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
