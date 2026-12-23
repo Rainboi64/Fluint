@@ -28,6 +28,10 @@ internal static class TestPacket
         modules.MapSingleton(typeof(ILogger), typeof(RecordingLogger));
         modules.MapSingleton(typeof(IConfigurationManager), typeof(InMemoryConfigurationManager));
 
+        // 'help' and 'list' live beside the runner, so they are always there.
+        modules.AddInstanced(typeof(HelpCommand));
+        modules.AddInstanced(typeof(ListCommand));
+
         foreach (var type in instanced)
         {
             modules.AddInstanced(type);
@@ -127,8 +131,19 @@ public class RecordingLogger : ILogger
 /// <summary>
 ///     A command with no attribute: it must run on the main thread. Returns the id of the thread it ran on.
 /// </summary>
-public class WhereAmI : ICommand
+[Command("whereami", "Returns the id of the thread it ran on.", Access = CommandAccess.Read)]
+public class WhereAmI : Command<WhereAmI.Arguments>
 {
+    public sealed class Arguments
+    {
+        [Parameter("Ignored. Only here so the command can be called with something after its name.", Rest = true)]
+        public string Note
+        {
+            get;
+            init;
+        }
+    }
+
     public SemaphoreSlim Ran
     {
         get;
@@ -140,46 +155,41 @@ public class WhereAmI : ICommand
         private set;
     }
 
-    public string Command => "whereami";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
         LastThreadId = Environment.CurrentManagedThreadId;
         Ran.Release();
 
-        return new CommandResult(LastThreadId, CommandStatus.Success);
+        return CommandResult.Ok(LastThreadId);
     }
 }
 
 /// <summary>
 ///     A command that opted out of the main thread, as 'sleep' and 'listen' do.
 /// </summary>
+[Command("whereami-caller", "Returns the id of the thread it ran on.", Access = CommandAccess.Read)]
 [CommandThread(CommandThread.Caller)]
-public class WhereAmIOnCaller : ICommand
+public class WhereAmIOnCaller : Command<NoArguments>
 {
-    public string Command => "whereami-caller";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(NoArguments arguments)
     {
-        return new CommandResult(Environment.CurrentManagedThreadId, CommandStatus.Success);
+        return CommandResult.Ok(Environment.CurrentManagedThreadId);
     }
 }
 
-public class Boom : ICommand
+[Command("boom", "Always throws.")]
+public class Boom : Command<NoArguments>
 {
-    public string Command => "boom";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(NoArguments arguments)
     {
         throw new InvalidOperationException("boom");
     }
 }
 
-public class ReturnsNothing : ICommand
+[Command("nothing", "Returns null instead of a result.")]
+public class ReturnsNothing : Command<NoArguments>
 {
-    public string Command => "nothing";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(NoArguments arguments)
     {
         return null;
     }

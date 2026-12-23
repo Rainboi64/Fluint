@@ -15,7 +15,10 @@ using Fluint.Layer.Commands;
 
 namespace Fluint.IO.Base;
 
-public class Draw : ICommand
+// Dangerous: it opens whatever file the caller names.
+[Command("draw", "Draws the triangles of a mesh file through the debug renderer, in random colours.",
+    Access = CommandAccess.Dangerous)]
+public class Draw : Command<Draw.Arguments>
 {
     private readonly ModulePacket _packet;
 
@@ -24,13 +27,11 @@ public class Draw : ICommand
         _packet = packet;
     }
 
-    public string Command => "draw";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
         var server = _packet.GetSingleton<IDebugServer>();
         var context = new AssimpContext();
-        var scene = context.ImportFile(args.FirstOrDefault());
+        var scene = context.ImportFile(arguments.Path);
         var random = new Random();
         foreach (var mesh in scene.Meshes)
         {
@@ -51,6 +52,16 @@ public class Draw : ICommand
             server.DrawVertices(vertices);
         }
 
-        return CommandResult.Success;
+        return CommandResult.Ok(new { meshes = scene.Meshes.Count });
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The mesh file to draw.", FilePath = true)]
+        public required string Path
+        {
+            get;
+            init;
+        }
     }
 }

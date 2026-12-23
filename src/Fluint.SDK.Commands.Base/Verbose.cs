@@ -1,15 +1,17 @@
-// 
+//
 // Verbose.cs
-// 
+//
 // Copyright (C) 2021 Yaman Alhalabi
+//
 
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
-using Fluint.Layer.Commands;
 
 namespace Fluint.SDK.Commands.Base;
 
-public class Verbose : ICommand
+[Command("verbose", "Writes a line to the log at the verbose level.", Access = CommandAccess.Write)]
+public class Verbose : Command<Verbose.Arguments>
 {
     private readonly ModulePacket _packet;
 
@@ -18,16 +20,19 @@ public class Verbose : ICommand
         _packet = packet;
     }
 
-    public string Command => "verbose";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
-        var logger = _packet.GetSingleton<ILogger>();
-        foreach (var message in args)
-        {
-            logger.Verbose(message);
-        }
-
+        _packet.GetSingleton<ILogger>().Verbose(arguments.Message);
         return CommandResult.Success;
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The text to log.", Rest = true)]
+        public required string Message
+        {
+            get;
+            init;
+        }
     }
 }

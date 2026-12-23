@@ -18,7 +18,7 @@ public class CommandThreadingTests
         var packet = TestPacket.Create(typeof(WhereAmI));
         using var loop = new TestLoop(Dispatcher(packet), continuous: true);
 
-        var result = Parser(packet).Parse("whereami", []);
+        var result = Parser(packet).Run("whereami", []);
 
         Assert.Equal(CommandStatus.Success, result.Status);
         Assert.Equal(loop.ThreadId, result.Data);
@@ -34,7 +34,7 @@ public class CommandThreadingTests
 
         CommandResult result = null;
 
-        var console = new Thread(() => result = Parser(packet).Parse("whereami", []));
+        var console = new Thread(() => result = Parser(packet).Run("whereami", []));
         console.Start();
 
         // The console thread blocks on its queued command; nothing runs until the loop draws a frame.
@@ -59,7 +59,7 @@ public class CommandThreadingTests
         // The loop is bound but never runs a frame: if the command went through the queue, this would hang.
         using var loop = new TestLoop(Dispatcher(packet));
 
-        var result = Parser(packet).Parse("whereami-caller", []);
+        var result = Parser(packet).Run("whereami-caller", []);
 
         Assert.Equal(Environment.CurrentManagedThreadId, result.Data);
     }
@@ -70,7 +70,7 @@ public class CommandThreadingTests
         // This is --sdk mode: nothing ever binds the dispatcher.
         var packet = TestPacket.Create(typeof(WhereAmI));
 
-        var result = Parser(packet).Parse("whereami", []);
+        var result = Parser(packet).Run("whereami", []);
 
         Assert.Equal(CommandStatus.Success, result.Status);
         Assert.Equal(Environment.CurrentManagedThreadId, result.Data);
@@ -83,11 +83,11 @@ public class CommandThreadingTests
         using var loop = new TestLoop(Dispatcher(packet), continuous: true);
         var parser = Parser(packet);
 
-        var failed = parser.Parse("boom", []);
-        var next = parser.Parse("whereami", []);
+        var failed = parser.Run("boom", []);
+        var next = parser.Run("whereami", []);
 
         Assert.Equal(CommandStatus.Failure, failed.Status);
-        Assert.Equal("boom", failed.Data);
+        Assert.Equal("boom", failed.Message);
         Assert.Equal(CommandStatus.Success, next.Status);
     }
 
@@ -98,7 +98,7 @@ public class CommandThreadingTests
         var loop = new TestLoop(Dispatcher(packet));
         CommandResult result = null;
 
-        var console = new Thread(() => result = Parser(packet).Parse("whereami", []));
+        var console = new Thread(() => result = Parser(packet).Run("whereami", []));
         console.Start();
 
         // Wait until the console thread is blocked on its queued command, then close the "window" without
@@ -119,17 +119,20 @@ public class CommandThreadingTests
     {
         var parser = Parser(TestPacket.Create(typeof(WhereAmI)));
 
-        Assert.Equal(CommandStatus.Unknown, parser.Parse(command, null).Status);
+        Assert.Equal(CommandStatus.Unknown, parser.Run(command, (string[])null).Status);
     }
 
     [Fact]
-    public void Help_WithoutAnArgument_DoesNotThrow()
+    public void Help_AnswersForNoCommand_AnUnknownCommand_AndAKnownOne()
     {
         var parser = Parser(TestPacket.Create(typeof(WhereAmI)));
 
-        Assert.Equal(CommandStatus.Unknown, parser.Parse("help", []).Status);
-        Assert.Equal(CommandStatus.Unknown, parser.Parse("help", ["no-such-command"]).Status);
-        Assert.Equal(CommandStatus.Unknown, parser.Parse("help", ["whereami"]).Status);
+        Assert.Equal(CommandStatus.Success, parser.Run("help", []).Status);
+        Assert.Equal(CommandStatus.Failure, parser.Run("help", ["no-such-command"]).Status);
+
+        var help = parser.Run("help", ["whereami"]);
+        Assert.Equal(CommandStatus.Success, help.Status);
+        Assert.Contains("usage:  whereami [note...]", help.Message);
     }
 
     [Fact]
@@ -137,7 +140,7 @@ public class CommandThreadingTests
     {
         var parser = Parser(TestPacket.Create(typeof(ReturnsNothing)));
 
-        Assert.Equal(CommandStatus.Unknown, parser.Parse("nothing", []).Status);
+        Assert.Equal(CommandStatus.Unknown, parser.Run("nothing", []).Status);
     }
 
     [Theory]
@@ -168,10 +171,10 @@ public class CommandThreadingTests
     {
         var packet = TestPacket.Create(typeof(Async));
 
-        var result = Parser(packet).Parse("async", []);
+        var result = Parser(packet).Run("async", []);
 
         Assert.Equal(CommandStatus.Failure, result.Status);
-        Assert.Contains("usage", (string)result.Data);
+        Assert.Contains("usage", result.Message);
     }
 
     [Fact]
@@ -182,7 +185,7 @@ public class CommandThreadingTests
         var command = packet.GetInstances<WhereAmI>().Single();
 
         // Returns although no frame has run yet: 'async' itself does not wait for the command.
-        var result = Parser(packet).Parse("async", ["whereami"]);
+        var result = Parser(packet).Run("async", ["whereami"]);
         Assert.Equal(CommandStatus.Success, result.Status);
 
         var deadline = DateTime.UtcNow.AddSeconds(10);
@@ -200,7 +203,7 @@ public class CommandThreadingTests
         var packet = TestPacket.Create(typeof(Async), typeof(Boom));
         var logger = (RecordingLogger)packet.GetSingleton<Fluint.Layer.Diagnostics.ILogger>();
 
-        Parser(packet).Parse("async", ["boom"]);
+        Parser(packet).Run("async", ["boom"]);
 
         // An exception escaping the thread would end the test process instead of reaching the logger.
         Assert.True(logger.ErrorLogged.Wait(TimeSpan.FromSeconds(10)), "The failure was not logged.");

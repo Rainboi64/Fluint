@@ -7,7 +7,6 @@
 using System;
 using System.Globalization;
 using System.Linq;
-using Fluint.Layer;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Miscellaneous;
 using Fluint.Layer.Commands;
@@ -15,11 +14,14 @@ using Fluint.Layer.Storage;
 
 namespace Fluint.SDK.Commands.Base;
 
-[Module("SQL Command", "Runs a read-only SQL query on the application database",
-    "sql                         lists the tables\n" +
-    "sql select * from state     runs the query and prints the rows\n" +
-    "Only statements that read are allowed; a statement that would change the database fails.")]
-public class Sql : ICommand
+// Read: SQLite itself refuses to change anything through this connection. Restricted: the tables hold
+// things an agent has no business with by default (everything the user typed into the console, among
+// others), and their layout is private to the storage library. The console always has the command; an
+// agent gets it only when the allowlist names it.
+[Command("sql", "Runs a read-only SQL query on the application database. Without a query it lists the tables. " +
+                "A statement that would change the database fails.",
+    Access = CommandAccess.Read, Restricted = true)]
+public class Sql : Command<Sql.Arguments>
 {
     /// <summary>
     ///     A console is for looking, not for exporting: past this many rows the output stops and says so.
@@ -43,9 +45,7 @@ public class Sql : ICommand
         _packet = packet;
     }
 
-    public string Command => "sql";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
         if (!_packet.IsRegistered(typeof(IStorageInspector)))
         {
@@ -54,25 +54,27 @@ public class Sql : ICommand
 
         var inspector = _packet.Resolve<IStorageInspector>();
 
-        // The console splits the line on spaces, so the statement arrives in pieces.
-        var listing = args.Length == 0;
-        var sql = listing ? ListTables : string.Join(' ', args);
+        var listing = string.IsNullOrWhiteSpace(arguments.Query);
+        var result = inspector.Query(listing ? ListTables : arguments.Query, MaxRows);
 
-        var result = inspector.Query(sql, MaxRows);
+        var text = listing
+            ? $"{inspector.Path}\n\n{Format(result)}\nTry: sql select * from <table>"
+            : Format(result);
 
-        if (listing)
+        return CommandResult.Ok(
+            new { columns = result.Columns, rows = result.Rows, truncated = result.Truncated },
+            text);
+    }
+
+    public sealed class Arguments
+    {
+        // Rest: an SQL statement is full of spaces, and nobody wants to quote it on the console.
+        [Parameter("One SQL statement that reads, such as SELECT. Left out: list the tables.", Rest = true)]
+        public string Query
         {
-            Console.WriteLine($"{inspector.Path}\n");
+            get;
+            init;
         }
-
-        Console.WriteLine(Format(result));
-
-        if (listing)
-        {
-            Console.WriteLine("Try: sql select * from <table>");
-        }
-
-        return CommandResult.Success;
     }
 
     /// <summary>

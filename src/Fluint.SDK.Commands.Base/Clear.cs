@@ -1,21 +1,18 @@
-﻿//
+//
 // Clear.cs
 //
 // Copyright (C) 2021 Yaman Alhalabi
 //
 
 using System;
-using Fluint.Layer;
 using Fluint.Layer.Commands;
 
 namespace Fluint.SDK.Commands.Base;
 
-[Module("Clear Command", "Clears the sdk text", "enter the command to clean console window.")]
-public class Clear : ICommand
+[Command("clear", "Clears the console window.", Access = CommandAccess.Write)]
+public class Clear : Command<NoArguments>
 {
-    public string Command => "clear";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(NoArguments arguments)
     {
         Console.Clear();
         return CommandResult.Success;

@@ -1,17 +1,19 @@
-// 
+//
 // Say.cs
-// 
+//
 // Copyright (C) 2021 Yaman Alhalabi
+//
 
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Networking.Client;
-using Fluint.Layer.Commands;
 
 namespace Fluint.SDK.Commands.Base;
 
 // Waits on the network.
+[Command("say", "Sends a chat message to the server you are connected to.", Access = CommandAccess.Dangerous)]
 [CommandThread(CommandThread.Caller)]
-public class Say : ICommand
+public class Say : Command<Say.Arguments>
 {
     private readonly ModulePacket _packet;
 
@@ -20,16 +22,20 @@ public class Say : ICommand
         _packet = packet;
     }
 
-    public string Command => "say";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
-        var client = _packet.GetSingleton<IClient>();
-        foreach (var message in args)
-        {
-            client.SendMessage(message);
-        }
+        _packet.GetSingleton<IClient>().SendMessage(arguments.Message);
 
         return CommandResult.Success;
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The message to send.", Rest = true)]
+        public required string Message
+        {
+            get;
+            init;
+        }
     }
 }

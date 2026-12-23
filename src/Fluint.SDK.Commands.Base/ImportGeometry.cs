@@ -1,20 +1,20 @@
 using System;
 using System.IO;
 using System.Linq;
-using Fluint.Layer;
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Editor.Geometry;
 using Fluint.Layer.IO;
-using Fluint.Layer.Commands;
 using Fluint.Layer.Threading;
 
 namespace Fluint.SDK.Commands.Base;
 
-[Module("Import Geometry", "Imports a mesh file into the geometry system as an editable half-edge mesh",
-    "import-geometry <path>")]
+// Dangerous: it opens whatever file the caller names.
+[Command("import-geometry", "Imports a mesh file into the scene as editable half-edge meshes.",
+    Access = CommandAccess.Dangerous)]
 [CommandThread(CommandThread.Caller)]
-public class ImportGeometry : ICommand
+public class ImportGeometry : Command<ImportGeometry.Arguments>
 {
     private readonly ModulePacket _packet;
     private readonly ILogger _logger;
@@ -25,14 +25,9 @@ public class ImportGeometry : ICommand
         _logger = packet.GetSingleton<ILogger>();
     }
 
-    public string Command => "import-geometry";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
-        if (args.Length < 1)
-            return CommandResult.Error("usage: import-geometry <path>");
-
-        var path = args[0];
+        var path = arguments.Path;
 
         if (!File.Exists(path))
             return CommandResult.Error($"File not found: {path}");
@@ -58,6 +53,16 @@ public class ImportGeometry : ICommand
         });
 
         _logger.Information("Imported {0} mesh(es) from \"{1}\".", meshes.Length, path);
-        return new CommandResult($"Loaded {meshes.Length} mesh(es)", CommandStatus.Success);
+        return CommandResult.Ok(new { meshes = meshes.Length, path }, $"Loaded {meshes.Length} mesh(es)");
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The mesh file to import.", FilePath = true)]
+        public required string Path
+        {
+            get;
+            init;
+        }
     }
 }

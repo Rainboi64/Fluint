@@ -1,24 +1,25 @@
-// 
+//
 // Load.cs
-// 
+//
 // Copyright (C) 2021 Yaman Alhalabi
+//
 
 using System;
 using System.IO;
+using System.Threading;
 using System.Threading.Tasks;
-using Fluint.Layer;
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
-using Fluint.Layer.Commands;
 
 namespace Fluint.SDK.Commands.Base;
 
 // Reads files and waits on worker threads whose commands are marshalled to the main thread:
 // run there, it would wait for commands that are waiting for it.
+[Command("load", "Runs the commands in one or more script files (.flntsc). Commands are separated by ';'.",
+    Access = CommandAccess.Dangerous)]
 [CommandThread(CommandThread.Caller)]
-[Module("Load Command", "Loads and evaluates commands from filestream seperated by semicolons",
-    "use this command to load .flntsc files")]
-public class Load : ICommand
+public class Load : Command<Load.Arguments>
 {
     private readonly ModulePacket _packet;
 
@@ -27,28 +28,38 @@ public class Load : ICommand
         _packet = packet;
     }
 
-    public string Command => "load";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
-        var listener = _packet.CreateScoped<ICommandConsole>();
+        var console = _packet.CreateScoped<ICommandConsole>();
+        var executed = 0;
 
-        Parallel.ForEach(args, argument =>
+        Parallel.ForEach(arguments.Paths, path =>
         {
-            if (!File.Exists(argument))
+            if (!File.Exists(path))
             {
-                _packet.GetSingleton<ILogger>().Error("[{0}] \"{1}\":Path not found.", "Load", argument);
+                _packet.GetSingleton<ILogger>().Error("[{0}] \"{1}\":Path not found.", "Load", path);
                 return;
             }
 
-            var source = File.ReadAllText(argument);
+            var source = File.ReadAllText(path);
             var commands = source.Split(";", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
             foreach (var command in commands)
             {
-                listener.Execute(command);
+                console.Execute(command);
+                Interlocked.Increment(ref executed);
             }
         });
 
-        return CommandResult.Success;
+        return CommandResult.Ok(new { files = arguments.Paths.Length, commands = executed });
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The script files to run.", FilePath = true)]
+        public required string[] Paths
+        {
+            get;
+            init;
+        }
     }
 }

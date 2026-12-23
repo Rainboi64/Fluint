@@ -1,13 +1,22 @@
-using Fluint.Layer;
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Editor.Geometry;
-using Fluint.Layer.Commands;
 
 namespace Fluint.SDK.Commands.Base;
 
-[Module("Render Surfaces", "Toggle surface rendering on or off",
-    "render-surfaces <on|off>")]
-public class RenderSurfacesCommand : ICommand
+/// <summary>The one parameter of the two render switches below.</summary>
+public sealed class RenderSwitchArguments
+{
+    [Parameter("true (or 'on') to draw them, false (or 'off') to hide them.")]
+    public required bool Enabled
+    {
+        get;
+        init;
+    }
+}
+
+[Command("render-surfaces", "Turns the drawing of mesh surfaces on or off.", Access = CommandAccess.Write)]
+public class RenderSurfacesCommand : Command<RenderSwitchArguments>
 {
     private readonly IGeometrySystem _system;
 
@@ -16,25 +25,17 @@ public class RenderSurfacesCommand : ICommand
         _system = packet.GetSingleton<IGeometrySystem>();
     }
 
-    public string Command => "render-surfaces";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(RenderSwitchArguments arguments)
     {
-        if (args.Length < 1)
-            return CommandResult.Error("usage: render-surfaces <on|off>");
+        _system.RenderSurfaces = arguments.Enabled;
 
-        var val = args[0].ToLower();
-        if      (val is "on"  or "true"  or "1") _system.RenderSurfaces = true;
-        else if (val is "off" or "false" or "0") _system.RenderSurfaces = false;
-        else return CommandResult.Error($"unknown value '{args[0]}' — use on or off");
-
-        return new CommandResult($"Render surfaces: {(_system.RenderSurfaces ? "on" : "off")}", CommandStatus.Success);
+        return CommandResult.Ok(new { render_surfaces = _system.RenderSurfaces },
+            $"Render surfaces: {(_system.RenderSurfaces ? "on" : "off")}");
     }
 }
 
-[Module("Render Wireframe", "Toggle wireframe rendering on or off",
-    "render-wireframe <on|off>")]
-public class RenderWireframeCommand : ICommand
+[Command("render-wireframe", "Turns the drawing of mesh edges (wireframe) on or off.", Access = CommandAccess.Write)]
+public class RenderWireframeCommand : Command<RenderSwitchArguments>
 {
     private readonly IGeometrySystem _system;
 
@@ -43,18 +44,11 @@ public class RenderWireframeCommand : ICommand
         _system = packet.GetSingleton<IGeometrySystem>();
     }
 
-    public string Command => "render-wireframe";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(RenderSwitchArguments arguments)
     {
-        if (args.Length < 1)
-            return CommandResult.Error("usage: render-wireframe <on|off>");
+        _system.RenderWireframe = arguments.Enabled;
 
-        var val = args[0].ToLower();
-        if      (val is "on"  or "true"  or "1") _system.RenderWireframe = true;
-        else if (val is "off" or "false" or "0") _system.RenderWireframe = false;
-        else return CommandResult.Error($"unknown value '{args[0]}' — use on or off");
-
-        return new CommandResult($"Render wireframe: {(_system.RenderWireframe ? "on" : "off")}", CommandStatus.Success);
+        return CommandResult.Ok(new { render_wireframe = _system.RenderWireframe },
+            $"Render wireframe: {(_system.RenderWireframe ? "on" : "off")}");
     }
 }

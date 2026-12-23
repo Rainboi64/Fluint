@@ -1,15 +1,18 @@
-// 
+//
 // Dump.cs
-// 
+//
 // Copyright (C) 2021 Yaman Alhalabi
+//
 
+using System.Linq;
 using System.Text;
-using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Commands;
+using Fluint.Layer.DependencyInjection;
 
 namespace Fluint.SDK.Commands.Base;
 
-public class Dump : ICommand
+[Command("dump", "Lists the console variables made with 'create'.", Access = CommandAccess.Read)]
+public class Dump : Command<NoArguments>
 {
     private readonly ModulePacket _packet;
 
@@ -18,21 +21,22 @@ public class Dump : ICommand
         _packet = packet;
     }
 
-    public string Command => "dump";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(NoArguments arguments)
     {
-        var memory = _packet.GetSingleton<ICommandVariables>().AsDictionary();
+        var variables = _packet.GetSingleton<ICommandVariables>().AsDictionary();
 
         var builder = new StringBuilder();
 
-        foreach (var (name, obj) in memory)
+        foreach (var (name, obj) in variables)
         {
             builder.AppendLine($"{name} => {obj}");
         }
 
-        builder.AppendLine($"Count: {memory.Count}");
+        builder.AppendLine($"Count: {variables.Count}");
 
-        return new CommandResult(builder.ToString());
+        // Only names and type names leave here. The objects themselves are live modules, not data.
+        var data = variables.ToDictionary(pair => pair.Key, pair => pair.Value?.GetType().FullName);
+
+        return CommandResult.Ok(data, builder.ToString());
     }
 }

@@ -1,15 +1,17 @@
 using System;
-using System.Linq;
 using System.Threading;
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
-using Fluint.Layer.Commands;
 
 namespace Fluint.SDK.Commands.Base;
 
-// Only starts a thread. The command it runs is marshalled by the parser like any other.
+// Only starts a thread. The command it runs is marshalled by the runner like any other.
+// Dangerous: it runs another command by name, so whoever may call it may call everything.
+[Command("async", "Runs another command on a background thread and returns at once.",
+    Access = CommandAccess.Dangerous)]
 [CommandThread(CommandThread.Caller)]
-public class Async : ICommand
+public class Async : Command<Async.Arguments>
 {
     private readonly ModulePacket _packet;
 
@@ -18,32 +20,30 @@ public class Async : ICommand
         _packet = packet;
     }
 
-    public string Command => "async";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
-        // Checked here, where an error can be returned. Inside the thread below nobody is listening:
-        // an exception that escapes a thread's entry method ends the whole process.
-        if (args.Length < 1)
-        {
-            return CommandResult.Error("usage: async <command> [arguments]");
-        }
-
-        var parser = _packet.CreateScoped<ICommandRunner>();
+        var runner = _packet.CreateScoped<ICommandRunner>();
         var logger = _packet.GetSingleton<ILogger>();
 
-        var command = args[0];
-        var arguments = args.Skip(1).ToArray();
+        var command = arguments.Command;
+        var commandArguments = arguments.CommandArguments;
 
+        // An exception that escapes a thread's entry method ends the whole process, so everything that can
+        // fail inside the thread is caught there and logged.
         var thread = new Thread(() =>
         {
             try
             {
-                var result = parser.Parse(command, arguments);
+                var result = runner.Run(command, commandArguments);
 
                 if (result.Status == CommandStatus.Failure)
                 {
-                    logger.Error("[{0}] '{1}' failed: {2}", "Async", command, result.Data);
+                    logger.Error("[{0}] '{1}' failed: {2}", "Async", command, result.Message);
+                }
+                else if (result.Message is not null)
+                {
+                    // Nobody is waiting for this result, so the log is the only place its answer can go.
+                    logger.Information("[{0}] '{1}': {2}", "Async", command, result.Message);
                 }
             }
             catch (Exception e)
@@ -60,5 +60,22 @@ public class Async : ICommand
         thread.Start();
 
         return CommandResult.Success;
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The command to run.")]
+        public required string Command
+        {
+            get;
+            init;
+        }
+
+        [Parameter("The arguments of that command, as they would be typed.", Name = "arguments", Rest = true)]
+        public string[] CommandArguments
+        {
+            get;
+            init;
+        } = [];
     }
 }

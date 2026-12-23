@@ -1,32 +1,32 @@
-// 
+//
 // Clients.cs
-// 
+//
 // Copyright (C) 2021 Yaman Alhalabi
+//
 
-using Fluint.Layer.DependencyInjection;
-using Fluint.Layer.Diagnostics;
-using Fluint.Layer.Networking.Server;
+using System.Linq;
 using Fluint.Layer.Commands;
+using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Networking.Server;
 
 namespace Fluint.SDK.Commands.Base;
 
-public class Clients : ICommand
+[Command("clients", "Lists the clients connected to this machine's server.", Access = CommandAccess.Read)]
+public class Clients : Command<NoArguments>
 {
-    private readonly ILogger _logger;
-
     private readonly ModulePacket _packet;
 
-    public Clients(ModulePacket packet, ILogger logger)
+    public Clients(ModulePacket packet)
     {
         _packet = packet;
-        _logger = logger;
     }
 
-    public string Command => "clients";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(NoArguments arguments)
     {
-        var clients = _packet.GetSingleton<IServer>().Clients;
-        return new CommandResult(clients, CommandStatus.Success);
+        var clients = _packet.GetSingleton<IServer>().Clients
+            .Select(client => new { username = client.Username, id = client.ID.ToString() })
+            .ToList();
+
+        return CommandResult.Ok(clients);
     }
 }

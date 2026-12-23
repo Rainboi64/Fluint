@@ -1,18 +1,20 @@
-// 
+//
 // Listen.cs
-// 
+//
 // Copyright (C) 2021 Yaman Alhalabi
+//
 
 using System.Net;
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Networking.Server;
-using Fluint.Layer.Commands;
 
 namespace Fluint.SDK.Commands.Base;
 
 // Runs the server loop and does not return until the server stops.
+[Command("listen", "Starts a Fluint server and serves until it stops.", Access = CommandAccess.Dangerous)]
 [CommandThread(CommandThread.Caller)]
-public class Listen : ICommand
+public class Listen : Command<Listen.Arguments>
 {
     private readonly ModulePacket _packet;
 
@@ -21,21 +23,23 @@ public class Listen : ICommand
         _packet = packet;
     }
 
-    public string Command => "listen";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
         var server = _packet.GetSingleton<IServer>();
 
-        var ip = IPAddress.Loopback.ToString();
-        if (args.Length > 0)
-        {
-            ip = args[0];
-        }
-
-        server.ServerInfo = new ServerData { IpAddress = ip, Port = 3030, Name = "SDK Server", TickDelay = 10 };
+        server.ServerInfo = new ServerData { IpAddress = arguments.Ip, Port = 3030, Name = "SDK Server", TickDelay = 10 };
         server.Start();
 
         return CommandResult.Success;
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The IP address to listen on.")]
+        public string Ip
+        {
+            get;
+            init;
+        } = IPAddress.Loopback.ToString();
     }
 }

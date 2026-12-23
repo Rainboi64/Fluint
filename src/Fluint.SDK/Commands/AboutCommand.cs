@@ -5,19 +5,20 @@
 //
 
 using System.Reflection;
-using Fluint.Layer;
 using Fluint.Layer.Commands;
 
 namespace Fluint.SDK.Commands;
 
-[Module("About Command", "Returns info about the loaded assembly.",
-    "Returns info about the loaded assembly, doesn't support arguments")]
-public class About : ICommand
+[Command("about", "Shows which program is running: the name and version of the executable.",
+    Access = CommandAccess.Read)]
+public class About : Command<NoArguments>
 {
-    public string Command => "about";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(NoArguments arguments)
     {
-        return new CommandResult($"Working Assembly: {Assembly.GetExecutingAssembly().GetName()}");
+        var assembly = Assembly.GetExecutingAssembly().GetName();
+
+        return CommandResult.Ok(
+            new { name = assembly.Name, version = assembly.Version?.ToString() },
+            $"Working Assembly: {assembly}");
     }
 }

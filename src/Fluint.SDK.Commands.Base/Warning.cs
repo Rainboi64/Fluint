@@ -1,15 +1,17 @@
-// 
+//
 // Warning.cs
-// 
+//
 // Copyright (C) 2021 Yaman Alhalabi
+//
 
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
-using Fluint.Layer.Commands;
 
 namespace Fluint.SDK.Commands.Base;
 
-public class Warning : ICommand
+[Command("warning", "Writes a line to the log at the warning level.", Access = CommandAccess.Write)]
+public class Warning : Command<Warning.Arguments>
 {
     private readonly ModulePacket _packet;
 
@@ -18,16 +20,19 @@ public class Warning : ICommand
         _packet = packet;
     }
 
-    public string Command => "warning";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
-        var logger = _packet.GetSingleton<ILogger>();
-        foreach (var message in args)
-        {
-            logger.Warning(message);
-        }
-
+        _packet.GetSingleton<ILogger>().Warning(arguments.Message);
         return CommandResult.Success;
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The text to log.", Rest = true)]
+        public required string Message
+        {
+            get;
+            init;
+        }
     }
 }

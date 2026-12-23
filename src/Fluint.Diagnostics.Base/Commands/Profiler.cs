@@ -5,15 +5,16 @@
 //
 
 using System.Linq;
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Miscellaneous;
-using Fluint.Layer.Commands;
 using Fluint.Layer.UI;
 
 namespace Fluint.Diagnostics.Base.Commands;
 
-public class Profiler : ICommand
+[Command("profiler", "Shows how long each part of the last frame took.", Access = CommandAccess.Read)]
+public class Profiler : Command<NoArguments>
 {
     private readonly ModulePacket _packet;
 
@@ -22,9 +23,7 @@ public class Profiler : ICommand
         _packet = packet;
     }
 
-    public string Command => "profiler";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(NoArguments arguments)
     {
         var window = _packet.GetSingleton<IGuiInstanceManager>().Windows.FirstOrDefault();
         if (window is null)
@@ -40,6 +39,9 @@ public class Profiler : ICommand
             table.AddRow(pair.Key, pair.Value);
         }
 
-        return new CommandResult(table.ToMarkDownString(), CommandStatus.Success);
+        // A TimeSpan is not a JSON value; milliseconds are.
+        var milliseconds = details.ToDictionary(pair => pair.Key, pair => pair.Value.TotalMilliseconds);
+
+        return CommandResult.Ok(new { milliseconds }, table.ToMarkDownString());
     }
 }

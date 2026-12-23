@@ -1,17 +1,28 @@
-// 
+//
 // Singleton.cs
-// 
+//
 // Copyright (C) 2021 Yaman Alhalabi
+//
 
 using System;
 using System.Linq;
-using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Commands;
+using Fluint.Layer.DependencyInjection;
 
 namespace Fluint.SDK.Commands.Base;
 
-public class Singleton : ICommand
+// Dangerous: it reads any property and calls any method of any singleton by name.
+[Command("singleton", "Reads a property or calls a method of a singleton module, by name.",
+    Access = CommandAccess.Dangerous)]
+public class Singleton : Command<Singleton.Arguments>
 {
+    public enum Operation
+    {
+        Field,
+        Property,
+        Func
+    }
+
     private readonly ModulePacket _packet;
 
     public Singleton(ModulePacket packet)
@@ -19,81 +30,79 @@ public class Singleton : ICommand
         _packet = packet;
     }
 
-    public string Command => "singleton";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
-        if (args.Length <= 2)
+        var type = _packet.SingletonMappings.Keys.FirstOrDefault(key => key.FullName == arguments.Type);
+
+        if (type is null)
         {
-            return CommandResult.Error("Missing argument for using a singleton");
+            return CommandResult.Error($"Singleton with name {arguments.Type} not found.");
         }
 
-        Type result = null;
+        var singleton = _packet.SingletonMappings[type];
 
-        foreach (var type in _packet.SingletonMappings.Keys)
+        if (arguments.Operation != Operation.Func)
         {
-            if (type.FullName == args[0])
-            {
-                result = type;
-                break;
-            }
+            var property = type.GetProperties().FirstOrDefault(info => info.Name == arguments.Member);
+
+            return property is null
+                ? CommandResult.Error($"{type.FullName} has no property called '{arguments.Member}'.")
+                : Describe(property.GetValue(singleton));
         }
 
-        if (result is null)
-        {
-            return CommandResult.Error($"Singleton with name {args[0]} not found.");
-        }
-
-        var memory = _packet.GetSingleton<ICommandVariables>();
-        var singleton = _packet.SingletonMappings[result];
-
-        switch (args[1].ToLower())
-        {
-            case "field":
-
-            case "property":
-                return new CommandResult(GetParameter(args[2], result));
-
-            case "func":
-                var parameters = args.Skip(3).ToArray();
-
-                var obj = InvokeMethod(args[2], result, parameters);
-                return obj is not null ? new CommandResult(obj) : CommandResult.Unknown;
-
-            default:
-                return CommandResult.Error(
-                    $"Invalid operation [{args[1]}] on {args[0]}. use 'help singleton' for valid operations");
-        }
-    }
-
-    private object GetParameter(string name, Type obj)
-    {
-        var singleton = _packet.SingletonMappings[obj];
-
-        var value = obj
-            .GetProperties()
-            .FirstOrDefault(info => info.Name == name)
-            ?.GetValue(singleton);
-
-        return value;
-    }
-
-    private object InvokeMethod(string funcName, Type obj, object[] parameters)
-    {
-        var singleton = _packet.SingletonMappings[obj];
-
-        var method = singleton
-            .GetType()
+        var method = singleton.GetType()
             .GetMethods()
-            .Where(info => info.Name == funcName)
-            .FirstOrDefault(info => info.GetParameters().Length == parameters.Length);
+            .Where(info => info.Name == arguments.Member)
+            .FirstOrDefault(info => info.GetParameters().Length == arguments.Parameters.Length);
 
-        if (method is not null)
+        if (method is null)
         {
-            return method.Invoke(singleton, parameters);
+            return CommandResult.Error(
+                $"{type.FullName} has no method called '{arguments.Member}' with {arguments.Parameters.Length} parameter(s).");
         }
 
-        Console.WriteLine($"Invalid method with name [{funcName[1]}] on {obj} and with specified parameters.");
-        return null;
+        return Describe(method.Invoke(singleton, arguments.Parameters.Cast<object>().ToArray()));
+    }
+
+    // A simple value travels as it is; anything else is a live object, so only its text leaves here.
+    private static CommandResult Describe(object value)
+    {
+        return value switch
+        {
+            null => CommandResult.Success,
+            string or bool or int or long or float or double => CommandResult.Ok(value, value.ToString()),
+            _ => CommandResult.Ok(value.ToString(), value.ToString())
+        };
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Full name of the singleton's interface, for example Fluint.Layer.Diagnostics.ILogger.")]
+        public required string Type
+        {
+            get;
+            init;
+        }
+
+        [Parameter("'property' (or 'field') reads a property; 'func' calls a method.")]
+        public required Operation Operation
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Name of the property or method.")]
+        public required string Member
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Arguments for the method, when the operation is 'func'.", Rest = true)]
+        public string[] Parameters
+        {
+            get;
+            init;
+        } = [];
     }
 }

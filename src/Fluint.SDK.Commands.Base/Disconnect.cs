@@ -1,17 +1,19 @@
-// 
+//
 // Disconnect.cs
-// 
+//
 // Copyright (C) 2021 Yaman Alhalabi
+//
 
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Networking.Client;
-using Fluint.Layer.Commands;
 
 namespace Fluint.SDK.Commands.Base;
 
 // Waits on the network.
+[Command("disconnect", "Disconnects from the Fluint server.", Access = CommandAccess.Dangerous)]
 [CommandThread(CommandThread.Caller)]
-public class Disconnect : ICommand
+public class Disconnect : Command<NoArguments>
 {
     private readonly ModulePacket _packet;
 
@@ -20,9 +22,7 @@ public class Disconnect : ICommand
         _packet = packet;
     }
 
-    public string Command => "disconnect";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(NoArguments arguments)
     {
         var client = _packet.GetSingleton<IClient>();
         client.Disconnect();

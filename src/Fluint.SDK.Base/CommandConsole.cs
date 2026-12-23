@@ -40,7 +40,10 @@ public class CommandConsole : ICommandConsole
         }
 
         var (onlyCommand, arguments) = Parse(command);
-        Execute(onlyCommand, arguments);
+
+        // Shown here too: a command returns its answer instead of printing it, so a script run with 'load'
+        // would otherwise produce no output at all.
+        Show(Execute(onlyCommand, arguments));
     }
 
     public void Listen()
@@ -95,7 +98,7 @@ public class CommandConsole : ICommandConsole
             return CommandResult.Unknown;
         }
 
-        return _commandRunner.Parse(command.ToLower(), args) ?? CommandResult.Unknown;
+        return _commandRunner.Run(command.ToLower(), args) ?? CommandResult.Unknown;
     }
 
     private string ReadLine()
@@ -103,6 +106,7 @@ public class CommandConsole : ICommandConsole
         var keyHandler = new ConsoleKeyHandler(_sdkHistory.CommandHistory);
 
         ConsoleHelper.WriteEmbeddedColor(_prompt);
+        keyHandler.Completer = CompleteCommandName;
 
         while (true)
         {
@@ -127,6 +131,12 @@ public class CommandConsole : ICommandConsole
         }
 
         return text;
+    }
+
+    // Tab completion: the command names that start with what was typed so far.
+    private string[] CompleteCommandName(string typed)
+    {
+        return CommandCompletion.Complete(typed, _commandRunner.Commands.Select(command => command.Name));
     }
 
     private void Call(string input)
@@ -155,6 +165,19 @@ public class CommandConsole : ICommandConsole
         };
 
         _prompt = string.Format(_promptConfiguration.Prompt, statusColor, timer.ElapsedMilliseconds / 1000f);
+
+        Show(response);
+    }
+
+    // A result has text for people and data for programs. The console shows the text; when a command
+    // returned only data, it shows that as JSON.
+    private static void Show(CommandResult response)
+    {
+        if (response.Message is not null)
+        {
+            ConsoleHelper.WriteEmbeddedColorLine(response.Message);
+            return;
+        }
 
         if (response.Data is null)
         {

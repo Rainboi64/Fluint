@@ -1,6 +1,6 @@
-// 
+//
 // Sleep.cs
-// 
+//
 // Copyright (C) 2021 Yaman Alhalabi
 //
 
@@ -9,28 +9,25 @@ using Fluint.Layer.Commands;
 
 namespace Fluint.SDK.Commands.Base;
 
-// Sleeping on the main thread would freeze the window.
+// Sleeping on the main thread would freeze the window. Dangerous because it blocks its caller for as long
+// as the caller asks.
+[Command("sleep", "Waits for a number of milliseconds.", Access = CommandAccess.Dangerous)]
 [CommandThread(CommandThread.Caller)]
-public class Sleep : ICommand
+public class Sleep : Command<Sleep.Arguments>
 {
-    public string Command => "sleep";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
-        var length = args.Length;
-        if (length != 1)
-        {
-            return CommandResult.Error(
-                "Invalid argument count, please supply the amount of milliseconds the thread will sleep for in the following format 'sleep {milliseconds}'.");
-        }
-
-        if (!int.TryParse(args[0], out var duration))
-        {
-            return CommandResult.Error(
-                "Invalid argument count, please supply the amount of milliseconds the thread will sleep for in the following format 'sleep {milliseconds}'.");
-        }
-
-        Thread.Sleep(duration);
+        Thread.Sleep(arguments.Milliseconds);
         return CommandResult.Success;
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("How long to wait, in milliseconds.", Minimum = 0)]
+        public required int Milliseconds
+        {
+            get;
+            init;
+        }
     }
 }

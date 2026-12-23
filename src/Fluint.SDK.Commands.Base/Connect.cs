@@ -1,20 +1,22 @@
-// 
+//
 // Connect.cs
-// 
+//
 // Copyright (C) 2021 Yaman Alhalabi
+//
 
 using System;
 using System.Net;
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Networking.Client;
 using Fluint.Layer.Networking.Server;
-using Fluint.Layer.Commands;
 
 namespace Fluint.SDK.Commands.Base;
 
 // Waits on the network.
+[Command("connect", "Connects to a Fluint server.", Access = CommandAccess.Dangerous)]
 [CommandThread(CommandThread.Caller)]
-public class Connect : ICommand
+public class Connect : Command<Connect.Arguments>
 {
     private readonly ModulePacket _packet;
 
@@ -23,35 +25,41 @@ public class Connect : ICommand
         _packet = packet;
     }
 
-    public string Command => "connect";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
-        var ip = IPAddress.Loopback.ToString();
-        var name = Environment.UserName;
-        if (args.Length > 0)
-        {
-            ip = args[0];
-            if (args.Length > 1)
-            {
-                name = args[1];
-            }
-        }
-
         var client = _packet.GetSingleton<IClient>();
 
         if (client.IsConnected)
         {
-            return CommandResult.Failure;
+            return CommandResult.Error("Already connected. Use 'disconnect' first.");
         }
 
         if (client.ClientInfo.ID == Guid.Empty)
         {
-            client.ClientInfo = new ClientData { Username = name, ID = Guid.NewGuid() };
+            // The user name is looked up here and is not the parameter's declared default: a default is part
+            // of the command's public description, and that is no place for the name of the person logged in.
+            client.ClientInfo = new ClientData { Username = arguments.Name ?? Environment.UserName, ID = Guid.NewGuid() };
         }
 
-        client.Connect(new ServerData { IpAddress = ip, Port = 3030, Name = "Fluint Server", TickDelay = 10 });
+        client.Connect(new ServerData { IpAddress = arguments.Ip, Port = 3030, Name = "Fluint Server", TickDelay = 10 });
 
         return CommandResult.Success;
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The server's IP address.")]
+        public string Ip
+        {
+            get;
+            init;
+        } = IPAddress.Loopback.ToString();
+
+        [Parameter("The name to show to other users. Left out: your user name on this computer.")]
+        public string Name
+        {
+            get;
+            init;
+        }
     }
 }

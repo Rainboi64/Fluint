@@ -1,42 +1,49 @@
-using Fluint.Layer;
-using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Commands;
+using Fluint.Layer.DependencyInjection;
 
 namespace Fluint.Graphics.RayTracer.Integration;
 
-[Module("Ray Tracer", "Open or close the ray tracer panel",
-    "raytracer open  |  raytracer close  |  raytracer status")]
-public class RayTracerCommand : ICommand
+[Command("raytracer", "Opens or closes the ray tracer panel, or says whether it is open.",
+    Access = CommandAccess.Write)]
+public class RayTracerCommand : Command<RayTracerCommand.Arguments>
 {
+    public enum Action
+    {
+        Open,
+        Close,
+        Status
+    }
+
     private readonly ModulePacket _packet;
 
     public RayTracerCommand(ModulePacket packet) => _packet = packet;
 
-    public string Command => "raytracer";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
         var job = _packet.GetInstances<RayTracerJob>().FirstOrDefault();
         if (job is null)
             return CommandResult.Error("The ray tracer job is not loaded.");
 
-        switch (args.Length > 0 ? args[0].ToLower() : "status")
+        switch (arguments.Action)
         {
-            case "open":
+            case Action.Open:
                 return job.Open()
-                    ? new CommandResult("Ray tracer panel opened.", CommandStatus.Success)
+                    ? CommandResult.Ok(new { open = true }, "Ray tracer panel opened.")
                     : CommandResult.Error("There is no window to open the panel in.");
 
-            case "close":
+            case Action.Close:
                 job.Close();
-                return new CommandResult("Ray tracer panel closed.", CommandStatus.Success);
-
-            case "status":
-                return new CommandResult(job.IsOpen ? "Ray tracer panel is open." : "Ray tracer panel is closed.",
-                    CommandStatus.Success);
+                return CommandResult.Ok(new { open = false }, "Ray tracer panel closed.");
 
             default:
-                return CommandResult.Error($"Unknown subcommand '{args[0]}'. Use: raytracer open | close | status");
+                return CommandResult.Ok(new { open = job.IsOpen },
+                    job.IsOpen ? "Ray tracer panel is open." : "Ray tracer panel is closed.");
         }
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("What to do with the panel.")]
+        public Action Action { get; init; } = Action.Status;
     }
 }

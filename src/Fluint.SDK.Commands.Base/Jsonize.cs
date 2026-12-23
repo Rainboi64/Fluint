@@ -1,15 +1,20 @@
-// 
+//
 // Jsonize.cs
-// 
+//
 // Copyright (C) 2021 Yaman Alhalabi
+//
 
-using Fluint.Layer.DependencyInjection;
+using System.Text.Json;
 using Fluint.Layer.Commands;
+using Fluint.Layer.DependencyInjection;
 using Newtonsoft.Json;
 
 namespace Fluint.SDK.Commands.Base;
 
-public class Jsonize : ICommand
+// Dangerous although it only reads: turning an arbitrary live object into JSON calls every property getter
+// it has, and nothing says those are free of side effects.
+[Command("jsonize", "Shows a console variable as JSON.", Access = CommandAccess.Dangerous)]
+public class Jsonize : Command<Jsonize.Arguments>
 {
     private readonly ModulePacket _packet;
 
@@ -18,18 +23,29 @@ public class Jsonize : ICommand
         _packet = packet;
     }
 
-    public string Command => "jsonize";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
-        if (args.Length < 1)
+        var variables = _packet.GetSingleton<ICommandVariables>().AsDictionary();
+
+        if (!variables.TryGetValue(arguments.Name, out var value))
         {
-            CommandResult.Error("please an object to jsonize");
+            return CommandResult.Error($"There is no console variable called '{arguments.Name}'. 'dump' lists them.");
         }
 
-        var memory = _packet.GetSingleton<ICommandVariables>().AsDictionary();
+        var json = JsonConvert.SerializeObject(value, Formatting.Indented);
 
-        var obj = memory[args[0]];
-        return new CommandResult($"{JsonConvert.SerializeObject(obj, Formatting.Indented)}\n");
+        // Parsed back into a plain JSON value, so the data is a tree of values and no longer the object.
+        using var document = JsonDocument.Parse(json);
+        return CommandResult.Ok(document.RootElement.Clone(), json + "\n");
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Name of the console variable.")]
+        public required string Name
+        {
+            get;
+            init;
+        }
     }
 }

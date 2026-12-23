@@ -7,25 +7,26 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
-using Fluint.Layer;
+using System.Text.Json;
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Miscellaneous;
-using Fluint.Layer.Commands;
 using Fluint.Layer.Threading;
 
 namespace Fluint.SDK.Base;
 
 public class CommandRunner : ICommandRunner
 {
-    private readonly IList<ICommand> _commands;
+    // By normalised name ('-' and '_' are the same, case is ignored).
+    private readonly Dictionary<string, ICommand> _commands = new(StringComparer.Ordinal);
     private readonly IMainThreadDispatcher _dispatcher;
 
     public CommandRunner(ModulePacket packet)
     {
-        _commands = packet.GetInstances()
-            .OfType<ICommand>()
-            .ToList();
+        foreach (var command in packet.GetInstances().OfType<ICommand>())
+        {
+            Add(command);
+        }
 
         // A module manifest written before the dispatcher existed does not list it. Without one there is
         // no main loop to marshal to, so commands run on the calling thread.
@@ -35,51 +36,94 @@ public class CommandRunner : ICommandRunner
         }
     }
 
-    public CommandResult Parse(string command, string[] args)
+    public IReadOnlyList<CommandDescriptor> Commands =>
+        _commands.Values
+            .Select(command => command.Descriptor)
+            .OrderBy(descriptor => descriptor.Name, StringComparer.Ordinal)
+            .ToList();
+
+    public bool TryGetCommand(string name, out CommandDescriptor descriptor)
     {
-        if (string.IsNullOrWhiteSpace(command) || command.StartsWith('#'))
-        {
-            return CommandResult.Unknown;
-        }
-
-        args ??= [];
-
-        var commandObject = GetCommandByString(command);
-
-        if (commandObject is not null)
-        {
-            return Run(commandObject, args);
-        }
-
-        switch (command.ToLower())
-        {
-            case "help":
-                Help(args.Length > 0 ? GetCommandByString(args[0]) : null);
-                break;
-            case "list":
-                List();
-                break;
-            default:
-                return CommandResult.Error("Command not found");
-        }
-
-        return CommandResult.Unknown;
+        descriptor = Find(name)?.Descriptor;
+        return descriptor is not null;
     }
 
     public void Add(ICommand command)
     {
-        _commands.Add(command);
-    }
+        ArgumentNullException.ThrowIfNull(command);
 
-    // Every way of running a command (the console, 'load', 'repeat', 'async', 'write') comes through here,
-    // so this is the one place that decides which thread it runs on.
-    private CommandResult Run(ICommand command, string[] args)
-    {
+        CommandDescriptor descriptor;
+
         try
         {
-            var result = _dispatcher is null || RunsOnCallerThread(command)
-                ? command.Run(args)
-                : _dispatcher.Invoke(() => command.Run(args));
+            descriptor = command.Descriptor;
+        }
+        catch (CommandDeclarationException e)
+        {
+            // One wrongly declared command (perhaps from somebody else's module) must not take the console
+            // down. It is left out and the reason is shown.
+            ConsoleHelper.WriteWarning($"A command was skipped. {e.Message}");
+            return;
+        }
+
+        var key = CommandNaming.Normalize(descriptor.Name);
+
+        if (_commands.TryGetValue(key, out var existing) && !ReferenceEquals(existing, command))
+        {
+            ConsoleHelper.WriteWarning(
+                $"Two commands are called '{descriptor.Name}': {existing.GetType().FullName} and " +
+                $"{command.GetType().FullName}. The first one is used.");
+            return;
+        }
+
+        _commands[key] = command;
+    }
+
+    public CommandResult Run(string name, IReadOnlyList<string> tokens)
+    {
+        return Run(name, descriptor => CommandBinder.FromTokens(descriptor, tokens));
+    }
+
+    public CommandResult Run(string name, JsonElement arguments)
+    {
+        return Run(name, descriptor => CommandBinder.FromJson(descriptor, arguments));
+    }
+
+    // Every way of running a command (the console, 'load', 'repeat', 'async', 'write', the gateway) comes
+    // through here, so this is the one place that binds arguments and decides which thread it runs on.
+    private CommandResult Run(string name, Func<CommandDescriptor, CommandArguments> bind)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name.StartsWith('#'))
+        {
+            return CommandResult.Unknown;
+        }
+
+        var command = Find(name);
+
+        if (command is null)
+        {
+            return CommandResult.Error($"Unknown command '{name}'. Type 'list' to see the commands.");
+        }
+
+        var descriptor = command.Descriptor;
+        CommandArguments arguments;
+
+        try
+        {
+            // Bound here, on the caller's thread: a call with bad arguments is answered at once and never
+            // takes a slot in the main thread's queue.
+            arguments = bind(descriptor);
+        }
+        catch (CommandBindingException e)
+        {
+            return CommandResult.Error($"{e.Message}\nusage: {descriptor.Usage}");
+        }
+
+        try
+        {
+            var result = _dispatcher is null || descriptor.Thread == CommandThread.Caller
+                ? command.Run(arguments)
+                : _dispatcher.Invoke(() => command.Run(arguments));
 
             return result ?? CommandResult.Unknown;
         }
@@ -93,74 +137,10 @@ public class CommandRunner : ICommandRunner
         }
     }
 
-    private static bool RunsOnCallerThread(ICommand command)
+    private ICommand Find(string name)
     {
-        return command.GetType().GetCustomAttribute<CommandThreadAttribute>()?.Thread == CommandThread.Caller;
-    }
-
-    private ICommand GetCommandByString(string command)
-    {
-        if (string.IsNullOrEmpty(command))
-        {
-            return null;
-        }
-
-        var name = command.ToLower();
-
-        foreach (var item in _commands)
-        {
-            if (item.Command == name)
-            {
-                return item;
-            }
-        }
-
-        return null;
-    }
-
-    private void List()
-    {
-        var table = new ConsoleTable();
-
-        table.AddColumn(new[] { "Command", "Name", "Description" });
-        foreach (var consoleCommand in _commands)
-        {
-            var commandAttribute = consoleCommand.GetType()
-                .GetCustomAttributes(false)
-                .OfType<ModuleAttribute>()
-                .FirstOrDefault();
-
-            table.AddRow($"'{consoleCommand.Command}'", commandAttribute?.ModuleName,
-                commandAttribute?.Description);
-        }
-
-        Console.WriteLine($"\n{table.ToMarkDownString()}");
-    }
-
-    private static void Help(ICommand command)
-    {
-        if (command is null)
-        {
-            Console.WriteLine("The help command requires a second argument as command.");
-            return;
-        }
-
-
-        if (command
-            .GetType()
-            .GetCustomAttributes(typeof(ModuleAttribute), false)
-            .FirstOrDefault() is not ModuleAttribute attribute)
-        {
-            Console.WriteLine("This command does not offer help");
-            return;
-        }
-
-        if (attribute.Help is null)
-        {
-            Console.WriteLine("This command does not offer help");
-            return;
-        }
-
-        Console.WriteLine(attribute.Help);
+        return string.IsNullOrWhiteSpace(name)
+            ? null
+            : _commands.GetValueOrDefault(CommandNaming.Normalize(name));
     }
 }

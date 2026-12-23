@@ -1,15 +1,17 @@
-// 
+//
 // Fatal.cs
-// 
+//
 // Copyright (C) 2021 Yaman Alhalabi
+//
 
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
-using Fluint.Layer.Commands;
 
 namespace Fluint.SDK.Commands.Base;
 
-public class Fatal : ICommand
+[Command("fatal", "Writes a line to the log at the fatal level.", Access = CommandAccess.Write)]
+public class Fatal : Command<Fatal.Arguments>
 {
     private readonly ModulePacket _packet;
 
@@ -18,17 +20,19 @@ public class Fatal : ICommand
         _packet = packet;
     }
 
-    public string Command => "fatal";
-
-    public CommandResult Run(string[] args)
+    public override CommandResult Run(Arguments arguments)
     {
-        var logger = _packet.GetSingleton<ILogger>();
-        foreach (var message in args)
-        {
-            logger.Fatal(message);
-        }
-
+        _packet.GetSingleton<ILogger>().Fatal(arguments.Message);
         return CommandResult.Success;
-        ;
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The text to log.", Rest = true)]
+        public required string Message
+        {
+            get;
+            init;
+        }
     }
 }
