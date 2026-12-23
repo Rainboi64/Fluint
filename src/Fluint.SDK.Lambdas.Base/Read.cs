@@ -10,6 +10,8 @@ using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.SDK.Lambdas.Base;
 
+// Reads a file into a file system of its own; touches no editor state.
+[LambdaThread(LambdaThread.Caller)]
 public class Read : ILambda
 {
     private readonly ModulePacket _packet;

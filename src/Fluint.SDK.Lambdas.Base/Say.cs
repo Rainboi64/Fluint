@@ -9,6 +9,8 @@ using Fluint.Layer.SDK;
 
 namespace Fluint.SDK.Lambdas.Base;
 
+// Waits on the network.
+[LambdaThread(LambdaThread.Caller)]
 public class Say : ILambda
 {
     private readonly ModulePacket _packet;

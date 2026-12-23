@@ -34,7 +34,7 @@ public class LambdaListener : ILambdaListener
 
     public void Execute(string command)
     {
-        if (command.Length <= 0)
+        if (string.IsNullOrWhiteSpace(command))
         {
             return;
         }
@@ -47,8 +47,19 @@ public class LambdaListener : ILambdaListener
     {
         while (true)
         {
+            // Reading is outside the try on purpose: if the console itself is gone (no terminal attached),
+            // retrying would spin forever, so that error ends the loop and reaches whoever started it.
             var command = ReadLine();
-            Call(command);
+
+            try
+            {
+                Call(command);
+            }
+            catch (Exception e)
+            {
+                // One bad command must not end the console.
+                ConsoleHelper.WriteError($"The command failed: {e.Message}");
+            }
         }
     }
 
@@ -78,7 +89,13 @@ public class LambdaListener : ILambdaListener
 
     private LambdaObject Execute(string command, string[] args)
     {
-        return _lambdaParser.Parse(command.ToLower(), args);
+        // Input made only of quotes ("") parses to no command at all.
+        if (string.IsNullOrEmpty(command))
+        {
+            return LambdaObject.Unknown;
+        }
+
+        return _lambdaParser.Parse(command.ToLower(), args) ?? LambdaObject.Unknown;
     }
 
     private string ReadLine()

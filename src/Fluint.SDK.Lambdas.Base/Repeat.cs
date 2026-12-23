@@ -9,6 +9,8 @@ using Fluint.Layer.SDK;
 
 namespace Fluint.SDK.Lambdas.Base;
 
+// Each repetition is marshalled on its own, so the window keeps drawing between them.
+[LambdaThread(LambdaThread.Caller)]
 public class Repeat : ILambda
 {
     private readonly ModulePacket _packet;

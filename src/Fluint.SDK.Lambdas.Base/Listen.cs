@@ -10,6 +10,8 @@ using Fluint.Layer.SDK;
 
 namespace Fluint.SDK.Lambdas.Base;
 
+// Runs the server loop and does not return until the server stops.
+[LambdaThread(LambdaThread.Caller)]
 public class Listen : ILambda
 {
     private readonly ModulePacket _packet;

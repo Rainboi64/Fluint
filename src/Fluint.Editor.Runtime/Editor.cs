@@ -6,12 +6,14 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Fluint.Editor.Layout;
 using Fluint.Layer;
 using Fluint.Layer.Configuration;
-using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Jobs;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Miscellaneous;
 using Fluint.Layer.Runtime;
@@ -38,31 +40,20 @@ public static class Editor
         var manifest = new StartupManifest(Environment.GetCommandLineArgs(), moduleDirectory, VersionDetails);
         var manager = new InstanceManager(manifest);
 
-        ModulePacket packet;
-        
         if (manifest.CommandLineArguments.Any(x => x.ToUpper() == "--SDK"))
         {
+            // Console only. No window loop ever binds the main thread dispatcher, so every lambda runs
+            // inline on this thread. The console loop does not return.
             var sdk = manager.CreateInstance<SdkInstance>();
-            packet = manager.Instances[sdk].Packet;
-            
             manager.Instances[sdk].Start();
+            return;
         }
-        else
-        {
-            var fluint = manager.CreateInstance<EditorInstance>();
-            packet = manager.Instances[fluint].Packet;
 
-            // Create an SDK attached to the fluint instance.
-            Task.Run(() =>
-            {
-                var sdk = new SdkInstance();
-                sdk.Create(1, manifest, manager.Instances[fluint].ModuleManifest, packet, manager);
-                sdk.Start();
-            });
+        var fluint = manager.CreateInstance<EditorInstance>();
+        var packet = manager.Instances[fluint].Packet;
 
-            manager.Instances[fluint].Start();
-        }
-        
+        manager.Instances[fluint].Start();
+
         var configurationManager = packet.GetSingleton<IConfigurationManager>();
         var uiConfiguration = configurationManager.Get<UIConfiguration>();
 
@@ -76,8 +67,45 @@ public static class Editor
             var layout = new MainWindowLayout(packet);
             layout.Initialize(window.UILayer);
         }
-        
-        provider.Start();
+
+        // Started only now: creating the provider bound the dispatcher to this thread, so a command typed
+        // before the first frame waits in the queue instead of running beside the startup code above.
+        StartConsole(manifest, manager, fluint);
+
+        try
+        {
+            provider.Start();
+        }
+        finally
+        {
+            // The window loop has ended. Give jobs the chance to stop what they started.
+            packet.CreateScoped<IJobManager>().Invoke(JobSchedule.WindowDisposing, new JobArgs(window));
+            manager.KillAll();
+        }
+    }
+
+    // Creates an SDK attached to the fluint instance, reading commands on a thread of its own.
+    private static void StartConsole(StartupManifest manifest, InstanceManager manager, int fluint)
+    {
+        var editor = manager.Instances[fluint];
+
+        // LongRunning gives the console its own thread: it blocks on the keyboard for the whole session,
+        // which would otherwise tie up a thread-pool thread meant for short work.
+        var console = Task.Factory.StartNew(() =>
+        {
+            var sdk = new SdkInstance();
+            sdk.Create(1, manifest, editor.ModuleManifest, editor.Packet, manager);
+            sdk.Start();
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+        // A Task does not throw where it fails: it stores the exception until someone awaits it or reads
+        // its Exception. Nobody awaits this one, so without this continuation a crash in the console would
+        // go unnoticed and the prompt would just stop answering. A warning, not an error: the editor works
+        // without a console, for example when it is started without a terminal.
+        console.ContinueWith(
+            task => editor.Packet.GetSingleton<ILogger>()
+                .Warning(task.Exception!.GetBaseException(), "[{0}] The console stopped", "Fluint"),
+            TaskContinuationOptions.OnlyOnFaulted);
     }
 
     private static string GetTimeOfDayName(DateTime time)
