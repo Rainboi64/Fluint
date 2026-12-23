@@ -1,0 +1,74 @@
+//
+// CreateWedge.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System.ComponentModel;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Mathematics;
+using Fluint.Levels.Operations.Geometry;
+
+namespace Fluint.Levels.Operations;
+
+/// <summary>A ramp.</summary>
+public sealed record CreateWedgeRequest
+{
+    [Description("One corner of the box to fill, in metres as [x, y, z]. X is east, Y up, Z south.")]
+    public required Vector3 Min
+    {
+        get;
+        init;
+    }
+
+    [Description("The opposite corner, in metres.")]
+    public required Vector3 Max
+    {
+        get;
+        init;
+    }
+
+    [Description("The direction you walk to go up: north, south, east or west.")]
+    public LevelDirection Rises
+    {
+        get;
+        init;
+    } = LevelDirection.North;
+
+    [Description("The new object's name, unique in the level. Chosen automatically when left out.")]
+    public string? Name
+    {
+        get;
+        init;
+    }
+
+    [Description("Material name for all faces, for example \"brick\".")]
+    public string Material
+    {
+        get;
+        init;
+    } = "";
+
+    [Description("Name or id of the group to put it in.")]
+    public string? Group
+    {
+        get;
+        init;
+    }
+}
+
+public sealed class CreateWedge : LevelOperation<CreateWedgeRequest>
+{
+    public override string Name => "create_wedge";
+
+    public override string Description =>
+        "Creates a ramp that fills the box between two corners: low on one side, full height on the other.";
+
+    protected override void Execute(CreateWedgeRequest request, IEditContext context)
+    {
+        OperationHelpers.CheckHorizontal("rises", request.Rises);
+        var shape = SolidShapes.Wedge(context.SnapBox(request.Min, request.Max), request.Rises, request.Material);
+        context.PutInGroup(context.CreateSolid(request.Name, "wedge", shape), request.Group);
+    }
+}
