@@ -1,0 +1,58 @@
+//
+// SpeedTests.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System.Diagnostics;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Mathematics;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Fluint.Editor.Map.Tests;
+
+/// <summary>Measures a drag in a large level. The limits are loose, because test computers differ; the numbers are printed.</summary>
+public class SpeedTests(ITestOutputHelper output)
+{
+    [Theory]
+    [InlineData(2000)]
+    [InlineData(5000)]
+    public void ADragInALargeLevelIsFast(int count)
+    {
+        using var map = new MapDriver();
+        var boxes = Enumerable.Range(0, count).Select(i => new Vector3(i % 100 * 2 - 100, 0, i / 100 * 2 + 10))
+            .Select((at, i) => new { op = "create_box", name = $"b{i}", min = at, max = at + Vector3.One });
+        Assert.True(map.Host.Editor.ExecuteJson(map.Session, LevelJson.Serialize(boxes)).Ok);
+        map.Box("moved", new(-1, 0, -1), new(1, 2, 1));
+        map.Click(LevelView.Top, new(-1, 0, 0));
+        Assert.Equal(["moved"], map.Selected());
+
+        map.Hold(map.On(LevelView.Top, new(-1, 0, 0)), map.On(LevelView.Top, new(0, 0, 0)));
+        var frames = new List<double>();
+        for (var i = 0; i < 200; i++)
+        {
+            map.Input.MouseLocation = map.On(LevelView.Top, new(i % 2 * 2, 0, i % 3));
+            var start = Stopwatch.GetTimestamp();
+            map.Frame();
+            frames.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        }
+
+        // What the copy of the level costs by itself, without the operation.
+        var scene = new List<double>();
+        for (var i = 0; i < 200; i++)
+        {
+            map.Host.Editor.Rollback(map.Session, true);
+            map.Host.Editor.Execute(map.Session, new TranslateRequest { Objects = ["@selection"], By = new(i % 5 + 1, 0, 0) });
+            var start = Stopwatch.GetTimestamp();
+            map.Map.Scene.Update(map.Document);
+            scene.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        }
+
+        frames.Sort();
+        scene.Sort();
+        output.WriteLine($"{count} objects: one step of a drag {frames[100]:0.00} ms (95%: {frames[190]:0.00}), of which the scene {scene[100]:0.000} ms (95%: {scene[190]:0.000})");
+        Assert.True(frames[100] < 50, $"{frames[100]} ms");
+    }
+}

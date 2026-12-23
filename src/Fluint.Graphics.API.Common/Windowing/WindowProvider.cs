@@ -289,7 +289,7 @@ public class WindowProvider : GameWindow, IWindowProvider
 
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
-        if (!_inputScript.TryRelease())
+        if (_inputScript.Current != null)
         {
             return;
         }

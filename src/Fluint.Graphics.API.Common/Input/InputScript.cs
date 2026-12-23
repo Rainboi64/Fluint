@@ -85,7 +85,7 @@ public sealed class InputScript : IInputScript
     {
         lock (_gate)
         {
-            if (_frames.Count > 0 || _done != null)
+            if (_frames.Count > 0 || _done != null || Current is { Keys.Count: > 0 } or { Buttons.Count: > 0 })
             {
                 return false;
             }

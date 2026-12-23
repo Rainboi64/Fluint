@@ -14,7 +14,7 @@ namespace Fluint.Layer.Input;
 ///     A made-up mouse and keyboard for the real window, to test the editor from end to end. It takes the place of the
 ///     real ones, so everything from the panels to the tools behaves as if a person were there.
 /// </summary>
-/// <remarks>Off unless the program is started with <c>--scripted-input</c>. A script stays in charge after its last step, until a person clicks, turns the wheel or presses a key.</remarks>
+/// <remarks>Off unless the program is started with <c>--scripted-input</c>. A script stays in charge after its last step, until a person clicks or presses a key.</remarks>
 [Initialization(InitializationMethod.Singleton)]
 public interface IInputScript : IModule
 {
@@ -43,7 +43,10 @@ public interface IInputScript : IModule
     /// <summary>For the window: moves on. Called once at the start of every frame.</summary>
     void NextFrame();
 
-    /// <summary>For the window: a person used the real mouse or keyboard. Gives it back to them, unless steps are still waiting.</summary>
+    /// <summary>
+    ///     For the window: a person used the real mouse or keyboard. Gives it back to them, unless steps are
+    ///     still waiting or the script holds a button or a key.
+    /// </summary>
     /// <returns>True when the real mouse and keyboard are in charge now.</returns>
     bool TryRelease();
 }
