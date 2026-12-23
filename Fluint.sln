@@ -243,7 +243,8 @@ Global
 		{1DB141C1-2F42-4406-B6A9-B480E7341A7A}.Release|x64.Build.0 = Release|x64
 		{1DB141C1-2F42-4406-B6A9-B480E7341A7A}.Release|x86.ActiveCfg = Release|x86
 		{1DB141C1-2F42-4406-B6A9-B480E7341A7A}.Release|x86.Build.0 = Release|x86
-		{1DB141C1-2F42-4406-B6A9-B480E7341A7A}.Debug With Modules Setup|Any CPU.ActiveCfg = Debug|Any CPU
+		{1DB141C1-2F42-4406-B6A9-B480E7341A7A}.Debug With Modules Setup|Any CPU.ActiveCfg = Debug With Modules Setup|Any CPU
+		{1DB141C1-2F42-4406-B6A9-B480E7341A7A}.Debug With Modules Setup|Any CPU.Build.0 = Debug With Modules Setup|Any CPU
 		{673CF773-5404-4C22-B5FE-EA4B3A97B1A6}.Debug With Modules Setup|Any CPU.ActiveCfg = Debug With Modules Setup|Any CPU
 		{673CF773-5404-4C22-B5FE-EA4B3A97B1A6}.Debug With Modules Setup|Any CPU.Build.0 = Debug With Modules Setup|Any CPU
 		{673CF773-5404-4C22-B5FE-EA4B3A97B1A6}.Debug With Modules Setup|x64.ActiveCfg = Debug With Modules Setup|x64

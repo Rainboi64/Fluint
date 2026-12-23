@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using System.Runtime.InteropServices;
 using Fluint.Layer.Editor.Geometry;
 using Fluint.Layer.Graphics;
@@ -13,6 +12,7 @@ namespace Fluint.Graphics.Base.Renderers;
 
 public class MeshRenderer : IMeshRenderer
 {
+    // Must match the MeshConstants block in mesh.vert and mesh.frag, member for member.
     [StructLayout(LayoutKind.Sequential)]
     private struct MeshConstants
     {
@@ -25,6 +25,10 @@ public class MeshRenderer : IMeshRenderer
         public Vector4 ViewPosPad;
     }
 
+    /// <summary>
+    ///     The GPU copy of one mesh. A mesh that currently has no triangles keeps an entry with no buffers, so it
+    ///     is not triangulated again every frame.
+    /// </summary>
     private struct MeshBuffers
     {
         public IVertexBuffer Vertices;
@@ -36,10 +40,17 @@ public class MeshRenderer : IMeshRenderer
     private readonly IGraphicsFactory _factory;
     private readonly IGeometrySystem  _system;
 
-    private ICommandList    _commandList;
-    private IPipeline       _pipeline;
-    private IConstantBuffer _constants;
     private readonly Dictionary<IGeometryMesh, MeshBuffers> _buffers = [];
+    private readonly HashSet<IGeometryMesh> _seen = [];
+    private readonly List<IGeometryMesh> _removed = [];
+
+    private IBlendState      _blendState;
+    private ICommandList     _commandList;
+    private IConstantBuffer  _constants;
+    private Shader           _pixelShader;
+    private IPipeline        _pipeline;
+    private IRasterizerState _rasterizerState;
+    private Shader           _vertexShader;
 
     public ModelViewProjection WorldView { get; set; }
     public Viewport Viewport { get; set; }
@@ -55,30 +66,29 @@ public class MeshRenderer : IMeshRenderer
     {
         _commandList = _factory.CreateCommandList();
 
-        var vert = _factory.CreateShaderFromFile(
-            ShaderStage.Vertex,
-            "./base/shaders/mesh.vert",
-            VertexType.PositionNormal,
-            []);
+        _vertexShader = _factory.CreateShaderFromFile(ShaderStage.Vertex, "mesh.vert", VertexType.PositionNormal, []);
+        _pixelShader  = _factory.CreateShaderFromFile(ShaderStage.Pixel, "mesh.frag", VertexType.PositionNormal, []);
 
-        var frag = _factory.CreateShaderFromFile(
-            ShaderStage.Pixel,
-            "./base/shaders/mesh.frag",
-            VertexType.PositionNormal,
-            []);
-
-        var rasterizer = _factory.CreateRasterizerState(
+        _rasterizerState = _factory.CreateRasterizerState(
             CullMode.Back, FillMode.Solid,
-            isDepthEnabled: true,
+            isDepthClipEnabled: true,
             isScissorEnabled: false,
             isMultiSampleEnabled: false,
             isAntialiasedLineEnabled: false,
             isPolygonOffsetEnabled: true);
 
+        // Surfaces replace what is behind them, so the destination factor is zero. The source factor multiplies
+        // the colour by its own alpha on the way in, because a viewport target stores premultiplied alpha (see
+        // ISwapChain). For the usual opaque colour that is a plain overwrite. Depth uses the default: test and
+        // write on.
+        _blendState = _factory.CreateBlendState(true,
+            Blend.SourceAlpha, Blend.Zero, BlendOperation.Add,
+            Blend.One, Blend.Zero, BlendOperation.Add);
+
         _pipeline = _factory.CreatePipeline(
-            vert, frag,
-            vert.InputLayout,
-            null, null, rasterizer,
+            _vertexShader, _pixelShader,
+            _vertexShader.InputLayout,
+            _blendState, null, _rasterizerState,
             Viewport,
             PrimitiveTopology.TriangleList);
 
@@ -87,39 +97,50 @@ public class MeshRenderer : IMeshRenderer
 
     public void PreRender()
     {
+        _commandList.Clear();
+
         if (!_system.RenderSurfaces) return;
 
         _pipeline.Viewport = Viewport;
 
         var lightDir = Vector3.Zero;
         var viewPos  = Vector3.Zero;
-
         if (Camera != null)
         {
             lightDir = Vector3.Normalize(Camera.Right * 0.3f + Camera.Up * 0.7f);
             viewPos  = Camera.Position;
         }
 
-        _commandList.Clear();
+        var passOpen = false;
+        _seen.Clear();
 
         foreach (var mesh in _system.Meshes)
         {
+            _seen.Add(mesh);
+
             if (!_buffers.TryGetValue(mesh, out var buf) || buf.Version != mesh.Version)
             {
                 buf.Vertices?.Dispose();
                 buf.Indices?.Dispose();
 
                 var (verts, indices) = MeshTriangulator.Triangulate(mesh, mesh.ShadingMode);
-                if (indices.Length == 0) continue;
 
-                buf.Vertices   = _factory.CreateVertexBuffer(verts);
-                buf.Indices    = _factory.CreateIndexBuffer(indices);
-                buf.IndexCount = indices.Length;
-                buf.Version    = mesh.Version;
+                // The entry is replaced even when there is nothing to draw: leaving the old one in place would
+                // keep handles to buffers that were just released.
+                buf = new MeshBuffers { Version = mesh.Version };
+                if (indices.Length > 0)
+                {
+                    buf.Vertices   = _factory.CreateVertexBuffer(verts);
+                    buf.Indices    = _factory.CreateIndexBuffer(indices);
+                    buf.IndexCount = indices.Length;
+                }
+
                 _buffers[mesh] = buf;
             }
 
-            var mc = new MeshConstants
+            if (buf.IndexCount == 0) continue;
+
+            var constants = new MeshConstants
             {
                 Model           = Matrix.Identity,
                 View            = WorldView.View,
@@ -131,16 +152,30 @@ public class MeshRenderer : IMeshRenderer
                     : mesh.BaseColor,
                 ViewPosPad      = new Vector4(viewPos, 0f)
             };
-            _constants.UpdateBuffer(mc);
 
-            _commandList.Begin("Mesh", _pipeline);
-            _commandList.SetRasterizerState(_pipeline.RasterizerState);
-            _commandList.SetConstantBuffer(_constants, BufferScope.Global);
+            if (!passOpen)
+            {
+                _commandList.Begin("Mesh", _pipeline);
+                _commandList.SetConstantBuffer(_constants, 0);
+                passOpen = true;
+            }
+
+            // Every mesh shares one constant buffer, and nothing here is drawn until Render() submits the list.
+            // Writing the buffer directly at this point would leave it holding the last mesh's values by then,
+            // and every mesh would be drawn with them. Recording the update puts it in the same queue as the
+            // draw, so each draw sees its own colour.
+            _commandList.UpdateConstantBuffer(_constants, in constants);
             _commandList.SetVertexBuffer(buf.Vertices);
             _commandList.SetIndexBuffer(buf.Indices);
             _commandList.DrawIndexed(buf.IndexCount, 0, 0);
+        }
+
+        if (passOpen)
+        {
             _commandList.End();
         }
+
+        ReleaseRemovedMeshes();
     }
 
     public void Render()
@@ -159,6 +194,35 @@ public class MeshRenderer : IMeshRenderer
             buf.Indices?.Dispose();
         }
         _buffers.Clear();
+
+        _pipeline?.Dispose();
+        _vertexShader?.Dispose();
+        _pixelShader?.Dispose();
+        _rasterizerState?.Dispose();
+        _blendState?.Dispose();
         _constants?.Dispose();
+    }
+
+    /// <summary>
+    ///     Frees the buffers of meshes that no longer exist in the scene. Without this the dictionary would keep
+    ///     both the mesh object and its GPU memory alive for as long as the editor runs.
+    /// </summary>
+    private void ReleaseRemovedMeshes()
+    {
+        if (_buffers.Count == _seen.Count) return;
+
+        _removed.Clear();
+        foreach (var mesh in _buffers.Keys)
+        {
+            if (!_seen.Contains(mesh)) _removed.Add(mesh);
+        }
+
+        foreach (var mesh in _removed)
+        {
+            var buf = _buffers[mesh];
+            buf.Vertices?.Dispose();
+            buf.Indices?.Dispose();
+            _buffers.Remove(mesh);
+        }
     }
 }

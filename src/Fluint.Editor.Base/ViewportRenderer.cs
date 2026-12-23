@@ -17,7 +17,8 @@ namespace Fluint.Editor.Base;
 
 public class ViewportRenderer : IViewportRenderer
 {
-    private readonly ICommandList _commandList;
+    private readonly ICommandList _beginFrame;
+    private readonly ICommandList _endFrame;
     private readonly Layer.Mathematics.Viewport _viewport;
 
     public ViewportRenderer(ModulePacket packet)
@@ -25,7 +26,14 @@ public class ViewportRenderer : IViewportRenderer
         Camera = packet.CreateScoped<ICamera>();
 
         Pipeline = packet.CreateScoped<IRenderingPipeline>();
-        _commandList = packet.CreateScoped<IGraphicsFactory>().CreateCommandList();
+        var graphicsFactory = packet.CreateScoped<IGraphicsFactory>();
+        _beginFrame = graphicsFactory.CreateCommandList();
+
+        // Never changes, so it is recorded once: hand drawing back to the window.
+        _endFrame = graphicsFactory.CreateCommandList();
+        _endFrame.Begin("Viewport End", null);
+        _endFrame.SetRenderTarget(null, null);
+        _endFrame.End();
 
         _viewport = new Layer.Mathematics.Viewport(0, 0, 250, 250);
         Grid = new Grid(new Vector2(0.5f, 0.5f), new Vector2i(64, 64));
@@ -88,7 +96,6 @@ public class ViewportRenderer : IViewportRenderer
     public void Start()
     {
         Pipeline.Start();
-        _commandList.ClearRenderTarget(SwapChain.TextureView, Color.Transparent);
     }
 
     public void Render()
@@ -99,15 +106,37 @@ public class ViewportRenderer : IViewportRenderer
                 new ModelViewProjection(Matrix.Identity, Camera.GetViewMatrix(), Camera.GetProjectionMatrix());
         }
 
-        SwapChain.Present();
+        // Recorded every frame because resizing the swap chain replaces both views.
+        var color = SwapChain.TextureView;
+        var depth = SwapChain.DepthStencilView;
+
+        _beginFrame.Clear();
+        _beginFrame.Begin("Viewport Begin", null);
+        _beginFrame.SetRenderTarget(color, depth);
+        _beginFrame.ClearRenderTarget(color, Color.Transparent);
+        _beginFrame.ClearDepthStencil(depth, 1f, 0);
+        _beginFrame.End();
+
+        try
         {
-            _commandList.Submit();
+            _beginFrame.Submit();
 
             Pipeline.PreRender();
             Pipeline.Render();
             Pipeline.PostRender();
+
+            SwapChain.Present();
         }
-        SwapChain.Disconnect();
+        finally
+        {
+            // Even when a renderer throws, the window must not be left drawing into the viewport's texture.
+            _endFrame.Submit();
+        }
+    }
+
+    public void Dispose()
+    {
+        Pipeline.Dispose();
     }
 
     public void Resize(Layer.Mathematics.Viewport viewport)

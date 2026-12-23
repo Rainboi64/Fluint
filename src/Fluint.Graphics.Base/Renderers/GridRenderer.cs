@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Fluint.Layer.Editor.Viewport;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Graphics.Renderers;
@@ -11,6 +10,7 @@ namespace Fluint.Graphics.Base.Renderers;
 public class GridRenderer : LineRenderer, IGridRenderer
 {
     private const float LineWidth = 0.5f;
+    
     public Grid Grid
     {
         get;
@@ -19,16 +19,15 @@ public class GridRenderer : LineRenderer, IGridRenderer
 
     public GridRenderer(IGraphicsFactory graphicsFactory) : base(graphicsFactory, "Grid")
     {
-
     }
 
-    public new void Start()
+    public override void Start()
     {
         GenerateGrid();
         base.Start();
     }
 
-    public new void PreRender()
+    public override void PreRender()
     {
         if (Grid.NeedsUpdate)
         {
@@ -38,14 +37,14 @@ public class GridRenderer : LineRenderer, IGridRenderer
 
         base.PreRender();
 
-        // Append depth clear after the base command list is built
+        // The grid is a backdrop: once it is drawn its depth is thrown away, so everything drawn afterwards
+        // appears in front of it. Null means the depth buffer of the current render target.
         CommandList.ClearDepthStencil(null, 1, 0);
     }
 
     private void GenerateGrid()
     {
         var vertices = new List<PositionWidthColorVertex>();
-        var k = 0;
 
         for (float x = -Grid.Size.X; x <= Grid.Size.X; x += Grid.Offsets.X)
         {

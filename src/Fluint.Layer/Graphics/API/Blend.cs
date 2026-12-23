@@ -1,6 +1,6 @@
-// 
+//
 // Blend.cs
-// 
+//
 // Copyright (C) 2021 Yaman Alhalabi
 
 namespace Fluint.Layer.Graphics.API;
@@ -12,5 +12,9 @@ public enum Blend
     SourceColor,
     InverseSourceColor,
     SourceAlpha,
-    InverseSourceAlpha
+    InverseSourceAlpha,
+    DestinationColor,
+    InverseDestinationColor,
+    DestinationAlpha,
+    InverseDestinationAlpha
 }

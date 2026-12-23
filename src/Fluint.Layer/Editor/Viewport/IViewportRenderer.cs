@@ -11,7 +11,7 @@ using Fluint.Layer.Windowing;
 namespace Fluint.Layer.Editor.Viewport;
 
 [Initialization(InitializationMethod.Scoped)]
-public interface IViewportRenderer : IModule
+public interface IViewportRenderer : IModule, System.IDisposable
 {
     IWindow Window
     {

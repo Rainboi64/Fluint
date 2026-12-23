@@ -20,7 +20,11 @@ public interface IRasterizerState : IDisposable
         get;
     }
 
-    bool IsDepthEnabled
+    /// <summary>
+    ///     Whether geometry in front of the near plane or behind the far plane is cut off. Depth testing is not
+    ///     configured here; see <see cref="IDepthStencilState" />.
+    /// </summary>
+    bool IsDepthClipEnabled
     {
         get;
     }

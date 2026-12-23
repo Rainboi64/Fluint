@@ -1,69 +1,55 @@
-﻿//
+//
 // EngineJob.cs
 //
 // Copyright (C) 2021 Yaman Alhalabi
 //
 
-using System;
-using System.Runtime.InteropServices;
 using Fluint.Layer.DependencyInjection;
-using Fluint.Layer.Diagnostics;
+using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Jobs;
-using OpenTK.Graphics.OpenGL4;
 
 namespace Fluint.Graphics.API.GLCommon;
 
+/// <summary>
+///     Runs once the window has created the OpenGL context: lets the device inspect the context and switch on
+///     error reporting before anything is drawn.
+/// </summary>
 public class EngineJob : IJob
 {
-    private static ILogger _logger;
-
-
-    private static readonly DebugProc DebugProcCallback = DebugCallback;
+    private readonly ModulePacket _packet;
 
     public EngineJob(ModulePacket packet)
     {
-        _logger = packet.GetSingleton<ILogger>();
+        _packet = packet;
     }
 
     public JobSchedule Schedule => JobSchedule.WindowReady;
-
     public int Priority => 1;
 
     public void Start(JobArgs args)
     {
-        _logger.Information("[{0}] OpenGL Version: {1}", "OpenGL46", GL.GetString(StringName.Version));
-        _logger.Information("[{0}] Version: {1}", "OpenGL46", GL.GetString(StringName.ShadingLanguageVersion));
-        _logger.Information("[{0}] Renderer: {1}", "OpenGL46", GL.GetString(StringName.Renderer));
-        _logger.Information("[{0}] Vendor: {1}", "OpenGL46", GL.GetString(StringName.Vendor));
-        _logger.Information("[{0}] Extensions: {1}", "OpenGL46", GL.GetString(StringName.Extensions));
+        GLDevice.From(_packet.GetSingleton<IGraphicsDevice>()).InitializeContext();
+    }
+}
 
-        if (!int.TryParse(GL.GetString(StringName.ShadingLanguageVersion), out var version) || !(version >= 4.3))
-        {
-            _logger.Warning("[{0}] Debug Callback disabled", "OpenGL46");
-            return;
-        }
+/// <summary>
+///     Runs while the window is closing and the context still exists: the last moment at which OpenGL objects can
+///     be deleted.
+/// </summary>
+public class DeviceShutdownJob : IJob
+{
+    private readonly ModulePacket _packet;
 
-        GL.DebugMessageCallback(DebugProcCallback, IntPtr.Zero);
-        GL.Enable(EnableCap.DebugOutput);
-        GL.Enable(EnableCap.DebugOutputSynchronous);
+    public DeviceShutdownJob(ModulePacket packet)
+    {
+        _packet = packet;
     }
 
-    private static void DebugCallback(DebugSource source,
-        DebugType type,
-        int id,
-        DebugSeverity severity,
-        int length,
-        IntPtr message,
-        IntPtr userParam)
+    public JobSchedule Schedule => JobSchedule.WindowDisposing;
+    public int Priority => 0;
+
+    public void Start(JobArgs args)
     {
-        var messageString = Marshal.PtrToStringAnsi(message, length);
-
-        if (type == DebugType.DebugTypeError)
-        {
-            _logger.Error("[{0}] Debugger [{1}]:[{2}]: {3}", "OpenGL46", severity, type, messageString);
-            throw new EngineApiException("OpenGL46", messageString);
-        }
-
-        _logger.Debug("[{0}] Debugger [{1}]:[{2}]: {3}", "OpenGL46", severity, type, messageString);
+        _packet.GetSingleton<IGraphicsDevice>().Dispose();
     }
 }

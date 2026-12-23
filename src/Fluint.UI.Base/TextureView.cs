@@ -78,7 +78,7 @@ public class TextureView : ITextureView
                 ImGui.Begin($"{Name}###{Title}");
             }
 
-            ImGui.Image(new IntPtr(Texture.Handle), new Vector2(Size.X, Size.Y));
+            ImGui.Image(Texture.View.NativeHandle, new Vector2(Size.X, Size.Y));
             ImGui.End();
 
             return;

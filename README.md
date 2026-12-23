@@ -46,11 +46,15 @@ Currently these modules include :
 * [``Fluint.StateManagement.Base``](.) is a module which contains separate pieces of logic which are reusable across the entirety of the project.
 
 There are also engine modules, which house components for rendering in different APIs, and these include :
-* [``Fluint.Engine.GL46``](.) is a module that implements the OpenGL 4.6 graphics API into fluint.
-* [``Fluint.Engine.GL33``](.) **[INCOMPLETE]** is a module that implements the OpenGL 3.3 graphics API into fluint.
-* [``Fluint.Engine.D3D11``](.) **[INCOMPLETE]** is a module that implements the DirectX 11 graphics API into fluint.
-* [``Fluint.Engine.D3D12``](.) **[INCOMPLETE]** is a module that implements the DirectX 12 graphics API into fluint.
-* [``Fluint.Engine.VK``](.) **[INCOMPLETE]** is a module that implements the Vulkan graphics API into fluint.
+* [``Fluint.Graphics.API.GLCommon``](.) holds everything the OpenGL backends share: window, input, UI renderer, shaders and the implementation of the graphics contracts.
+* [``Fluint.Graphics.API.GL33``](.) is the OpenGL 3.3 backend and the default one. It also runs on macOS.
+* [``Fluint.Graphics.API.GL46``](.) is the OpenGL 4.6 backend. It only replaces the calls that differ from 3.3 and needs Windows or Linux.
+* [``Fluint.Graphics.API.D3D11``](.) **[NOT STARTED]** is the placeholder for a Direct3D 11 backend.
+* [``Fluint.Graphics.API.D3D12``](.) **[NOT STARTED]** is the placeholder for a Direct3D 12 backend.
+* [``Fluint.Graphics.API.VK``](.) **[NOT STARTED]** is the placeholder for a Vulkan backend.
+* [``Fluint.Graphics.API.Metal``](.) **[NOT STARTED]** is the placeholder for a Metal backend.
+
+Only one backend can be active. The default one builds into `base/`, the folder the runtime loads modules from; every other backend builds into `backends/<name>/` next to it.
 
 ## License
 

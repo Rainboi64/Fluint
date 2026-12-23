@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- A console program, not an xunit project: GLFW insists on creating windows on the process's main thread,
+         and test runners execute tests on worker threads. How to run it is described in README.md next to this
+         file. It is not part of Fluint.sln because it needs a display and a GPU driver to mean anything. -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <IsPackable>false</IsPackable>
+        <RootNamespace>Fluint.Graphics.Backend.Smoke</RootNamespace>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Fluint.Graphics.API.GL33\Fluint.Graphics.API.GL33.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Graphics.API.GL46\Fluint.Graphics.API.GL46.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Graphics.Base\Fluint.Graphics.Base.csproj"/>
+    </ItemGroup>
+
+</Project>

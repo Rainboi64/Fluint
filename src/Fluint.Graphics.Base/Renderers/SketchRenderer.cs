@@ -34,7 +34,7 @@ public class SketchRenderer : LineRenderer, ISketchRenderer
         return (x - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
     }
     
-    public new void PreRender()
+    public override void PreRender()
     {
         if (_overflowed)
         {

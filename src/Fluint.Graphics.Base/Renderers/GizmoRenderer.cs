@@ -19,7 +19,7 @@ public class GizmoRenderer : LineRenderer, IGizmoRenderer
         _provider = provider;
     }
 
-    public new void PreRender()
+    public override void PreRender()
     {
         var list = new List<PositionWidthColorVertex>();
         foreach (var gizmo in _provider.Gizmos)

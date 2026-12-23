@@ -22,8 +22,11 @@ public class InputManager : IInputManager
     public void Load(IWindowProvider windowProvider)
     {
         _windowProvider = windowProvider;
-        _nativeKeyboard = (KeyboardState)windowProvider.NativeKeyboardObject;
-        _nativeMouse = (MouseState)windowProvider.NativeMouseObject;
+        // Keyboard and mouse state are OpenTK types, so they are taken from the OpenTK window directly and are
+        // not part of the IWindowProvider contract.
+        var window = (Windowing.GlWindowProvider)windowProvider;
+        _nativeKeyboard = window.KeyboardState;
+        _nativeMouse = window.MouseState;
     }
 
     public bool IsKeyHeld(Key key)
