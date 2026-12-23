@@ -24,6 +24,31 @@ public static class LevelFiles
     /// <summary>The ending of older versions. Such a file is only read.</summary>
     public const string OldExtension = ".fluint";
 
+    /// <summary>Where prefabs are unless somebody says otherwise.</summary>
+    public const string PrefabFolder = "prefabs";
+
+    /// <summary>A prefab has the form of a level: one object per line.</summary>
+    public const string PrefabExtension = ".prefab";
+
+    public static bool IsPrefab(string path)
+    {
+        return path.EndsWith(PrefabExtension, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The path for the name of a prefab: <c>door</c> is <c>prefabs/door.prefab</c>, and a folder that is given stays.</summary>
+    public static string PrefabPathFor(string name)
+    {
+        name = name.Trim();
+        return (name.Contains('/') ? "" : $"{PrefabFolder}/") + name + (IsPrefab(name) ? "" : PrefabExtension);
+    }
+
+    /// <summary>What copies of a prefab are called unless somebody says otherwise: <c>door</c> for <c>prefabs/door.prefab</c>.</summary>
+    public static string PrefabNameOf(string path)
+    {
+        var name = path[(path.LastIndexOf('/') + 1)..];
+        return IsPrefab(name) && name.Length > PrefabExtension.Length ? name[..^PrefabExtension.Length] : name;
+    }
+
     public static bool IsLevel(string path)
     {
         return path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
@@ -34,9 +59,17 @@ public static class LevelFiles
         return path.EndsWith(OldExtension, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>The path for a name that somebody typed: <c>house</c> is <c>levels/house.level</c>, and a folder that is given stays.</summary>
+    /// <summary>
+    ///     The path for a name that somebody typed: <c>house</c> is <c>levels/house.level</c>, <c>door.prefab</c> is
+    ///     <c>prefabs/door.prefab</c>, and a folder that is given stays.
+    /// </summary>
     public static string PathFor(string name)
     {
+        if (IsPrefab(name.Trim()))
+        {
+            return PrefabPathFor(name);
+        }
+
         name = name.Trim();
         return (name.Contains('/') ? "" : $"{Folder}/") + name + (IsLevel(name) ? "" : Extension);
     }
@@ -61,5 +94,12 @@ public static class LevelFiles
         {
             return project.List(folder).Where(entry => !entry.IsFolder && (IsLevel(entry.Name) || IsOld(entry.Name)));
         }
+    }
+
+    /// <summary>Every level and prefab, wherever it is in the project. It goes through all folders, so not on every frame.</summary>
+    public static IEnumerable<FileEntry> Everywhere(IVirtualFileSystem project, string folder = "")
+    {
+        return project.List(folder).SelectMany(entry => entry.IsFolder ? Everywhere(project, entry.Path)
+            : IsLevel(entry.Name) || IsPrefab(entry.Name) ? [entry] : Enumerable.Empty<FileEntry>());
     }
 }

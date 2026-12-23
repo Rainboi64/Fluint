@@ -23,9 +23,27 @@ internal static class ObjectMapping
         foreach (var entity in objects)
         {
             var pose = context.Document.PoseOf(entity);
-            if (context.Document.TryGetSolid(entity, out var solid))
+            if (context.Document.Registry.TryGet<PrefabLink>(entity, out var link))
             {
-                var (shape, moved) = SolidEdits.Map(solid, pose, map, mirrors);
+                if (!CopyMapping.TryMap(pose, link.Factor, map, out var place, out var factor))
+                {
+                    throw new LevelEditException("cannot_skew", $"{context.Document.NameOf(entity)} is a copy that is turned, so stretching it this way would make its corners crooked.",
+                        "Use the same factor for all axes, turn it back first, or use detach_copy to turn it into normal objects.");
+                }
+
+                if (!LevelPrefabs.IsUsable(factor))
+                {
+                    throw new LevelEditException("out_of_range", FormattableString.Invariant(
+                            $"{context.Document.NameOf(entity)} would have the size [{factor.X}, {factor.Y}, {factor.Z}]."),
+                        FormattableString.Invariant($"A copy can be {LevelPrefabs.SmallestFactor} to {LevelPrefabs.LargestFactor} times as large as its prefab."));
+                }
+
+                context.Set(entity, place);
+                context.Set(entity, link.WithFactor(factor));
+            }
+            else if (context.Document.TryGetSolid(entity, out var solid))
+            {
+                var (shape, moved) = solid.Map(pose, map, mirrors);
                 context.Set(entity, moved);
                 context.Set(entity, new SolidShape(shape));
             }

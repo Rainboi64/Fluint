@@ -83,6 +83,21 @@ public sealed class LevelDocument
         private set;
     }
 
+    /// <summary>
+    ///     What the copies in this level contain, as last read from the files of their prefabs. It is not part of the level:
+    ///     never saved, never undone. <see cref="IPrefabs.Update" /> keeps it up to date.
+    /// </summary>
+    public LevelPrefabs Prefabs
+    {
+        get;
+    } = new();
+
+    /// <summary>
+    ///     Goes up with every change, and also when a prefab changed that is used here. Whoever draws compares this;
+    ///     <see cref="Revision" /> is about the level itself.
+    /// </summary>
+    public long ContentRevision => Revision + Prefabs.Version;
+
     /// <summary>The <see cref="Revision" /> that is in the project file.</summary>
     public long SavedRevision
     {
@@ -151,7 +166,8 @@ public sealed class LevelDocument
 
     public LevelObjectKind KindOf(Entity entity)
     {
-        return Registry.Has<SolidShape>(entity) ? LevelObjectKind.Solid
+        return Registry.Has<PrefabLink>(entity) ? LevelObjectKind.Copy
+            : Registry.Has<SolidShape>(entity) ? LevelObjectKind.Solid
             : Registry.Has<GroupMarker>(entity) ? LevelObjectKind.Group
             : Registry.Has<LayerMarker>(entity) ? LevelObjectKind.Layer
             : Registry.Has<EntityClass>(entity) ? LevelObjectKind.Entity
@@ -167,8 +183,13 @@ public sealed class LevelDocument
             .Select(entity => (Entity?)entity).LastOrDefault();
     }
 
-    /// <summary>The colour somebody set for a material, or null.</summary>
+    /// <summary>The colour somebody set for a material, in this level or else in a prefab that is used in it, or null.</summary>
     public MaterialColor? ColorSetFor(string material)
+    {
+        return OwnColorOf(material) ?? Prefabs.ColorSetFor(material);
+    }
+
+    internal MaterialColor? OwnColorOf(string material)
     {
         return MaterialEntry(material) is { } entry && Registry.TryGet<MaterialLook>(entry, out var look)
                                                     && MaterialColor.TryParse(look.Color, out var color)
@@ -186,6 +207,50 @@ public sealed class LevelDocument
         var found = Registry.TryGet<SolidShape>(entity, out var shape);
         solid = shape.Solid;
         return found;
+    }
+
+    /// <summary>What is in the prefab that this object is a copy of, in its size. Null when it is no copy.</summary>
+    public PrefabContent? ContentOf(Entity entity)
+    {
+        return Registry.TryGet<PrefabLink>(entity, out var link) ? Prefabs.ContentOf(IdOf(entity), link) : null;
+    }
+
+    /// <summary>
+    ///     The solids and points an object consists of, in world space. A solid or an entity is one piece, a copy of a prefab
+    ///     has all that is in the prefab, and groups and layers have none. Whoever draws, measures or exports asks this and
+    ///     needs to know nothing about prefabs.
+    /// </summary>
+    /// <param name="entity">The object.</param>
+    /// <param name="withHidden">Also what is hidden inside the prefab. Whether the object itself is hidden does not matter.</param>
+    public IEnumerable<LevelPiece> PiecesOf(Entity entity, bool withHidden = false)
+    {
+        if (ContentOf(entity) is { } content)
+        {
+            var (name, pose) = (NameOf(entity), PoseOf(entity));
+            return content.Pieces.Where(piece => withHidden || !piece.IsHidden).Select(piece => piece.In(name, pose));
+        }
+
+        var hasRole = Registry.TryGet<EntityClass>(entity, out var role);
+        if (!TryGetSolid(entity, out var solid) && !hasRole)
+        {
+            return [];
+        }
+
+        var own = PoseOf(entity);
+        return [new LevelPiece(IdOf(entity), NameOf(entity), solid, own, own) { Role = hasRole ? role : null }];
+    }
+
+    /// <summary>The copies whose prefab cannot be shown, or not all of it, with the reason.</summary>
+    public IReadOnlyList<(Entity Copy, string Problem)> PrefabProblems()
+    {
+        var found = new List<(Entity Copy, string Problem)>();
+        foreach (var row in Registry.View<PrefabLink>())
+        {
+            var (entity, id) = (row.Entity, IdOf(row.Entity));
+            found.AddRange(Prefabs.ContentOf(id, row.Item1).Problems.Select(problem => (entity, problem)));
+        }
+
+        return [.. found.OrderBy(item => IdOf(item.Copy))];
     }
 
     /// <summary>The objects with this name. Normally one; two users can create the same name at the same moment.</summary>
@@ -255,15 +320,22 @@ public sealed class LevelDocument
     }
 
     /// <summary>
-    ///     The box around the object in world space. A group's box is around its members, an entity's is a point,
+    ///     The box around the object in world space. A group's box is around its members, a copy's around what is in
+    ///     the prefab, an entity's is a point,
     ///     and a layer or an empty group has none.
     /// </summary>
     public LevelBounds? BoundsOf(Entity entity)
     {
-        if (TryGetSolid(entity, out var solid))
+        if (!Registry.Has<PrefabLink>(entity) && TryGetSolid(entity, out var solid))
         {
             var pose = PoseOf(entity);
             return LevelBounds.Around(solid.Vertices.Select(vertex => pose.ToWorld(vertex.Position).ToVector3()));
+        }
+
+        if (Registry.Has<PrefabLink>(entity))
+        {
+            return PiecesOf(entity).Select(piece => piece.Bounds()).Aggregate((LevelBounds?)null, LevelBounds.Union)
+                   ?? new LevelBounds(PoseOf(entity).Position, PoseOf(entity).Position);
         }
 
         if (Registry.Has<GroupMarker>(entity))

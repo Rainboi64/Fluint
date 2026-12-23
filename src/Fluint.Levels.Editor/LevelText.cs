@@ -14,7 +14,7 @@ using Fluint.Layer.Levels;
 
 namespace Fluint.Levels.Editor;
 
-/// <summary>The form of a <c>.level</c> file: lines of JSON, first one about the file and then one for each object.</summary>
+/// <summary>The form of a <c>.level</c> or <c>.prefab</c> file: lines of JSON, first one about the file and then one for each object.</summary>
 /// <remarks>
 ///     Made for Git: a changed object is a changed line, and the same level always gives the same bytes. So the order is fixed
 ///     (objects by id; in a line the id, the name, then the other components by name), and nothing that changes by itself, such
@@ -23,7 +23,7 @@ namespace Fluint.Levels.Editor;
 internal static class LevelText
 {
     private const int Version = 1;
-    private const string Header = "fluint_level", Id = "id", Name = "fluint.name";
+    private const string Header = "fluint_level", PrefabHeader = "fluint_prefab", Id = "id", Name = "fluint.name";
     private const string Unit = "metre", Axes = "right-handed, x east, y up, z south";
 
     private static readonly UTF8Encoding Utf8 = new(false, true);
@@ -31,10 +31,10 @@ internal static class LevelText
     // What Git writes into a file that it could not merge, always at the start of a line.
     private static readonly string[] ConflictMarkers = ["<<<<<<<", "|||||||", "=======", ">>>>>>>"];
 
-    public static byte[] Write(LevelFile content)
+    public static byte[] Write(LevelFile content, bool isPrefab = false)
     {
         var components = content.Components.ToLookup(component => component.ObjectId);
-        var text = new StringBuilder($$"""{"{{Header}}":{{Version}},"unit":"{{Unit}}","axes":"{{Axes}}"}""").Append('\n');
+        var text = new StringBuilder($$"""{"{{(isPrefab ? PrefabHeader : Header)}}":{{Version}},"unit":"{{Unit}}","axes":"{{Axes}}"}""").Append('\n');
         foreach (var id in content.Objects.Order())
         {
             text.Append($"{{\"{Id}\":\"{id}\"");
@@ -131,6 +131,7 @@ internal static class LevelText
 
     private static void CheckHeader(string path, string line)
     {
+        var (key, kind) = LevelFiles.IsPrefab(path) ? (PrefabHeader, "prefab") : (Header, "level");
         JsonElement header;
         try
         {
@@ -142,15 +143,15 @@ internal static class LevelText
             header = default;
         }
 
-        if (header.ValueKind != JsonValueKind.Object || !header.TryGetProperty(Header, out var version)
+        if (header.ValueKind != JsonValueKind.Object || !header.TryGetProperty(key, out var version)
                                                      || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var number))
         {
-            throw new LevelEditException("not_a_level", $"\"{path}\" is not a level: line 1 should start with {{\"{Header}\":{Version}.");
+            throw new LevelEditException("not_a_level", $"\"{path}\" is not a {kind}: line 1 should start with {{\"{key}\":{Version}.");
         }
 
         if (number != Version)
         {
-            throw new LevelEditException("not_a_level", $"\"{path}\" has version {number} of the level format. This Fluint knows version {Version}.",
+            throw new LevelEditException("not_a_level", $"\"{path}\" has version {number} of the {kind} format. This Fluint knows version {Version}.",
                 "Use a newer Fluint.");
         }
 

@@ -17,15 +17,6 @@ namespace Fluint.Levels.Operations.Geometry;
 /// <summary>Changes to a solid as pure functions: a solid goes in, another one comes out.</summary>
 internal static class SolidEdits
 {
-    /// <summary>Moves every point of an object with a function from world space to world space.</summary>
-    /// <param name="mirrors">Whether the function mirrors. The faces must then be turned around.</param>
-    public static (Solid Solid, Pose Pose) Map(Solid solid, Pose pose, Func<Double3, Double3> map, bool mirrors)
-    {
-        var moved = pose with { Position = map(pose.Position).ToVector3() };
-        var result = solid.WithPositions(vertex => moved.ToLocal(map(pose.ToWorld(vertex.Position))).ToVector3());
-        return (mirrors ? result.Reversed(solid.Orientation) : result, moved);
-    }
-
     public static Solid MoveVertices(Solid solid, IReadOnlySet<int> vertices, Double3 offset)
     {
         return Rebridge(solid.WithPositions(vertex => vertices.Contains(vertex.Id)

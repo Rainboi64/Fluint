@@ -21,6 +21,7 @@ namespace Fluint.Levels.Queries;
 public sealed class MaterialPalette : IMaterialPalette
 {
     private static readonly MaterialColor Unnamed = new(0xd2, 0xd2, 0xd0);
+    private static readonly MaterialColor Missing = new(0xe0, 0x21, 0x8a); // Nothing in a level looks like this by accident.
 
     public MaterialColor ColorOf(LevelDocument document, string material)
     {
@@ -34,6 +35,11 @@ public sealed class MaterialPalette : IMaterialPalette
         if (material.Length == 0)
         {
             return Unnamed;
+        }
+
+        if (material == PrefabContent.PlaceholderMaterial)
+        {
+            return Missing;
         }
 
         var words = Words(material);

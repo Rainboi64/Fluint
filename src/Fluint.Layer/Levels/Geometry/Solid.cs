@@ -378,6 +378,17 @@ public sealed class Solid : IEquatable<Solid>
             NextVertexId, NextFaceId);
     }
 
+    /// <summary>The same solid after every point went through a function from world space to world space.</summary>
+    /// <param name="pose">Where the solid is.</param>
+    /// <param name="map">For example a stretch. It also moves the pose; the rotation stays.</param>
+    /// <param name="mirrors">Whether the function mirrors. The faces must then be turned around.</param>
+    public (Solid Solid, Pose Pose) Map(Pose pose, Func<Double3, Double3> map, bool mirrors)
+    {
+        var moved = pose with { Position = map(pose.Position).ToVector3() };
+        var result = WithPositions(vertex => moved.ToLocal(map(pose.ToWorld(vertex.Position))).ToVector3());
+        return (mirrors ? result.Reversed(Orientation) : result, moved);
+    }
+
     /// <summary>The same shape with other face properties. The function returns the face to use instead.</summary>
     public Solid WithFaces(Func<SolidFace, SolidFace> change)
     {

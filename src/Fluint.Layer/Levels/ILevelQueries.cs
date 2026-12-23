@@ -28,12 +28,13 @@ public interface ILevelQueries : IModule
 
     /// <summary>
     ///     Everything a ray hits, nearest first. Hidden objects and the backs of faces do not count, so the first
-    ///     hit is what a person would see. An object is listed once per face that is hit.
+    ///     hit is what a person would see. An object is listed once per face that is hit. What is hit in a copy of a
+    ///     prefab has the id of the copy and a name such as <c>door-1/leaf</c>.
     /// </summary>
     IReadOnlyList<LevelRayHit> Raycast(LevelDocument document, Vector3 origin, Vector3 direction,
         float maxDistance = float.PositiveInfinity);
 
-    /// <summary>The solids and entities in a box, oldest first.</summary>
+    /// <summary>The solids, entities and copies of prefabs in a box, oldest first.</summary>
     /// <param name="document">The level.</param>
     /// <param name="box">In world space.</param>
     /// <param name="whole">True: only what is completely inside. False: also what reaches in.</param>
@@ -41,7 +42,11 @@ public interface ILevelQueries : IModule
 
     /// <summary>How two solids lie relative to each other: apart, touching or overlapping, and by how much.</summary>
     /// <exception cref="LevelEditException">One of them is not a solid.</exception>
+    /// <remarks>A copy of a prefab counts as one solid with several parts.</remarks>
     SolidRelationInfo Compare(LevelDocument document, Entity first, Entity second);
+
+    /// <summary>The same for two shapes, such as parts of copies, that are not objects of their own.</summary>
+    SolidRelationInfo Compare(Solid first, Pose firstPose, Solid second, Pose secondPose);
 }
 
 /// <summary>A place where a ray meets a face.</summary>
