@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Jobs;
@@ -14,136 +15,105 @@ using Fluint.Layer.Miscellaneous;
 
 namespace Fluint.Tasks.Base;
 
+/// <summary>Runs jobs by schedule. Follows module swaps: see <see cref="StartLateJobs" />.</summary>
 public class JobManager : IJobManager
 {
-    private readonly IJob[] _backgroundTasks;
+    // The schedules that happen once. A job that arrives after its moment must be started separately.
+    private static readonly JobSchedule[] Once = [JobSchedule.Startup, JobSchedule.Background];
 
+    private readonly InstancedView<Dictionary<JobSchedule, IJob[]>> _jobs;
+    private readonly Dictionary<JobSchedule, JobArgs> _past = [];
     private readonly List<Task> _runningBackgroundTasks = [];
 
-    private readonly IJob[] _startupTasks;
-    private readonly IJob[] _windowDisposingTasks;
-    private readonly IJob[] _windowEnterTextTasks;
-    private readonly IJob[] _windowReadyTasks;
-
-    private readonly IJob[] _windowRenderTasks;
-    private readonly IJob[] _windowResizeTasks;
-    private readonly IJob[] _windowScrollTasks;
-    private readonly IJob[] _windowUpdateTasks;
+    // Which jobs of the "once" schedules this manager has started. Weak, so it does not keep a replaced job alive.
+    private readonly ConditionalWeakTable<IJob, object> _started = [];
 
     public JobManager(ModulePacket packet)
     {
-        var jobs = packet.GetInstances().OfType<IJob>();
+        _jobs = packet.ViewInstances(modules => modules.OfType<IJob>()
+            .GroupBy(job => job.Schedule)
+            .ToDictionary(group => group.Key, group => group.OrderBy(job => job.Priority).ToArray()));
 
-        var enumerable = jobs as IJob[] ?? jobs.ToArray();
-        _startupTasks = enumerable.Where(x => x.Schedule == JobSchedule.Startup).OrderBy(task => task.Priority)
-            .ToArray();
-        _backgroundTasks = enumerable.Where(x => x.Schedule == JobSchedule.Background)
-            .OrderBy(task => task.Priority)
-            .ToArray();
+        // Build the jobs now, so that one that cannot be built is reported at startup.
+        _ = _jobs.Value;
 
-        _windowRenderTasks = enumerable.Where(x => x.Schedule == JobSchedule.WindowRender)
-            .OrderBy(task => task.Priority).ToArray();
-        _windowUpdateTasks = enumerable.Where(x => x.Schedule == JobSchedule.WindowUpdate)
-            .OrderBy(task => task.Priority).ToArray();
-        _windowResizeTasks = enumerable.Where(x => x.Schedule == JobSchedule.WindowResize)
-            .OrderBy(task => task.Priority).ToArray();
-        _windowEnterTextTasks = enumerable.Where(x => x.Schedule == JobSchedule.WindowEnterText)
-            .OrderBy(task => task.Priority).ToArray();
-        _windowScrollTasks = enumerable.Where(x => x.Schedule == JobSchedule.WindowMouseScroll)
-            .OrderBy(task => task.Priority).ToArray();
-        _windowDisposingTasks = enumerable.Where(x => x.Schedule == JobSchedule.WindowDisposing)
-            .OrderBy(task => task.Priority).ToArray();
-
-        _windowReadyTasks = enumerable.Where(x => x.Schedule == JobSchedule.WindowReady)
-            .OrderBy(task => task.Priority).ToArray();
+        // A handler must not keep this manager alive as long as the packet, so it only holds a weak reference.
+        var self = new WeakReference<JobManager>(this);
+        packet.ModulesChanged += (_, _) =>
+        {
+            if (self.TryGetTarget(out var manager))
+            {
+                manager.StartLateJobs();
+            }
+        };
     }
 
     public void Invoke(JobSchedule schedule, JobArgs args)
     {
-        switch (schedule)
+        if (!Enum.IsDefined(schedule))
         {
-            case JobSchedule.Startup:
-                foreach (var item in _startupTasks)
-                {
-                    item.Start(args);
-                }
-
-                break;
-            case JobSchedule.Background:
-                foreach (var item in _backgroundTasks)
-                {
-                    _runningBackgroundTasks.Add(
-                        Task.Run(() =>
-                        {
-                            try
-                            {
-                                item.Start(args);
-                            }
-                            catch (Exception exception)
-                            {
-                                // Nobody awaits this task, so an exception that escaped would sit inside
-                                // it unseen: the job would just stop.
-                                ConsoleHelper.WriteError(
-                                    $"Background job {item.GetType().Name} failed: {exception}");
-                            }
-                        }));
-                }
-
-                break;
-
-            case JobSchedule.WindowReady:
-                foreach (var item in _windowReadyTasks)
-                {
-                    item.Start(args);
-                }
-
-                break;
-            case JobSchedule.WindowUpdate:
-                foreach (var item in _windowUpdateTasks)
-                {
-                    item.Start(args);
-                }
-
-                break;
-            case JobSchedule.WindowRender:
-                foreach (var item in _windowRenderTasks)
-                {
-                    item.Start(args);
-                }
-
-                break;
-            case JobSchedule.WindowDisposing:
-                foreach (var item in _windowDisposingTasks)
-                {
-                    item.Start(args);
-                }
-
-                break;
-            case JobSchedule.WindowEnterText:
-                foreach (var item in _windowEnterTextTasks)
-                {
-                    item.Start(args);
-                }
-
-                break;
-            case JobSchedule.WindowMouseScroll:
-                foreach (var item in _windowScrollTasks)
-                {
-                    item.Start(args);
-                }
-
-                break;
-            case JobSchedule.WindowResize:
-                foreach (var item in _windowResizeTasks)
-                {
-                    item.Start(args);
-                }
-
-                break;
-
-            default:
-                throw new NotImplementedException("Couldn't find schedule.");
+            throw new NotImplementedException("Couldn't find schedule.");
         }
+
+        if (Once.Contains(schedule))
+        {
+            _past[schedule] = args;
+        }
+
+        foreach (var job in _jobs.Value.GetValueOrDefault(schedule, []))
+        {
+            Start(job, schedule, args);
+        }
+    }
+
+    /// <summary>
+    ///     After a swap: starts the startup and background jobs that are new, because their moment has passed.
+    ///     The ones that were there before are not started a second time.
+    /// </summary>
+    private void StartLateJobs()
+    {
+        foreach (var (schedule, args) in _past.ToArray())
+        {
+            foreach (var job in _jobs.Value.GetValueOrDefault(schedule, []))
+            {
+                if (!_started.TryGetValue(job, out _))
+                {
+                    Start(job, schedule, args);
+                }
+            }
+        }
+    }
+
+    private void Start(IJob job, JobSchedule schedule, JobArgs args)
+    {
+        if (!Once.Contains(schedule))
+        {
+            job.Start(args);
+            return;
+        }
+
+        _started.AddOrUpdate(job, args);
+
+        if (schedule == JobSchedule.Startup)
+        {
+            job.Start(args);
+            return;
+        }
+
+        _runningBackgroundTasks.RemoveAll(task => task.IsCompleted);
+        _runningBackgroundTasks.Add(Task.Run(() =>
+        {
+            try
+            {
+                job.Start(args);
+            }
+            catch (Exception exception)
+            {
+                // Nobody awaits this task, so an exception that escaped would sit inside it unseen: the job
+                // would just stop.
+                ConsoleHelper.WriteError($"Background job {job.GetType().Name} failed: {exception}");
+            }
+        }));
     }
 
     public void Invoke(JobSchedule schedule)
