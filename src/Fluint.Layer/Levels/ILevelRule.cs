@@ -68,16 +68,24 @@ public sealed record LevelFinding(string Message, IReadOnlyList<string> Objects,
 public sealed class LevelRuleContext
 {
     private readonly IReadOnlyDictionary<string, double?> _settings;
+    private ILookup<(StableId, string), LevelRuleSolid>? _byName;
 
     public LevelRuleContext(LevelDocument document, IReadOnlyDictionary<string, double?> settings)
     {
         ArgumentNullException.ThrowIfNull(document);
         _settings = settings;
         Document = document;
-        Solids = document.Objects().Where(entity => !document.IsHidden(entity) && document.TryGetSolid(entity, out _))
-            .Select(entity => document.TryGetSolid(entity, out var solid) && document.BoundsOf(entity) is { } bounds
-                ? new LevelRuleSolid(entity, document.NameOf(entity), solid, document.PoseOf(entity), bounds) : null)
-            .OfType<LevelRuleSolid>().ToList();
+        var pieces = document.Objects().Where(entity => !document.IsHidden(entity))
+            .SelectMany(entity => document.PiecesOf(entity).Where(piece => !piece.IsPlaceholder).Select(piece => (Entity: entity, Piece: piece))).ToList();
+        Solids = pieces.Where(item => item.Piece.Solid != null).Select(item => new LevelRuleSolid(item.Entity, item.Piece.Name, item.Piece.Solid!, item.Piece.Pose,
+            item.Piece.Bounds()!.Value) { Role = item.Piece.Role, Prefab = PrefabOf(item.Entity) }).ToList();
+        Points = pieces.Where(item => item.Piece.Solid == null)
+            .Select(item => new LevelRulePoint(item.Entity, item.Piece.Name, item.Piece.Role?.ClassName ?? "", item.Piece.Pose.Position)).ToList();
+
+        string? PrefabOf(Entity entity)
+        {
+            return document.Registry.TryGet<PrefabLink>(entity, out var link) ? link.Path : null;
+        }
     }
 
     public LevelDocument Document
@@ -85,10 +93,24 @@ public sealed class LevelRuleContext
         get;
     }
 
-    /// <summary>Everything solid that is not hidden.</summary>
+    /// <summary>Everything solid that is not hidden, with what is in copies of prefabs.</summary>
     public IReadOnlyList<LevelRuleSolid> Solids
     {
         get;
+    }
+
+    /// <summary>The entities that are points, also those in copies of prefabs.</summary>
+    public IReadOnlyList<LevelRulePoint> Points
+    {
+        get;
+    }
+
+    /// <summary>What a ray of <see cref="ILevelQueries.Raycast" /> hit. Null when it is not one of <see cref="Solids" />.</summary>
+    public LevelRuleSolid? SolidOf(LevelRayHit hit)
+    {
+        ArgumentNullException.ThrowIfNull(hit);
+        _byName ??= Solids.ToLookup(solid => (Document.IdOf(solid.Entity), solid.Name));
+        return _byName[(hit.Id, hit.Name)].FirstOrDefault();
     }
 
     /// <summary>The value of one of the rule's own settings.</summary>
@@ -104,9 +126,38 @@ public sealed class LevelRuleContext
     }
 }
 
+/// <summary>A point with a class, such as a lamp.</summary>
+public sealed record LevelRulePoint(Entity Entity, string Name, string Class, Vector3 Position);
+
 /// <summary>A solid with what most rules need to know about it.</summary>
+/// <param name="Entity">The object. Everything in a copy of a prefab has the copy.</param>
+/// <param name="Name">Its name, in a copy <c>door-1/leaf</c>.</param>
+/// <param name="Solid">The shape.</param>
+/// <param name="Pose">Where it is.</param>
+/// <param name="Bounds">The box around it.</param>
 public sealed record LevelRuleSolid(Entity Entity, string Name, Solid Solid, Pose Pose, LevelBounds Bounds)
 {
+    /// <summary>What it means to the game, or null.</summary>
+    public EntityClass? Role
+    {
+        get;
+        init;
+    }
+
+    /// <summary>The prefab it comes from, or null for a normal object.</summary>
+    public string? Prefab
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Whether both are in the same copy. How they lie is then a matter of the prefab and not of this level.</summary>
+    public bool IsInSameCopyAs(LevelRuleSolid other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        return Prefab != null && Entity == other.Entity;
+    }
+
     /// <summary>Whether a point of the world is inside.</summary>
     public bool Contains(Double3 point)
     {

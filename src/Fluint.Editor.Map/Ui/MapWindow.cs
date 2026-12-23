@@ -63,7 +63,7 @@ public sealed class MapWindow : IDisposable
         ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator, IMaterialPalette materials,
         IPanelLayout layout, IPanelHost panels, IVirtualFileSystem? project = null, ILevelExport? export = null,
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
-        IApprovalRequests? approvals = null, ILocalizationManager? texts = null)
+        IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null)
     {
         _themes = themes;
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -74,7 +74,7 @@ public sealed class MapWindow : IDisposable
         _tools = packet.ViewInstances<IReadOnlyList<IMapTool>>(modules => [.. modules.OfType<IMapTool>()]);
         _entities = packet.ViewInstances<IReadOnlyList<string>>(modules =>
             [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Classes).Distinct(StringComparer.Ordinal)]);
-        _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings));
+        _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings), prefabs);
         _files = new MapFiles(workspace, documents, project, export, _controller.Say);
         (_layout, _panels, _layoutChange) = (layout, panels, layout.LastChange);
         _dialogs = new Dialogs(_controller, _files, layout, _theme);

@@ -77,4 +77,5 @@ Agents may use them all, so they are careful:
 - Only data can be written, no scripts or libraries, and a move cannot change the ending.
 - Nothing is replaced without `--overwrite`, and then the old file goes to the trash.
 - A level that is open with unsaved changes is not written, and an open level is not deleted. When one is moved, the open level follows.
+- A [prefab](prefabs.md) that has copies in some level is only moved or deleted with `--break-links`.
 - A level that was written but cannot be opened is reported at once, with the line.

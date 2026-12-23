@@ -36,6 +36,7 @@ public sealed class MapController : IMapContext
     private const double TouchPause = 0.25;
 
     private readonly Navigation _navigation = new();
+    private readonly IPrefabs? _prefabs;
     private readonly Func<IEnumerable<IMapTool>> _tools;
     private readonly LevelWorkspace _workspace;
     private IMapTool? _activeTool;
@@ -44,6 +45,7 @@ public sealed class MapController : IMapContext
     private double _sinceTouch = double.MaxValue;
     private LevelDocument? _document;
     private long _frame;
+    private string? _prefabProblem;
     private IReadOnlyList<OperationInfo> _operations = [];
     private LevelBounds? _selectionBounds;
     private (int, LevelSelection?) _selectionBoundsOf;
@@ -54,11 +56,13 @@ public sealed class MapController : IMapContext
     /// <param name="triangulator">For the faces in the 3D view.</param>
     /// <param name="tools">Asked for on every frame, because tools can be added and replaced while the program runs.</param>
     /// <param name="keys">Which keys do what, or null for the defaults.</param>
+    /// <param name="prefabs">Notices when the files of prefabs change. Null when no loaded module does.</param>
     public MapController(LevelWorkspace workspace, ILevelEditor editor, ILevelDocuments documents,
-        ISolidTriangulator triangulator, Func<IEnumerable<IMapTool>> tools, MapKeys? keys = null)
+        ISolidTriangulator triangulator, Func<IEnumerable<IMapTool>> tools, MapKeys? keys = null, IPrefabs? prefabs = null)
     {
         _workspace = workspace;
         _tools = tools;
+        _prefabs = prefabs;
         Keys = keys ?? new MapKeys();
         Editor = editor;
         Documents = documents;
@@ -230,6 +234,27 @@ public sealed class MapController : IMapContext
         Message = (message, isProblem, 0);
     }
 
+    // Somebody else removed or broke a file, so nothing the person just did explains the placeholders.
+    private void SayPrefabProblem()
+    {
+        var problems = Document.PrefabProblems().Select(item => item.Problem).Distinct().ToList();
+        if (problems.Count > 0)
+        {
+            Say(problems.Count == 1 ? problems[0] : $"{problems[0]} {problems.Count - 1} more prefabs cannot be shown.", true);
+            _prefabProblem = Message.Text;
+        }
+        else if (_prefabProblem != null)
+        {
+            // The files are back, so the message would be wrong now. Another message stays.
+            if (Message.Text == _prefabProblem)
+            {
+                Message = ("", false, double.PositiveInfinity);
+            }
+
+            _prefabProblem = null;
+        }
+    }
+
     /// <summary>Runs something that may be refused, and shows the reason if it is.</summary>
     public EditResult? Run(Func<EditResult> edit)
     {
@@ -298,6 +323,11 @@ public sealed class MapController : IMapContext
         }
 
         EnsureLevel();
+        if (_prefabs?.Update(Document) == true)
+        {
+            SayPrefabProblem();
+        }
+
         Scene.Update(Document);
         ChooseTool();
 

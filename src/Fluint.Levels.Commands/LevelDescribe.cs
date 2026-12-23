@@ -20,8 +20,8 @@ namespace Fluint.Levels.Commands;
                            "With problems, group, name or kind: one line per object that fits. With objects: everything about those. " +
                            "Set geometry to get their face and vertex ids for editing them.",
     Access = CommandAccess.Read)]
-public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQueries? queries = null, ILevelEditor? editor = null)
-    : LevelCommand<LevelDescribe.Arguments>(workspace)
+public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQueries? queries = null, ILevelEditor? editor = null, IPrefabs? prefabs = null)
+    : LevelCommand<LevelDescribe.Arguments>(workspace, prefabs)
 {
     private const int MostWithGeometry = 10;
     private const int MostInSummary = 40;
@@ -32,7 +32,8 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
         Solid,
         Entity,
         Group,
-        Layer
+        Layer,
+        Copy
     }
 
     protected override CommandResult Execute(Arguments arguments)
@@ -47,7 +48,7 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
         var infos = Filter(chosen, arguments).Select(entity => Need(queries).Describe(Level, entity)).ToList();
         if (arguments.Problems)
         {
-            infos = infos.Where(info => info.Problems != null).ToList();
+            infos = infos.Where(info => ProblemOf(info) != null).ToList();
         }
 
         var headline = arguments.Problems && infos.Count == 0 ? "No object has a geometry problem. level-check looks at how they fit together."
@@ -129,6 +130,9 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
             .ToDictionary(kind => kind.Key.ToString().ToLowerInvariant(), kind => kind.Count());
         var colors = level.Materials.Keys.Where(name => Level.ColorSetFor(name) != null).ToDictionary(name => name, name => Level.ColorSetFor(name)!.Value.ToString());
         var problems = level.Objects.Where(info => info.Problems != null).Select(info => new { info.Name, Problem = info.Problems![0].Message }).ToList();
+        var prefabFiles = new SortedDictionary<string, int>(level.Objects.Select(info => info.Prefab).OfType<string>().GroupBy(path => path)
+            .ToDictionary(group => group.Key, group => group.Count()), StringComparer.Ordinal);
+        var prefabProblems = Level.PrefabProblems().Select(item => item.Problem).Distinct().ToList();
         var headline = $"{level.Objects.Count} objects ({string.Join(", ", counts.Select(pair => $"{pair.Value} {pair.Key}"))}), {problems.Count} with geometry problems.";
         return Answer(new
         {
@@ -139,9 +143,11 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
             Groups = groups.Take(MostInSummary).Select(group => new { group.Name, Objects = group.Members, group.Bounds }),
             Ungrouped = single.Take(MostInSummary),
             NotListed = Math.Max(0, groups.Count - MostInSummary) + Math.Max(0, single.Count - MostInSummary) is > 0 and var more ? more : (int?)null,
+            Copies = prefabFiles.Count > 0 ? prefabFiles : null,
             level.Materials,
             Colors = colors.Count > 0 ? colors : null,
-            Problems = problems.Take(MostInSummary)
+            Problems = problems.Take(MostInSummary),
+            PrefabProblems = prefabProblems.Count > 0 ? prefabProblems : null
         }, TextFor(headline, Text));
 
         string Text()
@@ -158,10 +164,16 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
             }
 
             text.Append(single.Count == 0 ? "" : $"\nWithout a group: {string.Join(", ", single.Take(MostInSummary))}{(single.Count > MostInSummary ? " …" : "")}");
+            text.Append(prefabFiles.Count == 0 ? "" : $"\nCopies of prefabs: {string.Join(", ", prefabFiles.Select(pair => $"{pair.Value} of {pair.Key}"))}");
             text.Append(level.Materials.Count == 0 ? "" : $"\nMaterials: {string.Join(", ", level.Materials.Keys.Select(name => name.Length == 0 ? "(none)" : name))}");
             foreach (var problem in problems.Take(MostInSummary))
             {
                 text.Append($"\nPROBLEM: {problem.Name}: {problem.Problem}");
+            }
+
+            foreach (var problem in prefabProblems)
+            {
+                text.Append($"\nPROBLEM: {problem}");
             }
 
             return text.ToString();
@@ -178,9 +190,10 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
             info.Class,
             info.Group,
             info.Hidden,
-            Position = info.Kind == LevelObjectKind.Entity ? info.Position : null,
+            info.Prefab,
+            Position = info.Kind is LevelObjectKind.Entity or LevelObjectKind.Copy ? info.Position : null,
             info.Bounds,
-            Problem = info.Problems is { Count: > 0 } problems ? problems[0].Message : null
+            Problem = ProblemOf(info)
         };
     }
 
@@ -189,16 +202,21 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
         var text = new StringBuilder();
         foreach (var info in objects)
         {
-            text.Append($"{info.Name} ({info.Kind.ToString().ToLowerInvariant()}{(info.Class == null ? "" : " " + info.Class)}{(info.Hidden == true ? ", hidden" : "")})");
+            text.Append($"{info.Name} ({info.Kind.ToString().ToLowerInvariant()}{(info.Class == null ? "" : " " + info.Class)}{(info.Prefab == null ? "" : " of " + info.Prefab)}{(info.Hidden == true ? ", hidden" : "")})");
             if (info.Bounds is { } box)
             {
                 text.Append($"  {Corners(box)}");
             }
 
-            text.AppendLine(info.Problems is { Count: > 0 } problems ? $"  PROBLEM: {problems[0].Message}" : "");
+            text.AppendLine(ProblemOf(info) is { } problem ? $"  PROBLEM: {problem}" : "");
         }
 
         return text.ToString();
+    }
+
+    private static string? ProblemOf(LevelObjectInfo info)
+    {
+        return info.Problems is { Count: > 0 } problems ? problems[0].Message : info.PrefabProblem;
     }
 
     private static string Corners(LevelBounds box)
@@ -218,7 +236,7 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
             init;
         } = [];
 
-        [Parameter("Only objects whose geometry has a problem.")]
+        [Parameter("Only objects whose geometry has a problem, and copies whose prefab cannot be shown.")]
         public bool Problems
         {
             get;

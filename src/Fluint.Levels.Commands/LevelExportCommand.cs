@@ -14,8 +14,8 @@ namespace Fluint.Levels.Commands;
 [Command("level-export", "Exports the current level for another engine, into the folder \"exports\" of the project. " +
                          "glb is the usual choice; it has everything in one file, and entities keep their properties as glTF extras.",
     Access = CommandAccess.Write)]
-public sealed class LevelExportCommand(LevelWorkspace? workspace = null, ILevelExport? export = null, IVirtualFileSystem? project = null)
-    : LevelCommand<LevelExportCommand.Arguments>(workspace)
+public sealed class LevelExportCommand(LevelWorkspace? workspace = null, ILevelExport? export = null, IVirtualFileSystem? project = null, IPrefabs? prefabs = null)
+    : LevelCommand<LevelExportCommand.Arguments>(workspace, prefabs)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
