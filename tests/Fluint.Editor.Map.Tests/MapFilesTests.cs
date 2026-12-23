@@ -67,6 +67,66 @@ public sealed class MapFilesTests : IDisposable
     }
 
     [Fact]
+    public void APrefabOpensBesideTheLevelAndTheWayBackKeepsBoth()
+    {
+        Edit("box");
+        var house = Current;
+        _files.NewPrefab(); // No question about the unsaved level, because it stays open.
+        Assert.Null(_files.Question);
+        Assert.True(Current.IsPrefab);
+        Assert.Equal("Untitled (prefab)", _files.TitleOf(Current));
+        Assert.Same(house, _files.Previous);
+        Edit("leaf");
+        Assert.True(_files.SaveAs("door"));
+        Assert.Equal("prefabs/door.prefab", Current.Path);
+        var door = Current;
+
+        // From one prefab into another, and back the same way.
+        _files.NewPrefab();
+        Assert.True(_files.Exists("door"));
+        Edit("bolt");
+        _files.GoBack();
+        Assert.Contains("not saved", _said.Text);
+        Assert.Same(door, Current);
+        _files.GoBack();
+        Assert.Same(house, Current);
+        Assert.Null(_files.Previous);
+        Assert.Equal(3, _host.Workspace.Documents.Count);
+        Assert.True(house.IsModified);
+
+        _files.Open("prefabs/door.prefab");
+        Assert.Same(door, Current); // Not read twice, so its undo steps are still there.
+        Assert.Same(house, _files.Previous);
+        Assert.Equal(["door"], _files.List().Select(file => file.Name));
+    }
+
+    [Fact]
+    public void TheEmptyLevelOfTheStartMakesRoomForAPrefab()
+    {
+        _files.NewPrefab();
+        Assert.True(Assert.Single(_host.Workspace.Documents).IsPrefab);
+        Assert.Null(_files.Previous);
+    }
+
+    [Fact]
+    public void ALevelSavedAsAPrefabStaysOpenAndUnchanged()
+    {
+        Edit("box");
+        _files.SaveAs("house");
+        Edit("second");
+        var (level, before) = (Current, File.ReadAllText(LevelFile));
+        Assert.Equal("house", _files.FreePrefabName("house"));
+        Assert.True(_files.SaveAsPrefab("house"));
+        Assert.Contains("was not changed", _said.Text);
+        Assert.Same(level, Current);
+        Assert.Equal(("levels/house.level", true, false), (level.Path, level.IsModified, level.IsPrefab));
+        Assert.Equal(before, File.ReadAllText(LevelFile));
+        Assert.Equal(2, _host.Documents.Open("prefabs/house.prefab").Objects().Count);
+        Assert.True(_files.Exists("house", true));
+        Assert.Equal("house-2", _files.FreePrefabName("house"));
+    }
+
+    [Fact]
     public void AnOldLevelIsSavedAsTextAndKept()
     {
         Edit("box");

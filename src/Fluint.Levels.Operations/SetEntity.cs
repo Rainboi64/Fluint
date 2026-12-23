@@ -55,6 +55,11 @@ public sealed class SetEntity : LevelOperation<SetEntityRequest>
         var registry = context.Document.Registry;
         foreach (var entity in context.FindMembers(request.Objects))
         {
+            if (registry.Has<PrefabLink>(entity))
+            {
+                throw LevelPrefabs.RefuseInside(context.Document, entity);
+            }
+
             var name = context.Document.NameOf(entity);
             var existing = registry.TryGet<EntityClass>(entity, out var data);
             if (request.Class == "")

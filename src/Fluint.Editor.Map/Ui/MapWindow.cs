@@ -49,12 +49,14 @@ public sealed class MapWindow : IDisposable
     private readonly IPanelHost _panels;
     private readonly MapRenderer _renderer;
     private readonly IInputScript? _script;
+    private readonly ILocalizationManager? _texts;
     private readonly Theme _theme;
     private readonly ITheme? _themes;
     private readonly InstancedView<IReadOnlyList<IMapTool>> _tools;
     private readonly LevelWorkspace _workspace;
     private bool _hadPopup;
     private LayoutChange? _layoutChange;
+    private MapNote? _note;
     private int _themeVersion;
     private string _title = "";
     private (string Text, Action Undo)? _undoable;
@@ -63,9 +65,9 @@ public sealed class MapWindow : IDisposable
         ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator, IMaterialPalette materials,
         IPanelLayout layout, IPanelHost panels, IVirtualFileSystem? project = null, ILevelExport? export = null,
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
-        IApprovalRequests? approvals = null, ILocalizationManager? texts = null)
+        IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null)
     {
-        _themes = themes;
+        (_themes, _texts) = (themes, texts);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
         _themeVersion = _theme.Palette.Version;
         _workspace = workspace;
@@ -74,18 +76,27 @@ public sealed class MapWindow : IDisposable
         _tools = packet.ViewInstances<IReadOnlyList<IMapTool>>(modules => [.. modules.OfType<IMapTool>()]);
         _entities = packet.ViewInstances<IReadOnlyList<string>>(modules =>
             [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Classes).Distinct(StringComparer.Ordinal)]);
-        _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings));
-        _files = new MapFiles(workspace, documents, project, export, _controller.Say);
+        _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings), prefabs, texts);
+        _files = new MapFiles(workspace, documents, project, export, _controller.Say, texts);
         (_layout, _panels, _layoutChange) = (layout, panels, layout.LastChange);
-        _dialogs = new Dialogs(_controller, _files, layout, _theme);
+        _dialogs = new Dialogs(_controller, _files, layout, _theme, texts);
+        _controller.OpenFile = _files.Open;
+        Menu = new MapMenu(_controller, texts, _dialogs.MakePrefab);
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
         _renderer = new MapRenderer(factory, materials, _theme.Palette);
         workspace.Map.IsOpen = true;
+        _note = workspace.Map.Note;
     }
 
     internal MapController Controller => _controller;
 
     internal MapRenderer Renderer => _renderer;
+
+    /// <summary>What can be done with the selection, for a right click in a panel.</summary>
+    internal MapMenu Menu
+    {
+        get;
+    }
 
     /// <summary>Whether more than one view is on the screen, so that the active one needs a mark.</summary>
     internal bool HasSeveralViews
@@ -98,13 +109,15 @@ public sealed class MapWindow : IDisposable
 
     private Palette Palette => _theme.Palette;
 
-    private bool IsAsking => _dialogs.IsOpen || _approval.IsOpen;
+    /// <summary>Whether a dialog has the mouse and the keyboard.</summary>
+    internal bool IsAsking => _dialogs.IsOpen || _approval.IsOpen;
 
     public void Draw(IWindow window)
     {
         var start = Stopwatch.GetTimestamp();
         FollowTheme();
         FollowLayout();
+        FollowNote();
         DrawFrame(window);
 
         var state = _workspace.Map;
@@ -142,6 +155,32 @@ public sealed class MapWindow : IDisposable
         {
             _layoutChange = change;
             Tell(change.Text, change.IsUndo ? null : () => _layout.Undo(Person));
+        }
+    }
+
+    // And for what a command picked or moved in Edit mode for the person.
+    private void FollowNote()
+    {
+        if (_workspace.Map.Note is not { } note || ReferenceEquals(note, _note))
+        {
+            return;
+        }
+
+        _note = note;
+        if (note.Session == _controller.Session)
+        {
+            var step = note.Session.History.Undo.LastOrDefault();
+            Tell(note.Text, () =>
+            {
+                if (note.Before is { } before)
+                {
+                    note.Session.Selection = before;
+                }
+                else if (ReferenceEquals(note.Session.History.Undo.LastOrDefault(), step)) // Otherwise it would take back something else.
+                {
+                    _controller.Actions.Undo();
+                }
+            });
         }
     }
 
@@ -240,12 +279,15 @@ public sealed class MapWindow : IDisposable
         var map = _controller;
         // The menu is closed by the same Esc that would leave a tool, and by now it is closed already.
         var hasPopup = _hadPopup || ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
+        // ImGui goes to the first field of a panel with Tab, also when nobody is typing. In a view that key is for Edit mode.
+        ImGui.PushItemFlag(ImGuiItemFlags.NoTabStop, !io.WantTextInput);
         _layout.Draw(new PanelFrame(new Layer.Mathematics.Vector2(position.X, position.Y), new Layer.Mathematics.Vector2(area.X, area.Y))
         {
             Alone = map.State.Maximised is { } view ? ViewPanel.IdOf(view) : null,
             IsHeld = IsAsking || map.IsDragging,
             Update = Update
         });
+        ImGui.PopItemFlag();
         return;
 
         bool Update(string? panel)
@@ -263,7 +305,8 @@ public sealed class MapWindow : IDisposable
             HasSeveralViews = map.State.Panes.Count > 1;
             map.State.Panes.Clear();
             var others = map.Document.Sessions.Where(session => session != map.Session).SelectMany(session => session.Selection.Objects).ToList();
-            _renderer.Update(map.Scene, Palette, map.Session.Selection.Objects, others, map.IsDragging ? default : map.Hovered);
+            _renderer.Update(map.Scene, Palette, map.Session.Selection.Objects, others, map.IsDragging ? default : map.Hovered,
+                map.Edit.Block is { } block ? (block, map.Session.Selection, map.IsDragging ? [] : map.HoveredElements) : null);
             return map.IsDragging;
         }
     }
@@ -276,15 +319,16 @@ public sealed class MapWindow : IDisposable
     {
         var map = _controller;
         var (actions, keys) = (map.Actions, map.Keys);
-        Menu("File", () =>
+        MenuButton("File", () =>
         {
             Item("New", keys.NameOf(MapKeys.New), _files.New);
+            Item(Text("file.new_prefab", "New prefab"), keys.NameOf(MapKeys.NewPrefab), _files.NewPrefab);
             Item("Open...", keys.NameOf(MapKeys.Open), _dialogs.Open);
             if (_workspace.Documents.Count > 1 && ImGui.BeginMenu("Open levels"))
             {
                 foreach (var document in _workspace.Documents.ToList())
                 {
-                    if (ImGui.MenuItem($"{MapFiles.NameOf(document)}{(document.IsModified ? " *" : "")}##{_workspace.Documents.IndexOf(document)}",
+                    if (ImGui.MenuItem($"{_files.TitleOf(document)}{(document.IsModified ? " *" : "")}##{_workspace.Documents.IndexOf(document)}",
                             "", document == map.Document))
                     {
                         _workspace.Current = document;
@@ -294,30 +338,38 @@ public sealed class MapWindow : IDisposable
                 ImGui.EndMenu();
             }
 
+            if (_files.Previous is { } previous)
+            {
+                Item(Text("file.back", "Back to {0}", _files.TitleOf(previous)), keys.NameOf(MapKeys.Back), _files.GoBack);
+            }
+
             ImGui.Separator();
             Item("Save", keys.NameOf(MapKeys.Save), _dialogs.Save);
             Item("Save as...", keys.NameOf(MapKeys.SaveAs), _dialogs.SaveAs);
+            Item(Text("file.save_as_prefab", "Save as prefab..."), keys.NameOf(MapKeys.SaveAsPrefab), _dialogs.SaveAsPrefab, !map.Document.IsPrefab);
             ImGui.Separator();
             Item("Export...", keys.NameOf(MapKeys.Export), _dialogs.Export, _files.Formats.Count > 0);
         });
-        Menu("Edit", () =>
+        MenuButton("Edit", () =>
         {
             var history = map.Session.History;
             Item(history.Undo.Count > 0 ? $"Undo {MapActions.Words(history.Undo[^1].Label)}" : "Undo", keys.NameOf(MapKeys.Undo), actions.Undo, actions.CanUndo);
             Item(history.Redo.Count > 0 ? $"Redo {MapActions.Words(history.Redo[^1].Label)}" : "Redo", keys.NameOf(MapKeys.Redo), actions.Redo, actions.CanRedo);
             ImGui.Separator();
-            Item("Duplicate", keys.NameOf(MapKeys.Duplicate), actions.Duplicate, actions.HasSelection);
-            Item("Delete", keys.NameOf(MapKeys.Delete), actions.Delete, actions.HasSelection);
-            Item("Select all", keys.NameOf(MapKeys.SelectAll), actions.SelectAll);
+            Items(Menu.Edit);
+            foreach (var kind in Enum.GetValues<ElementKind>())
+            {
+                if (ImGui.MenuItem(_texts.NameOf(kind), keys.NameOf(MapKeys.KindAction(kind)), map.Edit.IsOn && map.Edit.Kind == kind, map.Edit.IsOn))
+                {
+                    map.Edit.Choose(kind);
+                }
+            }
         });
-        Menu("Object", () =>
+        MenuButton("Object", () =>
         {
-            Item("Group", keys.NameOf(MapKeys.Group), actions.Group, actions.HasSelection);
-            Item("Ungroup", keys.NameOf(MapKeys.Ungroup), actions.Ungroup, actions.HasSelection);
-            Item("Hide", keys.NameOf(MapKeys.Hide), actions.HideSelection, actions.HasSelection);
-            Item("Show all", keys.NameOf(MapKeys.ShowAll), actions.ShowAll);
+            Items(Menu.Object);
             ImGui.Separator();
-            if (ImGui.BeginMenu("Add entity"))
+            if (ImGui.BeginMenu("Add entity", !map.Edit.IsOn))
             {
                 foreach (var name in _entities.Value)
                 {
@@ -327,7 +379,7 @@ public sealed class MapWindow : IDisposable
                 ImGui.EndMenu();
             }
         });
-        Menu("View", () =>
+        MenuButton("View", () =>
         {
             Item("Show selection", keys.NameOf(MapKeys.Frame), actions.Frame);
             ImGui.Separator();
@@ -403,7 +455,7 @@ public sealed class MapWindow : IDisposable
         return names;
     }
 
-    private void Menu(string name, Action items)
+    private void MenuButton(string name, Action items)
     {
         // Buttons with popups instead of ImGui's menu bar: that one always lies at the edge of a real window.
         var at = ImGui.GetCursorScreenPos();
@@ -442,9 +494,26 @@ public sealed class MapWindow : IDisposable
         }
     }
 
-    private static void Item(string text, string shortcut, Action action, bool isEnabled = true)
+    private void Items(IReadOnlyList<MapMenuEntry> entries)
     {
-        if (ImGui.MenuItem(text, shortcut, false, isEnabled))
+        foreach (var (item, run) in entries)
+        {
+            if (item.StartsGroup)
+            {
+                ImGui.Separator();
+            }
+
+            Item(item.Label, item.Keys, run, item.IsEnabled);
+        }
+    }
+
+    private void Item(string text, string shortcut, Action action, bool isEnabled = true)
+    {
+        // The window switches the fading of disabled things off, so the color has to show it.
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(isEnabled ? Palette.Text : Palette.Muted));
+        var isChosen = ImGui.MenuItem(text, shortcut, false, isEnabled);
+        ImGui.PopStyleColor();
+        if (isChosen)
         {
             action();
         }
@@ -455,7 +524,15 @@ public sealed class MapWindow : IDisposable
         foreach (var (action, run) in ((string, Action)[])
                  [
                      (MapKeys.New, _files.New), (MapKeys.Open, _dialogs.Open), (MapKeys.Save, _dialogs.Save),
-                     (MapKeys.SaveAs, _dialogs.SaveAs), (MapKeys.Export, _dialogs.Export)
+                     (MapKeys.SaveAs, _dialogs.SaveAs), (MapKeys.Export, _dialogs.Export), (MapKeys.NewPrefab, _files.NewPrefab),
+                     (MapKeys.Back, _files.GoBack), (MapKeys.MakePrefab, _dialogs.MakePrefab),
+                     (MapKeys.SaveAsPrefab, () =>
+                     {
+                         if (!_controller.Document.IsPrefab)
+                         {
+                             _dialogs.SaveAsPrefab();
+                         }
+                     })
                  ])
         {
             if (_controller.Keys.IsPressed(input, action))
@@ -476,16 +553,33 @@ public sealed class MapWindow : IDisposable
         var state = map.State;
         foreach (var tool in map.Tools)
         {
-            if (Tool(tool.Id, tool.Icon, tool.Title, state.Tool == tool.Id, map.Keys.Describe(tool.Title, MapKeys.ToolAction(tool.Id))))
+            if (Tool(tool.Id, tool.Icon, tool.Title, map.ActiveTool == tool, map.Keys.Describe(tool.Title, MapKeys.ToolAction(tool.Id))))
             {
-                state.Tool = tool.Id;
+                map.Choose(tool);
             }
         }
 
         Gap();
+        var edit = map.Edit;
+        var title = _texts.Text("edit.button", "Edit");
+        if (Tool("edit", Icons.Edit, title, edit.IsOn, map.Keys.Describe(_texts.Text("edit.button.hint", "Edit the corners, edges and faces of the selected block"), MapKeys.EditMode)))
+        {
+            edit.Toggle();
+        }
+
+        foreach (var kind in edit.IsOn ? Enum.GetValues<ElementKind>() : [])
+        {
+            if (Tool(kind.ToString(), Icons.Of(kind), "", edit.Kind == kind, map.Keys.Describe(_texts.NameOf(kind), MapKeys.KindAction(kind))))
+            {
+                edit.Choose(kind);
+            }
+        }
+
+        Gap();
+        // What is picked in Edit mode always has the arrows.
         foreach (var gizmo in Enum.GetValues<MapGizmo>())
         {
-            if (Tool(gizmo.ToString(), Icons.Of(gizmo), "", state.Gizmo == gizmo, $"{gizmo} in the 3D view"))
+            if (Tool(gizmo.ToString(), Icons.Of(gizmo), "", state.Gizmo == gizmo && !edit.IsOn, $"{gizmo} in the 3D view", !edit.IsOn))
             {
                 state.Gizmo = gizmo;
             }
@@ -539,7 +633,49 @@ public sealed class MapWindow : IDisposable
             map.Actions.ToggleMaximised(state.ActiveView);
         }
 
+        DrawPrefab();
         DrawWorkspaces();
+    }
+
+    // Only while a prefab is edited: that it is one, because saving it changes all its copies, and the way back.
+    private void DrawPrefab()
+    {
+        var document = _controller.Document;
+        if (!document.IsPrefab)
+        {
+            return;
+        }
+
+        Gap();
+        if (_files.Previous is { } previous)
+        {
+            var back = Text("file.back", "Back to {0}", Short(MapFiles.NameOf(previous)));
+            if (Tool("back", Icons.Back, back, false, _controller.Keys.Describe(Text("bar.back", "Back to {0}. The prefab stays open", _files.TitleOf(previous)), MapKeys.Back)))
+            {
+                _files.GoBack();
+            }
+        }
+
+        var text = Text("bar.prefab", "Prefab: {0}", Short(MapFiles.NameOf(document)));
+        var at = ImGui.GetCursorScreenPos();
+        var list = ImGui.GetWindowDrawList();
+        var size = new Vector2(38 + ImGui.CalcTextSize(text).X, 26);
+        ImGui.Dummy(new Vector2(size.X, 34));
+        Theme.Tooltip(Text("bar.prefab.hint", "A prefab is edited here. Its copies change in all levels when it is saved. The ring in the views is where a copy is placed."));
+        list.AddRectFilled(at + new Vector2(0, 4), at + new Vector2(0, 4) + size, Theme.Color(Palette.Hover), 5);
+        Theme.Icon(list, Icons.Copy, at + new Vector2(16, 17), Theme.Color(Palette.Text), 15);
+        Theme.Text(list, at + new Vector2(29, 9), text, Theme.Color(Palette.Text), 16);
+        ImGui.SameLine();
+
+        static string Short(string name)
+        {
+            return name.Length > 24 ? name[..22] + "..." : name;
+        }
+    }
+
+    private string Text(string name, string english, params ReadOnlySpan<object> values)
+    {
+        return _texts.Text(name, english, values);
     }
 
     private void DrawWorkspaces()
@@ -674,7 +810,7 @@ public sealed class MapWindow : IDisposable
     private void ShowTitle(IWindow window)
     {
         var document = _controller.Document;
-        var title = $"{MapFiles.NameOf(document)}{(document.IsModified ? " *" : "")} - Fluint{(_script?.IsEnabled == true ? " (driven by a script)" : "")}";
+        var title = $"{_files.TitleOf(document)}{(document.IsModified ? " *" : "")} - Fluint{(_script?.IsEnabled == true ? " (driven by a script)" : "")}";
         if (title != _title)
         {
             window.Title = _title = title;

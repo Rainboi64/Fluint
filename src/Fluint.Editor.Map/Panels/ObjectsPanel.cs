@@ -49,6 +49,11 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
                     map.Keys.NameOf(MapKeys.ToolAction(BlockTool.ToolId))), ThemeColor.Muted);
         }
 
+        if (map.Edit.IsOn)
+        {
+            ui.Text(Text("edit.list", "{0} leaves Edit mode, then others can be selected.", map.Keys.NameOf(MapKeys.EditMode)), ThemeColor.Muted);
+        }
+
         ShowSelection(map);
         var others = Others(map);
         var selected = map.Session.Selection.Objects.ToHashSet();
@@ -57,12 +62,13 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
         var done = RowAction.None;
         var row = -1;
         // While something is dragged in a view, or follows the mouse, the level belongs to that.
-        using (ui.Disabled(map.IsDragging))
+        // In Edit mode it is about one block, which nobody should leave by accident.
+        using (ui.Disabled(map.IsDragging || map.Edit.IsOn))
         {
             var reveal = map.Session.Selection.Objects is [var first, ..] ? _rows.FindIndex(entry => entry.Item.Id == first) : -1;
             var isFree = ui.List("list", _rows.Count, i =>
             {
-                if (DrawRow(ui, i, selected, others, item => item.IsMarkedHidden ? eyes.Show : eyes.Hide) is not RowAction.None and var action)
+                if (DrawRow(ui, map, i, selected, others, item => item.IsMarkedHidden ? eyes.Show : eyes.Hide) is not RowAction.None and var action)
                 {
                     (done, row) = (action, i);
                 }
@@ -78,21 +84,34 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
         {
             Do(map, done, row);
         }
+
+        using (ui.Disabled(map.IsDragging))
+        {
+            window.Menu.Show(ui, done == RowAction.Menu);
+        }
     }
 
-    private RowAction DrawRow(IPanelUi ui, int index, HashSet<StableId> selected, Dictionary<StableId, string> others, Func<SceneObject, RowButton> eye)
+    private RowAction DrawRow(IPanelUi ui, MapController map, int index, HashSet<StableId> selected, Dictionary<StableId, string> others, Func<SceneObject, RowButton> eye)
     {
         var (item, depth, hasMembers) = _rows[index];
         var icon = item.Kind switch
         {
             LevelObjectKind.Group => Icons.Group,
             LevelObjectKind.Layer => Icons.Layer,
+            LevelObjectKind.Copy => Icons.Copy,
             _ => item.Class == null ? Icons.Block : Icons.Entity
         };
-        var mark = others.TryGetValue(item.Id, out var user) ? new RowMark(ThemeColor.Other, Text("objects.other", "Selected by {0}", user)) : null;
+        var mark = others.TryGetValue(item.Id, out var user) ? new RowMark(ThemeColor.Other, Text("objects.other", "Selected by {0}", user))
+            : ProblemOf(map, item) is { } problem ? new RowMark(ThemeColor.Problem, problem) : null;
         bool? isOpen = hasMembers ? _expanded.Contains(item.Id) || _filter.Length > 0 : null;
         return ui.Row($"object.{item.Id}", item.Name, depth, selected.Contains(item.Id), isOpen,
             look: new RowLook(icon, item.Class == null ? ThemeColor.Muted : ThemeColor.Entity, item.IsHidden, mark, eye(item)));
+    }
+
+    // Why a copy is a placeholder.
+    private static string? ProblemOf(MapController map, SceneObject item)
+    {
+        return item.Kind == LevelObjectKind.Copy ? map.Document.ContentOf(item.Entity)?.Problem : null;
     }
 
     private void Do(MapController map, RowAction action, int row)
@@ -100,6 +119,14 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
         var item = _rows[row].Item;
         switch (action)
         {
+            case RowAction.Activate when item.Kind == LevelObjectKind.Copy:
+                map.Session.Selection = _seen = LevelSelection.Of(item.Id);
+                map.Actions.OpenPrefab();
+                break;
+            case RowAction.Menu:
+                map.Actions.SelectForMenu(item.Id);
+                _seen = map.Session.Selection;
+                break;
             case RowAction.Activate:
                 map.Actions.Frame();
                 break;
@@ -137,8 +164,10 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
             return;
         }
 
+        // Picking a corner is not another selection for this list.
+        var isSame = _seen?.Objects == selection.Objects;
         _seen = selection;
-        if (selection.Objects.Length == 0 || map.Scene.Find(selection.Objects[0]) is not { } item)
+        if (isSame || selection.Objects.Length == 0 || map.Scene.Find(selection.Objects[0]) is not { } item)
         {
             return;
         }

@@ -12,9 +12,10 @@ using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Levels.Commands;
 
-[Command("level-open", "Makes a level the current one: a file of the project, or one that is already open, by its number.",
+[Command("level-open", "Makes a level or a prefab the current one: a file of the project, or one that is already open, by its number.",
     Access = CommandAccess.Write)]
-public sealed class LevelOpen(LevelWorkspace? workspace = null, ILevelDocuments? documents = null, IVirtualFileSystem? project = null)
+public sealed class LevelOpen(LevelWorkspace? workspace = null, ILevelDocuments? documents = null, IVirtualFileSystem? project = null,
+    IPrefabs? prefabs = null)
     : LevelCommand<LevelOpen.Arguments>(workspace)
 {
     protected override CommandResult Execute(Arguments arguments)
@@ -48,14 +49,26 @@ public sealed class LevelOpen(LevelWorkspace? workspace = null, ILevelDocuments?
         }
 
         Workspace.Current = level;
-        return Answer(new { Number = open.IndexOf(level) + 1, File = level.Path, Objects = level.Objects().Count, ChangedOnDisk = hasChanged },
+        prefabs?.Update(level);
+        var problems = level.PrefabProblems().Select(item => item.Problem).Distinct().ToList();
+        return Answer(new { Number = open.IndexOf(level) + 1, File = level.Path, Objects = level.Objects().Count, ChangedOnDisk = hasChanged, PrefabProblems = problems.Count > 0 ? problems : null },
             $"The current level is {level.Path ?? "a level that was never saved"} with {level.Objects().Count} objects." +
-            (hasChanged ? " Its file was changed by something else since it was opened. Set reload to read it again, which loses unsaved changes." : ""));
+            (hasChanged ? " Its file was changed by something else since it was opened. Set reload to read it again, which loses unsaved changes." : "") +
+            (problems.Count > 0 ? $" Copies of prefabs that cannot be shown have a placeholder. {string.Join(" ", problems)}" : ""));
     }
 
     // "house" is found wherever a level of that name usually is, also in the form of older versions.
     private string FileOf(string name)
     {
+        if (LevelFiles.IsPrefab(name))
+        {
+            return new[] { LevelFiles.PathFor(name), name }.FirstOrDefault(place => Need(project).Find(place) is { IsFolder: false })
+                   ?? throw new LevelEditException("file_not_found", $"There is no prefab \"{name}\" in the project.",
+                       LevelFiles.Everywhere(project!).Where(file => LevelFiles.IsPrefab(file.Name)).Take(20).Select(file => file.Path).ToList() is { Count: > 0 } prefabFiles
+                           ? $"There are: {string.Join(", ", prefabFiles)}."
+                           : "It has no prefabs yet. The operation make_prefab makes one from objects.");
+        }
+
         var isWhole = LevelFiles.IsLevel(name) || LevelFiles.IsOld(name);
         string[] places = isWhole && name.Contains('/') ? [name]
             : LevelFiles.IsLevel(name) ? [LevelFiles.PathFor(name), name]
@@ -70,7 +83,7 @@ public sealed class LevelOpen(LevelWorkspace? workspace = null, ILevelDocuments?
 
     public sealed class Arguments
     {
-        [Parameter("A name such as \"house\", a path such as \"levels/house.level\", or the number of an open level. Files of older versions (.fluint) can be opened too.")]
+        [Parameter("A name such as \"house\", a path such as \"levels/house.level\", or the number of an open level. \"door.prefab\" opens a prefab, to change all copies of it. Files of older versions (.fluint) can be opened too.")]
         public required string Level
         {
             get;

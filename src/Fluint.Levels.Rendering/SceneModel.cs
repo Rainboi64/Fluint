@@ -60,24 +60,26 @@ internal sealed class SceneModel
         foreach (var entity in document.Objects())
         {
             var kind = document.KindOf(entity);
-            if (kind is not (LevelObjectKind.Solid or LevelObjectKind.Entity) || document.IsHidden(entity))
+            if (kind is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy) || document.IsHidden(entity))
             {
                 continue;
             }
 
             scene.Bounds = LevelBounds.Union(scene.Bounds, document.BoundsOf(entity));
-            var pose = document.PoseOf(entity);
-            if (document.TryGetSolid(entity, out var solid))
+            foreach (var piece in document.PiecesOf(entity))
             {
-                scene.AddSolid(solid, pose, section, () => OwnerOf(entity), ColorOf, splitter, triangulator);
-            }
-            else if (section is { } plane && plane.DistanceTo(pose.Position) > 0)
-            {
-                scene.CutAway.Add(document.NameOf(entity));
-            }
-            else
-            {
-                scene.Markers.Add(new SceneMarker(pose.Position, pose.DirectionToWorld(new Double3(0, 0, -1)), OwnerOf(entity)));
+                if (piece.Solid != null)
+                {
+                    scene.AddSolid(piece.Solid, piece.Pose, section, () => OwnerOf(entity), ColorOf, splitter, triangulator);
+                }
+                else if (section is { } plane && plane.DistanceTo(piece.Pose.Position) > 0)
+                {
+                    scene.CutAway.Add(piece.Name);
+                }
+                else
+                {
+                    scene.Markers.Add(new SceneMarker(piece.Pose.Position, piece.Pose.DirectionToWorld(new Double3(0, 0, -1)), OwnerOf(entity)));
+                }
             }
         }
 

@@ -24,12 +24,9 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         var materials = new SortedDictionary<string, int>(StringComparer.Ordinal);
         foreach (var entity in document.Objects())
         {
-            if (document.TryGetSolid(entity, out var solid))
+            foreach (var face in document.PiecesOf(entity, true).Where(piece => !piece.IsPlaceholder).SelectMany(piece => piece.Solid?.Faces ?? []))
             {
-                foreach (var face in solid.Faces)
-                {
-                    materials[face.Material] = materials.GetValueOrDefault(face.Material) + 1;
-                }
+                materials[face.Material] = materials.GetValueOrDefault(face.Material) + 1;
             }
         }
 
@@ -64,6 +61,11 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
             Class = isEntity ? data.ClassName : null,
             Properties = isEntity && data.Properties.Count > 0 ? data.Properties : null
         };
+
+        if (document.ContentOf(entity) is { } content)
+        {
+            return DescribeCopy(document, entity, info, content);
+        }
 
         if (!document.TryGetSolid(entity, out var solid))
         {
@@ -105,14 +107,26 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         var hits = new List<LevelRayHit>();
         foreach (var entity in document.Objects())
         {
-            if (document.IsHidden(entity) || !document.TryGetSolid(entity, out var solid)
-                                          || document.BoundsOf(entity) is not { } bounds || !Meets(origin, along, maxDistance, bounds))
+            if (document.IsHidden(entity))
             {
                 continue;
             }
 
+            foreach (var piece in document.PiecesOf(entity))
+            {
+                if (piece.Solid != null && Meets(origin, along, maxDistance, piece.Bounds()!.Value))
+                {
+                    Hit(entity, piece, piece.Solid);
+                }
+            }
+        }
+
+        return hits.OrderBy(hit => hit.Distance).ThenBy(hit => hit.Id).ThenBy(hit => hit.Name, StringComparer.Ordinal).ThenBy(hit => hit.Face).ToList();
+
+        void Hit(Entity entity, LevelPiece piece, Solid solid)
+        {
             var seen = new HashSet<int>(); // A ray through the line between two triangles of a face hits both.
-            foreach (var triangle in Triangles(solid, document.PoseOf(entity)))
+            foreach (var triangle in Triangles(solid, piece.Pose))
             {
                 var normal = triangle.AreaVector;
                 var towards = Double3.Dot(normal, along);
@@ -127,13 +141,12 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
                     && seen.Add(triangle.Face))
                 {
                     var facing = normal.Normalized().ToVector3();
-                    hits.Add(new LevelRayHit(document.IdOf(entity), document.NameOf(entity), triangle.Face,
+                    hits.Add(new LevelRayHit(document.IdOf(entity), piece.Name, triangle.Face,
                         LevelAxes.Nearest(facing), Rounded(point.ToVector3()), Rounded(facing), Math.Round(distance, 5)));
                 }
             }
         }
 
-        return hits.OrderBy(hit => hit.Distance).ThenBy(hit => hit.Id).ThenBy(hit => hit.Face).ToList();
     }
 
     public IReadOnlyList<Entity> InBox(LevelDocument document, LevelBounds box, bool whole = false)
@@ -143,7 +156,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         return document.Objects().Where(entity =>
         {
             if (document.IsHidden(entity)
-                || document.KindOf(entity) is not (LevelObjectKind.Solid or LevelObjectKind.Entity)
+                || document.KindOf(entity) is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy)
                 || document.BoundsOf(entity) is not { } bounds)
             {
                 return false;
@@ -154,21 +167,51 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
                 return true;
             }
 
-            if (whole || !box.Overlaps(bounds) || !document.TryGetSolid(entity, out var solid))
+            return !whole && box.Overlaps(bounds) && document.PiecesOf(entity).Any(ReachesIn);
+        }).ToList();
+
+        bool ReachesIn(LevelPiece piece)
+        {
+            if (piece.Bounds() is not { } bounds || !box.Overlaps(bounds))
             {
                 return false;
             }
 
             // The boxes overlap; a slanted or hollow solid may still miss.
-            return !solid.Topology.IsClosed
-                   || SolidComparison.SharedVolume(Triangles(solid, document.PoseOf(entity)), boxSurface) > 1e-6;
-        }).ToList();
+            return piece.Solid == null ? box.Contains(bounds)
+                : !piece.Solid.Topology.IsClosed || SolidComparison.SharedVolume(Triangles(piece.Solid, piece.Pose), boxSurface) > 1e-6;
+        }
     }
 
     public SolidRelationInfo Compare(LevelDocument document, Entity first, Entity second)
     {
         ArgumentNullException.ThrowIfNull(document);
-        var (a, b) = (Surface(first), Surface(second));
+        return Compare(SurfaceOf(first), SurfaceOf(second), () => document.BoundsOf(first)!.Value.Intersection(document.BoundsOf(second)!.Value));
+
+        Surface SurfaceOf(Entity entity)
+        {
+            var pieces = document.PiecesOf(entity).Where(piece => piece.Solid != null).ToList();
+            return pieces.Count > 0
+                ? new Surface(pieces.SelectMany(piece => Triangles(piece.Solid!, piece.Pose)).ToList(), pieces.TrueForAll(piece => piece.Solid!.Topology.IsClosed))
+                : throw new LevelEditException("not_a_solid", $"{document.NameOf(entity)} is not a solid.", "Only blocks can be compared.");
+        }
+    }
+
+    public SolidRelationInfo Compare(Solid first, Pose firstPose, Solid second, Pose secondPose)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        return Compare(new Surface(Triangles(first, firstPose), first.Topology.IsClosed), new Surface(Triangles(second, secondPose), second.Topology.IsClosed),
+            () => Bounds(first, firstPose).Intersection(Bounds(second, secondPose)));
+
+        static LevelBounds Bounds(Solid solid, Pose pose)
+        {
+            return LevelBounds.Around(solid.Vertices.Select(vertex => pose.ToWorld(vertex.Position).ToVector3()))!.Value;
+        }
+    }
+
+    private static SolidRelationInfo Compare(Surface a, Surface b, Func<LevelBounds?> common)
+    {
         double? shared = null;
         if (a.Closed && b.Closed)
         {
@@ -180,7 +223,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
             if (shared > smaller / 2 * Solid.Tolerance)
             {
                 return new SolidRelationInfo(SolidRelation.Overlapping, 0, null, null, Math.Round(shared.Value, 6),
-                    Rounded(document.BoundsOf(first)!.Value.Intersection(document.BoundsOf(second)!.Value)));
+                    Rounded(common()));
             }
 
             shared = 0;
@@ -191,18 +234,33 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         var touching = gap <= Solid.Tolerance;
         return new SolidRelationInfo(touching ? SolidRelation.Touching : SolidRelation.Apart,
             touching ? 0 : Math.Round(gap, 5), Rounded(from.ToVector3()), Rounded(to.ToVector3()), shared, null);
-
-        (List<Triangle> Triangles, bool Closed) Surface(Entity entity)
-        {
-            if (!document.TryGetSolid(entity, out var solid))
-            {
-                throw new LevelEditException("not_a_solid", $"{document.NameOf(entity)} is not a solid.",
-                    "Only blocks can be compared.");
-            }
-
-            return (Triangles(solid, document.PoseOf(entity)), solid.Topology.IsClosed);
-        }
     }
+
+    // Without checking every solid in it for mistakes: that is about the prefab, and there may be hundreds of copies.
+    private static LevelObjectInfo DescribeCopy(LevelDocument document, Entity entity, LevelObjectInfo info, PrefabContent content)
+    {
+        const int mostNames = 20;
+        document.Registry.TryGet<PrefabLink>(entity, out var link);
+        var pieces = content.Pieces.Where(piece => !piece.IsPlaceholder).ToList();
+        var solids = pieces.Select(piece => piece.Solid).OfType<Solid>().ToList();
+        var names = pieces.Take(mostNames).Select(piece => piece.Name).ToList();
+        if (pieces.Count > mostNames)
+        {
+            names.Add($"and {pieces.Count - mostNames} more");
+        }
+
+        return info with
+        {
+            Prefab = link.Path,
+            Size = link.Size,
+            Parts = names,
+            PrefabProblem = content.Problems.Count > 0 ? string.Join(" ", content.Problems) : null,
+            Materials = solids.SelectMany(solid => solid.Faces).Select(face => face.Material).Distinct().Order(StringComparer.Ordinal).ToList(),
+            FaceCount = solids.Sum(solid => solid.Faces.Length),
+            VertexCount = solids.Sum(solid => solid.Vertices.Length)
+        };
+    }
+
 
     /// <summary>Whether a ray goes through a box. Much cheaper than looking at every triangle in it.</summary>
     private static bool Meets(Double3 origin, Double3 along, double maxDistance, LevelBounds box)
@@ -278,4 +336,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
 
         return result;
     }
+
+    /// <summary>What two things are compared by.</summary>
+    private sealed record Surface(List<Triangle> Triangles, bool Closed);
 }

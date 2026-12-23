@@ -13,8 +13,11 @@ using Fluint.Levels.Operations.Geometry;
 
 namespace Fluint.Levels.Operations;
 
-public sealed class MoveElements : LevelOperation<MoveElementsRequest>
+public sealed class MoveElements(ILevelQueries queries) : LevelOperation<MoveElementsRequest>
 {
+    // In cubic metres.
+    private const double Flat = 1e-9;
+
     public override string Name => "move_elements";
 
     public override string Description =>
@@ -49,8 +52,40 @@ public sealed class MoveElements : LevelOperation<MoveElementsRequest>
 
         solid.CheckVertices(vertices);
         var by = context.Document.PoseOf(entity).DirectionToLocal(context.Snap(request.By));
-        context.Set(entity, new SolidShape(SolidEdits.MoveVertices(solid, vertices, by)
-            .CheckNotInsideOut(solid, context.Document.NameOf(entity))));
+        var name = context.Document.NameOf(entity);
+        var moved = SolidEdits.MoveVertices(solid, vertices, by).CheckNotInsideOut(solid, name);
+        CheckNotCollapsed(solid, moved, name);
+        context.Set(entity, new SolidShape(moved));
+    }
+
+    // What was wrong before may stay wrong: moving corners is also how a broken solid is repaired.
+    private void CheckNotCollapsed(Solid before, Solid after, string name)
+    {
+        var (old, now) = (queries.Validate(before), queries.Validate(after));
+        if (now.Volume < Flat && !(old.Volume < Flat))
+        {
+            throw new LevelEditException("collapsed", $"{name} would be flat, without any volume.", "Use a smaller distance.");
+        }
+
+        if (IsWorse(SolidProblemKind.Degenerate))
+        {
+            throw new LevelEditException("collapsed", $"{name} would collapse: corners would meet, or a face would have no area.", "Use a smaller distance.");
+        }
+
+        if (IsWorse(SolidProblemKind.SelfCrossing))
+        {
+            throw new LevelEditException("crosses_itself", $"The outline of a face of {name} would cross itself.", "Use a smaller distance.");
+        }
+
+        bool IsWorse(SolidProblemKind kind)
+        {
+            return FacesWith(now, kind) > FacesWith(old, kind);
+        }
+
+        static int FacesWith(SolidReport report, SolidProblemKind kind)
+        {
+            return report.Problems.Where(problem => problem.Kind == kind).Sum(problem => problem.Faces?.Length ?? 0);
+        }
     }
 }
 

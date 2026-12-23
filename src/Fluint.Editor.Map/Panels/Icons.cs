@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI.Panels;
@@ -21,6 +22,11 @@ internal static class Icons
     /// <summary>A cube seen from above a corner.</summary>
     public static readonly PanelIcon Block = new("block",
         [Loop((0, -8), (7, -4), (7, 4), (0, 8), (-7, 4), (-7, -4)), Line((-7, -4), (0, 0), (7, -4)), Line((0, 0), (0, 8))]);
+
+    /// <summary>A block with a filled top: a copy of a prefab.</summary>
+    public static readonly PanelIcon Copy = new("copy of a prefab", Block.Lines) { Areas = [Line((0, -8), (7, -4), (0, 0), (-7, -4))] };
+
+    public static readonly PanelIcon Back = new("back", [Line((7, 0), (-7, 0)), Line((-2, -5), (-7, 0), (-2, 5))]);
 
     public static readonly PanelIcon Move = new("move",
     [
@@ -61,6 +67,25 @@ internal static class Icons
 
     public static readonly PanelIcon Frame = new("show", [Corner(-1, -1), Corner(1, -1), Corner(1, 1), Corner(-1, 1)]) { Areas = [Arc(2.4f, 0, 330)] };
 
+    /// <summary>A block with one corner pulled out.</summary>
+    public static readonly PanelIcon Edit = new("edit", [Loop((-7, -3), (3, -3), (3, 7), (-7, 7)), Line((-7, -3), (6, -6), (3, 7))]) { Areas = [Dot(6, -6)] };
+
+    public static readonly PanelIcon Corners = new("corners", [Square(0, 0, 6)]) { Areas = [Dot(-6, -6), Dot(6, -6), Dot(6, 6), Dot(-6, 6)] };
+
+    public static readonly PanelIcon Edges = new("edges", [Square(0, 0, 6)]) { Areas = [Bar((6, -7), (6, 7), 3.4f)] };
+
+    public static readonly PanelIcon Faces = new("faces", [Square(0, 0, 7)]) { Areas = [Line((-4.5f, -4.5f), (4.5f, -4.5f), (4.5f, 4.5f), (-4.5f, 4.5f))] };
+
+    public static PanelIcon Of(ElementKind kind)
+    {
+        return kind switch
+        {
+            ElementKind.Corners => Corners,
+            ElementKind.Edges => Edges,
+            _ => Faces
+        };
+    }
+
     public static PanelIcon Of(MapGizmo gizmo)
     {
         return gizmo switch
@@ -89,6 +114,12 @@ internal static class Icons
     private static Vector2[] Square(float x, float y, float half)
     {
         return Loop((x - half, y - half), (x + half, y - half), (x + half, y + half), (x - half, y + half));
+    }
+
+    private static Vector2[] Dot(float x, float y)
+    {
+        const float half = 2.2f;
+        return Line((x - half, y - half), (x + half, y - half), (x + half, y + half), (x - half, y + half));
     }
 
     private static Vector2[] Corner(int x, int y)

@@ -19,12 +19,16 @@ namespace Fluint.Editor.Map.Panels;
 public abstract class MapPanel : IEditorPanel
 {
     private readonly InstancedView<IReadOnlyList<MapEditorScreen>> _screens;
-    private readonly ILocalizationManager _texts;
 
     protected MapPanel(ModulePacket packet, ILocalizationManager texts)
     {
         _screens = packet.ViewInstances<IReadOnlyList<MapEditorScreen>>(modules => [.. modules.OfType<MapEditorScreen>()]);
-        _texts = texts;
+        Texts = texts;
+    }
+
+    internal ILocalizationManager Texts
+    {
+        get;
     }
 
     public abstract string Id
@@ -58,13 +62,6 @@ public abstract class MapPanel : IEditorPanel
     /// <param name="values">What stands for {0}, {1} and so on.</param>
     protected string Text(string name, string english, params ReadOnlySpan<object> values)
     {
-        // Not string.Format: a mistake in a translation must not end the panel.
-        var text = _texts.Fetch($"map.{name}", english);
-        for (var i = 0; i < values.Length; i++)
-        {
-            text = text.Replace($"{{{i}}}", values[i].ToString());
-        }
-
-        return text;
+        return Texts.Text(name, english, values);
     }
 }

@@ -18,6 +18,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
+using Fluint.Layer.VirtualFileSystem;
 using Fluint.Layer.Windowing;
 using Fluint.Levels.Tests;
 using Fluint.UI.Base.Panels;
@@ -93,6 +94,10 @@ internal sealed class WindowLab : IDisposable
 
     public ScriptedInput Input => _input;
 
+    public LevelWorkspace Workspace => _host.Workspace;
+
+    public IVirtualFileSystem Project => _packet.GetSingleton<IVirtualFileSystem>();
+
     public void Dispose()
     {
         _packet.Dispose();
@@ -118,18 +123,35 @@ internal sealed class WindowLab : IDisposable
         Frame(2);
     }
 
-    public void Down()
+    public void Down(MouseButton button = MouseButton.Left)
     {
-        ImGui.GetIO().AddMouseButtonEvent(0, true);
-        _input.Press(MouseButton.Left);
+        ImGui.GetIO().AddMouseButtonEvent(button == MouseButton.Right ? 1 : 0, true);
+        _input.Press(button);
         Frame(2);
     }
 
-    public void Up()
+    public void Up(MouseButton button = MouseButton.Left)
     {
-        ImGui.GetIO().AddMouseButtonEvent(0, false);
-        _input.Release(MouseButton.Left);
+        ImGui.GetIO().AddMouseButtonEvent(button == MouseButton.Right ? 1 : 0, false);
+        _input.Release(button);
         Frame(6);
+    }
+
+    public void RightClick(Vector2 at)
+    {
+        Move(at);
+        Down(MouseButton.Right);
+        Up(MouseButton.Right);
+    }
+
+    public void DoubleClick(Vector2 at)
+    {
+        Move(at);
+        Down();
+        Up();
+        Down();
+        Up();
+        Frame(30);
     }
 
     public void Click(Vector2 at)

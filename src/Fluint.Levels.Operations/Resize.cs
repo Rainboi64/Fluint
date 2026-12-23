@@ -26,6 +26,12 @@ public sealed class Resize : LevelOperation<ResizeRequest>
         LevelBounds? bounds = null;
         foreach (var entity in objects)
         {
+            if (context.Document.ContentOf(entity)?.Problem is { } problem)
+            {
+                throw new LevelEditException("unusable_prefab", $"{context.Document.NameOf(entity)} cannot be stretched to a box, because it is not known how large it is. {problem}",
+                    "Use scale, or bring the prefab back first.");
+            }
+
             bounds = LevelBounds.Union(bounds, context.Document.BoundsOf(entity));
         }
 

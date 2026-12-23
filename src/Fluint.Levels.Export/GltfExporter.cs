@@ -105,23 +105,26 @@ internal static class GltfWriter
         var nodes = new JsonArray();
         var materialIndex = scene.Materials.Select((name, index) => (name, index)).ToDictionary(p => p.name, p => p.index);
 
+        var childrenOf = Enumerable.Range(0, scene.Nodes.Count).ToLookup(child => scene.Nodes[child].Parent);
+        var written = new Dictionary<ExportMesh, int>(ReferenceEqualityComparer.Instance);
         for (var i = 0; i < scene.Nodes.Count; i++)
         {
             var source = scene.Nodes[i];
             var node = new JsonObject { ["name"] = source.Name };
-            var p = source.Pose.Position;
+            var pose = source.Local ?? source.Pose;
+            var p = pose.Position;
             if (p.X != 0 || p.Y != 0 || p.Z != 0)
             {
                 node["translation"] = new JsonArray(p.X, p.Y, p.Z);
             }
 
-            var q = source.Pose.Rotation;
+            var q = pose.Rotation;
             if (q.X != 0 || q.Y != 0 || q.Z != 0)
             {
                 node["rotation"] = new JsonArray(q.X, q.Y, q.Z, q.W);
             }
 
-            var children = Enumerable.Range(0, scene.Nodes.Count).Where(child => scene.Nodes[child].Parent == i).ToArray();
+            var children = childrenOf[i].ToArray();
             if (children.Length > 0)
             {
                 node["children"] = new JsonArray(children.Select(child => (JsonNode)child).ToArray());
@@ -129,8 +132,14 @@ internal static class GltfWriter
 
             if (source.Mesh is { Polygons.Count: > 0 } mesh)
             {
-                node["mesh"] = meshes.Count;
-                meshes.Add(new JsonObject { ["name"] = source.Name, ["primitives"] = WritePrimitives(mesh) });
+                // Copies of a prefab have the same mesh, which is then in the file once.
+                if (!written.TryGetValue(mesh, out var index))
+                {
+                    written.Add(mesh, index = meshes.Count);
+                    meshes.Add(new JsonObject { ["name"] = source.Name, ["primitives"] = WritePrimitives(mesh) });
+                }
+
+                node["mesh"] = index;
             }
 
             node["extras"] = WriteExtras(source);
@@ -279,6 +288,11 @@ internal static class GltfWriter
         if (node.EntityClass != null)
         {
             extras["fluint_class"] = node.EntityClass;
+        }
+
+        if (node.Prefab != null)
+        {
+            extras["fluint_prefab"] = node.Prefab;
         }
 
         if (node.Layer != null)

@@ -56,7 +56,11 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
         // While something is dragged in a view, or follows the mouse, the level belongs to that.
         using (ui.Disabled(map.IsDragging))
         {
-            if (map.ActiveTool is IShapeBuilder builder)
+            if (map.Edit.Block is { } block)
+            {
+                DrawElements(ui, map, block);
+            }
+            else if (map.ActiveTool is IShapeBuilder builder)
             {
                 DrawShape(ui, map, builder);
             }
@@ -291,12 +295,18 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
             }
         }
 
+        if (single is { Kind: LevelObjectKind.Copy })
+        {
+            DrawCopy(ui, map, single);
+        }
+
         if (map.SelectionBounds is { } box)
         {
             DrawBox(ui, map, key, box);
         }
 
-        var solids = Parts(map, objects).Where(item => item.Class == null && item.Faces.Length > 0).ToList();
+        // What is in a copy belongs to its prefab.
+        var solids = Parts(map, objects).Where(item => item.Kind != LevelObjectKind.Copy && item.Class == null && item.Faces.Length > 0).ToList();
         if (solids.Count > 0)
         {
             var used = solids.SelectMany(item => item.Faces).Select(face => face.Material).Distinct().Take(2).ToList();
@@ -314,6 +324,15 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
         }
 
         DrawActions(ui, map, objects);
+    }
+
+    private void DrawCopy(IPanelUi ui, MapController map, SceneObject copy)
+    {
+        ui.Text(Text("details.copy", "A copy of {0}", map.Actions.PrefabOf(copy.Id) ?? ""), ThemeColor.Muted);
+        foreach (var problem in map.Document.ContentOf(copy.Entity)?.Problems ?? [])
+        {
+            ui.Text(problem, ThemeColor.Problem);
+        }
     }
 
     private void DrawBox(IPanelUi ui, MapController map, string key, LevelBounds box)
@@ -334,6 +353,54 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
         }
     }
 
+    // ---------------------------------------------------------------------------------------------------------
+    // Edit mode
+    // ---------------------------------------------------------------------------------------------------------
+
+    private void DrawElements(IPanelUi ui, MapController map, SceneObject block)
+    {
+        var edit = map.Edit;
+        ui.Heading(Text("edit.title", "Edit mode: {0}", block.Name), true);
+        var kind = edit.Kind.ToString();
+        if (ui.Pictures("edit.kind", ref kind, [.. Enum.GetValues<ElementKind>().Select(one => new PanelPicture(one.ToString(), Texts.NameOf(one), Icons.Of(one)))]))
+        {
+            edit.Choose(Enum.Parse<ElementKind>(kind));
+        }
+
+        var picked = map.Session.Selection.Picked.ToList();
+        ui.Text(picked.Count == 0 ? Text("edit.none", "Nothing is picked.")
+            : Text("edit.picked", "{0} picked", Texts.Count(edit.Kind, picked.Count)), picked.Count == 0 ? ThemeColor.Muted : ThemeColor.Text);
+        if (map.SelectionBounds is { } box)
+        {
+            // The field belongs to what is picked, so that half a number typed for one corner cannot end up in the next.
+            var position = box.Min;
+            if (ui.Vector($"edit.position.{block.Id}.{picked[0]}+{picked.Count - 1}", ref position, Text("details.position", "Position"), unit: "m",
+                    hint: box.Size.Length() > 0 ? Text("details.position.hint", "The lowest x, y and z of the box around it.") : null))
+            {
+                var from = Begin(ui, box);
+                Drag(ui, map, SelectionRequests.Move(map, position - from.Min));
+            }
+
+            if (box.Size.Length() > 0)
+            {
+                ui.Text(Text("edit.size", "{0} in size", Snapping.Metres(box.Size)), ThemeColor.Muted);
+            }
+        }
+
+        using (ui.Columns(2))
+        {
+            if (ui.Button("edit.all", Text("edit.all", "Pick all"), hint: map.Keys.NameOf(MapKeys.SelectAll)))
+            {
+                edit.PickAll();
+            }
+
+            if (ui.Button("edit.leave", Text("edit.leave", "Leave Edit mode"), hint: map.Keys.NameOf(MapKeys.EditMode)))
+            {
+                edit.Leave();
+            }
+        }
+    }
+
     // Everything is calculated from where the drag began, because that is what the step before is taken back to.
     private LevelBounds Begin(IPanelUi ui, LevelBounds box)
     {
@@ -348,7 +415,7 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
     private void Drag(IPanelUi ui, MapController map, object request)
     {
         var steps = map.Session.History.Undo;
-        var json = LevelJson.Serialize(request);
+        var json = SelectionRequests.AsJson(request);
         var isMore = ui.IsContinuing && _drag.Step != null && ReferenceEquals(steps.LastOrDefault(), _drag.Step);
         var before = isMore ? steps.ElementAtOrDefault(steps.Count - 2) : steps.LastOrDefault();
         if ((isMore ? map.Run(() => map.Editor.Amend(map.Session, json)) : map.ExecuteJson(json)) != null)
@@ -479,6 +546,18 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
                 }
             }
 
+            if (actions.SelectedPrefab != null && ui.Button("open_prefab", Text("details.open_prefab", "Open prefab"),
+                    hint: Text("details.open_prefab.hint", "To change all copies of it. A double click on a copy does the same.")))
+            {
+                actions.OpenPrefab();
+            }
+
+            if (actions.CanDetach && ui.Button("detach_copy", Text("details.detach_copy", "Detach copy"),
+                    hint: Text("details.detach_copy.hint", "Turns it into normal objects, which no longer change with the prefab.")))
+            {
+                actions.DetachCopy();
+            }
+
             if (ui.Button("delete", Text("details.delete", "Delete"), hint: map.Keys.NameOf(MapKeys.Delete)))
             {
                 actions.Delete();
@@ -496,13 +575,20 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
         var visible = map.Scene.Objects.Count(item => item.HasGeometry);
         ui.Text(visible switch
         {
+            0 when map.Document.IsPrefab => Text("details.empty_prefab", "An empty prefab."),
             0 => Text("details.empty", "An empty level."),
             1 => Text("details.one", "1 object"),
             _ => Text("details.several", "{0} objects", visible)
         }, ThemeColor.Muted);
+        if (map.Document.IsPrefab)
+        {
+            ui.Text(Text("details.prefab", "This is a prefab. Its copies change when it is saved. The ring in the views is the zero point, where a copy is placed."),
+                ThemeColor.Muted);
+        }
+
         if (map.Scene.VisibleBounds() is { } box)
         {
-            ui.Heading(Text("details.level_size", "Size of the level"));
+            ui.Heading(map.Document.IsPrefab ? Text("details.prefab_size", "Size of the prefab") : Text("details.level_size", "Size of the level"));
             ui.Text(Snapping.Metres(box.Size));
         }
 

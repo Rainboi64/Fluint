@@ -173,7 +173,7 @@ public static class ScenePicker
     }
 
     // Cuts the line at each side of the rectangle in turn; it crosses when something is left (Liang-Barsky).
-    private static bool Crosses(Vector2 from, Vector2 to, Vector2 min, Vector2 max)
+    internal static bool Crosses(Vector2 from, Vector2 to, Vector2 min, Vector2 max)
     {
         float start = 0, end = 1;
         var by = to - from;
@@ -210,7 +210,7 @@ public static class ScenePicker
         return Vector2.Distance(point, from + line * along);
     }
 
-    private static bool Contains(Vector2 a, Vector2 b, Vector2 c, Vector2 point)
+    internal static bool Contains(Vector2 a, Vector2 b, Vector2 c, Vector2 point)
     {
         var (ab, bc, ca) = (Turn(a, b, point), Turn(b, c, point), Turn(c, a, point));
         // A face seen exactly from the side is a line, and has no inside.
@@ -248,7 +248,7 @@ public static class ScenePicker
     }
 
     // Möller-Trumbore: where the ray meets the triangle, written in the triangle's own two sides.
-    private static float Distance(MapRay ray, Vector3 a, Vector3 b, Vector3 c)
+    internal static float Distance(MapRay ray, Vector3 a, Vector3 b, Vector3 c)
     {
         var (side1, side2) = (b - a, c - a);
         var cross = Vector3.Cross(ray.Direction, side2);

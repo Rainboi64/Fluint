@@ -34,7 +34,37 @@ public abstract class FileCommand<TArguments>(LevelWorkspace? workspace, IVirtua
     /// <summary>The open levels whose file this is, or that are in this folder.</summary>
     protected IReadOnlyList<LevelDocument> OpenAt(string path)
     {
-        return [.. Workspace.Documents.Where(level => level.Path == path || level.Path?.StartsWith(path + "/", StringComparison.Ordinal) == true)];
+        return [.. Workspace.Documents.Where(level => level.Path != null && IsAt(level.Path, path))];
+    }
+
+    protected static bool IsAt(string file, string path)
+    {
+        return file == path || file.StartsWith(path + "/", StringComparison.Ordinal);
+    }
+
+    /// <summary>Copies hold the path of their prefab, so levels would be missing something, also those that nobody has open.</summary>
+    /// <param name="prefabs">Knows which files use a prefab.</param>
+    /// <param name="path">A file or a folder that is about to go away.</param>
+    /// <param name="goesWithIt">Whether files inside the folder do not matter, because they go away as well.</param>
+    /// <exception cref="LevelEditException">There are copies.</exception>
+    protected void CheckNoCopies(IPrefabs? prefabs, string path, bool goesWithIt)
+    {
+        // What comes back from the trash is missed by nobody any more.
+        if (path.StartsWith('.') || (!LevelFiles.IsPrefab(path) && Project.Find(path) is not { IsFolder: true }))
+        {
+            return;
+        }
+
+        var open = Workspace.Documents.Where(level => level.Objects().Any(entity => level.Registry.TryGet<PrefabLink>(entity, out var link) && link.Path != null && IsAt(link.Path, path)))
+            .Select(level => level.Path ?? "a level that was never saved");
+        var users = open.Concat(Need(prefabs).UsersOf(path)).Where(user => !goesWithIt || !IsAt(user, path)).Distinct().Order(StringComparer.Ordinal).ToList();
+        if (users.Count > 0)
+        {
+            const int most = 10;
+            throw new LevelEditException("prefab_in_use",
+                $"There are copies of \"{path}\"{(LevelFiles.IsPrefab(path) ? "" : " (of prefabs in it)")} in {string.Join(", ", users.Take(most))}{(users.Count > most ? $" and {users.Count - most} more" : "")}, which would lose what they show.",
+                "Leave it where it is. Or set break_links: the copies stay in the levels but show a placeholder until a prefab is at the old path again.");
+        }
     }
 }
 
@@ -171,7 +201,7 @@ public sealed class FileWrite(LevelWorkspace? workspace = null, IVirtualFileSyst
     private const int MostCharacters = 5_000_000;
 
     // Data only. A script or a library with a harmless name could be started by a person or by another program later.
-    private static readonly string[] Endings = [LevelFiles.Extension, ".prefab", ".json", ".txt", ".md", ".csv"];
+    private static readonly string[] Endings = [LevelFiles.Extension, LevelFiles.PrefabExtension, ".json", ".txt", ".md", ".csv"];
 
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -229,7 +259,7 @@ public sealed class FileWrite(LevelWorkspace? workspace = null, IVirtualFileSyst
     {
         try
         {
-            if (LevelFiles.IsLevel(path))
+            if (LevelFiles.IsLevel(path) || LevelFiles.IsPrefab(path))
             {
                 documents?.Open(path);
             }
@@ -267,9 +297,9 @@ public sealed class FileWrite(LevelWorkspace? workspace = null, IVirtualFileSyst
     }
 }
 
-[Command("file-move", "Moves or renames a file or folder of the project, or brings one back from the trash. Never replaces anything. Other files " +
-                      "that name it are not changed.", Access = CommandAccess.Write)]
-public sealed class FileMove(LevelWorkspace? workspace = null, IVirtualFileSystem? project = null)
+[Command("file-move", "Moves or renames a file or folder of the project, or brings one back from the trash. Never replaces anything. A prefab " +
+                      "with copies in some level is only moved with break_links, because their links are not changed.", Access = CommandAccess.Write)]
+public sealed class FileMove(LevelWorkspace? workspace = null, IVirtualFileSystem? project = null, IPrefabs? prefabs = null)
     : FileCommand<FileMove.Arguments>(workspace, project)
 {
     protected override CommandResult Execute(Arguments arguments)
@@ -280,6 +310,11 @@ public sealed class FileMove(LevelWorkspace? workspace = null, IVirtualFileSyste
         if (Path.GetExtension(from) != Path.GetExtension(to))
         {
             throw new LevelEditException("invalid_path", $"\"{to}\" has another ending than \"{from}\".", "The ending has to stay the same.");
+        }
+
+        if (!arguments.BreakLinks)
+        {
+            CheckNoCopies(prefabs, from, false);
         }
 
         var open = OpenAt(from);
@@ -307,11 +342,18 @@ public sealed class FileMove(LevelWorkspace? workspace = null, IVirtualFileSyste
             get;
             init;
         }
+
+        [Parameter("Move a prefab although there are copies of it, which then show a placeholder.")]
+        public bool BreakLinks
+        {
+            get;
+            init;
+        }
     }
 }
 
-[Command("file-delete", "Moves a file or folder of the project to the trash, where it stays until a person empties it.", Access = CommandAccess.Write)]
-public sealed class FileDelete(LevelWorkspace? workspace = null, IVirtualFileSystem? project = null)
+[Command("file-delete", "Moves a file or folder of the project to the trash, where it stays until a person empties it. A prefab with copies in some level is only deleted with break_links.", Access = CommandAccess.Write)]
+public sealed class FileDelete(LevelWorkspace? workspace = null, IVirtualFileSystem? project = null, IPrefabs? prefabs = null)
     : FileCommand<FileDelete.Arguments>(workspace, project)
 {
     protected override CommandResult Execute(Arguments arguments)
@@ -319,6 +361,11 @@ public sealed class FileDelete(LevelWorkspace? workspace = null, IVirtualFileSys
         if (OpenAt(arguments.Path) is [var open, ..])
         {
             throw new LevelEditException("file_in_use", $"The level {open.Path} is open.", "Close it first.");
+        }
+
+        if (!arguments.BreakLinks)
+        {
+            CheckNoCopies(prefabs, arguments.Path, true);
         }
 
         var trash = Project.Delete(arguments.Path);
@@ -329,6 +376,13 @@ public sealed class FileDelete(LevelWorkspace? workspace = null, IVirtualFileSys
     {
         [Parameter("The file or folder.")]
         public required string Path
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Delete a prefab although there are copies of it, which then show a placeholder.")]
+        public bool BreakLinks
         {
             get;
             init;

@@ -27,10 +27,14 @@ internal sealed class MapRenderer : IDisposable
 {
     private const float Pull = 0.0015f;
 
+    // How much of the rest of the level is left in Edit mode: of its lines, and in 3D of everything.
+    private const float FadedLines = 0.22f, Veil = 0.78f;
+
     private readonly ICommandList _commands;
     private readonly IConstantBuffer _faceConstants;
     private readonly IPipeline _faces;
     private readonly IGraphicsFactory _factory;
+    private readonly LineBatch _block;
     private readonly LevelGeometry _geometry;
     private readonly LineBatch _grid;
     private readonly LineBatch _highlights;
@@ -41,10 +45,13 @@ internal sealed class MapRenderer : IDisposable
     private readonly IPipeline _spatialLines;
     private readonly Dictionary<LevelView, Target> _targets = [];
     private readonly IPipeline _tint;
+    private readonly LineBatch _veil;
+    private readonly IPipeline _veiled;
     private (int, int) _gridAt = (int.MinValue, 0);
     private int _gridPalette = -1;
     private float _gridStep;
     private int _highlightVersion;
+    private bool _isEditing;
     private string _highlightsOf = "";
     private Palette _palette;
     private int _sceneVersion = -1;
@@ -56,6 +63,8 @@ internal sealed class MapRenderer : IDisposable
         _geometry = new LevelGeometry(factory, materials);
         _grid = new LineBatch(factory);
         _highlights = new LineBatch(factory);
+        _block = new LineBatch(factory);
+        _veil = new LineBatch(factory);
         _commands = factory.CreateCommandList();
         _faceConstants = Own(factory.CreateConstantBuffer(new ModelViewProjection()));
         _lineConstants = Own(factory.CreateConstantBuffer(new LineConstants()));
@@ -72,6 +81,7 @@ internal sealed class MapRenderer : IDisposable
         var flat = Own(factory.CreateDepthStencilState(false, false, ComparisonFunction.Always));
         var solid = Own(factory.CreateDepthStencilState(true, true, ComparisonFunction.LessEqual));
         var inFront = Own(factory.CreateDepthStencilState(true, false, ComparisonFunction.LessEqual));
+        var reset = Own(factory.CreateDepthStencilState(true, true, ComparisonFunction.Always));
         var behind = Own(factory.CreateDepthStencilState(true, false, ComparisonFunction.Greater));
         var bothSides = Own(factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, false, false, false));
         var outside = Own(factory.CreateRasterizerState(CullMode.Back, FillMode.Solid, true, false, false, false));
@@ -81,6 +91,7 @@ internal sealed class MapRenderer : IDisposable
         _hiddenLines = Pipeline(lineVertex, linePixel, blend, behind, bothSides);
         _faces = Pipeline(faceVertex, facePixel, opaque, solid, outside);
         _tint = Pipeline(faceVertex, facePixel, blend, inFront, outside);
+        _veiled = Pipeline(faceVertex, facePixel, blend, reset, bothSides);
     }
 
     private Palette Palette => _palette;
@@ -96,11 +107,18 @@ internal sealed class MapRenderer : IDisposable
     /// <param name="selected">The person's own selection.</param>
     /// <param name="others">What everybody else has selected.</param>
     /// <param name="hovered">What a click would take.</param>
-    public void Update(MapScene scene, Palette palette, IReadOnlyCollection<StableId> selected, IReadOnlyCollection<StableId> others, StableId hovered)
+    /// <param name="edited">In Edit mode: the block that is edited, with what is picked and what a click would pick.</param>
+    public void Update(MapScene scene, Palette palette, IReadOnlyCollection<StableId> selected, IReadOnlyCollection<StableId> others, StableId hovered,
+        (SceneObject Block, LevelSelection Picked, IReadOnlyList<SolidElement> Hovered)? edited = null)
     {
+        if (edited != null)
+        {
+            selected = [];
+        }
+
         _palette = palette;
         _geometry.Update(scene, palette);
-        var key = $"{palette.Version}|{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}";
+        var key = $"{palette.Version}|{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}{(edited is { } now ? $"|{now.Block.Id}:{string.Join(',', now.Picked.Picked)}|{now.Picked.Editing}|{string.Join(',', now.Hovered)}" : "")}";
         if (scene.Version == _sceneVersion && key == _highlightsOf)
         {
             return;
@@ -109,6 +127,15 @@ internal sealed class MapRenderer : IDisposable
         (_sceneVersion, _highlightsOf) = (scene.Version, key);
         _highlightVersion++;
         _highlights.Clear();
+        _isEditing = edited != null;
+        if (edited is { } edit)
+        {
+            _block.Clear();
+            _geometry.Add(_block, scene, palette, edit.Block);
+            _block.Upload();
+            AddElements(edit.Block, edit.Picked.Picked.ToHashSet(), edit.Hovered);
+        }
+
         var (mine, theirs) = (selected.ToHashSet(), others.ToHashSet());
         var pointed = hovered.IsNone ? [] : new HashSet<StableId> { hovered };
         foreach (var item in scene.Objects)
@@ -141,6 +168,43 @@ internal sealed class MapRenderer : IDisposable
         }
 
         _highlights.Upload();
+    }
+
+    // Corners have a size on the screen and not in the level, so they are drawn over the picture.
+    private void AddElements(SceneObject block, HashSet<SolidElement> picked, IReadOnlyList<SolidElement> hovered)
+    {
+        foreach (var edge in block.Edges)
+        {
+            var element = ElementPicker.EdgeOf(block, edge);
+            if (Look(element) is var (color, width))
+            {
+                _highlights.Line(block.Points[edge.From], block.Points[edge.To], color, width);
+            }
+        }
+
+        for (var i = 0; i < block.Faces.Length; i++)
+        {
+            if (Look(ElementPicker.FaceOf(block, i)) is not var (color, width))
+            {
+                continue;
+            }
+
+            var face = block.Faces[i];
+            LevelGeometry.AddFace(_highlights, block, face, new Vector4(Palette.Rgb(color), 0.3f));
+            // Not along the bridge to a hole, which is no edge.
+            var corners = face.Corners.ToHashSet();
+            foreach (var edge in block.Edges.Where(edge => corners.Contains(edge.From) && corners.Contains(edge.To)))
+            {
+                _highlights.Line(block.Points[edge.From], block.Points[edge.To], color, width);
+            }
+        }
+
+        return;
+
+        (uint Color, float Width)? Look(SolidElement element)
+        {
+            return picked.Contains(element) ? (Palette.Accent, 2.2f) : hovered.Contains(element) ? (Palette.Hovered, 1.8f) : null;
+        }
     }
 
     /// <summary>One view as a picture with a transparent background (flat views) or a finished one (3D).</summary>
@@ -195,6 +259,8 @@ internal sealed class MapRenderer : IDisposable
         }
 
         _geometry.Dispose();
+        _block.Dispose();
+        _veil.Dispose();
         _grid.Dispose();
         _highlights.Dispose();
         foreach (var resource in Enumerable.Reverse(_owned))
@@ -220,15 +286,29 @@ internal sealed class MapRenderer : IDisposable
         };
         if (view.IsFlat)
         {
-            Lines("Map: level", _lines, 0.85f, 0, _geometry.Batches);
+            Lines("Map: level", _lines, _isEditing ? FadedLines : 0.85f, 0, _geometry.Batches);
+            if (_isEditing)
+            {
+                Lines("Map: edited block", _lines, 1, 0, [_block]);
+                Faces("Map: picked faces", _tint, [_highlights]);
+            }
+
             Lines("Map: highlights", _lines, 1, 0, [_highlights]);
             return;
         }
 
-        var matrices = new ModelViewProjection(Matrix.Identity, constants.View, constants.Projection);
         Faces("Map: faces", _faces, _geometry.Batches);
         Lines("Map: ground", _spatialLines, 0.6f, 0, [_grid], _gridStep * 60);
         Lines("Map: edges", _spatialLines, 0.32f, Pull, _geometry.Batches);
+        if (_isEditing)
+        {
+            // Over everything so far, and as if it were far away: the block is seen through whatever is in front of it.
+            DrawVeil(view);
+            Faces("Map: rest of the level", _veiled, [_veil]);
+            Faces("Map: edited block", _faces, [_block]);
+            Lines("Map: edges of the block", _spatialLines, 0.8f, Pull, [_block]);
+        }
+
         Faces("Map: selected faces", _tint, [_highlights]);
         Lines("Map: hidden highlights", _hiddenLines, 0.22f, Pull, [_highlights]);
         Lines("Map: highlights", _spatialLines, 1, Pull * 1.5f, [_highlights]);
@@ -250,6 +330,7 @@ internal sealed class MapRenderer : IDisposable
 
         void Faces(string name, IPipeline pipeline, IEnumerable<LineBatch> batches)
         {
+            var matrices = new ModelViewProjection(Matrix.Identity, constants.View, constants.Projection);
             Begin(name, pipeline);
             _commands.SetConstantBuffer(_faceConstants, 0);
             _commands.UpdateConstantBuffer(_faceConstants, in matrices);
@@ -266,6 +347,24 @@ internal sealed class MapRenderer : IDisposable
             _commands.Begin(name, pipeline);
             _commands.SetRenderTarget(picture.TextureView, picture.DepthStencilView);
             _commands.SetViewport(viewport);
+        }
+    }
+
+    // A sheet in the colour of the background, as large as the view and close to the end of what can be seen.
+    private void DrawVeil(MapView view)
+    {
+        var (width, height) = (view.Size.X, view.Size.Y);
+        Vector3[] corners = [Far(-1, -1), Far(width + 1, -1), Far(width + 1, height + 1), Far(-1, height + 1)];
+        var color = new Vector4(Palette.Rgb(Palette.Pane), Veil);
+        _veil.Clear();
+        _veil.Triangle(corners[0], corners[1], corners[2], color);
+        _veil.Triangle(corners[0], corners[2], corners[3], color);
+        _veil.Upload();
+
+        Vector3 Far(float x, float y)
+        {
+            var ray = view.RayAt(new Vector2(x, y));
+            return ray.At(MapView.Reach(view.Camera) * 0.9f / Vector3.Dot(ray.Direction, view.Forward));
         }
     }
 

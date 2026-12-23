@@ -78,7 +78,9 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         string? pointed = null;
         foreach (var (id, name, isView) in _windows)
         {
-            if (Window(name, isView, out _) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem))
+            // A menu of the panel is a child of it for ImGui, but what is clicked there is not meant for what lies below.
+            if (Window(name, isView, out _) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.NoPopupHierarchy
+                                                                                                    | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem))
             {
                 pointed = id;
             }

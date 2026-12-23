@@ -19,12 +19,21 @@ public sealed class MapTool(ModulePacket packet, LevelWorkspace? workspace = nul
     protected override CommandResult Execute(Arguments arguments)
     {
         // Asked for now and not in the constructor: tools come and go with their modules.
-        var tools = packet.GetInstances().OfType<IMapTool>().OrderBy(tool => tool.Order).Select(tool => tool.Id).ToList();
+        var known = packet.GetInstances().OfType<IMapTool>().OrderBy(tool => tool.Order).ToList();
+        var tools = known.Where(tool => !tool.IsForElements).Select(tool => tool.Id).ToList();
+        var editTools = known.Where(tool => tool.IsForElements).Select(tool => tool.Id).ToList();
         if (arguments.Tool is { } tool)
         {
-            Map.Tool = tools.Contains(tool)
-                ? tool
-                : throw new LevelEditException("unknown_tool", $"There is no tool \"{tool}\".", $"There are {string.Join(", ", tools)}.");
+            if (editTools.Contains(tool))
+            {
+                Map.ElementTool = tool;
+            }
+            else
+            {
+                Map.Tool = tools.Contains(tool)
+                    ? tool
+                    : throw new LevelEditException("unknown_tool", $"There is no tool \"{tool}\".", $"There are {string.Join(", ", tools.Concat(editTools))}.");
+            }
         }
 
         if (arguments.Shape is { } shape)
@@ -37,7 +46,8 @@ public sealed class MapTool(ModulePacket packet, LevelWorkspace? workspace = nul
         }
 
         Map.Gizmo = arguments.Gizmo ?? Map.Gizmo;
-        return Answer(new { Map.Tool, Map.Shape, Map.Gizmo, Tools = tools }, $"Tool {Map.Tool}, shape {Map.Shape}, gizmo {Map.Gizmo}. Tools: {string.Join(", ", tools)}.");
+        return Answer(new { Map.Tool, Map.ElementTool, Map.Shape, Map.Gizmo, Tools = tools, EditModeTools = editTools },
+            $"Tool {Map.Tool}, shape {Map.Shape}, gizmo {Map.Gizmo}. Tools: {string.Join(", ", tools)}. In Edit mode: {string.Join(", ", editTools)}.");
     }
 
     public sealed class Arguments
