@@ -18,12 +18,22 @@ namespace Fluint.Work.Base;
 ///     One handler working on one job: what the queue keeps about it, and what the handler sees of the queue.
 ///     The settable properties are only touched while holding the queue's lock.
 /// </summary>
-internal sealed class WorkRun(WorkQueue queue, IWorkStore store, WorkItem claim, WorkQueueOptions options)
+internal sealed class WorkRun(WorkQueue queue, IWorkStore store, WorkItem claim, WorkQueueOptions options,
+    IWorkHandler handler)
     : IWorkContext
 {
     public IWorkStore Store => store;
 
     public WorkQueueOptions Options => options;
+
+    public IWorkHandler Handler => handler;
+
+    /// <summary>The handler was asked to stop because its module is being replaced.</summary>
+    public bool HandlerLeaves
+    {
+        get;
+        set;
+    }
 
     /// <remarks>
     ///     Never disposed: someone may be about to cancel it at the very moment the handler finishes, and

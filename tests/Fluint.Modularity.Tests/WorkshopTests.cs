@@ -171,6 +171,41 @@ public sealed class WorkshopTests : IDisposable
     }
 
     [Fact]
+    public void ASwap_TellsWhoeverListsCommands_AlsoWhenOnlyAParameterChanged()
+    {
+        Registry.Refresh();
+        var changes = 0;
+        Registry.Changed += () => changes++;
+        Workshop.Create(Module);
+
+        Assert.True(Workshop.Update(Module).Succeeded);
+        Assert.Equal(1, changes);
+
+        Edit(CommandFile, "public override", "/* the same command */ public override");
+        Assert.True(Workshop.Update(Module).Succeeded);
+        Assert.Equal(1, changes);
+
+        Edit(CommandFile, "[Parameter(\"", "[Parameter(\"Changed: ");
+        Assert.True(Workshop.Update(Module).Succeeded);
+        Assert.Equal(2, changes);
+    }
+
+    [Fact]
+    public void TheLog_SaysWhoAskedForIt()
+    {
+        var agent = CommandCaller.Agent("claude-code", "s1");
+        Workshop.Create(Module);
+
+        using (CommandContext.Enter(new CommandContext(agent, (_, _) => null, (_, _) => null)))
+        {
+            Assert.True(Workshop.Update(Module).Succeeded);
+        }
+
+        Assert.Equal([("swap", "claude-code (s1)"), ("test", "claude-code (s1)"), ("build", "claude-code (s1)"), ("create", null)],
+            Workshop.GetLog(4).Select(entry => (entry.Action, entry.Caller)));
+    }
+
+    [Fact]
     public void Watch_UpdatesAfterASave()
     {
         Workshop.Create(Module);

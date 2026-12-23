@@ -204,6 +204,7 @@ public sealed partial class ModulePacket
         private readonly Dictionary<Type, Singleton> _singletons = [];
         private readonly List<SingletonSlot> _slots = [];
         private readonly Dictionary<string, (int Version, string State)> _states = [];
+        private readonly List<IDisposable> _users = [];
         private readonly HashSet<Type> _wanted = [];
         private IModule[] _instances;
         private bool _creatingInstances;
@@ -304,6 +305,15 @@ public sealed partial class ModulePacket
                         $"{patience.TotalSeconds:0.#} seconds, so its module cannot be replaced now. Try again when " +
                         "it is idle.");
                 }
+            }
+
+            // Last, because it interrupts running work, which is a pity if the swap was refused above anyway.
+            var leaving = RetiredInstances().ToArray();
+
+            foreach (var user in _packet._singletons.Values.Select(singleton => singleton.Instance).Distinct()
+                         .OfType<IModuleUser>().ToArray())
+            {
+                _users.Add(user.StopUsing(leaving, patience));
             }
         }
 
@@ -510,6 +520,13 @@ public sealed partial class ModulePacket
         {
             _open.Remove(this);
             _packet._stage = null;
+
+            foreach (var user in _users)
+            {
+                user.Dispose();
+            }
+
+            _users.Clear();
         }
 
         private static Type Close(ModuleRegistration registration, Type requested)

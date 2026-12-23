@@ -54,7 +54,8 @@ internal static class ModuleHistoryMigration
             module    TEXT NOT NULL,
             version   INTEGER,
             succeeded INTEGER NOT NULL CHECK (succeeded IN (0, 1)),
-            detail    TEXT
+            detail    TEXT,
+            caller    TEXT
         ) STRICT;
 
         -- Two classes implement INotificationProvider. DummyProvider throws notifications away and was only a

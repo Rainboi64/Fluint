@@ -85,6 +85,9 @@ public interface IModuleWorkshop : IModule
     /// <summary>Every stored version of a module, oldest first.</summary>
     IReadOnlyList<Storage.ModuleVersionRecord> GetVersions(string module);
 
+    /// <summary>What was created, written, built, tried and swapped, and by whom. Newest first.</summary>
+    IReadOnlyList<Storage.ModuleLogEntry> GetLog(int count);
+
     /// <summary>
     ///     Runs <see cref="Update" /> whenever a source file of the module changes, until the result is disposed.
     /// </summary>

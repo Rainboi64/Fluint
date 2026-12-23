@@ -226,6 +226,31 @@ public class ModuleVersions(IModuleWorkshop workshop) : Command<ModuleArguments>
     }
 }
 
+[Command("module-log", "Shows what was done with modules, newest first, and who asked for it.",
+    Access = CommandAccess.Dangerous)]
+[CommandThread(CommandThread.Caller)]
+public class ModuleLog(IModuleWorkshop workshop) : Command<ModuleLog.Arguments>
+{
+    public override CommandResult Run(Arguments arguments)
+    {
+        var entries = workshop.GetLog(Math.Clamp(arguments.Count, 1, 1000));
+        return CommandResult.Ok(entries, string.Join("\n", entries.Select(entry =>
+            $"{entry.At.ToLocalTime():yyyy-MM-dd HH:mm:ss}  {entry.Caller ?? "Fluint"}: {entry.Action} {entry.Module}" +
+            (entry.Version is { } version ? $" {version}" : "") + (entry.Succeeded ? "" : " (failed)") +
+            (entry.Detail is null ? "" : $"  {entry.Detail}"))));
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("How many lines.")]
+        public int Count
+        {
+            get;
+            init;
+        } = 20;
+    }
+}
+
 [Command("module-watch", "Updates a module every time one of its source files is saved. Run it again to stop.",
     Access = CommandAccess.Dangerous)]
 [CommandThread(CommandThread.Caller)]

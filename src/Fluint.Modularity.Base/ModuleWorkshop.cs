@@ -213,6 +213,11 @@ public sealed class ModuleWorkshop : IModuleWorkshop
         return Store.History.GetVersions(Store.SourceFolder, module);
     }
 
+    public IReadOnlyList<ModuleLogEntry> GetLog(int count)
+    {
+        return Store.History.GetLog(count);
+    }
+
     public IDisposable Watch(string module, Action<UpdateReport> onUpdated)
     {
         ArgumentNullException.ThrowIfNull(onUpdated);

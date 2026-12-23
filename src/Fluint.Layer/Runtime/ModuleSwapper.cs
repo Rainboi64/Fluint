@@ -119,6 +119,11 @@ internal sealed class ModuleSwapper : IModuleSwapper
             pending = _pending.ToArray();
         }
 
+        if (pending.Length > 0)
+        {
+            TypeCaches.Clear();
+        }
+
         // Unloading is a request, not a command: the runtime drops the DLL when the garbage collector finds that
         // nothing refers to it. Objects with finalizers need a second round, and the main thread may still be
         // returning from the swap.

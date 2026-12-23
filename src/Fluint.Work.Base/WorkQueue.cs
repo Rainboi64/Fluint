@@ -15,6 +15,7 @@ using System.Threading.Tasks;
 using Fluint.Layer;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
+using Fluint.Layer.Modularity;
 using Fluint.Layer.Storage;
 using Fluint.Layer.Work;
 
@@ -42,8 +43,13 @@ namespace Fluint.Work.Base;
 ///         <b>State.</b> The stores hold the truth. The fields here only describe what is running at the moment,
 ///         so when this module is replaced the next one continues from the same stores.
 ///     </para>
+///     <para>
+///         <b>Module swaps.</b> When a module with handlers is replaced, <see cref="StopUsing" /> interrupts the
+///         jobs those handlers are running; the new version runs them again. When this module is replaced, the
+///         old queue is disposed first and then the new one starts, if the old one was started.
+///     </para>
 /// </remarks>
-public sealed class WorkQueue : IWorkQueue
+public sealed class WorkQueue : IWorkQueue, IModuleUser, IHandoverState
 {
     private const int WatchBuffer = 1000;
 
@@ -60,6 +66,7 @@ public sealed class WorkQueue : IWorkQueue
     private readonly Lock _gate = new();
     private readonly List<WorkItem> _interrupted = [];
     private readonly Func<string, bool> _isAlive;
+    private readonly HashSet<IModule> _leaving = new(ReferenceEqualityComparer.Instance);
     private readonly ILogger _logger;
     private readonly IWorkStore _memory;
     private readonly Func<IEnumerable<IModule>> _modules;
@@ -80,13 +87,25 @@ public sealed class WorkQueue : IWorkQueue
 
     private Task _eventPump = Task.CompletedTask;
     private Task _loop = Task.CompletedTask;
+    // Goes up when the list of modules may be about to change, so a pass that looked it up before that stops.
+    private int _moduleChanges;
     private bool _started;
+    private bool _startAfterSwap;
     private Task<IReadOnlyList<WorkItem>> _stopTask;
     private bool _stopped;
 
     public WorkQueue(ModulePacket packet, IApplicationStorage storage)
         : this(storage, packet.GetInstances, packet.GetSingleton<ILogger>())
     {
+        // Raised when the swap is over and the old queue, if there was one, is disposed.
+        packet.ModulesChanged += (_, _) =>
+        {
+            if (_startAfterSwap)
+            {
+                _startAfterSwap = false;
+                Start();
+            }
+        };
     }
 
     /// <summary>For tests: any list of modules that may change, and a clock that is moved by hand.</summary>
@@ -161,6 +180,77 @@ public sealed class WorkQueue : IWorkQueue
     public void Refresh()
     {
         _wake.Writer.TryWrite(true);
+    }
+
+    // ---- module swaps ----
+
+    int IHandoverState.StateVersion => 1;
+
+    string IHandoverState.CaptureState()
+    {
+        return _started ? "started" : "";
+    }
+
+    void IHandoverState.RestoreState(int version, string state)
+    {
+        _startAfterSwap = state == "started";
+    }
+
+    /// <inheritdoc />
+    public IDisposable StopUsing(IReadOnlyCollection<IModule> leaving, TimeSpan patience)
+    {
+        WorkRun[] runs;
+
+        lock (_gate)
+        {
+            _moduleChanges++;
+            _leaving.UnionWith(leaving);
+            runs = _running.Where(run => _leaving.Contains(run.Handler)).ToArray();
+
+            foreach (var run in runs)
+            {
+                run.HandlerLeaves = true;
+            }
+        }
+
+        foreach (var run in runs)
+        {
+            CancelHandler(run);
+        }
+
+        var pause = new SwapPause(this);
+
+        // The handlers may need the calling thread to finish, but they were asked to stop, and one that ignores
+        // that is given up on here.
+        if (!Task.WhenAll(runs.Select(run => run.Task)).Wait(patience))
+        {
+            pause.Dispose();
+            throw new ModuleException(
+                $"A job is still running in it ({string.Join(", ", runs.Where(run => !run.Task.IsCompleted)
+                    .Select(run => $"{run.Item.Name}, {run.Item.Id}"))}) and did not stop when it was asked to. Try " +
+                "again when it is done.");
+        }
+
+        return pause;
+    }
+
+    private void ResumeAfterSwap()
+    {
+        lock (_gate)
+        {
+            _leaving.Clear();
+            _moduleChanges++;
+        }
+
+        Refresh();
+    }
+
+    private sealed class SwapPause(WorkQueue queue) : IDisposable
+    {
+        public void Dispose()
+        {
+            queue.ResumeAfterSwap();
+        }
     }
 
     private void OnProcessExit(object sender, EventArgs e)
@@ -299,6 +389,13 @@ public sealed class WorkQueue : IWorkQueue
     /// <returns>The next time at which there will be more to do without anything else happening, or null.</returns>
     internal DateTimeOffset? Pass()
     {
+        int moduleChanges;
+
+        lock (_gate)
+        {
+            moduleChanges = _moduleChanges;
+        }
+
         // Looked up on every pass, and before taking the lock (see the remarks of the class).
         var modules = Modules.From(_modules(), WarnAboutDuplicate);
         DateTimeOffset? next = null;
@@ -321,7 +418,7 @@ public sealed class WorkQueue : IWorkQueue
                 // A job nobody can run is not even looked at, so it stays as it is and holds up nobody.
                 var names = queue.Where(modules.Handlers.ContainsKey).ToArray();
 
-                while (names.Length > 0 && TryStartOne(store, queue.Key, names, modules))
+                while (names.Length > 0 && TryStartOne(store, queue.Key, names, modules, moduleChanges))
                 {
                 }
             }
@@ -330,21 +427,32 @@ public sealed class WorkQueue : IWorkQueue
         return next;
     }
 
-    private bool TryStartOne(IWorkStore store, string queue, string[] names, Modules modules)
+    private bool TryStartOne(IWorkStore store, string queue, string[] names, Modules modules, int moduleChanges)
     {
         var options = modules.OptionsOf(queue);
 
         lock (_gate)
         {
-            if (_stopped || _running.Count(run => run.Item.Queue == queue) >= Math.Max(1, options.Concurrency)
+            // The modules are not what they were when this pass began. The end of the swap starts another pass.
+            if (moduleChanges != _moduleChanges)
+            {
+                return false;
+            }
+
+            if (_leaving.Count > 0)
+            {
+                names = names.Where(name => !_leaving.Contains(modules.Handlers[name])).ToArray();
+            }
+
+            if (names.Length == 0 || _stopped || _running.Count(run => run.Item.Queue == queue) >= Math.Max(1, options.Concurrency)
                          || _durable.PausedQueues().Contains(queue)
                          || store.Claim(queue, names, _worker, Now) is not { } item)
             {
                 return false;
             }
 
-            var run = new WorkRun(this, store, item, options);
             var handler = modules.Handlers[item.Name];
+            var run = new WorkRun(this, store, item, options, handler);
 
             _running.Add(run);
             Publish(WorkEventKind.Active, item);
@@ -386,7 +494,7 @@ public sealed class WorkQueue : IWorkQueue
         lock (_gate)
         {
             cancelled = run.CancelRequested;
-            stopping = _stopped;
+            stopping = _stopped || run.HandlerLeaves;
         }
 
         // An exception after being asked to stop is nearly always the way of stopping, and not only when it is
@@ -454,8 +562,14 @@ public sealed class WorkQueue : IWorkQueue
 
             if (kind == WorkEventKind.Interrupted)
             {
-                _interrupted.Add(item);
-                AppendLog(run.Store, item.Id, "Interrupted because the queue stopped. It will run again.");
+                if (_stopped)
+                {
+                    _interrupted.Add(item);
+                }
+
+                AppendLog(run.Store, item.Id, run.HandlerLeaves
+                    ? "Interrupted because the module that runs it is being replaced. It will run again."
+                    : "Interrupted because the queue stopped. It will run again.");
             }
 
             Publish(kind, item);

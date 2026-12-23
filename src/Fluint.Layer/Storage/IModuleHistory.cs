@@ -48,7 +48,11 @@ public interface IModuleHistory
     /// <summary>The program is ending normally: the set in use becomes the last known good one.</summary>
     void EndSession(string sourceFolder);
 
-    /// <summary>Adds a line to the log. The oldest lines are dropped when it gets long.</summary>
+    /// <summary>
+    ///     Adds a line to the log, with the caller of the command that is running
+    ///     (<see cref="Commands.CommandContext.Current" />) as the one who did it. The oldest lines are dropped when
+    ///     the log gets long.
+    /// </summary>
     void Log(string action, string module, int? version, bool succeeded, string? detail);
 
     /// <summary>The newest <paramref name="count" /> log lines, newest first.</summary>
@@ -66,10 +70,12 @@ public sealed record ModuleVersionRecord(int Version, string Sha256, DateTimeOff
 public sealed record ModuleSession(IReadOnlyDictionary<string, int> Active, bool Recovered);
 
 /// <summary>One line of the swap log.</summary>
+/// <param name="Caller">Who asked for it. Null when Fluint did it by itself, at the start for example.</param>
 public sealed record ModuleLogEntry(
     DateTimeOffset At,
     string Action,
     string Module,
     int? Version,
     bool Succeeded,
-    string? Detail);
+    string? Detail,
+    string? Caller);

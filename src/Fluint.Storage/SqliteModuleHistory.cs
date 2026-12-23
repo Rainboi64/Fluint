@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using Fluint.Layer.Commands;
 using Fluint.Layer.Storage;
 using Microsoft.Data.Sqlite;
 
@@ -147,13 +148,13 @@ public sealed class SqliteModuleHistory : IModuleHistory
     {
         Execute(
             """
-            INSERT INTO module_log (at, action, module, version, succeeded, detail)
-            VALUES ($at, $action, $module, $version, $succeeded, $detail);
+            INSERT INTO module_log (at, action, module, version, succeeded, detail, caller)
+            VALUES ($at, $action, $module, $version, $succeeded, $detail, $caller);
             DELETE FROM module_log WHERE id <= (SELECT MAX(id) FROM module_log) - $capacity;
             """,
             ("$at", Timestamp.Format(_time.GetUtcNow())), ("$action", action), ("$module", module),
             ("$version", version), ("$succeeded", succeeded ? 1 : 0), ("$detail", detail),
-            ("$capacity", LogCapacity));
+            ("$caller", CommandContext.Current?.Caller.ToString()), ("$capacity", LogCapacity));
     }
 
     public IReadOnlyList<ModuleLogEntry> GetLog(int count)
@@ -162,7 +163,7 @@ public sealed class SqliteModuleHistory : IModuleHistory
         {
             using var command = connection.Command(
                 """
-                SELECT at, action, module, version, succeeded, detail FROM module_log
+                SELECT at, action, module, version, succeeded, detail, caller FROM module_log
                 ORDER BY id DESC LIMIT $count
                 """,
                 ("$count", count));
@@ -173,7 +174,8 @@ public sealed class SqliteModuleHistory : IModuleHistory
             {
                 entries.Add(new ModuleLogEntry(Timestamp.Parse(reader.GetString(0)), reader.GetString(1),
                     reader.GetString(2), reader.IsDBNull(3) ? null : reader.GetInt32(3), reader.GetBoolean(4),
-                    reader.IsDBNull(5) ? null : reader.GetString(5)));
+                    reader.IsDBNull(5) ? null : reader.GetString(5),
+                    reader.IsDBNull(6) ? null : reader.GetString(6)));
             }
 
             return entries;

@@ -63,8 +63,8 @@ public interface IWorkQueue : IModule, IDisposable
     Task<IReadOnlyList<WorkItem>> StopAsync(TimeSpan deadline);
 
     /// <summary>
-    ///     Looks again for work that can start. Only needed after handlers were added or replaced while the
-    ///     program runs; everything else wakes the queue by itself.
+    ///     Looks again for work that can start. A module swap and everything else that matters wakes the queue by
+    ///     itself, so this is only needed when handlers changed in some other way.
     /// </summary>
     void Refresh();
 
