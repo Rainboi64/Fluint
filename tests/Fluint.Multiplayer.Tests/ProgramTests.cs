@@ -10,9 +10,13 @@ using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
 using System.Text.Json;
+using Fluint.Layer;
 using Fluint.Layer.Commands;
+using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Modularity;
 using Fluint.Layer.Multiplayer;
+using Fluint.Layer.Networking;
 using Fluint.Layer.Threading;
 using Xunit;
 using Xunit.Abstractions;
@@ -239,16 +243,88 @@ public sealed class ProgramTests(ITestOutputHelper output) : IDisposable
         Assert.Equal("alone", host.Run("share-people").GetProperty("state").GetString());
     }
 
-    [Fact]
-    public void TheModuleReferencesOnlyTheLayer()
+    [Theory]
+    [InlineData(typeof(Multiplayer))]
+    [InlineData(typeof(INetworkTransport))]
+    public void TheModulesReferenceOnlyTheLayer(Type module)
     {
-        Assert.DoesNotContain(typeof(Multiplayer).Assembly.GetReferencedAssemblies(),
+        var assembly = module == typeof(Multiplayer) ? module.Assembly : Assert.Single(Start().Host.Packet.GetInstances<INetworkTransport>()).GetType().Assembly;
+        Assert.DoesNotContain(assembly.GetReferencedAssemblies(),
             reference => reference.Name!.StartsWith("Fluint.", StringComparison.Ordinal) && reference.Name != "Fluint.Layer");
 
         // Static fields would survive when the module is replaced. Constants, options and names are fine.
-        var state = typeof(Multiplayer).Assembly.GetTypes().Where(type => !type.Name.Contains('<'))
+        var state = assembly.GetTypes().Where(type => !type.Name.Contains('<'))
             .SelectMany(type => type.GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)).Where(field => !field.IsInitOnly && !field.IsLiteral);
         Assert.Empty(state.Where(field => !field.Name.StartsWith('<')));
+    }
+
+    [Fact]
+    public async Task WithoutANetworkModuleItSaysSo()
+    {
+        await CannotShare("no_transport", "No network module is loaded");
+    }
+
+    [Fact]
+    public async Task WithSeveralNetworkModulesItDoesNotGuess()
+    {
+        await CannotShare("several_transports", "Fluint.Multiplayer.Tests, Fluint.Multiplayer.Tests", typeof(FirstTransport), typeof(SecondTransport));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ReplacingTheNetworkModuleEndsTheConnectionWithAMessage(bool atTheHost)
+    {
+        var (host, guest) = (Start(), Start());
+        using var hosting = host.OwnMultiplayer();
+        using var joining = guest.OwnMultiplayer();
+        var level = host.NewLevel();
+        var copy = await joining.JoinAsync(hosting.Host(level, "Hana"), "Ann");
+        var (program, module) = atTheHost ? (host, hosting) : (guest, joining);
+
+        // Another module that leaves does not matter.
+        program.Read(() => module.StopUsing([], TimeSpan.FromSeconds(1))).Dispose();
+        Assert.True(guest.Read(() => copy.Sharing!.IsActive));
+
+        program.Read(() => module.StopUsing([.. program.Host.Packet.GetInstances<INetworkTransport>()], TimeSpan.FromSeconds(1))).Dispose();
+        if (atTheHost)
+        {
+            Assert.Contains("network module was replaced", level.Sharing!.EndReason);
+            await Until(() => guest.Read(() => !copy.Sharing!.IsActive));
+            Assert.Contains("replaced a module", copy.Sharing!.EndReason);
+        }
+        else
+        {
+            Assert.Contains("network module was replaced", copy.Sharing!.EndReason);
+            await Until(() => host.Read(() => level.Sharing!.People.Length == 1));
+            hosting.Leave();
+        }
+
+        // And again, with whatever is loaded then.
+        Assert.NotNull(await joining.JoinAsync(hosting.Host(level, "Hana"), "Ann"));
+    }
+
+    private async Task CannotShare(string code, string message, params Type[] transports)
+    {
+        var modules = new ModuleCollection();
+        foreach (var transport in transports)
+        {
+            modules.AddInstanced(transport);
+        }
+
+        using var packet = modules.GenerateModulePacket(null);
+        var program = Start();
+        using var multiplayer = program.OwnMultiplayer(packet);
+        var level = program.NewLevel();
+        for (var i = 0; i < 2; i++) // The first time must leave nothing behind.
+        {
+            var hosting = Assert.Throws<LevelEditException>(() => multiplayer.Host(level, "Hana"));
+            var joining = await Assert.ThrowsAsync<LevelEditException>(() => multiplayer.JoinAsync("127.0.0.1:80/AAAAA-AAAAA", "Ann"));
+            Assert.Equal((code, code), (hosting.Code, joining.Code));
+            Assert.Contains(message, hosting.Message);
+        }
+
+        Assert.Null(level.Sharing);
     }
 
     private async Task<(Program Host, Program Guest, LevelDocument Level, LevelDocument Copy)> Joined()
@@ -307,6 +383,12 @@ public sealed class ProgramTests(ITestOutputHelper output) : IDisposable
 
         public IMultiplayer Multiplayer => Host.Packet.GetSingleton<IMultiplayer>();
 
+        /// <summary>The class itself and not what the container puts in front of it, to do what a swap does.</summary>
+        public Multiplayer OwnMultiplayer(ModulePacket? packet = null)
+        {
+            return new Multiplayer(Host.Workspace, packet ?? Host.Packet, Dispatcher);
+        }
+
         private IMainThreadDispatcher Dispatcher => Host.Packet.GetSingleton<IMainThreadDispatcher>();
 
         public void Dispose()
@@ -344,4 +426,19 @@ public sealed class ProgramTests(ITestOutputHelper output) : IDisposable
             return Assert.IsType<JsonElement>(result.Data);
         }
     }
+
+    internal class FirstTransport : INetworkTransport
+    {
+        public INetworkListener Listen(int port)
+        {
+            throw new InvalidOperationException("Nobody may use this one.");
+        }
+
+        public Task<INetworkConnection> ConnectAsync(string address, CancellationToken cancellation)
+        {
+            throw new InvalidOperationException("Nobody may use this one.");
+        }
+    }
+
+    internal sealed class SecondTransport : FirstTransport;
 }

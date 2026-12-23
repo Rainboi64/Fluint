@@ -108,7 +108,7 @@ if (document.Sharing is { } sharing && sharing.Version != _seen)
 }
 ```
 
-There are no events, because a subscription would keep a module in memory after it was replaced. When the multiplayer module itself is replaced, everybody gets a goodbye with the reason, and the level has to be shared again.
+There are no events, because a subscription would keep a module in memory after it was replaced. When the multiplayer or the network module is replaced, everybody gets a goodbye with the reason, and the level has to be shared again.
 
 ### Parts
 
@@ -116,7 +116,7 @@ There are no events, because a subscription would keep a module in memory after 
 |---|---|
 | `Fluint.Layer.Levels.LevelSharing` | people, rights, holds, messages; plain data on the document |
 | `Fluint.Layer.Multiplayer.IMultiplayer` | host, join, leave, allow, remove |
-| `Fluint.Layer.Multiplayer.ILevelTransport` | carries messages; replace it to go further than this computer |
+| [`Fluint.Layer.Networking.INetworkTransport`](networking.md) | carries messages and knows nothing about levels; `Fluint.Networking.Loopback` is the one for this computer |
 | `Fluint.Multiplayer` | the module: `HostSide`, `GuestSide`, the messages and their checks, the commands |
 | `ILevelEditor` | asks `LevelSharing` before every edit and leaves what it did in its `Outbox` |
 
@@ -151,7 +151,7 @@ Saving asks nobody yet: whoever writes a guest's level to a file has to check `L
 
 ## Before it may leave this computer
 
-The transport that comes with Fluint listens on 127.0.0.1 and connects to nothing else. One that reaches further needs, before anything else:
+The transport that comes with Fluint listens on 127.0.0.1 and connects to nothing else. One that reaches further [must bring its own protection](networking.md#before-one-may-leave-this-computer), and sharing levels needs more on top of it:
 
 1. **Encryption.** Everything is readable now, the code included.
 2. **Knowing the host.** The guest sends the code to whoever answers. If the host has stopped and another program took its port, that program gets the code. The invitation should contain a fingerprint of the host's key, or both sides should prove that they know the code without sending it (a PAKE).

@@ -11,18 +11,18 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
-using Fluint.Layer.Multiplayer;
+using Fluint.Layer.Networking;
 
-namespace Fluint.Multiplayer;
+namespace Fluint.Networking.Loopback;
 
 /// <summary>
 ///     Connects two programs on this computer, over TCP. Nothing is encrypted, so it listens on 127.0.0.1 only and
 ///     connects to nothing else: what is sent never reaches a network.
 /// </summary>
 /// <remarks>Every message starts with its length in four bytes, the largest first.</remarks>
-public sealed class LoopbackTransport : ILevelTransport
+public sealed class LoopbackTransport : INetworkTransport
 {
-    public ILevelListener Listen(int port)
+    public INetworkListener Listen(int port)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(port);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(port, IPEndPoint.MaxPort);
@@ -39,7 +39,7 @@ public sealed class LoopbackTransport : ILevelTransport
         }
     }
 
-    public async Task<ILevelConnection> ConnectAsync(string address, CancellationToken cancellation)
+    public async Task<INetworkConnection> ConnectAsync(string address, CancellationToken cancellation)
     {
         if (!IPEndPoint.TryParse(address, out var endpoint) || !endpoint.Address.Equals(IPAddress.Loopback) || endpoint.Port == 0)
         {
@@ -59,14 +59,14 @@ public sealed class LoopbackTransport : ILevelTransport
         }
     }
 
-    private sealed class Listener(TcpListener listener) : ILevelListener
+    private sealed class Listener(TcpListener listener) : INetworkListener
     {
         public string Address
         {
             get;
         } = listener.LocalEndpoint.ToString()!;
 
-        public async Task<ILevelConnection> AcceptAsync(CancellationToken cancellation)
+        public async Task<INetworkConnection> AcceptAsync(CancellationToken cancellation)
         {
             return new TcpConnection(await listener.AcceptTcpClientAsync(cancellation).ConfigureAwait(false));
         }
@@ -77,7 +77,7 @@ public sealed class LoopbackTransport : ILevelTransport
         }
     }
 
-    private sealed class TcpConnection : ILevelConnection
+    private sealed class TcpConnection : INetworkConnection
     {
         private const int HeaderLength = 4;
         private const int FirstPiece = 64 << 10;

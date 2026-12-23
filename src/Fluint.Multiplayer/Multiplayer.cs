@@ -6,31 +6,35 @@
 
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Fluint.Layer;
 using Fluint.Layer.Commands;
+using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Modularity;
 using Fluint.Layer.Multiplayer;
+using Fluint.Layer.Networking;
 using Fluint.Layer.Threading;
 
 namespace Fluint.Multiplayer;
 
 /// <summary>Opens and closes the connections and calls <see cref="HostSide" /> or <see cref="GuestSide" /> every frame.</summary>
-public sealed class Multiplayer : IMultiplayer, IDisposable
+public sealed class Multiplayer : IMultiplayer, IModuleUser, IDisposable
 {
     private readonly ConcurrentQueue<(Line Line, string Name)> _arrivals = [];
     private readonly IInputScript? _inputScript;
     private readonly ILogger? _logger;
     private readonly MainLoop _loop;
     private readonly IMainThreadDispatcher _dispatcher;
-    private readonly CancellationTokenSource _stopEverything = new();
+    private readonly ModulePacket _packet;
     private readonly Stopwatch _time = Stopwatch.StartNew();
-    private readonly ILevelTransport _transport;
     private readonly LevelWorkspace _workspace;
     private JoinCode? _code;
     private GuestSide? _guest;
@@ -38,16 +42,18 @@ public sealed class Multiplayer : IMultiplayer, IDisposable
     private bool _isDisposed;
     private bool _isJoining;
     private TaskCompletionSource<LevelDocument>? _joined;
-    private ILevelListener? _listener;
+    private INetworkListener? _listener;
     private int _openLines;
     private LevelDocument? _replaced;
+    private CancellationTokenSource _stopConnections = new();
     private CancellationTokenSource _stopListening = new();
+    private INetworkTransport? _transport; // The one in use, while a level is shared.
 
-    public Multiplayer(LevelWorkspace workspace, ILevelTransport transport, IMainThreadDispatcher dispatcher, IInputScript? inputScript = null,
+    public Multiplayer(LevelWorkspace workspace, ModulePacket packet, IMainThreadDispatcher dispatcher, IInputScript? inputScript = null,
         ILogger? logger = null)
     {
         _workspace = workspace;
-        _transport = transport;
+        _packet = packet;
         _dispatcher = dispatcher;
         _inputScript = inputScript;
         _logger = logger;
@@ -94,19 +100,21 @@ public sealed class Multiplayer : IMultiplayer, IDisposable
                 throw new LevelEditException("too_big", $"A shared level can have {Limits.Objects} objects.");
             }
 
-            ILevelListener listener;
+            var transport = ChooseTransport();
+            INetworkListener listener;
             try
             {
-                listener = _transport.Listen(port);
+                listener = transport.Listen(port);
             }
             catch (IOException exception)
             {
                 throw new LevelEditException("cannot_listen", exception.Message, "Use another port, or 0 for any free one.");
             }
 
+            _transport = transport;
             _listener = listener;
             _code = new JoinCode(() => Now);
-            _stopListening = CancellationTokenSource.CreateLinkedTokenSource(_stopEverything.Token);
+            _stopListening = CancellationTokenSource.CreateLinkedTokenSource(_stopConnections.Token);
             _host = new HostSide(document, _workspace.Map, shown);
             _ = ListenAsync(listener, _code, _stopListening.Token);
             return Fluint.Multiplayer.Invitation.Write(listener.Address, _code.Value);
@@ -144,7 +152,7 @@ public sealed class Multiplayer : IMultiplayer, IDisposable
         });
     }
 
-    private async Task ListenAsync(ILevelListener listener, JoinCode code, CancellationToken cancellation)
+    private async Task ListenAsync(INetworkListener listener, JoinCode code, CancellationToken cancellation)
     {
         using var strangers = new SemaphoreSlim(Limits.StrangersAtOnce);
         try
@@ -175,7 +183,7 @@ public sealed class Multiplayer : IMultiplayer, IDisposable
     }
 
     /// <summary>Finds out whether somebody knows the code. Until then they get as good as nothing from us.</summary>
-    private async Task GreetAsync(ILevelConnection connection, JoinCode code, SemaphoreSlim strangers, CancellationToken cancellation)
+    private async Task GreetAsync(INetworkConnection connection, JoinCode code, SemaphoreSlim strangers, CancellationToken cancellation)
     {
         var isIn = false;
         try
@@ -236,20 +244,27 @@ public sealed class Multiplayer : IMultiplayer, IDisposable
             throw new LevelEditException("invalid_invitation", "This is not an invitation.", "It looks like 127.0.0.1:47123/K7QF2-9XHBD.");
         }
 
-        OnMain(() =>
+        var (transport, stop) = OnMain(() =>
         {
             RequireFree();
+            _transport = ChooseTransport();
             _isJoining = true;
-            return true;
+            return (_transport, _stopConnections.Token);
         });
         Task<LevelDocument> joined;
         try
         {
-            using var patience = CancellationTokenSource.CreateLinkedTokenSource(_stopEverything.Token);
+            using var patience = CancellationTokenSource.CreateLinkedTokenSource(stop);
             patience.CancelAfter(TimeSpan.FromSeconds(Limits.HelloSeconds));
-            var connection = await _transport.ConnectAsync(address, patience.Token).ConfigureAwait(false);
+            var connection = await transport.ConnectAsync(address, patience.Token).ConfigureAwait(false);
             joined = OnMain(() =>
             {
+                if (stop.IsCancellationRequested)
+                {
+                    connection.Dispose();
+                    throw new OperationCanceledException(stop);
+                }
+
                 var line = new Line(false);
                 line.Send(new Hello(Message.Protocol, code, shown));
                 _replaced = _guest?.Document ?? EndedLevel();
@@ -261,6 +276,11 @@ public sealed class Multiplayer : IMultiplayer, IDisposable
         }
         catch (Exception exception) when (exception is IOException or OperationCanceledException)
         {
+            if (stop.IsCancellationRequested)
+            {
+                throw new LevelEditException("closed", "A module was replaced before the level was here.", "Try again.");
+            }
+
             OnMain(() =>
             {
                 _isJoining = false;
@@ -414,7 +434,23 @@ public sealed class Multiplayer : IMultiplayer, IDisposable
 
         _isDisposed = true;
         _loop.Dispose();
-        const string here = "The multiplayer module was replaced or closed, which ended the connection.";
+        EndForModule("The multiplayer module was replaced or closed, which ended the connection.");
+    }
+
+    /// <summary>Called before modules are replaced. The connection ends when the transport is one of them.</summary>
+    public IDisposable StopUsing(IReadOnlyCollection<IModule> leaving, TimeSpan patience)
+    {
+        if (_transport is { } transport && leaving.Contains(transport))
+        {
+            EndForModule("The network module was replaced or removed, which ended the connection.");
+            StopWhenIdle();
+        }
+
+        return new Nothing();
+    }
+
+    private void EndForModule(string here)
+    {
         if (_host is { } host)
         {
             StopHosting($"The connection to {host.Name} was closed, because their program ended or replaced a module.", $"{here} The level is no longer shared.");
@@ -422,11 +458,16 @@ public sealed class Multiplayer : IMultiplayer, IDisposable
 
         _guest?.Leave("Their program ended or replaced a module.", here);
         _guest = null;
+        _isJoining = false;
         _joined?.TrySetException(new LevelEditException("closed", here));
+        _joined = null;
 
         // Time for the goodbye to get out. The threads that send it do not need this one.
         SpinWait.SpinUntil(() => Volatile.Read(ref _openLines) == 0, 1000);
-        _stopEverything.Cancel();
+        _stopConnections.Cancel();
+        SpinWait.SpinUntil(() => Volatile.Read(ref _openLines) == 0, 1000);
+        _stopConnections = new CancellationTokenSource();
+        _transport = null;
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -482,12 +523,12 @@ public sealed class Multiplayer : IMultiplayer, IDisposable
         }
     }
 
-    private async Task KeepAsync(ILevelConnection connection, Line line, int longest, bool isGuest)
+    private async Task KeepAsync(INetworkConnection connection, Line line, int longest, bool isGuest)
     {
         Interlocked.Increment(ref _openLines);
         try
         {
-            await Connection.RunAsync(connection, line, longest, isGuest, _loop.Wake, _stopEverything.Token).ConfigureAwait(false);
+            await Connection.RunAsync(connection, line, longest, isGuest, _loop.Wake, _stopConnections.Token).ConfigureAwait(false);
         }
         finally
         {
@@ -517,6 +558,21 @@ public sealed class Multiplayer : IMultiplayer, IDisposable
         }
     }
 
+    // Never a guess: one of several could reach further than this person wants.
+    private INetworkTransport ChooseTransport()
+    {
+        var transports = _packet.GetInstances<INetworkTransport>().ToArray();
+        return transports.Length switch
+        {
+            1 => transports[0],
+            0 => throw new LevelEditException("no_transport", "No network module is loaded, so no level can be shared.",
+                "The module Fluint.Networking.Loopback connects programs on this computer."),
+            _ => throw new LevelEditException("several_transports",
+                $"Several network modules are loaded, and it is not clear which one to use: {string.Join(", ", transports.Select(transport => transport.GetType().Assembly.GetName().Name).Order())}.",
+                "Start Fluint with --disable-module <name> for all but one.")
+        };
+    }
+
     private HostSide RequireHost()
     {
         return _host ?? throw new LevelEditException("not_hosting", "You are not sharing a level of your own.", "Use share-host first.");
@@ -542,6 +598,14 @@ public sealed class Multiplayer : IMultiplayer, IDisposable
         if (_host == null && _guest == null && !_isJoining)
         {
             _loop.Stop();
+            _transport = null;
+        }
+    }
+
+    private sealed class Nothing : IDisposable
+    {
+        public void Dispose()
+        {
         }
     }
 }

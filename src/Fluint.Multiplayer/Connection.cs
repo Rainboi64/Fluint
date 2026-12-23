@@ -9,7 +9,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-using Fluint.Layer.Multiplayer;
+using Fluint.Layer.Networking;
 
 namespace Fluint.Multiplayer;
 
@@ -25,7 +25,7 @@ internal static class Connection
     /// <param name="isGuest">Whether the other side is a guest, who may not send as fast as they like.</param>
     /// <param name="wake">Called when something has arrived.</param>
     /// <param name="cancellation">Ends it at once.</param>
-    public static async Task RunAsync(ILevelConnection connection, Line line, int longest, bool isGuest, Action wake, CancellationToken cancellation)
+    public static async Task RunAsync(INetworkConnection connection, Line line, int longest, bool isGuest, Action wake, CancellationToken cancellation)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         var reading = ReadAsync(connection, line, longest, isGuest, wake, stop.Token);
@@ -45,7 +45,7 @@ internal static class Connection
         wake();
     }
 
-    private static async Task ReadAsync(ILevelConnection connection, Line line, int longest, bool isGuest, Action wake, CancellationToken cancellation)
+    private static async Task ReadAsync(INetworkConnection connection, Line line, int longest, bool isGuest, Action wake, CancellationToken cancellation)
     {
         var allowance = new Allowance();
         try
@@ -95,7 +95,7 @@ internal static class Connection
         }
     }
 
-    private static async Task WriteAsync(ILevelConnection connection, Line line, CancellationToken cancellation)
+    private static async Task WriteAsync(INetworkConnection connection, Line line, CancellationToken cancellation)
     {
         try
         {
