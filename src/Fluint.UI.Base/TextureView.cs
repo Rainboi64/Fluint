@@ -41,6 +41,18 @@ public class TextureView : ITextureView
         set;
     }
 
+    public bool Closable
+    {
+        get;
+        set;
+    }
+
+    public bool IsOpen
+    {
+        get;
+        set;
+    } = true;
+
     public void Begin(string name)
     {
         Name = name;
@@ -48,9 +60,24 @@ public class TextureView : ITextureView
 
     public void Tick()
     {
+        if (!IsOpen)
+        {
+            return;
+        }
+
         if (Texture is not null)
         {
-            ImGui.Begin($"{Name}###{Title}");
+            if (Closable)
+            {
+                var open = true;
+                ImGui.Begin($"{Name}###{Title}", ref open);
+                IsOpen = open;
+            }
+            else
+            {
+                ImGui.Begin($"{Name}###{Title}");
+            }
+
             ImGui.Image(new IntPtr(Texture.Handle), new Vector2(Size.X, Size.Y));
             ImGui.End();
 

@@ -1,4 +1,5 @@
 using Fluint.Layer;
+using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.SDK;
 using Fluint.Graphics.RayTracer.Objects;
@@ -9,13 +10,19 @@ namespace Fluint.Graphics.RayTracer.Integration;
     "blackhole add [x y z [rs]]  |  blackhole clear")]
 public class BlackHoleLambda : ILambda
 {
+    private readonly ModulePacket _packet;
+
+    public BlackHoleLambda(ModulePacket packet) => _packet = packet;
+
     public string Command => "blackhole";
 
+    // Runs on the main thread like every lambda, the same thread that copies the scene for the tracer, so
+    // changing the list below cannot collide with a copy in progress.
     public LambdaObject Run(string[] args)
     {
-        var world = RayTracerJob.ActiveWorld;
+        var world = _packet.GetInstances<RayTracerJob>().FirstOrDefault()?.ActiveWorld;
         if (world is null)
-            return LambdaObject.Error("No active ray tracer scene — open the Ray Tracer panel first.");
+            return LambdaObject.Error("No active ray tracer scene — run 'raytracer open' first.");
 
         if (args.Length == 0)
             return LambdaObject.Error("usage: blackhole add [x y z [rs]]  |  blackhole clear");
