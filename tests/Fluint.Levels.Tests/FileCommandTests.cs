@@ -88,6 +88,58 @@ public sealed class FileCommandTests : IDisposable
         Assert.StartsWith("one", Do("file-read", new { path = "ideas.md" }).GetProperty("text").GetString());
     }
 
+    [Fact]
+    public void APrefabWithCopiesIsNotMovedOrDeletedByAccident()
+    {
+        Do("level-new");
+        Do("level-edit", new { operations = new object[] { new { op = "create_box", name = "door", min = new[] { 0, 0, 0 }, max = new[] { 1, 2, 1 } }, new { op = "make_prefab", objects = new[] { "door" }, prefab = "door" } } });
+        Assert.Contains("a level that was never saved", Fail("file-move", new { from = "prefabs/door.prefab", to = "prefabs/gate.prefab" }));
+        Do("level-save", new { file = "house" });
+        Do("level-close");
+        // Nobody has the level open. It counts all the same, also for a folder, and when it is damaged.
+        Assert.Contains("in levels/house.level,", Fail("file-move", new { from = "prefabs/door.prefab", to = "prefabs/gate.prefab" }));
+        Assert.Contains("levels/house.level", Fail("file-move", new { from = "prefabs", to = "parts" }));
+        Assert.Contains("break_links", Fail("file-delete", new { path = "prefabs/door.prefab" }));
+        var level = Path.Combine(_folder, "levels", "house.level");
+        var text = File.ReadAllText(level);
+        File.WriteAllText(level, "<<<<<<< HEAD\n" + text);
+        Assert.Contains("levels/house.level", Fail("file-delete", new { path = "prefabs" }));
+        File.WriteAllText(level, text);
+
+        var trash = Do("file-delete", new { path = "prefabs/door.prefab", break_links = true }).GetProperty("trash").GetString()!;
+        var opened = Do("level-open", new { level = "house" });
+        Assert.Contains("There is no prefab", opened.GetProperty("prefab_problems")[0].GetString());
+        Assert.Equal(1, Do("level-check").GetProperty("findings").GetArrayLength());
+        Do("file-move", new { from = trash, to = "prefabs/door.prefab" });
+        Assert.False(Do("level-open", new { level = "house" }).TryGetProperty("prefab_problems", out var problems) && problems.ValueKind != JsonValueKind.Null);
+        Assert.Equal(0, Do("level-check").GetProperty("findings").GetArrayLength());
+
+        // Without copies it is a file like any other.
+        Do("file-write", new { path = "prefabs/empty.prefab", content = """{"fluint_prefab":1,"unit":"metre"}""" });
+        Do("file-move", new { from = "prefabs/empty.prefab", to = "prefabs/nothing.prefab" });
+    }
+
+    [Fact]
+    public void APrefabIsOpenedChangedAndSavedLikeALevel()
+    {
+        Do("level-new");
+        Do("level-edit", new { operations = new object[] { new { op = "create_box", name = "crate", min = new[] { 0, 0, 0 }, max = new[] { 1, 1, 1 } }, new { op = "make_prefab", objects = new[] { "crate" }, prefab = "crate" } } });
+        Do("level-save", new { file = "house" });
+        Assert.Equal("prefabs/crate.prefab", Do("level").GetProperty("prefabs")[0].GetString());
+
+        Assert.Equal("prefabs/crate.prefab", Do("level-open", new { level = "crate.prefab" }).GetProperty("file").GetString());
+        Do("level-edit", new { operations = new object[] { new { op = "scale", objects = new[] { "crate" }, factor = new[] { 1, 3, 1 }, pivot = new[] { 0, 0, 0 } } } });
+        Do("level-save");
+        Do("level-open", new { level = "house" });
+        var crate = Do("level-describe", new { objects = new[] { "crate" } }).GetProperty("objects")[0];
+        Assert.Equal(("copy", "prefabs/crate.prefab"), (crate.GetProperty("kind").GetString(), crate.GetProperty("prefab").GetString()));
+        Assert.Equal(3, crate.GetProperty("bounds").GetProperty("max")[1].GetDouble());
+        Assert.Equal(1, Do("level-describe").GetProperty("copies").GetProperty("prefabs/crate.prefab").GetInt32());
+        Assert.False(Do("level").GetProperty("open")[0].GetProperty("unsaved").GetBoolean());
+        Assert.Contains("no prefab \"gate.prefab\"", Fail("level-open", new { level = "gate.prefab" }));
+        Assert.Contains("cannot be opened", string.Join(' ', Do("file-write", new { path = "prefabs/bad.prefab", content = "bad" }).GetProperty("notes").EnumerateArray().Select(note => note.GetString())));
+    }
+
     [Theory]
     [InlineData("../a.txt")]
     [InlineData("/tmp/a.txt")]
