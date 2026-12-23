@@ -137,18 +137,19 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         // Always clamp: a number can also be typed into a slider, with Ctrl and a click.
         if (IsWhole<T>())
         {
-            var number = int.CreateSaturating(value);
-            isChanged = ImGui.SliderInt(Named("", id), ref number, int.CreateSaturating(min), int.CreateSaturating(max), "%d", ImGuiSliderFlags.AlwaysClamp);
+            var number = Fit(int.CreateSaturating(value));
+            isChanged = ImGui.SliderInt(Named("", id), ref number, Fit(int.CreateSaturating(min)), Fit(int.CreateSaturating(max)), "%d",
+                ImGuiSliderFlags.AlwaysClamp);
             moved = isChanged ? T.CreateSaturating(number) : value;
         }
         else
         {
-            var number = float.CreateSaturating(value);
-            var range = float.CreateSaturating(max - min);
+            var number = Fit(float.CreateSaturating(value));
+            var (low, high) = (Fit(float.CreateSaturating(min)), Fit(float.CreateSaturating(max)));
+            var range = high - low;
             // About a thousand steps, whatever the range is.
             var decimals = range > 0 ? Math.Clamp(3 - (int)MathF.Ceiling(MathF.Log10(range)), 0, 6) : 0;
-            isChanged = ImGui.SliderFloat(Named("", id), ref number, float.CreateSaturating(min), float.CreateSaturating(max), $"%.{decimals}f",
-                ImGuiSliderFlags.AlwaysClamp);
+            isChanged = ImGui.SliderFloat(Named("", id), ref number, low, high, $"%.{decimals}f", ImGuiSliderFlags.AlwaysClamp);
             // Clamped again, because the limit as a float can be a little past the limit itself.
             moved = isChanged ? T.Clamp(T.CreateSaturating(number), min, max) : value;
         }
@@ -385,6 +386,13 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         }
 
         return picked;
+    }
+
+    // ImGui ends the program with an assertion when a slider goes further than half of what its type can hold.
+    private static T Fit<T>(T limit) where T : INumber<T>, IMinMaxValue<T>
+    {
+        var two = T.One + T.One;
+        return T.Clamp(limit, T.MinValue / two, T.MaxValue / two);
     }
 
     private static string Shown(string word, string? placeholder)

@@ -10,6 +10,7 @@ using ImGuiNET;
 
 namespace Fluint.Implementation.Threading.Tests;
 
+[Collection("ImGui")] // ImGui has one current context for the whole process, so these take turns.
 public sealed class PanelTests
 {
     // Inside the first control of a panel that has no label: near its left edge.
@@ -354,6 +355,40 @@ public sealed class PanelTests
         lab.Script.First = ui => ui.Checkbox("on", ref isOn, "");
         lab.Click(PanelLab.Origin + new Vector2(8, 8));
         Assert.True(isOn);
+    }
+
+    [Fact]
+    public void UnusualValues_DoNotReachAnAssertionOfImGui()
+    {
+        // An assertion ends the whole program: there is no exception that the host could catch.
+        var (whole, real, precise, text) = (5, 5f, double.MaxValue, "");
+        using var lab = new PanelLab(ui =>
+        {
+            ui.Slider("whole", ref whole, int.MinValue, int.MaxValue);
+            ui.Slider("real", ref real, float.MinValue, float.MaxValue);
+            ui.Slider("precise", ref precise, double.MinValue, double.MaxValue);
+            ui.Slider("fixed", ref whole, 5, 5, "");
+            ui.Text("");
+            ui.Heading("");
+            ui.Button("empty", "");
+            ui.Row("row", "");
+            ui.Choice("choice", ref text, [""]);
+            ui.Choice("free", ref text, [], allowOther: true);
+            ui.Canvas("flat", 0, canvas => canvas.Label(new(float.NaN, 1e30f), "", ThemeColor.Text));
+            using (ui.Columns(500))
+            {
+                ui.Number("narrow", ref whole, label: "A long label in a narrow place");
+                ui.Slider("narrow.slider", ref real, 0, 10);
+                ui.Choice("narrow.choice", ref text, ["a"], allowOther: true);
+                ui.Text("narrow");
+            }
+        });
+
+        lab.Frame("test.first");
+        lab.Frame("test.first");
+
+        Assert.Null(lab.Host.Read("test.first").Panel.Problem);
+        Assert.Equal((5, 5f, double.MaxValue), (whole, real, precise));
     }
 
     [Fact]
