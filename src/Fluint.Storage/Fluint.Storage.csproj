@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        A plain class library, NOT a module. It is referenced by the executables (Fluint.Editor.Runtime,
+        Fluint.SDK, Game) and is copied next to them, never into the "base" modules folder:
+
+        * The database has to be open before any module is loaded, because it holds the choices that
+          decide which modules load.
+        * SQLite ships a native library. Modules are loaded with Assembly.LoadFrom, which does not look in
+          runtimes/<rid>/native. An executable that references this project gets the native library listed
+          in its .deps.json, and the .NET host then finds it without help.
+
+        Modules must not reference this project. They depend on the contract in Fluint.Layer/Storage.
+    -->
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <Platforms>AnyCPU;x64;x86</Platforms>
+        <Configurations>Debug;Release;Debug With Modules Setup;Release With Modules Setup</Configurations>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Fluint.Layer\Fluint.Layer.csproj"/>
+    </ItemGroup>
+
+</Project>
