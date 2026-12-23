@@ -12,6 +12,7 @@ using Fluint.Layer.Diagnostics;
 using Serilog;
 using Serilog.Core.Enrichers;
 using Serilog.Events;
+using Serilog.Formatting.Display;
 using Serilog.Sinks.SystemConsole.Themes;
 using ILogger = Fluint.Layer.Diagnostics.ILogger;
 
@@ -19,6 +20,8 @@ namespace Fluint.Diagnostics.Base;
 
 public class SerilogLogger : ILogger
 {
+    private static readonly MessageTemplateTextFormatter MessageOnly = new("{Message:lj}");
+
     private INotificationProvider _notificationsProvider;
     private readonly ModulePacket _packet;
     public SerilogLogger(ModulePacket packet)
@@ -42,7 +45,10 @@ public class SerilogLogger : ILogger
                     LogEventLevel.Verbose or LogEventLevel.Information => NotificationType.Information,
                     _ => NotificationType.Warning,
                 };
-                GetProvider().AddNotification(level, "Message", string.Format( log.RenderMessage(), "Hello"));
+                // Strings without the quotes that RenderMessage() puts around them.
+                var text = new StringWriter();
+                MessageOnly.Format(log, text);
+                GetProvider().AddNotification(level, "", text.ToString());
                 return true;
             }, (config) =>
             {
@@ -59,19 +65,16 @@ public class SerilogLogger : ILogger
     public void Information(string messageTemplate)
     {
         Log.Information(messageTemplate);
-        GetProvider().AddNotification(new Notification(NotificationType.Information, "", messageTemplate));
     }
 
     public void Information(string messageTemplate, params object[] propertyValue)
     {
         Log.Information(messageTemplate, propertyValue);
-        GetProvider().AddNotification(new Notification(NotificationType.Information, "", string.Format(messageTemplate, propertyValue)));
     }
 
     public void Information(string messageTemplate, object first)
     {
         Log.Information(messageTemplate, first);
-        GetProvider().AddNotification(new Notification(NotificationType.Information, "", string.Format(messageTemplate, first)));
     }
 
     public void Information(string messageTemplate, object first, object second)
@@ -153,19 +156,16 @@ public class SerilogLogger : ILogger
     public void Error(string messageTemplate)
     {
         Log.Error(messageTemplate);
-        GetProvider().AddNotification(new Notification(NotificationType.Error, "", messageTemplate));
     }
 
     public void Error(string messageTemplate, params object[] propertyValue)
     {
         Log.Error(messageTemplate, propertyValue);   
-        GetProvider().AddNotification(new Notification(NotificationType.Error, "", string.Format(messageTemplate, propertyValue)));
     }
 
     public void Error(Exception exception, string messageTemplate)
     {
         Log.Error(exception, messageTemplate);
-        GetProvider().AddNotification(new Notification(NotificationType.Error, "", messageTemplate));
     }
 
     public void Error(Exception exception, string messageTemplate, params object[] propertyValue)

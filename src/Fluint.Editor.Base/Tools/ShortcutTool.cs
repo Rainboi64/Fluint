@@ -46,13 +46,13 @@ public class ShortcutTool : ITool
         {
             _undoStack.Redo();
             input.ConsumeKeyboard();
-            _logger.Information("[ShortcutTool] Redo");
+            _logger.Debug("[ShortcutTool] Redo");
         }
         else if (input.IsShortcutJustPressed(Key.Z, Key.LeftControl))
         {
             _undoStack.Undo();
             input.ConsumeKeyboard();
-            _logger.Information("[ShortcutTool] Undo");
+            _logger.Debug("[ShortcutTool] Undo");
         }
         else if (input.IsBindingJustPressed("GRID_SIZE_INCREASE"))
         {
@@ -67,7 +67,7 @@ public class ShortcutTool : ITool
             }
             else
             {
-                _logger.Information("[ShortcutTool] Mode toggled → {0}", _modeManager.Mode);
+                _logger.Debug("[ShortcutTool] Mode toggled → {0}", _modeManager.Mode);
             }
 
             input.ConsumeKeyboard();

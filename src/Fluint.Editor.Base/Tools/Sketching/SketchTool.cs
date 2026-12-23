@@ -152,7 +152,7 @@ public class SketchTool : ITool
         }
 
         var sketches = items as ISketch[] ?? items.ToArray();
-        _logger.Information("Picked {0} sketches.", sketches.Length);
+        _logger.Debug("Picked {0} sketches.", sketches.Length);
             
         foreach (var sketch in sketches)
         {
@@ -344,6 +344,6 @@ public class SketchTool : ITool
         _world.AddComponent(node);
         _world.AddComponent<ISketch>(polygon);
 
-        _logger.Information("[Sketch Tool] Creating a {0}", node.Name);
+        _logger.Debug("[Sketch Tool] Creating a {0}", node.Name);
     }
 }

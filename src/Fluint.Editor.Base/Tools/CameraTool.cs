@@ -185,7 +185,7 @@ public class CameraTool : ITool
             ctx.Camera.ProjectionMode = prev == ProjectionMode.Orthogonal
                 ? ProjectionMode.Prespective
                 : ProjectionMode.Orthogonal;
-            _logger.Information("[CameraTool] Projection toggled: {0} → {1}",
+            _logger.Debug("[CameraTool] Projection toggled: {0} → {1}",
                 prev, ctx.Camera.ProjectionMode);
         }
 

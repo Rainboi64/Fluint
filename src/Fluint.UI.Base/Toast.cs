@@ -5,7 +5,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
+using System.Text.RegularExpressions;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
@@ -16,26 +18,33 @@ using ImGuiNET;
 
 namespace Fluint.UI.Base;
 
-public class 
-    Toast : IToast
+/// <summary>
+///     Short messages in the bottom right corner.
+/// </summary>
+/// <remarks>
+///     They are painted on ImGui's foreground layer and are not ImGui windows. A window takes the keyboard focus
+///     when it appears, and the 3D view only gets keys while it has the focus: the toast after pressing G used to
+///     swallow every key that followed. The foreground layer is also always on top, whatever is clicked.
+/// </remarks>
+public class Toast : IToast
 {
-    private const int DefaultLifeCycle = 12;
+    // The newest ones; older messages stay in Window > Notifications.
+    private const int MaxVisible = 4;
+    private const float Width = 340;
+    private const float ScreenMargin = 16;
+    private const float Spacing = 8;
+    private const float AccentWidth = 4;
+    private const float Rounding = 4;
+    private const float LineSpacing = 4;
+    private const float FadeSeconds = 0.4f;
 
-    private const int XPadding = 20;
-    private const int YPadding = 20;
-    private const int YMessagePadding = 10;
-
-    private const ImGuiWindowFlags
-        NotificationFlags = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoNav |
-                            ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings;
+    private static readonly Vector2 Padding = new(14, 10);
 
     private readonly List<ToastNotification> _notifications = [];
     private readonly INotificationProvider _provider;
     private readonly ModulePacket _packet;
     private readonly IMainThreadDispatcher _dispatcher;
 
-    private int _nextId;
-    
     private ILocalizationManager _localizationManager;
     private ThemeConfiguration _theme;
 
@@ -67,88 +76,142 @@ public class
 
     public void Tick()
     {
-        var purgeList = new List<ToastNotification>();
+        var delta = ImGui.GetIO().DeltaTime;
+        _notifications.ForEach(notification => notification.SecondsLeft -= delta);
+        _notifications.RemoveAll(notification => notification.SecondsLeft <= 0);
 
-        var size = ImGui.GetMainViewport().Size;
+        var viewport = ImGui.GetMainViewport();
+        var corner = viewport.Pos + viewport.Size - new Vector2(ScreenMargin, ScreenMargin);
 
-        var io = ImGui.GetIO();
-        var deltaTime = io.DeltaTime;
-        var height = 0.0f;
-
-        foreach (var notification in _notifications)
+        // The newest is at the bottom, where it does not push the others around while they are being read.
+        foreach (var notification in _notifications.AsEnumerable().Reverse().Take(MaxVisible))
         {
-            notification.LifeCycle -= deltaTime;
-            var opacity = notification.LifeCycle / DefaultLifeCycle;
+            corner.Y -= Draw(notification, corner) + Spacing;
+        }
+    }
 
-            var open = true;
-            if (opacity <= 0.0f)
-            {
-                purgeList.Add(notification);
-                open = false;
-            }
+    /// <summary>Draws one toast with its bottom right at <paramref name="corner" /> and returns its height.</summary>
+    private float Draw(ToastNotification notification, Vector2 corner)
+    {
+        // Fully visible for as long as it is meant to be read; it only fades on its way out.
+        var opacity = Math.Clamp(notification.SecondsLeft / FadeSeconds, 0, 1);
+        var accent = AccentOf(notification.Type);
 
-            var color = notification.Type switch
-            {
-                NotificationType.Success => _theme.Success,
-                NotificationType.Error => _theme.Error,
-                NotificationType.Warning => _theme.Warning,
-                NotificationType.Information => _theme.Information,
-                NotificationType.Debug => _theme.Debug,
-                _ => throw new ArgumentOutOfRangeException()
-            };
-
-            ImGui.SetNextWindowBgAlpha(opacity);
-            ImGui.SetNextWindowPos(new Vector2(size.X - XPadding, size.Y - YPadding - height), ImGuiCond.Always,
-                new Vector2(1, 1));
-
-            // ImGui identifies a window by its name and aborts on an empty one, and the logger raises
-            // notifications without a title. The part after "###" is the identity: unique per toast, so
-            // two notifications with the same title do not end up drawn into one window either.
-            ImGui.Begin($"{notification.Title}###toast{notification.Id}", ref open, NotificationFlags);
-            {
-                ImGui.PushTextWrapPos(size.X / 3f);
-                ImGui.TextColored(color with { W = opacity },
-                    $"{_localizationManager.Fetch(notification.Type.ToString())}: {notification.Title}");
-                ImGui.Separator();
-                ImGui.TextColored(_theme.Text with { W = opacity }, notification.Message);
-                ImGui.PopTextWrapPos();
-            }
-            ImGui.End();
-
-            height += ImGui.GetWindowHeight() + YMessagePadding;
+        var heading = _localizationManager.Fetch(notification.Type.ToString());
+        if (!string.IsNullOrWhiteSpace(notification.Title))
+        {
+            heading += $": {notification.Title}";
         }
 
-        foreach (var item in purgeList)
+        if (notification.Count > 1)
         {
-            _notifications.Remove(item);
+            heading += $"  (x{notification.Count})";
         }
+
+        var wrap = Width - 2 * Padding.X;
+        var headingSize = ImGui.CalcTextSize(heading, false, wrap);
+        var textSize = ImGui.CalcTextSize(notification.Text, false, wrap);
+        var height = 2 * Padding.Y + headingSize.Y + LineSpacing + textSize.Y;
+
+        var start = corner - new Vector2(Width, height);
+        var canvas = ImGui.GetForegroundDrawList(ImGui.GetMainViewport());
+        canvas.AddRectFilled(start, corner, Colour(new Vector4(0.09f, 0.09f, 0.10f, 0.96f)), Rounding);
+        canvas.AddRect(start, corner, Colour(new Vector4(1, 1, 1, 0.10f)), Rounding);
+        canvas.AddRectFilled(start, new Vector2(start.X + AccentWidth, corner.Y), Colour(accent), Rounding,
+            ImDrawFlags.RoundCornersLeft);
+
+        var font = ImGui.GetFont();
+        var fontSize = ImGui.GetFontSize();
+        canvas.AddText(font, fontSize, start + Padding, Colour(accent), heading, wrap);
+        canvas.AddText(font, fontSize, start + Padding + new Vector2(0, headingSize.Y + LineSpacing),
+            Colour(new Vector4(0.95f, 0.95f, 0.95f, 1)), notification.Text, wrap);
+
+        return height;
+
+        uint Colour(Vector4 colour) => ImGui.ColorConvertFloat4ToU32(colour with { W = colour.W * opacity });
+    }
+
+    private Vector4 AccentOf(NotificationType type)
+    {
+        return type switch
+        {
+            NotificationType.Success => _theme.Success,
+            NotificationType.Error => _theme.Error,
+            NotificationType.Warning => _theme.Warning,
+            NotificationType.Information => _theme.Information,
+            NotificationType.Debug => _theme.Debug,
+            _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
+        };
     }
 
     public void AddNotification(Notification notification)
     {
         // Notifications come from the logger, which any thread may call, and Tick enumerates the list
         // every frame: add on the main thread, at the start of the next frame.
-        _dispatcher.Post(() => _notifications.Add(
-            new ToastNotification(_nextId++, notification.Type, notification.Title, notification.Message)));
-    }
-    
-    private class ToastNotification : Notification
-    {
-        public ToastNotification(int id, NotificationType type, string title, string message) : base(type, title, message)
+        _dispatcher.Post(() =>
         {
-            Id = id;
-            LifeCycle = DefaultLifeCycle;
+            // The same message again counts up instead of filling the screen.
+            var same = _notifications.Find(shown =>
+                shown.Type == notification.Type && shown.Title == notification.Title &&
+                shown.Message == notification.Message);
+
+            if (same is not null)
+            {
+                same.Repeat();
+                return;
+            }
+
+            _notifications.Add(new ToastNotification(notification.Type, notification.Title, notification.Message));
+        });
+    }
+
+    private sealed class ToastNotification : Notification
+    {
+        public ToastNotification(NotificationType type, string title, string message) : base(type, title, message)
+        {
+            Text = ShortenPaths(message ?? "");
+            SecondsLeft = SecondsFor(type);
         }
 
-        public int Id
+        /// <summary>The message as shown: a long path is reduced to its last part, which is the part that tells.</summary>
+        public string Text
         {
             get;
         }
-        
-        public float LifeCycle
+
+        public int Count
+        {
+            get;
+            private set;
+        } = 1;
+
+        public float SecondsLeft
         {
             get;
             set;
+        }
+
+        public void Repeat()
+        {
+            Count++;
+            SecondsLeft = SecondsFor(Type);
+        }
+
+        // Problems stay longer: they have to be understood, not just noticed.
+        private static float SecondsFor(NotificationType type)
+        {
+            return type switch
+            {
+                NotificationType.Error => 12,
+                NotificationType.Warning => 8,
+                _ => 4
+            };
+        }
+
+        private static string ShortenPaths(string text)
+        {
+            return Regex.Replace(text, @"(?<![\w:/])(?:[A-Za-z]:)?(?:[/\\][^/\\\s""']+){4,}",
+                match => "..." + match.Value[match.Value.LastIndexOfAny(['/', '\\'])..]);
         }
     }
 }
