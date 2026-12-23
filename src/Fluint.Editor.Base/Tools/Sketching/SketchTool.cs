@@ -6,6 +6,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Fluint.Editor.Base.Viewport;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Editor;
@@ -18,12 +19,30 @@ using Fluint.Layer.EntityComponentSystem;
 using Fluint.Layer.Graphics;
 using Fluint.Layer.Input;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.StateManagement;
 
 namespace Fluint.Editor.Base.Tools.Sketching;
 
+/// <summary>
+///     Drag on the ground plane to draw a polygon; scroll while dragging to change its segment count (Draw
+///     mode) or depth (Extend mode); the middle mouse button switches between the two modes.
+/// </summary>
 [Tool("Sketch Tool", "./assets/tools/sketch_tool_48px.png")]
 public class SketchTool : ITool
 {
+    // What one viewport is in the middle of doing with this tool.
+    private sealed class SketchToolState : IState
+    {
+        public readonly List<(ISketch, int)> SelectedVertices = [];
+        public (ISketch Sketch, INode Node) ActiveSketch = (null, null);
+        public Vector3 DragStart = Vector3.Zero;
+        public Vector3 IntersectionPoint = Vector3.Zero;
+        public bool IsDragging;
+        public SketchMode Mode = SketchMode.Draw;
+    }
+
+    // The handles drawn on each sketch. Sketches and the gizmo provider are shared by every viewport, so this
+    // is shared too.
     private readonly Dictionary<ISketch, IGizmo[]> _gizmos = [];
     private readonly ModulePacket _packet;
     private readonly IGizmoProvider _provider;
@@ -31,15 +50,7 @@ public class SketchTool : ITool
     private readonly ISketchSystem _system;
     private readonly IWorld _world;
 
-    private SketchMode _mode = SketchMode.Draw;
-
-    private bool _active;
-    private (ISketch Sketch, INode Node) _activeSketch = (null, null);
-    
-    private Vector3 _intersectionPoint = Vector3.Zero;
-    private readonly List<(ISketch, int)> _selectedVertices = [];
-
-    private Vector3 _dragStart = Vector3.Zero;
+    // Tool settings: the values the next polygon starts with, wherever it is drawn.
     private int _defaultSegments = 16;
     private float _defaultDepth = 0;
 
@@ -52,26 +63,25 @@ public class SketchTool : ITool
         _system = _world.GetSystem<ISketchSystem, ISketch>();
     }
 
-    public void Begin(IViewportContext context)
+    public void Activate(IViewportContext context)
     {
-        context.OnTick += ViewportOnOnTick;
+        context.AddState(new SketchToolState());
     }
 
-    private Ray GetPickRay(IViewportContext context)
+    public void Deactivate(IViewportContext context)
     {
-        // Inverting the mouse data coming from the glfw window.
-        var mouse = new Vector2(
-            context.InputManager.MouseLocation.X - context.Location.X,
-            context.InputManager.MouseLocation.Y - context.Location.Y);
+        context.RemoveState<SketchToolState>();
 
-        var ray = Ray.GetPickRay(
-            (int)mouse.X,
-            context.Viewport.Height - (int)mouse.Y,
-            context.Camera.Viewport,
-            context.Camera.GetViewMatrix(),
-            context.Camera.GetProjectionMatrix());
+        // The handles are only useful while sketching.
+        foreach (var gizmos in _gizmos.Values)
+        {
+            foreach (var gizmo in gizmos)
+            {
+                _provider.Gizmos.Remove(gizmo);
+            }
+        }
 
-        return ray;
+        _gizmos.Clear();
     }
 
     private static Vector3 IntersectViewPlane(Ray ray, ICamera camera)
@@ -85,72 +95,48 @@ public class SketchTool : ITool
         return intersect;
     }
 
-    private void ViewportOnOnTick(object sender, EventArgs e)
+    public void Tick(IViewportContext context, InputFrame input)
     {
-        if (sender is not IViewportContext { Focused: true } context)
-        {
-            return;
-        }
-
-        if (context.BindingsManager.GetState("MOVE_CAMERA") == InputState.Repeat)
-        {
-            return;
-        }
-
-        if (context.BindingsManager.GetState("GRID_SIZE_INCREASE") == InputState.Press)
-        {
-            context.Grid.Offsets = new Vector2(context.Grid.Offsets.X + 2, context.Grid.Offsets.Y + 2);
-        }
-
-        if (context.BindingsManager.GetState("SKETCH_ENABLE") == InputState.Press)
-        {
-            _active = !_active;
-            _activeSketch = (null, null);
-        }
-
-        if (!_active)
-        {
-            return;
-        }
+        var state = context.GetState<SketchToolState>();
 
         DrawGizmos();
 
-        // Start Dragging
-        if (context.InputManager.StartDragging(MouseButton.Button1))
+        // Start dragging: the press is an edge, so this runs once per drag.
+        if (input.IsMouseButtonJustPressed(MouseButton.Left))
         {
-            // Mouse pick ray
-            var ray = GetPickRay(context);
-            var point = IntersectViewPlane(ray, context.Camera);
-            _dragStart = point;
+            var ray = ViewportPicking.RayThrough(context, input.Pointer);
+            state.DragStart = IntersectViewPlane(ray, context.Camera);
+            state.IsDragging = true;
 
-            if (Pick(ray))
-            {
-                return;
-            }
-        }
-        
-        // Dragging
-        else if (context.InputManager.IsDragging(MouseButton.Button1))
-        {
-            Dragging(context);
+            Pick(state, ray);
+            input.ConsumeMouse();
         }
 
-        // Stop Dragging
-        if (context.InputManager.StopDragging(MouseButton.Button1))
+        // Dragging: the held button is a level, so this runs every frame until it comes up.
+        else if (state.IsDragging && input.IsMouseButtonHeld(MouseButton.Left))
         {
-            _activeSketch = (null, null);
-            _selectedVertices.Clear();
-            _intersectionPoint = Vector3.Zero;
+            Dragging(context, input, state);
+            input.ConsumeMouse();
         }
 
-        // Toggle Mode
-        if (context.InputManager.IsMouseButtonPressed(MouseButton.Button3))
+        // Stop dragging
+        else if (state.IsDragging)
         {
-            _mode = _mode == SketchMode.Extend ? SketchMode.Draw : SketchMode.Extend;
+            state.ActiveSketch = (null, null);
+            state.SelectedVertices.Clear();
+            state.IntersectionPoint = Vector3.Zero;
+            state.IsDragging = false;
+        }
+
+        // Toggle mode: once per press of the middle button.
+        if (input.IsMouseButtonJustPressed(MouseButton.Middle))
+        {
+            state.Mode = state.Mode == SketchMode.Extend ? SketchMode.Draw : SketchMode.Extend;
+            input.ConsumeMouse();
         }
     }
 
-    private bool Pick(Ray ray)
+    private bool Pick(SketchToolState state, Ray ray)
     {
         // var rayLine = _packet.CreateScoped<IGizmoLine>();
         // rayLine.Start = ray.Position - ray.Direction * 10;
@@ -177,9 +163,9 @@ public class SketchTool : ITool
 
                 if (Collision.RayIsCloseToSegment(ray, cur, next, 0.1f, out var intersection))
                 {
-                    _intersectionPoint = intersection;
-                   _selectedVertices.Add((sketch, i));
-                    _selectedVertices.Add((sketch, i + 1));
+                    state.IntersectionPoint = intersection;
+                    state.SelectedVertices.Add((sketch, i));
+                    state.SelectedVertices.Add((sketch, i + 1));
                 }
             }
         }
@@ -187,31 +173,31 @@ public class SketchTool : ITool
         return true;
     }
 
-    private void Dragging(IViewportContext context)
+    private void Dragging(IViewportContext context, InputFrame input, SketchToolState state)
     {
-        var ray = GetPickRay(context);
+        var ray = ViewportPicking.RayThrough(context, input.Pointer);
         var point = IntersectViewPlane(ray, context.Camera);
         
-        var snappedStart = Snap(_dragStart, context.Grid);
+        var snappedStart = Snap(state.DragStart, context.Grid);
         var snappedEnd = Snap(point, context.Grid);
 
         var radiusVector = snappedEnd - snappedStart;
         if (radiusVector.Length() < 0.1f)
         {
-            if (_activeSketch.Sketch is null)
+            if (state.ActiveSketch.Sketch is null)
             {
                 return;
             }
 
-            _system.Purge(_activeSketch.Sketch);
-            _activeSketch.Sketch = null;
+            _system.Purge(state.ActiveSketch.Sketch);
+            state.ActiveSketch.Sketch = null;
 
             return;
         } 
         
-        if (_selectedVertices.Count > 0)
+        if (state.SelectedVertices.Count > 0)
         {
-            foreach (var (sketch, index) in _selectedVertices)
+            foreach (var (sketch, index) in state.SelectedVertices)
             {
                 var previous = index == 0 ? sketch.Vertices.Length - 1 : index - 1;
                 var next = index == sketch.Vertices.Length - 1 ? 0 : index + 1;
@@ -223,30 +209,30 @@ public class SketchTool : ITool
                 sketch.UpdateBoundingBox();
             }
         }
-        else if (_activeSketch.Sketch is null)
+        else if (state.ActiveSketch.Sketch is null)
         {
-            CreatePolygon(snappedStart, snappedEnd);
+            CreatePolygon(state, snappedStart, snappedEnd);
         }
         else
         {
-            UpdatePolygon(context, snappedEnd);
+            UpdatePolygon(input, state, snappedEnd);
         }
     }
 
-    private void UpdatePolygon(IViewportContext context, Vector3 snappedPoint)
+    private void UpdatePolygon(InputFrame input, SketchToolState state, Vector3 snappedPoint)
     {
-        var polygon = (IPolygon)_activeSketch.Sketch;
+        var polygon = (IPolygon)state.ActiveSketch.Sketch;
         polygon!.Corner = snappedPoint;
         
-        if (context.InputManager.MouseScrollDelta.IsZero)
+        if (input.ScrollDelta.IsZero)
         {
             return;
         }
 
-        switch (_mode)
+        switch (state.Mode)
         {
             case SketchMode.Draw:
-                var newSegments = _defaultSegments + (int)context.InputManager.MouseScrollDelta.Y;
+                var newSegments = _defaultSegments + (int)input.ScrollDelta.Y;
                 if (newSegments < 0)
                 {
                     break;
@@ -255,10 +241,10 @@ public class SketchTool : ITool
                 _defaultSegments = newSegments;
                 polygon.Segments = newSegments;
                 
-                _activeSketch.Node.Name = PolygonNameGenerator.GenerateNodeName(_defaultSegments);
+                state.ActiveSketch.Node.Name = PolygonNameGenerator.GenerateNodeName(_defaultSegments);
                 break;
             case SketchMode.Extend:
-                var newDepth = context.InputManager.MouseScrollDelta.Y;
+                var newDepth = input.ScrollDelta.Y;
 
                 _defaultDepth = newDepth;
                 polygon.Depth = newDepth; 
@@ -338,7 +324,7 @@ public class SketchTool : ITool
             MathF.Round(point.Z));
     }
 
-    private void CreatePolygon(Vector3 start, Vector3 end)
+    private void CreatePolygon(SketchToolState state, Vector3 start, Vector3 end)
     {
         var polygon = _packet.CreateScoped<IPolygon>();
         polygon.Segments = _defaultSegments;
@@ -349,7 +335,7 @@ public class SketchTool : ITool
         var node = _packet.CreateScoped<INode>();
         node.Name = PolygonNameGenerator.GenerateNodeName(_defaultSegments);
 
-        _activeSketch = (polygon, node);
+        state.ActiveSketch = (polygon, node);
 
         var sketchEntity = new Entity();
         sketchEntity.AddComponent(node);

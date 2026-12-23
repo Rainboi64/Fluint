@@ -423,6 +423,64 @@ public static class Collision
         return false;
     }
 
+    /// <summary>
+    ///     The shortest distance between a ray and a line segment.
+    /// </summary>
+    /// <param name="ray">The ray. Its direction must be normalized.</param>
+    /// <param name="p1">One end of the segment.</param>
+    /// <param name="p2">The other end of the segment.</param>
+    /// <param name="rayDistance">
+    ///     How far along the ray (from its origin) the point closest to the segment is. Use it to order hits
+    ///     from near to far.
+    /// </param>
+    /// <returns>The distance between the two closest points.</returns>
+    public static float DistanceRayToSegment(ref Ray ray, ref Vector3 p1, ref Vector3 p2, out float rayDistance)
+    {
+        //Source: Real-Time Collision Detection by Christer Ericson
+        //Reference: Page 149 (closest points of two segments, with the first one unbounded at its far end)
+
+        var segment = p2 - p1;
+        var r = ray.Position - p1;
+        var segmentLengthSquared = Vector3.Dot(segment, segment);
+        var c = Vector3.Dot(ray.Direction, r);
+
+        float onSegment;
+        if (segmentLengthSquared <= MathUtil.ZeroTolerance)
+        {
+            // The segment is a single point.
+            onSegment = 0f;
+            rayDistance = Math.Max(0f, -c);
+        }
+        else
+        {
+            var f = Vector3.Dot(segment, r);
+            var b = Vector3.Dot(ray.Direction, segment);
+            var denominator = segmentLengthSquared - b * b;
+
+            // A zero denominator means the ray and the segment are parallel; any point of the ray will do.
+            rayDistance = denominator > MathUtil.ZeroTolerance
+                ? Math.Max(0f, (b * f - c * segmentLengthSquared) / denominator)
+                : 0f;
+            onSegment = (b * rayDistance + f) / segmentLengthSquared;
+
+            // The closest point fell off one end of the segment: clamp to that end and redo the ray side.
+            if (onSegment < 0f)
+            {
+                onSegment = 0f;
+                rayDistance = Math.Max(0f, -c);
+            }
+            else if (onSegment > 1f)
+            {
+                onSegment = 1f;
+                rayDistance = Math.Max(0f, b - c);
+            }
+        }
+
+        var pointOnRay = ray.Position + ray.Direction * rayDistance;
+        var pointOnSegment = p1 + segment * onSegment;
+        return (pointOnRay - pointOnSegment).Length();
+    }
+
     public static bool RayIntersectsSegment(Ray ray, Vector3 p1, Vector3 p2, out Vector3 intersection)
     {
         intersection = new Vector3();

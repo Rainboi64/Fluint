@@ -30,7 +30,7 @@ public class UIDemoControl : Control
 
     public override void Tick()
     {
-        if (_inputManager.IsKeyReleased(Key.F6))
+        if (_inputManager.IsKeyJustReleased(Key.F6))
         {
             _notificationProvider.AddNotification(
                 (NotificationType)_random.Next(0, 5),

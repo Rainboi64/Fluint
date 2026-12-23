@@ -5,6 +5,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using Fluint.Editor.Base.Tools;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Editor.Tools;
@@ -22,13 +24,16 @@ public class ViewportContext : IViewportContext
 {
     private readonly IConfigurationManager _configurationManager;
     private readonly ModulePacket _packet;
+    private readonly IViewportRegistry _registry;
     private readonly Dictionary<Type, IState> _toolState = [];
+    private bool _focused;
     private IViewportRenderer _viewportRenderer;
 
     public ViewportContext(ModulePacket packet)
     {
         _packet = packet;
         _configurationManager = packet.GetSingleton<IConfigurationManager>();
+        _registry = packet.GetSingleton<IViewportRegistry>();
         BindingsManager = packet.CreateScoped<IBindingsManager>();
         InputManager = packet.CreateScoped<IInputManager>();
     }
@@ -82,8 +87,27 @@ public class ViewportContext : IViewportContext
 
     public bool Focused
     {
+        get => _focused;
+        set
+        {
+            _focused = value;
+            if (value)
+            {
+                _registry.MarkCurrent(this);
+            }
+        }
+    }
+
+    public bool Hovered
+    {
         get;
         set;
+    }
+
+    public IToolManager Tools
+    {
+        get;
+        private set;
     }
 
     public void Start()
@@ -107,16 +131,26 @@ public class ViewportContext : IViewportContext
         GestureManager = UIContext.Window.GestureManager;
         BindingsManager.InputManager = InputManager;
 
-        var tools = _packet.GetInstances<ITool>();
-        foreach (var tool in tools)
-        {
-            tool.Begin(this);
-        }
+        // Each viewport gets its own manager around the shared tool instances: which tool is active, and
+        // everything a tool remembers between frames, belongs to the viewport.
+        var tools = _packet.GetInstances<ITool>().ToList();
+        var manager = new ToolManager(this, tools);
+        Tools = manager;
+        manager.Start(tools.OfType<SelectTool>().FirstOrDefault() ?? manager.Tools.FirstOrDefault());
+
+        _registry.Register(this);
     }
 
     public void Update()
     {
         GestureManager.Update();
+
+        // Tools read the viewport's size, which is unknown until the panel has been laid out once.
+        if (Viewport is not null)
+        {
+            Tools.Tick(UIContext.Window.FrameTime);
+        }
+
         OnTick?.Invoke(this, new TickEventArgs(UIContext.Window.FrameTime));
         _viewportRenderer.Render();
     }
@@ -138,11 +172,16 @@ public class ViewportContext : IViewportContext
 
     public void AddState<T>(T state) where T : IState
     {
-        _toolState.Add(typeof(T), state);
+        _toolState[typeof(T)] = state;
     }
 
     public T GetState<T>() where T : IState
     {
         return (T)_toolState[typeof(T)];
+    }
+
+    public void RemoveState<T>() where T : IState
+    {
+        _toolState.Remove(typeof(T));
     }
 }

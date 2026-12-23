@@ -62,19 +62,26 @@ public class CameraControl : Control
             _packet.GetSingleton<IUndoStack>());
         _viewCubeRenderer = new ViewCubeRenderer(_viewportContext.Camera);
 
+        // Input half: both overlays get their turn at the mouse before the tools do.
+        _viewportContext.Tools.AddGizmo(_viewCubeRenderer);
+        _viewportContext.Tools.AddGizmo(_transformGizmo);
+
+        // Picture half: runs right after the viewport's image is submitted to ImGui.
         var camera = _viewportContext.Camera;
         _viewport.OverlayAction = () =>
         {
+            // "Is the mouse over the picture, with no other window or popup in the way?" Only ImGui knows,
+            // so it is recorded here for the tool manager to read on its next tick.
+            _viewportContext.Hovered = ImGui.IsItemHovered();
+
             var io         = ImGui.GetIO();
             var viewProj   = camera.GetViewMatrix() * camera.GetProjectionMatrix();
             var vpPos      = new Vector2(ImGui.GetItemRectMin().X,  ImGui.GetItemRectMin().Y);
             var vpSize     = new Vector2(ImGui.GetItemRectSize().X, ImGui.GetItemRectSize().Y);
             var mousePos   = new Vector2(io.MousePos.X,   io.MousePos.Y);
-            var mouseDelta = new Vector2(io.MouseDelta.X, io.MouseDelta.Y);
-            bool mouseDown = ImGui.IsMouseClicked(ImGuiMouseButton.Left);
-            bool mouseUp   = ImGui.IsMouseReleased(ImGuiMouseButton.Left);
+            bool mouseDown = ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Left);
 
-            _transformGizmo.Tick(mousePos, mouseDelta, mouseDown, mouseUp, viewProj, vpPos, vpSize);
+            _transformGizmo.Draw(viewProj, vpPos, vpSize);
             _viewCubeRenderer.Tick(mousePos, mouseDown, vpPos, vpSize);
         };
     }

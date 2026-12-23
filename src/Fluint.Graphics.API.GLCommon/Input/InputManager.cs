@@ -26,77 +26,49 @@ public class InputManager : IInputManager
         _nativeMouse = (MouseState)windowProvider.NativeMouseObject;
     }
 
-    public InputState State(Key key)
+    public bool IsKeyHeld(Key key)
     {
-        if (!_nativeKeyboard.IsKeyDown((Keys)key))
-        {
-            return InputState.Release;
-        }
-
-        return _nativeKeyboard.WasKeyDown((Keys)key) ? InputState.Repeat : InputState.Press;
+        return StateOf(key).Held;
     }
 
-    public bool IsKeyPressed(Key key)
+    public bool IsKeyJustPressed(Key key)
     {
-        return _nativeKeyboard.IsKeyDown((Keys)key);
+        return StateOf(key).JustPressed;
     }
 
-    public bool IsKeyReleased(Key key)
+    public bool IsKeyJustReleased(Key key)
     {
-        return _nativeKeyboard.IsKeyReleased((Keys)key);
+        return StateOf(key).JustReleased;
     }
 
-    public bool WasKeyPressed(Key key)
+    public bool IsMouseButtonHeld(MouseButton button)
     {
-        return _nativeKeyboard.WasKeyDown((Keys)key);
+        return StateOf(button).Held;
     }
 
-    public InputState State(MouseButton button)
+    public bool IsMouseButtonJustPressed(MouseButton button)
     {
-        if (_nativeMouse.IsButtonDown((OpenTK.Windowing.GraphicsLibraryFramework.MouseButton)button))
-        {
-            if (_nativeMouse.WasButtonDown((OpenTK.Windowing.GraphicsLibraryFramework.MouseButton)button))
-            {
-                return InputState.Repeat;
-            }
-
-            return InputState.Press;
-        }
-
-        return InputState.Release;
+        return StateOf(button).JustPressed;
     }
 
-    public bool IsMouseButtonPressed(MouseButton button)
+    public bool IsMouseButtonJustReleased(MouseButton button)
     {
-        return _nativeMouse.IsButtonDown((OpenTK.Windowing.GraphicsLibraryFramework.MouseButton)button);
+        return StateOf(button).JustReleased;
     }
 
-    public bool IsMouseButtonReleased(MouseButton button)
+    // This class only samples the two levels OpenTK keeps (this frame and the previous frame, which OpenTK
+    // advances once per update frame). Turning two levels into an edge is ButtonState's job, so that logic can
+    // be tested without a window.
+    private ButtonState StateOf(Key key)
     {
-        return !_nativeMouse.WasButtonDown((OpenTK.Windowing.GraphicsLibraryFramework.MouseButton)button);
+        var native = (Keys)key;
+        return new ButtonState(_nativeKeyboard.IsKeyDown(native), _nativeKeyboard.WasKeyDown(native));
     }
 
-    public bool WasMouseButtonPressed(MouseButton button)
+    private ButtonState StateOf(MouseButton button)
     {
-        return _nativeMouse.WasButtonDown((OpenTK.Windowing.GraphicsLibraryFramework.MouseButton)button);
-    }
-
-    public bool StartDragging(MouseButton button)
-    {
-        return !WasMouseButtonPressed(button) &&
-               IsMouseButtonPressed(button);
-    }
-
-    public bool IsDragging(MouseButton button)
-    {
-        return WasMouseButtonPressed(button) &&
-               IsMouseButtonPressed(button);    
-    }
-
-    public bool StopDragging(MouseButton button)
-    {
-        return WasMouseButtonPressed(button) &&
-               !IsMouseButtonPressed(button);
+        var native = (OpenTK.Windowing.GraphicsLibraryFramework.MouseButton)button;
+        return new ButtonState(_nativeMouse.IsButtonDown(native), _nativeMouse.WasButtonDown(native));
     }
 
     public Vector2 MouseScroll => GLExtensions.Vector2(_nativeMouse.Scroll);

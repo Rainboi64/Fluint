@@ -14,5 +14,6 @@
     <ItemGroup>
         <ProjectReference Include="..\..\src\Fluint.Graphics.Base\Fluint.Graphics.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Editor.Base\Fluint.Editor.Base.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Input.Base\Fluint.Input.Base.csproj"/>
     </ItemGroup>
 </Project>

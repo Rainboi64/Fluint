@@ -13,9 +13,15 @@ public interface IGeometrySystem : ISystem<IGeometryMesh>, IModule
     bool RenderSurfaces  { get; set; }
     bool RenderWireframe { get; set; }
 
+    // Picking returns the hit nearest to the ray's origin, across every mesh.
     bool Pick(Ray ray, out IVertex vertex);
     bool Pick(Ray ray, out IEdge edge);
     bool Pick(Ray ray, out IFace face);
+
+    // The same, looking only inside one mesh (Edit mode picks inside the active mesh).
+    bool Pick(Ray ray, IGeometryMesh mesh, out IVertex vertex);
+    bool Pick(Ray ray, IGeometryMesh mesh, out IEdge edge);
+    bool Pick(Ray ray, IGeometryMesh mesh, out IFace face);
 
     void RegisterOperation(IGeometryOperation operation);
     void ApplyOperation(string name, IGeometryMesh mesh);

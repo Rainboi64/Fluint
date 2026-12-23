@@ -206,9 +206,9 @@ public class ImGuiPuppet33 : IPuppet
     {
         var io = ImGui.GetIO();
 
-        io.MouseDown[0] = inputManager.IsMouseButtonPressed(MouseButton.Left);
-        io.MouseDown[1] = inputManager.IsMouseButtonPressed(MouseButton.Right);
-        io.MouseDown[2] = inputManager.IsMouseButtonPressed(MouseButton.Middle);
+        io.MouseDown[0] = inputManager.IsMouseButtonHeld(MouseButton.Left);
+        io.MouseDown[1] = inputManager.IsMouseButtonHeld(MouseButton.Right);
+        io.MouseDown[2] = inputManager.IsMouseButtonHeld(MouseButton.Middle);
 
         io.MousePos = new Vector2(inputManager.MouseLocation.X, inputManager.MouseLocation.Y);
 

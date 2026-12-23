@@ -1,5 +1,8 @@
 using System;
+using Fluint.Layer.Editor.Tools;
+using Fluint.Layer.Editor.Viewport;
 using Fluint.Layer.Graphics;
+using Fluint.Layer.Input;
 using Fluint.Layer.Mathematics;
 using ImGuiNET;
 using SNV2 = System.Numerics.Vector2;
@@ -10,7 +13,7 @@ namespace Fluint.Editor.Base.Gizmos;
 /// Draws a fixed-size orientation cube in the top-right viewport corner.
 /// Uses a rotation-only VP so the widget never scales with world distance.
 /// </summary>
-public sealed class ViewCubeRenderer
+public sealed class ViewCubeRenderer : IInputLayer
 {
     private const float CubeSize = 80f;
     private const float Padding  = 10f;
@@ -32,6 +35,23 @@ public sealed class ViewCubeRenderer
     public ViewCubeRenderer(ICamera camera)
     {
         _camera = camera;
+    }
+
+    /// <summary>
+    ///     The input half: a press on the cube belongs to the cube, so it is consumed here, before any tool can
+    ///     read it as a click on the scene behind. Which face was hit is worked out in <see cref="Tick(Vector2, bool, Vector2, Vector2)" />,
+    ///     where the faces are laid out for drawing.
+    /// </summary>
+    public void Tick(IViewportContext context, InputFrame input)
+    {
+        var left = context.Viewport.Width - CubeSize - Padding;
+        var over = input.Pointer.X >= left && input.Pointer.X <= left + CubeSize &&
+                   input.Pointer.Y >= Padding && input.Pointer.Y <= Padding + CubeSize;
+
+        if (over && input.IsMouseButtonJustPressed(MouseButton.Left))
+        {
+            input.ConsumeMouse();
+        }
     }
 
     public void Tick(Vector2 mousePos, bool mouseClicked, Vector2 vpPos, Vector2 vpSize)
