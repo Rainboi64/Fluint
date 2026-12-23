@@ -756,6 +756,11 @@ internal sealed class Suite
         var puppet = new ImGuiPuppet(_logger, new StubConfiguration(), _device, _factory);
         puppet.SetPossessed(window);
         puppet.OnLoad();
+        unsafe
+        {
+            // Keeps ImGui from leaving an imgui.ini in the current folder.
+            ImGui.GetIO().NativePtr->IniFilename = null;
+        }
 
         // One borderless ImGui window that shows the viewport image over the bottom half only.
         ImGui.SetNextWindowPos(new System.Numerics.Vector2(0, 0));

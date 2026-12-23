@@ -22,6 +22,10 @@ namespace Fluint.Layer.Runtime;
 ///             <c>--disable-module &lt;AssemblyName&gt;</c> (or <c>--disable-module=A,B</c>): skip every module
 ///             of that DLL for this run only. The manifest file is not changed.
 ///         </item>
+///         <item>
+///             <c>--backend &lt;Name&gt;</c> (or <c>--backend=Name</c>): draw with this graphics backend, for
+///             example <c>Metal</c> or <c>Vulkan</c>, instead of the preferred one. For this run only.
+///         </item>
 ///     </list>
 /// </remarks>
 public class InstanceManager
@@ -34,6 +38,7 @@ public class InstanceManager
 
     private const string RebuildArgument = "--rebuild";
     private const string DisableModuleArgument = "--disable-module";
+    private const string BackendArgument = "--backend";
 
     private static readonly JsonSerializerOptions ReadOptions = new()
     {
@@ -114,7 +119,21 @@ public class InstanceManager
 
         configureModules?.Invoke(_moduleManifest);
 
+        ModuleNativeLibraries.Register(modulesFolder);
+
+        // Last, so that a backend switched off by any of the above is not a candidate any more.
+        GraphicsBackend = GraphicsBackendSelector.Select(_moduleManifest,
+            ParseValues(arguments, BackendArgument, "a backend name").LastOrDefault(), manifestFolder);
+
         _collection = ModulesManager.LoadManifest(_moduleManifest, manifestFolder, configureServices);
+    }
+
+    /// <summary>
+    ///     The name of the graphics backend in use; null when none is installed.
+    /// </summary>
+    public string GraphicsBackend
+    {
+        get;
     }
 
     public IReadOnlyDictionary<int, IRuntime> Instances => _instances;
@@ -286,33 +305,33 @@ public class InstanceManager
 
     private static IEnumerable<string> ParseDisabledModules(string[] arguments)
     {
+        return ParseValues(arguments, DisableModuleArgument, "an assembly name")
+            .SelectMany(value =>
+                value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
+
+    /// <summary>
+    ///     The values given to a command-line option, written as <c>--option value</c> or <c>--option=value</c>.
+    /// </summary>
+    private static IEnumerable<string> ParseValues(string[] arguments, string option, string expected)
+    {
         for (var index = 0; index < arguments.Length; index++)
         {
             var argument = arguments[index];
-            string value;
 
-            if (string.Equals(argument, DisableModuleArgument, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(argument, option, StringComparison.OrdinalIgnoreCase))
             {
                 if (index + 1 >= arguments.Length)
                 {
-                    ConsoleHelper.WriteWarning($"{DisableModuleArgument} needs an assembly name after it.");
+                    ConsoleHelper.WriteWarning($"{option} needs {expected} after it.");
                     yield break;
                 }
 
-                value = arguments[++index];
+                yield return arguments[++index];
             }
-            else if (argument.StartsWith(DisableModuleArgument + "=", StringComparison.OrdinalIgnoreCase))
+            else if (argument.StartsWith(option + "=", StringComparison.OrdinalIgnoreCase))
             {
-                value = argument[(DisableModuleArgument.Length + 1)..];
-            }
-            else
-            {
-                continue;
-            }
-
-            foreach (var name in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            {
-                yield return name;
+                yield return argument[(option.Length + 1)..];
             }
         }
     }

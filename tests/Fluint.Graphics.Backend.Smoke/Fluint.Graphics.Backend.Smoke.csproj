@@ -19,6 +19,7 @@
         <ProjectReference Include="..\..\src\Fluint.Graphics.API.Metal\Fluint.Graphics.API.Metal.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Graphics.API.VK\Fluint.Graphics.API.VK.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Graphics.Base\Fluint.Graphics.Base.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Editor.Base\Fluint.Editor.Base.csproj"/>
     </ItemGroup>
 
 </Project>

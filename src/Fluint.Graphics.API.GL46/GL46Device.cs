@@ -13,8 +13,9 @@ using Fluint.Layer.Graphics.API;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Windowing.Common;
 
-// macOS never went past OpenGL 4.1, so this backend cannot start there.
-[assembly: GraphicsBackend("GL46", Family = "GL", Priority = 20, Platforms = ["windows", "linux"])]
+// macOS never went past OpenGL 4.1, so this backend cannot start there. Nobody has run it on real hardware yet, hence
+// the low priority: it has to be asked for.
+[assembly: GraphicsBackend("GL46", Family = "GL", Priority = 2, Platforms = ["windows", "linux"])]
 
 namespace Fluint.Graphics.API.GL46;
 

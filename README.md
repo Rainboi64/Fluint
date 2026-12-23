@@ -46,15 +46,16 @@ Currently these modules include :
 * [``Fluint.StateManagement.Base``](.) is a module which contains separate pieces of logic which are reusable across the entirety of the project.
 
 There are also engine modules, which house components for rendering in different APIs, and these include :
-* [``Fluint.Graphics.API.GLCommon``](.) holds everything the OpenGL backends share: window, input, UI renderer, shaders and the implementation of the graphics contracts.
+* [``Fluint.Graphics.API.Common``](.) holds everything the backends share: window, input, UI renderer, command recording, shaders and the shader compiler, and the core of the Metal and Vulkan backends.
+* [``Fluint.Graphics.API.GLCommon``](.) holds what the OpenGL backends share.
 * [``Fluint.Graphics.API.GL33``](.) is the OpenGL 3.3 backend and the default one. It also runs on macOS.
-* [``Fluint.Graphics.API.GL46``](.) is the OpenGL 4.6 backend. It only replaces the calls that differ from 3.3 and needs Windows or Linux.
+* [``Fluint.Graphics.API.GL46``](.) is the OpenGL 4.6 backend. It only replaces the calls that differ from 3.3, needs Windows or Linux, and has not been run on real hardware yet.
+* [``Fluint.Graphics.API.Metal``](.) is the Metal backend, for macOS.
+* [``Fluint.Graphics.API.VK``](.) is the Vulkan 1.3 backend. On macOS it runs on MoltenVK, which comes with it.
 * [``Fluint.Graphics.API.D3D11``](.) **[NOT STARTED]** is the placeholder for a Direct3D 11 backend.
 * [``Fluint.Graphics.API.D3D12``](.) **[NOT STARTED]** is the placeholder for a Direct3D 12 backend.
-* [``Fluint.Graphics.API.VK``](.) **[NOT STARTED]** is the placeholder for a Vulkan backend.
-* [``Fluint.Graphics.API.Metal``](.) **[NOT STARTED]** is the placeholder for a Metal backend.
 
-Only one backend can be active. The default one builds into `base/`, the folder the runtime loads modules from; every other backend builds into `backends/<name>/` next to it.
+One backend is active at a time. Choose it when starting the editor: `./run.sh --backend Metal` (or `GL33`, `GL46`, `Vulkan`).
 
 ## License
 

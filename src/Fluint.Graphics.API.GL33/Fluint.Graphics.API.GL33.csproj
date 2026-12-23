@@ -7,9 +7,6 @@
         <RootNamespace>Fluint.Graphics.API.GL33</RootNamespace>
     </PropertyGroup>
 
-    <!-- GL33 is the default backend: it is the only one that builds into the module folder the runtime scans.
-         Every other backend builds into backends\<name> next to it, so the layout never holds two active
-         backends at once. -->
     <PropertyGroup Condition="'$(Configuration)'=='Debug With Modules Setup'">
         <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
         <OutputPath>$(SolutionDir)output\debug\$(Platform)\base</OutputPath>

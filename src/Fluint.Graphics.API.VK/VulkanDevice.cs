@@ -20,7 +20,7 @@ using Silk.NET.Vulkan.Extensions.EXT;
 using Silk.NET.Vulkan.Extensions.KHR;
 using VkFormat = Silk.NET.Vulkan.Format;
 
-[assembly: GraphicsBackend("VK", Priority = 1)]
+[assembly: GraphicsBackend("VK", Aliases = ["Vulkan"], Priority = 1)]
 
 namespace Fluint.Graphics.API.VK;
 
