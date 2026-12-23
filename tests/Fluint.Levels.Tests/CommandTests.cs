@@ -267,6 +267,32 @@ public sealed class CommandTests : IDisposable
     }
 
     [Fact]
+    public void APrefabIsStartedEmptyAndALevelIsSavedAsOneWithoutBecomingIt()
+    {
+        const string box = """{"op": "create_box", "name": "box", "min": [0,0,0], "max": [1,1,1]}""";
+        Do("level-new", new { prefab = true });
+        Assert.True(_host.Workspace.Current!.IsPrefab);
+        Assert.True(Do("level").GetProperty("open")[0].GetProperty("prefab").GetBoolean());
+        Do("level-edit", new { operations = box });
+        Assert.Equal("prefabs/door.prefab", Do("level-save", new { file = "door" }).GetProperty("file").GetString());
+        Assert.True(_host.Workspace.Current!.IsPrefab);
+
+        Do("level-new");
+        var level = _host.Workspace.Current!;
+        Do("level-edit", new { operations = box });
+        Assert.False(level.IsPrefab);
+        Assert.Contains("name", Fail("level-save", new { copy = true }));
+        Assert.Contains("open as another", Fail("level-save", new { file = "door.prefab", copy = true }));
+        Assert.Equal("prefabs/shed.prefab", Do("level-save", new { file = "shed.prefab", copy = true }).GetProperty("file").GetString());
+        Assert.Same(level, _host.Workspace.Current);
+        Assert.Equal((null, true), (level.Path, level.IsModified));
+        Do("level-edit", new { operations = """{"op": "place_copy", "prefab": "shed", "position": [5,0,0]}""" });
+        Assert.Contains("contains itself", Fail("level-save", new { file = "shed.prefab", copy = true, overwrite = true }));
+        Do("level-save", new { file = "house" });
+        Assert.Contains("itself", Fail("level-save", new { file = "house", copy = true }));
+    }
+
+    [Fact]
     public void FilesStayInTheProjectFolderAndAreNotReplacedByAccident()
     {
         Do("level-new");

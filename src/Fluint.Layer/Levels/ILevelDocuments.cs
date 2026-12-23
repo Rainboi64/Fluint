@@ -47,6 +47,16 @@ public interface ILevelDocuments : IModule
     void Save(LevelDocument document, string? path = null, bool overwrite = false);
 
     /// <summary>
+    ///     Writes what is in the document to another file, and leaves the document as it is: it keeps its own file and its
+    ///     unsaved changes. With a path that ends in <c>.prefab</c> a level becomes a prefab, whose origin is the zero point of the level.
+    /// </summary>
+    /// <param name="document">What to write.</param>
+    /// <param name="path">Not the file of the document itself.</param>
+    /// <param name="overwrite">Replace what is there.</param>
+    /// <exception cref="LevelEditException">As <see cref="Save" />, or it cannot be a prefab, see <see cref="IPrefabs.CheckUsable" />.</exception>
+    void SaveCopy(LevelDocument document, string path, bool overwrite = false);
+
+    /// <summary>
     ///     Whether the document's file was changed, moved or deleted by something else since it was opened or saved, for
     ///     example by a Git checkout. False for a document without a file. It reads the file.
     /// </summary>

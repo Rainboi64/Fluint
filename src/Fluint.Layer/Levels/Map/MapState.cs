@@ -136,6 +136,14 @@ public sealed class MapState
         get;
     } = [];
 
+    /// <summary>
+    ///     Where the person was before they opened a prefab, newest last, for the way back. Some may be closed by now.
+    /// </summary>
+    public List<LevelDocument> CameFrom
+    {
+        get;
+    } = [];
+
     /// <summary>The session of the person at the screen in a level.</summary>
     public LevelSession SessionIn(LevelDocument document)
     {
