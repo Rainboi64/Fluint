@@ -195,7 +195,7 @@ public class SubtractTests
     }
 
     [Fact]
-    public void AWindowCanBeMovedAcrossItsFaceAndIsReportedWhenItLeaves()
+    public void AWindowCanBeMovedAcrossItsFaceButNotOutOfIt()
     {
         using var level = Wall(Hole(2, 1, 3, 2));
         var window = Around(level, new Vector3(2, 1, 0), new Vector3(3, 2, 0.2f));
@@ -204,8 +204,7 @@ public class SubtractTests
         Assert.Equal(WallVolume - 0.2, level.Check("wall").Volume!.Value, 4);
         AssertDrawnRight(level.Host, level.Solid("wall"));
 
-        level.Do($$"""{"op": "move_elements", "object": "wall", "vertices": [{{window}}], "by": [5, 0, 0]}""");
-        Assert.Contains(level.Check("wall").Problems, problem => problem.Kind == SolidProblemKind.SelfCrossing);
+        Assert.Equal("crosses_itself", level.Fail($$"""{"op": "move_elements", "object": "wall", "vertices": [{{window}}], "by": [5, 0, 0]}""").Code);
     }
 
     [Fact]
