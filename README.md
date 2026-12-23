@@ -26,6 +26,9 @@ included is also a shell script for building and running fluint in the output di
 ## Running 
 `./run.sh` builds Fluint and starts the editor. Nothing has to be copied by hand: native libraries are found inside the modules folder. Open the 3D view with **Tools → Camera**.
 
+### AI agents
+Start Fluint with `--mcp` and point the agent at `tools/fluint-mcp.py`, for example `claude mcp add fluint -- python3 "$PWD/tools/fluint-mcp.py"`. It reads the access token by itself and reconnects when Fluint is restarted.
+
 ## Modules
 
 you can access the ``Fluint.Layer`` documentation by clicking [here](.).
