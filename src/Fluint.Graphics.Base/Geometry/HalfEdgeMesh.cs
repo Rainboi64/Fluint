@@ -64,8 +64,7 @@ public class HalfEdgeMesh : IGeometryMesh
         for (var i = 0; i < n; i++)
         {
             var v = (GeometryVertex)vertices[i];
-            if (v.HalfEdge == null)
-                v.HalfEdge = halfEdges[i];
+            v.HalfEdge ??= halfEdges[i];
         }
 
         for (var i = 0; i < n; i++)

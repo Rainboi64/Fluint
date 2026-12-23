@@ -146,15 +146,14 @@ public struct Plane : IEquatable<Plane>, IFormattable
     {
         get
         {
-            switch (index)
+            return index switch
             {
-                case 0: return Normal.X;
-                case 1: return Normal.Y;
-                case 2: return Normal.Z;
-                case 3: return D;
-            }
-
-            throw new ArgumentOutOfRangeException(nameof(index), "Indices for Plane run from 0 to 3, inclusive.");
+                0 => Normal.X,
+                1 => Normal.Y,
+                2 => Normal.Z,
+                3 => D,
+                _ => throw new ArgumentOutOfRangeException(nameof(index), "Indices for Plane run from 0 to 3, inclusive."),
+            };
         }
 
         set
@@ -941,7 +940,7 @@ public struct Plane : IEquatable<Plane>, IFormattable
     /// </returns>
     public override bool Equals(object value)
     {
-        if (!(value is Plane))
+        if (value is not Plane)
         {
             return false;
         }

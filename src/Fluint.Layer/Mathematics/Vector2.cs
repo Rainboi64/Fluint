@@ -126,13 +126,12 @@ public struct Vector2 : IEquatable<Vector2>, IFormattable
     {
         get
         {
-            switch (index)
+            return index switch
             {
-                case 0: return X;
-                case 1: return Y;
-            }
-
-            throw new ArgumentOutOfRangeException(nameof(index), "Indices for Vector2 run from 0 to 1, inclusive.");
+                0 => X,
+                1 => Y,
+                _ => throw new ArgumentOutOfRangeException(nameof(index), "Indices for Vector2 run from 0 to 1, inclusive."),
+            };
         }
 
         set
@@ -1658,7 +1657,7 @@ public struct Vector2 : IEquatable<Vector2>, IFormattable
     /// </returns>
     public override bool Equals(object value)
     {
-        if (!(value is Vector2))
+        if (value is not Vector2)
         {
             return false;
         }

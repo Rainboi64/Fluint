@@ -193,7 +193,7 @@ public class XmlContainerNode : IXmlNode
                     var script = attribute.InnerText;
                     if (script.StartsWith("$"))
                     {
-                        var state = CSharpScript.RunAsync(script.Substring(1), CompileOptions, component, component.GetType()).Result;
+                        var state = CSharpScript.RunAsync(script[1..], CompileOptions, component, component.GetType()).Result;
                         property.SetValue(component, state.ReturnValue);
                     }
                     else

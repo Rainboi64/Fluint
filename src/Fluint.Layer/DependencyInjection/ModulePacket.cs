@@ -80,12 +80,7 @@ public class ModulePacket
 
     private object CreateInstance(Type target, Type[] generics)
     {
-        var constructor = target.GetConstructors().FirstOrDefault();
-        if (constructor is null)
-        {
-            throw new ModuleException(target);
-        }
-
+        var constructor = target.GetConstructors().FirstOrDefault() ?? throw new ModuleException(target);
         var parameters = constructor.GetParameters();
 
         if (target.ContainsGenericParameters)

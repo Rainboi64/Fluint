@@ -438,7 +438,7 @@ public struct Ray : IEquatable<Ray>, IFormattable
     /// </returns>
     public override bool Equals(object value)
     {
-        if (!(value is Ray))
+        if (value is not Ray)
         {
             return false;
         }

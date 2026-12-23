@@ -493,7 +493,7 @@ public struct BoundingSphere : IEquatable<BoundingSphere>, IFormattable
     /// </returns>
     public override bool Equals(object value)
     {
-        if (!(value is BoundingSphere))
+        if (value is not BoundingSphere)
         {
             return false;
         }

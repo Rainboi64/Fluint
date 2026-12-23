@@ -495,7 +495,7 @@ public static class Collision
             }
         }
 
-        denominator = denominator * denominator;
+        denominator *= denominator;
 
         //3x3 matrix for the first ray.
         var m11 = ray2.Position.X - ray1.Position.X;

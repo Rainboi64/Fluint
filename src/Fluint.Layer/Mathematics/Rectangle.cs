@@ -373,7 +373,7 @@ public struct Rectangle : IEquatable<Rectangle>
     /// </returns>
     public override bool Equals(object obj)
     {
-        if (!(obj is Rectangle))
+        if (obj is not Rectangle)
         {
             return false;
         }
@@ -468,7 +468,7 @@ public struct Rectangle : IEquatable<Rectangle>
 
     internal void MakeXYAndWidthHeight()
     {
-        Right = Right - Left;
-        Bottom = Bottom - Top;
+        Right -= Left;
+        Bottom -= Top;
     }
 }

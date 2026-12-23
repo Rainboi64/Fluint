@@ -35,7 +35,7 @@ public class Entity : IEntity
             return true;
         }
 
-        component = default(T);
+        component = default;
         return false;
     }
 }

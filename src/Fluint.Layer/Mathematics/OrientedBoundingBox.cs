@@ -861,7 +861,7 @@ public struct OrientedBoundingBox : IEquatable<OrientedBoundingBox>, IFormattabl
     /// </returns>
     public override bool Equals(object value)
     {
-        if (!(value is OrientedBoundingBox))
+        if (value is not OrientedBoundingBox)
         {
             return false;
         }

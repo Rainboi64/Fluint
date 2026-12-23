@@ -35,26 +35,13 @@ public class SerilogLogger : ILogger
             .WriteTo.File(exePath + "/logs/log-.log", rollingInterval: RollingInterval.Day)
             .WriteTo.Conditional( (log) =>
             {
-                NotificationType level;
-                switch (log.Level)
+                var level = log.Level switch
                 {
-                    case LogEventLevel.Error:
-                    case LogEventLevel.Fatal:
-                        level = NotificationType.Error;
-                        break;
-                    default:
-                    case LogEventLevel.Warning:
-                        level = NotificationType.Warning;
-                        break;
-
-                    case LogEventLevel.Debug:
-                        level = NotificationType.Debug;
-                        break;
-                    case LogEventLevel.Verbose:
-                    case LogEventLevel.Information:
-                        level = NotificationType.Information;
-                        break;
-                }
+                    LogEventLevel.Error or LogEventLevel.Fatal => NotificationType.Error,
+                    LogEventLevel.Debug => NotificationType.Debug,
+                    LogEventLevel.Verbose or LogEventLevel.Information => NotificationType.Information,
+                    _ => NotificationType.Warning,
+                };
                 GetProvider().AddNotification(level, "Message", string.Format( log.RenderMessage(), "Hello"));
                 return true;
             }, (config) =>

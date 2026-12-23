@@ -282,15 +282,14 @@ public partial struct Color : IEquatable<Color>, IFormattable
     {
         get
         {
-            switch (index)
+            return index switch
             {
-                case 0: return R;
-                case 1: return G;
-                case 2: return B;
-                case 3: return A;
-            }
-
-            throw new ArgumentOutOfRangeException(nameof(index), "Indices for Color run from 0 to 3, inclusive.");
+                0 => R,
+                1 => G,
+                2 => B,
+                3 => A,
+                _ => throw new ArgumentOutOfRangeException(nameof(index), "Indices for Color run from 0 to 3, inclusive."),
+            };
         }
 
         set
@@ -1321,7 +1320,7 @@ public partial struct Color : IEquatable<Color>, IFormattable
     /// </returns>
     public override bool Equals(object value)
     {
-        if (!(value is Color))
+        if (value is not Color)
         {
             return false;
         }

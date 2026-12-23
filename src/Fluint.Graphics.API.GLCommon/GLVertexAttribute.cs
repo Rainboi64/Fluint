@@ -24,42 +24,15 @@ public readonly struct GLVertexAttribute
         Components = components;
         Offset = offset;
 
-        switch (type)
+        Stride = type switch
         {
-            case VertexAttribType.Float:
-                Stride = sizeof(float);
-                break;
-            
-            case VertexAttribType.UnsignedByte:
-            case VertexAttribType.Byte:
-                Stride = sizeof(byte);
-                break;
-            
-            case VertexAttribType.UnsignedInt:
-            case VertexAttribType.Int:
-            case VertexAttribType.Fixed:
-            case VertexAttribType.UnsignedInt2101010Rev:
-            case VertexAttribType.UnsignedInt10F11F11FRev:
-            case VertexAttribType.Int2101010Rev:
-                Stride = sizeof(int);
-                break;
-            
-            case VertexAttribType.UnsignedShort:
-            case VertexAttribType.Short:
-                Stride = sizeof(short);
-                break;
-            
-            case VertexAttribType.Double:
-                Stride = sizeof(double);
-                break;
-            
-            case VertexAttribType.HalfFloat:
-                Stride = sizeof(float) / 2;
-                break;
-
-            default:
-                Stride = 0;
-                break;
-        }
+            VertexAttribType.Float => sizeof(float),
+            VertexAttribType.UnsignedByte or VertexAttribType.Byte => sizeof(byte),
+            VertexAttribType.UnsignedInt or VertexAttribType.Int or VertexAttribType.Fixed or VertexAttribType.UnsignedInt2101010Rev or VertexAttribType.UnsignedInt10F11F11FRev or VertexAttribType.Int2101010Rev => sizeof(int),
+            VertexAttribType.UnsignedShort or VertexAttribType.Short => sizeof(short),
+            VertexAttribType.Double => sizeof(double),
+            VertexAttribType.HalfFloat => sizeof(float) / 2,
+            _ => 0,
+        };
     }
 }

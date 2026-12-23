@@ -373,31 +373,30 @@ public struct Matrix5x4 : IEquatable<Matrix5x4>, IFormattable
     {
         get
         {
-            switch (index)
+            return index switch
             {
-                case 0: return M11;
-                case 1: return M12;
-                case 2: return M13;
-                case 3: return M14;
-                case 4: return M21;
-                case 5: return M22;
-                case 6: return M23;
-                case 7: return M24;
-                case 8: return M31;
-                case 9: return M32;
-                case 10: return M33;
-                case 11: return M34;
-                case 12: return M41;
-                case 13: return M42;
-                case 14: return M43;
-                case 15: return M44;
-                case 16: return M51;
-                case 17: return M52;
-                case 18: return M53;
-                case 19: return M54;
-            }
-
-            throw new ArgumentOutOfRangeException(nameof(index), "Indices for Matrix5x4 run from 0 to 19, inclusive.");
+                0 => M11,
+                1 => M12,
+                2 => M13,
+                3 => M14,
+                4 => M21,
+                5 => M22,
+                6 => M23,
+                7 => M24,
+                8 => M31,
+                9 => M32,
+                10 => M33,
+                11 => M34,
+                12 => M41,
+                13 => M42,
+                14 => M43,
+                15 => M44,
+                16 => M51,
+                17 => M52,
+                18 => M53,
+                19 => M54,
+                _ => throw new ArgumentOutOfRangeException(nameof(index), "Indices for Matrix5x4 run from 0 to 19, inclusive."),
+            };
         }
 
         set
@@ -1198,7 +1197,7 @@ public struct Matrix5x4 : IEquatable<Matrix5x4>, IFormattable
     /// </returns>
     public override bool Equals(object value)
     {
-        if (!(value is Matrix5x4))
+        if (value is not Matrix5x4)
         {
             return false;
         }

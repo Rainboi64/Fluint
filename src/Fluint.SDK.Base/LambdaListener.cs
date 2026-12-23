@@ -168,7 +168,7 @@ public class LambdaListener : ILambdaListener
                 continue;
             }
 
-            yield return str.Substring(nextPiece, c - nextPiece);
+            yield return str[nextPiece..c];
             nextPiece = c + 1;
         }
 
@@ -181,7 +181,7 @@ public class LambdaListener : ILambdaListener
         if (input.Length >= 2 &&
             input[0] == quote && input[^1] == quote)
         {
-            return input.Substring(1, input.Length - 2);
+            return input[1..^1];
         }
 
         return input;

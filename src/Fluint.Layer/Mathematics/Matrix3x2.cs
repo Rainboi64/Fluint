@@ -229,17 +229,16 @@ public struct Matrix3x2
     {
         get
         {
-            switch (index)
+            return index switch
             {
-                case 0: return M11;
-                case 1: return M12;
-                case 2: return M21;
-                case 3: return M22;
-                case 4: return M31;
-                case 5: return M32;
-            }
-
-            throw new ArgumentOutOfRangeException(nameof(index), "Indices for Matrix3x2 run from 0 to 5, inclusive.");
+                0 => M11,
+                1 => M12,
+                2 => M21,
+                3 => M22,
+                4 => M31,
+                5 => M32,
+                _ => throw new ArgumentOutOfRangeException(nameof(index), "Indices for Matrix3x2 run from 0 to 5, inclusive."),
+            };
         }
 
         set
@@ -1178,7 +1177,7 @@ public struct Matrix3x2
     /// </returns>
     public override bool Equals(object value)
     {
-        if (!(value is Matrix3x2))
+        if (value is not Matrix3x2)
         {
             return false;
         }

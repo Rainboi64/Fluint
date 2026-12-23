@@ -150,7 +150,7 @@ public class Viewport : IEquatable<Viewport>
     /// </returns>
     public override bool Equals(object obj)
     {
-        if (!(obj is Viewport))
+        if (obj is not Viewport)
         {
             return false;
         }
@@ -243,7 +243,7 @@ public class Viewport : IEquatable<Viewport>
 
         if (!MathUtil.IsOne(a))
         {
-            vector = vector / a;
+            vector /= a;
         }
 
         vector.X = (vector.X + 1f) * 0.5f * Width + X;
@@ -286,7 +286,7 @@ public class Viewport : IEquatable<Viewport>
 
         if (!MathUtil.IsOne(a))
         {
-            vector = vector / a;
+            vector /= a;
         }
     }
 

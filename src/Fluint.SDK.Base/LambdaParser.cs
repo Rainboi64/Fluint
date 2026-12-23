@@ -106,12 +106,11 @@ public class LambdaParser : ILambdaParser
             return;
         }
 
-        var attribute = command
+
+        if (command
             .GetType()
             .GetCustomAttributes(typeof(ModuleAttribute), false)
-            .FirstOrDefault() as ModuleAttribute;
-
-        if (attribute is null)
+            .FirstOrDefault() is not ModuleAttribute attribute)
         {
             Console.WriteLine("This command does not offer help");
             return;

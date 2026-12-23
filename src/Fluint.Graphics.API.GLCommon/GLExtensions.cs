@@ -72,17 +72,12 @@ public static class GLExtensions
 
     public static PrimitiveType GLPrimitiveType(PrimitiveTopology primitiveTopology)
     {
-        switch (primitiveTopology)
+        return primitiveTopology switch
         {
-            case PrimitiveTopology.LineList:
-                return PrimitiveType.Lines;
-            case PrimitiveTopology.TriangleList:
-                return PrimitiveType.Triangles;
-
-            default:
-            case PrimitiveTopology.NotAssigned:
-                return 0;
-        }
+            PrimitiveTopology.LineList => PrimitiveType.Lines,
+            PrimitiveTopology.TriangleList => PrimitiveType.Triangles,
+            _ => 0,
+        };
     }
 
     public static TextureMagFilter MagFilterToOpenTK(this Filter filter)

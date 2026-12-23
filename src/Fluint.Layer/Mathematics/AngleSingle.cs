@@ -63,28 +63,14 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
     public AngleSingle(float angle, AngleType type)
     {
         radiansInt = 0;
-        switch (type)
+        radians = type switch
         {
-            case AngleType.Revolution:
-                radians = MathUtil.RevolutionsToRadians(angle);
-                break;
-
-            case AngleType.Degree:
-                radians = MathUtil.DegreesToRadians(angle);
-                break;
-
-            case AngleType.Radian:
-                radians = angle;
-                break;
-
-            case AngleType.Gradian:
-                radians = MathUtil.GradiansToRadians(angle);
-                break;
-
-            default:
-                radians = 0.0f;
-                break;
-        }
+            AngleType.Revolution => MathUtil.RevolutionsToRadians(angle),
+            AngleType.Degree => MathUtil.DegreesToRadians(angle),
+            AngleType.Radian => angle,
+            AngleType.Gradian => MathUtil.GradiansToRadians(angle),
+            _ => 0.0f,
+        };
     }
 
     /// <summary>
@@ -584,7 +570,7 @@ public struct AngleSingle : IComparable, IComparable<AngleSingle>, IEquatable<An
             return 1;
         }
 
-        if (!(other is AngleSingle))
+        if (other is not AngleSingle)
         {
             throw new ArgumentException("Argument must be of type Angle.", nameof(other));
         }

@@ -134,17 +134,13 @@ public struct Int3 : IEquatable<Int3>, IFormattable
     {
         get
         {
-            switch (index)
+            return index switch
             {
-                case 0:
-                    return X;
-                case 1:
-                    return Y;
-                case 2:
-                    return Z;
-            }
-
-            throw new ArgumentOutOfRangeException(nameof(index), "Indices for Int3 run from 0 to 2, inclusive.");
+                0 => X,
+                1 => Y,
+                2 => Z,
+                _ => throw new ArgumentOutOfRangeException(nameof(index), "Indices for Int3 run from 0 to 2, inclusive."),
+            };
         }
 
         set
@@ -638,7 +634,7 @@ public struct Int3 : IEquatable<Int3>, IFormattable
     /// </returns>
     public override bool Equals(object value)
     {
-        if (!(value is Int3))
+        if (value is not Int3)
         {
             return false;
         }

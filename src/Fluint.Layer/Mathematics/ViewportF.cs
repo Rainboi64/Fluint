@@ -153,7 +153,7 @@ public struct ViewportF : IEquatable<ViewportF>
     /// </returns>
     public override bool Equals(object obj)
     {
-        if (!(obj is ViewportF))
+        if (obj is not ViewportF)
         {
             return false;
         }
@@ -246,7 +246,7 @@ public struct ViewportF : IEquatable<ViewportF>
 
         if (!MathUtil.IsOne(a))
         {
-            vector = vector / a;
+            vector /= a;
         }
 
         vector.X = (vector.X + 1f) * 0.5f * Width + X;
@@ -289,7 +289,7 @@ public struct ViewportF : IEquatable<ViewportF>
 
         if (!MathUtil.IsOne(a))
         {
-            vector = vector / a;
+            vector /= a;
         }
     }
 

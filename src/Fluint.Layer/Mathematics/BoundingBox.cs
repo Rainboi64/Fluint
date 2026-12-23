@@ -511,7 +511,7 @@ public struct BoundingBox : IEquatable<BoundingBox>, IFormattable
     /// </returns>
     public override bool Equals(object value)
     {
-        if (!(value is BoundingBox))
+        if (value is not BoundingBox)
         {
             return false;
         }

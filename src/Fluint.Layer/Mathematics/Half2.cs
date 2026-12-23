@@ -179,7 +179,7 @@ public struct Half2 : IEquatable<Half2>
     /// </returns>
     public override bool Equals(object obj)
     {
-        if (!(obj is Half2))
+        if (obj is not Half2)
         {
             return false;
         }

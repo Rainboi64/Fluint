@@ -236,7 +236,7 @@ public struct Half
     /// </returns>
     public override bool Equals(object obj)
     {
-        if (!(obj is Half))
+        if (obj is not Half)
         {
             return false;
         }

@@ -274,20 +274,19 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     {
         get
         {
-            switch (index)
+            return index switch
             {
-                case 0: return M11;
-                case 1: return M12;
-                case 2: return M13;
-                case 3: return M21;
-                case 4: return M22;
-                case 5: return M23;
-                case 6: return M31;
-                case 7: return M32;
-                case 8: return M33;
-            }
-
-            throw new ArgumentOutOfRangeException(nameof(index), "Indices for Matrix3x3 run from 0 to 8, inclusive.");
+                0 => M11,
+                1 => M12,
+                2 => M13,
+                3 => M21,
+                4 => M22,
+                5 => M23,
+                6 => M31,
+                7 => M32,
+                8 => M33,
+                _ => throw new ArgumentOutOfRangeException(nameof(index), "Indices for Matrix3x3 run from 0 to 8, inclusive."),
+            };
         }
 
         set
@@ -915,7 +914,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
         {
             if ((exponent & 1) != 0)
             {
-                identity = identity * temp;
+                identity *= temp;
             }
 
             exponent /= 2;
@@ -1174,13 +1173,10 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
         //By separating the above algorithm into multiple lines, we actually increase accuracy.
         result = value;
 
-        result.Row2 = result.Row2 -
-                      Vector3.Dot(result.Row1, result.Row2) / Vector3.Dot(result.Row1, result.Row1) * result.Row1;
+        result.Row2 -= Vector3.Dot(result.Row1, result.Row2) / Vector3.Dot(result.Row1, result.Row1) * result.Row1;
 
-        result.Row3 = result.Row3 -
-                      Vector3.Dot(result.Row1, result.Row3) / Vector3.Dot(result.Row1, result.Row1) * result.Row1;
-        result.Row3 = result.Row3 -
-                      Vector3.Dot(result.Row2, result.Row3) / Vector3.Dot(result.Row2, result.Row2) * result.Row2;
+        result.Row3 -= Vector3.Dot(result.Row1, result.Row3) / Vector3.Dot(result.Row1, result.Row1) * result.Row1;
+        result.Row3 -= Vector3.Dot(result.Row2, result.Row3) / Vector3.Dot(result.Row2, result.Row2) * result.Row2;
     }
 
     /// <summary>
@@ -1249,11 +1245,11 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
 
         result.Row1 = Vector3.Normalize(result.Row1);
 
-        result.Row2 = result.Row2 - Vector3.Dot(result.Row1, result.Row2) * result.Row1;
+        result.Row2 -= Vector3.Dot(result.Row1, result.Row2) * result.Row1;
         result.Row2 = Vector3.Normalize(result.Row2);
 
-        result.Row3 = result.Row3 - Vector3.Dot(result.Row1, result.Row3) * result.Row1;
-        result.Row3 = result.Row3 - Vector3.Dot(result.Row2, result.Row3) * result.Row2;
+        result.Row3 -= Vector3.Dot(result.Row1, result.Row3) * result.Row1;
+        result.Row3 -= Vector3.Dot(result.Row2, result.Row3) * result.Row2;
         result.Row3 = Vector3.Normalize(result.Row3);
     }
 
@@ -2331,7 +2327,7 @@ public struct Matrix3x3 : IEquatable<Matrix3x3>, IFormattable
     /// </returns>
     public override bool Equals(object value)
     {
-        if (!(value is Matrix3x3))
+        if (value is not Matrix3x3)
         {
             return false;
         }

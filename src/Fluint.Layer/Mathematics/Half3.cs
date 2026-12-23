@@ -205,7 +205,7 @@ public struct Half3 : IEquatable<Half3>
     /// </returns>
     public override bool Equals(object obj)
     {
-        if (!(obj is Half3))
+        if (obj is not Half3)
         {
             return false;
         }

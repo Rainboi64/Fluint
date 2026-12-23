@@ -206,7 +206,7 @@ public class ConsoleKeyHandler
             var left = Console.CursorLeft;
             var top = Console.CursorTop;
 
-            var str = _buffer.ToString().Substring(_cursorPosition);
+            var str = _buffer.ToString()[_cursorPosition..];
             _buffer.Insert(_cursorPosition, c);
 
             Console.Write(c + str);
@@ -250,7 +250,7 @@ public class ConsoleKeyHandler
         var index = _cursorPosition;
         _buffer.Remove(index, 1);
 
-        var replacement = _buffer.ToString().Substring(index);
+        var replacement = _buffer.ToString()[index..];
 
         var left = Console.CursorLeft;
         var top = Console.CursorTop;

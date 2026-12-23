@@ -362,7 +362,7 @@ public struct RectangleF : IEquatable<RectangleF>
     /// </returns>
     public override bool Equals(object obj)
     {
-        if (!(obj is RectangleF))
+        if (obj is not RectangleF)
         {
             return false;
         }
