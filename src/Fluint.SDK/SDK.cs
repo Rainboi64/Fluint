@@ -27,7 +27,11 @@ public class Sdk
         using var storage = ApplicationDatabase.OpenOrRecover(null, aside => ConsoleHelper.WriteWarning(
             $"The state database was damaged and has been replaced by an empty one. The old file was kept as \"{aside}\"."));
 
-        var manager = new InstanceManager(manifest, configureServices: storage.RegisterWith);
+        var manager = new InstanceManager(manifest, configureServices: services =>
+        {
+            storage.RegisterWith(services);
+            LevelFileStore.RegisterWith(services, manifest.CommandLineArguments);
+        });
 
         manager.CreateInstance<SdkInstance>();
         manager.StartAll();
