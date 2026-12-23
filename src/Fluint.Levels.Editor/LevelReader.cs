@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
 
 namespace Fluint.Levels.Editor;
 
@@ -81,6 +82,7 @@ internal static class LevelReader
     private static bool IsKnown(string typeName, out Type type)
     {
         return ComponentTypes.TryGetType(typeName, out type!) && type.Assembly == typeof(LevelDocument).Assembly
-                                                             && type != typeof(UnknownComponents);
+                                                             && type != typeof(UnknownComponents)
+                                                             && !typeName.StartsWith(MaterialPartAttribute.Prefix, StringComparison.Ordinal);
     }
 }

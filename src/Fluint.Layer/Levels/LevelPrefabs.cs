@@ -106,7 +106,7 @@ public sealed class LevelPrefabs
     }
 
     /// <summary>The colour that a prefab gives a material. With several, the first by path decides, so it is always the same.</summary>
-    internal MaterialColor? ColorSetFor(string material)
+    public MaterialColor? ColorSetFor(string material)
     {
         return Contents.Count == 0 ? null
             : Contents.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value.Source?.OwnColorOf(material))

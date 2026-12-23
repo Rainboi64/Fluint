@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
 
 namespace Fluint.Levels.Queries;
 
@@ -18,7 +19,8 @@ namespace Fluint.Levels.Queries;
 ///     last word that fits wins, because English puts what something is at the end: a "wood stone" is a stone. Anything
 ///     else gets one of many quiet colours, chosen by a <i>hash</i>: a number calculated from the letters.
 /// </remarks>
-public sealed class MaterialPalette : IMaterialPalette
+/// <param name="materials">The files of materials. Null when no loaded module reads them.</param>
+public sealed class MaterialPalette(IMaterials? materials = null) : IMaterialPalette
 {
     private static readonly MaterialColor Unnamed = new(0xd2, 0xd2, 0xd0);
     private static readonly MaterialColor Missing = new(0xe0, 0x21, 0x8a); // Nothing in a level looks like this by accident.
@@ -26,7 +28,7 @@ public sealed class MaterialPalette : IMaterialPalette
     public MaterialColor ColorOf(LevelDocument document, string material)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return document.ColorSetFor(material) ?? Guess(material);
+        return document.ColorSetFor(material) ?? materials?.Find(material)?.Surface.Color ?? Guess(material);
     }
 
     public MaterialColor Guess(string material)

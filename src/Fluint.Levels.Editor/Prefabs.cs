@@ -9,8 +9,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
-using System.Text;
-using System.Text.Json;
 using Fluint.Layer.Levels;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -29,7 +27,6 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
     private const long LargestFile = 20_000_000;
     private const long MostInPrefab = 20_000;
     private const long MostInLevel = 100_000;
-    private const string LinkName = "fluint.prefab";
 
     public bool Update(LevelDocument document)
     {
@@ -77,32 +74,6 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
         if (Resolve(files, ImmutableDictionary<string, PrefabContent>.Empty)[path].Problem is { } problem)
         {
             throw new LevelEditException("unusable_prefab", problem, "Make several smaller prefabs, or take the copies out that lead back to it.");
-        }
-    }
-
-    public IReadOnlyList<string> UsersOf(string path)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        return project == null ? [] : [.. LevelFiles.Everywhere(project).Select(file => file.Path).Where(IsUser)];
-
-        bool IsUser(string file)
-        {
-            var bytes = project.Read(file);
-            if (bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(LinkName)) < 0)
-            {
-                return false;
-            }
-
-            try
-            {
-                return LevelText.Read(file, bytes, out _).Components.Where(component => component.TypeName == LinkName)
-                    .Select(component => LevelJson.Deserialize<PrefabLink>(component.Json).Path ?? "")
-                    .Any(link => link == path || link.StartsWith(path + "/", StringComparison.Ordinal));
-            }
-            catch (Exception exception) when (exception is LevelEditException or JsonException)
-            {
-                return Encoding.UTF8.GetString(bytes).Contains(path, StringComparison.Ordinal);
-            }
         }
     }
 

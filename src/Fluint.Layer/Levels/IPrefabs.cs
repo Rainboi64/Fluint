@@ -6,8 +6,6 @@
 
 #nullable enable
 
-using System.Collections.Generic;
-
 namespace Fluint.Layer.Levels;
 
 /// <summary>
@@ -52,9 +50,4 @@ public interface IPrefabs : IModule
     /// <summary>Makes sure that a document can be a prefab under this path: it does not contain itself, and is not too deep or too large.</summary>
     /// <exception cref="LevelEditException">It cannot.</exception>
     void CheckUsable(LevelDocument document, string path);
-
-    /// <summary>The levels and prefabs of the project, open or not, that have copies of a prefab, or of one in this folder.</summary>
-    /// <param name="path">A prefab or a folder.</param>
-    /// <remarks>Files that cannot be read are listed when the path is somewhere in their text. It reads every level.</remarks>
-    IReadOnlyList<string> UsersOf(string path);
 }

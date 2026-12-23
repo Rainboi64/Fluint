@@ -12,6 +12,7 @@ using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Export;
@@ -176,7 +177,7 @@ internal static class GltfWriter
 
         // The format does not allow empty lists.
         AddIfAny("nodes", nodes);
-        AddIfAny("materials", new JsonArray(scene.Materials.Select(name => WriteMaterial(name, scene.Colors.GetValueOrDefault(name))).ToArray<JsonNode?>()));
+        AddIfAny("materials", new JsonArray(scene.Materials.Select(name => WriteMaterial(name, scene.Colors.GetValueOrDefault(name), scene.Parts.GetValueOrDefault(name))).ToArray<JsonNode?>()));
         AddIfAny("meshes", meshes);
         AddIfAny("accessors", accessors);
         AddIfAny("bufferViews", views);
@@ -267,10 +268,10 @@ internal static class GltfWriter
         return roots.Length == 0 ? [] : new JsonObject { ["nodes"] = new JsonArray(roots.Select(i => (JsonNode)i).ToArray()) };
     }
 
-    private static JsonNode WriteMaterial(string name, MaterialColor color)
+    private static JsonNode WriteMaterial(string name, MaterialColor color, PropertyMap? parts)
     {
         var (r, g, b) = color.ToLinear();
-        return new JsonObject
+        var material = new JsonObject
         {
             ["name"] = name.Length > 0 ? name : "default",
             ["pbrMetallicRoughness"] = new JsonObject
@@ -278,6 +279,14 @@ internal static class GltfWriter
                 ["baseColorFactor"] = new JsonArray(r, g, b, 1), ["metallicFactor"] = 0, ["roughnessFactor"] = 1
             }
         };
+        if (parts != null)
+        {
+            // Whoever reads the file can look for "fire" without knowing Fluint, as with the properties of an entity.
+            material["extras"] = new JsonObject(parts.Select(part =>
+                new KeyValuePair<string, JsonNode?>(part.Key == MaterialSurface.Name ? "fluint_surface" : part.Key, JsonNode.Parse(part.Value))));
+        }
+
+        return material;
     }
 
     // "extras" is the place glTF has for data of the application. Unity, Godot and Blender hand it to scripts. Flat,

@@ -64,13 +64,10 @@ internal static class LevelText
         var texts = Lines(path, bytes);
 
         // Before anything else: a file with a conflict has other mistakes as well, but this is the one to correct.
-        for (var i = 0; i < texts.Count; i++)
+        if (ConflictIn(texts) is { } conflict)
         {
-            if (ConflictMarkers.Any(marker => texts[i].StartsWith(marker, StringComparison.Ordinal)))
-            {
-                throw new LevelEditException("merge_conflict", $"\"{path}\" cannot be opened: this file has an unresolved Git merge conflict at line {i + 1}.",
-                    "Choose one of the two versions in Git, then open the level again.");
-            }
+            throw new LevelEditException("merge_conflict", $"\"{path}\" cannot be opened: this file has an unresolved Git merge conflict at line {conflict}.",
+                "Choose one of the two versions in Git, then open the level again.");
         }
 
         CheckHeader(path, texts[0]);
@@ -86,6 +83,20 @@ internal static class LevelText
         return new LevelFile([.. found.Keys], components);
     }
 
+    /// <summary>The first line, counted from 1, that Git wrote because it could not merge the file, or null.</summary>
+    public static int? ConflictIn(IReadOnlyList<string> lines)
+    {
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (ConflictMarkers.Any(marker => lines[i].StartsWith(marker, StringComparison.Ordinal)))
+            {
+                return i + 1;
+            }
+        }
+
+        return null;
+    }
+
     public static LevelEditException Damaged(string path, int line, string reason)
     {
         return new LevelEditException("damaged_file", $"\"{path}\" is damaged in line {line}: {reason}.",
@@ -98,7 +109,8 @@ internal static class LevelText
         return exception.Message.Split(" Path: ")[0].Split(" LineNumber: ")[0].TrimEnd('.');
     }
 
-    private static List<string> Lines(string path, byte[] bytes)
+    /// <exception cref="LevelEditException">It is not text.</exception>
+    public static List<string> Lines(string path, byte[] bytes)
     {
         var lines = new List<string>();
         var rest = bytes.AsSpan();

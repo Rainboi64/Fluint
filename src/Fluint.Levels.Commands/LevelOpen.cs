@@ -8,6 +8,7 @@ using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Levels.Commands;
@@ -15,7 +16,7 @@ namespace Fluint.Levels.Commands;
 [Command("level-open", "Makes a level or a prefab the current one: a file of the project, or one that is already open, by its number.",
     Access = CommandAccess.Write)]
 public sealed class LevelOpen(LevelWorkspace? workspace = null, ILevelDocuments? documents = null, IVirtualFileSystem? project = null,
-    IPrefabs? prefabs = null)
+    IPrefabs? prefabs = null, IMaterials? materials = null)
     : LevelCommand<LevelOpen.Arguments>(workspace)
 {
     protected override CommandResult Execute(Arguments arguments)
@@ -51,10 +52,13 @@ public sealed class LevelOpen(LevelWorkspace? workspace = null, ILevelDocuments?
         Workspace.Current = level;
         prefabs?.Update(level);
         var problems = level.PrefabProblems().Select(item => item.Problem).Distinct().ToList();
-        return Answer(new { Number = open.IndexOf(level) + 1, File = level.Path, Objects = level.Objects().Count, ChangedOnDisk = hasChanged, PrefabProblems = problems.Count > 0 ? problems : null },
+        var materialProblems = materials?.ProblemsIn(level) ?? [];
+        return Answer(new { Number = open.IndexOf(level) + 1, File = level.Path, Objects = level.Objects().Count, ChangedOnDisk = hasChanged, PrefabProblems = problems.Count > 0 ? problems : null,
+                MaterialProblems = materialProblems.Count > 0 ? materialProblems : null },
             $"The current level is {level.Path ?? "a level that was never saved"} with {level.Objects().Count} objects." +
             (hasChanged ? " Its file was changed by something else since it was opened. Set reload to read it again, which loses unsaved changes." : "") +
-            (problems.Count > 0 ? $" Copies of prefabs that cannot be shown have a placeholder. {string.Join(" ", problems)}" : ""));
+            (problems.Count > 0 ? $" Copies of prefabs that cannot be shown have a placeholder. {string.Join(" ", problems)}" : "") +
+            (materialProblems.Count > 0 ? $" Something is wrong with materials. {string.Join(" ", materialProblems)}" : ""));
     }
 
     // "house" is found wherever a level of that name usually is, also in the form of older versions.

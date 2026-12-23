@@ -16,8 +16,9 @@ namespace Fluint.Layer.Levels;
 ///     Stateless.
 /// </summary>
 /// <remarks>
-///     The colour somebody chose with <c>set_material_color</c> comes first; it is part of the level. Without one it is
-///     guessed from the name alone. It must not depend on what else is in the level, or wood would change its colour
+///     The colour somebody chose with <c>set_material_color</c> comes first; it is part of the level. Then that of a prefab in
+///     the level, then that in the file of the material, see <see cref="Materials.IMaterials" />. Without any it is
+///     guessed from the name alone. The guess must not depend on what else is in the level, or wood would change its colour
 ///     whenever a material is added.
 /// </remarks>
 [Initialization(InitializationMethod.Singleton)]
