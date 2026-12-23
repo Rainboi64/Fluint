@@ -57,6 +57,16 @@ public sealed class ChangeRecorder : IDisposable
         }
     }
 
+    /// <summary>Rewrites recorded values after a component type was replaced.</summary>
+    internal void Migrate(ComponentMigration migration)
+    {
+        for (var i = 0; i < _changes.Count; i++)
+        {
+            var change = _changes[i];
+            _changes[i] = migration.Convert(in change);
+        }
+    }
+
     private void OnChange(in Change change)
     {
         _changes.Add(change);

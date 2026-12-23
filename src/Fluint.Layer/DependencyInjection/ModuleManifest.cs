@@ -13,8 +13,10 @@ using Fluint.Layer.Miscellaneous;
 namespace Fluint.Layer.DependencyInjection;
 
 /// <summary>
-///     The contents of <c>moduleManifest.json</c>: every module class found in the modules folder, and which of
-///     them are switched on. The loader builds its registrations from the active entries only.
+///     The result of scanning the modules folder at startup: every module class, and which of them are switched
+///     on. The loader builds its registrations from the active entries only. It is not saved: the DLLs are the
+///     truth about what exists, and the application database (<see cref="Storage.IModuleOverrides" />) is the
+///     truth about what is switched on.
 /// </summary>
 /// <remarks>
 ///     There are two switches, and an entry is used only when both are on:
@@ -22,7 +24,7 @@ namespace Fluint.Layer.DependencyInjection;
 ///         <item><see cref="ModulePair.Active" /> on a single entry;</item>
 ///         <item><see cref="InactiveAssemblies" />, which switches off every entry of a whole DLL by name.</item>
 ///     </list>
-///     Both can be edited by hand in the JSON file or changed from code before the modules are loaded.
+///     Both can be changed from code before the modules are loaded, for this run only.
 /// </remarks>
 public class ModuleManifest
 {

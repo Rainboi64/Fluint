@@ -8,6 +8,7 @@ using System;
 using System.Globalization;
 using System.IO;
 using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Runtime;
 using Fluint.Layer.Storage;
 using Microsoft.Data.Sqlite;
 
@@ -58,6 +59,7 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
         State = new SqliteStateStore(database, options.TimeProvider);
         ConsoleHistory = new SqliteConsoleHistory(database, options.ConsoleHistoryCapacity, options.TimeProvider);
         ModuleOverrides = new SqliteModuleOverrides(database, options.TimeProvider);
+        ModuleHistory = new SqliteModuleHistory(database, options.TimeProvider);
     }
 
     /// <summary>
@@ -70,7 +72,8 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
     } = new(ApplicationId,
     [
         Migration.FromSql(1, "state, console history and module overrides",
-            SqliteStateStore.TableSql + SqliteConsoleHistory.TableSql + SqliteModuleOverrides.TablesSql)
+            SqliteStateStore.TableSql + SqliteConsoleHistory.TableSql + SqliteModuleOverrides.TablesSql),
+        ModuleHistoryMigration.AsVersion(2)
     ]);
 
     /// <summary>
@@ -97,6 +100,11 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
     }
 
     public IModuleOverrides ModuleOverrides
+    {
+        get;
+    }
+
+    public IModuleHistory ModuleHistory
     {
         get;
     }
@@ -159,6 +167,40 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
 
             onRecovered(aside);
             return Open(path, options);
+        }
+    }
+
+    /// <summary>
+    ///     What a Fluint executable calls at startup. Like <see cref="OpenOrRecover" />, plus two cases that
+    ///     only a host has: with <c>--safe-mode</c>, a database that cannot be opened at all (for example one
+    ///     written by a newer Fluint) is replaced by an empty temporary one for this run, and the process that
+    ///     tries a new module version (<c>--trial</c>) never sees the real database.
+    /// </summary>
+    public static ApplicationDatabase OpenForHost(string[] commandLineArguments, Action<string> warn)
+    {
+        ArgumentNullException.ThrowIfNull(warn);
+
+        if (HotSwapOptions.IsTrial(commandLineArguments))
+        {
+            return Open(TemporaryPath());
+        }
+
+        try
+        {
+            return OpenOrRecover(null, aside => warn(
+                $"The state database was damaged and has been replaced by an empty one. The old file was kept as \"{aside}\"."));
+        }
+        catch (Exception exception) when (HotSwapOptions.IsSafeMode(commandLineArguments)
+                                          && exception is StorageException or SqliteException or IOException
+                                              or UnauthorizedAccessException)
+        {
+            warn($"Safe mode: the state database could not be opened, so nothing is remembered in this run. {exception.Message}");
+            return Open(TemporaryPath());
+        }
+
+        static string TemporaryPath()
+        {
+            return Path.Combine(Directory.CreateTempSubdirectory("fluint-state-").FullName, DefaultFileName);
         }
     }
 

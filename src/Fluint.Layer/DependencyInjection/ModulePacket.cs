@@ -56,12 +56,19 @@ namespace Fluint.Layer.DependencyInjection;
 ///         that does not exist yet. That is a deadlock.
 ///     </para>
 ///     <para>
+///         <b>Swapping.</b> A module can be replaced while the packet is in use (see <c>ModuleSwapper</c>).
+///         For a singleton of a live-swappable module, <see cref="GetSingleton{T}" /> therefore hands out a
+///         forwarding object that stays valid across swaps; modules inside the same DLL get the real object.
+///         <see cref="GetInstances()" /> returns a new list after a swap: do not keep the old one, or compare
+///         <see cref="Version" />. For a transient, use <see cref="Own{T}" />.
+///     </para>
+///     <para>
 ///         <b>Disposal.</b> Whoever creates an object disposes it. <see cref="Dispose" /> disposes every
 ///         <see cref="IDisposable" /> singleton and instanced module, newest first, because the packet built
 ///         them. Transients belong to the caller that asked for them, and host instances to the host.
 ///     </para>
 /// </remarks>
-public sealed class ModulePacket : IDisposable
+public sealed partial class ModulePacket : IDisposable
 {
     /// <summary>
     ///     How many modules may be under construction inside one another on one thread. Real chains are a
@@ -75,29 +82,23 @@ public sealed class ModulePacket : IDisposable
     // thread can be inside two packets at the same time.
     [ThreadStatic] private static List<Frame> _resolutionStack;
 
-    // Which constructor to call for a class, and its parameters. Looked up once per class: reflection is slow
-    // compared with the rest of a resolve, and transients can be created many times per frame.
-    private readonly ConcurrentDictionary<Type, ConstructionPlan> _constructionPlans = new();
-
     private readonly Lock _gate = new();
 
     // Objects the host built and registered. Never modified after the constructor, never disposed here.
     private readonly Dictionary<Type, object> _hostInstances;
 
-    private readonly IReadOnlyList<Type> _instancedTypes;
-
     // Everything the packet built and owns, in the order construction finished. Guarded by _gate.
     private readonly List<object> _owned = [];
 
-    // Never modified after the constructor, so it can be read from any thread without a lock.
-    private readonly Dictionary<Type, ModuleRegistration> _registrations = [];
-
     // Reads are lock-free; writes only happen under _gate.
-    private readonly ConcurrentDictionary<Type, object> _singletons = new();
+    private readonly ConcurrentDictionary<Type, Singleton> _singletons = new();
 
     private bool _creatingInstances;
     private volatile bool _disposed;
     private volatile IModule[] _instances;
+
+    // Replaced as a whole by a swap.
+    private volatile ModuleTable _table;
 
     internal ModulePacket(IRuntime runtime, IEnumerable<ModuleRegistration> registrations,
         IEnumerable<Type> instancedTypes, IReadOnlyDictionary<Type, object> hostInstances)
@@ -107,17 +108,7 @@ public sealed class ModulePacket : IDisposable
         // A copy: registering more instances on the collection later does not change a packet that exists.
         _hostInstances = new Dictionary<Type, object>(hostInstances);
 
-        foreach (var registration in registrations)
-        {
-            _registrations[registration.Abstraction] = registration;
-        }
-
-        _instancedTypes = instancedTypes.ToArray();
-
-        ScopedMappings = new ReadOnlyDictionary<Type, Type>(_registrations.Values
-            .Where(registration => registration.Lifetime == InitializationMethod.Transient)
-            .ToDictionary(registration => registration.Abstraction, registration => registration.Implementation));
-
+        _table = new ModuleTable(1, registrations, instancedTypes);
         SingletonMappings = new SingletonView(this);
     }
 
@@ -127,16 +118,16 @@ public sealed class ModulePacket : IDisposable
     }
 
     /// <summary>Every transient and singleton registration this packet can resolve.</summary>
-    public IReadOnlyCollection<ModuleRegistration> Registrations => _registrations.Values;
+    public IReadOnlyCollection<ModuleRegistration> Registrations => Table.Registrations.Values.ToArray();
 
     /// <summary>
     ///     Transient interface → implementing class. Read-only. The name is historical: see
     ///     <see cref="InitializationMethod.Scoped" />.
     /// </summary>
-    public IReadOnlyDictionary<Type, Type> ScopedMappings
-    {
-        get;
-    }
+    public IReadOnlyDictionary<Type, Type> ScopedMappings =>
+        new ReadOnlyDictionary<Type, Type>(Table.Registrations.Values
+            .Where(registration => registration.Lifetime == InitializationMethod.Transient)
+            .ToDictionary(registration => registration.Abstraction, registration => registration.Implementation));
 
     /// <summary>
     ///     Singleton interface → the singleton. Read-only. Because singletons are lazy, reading a value builds
@@ -258,7 +249,7 @@ public sealed class ModulePacket : IDisposable
         }
 
         var registration = RequireRegistration(type, InitializationMethod.Transient, $"CreateTransient<{type.Name}>()");
-        return (T)Construct(Close(registration, type), type, null, false);
+        return (T)Track(Construct(Close(registration, type), type, null, false), null);
     }
 
     /// <summary>
@@ -287,26 +278,38 @@ public sealed class ModulePacket : IDisposable
             return (T)hosted;
         }
 
-        var registration = RequireRegistration(type, InitializationMethod.Singleton, $"GetSingleton<{type.Name}>()");
-        return (T)GetOrCreateSingleton(type, registration, null);
+        // The usual case first, before any work that only an error message needs.
+        if (!Stage.IsOpenHere && _singletons.TryGetValue(type, out var existing))
+        {
+            ThrowIfDisposed();
+            return (T)View(existing);
+        }
+
+        RequireRegistration(type, InitializationMethod.Singleton, $"GetSingleton<{type.Name}>()");
+        return (T)GetOrCreateSingleton(type, null);
     }
 
     /// <summary>
     ///     Every instanced module (jobs, lambdas, tools, ...). They are all built by the first call and the same
-    ///     objects are returned from then on.
+    ///     objects are returned from then on, until a swap replaces the ones of one module.
     /// </summary>
     public IEnumerable<IModule> GetInstances()
     {
         ThrowIfDisposed();
 
-        // Fast path: once the list exists it never changes, so no lock is needed to read it.
+        if (Stage.Of(this) is { } stage)
+        {
+            return stage.GetInstances();
+        }
+
+        // Fast path: a list never changes once it exists (a swap makes another one), so no lock is needed.
         var instances = _instances;
         if (instances is not null)
         {
             return instances;
         }
 
-        lock (_gate)
+        using (EnterGateOutsideSwap())
         {
             if (_instances is not null)
             {
@@ -325,11 +328,12 @@ public sealed class ModulePacket : IDisposable
             }
 
             _creatingInstances = true;
-            var created = new List<IModule>(_instancedTypes.Count);
+            var types = _table.Instanced;
+            var created = new List<IModule>(types.Count);
 
             try
             {
-                foreach (var type in _instancedTypes)
+                foreach (var type in types)
                 {
                     created.Add((IModule)Construct(type, type, null, false));
                 }
@@ -364,7 +368,7 @@ public sealed class ModulePacket : IDisposable
     /// </summary>
     public bool IsRegistered(Type type)
     {
-        return type is not null && (_hostInstances.ContainsKey(type) || TryGetRegistration(type, out _));
+        return type is not null && (_hostInstances.ContainsKey(type) || Table.TryGet(type, out _));
     }
 
     private object Resolve(Type type, ParameterInfo requestedBy)
@@ -387,47 +391,60 @@ public sealed class ModulePacket : IDisposable
             return hosted;
         }
 
-        if (TryGetRegistration(type, out var registration))
+        if (Table.TryGet(type, out var registration))
         {
             return registration.Lifetime == InitializationMethod.Singleton
-                ? GetOrCreateSingleton(type, registration, requestedBy)
-                : Construct(Close(registration, type), type, requestedBy, false);
+                ? GetOrCreateSingleton(type, requestedBy)
+                : Track(Construct(Close(registration, type), type, requestedBy, false), requestedBy);
         }
 
         if (IsConstructible(type))
         {
-            return Construct(type, type, requestedBy, false);
+            return Track(Construct(type, type, requestedBy, false), requestedBy);
         }
 
         throw CannotSupply(type, requestedBy);
     }
 
-    private object GetOrCreateSingleton(Type requested, ModuleRegistration registration, ParameterInfo requestedBy)
+    private object GetOrCreateSingleton(Type requested, ParameterInfo requestedBy)
     {
+        if (Stage.Of(this) is { } stage)
+        {
+            return View(stage.GetOrCreateSingleton(requested, requestedBy));
+        }
+
         // Fast path, no lock: the singleton already exists.
         if (_singletons.TryGetValue(requested, out var existing))
         {
-            return existing;
+            return View(existing);
         }
 
         // Slow path: build it. Only one thread at a time gets past this line, and it checks again, because
         // another thread may have built the singleton while this one was waiting for the lock. (This is
         // called double-checked locking.) The lock can be taken again by the thread that already holds it,
         // which is what lets a singleton's constructor ask for other singletons.
-        lock (_gate)
+        using (EnterGateOutsideSwap())
         {
             if (_singletons.TryGetValue(requested, out existing))
             {
-                return existing;
+                return View(existing);
             }
 
             ThrowIfDisposed();
 
-            var instance = Construct(Close(registration, requested), requested, requestedBy, true);
+            // Looked up here, not by the caller: a swap may have changed the answer while this thread waited.
+            if (!_table.TryGet(requested, out var registration))
+            {
+                throw CannotSupply(requested, requestedBy);
+            }
 
-            _singletons[requested] = instance;
+            var instance = Construct(Close(registration, requested), requested, requestedBy, true);
+            var singleton = new Singleton(instance, SlotFor(requested, instance));
+
+            singleton.Slot?.Attach(instance);
+            _singletons[requested] = singleton;
             _owned.Add(instance);
-            return instance;
+            return View(singleton);
         }
     }
 
@@ -448,7 +465,7 @@ public sealed class ModulePacket : IDisposable
         {
             // GetOrAdd stores nothing when SelectConstructor throws, so a class that cannot be built is
             // examined (and explained) again on the next attempt.
-            var (constructor, parameters) = _constructionPlans.GetOrAdd(implementation, SelectConstructor);
+            var (constructor, parameters) = Table.Plans.GetOrAdd(implementation, SelectConstructor);
             var arguments = new object[parameters.Length];
 
             for (var index = 0; index < parameters.Length; index++)
@@ -602,7 +619,7 @@ public sealed class ModulePacket : IDisposable
     {
         ThrowIfDisposed();
 
-        if (!TryGetRegistration(type, out var registration))
+        if (!Table.TryGet(type, out var registration))
         {
             throw CannotSupply(type, null);
         }
@@ -621,19 +638,6 @@ public sealed class ModulePacket : IDisposable
                 : $"{call} was called, but {TypeNames.Describe(type)} is a singleton module " +
                   $"(implemented by {TypeNames.Describe(registration.Implementation)}), so a second one must " +
                   "not be created. Call GetSingleton to get the shared object.");
-    }
-
-    private bool TryGetRegistration(Type type, out ModuleRegistration registration)
-    {
-        if (_registrations.TryGetValue(type, out registration))
-        {
-            return true;
-        }
-
-        // IRepository<Mesh> is answered by the registration for the open definition IRepository<>.
-        return type.IsGenericType
-               && !type.IsGenericTypeDefinition
-               && _registrations.TryGetValue(type.GetGenericTypeDefinition(), out registration);
     }
 
     /// <summary>Turns an open implementation (<c>Repository&lt;&gt;</c>) into the closed one that was asked for.</summary>
@@ -671,7 +675,7 @@ public sealed class ModulePacket : IDisposable
         return type == typeof(ModulePacket)
                || type == typeof(IEnumerable<IModule>)
                || _hostInstances.ContainsKey(type)
-               || TryGetRegistration(type, out _)
+               || Table.TryGet(type, out _)
                || IsConstructible(type);
     }
 
@@ -714,8 +718,8 @@ public sealed class ModulePacket : IDisposable
         {
             return new ModuleException(
                 $"No module implements {TypeNames.Describe(type)}.{requester}{chain} Check that the DLL that " +
-                "implements it is in the modules folder, that its entry in moduleManifest.json is \"Active\": " +
-                "true, and that the manifest is up to date (start with --rebuild).");
+                "implements it is in the modules folder, and that neither the DLL nor the class is disabled in the " +
+                "application database. Starting with --safe-mode ignores those choices.");
         }
 
         return new ModuleException(
@@ -797,7 +801,7 @@ public sealed class ModulePacket : IDisposable
         return $"({string.Join(", ", parameters)})";
     }
 
-    private sealed record ConstructionPlan(ConstructorInfo Constructor, ParameterInfo[] Parameters);
+    internal sealed record ConstructionPlan(ConstructorInfo Constructor, ParameterInfo[] Parameters);
 
     /// <summary>One module under construction on the current thread.</summary>
     private sealed record Frame(
@@ -822,23 +826,21 @@ public sealed class ModulePacket : IDisposable
     private sealed class SingletonView : IReadOnlyDictionary<Type, IModule>
     {
         private readonly ModulePacket _packet;
-        private readonly Type[] _keys;
 
         public SingletonView(ModulePacket packet)
         {
             _packet = packet;
-            _keys = packet._registrations.Values
-                .Where(registration => registration.Lifetime == InitializationMethod.Singleton
-                                       && !registration.Abstraction.IsGenericTypeDefinition)
-                .Select(registration => registration.Abstraction)
-                .ToArray();
         }
 
-        public int Count => _keys.Length;
+        public int Count => Keys.Count();
 
-        public IEnumerable<Type> Keys => _keys;
+        public IEnumerable<Type> Keys => _packet.Table.Registrations.Values
+            .Where(registration => registration.Lifetime == InitializationMethod.Singleton
+                                   && !registration.Abstraction.IsGenericTypeDefinition)
+            .Select(registration => registration.Abstraction)
+            .ToArray();
 
-        public IEnumerable<IModule> Values => _keys.Select(key => this[key]);
+        public IEnumerable<IModule> Values => Keys.Select(key => this[key]);
 
         public IModule this[Type key]
         {
@@ -856,7 +858,7 @@ public sealed class ModulePacket : IDisposable
         public bool ContainsKey(Type key)
         {
             return key is not null
-                   && _packet.TryGetRegistration(key, out var registration)
+                   && _packet.Table.TryGet(key, out var registration)
                    && registration.Lifetime == InitializationMethod.Singleton
                    && !key.ContainsGenericParameters;
         }
@@ -869,14 +871,13 @@ public sealed class ModulePacket : IDisposable
                 return false;
             }
 
-            _packet.TryGetRegistration(key, out var registration);
-            value = (IModule)_packet.GetOrCreateSingleton(key, registration, null);
+            value = (IModule)_packet.GetOrCreateSingleton(key, null);
             return true;
         }
 
         public IEnumerator<KeyValuePair<Type, IModule>> GetEnumerator()
         {
-            return _keys.Select(key => new KeyValuePair<Type, IModule>(key, this[key])).GetEnumerator();
+            return Keys.Select(key => new KeyValuePair<Type, IModule>(key, this[key])).GetEnumerator();
         }
 
         IEnumerator IEnumerable.GetEnumerator()

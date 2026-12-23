@@ -148,6 +148,13 @@ public readonly record struct Change
         };
     }
 
+    /// <summary>The same change with its values replaced by <paramref name="convert" />.</summary>
+    internal Change With(Func<object, object> convert)
+    {
+        return new Change(Kind, EntityId, TypeName, OldValue is null ? null : convert(OldValue),
+            NewValue is null ? null : convert(NewValue));
+    }
+
     private static T Required<T>(T value) where T : class
     {
         ArgumentNullException.ThrowIfNull(value);

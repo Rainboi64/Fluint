@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Runtime;
 using Xunit;
@@ -12,6 +11,7 @@ public class InstanceManagerTests : IDisposable
 {
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "fluint-im-" + Guid.NewGuid().ToString("N"));
     private readonly string _manifestPath;
+    private ModuleManifest _modules = new([]);
 
     public InstanceManagerTests()
     {
@@ -31,21 +31,22 @@ public class InstanceManagerTests : IDisposable
             implementation.Assembly.FullName, implementation.Assembly.Location, lifetime);
     }
 
-    private void WriteManifest(params ModulePair[] pairs)
+    private void UseModules(params ModulePair[] pairs)
     {
-        File.WriteAllText(_manifestPath, JsonSerializer.Serialize(new ModuleManifest(pairs)));
+        _modules = new ModuleManifest(pairs);
     }
 
     private InstanceManager Manager(string[] arguments = null, Action<ModuleManifest> configure = null,
         Action<ModuleCollection> services = null)
     {
-        return new InstanceManager(new StartupManifest(arguments ?? [], _manifestPath, "test"), configure, services);
+        return new InstanceManager(new StartupManifest(arguments ?? [], _manifestPath, "test"), configure, services,
+            _modules);
     }
 
     [Fact]
     public void Kill_DisposesWhatTheRuntimesPacketBuilt_NewestFirst()
     {
-        WriteManifest(
+        UseModules(
             Pair<IEventLog, EventLog>(InitializationMethod.Singleton),
             Pair<IEngine, Engine>(InitializationMethod.Singleton),
             Pair<IFuelTank, FuelTank>(InitializationMethod.Singleton));
@@ -66,7 +67,7 @@ public class InstanceManagerTests : IDisposable
     [Fact]
     public void KillAll_DisposesEveryPacket_EvenWhenARuntimeThrowsWhileBeingKilled()
     {
-        WriteManifest(
+        UseModules(
             Pair<IEventLog, EventLog>(InitializationMethod.Singleton),
             Pair<IFuelTank, FuelTank>(InitializationMethod.Singleton));
 
@@ -90,7 +91,7 @@ public class InstanceManagerTests : IDisposable
     [Fact]
     public void EachRuntimeGetsItsOwnPacket()
     {
-        WriteManifest(Pair<IEventLog, EventLog>(InitializationMethod.Singleton));
+        UseModules(Pair<IEventLog, EventLog>(InitializationMethod.Singleton));
 
         var manager = Manager();
         var one = manager.Instances[manager.CreateInstance<TestRuntime>()];
@@ -103,21 +104,20 @@ public class InstanceManagerTests : IDisposable
     [Fact]
     public void ConfigureModules_RunsBeforeModulesAreLoaded_SoItCanSwitchAnAssemblyOff()
     {
-        WriteManifest(Pair<IEventLog, EventLog>(InitializationMethod.Singleton));
+        UseModules(Pair<IEventLog, EventLog>(InitializationMethod.Singleton));
 
         var manager = Manager(configure: manifest => manifest.DeactivateAssembly("Fluint.Layer.Tests"));
         var runtime = manager.Instances[manager.CreateInstance<TestRuntime>()];
 
         Assert.False(runtime.Packet.IsRegistered(typeof(IEventLog)));
-        // The runtime sees the manifest as configured; the file on disk is untouched.
+        // The runtime sees the manifest as configured.
         Assert.False(runtime.ModuleManifest.IsAssemblyActive("Fluint.Layer.Tests"));
-        Assert.Empty(JsonSerializer.Deserialize<ModuleManifest>(File.ReadAllText(_manifestPath)).InactiveAssemblies);
     }
 
     [Fact]
     public void ConfigureServices_GivesModulesAnObjectTheHostBuilt_AndKillLeavesItAlone()
     {
-        WriteManifest(Pair<IReportService, ReportService>(InitializationMethod.Singleton));
+        UseModules(Pair<IReportService, ReportService>(InitializationMethod.Singleton));
 
         // The host opens its database first, then hands it to the modules.
         var database = new HostDatabase();
@@ -139,7 +139,7 @@ public class InstanceManagerTests : IDisposable
     [Fact]
     public void ConfigureServices_BeatsAModuleFromTheManifestForTheSameType()
     {
-        WriteManifest(Pair<IClock, SystemClock>(InitializationMethod.Singleton));
+        UseModules(Pair<IClock, SystemClock>(InitializationMethod.Singleton));
 
         var clock = new FixedClock();
         var manager = Manager(services: services => services.AddInstance<IClock>(clock));
@@ -153,7 +153,7 @@ public class InstanceManagerTests : IDisposable
     [InlineData("--DISABLE-MODULE=Other.Thing,Fluint.Layer.Tests.dll", null)]
     public void DisableModuleArgument_SwitchesAnAssemblyOffForThisRun(string first, string second)
     {
-        WriteManifest(Pair<IEventLog, EventLog>(InitializationMethod.Singleton));
+        UseModules(Pair<IEventLog, EventLog>(InitializationMethod.Singleton));
 
         var arguments = new[] { "app", first, second }.Where(argument => argument is not null).ToArray();
         var manager = Manager(arguments);
@@ -162,45 +162,24 @@ public class InstanceManagerTests : IDisposable
         Assert.False(runtime.Packet.IsRegistered(typeof(IEventLog)));
     }
 
-    [Fact]
-    public void Rebuild_WritesTheManifestToTheGivenPath_Completely_BeforeTheConstructorReturns()
+    [Theory]
+    [InlineData("--rebuild")]
+    [InlineData("--safe-mode")]
+    public void NoManifestFileIsWritten_BecauseEveryStartScansTheModules(string argument)
     {
-        // The old code wrote to "moduleManifest.json" in whatever the working directory happened to be, with a
-        // write it never waited for.
-        var inWorkingDirectory = Path.Combine(Directory.GetCurrentDirectory(), "moduleManifest.json");
-        Assert.NotEqual(Path.GetFullPath(inWorkingDirectory), Path.GetFullPath(_manifestPath));
-        var existedBefore = File.Exists(inWorkingDirectory);
+        Manager(["app", argument]);
 
-        Manager(["app", "--REBUILD"]);
-
-        Assert.True(File.Exists(_manifestPath));
-        Assert.Equal(existedBefore, File.Exists(inWorkingDirectory));
-        // It parses, so it was written in full and is not still being written in the background.
-        Assert.NotNull(JsonSerializer.Deserialize<ModuleManifest>(File.ReadAllText(_manifestPath)));
+        Assert.False(File.Exists(_manifestPath));
     }
 
     [Fact]
-    public void Rebuild_KeepsTheChoicesOfTheManifestItReplaces()
-    {
-        var manifest = new ModuleManifest([]);
-        manifest.DeactivateAssembly("Fluint.Graphics.API.GL33");
-        File.WriteAllText(_manifestPath, JsonSerializer.Serialize(manifest));
-
-        Manager(["--rebuild"]);
-
-        var rebuilt = JsonSerializer.Deserialize<ModuleManifest>(File.ReadAllText(_manifestPath));
-        Assert.Equal(["Fluint.Graphics.API.GL33"], rebuilt.InactiveAssemblies);
-    }
-
-    [Fact]
-    public void ABrokenManifest_IsReportedWithItsPath()
+    public void AnOldManifestFile_IsLeftAlone_WhenTheHostHasNoDatabaseToPutItsChoicesIn()
     {
         File.WriteAllText(_manifestPath, "{ this is not json");
 
-        var exception = Assert.Throws<ModuleException>(() => Manager());
+        Manager();
 
-        Assert.Contains(_manifestPath, exception.Message);
-        Assert.Contains("not valid JSON", exception.Message);
+        Assert.Equal("{ this is not json", File.ReadAllText(_manifestPath));
     }
 
     public sealed class TestRuntime : IRuntime

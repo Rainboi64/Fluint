@@ -60,7 +60,7 @@ public class ResolutionTests
         var exception = Assert.Throws<ModuleException>(() => packet.GetSingleton<IUnplugged>());
 
         Assert.StartsWith($"No module implements {N}IUnplugged.", exception.Message);
-        Assert.Contains("moduleManifest.json", exception.Message);
+        Assert.Contains("base", exception.Message);
     }
 
     [Fact]

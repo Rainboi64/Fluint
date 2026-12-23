@@ -51,7 +51,7 @@ public class DuplicateTests
         Assert.Contains($"{N}LoudNotifier [Fluint.Layer.Tests]", message);
         Assert.Contains($"{N}QuietNotifier [Fluint.Layer.Tests]", message);
         Assert.Contains($"Using {N}LoudNotifier", message);
-        Assert.Contains("\"Active\": false", message);
+        Assert.Contains("SetPreferredImplementation", message);
     }
 
     [Fact]

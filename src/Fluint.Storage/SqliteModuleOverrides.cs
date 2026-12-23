@@ -11,7 +11,7 @@ using Fluint.Layer.Storage;
 namespace Fluint.Storage;
 
 /// <summary>
-///     <see cref="IModuleOverrides" /> on two small tables: one row per disabled assembly, and one row per
+///     <see cref="IModuleOverrides" /> on small tables: one row per disabled assembly or class, and one row per
 ///     interface that has a chosen implementation. An assembly with no row loads; an interface with no row
 ///     gets whatever the loader picks.
 /// </summary>
@@ -81,6 +81,25 @@ public sealed class SqliteModuleOverrides : IModuleOverrides
         });
     }
 
+    public void SetImplementationDisabled(string implementation, bool disabled)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(implementation);
+
+        var now = Timestamp.Format(_time.GetUtcNow());
+
+        _database.Write(connection =>
+        {
+            using var command = disabled
+                ? connection.Command(
+                    "INSERT OR IGNORE INTO module_disabled_implementation (implementation, disabled_at) VALUES ($name, $now)",
+                    ("$name", implementation), ("$now", now))
+                : connection.Command(
+                    "DELETE FROM module_disabled_implementation WHERE implementation = $name",
+                    ("$name", implementation));
+            command.ExecuteNonQuery();
+        });
+    }
+
     public string? GetPreferredImplementation(string abstraction)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(abstraction);
@@ -131,7 +150,7 @@ public sealed class SqliteModuleOverrides : IModuleOverrides
 
     public ModuleOverrideSet Snapshot()
     {
-        // Both tables are read inside one Read call, so the two halves belong to the same moment.
+        // All tables are read inside one Read call, so the parts belong to the same moment.
         return _database.Read(connection =>
         {
             var disabled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -155,7 +174,17 @@ public sealed class SqliteModuleOverrides : IModuleOverrides
                 }
             }
 
-            return new ModuleOverrideSet(disabled, preferred);
+            var classes = new HashSet<string>(StringComparer.Ordinal);
+            using (var command = connection.Command("SELECT implementation FROM module_disabled_implementation"))
+            using (var reader = command.ExecuteReader())
+            {
+                while (reader.Read())
+                {
+                    classes.Add(reader.GetString(0));
+                }
+            }
+
+            return new ModuleOverrideSet(disabled, preferred) { DisabledImplementations = classes };
         });
     }
 }

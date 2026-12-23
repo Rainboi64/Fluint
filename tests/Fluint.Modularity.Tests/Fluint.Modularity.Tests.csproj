@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <IsPackable>false</IsPackable>
+        <!-- Unoptimised code keeps every temporary object alive until its method returns. These tests check that
+             old modules leave memory, so the tests themselves must not hold on to them by accident. -->
+        <Optimize>true</Optimize>
+        <TieredCompilationQuickJit>false</TieredCompilationQuickJit>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="xunit" Version="2.9.3"/>
+        <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0"/>
+        <!-- The tests compile small modules at run time. The same version the application ships. -->
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0"/>
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Fluint.Storage\Fluint.Storage.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Jobs.Base\Fluint.Jobs.Base.csproj"/>
+    </ItemGroup>
+</Project>

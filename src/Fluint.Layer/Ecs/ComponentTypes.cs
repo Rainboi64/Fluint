@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Reflection;
 
 namespace Fluint.Layer.Ecs;
@@ -28,6 +29,10 @@ namespace Fluint.Layer.Ecs;
 ///         a change from another peer) only works for types the catalogue has already seen, so the module loader
 ///         must call <see cref="RegisterAssembly" /> for every module DLL it loads.
 ///     </para>
+///     <para>
+///         When a module is swapped, <see cref="ComponentMigration" /> removes its types from the catalogue. Until
+///         then the catalogue keeps the module's DLL in memory, like any static collection of types would.
+///     </para>
 ///     <para>This class is thread-safe. A registry is not.</para>
 /// </remarks>
 public static class ComponentTypes
@@ -35,6 +40,10 @@ public static class ComponentTypes
     private static readonly object Gate = new();
     private static readonly Dictionary<Type, ComponentTypeInfo> ByType = [];
     private static readonly Dictionary<string, ComponentTypeInfo> ByName = new(StringComparer.Ordinal);
+
+    // Ids of types that were removed. They are used again, because Registry._pools is as long as the highest id.
+    private static readonly Stack<int> FreeIds = [];
+    private static int _nextId;
 
     /// <summary>Gives <typeparamref name="T" /> a stable name without using an attribute.</summary>
     public static void Register<T>(string name) where T : struct
@@ -145,6 +154,50 @@ public static class ComponentTypes
         }
     }
 
+    /// <summary>The catalogue entries whose type matches.</summary>
+    internal static ComponentTypeInfo[] Find(Func<Type, bool> predicate)
+    {
+        lock (Gate)
+        {
+            return ByType.Values.Where(info => predicate(info.Type)).ToArray();
+        }
+    }
+
+    /// <summary>Removes an entry. Its id stays reserved until <see cref="ReleaseId" />, so it can be put back.</summary>
+    internal static void Remove(ComponentTypeInfo info)
+    {
+        lock (Gate)
+        {
+            ByType.Remove(info.Type);
+
+            if (info.Name != null)
+            {
+                ByName.Remove(info.Name);
+            }
+        }
+    }
+
+    internal static void PutBack(ComponentTypeInfo info)
+    {
+        lock (Gate)
+        {
+            ByType.Add(info.Type, info);
+
+            if (info.Name != null)
+            {
+                ByName.Add(info.Name, info);
+            }
+        }
+    }
+
+    internal static void ReleaseId(ComponentTypeInfo info)
+    {
+        lock (Gate)
+        {
+            FreeIds.Push(info.Id);
+        }
+    }
+
     private static ComponentTypeInfo GetInfoLocked(Type type)
     {
         if (ByType.TryGetValue(type, out var info))
@@ -165,7 +218,7 @@ public static class ComponentTypes
         }
 
         // The dense id indexes Registry._pools, so looking up a pool is an array read, not a dictionary lookup.
-        info = new ComponentTypeInfo(type, ByType.Count);
+        info = new ComponentTypeInfo(type, FreeIds.TryPop(out var free) ? free : _nextId++);
         if (declaredName != null)
         {
             BindNameLocked(info, declaredName);
@@ -251,6 +304,13 @@ internal sealed class ComponentTypeInfo
             .MakeGenericMethod(Type)
             .CreateDelegate(typeof(Func<Registry, Pool>));
         return _poolFactory(registry);
+    }
+
+    /// <summary>Creates a pool that is not part of the registry yet.</summary>
+    public Pool CreateDetachedPool(Registry registry)
+    {
+        return (Pool)Activator.CreateInstance(typeof(Pool<>).MakeGenericType(Type),
+            BindingFlags.NonPublic | BindingFlags.Instance, null, [registry, this], null)!;
     }
 
     private static Pool CreateTypedPool<T>(Registry registry) where T : struct

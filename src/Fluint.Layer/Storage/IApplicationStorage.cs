@@ -43,4 +43,12 @@ public interface IApplicationStorage
     {
         get;
     }
+
+    /// <summary>
+    ///     Which versions of hot-swapped modules exist, which are in use, and what was done with them.
+    /// </summary>
+    IModuleHistory ModuleHistory
+    {
+        get;
+    }
 }

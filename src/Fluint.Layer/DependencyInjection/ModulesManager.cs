@@ -40,44 +40,50 @@ public static class ModulesManager
     public static ModuleManifest GenerateManifest(string modulesFolder, ModuleManifest previous = null,
         string relativeTo = null)
     {
-        relativeTo ??= AppContext.BaseDirectory;
-
-        var assemblies = new List<Assembly>();
-
-        if (Directory.Exists(modulesFolder))
-        {
-            var files = Directory.GetFiles(modulesFolder, "*.dll")
-                .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(file => file, StringComparer.Ordinal);
-
-            foreach (var file in files)
-            {
-                try
-                {
-                    // LoadFrom gives back the already loaded assembly when the same one is found twice
-                    // (Fluint.Layer.dll sits both next to the executable and in the modules folder).
-                    var assembly = Assembly.LoadFrom(Path.GetFullPath(file));
-
-                    if (!assemblies.Contains(assembly))
-                    {
-                        assemblies.Add(assembly);
-                    }
-                }
-                catch (BadImageFormatException)
-                {
-                    // A native library that happens to end in .dll. Not a .NET assembly, so not a module.
-                }
-                catch (Exception e)
-                {
-                    ConsoleHelper.WriteWarning(
-                        $"Could not load \"{file}\", its modules are skipped. {e.GetType().Name}: {e.Message}");
-                }
-            }
-        }
-        else
+        if (!Directory.Exists(modulesFolder))
         {
             ConsoleHelper.WriteWarning(
                 $"The modules folder \"{modulesFolder}\" does not exist, so no modules were found.");
+            return new ModuleManifest([]) { InactiveAssemblies = previous?.InactiveAssemblies ?? [] };
+        }
+
+        return Scan(new ModuleLoader(modulesFolder), Directory.GetFiles(modulesFolder, "*.dll"), previous, relativeTo);
+    }
+
+    /// <summary>Does the work of <see cref="GenerateManifest" /> for a given list of files.</summary>
+    internal static ModuleManifest Scan(ModuleLoader loader, IEnumerable<string> paths, ModuleManifest previous,
+        string relativeTo)
+    {
+        relativeTo ??= AppContext.BaseDirectory;
+
+        var assemblies = new List<Assembly>();
+        var files = loader.Inspect(paths
+            .Select(Path.GetFullPath)
+            .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(file => file, StringComparer.Ordinal));
+
+        foreach (var file in OnlyModules(files))
+        {
+            // A DLL that is switched off is not loaded at all, so one that crashes on loading can be disabled.
+            if (previous?.IsAssemblyActive(file.Name) == false)
+            {
+                continue;
+            }
+
+            try
+            {
+                var assembly = loader.Load(file.Path);
+
+                if (!assemblies.Contains(assembly))
+                {
+                    assemblies.Add(assembly);
+                }
+            }
+            catch (Exception e)
+            {
+                ConsoleHelper.WriteWarning(
+                    $"Could not load \"{file.Path}\", its modules are skipped. {e.GetType().Name}: {e.Message}");
+            }
         }
 
         var deactivated = (previous?.Modules ?? [])
@@ -106,7 +112,7 @@ public static class ModulesManager
 
             var pair = new ModulePair(
                 parent.FullName ?? parent.Name, type.FullName ?? type.Name,
-                type.Assembly.FullName, MakeRelative(type.Assembly.Location, relativeTo),
+                type.Assembly.FullName, MakeRelative(loader.GetPath(type.Assembly), relativeTo),
                 initializationMethod.Value);
 
             modules.Add(deactivated.Contains(Identity(pair)) ? pair with { Active = false } : pair);
@@ -146,7 +152,33 @@ public static class ModulesManager
         relativeTo ??= AppContext.BaseDirectory;
 
         var moduleCollection = new ModuleCollection();
+        var loader = new ModuleLoader(Path.Combine(relativeTo, Runtime.InstanceManager.ModulesFolderName));
+
+        Register(manifest, loader, relativeTo, moduleCollection);
+        configure?.Invoke(moduleCollection);
+        ReportConflicts(moduleCollection);
+        return moduleCollection;
+    }
+
+    internal static void ReportConflicts(ModuleCollection collection)
+    {
+        foreach (var conflict in collection.Conflicts)
+        {
+            ConsoleHelper.WriteWarning($"Module conflict: {conflict}");
+        }
+    }
+
+    /// <summary>Loads the active entries of a manifest and adds their classes to a collection.</summary>
+    internal static void Register(ModuleManifest manifest, ModuleLoader loader, string relativeTo,
+        ModuleCollection moduleCollection)
+    {
         var assemblies = new Dictionary<string, Assembly>(StringComparer.Ordinal);
+
+        // All of them before the first one is loaded: see ModuleLoader.Inspect.
+        loader.Inspect(manifest.ActiveModules()
+            .Where(module => !string.IsNullOrWhiteSpace(module.AssemblyPath))
+            .Select(module => ResolvePath(module, relativeTo))
+            .Distinct());
 
         foreach (var module in manifest.Modules)
         {
@@ -155,7 +187,7 @@ public static class ModulesManager
                 continue;
             }
 
-            var assembly = LoadAssembly(module, relativeTo, assemblies);
+            var assembly = LoadAssembly(module, relativeTo, assemblies, loader);
             var type = assembly?.GetType(module.Implementation, false);
 
             if (assembly is not null && type is null)
@@ -191,15 +223,6 @@ public static class ModulesManager
                     $"The module manifest entry for {module.Implementation} cannot be used: {e.Message}", e);
             }
         }
-
-        configure?.Invoke(moduleCollection);
-
-        foreach (var conflict in moduleCollection.Conflicts)
-        {
-            ConsoleHelper.WriteWarning($"Module conflict: {conflict}");
-        }
-
-        return moduleCollection;
     }
 
     /// <summary>
@@ -300,7 +323,7 @@ public static class ModulesManager
         return declaration.GetCustomAttribute<InitializationAttribute>(false)?.InitializationMethod;
     }
 
-    private static bool IsModuleClass(Type type)
+    internal static bool IsModuleClass(Type type)
     {
         return type.IsClass && !type.IsAbstract && typeof(IModule).IsAssignableFrom(type);
     }
@@ -325,15 +348,15 @@ public static class ModulesManager
         return types.Where(IsModuleClass);
     }
 
-    private static Assembly LoadAssembly(ModulePair module, string relativeTo, Dictionary<string, Assembly> loaded)
+    private static Assembly LoadAssembly(ModulePair module, string relativeTo, Dictionary<string, Assembly> loaded,
+        ModuleLoader loader)
     {
         if (string.IsNullOrWhiteSpace(module.AssemblyPath))
         {
             return null;
         }
 
-        // Manifests are written with '/', but one written by hand on Windows may use '\'.
-        var path = Path.GetFullPath(module.AssemblyPath.Replace('\\', Path.DirectorySeparatorChar), relativeTo);
+        var path = ResolvePath(module, relativeTo);
 
         if (loaded.TryGetValue(path, out var assembly))
         {
@@ -342,7 +365,7 @@ public static class ModulesManager
 
         try
         {
-            assembly = Assembly.LoadFrom(path);
+            assembly = loader.Load(path);
         }
         catch (Exception e)
         {
@@ -354,6 +377,28 @@ public static class ModulesManager
         // A failed load is remembered as null, so the warning is printed once per DLL, not once per module.
         loaded[path] = assembly;
         return assembly;
+    }
+
+    private static string ResolvePath(ModulePair module, string relativeTo)
+    {
+        // Written with '/', but a path written by hand on Windows may use '\'.
+        return Path.GetFullPath(module.AssemblyPath.Replace('\\', Path.DirectorySeparatorChar), relativeTo);
+    }
+
+    /// <summary>
+    ///     Leaves out libraries. A class can only be a module when its DLL references <c>Fluint.Layer</c>, directly or
+    ///     through another DLL, so everything else does not have to be loaded to know that it has no modules.
+    /// </summary>
+    private static IEnumerable<ModuleFile> OnlyModules(IReadOnlyList<ModuleFile> files)
+    {
+        var relevant = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { typeof(IModule).Assembly.GetName().Name };
+
+        while (files.Any(file => relevant.Overlaps(file.References) && relevant.Add(file.Name)))
+        {
+            // Each round finds DLLs that reference one found in an earlier round.
+        }
+
+        return files.Where(file => relevant.Contains(file.Name));
     }
 
     private static string MakeRelative(string assemblyPath, string relativeTo)

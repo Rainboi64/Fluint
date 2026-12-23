@@ -5,7 +5,7 @@
 
 namespace Fluint.Layer.DependencyInjection;
 
-/// <summary>One entry of <c>moduleManifest.json</c>: a module class and the interface it is loaded for.</summary>
+/// <summary>One module class the scan found, and the interface it is loaded for.</summary>
 /// <param name="Abstraction">Full name of the module interface.</param>
 /// <param name="Implementation">Full name of the class that implements it.</param>
 /// <param name="Assembly">Full name of the assembly the class lives in.</param>
@@ -15,8 +15,8 @@ namespace Fluint.Layer.DependencyInjection;
 /// </param>
 /// <param name="InitializationMethod">The lifetime. Stored as a number: 0 transient, 1 singleton, 2 instanced.</param>
 /// <param name="Active">
-///     Set to <c>false</c> to make the loader skip this class. This is how one implementation is chosen when
-///     several classes implement the same interface. The choice survives <c>--rebuild</c>.
+///     <c>false</c> when the loader must skip this class. The lasting choice is stored in the application
+///     database (<see cref="Storage.IModuleOverrides" />); this is what it came out to in this run.
 /// </param>
 public record ModulePair(
     string Abstraction,
