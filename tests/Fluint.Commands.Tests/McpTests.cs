@@ -211,13 +211,20 @@ public class McpTests
         {
             Token = McpAccessToken.LoadOrCreate(Path.Combine(_folder, McpAccessToken.FileName));
             Core = new McpToolServer(packet.GetSingleton<ICommandGateway>());
-            Transport = new McpHttpTransport(Core, Token, FreePort(), allowedOrigins);
+            Log = new McpTrafficLog(Path.Combine(_folder, "traffic.jsonl"));
+            Transport = new McpHttpTransport(Core, Token, FreePort(), allowedOrigins, Log);
             Transport.Start();
         }
 
         public McpAccessToken Token { get; }
         public McpToolServer Core { get; }
         public McpHttpTransport Transport { get; }
+        public McpTrafficLog Log { get; }
+
+        public JsonElement[] Traffic()
+        {
+            return File.ReadAllLines(Log.Path).Select(line => JsonDocument.Parse(line).RootElement).ToArray();
+        }
 
         public void Dispose()
         {
@@ -275,6 +282,66 @@ public class McpTests
         var entry = Assert.Single(Packets.Audit(packet));
         Assert.Equal("http-agent", entry.Caller.Name);
         Assert.Equal(CommandCallerKind.Agent, entry.Caller.Kind);
+    }
+
+    [Fact]
+    public async Task TrafficLog_RecordsWhatAClientSends_AndNeverTheToken()
+    {
+        using var http = new HttpServer(Packets.Create(Commands));
+        using var client = new HttpClient();
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("some-agent/1.0");
+
+        await client.SendAsync(http.Post(http.Token.Value,
+            """{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"ping","arguments":{}}}"""));
+        await client.SendAsync(http.Post(http.Token.Value, "this is not json"));
+        await client.SendAsync(http.Post("wrong-token", """{"secret":"unread"}"""));
+
+        var traffic = http.Traffic();
+        Assert.Equal(3, traffic.Length);
+
+        Assert.Equal("some-agent/1.0", traffic[0].GetProperty("client").GetString());
+        Assert.Equal(200, traffic[0].GetProperty("status").GetInt32());
+        Assert.Equal("ping", traffic[0].GetProperty("received").GetProperty("params").GetProperty("name").GetString());
+        Assert.Equal(7, traffic[0].GetProperty("sent").GetProperty("id").GetInt32());
+
+        Assert.Equal("this is not json", traffic[1].GetProperty("received").GetString());
+        Assert.Equal(400, traffic[1].GetProperty("status").GetInt32());
+
+        // Refused before its body was read.
+        Assert.Equal(401, traffic[2].GetProperty("status").GetInt32());
+        Assert.Equal(JsonValueKind.Null, traffic[2].GetProperty("received").ValueKind);
+
+        var text = await File.ReadAllTextAsync(http.Log.Path);
+        Assert.DoesNotContain(http.Token.Value, text);
+        Assert.DoesNotContain("wrong-token", text);
+
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(http.Log.Path));
+        }
+    }
+
+    [Fact]
+    public void TrafficLog_CutsLongMessages_AndStartsANewFileWhenFull()
+    {
+        var folder = Directory.CreateTempSubdirectory("fluint-traffic-");
+
+        try
+        {
+            var path = Path.Combine(folder.FullName, "traffic.jsonl");
+            File.WriteAllText(path, new string('x', 200));
+            var log = new McpTrafficLog(path, 100);
+
+            log.Record("POST", new string('y', McpTrafficLog.MaxMessageLength + 1), 200, "ok");
+
+            Assert.Equal(200, new FileInfo(path + ".1").Length);
+            var entry = JsonDocument.Parse(File.ReadAllText(path)).RootElement;
+            Assert.EndsWith($"({McpTrafficLog.MaxMessageLength + 1} characters)", entry.GetProperty("received").GetString());
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
     }
 
     [Fact]
