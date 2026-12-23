@@ -45,6 +45,7 @@ public class InstanceManager
     private readonly HotSwapOptions _options;
     private readonly ModuleOverrideSet _overrides = ModuleOverrideSet.Empty;
     private readonly Dictionary<int, ModulePacket> _packets = [];
+    private volatile bool _interrupted;
     private readonly List<PosixSignalRegistration> _signals = [];
 
     /// <param name="manifest">Command-line arguments, the path of an old module manifest and the version text.</param>
@@ -366,9 +367,16 @@ public class InstanceManager
         }
 
         // Closing the terminal window or a normal "kill" is an orderly end. A crash raises none of these, and
-        // that is how the next start knows about it. Ctrl+C is left out on purpose: it is what people press
-        // when the program hangs.
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => EndSession();
+        // that is how the next start knows about it. Ctrl+C raises ProcessExit too, but it is what people press
+        // when the program hangs, so it does not prove that the swapped modules work.
+        _signals.Add(PosixSignalRegistration.Create(PosixSignal.SIGINT, _ => _interrupted = true));
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            if (!_interrupted)
+            {
+                EndSession();
+            }
+        };
         _signals.Add(PosixSignalRegistration.Create(PosixSignal.SIGTERM, _ => EndSession()));
         _signals.Add(PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ => EndSession()));
 
