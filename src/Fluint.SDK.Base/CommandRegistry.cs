@@ -23,11 +23,19 @@ public class CommandRegistry : ICommandRegistry
     // would be a copy that goes stale when modules change. Asking the container each time is the point.
     private readonly ModulePacket _packet;
 
-    private string[] _lastNames;
+    private string[] _last;
 
     public CommandRegistry(ModulePacket packet)
     {
         _packet = packet;
+
+        packet.ModulesChanged += (_, change) =>
+        {
+            if (change.InstancedChanged)
+            {
+                Refresh();
+            }
+        };
     }
 
     public event Action Changed;
@@ -60,11 +68,15 @@ public class CommandRegistry : ICommandRegistry
 
     public void Refresh()
     {
-        var names = Commands.Select(command => command.Name).ToArray();
-        var previous = _lastNames;
-        _lastNames = names;
+        // Not only the names: a new version of a command can take other parameters under the same name. As text,
+        // because a descriptor would keep a replaced module in memory.
+        var commands = Commands.Select(command =>
+                $"{command.Name}|{command.Access}|{command.Description}|{CommandSchema.ForArguments(command)}")
+            .ToArray();
+        var previous = _last;
+        _last = commands;
 
-        if (previous is null || !previous.SequenceEqual(names, StringComparer.Ordinal))
+        if (previous is null || !previous.SequenceEqual(commands, StringComparer.Ordinal))
         {
             Changed?.Invoke();
         }

@@ -41,8 +41,7 @@ public static class Editor
 
         // The application database is opened by the host, before any module is loaded, and closed when this
         // method returns. The modules receive it through the container; they never open it themselves.
-        using var storage = ApplicationDatabase.OpenOrRecover(null, aside => ConsoleHelper.WriteWarning(
-            $"The state database was damaged and has been replaced by an empty one. The old file was kept as \"{aside}\"."));
+        using var storage = ApplicationDatabase.OpenForHost(manifest.CommandLineArguments, ConsoleHelper.WriteWarning);
 
         var manager = new InstanceManager(manifest, configureServices: services =>
         {

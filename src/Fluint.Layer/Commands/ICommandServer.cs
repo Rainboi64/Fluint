@@ -5,6 +5,7 @@
 //
 
 using System;
+using System.Runtime.CompilerServices;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Miscellaneous;
 
@@ -32,16 +33,35 @@ public interface ICommandServer : IModule
 /// </summary>
 public static class CommandServers
 {
+    // The packets that are already watched. It does not keep a packet alive.
+    private static readonly ConditionalWeakTable<ModulePacket, object> Watched = new();
+
     /// <summary>
     ///     Calls <see cref="ICommandServer.Start" /> on every command server in <paramref name="packet" />.
     ///     Call it when commands can run: in the editor that is after the window loop has claimed the main
     ///     thread, so a call that arrives early waits for the first frame instead of running beside the
-    ///     start-up code. Safe to call more than once.
+    ///     start-up code. Safe to call more than once. A server that a later swap brings in is started too.
     /// </summary>
     public static void StartAll(ModulePacket packet)
     {
         ArgumentNullException.ThrowIfNull(packet);
 
+        if (Watched.TryAdd(packet, null))
+        {
+            packet.ModulesChanged += (_, change) =>
+            {
+                if (change.InstancedChanged)
+                {
+                    StartNow(packet);
+                }
+            };
+        }
+
+        StartNow(packet);
+    }
+
+    private static void StartNow(ModulePacket packet)
+    {
         foreach (var server in packet.GetInstances<ICommandServer>())
         {
             try

@@ -7,7 +7,9 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 
 namespace Fluint.Layer.Ecs;
 
@@ -125,6 +127,15 @@ public abstract class Pool
     internal abstract object GetBoxed(int position);
 
     internal abstract void SetBoxed(Entity entity, object value);
+
+    /// <summary>
+    ///     Fills a new, empty pool without raising signals or change records: the components did not change, only
+    ///     the struct that stores them was replaced.
+    /// </summary>
+    internal abstract void Fill(ReadOnlySpan<Entity> entities, IReadOnlyList<object> values);
+
+    /// <summary>Removes signal handlers that belong to a module that is going away. Returns how many.</summary>
+    internal abstract int RemoveHandlers(AssemblyLoadContext retired);
 
     private protected int Append(Entity entity)
     {

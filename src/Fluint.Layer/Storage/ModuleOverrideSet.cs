@@ -26,6 +26,13 @@ public sealed record ModuleOverrideSet(
         get;
     } = new(new HashSet<string>(StringComparer.OrdinalIgnoreCase), new Dictionary<string, string>());
 
+    /// <summary>Full names of module classes that are switched off one by one.</summary>
+    public IReadOnlySet<string> DisabledImplementations
+    {
+        get;
+        init;
+    } = new HashSet<string>();
+
     /// <summary>
     ///     True when the assembly was disabled. Accepts any spelling
     ///     <see cref="NormalizeAssemblyName" /> accepts, so a <c>ModulePair.AssemblyPath</c> can be passed as is.

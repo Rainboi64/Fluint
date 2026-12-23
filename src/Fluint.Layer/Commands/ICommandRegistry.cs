@@ -39,8 +39,9 @@ public interface ICommandRegistry : IModule
     }
 
     /// <summary>
-    ///     Raised by <see cref="Refresh" /> when the set of command names is not what it was the last time
-    ///     <see cref="Refresh" /> looked. It may be raised on any thread.
+    ///     Raised by <see cref="Refresh" /> when a command was added, removed or described differently (its
+    ///     parameters, for example) since the last time <see cref="Refresh" /> looked. It may be raised on any
+    ///     thread.
     /// </summary>
     event Action Changed;
 
@@ -51,7 +52,8 @@ public interface ICommandRegistry : IModule
     ICommand Find(string name);
 
     /// <summary>
-    ///     Call this after command modules were loaded or unloaded: it looks at the commands again and raises
+    ///     A module swap does this by itself. Call it after changing the commands in any other way: it looks at
+    ///     the commands again and raises
     ///     <see cref="Changed" /> if the set differs from the last look. The first call always counts as a
     ///     change, because there is nothing to compare with yet.
     /// </summary>

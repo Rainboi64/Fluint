@@ -7,7 +7,10 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
+using Fluint.Layer.DependencyInjection;
 
 namespace Fluint.Layer.Ecs;
 
@@ -218,6 +221,29 @@ public sealed class Pool<T> : Pool where T : struct
         }
 
         Set(entity, typed);
+    }
+
+    internal override void Fill(ReadOnlySpan<Entity> entities, IReadOnlyList<object> values)
+    {
+        for (var i = 0; i < entities.Length; i++)
+        {
+            Append(entities[i]);
+        }
+
+        _components = new T[_dense.Length];
+        for (var i = 0; i < values.Count; i++)
+        {
+            _components[i] = (T)values[i];
+        }
+    }
+
+    internal override int RemoveHandlers(AssemblyLoadContext retired)
+    {
+        var removed = 0;
+        Added = Retired.Without(Added, retired, ref removed);
+        Changed = Retired.Without(Changed, retired, ref removed);
+        Removed = Retired.Without(Removed, retired, ref removed);
+        return removed;
     }
 
     private void Insert(Entity entity, in T value)

@@ -581,6 +581,30 @@ public class McpTests
     }
 
     [Fact]
+    public async Task DisposingTheServer_FreesThePort_AlsoWhenAClientIsConnected()
+    {
+        var packet = Packets.Create(Commands);
+        using var client = new HttpClient();
+        using var probe = new TcpListener(IPAddress.Loopback, 0);
+        probe.Start();
+        var port = ((IPEndPoint)probe.LocalEndpoint).Port;
+        probe.Stop();
+
+        for (var round = 0; round < 3; round++)
+        {
+            using var server = new McpCommandServer(packet.GetSingleton<ICommandGateway>(), SilentLogger.Create());
+            server.Start(["Fluint.SDK.dll", "--mcp", "--mcp-port", port.ToString()]);
+
+            // Null when the port was still taken: the server reports that and does not start.
+            Assert.NotNull(server.Url);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(server.Url)).StatusCode);
+
+            server.Dispose();
+            await Assert.ThrowsAsync<HttpRequestException>(() => client.GetAsync($"http://127.0.0.1:{port}/mcp"));
+        }
+    }
+
+    [Fact]
     public void Server_StartsFromItsConfiguration_Too()
     {
         using var probe = new TcpListener(IPAddress.Loopback, 0);

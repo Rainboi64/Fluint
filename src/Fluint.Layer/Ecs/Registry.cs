@@ -8,7 +8,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.Loader;
 using System.Security.Cryptography;
+using Fluint.Layer.DependencyInjection;
 
 namespace Fluint.Layer.Ecs;
 
@@ -45,6 +47,10 @@ namespace Fluint.Layer.Ecs;
 /// </remarks>
 public sealed class Registry
 {
+    // Every registry that is still in use, so that a module swap can move its component values. Weak references:
+    // being in this list does not keep a registry alive.
+    private static readonly List<WeakReference<Registry>> Registries = [];
+
     private readonly Dictionary<string, Pool> _poolsByName = new(StringComparer.Ordinal);
     private readonly Dictionary<StableId, Entity> _byStableId = [];
 
@@ -85,6 +91,12 @@ public sealed class Registry
         }
 
         PeerId = peerId;
+
+        lock (Registries)
+        {
+            Registries.RemoveAll(static reference => !reference.TryGetTarget(out _));
+            Registries.Add(new WeakReference<Registry>(this));
+        }
     }
 
     /// <summary>The peer half of the stable ids this registry creates.</summary>
@@ -603,6 +615,83 @@ public sealed class Registry
         ChangeEmitted?.Invoke(in change);
     }
 
+    internal static Registry[] All()
+    {
+        lock (Registries)
+        {
+            var alive = new List<Registry>();
+            foreach (var reference in Registries)
+            {
+                if (reference.TryGetTarget(out var registry))
+                {
+                    alive.Add(registry);
+                }
+            }
+
+            return alive.ToArray();
+        }
+    }
+
+    internal Pool? PoolOf(ComponentTypeInfo info)
+    {
+        return info.Id < _pools.Length ? _pools[info.Id] : null;
+    }
+
+    /// <summary>
+    ///     Puts <paramref name="next" /> in the place of <paramref name="old" />, or just takes the old one out
+    ///     when it is null. Returns where in the order it was.
+    /// </summary>
+    internal int ReplacePool(ComponentTypeInfo oldInfo, Pool old, ComponentTypeInfo? nextInfo, Pool? next)
+    {
+        var position = _poolOrder.IndexOf(old);
+        _pools[oldInfo.Id] = null;
+
+        if (old.Name != null)
+        {
+            _poolsByName.Remove(old.Name);
+        }
+
+        if (next == null)
+        {
+            _poolOrder.RemoveAt(position);
+            return position;
+        }
+
+        _poolOrder[position] = next;
+        Place(nextInfo!, next);
+        return position;
+    }
+
+    internal void InsertPool(ComponentTypeInfo info, Pool pool, int position)
+    {
+        _poolOrder.Insert(position, pool);
+        Place(info, pool);
+    }
+
+    /// <summary>Removes signal handlers of a module that is going away. Returns how many.</summary>
+    internal int RemoveHandlers(AssemblyLoadContext retired)
+    {
+        var removed = 0;
+        EntityCreated = Retired.Without(EntityCreated, retired, ref removed);
+        EntityDestroyed = Retired.Without(EntityDestroyed, retired, ref removed);
+        ChangeEmitted = Retired.Without(ChangeEmitted, retired, ref removed);
+
+        foreach (var pool in _poolOrder)
+        {
+            removed += pool.RemoveHandlers(retired);
+        }
+
+        return removed;
+    }
+
+    internal void MigrateRecorders(ComponentMigration migration)
+    {
+        foreach (var handler in ChangeEmitted?.GetInvocationList() ?? [])
+        {
+            (handler.Target as ChangeRecorder)?.Migrate(migration);
+        }
+    }
+
     internal IterationScope RentScope()
     {
         return _scopeCacheCount > 0 ? _scopeCache[--_scopeCacheCount] : new IterationScope();
@@ -701,19 +790,23 @@ public sealed class Registry
     {
         var info = ComponentType<T>.Info;
         var pool = new Pool<T>(this, info);
+        _poolOrder.Add(pool);
+        Place(info, pool);
+        return pool;
+    }
+
+    private void Place(ComponentTypeInfo info, Pool pool)
+    {
         if (info.Id >= _pools.Length)
         {
             Array.Resize(ref _pools, Math.Max(info.Id + 1, Math.Max(16, _pools.Length * 2)));
         }
 
         _pools[info.Id] = pool;
-        _poolOrder.Add(pool);
         if (pool.Name != null)
         {
             _poolsByName.Add(pool.Name, pool);
         }
-
-        return pool;
     }
 
     /// <summary>The pool for a component known only by its stable name, created on first use. Null when the name is unknown.</summary>

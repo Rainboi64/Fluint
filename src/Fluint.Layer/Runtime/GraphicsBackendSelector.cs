@@ -124,11 +124,19 @@ public static class GraphicsBackendSelector
                 continue;
             }
 
+            var path = Path.GetFullPath(module.AssemblyPath.Replace('\\', Path.DirectorySeparatorChar), relativeTo);
+
+            // Only the DLLs this is about are loaded here. Loading a module that can be swapped would add a second
+            // copy of it that never goes away.
+            if (!ModuleFile.HasAttribute(path, typeof(GraphicsBackendAttribute), typeof(GraphicsBackendFamilyAttribute)))
+            {
+                continue;
+            }
+
             Assembly assembly;
             try
             {
-                assembly = Assembly.LoadFrom(Path.GetFullPath(
-                    module.AssemblyPath.Replace('\\', Path.DirectorySeparatorChar), relativeTo));
+                assembly = Assembly.LoadFrom(path);
             }
             catch (Exception)
             {

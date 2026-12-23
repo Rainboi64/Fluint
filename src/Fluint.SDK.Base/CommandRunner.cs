@@ -108,7 +108,7 @@ public class CommandRunner : ICommandRunner
                 ? Execute()
                 : _dispatcher.Invoke(Execute);
 
-            return result ?? CommandResult.Unknown;
+            return PlainData.Detach(command, result) ?? CommandResult.Unknown;
         }
         catch (OperationCanceledException)
         {

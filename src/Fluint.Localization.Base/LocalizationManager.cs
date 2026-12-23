@@ -8,11 +8,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Modularity;
 using Newtonsoft.Json;
 
 namespace Fluint.Localization.Base;
 
-public class LocalizationManager : ILocalizationManager
+public class LocalizationManager : ILocalizationManager, IHandoverState
 {
     private const string LanguagesFolder = "langs";
 
@@ -38,6 +39,19 @@ public class LocalizationManager : ILocalizationManager
                     File.ReadAllText($"{LanguagesFolder}/{ActiveLanguage}.json"));
             }
         }
+    }
+
+    int IHandoverState.StateVersion => 1;
+
+    // The records themselves are in the language's file, which the new version reads again.
+    string IHandoverState.CaptureState()
+    {
+        return ActiveLanguage;
+    }
+
+    void IHandoverState.RestoreState(int version, string state)
+    {
+        ActiveLanguage = state;
     }
 
     public void CreateRecord(string recordName, string recordData)

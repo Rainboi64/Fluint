@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 
 namespace Fluint.Layer.DependencyInjection;
 
@@ -30,6 +31,10 @@ namespace Fluint.Layer.DependencyInjection;
 ///         <item>then alphabetical by assembly name.</item>
 ///     </list>
 ///     <para>
+///         <see cref="Prefer" /> overrides that order for one interface. A duplicate that was settled this way
+///         is a decision, not a conflict, so it is not reported.
+///     </para>
+///     <para>
 ///         The order in which the classes were registered does not matter, so the result does not depend on the
 ///         order DLLs happen to be found on disk.
 ///     </para>
@@ -48,6 +53,9 @@ public class ModuleCollection
     private readonly Dictionary<Type, object> _hostInstances = [];
     private readonly List<Type> _instanced = [];
 
+    // Interface -> the class somebody chose for it. Both are full type names.
+    private readonly Dictionary<string, string> _preferred = new(StringComparer.Ordinal);
+
     /// <summary>
     ///     The registration that won for each transient or singleton interface. An interface that is answered
     ///     by a host instance (see <see cref="HostInstances" />) is not listed: no module is built for it.
@@ -58,7 +66,7 @@ public class ModuleCollection
         {
             return _candidates
                 .Where(pair => !_hostInstances.ContainsKey(pair.Key))
-                .Select(pair => Rank(pair.Value)[0])
+                .Select(pair => Rank(pair.Key, pair.Value)[0])
                 .ToList();
         }
     }
@@ -79,10 +87,11 @@ public class ModuleCollection
         get
         {
             return _candidates
-                .Where(pair => pair.Value.Count > 1 || _hostInstances.ContainsKey(pair.Key))
+                .Where(pair => (pair.Value.Count > 1 && !IsSettled(pair.Key, pair.Value))
+                               || _hostInstances.ContainsKey(pair.Key))
                 .Select(pair =>
                 {
-                    var ranked = Rank(pair.Value);
+                    var ranked = Rank(pair.Key, pair.Value);
 
                     // The host's instance beats every module, so all of them are on the losing side.
                     if (_hostInstances.TryGetValue(pair.Key, out var instance))
@@ -361,11 +370,85 @@ public class ModuleCollection
         }
     }
 
-    /// <summary>The deterministic duplicate rule described on the class. The winner is first.</summary>
-    private static List<ModuleRegistration> Rank(IEnumerable<ModuleRegistration> candidates)
+    /// <summary>
+    ///     Makes one class win for an interface, whatever the usual order says. Both are full type names, because
+    ///     the choice is made before anything is loaded. If the class turns out not to be there, the usual order
+    ///     applies.
+    /// </summary>
+    public void Prefer(string abstraction, string implementation)
     {
+        _preferred[abstraction] = implementation;
+    }
+
+    /// <summary>
+    ///     A copy without the classes of <paramref name="old" /> and with <paramref name="types" /> instead, for
+    ///     swapping a module. New instanced classes take the place of the old ones in the creation order.
+    /// </summary>
+    internal ModuleCollection With(Assembly old, IEnumerable<Type> types)
+    {
+        var copy = new ModuleCollection();
+
+        foreach (var (abstraction, instance) in _hostInstances)
+        {
+            copy._hostInstances.Add(abstraction, instance);
+        }
+
+        foreach (var (abstraction, implementation) in _preferred)
+        {
+            copy._preferred.Add(abstraction, implementation);
+        }
+
+        foreach (var (abstraction, candidates) in _candidates)
+        {
+            var remaining = candidates.Where(candidate => candidate.Implementation.Assembly != old).ToList();
+
+            if (remaining.Count > 0)
+            {
+                copy._candidates.Add(abstraction, remaining);
+            }
+        }
+
+        var position = _instanced.FindIndex(type => type.Assembly == old);
+        copy._instanced.AddRange(_instanced.Where(type => type.Assembly != old));
+        var before = copy._instanced.Count;
+
+        foreach (var type in types)
+        {
+            copy.AddModule(type);
+        }
+
+        if (position >= 0)
+        {
+            var added = copy._instanced.GetRange(before, copy._instanced.Count - before);
+            copy._instanced.RemoveRange(before, added.Count);
+            copy._instanced.InsertRange(position, added);
+        }
+
+        return copy;
+    }
+
+    /// <summary>Choices that could not be honoured: the interface has implementations, but not the chosen one.</summary>
+    internal IEnumerable<(string Abstraction, string Implementation)> UnmetPreferences()
+    {
+        return _candidates
+            .Where(pair => _preferred.ContainsKey(TypeNames.Describe(pair.Key)) && !IsSettled(pair.Key, pair.Value))
+            .Select(pair => (TypeNames.Describe(pair.Key), _preferred[TypeNames.Describe(pair.Key)]));
+    }
+
+    private bool IsSettled(Type abstraction, IEnumerable<ModuleRegistration> candidates)
+    {
+        return _preferred.TryGetValue(TypeNames.Describe(abstraction), out var preferred)
+               && candidates.Any(candidate => TypeNames.Describe(candidate.Implementation) == preferred);
+    }
+
+    /// <summary>The deterministic duplicate rule described on the class. The winner is first.</summary>
+    private List<ModuleRegistration> Rank(Type abstraction, IEnumerable<ModuleRegistration> candidates)
+    {
+        var preferred = _preferred.GetValueOrDefault(TypeNames.Describe(abstraction));
+
         return candidates
-            .OrderBy(registration => registration.Implementation.IsVisible ? 0 : 1)
+            .OrderBy(registration => TypeNames.Describe(registration.Implementation) == preferred ? 0 : 1)
+            .ThenBy(registration => registration.Implementation.IsVisible ? 0 : 1)
             .ThenBy(registration => TypeNames.Describe(registration.Implementation), StringComparer.Ordinal)
             .ThenBy(registration => registration.Implementation.Assembly.FullName, StringComparer.Ordinal)
             .ThenBy(registration => (int)registration.Lifetime)

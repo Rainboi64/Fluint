@@ -7,7 +7,9 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Threading;
 using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Runtime;
 using Fluint.Layer.Storage;
 using Microsoft.Data.Sqlite;
 
@@ -52,6 +54,8 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
     /// </summary>
     public const int ApplicationId = 0x464C4144;
 
+    private string? _temporaryFolder;
+
     // Holds the jobs of memory-only queues. Not a second file: it is gone when this object is disposed.
     private static readonly DatabaseSchema TemporarySchema = new(ApplicationId,
         [Migration.FromSql(1, "queued jobs", SqliteWorkStore.TablesSql)]);
@@ -64,6 +68,7 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
         State = new SqliteStateStore(database, options.TimeProvider);
         ConsoleHistory = new SqliteConsoleHistory(database, options.ConsoleHistoryCapacity, options.TimeProvider);
         ModuleOverrides = new SqliteModuleOverrides(database, options.TimeProvider);
+        ModuleHistory = new SqliteModuleHistory(database, options.TimeProvider);
         Work = new SqliteWorkStore(database);
         TemporaryWork = new SqliteWorkStore(_temporary, "m");
     }
@@ -79,7 +84,8 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
     [
         Migration.FromSql(1, "state, console history and module overrides",
             SqliteStateStore.TableSql + SqliteConsoleHistory.TableSql + SqliteModuleOverrides.TablesSql),
-        Migration.FromSql(2, "queued jobs", SqliteWorkStore.TablesSql)
+        Migration.FromSql(2, "queued jobs", SqliteWorkStore.TablesSql),
+        ModuleHistoryMigration.AsVersion(3)
     ]);
 
     /// <summary>
@@ -106,6 +112,11 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
     }
 
     public IModuleOverrides ModuleOverrides
+    {
+        get;
+    }
+
+    public IModuleHistory ModuleHistory
     {
         get;
     }
@@ -182,6 +193,46 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
     }
 
     /// <summary>
+    ///     What a Fluint executable calls at startup. Like <see cref="OpenOrRecover" />, plus two cases that
+    ///     only a host has: with <c>--safe-mode</c>, a database that cannot be opened at all (for example one
+    ///     written by a newer Fluint) is replaced by an empty temporary one for this run, and the process that
+    ///     tries a new module version (<c>--trial</c>) never sees the real database.
+    /// </summary>
+    public static ApplicationDatabase OpenForHost(string[] commandLineArguments, Action<string> warn)
+    {
+        ArgumentNullException.ThrowIfNull(warn);
+
+        if (HotSwapOptions.IsTrial(commandLineArguments))
+        {
+            return OpenTemporary();
+        }
+
+        try
+        {
+            return OpenOrRecover(null, aside => warn(
+                $"The state database was damaged and has been replaced by an empty one. The old file was kept as \"{aside}\"."));
+        }
+        catch (Exception exception) when (HotSwapOptions.IsSafeMode(commandLineArguments)
+                                          && exception is StorageException or SqliteException or IOException
+                                              or UnauthorizedAccessException)
+        {
+            warn($"Safe mode: the state database could not be opened, so nothing is remembered in this run. {exception.Message}");
+            return OpenTemporary();
+        }
+
+        static ApplicationDatabase OpenTemporary()
+        {
+            var folder = Directory.CreateTempSubdirectory("fluint-state-").FullName;
+            var storage = Open(Path.Combine(folder, DefaultFileName));
+            storage._temporaryFolder = folder;
+
+            // A trial ends with Environment.Exit, which runs no "using" and no "finally".
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => storage.Dispose();
+            return storage;
+        }
+    }
+
+    /// <summary>
     ///     Hands this open database to the module container, under the two contracts modules may ask for.
     ///     Pass it to <c>InstanceManager</c> as <c>configureServices: storage.RegisterWith</c>.
     /// </summary>
@@ -208,6 +259,11 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
     {
         _temporary.Dispose();
         Database.Dispose();
+
+        if (Interlocked.Exchange(ref _temporaryFolder, null) is { } folder)
+        {
+            Directory.Delete(folder, true);
+        }
     }
 
     private static bool IsDamage(SqliteException exception)

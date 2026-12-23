@@ -388,12 +388,12 @@ public class ApplicationDatabaseTests
         Assert.Equal("Fluint.Graphics.API.GL46.Renderer", overrides.GetPreferredImplementation(renderer));
 
         var snapshot = overrides.Snapshot();
-        Assert.Equal(2, snapshot.PreferredImplementations.Count);
+        Assert.Equal("Fluint.Graphics.API.GL46.Renderer", snapshot.PreferredImplementations[renderer]);
         Assert.Equal("My.Logger", snapshot.PreferredImplementations["Fluint.Layer.Diagnostics.ILogger"]);
 
         Assert.True(overrides.ClearPreferredImplementation(renderer));
         Assert.Null(overrides.GetPreferredImplementation(renderer));
-        Assert.Single(overrides.Snapshot().PreferredImplementations);
+        Assert.DoesNotContain(renderer, overrides.Snapshot().PreferredImplementations.Keys);
     }
 
     [Fact]

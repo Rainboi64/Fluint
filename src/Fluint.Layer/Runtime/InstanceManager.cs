@@ -3,10 +3,13 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using System.Text;
-using System.Text.Json;
 using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Miscellaneous;
+using Fluint.Layer.Modularity;
+using Fluint.Layer.Storage;
 
 namespace Fluint.Layer.Runtime;
 
@@ -15,13 +18,18 @@ namespace Fluint.Layer.Runtime;
 ///     <see cref="ModulePacket" />. It owns those packets: killing a runtime disposes its packet.
 /// </summary>
 /// <remarks>
+///     <para>
+///         What takes part is decided from two sources: a scan of the modules folder says what exists, and the
+///         application database (<see cref="IModuleOverrides" />) says what is switched off and which of two
+///         implementations wins.
+///     </para>
 ///     Command-line arguments it understands:
 ///     <list type="bullet">
-///         <item><c>--rebuild</c>: scan the modules folder again and rewrite the module manifest.</item>
 ///         <item>
 ///             <c>--disable-module &lt;AssemblyName&gt;</c> (or <c>--disable-module=A,B</c>): skip every module
-///             of that DLL for this run only. The manifest file is not changed.
+///             of that DLL for this run only. Nothing is stored.
 ///         </item>
+///         <item><c>--hotswap</c>, <c>--safe-mode</c> and <c>--trial</c>: see <see cref="HotSwapOptions" />.</item>
 ///         <item>
 ///             <c>--backend &lt;Name&gt;</c> (or <c>--backend=Name</c>): draw with this graphics backend, for
 ///             example <c>Metal</c> or <c>Vulkan</c>, instead of the preferred one. For this run only.
@@ -33,99 +41,157 @@ public class InstanceManager
     /// <summary>The folder, next to the executable, that module DLLs are loaded from.</summary>
     public const string ModulesFolderName = "base";
 
-    /// <summary>The manifest file name used when the startup manifest does not name one.</summary>
-    public const string DefaultManifestFileName = "moduleManifest.json";
-
-    private const string RebuildArgument = "--rebuild";
     private const string DisableModuleArgument = "--disable-module";
     private const string BackendArgument = "--backend";
 
-    private static readonly JsonSerializerOptions ReadOptions = new()
-    {
-        ReadCommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true
-    };
-
-    private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
-
-    private readonly ModuleCollection _collection;
+    private readonly string _baseDirectory = AppContext.BaseDirectory;
     private readonly Dictionary<int, IRuntime> _instances = [];
     private readonly StartupManifest _manifest;
-    private readonly ModuleManifest _moduleManifest;
+    private readonly HotSwapOptions _options;
+    private readonly ModuleOverrideSet _overrides = ModuleOverrideSet.Empty;
     private readonly Dictionary<int, ModulePacket> _packets = [];
+    private volatile bool _interrupted;
+    private readonly List<PosixSignalRegistration> _signals = [];
 
-    /// <param name="manifest">Command-line arguments, the path of the module manifest and the version text.</param>
+    /// <param name="manifest">Command-line arguments, the path of an old module manifest and the version text.</param>
     /// <param name="configureModules">
-    ///     Called once with the module manifest after it was read or rebuilt and before any DLL of it is turned
-    ///     into registrations. This is the place to decide in code which modules take part, for example
+    ///     Called once with the result of the scan, before any DLL of it is turned into registrations. This is
+    ///     the place to decide in code which modules take part, for example
     ///     <c>m => m.DeactivateAssembly("Fluint.Graphics.API.GL33")</c>. Changes made here apply to this run and
-    ///     are not written to the manifest file.
+    ///     are not stored.
     /// </param>
     /// <param name="configureServices">
-    ///     Called once with the registrations after the modules were registered and before any runtime (and so
-    ///     any packet) exists. This is the place to hand the modules an object the host already built, for
-    ///     example <c>services => services.AddInstance&lt;IDatabase&gt;(database)</c>. The host keeps owning
+    ///     Called once, first of all, with a collection that has no modules yet. This is the place to hand over
+    ///     an object the host already built, for example
+    ///     <c>services => services.AddInstance&lt;IDatabase&gt;(database)</c>. The host keeps owning
     ///     such an object: killing a runtime does not dispose it. See
-    ///     <see cref="ModuleCollection.AddInstance(Type, object)" />.
+    ///     <see cref="ModuleCollection.AddInstance(Type, object)" />. If one of them is an
+    ///     <see cref="IApplicationStorage" />, the module choices in it are applied.
+    /// </param>
+    /// <param name="modules">
+    ///     Use exactly these modules instead of scanning the modules folder. For programs that embed Fluint, and
+    ///     for tests.
     /// </param>
     public InstanceManager(StartupManifest manifest, Action<ModuleManifest> configureModules = null,
-        Action<ModuleCollection> configureServices = null)
+        Action<ModuleCollection> configureServices = null, ModuleManifest modules = null)
     {
         _manifest = manifest;
+        _options = HotSwapOptions.Parse(manifest.CommandLineArguments);
 
         // Everything is resolved against the folder the executable is in, never the working directory, so
-        // starting Fluint from another folder finds the same modules and the same manifest.
-        var baseDirectory = AppContext.BaseDirectory;
-        var arguments = manifest.CommandLineArguments ?? [];
+        // starting Fluint from another folder finds the same modules.
+        var modulesFolder = Path.Combine(_baseDirectory, ModulesFolderName);
 
-        var manifestPath = string.IsNullOrWhiteSpace(manifest.ModuleManifest)
-            ? Path.Combine(baseDirectory, DefaultManifestFileName)
-            : Path.GetFullPath(manifest.ModuleManifest, baseDirectory);
+        // The host's objects come first, because the database among them decides about everything after it.
+        Collection = new ModuleCollection();
+        configureServices?.Invoke(Collection);
+        var storage = Collection.HostInstances.GetValueOrDefault(typeof(IApplicationStorage)) as IApplicationStorage;
 
-        var manifestFolder = Path.GetDirectoryName(manifestPath) ?? baseDirectory;
-        var modulesFolder = Path.Combine(baseDirectory, ModulesFolderName);
-
-        var rebuild = arguments.Any(x => string.Equals(x, RebuildArgument, StringComparison.OrdinalIgnoreCase));
-        var exists = File.Exists(manifestPath);
-
-        if (exists && !rebuild)
+        if (_options.SafeMode)
         {
-            _moduleManifest = ReadManifest(manifestPath)
-                              ?? throw new ModuleException(
-                                  $"The module manifest \"{manifestPath}\" is empty. Delete it or start with " +
-                                  $"{RebuildArgument} to create it again.");
+            ConsoleHelper.WriteInfo("Safe mode: stored module choices and swapped modules are ignored in this run.");
         }
-        else
+        else if (storage is not null)
         {
-            ConsoleHelper.WriteInfo(exists
-                ? $"rebuilding \"{manifestPath}\" from \"{modulesFolder}\""
-                : $"The module manifest \"{manifestPath}\" wasn't found, creating it from \"{modulesFolder}\"");
-
-            _moduleManifest = ModulesManager.GenerateManifest(modulesFolder, ReadPreviousManifest(manifestPath),
-                manifestFolder);
-
-            WriteManifest(manifestPath, _moduleManifest);
+            _overrides = ReadOverrides(storage.ModuleOverrides);
         }
 
-        foreach (var assemblyName in ParseDisabledModules(arguments))
+        Loader = new ModuleLoader(modulesFolder);
+        Collection.AddInstance<IModuleSwapper>(new ModuleSwapper(this));
+        var swapped = OpenStore(storage);
+
+        if (Store is not null)
         {
-            if (_moduleManifest.DeactivateAssembly(assemblyName) == 0)
+            Collection.AddInstance(Store);
+        }
+
+        var disabledNow = ParseDisabledModules(manifest.CommandLineArguments ?? []).ToArray();
+        Manifest = modules ?? ScanModules(modulesFolder, swapped, _overrides.DisabledAssemblies.Concat(disabledNow));
+
+        foreach (var name in _overrides.DisabledAssemblies)
+        {
+            Manifest.DeactivateAssembly(name);
+        }
+
+        foreach (var name in disabledNow)
+        {
+            if (Manifest.DeactivateAssembly(name) == 0 && Loader.FindShipped(ModuleManifest.SimpleAssemblyName(name)) is null)
             {
                 ConsoleHelper.WriteWarning(
-                    $"{DisableModuleArgument} {assemblyName}: no module in the manifest comes from an assembly " +
-                    "with that name, so nothing was disabled. Use the DLL name without \".dll\".");
+                    $"{DisableModuleArgument} {name}: there is no module DLL with that name, so nothing was " +
+                    "disabled. Use the DLL name without \".dll\".");
             }
         }
 
-        configureModules?.Invoke(_moduleManifest);
+        foreach (var implementation in _overrides.DisabledImplementations)
+        {
+            Manifest.SetActive(implementation, false);
+        }
 
-        ModuleNativeLibraries.Register(modulesFolder);
+        configureModules?.Invoke(Manifest);
 
         // Last, so that a backend switched off by any of the above is not a candidate any more.
-        GraphicsBackend = GraphicsBackendSelector.Select(_moduleManifest,
-            ParseValues(arguments, BackendArgument, "a backend name").LastOrDefault(), manifestFolder);
+        GraphicsBackend = GraphicsBackendSelector.Select(Manifest,
+            ParseValues(manifest.CommandLineArguments ?? [], BackendArgument, "a backend name").LastOrDefault(),
+            _baseDirectory);
 
-        _collection = ModulesManager.LoadManifest(_moduleManifest, manifestFolder, configureServices);
+        foreach (var (abstraction, implementation) in _overrides.PreferredImplementations)
+        {
+            Collection.Prefer(abstraction, implementation);
+        }
+
+        ModulesManager.Register(Manifest, Loader, _baseDirectory, Collection);
+        ModulesManager.ReportConflicts(Collection);
+
+        foreach (var (abstraction, implementation) in Collection.UnmetPreferences())
+        {
+            ConsoleHelper.WriteWarning(
+                $"{implementation} was chosen for {abstraction}, but it is not among the loaded modules. Another " +
+                "implementation is used.");
+        }
+    }
+
+    /// <summary>The registrations new packets are built from. A swap replaces it.</summary>
+    internal ModuleCollection Collection
+    {
+        get;
+        set;
+    }
+
+    internal ModuleLoader Loader
+    {
+        get;
+    }
+
+    internal ModuleManifest Manifest
+    {
+        get;
+    }
+
+    /// <summary>The folder hot swapping works in. Null when it is switched off.</summary>
+    internal ModuleStore Store
+    {
+        get;
+        private set;
+    }
+
+    internal bool IsTrial => _options.Trial.Count > 0;
+
+    /// <summary>In a trial process: the module being tried.</summary>
+    internal string Candidate => _options.Trial[0].Key;
+
+    internal IReadOnlySet<string> DisabledImplementations => _overrides.DisabledImplementations;
+
+    /// <summary>The packets of all living runtimes.</summary>
+    internal IReadOnlyCollection<ModulePacket> Packets
+    {
+        get
+        {
+            lock (_packets)
+            {
+                return _packets.Values.ToArray();
+            }
+        }
     }
 
     /// <summary>
@@ -142,21 +208,26 @@ public class InstanceManager
     {
         var instance = new T();
         var id = _instances.Count;
-        var packet = _collection.GenerateModulePacket(instance);
+        var packet = Collection.GenerateModulePacket(instance);
 
         try
         {
-            instance.Create(id, _manifest, _moduleManifest, packet, this);
+            instance.Create(id, _manifest, Manifest, packet, this);
         }
         catch
         {
             // The runtime never came to life, so nobody else will clean up what its packet already built.
             packet.Dispose();
+            SuggestSafeMode();
             throw;
         }
 
         _instances.Add(id, instance);
-        _packets.Add(id, packet);
+
+        lock (_packets)
+        {
+            _packets.Add(id, packet);
+        }
 
         return instance.Id;
     }
@@ -170,6 +241,7 @@ public class InstanceManager
         catch (Exception ex)
         {
             ConsoleHelper.WriteError(ex.Message);
+            SuggestSafeMode();
             throw;
         }
     }
@@ -187,24 +259,29 @@ public class InstanceManager
         }
         finally
         {
-            if (_packets.TryGetValue(id, out var packet))
+            ModulePacket packet;
+
+            lock (_packets)
             {
-                packet.Dispose();
+                _packets.Remove(id, out packet);
             }
+
+            packet?.Dispose();
         }
     }
 
     public void StartAll()
     {
-        foreach (var instance in _instances.Values)
+        foreach (var id in _instances.Keys.ToArray())
         {
-            instance.Start();
+            Start(id);
         }
     }
 
     /// <summary>
     ///     Kills every runtime (see <see cref="Kill" />). A failure in one does not stop the others from being
-    ///     killed; the failures are thrown once all of them were attempted.
+    ///     killed; the failures are thrown once all of them were attempted. This also records that the program
+    ///     ended normally, which makes the module versions in use the last known good ones.
     /// </summary>
     public void KillAll()
     {
@@ -222,6 +299,8 @@ public class InstanceManager
                 failures.Add(exception);
             }
         }
+
+        EndSession();
 
         if (failures is null)
         {
@@ -247,59 +326,193 @@ public class InstanceManager
         return builder.ToString();
     }
 
-    private static ModuleManifest ReadManifest(string path)
+    /// <summary>Reads the stored choices. A database that cannot be read must not stop the program.</summary>
+    private ModuleOverrideSet ReadOverrides(IModuleOverrides overrides)
     {
         try
         {
-            return JsonSerializer.Deserialize<ModuleManifest>(File.ReadAllText(path), ReadOptions);
+            if (!string.IsNullOrWhiteSpace(_manifest.ModuleManifest) && !IsTrial)
+            {
+                LegacyManifest.Import(Path.GetFullPath(_manifest.ModuleManifest, _baseDirectory), overrides);
+            }
+
+            return overrides.Snapshot();
         }
-        catch (JsonException e)
+        catch (Exception exception)
         {
-            throw new ModuleException(
-                $"The module manifest \"{path}\" is not valid JSON: {e.Message} Fix the file, or delete it to have " +
-                "it created again.", e);
+            ConsoleHelper.WriteWarning(
+                $"The stored module choices could not be read, so every module is active. {exception.Message}");
+            return ModuleOverrideSet.Empty;
         }
     }
 
     /// <summary>
-    ///     The manifest that a rebuild is about to replace, so the choices made in it (deactivated modules and
-    ///     assemblies) can be carried over. A missing or unreadable file just means there is nothing to carry.
+    ///     Opens the hot swap folder, if one was given, and returns the versions to load instead of the shipped
+    ///     DLLs.
     /// </summary>
-    private static ModuleManifest ReadPreviousManifest(string path)
+    private IReadOnlyCollection<KeyValuePair<string, int>> OpenStore(IApplicationStorage storage)
     {
-        if (!File.Exists(path))
+        if (_options.SourceFolder is null)
         {
-            return null;
+            return [];
         }
+
+        if (IsTrial)
+        {
+            Store = ModuleStore.OpenForTrial(_options.SourceFolder);
+            return _options.Trial;
+        }
+
+        if (storage is null)
+        {
+            throw new ModuleException(
+                $"{HotSwapOptions.HotSwapArgument} needs the application database, which this program does not open.");
+        }
+
+        ModuleSession session;
 
         try
         {
-            return JsonSerializer.Deserialize<ModuleManifest>(File.ReadAllText(path), ReadOptions);
+            Store = ModuleStore.Open(_options.SourceFolder, storage.ModuleHistory);
+            session = storage.ModuleHistory.BeginSession(Store.SourceFolder);
         }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception exception)
+        {
+            Store?.Dispose();
+            Store = null;
+            ConsoleHelper.WriteWarning($"Hot swapping is off in this run. {exception.Message}");
+            return [];
+        }
+
+        // Closing the terminal window or a normal "kill" is an orderly end. A crash raises none of these, and
+        // that is how the next start knows about it. Ctrl+C raises ProcessExit too, but it is what people press
+        // when the program hangs, so it does not prove that the swapped modules work.
+        _signals.Add(PosixSignalRegistration.Create(PosixSignal.SIGINT, _ => _interrupted = true));
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            if (!_interrupted)
+            {
+                EndSession();
+            }
+        };
+        _signals.Add(PosixSignalRegistration.Create(PosixSignal.SIGTERM, _ => EndSession()));
+        _signals.Add(PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ => EndSession()));
+
+        ConsoleHelper.WriteInfo(
+            $"Hot swapping is on: code from \"{Store.SourceFolder}\" can be built and run with your permissions.");
+
+        if (session.Recovered)
         {
             ConsoleHelper.WriteWarning(
-                $"The previous module manifest \"{path}\" could not be read, so modules that were deactivated " +
-                $"in it are active again. {e.Message}");
+                "Fluint did not end normally after a module was swapped, so it starts with the last set of module " +
+                "versions that worked.");
+            storage.ModuleHistory.Log("recover", "*", null, true, "back to the last known good set");
+        }
+
+        return session.Active.ToArray();
+    }
+
+    private ModuleManifest ScanModules(string modulesFolder, IReadOnlyCollection<KeyValuePair<string, int>> swapped,
+        IEnumerable<string> disabled)
+    {
+        var off = new ModuleManifest([]) { InactiveAssemblies = disabled };
+        var paths = new List<string>();
+
+        if (Directory.Exists(modulesFolder))
+        {
+            paths.AddRange(Directory.GetFiles(modulesFolder, "*.dll"));
+        }
+        else
+        {
+            ConsoleHelper.WriteWarning(
+                $"The modules folder \"{modulesFolder}\" does not exist, so no modules were found.");
+        }
+
+        if (swapped.Count > 0)
+        {
+            // Everything that keeps its shipped DLL first: the swap level depends on who references whom.
+            var names = swapped.Select(entry => entry.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            Loader.Inspect(paths.Where(path => !names.Contains(Path.GetFileNameWithoutExtension(path))));
+        }
+
+        foreach (var (name, version) in swapped)
+        {
+            if (!off.IsAssemblyActive(name) || LoadStored(name, version) is not { } stored)
+            {
+                continue;
+            }
+
+            paths.RemoveAll(path =>
+                string.Equals(Path.GetFileNameWithoutExtension(path), name, StringComparison.OrdinalIgnoreCase));
+            paths.Add(stored);
+        }
+
+        return ModulesManager.Scan(Loader, paths, off, _baseDirectory);
+    }
+
+    /// <summary>Loads a version from the store. Null when it is unusable; then the shipped DLL is used.</summary>
+    private string LoadStored(string name, int version)
+    {
+        LoadedModule module = null;
+
+        try
+        {
+            var path = Store.GetVersionPath(name, version);
+            var file = ModuleFile.Read(path) ?? throw new ModuleException($"\"{path}\" is not a .NET assembly.");
+            var (level, reason) = Loader.GetLevel(file);
+
+            if (level != SwapLevel.Live)
+            {
+                throw new ModuleException($"It cannot be swapped: {reason}.");
+            }
+
+            module = Loader.LoadIsolated(file, version, reason);
+            ContractCheck.Validate(module.Assembly, path);
+
+            if (file.DefinesComponents)
+            {
+                ComponentTypes.RegisterAssembly(module.Assembly);
+            }
+
+            Loader.Replace(name, module, file);
+            return path;
+        }
+        catch (Exception exception) when (!IsTrial)
+        {
+            module?.Context?.Unload();
+            ConsoleHelper.WriteWarning(
+                $"Version {version} of {name} could not be loaded, so the version that came with Fluint is used. " +
+                exception.Message);
+            Store.History.SetActive(Store.SourceFolder, name, 0);
+            Store.History.Log("fall-back", name, version, false, exception.Message);
             return null;
         }
     }
 
-    private static void WriteManifest(string path, ModuleManifest moduleManifest)
+    private void EndSession()
     {
         try
         {
-            // Written synchronously: the file is complete before anything else happens. The old code started an
-            // asynchronous write and never waited for it, so errors were lost and the process could exit (or
-            // read the file back) while it was half written.
-            File.WriteAllText(path, JsonSerializer.Serialize(moduleManifest, WriteOptions));
+            Store?.EndSession();
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        catch (Exception exception)
         {
-            // The manifest is a cache of the scan. Without it the next start simply scans again.
+            ConsoleHelper.WriteWarning($"The module versions in use could not be recorded. {exception.Message}");
+        }
+    }
+
+    /// <summary>When a stored choice can be the reason for a failed start, says how to start without it.</summary>
+    private void SuggestSafeMode()
+    {
+        var changed = _overrides.DisabledAssemblies.Count > 0
+                      || _overrides.DisabledImplementations.Count > 0
+                      || Loader.Loaded.Any(module => module.Version > 0);
+
+        if (changed)
+        {
             ConsoleHelper.WriteWarning(
-                $"Could not save the module manifest to \"{path}\": {e.Message} Fluint will scan the modules " +
-                "folder again on the next start.");
+                "Some modules are disabled or replaced in this installation. If that is the reason, start with " +
+                $"{HotSwapOptions.SafeModeArgument} to ignore those choices.");
         }
     }
 

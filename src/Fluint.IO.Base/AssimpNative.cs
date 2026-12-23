@@ -6,9 +6,10 @@
 
 using System;
 using System.IO;
-using System.Runtime.InteropServices;
+using System.Linq;
 using Assimp;
 using Assimp.Unmanaged;
+using Fluint.Layer.Runtime;
 
 namespace Fluint.IO.Base;
 
@@ -36,34 +37,12 @@ internal static class AssimpNative
         return new AssimpContext();
     }
 
+    // The folder is worked out from the program and not from this DLL: a module that can be swapped is loaded from
+    // memory, so its DLL has no location. On Apple Silicon the build puts the arm64 library in the modules folder
+    // itself, which is searched first, because the package only has one for Intel.
     private static string FindLibrary()
     {
-        var folder = Path.GetDirectoryName(typeof(AssimpNative).Assembly.Location);
-
-        if (string.IsNullOrEmpty(folder))
-        {
-            return null;
-        }
-
-        var (system, fileName) = OperatingSystem.IsWindows() ? ("win", "assimp.dll")
-            : OperatingSystem.IsMacOS() ? ("osx", "libassimp.dylib")
-            : ("linux", "libassimp.so");
-        var architecture = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
-
-        // Beside the module first: on Apple Silicon the build puts the arm64 library there, because the package
-        // only has one for Intel.
-        foreach (var candidate in new[]
-                 {
-                     Path.Combine(folder, fileName),
-                     Path.Combine(folder, "runtimes", $"{system}-{architecture}", "native", fileName)
-                 })
-        {
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return null;
+        var modules = Path.Combine(AppContext.BaseDirectory, InstanceManager.ModulesFolderName);
+        return ModuleNativeLibraries.Candidates(modules, "assimp").FirstOrDefault();
     }
 }

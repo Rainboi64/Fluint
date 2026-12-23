@@ -39,8 +39,8 @@ public sealed record ModuleConflict(
                 $"The host registered an instance ({TypeNames.Describe(Chosen)}) for " +
                 $"{TypeNames.Describe(Abstraction)}, and {Ignored.Count} active module(s) implement it too: " +
                 $"{string.Join(", ", Ignored.Select(DescribeWithAssembly))}. Using the host's instance, because " +
-                "an explicit registration beats a module found by scanning. To silence this, set " +
-                "\"Active\": false on those entries in moduleManifest.json, or deactivate their whole assembly.";
+                "an explicit registration beats a module found by scanning. To silence this, disable " +
+                "those classes or their whole assembly in the application database (IModuleOverrides).";
         }
 
         var candidates = new[] { Chosen }.Concat(Ignored).Select(DescribeWithAssembly);
@@ -49,8 +49,8 @@ public sealed record ModuleConflict(
             $"{Ignored.Count + 1} active modules implement {TypeNames.Describe(Abstraction)}: " +
             $"{string.Join(", ", candidates)}. " +
             $"Using {TypeNames.Describe(Chosen)} (public classes first, then alphabetical by full type name). " +
-            "To choose another one, set \"Active\": false on the entries you do not want in moduleManifest.json, " +
-            "or deactivate their whole assembly.";
+            "To settle it, store the class you want in the application database " +
+            "(IModuleOverrides.SetPreferredImplementation).";
     }
 
     private static string DescribeWithAssembly(Type type)

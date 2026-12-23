@@ -26,6 +26,9 @@ included is also a shell script for building and running fluint in the output di
 ## Running 
 `./run.sh` builds Fluint and starts the editor. Nothing has to be copied by hand: native libraries are found inside the modules folder. Open the 3D view with **Tools → Camera**.
 
+### AI agents
+Start Fluint with `--mcp` and point the agent at `tools/fluint-mcp.py`, for example `claude mcp add fluint -- python3 "$PWD/tools/fluint-mcp.py"`. It reads the access token by itself and reconnects when Fluint is restarted.
+
 ## Modules
 
 you can access the ``Fluint.Layer`` documentation by clicking [here](.).
@@ -48,6 +51,7 @@ Currently these modules include :
 * [``Fluint.Logic.Base``](.) is a module which contains separate pieces of logic which are reusable across the entirety of the project.
 * [``Fluint.Work.Base``](.) is a module that runs queued background jobs, in the style of BullMQ. See [the article](docs/articles/work-queue.md).
 * [``Fluint.Work.Commands``](.) is a module that contains the console commands for the job queue (``work-list``, ``work-add`` and so on).
+* [``Fluint.Modularity.Base``](.) is a module that builds other modules from source and swaps them in while Fluint runs. It is off unless started with ``--hotswap <folder>``. See [the article](docs/articles/module-hot-swap.md).
 
 There are also engine modules, which house components for rendering in different APIs, and these include :
 * [``Fluint.Graphics.API.Common``](.) holds everything the backends share: window, input, UI renderer, command recording, shaders and the shader compiler, and the core of the Metal and Vulkan backends.

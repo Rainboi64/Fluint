@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -20,19 +21,27 @@ namespace Fluint.Layer.Runtime;
 /// </summary>
 public static class ModuleNativeLibraries
 {
+    // More than one only in tests, where several programs run in one process.
+    private static readonly ConcurrentDictionary<string, bool> Folders = [];
     private static int _isRegistered;
 
     public static void Register(string modulesFolder)
     {
+        Folders.TryAdd(modulesFolder, true);
+
         if (Interlocked.Exchange(ref _isRegistered, 1) == 0)
         {
-            AssemblyLoadContext.Default.ResolvingUnmanagedDll += (_, name) => Load(modulesFolder, name);
+            AssemblyLoadContext.Default.ResolvingUnmanagedDll += (_, name) => Load(name);
         }
     }
 
-    private static nint Load(string modulesFolder, string name)
+    /// <summary>
+    ///     Loads a library from the modules folder. 0 when there is none. .NET asks the default context only about
+    ///     DLLs that were loaded there, so the context of a swappable module calls this itself.
+    /// </summary>
+    internal static nint Load(string name)
     {
-        foreach (var path in Candidates(modulesFolder, name))
+        foreach (var path in Folders.Keys.SelectMany(folder => Candidates(folder, name)))
         {
             if (NativeLibrary.TryLoad(path, out var handle))
             {

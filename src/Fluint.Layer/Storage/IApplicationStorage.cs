@@ -45,6 +45,14 @@ public interface IApplicationStorage
     }
 
     /// <summary>
+    ///     Which versions of hot-swapped modules exist, which are in use, and what was done with them.
+    /// </summary>
+    IModuleHistory ModuleHistory
+    {
+        get;
+    }
+
+    /// <summary>
     ///     Queued jobs that outlive the program. For the job queue only; see <see cref="Work.IWorkQueue" />.
     /// </summary>
     IWorkStore Work

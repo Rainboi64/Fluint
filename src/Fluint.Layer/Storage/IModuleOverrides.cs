@@ -28,6 +28,12 @@ public interface IModuleOverrides
     void SetAssemblyDisabled(string assemblyName, bool disabled);
 
     /// <summary>
+    ///     Switches one module class off or on again, by full type name. For an instanced class (a command, a
+    ///     job), where there is no other implementation to prefer. Takes effect at the next start.
+    /// </summary>
+    void SetImplementationDisabled(string implementation, bool disabled);
+
+    /// <summary>
     ///     The full type name of the implementation chosen for an interface, or null when no choice was made.
     /// </summary>
     /// <param name="abstraction">Full name of the module interface, e.g. <c>Fluint.Layer.Diagnostics.ILogger</c>.</param>

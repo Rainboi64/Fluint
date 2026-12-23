@@ -16,15 +16,14 @@ namespace Fluint.IO.Base;
 
 public class IoManager : IIoManager
 {
-    private readonly List<IExporter> _exporters;
-    private readonly List<IImporter> _importers;
-    private readonly ModulePacket _packet;
+    // Views, not lists: an importer can be added or replaced while the program runs.
+    private readonly InstancedView<IExporter[]> _exporters;
+    private readonly InstancedView<IImporter[]> _importers;
 
     public IoManager(ModulePacket packet)
     {
-        _packet = packet;
-        _exporters = (List<IExporter>)_packet.GetInstances().OfType<IExporter>();
-        _importers = (List<IImporter>)_packet.GetInstances().OfType<IImporter>();
+        _exporters = packet.ViewInstances(modules => modules.OfType<IExporter>().ToArray());
+        _importers = packet.ViewInstances(modules => modules.OfType<IImporter>().ToArray());
     }
 
     public void Export(string fileName, IMesh[] meshes, string format = "")
@@ -34,7 +33,7 @@ public class IoManager : IIoManager
             format = Path.GetExtension(fileName);
         }
 
-        foreach (var exporter in _exporters)
+        foreach (var exporter in _exporters.Value)
         {
             var isValid = exporter.FileExtenstions.Where(x => x.ToLower() == format.ToLower()).Any();
             if (isValid)
@@ -47,7 +46,7 @@ public class IoManager : IIoManager
     public IMesh[] Import(string fileName)
     {
         var format = Path.GetExtension(fileName);
-        foreach (var importer in _importers)
+        foreach (var importer in _importers.Value)
         {
             var isValid = importer.FileExtenstions.Where(x => x.ToLower() == format.ToLower()).Any();
             if (isValid)
@@ -62,7 +61,7 @@ public class IoManager : IIoManager
     public string[] QueryExportableFormats()
     {
         var formats = new List<string>();
-        foreach (var exporter in _exporters)
+        foreach (var exporter in _exporters.Value)
         {
             formats.AddRange(exporter.FileExtenstions);
         }
@@ -73,7 +72,7 @@ public class IoManager : IIoManager
     public string[] QueryImportableFormats()
     {
         var formats = new List<string>();
-        foreach (var importer in _importers)
+        foreach (var importer in _importers.Value)
         {
             formats.AddRange(importer.FileExtenstions);
         }
