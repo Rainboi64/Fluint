@@ -79,9 +79,9 @@ public sealed class SelectTool : IMapTool
     {
         return _drag switch
         {
-            Drag.Move => "Shift: one direction only   Alt: leave a copy   Cmd/Ctrl: no snapping   Esc: put it back",
-            Drag.Resize => "Cmd/Ctrl: no snapping   Esc: put it back",
-            Drag.Rotate => "Steps of 15°   Cmd/Ctrl: any angle   Esc: put it back",
+            Drag.Move => $"Shift: one direction only   Alt: leave a copy   {Shortcuts.Command}: no snapping   Esc: put it back",
+            Drag.Resize => $"{Shortcuts.Command}: no snapping   Esc: put it back",
+            Drag.Rotate => $"Steps of 15°   {Shortcuts.Command}: any angle   Esc: put it back",
             Drag.Marquee => "To the right: what is completely inside   To the left: everything it touches",
             _ when context.Session.Selection.Objects.IsEmpty => "Click or drag a box to select   Shift: add or remove   Alt: one part of a group",
             _ => context.View.IsFlat

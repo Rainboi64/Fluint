@@ -57,11 +57,11 @@ internal sealed class ObjectList(MapController map)
         var selected = map.Session.Selection.Objects.ToHashSet();
         for (var i = first; i < last; i++)
         {
-            ImGui.SetCursorPosY(top + i * RowHeight);
+            ImGui.SetCursorPos(new Vector2(0, top + i * RowHeight)); // Both: the eye of the row before may have moved it.
             Row(i, selected, others);
         }
 
-        ImGui.SetCursorPosY(top + _rows.Count * RowHeight);
+        ImGui.SetCursorPos(new Vector2(0, top + _rows.Count * RowHeight));
         ImGui.Dummy(new Vector2(1, 1));
         if (ImGui.IsWindowHovered() && !ImGui.IsAnyItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Left))
         {
@@ -134,7 +134,7 @@ internal sealed class ObjectList(MapController map)
             list.AddCircleFilled(new Vector2(at.X + width - 34, middle), 3.5f, Theme.Color(Palette.Other));
             if (isHovered)
             {
-                ImGui.SetTooltip($"Selected by {user}");
+                ImGui.SetTooltip($"Selected by {MapWindow.NameOf(user)}");
             }
         }
 

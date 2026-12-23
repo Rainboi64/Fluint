@@ -41,14 +41,17 @@ public sealed class MapWindow : IDisposable
     private readonly ObjectList _objects;
     private readonly PaneView _panes;
     private readonly MapRenderer _renderer;
+    private readonly IInputScript? _script;
     private readonly InstancedView<IReadOnlyList<IMapTool>> _tools;
     private readonly LevelWorkspace _workspace;
     private string _title = "";
 
     public MapWindow(ModulePacket packet, IGraphicsFactory factory, IGraphicsDevice device, LevelWorkspace workspace,
-        ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator, ILevelPaths? paths = null, ILevelExport? export = null)
+        ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator, ILevelPaths? paths = null, ILevelExport? export = null,
+        IInputScript? script = null)
     {
         _workspace = workspace;
+        _script = script;
         // A view and not a copy: it follows when a module with a tool is added or replaced.
         _tools = packet.ViewInstances<IReadOnlyList<IMapTool>>(modules => [.. modules.OfType<IMapTool>()]);
         _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value);
@@ -112,7 +115,7 @@ public sealed class MapWindow : IDisposable
         Panel("menu", Vector2.Zero, new Vector2(screen.Size.X, MenuHeight), new Vector2(8, 4), DrawMenu);
         Panel("bar", new Vector2(0, MenuHeight), new Vector2(screen.Size.X, BarHeight), new Vector2(8, 6), DrawBar);
         Panel("objects", new Vector2(0, top), new Vector2(LeftWidth - 1, area.Y), new Vector2(10, 10), _objects.Draw);
-        Panel("inspector", new Vector2(LeftWidth + area.X + 1, top), new Vector2(RightWidth - 1, area.Y), new Vector2(14, 12), _inspector.Draw);
+        Panel("inspector", new Vector2(LeftWidth + area.X + 1, top), new Vector2(RightWidth - 1, area.Y), new Vector2(14, 12), _inspector.Draw, true);
         Panel("status", new Vector2(0, top + area.Y + 1), new Vector2(screen.Size.X, StatusHeight - 1), new Vector2(12, 6), DrawStatus);
 
         // Closing the window with unsaved changes first asks here.
@@ -132,11 +135,12 @@ public sealed class MapWindow : IDisposable
         ShowTitle(window);
     }
 
-    private static void Panel(string id, Vector2 position, Vector2 size, Vector2 padding, Action content)
+    private static void Panel(string id, Vector2 position, Vector2 size, Vector2 padding, Action content, bool canScroll = false)
     {
         ImGui.SetCursorPos(position);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, padding);
-        ImGui.BeginChild(id, size, ImGuiChildFlags.AlwaysUseWindowPadding, ImGuiWindowFlags.NoNavFocus);
+        ImGui.BeginChild(id, size, ImGuiChildFlags.AlwaysUseWindowPadding,
+            canScroll ? ImGuiWindowFlags.NoNavFocus : ImGuiWindowFlags.NoNavFocus | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
         ImGui.PopStyleVar();
         content();
         ImGui.EndChild();
@@ -197,8 +201,8 @@ public sealed class MapWindow : IDisposable
         var actions = map.Actions;
         Menu("File", () =>
         {
-            Item("New", "Cmd/Ctrl+N", _files.New);
-            Item("Open...", "Cmd/Ctrl+O", _dialogs.Open);
+            Item("New", $"{Shortcuts.Command}+N", _files.New);
+            Item("Open...", $"{Shortcuts.Command}+O", _dialogs.Open);
             if (_workspace.Documents.Count > 1 && ImGui.BeginMenu("Open levels"))
             {
                 foreach (var document in _workspace.Documents.ToList())
@@ -214,25 +218,25 @@ public sealed class MapWindow : IDisposable
             }
 
             ImGui.Separator();
-            Item("Save", "Cmd/Ctrl+S", _dialogs.Save);
-            Item("Save as...", "Cmd/Ctrl+Shift+S", _dialogs.SaveAs);
+            Item("Save", $"{Shortcuts.Command}+S", _dialogs.Save);
+            Item("Save as...", $"{Shortcuts.Command}+Shift+S", _dialogs.SaveAs);
             ImGui.Separator();
-            Item("Export...", "Cmd/Ctrl+E", _dialogs.Export, _files.Formats.Count > 0);
+            Item("Export...", $"{Shortcuts.Command}+E", _dialogs.Export, _files.Formats.Count > 0);
         });
         Menu("Edit", () =>
         {
             var history = map.Session.History;
-            Item(history.Undo.Count > 0 ? $"Undo {MapActions.Words(history.Undo[^1].Label)}" : "Undo", "Cmd/Ctrl+Z", actions.Undo, actions.CanUndo);
-            Item(history.Redo.Count > 0 ? $"Redo {MapActions.Words(history.Redo[^1].Label)}" : "Redo", "Cmd/Ctrl+Shift+Z", actions.Redo, actions.CanRedo);
+            Item(history.Undo.Count > 0 ? $"Undo {MapActions.Words(history.Undo[^1].Label)}" : "Undo", $"{Shortcuts.Command}+Z", actions.Undo, actions.CanUndo);
+            Item(history.Redo.Count > 0 ? $"Redo {MapActions.Words(history.Redo[^1].Label)}" : "Redo", $"{Shortcuts.Command}+Shift+Z", actions.Redo, actions.CanRedo);
             ImGui.Separator();
-            Item("Duplicate", "Cmd/Ctrl+D", actions.Duplicate, actions.HasSelection);
+            Item("Duplicate", $"{Shortcuts.Command}+D", actions.Duplicate, actions.HasSelection);
             Item("Delete", "Delete", actions.Delete, actions.HasSelection);
-            Item("Select all", "Cmd/Ctrl+A", actions.SelectAll);
+            Item("Select all", $"{Shortcuts.Command}+A", actions.SelectAll);
         });
         Menu("Object", () =>
         {
-            Item("Group", "Cmd/Ctrl+G", actions.Group, actions.HasSelection);
-            Item("Ungroup", "Cmd/Ctrl+Shift+G", actions.Ungroup, actions.HasSelection);
+            Item("Group", $"{Shortcuts.Command}+G", actions.Group, actions.HasSelection);
+            Item("Ungroup", $"{Shortcuts.Command}+Shift+G", actions.Ungroup, actions.HasSelection);
             Item("Hide", "H", actions.HideSelection, actions.HasSelection);
             Item("Show all", "Shift+H", actions.ShowAll);
             ImGui.Separator();
@@ -263,7 +267,7 @@ public sealed class MapWindow : IDisposable
         });
 
         // Who else works here. Their selections are violet in the views.
-        var others = map.Document.Sessions.Where(session => session != map.Session).Select(session => session.User).Distinct().ToList();
+        var others = map.Document.Sessions.Where(session => session != map.Session).Select(session => NameOf(session.User)).Distinct().ToList();
         if (others.Count == 0)
         {
             return;
@@ -277,6 +281,12 @@ public sealed class MapWindow : IDisposable
         Theme.Tooltip($"Also working in this level: {string.Join(", ", others)}. What they have selected is violet.");
         ImGui.GetWindowDrawList().AddCircleFilled(at + new Vector2(5, 11), 4, Theme.Color(Palette.Other));
         Theme.Text(ImGui.GetWindowDrawList(), at + new Vector2(15, 4), text, Theme.Color(Palette.Muted), 14);
+    }
+
+    /// <summary>Agents are known as "name (connection number)". The number says nothing to a person.</summary>
+    internal static string NameOf(string user)
+    {
+        return user.EndsWith(')') && user.LastIndexOf(" (", StringComparison.Ordinal) is > 0 and var end ? user[..end] : user;
     }
 
     private static void Menu(string name, Action items)
@@ -368,19 +378,19 @@ public sealed class MapWindow : IDisposable
         }
 
         Gap();
-        if (Tool("undo", Icon.Undo, "", false, "Undo (Cmd/Ctrl+Z)", map.Actions.CanUndo))
+        if (Tool("undo", Icon.Undo, "", false, $"Undo ({Shortcuts.Command}+Z)", map.Actions.CanUndo))
         {
             map.Actions.Undo();
         }
 
-        if (Tool("redo", Icon.Redo, "", false, "Redo (Cmd/Ctrl+Shift+Z)", map.Actions.CanRedo))
+        if (Tool("redo", Icon.Redo, "", false, $"Redo ({Shortcuts.Command}+Shift+Z)", map.Actions.CanRedo))
         {
             map.Actions.Redo();
         }
 
         Gap();
         var grid = map.Session.Grid;
-        if (Tool("snap", Icon.Magnet, "", grid.Snap, "Snap to the grid (G). Hold Cmd/Ctrl to do the opposite of snapping for one drag"))
+        if (Tool("snap", Icon.Magnet, "", grid.Snap, $"Snap to the grid (G). Hold {Shortcuts.Command} while dragging to place freely"))
         {
             map.Actions.ToggleSnap();
         }
@@ -474,7 +484,7 @@ public sealed class MapWindow : IDisposable
         var right = at.X + ImGui.GetContentRegionAvail().X;
         var step = map.Session.Grid;
         Part(step.Snap ? $"Grid {Snapping.Metres(step.Size)}" : $"Grid {Snapping.Metres(step.Size)}, not snapping", 0);
-        if (map.SelectionBounds is { } box)
+        if (map.SelectionBounds is { } box && box.Size.LengthSquared() > 0)
         {
             Part($"Selection {Fields.Format(box.Size.X)} × {Fields.Format(box.Size.Y)} × {Fields.Format(box.Size.Z)} m", 0);
         }
@@ -508,7 +518,7 @@ public sealed class MapWindow : IDisposable
     private void ShowTitle(IWindow window)
     {
         var document = _controller.Document;
-        var title = $"{MapFiles.NameOf(document)}{(document.IsModified ? " *" : "")} - Fluint";
+        var title = $"{MapFiles.NameOf(document)}{(document.IsModified ? " *" : "")} - Fluint{(_script?.IsEnabled == true ? " (driven by a script)" : "")}";
         if (title != _title)
         {
             window.Title = _title = title;

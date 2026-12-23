@@ -275,9 +275,21 @@ public class WindowProvider : GameWindow, IWindowProvider
         base.OnRenderFrame(args);
     }
 
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        _inputScript.TryRelease();
+        base.OnMouseDown(e);
+    }
+
+    protected override void OnKeyDown(KeyboardKeyEventArgs e)
+    {
+        _inputScript.TryRelease();
+        base.OnKeyDown(e);
+    }
+
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
-        if (_inputScript.Current != null)
+        if (!_inputScript.TryRelease())
         {
             return;
         }
@@ -325,6 +337,11 @@ public class WindowProvider : GameWindow, IWindowProvider
 
     protected override void OnTextInput(TextInputEventArgs e)
     {
+        if (!_inputScript.TryRelease())
+        {
+            return;
+        }
+
         _jobManager.Invoke(JobSchedule.WindowEnterText, new JobArgs([e.Unicode], Client));
         Client.OnTextReceived(e.Unicode, e.AsString);
 

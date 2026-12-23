@@ -466,7 +466,7 @@ internal sealed class Inspector(MapController map)
             actions.Duplicate();
         }
 
-        Theme.Tooltip("Cmd/Ctrl+D");
+        Theme.Tooltip($"{Shortcuts.Command}+D");
         ImGui.SameLine();
         if (ImGui.Button("Turn 90°", size))
         {
@@ -492,7 +492,7 @@ internal sealed class Inspector(MapController map)
             ImGui.EndDisabled();
         }
 
-        Theme.Tooltip(objects.Any(item => item.Kind == LevelObjectKind.Group) ? "Cmd/Ctrl+Shift+G" : "Cmd/Ctrl+G, with two objects or more");
+        Theme.Tooltip(objects.Any(item => item.Kind == LevelObjectKind.Group) ? $"{Shortcuts.Command}+Shift+G" : $"{Shortcuts.Command}+G, with two objects or more");
         ImGui.SameLine();
         if (ImGui.Button("Delete", size))
         {

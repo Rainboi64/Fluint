@@ -54,7 +54,7 @@ public sealed class BlockTool : IMapTool
         var shape = Shapes.TitleOf(context.State.Shape).ToLowerInvariant();
         return context.State.PendingBlock == null
             ? $"Drag a rectangle in the top, front or side view to draw a {shape}"
-            : $"Enter: build the {shape}   Drag its handles in another view for the depth   Cmd/Ctrl: no snapping   Esc: throw it away";
+            : $"Enter: build the {shape}   Drag its handles in another view for the depth   {Shortcuts.Command}: no snapping   Esc: throw it away";
     }
 
     public void Update(IMapContext context, InputFrame input)

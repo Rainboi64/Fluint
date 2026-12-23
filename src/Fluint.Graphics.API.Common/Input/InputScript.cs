@@ -69,7 +69,8 @@ public sealed class InputScript : IInputScript
             Previous = Current;
             if (_frames.TryDequeue(out var next))
             {
-                Previous ??= next.Frame;
+                // Before the first script nothing was held, so a key in its first frame is a new press.
+                Previous ??= next.Frame with { Keys = new HashSet<Key>(), Buttons = new HashSet<MouseButton>() };
                 (Current, _done) = next;
             }
             else if (Current is { } last && (last.Scroll != Vector2.Zero || last.Text.Length > 0))
@@ -77,6 +78,20 @@ public sealed class InputScript : IInputScript
                 // Buttons stay down, but the wheel does not go on turning.
                 Current = last with { Scroll = Vector2.Zero, Text = "" };
             }
+        }
+    }
+
+    public bool TryRelease()
+    {
+        lock (_gate)
+        {
+            if (_frames.Count > 0 || _done != null)
+            {
+                return false;
+            }
+
+            Current = Previous = null;
+            return true;
         }
     }
 }
