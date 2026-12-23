@@ -121,32 +121,44 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
         return Run(session, label, edit);
     }
 
-    public void Begin(LevelSession session, string label)
+    public void Begin(LevelSession session, string label, IReadOnlyList<StableId>? held = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         RequireNoTransaction(session);
-        session.History.Transaction = new LevelTransaction(label);
+        session.Document.Sharing?.RequireBuild(session);
+        session.History.Transaction = new LevelTransaction(label) { Drag = Hold(session, label, held ?? []) };
     }
 
     public EditResult Commit(LevelSession session)
     {
         var transaction = RequireTransaction(session);
         session.History.Transaction = null;
-        return Remember(session, transaction.Label, transaction.Changes, []);
+        if (transaction.Refusal is { } refusal)
+        {
+            LetGo(session, transaction, null);
+            return Report(session, transaction.Label, [], [refusal]);
+        }
+
+        var result = Remember(session, transaction.Label, transaction.Changes, [], out var step);
+        LetGo(session, transaction, step == null ? null : new LevelHistoryMove([], null, session.History.Undo, step));
+        return result;
     }
 
     public EditResult Rollback(LevelSession session, bool keepOpen = false)
     {
         var transaction = RequireTransaction(session);
-        var (changes, kept) = Record(session, () => ChangeSet.Revert(session, transaction.Changes,
-            new KeptNotes(session, KeptVerb.TakeBack, transaction.Label)));
+        var (changes, kept) = transaction.Refusal is { } refusal
+            ? ([], [refusal])
+            : Record(session, () => TakeBack(session, transaction), true);
+        Share(session, transaction.Label, changes, transaction.Drag);
         transaction.Changes.Clear();
         if (!keepOpen)
         {
             session.History.Transaction = null;
+            LetGo(session, transaction, null);
         }
 
-        return Report(session, "rollback", ChangeSet.Net(changes), kept);
+        return Report(session, "rollback", EntityChanges.Net(changes), kept);
     }
 
     public EditResult Undo(LevelSession session)
@@ -189,14 +201,20 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
     }
 
     /// <summary>Runs code and collects the changes it makes. If it throws, the changes are taken back.</summary>
-    private static (Change[] Changes, T Value) Record<T>(LevelSession session, Func<T> action)
+    /// <param name="session">Who does it.</param>
+    /// <param name="action">What to do.</param>
+    /// <param name="isTakingBack">Taking an open transaction back is always possible, also for somebody who may only look by now.</param>
+    private static (Change[] Changes, T Value) Record<T>(LevelSession session, Func<T> action, bool isTakingBack = false)
     {
         var registry = session.Document.Registry;
+        var sharing = isTakingBack ? null : session.Document.Sharing;
+        sharing?.RequireBuild(session);
         // Attached only while this session's code runs, so changes always belong to the user who made them.
         using var recorder = new ChangeRecorder(registry);
         try
         {
             var value = action();
+            sharing?.RequireFree(session.Document, recorder.Changes, session);
             return (recorder.Drain(), value);
         }
         catch
@@ -211,6 +229,74 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
         }
     }
 
+    // ---------------------------------------------------------------------------------------------------------
+    // Shared levels. All of this does nothing while the level is not shared.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private static LevelSharing? ActiveSharing(LevelSession session)
+    {
+        return session.Document.Sharing is { IsActive: true } sharing ? sharing : null;
+    }
+
+    /// <summary>Takes what is about to be dragged, all of it or nothing. Returns the number of the drag.</summary>
+    private static long Hold(LevelSession session, string label, IReadOnlyList<StableId> held)
+    {
+        if (ActiveSharing(session) is not { } sharing)
+        {
+            return 0;
+        }
+
+        if (sharing.HoldInTheWay(session.Document, held, hold => ReferenceEquals(hold.Session, session)) is { } other)
+        {
+            throw sharing.Held(session.Document, other);
+        }
+
+        var drag = sharing.NextDrag();
+        foreach (var id in held)
+        {
+            sharing.Hold(new LevelHold(id, sharing.Me, session.Kind == LevelUserKind.Agent, drag, session));
+        }
+
+        sharing.Outbox.Add(new LevelSharedEdit(LevelSharedEditKind.DragBegun, session, label) { Drag = drag, Held = [.. held] });
+        return drag;
+    }
+
+    private static void LetGo(LevelSession session, LevelTransaction transaction, LevelHistoryMove? history)
+    {
+        if (ActiveSharing(session) is not { } sharing || transaction.Drag == 0)
+        {
+            return;
+        }
+
+        sharing.Release(hold => ReferenceEquals(hold.Session, session));
+        sharing.Outbox.Add(new LevelSharedEdit(LevelSharedEditKind.DragEnded, session, transaction.Label) { Drag = transaction.Drag, History = history });
+    }
+
+    private static void Share(LevelSession session, string label, IReadOnlyList<Change> changes, long drag = 0, LevelHistoryMove? history = null)
+    {
+        if (changes.Count > 0)
+        {
+            ActiveSharing(session)?.Outbox.Add(new LevelSharedEdit(LevelSharedEditKind.Change, session, label) { Changes = changes, Drag = drag, History = history });
+        }
+    }
+
+    // An object of a transaction that began without holding it may be in somebody else's hands by now. It stays there.
+    private static List<string> TakeBack(LevelSession session, LevelTransaction transaction)
+    {
+        var notes = new KeptNotes(session, KeptVerb.TakeBack, transaction.Label);
+        if (ActiveSharing(session) is not { Holds.Count: > 0 } sharing)
+        {
+            return ChangeSet.Revert(session, transaction.Changes, notes);
+        }
+
+        var held = EntityChanges.Group(transaction.Changes).Select(entity => (entity.Id, Hold: sharing.HoldAgainst(session.Document,
+                transaction.Changes.Where(change => change.EntityId == entity.Id), hold => ReferenceEquals(hold.Session, session))))
+            .Where(entry => entry.Hold != null).ToDictionary(entry => entry.Id, entry => entry.Hold!);
+        var kept = ChangeSet.Revert(session, transaction.Changes.Where(change => !held.ContainsKey(change.EntityId)), notes);
+        kept.AddRange(held.Values.Select(hold => sharing.Held(session.Document, hold).Message));
+        return kept;
+    }
+
     // Asked for on every call and never kept: operations can be added and replaced while the program runs.
     private List<ILevelOperation> Operations()
     {
@@ -219,6 +305,11 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
 
     private EditResult Run(LevelSession session, string name, Action<IEditContext> edit, string? label = null)
     {
+        if (session.History.Transaction is { Refusal: { } refusal })
+        {
+            throw new LevelEditException("refused", refusal, "Everything since the start was taken back.");
+        }
+
         edit = WithinLimits(session.Document, edit);
         var context = new EditContext(session, Operations);
         var (changes, _) = Record(session, () =>
@@ -229,20 +320,24 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
 
         if (session.History.Transaction is not { } transaction)
         {
-            return Remember(session, label ?? name, changes, context.Warnings) with { Operation = name };
+            var result = Remember(session, label ?? name, changes, context.Warnings, out var step) with { Operation = name };
+            Share(session, label ?? name, changes, 0, new LevelHistoryMove([], null, session.History.Undo, step));
+            return result;
         }
 
         transaction.Changes.AddRange(changes);
-        return Report(session, name, ChangeSet.Net(changes), context.Warnings);
+        Share(session, transaction.Label, changes, transaction.Drag);
+        return Report(session, name, EntityChanges.Net(changes), context.Warnings);
     }
 
     private EditResult Remember(LevelSession session, string label, IEnumerable<Change> changes,
-        IReadOnlyList<string> warnings)
+        IReadOnlyList<string> warnings, out LevelUndoStep? step)
     {
-        var net = ChangeSet.Net(changes);
-        if (net.Length > 0)
+        var net = EntityChanges.Net(changes);
+        step = net.Length > 0 ? new LevelUndoStep(label, net) : null;
+        if (step != null)
         {
-            Push(session.History.Undo, new LevelUndoStep(label, net));
+            Push(session.History.Undo, step);
             session.History.Redo.Clear();
         }
 
@@ -275,14 +370,16 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
         });
 
         steps.RemoveAt(steps.Count - 1);
-        var net = ChangeSet.Net(step.Changes.Concat(changes));
-        if (net.Length > 0)
+        var net = EntityChanges.Net(step.Changes.Concat(changes));
+        var instead = net.Length > 0 ? new LevelUndoStep(label, net) : null;
+        if (instead != null)
         {
-            steps.Add(new LevelUndoStep(label, net));
+            steps.Add(instead);
         }
 
+        Share(session, label, changes, 0, new LevelHistoryMove(steps, step, steps, instead));
         session.History.Redo.Clear();
-        return Report(session, label, ChangeSet.Net(changes), context.Warnings);
+        return Report(session, label, EntityChanges.Net(changes), context.Warnings);
     }
 
     private EditResult Step(LevelSession session, string name, KeptVerb verb, List<LevelUndoStep> from, List<LevelUndoStep> to)
@@ -299,11 +396,14 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
         from.RemoveAt(from.Count - 1);
 
         // What was really changed is what the opposite direction has to take back.
-        var net = ChangeSet.Net(changes);
-        if (net.Length > 0)
+        var net = EntityChanges.Net(changes);
+        var opposite = net.Length > 0 ? new LevelUndoStep(step.Label, net) : null;
+        if (opposite != null)
         {
-            Push(to, new LevelUndoStep(step.Label, net));
+            Push(to, opposite);
         }
+
+        Share(session, name, changes, 0, new LevelHistoryMove(from, step, to, opposite));
 
         return Report(session, name, net, kept) with { Label = step.Label };
     }

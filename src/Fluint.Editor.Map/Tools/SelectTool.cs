@@ -374,7 +374,10 @@ public sealed class SelectTool : IMapTool
             : _part is { Mode: MapGizmo.Move or MapGizmo.Resize } part ? AxisPoint(ray, box, part.Axis) ?? box.Center
             : _part is { Mode: MapGizmo.Rotate } ring ? SpatialGizmo.InPlane(ray, box.Center, Axis(ring.Axis)) ?? box.Center
             : _grabPoint;
-        context.Editor.Begin(context.Session, label);
+        if (!DragStart.Begin(context, label))
+        {
+            Stop();
+        }
     }
 
     private void Move(IMapContext context, InputFrame input)

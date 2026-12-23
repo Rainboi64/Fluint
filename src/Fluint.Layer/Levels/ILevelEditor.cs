@@ -27,6 +27,10 @@ namespace Fluint.Layer.Levels;
 ///         that says what was left alone and who changed it.
 ///     </para>
 ///     <para>
+///         <b>In a shared level</b> an edit is also refused when the user may only look, or when somebody else holds one of
+///         the objects. What was done goes into <see cref="LevelSharing.Outbox" />.
+///     </para>
+///     <para>
 ///         <b>Stateless.</b> Documents and sessions hold all the state, so a different implementation can take over
 ///         in the middle of a transaction. Implementations must keep it that way, and must ask the container for
 ///         <see cref="ILevelOperation" />s on every call, because operations can be added and replaced at run time.
@@ -91,8 +95,16 @@ public interface ILevelEditor : IModule
     ///     Opens a transaction. The edits that follow are visible at once, but become one undo step on
     ///     <see cref="Commit" /> or disappear on <see cref="Rollback" />.
     /// </summary>
-    /// <exception cref="LevelEditException">The session already has one open.</exception>
-    void Begin(LevelSession session, string label);
+    /// <param name="session">On whose behalf.</param>
+    /// <param name="label">What to call the undo step.</param>
+    /// <param name="held">
+    ///     What is about to be dragged. In a shared level nobody else can change these objects until the transaction
+    ///     is closed; elsewhere it means nothing. See <see cref="LevelHold" />.
+    /// </param>
+    /// <exception cref="LevelEditException">
+    ///     The session already has one open, or in a shared level somebody else holds one of the objects.
+    /// </exception>
+    void Begin(LevelSession session, string label, IReadOnlyList<StableId>? held = null);
 
     /// <summary>Closes the transaction and keeps what was done. The result lists the net effect.</summary>
     EditResult Commit(LevelSession session);

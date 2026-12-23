@@ -23,6 +23,9 @@ public sealed class LevelPrefabs
     /// <summary>A copy may be this many times smaller or larger than its prefab. Beyond that the numbers say nothing any more.</summary>
     public const float SmallestFactor = 1e-3f, LargestFactor = 1e3f;
 
+    // Somebody who shares a level can send a new impossible size with every change.
+    private const int MostPlaceholders = 1000;
+
     private readonly Dictionary<(string, string), PrefabContent> _placeholders = [];
 
     /// <summary>By path: the prefabs that are used, and those used inside of them.</summary>
@@ -119,6 +122,11 @@ public sealed class LevelPrefabs
         var key = (link.Path ?? "", problem);
         if (!_placeholders.TryGetValue(key, out var content))
         {
+            if (_placeholders.Count >= MostPlaceholders)
+            {
+                _placeholders.Clear();
+            }
+
             _placeholders.Add(key, content = new PrefabContent(link.Path ?? "", "", [], problem));
         }
 

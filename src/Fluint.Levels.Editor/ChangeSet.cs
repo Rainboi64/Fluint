@@ -5,7 +5,6 @@
 //
 
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
@@ -20,47 +19,6 @@ namespace Fluint.Levels.Editor;
 internal static class ChangeSet
 {
     /// <summary>
-    ///     Reduces changes to their net effect: at most one per component, from the first old value to the last new
-    ///     one. Something that was created and deleted again disappears.
-    /// </summary>
-    public static ImmutableArray<Change> Net(IEnumerable<Change> changes)
-    {
-        var result = ImmutableArray.CreateBuilder<Change>();
-        foreach (var entity in GroupByEntity(changes))
-        {
-            switch (entity.Before, entity.After)
-            {
-                case (false, true):
-                    result.Add(Change.EntityCreated(entity.Id));
-                    result.AddRange(entity.Components.Where(pair => pair.Value.New != null)
-                        .Select(pair => Change.ComponentAdded(entity.Id, pair.Key, pair.Value.New!)));
-                    break;
-                case (true, false):
-                    result.AddRange(entity.Components.Where(pair => pair.Value.Old != null)
-                        .Select(pair => Change.ComponentRemoved(entity.Id, pair.Key, pair.Value.Old!)));
-                    result.Add(Change.EntityDestroyed(entity.Id));
-                    break;
-                case (true, true):
-                    foreach (var (type, (old, current)) in entity.Components)
-                    {
-                        if (Equals(old, current))
-                        {
-                            continue;
-                        }
-
-                        result.Add(old == null ? Change.ComponentAdded(entity.Id, type, current!)
-                            : current == null ? Change.ComponentRemoved(entity.Id, type, old)
-                            : Change.ComponentChanged(entity.Id, type, old, current));
-                    }
-
-                    break;
-            }
-        }
-
-        return result.ToImmutable();
-    }
-
-    /// <summary>
     ///     Takes changes back, except where somebody else has changed the same value since. The registry records
     ///     what this does like any other edit, which is how redo gets its list.
     /// </summary>
@@ -73,7 +31,7 @@ internal static class ChangeSet
         var document = session.Document;
         var registry = document.Registry;
         var kept = new List<string>();
-        var entities = GroupByEntity(changes);
+        var entities = EntityChanges.Group(changes);
         entities.Reverse();
         foreach (var step in entities)
         {
@@ -166,62 +124,5 @@ internal static class ChangeSet
         }
 
         return null;
-    }
-
-    private static List<EntityChanges> GroupByEntity(IEnumerable<Change> changes)
-    {
-        var order = new List<EntityChanges>();
-        var byId = new Dictionary<StableId, EntityChanges>();
-        foreach (var change in changes)
-        {
-            if (!byId.TryGetValue(change.EntityId, out var entity))
-            {
-                // It existed before unless the first thing that happened to it is that it was created.
-                entity = new EntityChanges(change.EntityId, change.Kind != ChangeKind.EntityCreated);
-                byId.Add(change.EntityId, entity);
-                order.Add(entity);
-            }
-
-            switch (change.Kind)
-            {
-                case ChangeKind.EntityCreated:
-                    entity.After = true;
-                    break;
-                case ChangeKind.EntityDestroyed:
-                    entity.After = false;
-                    break;
-                default:
-                    var old = entity.Components.TryGetValue(change.TypeName!, out var known) ? known.Old : change.OldValue;
-                    entity.Components[change.TypeName!] = (old, change.NewValue);
-                    break;
-            }
-        }
-
-        return order;
-    }
-
-    private sealed class EntityChanges(StableId id, bool before)
-    {
-        public StableId Id
-        {
-            get;
-        } = id;
-
-        public bool Before
-        {
-            get;
-        } = before;
-
-        public bool After
-        {
-            get;
-            set;
-        } = true;
-
-        // Sorted, so that the same edit always gives the same list.
-        public SortedDictionary<string, (object? Old, object? New)> Components
-        {
-            get;
-        } = new(System.StringComparer.Ordinal);
     }
 }
