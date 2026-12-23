@@ -144,6 +144,18 @@ public sealed class CommandTests : IDisposable
     }
 
     [Fact]
+    public void UndoTellsAnAgentWhatItLeftAlone()
+    {
+        Do("level-new");
+        Do("level-edit", new { operations = """{"op": "create_box", "name": "wall", "min": [0,0,0], "max": [1,1,1]}""" });
+        Do("level-edit", new { operations = """{"op": "translate", "objects": ["wall"], "by": [1,0,0]}""" });
+        Do("level-edit", new { operations = """{"op": "translate", "objects": ["wall"], "by": [0,0,3]}""" }, Bob);
+        var result = Call("level-history", new { @do = "undo" });
+        Assert.Contains("Did not undo the move of wall: bob changed it after you.", result.Message);
+        Assert.Contains("bob changed it", ((JsonElement)result.Data).GetProperty("warnings")[0].GetString());
+    }
+
+    [Fact]
     public void SeveralCallsCanBeOneUndoStep()
     {
         Do("level-new");
