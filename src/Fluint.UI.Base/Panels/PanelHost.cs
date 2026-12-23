@@ -1,0 +1,224 @@
+//
+// PanelHost.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Diagnostics;
+using Fluint.Layer.Localization;
+using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
+
+namespace Fluint.UI.Base.Panels;
+
+/// <inheritdoc cref="IPanelHost" />
+public sealed class PanelHost : IPanelHost
+{
+    private readonly ILocalizationManager _language;
+    private readonly ILogger _logger;
+    private readonly InstancedView<IReadOnlyList<Found>> _panels;
+    private readonly Dictionary<string, State> _states = new(StringComparer.Ordinal);
+    private readonly ITheme _theme;
+
+    public PanelHost(ModulePacket packet, ITheme theme, ILocalizationManager language, ILogger logger)
+    {
+        (_theme, _language, _logger) = (theme, language, logger);
+        _panels = packet.ViewInstances<IReadOnlyList<Found>>(modules =>
+        [
+            .. modules.OfType<IEditorPanel>().GroupBy(IdOf, StringComparer.Ordinal)
+                .Select(same => new Found(same.Key, [.. same])).OrderBy(panel => panel.Id, StringComparer.Ordinal)
+        ]);
+    }
+
+    public IReadOnlyList<PanelInfo> Panels => [.. _panels.Value.Select(InfoOf)];
+
+    public void Draw(string panel)
+    {
+        var ui = new ImGuiPanelUi(panel, _theme.Current, _language);
+        if (Find(panel) is not { } found)
+        {
+            // Its module was removed a moment ago. Whoever arranges the panels will notice on the next frame.
+            ui.Text(_language.Fetch("panel.missing", "This panel is not there any more."), ThemeColor.Muted);
+            return;
+        }
+
+        ui.Begin();
+        try
+        {
+            if (!Run(found, ui))
+            {
+                // What it drew until it failed stays above. The next frame shows only the problem.
+                Explain(found, new ImGuiPanelUi($"{panel}/problem", _theme.Current, _language));
+            }
+        }
+        finally
+        {
+            ui.End();
+        }
+    }
+
+    public PanelContent Read(string panel)
+    {
+        var found = Need(panel);
+        var reader = new PanelReader(panel, _language);
+        if (!Run(found, reader))
+        {
+            // It failed just now. Read the problem instead.
+            Explain(found, reader = new PanelReader(panel, _language));
+        }
+
+        return new PanelContent(InfoOf(found), reader.Controls);
+    }
+
+    public PanelContent Set(string panel, string control, string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return Use(panel, new PanelInput(control, value));
+    }
+
+    public PanelContent Press(string panel, string control, RowAction action = RowAction.Select)
+    {
+        return action == RowAction.None
+            ? throw new PanelException("None is not something that can be done to a row.")
+            : Use(panel, new PanelInput(control, null, action));
+    }
+
+    private PanelContent Use(string panel, PanelInput input)
+    {
+        var found = Need(panel);
+        var reader = new PanelReader(panel, _language, input);
+        if (!Run(found, reader))
+        {
+            throw new PanelException($"The panel \"{panel}\" failed, so this may be half done. {ProblemOf(found)}");
+        }
+
+        return reader.Refusal is { } refusal ? throw new PanelException(refusal) : Read(panel);
+    }
+
+    // Lets the panel draw itself, or its problem when it has one. False when it failed just now.
+    private bool Run(Found found, IPanelUi ui)
+    {
+        if (ProblemOf(found) != null)
+        {
+            Explain(found, ui);
+            return true;
+        }
+
+        var state = StateOf(found);
+        if (state.IsRunning)
+        {
+            // Without this, a panel that reads itself would end the whole program with a stack overflow.
+            throw new PanelException($"The panel \"{found.Id}\" cannot be used while it is being drawn.");
+        }
+
+        state.IsRunning = true;
+        try
+        {
+            found.Panels[0].Draw(ui);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            // Only text is kept: an exception knows the methods it came through, and would hold a replaced module in memory.
+            state.Problem = exception is PanelException ? exception.Message : $"{exception.GetType().Name}: {exception.Message}";
+            _logger.Error("The panel {0} failed: {1}", found.Id, exception.ToString());
+            return false;
+        }
+        finally
+        {
+            state.IsRunning = false;
+        }
+    }
+
+    // The same controls as everywhere, so an agent can read the problem and try again too.
+    private void Explain(Found found, IPanelUi ui)
+    {
+        ui.Text(ProblemOf(found)!, ThemeColor.Problem);
+        if (found.Panels.Length == 1 && ui.Button("retry", _language.Fetch("panel.retry", "Try again")))
+        {
+            StateOf(found).Problem = null;
+        }
+    }
+
+    private string? ProblemOf(Found found)
+    {
+        return found.Panels.Length == 1
+            ? StateOf(found).Problem
+            : $"{found.Panels.Length} panels have the id \"{found.Id}\": {string.Join(", ", found.Panels.Select(panel => panel.GetType().FullName))}.";
+    }
+
+    private State StateOf(Found found)
+    {
+        // A new version of a panel starts without the problem of the old one.
+        if (!_states.TryGetValue(found.Id, out var state) || !state.Of.TryGetTarget(out var panel) || !ReferenceEquals(panel, found.Panels[0]))
+        {
+            _states[found.Id] = state = new State(new WeakReference<IEditorPanel>(found.Panels[0]));
+        }
+
+        return state;
+    }
+
+    private PanelInfo InfoOf(Found found)
+    {
+        string? title = null;
+        try
+        {
+            title = found.Panels[0].Title;
+        }
+        catch (Exception exception)
+        {
+            StateOf(found).Problem ??= $"{exception.GetType().Name}: {exception.Message}";
+        }
+
+        return new PanelInfo(found.Id, title ?? found.Id, ProblemOf(found));
+    }
+
+    private Found? Find(string panel)
+    {
+        return _panels.Value.FirstOrDefault(found => found.Id == panel);
+    }
+
+    private Found Need(string panel)
+    {
+        return Find(panel) ?? throw new PanelException(
+            $"There is no panel \"{panel}\". There are: {string.Join(", ", _panels.Value.Select(found => found.Id))}.");
+    }
+
+    private static string IdOf(IEditorPanel panel)
+    {
+        try
+        {
+            return string.IsNullOrWhiteSpace(panel.Id) ? panel.GetType().FullName! : panel.Id;
+        }
+        catch (Exception)
+        {
+            return panel.GetType().FullName!;
+        }
+    }
+
+    // More than one panel only when two have the same id, which is a mistake of their authors.
+    private sealed record Found(string Id, IEditorPanel[] Panels);
+
+    private sealed class State(WeakReference<IEditorPanel> of)
+    {
+        public WeakReference<IEditorPanel> Of => of;
+
+        public string? Problem
+        {
+            get;
+            set;
+        }
+
+        public bool IsRunning
+        {
+            get;
+            set;
+        }
+    }
+}
