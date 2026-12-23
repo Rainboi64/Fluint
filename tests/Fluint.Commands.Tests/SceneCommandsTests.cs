@@ -127,7 +127,7 @@ public class SceneCommandsTests
         var result = new Camera().Run(new Camera.Arguments());
 
         Assert.Equal(CommandStatus.Failure, result.Status);
-        Assert.Equal("There is no viewport: the editor is running without a window.", result.Message);
+        Assert.Equal("There is no viewport: no camera view is open. In the editor, open one with Tools > Camera.", result.Message);
     }
 
     [Fact]
