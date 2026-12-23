@@ -45,7 +45,6 @@ Currently these modules include :
 * [``Fluint.UI.Base``](.) contains an ImGui implementation of the UI library provided by Fluint.
 * [``Fluint.UI.Layout.Base``](.) is the module which contains the base layout of the application.
 * [``Fluint.Logic.Base``](.) is a module which contains separate pieces of logic which are reusable across the entirety of the project.
-* [``Fluint.StateManagement.Base``](.) is a module which contains separate pieces of logic which are reusable across the entirety of the project.
 
 There are also engine modules, which house components for rendering in different APIs, and these include :
 * [``Fluint.Graphics.API.GLCommon``](.) holds everything the OpenGL backends share: window, input, UI renderer, shaders and the implementation of the graphics contracts.
