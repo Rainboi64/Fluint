@@ -44,9 +44,10 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
     /// <summary>The button in the menu bar, while there is something to answer or to read.</summary>
     public void DrawButton()
     {
-        // What waits for the person comes first.
+        // What waits for the person comes first, in the order it was asked. Then the newest result.
         var open = approvals?.Requests.Where(request => !_closed.Contains(request.Id) && request.State is not ApprovalState.Withdrawn)
-            .OrderBy(request => request.State != ApprovalState.Waiting).ToList();
+            .OrderBy(request => request.State != ApprovalState.Waiting)
+            .ThenBy(request => request.State == ApprovalState.Waiting ? request.Id : -request.Id).ToList();
         if (open is not [var first, ..])
         {
             return;
@@ -188,6 +189,15 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
 
         ImGui.EndDisabled();
         Theme.Tooltip(Text("approval.undo.hint", "Goes back to what was there before"));
+        ImGui.SameLine();
+        if (Button(Text("approval.keep", "Keep it"), 110, false))
+        {
+            Forget(request);
+        }
+
+        ImGui.SameLine();
+        ImGui.AlignTextToFramePadding();
+        Wrapped(Text("approval.try", "Close this to try it. Undo stays in the menu bar until you keep it."), Palette.Muted);
     }
 
     private void Leave(ApprovalRequest request)
@@ -197,12 +207,19 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
             return; // An agent holds the mouse.
         }
 
-        // One that is still running comes back in the menu bar with its result.
-        if (request.State != ApprovalState.Running)
+        // One that is still running, or can be undone, stays in the menu bar.
+        if (request.State == ApprovalState.Running || request.CanUndo)
         {
-            _closed.Add(request.Id);
+            _shown = null;
+            return;
         }
 
+        Forget(request);
+    }
+
+    private void Forget(ApprovalRequest request)
+    {
+        _closed.Add(request.Id);
         _shown = null;
     }
 
@@ -291,9 +308,11 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
 
         // Without a width it is the one in the menu bar, as high as the menus.
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(isPrimary ? Palette.Accent : Palette.Text));
-        ImGui.PushStyleColor(ImGuiCol.Button, isPrimary ? Theme.Vector(Palette.Accent, 0.16f) : Theme.Vector(Palette.Raised));
+        // One step lighter than the dialog, which has the colour that buttons usually have.
+        ImGui.PushStyleColor(ImGuiCol.Button, isPrimary ? Theme.Vector(Palette.Accent, 0.16f) : Theme.Vector(width > 0 ? Palette.Hover : Palette.Raised));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.Vector(Palette.Pressed));
         var isPressed = ImGui.Button(text, new Vector2(width, width > 0 ? 30 : 0));
-        ImGui.PopStyleColor(2);
+        ImGui.PopStyleColor(3);
         return isPressed;
     }
 

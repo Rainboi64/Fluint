@@ -321,7 +321,7 @@ public sealed class AgentTests : IDisposable
         var question = Approvals.Requests[^1].Question;
         Assert.StartsWith("Line one line two <U+202E>x", question.Words);
         Assert.True(question.Words.Length < 310);
-        Assert.Equal(["// harmless <U+202E> esrever", "// a comment", "class Hidden { }", ""],
+        Assert.Equal(["// harmless <U+202E> esrever", "// a comment", "class Hidden { }"],
             question.Changes.Single(change => change.Path == "Trick.cs").Lines.Select(line => line.Text));
     }
 

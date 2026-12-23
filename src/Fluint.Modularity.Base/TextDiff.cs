@@ -89,10 +89,16 @@ internal static class TextDiff
         try
         {
             var text = new UTF8Encoding(false, true).GetString(content);
-            return text.Contains('\0')
-                ? null
-                // C# also ends a line at these, so code after them is not part of a comment.
-                : [.. text.TrimStart('\uFEFF').Replace("\r\n", "\n").Split('\n', '\r', '\u0085', '\u2028', '\u2029').Select(Visible)];
+            if (text.Contains('\0'))
+            {
+                return null;
+            }
+
+            // The end of the last line does not begin another one.
+            text = text.TrimStart('\uFEFF').Replace("\r\n", "\n");
+            text = text.EndsWith('\n') ? text[..^1] : text;
+            // C# also ends a line at these, so code after them is not part of a comment.
+            return [.. text.Split('\n', '\r', '\u0085', '\u2028', '\u2029').Select(Visible)];
         }
         catch (DecoderFallbackException)
         {

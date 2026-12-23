@@ -158,6 +158,12 @@ public sealed class ModuleStore : IDisposable
         var record = History.GetVersions(SourceFolder, module).FirstOrDefault(known => known.Version == version)
                      ?? throw new ModuleException($"{module} has no recorded version {version}.");
         var folder = VersionFolder(module, version);
+
+        if (WithoutLinks(folder) != folder || !Directory.Exists(folder))
+        {
+            throw new ModuleException($"The files of {module} version {version} are gone. Build the module again.");
+        }
+
         var files = Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
             .ToDictionary(file => Path.GetRelativePath(folder, file).Replace('\\', '/'), File.ReadAllBytes);
 
