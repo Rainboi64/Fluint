@@ -35,7 +35,7 @@ public class VSync : ILambda
 
         window.VSync = !window.VSync;
 
-        return new LambdaObject(!window.VSync
+        return new LambdaObject(window.VSync
             ? "VSync is ON"
             : "VSync is OFF");
     }

@@ -9,6 +9,8 @@ using Fluint.Layer.SDK;
 
 namespace Fluint.SDK.Lambdas.Base;
 
+// Sleeping on the main thread would freeze the window.
+[LambdaThread(LambdaThread.Caller)]
 public class Sleep : ILambda
 {
     public string Command => "sleep";

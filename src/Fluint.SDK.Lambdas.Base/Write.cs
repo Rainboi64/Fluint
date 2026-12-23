@@ -10,6 +10,8 @@ using Fluint.Layer.SDK;
 
 namespace Fluint.SDK.Lambdas.Base;
 
+// The inner command is marshalled on its own; the file is written off the main thread.
+[LambdaThread(LambdaThread.Caller)]
 public class Write : ILambda
 {
     private readonly ModulePacket _packet;
@@ -33,7 +35,7 @@ public class Write : ILambda
         var parser = _packet.CreateScoped<ILambdaParser>();
 
         var output = parser.Parse(args[1], args.Skip(2).ToArray());
-        File.WriteAllText(args[0], output.Data.ToString());
+        File.WriteAllText(args[0], output.Data?.ToString() ?? string.Empty);
 
         return output;
     }

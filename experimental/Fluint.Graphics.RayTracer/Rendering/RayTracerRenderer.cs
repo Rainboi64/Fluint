@@ -16,49 +16,133 @@ public class RayTracerRenderer
     private readonly int _spp;
     private readonly int _maxDepth;
 
+    // Set once the first scene has arrived; the tracer thread sleeps on it until then.
+    private readonly ManualResetEventSlim _sceneAvailable = new(false);
+
     private Thread? _thread;
-    private volatile bool _running;
+    private CancellationTokenSource? _stopping;
     private byte[]? _readyBuffer;
+
+    // The mailbox between the threads: SetScene puts a world in, the tracer thread takes it out at the
+    // start of its next pass. A reference is written and read in one step, so the tracer sees either the
+    // old world or the new one, never half of each.
+    private World? _submitted;
+    private Exception? _failure;
+
+    // The world being traced, already built. Only the tracer thread touches it.
+    private World? _current;
 
     public RayTracerRenderer(int width, int height, int samplesPerPixel, int maxDepth)
     {
         _width = width; _height = height; _spp = samplesPerPixel; _maxDepth = maxDepth;
     }
 
+    public bool IsRunning => _thread is { IsAlive: true };
+
+    /// <summary>
+    ///     The exception that ended the tracer thread, if one did.
+    /// </summary>
+    public Exception? Failure => Volatile.Read(ref _failure);
+
     public byte[]? ConsumeBuffer() => Interlocked.Exchange(ref _readyBuffer, null);
 
-    public void Start(World world)
+    /// <summary>
+    ///     Hands a world over to the tracer. From this call on the caller must not touch it again. The pass
+    ///     that is running finishes with the previous world; the next one starts from scratch with this one.
+    /// </summary>
+    public void SetScene(World world)
     {
-        _running = true;
-        _thread = new Thread(() => Loop(world)) { IsBackground = true, Name = "RayTracer" };
+        ArgumentNullException.ThrowIfNull(world);
+
+        Volatile.Write(ref _submitted, world);
+        _sceneAvailable.Set();
+    }
+
+    public void Start()
+    {
+        if (IsRunning) return;
+
+        _stopping?.Dispose();
+
+        var stopping = new CancellationTokenSource();
+        _stopping = stopping;
+        Volatile.Write(ref _failure, null);
+
+        _thread = new Thread(() => Run(stopping.Token)) { IsBackground = true, Name = "RayTracer" };
         _thread.Start();
     }
 
+    /// <summary>
+    ///     Stops tracing and waits for the thread to end. The scene is kept, so <see cref="Start" /> resumes
+    ///     with it.
+    /// </summary>
     public void Stop()
     {
-        _running = false;
-        _thread?.Join(3000);
+        var thread = _thread;
+        if (thread is null) return;
+
+        _stopping!.Cancel();
+
+        // The tracer checks for cancellation between tiles, so this normally takes milliseconds. The limit
+        // keeps a stuck ray from freezing the caller, which is the main thread.
+        if (thread.Join(TimeSpan.FromSeconds(5)))
+            _thread = null;
     }
 
-    private void Loop(World world)
+    private void Run(CancellationToken stopping)
     {
-        world.Start();
+        try
+        {
+            Loop(stopping);
+        }
+        catch (OperationCanceledException)
+        {
+            // Stop() was called.
+        }
+        catch (Exception e)
+        {
+            // An exception that leaves a thread's entry method ends the process. Keep it for the panel.
+            Volatile.Write(ref _failure, e);
+        }
+    }
 
+    private void Loop(CancellationToken stopping)
+    {
         var accum  = new float[_width * _height * 3]; // R,G,B sums per pixel
         int passes = 0;
         var tiles  = BuildTiles(16);
 
-        while (_running)
+        var options = new ParallelOptions
         {
-            bool dirty = world.Update(0f);
-            if (dirty)
+            MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1),
+            // Checked between tiles, so Stop() does not have to wait for a whole pass.
+            CancellationToken = stopping
+        };
+
+        while (!stopping.IsCancellationRequested)
+        {
+            var submitted = Volatile.Read(ref _submitted);
+
+            if (submitted is null)
             {
+                _sceneAvailable.Wait(stopping);
+                continue;
+            }
+
+            if (!ReferenceEquals(submitted, _current))
+            {
+                // Built here, on this thread, from data nobody else can reach any more.
+                submitted.Start();
+                _current = submitted;
+
                 Array.Clear(accum, 0, accum.Length);
                 passes = 0;
             }
 
-            Parallel.ForEach(tiles,
-                new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) },
+            // The whole pass reads this one local: a scene set meanwhile waits for the next pass.
+            var scene = _current;
+
+            Parallel.ForEach(tiles, options,
                 tile =>
                 {
                     int ex = Math.Min(tile.x + tile.w, _width);
@@ -70,7 +154,7 @@ public class RayTracerRenderer
                         {
                             float u = (x + RayMath.RandomFloat()) / (_width  - 1);
                             float v = (y + RayMath.RandomFloat()) / (_height - 1);
-                            var color = Trace(world.Camera.GetRay(u, v), world, _maxDepth);
+                            var color = Trace(scene.Camera.GetRay(u, v), scene, _maxDepth);
                             // flip Y: ray tracer origin is bottom-left, texture origin is top-left
                             int idx = ((_height - 1 - y) * _width + x) * 3;
                             accum[idx]     += color.Red;

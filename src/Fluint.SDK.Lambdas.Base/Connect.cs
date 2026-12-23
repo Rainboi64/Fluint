@@ -12,6 +12,8 @@ using Fluint.Layer.SDK;
 
 namespace Fluint.SDK.Lambdas.Base;
 
+// Waits on the network.
+[LambdaThread(LambdaThread.Caller)]
 public class Connect : ILambda
 {
     private readonly ModulePacket _packet;

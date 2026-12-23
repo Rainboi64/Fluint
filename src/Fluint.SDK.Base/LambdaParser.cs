@@ -7,49 +7,54 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Fluint.Layer;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Miscellaneous;
 using Fluint.Layer.SDK;
+using Fluint.Layer.Threading;
 
 namespace Fluint.SDK.Base;
 
 public class LambdaParser : ILambdaParser
 {
     private readonly IList<ILambda> _commands;
+    private readonly IMainThreadDispatcher _dispatcher;
 
     public LambdaParser(ModulePacket packet)
     {
         _commands = packet.GetInstances()
             .OfType<ILambda>()
             .ToList();
+
+        // A module manifest written before the dispatcher existed does not list it. Without one there is
+        // no main loop to marshal to, so lambdas run on the calling thread.
+        if (packet.SingletonMappings.TryGetValue(typeof(IMainThreadDispatcher), out var dispatcher))
+        {
+            _dispatcher = (IMainThreadDispatcher)dispatcher;
+        }
     }
 
     public LambdaObject Parse(string command, string[] args)
     {
-        if (command.StartsWith("#"))
+        if (string.IsNullOrWhiteSpace(command) || command.StartsWith('#'))
         {
             return LambdaObject.Unknown;
         }
+
+        args ??= [];
 
         var commandObject = GetCommandByString(command);
 
         if (commandObject is not null)
         {
-            try
-            {
-                return commandObject.Run(args);
-            }
-            catch (Exception e)
-            {
-                return LambdaObject.Error(e.Message);
-            }
+            return Run(commandObject, args);
         }
 
-        switch (command)
+        switch (command.ToLower())
         {
             case "help":
-                Help(GetCommandByString(args.FirstOrDefault()));
+                Help(args.Length > 0 ? GetCommandByString(args[0]) : null);
                 break;
             case "list":
                 List();
@@ -66,11 +71,45 @@ public class LambdaParser : ILambdaParser
         _commands.Add(command);
     }
 
+    // Every way of running a lambda (the console, 'load', 'repeat', 'async', 'write') comes through here,
+    // so this is the one place that decides which thread it runs on.
+    private LambdaObject Run(ILambda lambda, string[] args)
+    {
+        try
+        {
+            var result = _dispatcher is null || RunsOnCallerThread(lambda)
+                ? lambda.Run(args)
+                : _dispatcher.Invoke(() => lambda.Run(args));
+
+            return result ?? LambdaObject.Unknown;
+        }
+        catch (OperationCanceledException)
+        {
+            return LambdaObject.Error("The window closed before the lambda could run.");
+        }
+        catch (Exception e)
+        {
+            return LambdaObject.Error(e.Message);
+        }
+    }
+
+    private static bool RunsOnCallerThread(ILambda lambda)
+    {
+        return lambda.GetType().GetCustomAttribute<LambdaThreadAttribute>()?.Thread == LambdaThread.Caller;
+    }
+
     private ILambda GetCommandByString(string command)
     {
+        if (string.IsNullOrEmpty(command))
+        {
+            return null;
+        }
+
+        var name = command.ToLower();
+
         foreach (var item in _commands)
         {
-            if (item.Command == command.ToLower())
+            if (item.Command == name)
             {
                 return item;
             }

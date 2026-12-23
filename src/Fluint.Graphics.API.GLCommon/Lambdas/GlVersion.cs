@@ -36,14 +36,12 @@ public class GlVersion : ILambda
             return LambdaObject.Error("Couldn't find window object");
         }
 
-        window.Enqueue(() =>
-        {
-            logger.Information("[{0}] OpenGL Version: {1}", "OpenGLCommon", GL.GetString(StringName.Version));
-            logger.Information("[{0}] Version: {1}", "OpenGLCommon", GL.GetString(StringName.ShadingLanguageVersion));
-            logger.Information("[{0}] Renderer: {1}", "OpenGLCommon", GL.GetString(StringName.Renderer));
-            logger.Information("[{0}] Vendor: {1}", "OpenGLCommon", GL.GetString(StringName.Vendor));
-            logger.Information("[{0}] Extensions: {1}", "OpenGLCommon", GL.GetString(StringName.Extensions));
-        });
+        // Lambdas run on the main thread, which is the only one the OpenGL context is current on.
+        logger.Information("[{0}] OpenGL Version: {1}", "OpenGLCommon", GL.GetString(StringName.Version));
+        logger.Information("[{0}] Version: {1}", "OpenGLCommon", GL.GetString(StringName.ShadingLanguageVersion));
+        logger.Information("[{0}] Renderer: {1}", "OpenGLCommon", GL.GetString(StringName.Renderer));
+        logger.Information("[{0}] Vendor: {1}", "OpenGLCommon", GL.GetString(StringName.Vendor));
+        logger.Information("[{0}] Extensions: {1}", "OpenGLCommon", GL.GetString(StringName.Extensions));
 
         return LambdaObject.Success;
     }

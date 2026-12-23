@@ -5,7 +5,6 @@
 //
 
 using System;
-using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
@@ -14,6 +13,7 @@ using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Jobs;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Miscellaneous;
+using Fluint.Layer.Threading;
 using Fluint.Layer.UI;
 using Fluint.Layer.Windowing;
 using OpenTK.Graphics.OpenGL4;
@@ -33,8 +33,16 @@ public class GlWindowProvider : GameWindow, IWindowProvider
 
     private readonly ModulePacket _packet;
 
+    // Null when another loop already owns the main thread; that loop drains the queue.
+    private readonly IMainThreadPump _pump;
+
+    // What the last setter asked for. The native window can only be changed on the main thread, so a set
+    // from another thread is applied a frame later; reading these back never returns a stale value.
+    private volatile string _title;
+    private volatile bool _vSync;
+
     public GlWindowProvider(ModulePacket packet, ILogger logger, IJobManager jobManager,
-        IConfigurationManager configurationManager) :
+        IConfigurationManager configurationManager, IMainThreadDispatcher dispatcher) :
         base(new GameWindowSettings(), new NativeWindowSettings
         {
             Flags = ContextFlags.ForwardCompatible,
@@ -51,7 +59,13 @@ public class GlWindowProvider : GameWindow, IWindowProvider
         _configurationManager = configurationManager;
 
         VSync = VSyncMode.On;
-        FrameQueue = new ConcurrentQueue<Action>();
+        _vSync = true;
+        _title = Title;
+
+        // GLFW requires the window to be created on the thread that runs its loop, so the thread
+        // constructing the provider is the main thread.
+        Dispatcher = dispatcher;
+        _pump = dispatcher.IsBound ? null : dispatcher.BindToCurrentThread(OnQueuedActionFailed);
     }
 
     public IWindow Client
@@ -67,14 +81,22 @@ public class GlWindowProvider : GameWindow, IWindowProvider
 
     public string WindowTitle
     {
-        get => Title;
-        set => FrameQueue.Enqueue(() => Title = value);
+        get => _title;
+        set
+        {
+            _title = value;
+            ApplyOnMainThread(() => Title = _title);
+        }
     }
 
     public bool WindowVSync
     {
-        get => VSync == VSyncMode.On;
-        set => FrameQueue.Enqueue(() => VSync = (VSyncMode)Convert.ToInt32(value));
+        get => _vSync;
+        set
+        {
+            _vSync = value;
+            ApplyOnMainThread(() => VSync = _vSync ? VSyncMode.On : VSyncMode.Off);
+        }
     }
 
     public Layer.Mathematics.Vector2i WindowSize
@@ -104,7 +126,7 @@ public class GlWindowProvider : GameWindow, IWindowProvider
         private set;
     }
 
-    public ConcurrentQueue<Action> FrameQueue
+    public IMainThreadDispatcher Dispatcher
     {
         get;
     }
@@ -125,7 +147,17 @@ public class GlWindowProvider : GameWindow, IWindowProvider
     public void Start()
     {
         Client.OnStart();
-        Run();
+
+        try
+        {
+            Run();
+        }
+        finally
+        {
+            // The loop is over: release the thread so callers still waiting on queued work are cancelled
+            // instead of waiting forever.
+            _pump?.Dispose();
+        }
     }
 
     public void Adopt(IWindow window)
@@ -162,13 +194,7 @@ public class GlWindowProvider : GameWindow, IWindowProvider
     protected override void OnUpdateFrame(FrameEventArgs args)
     {
         _jobManager.Invoke(JobSchedule.WindowUpdate, new JobArgs(Client));
-        while (FrameQueue.Count > 0)
-        {
-            if (FrameQueue.TryDequeue(out var action))
-            {
-                action();
-            }
-        }
+        _pump?.RunPending();
 
         Client.OnUpdate(args.Time);
 
@@ -217,6 +243,25 @@ public class GlWindowProvider : GameWindow, IWindowProvider
         Client.OnResize(width, height, ScaleRate);
 
         base.OnResize(e);
+    }
+
+    // The posted action reads the field instead of capturing the value, so when several sets are queued the
+    // native window always ends up with the latest one.
+    private void ApplyOnMainThread(Action apply)
+    {
+        if (Dispatcher.IsMainThread)
+        {
+            apply();
+        }
+        else
+        {
+            Dispatcher.Post(apply);
+        }
+    }
+
+    private void OnQueuedActionFailed(Exception exception)
+    {
+        _logger.Error(exception, "[{0}] An action queued for the main thread failed", "OpenTK Window");
     }
 
     protected override void OnTextInput(TextInputEventArgs e)

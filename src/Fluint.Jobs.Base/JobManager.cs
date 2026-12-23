@@ -10,6 +10,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Jobs;
+using Fluint.Layer.Miscellaneous;
 
 namespace Fluint.Tasks.Base;
 
@@ -74,7 +75,17 @@ public class JobManager : IJobManager
                     _runningBackgroundTasks.Add(
                         Task.Run(() =>
                         {
-                            item.Start(args);
+                            try
+                            {
+                                item.Start(args);
+                            }
+                            catch (Exception exception)
+                            {
+                                // Nobody awaits this task, so an exception that escaped would sit inside
+                                // it unseen: the job would just stop.
+                                ConsoleHelper.WriteError(
+                                    $"Background job {item.GetType().Name} failed: {exception}");
+                            }
                         }));
                 }
 
@@ -142,9 +153,17 @@ public class JobManager : IJobManager
 
     public void StopAll()
     {
+        // Task.Dispose() does not stop a task. It only frees the wait handle of one that has finished, and
+        // throws on one that is still running. A running job can only stop itself (see IJob), and its
+        // thread-pool thread is a background thread, so it ends with the process.
         foreach (var task in _runningBackgroundTasks)
         {
-            task.Dispose();
+            if (task.IsCompleted)
+            {
+                task.Dispose();
+            }
         }
+
+        _runningBackgroundTasks.RemoveAll(task => task.IsCompleted);
     }
 }

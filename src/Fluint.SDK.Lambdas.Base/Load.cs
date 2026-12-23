@@ -13,6 +13,9 @@ using Fluint.Layer.SDK;
 
 namespace Fluint.SDK.Lambdas.Base;
 
+// Reads files and waits on worker threads whose commands are marshalled to the main thread:
+// run there, it would wait for commands that are waiting for it.
+[LambdaThread(LambdaThread.Caller)]
 [Module("Load Command", "Loads and evaluates commands from filestream seperated by semicolons",
     "use this command to load .flntsc files")]
 public class Load : ILambda

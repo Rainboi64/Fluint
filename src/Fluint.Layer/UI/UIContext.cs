@@ -26,6 +26,7 @@ public class UIContext
         get;
     }
 
+    /// <inheritdoc cref="IWindow.Enqueue" />
     public void Enqueue(Action action)
     {
         Window.Enqueue(action);

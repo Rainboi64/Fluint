@@ -5,8 +5,8 @@
 //
 
 using System;
-using System.Collections.Concurrent;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Threading;
 using Fluint.Layer.Windowing;
 
 namespace Fluint.Layer.Graphics.API;
@@ -68,7 +68,10 @@ public interface IWindowProvider : IModule
         get;
     }
 
-    public ConcurrentQueue<Action> FrameQueue
+    /// <summary>
+    ///     Marshals work onto the thread that runs this window's loop. The provider drains it once per frame.
+    /// </summary>
+    public IMainThreadDispatcher Dispatcher
     {
         get;
     }

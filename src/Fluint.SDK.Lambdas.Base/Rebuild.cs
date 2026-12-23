@@ -10,6 +10,8 @@ using Fluint.Layer.SDK;
 
 namespace Fluint.SDK.Lambdas.Base;
 
+// Scans assemblies and writes a file; touches no editor state.
+[LambdaThread(LambdaThread.Caller)]
 public class Rebuild : ILambda
 {
     public string Command => "rebuild";

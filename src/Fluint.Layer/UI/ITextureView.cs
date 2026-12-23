@@ -17,4 +17,22 @@ public interface ITextureView : IModule, IGuiComponent
         get;
         set;
     }
+
+    /// <summary>
+    ///     Gives the window a close button. Off by default.
+    /// </summary>
+    bool Closable
+    {
+        get;
+        set;
+    }
+
+    /// <summary>
+    ///     False once the user has closed the window; set it back to true to show it again.
+    /// </summary>
+    bool IsOpen
+    {
+        get;
+        set;
+    }
 }
