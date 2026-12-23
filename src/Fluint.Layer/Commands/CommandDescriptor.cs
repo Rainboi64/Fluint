@@ -231,10 +231,10 @@ public sealed record CommandDescriptor
         {
             var parameter = parameters[index];
 
-            if (parameter.Rest && index != parameters.Count - 1)
+            if (parameter.Rest && parameters.Skip(index + 1).Any(later => later.Required || later.Rest))
             {
                 throw new CommandDeclarationException(
-                    $"{argumentsType.FullName}: '{parameter.Name}' is marked Rest, so it must be the last parameter.");
+                    $"{argumentsType.FullName}: '{parameter.Name}' is marked Rest, so it must be the last parameter except for optional ones.");
             }
 
             // 'cmd [a] <b>' cannot be typed positionally: is one word 'a' or 'b'?

@@ -67,11 +67,20 @@ public interface IEditContext
     Entity Create(string? name, string defaultName);
 
     /// <summary>
+    ///     Creates an entity that is not an object in the level but something to remember with it, such as a
+    ///     <see cref="MaterialLook" />. It has no name and is on no layer.
+    /// </summary>
+    Entity CreateSetting();
+
+    /// <summary>
     ///     Creates a solid from a shape given in world space. Its origin is put in the middle of its bounds.
     /// </summary>
     Entity CreateSolid(string? name, string defaultName, Solid worldShape);
 
-    /// <summary>Gives a new or existing object a name, after checking that it is free.</summary>
+    /// <summary>
+    ///     Gives a new or existing object a name, after checking that it is free. When a group gets another name, the
+    ///     members whose names start with the old one follow: <c>hall.north</c> becomes <c>lobby.north</c>.
+    /// </summary>
     void Rename(Entity entity, string name);
 
     /// <summary>A name that is free: <paramref name="wanted" /> itself or with a number behind it.</summary>
@@ -89,6 +98,19 @@ public interface IEditContext
 
     /// <summary>Deletes an object. Deleting a group deletes what is in it.</summary>
     void Delete(Entity entity);
+
+    /// <summary>
+    ///     Runs another operation as a part of this one, which is how a door cuts its hole with <c>subtract</c>. It is
+    ///     named and given parameters like in JSON, so it can come from any module. The coordinates are taken as they
+    ///     are: this operation has put its own on the user's grid already.
+    /// </summary>
+    /// <param name="operation">For example <c>create_box</c>.</param>
+    /// <param name="parameters">
+    ///     An object with a property per parameter, for example <c>new { Min = low, Max = high, Material = "wood" }</c>.
+    ///     Those that are null are left out.
+    /// </param>
+    /// <exception cref="LevelEditException">It does not exist or cannot be done. The whole edit is taken back.</exception>
+    void Do(string operation, object parameters);
 
     /// <summary>Tells the caller about something that worked but may not be what they expected.</summary>
     void Warn(string message);

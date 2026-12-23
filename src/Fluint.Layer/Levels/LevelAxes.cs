@@ -43,6 +43,15 @@ public enum LevelDirection
     North
 }
 
+/// <summary>The directions one can walk in, for what cannot point up or down.</summary>
+public enum HorizontalDirection
+{
+    North,
+    South,
+    East,
+    West
+}
+
 /// <summary>One of the three axes.</summary>
 public enum LevelAxis
 {
@@ -64,6 +73,18 @@ public static class LevelAxes
             LevelDirection.Down => new Vector3(0, -1, 0),
             LevelDirection.South => new Vector3(0, 0, 1),
             LevelDirection.North => new Vector3(0, 0, -1),
+            _ => throw new ArgumentOutOfRangeException(nameof(direction))
+        };
+    }
+
+    public static LevelDirection ToDirection(this HorizontalDirection direction)
+    {
+        return direction switch
+        {
+            HorizontalDirection.North => LevelDirection.North,
+            HorizontalDirection.South => LevelDirection.South,
+            HorizontalDirection.East => LevelDirection.East,
+            HorizontalDirection.West => LevelDirection.West,
             _ => throw new ArgumentOutOfRangeException(nameof(direction))
         };
     }

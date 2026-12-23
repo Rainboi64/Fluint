@@ -191,6 +191,19 @@ public class BinderTests
     }
 
     [Fact]
+    public void OptionsAfterRest_AreGivenByName_BeforeTheTextStarts()
+    {
+        var descriptor = new RestWithOptions().Descriptor;
+
+        var arguments = CommandBinder.FromTokens(descriptor, ["--loud", "--title=News", "say", "--title", "x"])
+            .To<RestWithOptions.Arguments>();
+        Assert.Equal(("say --title x", "News", true), (arguments.Text, arguments.Title, arguments.Loud));
+
+        // Any other word with dashes belongs to the text, as without options.
+        Assert.Equal("--other one", CommandBinder.FromTokens(descriptor, ["--other", "one"]).To<RestWithOptions.Arguments>().Text);
+    }
+
+    [Fact]
     public void DoubleDash_EndsTheNames()
     {
         // Without '--' the word '--weird' would be read as a parameter name.

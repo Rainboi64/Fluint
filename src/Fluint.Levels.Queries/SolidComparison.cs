@@ -25,28 +25,29 @@ internal static class SolidComparison
     ///     The volume two closed solids share. Exact also for concave ones.
     /// </summary>
     /// <remarks>
-    ///     Each triangle and one fixed point span a tetrahedron. Added up with their signs they make up exactly the
-    ///     solid, whatever its shape (see <see cref="Solid.SignedVolume" />). So the volume the solids share is the
-    ///     signed sum of what each tetrahedron of the first shares with each of the second, and those are convex and
-    ///     easy to cut.
+    ///     Below each triangle stands a column that reaches down to the lowest point of the solid. Columns under faces
+    ///     that look up count positive and those under faces that look down negative; what is left is exactly the
+    ///     solid, whatever its shape. So the volume two solids share is the signed sum of what each column of the first
+    ///     shares with each of the second, and columns are convex and easy to cut. Upright faces have none, and most
+    ///     columns are not above each other, so there is little to calculate.
     /// </remarks>
     public static double SharedVolume(IReadOnlyList<Triangle> first, IReadOnlyList<Triangle> second)
     {
-        var secondTetrahedra = Tetrahedra(second);
+        var secondColumns = Columns(second);
         var total = 0.0;
-        foreach (var a in Tetrahedra(first))
+        foreach (var a in Columns(first))
         {
-            foreach (var b in secondTetrahedra)
+            foreach (var b in secondColumns)
             {
                 if (a.Min.X < b.Max.X && b.Min.X < a.Max.X && a.Min.Y < b.Max.Y && b.Min.Y < a.Max.Y
                     && a.Min.Z < b.Max.Z && b.Min.Z < a.Max.Z)
                 {
-                    total += a.Sign * b.Sign * ConvexVolume.Shared(a.Corners, b.Corners);
+                    total += a.Sign * b.Sign * ConvexVolume.Shared(a.Faces, b.Planes);
                 }
             }
         }
 
-        // A solid that faces inwards has only negative signs; the volume is the same.
+        // A solid that faces inwards has the opposite signs; the volume is the same.
         return Math.Abs(total);
     }
 
@@ -65,16 +66,26 @@ internal static class SolidComparison
             }
         }
 
-        foreach (var s in first)
+        // Starting with the triangles nearest to the other solid gives a short distance early, and boxes farther away
+        // than that need no closer look.
+        var boxes = second.Select(Box).ToArray();
+        var whole = boxes.Aggregate((a, b) => (Smaller(a.Min, b.Min), Larger(a.Max, b.Max)));
+        foreach (var (s, box, away) in first.Select(s => (s, Box(s), DistanceSquared(Box(s), whole))).OrderBy(item => item.Item3))
         {
-            foreach (var t in second)
+            if (away >= distance)
             {
-                if (distance <= 0)
+                break;
+            }
+
+            for (var i = 0; i < second.Count; i++)
+            {
+                var t = second[i];
+                if (distance <= 1e-12) // They touch; no need to find an even better place.
                 {
                     return best;
                 }
 
-                if (BoxDistanceSquared(s, t) >= distance)
+                if (DistanceSquared(box, boxes[i]) >= distance)
                 {
                     continue;
                 }
@@ -180,60 +191,75 @@ internal static class SolidComparison
         return (a + u * s, c + v * t);
     }
 
-    private static double BoxDistanceSquared(Triangle s, Triangle t)
+    private static (Double3 Min, Double3 Max) Box(Triangle t)
     {
-        var sum = 0.0;
-        for (var axis = 0; axis < 3; axis++)
-        {
-            var (sMin, sMax) = (Math.Min(s.A[axis], Math.Min(s.B[axis], s.C[axis])), Math.Max(s.A[axis], Math.Max(s.B[axis], s.C[axis])));
-            var (tMin, tMax) = (Math.Min(t.A[axis], Math.Min(t.B[axis], t.C[axis])), Math.Max(t.A[axis], Math.Max(t.B[axis], t.C[axis])));
-            var apart = Math.Max(0, Math.Max(sMin - tMax, tMin - sMax));
-            sum += apart * apart;
-        }
-
-        return sum;
+        return (Smaller(t.A, Smaller(t.B, t.C)), Larger(t.A, Larger(t.B, t.C)));
     }
 
-    private static List<Tetrahedron> Tetrahedra(IReadOnlyList<Triangle> triangles)
+    private static Double3 Smaller(Double3 a, Double3 b)
     {
-        var tip = triangles[0].A;
-        var result = new List<Tetrahedron>();
+        return new Double3(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z));
+    }
+
+    private static Double3 Larger(Double3 a, Double3 b)
+    {
+        return new Double3(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z));
+    }
+
+    private static double DistanceSquared((Double3 Min, Double3 Max) a, (Double3 Min, Double3 Max) b)
+    {
+        return Larger(Double3.Zero, Larger(a.Min - b.Max, b.Min - a.Max)).LengthSquared;
+    }
+
+    private static List<Column> Columns(IReadOnlyList<Triangle> triangles)
+    {
+        var ground = triangles.Min(t => Math.Min(t.A.Y, Math.Min(t.B.Y, t.C.Y)));
+        var result = new List<Column>();
         foreach (var triangle in triangles)
         {
-            var volume = Double3.Dot(triangle.A - tip, triangle.AreaVector);
-            if (Math.Abs(volume) < 1e-12)
+            var up = triangle.AreaVector.Y;
+            if (Math.Abs(up) * (triangle.A.Y + triangle.B.Y + triangle.C.Y - 3 * ground) < 1e-12)
             {
-                continue;
+                continue; // Upright, or at the very bottom: no volume.
             }
 
             // Bring all of them into the same winding; the sign is kept separately.
-            Double3[] corners = volume > 0
-                ? [tip, triangle.A, triangle.B, triangle.C]
-                : [tip, triangle.A, triangle.C, triangle.B];
-            result.Add(new Tetrahedron(corners, Math.Sign(volume),
-                new Double3(corners.Min(p => p.X), corners.Min(p => p.Y), corners.Min(p => p.Z)),
-                new Double3(corners.Max(p => p.X), corners.Max(p => p.Y), corners.Max(p => p.Z))));
+            Double3[] top = up > 0 ? [triangle.A, triangle.B, triangle.C] : [triangle.A, triangle.C, triangle.B];
+            var bottom = Array.ConvertAll(top, p => p with { Y = ground });
+            var faces = new List<Double3[]> { top, new[] { bottom[2], bottom[1], bottom[0] } };
+            var down = new Double3(0, -1, 0);
+            var planes = new List<SolidPlane>
+            {
+                SolidPlane.FromPointNormal(top[0], Double3.Cross(top[1] - top[0], top[2] - top[0])),
+                SolidPlane.FromPointNormal(bottom[0], down)
+            };
+            for (var i = 0; i < 3; i++)
+            {
+                var next = (i + 1) % 3;
+                faces.Add([top[i], bottom[i], bottom[next], top[next]]);
+                planes.Add(SolidPlane.FromPointNormal(bottom[i], Double3.Cross(down, bottom[next] - bottom[i])));
+            }
+
+            result.Add(new Column(faces, planes, Math.Sign(up),
+                new Double3(top.Min(p => p.X), ground, top.Min(p => p.Z)),
+                new Double3(top.Max(p => p.X), top.Max(p => p.Y), top.Max(p => p.Z))));
         }
 
         return result;
     }
 
-    private sealed record Tetrahedron(Double3[] Corners, int Sign, Double3 Min, Double3 Max);
+    private sealed record Column(List<Double3[]> Faces, List<SolidPlane> Planes, int Sign, Double3 Min, Double3 Max);
 }
 
 /// <summary>Cuts a convex body down with planes and measures what is left.</summary>
 internal static class ConvexVolume
 {
-    // The faces of a tetrahedron [tip, a, b, c] whose far side a, b, c looks away from the tip.
-    private static readonly int[][] Sides = [[1, 2, 3], [0, 2, 1], [0, 3, 2], [0, 1, 3]];
-
-    public static double Shared(Double3[] first, Double3[] second)
+    public static double Shared(List<Double3[]> body, List<SolidPlane> planes)
     {
-        var faces = Sides.Select(side => side.Select(i => first[i]).ToList()).ToList();
-        foreach (var side in Sides)
+        var faces = body.ConvertAll(face => face.ToList());
+        foreach (var plane in planes)
         {
-            var (a, b, c) = (second[side[0]], second[side[1]], second[side[2]]);
-            CutOff(faces, SolidPlane.FromPointNormal(a, Double3.Cross(b - a, c - a)));
+            CutOff(faces, plane);
             if (faces.Count < 4)
             {
                 return 0;

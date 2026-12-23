@@ -47,7 +47,7 @@ internal static class SolidValidator
                 uneven.Add(face.Id);
             }
 
-            if (CrossesItself(PolygonMath.Flatten(corners, area.Normalized())))
+            if (CrossesItself(PolygonMath.Flatten(corners, area.Normalized())) || HasStrayHole(solid, face, area.Normalized()))
             {
                 crossing.Add(face.Id);
             }
@@ -55,7 +55,7 @@ internal static class SolidValidator
 
         AddFaces(SolidProblemKind.Degenerate, degenerate, "have no area or two corners in the same place");
         AddFaces(SolidProblemKind.NotPlanar, uneven, "are not flat, so they are drawn with a crease");
-        AddFaces(SolidProblemKind.SelfCrossing, crossing, "have an outline that crosses itself");
+        AddFaces(SolidProblemKind.SelfCrossing, crossing, "have an outline that crosses itself or a hole outside of it");
 
         double? volume = null;
         if (topology.IsClosed)
@@ -121,6 +121,32 @@ internal static class SolidValidator
         }
 
         return false;
+    }
+
+    /// <summary>Whether a hole is outside of the face's outline or inside another hole.</summary>
+    private static bool HasStrayHole(Solid solid, SolidFace face, Double3 normal)
+    {
+        var loops = solid.Loops(face);
+        if (loops.Length < 2)
+        {
+            return false;
+        }
+
+        var points = PolygonMath.Flatten(solid.Corners(face with { Vertices = [.. loops.SelectMany(loop => loop)] }), normal);
+        var outlines = new List<Double2[]>();
+        foreach (var loop in loops)
+        {
+            var start = outlines.Sum(outline => outline.Length);
+            outlines.Add(points[start..(start + loop.Length)]);
+        }
+
+        // The middle of an edge, because a hole may touch the outline in a corner.
+        return outlines.Skip(1).Any(hole =>
+        {
+            var middle = new Double2((hole[0].X + hole[1].X) / 2, (hole[0].Y + hole[1].Y) / 2);
+            return !PolygonMath.Contains(outlines[0], middle)
+                   || outlines.Skip(1).Any(other => other != hole && PolygonMath.Contains(other, middle));
+        });
     }
 
     /// <summary>Whether the outline crosses itself.</summary>

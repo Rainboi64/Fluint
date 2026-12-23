@@ -61,7 +61,8 @@ public class ArchitectureTests
             Assert.NotNull(lifetime);
             if (lifetime.InitializationMethod == InitializationMethod.Instanced)
             {
-                Assert.NotEmpty(contract == typeof(ILevelOperation) ? host.Packet.GetInstances<ILevelOperation>().Cast<object>() : host.Packet.GetInstances<ILevelExporter>());
+                Assert.NotEmpty((System.Collections.IEnumerable)typeof(ModulePacket).GetMethods().First(method => method is { Name: "GetInstances", IsGenericMethodDefinition: true })
+                    .MakeGenericMethod(contract).Invoke(host.Packet, [])!);
             }
             else
             {

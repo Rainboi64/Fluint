@@ -21,7 +21,7 @@ namespace Fluint.Levels.Export;
 /// <param name="triangulator">Cuts faces into triangles.</param>
 /// <param name="queries">Knows whether a solid is convex.</param>
 /// <param name="packet">Only for looking up the exporters at the moment they are used.</param>
-public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries queries, ModulePacket packet) : ILevelExport
+public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries queries, IMaterialPalette palette, ModulePacket packet) : ILevelExport
 {
     public IReadOnlyList<LevelExportFormat> GetFormats()
     {
@@ -75,12 +75,12 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
 
         var materials = nodes.Where(node => node.Mesh != null).SelectMany(node => node.Mesh!.Polygons)
             .Select(polygon => polygon.Material).Distinct().Order(StringComparer.Ordinal).ToList();
-        return new ExportScene(nodes, materials);
+        return new ExportScene(nodes, materials) { Colors = materials.ToDictionary(name => name, name => palette.ColorOf(document, name)) };
 
         void Add(Entity entity, int parent)
         {
             var kind = document.KindOf(entity);
-            if (!added.Add(entity) || kind is LevelObjectKind.Layer or LevelObjectKind.Other
+            if (!added.Add(entity) || kind is LevelObjectKind.Layer or LevelObjectKind.Material or LevelObjectKind.Other
                                    || (!includeHidden && document.IsHidden(entity)))
             {
                 return;

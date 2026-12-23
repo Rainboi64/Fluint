@@ -57,7 +57,7 @@ public sealed record CreateCylinderRequest
         init;
     } = "";
 
-    [Description("Name or id of the group to put it in.")]
+    [Description("Name or id of the group to put it in. Created when there is none with that name.")]
     public string? Group
     {
         get;

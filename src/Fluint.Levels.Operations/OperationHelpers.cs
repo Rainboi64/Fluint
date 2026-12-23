@@ -26,7 +26,7 @@ internal static class OperationHelpers
         if (Math.Min(size.X, Math.Min(size.Y, size.Z)) < 0.001f)
         {
             throw new LevelEditException("invalid_size",
-                FormattableString.Invariant($"The box is {size.X} x {size.Y} x {size.Z} m, which is flat."),
+                FormattableString.Invariant($"The box is {size.X:0.####} x {size.Y:0.####} x {size.Z:0.####} m, which is flat."),
                 "min and max must differ by at least 0.001 on every axis"
                 + (context.Session.Grid.Snap ? $"; they are snapped to a grid of {context.Session.Grid.Size} m." : "."));
         }
@@ -43,17 +43,7 @@ internal static class OperationHelpers
         }
     }
 
-    /// <exception cref="LevelEditException">It is not a direction one can walk in.</exception>
-    public static void CheckHorizontal(string parameter, LevelDirection direction)
-    {
-        if (direction is LevelDirection.Up or LevelDirection.Down)
-        {
-            throw new LevelEditException("out_of_range", $"{parameter} is {direction.ToString().ToLowerInvariant()}.",
-                "Use north, south, east or west.");
-        }
-    }
-
-    /// <summary>Files an object under a group given by name or id. Null does nothing.</summary>
+    /// <summary>Files an object under a group given by name or id. A group that does not exist yet is created. Null does nothing.</summary>
     public static void PutInGroup(this IEditContext context, Entity entity, string? group)
     {
         if (group == null)
@@ -61,8 +51,19 @@ internal static class OperationHelpers
             return;
         }
 
-        var target = context.Find(group);
         var document = context.Document;
+        Entity target;
+        if (IsNew(document, group))
+        {
+            target = context.Create(group, "group");
+            context.Set(target, new GroupMarker());
+            context.Warn($"There was no group called \"{group}\", so it was created.");
+        }
+        else
+        {
+            target = context.Find(group);
+        }
+
         if (document.KindOf(target) != LevelObjectKind.Group)
         {
             throw new LevelEditException("not_a_group", $"{document.NameOf(target)} is not a group.",
@@ -80,6 +81,12 @@ internal static class OperationHelpers
         }
 
         context.Set(entity, new GroupMember(document.IdOf(target)));
+
+        static bool IsNew(LevelDocument document, string group)
+        {
+            return group.Length > 0 && group[0] != '@' && document.FindByName(group).Count == 0
+                   && !(StableId.TryParse(group, out var id) && document.Registry.TryGetEntity(id, out _));
+        }
     }
 
     /// <summary>The middle of the box around all objects, for operations without a pivot.</summary>
@@ -117,6 +124,36 @@ internal static class OperationHelpers
         parts.Front?.CheckNotInsideOut(solid, name);
         parts.Back?.CheckNotInsideOut(solid, name);
         return parts;
+    }
+
+    /// <summary>
+    ///     Stores what is left of a solid after a cut. An object whose position was the middle of its shape, which is
+    ///     how blocks are created, gets it back there, so position and bounds keep telling the same story.
+    /// </summary>
+    public static void SetCutShape(this IEditContext context, Entity entity, Solid before, Solid after)
+    {
+        if (before.Bounds() is { } old && old.Center.Length() < 1e-3f && after.Bounds() is { } bounds
+            && bounds.Center.Length() > 1e-5f)
+        {
+            Double3 middle = bounds.Center;
+            var cut = after;
+            var pose = context.Document.PoseOf(entity);
+
+            // A texture that is fixed to the object would move along, so shift it back.
+            after = after.WithFaces(face => face.Mapping.Space == TextureSpace.Object
+                    ? face with { Mapping = face.Mapping with { Offset = OffsetAt(face) } }
+                    : face)
+                .WithPositions(vertex => ((Double3)vertex.Position - middle).ToVector3());
+            context.Set(entity, pose with { Position = pose.ToWorld(middle).ToVector3() });
+
+            Vector2 OffsetAt(SolidFace face)
+            {
+                var (u, v) = face.Mapping.Project(middle, cut.Normal(face), pose);
+                return new Vector2((float)u, (float)v);
+            }
+        }
+
+        context.Set(entity, new SolidShape(after));
     }
 
     /// <summary>

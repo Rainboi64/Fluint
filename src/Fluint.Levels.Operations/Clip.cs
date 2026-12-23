@@ -83,8 +83,9 @@ public sealed class Clip(ISolidSplitter splitter) : LevelOperation<ClipRequest>
         foreach (var entity in context.FindSolids(request.Objects))
         {
             var pose = document.PoseOf(entity);
+            var solid = context.SolidOf(entity);
             var plane = SolidPlane.FromPointNormal(pose.ToLocal(context.Snap(request.Point)), pose.DirectionToLocal(request.Normal));
-            var parts = splitter.SplitChecked(context.SolidOf(entity), plane, request.Material, document.NameOf(entity));
+            var parts = splitter.SplitChecked(solid, plane, request.Material, document.NameOf(entity));
             var kept = request.Keep == ClipKeep.Back ? parts.Back : parts.Front;
             if (request.Keep != ClipKeep.Both)
             {
@@ -94,17 +95,17 @@ public sealed class Clip(ISolidSplitter splitter) : LevelOperation<ClipRequest>
                     context.Warn($"{document.NameOf(entity)} was completely on the other side and is deleted.");
                     context.Delete(entity);
                 }
-                else if (!ReferenceEquals(kept, context.SolidOf(entity)))
+                else if (!ReferenceEquals(kept, solid))
                 {
-                    context.Set(entity, new SolidShape(kept));
+                    context.SetCutShape(entity, solid, kept);
                 }
             }
             else if (parts is { Front: { } front, Back: { } back })
             {
                 hit = true;
-                context.Set(entity, new SolidShape(front));
                 var other = context.Copy(entity, context.FreeName(document.NameOf(entity)));
-                context.Set(other, new SolidShape(back));
+                context.SetCutShape(other, solid, back);
+                context.SetCutShape(entity, solid, front);
             }
         }
 
@@ -112,7 +113,7 @@ public sealed class Clip(ISolidSplitter splitter) : LevelOperation<ClipRequest>
         {
             throw new LevelEditException("misses", "The plane does not pass through any of these solids.",
                 document.BoundsOf(context.FindSolids(request.Objects)[0]) is { } box
-                    ? FormattableString.Invariant($"The first one reaches from [{box.Min.X}, {box.Min.Y}, {box.Min.Z}] to [{box.Max.X}, {box.Max.Y}, {box.Max.Z}].")
+                    ? FormattableString.Invariant($"The first one reaches from [{box.Min.X:0.####}, {box.Min.Y:0.####}, {box.Min.Z:0.####}] to [{box.Max.X:0.####}, {box.Max.Y:0.####}, {box.Max.Z:0.####}].")
                     : null);
         }
     }

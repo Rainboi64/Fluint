@@ -167,7 +167,7 @@ internal static class GltfWriter
 
         // The format does not allow empty lists.
         AddIfAny("nodes", nodes);
-        AddIfAny("materials", new JsonArray(scene.Materials.Select(WriteMaterial).ToArray<JsonNode?>()));
+        AddIfAny("materials", new JsonArray(scene.Materials.Select(name => WriteMaterial(name, scene.Colors.GetValueOrDefault(name))).ToArray<JsonNode?>()));
         AddIfAny("meshes", meshes);
         AddIfAny("accessors", accessors);
         AddIfAny("bufferViews", views);
@@ -258,9 +258,9 @@ internal static class GltfWriter
         return roots.Length == 0 ? [] : new JsonObject { ["nodes"] = new JsonArray(roots.Select(i => (JsonNode)i).ToArray()) };
     }
 
-    private static JsonNode WriteMaterial(string name)
+    private static JsonNode WriteMaterial(string name, MaterialColor color)
     {
-        var (r, g, b) = MaterialColor.For(name);
+        var (r, g, b) = color.ToLinear();
         return new JsonObject
         {
             ["name"] = name.Length > 0 ? name : "default",

@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
@@ -18,13 +19,17 @@ using Fluint.Layer.Mathematics;
 namespace Fluint.Levels.Editor;
 
 /// <summary>What an operation sees. Lives for one edit.</summary>
-internal sealed class EditContext(LevelSession session) : IEditContext
+/// <param name="session">On whose behalf.</param>
+/// <param name="operations">The operations there are, for those that use others.</param>
+internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILevelOperation>> operations) : IEditContext
 {
     private const string SelectionWord = "@selection";
     private const int LongestName = 100;
+    private const int DeepestNesting = 8;
 
     private readonly List<string> _warnings = [];
     private HashSet<string>? _names;
+    private int _depth;
 
     public IReadOnlyList<string> Warnings => _warnings;
 
@@ -160,7 +165,7 @@ internal sealed class EditContext(LevelSession session) : IEditContext
 
     public Vector3 Snap(Vector3 point)
     {
-        if (!Session.Grid.Snap)
+        if (!Session.Grid.Snap || _depth > 0)
         {
             return point;
         }
@@ -188,6 +193,11 @@ internal sealed class EditContext(LevelSession session) : IEditContext
         return entity;
     }
 
+    public Entity CreateSetting()
+    {
+        return Registry.Create();
+    }
+
     public Entity CreateSolid(string? name, string defaultName, Solid worldShape)
     {
         ArgumentNullException.ThrowIfNull(worldShape);
@@ -206,9 +216,32 @@ internal sealed class EditContext(LevelSession session) : IEditContext
 
     public void Rename(Entity entity, string name)
     {
-        if (Document.NameOf(entity) != name)
+        var old = Document.NameOf(entity);
+        if (old == name)
         {
-            SetName(entity, CheckedName(name));
+            return;
+        }
+
+        SetName(entity, CheckedName(name));
+        if (!Registry.Has<GroupMarker>(entity))
+        {
+            return;
+        }
+
+        foreach (var member in Document.AllMembersOf(entity))
+        {
+            if (LevelNames.InStep(Document.NameOf(member), old, name) is not { } wanted)
+            {
+                continue;
+            }
+
+            var free = FreeName(wanted);
+            if (free != wanted)
+            {
+                Warn($"{Document.NameOf(member)} is now called {free}, because {wanted} was taken.");
+            }
+
+            SetName(member, CheckedName(free));
         }
     }
 
@@ -269,6 +302,30 @@ internal sealed class EditContext(LevelSession session) : IEditContext
 
         Registry.Destroy(entity);
         _names = null;
+    }
+
+    public void Do(string operation, object parameters)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(operation);
+        ArgumentNullException.ThrowIfNull(parameters);
+        if (_depth >= DeepestNesting)
+        {
+            throw new InvalidOperationException($"{operation} uses operations that use operations, {DeepestNesting} deep. Is it using itself?");
+        }
+
+        var step = JsonSerializer.SerializeToNode(parameters, parameters.GetType(), LevelJson.OptionsFor(parameters.GetType()))!.AsObject();
+        step["op"] = operation;
+        using var json = JsonDocument.Parse(step.ToJsonString());
+        var (found, request) = OperationCatalogue.Read(operations(), json.RootElement);
+        _depth++;
+        try
+        {
+            found.Execute(request, this);
+        }
+        finally
+        {
+            _depth--;
+        }
     }
 
     public void Warn(string message)

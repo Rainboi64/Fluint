@@ -306,15 +306,51 @@ public class OperationTests
     }
 
     [Fact]
+    public void AGroupThatDoesNotExistIsCreatedAndTheAnswerSaysSo()
+    {
+        using var level = new Level();
+        var result = level.Do("""[{"op": "create_box", "name": "a", "min": [0,0,0], "max": [1,1,1], "group": "crates"}, {"op": "create_box", "name": "b", "min": [2,0,0], "max": [3,1,1], "group": "crates"}]""");
+        Assert.Contains("crates", Assert.Single(result.Warnings));
+        Assert.Equal(["a", "b"], level.Info("crates").Members!);
+        level.Do("""{"op": "arrange", "objects": ["b"], "group": "others"}""");
+        Assert.Equal(["b"], level.Info("others").Members!);
+        Assert.Equal("not_a_group", level.Fail("""{"op": "arrange", "objects": ["b"], "group": "a"}""").Code);
+    }
+
+    [Fact]
+    public void MembersFollowTheNameOfTheirGroup()
+    {
+        using var level = new Level();
+        level.Do("""
+                 [{"op": "create_box", "name": "hall.floor", "min": [0,0,0], "max": [1,1,1], "group": "hall"},
+                  {"op": "create_box", "name": "hall.stairs.step-1", "min": [2,0,0], "max": [3,1,1], "group": "hall.stairs"},
+                  {"op": "create_box", "name": "hallway", "min": [4,0,0], "max": [5,1,1], "group": "hall"},
+                  {"op": "create_box", "name": "lobby.floor", "min": [6,0,0], "max": [7,1,1]},
+                  {"op": "arrange", "objects": ["hall.stairs"], "group": "hall"}]
+                 """);
+        var result = level.Do("""{"op": "arrange", "objects": ["hall"], "name": "lobby"}""");
+        Assert.Contains("lobby.floor-1", Assert.Single(result.Warnings));
+        Assert.Equal(["hallway", "lobby", "lobby.floor", "lobby.floor-1", "lobby.stairs", "lobby.stairs.step-1"],
+            level.Document.Objects().Select(level.Document.NameOf).Order(StringComparer.Ordinal));
+
+        level.Do("""{"op": "duplicate", "objects": ["lobby"], "offset": [0, 0, 5]}""");
+        Assert.Contains("lobby-1.stairs.step-1", level.Document.Objects().Select(level.Document.NameOf));
+        level.Host.Editor.Undo(level.Session);
+        level.Host.Editor.Undo(level.Session);
+        Assert.NotNull(level.Info("hall.stairs.step-1"));
+    }
+
+    [Fact]
     public void SubtractCutsADoorway()
     {
         using var level = new Level();
         level.Do("""{"op": "create_box", "name": "wall", "min": [0, 0, 0], "max": [6, 3, 0.2]}""");
         level.Do("""{"op": "subtract", "min": [2, 0, -1], "max": [3, 2, 1]}""");
         var infos = level.Host.Queries.Describe(level.Document).Objects;
-        Assert.All(infos, info => Assert.True(info.Convex));
-        Assert.Equal((18 - 2) * 0.2, infos.Sum(info => info.Volume!.Value), 3);
-        Assert.Contains(infos, info => info.Name == "wall");
+        var info = Assert.Single(infos);
+        Assert.Equal("wall", info.Name);
+        Assert.Null(info.Problems);
+        Assert.Equal((18 - 2) * 0.2, info.Volume!.Value, 3);
         Assert.Empty(level.Host.Queries.Raycast(level.Document, new Vector3(2.5f, 1, -5), new Vector3(0, 0, 1)));
         Assert.NotEmpty(level.Host.Queries.Raycast(level.Document, new Vector3(2.5f, 2.5f, -5), new Vector3(0, 0, 1)));
     }
