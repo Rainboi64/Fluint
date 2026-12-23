@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <IsPackable>false</IsPackable>
+        <!-- xUnit1031 warns about blocking on tasks. These tests are about one thread blocking on another. -->
+        <NoWarn>$(NoWarn);xUnit1031</NoWarn>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="xunit" Version="2.9.3"/>
+        <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0"/>
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Jobs.Base\Fluint.Jobs.Base.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.SDK.Lambdas.Base\Fluint.SDK.Lambdas.Base.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Graphics.Base\Fluint.Graphics.Base.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Editor.Base\Fluint.Editor.Base.csproj"/>
+        <ProjectReference Include="..\..\experimental\Fluint.Graphics.RayTracer\Fluint.Graphics.RayTracer.csproj"/>
+    </ItemGroup>
+</Project>

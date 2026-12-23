@@ -218,7 +218,7 @@ public class Window : IWindow
 
     public void Enqueue(Action action)
     {
-        _provider.FrameQueue.Enqueue(action);
+        _provider.Dispatcher.Post(action);
     }
 
     public void Puppet<T>() where T : IPuppet
