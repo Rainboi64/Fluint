@@ -1,0 +1,153 @@
+//
+// IPanelHost.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+
+namespace Fluint.Layer.UI.Panels;
+
+/// <summary>Finds the panels, draws them for a person, and reads and uses them for an agent. For the main thread only.</summary>
+[Initialization(InitializationMethod.Singleton)]
+public interface IPanelHost : IModule
+{
+    /// <summary>All panels there are at this moment, by id. They come and go with their modules.</summary>
+    IReadOnlyList<PanelInfo> Panels
+    {
+        get;
+    }
+
+    /// <summary>
+    ///     Draws a panel into the window that is being drawn. It never throws because of the panel: when that fails, the error is
+    ///     shown in its place, with a button to try again.
+    /// </summary>
+    void Draw(string panel);
+
+    /// <summary>What a panel shows now, whether or not it is on the screen.</summary>
+    /// <exception cref="PanelException">There is no such panel.</exception>
+    PanelContent Read(string panel);
+
+    /// <summary>Gives a control a new value, as if a person had entered it and within the same limits.</summary>
+    /// <param name="panel">The id of the panel.</param>
+    /// <param name="control">The id of the control.</param>
+    /// <param name="value">The value as text: <c>7.5</c>, <c>true</c>, <c>Oak</c>.</param>
+    /// <returns>What the panel shows afterwards.</returns>
+    /// <exception cref="PanelException">It was refused, and the message says why; or the panel failed while it did this.</exception>
+    PanelContent Set(string panel, string control, string value);
+
+    /// <summary>Presses a button or clicks a row.</summary>
+    /// <inheritdoc cref="Set" />
+    PanelContent Press(string panel, string control, RowAction action = RowAction.Select);
+}
+
+/// <param name="Id">The id of the panel.</param>
+/// <param name="Title">What the person sees on it.</param>
+/// <param name="Problem">Why it cannot be shown, or null.</param>
+public sealed record PanelInfo(string Id, string Title, string? Problem);
+
+/// <param name="Panel">The panel.</param>
+/// <param name="Controls">Everything in it, from top to bottom.</param>
+public sealed record PanelContent(PanelInfo Panel, IReadOnlyList<PanelControl> Controls);
+
+public enum PanelControlKind
+{
+    Heading,
+    Text,
+    Button,
+    Checkbox,
+    Number,
+    Slider,
+    TextField,
+    Choice,
+    Row,
+    Canvas
+}
+
+/// <summary>One thing in a panel, as data.</summary>
+/// <param name="Kind">What it is.</param>
+/// <param name="Id">Unique in the panel. Null for headings and texts, which cannot be used.</param>
+/// <param name="Label">What is written on or beside it.</param>
+public sealed record PanelControl(PanelControlKind Kind, string? Id, string Label)
+{
+    /// <summary>A bool, a double or a string; null when it has none.</summary>
+    public object? Value
+    {
+        get;
+        init;
+    }
+
+    public double? Min
+    {
+        get;
+        init;
+    }
+
+    public double? Max
+    {
+        get;
+        init;
+    }
+
+    public bool IsWholeNumber
+    {
+        get;
+        init;
+    }
+
+    public IReadOnlyList<string>? Choices
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Whether a choice also takes other words.</summary>
+    public bool AllowsOther
+    {
+        get;
+        init;
+    }
+
+    public int Depth
+    {
+        get;
+        init;
+    }
+
+    public bool IsSelected
+    {
+        get;
+        init;
+    }
+
+    public bool? IsExpanded
+    {
+        get;
+        init;
+    }
+
+    public string? Hint
+    {
+        get;
+        init;
+    }
+
+    public bool IsEnabled
+    {
+        get;
+        init;
+    } = true;
+
+    /// <summary>Whether only a person can use it.</summary>
+    public bool IsPersonOnly
+    {
+        get;
+        init;
+    }
+}
+
+/// <summary>A panel was built or used in a wrong way. The message says how, in words a person or an agent can act on.</summary>
+public sealed class PanelException(string message) : Exception(message);

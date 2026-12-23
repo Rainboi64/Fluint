@@ -14,6 +14,7 @@ using Assert = Xunit.Assert;
 namespace Fluint.Implementation.Threading.Tests;
 
 /// <summary>Runs real ImGui frames, without a window or a graphics card.</summary>
+[Collection("ImGui")] // ImGui has one current context for the whole process, so these take turns.
 public sealed class ToastTests : IDisposable
 {
     private readonly IntPtr _context = ImGui.CreateContext();

@@ -1,0 +1,140 @@
+//
+// PanelRules.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Numerics;
+using Fluint.Layer.Localization;
+using Fluint.Layer.UI.Panels;
+
+namespace Fluint.UI.Base.Panels;
+
+/// <summary>What is the same whether a panel is drawn or read: ids, labels, limits, and who may use what.</summary>
+internal abstract class PanelRules(string panel, ILocalizationManager language)
+{
+    /// <summary>The longest text a field takes.</summary>
+    protected const int LongestText = 1000;
+
+    private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
+    private int _disabled;
+    private int _personOnly;
+
+    protected bool IsEnabled => _disabled == 0;
+
+    protected bool IsPersonOnly => _personOnly > 0;
+
+    /// <summary>How many columns there are, or 0 outside of columns.</summary>
+    protected int ColumnCount
+    {
+        get;
+        private set;
+    }
+
+    public IDisposable Disabled(bool when = true)
+    {
+        var step = when ? 1 : 0;
+        _disabled += step;
+        return new Scope(() => _disabled -= step);
+    }
+
+    public IDisposable PersonOnly()
+    {
+        _personOnly++;
+        return new Scope(() => _personOnly--);
+    }
+
+    public virtual IDisposable Columns(int count)
+    {
+        if (count < 1 || ColumnCount > 0)
+        {
+            throw new PanelException(count < 1 ? $"Columns({count}): there must be at least one column." : "Columns cannot be inside other columns.");
+        }
+
+        ColumnCount = count;
+        return new Scope(() => ColumnCount = 0);
+    }
+
+    /// <summary>Every control passes here once.</summary>
+    protected void Claim(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id))
+        {
+            throw new PanelException($"A control in the panel \"{panel}\" has no id.");
+        }
+
+        if (!_ids.Add(id))
+        {
+            throw new PanelException($"Two controls in the panel \"{panel}\" have the id \"{id}\". Give each one its own, for example \"{id}.2\".");
+        }
+    }
+
+    protected void Claim<T>(string id, T? min, T? max) where T : struct, INumber<T>
+    {
+        Claim(id);
+        if (min > max)
+        {
+            throw new PanelException($"The control \"{id}\" in the panel \"{panel}\" goes from {min} to {max}: the lowest is above the highest.");
+        }
+    }
+
+    protected string LabelOf(string id, string? label)
+    {
+        return label ?? language.Fetch($"{panel}.{id}", Words(id));
+    }
+
+    protected static bool IsWhole<T>() where T : struct, INumber<T>
+    {
+        return T.One / (T.One + T.One) == T.Zero;
+    }
+
+    protected static string Write<T>(T value) where T : struct, INumber<T>
+    {
+        return value.ToString(null, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Reads what a person or an agent wrote. Without limits, but never something that is not a number of this type.</summary>
+    protected static bool TryRead<T>(string text, out T value) where T : struct, INumber<T>
+    {
+        value = default;
+        // A comma is what a German or Arabic keyboard has beside the zero.
+        if (!double.TryParse(text.Replace(',', '.').Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+            || !double.IsFinite(number) || (IsWhole<T>() && !double.IsInteger(number)))
+        {
+            return false;
+        }
+
+        try
+        {
+            value = T.CreateChecked(number);
+            return T.IsFinite(value);
+        }
+        catch (OverflowException)
+        {
+            return false;
+        }
+    }
+
+    private static string Words(string id)
+    {
+        // "materials.wall_color" is "Wall color".
+        var words = id[(id.LastIndexOf('.') + 1)..].Replace('_', ' ').Replace('-', ' ');
+        return words.Length == 0 ? id : char.ToUpperInvariant(words[0]) + words[1..];
+    }
+
+    private sealed class Scope(Action end) : IDisposable
+    {
+        private Action? _end = end;
+
+        public void Dispose()
+        {
+            _end?.Invoke();
+            _end = null;
+        }
+    }
+}
