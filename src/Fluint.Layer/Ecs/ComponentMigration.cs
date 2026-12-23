@@ -171,6 +171,13 @@ internal sealed class ComponentMigration
             throw new ModuleException($"A loop over {old.ComponentType.Name} is running, so it cannot be replaced now.");
         }
 
+        if (registry.IsDerived)
+        {
+            // Its owner sees that ComponentTypes.Version changed and reads everything again, also after a rollback.
+            registry.ReplacePool(oldInfo, old, null, null);
+            return;
+        }
+
         if (newInfo is null)
         {
             if (old is { Name: not null, Count: > 0 })

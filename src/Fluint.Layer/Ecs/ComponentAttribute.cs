@@ -18,9 +18,13 @@ namespace Fluint.Layer.Ecs;
 ///     The name, not the CLR type name, is what a saved row or a network message stores. Renaming the struct or
 ///     moving it to another assembly keeps old files readable as long as this name stays the same. A component
 ///     struct without a name is runtime-only: it lives in the registry but never leaves the process.
+///     <para>
+///         <see cref="Levels.Materials.MaterialPartAttribute" /> is one with a description, for the parts of materials.
+///         <see cref="DependencyInjection.ModuleFile" /> looks for both by name before it loads a module.
+///     </para>
 /// </remarks>
 [AttributeUsage(AttributeTargets.Struct, Inherited = false)]
-public sealed class ComponentAttribute : Attribute
+public class ComponentAttribute : Attribute
 {
     public ComponentAttribute(string name)
     {

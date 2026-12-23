@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
 
 namespace Fluint.Layer.Ecs;
 
@@ -44,6 +45,23 @@ public static class ComponentTypes
     // Ids of types that were removed. They are used again, because Registry._pools is as long as the highest id.
     private static readonly Stack<int> FreeIds = [];
     private static int _nextId;
+    private static int _version;
+
+    /// <summary>
+    ///     Goes up whenever a stable name appears or goes away, so also when a module is replaced. Whoever turns names from
+    ///     files into components compares it, and reads the files again.
+    /// </summary>
+    public static int Version => Volatile.Read(ref _version);
+
+    /// <summary>The types whose stable name starts with <paramref name="prefix" />, by name. Do not keep them: a module can go.</summary>
+    public static IReadOnlyList<(string Name, Type Type)> WithPrefix(string prefix)
+    {
+        lock (Gate)
+        {
+            return [.. ByName.Where(item => item.Key.StartsWith(prefix, StringComparison.Ordinal)).OrderBy(item => item.Key, StringComparer.Ordinal)
+                .Select(item => (item.Key, item.Value.Type))];
+        }
+    }
 
     /// <summary>Gives <typeparamref name="T" /> a stable name without using an attribute.</summary>
     public static void Register<T>(string name) where T : struct
@@ -173,6 +191,7 @@ public static class ComponentTypes
             if (info.Name != null)
             {
                 ByName.Remove(info.Name);
+                _version++;
             }
         }
     }
@@ -186,6 +205,7 @@ public static class ComponentTypes
             if (info.Name != null)
             {
                 ByName.Add(info.Name, info);
+                _version++;
             }
         }
     }
@@ -240,6 +260,7 @@ public static class ComponentTypes
 
         ByName.Add(name, info);
         info.Name = name;
+        _version++;
     }
 
     private static bool IsComponentType(Type type)
