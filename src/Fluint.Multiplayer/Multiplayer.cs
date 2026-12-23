@@ -34,6 +34,7 @@ public sealed class Multiplayer : IMultiplayer, IModuleUser, IDisposable
     private readonly MainLoop _loop;
     private readonly IMainThreadDispatcher _dispatcher;
     private readonly ModulePacket _packet;
+    private readonly IPrefabs? _prefabs;
     private readonly Stopwatch _time = Stopwatch.StartNew();
     private readonly LevelWorkspace _workspace;
     private JoinCode? _code;
@@ -49,11 +50,12 @@ public sealed class Multiplayer : IMultiplayer, IModuleUser, IDisposable
     private CancellationTokenSource _stopListening = new();
     private INetworkTransport? _transport; // The one in use, while a level is shared.
 
-    public Multiplayer(LevelWorkspace workspace, ModulePacket packet, IMainThreadDispatcher dispatcher, IInputScript? inputScript = null,
-        ILogger? logger = null)
+    public Multiplayer(LevelWorkspace workspace, ModulePacket packet, IMainThreadDispatcher dispatcher, IPrefabs? prefabs = null,
+        IInputScript? inputScript = null, ILogger? logger = null)
     {
         _workspace = workspace;
         _packet = packet;
+        _prefabs = prefabs;
         _dispatcher = dispatcher;
         _inputScript = inputScript;
         _logger = logger;
@@ -115,7 +117,7 @@ public sealed class Multiplayer : IMultiplayer, IModuleUser, IDisposable
             _listener = listener;
             _code = new JoinCode(() => Now);
             _stopListening = CancellationTokenSource.CreateLinkedTokenSource(_stopConnections.Token);
-            _host = new HostSide(document, _workspace.Map, shown);
+            _host = new HostSide(document, _workspace.Map, shown, _prefabs);
             _ = ListenAsync(listener, _code, _stopListening.Token);
             return Fluint.Multiplayer.Invitation.Write(listener.Address, _code.Value);
         });

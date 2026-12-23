@@ -15,6 +15,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Multiplayer;
 
@@ -437,6 +438,7 @@ internal static class LevelParts
             MaterialLook look => look is { Material: not null, Color: not null },
             GroupMember member => !member.Group.IsNone,
             OnLayer link => !link.Layer.IsNone,
+            PrefabLink link => link.Path != null,
             _ => true
         };
         if (!isComplete)
@@ -473,6 +475,11 @@ internal static class LevelParts
             case MaterialLook look:
                 RequireText(look.Material, "The material");
                 Require(MaterialColor.TryParse(look.Color, out _), "The colour is not a colour.");
+                break;
+            case PrefabLink link:
+                Require(link.Path.Length <= LevelFiles.LongestPrefabPath && LevelFiles.IsPrefab(link.Path), "A copy names something that is not a prefab.");
+                ProjectPaths.Split(link.Path);
+                Require(LevelPrefabs.IsUsable(link.Factor), "A copy has a size that cannot be shown.");
                 break;
         }
     }

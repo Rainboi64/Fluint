@@ -21,6 +21,7 @@
         <!-- Everything else is found in a folder and reached through contracts, exactly like in the program. -->
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Networking.Loopback\Fluint.Networking.Loopback.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
+        <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Jobs.Base\Fluint.Jobs.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
     </ItemGroup>

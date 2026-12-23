@@ -4,16 +4,18 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+#nullable enable
+
 using System;
 using System.IO;
 using System.Linq;
 using System.Text;
 using Fluint.Layer.Levels;
 
-namespace Fluint.VirtualFileSystem.Base;
+namespace Fluint.Layer.VirtualFileSystem;
 
-/// <summary>The rules for paths in a project, as far as they can be checked without looking at a disk.</summary>
-internal static class ProjectPaths
+/// <summary>The rules for paths in a project, as far as they can be checked without looking at a disk. Also for paths that come from another program.</summary>
+public static class ProjectPaths
 {
     /// <summary>Where deleted files go. Only <c>Move</c> may name it, to bring something back.</summary>
     public const string Trash = ".trash";
@@ -47,7 +49,7 @@ internal static class ProjectPaths
             throw Invalid($"\"{path}\" has a \\ in it.", "Folders are separated with / on every system.");
         }
 
-        if (parts.Any(part => part is "" or ".") || path.Any(char.IsControl) || !path.IsNormalized())
+        if (parts.Any(part => part is "" or ".") || path.Any(char.IsControl) || !IsNormalized(path))
         {
             throw Invalid($"\"{path}\" is not written the usual way.", Example);
         }
@@ -93,6 +95,18 @@ internal static class ProjectPaths
         if (Encoding.UTF8.GetByteCount(name) > 255)
         {
             throw Invalid($"\"{name[..40]}...\" is too long for a name.", null);
+        }
+    }
+
+    private static bool IsNormalized(string path)
+    {
+        try
+        {
+            return path.IsNormalized();
+        }
+        catch (ArgumentException)
+        {
+            return false; // Half of a letter, which only a program can write.
         }
     }
 

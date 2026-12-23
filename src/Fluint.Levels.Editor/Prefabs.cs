@@ -72,7 +72,7 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
         ArgumentNullException.ThrowIfNull(document);
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var links = LinksIn(document);
-        var files = ReadAll(links, null, document.Prefabs.Contents);
+        var files = ReadAll(links, null, document.Prefabs.Contents, false);
         files[path] = new PrefabFile(path, "", document, [.. links], null);
         if (Resolve(files, ImmutableDictionary<string, PrefabContent>.Empty)[path].Problem is { } problem)
         {
@@ -128,9 +128,10 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
         {
             contents = ImmutableDictionary<string, PrefabContent>.Empty;
         }
-        else if (isNewProject || links.Exists(path => !contents.ContainsKey(path)))
+        // Those that nobody uses any more stay until something new is read, unless there are too many: then it matters which.
+        else if (isNewProject || contents.Count > MostFiles || links.Exists(path => !contents.ContainsKey(path)))
         {
-            contents = Resolve(ReadAll(links, isNewProject ? null : contents, contents), contents);
+            contents = Resolve(ReadAll(links, isNewProject ? null : contents, contents, document.Sharing is { Me: not LevelSharing.HostNumber }), contents);
         }
 
         (state.SeenProject, state.SeenDocument) = (revision, document.Revision);
@@ -159,8 +160,9 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
     /// <param name="paths">Where to start.</param>
     /// <param name="current">What is known to be up to date and is not read again.</param>
     /// <param name="former">What was read before. A file that is still the same is not taken apart again.</param>
+    /// <param name="isGuest">Whether the level is somebody else's, whose project has files that this one may not have.</param>
     private Dictionary<string, PrefabFile> ReadAll(IEnumerable<string> paths, IReadOnlyDictionary<string, PrefabContent>? current,
-        IReadOnlyDictionary<string, PrefabContent> former)
+        IReadOnlyDictionary<string, PrefabContent> former, bool isGuest)
     {
         var files = new Dictionary<string, PrefabFile>();
         var waiting = new Queue<string>(paths);
@@ -172,10 +174,10 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
             }
 
             var file = files.Count >= MostFiles
-                ? new PrefabFile(path, "", null, [], $"\"{path}\" is not read, because the level uses more than {MostFiles} different prefabs.")
-                : current?.GetValueOrDefault(path) is { Source: { } source } known
-                    ? new PrefabFile(path, known.Fingerprint, source, known.Links, null)
-                    : Read(path, former.GetValueOrDefault(path));
+                ? new PrefabFile(path, "", null, [], $"\"{Shorten(path)}\" is not read, because the level uses more than {MostFiles} different prefabs.")
+                : current?.GetValueOrDefault(path) is { } known && (known.Source != null || known.Problem == Missing(path, isGuest))
+                    ? new PrefabFile(path, known.Fingerprint, known.Source, known.Links, known.Problem)
+                    : Read(path, former.GetValueOrDefault(path), isGuest);
             files.Add(path, file);
             foreach (var link in file.Links)
             {
@@ -186,11 +188,16 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
         return files;
     }
 
-    private PrefabFile Read(string path, PrefabContent? former)
+    private PrefabFile Read(string path, PrefabContent? former, bool isGuest)
     {
         var fingerprint = "";
         try
         {
+            if (path.Length > LevelFiles.LongestPrefabPath)
+            {
+                return Refused($"\"{Shorten(path)}\" is too long for a path.");
+            }
+
             if (!LevelFiles.IsPrefab(path))
             {
                 return Refused($"\"{path}\" is not a prefab: it does not end in {LevelFiles.PrefabExtension}.");
@@ -198,7 +205,7 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
 
             if (project?.Find(path) is not { IsFolder: false } entry)
             {
-                return Refused($"There is no prefab \"{path}\".");
+                return Refused(Missing(path, isGuest));
             }
 
             if (entry.Size > LargestFile)
@@ -215,17 +222,67 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
 
             var source = LevelReader.Read(path, bytes);
             source.Path = path;
+            if (!IsComplete(source))
+            {
+                return Refused($"\"{path}\" is damaged: something in it has no value.");
+            }
+
             return new PrefabFile(path, fingerprint, source, [.. LinksIn(source)], null);
         }
         catch (LevelEditException exception)
         {
             return Refused(exception.Message);
         }
+        // This runs on every frame, and the path or the file can come from anybody. A placeholder is better than no program.
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return Refused($"\"{path}\" cannot be read. {exception.Message}");
+        }
 
         PrefabFile Refused(string problem)
         {
             return new PrefabFile(path, fingerprint, null, [], problem);
         }
+    }
+
+    private static string Missing(string path, bool isGuest)
+    {
+        return isGuest ? $"Your project has no \"{path}\". Copies of it are shown as a block until the file is there." : $"There is no prefab \"{path}\".";
+    }
+
+    private static string Shorten(string path)
+    {
+        return path.Length <= 100 ? path : path[..100] + "…";
+    }
+
+    // JSON can leave out what a type says is always there.
+    private static bool IsComplete(LevelDocument source)
+    {
+        foreach (var row in source.Registry.View<SolidShape>())
+        {
+            if (row.Item1.Solid == null)
+            {
+                return false;
+            }
+        }
+
+        foreach (var row in source.Registry.View<ObjectName>())
+        {
+            if (row.Item1.Value == null)
+            {
+                return false;
+            }
+        }
+
+        foreach (var row in source.Registry.View<EntityClass>())
+        {
+            if (row.Item1 is not { ClassName: not null, Properties: not null })
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static List<string> LinksIn(LevelDocument document)

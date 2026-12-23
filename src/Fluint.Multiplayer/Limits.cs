@@ -40,6 +40,9 @@ internal static class Limits
     public const int Unanswered = 64;
 
     public const int Objects = 100_000;
+
+    /// <summary>As many as are read in one level.</summary>
+    public const int Prefabs = 1000;
     public const int ObjectsPerEdit = 10_000;
     public const long GrowthPerGuest = 128L << 20;
     public const int DragsPerGuest = 16;

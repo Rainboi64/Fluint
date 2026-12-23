@@ -19,10 +19,10 @@ internal sealed class TestHost : IDisposable
 {
     private static readonly ConcurrentDictionary<string, ModuleManifest> Manifests = new();
 
-    public TestHost()
+    public TestHost(string? project = null)
     {
         var manifest = Manifests.GetOrAdd("base", name => ModulesManager.GenerateManifest(Path.Combine(AppContext.BaseDirectory, name)));
-        Workspace = new LevelWorkspace(Path.Combine(AppContext.BaseDirectory, "projects"));
+        Workspace = new LevelWorkspace(project ?? Path.Combine(AppContext.BaseDirectory, "projects"));
         Modules = ModulesManager.LoadManifest(manifest, configure: services =>
         {
             services.AddInstance<ILevelFileStore>(new LevelFileStore());
@@ -36,6 +36,8 @@ internal sealed class TestHost : IDisposable
     public ModuleCollection Modules { get; }
 
     public ModulePacket Packet { get; }
+
+    public IPrefabs Prefabs => Packet.GetSingleton<IPrefabs>();
 
     public ILevelEditor Editor => Packet.GetSingleton<ILevelEditor>();
 
@@ -51,14 +53,19 @@ internal sealed class TestHost : IDisposable
 /// </summary>
 internal sealed class World : IDisposable
 {
-    private readonly TestHost _modules = new();
+    private readonly TestHost _modules;
 
-    public World(ulong peer = 1)
+    /// <param name="peer">The first half of the ids of what the host creates.</param>
+    /// <param name="project">The host's project folder, for tests with prefabs.</param>
+    public World(ulong peer = 1, string? project = null)
     {
+        _modules = new TestHost(project);
         Level = new LevelDocument(peer);
         HostSession = Level.OpenSession("host");
-        Host = new HostSide(Level, new MapState(), "Hana");
+        Host = new HostSide(Level, new MapState(), "Hana", _modules.Prefabs);
     }
+
+    public TestHost Modules => _modules;
 
     public ILevelEditor Editor => _modules.Editor;
 

@@ -30,6 +30,9 @@ public static class LevelFiles
     /// <summary>A prefab has the form of a level: one object per line.</summary>
     public const string PrefabExtension = ".prefab";
 
+    /// <summary>In letters. A longer path is not looked for, because a link can come from anywhere.</summary>
+    public const int LongestPrefabPath = 1000;
+
     public static bool IsPrefab(string path)
     {
         return path.EndsWith(PrefabExtension, StringComparison.OrdinalIgnoreCase);

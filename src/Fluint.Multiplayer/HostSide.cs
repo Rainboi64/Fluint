@@ -40,6 +40,7 @@ internal sealed class HostSide
     private readonly List<Guest> _guests = [];
     private readonly Dictionary<long, LocalDrag> _localDrags = [];
     private readonly MapState _map;
+    private readonly IPrefabs? _prefabs;
     private bool _allowsCopies;
     private bool _holdsChanged;
     private long _holdsSent;
@@ -48,10 +49,11 @@ internal sealed class HostSide
     private int _lastNumber = LevelSharing.HostNumber;
     private int _next;
 
-    public HostSide(LevelDocument document, MapState map, string name)
+    public HostSide(LevelDocument document, MapState map, string name, IPrefabs? prefabs = null)
     {
         Document = document;
         _map = map;
+        _prefabs = prefabs;
         Name = name;
         Sharing = new LevelSharing(LevelSharingState.Hosting, LevelSharing.HostNumber);
         document.Sharing = Sharing;
@@ -392,7 +394,12 @@ internal sealed class HostSide
             return;
         }
 
-        Apply(request.Edits);
+        if (Apply(request.Edits) is { } problem)
+        {
+            Refuse(guest, request.Number, request.Drag, problem);
+            return;
+        }
+
         guest.Growth += growth;
         Remember(guest, request);
         Broadcast([.. request.Edits], guest.Number, request.Agent, guest);
@@ -472,17 +479,40 @@ internal sealed class HostSide
         }
     }
 
-    private void Apply(IReadOnlyList<ObjectEdit> edits)
+    /// <summary>Changes the level, or leaves it as it was and says why.</summary>
+    private string? Apply(IReadOnlyList<ObjectEdit> edits)
     {
         using var recorder = new ChangeRecorder(Registry);
+        var hasCopies = _prefabs != null && edits.Any(edit => edit.Parts.Any(part => part.Value is PrefabLink));
+        if (hasCopies)
+        {
+            _prefabs!.Update(Document);
+        }
+
+        var (hidden, prefabs) = (Document.Prefabs.Excess.Count, Document.Prefabs.Contents.Count);
         try
         {
             foreach (var edit in edits)
             {
                 LevelParts.Apply(Registry, edit);
             }
+
+            var problem = hasCopies ? ProblemWithCopies(hidden, prefabs) : null;
+            if (problem != null)
+            {
+                TakeBack();
+                _prefabs!.Update(Document);
+            }
+
+            return problem;
         }
         catch
+        {
+            TakeBack();
+            throw;
+        }
+
+        void TakeBack()
         {
             var done = recorder.Drain();
             recorder.Dispose();
@@ -490,9 +520,38 @@ internal sealed class HostSide
             {
                 Registry.Apply(change.Invert());
             }
-
-            throw;
         }
+    }
+
+    // Here and not in the editor, which a guest need not have. Which copies are too many is decided by their ids, so without
+    // this a guest could make the host's own disappear. The reasons do not say what files the host has.
+    private string? ProblemWithCopies(int hidden, int prefabs)
+    {
+        _prefabs!.Update(Document);
+        var state = Document.Prefabs;
+        if (state.Excess.Count > hidden)
+        {
+            return "The copies in this level would have too many objects.";
+        }
+
+        if (state.Contents.Count > Limits.Prefabs && state.Contents.Count > prefabs)
+        {
+            return "The level would use too many different prefabs.";
+        }
+
+        if (Document.Path is { } path && LevelFiles.IsPrefab(path))
+        {
+            try
+            {
+                _prefabs.CheckCycle(Document, path);
+            }
+            catch (LevelEditException)
+            {
+                return "The prefab would contain itself.";
+            }
+        }
+
+        return null;
     }
 
     private void Remember(Guest guest, EditRequest request)
