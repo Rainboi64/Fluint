@@ -59,6 +59,10 @@ until you choose **Keep it**, and goes back to exactly what was there before.
 * Only a click in the window allows it. Escape means no, and Enter does nothing. There is no command that answers. Clicks
   from `window-input` do not count when an agent plays them; they do when you type the command into Fluint's own console,
   which is how the prompt is tested.
+* While an agent plays input, the question cannot be opened and nothing in it reacts. **Allow** starts to work half a second
+  after you opened it, so that a click meant for something else does not count.
+* The question always has Fluint's default colours and sizes, because an agent may change the theme.
+* A change of more than 4000 lines cannot be allowed, because it cannot be shown in full.
 * Without the map editor's window (`Fluint.SDK`, `--editor classic`) the request is refused.
 * An agent sees `module-list`, `-create`, `-files`, `-read`, `-write`, `-build`, `-versions`, `-ask` and `-answer`. The
   others are `Dangerous`: they run code, or change which code runs, without asking. If you add one of those to

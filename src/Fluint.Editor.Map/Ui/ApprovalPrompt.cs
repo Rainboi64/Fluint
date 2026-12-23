@@ -20,21 +20,30 @@ namespace Fluint.Editor.Map.Ui;
 /// <remarks>
 ///     A question never opens by itself, because it would take a click or a key that was meant for the view. It is a button
 ///     in the menu bar until the person clicks it. An open question does not change into another one either.
+///     The dialog always has the default look, because an agent may change the theme. Only the button follows it.
 /// </remarks>
-internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRequests? approvals, ILocalizationManager? texts) : IDisposable
+internal sealed class ApprovalPrompt(MapController map, Theme bar, IApprovalRequests? approvals, ILocalizationManager? texts) : IDisposable
 {
     private const float Width = 680, ChangesHeight = 250;
     private const int MostLines = 4000;
 
+    // How long a question is open, in seconds, before it can be allowed. A click that was meant for something else is over by then.
+    private const double Patience = 0.5;
+
     private readonly HashSet<int> _closed = [.. approvals?.Requests.Select(request => request.Id) ?? []];
     private readonly HashSet<string> _folded = [];
     private readonly IDisposable? _showing = approvals?.ShowQuestions();
+    private readonly Theme _look = new(DefaultStyle.Values);
+    private double _readableSince;
     private string _reason = "";
     private int? _shown;
 
     public bool IsOpen => _shown != null;
 
-    private Palette Palette => theme.Palette;
+    private Palette Palette => _look.Palette;
+
+    // Nothing here reacts to an agent, not even what looks harmless: it could put the question under the person's next click.
+    private bool CanAnswer => approvals is { CanAnswer: true };
 
     public void Dispose()
     {
@@ -62,9 +71,10 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
         };
         var others = open.Count(request => request.State == ApprovalState.Waiting && request != first);
         ImGui.SameLine(0, 24);
-        if (Button($"{text}{(others > 0 ? $" (+{others})" : "")}###approvals", 0, first.State == ApprovalState.Waiting))
+        if (Button($"{text}{(others > 0 ? $" (+{others})" : "")}###approvals", 0, first.State == ApprovalState.Waiting, bar.Palette) && CanAnswer)
         {
             _shown = first.Id;
+            _readableSince = ImGui.GetTime();
             _reason = "";
             _folded.Clear();
         }
@@ -85,6 +95,12 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
             return;
         }
 
+        if (!CanAnswer)
+        {
+            _readableSince = ImGui.GetTime();
+        }
+
+        using var style = DefaultStyle.Push();
         const string popup = "###approval";
         if (!ImGui.IsPopupOpen(popup))
         {
@@ -94,7 +110,7 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
         var screen = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(screen.Pos + screen.Size / 2, ImGuiCond.Always, new Vector2(0.5f, 0.5f));
         ImGui.SetNextWindowSize(new Vector2(Math.Min(Width, screen.Size.X - 40), 0));
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, theme.Inside(6, 4));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, _look.Inside(6, 4));
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(10, 6));
         if (ImGui.BeginPopupModal($"{TitleOf(request.State)}{popup}", ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings))
         {
@@ -128,37 +144,48 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
     {
         var question = request.Question;
         Wrapped(string.Format(Text("approval.who", "A program that calls itself \"{0}\" wants to run code it wrote."), question.AskedBy));
-        theme.Heading(Text("approval.subject", "Module"));
+        _look.Heading(Text("approval.subject", "Module"));
         Wrapped(question.Subject);
         Wrapped(question.Facts, Palette.Muted);
-        theme.Heading(string.Format(Text("approval.words", "What \"{0}\" says it does (not checked)"), question.AskedBy));
+        _look.Heading(string.Format(Text("approval.words", "What \"{0}\" says it does (not checked)"), question.AskedBy));
         Wrapped(question.Words.Length > 0 ? $"\"{question.Words}\"" : Text("approval.no_words", "Nothing."));
         ImGui.Dummy(new Vector2(0, 2));
         Wrapped(question.Warning, Palette.Problem);
         DrawChanges(question.Changes);
 
+        // Grey while an agent moves the mouse, so that it is clear why nothing happens. The clicks would not count anyway.
+        ImGui.BeginDisabled(!CanAnswer);
         ImGui.SetNextItemWidth(-1);
         ImGui.InputTextWithHint("##reason", Text("approval.reason", "If not: why? The program is told. (optional)"), ref _reason, 200);
         ImGui.Dummy(new Vector2(0, 2));
 
-        // Grey while an agent moves the mouse, so that it is clear why nothing happens. The clicks would not count anyway.
-        ImGui.BeginDisabled(!approvals!.CanAnswer);
         if (Button(Text("approval.refuse", "Don't allow"), 130, true))
         {
             Leave(request);
         }
 
         ImGui.SameLine();
+        // ImGui wants the mouse button to go down on it too, and nothing can go down on it while it is disabled.
+        var isTooLong = question.Changes.Sum(change => change.Lines.Count) > MostLines;
+        ImGui.BeginDisabled(isTooLong || ImGui.GetTime() - _readableSince < Patience);
         // With the mouse only: a key that was pressed by accident must not start anything.
         if (Button(Text("approval.allow", "Allow"), 110, false) && ImGui.IsMouseReleased(ImGuiMouseButton.Left))
         {
-            approvals.Allow(request.Id);
+            approvals!.Allow(request.Id);
         }
 
         ImGui.EndDisabled();
+        ImGui.EndDisabled();
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
-        Wrapped(approvals.CanAnswer
+        if (isTooLong)
+        {
+            Wrapped(string.Format(Text("approval.too_much", "You cannot allow this: it has more than the {0} lines that can be shown here."), MostLines),
+                Palette.Problem);
+            return;
+        }
+
+        Wrapped(CanAnswer
             ? Text("approval.once", "For this version only, and only this once.")
             : Text("approval.agent_input", "An agent is moving the mouse. Only you can answer."), Palette.Muted);
     }
@@ -170,6 +197,7 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
             ? Text("approval.running", "It is being tested in a process of its own and then swapped in. You can close this and go on working.")
             : request.Text, request.State == ApprovalState.Failed ? Palette.Problem : Palette.Muted);
         ImGui.Dummy(new Vector2(0, 4));
+        ImGui.BeginDisabled(!CanAnswer);
         if (Button(Text("approval.close", "Close"), 110, true))
         {
             Leave(request);
@@ -177,17 +205,16 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
 
         if (!request.CanUndo)
         {
+            ImGui.EndDisabled();
             return;
         }
 
         ImGui.SameLine();
-        ImGui.BeginDisabled(!approvals!.CanAnswer);
         if (Button(Text("approval.undo", "Undo"), 110, false))
         {
-            approvals.Undo(request.Id);
+            approvals!.Undo(request.Id);
         }
 
-        ImGui.EndDisabled();
         Theme.Tooltip(Text("approval.undo.hint", "Goes back to what was there before"));
         ImGui.SameLine();
         if (Button(Text("approval.keep", "Keep it"), 110, false))
@@ -195,6 +222,7 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
             Forget(request);
         }
 
+        ImGui.EndDisabled();
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
         Wrapped(Text("approval.try", "Close this to try it. Undo stays in the menu bar until you keep it."), Palette.Muted);
@@ -202,7 +230,7 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
 
     private void Leave(ApprovalRequest request)
     {
-        if (request.State == ApprovalState.Waiting && !approvals!.Refuse(request.Id, _reason))
+        if (!CanAnswer || (request.State == ApprovalState.Waiting && !approvals!.Refuse(request.Id, _reason)))
         {
             return; // An agent holds the mouse.
         }
@@ -225,12 +253,13 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
 
     private void DrawChanges(IReadOnlyList<ApprovalChange> changes)
     {
-        theme.Heading(string.Format(Text("approval.changes", "What is different: {0} file(s), {1} line(s) added, {2} removed"),
+        _look.Heading(string.Format(Text("approval.changes", "What is different: {0} file(s), {1} line(s) added, {2} removed"),
             changes.Count, changes.Sum(change => change.Added), changes.Sum(change => change.Removed)));
         ImGui.PushStyleColor(ImGuiCol.ChildBg, Theme.Vector(Palette.Backdrop));
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, theme.Inside(-2, -4));
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(theme.Space, 2));
-        ImGui.BeginChild("changes", new Vector2(0, ChangesHeight), ImGuiChildFlags.AlwaysUseWindowPadding);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, _look.Inside(-2, -4));
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(_look.Space, 2));
+        ImGui.BeginChild("changes", new Vector2(0, ChangesHeight), ImGuiChildFlags.AlwaysUseWindowPadding,
+            CanAnswer ? ImGuiWindowFlags.None : ImGuiWindowFlags.NoInputs);
         var left = MostLines;
         foreach (var change in changes)
         {
@@ -255,7 +284,7 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
 
             if (change.Lines.Count > left)
             {
-                Wrapped(string.Format(Text("approval.too_long", "{0} more line(s) are not shown here. Read them in the module's folder first."),
+                Wrapped(string.Format(Text("approval.too_long", "{0} more line(s) are not shown here."),
                     change.Lines.Count - left), Palette.Problem);
             }
 
@@ -271,7 +300,7 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
     {
         var at = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X;
-        if (ImGui.InvisibleButton(change.Path, new Vector2(width, 22)) && !_folded.Remove(change.Path))
+        if (ImGui.InvisibleButton(change.Path, new Vector2(width, 22)) && CanAnswer && !_folded.Remove(change.Path))
         {
             _folded.Add(change.Path);
         }
@@ -299,18 +328,19 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
         };
     }
 
-    private bool Button(string text, float width, bool isPrimary)
+    private bool Button(string text, float width, bool isPrimary, Palette? palette = null)
     {
+        palette ??= Palette;
         if (isPrimary && width > 0)
         {
-            return Inspector.Primary(theme, text, width);
+            return Inspector.Primary(_look, text, width);
         }
 
         // Without a width it is the one in the menu bar, as high as the menus.
-        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(isPrimary ? Palette.Accent : Palette.Text));
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(isPrimary ? palette.Accent : palette.Text));
         // One step lighter than the dialog, which has the colour that buttons usually have.
-        ImGui.PushStyleColor(ImGuiCol.Button, isPrimary ? Theme.Vector(Palette.Accent, 0.16f) : Theme.Vector(width > 0 ? Palette.Hover : Palette.Raised));
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.Vector(Palette.Pressed));
+        ImGui.PushStyleColor(ImGuiCol.Button, isPrimary ? Theme.Vector(palette.Accent, 0.16f) : Theme.Vector(width > 0 ? palette.Hover : palette.Raised));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.Vector(palette.Pressed));
         var isPressed = ImGui.Button(text, new Vector2(width, width > 0 ? 30 : 0));
         ImGui.PopStyleColor(3);
         return isPressed;
