@@ -91,6 +91,26 @@ public class ApplicationDatabaseTests
     }
 
     [Fact]
+    public void Open_AddsTheJobTablesToADatabaseFromBeforeTheyExisted()
+    {
+        using var temp = new TempDirectory();
+        var path = temp.File("app.db");
+        var before = new DatabaseSchema(ApplicationDatabase.ApplicationId, ApplicationDatabase.Schema.Migrations.Take(1));
+
+        using (var old = SqliteDatabase.Open(path, before))
+        {
+            Assert.False(old.TableExists("work_item"));
+            new SqliteStateStore(old).Set("editor", "zoom", 150);
+        }
+
+        using var storage = ApplicationDatabase.Open(path);
+
+        Assert.True(storage.Database.TableExists("work_item"));
+        Assert.Equal(150, storage.State.Get("editor", "zoom", 0));
+        Assert.Empty(storage.Work.Active());
+    }
+
+    [Fact]
     public void Open_RejectsABadCapacityBeforeTouchingTheDisk()
     {
         using var temp = new TempDirectory();
