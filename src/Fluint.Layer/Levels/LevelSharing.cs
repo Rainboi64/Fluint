@@ -267,8 +267,8 @@ public sealed class LevelSharing
     } = [];
 
     /// <summary>
-    ///     Whether guests may keep a copy. Whoever writes a guest's level to a file has to ask
-    ///     <see cref="MaySave" /> first. It is a rule for honest programs: what a guest can see they can also keep.
+    ///     Whether guests may keep a copy. Whoever writes a level or a part of it to a file calls
+    ///     <see cref="RequireSave" /> first. It is a rule for honest programs: what a guest can see they can also keep.
     /// </summary>
     public bool AllowsCopies
     {
@@ -313,6 +313,18 @@ public sealed class LevelSharing
     public string NameOf(LevelHold hold)
     {
         return Find(hold.Person)?.NameOf(hold.IsAgent) ?? "somebody else";
+    }
+
+    /// <summary>Refuses to write the level, or a part of it, to a file when it is somebody else's and they do not allow it.</summary>
+    /// <exception cref="LevelEditException">Says whose level it is.</exception>
+    public void RequireSave()
+    {
+        if (!MaySave)
+        {
+            var host = Find(HostNumber)?.Name;
+            throw new LevelEditException("not_yours", $"This level belongs to {host ?? "somebody else"}, who does not allow keeping a copy. Nothing was saved.",
+                host != null ? $"{host} can allow it with share-copies." : null);
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------

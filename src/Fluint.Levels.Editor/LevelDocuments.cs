@@ -37,6 +37,7 @@ public sealed class LevelDocuments(IVirtualFileSystem? project = null, IPrefabs?
     public void Save(LevelDocument document, string? path = null, bool overwrite = false)
     {
         ArgumentNullException.ThrowIfNull(document);
+        document.Sharing?.RequireSave();
         path ??= LevelFiles.SavePathOf(document) ?? throw new LevelEditException("no_path", "The level has not been saved before.",
             "Give it a name such as \"house\".");
         if (!LevelFiles.IsLevel(path) && !LevelFiles.IsPrefab(path))

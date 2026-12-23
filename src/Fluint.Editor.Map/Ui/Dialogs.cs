@@ -48,7 +48,8 @@ internal sealed class Dialogs(MapController map, MapFiles files, IPanelLayout la
 
     public void Save()
     {
-        if (!files.Save() && map.Document.Path == null)
+        // Asking for a name does not help when the level is somebody else's.
+        if (!files.Save() && map.Document is { Path: null, Sharing: null or { MaySave: true } })
         {
             SaveAs();
         }

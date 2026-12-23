@@ -62,7 +62,9 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
             throw new LevelEditException("invalid_name", "The name of the prefab is empty.", "For example \"door\".");
         }
 
+        // The file has only a part of the level in it, but it is the same question.
         var document = context.Document;
+        document.Sharing?.RequireSave();
         var path = LevelFiles.PrefabPathFor(request.Prefab);
         var found = context.FindAll(request.Objects);
         if (found.FirstOrDefault(entity => document.KindOf(entity) == LevelObjectKind.Layer) is { IsNull: false } layer)
@@ -87,6 +89,13 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
 
         prefabs.CheckUsable(prefab, path);
 
+        // Asked again after the edit, but then the file would be there already.
+        if (document.Sharing is { } sharing
+            && sharing.HoldOver(document, chosen.Concat(inside).Select(document.IdOf), hold => hold.Session == context.Session) is { } hold)
+        {
+            throw sharing.Held(document, hold);
+        }
+
         var (outer, on) = (chosen.Select(document.GroupOf).Distinct().ToList(), chosen.Select(document.LayerOf).Distinct().ToList());
         var name = chosen.Count == 1 ? document.NameOf(chosen[0]) : null;
         foreach (var entity in chosen)
@@ -110,6 +119,10 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
         // Last, because taking back this edit does not take back a file.
         Save(prefab, path);
         prefabs.Update(document);
+        if (document.Sharing is { IsActive: true })
+        {
+            context.Warn($"\"{path}\" is only in your project. Everybody else in this level sees a block in its place until they have the file too.");
+        }
     }
 
     private void Save(LevelDocument prefab, string path)

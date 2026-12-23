@@ -63,6 +63,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
     public ExportScene BuildScene(LevelDocument document, LevelExportOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(document);
+        document.Sharing?.RequireSave();
         var includeHidden = options?.IncludeHidden ?? false;
         var nodes = new List<ExportNode>();
         var added = new HashSet<Entity>();

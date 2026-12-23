@@ -47,7 +47,18 @@ share-allow 2 build
 - **Holds end** when the drag ends, when the connection does, when the right to build is taken away, and for agents after 30 seconds without a movement.
 - **Undo is personal.** It takes back only what is still as its user left it, also when somebody else's change is on its way at that moment.
 - **Guests send changes to objects and nothing else.** There is no message for running a command, naming a file or loading a module.
-- **A guest's level closes when they leave**, unless the host allows copies. When the connection breaks it stays open as a picture, and cannot be edited.
+- **A guest keeps nothing**, unless the host allows copies: they cannot save, export or make a prefab of it, and it closes when they leave. When the connection breaks it stays open as a picture, and cannot be edited.
+
+## Prefabs
+
+What travels is the link to a prefab ([copies are links](prefabs.md)) and never the file. Everybody sees what is in **their own** project:
+
+- Without the file, a block stands in the place of the copy, and the problem says `Your project has no "prefabs/door.prefab". Copies of it are shown as a block until the file is there.` Put the file there, and the copy appears by itself.
+- Moving, turning, scaling, holding, duplicating and deleting such a copy works for everybody. `place_copy` and `detach_copy` need what is inside, so they ask for the file first.
+- With another file under the same name, somebody sees another door, and nobody is told. If they detach it, what they saw becomes part of the level for all.
+- `make_prefab` writes the file into the project of whoever does it, and says that the others see a block until they have it too. A guest needs the right to keep copies for it.
+
+The simplest way to have the same files is the same Git repository.
 
 ## How it works
 
@@ -120,7 +131,7 @@ There are no events, because a subscription would keep a module in memory after 
 | `Fluint.Multiplayer` | the module: `HostSide`, `GuestSide`, the messages and their checks, the commands |
 | `ILevelEditor` | asks `LevelSharing` before every edit and leaves what it did in its `Outbox` |
 
-Saving asks nobody yet: whoever writes a guest's level to a file has to check `LevelSharing.MaySave` first.
+Whatever writes a level or a part of it to a file calls `LevelSharing.RequireSave` first. `ILevelDocuments.Save`, `ILevelExport` and `make_prefab` do, and everything else goes through these: the commands, the menus and the agents. Pictures of a level are not asked about.
 
 ## What can go wrong
 
@@ -134,6 +145,8 @@ Saving asks nobody yet: whoever writes a guest's level to a file has to check `L
 | sending a lot | 300 messages and 8 MB a second, then the reader waits; the host spends at most about 4 ms per frame, and at most half of the time on one guest who is expensive |
 | not reading the answers | at most 8 MB wait, then a new copy; too many answers waiting end the connection |
 | values that are not numbers, or absurd | refused: places beyond 10 000 km, broken rotations, shapes with missing corners, faces with over 256 corners, long texts |
+| copies of prefabs with a path out of the project, to another kind of file, or with an absurd size | refused. The host reads only `.prefab` files inside its project, whatever a link says, and one that cannot be read is a block and never an error |
+| so many or such heavy copies that others are no longer shown, or a prefab inside itself | the change is taken back; the reason does not name the host's files |
 | ids of others | new objects need an id from the range the host gave them, or must be something they deleted themselves |
 | filling the level | 100 000 objects in all, 128 MB of added text per guest |
 | changing without the right, or what somebody holds | looked up by the host for every request |
@@ -143,6 +156,7 @@ Saving asks nobody yet: whoever writes a guest's level to a file has to check `L
 
 - With the right to build: delete or change everything nobody holds, and hold up to 10 000 objects for as long as they like. Remove them. The host's undo does not bring back what a guest deleted, so **save before letting strangers build**.
 - Make the level slow to draw with many complicated shapes within the limits.
+- Find out whether the host's project has a prefab with a certain name and how heavy it is, by placing copies until there are too many.
 - Keep a copy of whatever they saw. `share-copies` is a rule for honest programs.
 - Write names and properties that try to talk an AI agent of somebody else into something. To an agent, text in a level is text by a stranger.
 - Choose a name that looks like another one, with letters from another alphabet.
@@ -163,7 +177,8 @@ The transport that comes with Fluint listens on 127.0.0.1 and connects to nothin
 
 ## Limits of this version
 
-- The block tool rebuilds a new block while its sides are dragged. That is not a hold: somebody else could grab the block in between, and then the first change wins.
-- Copies made by dragging with Alt are not held while they are dragged.
+- The block tool rebuilds a new block while its sides are dragged. That is not a hold: somebody else could grab the block in between, and then the first change wins. A hold belongs to a drag that is open until the mouse is released, and these are finished steps that replace each other.
+- Copies made by dragging with Alt are not held while they are dragged. Every movement makes new ones with new ids, so there is nothing that stays and could be held.
+- Files are not sent. That goes for prefabs, and for textures once there are any.
 - An object whose owner loses the connection in the middle of a drag stays where it was last.
 - While a shared level is or was open, the console program runs its commands one after the other.
