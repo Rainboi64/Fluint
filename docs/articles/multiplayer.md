@@ -167,7 +167,3 @@ The transport that comes with Fluint listens on 127.0.0.1 and connects to nothin
 - Copies made by dragging with Alt are not held while they are dragged.
 - An object whose owner loses the connection in the middle of a drag stays where it was last.
 - While a shared level is or was open, the console program runs its commands one after the other.
-
-## The older network modules
-
-`Fluint.Networking.Base` and the commands `connect`, `listen`, `say`, `clients` and `disconnect` are an earlier chat between programs. Nothing here uses them.

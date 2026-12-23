@@ -32,7 +32,6 @@ Currently these modules include :
 - [`Fluint.Input.Base`](.) is a module that implements mouse, and keyboard input into Fluint.
 - [`Fluint.IO.Base`](.) is a module that implements file IO tools into Fluint, such as model importers, and exporters.
 - [`Fluint.Localization.Base`](.) is a module that implements a localization/globalization system into fluint, with expandability in mind.
-- [`Fluint.Networking.Base`](.) is a module that implements a server, and client networking features for cooperative work.
 - [`Fluint.Multiplayer`](articles/multiplayer.md) is a module that lets people build a level together, for now between programs on one computer.
 - [`Fluint.SDK.Base`](.) is a module that provides a toolset to make the debugging and module creation process for developers and third-parties easier.
 - [`Fluint.Tasks.Base`](.) is a module for creating scheduled tasks that run at Fluint's runtime.
