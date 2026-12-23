@@ -14,8 +14,8 @@ namespace Fluint.VirtualFileSystem.Base;
 
 public class Directory : IDirectory
 {
-    private readonly Dictionary<string, IDirectory> _directories = new();
-    private readonly Dictionary<string, IFile> _files = new();
+    private readonly Dictionary<string, IDirectory> _directories = [];
+    private readonly Dictionary<string, IFile> _files = [];
     private readonly ModulePacket _packet;
 
     public Directory(ModulePacket packet)

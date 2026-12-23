@@ -91,8 +91,7 @@ public class Polygon : IPolygon
         
         if (_segments == 1)
         {
-            Vertices = new[]
-                { _center, _corner };
+            Vertices = [_center, _corner];
             BoundingBox = Layer.Mathematics.BoundingBox.FromPoints(Vertices);
 
             return;

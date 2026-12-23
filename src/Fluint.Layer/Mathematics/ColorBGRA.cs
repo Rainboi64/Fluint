@@ -310,7 +310,7 @@ public struct ColorBGRA : IEquatable<ColorBGRA>, IFormattable
     /// <returns>A four-element array containing the components of the color in BGRA order.</returns>
     public byte[] ToArray()
     {
-        return new[] { B, G, R, A };
+        return [B, G, R, A];
     }
 
     /// <summary>

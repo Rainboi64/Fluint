@@ -303,7 +303,7 @@ public struct Color4 : IEquatable<Color4>, IFormattable
     /// <returns>A four-element array containing the components of the color.</returns>
     public float[] ToArray()
     {
-        return new[] { Red, Green, Blue, Alpha };
+        return [Red, Green, Blue, Alpha];
     }
 
     /// <summary>

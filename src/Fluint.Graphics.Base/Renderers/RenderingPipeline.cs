@@ -13,7 +13,7 @@ public class RenderingPipeline : IRenderingPipeline
     public ICollection<IRenderer> Renderers
     {
         get;
-    } = new List<IRenderer>();
+    } = [];
 
     public void Start()
     {

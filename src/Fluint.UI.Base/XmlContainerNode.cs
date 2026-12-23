@@ -36,7 +36,7 @@ public class XmlContainerNode : IXmlNode
     private readonly ILogger _logger;
     private readonly ModulePacket _packet;
     private readonly IFrameProfiler _profiler;
-    private IList<IGuiComponent> _children = new List<IGuiComponent>();
+    private IList<IGuiComponent> _children = [];
     
 
     public string Name
@@ -52,7 +52,7 @@ public class XmlContainerNode : IXmlNode
         {
             _profiler.Begin("xml_build");
 
-            _children = new List<IGuiComponent>();
+            _children = [];
 
             var doc = new XmlDocument();
             doc.LoadXml(Xml);

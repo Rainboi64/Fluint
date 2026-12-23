@@ -13,7 +13,7 @@ public class GizmoLine : IGizmoLine
 {
     public PositionWidthColorVertex[] GetVertices()
     {
-        return new PositionWidthColorVertex[] { new(Start, Width, (Vector4)Color), new(End, Width, (Vector4)Color) };
+        return [new(Start, Width, (Vector4)Color), new(End, Width, (Vector4)Color)];
     }
 
     public Vector3 Start

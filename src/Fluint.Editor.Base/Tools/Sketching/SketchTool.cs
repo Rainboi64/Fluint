@@ -24,7 +24,7 @@ namespace Fluint.Editor.Base.Tools.Sketching;
 [Tool("Sketch Tool", "./assets/tools/sketch_tool_48px.png")]
 public class SketchTool : ITool
 {
-    private readonly Dictionary<ISketch, IGizmo[]> _gizmos = new();
+    private readonly Dictionary<ISketch, IGizmo[]> _gizmos = [];
     private readonly ModulePacket _packet;
     private readonly IGizmoProvider _provider;
     private readonly ILogger _logger;
@@ -37,7 +37,7 @@ public class SketchTool : ITool
     private (ISketch Sketch, INode Node) _activeSketch = (null, null);
     
     private Vector3 _intersectionPoint = Vector3.Zero;
-    private readonly List<(ISketch, int)> _selectedVertices = new();
+    private readonly List<(ISketch, int)> _selectedVertices = [];
 
     private Vector3 _dragStart = Vector3.Zero;
     private int _defaultSegments = 16;
@@ -293,7 +293,7 @@ public class SketchTool : ITool
                     _provider.Gizmos.Add(line);
                     _provider.Gizmos.Add(grabberCenter);
                     _provider.Gizmos.Add(grabberCorner);
-                    _gizmos[sketch] = new IGizmo[] { line, grabberCenter, grabberCorner };
+                    _gizmos[sketch] = [line, grabberCenter, grabberCorner];
 
                     break;
                 }

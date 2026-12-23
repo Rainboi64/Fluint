@@ -11,7 +11,7 @@ namespace Fluint.EntityComponentSystem.Base;
 public class World : IWorld
 {
     private readonly ModulePacket _packet;
-    private readonly Dictionary<Type, object> _systems = new();
+    private readonly Dictionary<Type, object> _systems = [];
 
     public World(ModulePacket packet)
     {

@@ -12,7 +12,7 @@ namespace Fluint.UI.Base;
 
 public class GuiInstanceManger : IGuiInstanceManager
 {
-    private readonly List<IWindow> _windows = new();
+    private readonly List<IWindow> _windows = [];
     public IReadOnlyCollection<IWindow> Windows => _windows;
 
     public void Adopt(in IWindow window)

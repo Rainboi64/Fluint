@@ -36,7 +36,7 @@ internal class GL33Shader : Shader
 
     protected override void CompileStringInternal(ShaderStage shaderStage, string shaderText, VertexType vertexType)
     {
-        _nativeShader = GL.CreateShaderProgram(shaderStage.ToOpenTK(), 1, new[] { shaderText });
+        _nativeShader = GL.CreateShaderProgram(shaderStage.ToOpenTK(), 1, [shaderText]);
         ValidateProgram();
 
         if (shaderStage == ShaderStage.Vertex)

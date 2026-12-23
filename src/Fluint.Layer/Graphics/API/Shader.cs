@@ -12,7 +12,7 @@ abstract public class Shader : IShader
 {
     protected Shader()
     {
-        Macros = new Dictionary<string, string>();
+        Macros = [];
     }
 
     protected Dictionary<string, string> Macros

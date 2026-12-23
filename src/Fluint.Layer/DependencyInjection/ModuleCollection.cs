@@ -11,9 +11,9 @@ namespace Fluint.Layer.DependencyInjection;
 
 public class ModuleCollection
 {
-    private readonly List<Type> _instances = new();
-    private readonly Dictionary<Type, Type> _mappings = new();
-    private readonly Dictionary<Type, Type> _singletonMappings = new();
+    private readonly List<Type> _instances = [];
+    private readonly Dictionary<Type, Type> _mappings = [];
+    private readonly Dictionary<Type, Type> _singletonMappings = [];
 
     public ModulePacket GenerateModulePacket(IRuntime runtime)
     {

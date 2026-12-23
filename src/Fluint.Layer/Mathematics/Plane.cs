@@ -199,7 +199,7 @@ public struct Plane : IEquatable<Plane>, IFormattable
     /// <returns>A four-element array containing the components of the plane.</returns>
     public float[] ToArray()
     {
-        return new[] { Normal.X, Normal.Y, Normal.Z, D };
+        return [Normal.X, Normal.Y, Normal.Z, D];
     }
 
     /// <summary>

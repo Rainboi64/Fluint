@@ -8,8 +8,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
-using Fluint.Layer.Configuration;
 using Fluint.Graphics.API.GLCommon.Input;
+using Fluint.Layer.Configuration;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Input;
 using Fluint.Layer.UI;
@@ -29,7 +29,7 @@ public class ImGuiPuppet46 : IPuppet
 
     private readonly ILogger _logger;
 
-    private readonly List<char> _pressedChars = new();
+    private readonly List<char> _pressedChars = [];
 
 
     private readonly Vector2 _scaleFactor = Vector2.One;

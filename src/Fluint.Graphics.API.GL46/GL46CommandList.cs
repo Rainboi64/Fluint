@@ -15,7 +15,7 @@ namespace Fluint.Graphics.API.GL46;
 
 internal class GL46CommandList : ICommandList
 {
-    private readonly List<OpenGlCommand> _commandList = new();
+    private readonly List<OpenGlCommand> _commandList = [];
     private GL46InputLayout _currentInputLayout;
     private PrimitiveType _currentPrimitiveType = PrimitiveType.Triangles;
 

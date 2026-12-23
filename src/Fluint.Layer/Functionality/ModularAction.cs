@@ -11,7 +11,7 @@ namespace Fluint.Layer.Functionality;
 
 public class ModularAction : ICollection<Action>
 {
-    private readonly List<Action> _actions = new();
+    private readonly List<Action> _actions = [];
 
     public IEnumerator<Action> GetEnumerator()
     {
@@ -59,7 +59,7 @@ public class ModularAction : ICollection<Action>
 
     public static implicit operator ModularAction(Action right)
     {
-        return new ModularAction { right };
+        return [right];
     }
 
     public void Invoke()

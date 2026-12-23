@@ -15,7 +15,7 @@ namespace Fluint.Graphics.Base;
 
 public class Canvas : ICanvas
 {
-    private readonly List<int> _editedPixels = new();
+    private readonly List<int> _editedPixels = [];
 
     public Color[] Pixels
     {

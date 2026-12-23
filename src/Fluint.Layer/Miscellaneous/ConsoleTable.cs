@@ -25,8 +25,8 @@ public class ConsoleTable
     public ConsoleTable(ConsoleTableOptions options)
     {
         Options = options ?? throw new ArgumentNullException(nameof(options));
-        Rows = new List<object[]>();
-        Columns = new List<object>(options.Columns);
+        Rows = [];
+        Columns = [.. options.Columns];
     }
 
     public IList<object> Columns
@@ -56,8 +56,8 @@ public class ConsoleTable
     public static HashSet<Type> NumericTypes
     {
         get;
-    } = new()
-    {
+    } =
+    [
         typeof(int),
         typeof(double),
         typeof(decimal),
@@ -69,7 +69,7 @@ public class ConsoleTable
         typeof(ushort),
         typeof(uint),
         typeof(float)
-    };
+    ];
 
     public ConsoleTable AddColumn(IEnumerable<string> names)
     {

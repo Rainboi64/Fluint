@@ -25,7 +25,7 @@ internal class GL33CommandList : ICommandList
 
     public GL33CommandList(ILogger logger)
     {
-        _commandList = new List<OpenGlCommand>();
+        _commandList = [];
         _logger = logger;
     }
 

@@ -11,11 +11,11 @@ namespace Fluint.Graphics.Base.Geometry;
 public class HalfEdgeMesh : IGeometryMesh
 {
     public IEntity Entity { get; set; }
-    private readonly List<GeometryVertex> _vertices = new();
-    private readonly List<GeometryEdge> _edges = new();
-    private readonly List<GeometryFace> _faces = new();
-    private readonly List<GeometryHalfEdge> _halfEdges = new();
-    private readonly Dictionary<(IVertex, IVertex), GeometryHalfEdge> _halfEdgeMap = new();
+    private readonly List<GeometryVertex> _vertices = [];
+    private readonly List<GeometryEdge> _edges = [];
+    private readonly List<GeometryFace> _faces = [];
+    private readonly List<GeometryHalfEdge> _halfEdges = [];
+    private readonly Dictionary<(IVertex, IVertex), GeometryHalfEdge> _halfEdgeMap = [];
 
     private int _version;
 

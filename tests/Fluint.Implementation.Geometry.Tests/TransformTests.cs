@@ -18,7 +18,7 @@ public class UndoStackTests
 {
     private sealed class TrackingCommand : ICommand
     {
-        public readonly List<string> Log = new();
+        public readonly List<string> Log = [];
         public void Execute() => Log.Add("execute");
         public void Undo()    => Log.Add("undo");
     }

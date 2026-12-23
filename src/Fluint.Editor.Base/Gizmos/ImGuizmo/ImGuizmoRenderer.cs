@@ -29,11 +29,11 @@ public static class ImGuizmoRenderer
                                      GizmoHandle hovered, GizmoHandle active,
                                      Matrix viewProj, Vector2 vpPos, Vector2 vpSize)
     {
-        (Vector3 axis, Vector4 color, GizmoHandle handle)[] axes = {
+        (Vector3 axis, Vector4 color, GizmoHandle handle)[] axes = [
             (Vector3.UnitX, ColorX, GizmoHandle.TranslateX),
             (Vector3.UnitY, ColorY, GizmoHandle.TranslateY),
             (Vector3.UnitZ, ColorZ, GizmoHandle.TranslateZ),
-        };
+        ];
         foreach (var (axis, color, handle) in axes)
         {
             var col  = PickColor(color, handle, hovered, active);
@@ -43,11 +43,11 @@ public static class ImGuizmoRenderer
             DrawArrowHead(dl, from, to, col, 6f);
         }
 
-        (Vector3 u, Vector3 v, Vector4 fill, GizmoHandle planeHandle)[] planes = {
+        (Vector3 u, Vector3 v, Vector4 fill, GizmoHandle planeHandle)[] planes = [
             (Vector3.UnitX, Vector3.UnitY, ColorPlaneZ, GizmoHandle.TranslateXY),
             (Vector3.UnitX, Vector3.UnitZ, ColorPlaneY, GizmoHandle.TranslateXZ),
             (Vector3.UnitY, Vector3.UnitZ, ColorPlaneX, GizmoHandle.TranslateYZ),
-        };
+        ];
         foreach (var (u, v, fill, planeHandle) in planes)
         {
             var col = PickColor(fill, planeHandle, hovered, active);
@@ -67,11 +67,11 @@ public static class ImGuizmoRenderer
                                   GizmoHandle hovered, GizmoHandle active,
                                   Matrix viewProj, Vector2 vpPos, Vector2 vpSize)
     {
-        (Vector3 axis, Vector3 tangent, Vector4 color, GizmoHandle handle)[] rings = {
+        (Vector3 axis, Vector3 tangent, Vector4 color, GizmoHandle handle)[] rings = [
             (Vector3.UnitX, Vector3.UnitY, ColorX, GizmoHandle.RotateX),
             (Vector3.UnitY, Vector3.UnitZ, ColorY, GizmoHandle.RotateY),
             (Vector3.UnitZ, Vector3.UnitX, ColorZ, GizmoHandle.RotateZ),
-        };
+        ];
         float ringRadius = screenFactor * 1.2f;
         foreach (var (axis, tangent, color, handle) in rings)
         {
@@ -92,11 +92,11 @@ public static class ImGuizmoRenderer
                                  GizmoHandle hovered, GizmoHandle active,
                                  Matrix viewProj, Vector2 vpPos, Vector2 vpSize)
     {
-        (Vector3 axis, Vector4 color, GizmoHandle handle)[] axes = {
+        (Vector3 axis, Vector4 color, GizmoHandle handle)[] axes = [
             (Vector3.UnitX, ColorX, GizmoHandle.ScaleX),
             (Vector3.UnitY, ColorY, GizmoHandle.ScaleY),
             (Vector3.UnitZ, ColorZ, GizmoHandle.ScaleZ),
-        };
+        ];
         foreach (var (axis, color, handle) in axes)
         {
             var col  = PickColor(color, handle, hovered, active);

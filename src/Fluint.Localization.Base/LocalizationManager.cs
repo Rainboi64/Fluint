@@ -18,7 +18,7 @@ public class LocalizationManager : ILocalizationManager
 
     private string _activeLanguage;
 
-    private Dictionary<string, string> _records = new();
+    private Dictionary<string, string> _records = [];
 
     public LocalizationManager()
     {

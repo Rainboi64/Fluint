@@ -221,7 +221,7 @@ public class GlWindowProvider : GameWindow, IWindowProvider
 
     protected override void OnTextInput(TextInputEventArgs e)
     {
-        _jobManager.Invoke(JobSchedule.WindowEnterText, new JobArgs(new object[] { e.Unicode }, Client));
+        _jobManager.Invoke(JobSchedule.WindowEnterText, new JobArgs([e.Unicode], Client));
         Client.OnTextReceived(e.Unicode, e.AsString);
 
         _logger.Debug("[{0}] Text Input: {1}", "OpenTK Window", e.AsString);

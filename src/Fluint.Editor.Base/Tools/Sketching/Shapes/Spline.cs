@@ -23,8 +23,8 @@ public class Spline : ISpline
         set;
     }
 
-    public BoundingBox BoundingBox => BoundingBox.FromPoints(new[] { Start, End });
-    public Vector3[] Vertices => new[] { Start, End };
+    public BoundingBox BoundingBox => BoundingBox.FromPoints([Start, End]);
+    public Vector3[] Vertices => [Start, End];
     
     public void UpdateBoundingBox()
     {

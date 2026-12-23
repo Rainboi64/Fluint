@@ -7,12 +7,12 @@ public class UIConfiguration : IConfiguration
 {
     public UIConfiguration()
     {
-        Fonts = new[]
-        {
+        Fonts =
+        [
             new Font("./fonts/Roboto.ttf", 16.0f),
             new Font("./fonts/OpenSans.ttf", 18.0f),
             new Font("./fonts/SpaceGrotesk.ttf", 18.0f)
-        };
+        ];
         Language = "en_us";
     }
 

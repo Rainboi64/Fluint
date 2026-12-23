@@ -16,10 +16,10 @@ public class BindingsManager : IBindingsManager
 {
     public static readonly IEnumerable<Binding> Default = new[]
     {
-        new Binding { Tag = "GRID_SIZE_INCREASE", MainCombination = new[] { Key.KeyPadAdd, Key.LeftControl } },
-        new Binding { Tag = "SAVE_CONFIG", MainCombination = new[] { Key.S, Key.LeftControl } },
-        new Binding { Tag = "SKETCH_ENABLE", MainCombination = new[] { Key.S, Key.B } },
-        new Binding { Tag = "MOVE_CAMERA", MainCombination = new[] { Key.Space } }
+        new Binding { Tag = "GRID_SIZE_INCREASE", MainCombination = [Key.KeyPadAdd, Key.LeftControl] },
+        new Binding { Tag = "SAVE_CONFIG", MainCombination = [Key.S, Key.LeftControl] },
+        new Binding { Tag = "SKETCH_ENABLE", MainCombination = [Key.S, Key.B] },
+        new Binding { Tag = "MOVE_CAMERA", MainCombination = [Key.Space] }
     };
 
     private readonly Dictionary<string, List<Binding>> _bindingsDictionary;

@@ -12,7 +12,7 @@ namespace Fluint.Layer.Runtime;
 public class InstanceManager
 {
     private readonly ModuleCollection _collection;
-    private readonly Dictionary<int, IRuntime> _instances = new();
+    private readonly Dictionary<int, IRuntime> _instances = [];
     private readonly StartupManifest _manifest;
     private readonly ModuleManifest _moduleManifest;
 

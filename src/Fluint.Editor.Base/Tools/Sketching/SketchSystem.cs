@@ -13,8 +13,8 @@ namespace Fluint.Editor.Base.Tools.Sketching;
 
 public class SketchSystem : ISketchSystem
 {
-    private readonly List<ISketch> _sketches = new();
-    private readonly List<Color> _colors = new();
+    private readonly List<ISketch> _sketches = [];
+    private readonly List<Color> _colors = [];
     private readonly Random _random = new();
 
     public IEntity Entity

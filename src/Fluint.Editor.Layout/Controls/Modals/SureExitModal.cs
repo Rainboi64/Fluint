@@ -23,8 +23,8 @@ public class SureExitModal : Control
         messageBox.Title = localizationManager.Fetch("exit_confirmation_title");
         messageBox.Prompt = localizationManager.Fetch("exit_confirmation_message");
 
-        messageBox.OnClick = new ModularAction
-        {
+        messageBox.OnClick =
+        [
             () =>
             {
                 if (messageBox.Result == MessageBoxResult.Ok)
@@ -32,7 +32,7 @@ public class SureExitModal : Control
                     actionManager.GetAction<IGracefulExit>().Exit();
                 }
             }
-        };
+        ];
 
         Children.Add(messageBox);
     }

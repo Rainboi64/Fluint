@@ -22,7 +22,7 @@ public class ViewportContext : IViewportContext
 {
     private readonly IConfigurationManager _configurationManager;
     private readonly ModulePacket _packet;
-    private readonly Dictionary<Type, IState> _toolState = new();
+    private readonly Dictionary<Type, IState> _toolState = [];
     private IViewportRenderer _viewportRenderer;
 
     public ViewportContext(ModulePacket packet)

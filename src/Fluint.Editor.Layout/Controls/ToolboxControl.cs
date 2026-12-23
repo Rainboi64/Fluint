@@ -18,7 +18,7 @@ namespace Fluint.Editor.Layout.Controls;
 public class ToolboxControl : Control
 {
     private readonly Color4 _active;
-    private readonly Dictionary<ITool, IImageButton> _buttons = new();
+    private readonly Dictionary<ITool, IImageButton> _buttons = [];
     private readonly Color4 _inactive;
 
     public ToolboxControl(ModulePacket packet, ILocalizationManager localizationManager,

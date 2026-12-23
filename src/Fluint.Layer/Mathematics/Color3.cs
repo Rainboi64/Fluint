@@ -227,7 +227,7 @@ public struct Color3 : IEquatable<Color3>, IFormattable
     /// <returns>A three-element array containing the components of the color.</returns>
     public float[] ToArray()
     {
-        return new[] { Red, Green, Blue };
+        return [Red, Green, Blue];
     }
 
     /// <summary>

@@ -16,7 +16,7 @@ namespace Fluint.Networking.Base.Server;
 
 internal class ServerTcpSession : TcpSession
 {
-    public List<NetworkPacket> PacketsReceived = new();
+    public List<NetworkPacket> PacketsReceived = [];
 
     public ServerTcpSession(TcpServer server) : base(server)
     {

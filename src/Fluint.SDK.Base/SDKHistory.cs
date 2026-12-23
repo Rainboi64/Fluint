@@ -14,5 +14,5 @@ public class SDKHistory : IConfiguration
     {
         get;
         set;
-    } = new();
+    } = [];
 }

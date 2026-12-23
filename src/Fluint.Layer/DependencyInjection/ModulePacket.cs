@@ -22,8 +22,8 @@ public class ModulePacket
         CurrentRuntime = runtime;
         ScopedMappings = scopedMappings;
 
-        SingletonMappings = new Dictionary<Type, IModule>();
-        _staticModules = new List<IModule>();
+        SingletonMappings = [];
+        _staticModules = [];
 
         foreach (var (key, type) in singletonMappings)
         {

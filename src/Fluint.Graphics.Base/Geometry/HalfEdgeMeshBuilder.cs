@@ -7,8 +7,8 @@ namespace Fluint.Graphics.Base.Geometry;
 
 public class HalfEdgeMeshBuilder : IGeometryMeshBuilder
 {
-    private readonly List<Vector3> _positions = new();
-    private readonly List<int[]> _faceIndices = new();
+    private readonly List<Vector3> _positions = [];
+    private readonly List<int[]> _faceIndices = [];
 
     public IGeometryMeshBuilder Vertex(Vector3 position)
     {

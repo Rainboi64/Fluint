@@ -18,14 +18,14 @@ public sealed class ViewCubeRenderer
     // Half-extent used in the fixed orthographic projection
     private const float OrthoHalf = 1.4f;
 
-    private static readonly (Vector3 normal, string label, uint color)[] Faces = {
+    private static readonly (Vector3 normal, string label, uint color)[] Faces = [
         ( Vector3.UnitX, "X+", 0xFF4444CC),
         (-Vector3.UnitX, "X-", 0xFF334499),
         ( Vector3.UnitY, "Y+", 0xFF44CC44),
         (-Vector3.UnitY, "Y-", 0xFF339933),
         ( Vector3.UnitZ, "Z+", 0xFFCC4444),
         (-Vector3.UnitZ, "Z-", 0xFF994433),
-    };
+    ];
 
     private readonly ICamera _camera;
 

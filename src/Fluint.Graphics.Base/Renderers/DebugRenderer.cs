@@ -64,13 +64,13 @@ public class DebugRenderer : IDebugRenderer
             ShaderStage.Vertex,
             "./base/shaders/grid.vert",
             VertexType.PositionColor,
-            Enumerable.Empty<(string, string)>());
+            []);
 
         _fragmentShader = _graphicsFactory.CreateShaderFromFile(
             ShaderStage.Pixel,
             "./base/shaders/grid.frag",
             VertexType.PositionColor,
-            Enumerable.Empty<(string, string)>());
+            []);
 
         _pipeline = _graphicsFactory.CreatePipeline(
             _vertexShader,

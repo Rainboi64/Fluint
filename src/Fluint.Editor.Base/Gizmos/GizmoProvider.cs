@@ -13,5 +13,5 @@ public class GizmoProvider : IGizmoProvider
     public List<IGizmo> Gizmos
     {
         get;
-    } = new();
+    } = [];
 }

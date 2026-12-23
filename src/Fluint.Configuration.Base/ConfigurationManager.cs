@@ -18,7 +18,7 @@ namespace Fluint.Configuration.Base;
 
 public class ConfigurationManager : IConfigurationManager
 {
-    private readonly List<IConfiguration> _configs = new();
+    private readonly List<IConfiguration> _configs = [];
 
     private readonly ModulePacket _packet;
 

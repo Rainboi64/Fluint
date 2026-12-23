@@ -173,7 +173,7 @@ public struct Int3 : IEquatable<Int3>, IFormattable
     /// <returns>A four-element array containing the components of the vector.</returns>
     public int[] ToArray()
     {
-        return new[] { X, Y, Z };
+        return [X, Y, Z];
     }
 
     /// <summary>

@@ -13,7 +13,7 @@ namespace Fluint.Graphics.Base;
 
 public class DebugServer : IDebugServer
 {
-    public PositionColorVertex[] Vertices { get; private set; } = Array.Empty<PositionColorVertex>();
+    public PositionColorVertex[] Vertices { get; private set; } = [];
 
     public event EventHandler OnVertexChanged;
 

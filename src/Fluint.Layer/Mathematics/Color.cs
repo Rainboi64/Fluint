@@ -391,7 +391,7 @@ public partial struct Color : IEquatable<Color>, IFormattable
     /// <returns>A four-element array containing the components of the color in RGBA order.</returns>
     public byte[] ToArray()
     {
-        return new[] { R, G, B, A };
+        return [R, G, B, A];
     }
 
     /// <summary>

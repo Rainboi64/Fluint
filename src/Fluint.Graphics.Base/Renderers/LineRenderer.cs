@@ -3,12 +3,12 @@
 //
 // Copyright (C) 2023 Yaman Alhalabi
 
+using System.Linq;
 using System.Runtime.InteropServices;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Graphics.Common;
 using Fluint.Layer.Graphics.Renderers;
 using Fluint.Layer.Mathematics;
-using System.Linq;
 
 namespace Fluint.Graphics.Base.Renderers;
 
@@ -87,13 +87,13 @@ public abstract class LineRenderer : ILineRenderer
             ShaderStage.Vertex,
             "./base/shaders/line.vert",
             VertexType.Unknown,
-            Enumerable.Empty<(string, string)>());
+            []);
 
         _fragmentShader = _graphicsFactory.CreateShaderFromFile(
             ShaderStage.Pixel,
             "./base/shaders/line.frag",
             VertexType.Unknown,
-            Enumerable.Empty<(string, string)>());
+            []);
 
         var rasterizer = _graphicsFactory.CreateRasterizerState(
             CullMode.None, FillMode.Solid,

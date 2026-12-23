@@ -229,7 +229,7 @@ public struct Bool4 : IEquatable<Bool4>, IFormattable
     /// <returns>A four-element array containing the components of the vector.</returns>
     public bool[] ToArray()
     {
-        return new[] { X, Y, Z, W };
+        return [X, Y, Z, W];
     }
 
     /// <summary>

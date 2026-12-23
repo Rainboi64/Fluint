@@ -53,11 +53,11 @@ public static class ImGuizmoHitTest
     private static GizmoHandle TestTranslateAxes(Vector2 mousePos, Vector3 origin, float sf,
                                                   Matrix vp, Vector2 vpPos, Vector2 vpSize)
     {
-        (Vector3 axis, GizmoHandle handle)[] axes = {
+        (Vector3 axis, GizmoHandle handle)[] axes = [
             (Vector3.UnitX, GizmoHandle.TranslateX),
             (Vector3.UnitY, GizmoHandle.TranslateY),
             (Vector3.UnitZ, GizmoHandle.TranslateZ),
-        };
+        ];
         foreach (var (axis, handle) in axes)
         {
             var start   = ImGuizmoMath.WorldToScreen(origin + axis * sf * 0.1f, vp, vpPos, vpSize);
@@ -71,11 +71,11 @@ public static class ImGuizmoHitTest
     private static GizmoHandle TestTranslatePlanes(Vector3 rayO, Vector3 rayD, Vector3 origin, float sf,
                                                    Matrix vp, Vector2 vpPos, Vector2 vpSize)
     {
-        (Vector3 u, Vector3 v2, Vector4 plane, GizmoHandle handle)[] quads = {
+        (Vector3 u, Vector3 v2, Vector4 plane, GizmoHandle handle)[] quads = [
             (Vector3.UnitX, Vector3.UnitY, ImGuizmoMath.BuildPlane(origin, Vector3.UnitZ), GizmoHandle.TranslateXY),
             (Vector3.UnitX, Vector3.UnitZ, ImGuizmoMath.BuildPlane(origin, Vector3.UnitY), GizmoHandle.TranslateXZ),
             (Vector3.UnitY, Vector3.UnitZ, ImGuizmoMath.BuildPlane(origin, Vector3.UnitX), GizmoHandle.TranslateYZ),
-        };
+        ];
         foreach (var (u, v2, plane, handle) in quads)
         {
             float t = ImGuizmoMath.IntersectRayPlane(rayO, rayD, plane);
@@ -93,11 +93,11 @@ public static class ImGuizmoHitTest
                                                Vector3 origin, float sf, Matrix vp,
                                                Vector2 vpPos, Vector2 vpSize)
     {
-        (Vector3 normal, GizmoHandle handle)[] rings = {
+        (Vector3 normal, GizmoHandle handle)[] rings = [
             (Vector3.UnitX, GizmoHandle.RotateX),
             (Vector3.UnitY, GizmoHandle.RotateY),
             (Vector3.UnitZ, GizmoHandle.RotateZ),
-        };
+        ];
         float ringRadius = sf * 1.2f;
         foreach (var (normal, handle) in rings)
         {
@@ -118,11 +118,11 @@ public static class ImGuizmoHitTest
     private static GizmoHandle TestScaleHandles(Vector2 mousePos, Vector3 origin, float sf,
                                                 Matrix vp, Vector2 vpPos, Vector2 vpSize)
     {
-        (Vector3 axis, GizmoHandle handle)[] axes = {
+        (Vector3 axis, GizmoHandle handle)[] axes = [
             (Vector3.UnitX, GizmoHandle.ScaleX),
             (Vector3.UnitY, GizmoHandle.ScaleY),
             (Vector3.UnitZ, GizmoHandle.ScaleZ),
-        };
+        ];
         foreach (var (axis, handle) in axes)
         {
             var tipCenter = ImGuizmoMath.WorldToScreen(origin + axis * sf, vp, vpPos, vpSize);

@@ -13,7 +13,7 @@ namespace Fluint.Editor.Layout.Controls;
 
 public class NotificationsControl : Control, INotificationReceiver
 {
-    private readonly List<Notification> _notifications = new();
+    private readonly List<Notification> _notifications = [];
     private readonly IContainer _container;
     private readonly ModulePacket _packet;
     private UIContext _uiContext;

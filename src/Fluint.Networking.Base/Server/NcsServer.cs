@@ -20,8 +20,8 @@ namespace Fluint.Networking.Base.Server;
 internal class NcsServer : UdpServer
 {
     private readonly ILogger _logger;
-    private readonly List<NetworkPacket> _packetsToSend = new();
-    public readonly Dictionary<EndPoint, ClientData> Clients = new();
+    private readonly List<NetworkPacket> _packetsToSend = [];
+    public readonly Dictionary<EndPoint, ClientData> Clients = [];
 
     public NcsServer(IPAddress address, int port, ILogger logger) : base(address,
         port)

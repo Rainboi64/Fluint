@@ -325,7 +325,7 @@ public struct Matrix3x2
     /// <returns>A sixteen-element array containing the components of the matrix.</returns>
     public float[] ToArray()
     {
-        return new[] { M11, M12, M21, M22, M31, M32 };
+        return [M11, M12, M21, M22, M31, M32];
     }
 
     /// <summary>

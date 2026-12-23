@@ -40,7 +40,7 @@ public sealed class TransformSession
         _system    = system;
         _undoStack = undoStack;
 
-        _targets = new List<IVertex>();
+        _targets = [];
         foreach (var mesh in system.Meshes)
         {
             if (mesh.Selected)
@@ -83,7 +83,7 @@ public sealed class TransformSession
             }
         }
 
-        _beforeSnapshot = new Dictionary<IVertex, Vector3>(_targets.Count);
+        _beforeSnapshot = [with(_targets.Count)];
         var sum = Vector3.Zero;
         foreach (var v in _targets)
         {

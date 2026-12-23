@@ -3,9 +3,9 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using Fluint.Layer.Editor.Geometry;
 using Fluint.Layer.Graphics;
-using Fluint.Layer.Graphics.Geometry;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Graphics.Common;
+using Fluint.Layer.Graphics.Geometry;
 using Fluint.Layer.Graphics.Renderers;
 using Fluint.Layer.Mathematics;
 
@@ -39,7 +39,7 @@ public class MeshRenderer : IMeshRenderer
     private ICommandList    _commandList;
     private IPipeline       _pipeline;
     private IConstantBuffer _constants;
-    private readonly Dictionary<IGeometryMesh, MeshBuffers> _buffers = new();
+    private readonly Dictionary<IGeometryMesh, MeshBuffers> _buffers = [];
 
     public ModelViewProjection WorldView { get; set; }
     public Viewport Viewport { get; set; }
@@ -59,13 +59,13 @@ public class MeshRenderer : IMeshRenderer
             ShaderStage.Vertex,
             "./base/shaders/mesh.vert",
             VertexType.PositionNormal,
-            Enumerable.Empty<(string, string)>());
+            []);
 
         var frag = _factory.CreateShaderFromFile(
             ShaderStage.Pixel,
             "./base/shaders/mesh.frag",
             VertexType.PositionNormal,
-            Enumerable.Empty<(string, string)>());
+            []);
 
         var rasterizer = _factory.CreateRasterizerState(
             CullMode.Back, FillMode.Solid,

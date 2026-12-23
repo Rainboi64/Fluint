@@ -22,18 +22,18 @@ internal struct UniformFieldInfo
 internal class ImGuiShader46
 {
     private readonly (ShaderType Type, string Path)[] _files;
-    private readonly Dictionary<string, int> _uniformToLocation = new();
+    private readonly Dictionary<string, int> _uniformToLocation = [];
     public readonly string Name;
     private bool _initialized;
 
     public ImGuiShader46(string name, string vertexShader, string fragmentShader)
     {
         Name = name;
-        _files = new[]
-        {
+        _files =
+        [
             (ShaderType.VertexShader, vertexShader),
             (ShaderType.FragmentShader, fragmentShader)
-        };
+        ];
         Program = CreateProgram(name, _files);
     }
 

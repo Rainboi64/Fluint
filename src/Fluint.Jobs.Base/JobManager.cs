@@ -17,7 +17,7 @@ public class JobManager : IJobManager
 {
     private readonly IJob[] _backgroundTasks;
 
-    private readonly List<Task> _runningBackgroundTasks = new();
+    private readonly List<Task> _runningBackgroundTasks = [];
 
     private readonly IJob[] _startupTasks;
     private readonly IJob[] _windowDisposingTasks;

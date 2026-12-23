@@ -10,7 +10,7 @@ namespace Fluint.Layer.UI;
 
 public class Control : IGuiComponent
 {
-    protected readonly List<IGuiComponent> Children = new();
+    protected readonly List<IGuiComponent> Children = [];
 
     public string Name
     {

@@ -9,7 +9,7 @@ namespace Fluint.EntityComponentSystem.Base;
 
 public class Entity : IEntity
 {
-    private readonly List<IComponent> _components = new();
+    private readonly List<IComponent> _components = [];
 
     public int Id
     {

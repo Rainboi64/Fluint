@@ -28,7 +28,7 @@ public class
         NotificationFlags = ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoNav |
                             ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings;
 
-    private readonly List<ToastNotification> _notifications = new();
+    private readonly List<ToastNotification> _notifications = [];
     private readonly INotificationProvider _provider;
     private readonly ModulePacket _packet;
     

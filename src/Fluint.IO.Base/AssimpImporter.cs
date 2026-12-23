@@ -24,7 +24,7 @@ public class AssimpImporter : IImporter, IGeometryImporter
         _packet = packet;
     }
 
-    public string[] FileExtenstions => new[] { "obj", "stl" };
+    public string[] FileExtenstions => ["obj", "stl"];
 
     public IGeometryMesh[] ImportGeometry(string fileName)
     {

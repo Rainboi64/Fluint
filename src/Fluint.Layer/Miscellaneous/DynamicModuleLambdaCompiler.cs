@@ -22,7 +22,7 @@ public static class DynamicModuleLambdaCompiler
         var method = new DynamicMethod(
             "lambda",
             newExpr.Type,
-            new Type[0],
+            [],
             typeof(DynamicModuleLambdaCompiler).Module,
             true);
 

@@ -198,7 +198,7 @@ public struct Vector2 : IEquatable<Vector2>, IFormattable
     /// <returns>A two-element array containing the components of the vector.</returns>
     public float[] ToArray()
     {
-        return new[] { X, Y };
+        return [X, Y];
     }
 
     /// <summary>

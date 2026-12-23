@@ -9,8 +9,8 @@ using Fluint.Layer.Diagnostics;
 namespace Fluint.Diagnostics.Base;
 public class NotificationProvider : INotificationProvider
 {
-    private readonly List<INotificationReceiver> _toasts = new();
-    private readonly List<Notification> _notifications = new();
+    private readonly List<INotificationReceiver> _toasts = [];
+    private readonly List<Notification> _notifications = [];
 
     public IEnumerable<Notification> Notifications => _notifications;
 

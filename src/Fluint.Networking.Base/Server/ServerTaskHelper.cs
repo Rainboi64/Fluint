@@ -17,7 +17,7 @@ public class ServerTaskHelper : IServerTaskHelper
 {
     public ServerTaskHelper()
     {
-        PacketsToMultiCast = new List<NetworkPacket>();
+        PacketsToMultiCast = [];
     }
 
     public List<NetworkPacket> PacketsToMultiCast

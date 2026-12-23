@@ -36,7 +36,7 @@ public class Window : IWindow
         
         Profiler = packet.CreateScoped<IFrameProfiler>();
 
-        _puppets = new List<IPuppet>();
+        _puppets = [];
     }
 
 

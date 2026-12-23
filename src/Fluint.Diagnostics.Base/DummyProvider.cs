@@ -15,7 +15,7 @@ internal class DummyProvider : INotificationProvider
     public IEnumerable<Notification> Notifications
     {
         get;
-    } = Enumerable.Empty<Notification>();
+    } = [];
 
     public void AddNotification(Notification notification)
     {

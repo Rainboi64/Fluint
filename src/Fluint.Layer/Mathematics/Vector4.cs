@@ -266,7 +266,7 @@ public struct Vector4 : IEquatable<Vector4>, IFormattable
     /// <returns>A four-element array containing the components of the vector.</returns>
     public float[] ToArray()
     {
-        return new[] { X, Y, Z, W };
+        return [X, Y, Z, W];
     }
 
     /// <summary>

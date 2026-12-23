@@ -272,7 +272,7 @@ public struct Vector3 : IEquatable<Vector3>, IFormattable
     /// <returns>A three-element array containing the components of the vector.</returns>
     public float[] ToArray()
     {
-        return new[] { X, Y, Z };
+        return [X, Y, Z];
     }
 
     /// <summary>

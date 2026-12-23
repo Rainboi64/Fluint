@@ -394,12 +394,12 @@ public struct OrientedBoundingBox : IEquatable<OrientedBoundingBox>, IFormattabl
 
     private static Vector3[] GetRows(ref Matrix mat)
     {
-        return new[]
-        {
+        return
+        [
             new(mat.M11, mat.M12, mat.M13),
             new Vector3(mat.M21, mat.M22, mat.M23),
             new Vector3(mat.M31, mat.M32, mat.M33)
-        };
+        ];
     }
 
     /// <summary>
@@ -505,7 +505,7 @@ public struct OrientedBoundingBox : IEquatable<OrientedBoundingBox>, IFormattabl
     /// </remarks>
     public ContainmentType ContainsLine(ref Vector3 L1, ref Vector3 L2)
     {
-        var cornersCheck = Contains(new[] { L1, L2 });
+        var cornersCheck = Contains([L1, L2]);
         if (cornersCheck != ContainmentType.Disjoint)
         {
             return cornersCheck;

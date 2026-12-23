@@ -13,7 +13,7 @@ namespace Fluint.UI.Base;
 
 public class Modal : IModal
 {
-    private readonly Dictionary<string, IGuiComponent> _components = new();
+    private readonly Dictionary<string, IGuiComponent> _components = [];
     private bool _open;
 
     public string Name

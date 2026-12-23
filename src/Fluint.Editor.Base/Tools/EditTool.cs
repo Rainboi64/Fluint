@@ -21,7 +21,7 @@ public class EditTool : ITool
 
     private Vector3 _dragStart;
     private bool _isDragging;
-    private readonly List<IGizmo> _ownedGizmos = new();
+    private readonly List<IGizmo> _ownedGizmos = [];
 
     public EditTool(ModulePacket packet)
     {

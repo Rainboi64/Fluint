@@ -10,7 +10,7 @@ namespace Fluint.SDK.Base;
 
 public class LambdaMemory : ILambdaMemory
 {
-    private readonly Dictionary<string, object> _objects = new();
+    private readonly Dictionary<string, object> _objects = [];
 
     public void Add(string name, object value)
     {
