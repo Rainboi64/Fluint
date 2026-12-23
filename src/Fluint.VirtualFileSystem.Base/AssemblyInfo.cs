@@ -6,4 +6,4 @@
 
 using Fluint.Layer.Modularity;
 
-[assembly: ModuleSwap(SwapLevel.Live, "its objects are created for one use")]
+[assembly: ModuleSwap(SwapLevel.Live, "it keeps nothing but the number of the last change, which a new version continues")]
