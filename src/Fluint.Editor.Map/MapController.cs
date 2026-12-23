@@ -156,7 +156,7 @@ public sealed class MapController : IMapContext
     }
 
     /// <summary>What can be done right now, for the status bar.</summary>
-    public string Hint => Transform.IsRunning ? Transform.Hint(this) : _activeTool?.Hint(this) ?? "";
+    public string Hint => Transform.IsRunning ? Transform.Hint(this) : Ask(tool => tool.Hint(this)) ?? "";
 
     public bool HasPointer
     {
@@ -277,7 +277,7 @@ public sealed class MapController : IMapContext
         }
         else
         {
-            _activeTool?.Draw(this, painter);
+            Ask(tool => { tool.Draw(this, painter); return ""; });
         }
     }
 
@@ -371,7 +371,7 @@ public sealed class MapController : IMapContext
             return;
         }
 
-        _activeTool?.Update(this, frame);
+        Ask(tool => { tool.Update(this, frame); return ""; });
         if (!IsDragging && !isHeld && !_navigation.IsBusy)
         {
             Actions.Shortcuts(frame);
@@ -479,6 +479,28 @@ public sealed class MapController : IMapContext
         StopTool();
         _activeTool = wanted;
         State.Tool = wanted?.Id ?? State.Tool;
+    }
+
+    // A tool of another module may fail. That ends the tool and not the editor. Our own select tool has nothing to fall back to.
+    private string? Ask(Func<IMapTool, string> use)
+    {
+        if (_activeTool is not { } tool)
+        {
+            return null;
+        }
+
+        try
+        {
+            return use(tool);
+        }
+        catch (Exception exception) when (tool.Id != SelectTool.ToolId)
+        {
+            StopTool();
+            _activeTool = null;
+            State.Tool = SelectTool.ToolId;
+            Say($"The tool \"{tool.Id}\" failed: {exception.Message}", true);
+            return null;
+        }
     }
 
     // The tool may be one of a module that is gone already, and it may have been in the middle of a drag.

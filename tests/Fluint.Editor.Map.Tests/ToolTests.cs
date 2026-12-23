@@ -517,8 +517,33 @@ public class ToolTests
         Assert.Equal(["a"], map.Selected());
     }
 
+    [Theory]
+    [InlineData("update")]
+    [InlineData("draw")]
+    [InlineData("hint")]
+    public void AToolThatFailsEndsAndTheSelectToolTakesOver(string where)
+    {
+        var guest = new GuestTool();
+        using var map = new MapDriver(tools: [new SelectTool(), guest]);
+        map.Map.State.Tool = "guest";
+        map.Frame();
+        map.Host.Editor.Begin(map.Session, "half done");
+
+        guest.FailsIn = where;
+        map.Frame();
+        map.Map.Draw(null!); // This tool draws nothing, so it needs nothing to draw with.
+        _ = map.Map.Hint;
+        Assert.Equal(("The tool \"guest\" failed: broken", true), (map.Map.Message.Text, map.Map.Message.IsProblem));
+        Assert.False(map.Map.IsDragging);
+
+        map.Frame();
+        Assert.Equal("select", map.Map.ActiveTool!.Id);
+    }
+
     private sealed class GuestTool(string id = "guest") : IMapTool
     {
+        public string? FailsIn { get; set; }
+
         public string Id => id;
 
         public string Title => "Guest";
@@ -529,15 +554,26 @@ public class ToolTests
 
         public string Hint(IMapContext context)
         {
+            Fail("hint");
             return "";
         }
 
         public void Update(IMapContext context, Fluint.Layer.Editor.Tools.InputFrame input)
         {
+            Fail("update");
         }
 
         public void Draw(IMapContext context, IMapPainter painter)
         {
+            Fail("draw");
+        }
+
+        private void Fail(string here)
+        {
+            if (here == FailsIn)
+            {
+                throw new InvalidOperationException("broken");
+            }
         }
 
         public void Cancel(IMapContext context)

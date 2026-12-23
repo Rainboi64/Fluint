@@ -73,7 +73,7 @@ until you choose **Keep it**, and goes back to exactly what was there before.
 * A version you allowed is loaded again at the next start with the same `--hotswap` folder, like every swapped version.
 
 A tool for the map editor is a class that implements `IMapTool`. It appears in the tool bar when it is swapped in. If it is
-taken away while it is in use, the editor changes to the select tool.
+taken away or throws while it is in use, the editor changes to the select tool, and a failure is shown in the status bar.
 
 Other actions that need a person's yes can use the same question: see `IApprovalRequests`.
 
