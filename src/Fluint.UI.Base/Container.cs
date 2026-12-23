@@ -80,11 +80,11 @@ public class Container : IContainer
 
         ImGui.Begin($"{Title}###{Name}", flags);
 
-        var size = ImGui.GetWindowContentRegionMax();
+        // GetWindowContentRegionMin/Max were removed in ImGui 1.91. Right after Begin() the cursor sits at the
+        // content region's top-left corner, so the same rectangle comes from the cursor and the available space.
+        var location = ImGui.GetCursorScreenPos();
+        var size = location + ImGui.GetContentRegionAvail() - ImGui.GetWindowPos();
         Size = new Vector2i((int)size.X, (int)size.Y);
-
-
-        var location = ImGui.GetWindowPos() + ImGui.GetWindowContentRegionMin();
         Location = new Vector2i((int)location.X, (int)location.Y);
 
         IsFocused = ImGui.IsWindowFocused();

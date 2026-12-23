@@ -53,17 +53,12 @@ public class UILayer : IUILayer
     {
         if(Dockspace)
         {
-            ImGui.DockSpaceOverViewport(ImGui.GetWindowViewport());
+            ImGui.DockSpaceOverViewport(0, ImGui.GetWindowViewport());
         }
 
         foreach (var control in Controls.Values)
         {
             control.Tick();
-        }
-
-        if (Dockspace)
-        {
-            ImGui.End();
         }
     }
 

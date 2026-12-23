@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
 using Fluint.Layer.Configuration;
+using Fluint.Graphics.API.GLCommon.Input;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Input;
 using Fluint.Layer.UI;
@@ -26,7 +27,6 @@ public class ImGuiPuppet46 : IPuppet
 {
     private readonly IConfigurationManager _configurationManager;
 
-    private readonly Array _keys = Enum.GetValues(typeof(Keys));
     private readonly ILogger _logger;
 
     private readonly List<char> _pressedChars = new();
@@ -104,7 +104,6 @@ public class ImGuiPuppet46 : IPuppet
         }
 
         CreateDeviceResources();
-        SetKeyMappings();
 
         SetPerFrameImGuiData(1f / 60f);
 
@@ -273,15 +272,7 @@ void main()
 
         io.MousePos = new Vector2(inputManager.MouseLocation.X, inputManager.MouseLocation.Y);
 
-        for (var i = 0; i < _keys.Length; i++)
-        {
-            if ((Keys)i == Keys.Unknown)
-            {
-                continue;
-            }
-
-            // io.KeysDown[i] = inputManager.IsKeyPressed((Key)i);
-        }
+        ImGuiKeyboard.Submit(io, inputManager);
 
         foreach (var c in _pressedChars)
         {
@@ -289,35 +280,6 @@ void main()
         }
 
         _pressedChars.Clear();
-
-        io.KeyCtrl = inputManager.IsKeyPressed(Key.LeftControl) || inputManager.IsKeyPressed(Key.RightControl);
-        io.KeyAlt = inputManager.IsKeyPressed(Key.LeftAlt) || inputManager.IsKeyPressed(Key.RightAlt);
-        io.KeyShift = inputManager.IsKeyPressed(Key.LeftShift) || inputManager.IsKeyPressed(Key.RightShift);
-        io.KeySuper = inputManager.IsKeyPressed(Key.LeftSuper) || inputManager.IsKeyPressed(Key.RightSuper);
-    }
-
-    private static void SetKeyMappings()
-    {
-        var io = ImGui.GetIO();
-        io.KeyMap[(int)ImGuiKey.Tab] = (int)Keys.Tab;
-        io.KeyMap[(int)ImGuiKey.LeftArrow] = (int)Keys.Left;
-        io.KeyMap[(int)ImGuiKey.RightArrow] = (int)Keys.Right;
-        io.KeyMap[(int)ImGuiKey.UpArrow] = (int)Keys.Up;
-        io.KeyMap[(int)ImGuiKey.DownArrow] = (int)Keys.Down;
-        io.KeyMap[(int)ImGuiKey.PageUp] = (int)Keys.PageUp;
-        io.KeyMap[(int)ImGuiKey.PageDown] = (int)Keys.PageDown;
-        io.KeyMap[(int)ImGuiKey.Home] = (int)Keys.Home;
-        io.KeyMap[(int)ImGuiKey.End] = (int)Keys.End;
-        io.KeyMap[(int)ImGuiKey.Delete] = (int)Keys.Delete;
-        io.KeyMap[(int)ImGuiKey.Backspace] = (int)Keys.Backspace;
-        io.KeyMap[(int)ImGuiKey.Enter] = (int)Keys.Enter;
-        io.KeyMap[(int)ImGuiKey.Escape] = (int)Keys.Escape;
-        io.KeyMap[(int)ImGuiKey.A] = (int)Keys.A;
-        io.KeyMap[(int)ImGuiKey.C] = (int)Keys.C;
-        io.KeyMap[(int)ImGuiKey.V] = (int)Keys.V;
-        io.KeyMap[(int)ImGuiKey.X] = (int)Keys.X;
-        io.KeyMap[(int)ImGuiKey.Y] = (int)Keys.Y;
-        io.KeyMap[(int)ImGuiKey.Z] = (int)Keys.Z;
     }
 
     private async void RenderImDrawData(ImDrawDataPtr draw_data)
@@ -329,7 +291,7 @@ void main()
 
         for (var i = 0; i < draw_data.CmdListsCount; i++)
         {
-            var cmd_list = draw_data.CmdListsRange[i];
+            var cmd_list = draw_data.CmdLists[i];
 
             var vertexSize = cmd_list.VtxBuffer.Size * Unsafe.SizeOf<ImDrawVert>();
             if (vertexSize > _vertexBufferSize)
@@ -382,7 +344,7 @@ void main()
         // Render command lists
         for (var n = 0; n < draw_data.CmdListsCount; n++)
         {
-            var cmd_list = draw_data.CmdListsRange[n];
+            var cmd_list = draw_data.CmdLists[n];
 
             GL.NamedBufferSubData(_vertexBuffer, IntPtr.Zero, cmd_list.VtxBuffer.Size * Unsafe.SizeOf<ImDrawVert>(),
                 cmd_list.VtxBuffer.Data);
