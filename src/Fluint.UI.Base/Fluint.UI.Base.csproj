@@ -4,6 +4,7 @@
         <Platforms>AnyCPU;x64;x86</Platforms>
         <Configurations>Debug;Release;Debug With Modules Setup;Release With Modules Setup</Configurations>
         <RootNamespace>Fluint.UI.Base</RootNamespace>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug With Modules Setup|$(Platform)'">
@@ -55,5 +56,7 @@
     <ItemGroup>
         <!-- Lets a test check that every part of ImGui has a role in the theme. -->
         <InternalsVisibleTo Include="Fluint.Implementation.Configuration.Tests"/>
+        <!-- The panels, their layout and its text. -->
+        <InternalsVisibleTo Include="Fluint.Implementation.Threading.Tests"/>
     </ItemGroup>
 </Project>
