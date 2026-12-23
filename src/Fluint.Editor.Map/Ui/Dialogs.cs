@@ -14,7 +14,7 @@ using Vector2 = System.Numerics.Vector2;
 namespace Fluint.Editor.Map.Ui;
 
 /// <summary>The questions in the middle of the window: which level to open, under which name to save, what to do with changes.</summary>
-internal sealed class Dialogs(MapController map, MapFiles files)
+internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
 {
     private string _format = "glb";
     private string _name = "";
@@ -31,6 +31,10 @@ internal sealed class Dialogs(MapController map, MapFiles files)
         SaveAs,
         Export
     }
+
+    private Theme Theme => theme;
+
+    private Palette Palette => theme.Palette;
 
     public bool IsOpen => _kind != Kind.None || files.Question != null;
 
@@ -103,7 +107,7 @@ internal sealed class Dialogs(MapController map, MapFiles files)
     {
         Wrapped($"{MapFiles.NameOf(files.Question!)} has changes that are not saved. They will be lost if you do not save them.");
         ImGui.Dummy(new Vector2(0, 8));
-        if (Inspector.Primary("Save", 110) || ImGui.IsKeyPressed(ImGuiKey.Enter, false))
+        if (Inspector.Primary(theme, "Save", 110) || ImGui.IsKeyPressed(ImGuiKey.Enter, false))
         {
             if (files.Question!.Path == null)
             {
@@ -182,7 +186,7 @@ internal sealed class Dialogs(MapController map, MapFiles files)
         }
 
         ImGui.BeginDisabled(_name.Trim().Length == 0);
-        var save = Inspector.Primary(exists ? "Replace" : "Save", 110);
+        var save = Inspector.Primary(theme, exists ? "Replace" : "Save", 110);
         ImGui.EndDisabled();
 
         // Enter does the harmless thing only: replacing another level needs a click.
@@ -225,7 +229,7 @@ internal sealed class Dialogs(MapController map, MapFiles files)
 
         ImGui.Dummy(new Vector2(0, 2));
         ImGui.BeginDisabled(_name.Trim().Length == 0 || files.Formats.All(format => format.Name != _format));
-        if (Inspector.Primary("Export", 110) && files.Export(_name.Trim(), _format) != null)
+        if (Inspector.Primary(theme, "Export", 110) && files.Export(_name.Trim(), _format) != null)
         {
             Close();
         }
@@ -298,7 +302,7 @@ internal sealed class Dialogs(MapController map, MapFiles files)
         ImGui.PopStyleVar(2);
     }
 
-    private static void Problem(string text)
+    private void Problem(string text)
     {
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(Palette.Problem));
         Wrapped(text);

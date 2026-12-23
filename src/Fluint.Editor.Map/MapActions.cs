@@ -12,7 +12,6 @@ using Fluint.Editor.Map.Scene;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Editor.Tools;
-using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Operations;
@@ -192,130 +191,56 @@ public sealed class MapActions(MapController map)
     /// <summary>Reacts to the keyboard. Called when neither a camera nor a tool used the key.</summary>
     public void Shortcuts(InputFrame input)
     {
-        if (!input.KeyboardAvailable)
+        if (map.Tools.FirstOrDefault(tool => map.Keys.IsPressed(input, MapKeys.ToolAction(tool.Id))) is { } chosen)
         {
+            map.State.Tool = chosen.Id;
             return;
         }
 
-        if (Command(Key.Z))
+        foreach (var (action, run) in ByName())
         {
-            Undo();
-        }
-        else if (Command(Key.Z, true) || Command(Key.Y))
-        {
-            Redo();
-        }
-        else if (Command(Key.D))
-        {
-            Duplicate();
-        }
-        else if (Command(Key.A))
-        {
-            SelectAll();
-        }
-        else if (Command(Key.G))
-        {
-            Group();
-        }
-        else if (Command(Key.G, true))
-        {
-            Ungroup();
-        }
-        else if (input.IsShortcutJustPressed(Key.Delete) || input.IsShortcutJustPressed(Key.Backspace))
-        {
-            Delete();
-        }
-        else if (input.IsShortcutJustPressed(Key.H))
-        {
-            HideSelection();
-        }
-        else if (input.IsShortcutJustPressed(Key.H, Key.LeftShift) || input.IsShortcutJustPressed(Key.H, Key.RightShift))
-        {
-            ShowAll();
-        }
-        else if (input.IsShortcutJustPressed(Key.F))
-        {
-            Frame();
-        }
-        else if (input.IsShortcutJustPressed(Key.Space))
-        {
-            ToggleMaximised(map.State.ActiveView);
-        }
-        else if (input.IsShortcutJustPressed(Key.LeftBracket))
-        {
-            SetGrid(map.Session.Grid.Size / 2);
-        }
-        else if (input.IsShortcutJustPressed(Key.RightBracket))
-        {
-            SetGrid(map.Session.Grid.Size * 2);
-        }
-        else if (input.IsShortcutJustPressed(Key.G))
-        {
-            ToggleSnap();
-        }
-        else if (input.IsShortcutJustPressed(Key.W))
-        {
-            map.State.Gizmo = MapGizmo.Move;
-        }
-        else if (input.IsShortcutJustPressed(Key.E))
-        {
-            map.State.Gizmo = MapGizmo.Rotate;
-        }
-        else if (input.IsShortcutJustPressed(Key.R))
-        {
-            map.State.Gizmo = MapGizmo.Resize;
-        }
-        else if (input.IsShortcutJustPressed(Key.Escape))
-        {
-            map.Session.Selection = LevelSelection.Empty;
-        }
-        else if (input.IsShortcutJustPressed(Key.Tab))
-        {
-            // The key for working on the faces and corners of one solid. A tool with this shortcut will take it over.
-            if (Choose(Key.Tab) == false)
+            if (map.Keys.IsPressed(input, action))
             {
-                map.Say("Editing single faces is not built yet.");
-            }
-        }
-        else if (map.Tools.FirstOrDefault(tool => input.IsShortcutJustPressed(tool.Shortcut)) is { } chosen)
-        {
-            map.State.Tool = chosen.Id;
-        }
-        else
-        {
-            foreach (var (key, direction) in Arrows())
-            {
-                if (input.IsShortcutJustPressed(key))
-                {
-                    Nudge(direction);
-                }
+                run();
+                return;
             }
         }
 
-        return;
-
-        // Ctrl everywhere, and Cmd as well, which is what a Mac user presses.
-        bool Command(Key key, bool shift = false)
+        foreach (var (action, direction) in Arrows())
         {
-            return ((Key[])[Key.LeftControl, Key.RightControl, Key.LeftSuper, Key.RightSuper]).Any(modifier => shift
-                ? input.IsShortcutJustPressed(key, modifier, Key.LeftShift) || input.IsShortcutJustPressed(key, modifier, Key.RightShift)
-                : input.IsShortcutJustPressed(key, modifier));
+            if (map.Keys.IsPressed(input, action))
+            {
+                Nudge(direction);
+            }
         }
     }
 
-    private bool Choose(Key key)
+    private IEnumerable<(string Action, Action Run)> ByName()
     {
-        if (map.Tools.FirstOrDefault(tool => tool.Shortcut == key) is not { } tool)
-        {
-            return false;
-        }
-
-        map.State.Tool = tool.Id;
-        return true;
+        yield return (MapKeys.Undo, Undo);
+        yield return (MapKeys.Redo, Redo);
+        yield return (MapKeys.Duplicate, Duplicate);
+        yield return (MapKeys.Delete, Delete);
+        yield return (MapKeys.SelectAll, SelectAll);
+        yield return (MapKeys.SelectNothing, () => map.Session.Selection = LevelSelection.Empty);
+        yield return (MapKeys.Group, Group);
+        yield return (MapKeys.Ungroup, Ungroup);
+        yield return (MapKeys.Hide, HideSelection);
+        yield return (MapKeys.ShowAll, ShowAll);
+        yield return (MapKeys.Frame, Frame);
+        yield return (MapKeys.Maximise, () => ToggleMaximised(map.State.ActiveView));
+        yield return (MapKeys.GridSmaller, () => SetGrid(map.Session.Grid.Size / 2));
+        yield return (MapKeys.GridLarger, () => SetGrid(map.Session.Grid.Size * 2));
+        yield return (MapKeys.Snap, ToggleSnap);
+        yield return (MapKeys.Move, () => map.State.Gizmo = MapGizmo.Move);
+        yield return (MapKeys.Rotate, () => map.State.Gizmo = MapGizmo.Rotate);
+        yield return (MapKeys.Resize, () => map.State.Gizmo = MapGizmo.Resize);
+        // A tool that takes this key gets it first, see above.
+        yield return (MapKeys.EditMode, () => map.Say("Editing single faces is not built yet."));
     }
 
     // Arrow keys move the way they point on the screen. In the 3D view that is the nearest direction along the ground.
-    private IEnumerable<(Key Key, Vector3 Direction)> Arrows()
+    private IEnumerable<(string Action, Vector3 Direction)> Arrows()
     {
         var view = map.View;
         var (right, up, back) = (view.Right, view.Up, -view.Forward);
@@ -326,12 +251,12 @@ public sealed class MapActions(MapController map)
             up = Vector3.Cross(back, right);
         }
 
-        yield return (Key.Right, right);
-        yield return (Key.Left, -right);
-        yield return (Key.Up, up);
-        yield return (Key.Down, -up);
-        yield return (Key.PageUp, back);
-        yield return (Key.PageDown, -back);
+        yield return (MapKeys.NudgeRight, right);
+        yield return (MapKeys.NudgeLeft, -right);
+        yield return (MapKeys.NudgeUp, up);
+        yield return (MapKeys.NudgeDown, -up);
+        yield return (MapKeys.NudgeCloser, back);
+        yield return (MapKeys.NudgeAway, -back);
     }
 
     /// <summary>Runs an operation on the selection, with more parameters if it needs them.</summary>

@@ -15,8 +15,10 @@ using Vector2 = System.Numerics.Vector2;
 namespace Fluint.Editor.Map.Ui;
 
 /// <summary>Input fields that report a value once, when the person is done with it, so that one entry is one undo step.</summary>
-internal static class Fields
+internal sealed class Fields(Theme theme)
 {
+    private Palette Palette => theme.Palette;
+
     /// <summary>A text field over the rest of the line.</summary>
     /// <returns>The new text after Enter, Tab or a click somewhere else; null while nothing was changed.</returns>
     public static string? Text(string id, string value, string placeholder = "", float width = -1)
@@ -38,7 +40,7 @@ internal static class Fields
     }
 
     /// <summary>Three numbers in one line, each with the colour of its axis.</summary>
-    public static Vector3? Vector(string id, Vector3 value)
+    public Vector3? Vector(string id, Vector3 value)
     {
         const float gap = 6;
         Vector3? changed = null;
@@ -99,7 +101,7 @@ internal static class Fields
         return result;
     }
 
-    public static void Label(string text, float width = 92)
+    public void Label(string text, float width = 92)
     {
         ImGui.AlignTextToFramePadding();
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(Palette.Muted));
@@ -114,7 +116,7 @@ internal static class Fields
         return (MathF.Round(value, 3) + 0f).ToString("0.###", CultureInfo.InvariantCulture);
     }
 
-    private static uint ColorOf(int axis)
+    private uint ColorOf(int axis)
     {
         return Palette.Of(Fluint.Layer.Levels.Map.MapColor.AxisX + axis);
     }

@@ -52,23 +52,25 @@ public sealed class BlockTool : IMapTool
     public string Hint(IMapContext context)
     {
         var shape = Shapes.TitleOf(context.State.Shape).ToLowerInvariant();
+        var keys = MapKeys.Of(context);
         return context.State.PendingBlock == null
             ? $"Drag a rectangle in the top, front or side view to draw a {shape}"
-            : $"Enter: build the {shape}   Drag its handles in another view for the depth   {Shortcuts.Command}: no snapping   Esc: throw it away";
+            : $"{keys.NameOf(MapKeys.Build)}: build the {shape}   Drag its handles in another view for the depth   {MapKeys.Command}: no snapping   {keys.NameOf(MapKeys.Cancel)}: throw it away";
     }
 
     public void Update(IMapContext context, InputFrame input)
     {
         var state = context.State;
+        var keys = MapKeys.Of(context);
         if (_drag == Drag.None)
         {
             Hover(context, input);
-            if (input.IsKeyJustPressed(Key.Enter) || input.IsKeyJustPressed(Key.KeyPadEnter))
+            if (keys.IsPressed(input, MapKeys.Build, true))
             {
                 Build(context);
                 input.ConsumeKeyboard();
             }
-            else if (input.IsKeyJustPressed(Key.Escape))
+            else if (keys.IsPressed(input, MapKeys.Cancel, true))
             {
                 // The second Esc leaves the tool.
                 if (state.PendingBlock == null)
@@ -89,7 +91,7 @@ public sealed class BlockTool : IMapTool
             return;
         }
 
-        if (input.IsKeyJustPressed(Key.Escape))
+        if (keys.IsPressed(input, MapKeys.Cancel, true))
         {
             state.PendingBlock = _drag == Drag.Draw ? null : _startBounds;
             _drag = Drag.None;
@@ -190,7 +192,7 @@ public sealed class BlockTool : IMapTool
         context.State.PendingBlock = null;
         context.Session.Selection = SelectTool.Outermost(context, result);
         var name = result.Created.FirstOrDefault(info => context.Session.Selection.Objects.Contains(info.Id))?.Name;
-        context.Say($"Built {name}. Drag again for the next one, or press V to select.");
+        context.Say($"Built {name}. Drag again for the next one, or press {MapKeys.Of(context).NameOf(MapKeys.ToolAction(SelectTool.ToolId))} to select.");
     }
 
     private static string? Request(IMapContext context, LevelBounds box)

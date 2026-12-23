@@ -23,7 +23,7 @@ namespace Fluint.Editor.Map.Rendering;
 ///     A view is only drawn again when something in it changed. An editor waits for its user most of the time, and a laptop
 ///     should stay cool meanwhile.
 /// </remarks>
-public sealed class MapRenderer : IDisposable
+internal sealed class MapRenderer : IDisposable
 {
     private const float Pull = 0.0015f;
 
@@ -47,10 +47,11 @@ public sealed class MapRenderer : IDisposable
     private string _highlightsOf = "";
     private int _sceneVersion = -1;
 
-    public MapRenderer(IGraphicsFactory factory)
+    public MapRenderer(IGraphicsFactory factory, Palette palette)
     {
+        Palette = palette;
         _factory = factory;
-        _geometry = new LevelGeometry(factory);
+        _geometry = new LevelGeometry(factory, palette);
         _grid = new LineBatch(factory);
         _highlights = new LineBatch(factory);
         _commands = factory.CreateCommandList();
@@ -78,6 +79,11 @@ public sealed class MapRenderer : IDisposable
         _hiddenLines = Pipeline(lineVertex, linePixel, blend, behind, bothSides);
         _faces = Pipeline(faceVertex, facePixel, opaque, solid, outside);
         _tint = Pipeline(faceVertex, facePixel, blend, inFront, outside);
+    }
+
+    private Palette Palette
+    {
+        get;
     }
 
     /// <summary>How many views were really drawn and how many chunks copied. For measuring.</summary>
@@ -297,7 +303,7 @@ public sealed class MapRenderer : IDisposable
             {
                 var isAxis = Math.Abs(position) < step * 0.01f;
                 var isMajor = Math.Abs(position / (step * part) - MathF.Round(position / (step * part))) < 0.01f;
-                _grid.Line(center + from * step, center + to * step, isAxis ? axis : isMajor ? 0x59626F : 0x3A414C, isAxis ? 1.4f : 1);
+                _grid.Line(center + from * step, center + to * step, isAxis ? axis : isMajor ? Palette.GroundMajor : Palette.GroundMinor, isAxis ? 1.4f : 1);
             }
         }
 

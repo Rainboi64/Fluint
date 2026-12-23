@@ -1,0 +1,252 @@
+//
+// MapKeys.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Fluint.Editor.Map.Tools;
+using Fluint.Layer.Editor.Tools;
+using Fluint.Layer.Input;
+using Fluint.Layer.Levels.Map;
+
+namespace Fluint.Editor.Map;
+
+/// <summary>
+///     The keys of the map editor. Every action has a name such as <c>map.undo</c>, and the keys for it are in the program's
+///     settings file for key bindings, where a person can change them. Nothing else in this module names a key for an action.
+/// </summary>
+/// <remarks>
+///     <para>
+///         The keys written here are only the defaults: they are added to the file the first time. An action with empty
+///         combinations in the file has no key.
+///     </para>
+///     <para>
+///         Left and right keys are the same, and so are Ctrl and Cmd: a combination with either of them works with both. That is
+///         what people expect who use a Mac today and Windows tomorrow.
+///     </para>
+/// </remarks>
+public sealed class MapKeys
+{
+    public const string New = "map.file.new", Open = "map.file.open", Save = "map.file.save", SaveAs = "map.file.save_as",
+        Export = "map.file.export";
+
+    public const string Undo = "map.undo", Redo = "map.redo", Duplicate = "map.duplicate", Delete = "map.delete",
+        SelectAll = "map.select_all", SelectNothing = "map.select_nothing", Group = "map.group", Ungroup = "map.ungroup",
+        Hide = "map.hide", ShowAll = "map.show_all";
+
+    public const string Frame = "map.show_selection", Maximise = "map.one_view", GridSmaller = "map.grid.smaller",
+        GridLarger = "map.grid.larger", Snap = "map.grid.snap";
+
+    public const string Move = "map.gizmo.move", Rotate = "map.gizmo.rotate", Resize = "map.gizmo.resize";
+
+    public const string NudgeLeft = "map.nudge.left", NudgeRight = "map.nudge.right", NudgeUp = "map.nudge.up",
+        NudgeDown = "map.nudge.down", NudgeCloser = "map.nudge.closer", NudgeAway = "map.nudge.away";
+
+    public const string FlyForward = "map.fly.forward", FlyBack = "map.fly.back", FlyLeft = "map.fly.left", FlyRight = "map.fly.right",
+        FlyUp = "map.fly.up", FlyDown = "map.fly.down";
+
+    /// <summary>Build what is drawn; and stop, or throw it away.</summary>
+    public const string Build = "map.build", Cancel = "map.cancel";
+
+    /// <summary>For working on the faces and corners of one solid, which is not built yet.</summary>
+    public const string EditMode = "map.edit_mode";
+
+    private static readonly (string Action, Key[] Main, Key[] Second)[] Defaults =
+    [
+        (New, [Key.LeftControl, Key.N], []), (Open, [Key.LeftControl, Key.O], []), (Save, [Key.LeftControl, Key.S], []),
+        (SaveAs, [Key.LeftControl, Key.LeftShift, Key.S], []), (Export, [Key.LeftControl, Key.E], []),
+        (Undo, [Key.LeftControl, Key.Z], []), (Redo, [Key.LeftControl, Key.LeftShift, Key.Z], [Key.LeftControl, Key.Y]),
+        (Duplicate, [Key.LeftControl, Key.D], []), (Delete, [Key.Delete], [Key.Backspace]),
+        (SelectAll, [Key.LeftControl, Key.A], []), (SelectNothing, [Key.Escape], []),
+        (Group, [Key.LeftControl, Key.G], []), (Ungroup, [Key.LeftControl, Key.LeftShift, Key.G], []),
+        (Hide, [Key.H], []), (ShowAll, [Key.LeftShift, Key.H], []),
+        (Frame, [Key.F], []), (Maximise, [Key.Space], []),
+        (GridSmaller, [Key.LeftBracket], []), (GridLarger, [Key.RightBracket], []), (Snap, [Key.G], []),
+        (Move, [Key.W], []), (Rotate, [Key.E], []), (Resize, [Key.R], []),
+        (NudgeLeft, [Key.Left], []), (NudgeRight, [Key.Right], []), (NudgeUp, [Key.Up], []), (NudgeDown, [Key.Down], []),
+        (NudgeCloser, [Key.PageUp], []), (NudgeAway, [Key.PageDown], []),
+        (FlyForward, [Key.W], []), (FlyBack, [Key.S], []), (FlyLeft, [Key.A], []), (FlyRight, [Key.D], []),
+        (FlyUp, [Key.E], []), (FlyDown, [Key.Q], []),
+        (Build, [Key.Enter], [Key.KeyPadEnter]), (Cancel, [Key.Escape], []), (EditMode, [Key.Tab], [])
+    ];
+
+    private readonly Dictionary<string, Binding> _actions = [];
+    private readonly IBindingsManager? _manager;
+
+    /// <param name="manager">Where the settings are, or null for the defaults alone.</param>
+    public MapKeys(IBindingsManager? manager = null)
+    {
+        _manager = manager;
+        Define(Defaults);
+    }
+
+    /// <summary>What the key that most shortcuts begin with is called on this computer.</summary>
+    public static string Command => OperatingSystem.IsMacOS() ? "Cmd" : "Ctrl";
+
+    /// <summary>The keys that a tool should use: those of the editor it runs in.</summary>
+    public static MapKeys Of(IMapContext context)
+    {
+        return context is MapController map ? map.Keys : new MapKeys();
+    }
+
+    /// <summary>The action that chooses a tool.</summary>
+    public static string ToolAction(string tool)
+    {
+        return $"map.tool.{tool}";
+    }
+
+    /// <summary>Gives tools their default keys, for those that are new. A module can bring one while the program runs.</summary>
+    public void DefineTools(IEnumerable<IMapTool> tools)
+    {
+        Define(tools.Where(tool => !_actions.ContainsKey(ToolAction(tool.Id)))
+            .Select(tool => (ToolAction(tool.Id), (Key[])[tool.Shortcut], (Key[])[])).ToList());
+    }
+
+    /// <summary>Whether the keys of an action went down in this frame.</summary>
+    /// <param name="input">Keys that somebody used already do not count.</param>
+    /// <param name="action">One of the names in this class.</param>
+    /// <param name="anyModifiers">True when Shift, Alt and the like may be down as well, as for Esc in the middle of a drag.</param>
+    public bool IsPressed(InputFrame input, string action, bool anyModifiers = false)
+    {
+        return input.KeyboardAvailable && IsPressed(input.Raw, action, anyModifiers);
+    }
+
+    /// <inheritdoc cref="IsPressed(InputFrame,string,bool)" />
+    public bool IsPressed(IInputManager input, string action, bool anyModifiers = false)
+    {
+        return CombinationsOf(action).Any(keys =>
+        {
+            var triggers = keys.Where(key => !Chord.IsModifier(key)).ToList();
+            return triggers.Count > 0 && triggers.All(input.IsKeyHeld) && triggers.Any(input.IsKeyJustPressed)
+                   && ModifiersFit(input, keys, anyModifiers);
+        });
+    }
+
+    /// <summary>Whether the keys of an action are down.</summary>
+    public bool IsHeld(IInputManager input, string action)
+    {
+        return CombinationsOf(action).Any(keys => keys.Where(key => !Chord.IsModifier(key)).All(input.IsKeyHeld)
+                                                  && ModifiersFit(input, keys, true));
+    }
+
+    /// <summary>The first combination of an action as a person reads it, for example "Cmd+Z". Empty when it has none.</summary>
+    public string NameOf(string action)
+    {
+        if (CombinationsOf(action).FirstOrDefault() is not { } keys)
+        {
+            return "";
+        }
+
+        var words = new List<string>();
+        Add(keys.Any(IsCommand), Command);
+        Add(keys.Any(IsAlt), "Alt");
+        Add(keys.Any(IsShift), "Shift");
+        return string.Join("+", words.Concat(keys.Where(key => !Chord.IsModifier(key)).Select(NameOf)));
+
+        void Add(bool isThere, string word)
+        {
+            if (isThere)
+            {
+                words.Add(word);
+            }
+        }
+    }
+
+    /// <summary>A text for a tooltip with the keys behind it: "Undo (Cmd+Z)".</summary>
+    public string Describe(string text, string action)
+    {
+        return NameOf(action) is { Length: > 0 } keys ? $"{text} ({keys})" : text;
+    }
+
+    private void Define(IReadOnlyCollection<(string Action, Key[] Main, Key[] Second)> defaults)
+    {
+        var isNew = false;
+        foreach (var (action, main, second) in defaults)
+        {
+            var binding = _manager?.GetBinding(action);
+            if (binding == null)
+            {
+                binding = new Binding { Tag = action, MainCombination = main, SecondaryCombination = second };
+                _manager?.LoadBinding(binding);
+                isNew = true;
+            }
+
+            _actions[action] = binding;
+        }
+
+        if (!isNew || _manager == null)
+        {
+            return;
+        }
+
+        try
+        {
+            // Into the file, so that a person who wants other keys finds them there by name.
+            _manager.SaveCurrentCollection("default");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            // A program folder that cannot be written to: the defaults work all the same.
+        }
+    }
+
+    private IEnumerable<Key[]> CombinationsOf(string action)
+    {
+        if (!_actions.TryGetValue(action, out var binding))
+        {
+            return [];
+        }
+
+        return ((Key[]?[])[binding.MainCombination, binding.SecondaryCombination]).Where(keys => keys is { Length: > 0 })!;
+    }
+
+    private static bool ModifiersFit(IInputManager input, Key[] keys, bool more)
+    {
+        return Fits(keys.Any(IsCommand), input.IsCommandHeld()) && Fits(keys.Any(IsShift), input.IsShiftHeld())
+                                                                && Fits(keys.Any(IsAlt), input.IsAltHeld());
+
+        bool Fits(bool isWanted, bool isHeld)
+        {
+            return isWanted == isHeld || (more && isHeld);
+        }
+    }
+
+    private static bool IsCommand(Key key)
+    {
+        return key is Key.LeftControl or Key.RightControl or Key.LeftSuper or Key.RightSuper;
+    }
+
+    private static bool IsShift(Key key)
+    {
+        return key is Key.LeftShift or Key.RightShift;
+    }
+
+    private static bool IsAlt(Key key)
+    {
+        return key is Key.LeftAlt or Key.RightAlt;
+    }
+
+    private static string NameOf(Key key)
+    {
+        return key switch
+        {
+            Key.LeftBracket => "[",
+            Key.RightBracket => "]",
+            Key.Comma => ",",
+            Key.Period => ".",
+            Key.Minus => "-",
+            Key.Equal => "=",
+            Key.Slash => "/",
+            Key.Semicolon => ";",
+            Key.Escape => "Esc",
+            Key.PageUp => "Page Up",
+            Key.PageDown => "Page Down",
+            >= Key.D0 and <= Key.D9 => ((char)key).ToString(),
+            _ => key.ToString()
+        };
+    }
+}

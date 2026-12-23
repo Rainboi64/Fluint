@@ -21,13 +21,20 @@ using Vector2 = System.Numerics.Vector2;
 namespace Fluint.Editor.Map.Ui;
 
 /// <summary>The panel on the right. It shows what the next click or key would work on: the selection, or the next block.</summary>
-internal sealed class Inspector(MapController map)
+internal sealed class Inspector(MapController map, Theme theme)
 {
     private static readonly string[] Selection = ["@selection"];
 
     private readonly Dictionary<string, IReadOnlyList<(Vector2, Vector2)>> _icons = [];
     private IReadOnlyList<OperationInfo>? _iconsOf;
+    private readonly Fields _fields = new(theme);
     private string _newProperty = "";
+
+    private Fields Fields => _fields;
+
+    private Theme Theme => theme;
+
+    private Palette Palette => theme.Palette;
 
     public void Draw()
     {
@@ -113,12 +120,12 @@ internal sealed class Inspector(MapController map)
         ImGui.Dummy(new Vector2(0, 4));
         var width = MathF.Floor((ImGui.GetContentRegionAvail().X - Theme.Space) / 2);
         ImGui.BeginDisabled(preview.Problem != null);
-        if (Primary("Build", width))
+        if (Primary(theme, "Build", width))
         {
             BlockTool.Build(map);
         }
 
-        Theme.Tooltip("Enter");
+        Theme.Tooltip(map.Keys.NameOf(MapKeys.Build));
         ImGui.EndDisabled();
         ImGui.SameLine();
         if (ImGui.Button("Discard", new Vector2(width, 30)))
@@ -126,7 +133,7 @@ internal sealed class Inspector(MapController map)
             state.PendingBlock = null;
         }
 
-        Theme.Tooltip("Esc");
+        Theme.Tooltip(map.Keys.NameOf(MapKeys.Cancel));
     }
 
     private void DrawPicker(IReadOnlyList<OperationInfo> shapes)
@@ -466,7 +473,7 @@ internal sealed class Inspector(MapController map)
             actions.Duplicate();
         }
 
-        Theme.Tooltip($"{Shortcuts.Command}+D");
+        Theme.Tooltip(map.Keys.NameOf(MapKeys.Duplicate));
         ImGui.SameLine();
         if (ImGui.Button("Turn 90°", size))
         {
@@ -492,14 +499,15 @@ internal sealed class Inspector(MapController map)
             ImGui.EndDisabled();
         }
 
-        Theme.Tooltip(objects.Any(item => item.Kind == LevelObjectKind.Group) ? $"{Shortcuts.Command}+Shift+G" : $"{Shortcuts.Command}+G, with two objects or more");
+        Theme.Tooltip(objects.Any(item => item.Kind == LevelObjectKind.Group) ? map.Keys.NameOf(MapKeys.Ungroup)
+            : $"{map.Keys.NameOf(MapKeys.Group)}, with two objects or more");
         ImGui.SameLine();
         if (ImGui.Button("Delete", size))
         {
             actions.Delete();
         }
 
-        Theme.Tooltip("Delete");
+        Theme.Tooltip(map.Keys.NameOf(MapKeys.Delete));
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -518,11 +526,13 @@ internal sealed class Inspector(MapController map)
         }
 
         Theme.Heading("Getting around");
+        var keys = map.Keys;
+        var fly = string.Concat(((string[])[MapKeys.FlyForward, MapKeys.FlyLeft, MapKeys.FlyBack, MapKeys.FlyRight]).Select(keys.NameOf));
         foreach (var (what, how) in ((string, string)[])
                  [
-                     ("Draw a block", "B, then drag"), ("Select", "V, then click"), ("Zoom", "wheel"), ("Move the view", "right drag"),
-                     ("Look and fly in 3D", "right + WASD"), ("Circle in 3D", "middle drag"), ("Show selection", "F"),
-                     ("One view, four views", "Space"), ("Grid size", "[  ]")
+                     ("Draw a block", $"{keys.NameOf(MapKeys.ToolAction(BlockTool.ToolId))}, then drag"), ("Select", $"{keys.NameOf(MapKeys.ToolAction(SelectTool.ToolId))}, then click"), ("Zoom", "wheel"), ("Move the view", "right drag"),
+                     ("Look and fly in 3D", $"right + {fly}"), ("Circle in 3D", "middle drag"), ("Show selection", keys.NameOf(MapKeys.Frame)),
+                     ("One view, four views", keys.NameOf(MapKeys.Maximise)), ("Grid size", $"{keys.NameOf(MapKeys.GridSmaller)}  {keys.NameOf(MapKeys.GridLarger)}")
                  ])
         {
             Fields.Label(what, 156);
@@ -534,7 +544,7 @@ internal sealed class Inspector(MapController map)
     // Pieces
     // ---------------------------------------------------------------------------------------------------------
 
-    private static void Title(string text)
+    private void Title(string text)
     {
         var at = ImGui.GetCursorScreenPos();
         var list = ImGui.GetWindowDrawList();
@@ -544,7 +554,7 @@ internal sealed class Inspector(MapController map)
         ImGui.Dummy(new Vector2(0, 20));
     }
 
-    private static void Hint(string text)
+    private void Hint(string text)
     {
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(Palette.Muted));
         ImGui.PushTextWrapPos();
@@ -554,18 +564,19 @@ internal sealed class Inspector(MapController map)
     }
 
     /// <summary>The one button of a panel that most people want.</summary>
-    internal static bool Primary(string text, float width)
+    internal static bool Primary(Theme theme, string text, float width)
     {
-        ImGui.PushStyleColor(ImGuiCol.Button, Theme.Vector(Palette.Accent));
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.Vector(0xFFC673));
-        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Theme.Vector(0xD99A42));
-        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(Palette.Backdrop));
+        var palette = theme.Palette;
+        ImGui.PushStyleColor(ImGuiCol.Button, Theme.Vector(palette.Accent));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Theme.Vector(palette.AccentHover));
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Theme.Vector(palette.AccentPressed));
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(palette.Backdrop));
         var pressed = ImGui.Button(text, new Vector2(width, 30));
         ImGui.PopStyleColor(4);
         return pressed;
     }
 
-    private static bool Toggle(string text, bool on)
+    private bool Toggle(string text, bool on)
     {
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(on ? Palette.Accent : Palette.Text));
         ImGui.PushStyleColor(ImGuiCol.Button, on ? Theme.Vector(Palette.Accent, 0.16f) : Theme.Vector(Palette.Raised));

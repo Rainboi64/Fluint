@@ -53,7 +53,10 @@ public interface IMapTool : IModule
         get;
     }
 
-    /// <summary>Chooses it. Pressed alone, without modifiers.</summary>
+    /// <summary>
+    ///     The key that chooses it, until the person sets another one: the key binding is called <c>map.tool.</c> and then
+    ///     <see cref="Id" />.
+    /// </summary>
     Key Shortcut
     {
         get;

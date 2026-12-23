@@ -17,26 +17,28 @@ namespace Fluint.Editor.Map.Ui;
 ///     ImGui keeps styles and fonts for the whole program. This editor puts its own on at the start of a frame and takes them
 ///     off at the end, so the old editor's look is not touched and nothing stays behind when the module is replaced.
 /// </remarks>
-internal static class Theme
+internal sealed class Theme(Palette palette)
 {
     public const float Space = 8, Padding = 12, Row = 26, Small = 13;
 
     private const int Vars = 13;
 
-    private static readonly (ImGuiCol Slot, uint Color, float Opacity)[] Colors =
+    private readonly (ImGuiCol Slot, uint Color, float Opacity)[] _colors =
     [
-        (ImGuiCol.Text, Palette.Text, 1), (ImGuiCol.TextDisabled, Palette.Muted, 1),
-        (ImGuiCol.WindowBg, Palette.Panel, 1), (ImGuiCol.ChildBg, Palette.Panel, 1), (ImGuiCol.PopupBg, Palette.Raised, 1),
-        (ImGuiCol.MenuBarBg, Palette.Panel, 1), (ImGuiCol.Border, Palette.Pressed, 0.7f), (ImGuiCol.BorderShadow, 0, 0),
-        (ImGuiCol.FrameBg, Palette.Backdrop, 1), (ImGuiCol.FrameBgHovered, Palette.Raised, 1), (ImGuiCol.FrameBgActive, Palette.Backdrop, 1),
-        (ImGuiCol.Button, Palette.Raised, 1), (ImGuiCol.ButtonHovered, Palette.Hover, 1), (ImGuiCol.ButtonActive, Palette.Pressed, 1),
-        (ImGuiCol.Header, Palette.Raised, 1), (ImGuiCol.HeaderHovered, Palette.Hover, 1), (ImGuiCol.HeaderActive, Palette.Pressed, 1),
-        (ImGuiCol.CheckMark, Palette.Accent, 1), (ImGuiCol.TextSelectedBg, Palette.Accent, 0.35f),
-        (ImGuiCol.Separator, Palette.Border, 1), (ImGuiCol.TitleBg, Palette.Raised, 1), (ImGuiCol.TitleBgActive, Palette.Raised, 1),
-        (ImGuiCol.ModalWindowDimBg, Palette.Backdrop, 0.6f), (ImGuiCol.ScrollbarBg, Palette.Panel, 0),
-        (ImGuiCol.ScrollbarGrab, Palette.Hover, 1), (ImGuiCol.ScrollbarGrabHovered, Palette.Pressed, 1),
-        (ImGuiCol.ScrollbarGrabActive, Palette.Faint, 1), (ImGuiCol.NavCursor, Palette.Accent, 0.8f)
+        (ImGuiCol.Text, palette.Text, 1), (ImGuiCol.TextDisabled, palette.Muted, 1),
+        (ImGuiCol.WindowBg, palette.Panel, 1), (ImGuiCol.ChildBg, palette.Panel, 1), (ImGuiCol.PopupBg, palette.Raised, 1),
+        (ImGuiCol.MenuBarBg, palette.Panel, 1), (ImGuiCol.Border, palette.Pressed, 0.7f), (ImGuiCol.BorderShadow, 0, 0),
+        (ImGuiCol.FrameBg, palette.Backdrop, 1), (ImGuiCol.FrameBgHovered, palette.Raised, 1), (ImGuiCol.FrameBgActive, palette.Backdrop, 1),
+        (ImGuiCol.Button, palette.Raised, 1), (ImGuiCol.ButtonHovered, palette.Hover, 1), (ImGuiCol.ButtonActive, palette.Pressed, 1),
+        (ImGuiCol.Header, palette.Raised, 1), (ImGuiCol.HeaderHovered, palette.Hover, 1), (ImGuiCol.HeaderActive, palette.Pressed, 1),
+        (ImGuiCol.CheckMark, palette.Accent, 1), (ImGuiCol.TextSelectedBg, palette.Accent, 0.35f),
+        (ImGuiCol.Separator, palette.Border, 1), (ImGuiCol.TitleBg, palette.Raised, 1), (ImGuiCol.TitleBgActive, palette.Raised, 1),
+        (ImGuiCol.ModalWindowDimBg, palette.Backdrop, 0.6f), (ImGuiCol.ScrollbarBg, palette.Panel, 0),
+        (ImGuiCol.ScrollbarGrab, palette.Hover, 1), (ImGuiCol.ScrollbarGrabHovered, palette.Pressed, 1),
+        (ImGuiCol.ScrollbarGrabActive, palette.Faint, 1), (ImGuiCol.NavCursor, palette.Accent, 0.8f)
     ];
+
+    public Palette Palette => palette;
 
     public static uint Color(uint rgb, float opacity = 1)
     {
@@ -50,9 +52,9 @@ internal static class Theme
         return new Vector4(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, opacity);
     }
 
-    public static void Push()
+    public void Push()
     {
-        foreach (var (slot, color, opacity) in Colors)
+        foreach (var (slot, color, opacity) in _colors)
         {
             ImGui.PushStyleColor(slot, Vector(color, opacity));
         }
@@ -72,10 +74,10 @@ internal static class Theme
         ImGui.PushStyleVar(ImGuiStyleVar.WindowTitleAlign, new Vector2(0, 0.5f));
     }
 
-    public static void Pop()
+    public void Pop()
     {
         ImGui.PopStyleVar(Vars);
-        ImGui.PopStyleColor(Colors.Length);
+        ImGui.PopStyleColor(_colors.Length);
     }
 
     public static float Width(string text, float size)
@@ -89,7 +91,7 @@ internal static class Theme
     }
 
     /// <summary>A small grey heading above a group of fields.</summary>
-    public static void Heading(string text)
+    public void Heading(string text)
     {
         ImGui.Dummy(new Vector2(0, 2));
         var at = ImGui.GetCursorScreenPos();

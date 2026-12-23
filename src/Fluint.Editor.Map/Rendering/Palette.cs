@@ -5,34 +5,58 @@
 //
 
 using System;
+using System.Globalization;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI;
 
 namespace Fluint.Editor.Map.Rendering;
 
-/// <summary>Every colour of the map editor, in one place.</summary>
-/// <remarks>
-///     The surfaces are quiet greys with a little blue, so that colour always means something: amber is the selection and what
-///     can be grabbed, mint is not built yet, violet belongs to somebody else, and red, green and blue are the axes and
-///     nothing else.
-/// </remarks>
-internal static class Palette
+/// <summary>The colours of the map editor as numbers, read from <see cref="MapColors" /> in the theme settings.</summary>
+internal sealed class Palette
 {
-    // Surfaces, from the back to the front.
-    public const uint Backdrop = 0x101216, Pane = 0x16191E, Panel = 0x1C1F25, Raised = 0x262A32, Hover = 0x313742, Pressed = 0x3B4250,
-        Border = 0x2A2F38;
-
-    public const uint Text = 0xDDE1E8, Muted = 0x8D95A3, Faint = 0x5E6673;
-    public const uint Accent = 0xF2B155, Pending = 0x6FD6B4, Problem = 0xF07A72, Other = 0xAE8CFF;
-    public const uint AxisX = 0xE5626B, AxisY = 0x7DC25F, AxisZ = 0x5A9CF0;
-
-    // In the views.
-    public const uint Wire = 0x8C98AB, Entity = 0x5CC4D6, Hovered = 0xF7F9FC;
-    public const uint GridMinor = 0x1D2127, GridMajor = 0x272C34, GridCoarse = 0x343B46;
-
     private static readonly Vector3 Light = Vector3.Normalize(new Vector3(0.45f, 1, 0.65f));
 
-    public static uint Of(MapColor color)
+    public Palette(MapColors? colors = null)
+    {
+        colors ??= new MapColors();
+        var defaults = new MapColors();
+        Backdrop = Read(colors.Backdrop, defaults.Backdrop);
+        Pane = Read(colors.Pane, defaults.Pane);
+        Panel = Read(colors.Panel, defaults.Panel);
+        Raised = Read(colors.Raised, defaults.Raised);
+        Hover = Read(colors.Hover, defaults.Hover);
+        Pressed = Read(colors.Pressed, defaults.Pressed);
+        Border = Read(colors.Border, defaults.Border);
+        Text = Read(colors.Text, defaults.Text);
+        Muted = Read(colors.Muted, defaults.Muted);
+        Faint = Read(colors.Faint, defaults.Faint);
+        Accent = Read(colors.Accent, defaults.Accent);
+        AccentHover = Read(colors.AccentHover, defaults.AccentHover);
+        AccentPressed = Read(colors.AccentPressed, defaults.AccentPressed);
+        Pending = Read(colors.Pending, defaults.Pending);
+        Problem = Read(colors.Problem, defaults.Problem);
+        Other = Read(colors.Other, defaults.Other);
+        AxisX = Read(colors.AxisX, defaults.AxisX);
+        AxisY = Read(colors.AxisY, defaults.AxisY);
+        AxisZ = Read(colors.AxisZ, defaults.AxisZ);
+        Wire = Read(colors.Wire, defaults.Wire);
+        Entity = Read(colors.Entity, defaults.Entity);
+        Hovered = Read(colors.Hovered, defaults.Hovered);
+        Surface = Read(colors.Surface, defaults.Surface);
+        GridMinor = Read(colors.GridMinor, defaults.GridMinor);
+        GridMajor = Read(colors.GridMajor, defaults.GridMajor);
+        GridCoarse = Read(colors.GridCoarse, defaults.GridCoarse);
+        GroundMinor = Read(colors.GroundMinor, defaults.GroundMinor);
+        GroundMajor = Read(colors.GroundMajor, defaults.GroundMajor);
+    }
+
+    // Red, green and blue, one byte each.
+    public readonly uint Backdrop, Pane, Panel, Raised, Hover, Pressed, Border, Text, Muted,
+        Faint, Accent, AccentHover, AccentPressed, Pending, Problem, Other, AxisX, AxisY,
+        AxisZ, Wire, Entity, Hovered, Surface, GridMinor, GridMajor, GridCoarse, GroundMinor, GroundMajor;
+
+    public uint Of(MapColor color)
     {
         return color switch
         {
@@ -56,11 +80,23 @@ internal static class Palette
     ///     The colour of a face in the 3D view. Until there are textures, every material name gets a quiet colour of its own,
     ///     always the same one; the light only depends on the direction, so that edges can be told apart.
     /// </summary>
-    public static Vector3 Shade(string material, bool isEntity, Vector3 normal)
+    public Vector3 Shade(string material, bool isEntity, Vector3 normal)
     {
-        var color = isEntity ? Rgb(Entity) : material.Length == 0 ? new Vector3(0.60f, 0.62f, 0.66f) : Tint(material);
+        var color = isEntity ? Rgb(Entity) : material.Length == 0 ? Rgb(Surface) : Tint(material);
         var light = 0.5f + 0.36f * Vector3.Dot(normal, Light) + 0.06f * normal.X;
         return color * Math.Clamp(light, 0.16f, 1);
+    }
+
+    private static uint Read(string? text, string otherwise)
+    {
+        return TryRead(text, out var color) || TryRead(otherwise, out color) ? color : 0;
+    }
+
+    private static bool TryRead(string? text, out uint color)
+    {
+        text = text?.Trim().TrimStart('#') ?? "";
+        color = 0;
+        return text.Length == 6 && uint.TryParse(text, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out color);
     }
 
     private static Vector3 Tint(string material)

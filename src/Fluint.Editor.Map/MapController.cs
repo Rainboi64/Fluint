@@ -49,11 +49,13 @@ public sealed class MapController : IMapContext
     /// <param name="documents">Makes new levels.</param>
     /// <param name="triangulator">For the faces in the 3D view.</param>
     /// <param name="tools">Asked for on every frame, because tools can be added and replaced while the program runs.</param>
+    /// <param name="keys">Which keys do what, or null for the defaults.</param>
     public MapController(LevelWorkspace workspace, ILevelEditor editor, ILevelDocuments documents,
-        ISolidTriangulator triangulator, Func<IEnumerable<IMapTool>> tools)
+        ISolidTriangulator triangulator, Func<IEnumerable<IMapTool>> tools, MapKeys? keys = null)
     {
         _workspace = workspace;
         _tools = tools;
+        Keys = keys ?? new MapKeys();
         Editor = editor;
         Documents = documents;
         Scene = new MapScene(triangulator);
@@ -74,6 +76,12 @@ public sealed class MapController : IMapContext
     }
 
     public PaneLayout Layout => _layout;
+
+    /// <summary>Which keys do what.</summary>
+    public MapKeys Keys
+    {
+        get;
+    }
 
     /// <summary>The last thing to tell the person, and whether something went wrong.</summary>
     public (string Text, bool IsProblem, double Age) Message
@@ -309,7 +317,7 @@ public sealed class MapController : IMapContext
 
         if (!IsDragging)
         {
-            _navigation.Update(State, Session, View, HasPointer, SelectionBounds?.Center ?? View.Camera.Target, frame);
+            _navigation.Update(State, Session, View, HasPointer, SelectionBounds?.Center ?? View.Camera.Target, frame, Keys);
             View = ViewOf(State.ActiveView, pane.Size);
         }
 
@@ -375,6 +383,7 @@ public sealed class MapController : IMapContext
     private void ChooseTool()
     {
         Tools = [.. _tools().OrderBy(tool => tool.Order).ThenBy(tool => tool.Id, StringComparer.Ordinal)];
+        Keys.DefineTools(Tools);
         var wanted = Tools.FirstOrDefault(tool => tool.Id == State.Tool) ?? Tools.FirstOrDefault();
         if (ReferenceEquals(wanted, _activeTool))
         {

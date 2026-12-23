@@ -19,7 +19,7 @@ namespace Fluint.Editor.Map.Rendering;
 ///     level whenever a single crate moves. So the objects are packed into chunks, and only a chunk with a changed object
 ///     in it is copied again.
 /// </remarks>
-internal sealed class LevelGeometry(IGraphicsFactory factory) : IDisposable
+internal sealed class LevelGeometry(IGraphicsFactory factory, Palette palette) : IDisposable
 {
     public const int ChunkSize = 64;
 
@@ -91,7 +91,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory) : IDisposable
 
             if (free == _chunks.Count * ChunkSize)
             {
-                _chunks.Add(new Chunk(new LineBatch(factory)));
+                _chunks.Add(new Chunk(new LineBatch(factory), palette));
             }
 
             _chunks[free / ChunkSize].Items[free % ChunkSize] = item;
@@ -99,7 +99,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory) : IDisposable
         }
     }
 
-    private sealed class Chunk(LineBatch batch)
+    private sealed class Chunk(LineBatch batch, Palette palette)
     {
         private readonly (SceneObject? Item, int Version)[] _filled = new (SceneObject?, int)[ChunkSize];
 
@@ -135,10 +135,10 @@ internal sealed class LevelGeometry(IGraphicsFactory factory) : IDisposable
                     continue;
                 }
 
-                AddLines(batch, item, item.Class == null ? Palette.Wire : Palette.Entity, 1);
+                AddLines(batch, item, item.Class == null ? palette.Wire : palette.Entity, 1);
                 foreach (var face in item.Faces)
                 {
-                    AddFace(batch, item, face, new Vector4(Palette.Shade(face.Material, item.Class != null, face.Normal), 1));
+                    AddFace(batch, item, face, new Vector4(palette.Shade(face.Material, item.Class != null, face.Normal), 1));
                 }
             }
 

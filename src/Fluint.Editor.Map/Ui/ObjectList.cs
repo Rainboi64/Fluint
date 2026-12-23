@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Fluint.Editor.Map.Rendering;
 using Fluint.Editor.Map.Scene;
+using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using ImGuiNET;
@@ -17,7 +18,7 @@ using Vector2 = System.Numerics.Vector2;
 namespace Fluint.Editor.Map.Ui;
 
 /// <summary>The panel on the left: everything in the level by name, groups with their members, and layers.</summary>
-internal sealed class ObjectList(MapController map)
+internal sealed class ObjectList(MapController map, Theme theme)
 {
     private const float RowHeight = 24;
 
@@ -26,6 +27,10 @@ internal sealed class ObjectList(MapController map)
     private string _filter = "";
     private LevelSelection? _seen;
     private (int, int, string) _rowsOf = (-1, 0, "");
+
+    private Theme Theme => theme;
+
+    private Palette Palette => theme.Palette;
 
     public void Draw()
     {
@@ -42,7 +47,7 @@ internal sealed class ObjectList(MapController map)
             ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(Palette.Muted));
             ImGui.PushTextWrapPos();
             ImGui.TextUnformatted(_filter.Length > 0 ? "Nothing has that in its name."
-                : "The level is empty. Press B and drag a rectangle in the top view.");
+                : $"The level is empty. Press {map.Keys.NameOf(MapKeys.ToolAction(BlockTool.ToolId))} and drag a rectangle in the top view.");
             ImGui.PopTextWrapPos();
             ImGui.PopStyleColor();
         }
@@ -134,7 +139,7 @@ internal sealed class ObjectList(MapController map)
             list.AddCircleFilled(new Vector2(at.X + width - 34, middle), 3.5f, Theme.Color(Palette.Other));
             if (isHovered)
             {
-                ImGui.SetTooltip($"Selected by {MapWindow.NameOf(user)}");
+                ImGui.SetTooltip($"Selected by {user}");
             }
         }
 
@@ -273,12 +278,13 @@ internal sealed class ObjectList(MapController map)
 
     private Dictionary<StableId, string> Others()
     {
+        var names = MapWindow.NamesOf(map.Document.Sessions);
         var found = new Dictionary<StableId, string>();
         foreach (var session in map.Document.Sessions.Where(session => session != map.Session))
         {
             foreach (var id in session.Selection.Objects)
             {
-                found.TryAdd(id, session.User);
+                found.TryAdd(id, names[session]);
             }
         }
 

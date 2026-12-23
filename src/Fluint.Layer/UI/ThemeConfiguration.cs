@@ -335,4 +335,11 @@ public class ThemeConfiguration : IConfiguration
         get;
         set;
     }
+
+    /// <summary>The map editor, which has colours of its own. Those above are for the classic editor.</summary>
+    public MapColors Map
+    {
+        get;
+        set;
+    } = new();
 }

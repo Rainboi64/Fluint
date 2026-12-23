@@ -17,9 +17,13 @@ using Native = System.Numerics.Vector2;
 namespace Fluint.Editor.Map.Ui;
 
 /// <summary>Draws one of the views: grid, level, the marks of the tool, and what tells the views apart.</summary>
-internal sealed class PaneView(MapController map, MapRenderer renderer, bool isImageUpsideDown)
+internal sealed class PaneView(MapController map, MapRenderer renderer, Theme theme, bool isImageUpsideDown)
 {
     private const float LeastSpacing = 9;
+
+    private Theme Theme => theme;
+
+    private Palette Palette => theme.Palette;
 
     public void Draw(ImDrawListPtr list, LevelView kind, MapPane pane, Vector2 scale)
     {
@@ -40,7 +44,7 @@ internal sealed class PaneView(MapController map, MapRenderer renderer, bool isI
         var (top, bottom) = isImageUpsideDown ? (1f, 0f) : (0f, 1f);
         list.AddImage(picture.Id, min, max, new Native(0, top), new Native(1, bottom));
 
-        map.ActiveTool?.Draw(map, new ImGuiPainter(list, view, pane.Position));
+        map.ActiveTool?.Draw(map, new ImGuiPainter(list, view, pane.Position, theme));
         DrawLabels(list, view, pane);
         list.PopClipRect();
 
@@ -175,7 +179,7 @@ internal sealed class PaneView(MapController map, MapRenderer renderer, bool isI
     }
 
     // A bar with a round length between 50 and 125 points.
-    private static void DrawScale(ImDrawListPtr list, MapView view, Native at)
+    private void DrawScale(ImDrawListPtr list, MapView view, Native at)
     {
         var length = MathF.Pow(10, MathF.Floor(MathF.Log10(125 * view.Camera.Zoom)));
         foreach (var factor in (ReadOnlySpan<float>)[5, 2])

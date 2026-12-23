@@ -77,16 +77,18 @@ public sealed class SelectTool : IMapTool
 
     public string Hint(IMapContext context)
     {
+        var keys = MapKeys.Of(context);
+        var cancel = keys.NameOf(MapKeys.Cancel);
         return _drag switch
         {
-            Drag.Move => $"Shift: one direction only   Alt: leave a copy   {Shortcuts.Command}: no snapping   Esc: put it back",
-            Drag.Resize => $"{Shortcuts.Command}: no snapping   Esc: put it back",
-            Drag.Rotate => $"Steps of 15°   {Shortcuts.Command}: any angle   Esc: put it back",
+            Drag.Move => $"Shift: one direction only   Alt: leave a copy   {MapKeys.Command}: no snapping   {cancel}: put it back",
+            Drag.Resize => $"{MapKeys.Command}: no snapping   {cancel}: put it back",
+            Drag.Rotate => $"Steps of 15°   {MapKeys.Command}: any angle   {cancel}: put it back",
             Drag.Marquee => "To the right: what is completely inside   To the left: everything it touches",
             _ when context.Session.Selection.Objects.IsEmpty => "Click or drag a box to select   Shift: add or remove   Alt: one part of a group",
             _ => context.View.IsFlat
                 ? "Drag to move   Alt+drag: copy   Arrow keys: one grid step   Click again: what is underneath"
-                : "W move, E rotate, R resize   Drag the selection along the ground   Click again: what is behind"
+                : $"{keys.NameOf(MapKeys.Move)} move, {keys.NameOf(MapKeys.Rotate)} rotate, {keys.NameOf(MapKeys.Resize)} resize   Drag the selection along the ground   Click again: what is behind"
         };
     }
 
@@ -104,7 +106,7 @@ public sealed class SelectTool : IMapTool
             return;
         }
 
-        if (input.IsKeyJustPressed(Key.Escape))
+        if (MapKeys.Of(context).IsPressed(input, MapKeys.Cancel, true))
         {
             Cancel(context);
             input.ConsumeAll();

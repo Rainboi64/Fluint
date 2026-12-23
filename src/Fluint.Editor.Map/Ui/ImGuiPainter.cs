@@ -14,9 +14,11 @@ using Native = System.Numerics.Vector2;
 namespace Fluint.Editor.Map.Ui;
 
 /// <summary>Draws the marks of the tools over a view, with ImGui.</summary>
-internal sealed class ImGuiPainter(ImDrawListPtr list, MapView view, Vector2 origin) : IMapPainter
+internal sealed class ImGuiPainter(ImDrawListPtr list, MapView view, Vector2 origin, Theme theme) : IMapPainter
 {
     private const float Dash = 5;
+
+    private Palette Palette => theme.Palette;
 
     public MapView View => view;
 
@@ -113,7 +115,7 @@ internal sealed class ImGuiPainter(ImDrawListPtr list, MapView view, Vector2 ori
         return new Native(origin.X + point.X, origin.Y + point.Y);
     }
 
-    private static uint Color(MapColor color, float opacity = 1)
+    private uint Color(MapColor color, float opacity = 1)
     {
         return Theme.Color(Palette.Of(color), opacity);
     }

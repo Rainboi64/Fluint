@@ -30,6 +30,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\Fluint.Layer\Fluint.Layer.csproj"/>
+        <InternalsVisibleTo Include="Fluint.Editor.Map.Tests"/>
     </ItemGroup>
 
 </Project>
