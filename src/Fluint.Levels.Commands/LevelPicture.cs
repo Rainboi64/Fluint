@@ -11,7 +11,7 @@ using Fluint.Layer.Levels;
 namespace Fluint.Levels.Commands;
 
 [Command("level-picture", "Draws the current level into a PNG file in the folder \"pictures\" of the project and returns its path. " +
-                          "top, front (seen from the south) and side (seen from the east, z to the right) are drawings with a grid, " +
+                          "top, front (seen from the south) and side (seen from the west, z to the right) are drawings with a grid, " +
                           "coordinates in metres and names; perspective is shaded 3D.",
     Access = CommandAccess.Write)]
 public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRenderer? renderer = null,

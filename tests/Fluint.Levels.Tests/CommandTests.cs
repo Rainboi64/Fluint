@@ -75,6 +75,7 @@ public sealed class CommandTests : IDisposable
         Assert.True(made.GetProperty("created").GetArrayLength() > 20);
         Assert.NotEmpty(made.GetProperty("created")[0].GetProperty("id").GetString()!);
 
+        Assert.Contains("Name the objects", Fail("level-describe", new { geometry = true }));
         var pillar = Do("level-describe", new { objects = new[] { "pillar" }, geometry = true }).GetProperty("objects")[0];
         Assert.True(pillar.GetProperty("faces").GetArrayLength() > 3);
         var picture = Do("level-picture", new { view = "top", section = 1.5, focus = new[] { "hall" }, width = 300, height = 300 });

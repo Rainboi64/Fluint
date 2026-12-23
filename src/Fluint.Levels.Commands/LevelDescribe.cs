@@ -19,10 +19,20 @@ namespace Fluint.Levels.Commands;
 public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQueries? queries = null, ILevelEditor? editor = null)
     : LevelCommand<LevelDescribe.Arguments>(workspace)
 {
+    private const int MostWithGeometry = 10;
+
     protected override CommandResult Execute(Arguments arguments)
     {
         if (arguments.Objects.Length == 0)
         {
+            var count = Level.Objects().Count;
+            if (arguments.Geometry && count > MostWithGeometry)
+            {
+                // An agent reads every character of the answer, and all faces of a small house are 50,000 of them.
+                throw new LevelEditException("too_much", $"The geometry of all {count} objects is too long to read.",
+                    "Name the objects you need, or leave geometry off.");
+            }
+
             var level = Need(queries).Describe(Level, arguments.Geometry);
             return Answer(level, Table(level.Objects));
         }
@@ -58,7 +68,7 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
             init;
         } = [];
 
-        [Parameter("Include every face (side, normal, area, material, texture mapping) and vertex.")]
+        [Parameter("Include every face (side, normal, area, material, texture mapping) and vertex. Long, so name the objects.")]
         public bool Geometry
         {
             get;

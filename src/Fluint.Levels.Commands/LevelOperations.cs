@@ -18,7 +18,8 @@ public sealed class LevelOperations(ILevelEditor? editor = null) : LevelCommand<
         var operations = Need(editor).GetOperations();
         if (string.IsNullOrEmpty(arguments.Name))
         {
-            return Answer(new { Operations = operations.Select(operation => new { operation.Name, operation.Description }) },
+            // Callers get the text and the data, so the descriptions are only in one of them.
+            return Answer(new { Operations = operations.Select(operation => operation.Name) },
                 string.Join('\n', operations.Select(operation => $"{operation.Name}: {operation.Description}")));
         }
 
