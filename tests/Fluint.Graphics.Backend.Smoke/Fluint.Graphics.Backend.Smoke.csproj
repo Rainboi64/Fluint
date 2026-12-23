@@ -8,12 +8,15 @@
         <TargetFramework>net11.0</TargetFramework>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <IsPackable>false</IsPackable>
+        <!-- Metal types are only touched when that backend is asked for. -->
+        <NoWarn>$(NoWarn);CA1416</NoWarn>
         <RootNamespace>Fluint.Graphics.Backend.Smoke</RootNamespace>
     </PropertyGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\..\src\Fluint.Graphics.API.GL33\Fluint.Graphics.API.GL33.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Graphics.API.GL46\Fluint.Graphics.API.GL46.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Graphics.API.Metal\Fluint.Graphics.API.Metal.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Graphics.Base\Fluint.Graphics.Base.csproj"/>
     </ItemGroup>
 
