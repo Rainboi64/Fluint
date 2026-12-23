@@ -60,7 +60,7 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Fluint.Input.Base", "src\Fl
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tests", "Tests", "{6E5F9DD2-83BD-4231-B86F-FE85214E0F30}"
 EndProject
-Project("{6EC3EE1D-3C4E-46DD-8F32-0CC8E7565705}") = "Fluint.Layer.Tests", "tests\Fluint.Layer.Tests\Fluint.Layer.Tests.fsproj", "{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fluint.Layer.Tests", "tests\Fluint.Layer.Tests\Fluint.Layer.Tests.csproj", "{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "ImplementationTests", "ImplementationTests", "{B9E73B85-FC70-491D-AE3F-75D488D92425}"
 EndProject
@@ -558,12 +558,12 @@ Global
 		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Debug|x64.Build.0 = Debug|Any CPU
 		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Debug|x86.ActiveCfg = Debug|Any CPU
 		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Debug|x86.Build.0 = Debug|Any CPU
-		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Release With Modules Setup|Any CPU.ActiveCfg = Release With Modules Setup|Any CPU
-		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Release With Modules Setup|Any CPU.Build.0 = Release With Modules Setup|Any CPU
-		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Release With Modules Setup|x64.ActiveCfg = Release With Modules Setup|Any CPU
-		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Release With Modules Setup|x64.Build.0 = Release With Modules Setup|Any CPU
-		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Release With Modules Setup|x86.ActiveCfg = Release With Modules Setup|Any CPU
-		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Release With Modules Setup|x86.Build.0 = Release With Modules Setup|Any CPU
+		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Release With Modules Setup|Any CPU.ActiveCfg = Debug|Any CPU
+		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Release With Modules Setup|Any CPU.Build.0 = Debug|Any CPU
+		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Release With Modules Setup|x64.ActiveCfg = Debug|Any CPU
+		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Release With Modules Setup|x64.Build.0 = Debug|Any CPU
+		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Release With Modules Setup|x86.ActiveCfg = Debug|Any CPU
+		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Release With Modules Setup|x86.Build.0 = Debug|Any CPU
 		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Release|Any CPU.Build.0 = Release|Any CPU
 		{44E63956-2A12-4DA5-A077-D3AF8E5A17BC}.Release|x64.ActiveCfg = Release|Any CPU
