@@ -24,13 +24,16 @@ namespace Fluint.Editor.Map;
 ///     It draws nothing and knows no window, so tests drive it with a made-up mouse.
 /// </summary>
 /// <remarks>
-///     Input goes to one consumer: the borders between the views, then the cameras, then the active tool, then keyboard
-///     shortcuts. Whoever uses it marks it as used, and the ones after it see nothing.
+///     Input goes to one consumer: a move, turn or scale that was started with a key, then the borders between the views,
+///     then the cameras, then the active tool, then keyboard shortcuts. Whoever uses it marks it as used, and the ones after it see nothing.
 /// </remarks>
 public sealed class MapController : IMapContext
 {
     // How often the list of operations is asked for again, in frames. A new module shows up within half a second.
     private const int OperationsRefresh = 30;
+
+    // Fingers that rest for this many seconds have finished; what comes next may be for another view.
+    private const double TouchPause = 0.25;
 
     private readonly PaneLayout _layout;
     private readonly Navigation _navigation = new();
@@ -38,6 +41,8 @@ public sealed class MapController : IMapContext
     private readonly LevelWorkspace _workspace;
     private IMapTool? _activeTool;
     private LevelView? _captured;
+    private LevelView? _touched;
+    private double _sinceTouch = double.MaxValue;
     private LevelDocument? _document;
     private long _frame;
     private IReadOnlyList<OperationInfo> _operations = [];
@@ -74,6 +79,12 @@ public sealed class MapController : IMapContext
     {
         get;
     }
+
+    /// <summary>What G, R and S do.</summary>
+    public KeyTransform Transform
+    {
+        get;
+    } = new();
 
     public PaneLayout Layout => _layout;
 
@@ -136,6 +147,16 @@ public sealed class MapController : IMapContext
         get;
         private set;
     }
+
+    /// <summary>Where the mouse is in <see cref="View" />, also when it is outside.</summary>
+    public Vector2 Pointer
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>What can be done right now, for the status bar.</summary>
+    public string Hint => Transform.IsRunning ? Transform.Hint(this) : _activeTool?.Hint(this) ?? "";
 
     public bool HasPointer
     {
@@ -247,6 +268,19 @@ public sealed class MapController : IMapContext
         }
     }
 
+    /// <summary>Draws the marks of whoever has the input over one view.</summary>
+    public void Draw(IMapPainter painter)
+    {
+        if (Transform.IsRunning)
+        {
+            Transform.Draw(this, painter);
+        }
+        else
+        {
+            _activeTool?.Draw(this, painter);
+        }
+    }
+
     /// <summary>One view as it is now, or null when it is not shown.</summary>
     public MapView? ViewOf(LevelView kind)
     {
@@ -266,7 +300,8 @@ public sealed class MapController : IMapContext
     /// <param name="time">Seconds since the last frame.</param>
     /// <param name="mouse">False while the mouse is over a panel or a menu.</param>
     /// <param name="keyboard">False while a text field has the keyboard.</param>
-    public void Update(IInputManager input, double time, bool mouse, bool keyboard)
+    /// <param name="fingers">What happened on the touchpad.</param>
+    public void Update(IInputManager input, double time, bool mouse, bool keyboard, GestureSnapshot fingers = default)
     {
         Message = Message with { Age = Message.Age + time };
         if (_frame++ % OperationsRefresh == 0)
@@ -278,13 +313,18 @@ public sealed class MapController : IMapContext
         Scene.Update(Document);
         ChooseTool();
 
+        if (Transform.IsRunning && !State.Panes.ContainsKey(Transform.View))
+        {
+            Transform.Cancel(this); // A command shows other views.
+        }
+
         var pointer = input.MouseLocation;
         var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right)
                                                                || input.IsMouseButtonHeld(MouseButton.Middle);
         var isPressed = input.IsMouseButtonJustPressed(MouseButton.Left) || input.IsMouseButtonJustPressed(MouseButton.Right)
                                                                         || input.IsMouseButtonJustPressed(MouseButton.Middle);
         var borders = _captured == null && _layout.Update(pointer, input.IsMouseButtonJustPressed(MouseButton.Left),
-            input.IsMouseButtonHeld(MouseButton.Left), mouse);
+            input.IsMouseButtonHeld(MouseButton.Left), mouse && !Transform.IsRunning);
 
         // A drag belongs to the view where the button went down, even when the mouse leaves it.
         var under = mouse && !borders ? _layout.At(pointer) : null;
@@ -298,7 +338,8 @@ public sealed class MapController : IMapContext
         }
 
         // Pressed somewhere else, on a panel or a border: the views do not react until all buttons are up.
-        var kind = _captured ?? (isHeld ? null : under);
+        // What follows the mouse without a button stays in the view where it began.
+        var kind = Transform.IsRunning ? Transform.View : _captured ?? (isHeld ? null : under);
         HasPointer = kind != null && State.Panes.ContainsKey(kind.Value);
         if (HasPointer)
         {
@@ -311,17 +352,25 @@ public sealed class MapController : IMapContext
 
         var pane = State.Panes.GetValueOrDefault(State.ActiveView, new MapPane(Vector2.Zero, new Vector2(800, 600)));
         View = ViewOf(State.ActiveView, pane.Size);
-        var frame = new InputFrame(input, null, pointer - pane.Position, time, HasPointer, keyboard);
+        Pointer = pointer - pane.Position;
+        var frame = new InputFrame(input, null, Pointer, time, HasPointer, keyboard);
         GridStep = Session.Grid.Snap && !(keyboard && input.IsCommandHeld()) ? Session.Grid.Size : 0;
         Hovered = StableId.None;
 
         if (!IsDragging)
         {
-            _navigation.Update(State, Session, View, HasPointer, SelectionBounds?.Center ?? View.Camera.Target, frame, Keys);
+            _navigation.Update(State, Session, View, HasPointer, SelectionBounds?.Center ?? View.Camera.Target, frame, Keys, fingers.IsTouchpadScroll);
+            Follow(fingers, input, time, under, pointer, isHeld);
             View = ViewOf(State.ActiveView, pane.Size);
         }
 
         Cursor = HasPointer && View.IsFlat ? View.ToWorld(frame.Pointer) : null;
+        if (Transform.IsRunning)
+        {
+            Transform.Update(this, frame);
+            return;
+        }
+
         _activeTool?.Update(this, frame);
         if (!IsDragging && !isHeld && !_navigation.IsBusy)
         {
@@ -332,9 +381,44 @@ public sealed class MapController : IMapContext
     /// <summary>Stops whatever is under way. Call it before the editor goes away.</summary>
     public void Close()
     {
+        Transform.Cancel(this);
         _activeTool?.Cancel(this);
         _activeTool = null;
         State.Panes.Clear();
+    }
+
+    // Like a drag, a gesture belongs to the view where it began. That matters most for the inertia after a swipe, during
+    // which the mouse is often on its way to somewhere else.
+    private void Follow(GestureSnapshot fingers, IInputManager input, double time, LevelView? under, Vector2 pointer, bool isHeld)
+    {
+        _sinceTouch += time;
+        if (isHeld)
+        {
+            _touched = null; // A click stops the inertia.
+        }
+
+        if (fingers.IsEmpty)
+        {
+            return;
+        }
+
+        if (fingers.HasBegun || _sinceTouch > TouchPause)
+        {
+            _touched = isHeld ? null : under;
+        }
+
+        _sinceTouch = 0;
+        if (_touched is not { } kind || !State.Panes.TryGetValue(kind, out var pane))
+        {
+            return;
+        }
+
+        var view = ViewOf(kind, pane.Size);
+        Navigation.Follow(Session, view, pointer - pane.Position, SelectionBounds?.Center ?? view.Camera.Target, fingers, input);
+        if (fingers.IsDoubleTap)
+        {
+            Actions.Frame();
+        }
     }
 
     private static bool JustReleased(IInputManager input)
@@ -367,6 +451,7 @@ public sealed class MapController : IMapContext
 
         if (_document != null)
         {
+            Transform.Cancel(this);
             _activeTool?.Cancel(this);
         }
 

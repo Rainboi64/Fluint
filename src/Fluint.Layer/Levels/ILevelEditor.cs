@@ -23,7 +23,8 @@ namespace Fluint.Layer.Levels;
 ///     </para>
 ///     <para>
 ///         <b>When others changed the same thing.</b> Undo sets a value back only if it is still what the step
-///         left behind. Where another user has changed it since, their value stays and the result has a warning.
+///         left behind. Where another user has changed it since, their value stays and the result has a warning
+///         that says what was left alone and who changed it.
 ///     </para>
 ///     <para>
 ///         <b>Stateless.</b> Documents and sessions hold all the state, so a different implementation can take over
@@ -67,6 +68,18 @@ public interface ILevelEditor : IModule
     ///     error that says what would be valid.
     /// </returns>
     EditResult ExecuteJson(LevelSession session, string json, string? label = null);
+
+    /// <summary>
+    ///     Like <see cref="ExecuteJson" />, but in place of the user's newest step: that one is taken back first, and both
+    ///     together are one undo step. New objects get the ids and names of the ones they replace, as far as there are
+    ///     matching ones. This is how something that was just built can still be adjusted without a transaction that stays
+    ///     open while the person thinks.
+    /// </summary>
+    /// <returns>
+    ///     Always a result. When it cannot be done, also because somebody else has changed something the step did, nothing
+    ///     is changed and the step stays as it was.
+    /// </returns>
+    EditResult Amend(LevelSession session, string json);
 
     /// <summary>
     ///     Runs code as if it were an operation. For parts of the program that edit directly, such as a mouse drag;

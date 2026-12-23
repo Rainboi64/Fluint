@@ -20,7 +20,7 @@ using Vector2 = System.Numerics.Vector2;
 
 namespace Fluint.Editor.Map.Ui;
 
-/// <summary>The panel on the right. It shows what the next click or key would work on: the selection, or the next block.</summary>
+/// <summary>The panel on the right. It shows what can be changed: the selection, or the block that was just built, or the next one.</summary>
 internal sealed class Inspector(MapController map, Theme theme)
 {
     private static readonly string[] Selection = ["@selection"];
@@ -53,14 +53,16 @@ internal sealed class Inspector(MapController map, Theme theme)
     }
 
     // ---------------------------------------------------------------------------------------------------------
-    // The next block
+    // The next block, and the one that was just built
     // ---------------------------------------------------------------------------------------------------------
 
     private void DrawBlock(BlockTool tool)
     {
         var state = map.State;
         var shapes = Shapes.Of(map.Operations);
-        Title("New block");
+        var current = tool.BoxOf(map);
+        var before = (state.Shape, state.Material, state.ShapeOptions.GetValueOrDefault(state.Shape));
+        Title(tool.Adjusted(map) ?? "New block");
         Theme.Heading("Shape");
         DrawPicker(shapes);
         if (shapes.FirstOrDefault(shape => shape.Name == state.Shape) is not { } shape)
@@ -68,7 +70,7 @@ internal sealed class Inspector(MapController map, Theme theme)
             return;
         }
 
-        var box = state.PendingBlock ?? state.LastBlock;
+        var box = current ?? state.LastBlock;
         var options = Shapes.OptionsOf(shape).Where(option => option.Type is "integer" or "number" or "boolean" or "text"
             or "choice" or "choice[]").ToList();
         if (options.Count > 0)
@@ -87,26 +89,36 @@ internal sealed class Inspector(MapController map, Theme theme)
         }
 
         ImGui.Dummy(new Vector2(0, 4));
-        if (state.PendingBlock is not { } pending)
+        if (current is not { } block)
         {
             Hint("Drag a rectangle in the top, front or side view. Then drag its handles in another view for the depth.");
             return;
         }
 
         Theme.Heading("Position");
-        if (Fields.Vector("##min", pending.Min) is { } min)
+        if (Fields.Vector("##min", block.Min) is { } min)
         {
-            state.PendingBlock = new LevelBounds(min, min + pending.Size);
+            box = new LevelBounds(min, min + block.Size);
         }
 
         Theme.Heading("Size");
-        if (Fields.Vector("##size", pending.Size) is { } size)
+        if (Fields.Vector("##size", block.Size) is { } size)
         {
             size = Layer.Mathematics.Vector3.Max(size, new Layer.Mathematics.Vector3(0.001f, 0.001f, 0.001f));
-            state.PendingBlock = new LevelBounds(pending.Min, pending.Min + size);
+            box = new LevelBounds(block.Min, block.Min + size);
         }
 
-        var preview = tool.Preview(map, state.PendingBlock.Value);
+        if (box != block || before != (state.Shape, state.Material, state.ShapeOptions.GetValueOrDefault(state.Shape)))
+        {
+            tool.Change(map, box);
+        }
+
+        if (state.PendingBlock is not { } pending)
+        {
+            return;
+        }
+
+        var preview = tool.Preview(map, pending);
         if (preview.Problem != null)
         {
             ImGui.Dummy(new Vector2(0, 2));
@@ -118,19 +130,9 @@ internal sealed class Inspector(MapController map, Theme theme)
         }
 
         ImGui.Dummy(new Vector2(0, 4));
-        var width = MathF.Floor((ImGui.GetContentRegionAvail().X - Theme.Space) / 2);
-        ImGui.BeginDisabled(preview.Problem != null);
-        if (Primary(theme, "Build", width))
+        if (ImGui.Button("Discard", new Vector2(-1, 30)))
         {
-            BlockTool.Build(map);
-        }
-
-        Theme.Tooltip(map.Keys.NameOf(MapKeys.Build));
-        ImGui.EndDisabled();
-        ImGui.SameLine();
-        if (ImGui.Button("Discard", new Vector2(width, 30)))
-        {
-            state.PendingBlock = null;
+            tool.Cancel(map);
         }
 
         Theme.Tooltip(map.Keys.NameOf(MapKeys.Cancel));
@@ -528,15 +530,27 @@ internal sealed class Inspector(MapController map, Theme theme)
         Theme.Heading("Getting around");
         var keys = map.Keys;
         var fly = string.Concat(((string[])[MapKeys.FlyForward, MapKeys.FlyLeft, MapKeys.FlyBack, MapKeys.FlyRight]).Select(keys.NameOf));
-        foreach (var (what, how) in ((string, string)[])
-                 [
+        Rows([
                      ("Draw a block", $"{keys.NameOf(MapKeys.ToolAction(BlockTool.ToolId))}, then drag"), ("Select", $"{keys.NameOf(MapKeys.ToolAction(SelectTool.ToolId))}, then click"), ("Zoom", "wheel"), ("Move the view", "right drag"),
                      ("Look and fly in 3D", $"right + {fly}"), ("Circle in 3D", "middle drag"), ("Show selection", keys.NameOf(MapKeys.Frame)),
                      ("One view, four views", keys.NameOf(MapKeys.Maximise)), ("Grid size", $"{keys.NameOf(MapKeys.GridSmaller)}  {keys.NameOf(MapKeys.GridLarger)}")
-                 ])
+                 ]);
+        if (OperatingSystem.IsMacOS())
         {
-            Fields.Label(what, 156);
-            ImGui.TextUnformatted(how);
+            Theme.Heading("On the touchpad");
+            Rows([
+                ("Circle in 3D", "two fingers"), ("Move the view", "Shift + two fingers"), ("Zoom", "pinch"), ("Turn the 3D view", "twist"),
+                ("Show selection", "tap twice with two")
+            ]);
+        }
+
+        void Rows((string, string)[] rows)
+        {
+            foreach (var (what, how) in rows)
+            {
+                Fields.Label(what, 156);
+                ImGui.TextUnformatted(how);
+            }
         }
     }
 

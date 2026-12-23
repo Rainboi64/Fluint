@@ -4,14 +4,17 @@
 // Copyright (C) 2026 Yaman Alhalabi
 
 using System;
+using System.IO;
 using System.Runtime.InteropServices;
 using Fluint.Graphics.API.Common;
 using Fluint.Graphics.API.Common.UI;
+using Fluint.Graphics.API.Common.Windowing;
 using Fluint.Graphics.Base.Renderers;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Graphics.Common;
 using Fluint.Layer.Mathematics;
+using Fluint.Levels.Rendering;
 using ImGuiNET;
 using Vector2 = Fluint.Layer.Mathematics.Vector2;
 using Vector3 = Fluint.Layer.Mathematics.Vector3;
@@ -117,6 +120,8 @@ internal sealed class Suite
         Check("clearing depth lets a farther surface draw again", DepthClearReallyClears);
         Check("depth test can be switched off", DepthTestCanBeDisabled);
         Check("texture: first data row is sampled at v = 0", TextureOrientation);
+        Check("picture files are read with their colours, transparency and orientation", PictureFiles);
+        Check("a damaged picture file gives the checkerboard", DamagedPictureFile);
         Check("sampler overrides the texture's addressing", SamplerOverridesAddressing);
         Check("short texture data is rejected instead of read out of bounds", ShortTextureDataRejected);
         Check("mesh shaders: two surfaces, one constant buffer, two colours", MeshShadersPerDrawColour);
@@ -471,6 +476,50 @@ internal sealed class Suite
         list.Submit();
 
         Expect(ReadTarget(), 40, 56, 255, 0, 0, 255, "wrapped: texel (0,0) again");
+    }
+
+    private void PictureFiles()
+    {
+        // Red, green / blue, half transparent white.
+        byte[] pixels = [255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 128];
+        WithFile(PngWriter.Write(2, 2, pixels), texture =>
+        {
+            var read = _device.ReadTexture(texture.View);
+            if (texture.Width != 2 || texture.Height != 2 || !read.AsSpan().SequenceEqual(pixels))
+            {
+                throw new Exception($"expected {string.Join(",", pixels)}, got {string.Join(",", read)}");
+            }
+        });
+    }
+
+    private void DamagedPictureFile()
+    {
+        var whole = PngWriter.Write(2, 2, new byte[16]);
+        foreach (var content in new[] { whole[..40], "not a picture"u8.ToArray(), [] })
+        {
+            WithFile(content, texture =>
+            {
+                if (texture.Width != 256)
+                {
+                    throw new Exception($"expected the 256 pixel checkerboard, got {texture.Width} pixels");
+                }
+            });
+        }
+    }
+
+    private void WithFile(byte[] content, Action<ITexture> check)
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllBytes(path, content);
+            using var texture = _factory.CreateTextureFactory().CreateTextureFromFile(path, false);
+            check(texture);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     private void ShortTextureDataRejected()

@@ -94,7 +94,7 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
         var screen = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(screen.Pos + screen.Size / 2, ImGuiCond.Always, new Vector2(0.5f, 0.5f));
         ImGui.SetNextWindowSize(new Vector2(Math.Min(Width, screen.Size.X - 40), 0));
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(18, 16));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, theme.Inside(6, 4));
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(10, 6));
         if (ImGui.BeginPopupModal($"{TitleOf(request.State)}{popup}", ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings))
         {
@@ -228,8 +228,8 @@ internal sealed class ApprovalPrompt(MapController map, Theme theme, IApprovalRe
         theme.Heading(string.Format(Text("approval.changes", "What is different: {0} file(s), {1} line(s) added, {2} removed"),
             changes.Count, changes.Sum(change => change.Added), changes.Sum(change => change.Removed)));
         ImGui.PushStyleColor(ImGuiCol.ChildBg, Theme.Vector(Palette.Backdrop));
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10, 8));
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(8, 2));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, theme.Inside(-2, -4));
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(theme.Space, 2));
         ImGui.BeginChild("changes", new Vector2(0, ChangesHeight), ImGuiChildFlags.AlwaysUseWindowPadding);
         var left = MostLines;
         foreach (var change in changes)

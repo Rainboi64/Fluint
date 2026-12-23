@@ -22,4 +22,9 @@
         <ProjectReference Include="..\..\src\Fluint.Editor.Base\Fluint.Editor.Base.csproj"/>
     </ItemGroup>
 
+    <ItemGroup>
+        <!-- The file itself, because the class is internal to its module. -->
+        <Compile Include="..\..\src\Fluint.Levels.Rendering\PngWriter.cs" Link="PngWriter.cs"/>
+    </ItemGroup>
+
 </Project>

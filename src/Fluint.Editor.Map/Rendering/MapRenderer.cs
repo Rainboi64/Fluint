@@ -42,16 +42,18 @@ internal sealed class MapRenderer : IDisposable
     private readonly Dictionary<LevelView, Target> _targets = [];
     private readonly IPipeline _tint;
     private (int, int) _gridAt = (int.MinValue, 0);
+    private int _gridPalette = -1;
     private float _gridStep;
     private int _highlightVersion;
     private string _highlightsOf = "";
+    private Palette _palette;
     private int _sceneVersion = -1;
 
-    public MapRenderer(IGraphicsFactory factory, Palette palette)
+    public MapRenderer(IGraphicsFactory factory, IMaterialPalette materials, Palette palette)
     {
-        Palette = palette;
+        _palette = palette;
         _factory = factory;
-        _geometry = new LevelGeometry(factory, palette);
+        _geometry = new LevelGeometry(factory, materials);
         _grid = new LineBatch(factory);
         _highlights = new LineBatch(factory);
         _commands = factory.CreateCommandList();
@@ -81,10 +83,7 @@ internal sealed class MapRenderer : IDisposable
         _tint = Pipeline(faceVertex, facePixel, blend, inFront, outside);
     }
 
-    private Palette Palette
-    {
-        get;
-    }
+    private Palette Palette => _palette;
 
     /// <summary>How many views were really drawn and how many chunks copied. For measuring.</summary>
     public (int Views, int Chunks) Work => (_drawn, _geometry.Uploads);
@@ -93,13 +92,15 @@ internal sealed class MapRenderer : IDisposable
 
     /// <summary>Draws what belongs to all views: the level and what stands out in it. Call it once per frame, first.</summary>
     /// <param name="scene">What to draw.</param>
+    /// <param name="palette">The colours of this frame.</param>
     /// <param name="selected">The person's own selection.</param>
     /// <param name="others">What everybody else has selected.</param>
     /// <param name="hovered">What a click would take.</param>
-    public void Update(MapScene scene, IReadOnlyCollection<StableId> selected, IReadOnlyCollection<StableId> others, StableId hovered)
+    public void Update(MapScene scene, Palette palette, IReadOnlyCollection<StableId> selected, IReadOnlyCollection<StableId> others, StableId hovered)
     {
-        _geometry.Update(scene);
-        var key = $"{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}";
+        _palette = palette;
+        _geometry.Update(scene, palette);
+        var key = $"{palette.Version}|{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}";
         if (scene.Version == _sceneVersion && key == _highlightsOf)
         {
             return;
@@ -163,7 +164,7 @@ internal sealed class MapRenderer : IDisposable
             target.Shows = default;
         }
 
-        var shows = (view.Camera, view.Size, _sceneVersion, _highlightVersion, gridSize);
+        var shows = (view.Camera, view.Size, _sceneVersion, _highlightVersion, Palette.Version, gridSize);
         if (target.Shows == shows)
         {
             return target.Picture.TextureView;
@@ -280,12 +281,12 @@ internal sealed class MapRenderer : IDisposable
 
         const int reach = 64, part = 8;
         var at = ((int)MathF.Round(view.Camera.Position.X / (step * part)), (int)MathF.Round(view.Camera.Position.Z / (step * part)));
-        if (at == _gridAt && step == _gridStep)
+        if (at == _gridAt && step == _gridStep && Palette.Version == _gridPalette)
         {
             return;
         }
 
-        (_gridAt, _gridStep) = (at, step);
+        (_gridAt, _gridStep, _gridPalette) = (at, step, Palette.Version);
         var center = new Vector3(at.Item1, 0, at.Item2) * (step * part);
         _grid.Clear();
         for (var i = -reach; i <= reach; i++)
@@ -347,7 +348,7 @@ internal sealed class MapRenderer : IDisposable
         }
 
         /// <summary>What was drawn last time. When it is the same again there is nothing to do.</summary>
-        public (LevelCamera, Vector2, int, int, float) Shows
+        public (LevelCamera, Vector2, int, int, int, float) Shows
         {
             get;
             set;

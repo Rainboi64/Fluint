@@ -276,7 +276,7 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
         var screen = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(screen.Pos + screen.Size / 2, ImGuiCond.Always, new Vector2(0.5f, 0.5f));
         ImGui.SetNextWindowSize(new Vector2(width, 0));
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(18, 16));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Theme.Inside(6, 4));
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(10, 6));
         if (ImGui.BeginPopupModal(id, ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings))
         {

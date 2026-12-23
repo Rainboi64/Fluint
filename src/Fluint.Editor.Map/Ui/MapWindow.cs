@@ -11,7 +11,6 @@ using System.Linq;
 using Fluint.Editor.Map.Rendering;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Approvals;
-using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
@@ -48,16 +47,21 @@ public sealed class MapWindow : IDisposable
     private readonly MapRenderer _renderer;
     private readonly IInputScript? _script;
     private readonly Theme _theme;
+    private readonly ITheme? _themes;
     private readonly InstancedView<IReadOnlyList<IMapTool>> _tools;
     private readonly LevelWorkspace _workspace;
+    private int _themeVersion;
     private string _title = "";
+    private string _undoable = "";
 
     public MapWindow(ModulePacket packet, IGraphicsFactory factory, IGraphicsDevice device, LevelWorkspace workspace,
-        ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator, ILevelPaths? paths = null, ILevelExport? export = null,
-        IInputScript? script = null, IBindingsManager? bindings = null,
-        IConfigurationManager? configuration = null, IApprovalRequests? approvals = null, ILocalizationManager? texts = null)
+        ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator, IMaterialPalette materials, ILevelPaths? paths = null, ILevelExport? export = null,
+        IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
+        IApprovalRequests? approvals = null, ILocalizationManager? texts = null)
     {
-        _theme = new Theme(new Palette(configuration?.Get<ThemeConfiguration>().Map));
+        _themes = themes;
+        _theme = new Theme(themes?.Current ?? new ThemeValues());
+        _themeVersion = _theme.Palette.Version;
         _workspace = workspace;
         _script = script;
         // A view and not a copy: it follows when a module with a tool is added or replaced.
@@ -68,7 +72,7 @@ public sealed class MapWindow : IDisposable
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
         _objects = new ObjectList(_controller, _theme);
         _inspector = new Inspector(_controller, _theme);
-        _renderer = new MapRenderer(factory, _theme.Palette);
+        _renderer = new MapRenderer(factory, materials, _theme.Palette);
         _panes = new PaneView(_controller, _renderer, _theme, device.IsTextureOriginBottomLeft);
         workspace.Map.IsOpen = true;
     }
@@ -82,15 +86,8 @@ public sealed class MapWindow : IDisposable
     public void Draw(IWindow window)
     {
         var start = Stopwatch.GetTimestamp();
-        Theme.Push();
-        try
-        {
-            DrawFrame(window);
-        }
-        finally
-        {
-            Theme.Pop();
-        }
+        FollowTheme();
+        DrawFrame(window);
 
         var state = _workspace.Map;
         state.FrameTime += (Stopwatch.GetElapsedTime(start).TotalMilliseconds - state.FrameTime) * 0.05;
@@ -102,6 +99,36 @@ public sealed class MapWindow : IDisposable
         _controller.Close();
         _renderer.Dispose();
         _workspace.Map.IsOpen = false;
+    }
+
+    // Whoever changed the theme, the person sees it at once and can take it back.
+    private void FollowTheme()
+    {
+        if (_themes == null || _themes.Current is not { } values || values.Version == _themeVersion)
+        {
+            return;
+        }
+
+        _themeVersion = values.Version;
+        _theme.Update(values);
+        if (_themes.LastChange is { } change)
+        {
+            _undoable = change.IsUndo ? "" : change.Text;
+            _controller.Say(change.Text);
+        }
+    }
+
+    private void UndoTheme()
+    {
+        try
+        {
+            _themes!.Undo("You");
+        }
+        catch (ThemeException exception)
+        {
+            _undoable = "";
+            _controller.Say(exception.Message, true);
+        }
     }
 
     private void DrawFrame(IWindow window)
@@ -128,10 +155,16 @@ public sealed class MapWindow : IDisposable
         ImGui.SetCursorPos(new Vector2(LeftWidth, top));
         DrawViews(window, area, io);
 
+        // While the selection follows the mouse without a button, a click anywhere means "there". It must not also press what
+        // happens to be under it.
+        ImGui.PushStyleVar(ImGuiStyleVar.DisabledAlpha, 1);
+        ImGui.BeginDisabled(_controller.Transform.IsRunning);
         Panel("menu", Vector2.Zero, new Vector2(screen.Size.X, MenuHeight), new Vector2(8, 4), DrawMenu);
         Panel("bar", new Vector2(0, MenuHeight), new Vector2(screen.Size.X, BarHeight), new Vector2(8, 6), DrawBar);
-        Panel("objects", new Vector2(0, top), new Vector2(LeftWidth - 1, area.Y), new Vector2(10, 10), _objects.Draw);
-        Panel("inspector", new Vector2(LeftWidth + area.X + 1, top), new Vector2(RightWidth - 1, area.Y), new Vector2(14, 12), _inspector.Draw, true);
+        Panel("objects", new Vector2(0, top), new Vector2(LeftWidth - 1, area.Y), Theme.Inside(-2, -2), _objects.Draw);
+        Panel("inspector", new Vector2(LeftWidth + area.X + 1, top), new Vector2(RightWidth - 1, area.Y), Theme.Inside(2, 0), _inspector.Draw, true);
+        ImGui.EndDisabled();
+        ImGui.PopStyleVar();
         Panel("status", new Vector2(0, top + area.Y + 1), new Vector2(screen.Size.X, StatusHeight - 1), new Vector2(12, 6), DrawStatus);
 
         // Closing the window with unsaved changes first asks here.
@@ -184,11 +217,12 @@ public sealed class MapWindow : IDisposable
 
         var map = _controller;
         map.Arrange(new Layer.Mathematics.Vector2(position.X, position.Y), new Layer.Mathematics.Vector2(area.X, area.Y));
-        map.Update(window.InputManager, io.DeltaTime, hasMouse && !IsAsking, !io.WantTextInput && !IsAsking);
+        map.Update(window.InputManager, io.DeltaTime, hasMouse && !IsAsking, !io.WantTextInput && !IsAsking,
+            window.GestureManager?.Snapshot ?? default);
         map.Arrange(new Layer.Mathematics.Vector2(position.X, position.Y), new Layer.Mathematics.Vector2(area.X, area.Y));
 
         var others = map.Document.Sessions.Where(session => session != map.Session).SelectMany(session => session.Selection.Objects).ToList();
-        _renderer.Update(map.Scene, map.Session.Selection.Objects, others, map.IsDragging ? default : map.Hovered);
+        _renderer.Update(map.Scene, Palette, map.Session.Selection.Objects, others, map.IsDragging ? default : map.Hovered);
         var scale = new Layer.Mathematics.Vector2(Math.Max(io.DisplayFramebufferScale.X, 0.5f), Math.Max(io.DisplayFramebufferScale.Y, 0.5f));
         var list = ImGui.GetWindowDrawList();
         foreach (var (kind, pane) in map.State.Panes.ToList())
@@ -398,8 +432,7 @@ public sealed class MapWindow : IDisposable
         Gap();
         foreach (var gizmo in Enum.GetValues<MapGizmo>())
         {
-            var key = gizmo switch { MapGizmo.Move => MapKeys.Move, MapGizmo.Rotate => MapKeys.Rotate, _ => MapKeys.Resize };
-            if (Tool(gizmo.ToString(), Icons.Of(gizmo), "", state.Gizmo == gizmo, map.Keys.Describe($"{gizmo} in the 3D view", key)))
+            if (Tool(gizmo.ToString(), Icons.Of(gizmo), "", state.Gizmo == gizmo, $"{gizmo} in the 3D view"))
             {
                 state.Gizmo = gizmo;
             }
@@ -525,11 +558,25 @@ public sealed class MapWindow : IDisposable
         }
 
         var message = map.Message;
-        var limit = message.IsProblem ? 10 : 4;
+        var canUndo = message.Text.Length > 0 && message.Text == _undoable && !map.Transform.IsRunning;
+        var limit = message.IsProblem || canUndo ? 10 : 4;
         var isMessage = message.Age < limit && message.Text.Length > 0;
         list.PushClipRect(at - new Vector2(0, 4), new Vector2(right - 12, at.Y + 22), true);
-        Theme.Text(list, at, isMessage ? message.Text : map.ActiveTool?.Hint(map) ?? "",
+        Theme.Text(list, at, isMessage ? message.Text : map.Hint,
             Theme.Color(!isMessage ? Palette.Muted : message.IsProblem ? Palette.Problem : Palette.Text), 14);
+        if (isMessage && canUndo)
+        {
+            const string undo = "Undo";
+            var place = at + new Vector2(Theme.Width(message.Text, 14) + 12, 0);
+            ImGui.SetCursorScreenPos(place - new Vector2(4, 4));
+            if (ImGui.InvisibleButton("undo theme", new Vector2(Theme.Width(undo, 14) + 8, 22)))
+            {
+                UndoTheme();
+            }
+
+            Theme.Text(list, place, undo, Theme.Color(ImGui.IsItemHovered() ? Palette.AccentHover : Palette.Accent), 14);
+        }
+
         list.PopClipRect();
         return;
 

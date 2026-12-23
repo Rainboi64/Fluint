@@ -8,7 +8,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Text.RegularExpressions;
-using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Localization;
@@ -46,7 +45,7 @@ public class Toast : IToast
     private readonly IMainThreadDispatcher _dispatcher;
 
     private ILocalizationManager _localizationManager;
-    private ThemeConfiguration _theme;
+    private ITheme _theme;
 
     public Toast(ModulePacket packet)
     {
@@ -70,7 +69,7 @@ public class Toast : IToast
     public void Begin(string name)
     {
         Name = name;
-        _theme = _packet.GetSingleton<IConfigurationManager>().Get<ThemeConfiguration>();
+        _theme = _packet.GetSingleton<ITheme>();
         _localizationManager = _packet.GetSingleton<ILocalizationManager>();
     }
 
@@ -95,7 +94,8 @@ public class Toast : IToast
     {
         // Fully visible for as long as it is meant to be read; it only fades on its way out.
         var opacity = Math.Clamp(notification.SecondsLeft / FadeSeconds, 0, 1);
-        var accent = AccentOf(notification.Type);
+        var theme = _theme.Current;
+        var accent = ImGuiTheme.ColorOf(theme, AccentOf(notification.Type));
 
         var heading = _localizationManager.Fetch(notification.Type.ToString());
         if (!string.IsNullOrWhiteSpace(notification.Title))
@@ -115,8 +115,8 @@ public class Toast : IToast
 
         var start = corner - new Vector2(Width, height);
         var canvas = ImGui.GetForegroundDrawList(ImGui.GetMainViewport());
-        canvas.AddRectFilled(start, corner, Colour(new Vector4(0.09f, 0.09f, 0.10f, 0.96f)), Rounding);
-        canvas.AddRect(start, corner, Colour(new Vector4(1, 1, 1, 0.10f)), Rounding);
+        canvas.AddRectFilled(start, corner, Colour(ImGuiTheme.ColorOf(theme, ThemeColor.Backdrop, 0.96f)), Rounding);
+        canvas.AddRect(start, corner, Colour(ImGuiTheme.ColorOf(theme, ThemeColor.Text, 0.10f)), Rounding);
         canvas.AddRectFilled(start, new Vector2(start.X + AccentWidth, corner.Y), Colour(accent), Rounding,
             ImDrawFlags.RoundCornersLeft);
 
@@ -124,22 +124,22 @@ public class Toast : IToast
         var fontSize = ImGui.GetFontSize();
         canvas.AddText(font, fontSize, start + Padding, Colour(accent), heading, wrap);
         canvas.AddText(font, fontSize, start + Padding + new Vector2(0, headingSize.Y + LineSpacing),
-            Colour(new Vector4(0.95f, 0.95f, 0.95f, 1)), notification.Text, wrap);
+            Colour(ImGuiTheme.ColorOf(theme, ThemeColor.Text)), notification.Text, wrap);
 
         return height;
 
         uint Colour(Vector4 colour) => ImGui.ColorConvertFloat4ToU32(colour with { W = colour.W * opacity });
     }
 
-    private Vector4 AccentOf(NotificationType type)
+    private static ThemeColor AccentOf(NotificationType type)
     {
         return type switch
         {
-            NotificationType.Success => _theme.Success,
-            NotificationType.Error => _theme.Error,
-            NotificationType.Warning => _theme.Warning,
-            NotificationType.Information => _theme.Information,
-            NotificationType.Debug => _theme.Debug,
+            NotificationType.Success => ThemeColor.Success,
+            NotificationType.Error => ThemeColor.Problem,
+            NotificationType.Warning => ThemeColor.Warning,
+            NotificationType.Information => ThemeColor.Information,
+            NotificationType.Debug => ThemeColor.Debug,
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
         };
     }

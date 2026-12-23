@@ -204,6 +204,42 @@ public class ApprovalTests
         }
     }
 
+    // Fingers on the touchpad are no buttons, so a frame with a gesture must be known as the agent's just the same.
+    [Theory]
+    [InlineData("swipe 40 60")]
+    [InlineData("pinch 0.2")]
+    [InlineData("twist 30")]
+    [InlineData("doubletap")]
+    public void Gestures_FromAnAgent_NeverCountAsThePerson(string steps)
+    {
+        var script = new InputScript { IsEnabled = true };
+        var requests = new ApprovalRequests(script);
+        using var window = requests.ShowQuestions();
+        var id = requests.Ask(About("A"), () => throw new InvalidOperationException("must not run")).Id;
+        var command = Task.Run(() =>
+        {
+            using var context = CommandContext.Enter(new CommandContext(CommandCaller.Agent("claude", null), (_, _) => null, (_, _) => null));
+            return new WindowInput(script).Run(new WindowInput.Arguments { Steps = steps });
+        });
+
+        Assert.True(SpinWait.SpinUntil(() =>
+        {
+            script.NextFrame();
+            return script.Current is { Gestures.IsEmpty: false };
+        }, TimeSpan.FromSeconds(10)));
+        do
+        {
+            Assert.False(requests.Allow(id));
+            Assert.False(requests.Refuse(id));
+            script.NextFrame();
+        } while (!command.IsCompleted);
+
+        Assert.Equal(CommandStatus.Success, command.Result.Status);
+        Assert.True(script.Current.Gestures.IsEmpty);
+        Assert.False(requests.Allow(id));
+        Assert.Equal(ApprovalState.Waiting, requests.Find(id)!.State);
+    }
+
     private sealed class FakeScript : IInputScript
     {
         public bool IsEnabled { get; set; }

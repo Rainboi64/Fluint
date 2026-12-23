@@ -5,7 +5,6 @@
 
 using System;
 using System.Numerics;
-using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Localization;
@@ -25,11 +24,11 @@ public class NotificationItem : INotificationItem
                             ImGuiWindowFlags.NoInputs | ImGuiWindowFlags.NoSavedSettings;
 
     private readonly ILocalizationManager _localizationManager;
-    private readonly ThemeConfiguration _theme;
+    private readonly ITheme _theme;
 
     public NotificationItem(ModulePacket packet)
     {
-        _theme = packet.GetSingleton<IConfigurationManager>().Get<ThemeConfiguration>();
+        _theme = packet.GetSingleton<ITheme>();
         _localizationManager = packet.GetSingleton<ILocalizationManager>();
     }
     
@@ -47,15 +46,16 @@ public class NotificationItem : INotificationItem
     public void Tick()
     {
 
-        var color = Info.Type switch
+        var theme = _theme.Current;
+        var color = ImGuiTheme.ColorOf(theme, Info.Type switch
         {
-            NotificationType.Success => _theme.Success,
-            NotificationType.Error => _theme.Error,
-            NotificationType.Warning => _theme.Warning,
-            NotificationType.Information => _theme.Information,
-            NotificationType.Debug => _theme.Debug,
+            NotificationType.Success => ThemeColor.Success,
+            NotificationType.Error => ThemeColor.Problem,
+            NotificationType.Warning => ThemeColor.Warning,
+            NotificationType.Information => ThemeColor.Information,
+            NotificationType.Debug => ThemeColor.Debug,
             _ => throw new ArgumentOutOfRangeException()
-        };
+        });
         
         var size = ImGui.GetWindowSize();
         
@@ -67,7 +67,7 @@ public class NotificationItem : INotificationItem
             ImGui.TextColored(color,
                 $"{_localizationManager.Fetch(Info.Type.ToString())}: {Info.Title}");
             ImGui.Separator();
-            ImGui.TextColored(_theme.Text, Info.Message);
+            ImGui.TextColored(ImGuiTheme.ColorOf(theme, ThemeColor.Text), Info.Message);
             ImGui.PopTextWrapPos();
         }
         ImGui.EndChild();

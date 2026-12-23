@@ -87,9 +87,14 @@ public sealed class SelectTool : IMapTool
             Drag.Marquee => "To the right: what is completely inside   To the left: everything it touches",
             _ when context.Session.Selection.Objects.IsEmpty => "Click or drag a box to select   Shift: add or remove   Alt: one part of a group",
             _ => context.View.IsFlat
-                ? "Drag to move   Alt+drag: copy   Arrow keys: one grid step   Click again: what is underneath"
-                : $"{keys.NameOf(MapKeys.Move)} move, {keys.NameOf(MapKeys.Rotate)} rotate, {keys.NameOf(MapKeys.Resize)} resize   Drag the selection along the ground   Click again: what is behind"
+                ? $"{ByKey()}   Drag to move   Alt+drag: copy   Arrow keys: one grid step   Click again: what is underneath"
+                : $"{ByKey()}   Drag the selection along the ground   Click again: what is behind"
         };
+
+        string ByKey()
+        {
+            return $"{keys.NameOf(MapKeys.Move)} move, {keys.NameOf(MapKeys.Rotate)} rotate, {keys.NameOf(MapKeys.Scale)} scale";
+        }
     }
 
     public void Update(IMapContext context, InputFrame input)
@@ -514,7 +519,12 @@ public sealed class SelectTool : IMapTool
     /// <summary>The new objects, without those that are inside another new one.</summary>
     internal static LevelSelection Outermost(IMapContext context, EditResult result)
     {
-        var made = result.Created.Select(info => info.Id).ToHashSet();
+        return Outermost(context, result.Created.Select(info => info.Id));
+    }
+
+    internal static LevelSelection Outermost(IMapContext context, IEnumerable<StableId> objects)
+    {
+        var made = objects.ToHashSet();
         var document = context.Document;
         return LevelSelection.Of(made.Where(id => document.Registry.TryGetEntity(id, out var entity)
                                                   && (document.GroupOf(entity) is not { } group || !made.Contains(document.IdOf(group)))).Order());

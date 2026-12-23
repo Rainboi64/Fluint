@@ -4,20 +4,18 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using Fluint.Editor.Map.Rendering;
 using Fluint.Editor.Map.Tools;
 using Fluint.Editor.Map.Ui;
 using Fluint.Implementation.Geometry.Tests.Support;
 using Fluint.Input.Base;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
-using Fluint.Layer.UI;
 using Newtonsoft.Json;
 using Xunit;
 
 namespace Fluint.Editor.Map.Tests;
 
-/// <summary>Keys and colours that a person changed in the settings files.</summary>
+/// <summary>Keys that a person changed in the settings files.</summary>
 public class SettingsTests
 {
     [Fact]
@@ -58,18 +56,27 @@ public class SettingsTests
     }
 
     [Fact]
-    public void ColoursComeFromTheTheme()
+    public void AFileWithTheOldDefaultsGetsTheNewOnesOnce_AndChosenKeysStay()
     {
-        var theme = JsonConvert.DeserializeObject<ThemeConfiguration>("""{"Map": {"Accent": "#112233", "Pane": "nonsense"}}""")!;
-        var palette = new Palette(theme.Map);
-        var plain = new Palette();
-        Assert.Equal(new Palette(new MapColors { Text = "#112233" }).Text, palette.Accent);
-        Assert.NotEqual(plain.Accent, palette.Accent);
-        Assert.Equal(plain.Pane, palette.Pane);
-        Assert.Equal(plain.Text, palette.Text);
+        var settings = new Settings([
+            new Binding { Tag = MapKeys.Snap, MainCombination = [Key.G], SecondaryCombination = [] },
+            new Binding { Tag = MapKeys.Delete, MainCombination = [Key.Delete], SecondaryCombination = [Key.Backspace] },
+            new Binding { Tag = MapKeys.Duplicate, MainCombination = [Key.LeftControl, Key.D] },
+            new Binding { Tag = MapKeys.ShowAll, MainCombination = [Key.LeftShift, Key.J], SecondaryCombination = [] }, // Chosen by a person.
+            new Binding { Tag = "map.gizmo.scale", MainCombination = [Key.R], SecondaryCombination = [] }]);
+        var keys = new MapKeys(settings);
+        Assert.Equal("Shift+Tab", keys.NameOf(MapKeys.Snap));
+        Assert.Equal([Key.X], settings.GetBinding(MapKeys.Delete).SecondaryCombination);
+        Assert.Equal([Key.LeftShift, Key.D], settings.GetBinding(MapKeys.Duplicate).SecondaryCombination);
+        Assert.Equal("Shift+J", keys.NameOf(MapKeys.ShowAll));
+        Assert.Equal("G", keys.NameOf(MapKeys.Move));
+        Assert.True(settings.Saved > 0);
 
-        // A theme file from before the map editor says nothing about it.
-        Assert.Equal(plain.Accent, new Palette(JsonConvert.DeserializeObject<ThemeConfiguration>("{}")!.Map).Accent);
+        // Whoever wants an old key back after that keeps it.
+        settings.GetBinding(MapKeys.Snap).MainCombination = [Key.G];
+        var again = new Settings(settings.All);
+        Assert.Equal("G", new MapKeys(again).NameOf(MapKeys.Snap));
+        Assert.Equal(0, again.Saved);
     }
 
     [Fact]

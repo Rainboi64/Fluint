@@ -52,4 +52,8 @@
     <ItemGroup>
         <ProjectReference Include="..\Fluint.Layer\Fluint.Layer.csproj"/>
     </ItemGroup>
+    <ItemGroup>
+        <!-- Lets a test check that every part of ImGui has a role in the theme. -->
+        <InternalsVisibleTo Include="Fluint.Implementation.Configuration.Tests"/>
+    </ItemGroup>
 </Project>

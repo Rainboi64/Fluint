@@ -66,5 +66,6 @@ public interface IInputScript : IModule
 /// <param name="Buttons">The mouse buttons that are down.</param>
 /// <param name="Scroll">How far the wheel turns in this frame.</param>
 /// <param name="Text">What is typed in this frame.</param>
+/// <param name="Gestures">What the fingers do on the touchpad in this frame.</param>
 public sealed record InputScriptFrame(Vector2 Pointer, IReadOnlySet<Key> Keys, IReadOnlySet<MouseButton> Buttons,
-    Vector2 Scroll, string Text);
+    Vector2 Scroll, string Text, GestureSnapshot Gestures = default);

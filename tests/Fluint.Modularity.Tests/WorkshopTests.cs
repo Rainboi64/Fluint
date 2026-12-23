@@ -161,12 +161,12 @@ public sealed class WorkshopTests : IDisposable
         var runner = new CommandRunner(Registry);
         Workshop.Create(Module);
         Edit(CommandFile, "CommandResult.Text($\"Hello, {arguments.Name}!\")",
-            "CommandResult.Ok(new { greeting = new[] { arguments.Name } }, \"Hello, Sam!\")");
+            "CommandResult.Ok(new { greeting = new[] { arguments.Name }, ages = new System.Collections.Generic.Dictionary<string, int> { [arguments.Name] = 7 } }, \"Hello, Sam!\")");
         Assert.True(Workshop.Update(Module).Succeeded);
 
         var json = Newtonsoft.Json.JsonConvert.SerializeObject(runner.Run("hello-world", ["Sam"]).Data);
 
-        Assert.Equal("{\"greeting\":[\"Sam\"]}", json);
+        Assert.Equal("{\"greeting\":[\"Sam\"],\"ages\":{\"Sam\":7}}", json);
         Assert.True(Workshop.RollBack(Module).Unload!.Collected);
     }
 

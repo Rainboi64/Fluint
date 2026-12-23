@@ -15,7 +15,7 @@
         <PackageReference Include="OpenTK" Version="4.9.4"/>
         <PackageReference Include="Silk.NET.Shaderc" Version="2.23.0"/>
         <PackageReference Include="Silk.NET.SPIRV.Cross" Version="2.23.0"/>
-        <PackageReference Include="SixLabors.ImageSharp" Version="3.2.1"/>
+        <PackageReference Include="StbImageSharp" Version="2.30.16"/>
         <ProjectReference Include="..\Fluint.Layer\Fluint.Layer.csproj"/>
     </ItemGroup>
 
