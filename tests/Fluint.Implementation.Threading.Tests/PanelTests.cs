@@ -2,9 +2,12 @@
 
 using System.Numerics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using Fluint.Layer.Approvals;
 using Fluint.Layer.Commands;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
+using Fluint.SDK.Base;
 using Fluint.UI.Base.Panels;
 using ImGuiNET;
 
@@ -200,6 +203,44 @@ public sealed class PanelTests
             lab.Click(First);
             Assert.Equal("boom", answer.Message);
         }
+    }
+
+    [Fact]
+    public void AnAgent_CannotAnswerAQuestionThroughAPanel()
+    {
+        var approvals = new ApprovalRequests();
+        using var window = approvals.ShowQuestions();
+        var question = new ApprovalQuestion { Kind = "test", Subject = "A", AskedBy = "test-agent", Facts = "", Warning = "" };
+        var id = approvals.Ask(question, () => new ApprovalOutcome(true, "")).Id;
+        var answers = new List<bool>();
+        using var lab = new PanelLab(ui =>
+        {
+            // No panel should do this. If one ever does, it still is the agent who presses.
+            if (ui.Button("allow", "Allow"))
+            {
+                answers.Add(approvals.Allow(id));
+                answers.Add(approvals.Refuse(id));
+            }
+        });
+
+        Assert.Equal(CommandStatus.Success, lab.Ask("panel-press", new { panel = "test.first", control = "allow" }).Status);
+        Assert.Equal([false, false], answers);
+        Assert.Equal(ApprovalState.Waiting, approvals.Find(id)!.State);
+    }
+
+    [Fact]
+    public void NoPanelOfFluint_KnowsTheQuestions()
+    {
+        var panels = Directory.GetFiles(Source(), "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText)
+            .Where(text => text.Contains("IEditorPanel") || text.Contains("IPanelUi")).ToList();
+
+        Assert.NotEmpty(panels);
+        Assert.All(panels, text => Assert.DoesNotContain("IApprovalRequests", text));
+    }
+
+    private static string Source([CallerFilePath] string file = "")
+    {
+        return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", "..", "src"));
     }
 
     [Fact]

@@ -13,6 +13,8 @@
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0"/>
     </ItemGroup>
     <ItemGroup>
+        <!-- One file, because the module around it brings the graphics libraries. -->
+        <Compile Include="..\..\src\Fluint.Graphics.API.Common\Input\InputScript.cs" Link="InputScript.cs"/>
         <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Commands.Base\Fluint.SDK.Commands.Base.csproj"/>

@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Fluint.Layer.Approvals;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Miscellaneous;
 using Fluint.Layer.Modularity;
@@ -14,8 +15,10 @@ using Fluint.Layer.Runtime;
 
 namespace Fluint.Modularity.Base.Commands;
 
-// Thin commands on top of IModuleWorkshop. All of them are Dangerous, the reading ones too: together they let the
-// caller run any code on this computer, so an allowlist should have to name each one.
+// Thin commands on top of IModuleWorkshop. Those that only handle source are Read or Write, so an agent may use them:
+// nothing it writes runs by that. Building does not run it either; the compiler is a library that only reads text.
+// Whatever runs a module's code, or changes which version runs, is Dangerous and hidden from agents. In its place an
+// agent has module-ask, with which the person at the window decides.
 //
 // They run on the caller's thread because building and testing take seconds. The swap itself moves to the main
 // thread on its own.
@@ -48,7 +51,7 @@ public sealed class VersionArguments
 }
 
 [Command("module-list", "Lists every module with its version, its swap level and the reason for that level.",
-    Access = CommandAccess.Dangerous)]
+    Access = CommandAccess.Read)]
 [CommandThread(CommandThread.Caller)]
 public class ModuleList(IModuleSwapper swapper) : Command<NoArguments>
 {
@@ -69,7 +72,7 @@ public class ModuleList(IModuleSwapper swapper) : Command<NoArguments>
     }
 }
 
-[Command("module-create", "Creates the source of a new module from the template.", Access = CommandAccess.Dangerous)]
+[Command("module-create", "Creates the source of a new module from the template.", Access = CommandAccess.Write)]
 [CommandThread(CommandThread.Caller)]
 public class ModuleCreate(IModuleWorkshop workshop) : Command<ModuleArguments>
 {
@@ -81,7 +84,7 @@ public class ModuleCreate(IModuleWorkshop workshop) : Command<ModuleArguments>
     }
 }
 
-[Command("module-files", "Lists the source files of a module.", Access = CommandAccess.Dangerous)]
+[Command("module-files", "Lists the source files of a module.", Access = CommandAccess.Read)]
 [CommandThread(CommandThread.Caller)]
 public class ModuleFiles(IModuleWorkshop workshop) : Command<ModuleArguments>
 {
@@ -92,7 +95,7 @@ public class ModuleFiles(IModuleWorkshop workshop) : Command<ModuleArguments>
     }
 }
 
-[Command("module-read", "Reads a source file of a module.", Access = CommandAccess.Dangerous)]
+[Command("module-read", "Reads a source file of a module.", Access = CommandAccess.Read)]
 [CommandThread(CommandThread.Caller)]
 public class ModuleRead(IModuleWorkshop workshop) : Command<ModuleRead.Arguments>
 {
@@ -119,7 +122,7 @@ public class ModuleRead(IModuleWorkshop workshop) : Command<ModuleRead.Arguments
     }
 }
 
-[Command("module-write", "Creates or replaces a source file of a module.", Access = CommandAccess.Dangerous)]
+[Command("module-write", "Creates or replaces a source file of a module.", Access = CommandAccess.Write)]
 [CommandThread(CommandThread.Caller)]
 public class ModuleWrite(IModuleWorkshop workshop) : Command<ModuleWrite.Arguments>
 {
@@ -154,7 +157,7 @@ public class ModuleWrite(IModuleWorkshop workshop) : Command<ModuleWrite.Argumen
     }
 }
 
-[Command("module-build", "Compiles a module and stores the result as a new version.", Access = CommandAccess.Dangerous)]
+[Command("module-build", "Compiles a module and stores the result as a new version.", Access = CommandAccess.Write)]
 [CommandThread(CommandThread.Caller)]
 public class ModuleBuild(IModuleWorkshop workshop) : Command<ModuleArguments>
 {
@@ -201,6 +204,67 @@ public class ModuleUpdate(IModuleWorkshop workshop) : Command<ModuleArguments>
     }
 }
 
+[Command("module-ask", "Asks the person at the window whether a built version may be tested and swapped in. Returns at once with the number of " +
+                       "the request; tell the person to look at the map editor, and call module-answer to see what they decided. " +
+                       "The answer counts once, for this version. Changing the source makes it a new question.",
+    Access = CommandAccess.Write)]
+[CommandThread(CommandThread.Caller)]
+public class ModuleAsk(IModuleWorkshop workshop) : Command<ModuleAsk.Arguments>
+{
+    public override CommandResult Run(Arguments arguments)
+    {
+        var request = workshop.AskToUpdate(arguments.Module, arguments.Version, arguments.Purpose);
+        return request.State == ApprovalState.Refused ? CommandResult.Error(request.Text) : Report.From(request);
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The module's assembly name.")]
+        public required string Module
+        {
+            get;
+            init;
+        }
+
+        [Parameter("The version number that module-build printed.", Minimum = 1)]
+        public required int Version
+        {
+            get;
+            init;
+        }
+
+        [Parameter("One sentence for the person: what the module does.", Rest = true)]
+        public required string Purpose
+        {
+            get;
+            init;
+        }
+    }
+}
+
+[Command("module-answer", "What became of a request made with module-ask: waiting, refused and why, or how the test and the swap went.",
+    Access = CommandAccess.Read)]
+[CommandThread(CommandThread.Caller)]
+public class ModuleAnswer(IApprovalRequests? approvals = null) : Command<ModuleAnswer.Arguments>
+{
+    public override CommandResult Run(Arguments arguments)
+    {
+        return approvals?.Find(arguments.Request) is { Question.Kind: "module" } request
+            ? Report.From(request)
+            : CommandResult.Error($"There is no request {arguments.Request}. Requests are forgotten when Fluint ends.");
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The number that module-ask returned.", Minimum = 1)]
+        public required int Request
+        {
+            get;
+            init;
+        }
+    }
+}
+
 [Command("module-rollback", "Goes back to the tested version before the current one.",
     Access = CommandAccess.Dangerous)]
 [CommandThread(CommandThread.Caller)]
@@ -213,7 +277,7 @@ public class ModuleRollBack(IModuleWorkshop workshop) : Command<ModuleArguments>
     }
 }
 
-[Command("module-versions", "Lists the stored versions of a module.", Access = CommandAccess.Dangerous)]
+[Command("module-versions", "Lists the stored versions of a module.", Access = CommandAccess.Read)]
 [CommandThread(CommandThread.Caller)]
 public class ModuleVersions(IModuleWorkshop workshop) : Command<ModuleArguments>
 {
@@ -290,6 +354,22 @@ public class ModuleWatch(IModuleWorkshop workshop) : Command<ModuleArguments>, I
 
 internal static class Report
 {
+    public static CommandResult From(ApprovalRequest request)
+    {
+        var state = request.State.ToString().ToLowerInvariant();
+        var text = request.State switch
+        {
+            ApprovalState.Waiting => "The person has not answered yet. The question is in the menu bar of the map editor.",
+            ApprovalState.Running => "The person allowed it. It is being tested and swapped in.",
+            ApprovalState.Undone => $"It was swapped in, and then the person took it back.\n{request.Text}",
+            _ => request.Text
+        };
+
+        // Being told no is an answer and not an error of the command.
+        return CommandResult.Ok(new { request = request.Id, state, module = request.Question.Subject, text },
+            $"Request {request.Id}, {request.Question.Subject}: {state}. {text}");
+    }
+
     public static CommandResult From(bool succeeded, object report)
     {
         return new CommandResult(succeeded ? CommandStatus.Success : CommandStatus.Failure, report, report.ToString());

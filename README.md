@@ -131,6 +131,8 @@ An agent is offered the ``Read`` and ``Write`` commands. ``Dangerous`` ones (and
 { "AllowedForAgents": ["import-geometry"] }
 ```
 
+An agent can also write modules, such as a new tool for the map editor, when Fluint is started with ``--hotswap <folder>``. Their code only runs after you allow it in the window, each time. See [the article](docs/articles/module-hot-swap.md).
+
 Every call, from an agent or from the console, is appended to ``logs/command-audit.jsonl``: who asked, which command, with which arguments, and how it ended. To remove the feature entirely, start with ``--disable-module Fluint.Mcp.Base``.
 
 ## License

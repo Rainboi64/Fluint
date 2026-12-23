@@ -149,6 +149,32 @@ public sealed class ModuleStore : IDisposable
     }
 
     /// <summary>
+    ///     The files of a stored version, by path. They are what was built: changed files are refused.
+    /// </summary>
+    /// <exception cref="ModuleException">There is no such version, or its files were changed.</exception>
+    public IReadOnlyDictionary<string, byte[]> ReadVersion(string module, int version)
+    {
+        ValidateName(module);
+        var record = History.GetVersions(SourceFolder, module).FirstOrDefault(known => known.Version == version)
+                     ?? throw new ModuleException($"{module} has no recorded version {version}.");
+        var folder = VersionFolder(module, version);
+
+        if (WithoutLinks(folder) != folder || !Directory.Exists(folder))
+        {
+            throw new ModuleException($"The files of {module} version {version} are gone. Build the module again.");
+        }
+
+        var files = Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
+            .ToDictionary(file => Path.GetRelativePath(folder, file).Replace('\\', '/'), File.ReadAllBytes);
+
+        return Fingerprint(files) == record.Sha256
+            ? files
+            : throw new ModuleException(
+                $"The files of {module} version {version} were changed after they were built, so they are not " +
+                "loaded. Build the module again.");
+    }
+
+    /// <summary>
     ///     The DLL of a stored version. In the live process its files are first compared with the fingerprint taken
     ///     when they were built, so what is loaded is exactly what was built and tried.
     /// </summary>
@@ -166,18 +192,7 @@ public sealed class ModuleStore : IDisposable
 
         if (_history is not null)
         {
-            var record = _history.GetVersions(SourceFolder, module).FirstOrDefault(known => known.Version == version)
-                         ?? throw new ModuleException($"{module} has no recorded version {version}.");
-
-            var files = Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
-                .ToDictionary(file => Path.GetRelativePath(folder, file), File.ReadAllBytes);
-
-            if (Fingerprint(files) != record.Sha256)
-            {
-                throw new ModuleException(
-                    $"The files of {module} version {version} were changed after they were built, so they are not " +
-                    "loaded. Build the module again.");
-            }
+            ReadVersion(module, version);
         }
 
         return path;

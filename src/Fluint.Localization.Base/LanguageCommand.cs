@@ -37,6 +37,13 @@ public class Language : Command<Language.Arguments>
                     return CommandResult.Error("'language record' needs the record's text: language record <name> <value>");
                 }
 
+                // The questions that only a person may answer. An agent must not be able to write "Allow" on the other button.
+                if (arguments.Name.StartsWith("approval.", System.StringComparison.OrdinalIgnoreCase)
+                    && CommandContext.Current?.Caller.Kind == CommandCallerKind.Agent)
+                {
+                    return CommandResult.Error("The texts of approval questions can only be changed by the person, in Fluint's own console.");
+                }
+
                 _localizationManager.CreateRecord(arguments.Name, arguments.Value);
                 return CommandResult.Success;
 

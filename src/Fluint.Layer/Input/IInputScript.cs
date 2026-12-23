@@ -37,6 +37,16 @@ public interface IInputScript : IModule
         get;
     }
 
+    /// <summary>
+    ///     True while the mouse and keyboard follow steps that an agent asked for, and for 30 frames after, until the UI has
+    ///     seen the last of them. What is clicked meanwhile is not the person's decision. Steps typed into Fluint's
+    ///     own console are the person's; when it is not known who asked, it counts as an agent.
+    /// </summary>
+    bool IsAgentPlaying
+    {
+        get;
+    }
+
     /// <summary>Plays one entry per frame. The last one stays in force. Done when the frame after it has begun.</summary>
     Task PlayAsync(IReadOnlyList<InputScriptFrame> frames);
 

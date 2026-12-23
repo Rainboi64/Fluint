@@ -10,12 +10,14 @@ using System.Diagnostics;
 using System.Linq;
 using Fluint.Editor.Map.Rendering;
 using Fluint.Editor.Map.Tools;
+using Fluint.Layer.Approvals;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Localization;
 using Fluint.Layer.UI;
 using Fluint.Layer.Windowing;
 using ImGuiNET;
@@ -35,6 +37,7 @@ public sealed class MapWindow : IDisposable
     /// <summary>Classes that games know by these names. Every other one can be typed.</summary>
     internal static readonly string[] EntityClasses = ["player_start", "light", "spawn_point", "trigger", "sound"];
 
+    private readonly ApprovalPrompt _approval;
     private readonly MapController _controller;
     private readonly Dialogs _dialogs;
     private readonly MapFiles _files;
@@ -53,7 +56,8 @@ public sealed class MapWindow : IDisposable
 
     public MapWindow(ModulePacket packet, IGraphicsFactory factory, IGraphicsDevice device, LevelWorkspace workspace,
         ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator, IMaterialPalette materials, ILevelPaths? paths = null, ILevelExport? export = null,
-        IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null)
+        IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
+        IApprovalRequests? approvals = null, ILocalizationManager? texts = null)
     {
         _themes = themes;
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -65,6 +69,7 @@ public sealed class MapWindow : IDisposable
         _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings));
         _files = new MapFiles(workspace, documents, paths, export, _controller.Say);
         _dialogs = new Dialogs(_controller, _files, _theme);
+        _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
         _objects = new ObjectList(_controller, _theme);
         _inspector = new Inspector(_controller, _theme);
         _renderer = new MapRenderer(factory, materials, _theme.Palette);
@@ -75,6 +80,8 @@ public sealed class MapWindow : IDisposable
     private Theme Theme => _theme;
 
     private Palette Palette => _theme.Palette;
+
+    private bool IsAsking => _dialogs.IsOpen || _approval.IsOpen;
 
     public void Draw(IWindow window)
     {
@@ -88,6 +95,7 @@ public sealed class MapWindow : IDisposable
 
     public void Dispose()
     {
+        _approval.Dispose();
         _controller.Close();
         _renderer.Dispose();
         _workspace.Map.IsOpen = false;
@@ -137,7 +145,7 @@ public sealed class MapWindow : IDisposable
 
         // Before the input is handed out, so that Cmd+S is not also "S".
         var io = ImGui.GetIO();
-        if (!io.WantTextInput && !_dialogs.IsOpen && !_controller.IsDragging)
+        if (!io.WantTextInput && !IsAsking && !_controller.IsDragging)
         {
             FileShortcuts(window.InputManager);
         }
@@ -172,6 +180,11 @@ public sealed class MapWindow : IDisposable
         }
 
         _dialogs.Draw();
+        if (!_dialogs.IsOpen)
+        {
+            _approval.Draw(window.InputManager);
+        }
+
         ImGui.End();
         ShowTitle(window);
     }
@@ -204,7 +217,7 @@ public sealed class MapWindow : IDisposable
 
         var map = _controller;
         map.Arrange(new Layer.Mathematics.Vector2(position.X, position.Y), new Layer.Mathematics.Vector2(area.X, area.Y));
-        map.Update(window.InputManager, io.DeltaTime, hasMouse && !_dialogs.IsOpen, !io.WantTextInput && !_dialogs.IsOpen,
+        map.Update(window.InputManager, io.DeltaTime, hasMouse && !IsAsking, !io.WantTextInput && !IsAsking,
             window.GestureManager?.Snapshot ?? default);
         map.Arrange(new Layer.Mathematics.Vector2(position.X, position.Y), new Layer.Mathematics.Vector2(area.X, area.Y));
 
@@ -307,6 +320,8 @@ public sealed class MapWindow : IDisposable
 
             Item("Even views", "", () => map.State.SplitX = map.State.SplitY = 0.5f);
         });
+
+        _approval.DrawButton();
 
         // Who else works here. Their selections are violet in the views.
         var names = NamesOf(map.Document.Sessions);

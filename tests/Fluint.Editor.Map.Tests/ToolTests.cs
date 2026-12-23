@@ -486,4 +486,99 @@ public class ToolTests
         Assert.Null(next.Session.History.Transaction);
         Assert.Equal(["a"], map.Selected());
     }
+
+    // ---- tools of other modules ----
+
+    [Fact]
+    public void AToolThatIsAddedAndTakenAwayAgainLeavesTheSelectToolAndNoHalfDoneWork()
+    {
+        var tools = new List<IMapTool> { new SelectTool(), new BlockTool() };
+        using var map = new MapDriver(tools: tools);
+        map.Box("a", V(0, 0, 0), V(1, 1, 1));
+
+        // It wants to be the first in the tool bar and breaks when it has to stop.
+        var guest = new GuestTool();
+        tools.Add(guest);
+        map.Map.State.Tool = "guest";
+        map.Frame();
+        Assert.Same(guest, map.Map.ActiveTool);
+        Assert.Equal("guest", map.Map.Tools[0].Id);
+        map.Host.Editor.Begin(map.Session, "half done");
+        Assert.True(map.Map.IsDragging);
+
+        tools.Remove(guest);
+        tools.Add(new GuestTool("another"));
+        map.Frame();
+        Assert.Equal("select", map.Map.ActiveTool!.Id);
+        Assert.Equal("select", map.Map.State.Tool);
+        Assert.False(map.Map.IsDragging);
+        Assert.Equal(("cannot stop", true), (map.Map.Message.Text, map.Map.Message.IsProblem));
+        map.Click(LevelView.Top, V(0.5f, 0, 0));
+        Assert.Equal(["a"], map.Selected());
+    }
+
+    [Theory]
+    [InlineData("update")]
+    [InlineData("draw")]
+    [InlineData("hint")]
+    public void AToolThatFailsEndsAndTheSelectToolTakesOver(string where)
+    {
+        var guest = new GuestTool();
+        using var map = new MapDriver(tools: [new SelectTool(), guest]);
+        map.Map.State.Tool = "guest";
+        map.Frame();
+        map.Host.Editor.Begin(map.Session, "half done");
+
+        guest.FailsIn = where;
+        map.Frame();
+        map.Map.Draw(null!); // This tool draws nothing, so it needs nothing to draw with.
+        _ = map.Map.Hint;
+        Assert.Equal(("The tool \"guest\" failed: broken", true), (map.Map.Message.Text, map.Map.Message.IsProblem));
+        Assert.False(map.Map.IsDragging);
+
+        map.Frame();
+        Assert.Equal("select", map.Map.ActiveTool!.Id);
+    }
+
+    private sealed class GuestTool(string id = "guest") : IMapTool
+    {
+        public string? FailsIn { get; set; }
+
+        public string Id => id;
+
+        public string Title => "Guest";
+
+        public Key Shortcut => Key.K;
+
+        public int Order => -1;
+
+        public string Hint(IMapContext context)
+        {
+            Fail("hint");
+            return "";
+        }
+
+        public void Update(IMapContext context, Fluint.Layer.Editor.Tools.InputFrame input)
+        {
+            Fail("update");
+        }
+
+        public void Draw(IMapContext context, IMapPainter painter)
+        {
+            Fail("draw");
+        }
+
+        private void Fail(string here)
+        {
+            if (here == FailsIn)
+            {
+                throw new InvalidOperationException("broken");
+            }
+        }
+
+        public void Cancel(IMapContext context)
+        {
+            throw new InvalidOperationException("cannot stop");
+        }
+    }
 }
