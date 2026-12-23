@@ -77,12 +77,17 @@ public class CopyTests(ITestOutputHelper output)
         Assert.NotEqual(colours, map.Map.Scene.MaterialVersion);
         Assert.False(map.Document.IsModified);
 
-        map.Host.Project.Delete("prefabs/gate.prefab");
+        var trashed = map.Host.Project.Delete("prefabs/gate.prefab");
         map.Frame();
         Assert.Contains("There is no prefab", map.Map.Message.Text);
         Assert.Equal(8, map.Map.Scene.Objects[0].Points.Length);
         map.Click(LevelView.Top, new(-0.5f, 0, 0));
         Assert.Equal(["gate"], map.Selected()); // The placeholder can be selected, so also moved and deleted.
+
+        map.Host.Project.Move(trashed, "prefabs/gate.prefab");
+        map.Frame();
+        Assert.Equal(16, map.Map.Scene.Objects[0].Points.Length);
+        Assert.DoesNotContain("There is no prefab", map.Map.Message.Text);
     }
 
     [Fact]

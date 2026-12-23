@@ -45,6 +45,7 @@ public sealed class MapController : IMapContext
     private double _sinceTouch = double.MaxValue;
     private LevelDocument? _document;
     private long _frame;
+    private string? _prefabProblem;
     private IReadOnlyList<OperationInfo> _operations = [];
     private LevelBounds? _selectionBounds;
     private (int, LevelSelection?) _selectionBoundsOf;
@@ -240,6 +241,17 @@ public sealed class MapController : IMapContext
         if (problems.Count > 0)
         {
             Say(problems.Count == 1 ? problems[0] : $"{problems[0]} {problems.Count - 1} more prefabs cannot be shown.", true);
+            _prefabProblem = Message.Text;
+        }
+        else if (_prefabProblem != null)
+        {
+            // The files are back, so the message would be wrong now. Another message stays.
+            if (Message.Text == _prefabProblem)
+            {
+                Message = ("", false, double.PositiveInfinity);
+            }
+
+            _prefabProblem = null;
         }
     }
 
