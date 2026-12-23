@@ -47,6 +47,7 @@ Currently these modules include :
 * [``Fluint.Logic.Base``](.) is a module which contains separate pieces of logic which are reusable across the entirety of the project.
 * [``Fluint.Work.Base``](.) is a module that runs queued background jobs, in the style of BullMQ. See [the article](docs/articles/work-queue.md).
 * [``Fluint.Work.Commands``](.) is a module that contains the console commands for the job queue (``work-list``, ``work-add`` and so on).
+* [``Fluint.Modularity.Base``](.) is a module that builds other modules from source and swaps them in while Fluint runs. It is off unless started with ``--hotswap <folder>``. See [the article](docs/articles/module-hot-swap.md).
 
 There are also engine modules, which house components for rendering in different APIs, and these include :
 * [``Fluint.Graphics.API.GLCommon``](.) holds everything the OpenGL backends share: window, input, UI renderer, shaders and the implementation of the graphics contracts.
