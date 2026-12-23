@@ -39,6 +39,7 @@ Currently these modules include :
 * [``Fluint.Networking.Base``](.) is a module that implements a server, and client networking features for cooperative work.
 * [``Fluint.SDK.Base``](.) is a module that provides a toolset to make the debugging and module creation process for developers and third-parties easier.
 * [``Fluint.SDK.Commands.Base``](.) is a module that contains the built-in console commands (the ones typed at the ``λ`` prompt).
+* [``Fluint.Mcp.Base``](.) is an optional module that offers the commands to AI agents as tools, through a Model Context Protocol server on this computer only. It is off unless started with ``--mcp``.
 * [``Fluint.Tasks.Base``](.) is a module for creating scheduled tasks that run at Fluint's runtime.
 * [``Fluint.Graphics.Base``](.) is a module responsible for rendering in Fluint which is abstracted over the individual graphics APIs.
 * [``Fluint.UI.Base``](.) contains an ImGui implementation of the UI library provided by Fluint.
@@ -56,6 +57,57 @@ There are also engine modules, which house components for rendering in different
 * [``Fluint.Graphics.API.Metal``](.) **[NOT STARTED]** is the placeholder for a Metal backend.
 
 Only one backend can be active. The default one builds into `base/`, the folder the runtime loads modules from; every other backend builds into `backends/<name>/` next to it.
+
+## Commands
+
+Everything typed at the ``λ`` prompt is a command. ``list`` shows them all, ``help <command>`` explains one, and Tab completes a command name. Arguments are given in order or by name:
+
+```
+mesh-color 1 0.5 0
+mesh-color --r 1 --g 0.5 --b 0
+```
+
+A command is a class in any module that declares its name, what it does, how much it may do, and its parameters. Help, argument checking, completion and the tool list for AI agents are all generated from that one declaration:
+
+```csharp
+[Command("mesh-color", "Sets the base colour of every mesh in the scene.", Access = CommandAccess.Write)]
+public class MeshColorCommand : Command<MeshColorCommand.Arguments>
+{
+    public sealed class Arguments
+    {
+        [Parameter("Red, from 0 to 1.", Minimum = 0, Maximum = 1)]
+        public required float R { get; init; }
+        // G and B the same way. A property without 'required' is optional; its initial value is the default.
+    }
+
+    public override CommandResult Run(Arguments arguments) { ... }
+}
+```
+
+Every command has an access level: ``Read`` (only looks), ``Write`` (changes the editor or the scene) or ``Dangerous`` (ends the program, touches files or the network, blocks, or runs other commands). A command that declares nothing is ``Dangerous``.
+
+## AI agents (MCP)
+
+Fluint can offer its commands to an AI agent as tools, using the [Model Context Protocol](https://modelcontextprotocol.io). The server is off by default. Start Fluint (the editor or the console-only ``Fluint.SDK``) with ``--mcp`` to switch it on; ``--mcp-port 5000`` picks another port than 47130.
+
+```
+cd output/debug/AnyCPU
+dotnet Fluint.SDK.dll --mcp
+```
+
+It listens on ``http://127.0.0.1:47130/mcp``, which only programs on this computer can reach, and asks every caller for a token. The token is created on first start in the file ``mcp-token`` next to the executable, readable by you only. The start-up log prints the address, the token's location and the line that connects Claude Code:
+
+```
+claude mcp add --transport http fluint http://127.0.0.1:47130/mcp --header "Authorization: Bearer $(cat output/debug/AnyCPU/mcp-token)"
+```
+
+An agent is offered the ``Read`` and ``Write`` commands. ``Dangerous`` ones (and ``sql``, which shows raw tables) are hidden from it unless you name them in ``configs/CommandGatewayConfiguration.json``:
+
+```json
+{ "AllowedForAgents": ["import-geometry"] }
+```
+
+Every call, from an agent or from the console, is appended to ``logs/command-audit.jsonl``: who asked, which command, with which arguments, and how it ended. To remove the feature entirely, start with ``--disable-module Fluint.Mcp.Base``.
 
 ## License
 

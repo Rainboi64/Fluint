@@ -26,6 +26,41 @@ public class CommandThreadingTests
     }
 
     [Fact]
+    public void Gateway_InvokedFromAnotherThread_RunsTheCommandOnTheLoopThread_AndRecordsWhoAsked()
+    {
+        var packet = TestPacket.Create(typeof(WhereAmI));
+        using var loop = new TestLoop(Dispatcher(packet), continuous: true);
+        var gateway = packet.GetSingleton<ICommandGateway>();
+        var agent = CommandCaller.Agent("test-agent", "session-1");
+
+        // This thread plays the part of the MCP server's request thread.
+        var result = gateway.Invoke(agent, "whereami", default(System.Text.Json.JsonElement));
+
+        Assert.Equal(CommandStatus.Success, result.Status);
+        Assert.Equal(loop.ThreadId, result.Data);
+        Assert.NotEqual(Environment.CurrentManagedThreadId, result.Data);
+
+        var entry = Assert.Single(((RecordingAuditLog)packet.Resolve<ICommandAuditLog>()).Entries);
+        Assert.Equal(agent, entry.Caller);
+        Assert.Equal("whereami", entry.Command);
+        Assert.Equal(CommandAuditOutcome.Ran, entry.Outcome);
+    }
+
+    [Fact]
+    public void Gateway_CommandMarkedCaller_RunsOnTheCallingThread()
+    {
+        var packet = TestPacket.Create(typeof(WhereAmIOnCaller));
+
+        // The loop is bound but never runs a frame: if the command went through the queue, this would hang.
+        using var loop = new TestLoop(Dispatcher(packet));
+
+        var result = packet.GetSingleton<ICommandGateway>()
+            .Invoke(CommandCaller.Agent("test-agent", null), "whereami-caller", default(System.Text.Json.JsonElement));
+
+        Assert.Equal(Environment.CurrentManagedThreadId, result.Data);
+    }
+
+    [Fact]
     public void Command_WaitsInTheQueue_UntilTheLoopRunsAFrame()
     {
         var packet = TestPacket.Create(typeof(WhereAmI));

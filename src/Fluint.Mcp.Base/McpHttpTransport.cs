@@ -1,0 +1,479 @@
+//
+// McpHttpTransport.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace Fluint.Mcp.Base;
+
+/// <summary>
+///     The HTTP side of the MCP server: MCP's "Streamable HTTP" transport on one address,
+///     <c>http://127.0.0.1:port/mcp</c>. It decides who may talk at all, then hands each message to the
+///     protocol core (<see cref="McpToolServer" />) and sends back what the core wrote.
+/// </summary>
+/// <remarks>
+///     <para>
+///         It is built on <see cref="HttpListener" />, which is part of the base .NET runtime. The SDK's own
+///         HTTP hosting (<c>ModelContextProtocol.AspNetCore</c>) needs the ASP.NET Core shared framework,
+///         which a Fluint module cannot load.
+///     </para>
+///     <para><b>Every request passes these checks, in this order, before any MCP code sees it:</b></para>
+///     <list type="number">
+///         <item>
+///             <b>Host header.</b> It must name this server's own address. This stops "DNS rebinding": a web
+///             page makes its own domain name point to 127.0.0.1, so the browser believes it is still
+///             talking to that site while it is talking to us. The Host header then still carries the
+///             attacker's domain, which is how the trick is recognised.
+///         </item>
+///         <item>
+///             <b>Origin header.</b> Browsers add it to requests made by a page's script. Programs do not
+///             send it. A request that has one is from a web page and is refused unless the origin was
+///             allowed in the configuration.
+///         </item>
+///         <item><b>Bearer token.</b> See <see cref="McpAccessToken" />.</item>
+///     </list>
+///     <para>
+///         The listener binds to 127.0.0.1 only: the address a computer uses to talk to itself. Other
+///         machines on the network cannot connect, whatever the firewall says.
+///     </para>
+/// </remarks>
+public sealed class McpHttpTransport : IDisposable
+{
+    public const string EndpointPath = "/mcp";
+
+    /// <summary>Larger request bodies are refused. A tool call is a few hundred bytes.</summary>
+    public const int MaxRequestBytes = 1024 * 1024;
+
+    /// <summary>Lasting connections of older clients. When there are more, the one unused longest is closed.</summary>
+    public const int MaxSessions = 32;
+
+    private static readonly TimeSpan SessionIdleTimeout = TimeSpan.FromHours(1);
+
+    private readonly HashSet<string> _allowedOrigins;
+    private readonly McpToolServer _core;
+    private readonly CancellationTokenSource _stopping = new();
+    private readonly ConcurrentDictionary<string, Session> _sessions = new(StringComparer.Ordinal);
+    private readonly McpAccessToken _token;
+
+    private HttpListener _listener;
+
+    public McpHttpTransport(McpToolServer core, McpAccessToken token, int port, IEnumerable<string> allowedOrigins = null)
+    {
+        ArgumentNullException.ThrowIfNull(core);
+        ArgumentNullException.ThrowIfNull(token);
+
+        _core = core;
+        _token = token;
+        Port = port;
+        _allowedOrigins = new HashSet<string>(
+            (allowedOrigins ?? []).Select(origin => origin.Trim().TrimEnd('/')), StringComparer.OrdinalIgnoreCase);
+    }
+
+    public int Port
+    {
+        get;
+    }
+
+    /// <summary>The address a client connects to.</summary>
+    public string Url => $"http://127.0.0.1:{Port}{EndpointPath}";
+
+    public void Dispose()
+    {
+        if (_stopping.IsCancellationRequested)
+        {
+            return;
+        }
+
+        _stopping.Cancel();
+
+        try
+        {
+            _listener?.Close();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        foreach (var id in _sessions.Keys)
+        {
+            _ = CloseSessionAsync(id);
+        }
+    }
+
+    /// <summary>Starts listening. Returns at once; requests are served on background threads.</summary>
+    /// <exception cref="HttpListenerException">The port is in use.</exception>
+    public void Start()
+    {
+        // The literal address, never '+', '*' or 0.0.0.0: those would listen on every network interface.
+        _listener = new HttpListener();
+        _listener.Prefixes.Add($"http://127.0.0.1:{Port}{EndpointPath}/");
+        _listener.Start();
+
+        _ = Task.Run(AcceptLoopAsync);
+    }
+
+    private async Task AcceptLoopAsync()
+    {
+        while (!_stopping.IsCancellationRequested)
+        {
+            HttpListenerContext http;
+
+            try
+            {
+                http = await _listener.GetContextAsync();
+            }
+            catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException)
+            {
+                // The listener was closed.
+                return;
+            }
+
+            // Each request on its own task: one that waits for the editor's main thread does not hold up
+            // the next.
+            _ = Task.Run(() => ServeAsync(http));
+        }
+    }
+
+    private async Task ServeAsync(HttpListenerContext http)
+    {
+        try
+        {
+            await HandleAsync(http.Request, http.Response);
+        }
+        catch (Exception)
+        {
+            // Nothing a client sends may take the editor down. Details are not sent back: an error text can
+            // tell an attacker more than it should.
+            TryRespond(http.Response, HttpStatusCode.InternalServerError, "Internal error.");
+        }
+    }
+
+    private async Task HandleAsync(HttpListenerRequest request, HttpListenerResponse response)
+    {
+        // 1. Host: only our own address.
+        var host = request.Headers["Host"];
+        if (host != $"127.0.0.1:{Port}" && host != $"localhost:{Port}")
+        {
+            TryRespond(response, HttpStatusCode.Forbidden, "This server only answers to 127.0.0.1.");
+            return;
+        }
+
+        // 2. Origin: present means "sent by a web page".
+        var origin = request.Headers["Origin"];
+        if (origin is not null && !_allowedOrigins.Contains(origin.Trim().TrimEnd('/')))
+        {
+            TryRespond(response, HttpStatusCode.Forbidden, "Requests from this origin are not allowed.");
+            return;
+        }
+
+        // 3. Token.
+        var authorization = request.Headers["Authorization"];
+        const string scheme = "Bearer ";
+        var presented = authorization is not null && authorization.StartsWith(scheme, StringComparison.OrdinalIgnoreCase)
+            ? authorization[scheme.Length..].Trim()
+            : null;
+
+        if (!_token.Matches(presented))
+        {
+            response.Headers["WWW-Authenticate"] = "Bearer realm=\"fluint-mcp\"";
+            TryRespond(response, HttpStatusCode.Unauthorized, "A valid bearer token is required.");
+            return;
+        }
+
+        switch (request.HttpMethod)
+        {
+            case "POST":
+                await HandlePostAsync(request, response);
+                break;
+
+            case "DELETE" when request.Headers["Mcp-Session-Id"] is { } sessionId:
+                // An older client saying goodbye.
+                await CloseSessionAsync(sessionId);
+                TryRespond(response, HttpStatusCode.OK, null);
+                break;
+
+            default:
+                // GET would open a stream for messages the server starts by itself. This server offers none
+                // over HTTP, and the protocol's answer for that is 405.
+                response.Headers["Allow"] = "POST, DELETE";
+                TryRespond(response, HttpStatusCode.MethodNotAllowed, "Use POST.");
+                break;
+        }
+    }
+
+    private async Task HandlePostAsync(HttpListenerRequest request, HttpListenerResponse response)
+    {
+        if (request.ContentType is null || !request.ContentType.StartsWith("application/json", StringComparison.OrdinalIgnoreCase))
+        {
+            TryRespond(response, HttpStatusCode.UnsupportedMediaType, "The body must be application/json.");
+            return;
+        }
+
+        var body = await ReadBodyAsync(request);
+
+        if (body is null)
+        {
+            TryRespond(response, HttpStatusCode.RequestEntityTooLarge, "The request is too large.");
+            return;
+        }
+
+        JsonRpcMessage message;
+
+        try
+        {
+            message = JsonSerializer.Deserialize<JsonRpcMessage>(body, McpJsonUtilities.DefaultOptions);
+        }
+        catch (JsonException)
+        {
+            message = null;
+        }
+
+        if (message is null)
+        {
+            RespondJsonRpcError(response, HttpStatusCode.BadRequest, McpErrorCode.ParseError, "The body is not a JSON-RPC message.");
+            return;
+        }
+
+        if (HeaderMismatch(request, message) is { } mismatch)
+        {
+            RespondJsonRpcError(response, HttpStatusCode.BadRequest, McpErrorCode.HeaderMismatch, mismatch);
+            return;
+        }
+
+        var sessionId = request.Headers["Mcp-Session-Id"];
+        Session session;
+        var lasting = true;
+
+        if (sessionId is not null)
+        {
+            // A message inside a connection an older client opened earlier.
+            if (!_sessions.TryGetValue(sessionId, out session))
+            {
+                TryRespond(response, HttpStatusCode.NotFound, "Unknown session. Start again with 'initialize'.");
+                return;
+            }
+        }
+        else if (message is JsonRpcRequest { Method: RequestMethods.Initialize })
+        {
+            // The handshake of the older protocol versions: it opens a connection that lasts, named by an id
+            // the client repeats on every later request.
+            session = OpenSession();
+            sessionId = session.Id;
+            response.Headers["Mcp-Session-Id"] = sessionId;
+        }
+        else
+        {
+            // The newer protocol (2026-07-28) has no handshake and no connection: every request stands by
+            // itself and carries what the server needs to know. Served by a core that lives for this request.
+            session = CreateSession(null, false);
+            lasting = false;
+        }
+
+        try
+        {
+            session.LastUsed = DateTime.UtcNow;
+
+            // The core writes its answer into the buffer; only then is it known whether there is one.
+            using var buffer = new MemoryStream();
+            var answered = await session.Transport.HandlePostRequestAsync(message, buffer, _stopping.Token);
+
+            if (!answered)
+            {
+                // A notification: accepted, nothing to say.
+                TryRespond(response, HttpStatusCode.Accepted, null);
+                return;
+            }
+
+            response.StatusCode = (int)HttpStatusCode.OK;
+            response.ContentType = "text/event-stream";
+            response.Headers["Cache-Control"] = "no-store";
+            response.Close(buffer.ToArray(), false);
+        }
+        finally
+        {
+            if (!lasting)
+            {
+                await session.DisposeAsync(_core);
+            }
+        }
+    }
+
+    /// <summary>
+    ///     The newer protocol repeats the version and the method in HTTP headers, so that proxies can route
+    ///     without reading the body, and requires a server to refuse a request whose headers and body disagree.
+    /// </summary>
+    private static string HeaderMismatch(HttpListenerRequest request, JsonRpcMessage message)
+    {
+        if (message is not JsonRpcRequest rpc)
+        {
+            return null;
+        }
+
+        if (request.Headers["Mcp-Method"] is { } method && method != rpc.Method)
+        {
+            return $"Header mismatch: Mcp-Method is '{method}' but the message's method is '{rpc.Method}'.";
+        }
+
+        var inBody = rpc.Params?["_meta"]?["io.modelcontextprotocol/protocolVersion"]?.GetValue<string>();
+
+        if (inBody is not null && request.Headers["MCP-Protocol-Version"] is { } inHeader && inHeader != inBody)
+        {
+            return $"Header mismatch: MCP-Protocol-Version is '{inHeader}' but the message says '{inBody}'.";
+        }
+
+        return null;
+    }
+
+    private Session OpenSession()
+    {
+        // Tidy up first: connections nobody used for a long time, then the oldest if there are too many.
+        foreach (var (id, candidate) in _sessions)
+        {
+            if (DateTime.UtcNow - candidate.LastUsed > SessionIdleTimeout)
+            {
+                _ = CloseSessionAsync(id);
+            }
+        }
+
+        while (_sessions.Count >= MaxSessions)
+        {
+            _ = CloseSessionAsync(_sessions.MinBy(pair => pair.Value.LastUsed).Key);
+        }
+
+        // The id names the connection, so it is random and unguessable like the token.
+        var session = CreateSession(Guid.NewGuid().ToString("N"), true);
+        _sessions[session.Id] = session;
+        return session;
+    }
+
+    private Session CreateSession(string id, bool lasting)
+    {
+        var transport = lasting
+            ? new StreamableHttpServerTransport { SessionId = id }
+            : new StreamableHttpServerTransport { Stateless = true };
+
+        var server = _core.Connect(transport, id, lasting);
+        var stop = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
+
+        // The server's own loop: it reads what the transport receives and answers through it.
+        _ = server.RunAsync(stop.Token);
+
+        return new Session(id, transport, server, stop) { LastUsed = DateTime.UtcNow };
+    }
+
+    private async Task CloseSessionAsync(string id)
+    {
+        if (_sessions.TryRemove(id, out var session))
+        {
+            await session.DisposeAsync(_core);
+        }
+    }
+
+    private static async Task<byte[]> ReadBodyAsync(HttpListenerRequest request)
+    {
+        if (request.ContentLength64 > MaxRequestBytes)
+        {
+            return null;
+        }
+
+        using var buffer = new MemoryStream();
+        var chunk = new byte[16 * 1024];
+        int read;
+
+        // Counted while reading: a client can also send more than it announced.
+        while ((read = await request.InputStream.ReadAsync(chunk)) > 0)
+        {
+            if (buffer.Length + read > MaxRequestBytes)
+            {
+                return null;
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        return buffer.ToArray();
+    }
+
+    private static void RespondJsonRpcError(HttpListenerResponse response, HttpStatusCode status, McpErrorCode code,
+        string message)
+    {
+        var body = JsonSerializer.Serialize(new { jsonrpc = "2.0", error = new { code = (int)code, message } });
+
+        try
+        {
+            response.StatusCode = (int)status;
+            response.ContentType = "application/json";
+            response.Close(Encoding.UTF8.GetBytes(body), false);
+        }
+        catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The client went away.
+        }
+    }
+
+    private static void TryRespond(HttpListenerResponse response, HttpStatusCode status, string text)
+    {
+        try
+        {
+            response.StatusCode = (int)status;
+
+            if (text is null)
+            {
+                response.Close();
+                return;
+            }
+
+            response.ContentType = "text/plain; charset=utf-8";
+            response.Close(Encoding.UTF8.GetBytes(text), false);
+        }
+        catch (Exception e) when (e is HttpListenerException or ObjectDisposedException or InvalidOperationException)
+        {
+            // The client went away, or the response was already sent.
+        }
+    }
+
+    /// <summary>One protocol core attached to one stream of messages, and what is needed to end it.</summary>
+    private sealed record Session(string Id, StreamableHttpServerTransport Transport, McpServer Server,
+        CancellationTokenSource Stop)
+    {
+        public DateTime LastUsed
+        {
+            get;
+            set;
+        }
+
+        public async Task DisposeAsync(McpToolServer core)
+        {
+            core.Disconnect(Server);
+
+            try
+            {
+                await Stop.CancelAsync();
+                await Server.DisposeAsync();
+                await Transport.DisposeAsync();
+            }
+            catch (Exception)
+            {
+                // Ending a connection that is already broken.
+            }
+            finally
+            {
+                Stop.Dispose();
+            }
+        }
+    }
+}

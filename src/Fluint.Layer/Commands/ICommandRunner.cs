@@ -1,4 +1,4 @@
-//
+﻿//
 // ICommandRunner.cs
 //
 // Copyright (C) 2021 Yaman Alhalabi
@@ -15,23 +15,19 @@ namespace Fluint.Layer.Commands;
 ///     command gateway that serves agents.
 /// </summary>
 /// <remarks>
-///     The runner does not decide who is allowed to run what. It serves callers that are already trusted;
-///     a gateway with an access policy belongs in front of it for callers that are not.
+///     <para>
+///         The runner keeps no state: it asks <see cref="ICommandRegistry" /> which commands exist at the
+///         moment of each call. That is why it does not matter that everyone who needs a runner gets a new
+///         one; they all look at the same registry.
+///     </para>
+///     <para>
+///         The runner does not decide who is allowed to run what. It serves callers that are already trusted;
+///         <see cref="ICommandGateway" /> is the door for callers that are not.
+///     </para>
 /// </remarks>
-[Initialization(InitializationMethod.Scoped)]
+[Initialization(InitializationMethod.Transient)]
 public interface ICommandRunner : IModule
 {
-    /// <summary>Every command this runner knows, sorted by name.</summary>
-    IReadOnlyList<CommandDescriptor> Commands
-    {
-        get;
-    }
-
-    /// <summary>Looks a command up by name; case does not matter.</summary>
-    bool TryGetCommand(string name, out CommandDescriptor descriptor);
-
-    void Add(ICommand command);
-
     /// <summary>
     ///     Runs a command with the words typed after its name. See <see cref="CommandBinder.FromTokens" /> for
     ///     how words become arguments.

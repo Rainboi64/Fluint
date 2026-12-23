@@ -21,6 +21,10 @@ internal static class TestPacket
         var modules = new ModuleCollection();
 
         modules.MapTransient(typeof(ICommandRunner), typeof(CommandRunner));
+        modules.MapSingleton(typeof(ICommandRegistry), typeof(CommandRegistry));
+        modules.MapSingleton(typeof(ICommandGateway), typeof(CommandGateway));
+        modules.MapSingleton(typeof(ICommandAccessPolicy), typeof(CommandAccessPolicy));
+        modules.AddInstance<ICommandAuditLog>(new RecordingAuditLog());
         modules.MapTransient(typeof(ICommandConsole), typeof(CommandConsole));
         modules.MapTransient(typeof(IJobManager), typeof(JobManager));
 
@@ -126,6 +130,22 @@ public class RecordingLogger : ILogger
     public void Fatal(string messageTemplate, object first) { }
     public void Fatal(string messageTemplate, object first, object second) { }
     public void Fatal(string messageTemplate, object first, object second, object third) { }
+}
+
+/// <summary>
+///     Keeps the audit entries in memory, so the tests write no file.
+/// </summary>
+public class RecordingAuditLog : ICommandAuditLog
+{
+    public ConcurrentQueue<CommandAuditEntry> Entries
+    {
+        get;
+    } = new();
+
+    public void Record(CommandAuditEntry entry)
+    {
+        Entries.Enqueue(entry);
+    }
 }
 
 /// <summary>
