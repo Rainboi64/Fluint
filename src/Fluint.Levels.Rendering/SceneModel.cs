@@ -41,12 +41,11 @@ internal sealed class SceneModel
     public List<string> CutAway { get; } = [];
 
     public static SceneModel Build(LevelDocument document, LevelViewOptions options, ISolidSplitter splitter,
-        ISolidTriangulator triangulator)
+        ISolidTriangulator triangulator, IMaterialPalette palette)
     {
         var scene = new SceneModel();
         var owners = new Dictionary<Entity, int>();
-        var colors = new MaterialColors(document.Objects().SelectMany(entity =>
-            document.TryGetSolid(entity, out var solid) ? solid.Faces.Select(face => face.Material) : []));
+        var colors = new Dictionary<string, Color>();
 
         // Everything in front of this plane is left out.
         SolidPlane? section = options.Section is { } at
@@ -70,7 +69,7 @@ internal sealed class SceneModel
             var pose = document.PoseOf(entity);
             if (document.TryGetSolid(entity, out var solid))
             {
-                scene.AddSolid(solid, pose, section, () => OwnerOf(entity), colors, splitter, triangulator);
+                scene.AddSolid(solid, pose, section, () => OwnerOf(entity), ColorOf, splitter, triangulator);
             }
             else if (section is { } plane && plane.DistanceTo(pose.Position) > 0)
             {
@@ -83,6 +82,17 @@ internal sealed class SceneModel
         }
 
         return scene;
+
+        Color ColorOf(string material)
+        {
+            if (!colors.TryGetValue(material, out var color))
+            {
+                var (r, g, b) = palette.ColorOf(document, material);
+                colors.Add(material, color = new Color(r / 255f, g / 255f, b / 255f));
+            }
+
+            return color;
+        }
 
         int OwnerOf(Entity entity)
         {
@@ -106,7 +116,7 @@ internal sealed class SceneModel
         }
     }
 
-    private void AddSolid(Solid solid, Pose pose, SolidPlane? section, Func<int> findOwner, MaterialColors colors,
+    private void AddSolid(Solid solid, Pose pose, SolidPlane? section, Func<int> findOwner, Func<string, Color> colorOf,
         ISolidSplitter splitter, ISolidTriangulator triangulator)
     {
         var cut = new HashSet<int>();
@@ -132,7 +142,7 @@ internal sealed class SceneModel
             normals.Add(face.Id, normal);
             var isCut = cut.Contains(face.Id);
             Polygons.Add(new ScenePolygon(solid.Corners(face).Select(pose.ToWorld).ToArray(),
-                triangulator.Triangulate(solid, face), normal, colors[face.Material], isCut, owner));
+                triangulator.Triangulate(solid, face), normal, colorOf(face.Material), isCut, owner));
         }
 
         var halfEdges = solid.Topology.HalfEdges;

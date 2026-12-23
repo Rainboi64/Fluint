@@ -18,7 +18,7 @@ namespace Fluint.Levels.Rendering;
 ///     The flat views follow the rules of technical drawings: thick dark lines are visible, thin light ones are
 ///     behind something. With a section, only what is visible is drawn and the cut is dark.
 /// </remarks>
-public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulator triangulator) : ILevelViewRenderer
+public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulator triangulator, IMaterialPalette palette) : ILevelViewRenderer
 {
     // Surfaces and edges are drawn twice as large and then scaled down, which smooths slanted lines.
     private const int Oversampling = 2;
@@ -40,7 +40,7 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
         ArgumentNullException.ThrowIfNull(options);
         Check(options);
 
-        var scene = SceneModel.Build(document, options, splitter, triangulator);
+        var scene = SceneModel.Build(document, options, splitter, triangulator, palette);
         var focus = options.Focus ?? scene.Bounds ?? LevelBounds.FromCorners(new(-5, 0, -5), new(5, 3, 5));
         var plot = Plot.For(options, focus);
         var large = new Canvas(options.Width * Oversampling, options.Height * Oversampling);

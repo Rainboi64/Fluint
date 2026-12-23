@@ -188,6 +188,11 @@ internal sealed class EditContext(LevelSession session) : IEditContext
         return entity;
     }
 
+    public Entity CreateSetting()
+    {
+        return Registry.Create();
+    }
+
     public Entity CreateSolid(string? name, string defaultName, Solid worldShape)
     {
         ArgumentNullException.ThrowIfNull(worldShape);

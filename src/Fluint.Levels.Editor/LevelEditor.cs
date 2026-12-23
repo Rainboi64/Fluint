@@ -285,8 +285,9 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
             Created = Describe(created),
             Changed = Describe(changed.Distinct()),
             Deleted = net.Where(change => change.Kind == ChangeKind.ComponentRemoved
-                                          && change.OldValue is ObjectName && deleted.Contains(change.EntityId))
-                .Select(change => new LevelObjectName(change.EntityId, ((ObjectName)change.OldValue!).Value))
+                                          && change.OldValue is ObjectName or MaterialLook && deleted.Contains(change.EntityId))
+                .Select(change => new LevelObjectName(change.EntityId,
+                    change.OldValue is MaterialLook look ? $"material {look.Material}" : ((ObjectName)change.OldValue!).Value))
                 .OrderBy(name => name.Id).ToList(),
             Warnings = warnings.ToList(),
             InTransaction = session.History.Transaction != null

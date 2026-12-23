@@ -68,7 +68,7 @@ public sealed class LevelDocuments(ILevelFileStore? files = null) : ILevelDocume
         path ??= document.Path ?? throw new LevelEditException("no_path", "The level has not been saved before.",
             "Give a file name such as \"level.fluint\".");
 
-        var objects = document.Objects();
+        var objects = document.Everything();
         var components = new List<LevelFileComponent>();
         foreach (var entity in objects)
         {

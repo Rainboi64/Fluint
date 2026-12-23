@@ -127,6 +127,7 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
 
         var counts = level.Objects.GroupBy(info => info.Kind).OrderBy(kind => kind.Key)
             .ToDictionary(kind => kind.Key.ToString().ToLowerInvariant(), kind => kind.Count());
+        var colors = level.Materials.Keys.Where(name => Level.ColorSetFor(name) != null).ToDictionary(name => name, name => Level.ColorSetFor(name)!.Value.ToString());
         var problems = level.Objects.Where(info => info.Problems != null).Select(info => new { info.Name, Problem = info.Problems![0].Message }).ToList();
         var headline = $"{level.Objects.Count} objects ({string.Join(", ", counts.Select(pair => $"{pair.Value} {pair.Key}"))}), {problems.Count} with geometry problems.";
         return Answer(new
@@ -139,6 +140,7 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
             Ungrouped = single.Take(MostInSummary),
             NotListed = Math.Max(0, groups.Count - MostInSummary) + Math.Max(0, single.Count - MostInSummary) is > 0 and var more ? more : (int?)null,
             level.Materials,
+            Colors = colors.Count > 0 ? colors : null,
             Problems = problems.Take(MostInSummary)
         }, TextFor(headline, Text));
 

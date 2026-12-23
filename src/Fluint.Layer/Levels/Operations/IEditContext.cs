@@ -67,6 +67,12 @@ public interface IEditContext
     Entity Create(string? name, string defaultName);
 
     /// <summary>
+    ///     Creates an entity that is not an object in the level but something to remember with it, such as a
+    ///     <see cref="MaterialLook" />. It has no name and is on no layer.
+    /// </summary>
+    Entity CreateSetting();
+
+    /// <summary>
     ///     Creates a solid from a shape given in world space. Its origin is put in the middle of its bounds.
     /// </summary>
     Entity CreateSolid(string? name, string defaultName, Solid worldShape);
