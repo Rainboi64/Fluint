@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+        Stands in for a module DLL. Fluint.Layer.Ecs.Tests does not reference this assembly at compile time;
+        it loads the built DLL at run time with Assembly.LoadFrom, the way ModulesManager loads real modules.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>false</IsTestProject>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
+    </ItemGroup>
+</Project>
