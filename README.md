@@ -19,12 +19,12 @@ work on this project is very slow since am doing other stuff. and it's honestly 
 coding on this is generally for fun. feel free to contirbute.
 
 ## Building
-Fluint has scripts to automatically build and setup the file structure, mainly fluint has two important build configurations ``Release With Modules Setup`` and ``Debug With Modules Setup`` these two build configuration will automatically copy the modules into the defualt ``(SlnDir)/output/base/`` directory.
+Fluint has scripts to automatically build and setup the file structure, mainly fluint has two important build configurations ``Release With Modules Setup`` and ``Debug With Modules Setup`` these two build configuration will automatically copy the modules into the defualt ``(SlnDir)/output/<debug or release>/AnyCPU/base/`` directory.
 
 included is also a shell script for building and running fluint in the output directory.
 
 ## Running 
-Starting fluint for the first time will probably popup an issue about missing runtimes, these could be located in the ``/base/runtimes`` directory, you will need to copy the files contained depending on your system into the ``output`` and ``base`` folder.
+`./run.sh` builds Fluint and starts the editor. Nothing has to be copied by hand: native libraries are found inside the modules folder. Open the 3D view with **Tools → Camera**.
 
 ## Modules
 
