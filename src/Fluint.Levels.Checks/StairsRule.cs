@@ -20,7 +20,7 @@ public sealed class StairsRule(ILevelQueries queries) : ILevelRule
     public string Name => "stairs";
 
     public string Description =>
-        "Flights of three or more equal steps, made as one solid or as solids of one group: steps that are too high or too short, and too little space above them. " +
+        "Flights of three or more equal steps, made as one solid or as solids of one group or prefab: steps that are too high or too short, and too little space above them. " +
         "Measured in the middle of each step. Not noticed: ramps, ladders, steps of unequal height, the step from the floor to the first one, and whether the stairs lead anywhere.";
 
     public IReadOnlyList<LevelRuleSetting> Settings =>
@@ -34,8 +34,9 @@ public sealed class StairsRule(ILevelQueries queries) : ILevelRule
     {
         // The steps of a flight belong together: they are one solid, or members of one group.
         var units = context.Solids.Select(solid => (Solid: solid, Treads: Treads(solid))).GroupBy(item => item.Treads.Count >= 3
-            ? (object)item.Solid.Entity
-            : context.Document.GroupOf(item.Solid.Entity) is { } group ? (group, "group") : "none");
+            ? (object)(item.Solid.Entity, item.Solid.Name)
+            : context.Document.GroupOf(item.Solid.Entity) is { } group ? (group, "group")
+            : item.Solid.Prefab != null ? (item.Solid.Entity, "copy") : "none");
         foreach (var unit in units.Where(unit => unit.Key is not string))
         {
             foreach (var flight in Flights(unit.SelectMany(item => item.Treads).ToList()))

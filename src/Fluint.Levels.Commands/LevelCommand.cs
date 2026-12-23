@@ -23,12 +23,20 @@ namespace Fluint.Levels.Commands;
 ///     and one that cannot be built would take the others down. A missing one is reported when it is needed.
 /// </remarks>
 /// <param name="workspace">The open levels. Registered by the host, so it outlives every module.</param>
-public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace) : Command<TArguments> where TArguments : class
+/// <param name="prefabs">For commands that look at what is in copies: it is up to date then, also after a Git checkout.</param>
+public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefabs? prefabs = null) : Command<TArguments> where TArguments : class
 {
     protected LevelWorkspace Workspace => Need(workspace);
 
-    protected LevelDocument Level => Workspace.Current ?? throw new LevelEditException("no_level", "No level is open.",
-        "Use level-new or level-open first.");
+    protected LevelDocument Level
+    {
+        get
+        {
+            var level = Workspace.Current ?? throw new LevelEditException("no_level", "No level is open.", "Use level-new or level-open first.");
+            prefabs?.Update(level);
+            return level;
+        }
+    }
 
     /// <summary>The caller's own session: their grid, selection and undo history. Nobody can undo somebody else's work.</summary>
     protected LevelSession Session => SessionIn(Level);

@@ -17,8 +17,8 @@ namespace Fluint.Levels.Commands;
                         "stairs that are too steep or too low, entities inside solids and broken geometry. Every finding names the objects and the place. " +
                         "Hidden objects are left out. Set explain to read what each rule notices, what it does not and its limits.",
     Access = CommandAccess.Read)]
-public sealed class LevelCheck(LevelWorkspace? workspace = null, ILevelChecker? checker = null, ILevelEditor? editor = null)
-    : LevelCommand<LevelCheck.Arguments>(workspace)
+public sealed class LevelCheck(LevelWorkspace? workspace = null, ILevelChecker? checker = null, ILevelEditor? editor = null, IPrefabs? prefabs = null)
+    : LevelCommand<LevelCheck.Arguments>(workspace, prefabs)
 {
     protected override CommandResult Execute(Arguments arguments)
     {

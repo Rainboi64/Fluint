@@ -14,7 +14,7 @@ namespace Fluint.Levels.Commands;
 // Commands that write files the caller names are Dangerous by the rule in CommandAccess. These are only Write,
 // because the caller cannot name any file: IVirtualFileSystem keeps it inside the project, this command keeps it to one
 // file type, and nothing is replaced unless the caller says so.
-[Command("level-save", "Saves the current level as a text file (.level) in the project, one object per line.", Access = CommandAccess.Write)]
+[Command("level-save", "Saves the current level as a text file (.level) in the project, one object per line. Saving a prefab (.prefab) changes all copies of it.", Access = CommandAccess.Write)]
 public sealed class LevelSave(LevelWorkspace? workspace = null, ILevelDocuments? documents = null)
     : LevelCommand<LevelSave.Arguments>(workspace)
 {
@@ -36,7 +36,7 @@ public sealed class LevelSave(LevelWorkspace? workspace = null, ILevelDocuments?
 
     private static string PathFor(string name)
     {
-        return LevelFiles.IsLevel(name) || Path.GetExtension(name) == ""
+        return LevelFiles.IsLevel(name) || LevelFiles.IsPrefab(name) || Path.GetExtension(name) == ""
             ? LevelFiles.PathFor(name)
             : throw new LevelEditException("invalid_path", $"\"{name}\" does not end in {LevelFiles.Extension}.",
                 $"Levels are saved as text. Give a name like \"{Path.GetFileNameWithoutExtension(name)}\".");
@@ -44,7 +44,7 @@ public sealed class LevelSave(LevelWorkspace? workspace = null, ILevelDocuments?
 
     public sealed class Arguments
     {
-        [Parameter("A name such as \"house\", which is saved as levels/house.level, or a path in the project. May be left out once the level has a file.")]
+        [Parameter("A name such as \"house\", which is saved as levels/house.level, \"door.prefab\", which is saved as prefabs/door.prefab, or a path in the project. May be left out once the level has a file.")]
         public string? File
         {
             get;

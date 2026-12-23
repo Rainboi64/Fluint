@@ -89,6 +89,11 @@ public sealed class Ungroup : LevelOperation<UngroupRequest>
         var document = context.Document;
         foreach (var group in context.FindAll(request.Groups))
         {
+            if (document.KindOf(group) == LevelObjectKind.Copy)
+            {
+                throw LevelPrefabs.RefuseInside(document, group);
+            }
+
             if (document.KindOf(group) != LevelObjectKind.Group)
             {
                 throw new LevelEditException("not_a_group", $"{document.NameOf(group)} is not a group.");

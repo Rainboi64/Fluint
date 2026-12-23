@@ -7,8 +7,10 @@
 #nullable enable
 
 using System;
+using System.Text.Json.Serialization;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Levels;
 
@@ -58,6 +60,39 @@ public readonly record struct OnLayer(StableId Layer);
 public readonly record struct HiddenMarker;
 
 /// <summary>
+///     The object is a copy of a prefab: a link to the file and nothing about what is in it. Where it is and how it is turned
+///     is its <see cref="Pose" />. <see cref="LevelDocument.ContentOf" /> has the content.
+/// </summary>
+/// <param name="Path">The file, for example <c>prefabs/door.prefab</c>.</param>
+/// <param name="Size">
+///     How many times as large as the prefab, along its own axes. A negative number mirrors. Null when it is as large as the
+///     prefab, so that nothing about it is in the file.
+/// </param>
+[Component("fluint.prefab")]
+public readonly record struct PrefabLink(string Path, Vector3? Size = null)
+{
+    /// <summary><see cref="Size" /> as a number for every axis.</summary>
+    [JsonIgnore]
+    public Vector3 Factor => Size ?? Vector3.One;
+
+    public PrefabLink WithFactor(Vector3 factor)
+    {
+        return this with { Size = Exact.Same(factor, Vector3.One) ? null : factor };
+    }
+
+    // Vector3.Equals accepts a small difference; undo needs "exactly the value I left".
+    public bool Equals(PrefabLink other)
+    {
+        return Path == other.Path && Exact.Same(Factor, other.Factor);
+    }
+
+    public override int GetHashCode()
+    {
+        return HashCode.Combine(Path, Exact.Hash(Factor));
+    }
+}
+
+/// <summary>
 ///     How a material looks, as set by somebody. It is stored on an entity of its own, one per material, so that undo,
 ///     saving and several users work as for everything else.
 /// </summary>
@@ -83,6 +118,9 @@ public enum LevelObjectKind
 
     /// <summary>Not a thing in the level but what is known about a material. <see cref="LevelDocument.Objects" /> leaves it out.</summary>
     Material,
+
+    /// <summary>A copy of a prefab. See <see cref="PrefabLink" />.</summary>
+    Copy,
 
     /// <summary>It has none of the components that would say, for example because they were removed by hand.</summary>
     Other
