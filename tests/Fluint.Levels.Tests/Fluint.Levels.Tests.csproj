@@ -23,11 +23,13 @@
             contract, exactly like the program. The DLLs are put into folders that the module loader scans.
         -->
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="CommandModule"/>
         <ProjectReference Include="..\Fluint.Levels.Tests.Extension\Fluint.Levels.Tests.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionModule"/>
         <Content Include="..\..\samples\levels\*.json" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
     <Target Name="CopyModules" AfterTargets="Build">
         <Copy SourceFiles="@(LevelModule)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
         <Copy SourceFiles="@(LevelModule);@(ExtensionModule)" DestinationFolder="$(OutDir)base-extended" SkipUnchangedFiles="true"/>
+        <Copy SourceFiles="@(LevelModule);@(CommandModule)" DestinationFolder="$(OutDir)base-commands" SkipUnchangedFiles="true"/>
     </Target>
 </Project>

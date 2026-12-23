@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels.Operations;
 
 namespace Fluint.Layer.Levels;
@@ -35,6 +36,13 @@ public interface ILevelEditor : IModule
 {
     /// <summary>The operations that are available now, sorted by name.</summary>
     IReadOnlyList<OperationInfo> GetOperations();
+
+    /// <summary>
+    ///     The objects that names or ids mean, looked up the way operations do it: names first, then ids, and
+    ///     <c>@selection</c> for what this user has selected.
+    /// </summary>
+    /// <exception cref="LevelEditException">There is no such object, or several have the name.</exception>
+    IReadOnlyList<Entity> Find(LevelSession session, params IReadOnlyList<string> references);
 
     /// <summary>
     ///     Runs the operation that takes this request. For the typed requests of

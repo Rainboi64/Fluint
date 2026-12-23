@@ -29,6 +29,13 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
             .Select(OperationCatalogue.Describe).ToList();
     }
 
+    public IReadOnlyList<Entity> Find(LevelSession session, params IReadOnlyList<string> references)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(references);
+        return new EditContext(session).FindAll(references);
+    }
+
     public EditResult Execute(LevelSession session, object request)
     {
         ArgumentNullException.ThrowIfNull(session);
