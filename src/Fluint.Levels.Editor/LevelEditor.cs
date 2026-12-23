@@ -21,7 +21,8 @@ namespace Fluint.Levels.Editor;
 /// </summary>
 /// <param name="queries">Describes the changed objects in results.</param>
 /// <param name="packet">Only for looking up the operations at the moment they are used.</param>
-public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : ILevelEditor
+/// <param name="prefabs">Keeps the content of copies up to date. Null when no loaded module does.</param>
+public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPrefabs? prefabs = null) : ILevelEditor
 {
     public IReadOnlyList<OperationInfo> GetOperations()
     {
@@ -218,6 +219,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
 
     private EditResult Run(LevelSession session, string name, Action<IEditContext> edit, string? label = null)
     {
+        edit = WithinLimits(session.Document, edit);
         var context = new EditContext(session, Operations);
         var (changes, _) = Record(session, () =>
         {
@@ -251,6 +253,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
     private EditResult RunInstead(LevelSession session, string label, Action<IEditContext> edit)
     {
         RequireNoTransaction(session);
+        edit = WithinLimits(session.Document, edit);
         var steps = session.History.Undo;
         if (steps.Count == 0)
         {
@@ -305,6 +308,22 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
         return Report(session, name, net, kept) with { Label = step.Label };
     }
 
+    /// <summary>The edit, refused when it places more copies than a level can show. Copies that were too many before do not matter.</summary>
+    private Action<IEditContext> WithinLimits(LevelDocument document, Action<IEditContext> edit)
+    {
+        prefabs?.Update(document);
+        var before = document.Prefabs.Excess;
+        return context =>
+        {
+            edit(context);
+            prefabs?.Update(document);
+            if (document.Prefabs.Excess.Values.FirstOrDefault(_ => document.Prefabs.Excess.Count > before.Count) is { } reason)
+            {
+                throw new LevelEditException("too_many_objects", reason, "Place fewer copies, or make the prefab simpler.");
+            }
+        };
+    }
+
     private static void Push(List<LevelUndoStep> steps, LevelUndoStep step)
     {
         steps.Add(step);
@@ -318,6 +337,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
         IReadOnlyList<string> warnings)
     {
         var document = session.Document;
+        prefabs?.Update(document);
         var created = net.Where(change => change.Kind == ChangeKind.EntityCreated).Select(change => change.EntityId)
             .ToHashSet();
         var deleted = net.Where(change => change.Kind == ChangeKind.EntityDestroyed).Select(change => change.EntityId)
