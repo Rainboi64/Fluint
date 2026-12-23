@@ -179,6 +179,6 @@ The transport that comes with Fluint listens on 127.0.0.1 and connects to nothin
 
 - The block tool rebuilds a new block while its sides are dragged. That is not a hold: somebody else could grab the block in between, and then the first change wins. A hold belongs to a drag that is open until the mouse is released, and these are finished steps that replace each other.
 - Copies made by dragging with Alt are not held while they are dragged. Every movement makes new ones with new ids, so there is nothing that stays and could be held.
-- Files are not sent. That goes for prefabs, and for textures once there are any.
+- Files are not sent, so everybody needs the prefabs themselves.
 - An object whose owner loses the connection in the middle of a drag stays where it was last.
 - While a shared level is or was open, the console program runs its commands one after the other.
