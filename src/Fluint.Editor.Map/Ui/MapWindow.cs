@@ -149,8 +149,8 @@ public sealed class MapWindow : IDisposable
 
         Panel("menu", Vector2.Zero, new Vector2(screen.Size.X, MenuHeight), new Vector2(8, 4), DrawMenu);
         Panel("bar", new Vector2(0, MenuHeight), new Vector2(screen.Size.X, BarHeight), new Vector2(8, 6), DrawBar);
-        Panel("objects", new Vector2(0, top), new Vector2(LeftWidth - 1, area.Y), new Vector2(10, 10), _objects.Draw);
-        Panel("inspector", new Vector2(LeftWidth + area.X + 1, top), new Vector2(RightWidth - 1, area.Y), new Vector2(14, 12), _inspector.Draw, true);
+        Panel("objects", new Vector2(0, top), new Vector2(LeftWidth - 1, area.Y), Theme.Inside(-2, -2), _objects.Draw);
+        Panel("inspector", new Vector2(LeftWidth + area.X + 1, top), new Vector2(RightWidth - 1, area.Y), Theme.Inside(2, 0), _inspector.Draw, true);
         Panel("status", new Vector2(0, top + area.Y + 1), new Vector2(screen.Size.X, StatusHeight - 1), new Vector2(12, 6), DrawStatus);
 
         // Closing the window with unsaved changes first asks here.

@@ -33,6 +33,13 @@ internal sealed class Theme(ThemeValues values)
     /// <summary>Between the edge of a panel and what is in it.</summary>
     public float Padding => _values[ThemeSize.WindowPadding].X;
 
+    /// <summary>The space inside a panel that wants a little more or less of it than the theme says.</summary>
+    public Vector2 Inside(float x, float y)
+    {
+        var padding = _values[ThemeSize.WindowPadding];
+        return Vector2.Max(new Vector2(padding.X + x, padding.Y + y), Vector2.Zero);
+    }
+
     /// <summary>Takes over a changed theme. Call it at the start of a frame.</summary>
     public void Update(ThemeValues values)
     {
