@@ -4,10 +4,11 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using System;
 using System.IO;
+using System.Text;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
+using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Levels.Commands;
 
@@ -65,23 +66,14 @@ public sealed class LevelEdit(LevelWorkspace? workspace = null, ILevelEditor? ed
 
 [Command("level-run", "Changes the current level with the operations in a .json file of the project folder: the same as level-edit, from a file.",
     Access = CommandAccess.Write)]
-public sealed class LevelRun(LevelWorkspace? workspace = null, ILevelEditor? editor = null, ILevelPaths? paths = null)
+public sealed class LevelRun(LevelWorkspace? workspace = null, ILevelEditor? editor = null, IVirtualFileSystem? project = null)
     : LevelEditCommand<LevelRun.Arguments>(workspace, editor)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        var path = Need(paths).Resolve(Workspace.ProjectFolder, arguments.File, ".json");
-        string operations;
-        try
-        {
-            operations = File.ReadAllText(path);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            throw new LevelEditException("file_error", $"{path} cannot be read: {exception.Message}");
-        }
-
-        return Edit(operations, arguments.Label ?? Path.GetFileNameWithoutExtension(path), arguments.Details);
+        var path = WithEnding(arguments.File, ".json", "house.json");
+        using var text = new StreamReader(new MemoryStream(Need(project).Read(path)), Encoding.UTF8);
+        return Edit(text.ReadToEnd(), arguments.Label ?? Path.GetFileNameWithoutExtension(path), arguments.Details);
     }
 
     public sealed class Arguments

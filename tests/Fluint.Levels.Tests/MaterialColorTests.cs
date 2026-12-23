@@ -68,16 +68,16 @@ public class MaterialColorTests
     [Fact]
     public void AColorCanBeSetIsSavedExportedAndUndone()
     {
-        using var level = new Level();
+        var folder = Directory.CreateTempSubdirectory("fluint-colors-").FullName;
+        using var level = new Level(new TestHost(workspace: new LevelWorkspace(folder)));
         level.Do("""{"op": "create_box", "name": "lawn", "min": [0,0,0], "max": [1,1,1], "material": "grass"}""");
         var result = level.Do("""{"op": "set_material_color", "material": "grass", "color": "#ff8000"}""");
         Assert.Equal("material grass", Assert.Single(result.Created).Name);
         Assert.Single(level.Document.Objects()); // The entry is not an object: nothing to select or export.
         Assert.Equal("invalid_color", level.Fail("""{"op": "set_material_color", "material": "grass", "color": "green"}""").Code);
 
-        var path = Path.Combine(Directory.CreateTempSubdirectory("fluint-colors-").FullName, "a.fluint");
-        level.Host.Documents.Save(level.Document, path);
-        Assert.Equal("#ff8000", level.Host.Documents.Open(path).ColorSetFor("grass").ToString());
+        level.Host.Documents.Save(level.Document, "a.level");
+        Assert.Equal("#ff8000", level.Host.Documents.Open("a.level").ColorSetFor("grass").ToString());
 
         var mtl = Encoding.UTF8.GetString(level.Host.Export.Export(level.Document, "obj").Files[1].Content);
         Assert.Contains("Kd 1 0.502 0", mtl);
@@ -92,6 +92,6 @@ public class MaterialColorTests
         Assert.Single(level.Do("""{"op": "set_material_color", "material": "grass", "color": ""}""").Deleted);
         Assert.Null(level.Document.ColorSetFor("grass"));
         Assert.Single(level.Document.Everything());
-        Directory.Delete(Path.GetDirectoryName(path)!, true);
+        Directory.Delete(folder, true);
     }
 }

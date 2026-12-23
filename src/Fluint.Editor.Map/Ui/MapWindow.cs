@@ -17,6 +17,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.UI;
+using Fluint.Layer.VirtualFileSystem;
 using Fluint.Layer.Windowing;
 using ImGuiNET;
 using Vector2 = System.Numerics.Vector2;
@@ -52,7 +53,7 @@ public sealed class MapWindow : IDisposable
     private string _undoable = "";
 
     public MapWindow(ModulePacket packet, IGraphicsFactory factory, IGraphicsDevice device, LevelWorkspace workspace,
-        ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator, IMaterialPalette materials, ILevelPaths? paths = null, ILevelExport? export = null,
+        ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator, IMaterialPalette materials, IVirtualFileSystem? project = null, ILevelExport? export = null,
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null)
     {
         _themes = themes;
@@ -63,7 +64,7 @@ public sealed class MapWindow : IDisposable
         // A view and not a copy: it follows when a module with a tool is added or replaced.
         _tools = packet.ViewInstances<IReadOnlyList<IMapTool>>(modules => [.. modules.OfType<IMapTool>()]);
         _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings));
-        _files = new MapFiles(workspace, documents, paths, export, _controller.Say);
+        _files = new MapFiles(workspace, documents, project, export, _controller.Say);
         _dialogs = new Dialogs(_controller, _files, _theme);
         _objects = new ObjectList(_controller, _theme);
         _inspector = new Inspector(_controller, _theme);

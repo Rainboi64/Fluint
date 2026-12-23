@@ -5,10 +5,12 @@
 //
 
 using System;
+using System.IO;
 using System.Text.Json;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Levels.Commands;
 
@@ -55,6 +57,29 @@ public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace) : Comm
     protected static T Need<T>(T? module) where T : class
     {
         return module ?? throw new LevelEditException("not_loaded", $"This needs {typeof(T).Name}, which no loaded module provides.");
+    }
+
+    /// <summary>Where a file of the project is on this computer, for a person or an agent who wants to open it.</summary>
+    protected string FullPath(string path)
+    {
+        return Path.GetFullPath(path, Workspace.ProjectFolder);
+    }
+
+    /// <exception cref="LevelEditException">The file exists and may not be replaced.</exception>
+    protected static void CheckFree(IVirtualFileSystem project, string path, bool overwrite)
+    {
+        if (project.Find(path) != null && !overwrite)
+        {
+            throw new LevelEditException("file_exists", $"{path} already exists.", "Use another name, or set overwrite to replace it.");
+        }
+    }
+
+    /// <exception cref="LevelEditException">The path has another ending.</exception>
+    protected static string WithEnding(string path, string ending, string example)
+    {
+        return path.EndsWith(ending, StringComparison.OrdinalIgnoreCase)
+            ? path
+            : throw new LevelEditException("invalid_path", $"\"{path}\" does not end in {ending}.", $"Give one like \"{example}\".");
     }
 
     protected static CommandResult Answer(object data, string message, CommandImage? image = null)

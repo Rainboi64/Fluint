@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Fluint.Layer.Levels;
+using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Editor.Map;
 
@@ -17,11 +18,12 @@ namespace Fluint.Editor.Map;
 ///     What would lose work goes through <see cref="Leave" />: the action waits in <see cref="Question" /> until the person
 ///     has said what should happen to the changes.
 /// </remarks>
-public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents, ILevelPaths? paths, ILevelExport? export,
+public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents, IVirtualFileSystem? project, ILevelExport? export,
     Action<string, bool> say)
 {
-    public const string Extension = ".fluint";
-
+    // Asked for on every frame while a dialog is open, so they are only looked up again when the project has changed.
+    private ((string Name, LevelDocument? Level, long Revision) For, bool Result) _exists;
+    private (long Revision, IReadOnlyList<(string, string, DateTime)> Levels) _list = (-1, []);
     private Action? _next;
 
     /// <summary>The level with unsaved changes that is in the way of what was asked for, or null.</summary>
@@ -38,21 +40,20 @@ public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents
         return document.Path == null ? "Untitled" : Path.GetFileNameWithoutExtension(document.Path);
     }
 
-    /// <summary>The levels in the project folder, newest first.</summary>
+    /// <summary>The levels of the project, newest first. Those of older versions have their ending in the name.</summary>
     public IReadOnlyList<(string Name, string Path, DateTime Changed)> List()
     {
-        try
+        if (project != null && project.Revision is var revision && revision != _list.Revision)
         {
-            return !Directory.Exists(Folder)
-                ? []
-                : new DirectoryInfo(Folder).EnumerateFiles("*" + Extension).OrderByDescending(file => file.LastWriteTime)
-                    .Select(file => (Path.GetFileNameWithoutExtension(file.Name), file.FullName, file.LastWriteTime)).ToList();
+            _list = (revision, []); // Also when it fails, or the message would come again on every frame.
+            Try(() => _list.Levels =
+            [
+                .. LevelFiles.In(project).OrderByDescending(file => file.Changed)
+                    .Select(file => (LevelFiles.IsOld(file.Name) ? file.Name : Path.GetFileNameWithoutExtension(file.Name), file.Path, file.Changed.ToLocalTime()))
+            ]);
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            say($"The project folder cannot be read: {exception.Message}", true);
-            return [];
-        }
+
+        return _list.Levels;
     }
 
     public void New()
@@ -65,9 +66,14 @@ public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents
         if (workspace.Documents.FirstOrDefault(document => document.Path == path) is { } open)
         {
             workspace.Current = open;
-            return;
+            var hasChanged = false;
+            if (!Try(() => hasChanged = documents.HasChangedOnDisk(open)) || !hasChanged)
+            {
+                return;
+            }
         }
 
+        // An open level whose file was changed by something else is read again, after the question about unsaved changes.
         Leave(workspace.Current, () => Try(() => Replace(documents.Open(path))));
     }
 
@@ -77,10 +83,20 @@ public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents
         return workspace.Current is not { } level || (level.Path != null && SaveTo(level, null));
     }
 
-    /// <summary>Whether a level of that name is there already and would be replaced.</summary>
+    /// <summary>
+    ///     Whether saving under that name would replace something else: another level, or what another program wrote into the
+    ///     file of this one.
+    /// </summary>
     public bool Exists(string name)
     {
-        return PathOf(name) is { } path && path != workspace.Current?.Path && File.Exists(path);
+        if (project != null && (name, workspace.Current, project.Revision) is var asked && asked != _exists.For)
+        {
+            _exists = (asked, false);
+            Try(() => _exists.Result = PathOf(name) is { } path && project.Find(path) != null
+                                                                && (path != workspace.Current?.Path || documents.HasChangedOnDisk(workspace.Current)));
+        }
+
+        return _exists.Result;
     }
 
     /// <summary>Saves the current level under a name in the project folder, replacing what is there.</summary>
@@ -97,7 +113,7 @@ public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents
             return false;
         }
 
-        return SaveTo(level, path);
+        return SaveTo(level, path, Exists(name));
     }
 
     public IReadOnlyList<LevelExportFormat> Formats => export?.GetFormats() ?? [];
@@ -109,17 +125,14 @@ public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents
         string? main = null;
         Try(() =>
         {
-            var folder = Path.Combine(Folder, "exports");
             var result = export!.Export(workspace.Current!, format, new LevelExportOptions(name));
-            var files = result.Files.Select(file => (Path: Resolve(folder, file.Name), file.Content)).ToList();
-            Directory.CreateDirectory(folder);
-            foreach (var (path, content) in files)
+            foreach (var file in result.Files)
             {
-                File.WriteAllBytes(path, content);
+                Project.Write($"exports/{file.Name}", file.Content);
             }
 
-            main = files[0].Path;
-            say($"Exported exports/{Path.GetFileName(main)}{(result.Warnings.Count > 0 ? ". " + result.Warnings[0] : "")}", false);
+            main = $"exports/{result.Files[0].Name}";
+            say($"Exported {main}{(result.Warnings.Count > 0 ? ". " + result.Warnings[0] : "")}", false);
         });
         return main;
     }
@@ -187,32 +200,31 @@ public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents
         workspace.Current = next;
     }
 
-    private bool SaveTo(LevelDocument level, string? path)
+    private bool SaveTo(LevelDocument level, string? path, bool overwrite = false)
     {
         return Try(() =>
         {
-            Directory.CreateDirectory(Folder);
-            documents.Save(level, path);
-            say($"Saved {Path.GetFileName(level.Path)}", false);
+            var before = level.Path;
+            try
+            {
+                documents.Save(level, path, overwrite);
+            }
+            catch (LevelEditException exception) when (exception.Code == "changed_on_disk")
+            {
+                throw new LevelEditException(exception.Code, exception.Message,
+                    "To replace the file, use Save as with the same name. To load what is in it now, open it again.");
+            }
+
+            say($"Saved {level.Path}{(before != null && LevelFiles.IsOld(before) ? $". The old file {before} stays as it was" : "")}", false);
         });
     }
 
-    private string? PathOf(string name)
-    {
-        string? path = null;
-        name = name.Trim();
-        if (name.Length > 0)
-        {
-            Try(() => path = Resolve(Folder, name.EndsWith(Extension, StringComparison.OrdinalIgnoreCase) ? name : name + Extension));
-        }
+    private IVirtualFileSystem Project => project
+                                          ?? throw new LevelEditException("not_loaded", "No loaded module provides the files of the project, so nothing is written.");
 
-        return path;
-    }
-
-    private string Resolve(string folder, string name)
+    private static string? PathOf(string name)
     {
-        return paths?.Resolve(folder, name)
-               ?? throw new LevelEditException("not_loaded", "No loaded module can check file names, so nothing is written.");
+        return name.Trim().Length > 0 ? LevelFiles.PathFor(name) : null;
     }
 
     private bool Try(Action action)
@@ -222,9 +234,9 @@ public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents
             action();
             return true;
         }
-        catch (Exception exception) when (exception is LevelEditException or IOException or UnauthorizedAccessException)
+        catch (LevelEditException exception)
         {
-            say(exception is LevelEditException { Hint: { } hint } ? $"{exception.Message} {hint}" : exception.Message, true);
+            say(exception.Hint is { } hint ? $"{exception.Message} {hint}" : exception.Message, true);
             return false;
         }
     }

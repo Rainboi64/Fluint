@@ -4,39 +4,37 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using System;
-using System.IO;
 using System.Linq;
 using System.Text;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
+using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Levels.Commands;
 
 [Command("level", "Shows which levels are open, which one is current, what you can undo, your grid, and the project files. " +
                   "Start here. All level commands work on the current level, in metres: x points east, y up and z south.",
     Access = CommandAccess.Read)]
-public sealed class LevelStatus(LevelWorkspace? workspace = null) : LevelCommand<NoArguments>(workspace)
+public sealed class LevelStatus(LevelWorkspace? workspace = null, IVirtualFileSystem? project = null, ILevelDocuments? documents = null)
+    : LevelCommand<NoArguments>(workspace)
 {
     protected override CommandResult Execute(NoArguments arguments)
     {
         var open = Workspace.Documents.Select((level, index) => new
         {
             Number = index + 1,
-            File = level.Path == null ? null : Path.GetFileName(level.Path),
+            File = level.Path,
             Objects = level.Objects().Count,
             Unsaved = level.IsModified,
+            ChangedOnDisk = documents?.HasChangedOnDisk(level) ?? false,
             Current = level == Workspace.Current
         }).ToList();
-        var files = Directory.Exists(Workspace.ProjectFolder)
-            ? Directory.EnumerateFiles(Workspace.ProjectFolder, "*.fluint").Select(Path.GetFileName)
-                .Order(StringComparer.Ordinal).ToList()
-            : [];
+        var files = project == null ? [] : LevelFiles.In(project).Select(file => file.Path).ToList();
 
         var text = new StringBuilder();
         foreach (var level in open)
         {
-            text.AppendLine($"{(level.Current ? "*" : " ")} {level.Number}  {level.File ?? "(never saved)"}, {level.Objects} objects{(level.Unsaved ? ", unsaved changes" : "")}");
+            text.AppendLine($"{(level.Current ? "*" : " ")} {level.Number}  {level.File ?? "(never saved)"}, {level.Objects} objects{(level.Unsaved ? ", unsaved changes" : "")}{(level.ChangedOnDisk ? ", changed on disk by something else" : "")}");
         }
 
         text.Append(open.Count == 0 ? "No level is open; use level-new or level-open. " : "");

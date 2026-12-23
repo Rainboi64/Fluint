@@ -18,7 +18,7 @@ public class SampleLevelTests
     public void TheSampleIsBuiltDrawnSavedAndExported()
     {
         Directory.CreateDirectory(Output);
-        using var level = new Level();
+        using var level = new Level(new TestHost(workspace: new LevelWorkspace(Output)));
         level.Do(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "two-rooms.json")));
 
         var description = level.Host.Queries.Describe(level.Document);
@@ -44,13 +44,11 @@ public class SampleLevelTests
             Assert.Equal(image.Pixels, level.Host.Renderer.Render(level.Document, options).Pixels);
         }
 
-        var path = Path.Combine(Output, "two-rooms.fluint");
-        File.Delete(path);
-        level.Host.Documents.Save(level.Document, path);
+        level.Host.Documents.Save(level.Document, "two-rooms.level", true);
         Assert.False(level.Document.IsModified);
 
-        using var other = new TestHost();
-        var loaded = other.Documents.Open(path);
+        using var other = new TestHost(workspace: new LevelWorkspace(Output));
+        var loaded = other.Documents.Open("two-rooms.level");
         Assert.Equal(level.State(), Level.State(loaded));
 
         foreach (var format in new[] { "glb", "gltf", "obj" })
