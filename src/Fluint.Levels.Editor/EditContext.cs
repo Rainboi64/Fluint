@@ -206,9 +206,32 @@ internal sealed class EditContext(LevelSession session) : IEditContext
 
     public void Rename(Entity entity, string name)
     {
-        if (Document.NameOf(entity) != name)
+        var old = Document.NameOf(entity);
+        if (old == name)
         {
-            SetName(entity, CheckedName(name));
+            return;
+        }
+
+        SetName(entity, CheckedName(name));
+        if (!Registry.Has<GroupMarker>(entity))
+        {
+            return;
+        }
+
+        foreach (var member in Document.AllMembersOf(entity))
+        {
+            if (LevelNames.InStep(Document.NameOf(member), old, name) is not { } wanted)
+            {
+                continue;
+            }
+
+            var free = FreeName(wanted);
+            if (free != wanted)
+            {
+                Warn($"{Document.NameOf(member)} is now called {free}, because {wanted} was taken.");
+            }
+
+            SetName(member, CheckedName(free));
         }
     }
 

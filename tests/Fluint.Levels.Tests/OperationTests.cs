@@ -306,6 +306,41 @@ public class OperationTests
     }
 
     [Fact]
+    public void AGroupThatDoesNotExistIsCreatedAndTheAnswerSaysSo()
+    {
+        using var level = new Level();
+        var result = level.Do("""[{"op": "create_box", "name": "a", "min": [0,0,0], "max": [1,1,1], "group": "crates"}, {"op": "create_box", "name": "b", "min": [2,0,0], "max": [3,1,1], "group": "crates"}]""");
+        Assert.Contains("crates", Assert.Single(result.Warnings));
+        Assert.Equal(["a", "b"], level.Info("crates").Members!);
+        level.Do("""{"op": "arrange", "objects": ["b"], "group": "others"}""");
+        Assert.Equal(["b"], level.Info("others").Members!);
+        Assert.Equal("not_a_group", level.Fail("""{"op": "arrange", "objects": ["b"], "group": "a"}""").Code);
+    }
+
+    [Fact]
+    public void MembersFollowTheNameOfTheirGroup()
+    {
+        using var level = new Level();
+        level.Do("""
+                 [{"op": "create_box", "name": "hall.floor", "min": [0,0,0], "max": [1,1,1], "group": "hall"},
+                  {"op": "create_box", "name": "hall.stairs.step-1", "min": [2,0,0], "max": [3,1,1], "group": "hall.stairs"},
+                  {"op": "create_box", "name": "hallway", "min": [4,0,0], "max": [5,1,1], "group": "hall"},
+                  {"op": "create_box", "name": "lobby.floor", "min": [6,0,0], "max": [7,1,1]},
+                  {"op": "arrange", "objects": ["hall.stairs"], "group": "hall"}]
+                 """);
+        var result = level.Do("""{"op": "arrange", "objects": ["hall"], "name": "lobby"}""");
+        Assert.Contains("lobby.floor-1", Assert.Single(result.Warnings));
+        Assert.Equal(["hallway", "lobby", "lobby.floor", "lobby.floor-1", "lobby.stairs", "lobby.stairs.step-1"],
+            level.Document.Objects().Select(level.Document.NameOf).Order(StringComparer.Ordinal));
+
+        level.Do("""{"op": "duplicate", "objects": ["lobby"], "offset": [0, 0, 5]}""");
+        Assert.Contains("lobby-1.stairs.step-1", level.Document.Objects().Select(level.Document.NameOf));
+        level.Host.Editor.Undo(level.Session);
+        level.Host.Editor.Undo(level.Session);
+        Assert.NotNull(level.Info("hall.stairs.step-1"));
+    }
+
+    [Fact]
     public void SubtractCutsADoorway()
     {
         using var level = new Level();

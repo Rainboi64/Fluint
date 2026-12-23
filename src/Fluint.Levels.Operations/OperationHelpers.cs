@@ -26,7 +26,7 @@ internal static class OperationHelpers
         if (Math.Min(size.X, Math.Min(size.Y, size.Z)) < 0.001f)
         {
             throw new LevelEditException("invalid_size",
-                FormattableString.Invariant($"The box is {size.X} x {size.Y} x {size.Z} m, which is flat."),
+                FormattableString.Invariant($"The box is {size.X:0.####} x {size.Y:0.####} x {size.Z:0.####} m, which is flat."),
                 "min and max must differ by at least 0.001 on every axis"
                 + (context.Session.Grid.Snap ? $"; they are snapped to a grid of {context.Session.Grid.Size} m." : "."));
         }
@@ -43,17 +43,7 @@ internal static class OperationHelpers
         }
     }
 
-    /// <exception cref="LevelEditException">It is not a direction one can walk in.</exception>
-    public static void CheckHorizontal(string parameter, LevelDirection direction)
-    {
-        if (direction is LevelDirection.Up or LevelDirection.Down)
-        {
-            throw new LevelEditException("out_of_range", $"{parameter} is {direction.ToString().ToLowerInvariant()}.",
-                "Use north, south, east or west.");
-        }
-    }
-
-    /// <summary>Files an object under a group given by name or id. Null does nothing.</summary>
+    /// <summary>Files an object under a group given by name or id. A group that does not exist yet is created. Null does nothing.</summary>
     public static void PutInGroup(this IEditContext context, Entity entity, string? group)
     {
         if (group == null)
@@ -61,8 +51,19 @@ internal static class OperationHelpers
             return;
         }
 
-        var target = context.Find(group);
         var document = context.Document;
+        Entity target;
+        if (IsNew(document, group))
+        {
+            target = context.Create(group, "group");
+            context.Set(target, new GroupMarker());
+            context.Warn($"There was no group called \"{group}\", so it was created.");
+        }
+        else
+        {
+            target = context.Find(group);
+        }
+
         if (document.KindOf(target) != LevelObjectKind.Group)
         {
             throw new LevelEditException("not_a_group", $"{document.NameOf(target)} is not a group.",
@@ -80,6 +81,12 @@ internal static class OperationHelpers
         }
 
         context.Set(entity, new GroupMember(document.IdOf(target)));
+
+        static bool IsNew(LevelDocument document, string group)
+        {
+            return group.Length > 0 && group[0] != '@' && document.FindByName(group).Count == 0
+                   && !(StableId.TryParse(group, out var id) && document.Registry.TryGetEntity(id, out _));
+        }
     }
 
     /// <summary>The middle of the box around all objects, for operations without a pivot.</summary>

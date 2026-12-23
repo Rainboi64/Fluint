@@ -15,11 +15,11 @@ namespace Fluint.Levels.Commands;
 public abstract class LevelEditCommand<TArguments>(LevelWorkspace? workspace, ILevelEditor? editor)
     : LevelCommand<TArguments>(workspace) where TArguments : class
 {
-    protected CommandResult Edit(string operations)
+    protected CommandResult Edit(string operations, string? label, bool details)
     {
-        var result = Need(editor).ExecuteJson(Session, operations);
+        var result = Need(editor).ExecuteJson(Session, operations, label);
         return result.Ok
-            ? Answer(result, result.Summary())
+            ? Answer(details ? result : result.Brief(Level), result.Summary(Level))
             : Failed(result.Error!, result, result.FailedStep is { } step ? $"Nothing was changed: step {step} of the list (counted from 0) failed. " : "Nothing was changed. ");
     }
 }
@@ -28,20 +28,34 @@ public abstract class LevelEditCommand<TArguments>(LevelWorkspace? workspace, IL
                        "is one undo step and happens completely or not at all. Example: " +
                        "{\"op\": \"create_box\", \"name\": \"crate\", \"min\": [0,0,0], \"max\": [1,1,1], \"material\": \"wood\"}. " +
                        "Objects are named by name or id; later steps can use names given by earlier ones. Metres; x east, y up, z south; degrees. " +
-                       "See level-operations for what there is. Returns the created and changed objects with ids.",
+                       "See level-operations for what there is. Returns names, ids and counts; a group stands for what is in it.",
     Access = CommandAccess.Write)]
 public sealed class LevelEdit(LevelWorkspace? workspace = null, ILevelEditor? editor = null)
     : LevelEditCommand<LevelEdit.Arguments>(workspace, editor)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        return Edit(arguments.Operations);
+        return Edit(arguments.Operations, arguments.Label, arguments.Details);
     }
 
     public sealed class Arguments
     {
         [Parameter("The operations as JSON text.", Rest = true)]
         public required string Operations
+        {
+            get;
+            init;
+        }
+
+        [Parameter("What to call the undo step, for example \"roof\". Shown in the history. By name and before the operations on the console.")]
+        public string? Label
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Return the full description of every object that was created or changed. Long.")]
+        public bool Details
         {
             get;
             init;
@@ -67,13 +81,27 @@ public sealed class LevelRun(LevelWorkspace? workspace = null, ILevelEditor? edi
             throw new LevelEditException("file_error", $"{path} cannot be read: {exception.Message}");
         }
 
-        return Edit(operations);
+        return Edit(operations, arguments.Label ?? Path.GetFileNameWithoutExtension(path), arguments.Details);
     }
 
     public sealed class Arguments
     {
         [Parameter("File name relative to the project folder.")]
         public required string File
+        {
+            get;
+            init;
+        }
+
+        [Parameter("What to call the undo step. The name of the file when left out.")]
+        public string? Label
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Return the full description of every object that was created or changed. Long.")]
+        public bool Details
         {
             get;
             init;

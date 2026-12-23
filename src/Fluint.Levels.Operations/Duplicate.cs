@@ -75,8 +75,7 @@ public sealed class Duplicate : LevelOperation<DuplicateRequest>
             // hall.north in a copy of hall called hall-1 becomes hall-1.north.
             var name = document.NameOf(entity);
             name = entity == original ? newName
-                : name.StartsWith(oldName + ".", System.StringComparison.Ordinal) ? newName + name[oldName.Length..]
-                : name;
+                : LevelNames.InStep(name, oldName, newName) ?? name;
             var copy = context.Copy(entity, context.FreeName(name));
             ids.Add(document.IdOf(entity), document.IdOf(copy));
             if (document.Registry.TryGet<Pose>(copy, out var pose))

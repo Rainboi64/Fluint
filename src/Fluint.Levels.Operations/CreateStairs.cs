@@ -37,11 +37,11 @@ public sealed record CreateStairsRequest
     }
 
     [Description("The direction you walk to go up: north, south, east or west.")]
-    public LevelDirection Rises
+    public HorizontalDirection Rises
     {
         get;
         init;
-    } = LevelDirection.North;
+    } = HorizontalDirection.North;
 
     [Description("The new object's name, unique in the level. Chosen automatically when left out.")]
     public string? Name
@@ -57,7 +57,7 @@ public sealed record CreateStairsRequest
         init;
     } = "";
 
-    [Description("Name or id of the group to put it in.")]
+    [Description("Name or id of the group to put it in. Created when there is none with that name.")]
     public string? Group
     {
         get;
@@ -75,9 +75,8 @@ public sealed class CreateStairs : LevelOperation<CreateStairsRequest>
     protected override void Execute(CreateStairsRequest request, IEditContext context)
     {
         OperationHelpers.CheckRange("steps", request.Steps, 1, 256);
-        OperationHelpers.CheckHorizontal("rises", request.Rises);
         var box = context.SnapBox(request.Min, request.Max);
-        var shape = SolidShapes.Stairs(box, request.Rises, request.Steps, request.Material);
+        var shape = SolidShapes.Stairs(box, request.Rises.ToDirection(), request.Steps, request.Material);
         context.PutInGroup(context.CreateSolid(request.Name, "stairs", shape), request.Group);
     }
 }

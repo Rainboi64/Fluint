@@ -31,7 +31,8 @@ namespace Fluint.Layer.Commands;
 ///         <item><c>--</c> alone ends the names: every word after it is plain, even if it starts with <c>--</c>;</item>
 ///         <item>
 ///             a parameter marked <see cref="ParameterAttribute.Rest" /> takes everything from its position to
-///             the end of the line, untouched.
+///             the end of the line, untouched. Optional parameters declared after it are options: they are given by
+///             name, before the text starts.
 ///         </item>
 ///     </list>
 ///     <para>
@@ -65,7 +66,9 @@ public static class CommandBinder
                 position++;
             }
 
-            if (position < parameters.Count && parameters[position].Rest)
+            // Options declared after a Rest parameter can be given by name as long as it has not started.
+            if (position < parameters.Count && parameters[position].Rest
+                                            && !(namesAllowed && IsOptionAfter(descriptor, position, token)))
             {
                 raw[parameters[position]] = tokens.Skip(index).Select(rest => rest ?? "").ToList();
                 break;
@@ -215,6 +218,12 @@ public static class CommandBinder
         }
 
         return new CommandArguments(descriptor, values);
+    }
+
+    private static bool IsOptionAfter(CommandDescriptor descriptor, int rest, string token)
+    {
+        return LooksLikeName(token) && descriptor.FindParameter(token[2..].Split('=')[0]) is { } parameter
+                                    && descriptor.Parameters.Skip(rest + 1).Contains(parameter);
     }
 
     private static void Add(Dictionary<CommandParameter, List<string>> raw, CommandParameter parameter, string value)

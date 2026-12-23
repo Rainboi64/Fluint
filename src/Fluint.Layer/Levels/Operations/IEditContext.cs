@@ -71,7 +71,10 @@ public interface IEditContext
     /// </summary>
     Entity CreateSolid(string? name, string defaultName, Solid worldShape);
 
-    /// <summary>Gives a new or existing object a name, after checking that it is free.</summary>
+    /// <summary>
+    ///     Gives a new or existing object a name, after checking that it is free. When a group gets another name, the
+    ///     members whose names start with the old one follow: <c>hall.north</c> becomes <c>lobby.north</c>.
+    /// </summary>
     void Rename(Entity entity, string name);
 
     /// <summary>A name that is free: <paramref name="wanted" /> itself or with a number behind it.</summary>

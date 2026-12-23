@@ -44,12 +44,13 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
         return Run(session, operation.Name, context => operation.Execute(request, context));
     }
 
-    public EditResult ExecuteJson(LevelSession session, string json)
+    public EditResult ExecuteJson(LevelSession session, string json, string? label = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(json);
 
-        var label = "batch";
+        var name = "batch";
+        label = string.IsNullOrWhiteSpace(label) ? null : label.Trim();
         int? current = null;
         try
         {
@@ -58,8 +59,8 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
             if (root.ValueKind != JsonValueKind.Array)
             {
                 var (operation, request) = OperationCatalogue.Read(Operations(), root);
-                label = operation.Name;
-                return Run(session, label, context => operation.Execute(request, context));
+                name = operation.Name;
+                return Run(session, name, context => operation.Execute(request, context), label);
             }
 
             if (root.GetArrayLength() == 0)
@@ -67,7 +68,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
                 throw new LevelEditException("invalid_json", "The list of steps is empty.");
             }
 
-            return Run(session, label, context =>
+            return Run(session, name, context =>
             {
                 current = 0;
                 foreach (var step in root.EnumerateArray())
@@ -76,7 +77,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
                     operation.Execute(request, context);
                     current++;
                 }
-            });
+            }, label);
         }
         catch (LevelEditException exception)
         {
@@ -94,7 +95,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
         {
             return new EditResult
             {
-                Ok = false, Operation = label, Error = error, FailedStep = current,
+                Ok = false, Operation = name, Error = error, FailedStep = current,
                 InTransaction = session.History.Transaction != null
             };
         }
@@ -199,7 +200,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
         return packet.GetInstances<ILevelOperation>().ToList();
     }
 
-    private EditResult Run(LevelSession session, string label, Action<IEditContext> edit)
+    private EditResult Run(LevelSession session, string name, Action<IEditContext> edit, string? label = null)
     {
         var context = new EditContext(session);
         var (changes, _) = Record(session, () =>
@@ -210,11 +211,11 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
 
         if (session.History.Transaction is not { } transaction)
         {
-            return Remember(session, label, changes, context.Warnings);
+            return Remember(session, label ?? name, changes, context.Warnings) with { Operation = name };
         }
 
         transaction.Changes.AddRange(changes);
-        return Report(session, label, ChangeSet.Net(changes), context.Warnings);
+        return Report(session, name, ChangeSet.Net(changes), context.Warnings);
     }
 
     private EditResult Remember(LevelSession session, string label, IEnumerable<Change> changes,
@@ -227,7 +228,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
             session.History.Redo.Clear();
         }
 
-        return Report(session, label, net, warnings);
+        return Report(session, label, net, warnings) with { Label = net.Length > 0 ? label : null };
     }
 
     private EditResult Step(LevelSession session, string name, List<LevelUndoStep> from, List<LevelUndoStep> to)
@@ -255,7 +256,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
             Push(to, new LevelUndoStep(step.Label, net));
         }
 
-        return Report(session, name, net, kept);
+        return Report(session, name, net, kept) with { Label = step.Label };
     }
 
     private static void Push(List<LevelUndoStep> steps, LevelUndoStep step)

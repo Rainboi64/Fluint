@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Levels;
@@ -15,8 +16,11 @@ namespace Fluint.Layer.Levels;
 /// <summary>An axis-aligned box given by its smallest and largest corner, in metres.</summary>
 public readonly record struct LevelBounds(Vector3 Min, Vector3 Max)
 {
+    // Not written as JSON: they say nothing that the corners do not, and 1.2 - 1 comes out as 0.20000005.
+    [JsonIgnore]
     public Vector3 Size => Max - Min;
 
+    [JsonIgnore]
     public Vector3 Center => (Min + Max) * 0.5f;
 
     /// <summary>The box with these two opposite corners, given in any order.</summary>

@@ -30,11 +30,11 @@ public sealed record CreateWedgeRequest
     }
 
     [Description("The direction you walk to go up: north, south, east or west.")]
-    public LevelDirection Rises
+    public HorizontalDirection Rises
     {
         get;
         init;
-    } = LevelDirection.North;
+    } = HorizontalDirection.North;
 
     [Description("The new object's name, unique in the level. Chosen automatically when left out.")]
     public string? Name
@@ -50,7 +50,7 @@ public sealed record CreateWedgeRequest
         init;
     } = "";
 
-    [Description("Name or id of the group to put it in.")]
+    [Description("Name or id of the group to put it in. Created when there is none with that name.")]
     public string? Group
     {
         get;
@@ -67,8 +67,7 @@ public sealed class CreateWedge : LevelOperation<CreateWedgeRequest>
 
     protected override void Execute(CreateWedgeRequest request, IEditContext context)
     {
-        OperationHelpers.CheckHorizontal("rises", request.Rises);
-        var shape = SolidShapes.Wedge(context.SnapBox(request.Min, request.Max), request.Rises, request.Material);
+        var shape = SolidShapes.Wedge(context.SnapBox(request.Min, request.Max), request.Rises.ToDirection(), request.Material);
         context.PutInGroup(context.CreateSolid(request.Name, "wedge", shape), request.Group);
     }
 }

@@ -113,7 +113,7 @@ public sealed class Clip(ISolidSplitter splitter) : LevelOperation<ClipRequest>
         {
             throw new LevelEditException("misses", "The plane does not pass through any of these solids.",
                 document.BoundsOf(context.FindSolids(request.Objects)[0]) is { } box
-                    ? FormattableString.Invariant($"The first one reaches from [{box.Min.X}, {box.Min.Y}, {box.Min.Z}] to [{box.Max.X}, {box.Max.Y}, {box.Max.Z}].")
+                    ? FormattableString.Invariant($"The first one reaches from [{box.Min.X:0.####}, {box.Min.Y:0.####}, {box.Min.Z:0.####}] to [{box.Max.X:0.####}, {box.Max.Y:0.####}, {box.Max.Z:0.####}].")
                     : null);
         }
     }

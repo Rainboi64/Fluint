@@ -27,7 +27,29 @@ internal static class OperationCatalogue
 {
     public static OperationInfo Describe(ILevelOperation operation)
     {
-        return new OperationInfo(operation.Name, operation.Description, Parameters(operation.RequestType));
+        var type = operation.RequestType;
+        var blank = Blank(type);
+        var parameters = Parameters(type).Select(parameter => parameter.Required || blank == null
+            ? parameter
+            : parameter with { Default = DefaultOf(blank, parameter.Name) }).ToList();
+        return new OperationInfo(operation.Name, operation.Description, parameters);
+    }
+
+    // A request nobody filled in has the default values. ("required" is a rule of the compiler; reflection ignores it.)
+    private static object? Blank(Type type)
+    {
+        return type.GetConstructor(Type.EmptyTypes) == null ? null : Activator.CreateInstance(type);
+    }
+
+    private static string? DefaultOf(object blank, string parameter)
+    {
+        var property = blank.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .First(candidate => JsonNamingPolicy.SnakeCaseLower.ConvertName(candidate.Name) == parameter);
+        return property.GetValue(blank) switch
+        {
+            null or "" or System.Collections.ICollection { Count: 0 } => null, // Nothing worth telling.
+            var value => LevelJson.Serialize(value)
+        };
     }
 
     public static ILevelOperation ByRequest(IEnumerable<ILevelOperation> operations, Type requestType)

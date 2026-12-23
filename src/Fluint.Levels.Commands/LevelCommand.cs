@@ -62,6 +62,15 @@ public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace) : Comm
         return CommandResult.Ok(ToData(data), message);
     }
 
+    /// <summary>
+    ///     The text of an answer. A person on the console sees only this. An agent reads the data as well, so it gets
+    ///     a headline instead of the same thing twice.
+    /// </summary>
+    protected string TextFor(string headline, Func<string> everything)
+    {
+        return Context.Caller.Kind == CommandCallerKind.Agent ? headline : everything();
+    }
+
     protected static CommandResult Failed(LevelError error, object? data = null, string prefix = "")
     {
         var message = error.Hint == null ? error.Message : $"{error.Message} {error.Hint}";
