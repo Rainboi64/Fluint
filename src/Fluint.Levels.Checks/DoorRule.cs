@@ -42,7 +42,7 @@ public sealed class DoorRule(ILevelQueries queries) : ILevelRule
     {
         var (minWidth, minHeight) = (context.Get("min_width"), context.Get("min_height"));
         var seen = new List<Doorway>();
-        foreach (var solid in context.Solids.Where(solid => !context.Document.IsDoorLeaf(solid.Entity)))
+        foreach (var solid in context.Solids.Where(solid => !solid.IsDoorLeaf()))
         {
             foreach (var face in solid.Solid.Faces)
             {
@@ -99,7 +99,7 @@ public sealed class DoorRule(ILevelQueries queries) : ILevelRule
     private Doorway? Measure(LevelRuleContext context, LevelRuleSolid lintel, Double3 top, Double3 across, double width, Double3 through, double depth)
     {
         var under = top - new Double3(0, 0.005, 0);
-        if (context.Solids.Any(solid => solid != lintel && !context.Document.IsDoorLeaf(solid.Entity) && solid.Contains(under)))
+        if (context.Solids.Any(solid => solid != lintel && !solid.IsDoorLeaf() && solid.Contains(under)))
         {
             return null; // Something is right below: a frame, whose own underside is looked at too, or the opening is filled.
         }
@@ -202,7 +202,7 @@ public sealed class DoorRule(ILevelQueries queries) : ILevelRule
 
     private static bool IsLeaf(LevelRuleContext context, LevelRayHit hit)
     {
-        return context.Document.Registry.TryGetEntity(hit.Id, out var entity) && context.Document.IsDoorLeaf(entity);
+        return context.SolidOf(hit)?.IsDoorLeaf() == true;
     }
 
     private sealed record Doorway(Double3 Middle, Double3 Across, Double3 Through, double Width, double Height, double Depth, double Floor);

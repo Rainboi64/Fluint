@@ -34,7 +34,7 @@ public sealed class OverlapRule(ILevelQueries queries) : ILevelRule
                 continue;
             }
 
-            var relation = queries.Compare(context.Document, a.Entity, b.Entity);
+            var relation = queries.Compare(a.Solid, a.Pose, b.Solid, b.Pose);
             if (relation is { Relation: SolidRelation.Overlapping, OverlapVolume: { } volume, OverlapBounds: { } place } && volume >= least)
             {
                 found.Add((volume, new LevelFinding(RuleHelpers.Text($"{a.Name} and {b.Name} share {volume:0.####} m³."), [a.Name, b.Name],
@@ -58,20 +58,32 @@ public sealed class DuplicateRule : ILevelRule
     public IEnumerable<LevelFinding> Check(LevelRuleContext context)
     {
         var distance = context.Get("distance");
+        var document = context.Document;
+        var sameCopies = new HashSet<(Entity, Entity)>();
         foreach (var (a, b) in context.Neighbours((float)distance))
         {
             if (AreSame(a, b, distance))
             {
+                if (a.Prefab != null && a.Prefab == b.Prefab && document.PoseOf(a.Entity) == document.PoseOf(b.Entity))
+                {
+                    // Once for the two copies, not for everything in them.
+                    if (sameCopies.Add((a.Entity, b.Entity)) && sameCopies.Add((b.Entity, a.Entity)))
+                    {
+                        var (first, second) = (document.NameOf(a.Entity), document.NameOf(b.Entity));
+                        yield return new LevelFinding($"{first} and {second} are copies of \"{a.Prefab}\" in the same place.", [first, second], RuleHelpers.Rounded(document.PoseOf(a.Entity).Position));
+                    }
+
+                    continue;
+                }
+
                 yield return new LevelFinding($"{a.Name} and {b.Name} are the same solid in the same place.", [a.Name, b.Name], RuleHelpers.Rounded(a.Bounds.Center));
             }
         }
 
-        var document = context.Document;
-        var entities = document.Objects().Where(entity => document.KindOf(entity) == LevelObjectKind.Entity && !document.IsHidden(entity))
-            .Select(entity => (Name: document.NameOf(entity), Class: document.Registry.TryGet<EntityClass>(entity, out var data) ? data.ClassName : "", document.PoseOf(entity).Position)).ToList();
+        var entities = context.Points;
         for (var i = 0; i < entities.Count; i++)
         {
-            foreach (var other in entities.Skip(i + 1).Where(other => other.Class == entities[i].Class && (other.Position - entities[i].Position).Length() <= distance))
+            foreach (var other in entities.Skip(i + 1).Where(other => other.Class == entities[i].Class && !sameCopies.Contains((entities[i].Entity, other.Entity)) && (other.Position - entities[i].Position).Length() <= distance))
             {
                 yield return new LevelFinding($"{entities[i].Name} and {other.Name} are both a {other.Class} in the same place.", [entities[i].Name, other.Name],
                     RuleHelpers.Rounded(other.Position));
@@ -114,11 +126,12 @@ public sealed class FloatingRule(ILevelQueries queries) : ILevelRule
 
         // Join everything that touches; each solid points to another one of its cluster, or to itself.
         var gap = context.Get("gap");
-        var parent = context.Solids.ToDictionary(solid => solid.Entity, solid => solid.Entity);
+        // Everything in a copy of a prefab holds together: that lamp hangs from its cord.
+        var parent = context.Solids.Select(solid => solid.Entity).Distinct().ToDictionary(entity => entity);
         foreach (var (a, b) in context.Neighbours((float)gap))
         {
             var (first, second) = (Root(a.Entity), Root(b.Entity));
-            if (first != second && queries.Compare(context.Document, a.Entity, b.Entity).Gap <= gap)
+            if (first != second && queries.Compare(a.Solid, a.Pose, b.Solid, b.Pose).Gap <= gap)
             {
                 parent[second] = first;
             }
@@ -127,7 +140,7 @@ public sealed class FloatingRule(ILevelQueries queries) : ILevelRule
         var ground = (context.Find("ground") ?? context.Solids.Min(solid => solid.Bounds.Min.Y)) + gap;
         return context.Solids.GroupBy(solid => Root(solid.Entity)).Where(cluster => cluster.All(solid => solid.Bounds.Min.Y > ground)).Select(cluster =>
         {
-            var names = context.Document.Names(cluster.Select(solid => solid.Entity).ToList());
+            var names = context.Document.Names(cluster.Select(solid => solid.Entity).Distinct().ToList());
             var box = cluster.Select(solid => solid.Bounds).Aggregate((a, b) => a.Union(b));
             return new LevelFinding(RuleHelpers.Text($"{RuleHelpers.List(names)} {(names.Count > 1 ? "touch" : "touches")} nothing that stands on the ground; the lowest point is at {box.Min.Y:0.##} m."),
                 names, RuleHelpers.Rounded(box.Center with { Y = box.Min.Y }));
@@ -157,16 +170,14 @@ public sealed class EntityRule : ILevelRule
 
     public IEnumerable<LevelFinding> Check(LevelRuleContext context)
     {
-        var document = context.Document;
         var depth = context.Get("depth");
         Double3[] around = [new(depth, 0, 0), new(-depth, 0, 0), new(0, depth, 0), new(0, -depth, 0), new(0, 0, depth), new(0, 0, -depth)];
-        foreach (var entity in document.Objects().Where(entity => document.KindOf(entity) == LevelObjectKind.Entity && !document.IsHidden(entity)))
+        foreach (var item in context.Points)
         {
-            Double3 point = document.PoseOf(entity).Position;
-            foreach (var solid in context.Solids.Where(solid => !document.Registry.TryGet<EntityClass>(solid.Entity, out _)
-                                                                && solid.Solid.Topology.IsClosed && around.All(offset => solid.Contains(point + offset))))
+            Double3 point = item.Position;
+            foreach (var solid in context.Solids.Where(solid => solid.Role == null && solid.Solid.Topology.IsClosed && around.All(offset => solid.Contains(point + offset))))
             {
-                yield return new LevelFinding($"{document.NameOf(entity)} is inside {solid.Name}.", [document.NameOf(entity), solid.Name], RuleHelpers.Rounded(point.ToVector3()));
+                yield return new LevelFinding($"{item.Name} is inside {solid.Name}.", [item.Name, solid.Name], RuleHelpers.Rounded(item.Position));
             }
         }
     }
@@ -184,7 +195,32 @@ public sealed class GeometryRule(ILevelQueries queries) : ILevelRule
 
     public IEnumerable<LevelFinding> Check(LevelRuleContext context)
     {
-        return context.Solids.SelectMany(solid => queries.Validate(solid.Solid).Problems.Select(problem =>
-            new LevelFinding($"{solid.Name}: {problem.Message}", [solid.Name], RuleHelpers.Rounded(solid.Bounds.Center))));
+        // All copies of a prefab share one shape, so what is wrong with it is said once.
+        var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        return context.Solids.Where(solid => solid.Prefab == null || seen.Add(solid.Solid)).SelectMany(solid => queries.Validate(solid.Solid).Problems.Select(problem =>
+            new LevelFinding($"{solid.Name}: {problem.Message}{(solid.Prefab == null ? "" : $" This is in \"{solid.Prefab}\", so other copies have it too.")}",
+                [solid.Name], RuleHelpers.Rounded(solid.Bounds.Center))));
+    }
+}
+
+public sealed class PrefabRule : ILevelRule
+{
+    public string Name => "prefab";
+
+    public string Description =>
+        "Copies of prefabs that cannot be shown, or not all of it, because a file is missing, damaged, contains itself or is too large. Nothing is lost: they come back when the file does. " +
+        "Not noticed: whether a prefab that can be shown is the one that was meant.";
+
+    public IReadOnlyList<LevelRuleSetting> Settings => [];
+
+    public IEnumerable<LevelFinding> Check(LevelRuleContext context)
+    {
+        // Three hundred copies of a missing door are one problem, not three hundred.
+        var document = context.Document;
+        return document.PrefabProblems().GroupBy(item => item.Problem, item => item.Copy).Select(group =>
+        {
+            var names = group.Select(document.NameOf).ToList();
+            return new LevelFinding($"{RuleHelpers.List(names)}: {group.Key}", names, RuleHelpers.Rounded(document.PoseOf(group.First()).Position));
+        });
     }
 }
