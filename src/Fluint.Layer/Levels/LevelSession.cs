@@ -1,0 +1,196 @@
+//
+// LevelSession.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Layer.Levels;
+
+/// <summary>Who is behind a session. Decides defaults only, never permissions.</summary>
+public enum LevelUserKind
+{
+    Person,
+    Console,
+    Agent
+}
+
+/// <summary>The grid one user works on.</summary>
+/// <param name="Size">The distance between grid lines in metres.</param>
+/// <param name="Snap">Whether positions this user gives are moved to the nearest grid point.</param>
+public readonly record struct LevelGrid(float Size, bool Snap)
+{
+    /// <summary>A quarter of a metre.</summary>
+    public const float DefaultSize = 0.25f;
+
+    public Vector3 SnapPoint(Vector3 point)
+    {
+        return new Vector3(SnapValue(point.X), SnapValue(point.Y), SnapValue(point.Z));
+    }
+
+    public float SnapValue(float value)
+    {
+        return Size > 0 ? (float)(Math.Round((double)value / Size, MidpointRounding.AwayFromZero) * Size) : value;
+    }
+}
+
+/// <summary>What one user has selected. Immutable; assign a new one to change it.</summary>
+/// <param name="Objects">The selected objects.</param>
+/// <param name="Faces">In edit mode: selected faces of the first object.</param>
+/// <param name="Edges">In edit mode: selected edges of the first object.</param>
+/// <param name="Vertices">In edit mode: selected vertices of the first object.</param>
+public sealed record LevelSelection(ImmutableArray<StableId> Objects, ImmutableArray<int> Faces,
+    ImmutableArray<SolidEdge> Edges, ImmutableArray<int> Vertices)
+{
+    public static LevelSelection Empty
+    {
+        get;
+    } = new([], [], [], []);
+
+    public static LevelSelection Of(params IEnumerable<StableId> objects)
+    {
+        return Empty with { Objects = [.. objects] };
+    }
+}
+
+/// <summary>A camera one user left behind in a view, so that it can be shown again.</summary>
+/// <param name="Position">Where it is.</param>
+/// <param name="Target">What it looks at.</param>
+/// <param name="Zoom">Flat views: metres per pixel. The 3D view: the vertical angle of view in degrees.</param>
+public readonly record struct LevelCamera(Vector3 Position, Vector3 Target, float Zoom);
+
+/// <summary>
+///     One user's side of an open document: selection, grid, cameras and undo history.
+/// </summary>
+/// <remarks>
+///     None of this is part of the level. It is not saved, not undone and other users never see it change. Like
+///     the document it is plain data, so it survives when the editor module is replaced. <see cref="History" /> is
+///     written by <see cref="ILevelEditor" /> only.
+/// </remarks>
+public sealed class LevelSession
+{
+    internal LevelSession(LevelDocument document, string user, LevelUserKind kind)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(user);
+        Document = document;
+        User = user;
+        Kind = kind;
+
+        // A person drags with a mouse and wants the grid. Consoles and agents type numbers, and mean them.
+        Grid = new LevelGrid(LevelGrid.DefaultSize, kind == LevelUserKind.Person);
+    }
+
+    public LevelDocument Document
+    {
+        get;
+    }
+
+    public string User
+    {
+        get;
+    }
+
+    public LevelUserKind Kind
+    {
+        get;
+    }
+
+    public LevelGrid Grid
+    {
+        get;
+        set;
+    }
+
+    public LevelSelection Selection
+    {
+        get;
+        set;
+    } = LevelSelection.Empty;
+
+    /// <summary>The layer new objects are put on, or <see cref="StableId.None" />.</summary>
+    public StableId ActiveLayer
+    {
+        get;
+        set;
+    }
+
+    /// <summary>The user's cameras, by view name (<c>top</c>, <c>perspective</c> …).</summary>
+    public Dictionary<string, LevelCamera> Cameras
+    {
+        get;
+    } = [];
+
+    public LevelHistory History
+    {
+        get;
+    } = new();
+
+    /// <summary>The selected objects that still exist.</summary>
+    public IReadOnlyList<Entity> SelectedObjects()
+    {
+        var objects = new List<Entity>();
+        foreach (var id in Selection.Objects)
+        {
+            if (Document.Registry.TryGetEntity(id, out var entity))
+            {
+                objects.Add(entity);
+            }
+        }
+
+        return objects;
+    }
+}
+
+/// <summary>One entry of an undo history: a name and the recorded changes, nothing that can be executed.</summary>
+/// <param name="Label">What the user did, for a menu ("Undo translate").</param>
+/// <param name="Changes">
+///     The net effect: at most one change per component, from the value before the step to the value after it.
+/// </param>
+public sealed record LevelUndoStep(string Label, ImmutableArray<Change> Changes);
+
+/// <summary>A transaction that is still open: everything one user did since it began.</summary>
+public sealed class LevelTransaction(string label)
+{
+    public string Label
+    {
+        get;
+    } = label;
+
+    /// <summary>Every change so far, in order.</summary>
+    public List<Change> Changes
+    {
+        get;
+    } = [];
+}
+
+/// <summary>One user's undo and redo stacks. The newest step is last.</summary>
+public sealed class LevelHistory
+{
+    /// <summary>Older steps are dropped beyond this many.</summary>
+    public const int Capacity = 500;
+
+    public List<LevelUndoStep> Undo
+    {
+        get;
+    } = [];
+
+    public List<LevelUndoStep> Redo
+    {
+        get;
+    } = [];
+
+    /// <summary>The open transaction, or null.</summary>
+    public LevelTransaction? Transaction
+    {
+        get;
+        set;
+    }
+}
