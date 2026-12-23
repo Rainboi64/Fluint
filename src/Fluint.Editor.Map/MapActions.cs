@@ -232,11 +232,12 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.GridSmaller, () => SetGrid(map.Session.Grid.Size / 2));
         yield return (MapKeys.GridLarger, () => SetGrid(map.Session.Grid.Size * 2));
         yield return (MapKeys.Snap, ToggleSnap);
-        yield return (MapKeys.Move, () => map.State.Gizmo = MapGizmo.Move);
-        yield return (MapKeys.Rotate, () => map.State.Gizmo = MapGizmo.Rotate);
-        yield return (MapKeys.Resize, () => map.State.Gizmo = MapGizmo.Resize);
         // A tool that takes this key gets it first, see above.
         yield return (MapKeys.EditMode, () => map.Say("Editing single faces is not built yet."));
+        // Last, so that a key a person had given to something else keeps doing that.
+        yield return (MapKeys.Move, () => map.Transform.Begin(map, MapGizmo.Move, map.Pointer));
+        yield return (MapKeys.Rotate, () => map.Transform.Begin(map, MapGizmo.Rotate, map.Pointer));
+        yield return (MapKeys.Scale, () => map.Transform.Begin(map, MapGizmo.Resize, map.Pointer));
     }
 
     // Arrow keys move the way they point on the screen. In the 3D view that is the nearest direction along the ground.
@@ -284,10 +285,20 @@ public sealed class MapActions(MapController map)
 
     private void Report(EditResult? result, string message)
     {
-        if (result != null)
+        if (result == null)
         {
-            map.Say(result.Warnings.Count > 0 ? $"{message}. {result.Warnings[0]}" : message);
+            return;
         }
+
+        if (result.Warnings.Count == 0)
+        {
+            map.Say(message);
+            return;
+        }
+
+        // What was left alone comes first: it is the surprise.
+        var more = result.Warnings.Count - 1;
+        map.Say(more > 0 ? $"{result.Warnings[0]} ({more} more like this)" : result.Warnings[0], true);
     }
 
     /// <summary><c>create_box</c> becomes "create box".</summary>

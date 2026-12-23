@@ -25,6 +25,11 @@ namespace Fluint.Editor.Map;
 ///         combinations in the file has no key.
 ///     </para>
 ///     <para>
+///         Some defaults have changed since the first version. A file from before that is recognised by having none of the
+///         newer actions; in such a file, and only once, keys that are still the old defaults become the new ones. Keys that
+///         a person chose are left alone.
+///     </para>
+///     <para>
 ///         Left and right keys are the same, and so are Ctrl and Cmd: a combination with either of them works with both. That is
 ///         what people expect who use a Mac today and Windows tomorrow.
 ///     </para>
@@ -41,7 +46,11 @@ public sealed class MapKeys
     public const string Frame = "map.show_selection", Maximise = "map.one_view", GridSmaller = "map.grid.smaller",
         GridLarger = "map.grid.larger", Snap = "map.grid.snap";
 
-    public const string Move = "map.gizmo.move", Rotate = "map.gizmo.rotate", Resize = "map.gizmo.resize";
+    /// <summary>The selection follows the mouse until a click. See <see cref="KeyTransform" />.</summary>
+    public const string Move = "map.move", Rotate = "map.rotate", Scale = "map.scale";
+
+    /// <summary>While the selection follows the mouse: along or around this axis only.</summary>
+    public const string AxisX = "map.axis.x", AxisY = "map.axis.y", AxisZ = "map.axis.z";
 
     public const string NudgeLeft = "map.nudge.left", NudgeRight = "map.nudge.right", NudgeUp = "map.nudge.up",
         NudgeDown = "map.nudge.down", NudgeCloser = "map.nudge.closer", NudgeAway = "map.nudge.away";
@@ -49,7 +58,7 @@ public sealed class MapKeys
     public const string FlyForward = "map.fly.forward", FlyBack = "map.fly.back", FlyLeft = "map.fly.left", FlyRight = "map.fly.right",
         FlyUp = "map.fly.up", FlyDown = "map.fly.down";
 
-    /// <summary>Build what is drawn; and stop, or throw it away.</summary>
+    /// <summary>Done; and stop, put it back or throw it away.</summary>
     public const string Build = "map.build", Cancel = "map.cancel";
 
     /// <summary>For working on the faces and corners of one solid, which is not built yet.</summary>
@@ -60,18 +69,26 @@ public sealed class MapKeys
         (New, [Key.LeftControl, Key.N], []), (Open, [Key.LeftControl, Key.O], []), (Save, [Key.LeftControl, Key.S], []),
         (SaveAs, [Key.LeftControl, Key.LeftShift, Key.S], []), (Export, [Key.LeftControl, Key.E], []),
         (Undo, [Key.LeftControl, Key.Z], []), (Redo, [Key.LeftControl, Key.LeftShift, Key.Z], [Key.LeftControl, Key.Y]),
-        (Duplicate, [Key.LeftControl, Key.D], []), (Delete, [Key.Delete], [Key.Backspace]),
+        (Duplicate, [Key.LeftControl, Key.D], [Key.LeftShift, Key.D]), (Delete, [Key.Delete], [Key.X]),
         (SelectAll, [Key.LeftControl, Key.A], []), (SelectNothing, [Key.Escape], []),
         (Group, [Key.LeftControl, Key.G], []), (Ungroup, [Key.LeftControl, Key.LeftShift, Key.G], []),
-        (Hide, [Key.H], []), (ShowAll, [Key.LeftShift, Key.H], []),
+        (Hide, [Key.H], []), (ShowAll, [Key.LeftAlt, Key.H], []),
         (Frame, [Key.F], []), (Maximise, [Key.Space], []),
-        (GridSmaller, [Key.LeftBracket], []), (GridLarger, [Key.RightBracket], []), (Snap, [Key.G], []),
-        (Move, [Key.W], []), (Rotate, [Key.E], []), (Resize, [Key.R], []),
+        (GridSmaller, [Key.LeftBracket], []), (GridLarger, [Key.RightBracket], []), (Snap, [Key.LeftShift, Key.Tab], []),
+        (Move, [Key.G], []), (Rotate, [Key.R], []), (Scale, [Key.S], []),
+        (AxisX, [Key.X], []), (AxisY, [Key.Y], []), (AxisZ, [Key.Z], []),
         (NudgeLeft, [Key.Left], []), (NudgeRight, [Key.Right], []), (NudgeUp, [Key.Up], []), (NudgeDown, [Key.Down], []),
         (NudgeCloser, [Key.PageUp], []), (NudgeAway, [Key.PageDown], []),
         (FlyForward, [Key.W], []), (FlyBack, [Key.S], []), (FlyLeft, [Key.A], []), (FlyRight, [Key.D], []),
         (FlyUp, [Key.E], []), (FlyDown, [Key.Q], []),
         (Build, [Key.Enter], [Key.KeyPadEnter]), (Cancel, [Key.Escape], []), (EditMode, [Key.Tab], [])
+    ];
+
+    /// <summary>What the keys were before G, R and S moved, turned and scaled.</summary>
+    private static readonly (string Action, Key[] Main, Key[] Second)[] OldDefaults =
+    [
+        (Duplicate, [Key.LeftControl, Key.D], []), (Delete, [Key.Delete], [Key.Backspace]),
+        (ShowAll, [Key.LeftShift, Key.H], []), (Snap, [Key.G], [])
     ];
 
     private readonly Dictionary<string, Binding> _actions = [];
@@ -81,6 +98,7 @@ public sealed class MapKeys
     public MapKeys(IBindingsManager? manager = null)
     {
         _manager = manager;
+        ReplaceOldDefaults();
         Define(Defaults);
     }
 
@@ -121,7 +139,8 @@ public sealed class MapKeys
         return CombinationsOf(action).Any(keys =>
         {
             var triggers = keys.Where(key => !Chord.IsModifier(key)).ToList();
-            return triggers.Count > 0 && triggers.All(input.IsKeyHeld) && triggers.Any(input.IsKeyJustPressed)
+            return triggers.Count > 0 && triggers.All(key => IsDown(input, key))
+                                      && triggers.Any(key => input.IsKeyJustPressed(key) || (key == Key.Delete && input.IsKeyJustPressed(Key.Backspace)))
                    && ModifiersFit(input, keys, anyModifiers);
         });
     }
@@ -129,7 +148,7 @@ public sealed class MapKeys
     /// <summary>Whether the keys of an action are down.</summary>
     public bool IsHeld(IInputManager input, string action)
     {
-        return CombinationsOf(action).Any(keys => keys.Where(key => !Chord.IsModifier(key)).All(input.IsKeyHeld)
+        return CombinationsOf(action).Any(keys => keys.Where(key => !Chord.IsModifier(key)).All(key => IsDown(input, key))
                                                   && ModifiersFit(input, keys, true));
     }
 
@@ -160,6 +179,23 @@ public sealed class MapKeys
     public string Describe(string text, string action)
     {
         return NameOf(action) is { Length: > 0 } keys ? $"{text} ({keys})" : text;
+    }
+
+    private void ReplaceOldDefaults()
+    {
+        if (_manager == null || _manager.GetBinding(Move) != null)
+        {
+            return;
+        }
+
+        foreach (var (action, main, second) in OldDefaults)
+        {
+            if (_manager.GetBinding(action) is { } binding && (binding.MainCombination ?? []).SequenceEqual(main)
+                                                           && (binding.SecondaryCombination ?? []).SequenceEqual(second))
+            {
+                (_, binding.MainCombination, binding.SecondaryCombination) = Defaults.First(known => known.Action == action);
+            }
+        }
     }
 
     private void Define(IReadOnlyCollection<(string Action, Key[] Main, Key[] Second)> defaults)
@@ -202,6 +238,12 @@ public sealed class MapKeys
         }
 
         return ((Key[]?[])[binding.MainCombination, binding.SecondaryCombination]).Where(keys => keys is { Length: > 0 })!;
+    }
+
+    // What a Mac keyboard calls "delete" is Backspace to every other one, so that key does what Delete does.
+    private static bool IsDown(IInputManager input, Key key)
+    {
+        return input.IsKeyHeld(key) || (key == Key.Delete && input.IsKeyHeld(Key.Backspace));
     }
 
     private static bool ModifiersFit(IInputManager input, Key[] keys, bool more)
