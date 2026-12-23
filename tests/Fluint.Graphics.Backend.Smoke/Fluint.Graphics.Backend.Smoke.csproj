@@ -17,6 +17,7 @@
         <ProjectReference Include="..\..\src\Fluint.Graphics.API.GL33\Fluint.Graphics.API.GL33.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Graphics.API.GL46\Fluint.Graphics.API.GL46.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Graphics.API.Metal\Fluint.Graphics.API.Metal.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Graphics.API.VK\Fluint.Graphics.API.VK.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Graphics.Base\Fluint.Graphics.Base.csproj"/>
     </ItemGroup>
 

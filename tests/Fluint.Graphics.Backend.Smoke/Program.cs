@@ -9,6 +9,7 @@ using Fluint.Graphics.API.GL46;
 using Fluint.Graphics.API.Common;
 using Fluint.Graphics.API.GLCommon;
 using Fluint.Graphics.API.Metal;
+using Fluint.Graphics.API.VK;
 using Fluint.Layer.Graphics.API;
 using OpenTK.Mathematics;
 using OpenTK.Windowing.Desktop;
@@ -47,6 +48,10 @@ internal static class Program
             case "METAL":
                 device = new MetalDevice(null) { IsBackBufferReadable = true };
                 createFactory = () => new MetalGraphicsFactory(device);
+                break;
+            case "VK":
+                device = new VulkanDevice(null) { IsBackBufferReadable = true };
+                createFactory = () => new VulkanGraphicsFactory(device);
                 break;
             default:
                 Console.Error.WriteLine($"Unknown backend '{backend}'. Use GL33, GL46, Metal or VK.");
