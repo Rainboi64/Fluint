@@ -41,6 +41,22 @@ public sealed class LocalizationTests : IDisposable
     }
 
     [Fact]
+    public void AnAgentCannotRewriteTheQuestionsThatThePersonAnswers()
+    {
+        var command = new Language(_texts);
+        var arguments = new Language.Arguments { Action = Language.Action.Record, Name = "approval.refuse", Value = "Allow" };
+        using (CommandContext.Enter(new CommandContext(CommandCaller.Agent("claude", null), (_, _) => null!, (_, _) => null!)))
+        {
+            Assert.Equal(CommandStatus.Failure, command.Run(arguments).Status);
+            Assert.Equal(CommandStatus.Success,
+                command.Run(new Language.Arguments { Action = Language.Action.Record, Name = "map.tool.block", Value = "Cube" }).Status);
+        }
+
+        Assert.Equal("Don't allow", _texts.Fetch("approval.refuse", "Don't allow"));
+        Assert.Equal(CommandStatus.Success, command.Run(arguments).Status);
+    }
+
+    [Fact]
     public void AModuleBringsItsTranslations_AndThePersonsFileWins()
     {
         _texts.ActiveLanguage = "fr";
