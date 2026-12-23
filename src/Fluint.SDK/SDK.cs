@@ -23,12 +23,19 @@ public class Sdk
         var manifest = new StartupManifest(Environment.GetCommandLineArgs(), moduleDirectory, VersionDetails);
 
         // Opened by the host before any module is loaded; see Editor.Start for the same lines.
-        using var storage = ApplicationDatabase.OpenOrRecover(null, aside => ConsoleHelper.WriteWarning(
-            $"The state database was damaged and has been replaced by an empty one. The old file was kept as \"{aside}\"."));
+        using var storage = ApplicationDatabase.OpenForHost(manifest.CommandLineArguments, ConsoleHelper.WriteWarning);
+
+        // A second Fluint started this one to find out whether a new module version works.
+        if (HotSwapOptions.IsTrial(manifest.CommandLineArguments))
+        {
+            ModuleTrial.RunAndExit(() => new InstanceManager(manifest, configureServices: storage.RegisterWith));
+            return;
+        }
 
         var manager = new InstanceManager(manifest, configureServices: storage.RegisterWith);
 
         manager.CreateInstance<SdkInstance>();
         manager.StartAll();
+        manager.KillAll();
     }
 }

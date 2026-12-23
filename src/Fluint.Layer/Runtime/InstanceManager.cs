@@ -166,6 +166,9 @@ public class InstanceManager
 
     internal bool IsTrial => _options.Trial.Count > 0;
 
+    /// <summary>In a trial process: the module being tried.</summary>
+    internal string Candidate => _options.Trial[0].Key;
+
     internal IReadOnlySet<string> DisabledImplementations => _overrides.DisabledImplementations;
 
     /// <summary>The packets of all living runtimes.</summary>

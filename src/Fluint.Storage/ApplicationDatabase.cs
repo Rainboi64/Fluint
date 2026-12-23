@@ -7,6 +7,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Threading;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Runtime;
 using Fluint.Layer.Storage;
@@ -52,6 +53,8 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
     ///     "FLAD" in ASCII (FLuint Application Database), stored in the file header as its application id.
     /// </summary>
     public const int ApplicationId = 0x464C4144;
+
+    private string? _temporaryFolder;
 
     private ApplicationDatabase(SqliteDatabase database, ApplicationDatabaseOptions options)
     {
@@ -182,7 +185,7 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
 
         if (HotSwapOptions.IsTrial(commandLineArguments))
         {
-            return Open(TemporaryPath());
+            return OpenTemporary();
         }
 
         try
@@ -195,12 +198,18 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
                                               or UnauthorizedAccessException)
         {
             warn($"Safe mode: the state database could not be opened, so nothing is remembered in this run. {exception.Message}");
-            return Open(TemporaryPath());
+            return OpenTemporary();
         }
 
-        static string TemporaryPath()
+        static ApplicationDatabase OpenTemporary()
         {
-            return Path.Combine(Directory.CreateTempSubdirectory("fluint-state-").FullName, DefaultFileName);
+            var folder = Directory.CreateTempSubdirectory("fluint-state-").FullName;
+            var storage = Open(Path.Combine(folder, DefaultFileName));
+            storage._temporaryFolder = folder;
+
+            // A trial ends with Environment.Exit, which runs no "using" and no "finally".
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => storage.Dispose();
+            return storage;
         }
     }
 
@@ -230,6 +239,11 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
     public void Dispose()
     {
         Database.Dispose();
+
+        if (Interlocked.Exchange(ref _temporaryFolder, null) is { } folder)
+        {
+            Directory.Delete(folder, true);
+        }
     }
 
     private static bool IsDamage(SqliteException exception)
