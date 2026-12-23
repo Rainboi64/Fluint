@@ -21,6 +21,10 @@ internal static class TestPacket
         var modules = new ModuleCollection();
 
         modules.MapTransient(typeof(ICommandRunner), typeof(CommandRunner));
+        modules.MapSingleton(typeof(ICommandRegistry), typeof(CommandRegistry));
+        modules.MapSingleton(typeof(ICommandGateway), typeof(CommandGateway));
+        modules.MapSingleton(typeof(ICommandAccessPolicy), typeof(CommandAccessPolicy));
+        modules.AddInstance<ICommandAuditLog>(new RecordingAuditLog());
         modules.MapTransient(typeof(ICommandConsole), typeof(CommandConsole));
         modules.MapTransient(typeof(IJobManager), typeof(JobManager));
 
@@ -129,6 +133,22 @@ public class RecordingLogger : ILogger
 }
 
 /// <summary>
+///     Keeps the audit entries in memory, so the tests write no file.
+/// </summary>
+public class RecordingAuditLog : ICommandAuditLog
+{
+    public ConcurrentQueue<CommandAuditEntry> Entries
+    {
+        get;
+    } = new();
+
+    public void Record(CommandAuditEntry entry)
+    {
+        Entries.Enqueue(entry);
+    }
+}
+
+/// <summary>
 ///     A command with no attribute: it must run on the main thread. Returns the id of the thread it ran on.
 /// </summary>
 [Command("whereami", "Returns the id of the thread it ran on.", Access = CommandAccess.Read)]
@@ -155,9 +175,16 @@ public class WhereAmI : Command<WhereAmI.Arguments>
         private set;
     }
 
+    public CommandCaller LastCaller
+    {
+        get;
+        private set;
+    }
+
     public override CommandResult Run(Arguments arguments)
     {
         LastThreadId = Environment.CurrentManagedThreadId;
+        LastCaller = Context.Caller;
         Ran.Release();
 
         return CommandResult.Ok(LastThreadId);

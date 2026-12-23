@@ -26,6 +26,66 @@ public class CommandThreadingTests
     }
 
     [Fact]
+    public void Gateway_InvokedFromAnotherThread_RunsTheCommandOnTheLoopThread_AndRecordsWhoAsked()
+    {
+        var packet = TestPacket.Create(typeof(WhereAmI));
+        using var loop = new TestLoop(Dispatcher(packet), continuous: true);
+        var gateway = packet.GetSingleton<ICommandGateway>();
+        var agent = CommandCaller.Agent("test-agent", "session-1");
+
+        // This thread plays the part of the MCP server's request thread.
+        var result = gateway.Invoke(agent, "whereami", default(System.Text.Json.JsonElement));
+
+        Assert.Equal(CommandStatus.Success, result.Status);
+        Assert.Equal(loop.ThreadId, result.Data);
+        Assert.NotEqual(Environment.CurrentManagedThreadId, result.Data);
+
+        // The command ran on the loop's thread and still knew who called it from this one.
+        Assert.Equal(agent, packet.GetInstances<WhereAmI>().Single().LastCaller);
+        Assert.Null(CommandContext.Current);
+
+        var entry = Assert.Single(((RecordingAuditLog)packet.Resolve<ICommandAuditLog>()).Entries);
+        Assert.Equal(agent, entry.Caller);
+        Assert.Equal("whereami", entry.Command);
+        Assert.Equal(CommandAuditOutcome.Ran, entry.Outcome);
+    }
+
+    [Fact]
+    public void Async_StartedByAnAgent_RunsItsCommandOnTheLoopThread_StillAsThatAgent()
+    {
+        var packet = TestPacket.Create(typeof(Async), typeof(WhereAmI));
+        packet.GetSingleton<Fluint.Layer.Configuration.IConfigurationManager>()
+            .Get<Fluint.SDK.Base.CommandGatewayConfiguration>().AllowedForAgents.Add("async");
+
+        using var loop = new TestLoop(Dispatcher(packet), continuous: true);
+        var agent = CommandCaller.Agent("test-agent", "session-1");
+        var command = packet.GetInstances<WhereAmI>().Single();
+
+        var result = packet.GetSingleton<ICommandGateway>().Invoke(agent, "async", (string[])["whereami"]);
+
+        Assert.Equal(CommandStatus.Success, result.Status);
+        Assert.True(command.Ran.Wait(TimeSpan.FromSeconds(10)));
+
+        // Two hops away from the request: a thread started by 'async', then the loop's thread.
+        Assert.Equal(loop.ThreadId, command.LastThreadId);
+        Assert.Equal(agent, command.LastCaller);
+    }
+
+    [Fact]
+    public void Gateway_CommandMarkedCaller_RunsOnTheCallingThread()
+    {
+        var packet = TestPacket.Create(typeof(WhereAmIOnCaller));
+
+        // The loop is bound but never runs a frame: if the command went through the queue, this would hang.
+        using var loop = new TestLoop(Dispatcher(packet));
+
+        var result = packet.GetSingleton<ICommandGateway>()
+            .Invoke(CommandCaller.Agent("test-agent", null), "whereami-caller", default(System.Text.Json.JsonElement));
+
+        Assert.Equal(Environment.CurrentManagedThreadId, result.Data);
+    }
+
+    [Fact]
     public void Command_WaitsInTheQueue_UntilTheLoopRunsAFrame()
     {
         var packet = TestPacket.Create(typeof(WhereAmI));

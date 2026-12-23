@@ -56,6 +56,12 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
 
     private string? _temporaryFolder;
 
+    // Holds the jobs of memory-only queues. Not a second file: it is gone when this object is disposed.
+    private static readonly DatabaseSchema TemporarySchema = new(ApplicationId,
+        [Migration.FromSql(1, "queued jobs", SqliteWorkStore.TablesSql)]);
+
+    private readonly SqliteDatabase _temporary = SqliteDatabase.OpenInMemory(TemporarySchema);
+
     private ApplicationDatabase(SqliteDatabase database, ApplicationDatabaseOptions options)
     {
         Database = database;
@@ -63,6 +69,8 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
         ConsoleHistory = new SqliteConsoleHistory(database, options.ConsoleHistoryCapacity, options.TimeProvider);
         ModuleOverrides = new SqliteModuleOverrides(database, options.TimeProvider);
         ModuleHistory = new SqliteModuleHistory(database, options.TimeProvider);
+        Work = new SqliteWorkStore(database);
+        TemporaryWork = new SqliteWorkStore(_temporary, "m");
     }
 
     /// <summary>
@@ -76,7 +84,8 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
     [
         Migration.FromSql(1, "state, console history and module overrides",
             SqliteStateStore.TableSql + SqliteConsoleHistory.TableSql + SqliteModuleOverrides.TablesSql),
-        ModuleHistoryMigration.AsVersion(2)
+        Migration.FromSql(2, "queued jobs", SqliteWorkStore.TablesSql),
+        ModuleHistoryMigration.AsVersion(3)
     ]);
 
     /// <summary>
@@ -108,6 +117,16 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
     }
 
     public IModuleHistory ModuleHistory
+    {
+        get;
+    }
+
+    public IWorkStore Work
+    {
+        get;
+    }
+
+    public IWorkStore TemporaryWork
     {
         get;
     }
@@ -238,6 +257,7 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
 
     public void Dispose()
     {
+        _temporary.Dispose();
         Database.Dispose();
 
         if (Interlocked.Exchange(ref _temporaryFolder, null) is { } folder)

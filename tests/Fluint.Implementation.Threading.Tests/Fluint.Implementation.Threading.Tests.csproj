@@ -21,6 +21,5 @@
         <ProjectReference Include="..\..\src\Fluint.SDK.Commands.Base\Fluint.SDK.Commands.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Graphics.Base\Fluint.Graphics.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Editor.Base\Fluint.Editor.Base.csproj"/>
-        <ProjectReference Include="..\..\experimental\Fluint.Graphics.RayTracer\Fluint.Graphics.RayTracer.csproj"/>
     </ItemGroup>
 </Project>

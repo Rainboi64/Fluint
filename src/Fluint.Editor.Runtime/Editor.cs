@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Fluint.Editor.Layout;
 using Fluint.Layer;
+using Fluint.Layer.Commands;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
@@ -76,6 +77,10 @@ public static class Editor
         // Started only now: creating the provider bound the dispatcher to this thread, so a command typed
         // before the first frame waits in the queue instead of running beside the startup code above.
         StartConsole(manifest, manager, fluint);
+
+        // For the same reason, servers that let other programs run commands (the MCP server, when enabled)
+        // start only now.
+        CommandServers.StartAll(packet);
 
         try
         {

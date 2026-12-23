@@ -15,6 +15,8 @@ public class CommandConsole : ICommandConsole
 {
     private readonly IConfigurationManager _configurationManager;
     private readonly ICommandRunner _commandRunner;
+    private readonly ICommandGateway _gateway;
+    private readonly ICommandRegistry _registry;
     private readonly PromptConfiguration _promptConfiguration;
     private readonly SDKHistory _sdkHistory;
 
@@ -24,6 +26,16 @@ public class CommandConsole : ICommandConsole
     {
         var commands = packet.GetInstances().OfType<ICommand>().ToList();
         _commandRunner = packet.CreateScoped<ICommandRunner>();
+
+        // With a gateway, what is typed here goes through the same door as an agent's calls, as the caller
+        // "console": allowed everything, and written to the same audit log. A host without one (a test, a
+        // manifest from before the gateway existed) runs commands directly.
+        if (packet.IsRegistered(typeof(ICommandGateway)))
+        {
+            _gateway = packet.GetSingleton<ICommandGateway>();
+        }
+
+        _registry = packet.GetSingleton<ICommandRegistry>();
 
         _configurationManager = packet.GetSingleton<IConfigurationManager>();
         _sdkHistory = _configurationManager.Get<SDKHistory>();
@@ -98,7 +110,17 @@ public class CommandConsole : ICommandConsole
             return CommandResult.Unknown;
         }
 
-        return _commandRunner.Run(command.ToLower(), args) ?? CommandResult.Unknown;
+        // An empty line or a '#' comment is not a call, so it is not worth an audit entry.
+        if (_gateway is null || string.IsNullOrWhiteSpace(command) || command.StartsWith('#'))
+        {
+            return _commandRunner.Run(command.ToLower(), args) ?? CommandResult.Unknown;
+        }
+
+        // Normally the caller is the console. When a command drives this console ('load' runs a script
+        // through it), the lines belong to whoever called that command.
+        var caller = CommandContext.Current?.Caller ?? CommandCaller.Console;
+
+        return _gateway.Invoke(caller, command.ToLower(), args) ?? CommandResult.Unknown;
     }
 
     private string ReadLine()
@@ -136,7 +158,7 @@ public class CommandConsole : ICommandConsole
     // Tab completion: the command names that start with what was typed so far.
     private string[] CompleteCommandName(string typed)
     {
-        return CommandCompletion.Complete(typed, _commandRunner.Commands.Select(command => command.Name));
+        return CommandCompletion.Complete(typed, _registry.Commands.Select(command => command.Name));
     }
 
     private void Call(string input)

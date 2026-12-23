@@ -1,4 +1,4 @@
-//
+﻿//
 // ICommandRunner.cs
 //
 // Copyright (C) 2021 Yaman Alhalabi
@@ -15,36 +15,39 @@ namespace Fluint.Layer.Commands;
 ///     command gateway that serves agents.
 /// </summary>
 /// <remarks>
-///     The runner does not decide who is allowed to run what. It serves callers that are already trusted;
-///     a gateway with an access policy belongs in front of it for callers that are not.
+///     <para>
+///         The runner keeps no state: it asks <see cref="ICommandRegistry" /> which commands exist at the
+///         moment of each call. That is why it does not matter that everyone who needs a runner gets a new
+///         one; they all look at the same registry.
+///     </para>
+///     <para>
+///         The runner does not decide who is allowed to run what. It serves callers that are already trusted;
+///         <see cref="ICommandGateway" /> is the door for callers that are not.
+///     </para>
 /// </remarks>
-[Initialization(InitializationMethod.Scoped)]
+[Initialization(InitializationMethod.Transient)]
 public interface ICommandRunner : IModule
 {
-    /// <summary>Every command this runner knows, sorted by name.</summary>
-    IReadOnlyList<CommandDescriptor> Commands
-    {
-        get;
-    }
-
-    /// <summary>Looks a command up by name; case does not matter.</summary>
-    bool TryGetCommand(string name, out CommandDescriptor descriptor);
-
-    void Add(ICommand command);
-
     /// <summary>
     ///     Runs a command with the words typed after its name. See <see cref="CommandBinder.FromTokens" /> for
     ///     how words become arguments.
     /// </summary>
+    /// <param name="name">The command's name.</param>
+    /// <param name="tokens">The words after the name.</param>
+    /// <param name="context">
+    ///     Who is calling. Leave it out inside a command: the call is then made for the caller of the command
+    ///     that is running (see <see cref="CommandContext.Run(string, IReadOnlyList{string})" />), which
+    ///     includes the access check. Outside any command, leaving it out means the console.
+    /// </param>
     /// <returns>
     ///     The command's result. A failure (unknown command, bad arguments, an exception inside the command)
     ///     comes back as a result with <see cref="CommandStatus.Failure" />; this method does not throw.
     /// </returns>
-    CommandResult Run(string name, IReadOnlyList<string> tokens);
+    CommandResult Run(string name, IReadOnlyList<string> tokens, CommandContext context = null);
 
     /// <summary>
     ///     Runs a command with arguments given as a JSON object, one property per parameter.
     /// </summary>
     /// <inheritdoc cref="Run(string, IReadOnlyList{string})" path="/returns" />
-    CommandResult Run(string name, JsonElement arguments);
+    CommandResult Run(string name, JsonElement arguments, CommandContext context = null);
 }

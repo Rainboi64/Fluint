@@ -224,7 +224,10 @@ public class SqlCommandTests
         Assert.Equal(CommandStatus.Success, result.Status);
         Assert.Contains(storage.Database.Path, output);
         foreach (var table in (string[])
-                 ["state", "console_history", "module_disabled_assembly", "module_preferred_implementation"])
+                 [
+                     "state", "console_history", "module_disabled_assembly", "module_preferred_implementation",
+                     "work_item", "work_log", "work_paused_queue", "work_schedule"
+                 ])
         {
             Assert.Contains(table, output);
         }

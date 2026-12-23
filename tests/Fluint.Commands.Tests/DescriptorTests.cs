@@ -107,11 +107,13 @@ public class DescriptorTests
     {
         var modules = new ModuleCollection();
         modules.MapTransient(typeof(ICommandRunner), typeof(CommandRunner));
+        modules.MapSingleton(typeof(ICommandRegistry), typeof(CommandRegistry));
         Assert.True(modules.AddModule(ExternalCommand()));
 
-        var runner = modules.GenerateModulePacket(null).CreateTransient<ICommandRunner>();
+        var packet = modules.GenerateModulePacket(null);
+        var runner = packet.CreateTransient<ICommandRunner>();
 
-        Assert.True(runner.TryGetCommand("greet", out var descriptor));
+        var descriptor = packet.GetSingleton<ICommandRegistry>().Find("greet").Descriptor;
         Assert.Equal(CommandAccess.Read, descriptor.Access);
         Assert.Equal("greet <name> [times] [mood]", descriptor.Usage);
         Assert.Equal(["friendly", "very_formal"], descriptor.FindParameter("mood").EnumValues);

@@ -49,9 +49,22 @@ public abstract class Command<TArguments> : ICommand where TArguments : class
     // them is dropped, which is harmless.
     public CommandDescriptor Descriptor => _descriptor ??= CommandDescriptor.FromAttributes(GetType(), typeof(TArguments));
 
+    /// <summary>
+    ///     The call this command is running in: <see cref="CommandContext.Caller" /> says who asked for it, and
+    ///     <see cref="CommandContext.Run(string, System.Collections.Generic.IReadOnlyList{string})" /> runs
+    ///     another command for that same caller. Read it inside <see cref="Run" />. Before starting a thread
+    ///     of your own, copy it into a local variable and use that copy on the thread.
+    /// </summary>
+    protected CommandContext Context => CommandContext.Current ?? CommandContext.Detached;
+
     CommandResult ICommand.Run(CommandArguments arguments)
     {
-        return Run(arguments.To<TArguments>());
+        // The command object is shared by every caller, so the context cannot be stored in a field: two
+        // calls at once would overwrite each other. It is made the current one for this call only.
+        using (CommandContext.Enter(arguments.Context))
+        {
+            return Run(arguments.To<TArguments>());
+        }
     }
 
     public abstract CommandResult Run(TArguments arguments);

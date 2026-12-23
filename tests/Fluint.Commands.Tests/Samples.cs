@@ -78,12 +78,20 @@ public class Sample : Command<Sample.Arguments>
     }
 }
 
-/// <summary>A command that passes the rest of the line on, like 'repeat' does.</summary>
+/// <summary>
+///     A command that takes the rest of the line, like 'repeat' does. It declares no access level, so it is
+///     Dangerous; the tests use it as "the command an agent must not reach".
+/// </summary>
 [Command("forward", "Takes a command and the words after it, untouched.")]
 public class Forward : Command<Forward.Arguments>
 {
+    private int _runs;
+
+    public int Runs => _runs;
+
     public override CommandResult Run(Arguments arguments)
     {
+        Interlocked.Increment(ref _runs);
         return CommandResult.Ok(arguments.Words);
     }
 
@@ -131,6 +139,74 @@ public class Ping : Command<NoArguments>
     public override CommandResult Run(NoArguments arguments)
     {
         return CommandResult.Ok("pong", "pong");
+    }
+}
+
+/// <summary>Reports who called it: what a command sees of its own call.</summary>
+[Command("who-called", "Returns the caller's name.", Access = CommandAccess.Read)]
+public class WhoCalled : Command<NoArguments>
+{
+    public SemaphoreSlim Ran
+    {
+        get;
+    } = new(0);
+
+    public CommandCaller LastCaller
+    {
+        get;
+        private set;
+    }
+
+    public CommandCaller LastAmbientCaller
+    {
+        get;
+        private set;
+    }
+
+    public override CommandResult Run(NoArguments arguments)
+    {
+        LastCaller = Context.Caller;
+        LastAmbientCaller = CommandContext.Current?.Caller;
+        Ran.Release();
+
+        return CommandResult.Ok(Context.Caller.Name, $"called by {Context.Caller}");
+    }
+}
+
+/// <summary>
+///     A wrapper written the old way, as a third-party module might: it takes a runner and calls it
+///     directly, without knowing anything about callers or policies.
+/// </summary>
+[Command("naive-wrapper", "Runs another command through a runner of its own.", Access = CommandAccess.Write)]
+public class NaiveWrapper : Command<NaiveWrapper.Arguments>
+{
+    private readonly ICommandRunner _runner;
+
+    public NaiveWrapper(ICommandRunner runner)
+    {
+        _runner = runner;
+    }
+
+    public override CommandResult Run(Arguments arguments)
+    {
+        return _runner.Run(arguments.Command, arguments.Words);
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The command to run.")]
+        public required string Command
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Its arguments.", Rest = true)]
+        public string[] Words
+        {
+            get;
+            init;
+        } = [];
     }
 }
 

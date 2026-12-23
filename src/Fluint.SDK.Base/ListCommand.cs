@@ -6,7 +6,6 @@
 
 using System.Linq;
 using Fluint.Layer.Commands;
-using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Miscellaneous;
 
 namespace Fluint.SDK.Base;
@@ -16,17 +15,16 @@ namespace Fluint.SDK.Base;
 [CommandThread(CommandThread.Caller)]
 public class ListCommand : Command<NoArguments>
 {
-    private readonly ModulePacket _packet;
+    private readonly ICommandRegistry _registry;
 
-    public ListCommand(ModulePacket packet)
+    public ListCommand(ICommandRegistry registry)
     {
-        _packet = packet;
+        _registry = registry;
     }
 
     public override CommandResult Run(NoArguments arguments)
     {
-        // Asked for here, not in the constructor: see HelpCommand.
-        var commands = _packet.CreateTransient<ICommandRunner>().Commands;
+        var commands = _registry.Commands;
 
         var table = new ConsoleTable("Command", "Access", "Description");
 

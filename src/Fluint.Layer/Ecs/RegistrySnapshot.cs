@@ -20,7 +20,7 @@ public readonly record struct ComponentRecord(StableId EntityId, string TypeName
 /// <remarks>
 ///     <para>
 ///         A snapshot holds no runtime handles and no references into the registry, so it can be handed to another
-///         thread (a background save, a ray tracer) while the main thread keeps editing.
+///         thread (a background save, an export) while the main thread keeps editing.
 ///     </para>
 ///     <para>
 ///         <see cref="Entities" /> is sorted by stable id and <see cref="Components" /> by stable id and then by

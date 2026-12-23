@@ -228,3 +228,9 @@ FakesAssemblies/
 **/*.Server/GeneratedArtifacts
 **/*.Server/ModelManifest.xml
 _Pvt_Extensions
+
+# macOS
+.DS_Store
+
+# Mono crash dumps
+mono_crash.*.json

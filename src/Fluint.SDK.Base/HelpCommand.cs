@@ -9,7 +9,6 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using Fluint.Layer.Commands;
-using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Miscellaneous;
 
 namespace Fluint.SDK.Base;
@@ -21,11 +20,11 @@ namespace Fluint.SDK.Base;
 [CommandThread(CommandThread.Caller)]
 public class HelpCommand : Command<HelpCommand.Arguments>
 {
-    private readonly ModulePacket _packet;
+    private readonly ICommandRegistry _registry;
 
-    public HelpCommand(ModulePacket packet)
+    public HelpCommand(ICommandRegistry registry)
     {
-        _packet = packet;
+        _registry = registry;
     }
 
     public override CommandResult Run(Arguments arguments)
@@ -39,11 +38,9 @@ public class HelpCommand : Command<HelpCommand.Arguments>
                 "'list' shows every command; 'help <command>' explains one. Tab completes a command name.");
         }
 
-        // The runner is asked for here and not in the constructor: it collects every command, this one
-        // included, so asking while this one is still being built would go round in a circle.
-        var runner = _packet.CreateTransient<ICommandRunner>();
+        var command = _registry.Find(arguments.Command)?.Descriptor;
 
-        if (!runner.TryGetCommand(arguments.Command, out var command))
+        if (command is null)
         {
             return CommandResult.Error($"Unknown command '{arguments.Command}'. Type 'list' to see the commands.");
         }

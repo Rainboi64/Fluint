@@ -6,7 +6,6 @@
 
 using System.Collections.Generic;
 using Fluint.Layer.Commands;
-using Fluint.Layer.DependencyInjection;
 
 namespace Fluint.SDK.Commands.Base;
 
@@ -15,23 +14,16 @@ namespace Fluint.SDK.Commands.Base;
 [CommandThread(CommandThread.Caller)]
 public class Repeat : Command<Repeat.Arguments>
 {
-    private readonly ModulePacket _packet;
-
-    public Repeat(ModulePacket packet)
-    {
-        _packet = packet;
-    }
-
     public override CommandResult Run(Arguments arguments)
     {
-        var runner = _packet.CreateScoped<ICommandRunner>();
-
         var messages = new List<string>();
         var failures = 0;
 
         for (var i = 0; i < arguments.Count; i++)
         {
-            var result = runner.Run(arguments.Command, arguments.CommandArguments);
+            // Through the context: the inner command runs for whoever called 'repeat' and is checked
+            // against the same access policy.
+            var result = Context.Run(arguments.Command, arguments.CommandArguments);
 
             // The inner command no longer prints for itself, so what it said is passed on from here.
             if (result.Message is not null)

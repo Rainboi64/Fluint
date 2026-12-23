@@ -1,0 +1,239 @@
+//
+// McpToolServer.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Concurrent;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Fluint.Layer.Commands;
+using ModelContextProtocol;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+
+namespace Fluint.Mcp.Base;
+
+/// <summary>
+///     The protocol core: it presents Fluint's commands as MCP tools. Given a message stream (an
+///     <see cref="ITransport" />) it answers the MCP messages that arrive on it. It does not know where the
+///     stream comes from: an HTTP request, a pipe inside this process, standard input.
+/// </summary>
+/// <remarks>
+///     <para>
+///         <b>What MCP is.</b> The Model Context Protocol is a standard way for an AI application (the
+///         client) to discover and call tools offered by another program (the server). The messages are
+///         JSON-RPC: "list your tools" is answered with names, descriptions and a JSON Schema for each
+///         tool's arguments; "call this tool with these arguments" is answered with a result.
+///     </para>
+///     <para>
+///         <b>Division of work.</b> The official SDK (<c>ModelContextProtocol.Core</c>) speaks the protocol:
+///         message framing, versions, the handshake of older clients and the per-request form of newer ones.
+///         This class supplies the two answers only Fluint can give: which tools there are, and what
+///         happens when one is called. Both go to <see cref="ICommandGateway" />, so the access policy, the
+///         main-thread rules and the audit log are the same as for every other caller.
+///     </para>
+/// </remarks>
+public sealed class McpToolServer : IDisposable
+{
+    private readonly ICommandGateway _gateway;
+
+    // The connections that stay open, so they can be told when the tool list changes.
+    private readonly ConcurrentDictionary<McpServer, bool> _open = new();
+
+    public McpToolServer(ICommandGateway gateway)
+    {
+        _gateway = gateway;
+        _gateway.CommandsChanged += OnCommandsChanged;
+    }
+
+    public static string Version =>
+        typeof(McpToolServer).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+
+    public void Dispose()
+    {
+        _gateway.CommandsChanged -= OnCommandsChanged;
+        _open.Clear();
+    }
+
+    /// <summary>
+    ///     Attaches the protocol to a message stream. The returned server answers messages once its
+    ///     <see cref="McpServer.RunAsync" /> is started; dispose it to end the connection.
+    /// </summary>
+    /// <param name="transport">Where messages are read from and written to.</param>
+    /// <param name="session">
+    ///     The name of this connection for the audit log, or null when there is no lasting connection (a
+    ///     client of the newer protocol sends every request by itself).
+    /// </param>
+    /// <param name="keepInformed">
+    ///     True for a connection that stays open: it is told when the tool list changes.
+    /// </param>
+    public McpServer Connect(ITransport transport, string session, bool keepInformed = true)
+    {
+        var server = McpServer.Create(transport, CreateOptions(session));
+
+        if (keepInformed)
+        {
+            _open[server] = true;
+        }
+
+        return server;
+    }
+
+    /// <summary>Forgets a connection made with <see cref="Connect" />. Call it before disposing the server.</summary>
+    public void Disconnect(McpServer server)
+    {
+        _open.TryRemove(server, out _);
+    }
+
+    private McpServerOptions CreateOptions(string session)
+    {
+        return new McpServerOptions
+        {
+            ServerInfo = new Implementation { Name = "fluint", Title = "Fluint level editor", Version = Version },
+            ServerInstructions =
+                "Tools are the commands of the Fluint level editor. Call 'scene' first to see which meshes " +
+                "exist, 'selection' and 'editor-state' for what the user is doing, and 'camera' for the view. " +
+                "Tools marked read-only change nothing.",
+            Capabilities = new ServerCapabilities { Tools = new ToolsCapability { ListChanged = true } },
+            Handlers = new McpServerHandlers
+            {
+                ListToolsHandler = (context, _) => ValueTask.FromResult(ListTools(Caller(context, session))),
+                CallToolHandler = (context, cancellation) => CallToolAsync(context, session, cancellation)
+            }
+        };
+    }
+
+    private ListToolsResult ListTools(CommandCaller caller)
+    {
+        // Asked on every request, so the answer is what this caller may use at this moment.
+        var tools = _gateway.List(caller).Select(command => new Tool
+        {
+            Name = command.Descriptor.Name,
+            Description = command.Descriptor.Description,
+            InputSchema = command.InputSchema,
+            Annotations = new ToolAnnotations
+            {
+                // Hints for the client, taken from the access level: a client may run read-only tools
+                // without asking the user, and should ask before the others.
+                ReadOnlyHint = command.Descriptor.Access == CommandAccess.Read,
+                // "Open world" means the tool reaches beyond this program (files, network).
+                OpenWorldHint = command.Descriptor.Access == CommandAccess.Dangerous
+            }
+        });
+
+        return new ListToolsResult { Tools = tools.ToList() };
+    }
+
+    private async ValueTask<CallToolResult> CallToolAsync(RequestContext<CallToolRequestParams> context,
+        string session, CancellationToken cancellation)
+    {
+        var caller = Caller(context, session);
+        var name = context.Params?.Name ?? "";
+
+        var arguments = context.Params?.Arguments is { Count: > 0 } given
+            ? JsonSerializer.SerializeToElement(given)
+            : default;
+
+        var offered = _gateway.List(caller).Any(command => command.Descriptor.Name == name);
+
+        // On another thread: Invoke blocks until the editor's main thread has run the command, and the
+        // thread that reads this connection's messages should not be held up meanwhile.
+        // The gateway is called even for a tool that is not offered, so that the attempt is in the audit log.
+        var result = await Task.Run(() => _gateway.Invoke(caller, name, arguments), cancellation);
+
+        if (!offered)
+        {
+            // An unknown tool is a mistake in the request itself, which MCP reports as a protocol error;
+            // a tool that ran and failed is reported below as a result with isError.
+            throw new McpProtocolException($"Unknown tool: {name}", McpErrorCode.InvalidParams);
+        }
+
+        return ToToolResult(result);
+    }
+
+    /// <summary>
+    ///     A command result as an MCP tool result: the message as text (what a model reads), the data as
+    ///     structured content (what a program reads), and the failure flag.
+    /// </summary>
+    public static CallToolResult ToToolResult(CommandResult result)
+    {
+        var toolResult = new CallToolResult { IsError = result.Status == CommandStatus.Failure };
+        JsonElement? data = null;
+
+        if (result.Data is not null)
+        {
+            try
+            {
+                data = JsonSerializer.SerializeToElement(result.Data, result.Data.GetType());
+            }
+            catch (Exception e) when (e is NotSupportedException or JsonException or InvalidOperationException)
+            {
+                // A command returned something that is not plain data. Its text is still an answer.
+                data = JsonSerializer.SerializeToElement(result.Data.ToString());
+            }
+        }
+
+        if (result.Message is not null)
+        {
+            toolResult.Content.Add(new TextContentBlock { Text = result.Message });
+        }
+
+        if (data is { } value)
+        {
+            // Clients that do not read structured content find the same data here as JSON text.
+            if (result.Message is null || value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
+            {
+                toolResult.Content.Add(new TextContentBlock { Text = value.GetRawText() });
+            }
+
+            // Structured content is a JSON object, so a bare list or number is wrapped in one.
+            toolResult.StructuredContent = value.ValueKind == JsonValueKind.Object
+                ? value
+                : JsonSerializer.SerializeToElement(new { result = value });
+        }
+
+        if (toolResult.Content.Count == 0)
+        {
+            toolResult.Content.Add(new TextContentBlock { Text = result.Status == CommandStatus.Failure ? "failed" : "ok" });
+        }
+
+        return toolResult;
+    }
+
+    /// <summary>
+    ///     Who is calling: an agent, under the name its client reported. A newer client sends its name with
+    ///     every request; an older one said it once, in its handshake.
+    /// </summary>
+    private static CommandCaller Caller<TParams>(RequestContext<TParams> context, string session)
+    {
+        var client = context.JsonRpcMessage.Context?.ClientInfo ?? context.Server.ClientInfo;
+        return CommandCaller.Agent(client?.Name, session);
+    }
+
+    private void OnCommandsChanged()
+    {
+        foreach (var server in _open.Keys)
+        {
+            // Not awaited: one connection that is slow or gone must not delay the others.
+            _ = NotifyAsync(server);
+        }
+    }
+
+    private async Task NotifyAsync(McpServer server)
+    {
+        try
+        {
+            await server.SendNotificationAsync(NotificationMethods.ToolListChangedNotification);
+        }
+        catch (Exception)
+        {
+            // The connection has ended; whoever owns it will disconnect it.
+            _open.TryRemove(server, out _);
+        }
+    }
+}

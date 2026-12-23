@@ -22,7 +22,13 @@ public sealed class WorkshopTests : IDisposable
 {
     private const string Module = "My.HelloWorld";
     private const string CommandFile = "HelloWorldCommand.cs";
-    private readonly Lab _lab = new(services => services.MapSingleton<IModuleWorkshop, ModuleWorkshop>());
+    private readonly Lab _lab = new(services =>
+    {
+        services.MapSingleton<IModuleWorkshop, ModuleWorkshop>();
+        services.MapSingleton<ICommandRegistry, CommandRegistry>();
+    });
+
+    private ICommandRegistry Registry => _lab.Packet.GetSingleton<ICommandRegistry>();
 
     private ModuleWorkshop Workshop => (ModuleWorkshop)_lab.Packet.GetSingleton<IModuleWorkshop>();
 
@@ -41,8 +47,8 @@ public sealed class WorkshopTests : IDisposable
     [Fact]
     public void ANewModule_IsCreated_Built_Tested_Swapped_Changed_AndRolledBack()
     {
-        var runner = new CommandRunner(_lab.Packet);
-        Assert.False(runner.TryGetCommand("hello-world", out _));
+        var runner = new CommandRunner(Registry);
+        Assert.Null(Registry.Find("hello-world"));
 
         Workshop.Create(Module);
         var first = Workshop.Update(Module);
@@ -71,7 +77,7 @@ public sealed class WorkshopTests : IDisposable
         Assert.Equal("Hello, Sam!", runner.Run("hello-world", ["Sam"]).Message);
 
         Assert.Null(Workshop.RollBack(Module).ToVersion);
-        Assert.False(runner.TryGetCommand("hello-world", out _));
+        Assert.Null(Registry.Find("hello-world"));
         Assert.Equal([true, false, true], Workshop.GetVersions(Module).Select(version => version.Tested));
     }
 
@@ -152,7 +158,7 @@ public sealed class WorkshopTests : IDisposable
     [Fact]
     public void DataOfACommand_DoesNotKeepItsModuleInMemory()
     {
-        var runner = new CommandRunner(_lab.Packet);
+        var runner = new CommandRunner(Registry);
         Workshop.Create(Module);
         Edit(CommandFile, "CommandResult.Text($\"Hello, {arguments.Name}!\")",
             "CommandResult.Ok(new { greeting = new[] { arguments.Name } }, \"Hello, Sam!\")");
@@ -169,7 +175,7 @@ public sealed class WorkshopTests : IDisposable
     {
         Workshop.Create(Module);
         Assert.True(Workshop.Update(Module).Succeeded);
-        var runner = new CommandRunner(_lab.Packet);
+        var runner = new CommandRunner(Registry);
         using var reports = new BlockingCollection<UpdateReport>();
 
         using (Workshop.Watch(Module, reports.Add))

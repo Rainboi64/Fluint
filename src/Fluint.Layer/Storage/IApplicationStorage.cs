@@ -51,4 +51,21 @@ public interface IApplicationStorage
     {
         get;
     }
+
+    /// <summary>
+    ///     Queued jobs that outlive the program. For the job queue only; see <see cref="Work.IWorkQueue" />.
+    /// </summary>
+    IWorkStore Work
+    {
+        get;
+    }
+
+    /// <summary>
+    ///     Queued jobs that are gone when the program ends. They are held here and not by the queue, so that they
+    ///     are still there after the queue's module was replaced at run time.
+    /// </summary>
+    IWorkStore TemporaryWork
+    {
+        get;
+    }
 }

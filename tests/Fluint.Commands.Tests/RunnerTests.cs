@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Fluint.Layer;
 using Fluint.Layer.Commands;
+using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.SDK.Base;
 using Fluint.SDK.Commands.Base;
@@ -9,11 +10,26 @@ namespace Fluint.Commands.Tests;
 
 internal static class Packets
 {
-    /// <summary>A container with the real runner, 'help', 'list' and the given commands. No dispatcher: commands run inline.</summary>
+    /// <summary>
+    ///     A container wired like the real one: registry, runner, gateway, the default policy, 'help', 'list'
+    ///     and the given commands. No dispatcher, so commands run inline. Audit entries are kept in memory.
+    /// </summary>
     public static ModulePacket Create(params Type[] commands)
+    {
+        return Create(new FakeConfiguration(), commands);
+    }
+
+    public static ModulePacket Create(FakeConfiguration configuration, params Type[] commands)
     {
         var modules = new ModuleCollection();
         modules.MapTransient(typeof(ICommandRunner), typeof(CommandRunner));
+        modules.MapSingleton(typeof(ICommandRegistry), typeof(CommandRegistry));
+        modules.MapSingleton(typeof(ICommandGateway), typeof(CommandGateway));
+        modules.MapSingleton(typeof(ICommandAccessPolicy), typeof(CommandAccessPolicy));
+        modules.AddInstance<ICommandAuditLog>(new RecordingAuditLog());
+        modules.AddInstance<IConfigurationManager>(configuration);
+        modules.MapTransient(typeof(ICommandConsole), typeof(CommandConsole));
+        modules.AddInstance<Fluint.Layer.Diagnostics.ILogger>(SilentLogger.Create());
         modules.AddInstanced(typeof(HelpCommand));
         modules.AddInstanced(typeof(ListCommand));
 
@@ -23,6 +39,11 @@ internal static class Packets
         }
 
         return modules.GenerateModulePacket(null);
+    }
+
+    public static List<CommandAuditEntry> Audit(ModulePacket packet)
+    {
+        return ((RecordingAuditLog)packet.Resolve<ICommandAuditLog>()).Entries;
     }
 
     public static JsonElement Json(string json)
@@ -35,6 +56,59 @@ internal static class Packets
     public static JsonElement AsJson(object data)
     {
         return JsonSerializer.SerializeToElement(data);
+    }
+}
+
+public sealed class RecordingAuditLog : ICommandAuditLog
+{
+    public List<CommandAuditEntry> Entries
+    {
+        get;
+    } = [];
+
+    public void Record(CommandAuditEntry entry)
+    {
+        lock (Entries)
+        {
+            Entries.Add(entry);
+        }
+    }
+}
+
+/// <summary>A configuration manager that keeps everything in memory.</summary>
+public sealed class FakeConfiguration : IConfigurationManager
+{
+    private readonly Dictionary<Type, IConfiguration> _values = [];
+
+    public T Get<T>() where T : IConfiguration
+    {
+        if (!_values.TryGetValue(typeof(T), out var value))
+        {
+            value = (IConfiguration)Activator.CreateInstance(typeof(T))!;
+            _values[typeof(T)] = value;
+        }
+
+        return (T)value;
+    }
+
+    public void Add(IConfiguration configuration)
+    {
+        _values[configuration.GetType()] = configuration;
+    }
+
+    public void Save()
+    {
+    }
+
+    public bool Contains<T>() where T : IConfiguration
+    {
+        return _values.ContainsKey(typeof(T));
+    }
+
+    public FakeConfiguration AllowForAgents(params string[] commands)
+    {
+        Get<CommandGatewayConfiguration>().AllowedForAgents.AddRange(commands);
+        return this;
     }
 }
 
@@ -81,18 +155,19 @@ public class RunnerTests
     [Fact]
     public void WronglyDeclaredCommand_IsLeftOut_AndTheOthersStillWork()
     {
-        var runner = Packets.Create(typeof(RestNotLast), typeof(Ping)).CreateTransient<ICommandRunner>();
+        var packet = Packets.Create(typeof(RestNotLast), typeof(Ping));
 
-        Assert.False(runner.TryGetCommand("rest-first", out _));
-        Assert.Equal("pong", runner.Run("ping", []).Message);
+        Assert.Null(packet.GetSingleton<ICommandRegistry>().Find("rest-first"));
+        Assert.Equal("pong", packet.CreateTransient<ICommandRunner>().Run("ping", []).Message);
     }
 
     [Fact]
     public void Commands_AreListedSortedByName()
     {
-        var runner = Packets.Create(typeof(Sample), typeof(Ping), typeof(Forward)).CreateTransient<ICommandRunner>();
+        var registry = Packets.Create(typeof(Sample), typeof(Ping), typeof(Forward)).GetSingleton<ICommandRegistry>();
 
-        Assert.Equal(["forward", "help", "list", "ping", "sample"], runner.Commands.Select(command => command.Name));
+        Assert.Equal(["forward", "help", "list", "ping", "sample"], registry.Commands.Select(command => command.Name));
+        Assert.Same(registry.Find("PING"), registry.Find("ping"));
     }
 
     // ---- commands that run other commands pass the answer on ----

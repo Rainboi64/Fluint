@@ -6,120 +6,72 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text.Json;
 using Fluint.Layer.Commands;
-using Fluint.Layer.DependencyInjection;
-using Fluint.Layer.Miscellaneous;
 using Fluint.Layer.Threading;
 
 namespace Fluint.SDK.Base;
 
 public class CommandRunner : ICommandRunner
 {
-    // Commands registered by hand with Add. All names are normalised ('-' and '_' are the same, case is ignored).
-    private readonly Dictionary<string, ICommand> _added = new(StringComparer.Ordinal);
-
-    // The commands of all modules. A view, so that a module swapped in while Fluint runs brings its commands along.
-    private readonly InstancedView<Dictionary<string, ICommand>> _fromModules;
     private readonly IMainThreadDispatcher _dispatcher;
+    private readonly ICommandRegistry _registry;
 
-    public CommandRunner(ModulePacket packet)
+    /// <param name="registry">Where commands are looked up, at the moment of each call.</param>
+    /// <param name="dispatcher">
+    ///     Optional: a module manifest written before the dispatcher existed does not list it. Without one
+    ///     there is no main loop to marshal to, so commands run on the calling thread.
+    /// </param>
+    public CommandRunner(ICommandRegistry registry, IMainThreadDispatcher dispatcher = null)
     {
-        _fromModules = packet.ViewInstances(modules =>
-        {
-            var commands = new Dictionary<string, ICommand>(StringComparer.Ordinal);
-
-            foreach (var command in modules.OfType<ICommand>())
-            {
-                AddTo(commands, command);
-            }
-
-            return commands;
-        });
-
-        // Now, so that a wrongly declared command is reported at the start.
-        _ = _fromModules.Value;
-
-        // A module manifest written before the dispatcher existed does not list it. Without one there is
-        // no main loop to marshal to, so commands run on the calling thread.
-        if (packet.SingletonMappings.TryGetValue(typeof(IMainThreadDispatcher), out var dispatcher))
-        {
-            _dispatcher = (IMainThreadDispatcher)dispatcher;
-        }
+        _registry = registry;
+        _dispatcher = dispatcher;
     }
 
-    public IReadOnlyList<CommandDescriptor> Commands =>
-        _fromModules.Value
-            .Concat(_added.Where(added => !_fromModules.Value.ContainsKey(added.Key)))
-            .Select(command => command.Value)
-            .Select(command => command.Descriptor)
-            .OrderBy(descriptor => descriptor.Name, StringComparer.Ordinal)
-            .ToList();
-
-    public bool TryGetCommand(string name, out CommandDescriptor descriptor)
+    public CommandResult Run(string name, IReadOnlyList<string> tokens, CommandContext context = null)
     {
-        descriptor = Find(name)?.Descriptor;
-        return descriptor is not null;
-    }
-
-    public void Add(ICommand command)
-    {
-        ArgumentNullException.ThrowIfNull(command);
-        AddTo(_added, command, _fromModules.Value);
-    }
-
-    private static void AddTo(Dictionary<string, ICommand> commands, ICommand command,
-        IReadOnlyDictionary<string, ICommand> taken = null)
-    {
-        CommandDescriptor descriptor;
-
-        try
+        // Called without a context from inside a running command: a command running another one. That call
+        // belongs to the outer command's caller, so it goes back through that caller's context, where the
+        // access policy is applied again. A wrapper can therefore never run more than its caller may.
+        if (context is null && CommandContext.Current is { } outer)
         {
-            descriptor = command.Descriptor;
-        }
-        catch (CommandDeclarationException e)
-        {
-            // One wrongly declared command (perhaps from somebody else's module) must not take the console
-            // down. It is left out and the reason is shown.
-            ConsoleHelper.WriteWarning($"A command was skipped. {e.Message}");
-            return;
+            return outer.Run(name, tokens);
         }
 
-        var key = CommandNaming.Normalize(descriptor.Name);
+        return Run(name, context ?? ConsoleContext(), descriptor => CommandBinder.FromTokens(descriptor, tokens));
+    }
 
-        if ((commands.TryGetValue(key, out var existing) || taken?.TryGetValue(key, out existing) == true)
-            && !ReferenceEquals(existing, command))
+    public CommandResult Run(string name, JsonElement arguments, CommandContext context = null)
+    {
+        if (context is null && CommandContext.Current is { } outer)
         {
-            ConsoleHelper.WriteWarning(
-                $"Two commands are called '{descriptor.Name}': {existing.GetType().FullName} and " +
-                $"{command.GetType().FullName}. The first one is used.");
-            return;
+            return outer.Run(name, arguments);
         }
 
-        commands[key] = command;
+        return Run(name, context ?? ConsoleContext(), descriptor => CommandBinder.FromJson(descriptor, arguments));
     }
 
-    public CommandResult Run(string name, IReadOnlyList<string> tokens)
+    // Nobody said who is calling and no command is running: this is the trusted, direct use of the runner
+    // (the console in a host without a gateway, a test). Commands it runs may run others the same way.
+    private CommandContext ConsoleContext()
     {
-        return Run(name, descriptor => CommandBinder.FromTokens(descriptor, tokens));
-    }
-
-    public CommandResult Run(string name, JsonElement arguments)
-    {
-        return Run(name, descriptor => CommandBinder.FromJson(descriptor, arguments));
+        CommandContext context = null;
+        context = new CommandContext(CommandCaller.Console,
+            (name, tokens) => Run(name, tokens, context),
+            (name, arguments) => Run(name, arguments, context));
+        return context;
     }
 
     // Every way of running a command (the console, 'load', 'repeat', 'async', 'write', the gateway) comes
     // through here, so this is the one place that binds arguments and decides which thread it runs on.
-    private CommandResult Run(string name, Func<CommandDescriptor, CommandArguments> bind)
+    private CommandResult Run(string name, CommandContext context, Func<CommandDescriptor, CommandArguments> bind)
     {
         if (string.IsNullOrWhiteSpace(name) || name.StartsWith('#'))
         {
             return CommandResult.Unknown;
         }
 
-        var command = Find(name);
+        var command = _registry.Find(name);
 
         if (command is null)
         {
@@ -133,7 +85,7 @@ public class CommandRunner : ICommandRunner
         {
             // Bound here, on the caller's thread: a call with bad arguments is answered at once and never
             // takes a slot in the main thread's queue.
-            arguments = bind(descriptor);
+            arguments = bind(descriptor).WithContext(context);
         }
         catch (CommandBindingException e)
         {
@@ -142,9 +94,19 @@ public class CommandRunner : ICommandRunner
 
         try
         {
+            // The context is made current on the thread that really runs the command: for a main-thread
+            // command that is the editor's thread, not the caller's, so it is set inside the queued work.
+            CommandResult Execute()
+            {
+                using (CommandContext.Enter(context))
+                {
+                    return command.Run(arguments);
+                }
+            }
+
             var result = _dispatcher is null || descriptor.Thread == CommandThread.Caller
-                ? command.Run(arguments)
-                : _dispatcher.Invoke(() => command.Run(arguments));
+                ? Execute()
+                : _dispatcher.Invoke(Execute);
 
             return PlainData.Detach(command, result) ?? CommandResult.Unknown;
         }
@@ -156,16 +118,5 @@ public class CommandRunner : ICommandRunner
         {
             return CommandResult.Error(e.Message);
         }
-    }
-
-    private ICommand Find(string name)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            return null;
-        }
-
-        var key = CommandNaming.Normalize(name);
-        return _fromModules.Value.GetValueOrDefault(key) ?? _added.GetValueOrDefault(key);
     }
 }
