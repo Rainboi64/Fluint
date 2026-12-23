@@ -33,7 +33,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(references);
-        return new EditContext(session).FindAll(references);
+        return new EditContext(session, Operations).FindAll(references);
     }
 
     public EditResult Execute(LevelSession session, object request)
@@ -202,7 +202,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet) : IL
 
     private EditResult Run(LevelSession session, string name, Action<IEditContext> edit, string? label = null)
     {
-        var context = new EditContext(session);
+        var context = new EditContext(session, Operations);
         var (changes, _) = Record(session, () =>
         {
             edit(context);

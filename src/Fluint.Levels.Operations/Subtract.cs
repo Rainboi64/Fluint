@@ -40,6 +40,13 @@ public sealed record SubtractRequest
         init;
     }
 
+    [Description("Turns the hole about a vertical line through its middle, counter-clockwise seen from above. For walls that are not along an axis.")]
+    public float Degrees
+    {
+        get;
+        init;
+    }
+
     [Description("Material of the cut surfaces. The solid's most common one when left out.")]
     public string? Material
     {
@@ -63,10 +70,18 @@ public sealed class Subtract(ISolidSubtractor subtractor) : LevelOperation<Subtr
             ? context.FindSolids(request.Objects)
             : document.Objects().Where(entity => document.KindOf(entity) == LevelObjectKind.Solid && !document.IsHidden(entity)).ToList();
 
+        // A plane for every side, facing out of the hole.
+        var turn = Pose.About(LevelAxis.Y, request.Degrees);
+        Double3 middle = hole.Center;
+        var sides = Enum.GetValues<LevelDirection>().Select(side => SolidPlane.FromPointNormal(
+            Turned(side is LevelDirection.East or LevelDirection.Up or LevelDirection.South ? hole.Max : hole.Min),
+            request.Degrees == 0 ? side.ToVector() : Pose.Rotate(turn, side.ToVector()))).ToList();
+        var around = LevelBounds.Around(hole.Corners().Select(corner => Turned(corner).ToVector3()))!.Value;
+
         var cut = false;
         foreach (var entity in targets)
         {
-            cut |= document.BoundsOf(entity)!.Value.Overlaps(hole) && Cut(context, entity, hole, request.Material);
+            cut |= document.BoundsOf(entity)!.Value.Overlaps(around) && Cut(context, entity, sides, request.Material);
         }
 
         if (!cut)
@@ -74,17 +89,21 @@ public sealed class Subtract(ISolidSubtractor subtractor) : LevelOperation<Subtr
             throw new LevelEditException("misses", "The box does not reach into any of these solids.",
                 "Check min and max with the description or a rendered view.");
         }
+
+        Double3 Turned(Vector3 corner)
+        {
+            return request.Degrees == 0 ? corner : Pose.Rotate(turn, corner - middle) + middle;
+        }
     }
 
-    private bool Cut(IEditContext context, Entity entity, LevelBounds hole, string? material)
+    private bool Cut(IEditContext context, Entity entity, List<SolidPlane> worldSides, string? material)
     {
         var document = context.Document;
         var name = document.NameOf(entity);
         var pose = document.PoseOf(entity);
         var before = context.SolidOf(entity);
-        var sides = Enum.GetValues<LevelDirection>().Select(side => SolidPlane.FromPointNormal(
-            pose.ToLocal(side is LevelDirection.East or LevelDirection.Up or LevelDirection.South ? hole.Max : hole.Min),
-            pose.DirectionToLocal(side.ToVector()))).ToList();
+        var sides = worldSides.ConvertAll(side =>
+            SolidPlane.FromPointNormal(pose.ToLocal(side.Normal * side.Distance), pose.DirectionToLocal(side.Normal)));
         SolidDifference left;
         try
         {

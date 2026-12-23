@@ -194,9 +194,42 @@ internal static class SolidComparison
         return sum;
     }
 
+    /// <remarks>
+    ///     A solid can consist of many pieces, such as the posts of a railing. Each gets a tip of its own: with one for
+    ///     all, the tetrahedra would reach across the whole solid and nearly all of them would have to be compared.
+    /// </remarks>
     private static List<Tetrahedron> Tetrahedra(IReadOnlyList<Triangle> triangles)
     {
-        var tip = triangles[0].A;
+        return Pieces(triangles).SelectMany(piece => Tetrahedra(piece, piece[0].A)).ToList();
+    }
+
+    /// <summary>Splits a surface into parts that have no corner in common.</summary>
+    internal static List<List<Triangle>> Pieces(IReadOnlyList<Triangle> triangles)
+    {
+        // Every corner points to another one of its piece, or to itself when it stands for the piece ("union-find").
+        var parents = new Dictionary<Double3, Double3>();
+        foreach (var t in triangles)
+        {
+            parents[Find(t.B)] = Find(t.A);
+            parents[Find(t.C)] = Find(t.A);
+        }
+
+        return triangles.GroupBy(t => Find(t.A)).Select(group => group.ToList()).ToList();
+
+        Double3 Find(Double3 corner)
+        {
+            parents.TryAdd(corner, corner);
+            while (parents[corner] != corner)
+            {
+                corner = parents[corner] = parents[parents[corner]];
+            }
+
+            return corner;
+        }
+    }
+
+    private static List<Tetrahedron> Tetrahedra(List<Triangle> triangles, Double3 tip)
+    {
         var result = new List<Tetrahedron>();
         foreach (var triangle in triangles)
         {

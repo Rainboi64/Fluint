@@ -99,6 +99,19 @@ public interface IEditContext
     /// <summary>Deletes an object. Deleting a group deletes what is in it.</summary>
     void Delete(Entity entity);
 
+    /// <summary>
+    ///     Runs another operation as a part of this one, which is how a door cuts its hole with <c>subtract</c>. It is
+    ///     named and given parameters like in JSON, so it can come from any module. The coordinates are taken as they
+    ///     are: this operation has put its own on the user's grid already.
+    /// </summary>
+    /// <param name="operation">For example <c>create_box</c>.</param>
+    /// <param name="parameters">
+    ///     An object with a property per parameter, for example <c>new { Min = low, Max = high, Material = "wood" }</c>.
+    ///     Those that are null are left out.
+    /// </param>
+    /// <exception cref="LevelEditException">It does not exist or cannot be done. The whole edit is taken back.</exception>
+    void Do(string operation, object parameters);
+
     /// <summary>Tells the caller about something that worked but may not be what they expected.</summary>
     void Warn(string message);
 }
