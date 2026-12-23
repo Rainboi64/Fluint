@@ -81,7 +81,9 @@ internal sealed class ModuleLoadContext : AssemblyLoadContext
     protected override nint LoadUnmanagedDll(string name)
     {
         var path = Resolver.ResolveUnmanagedDllToPath(name) ?? NativeLibraries.Find(_folder, name);
-        return path is null ? 0 : LoadUnmanagedDllFromPath(path);
+
+        // Then the ones Fluint ships. .NET asks the default context only about modules that were loaded there.
+        return path is null ? NativeLibraries.Resolve(name) : LoadUnmanagedDllFromPath(path);
     }
 
     private Assembly LoadFromMemory(string path)

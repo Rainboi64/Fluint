@@ -60,7 +60,8 @@ internal static class NativeLibraries
         return places.SelectMany(_ => files, Path.Combine).FirstOrDefault(File.Exists);
     }
 
-    private static nint Resolve(string name)
+    /// <summary>Loads a library that came with Fluint's own modules. 0 when there is none with that name.</summary>
+    public static nint Resolve(string name)
     {
         KeyValuePair<string, Lazy<AssemblyDependencyResolver[]>>[] folders;
 
