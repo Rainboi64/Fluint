@@ -245,7 +245,7 @@ public sealed class MapController : IMapContext
 
     public void Say(string message, bool isProblem = false)
     {
-        Message = (message, isProblem, 0);
+        Message = (message, isProblem, message.Length == 0 ? double.PositiveInfinity : 0);
     }
 
     // Somebody else removed or broke a file, so nothing the person just did explains the placeholders.

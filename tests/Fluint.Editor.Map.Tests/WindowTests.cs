@@ -343,6 +343,7 @@ public sealed class WindowTests : IDisposable
         _lab.Frame(4);
         Assert.True(IsAnyOpen());
         Assert.Null(Map.Actions.SelectedPrefab);
+        Assert.Equal("", Map.Message.Text); // The dialog says it, so the status bar does not say it again.
         Assert.Equal(file, _lab.Project.Read("prefabs/crate.prefab"));
         Type("crate-2");
         _lab.Press(Key.Enter, ImGuiKey.Enter);

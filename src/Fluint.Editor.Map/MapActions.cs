@@ -170,6 +170,11 @@ public sealed class MapActions(MapController map)
             map.Session.Selection = SelectTool.Outermost(map, result);
             Report(result, $"Made {LevelFiles.PrefabPathFor(name)}. What was selected is its first copy now.");
         }
+        else if (problem != null)
+        {
+            // The dialog that asked for the name gives the reason, in its own words.
+            map.Say("");
+        }
 
         return problem;
     }
