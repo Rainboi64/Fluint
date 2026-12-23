@@ -1,23 +1,18 @@
 using System;
 using System.IO;
 using Fluint.Layer.DependencyInjection;
-using Fluint.Layer.SDK;
+using Fluint.Layer.Commands;
 using Fluint.Layer.Storage;
-using Fluint.SDK.Lambdas.Base;
+using Fluint.SDK.Commands.Base;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
 namespace Fluint.Storage.Tests;
 
-// These tests replace Console.Out for a moment, which is shared by the whole process.
-[CollectionDefinition(nameof(ConsoleCollection), DisableParallelization = true)]
-public class ConsoleCollection;
-
 /// <summary>
 ///     The read-only inspector, and the console's <c>sql</c> command on top of it, wired the way the hosts do
 ///     it: a real database, registered with a real container, the command built by that container.
 /// </summary>
-[Collection(nameof(ConsoleCollection))]
 public class SqlCommandTests
 {
     private static IStorageInspector Inspector(ApplicationDatabase storage)
@@ -33,23 +28,14 @@ public class SqlCommandTests
         return services.GenerateModulePacket(null);
     }
 
-    private static (LambdaObject Result, string Output) RunSql(ModulePacket packet, string line)
+    private static (CommandResult Result, string Output) RunSql(ModulePacket packet, string line)
     {
-        // The same splitting the console does: on spaces.
-        var args = line.Length == 0 ? [] : line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var command = Assert.Single(packet.GetInstances<ILambda>(), lambda => lambda.Command == "sql");
+        // The same splitting the console does: on spaces. The command's text for people is its message.
+        var words = line.Length == 0 ? [] : line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var command = Assert.Single(packet.GetInstances<ICommand>(), candidate => candidate.Descriptor.Name == "sql");
 
-        var original = Console.Out;
-        using var captured = new StringWriter();
-        Console.SetOut(captured);
-        try
-        {
-            return (command.Run(args), captured.ToString());
-        }
-        finally
-        {
-            Console.SetOut(original);
-        }
+        var result = command.Run(CommandBinder.FromTokens(command.Descriptor, words));
+        return (result, result.Message ?? "");
     }
 
     // ---- the inspector ----
@@ -235,7 +221,7 @@ public class SqlCommandTests
 
         var (result, output) = RunSql(packet, "");
 
-        Assert.Equal(LambdaStatus.Success, result.Status);
+        Assert.Equal(CommandStatus.Success, result.Status);
         Assert.Contains(storage.Database.Path, output);
         foreach (var table in (string[])
                  [
@@ -261,7 +247,7 @@ public class SqlCommandTests
 
         var (result, output) = RunSql(packet, "select key, value from state where scope = 'editor' order by key");
 
-        Assert.Equal(LambdaStatus.Success, result.Status);
+        Assert.Equal(CommandStatus.Success, result.Status);
 
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         Assert.Matches(@"^\|\s*key\s*\|\s*value\s*\|$", lines[0]);
@@ -291,8 +277,8 @@ public class SqlCommandTests
 
         var (result, _) = RunSql(packet, "select 1");
 
-        Assert.Equal(LambdaStatus.Failure, result.Status);
-        Assert.Contains("did not open an application database", (string)result.Data);
+        Assert.Equal(CommandStatus.Failure, result.Status);
+        Assert.Contains("did not open an application database", result.Message);
     }
 
     [Fact]

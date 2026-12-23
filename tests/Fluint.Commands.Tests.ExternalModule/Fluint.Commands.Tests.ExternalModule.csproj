@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!--
+        Stands in for a third-party module DLL. Fluint.Commands.Tests does not reference this assembly at
+        compile time; it loads the built DLL at run time with Assembly.LoadFrom, the way ModulesManager loads
+        real modules. It references Fluint.Layer and nothing else, like a module would.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <IsPackable>false</IsPackable>
+        <IsTestProject>false</IsTestProject>
+        <ImplicitUsings>enable</ImplicitUsings>
+    </PropertyGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
+    </ItemGroup>
+</Project>

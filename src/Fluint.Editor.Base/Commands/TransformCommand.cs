@@ -6,7 +6,7 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Base.Commands;
 
-public sealed class TransformCommand : ICommand
+public sealed class TransformCommand : IUndoableEdit
 {
     private readonly Dictionary<IVertex, Vector3> _before;
     private readonly Dictionary<IVertex, Vector3> _after;

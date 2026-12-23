@@ -17,7 +17,6 @@ using Fluint.Layer.Jobs;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Miscellaneous;
 using Fluint.Layer.Runtime;
-using Fluint.Layer.SDK;
 using Fluint.Layer.UI;
 using Fluint.Layer.Windowing;
 using Fluint.Storage;
@@ -49,7 +48,7 @@ public static class Editor
 
         if (manifest.CommandLineArguments.Any(x => x.ToUpper() == "--SDK"))
         {
-            // Console only. No window loop ever binds the main thread dispatcher, so every lambda runs
+            // Console only. No window loop ever binds the main thread dispatcher, so every command runs
             // inline on this thread. The console loop does not return.
             var sdk = manager.CreateInstance<SdkInstance>();
             manager.Instances[sdk].Start();

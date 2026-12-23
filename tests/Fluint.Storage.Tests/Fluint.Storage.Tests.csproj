@@ -15,6 +15,6 @@
     <ItemGroup>
         <ProjectReference Include="..\..\src\Fluint.Storage\Fluint.Storage.csproj"/>
         <!-- For the console's sql command, tested here against a real database. -->
-        <ProjectReference Include="..\..\src\Fluint.SDK.Lambdas.Base\Fluint.SDK.Lambdas.Base.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.SDK.Commands.Base\Fluint.SDK.Commands.Base.csproj"/>
     </ItemGroup>
 </Project>
