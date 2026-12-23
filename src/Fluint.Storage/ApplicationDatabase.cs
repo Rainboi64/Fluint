@@ -52,12 +52,20 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
     /// </summary>
     public const int ApplicationId = 0x464C4144;
 
+    // Holds the jobs of memory-only queues. Not a second file: it is gone when this object is disposed.
+    private static readonly DatabaseSchema TemporarySchema = new(ApplicationId,
+        [Migration.FromSql(1, "queued jobs", SqliteWorkStore.TablesSql)]);
+
+    private readonly SqliteDatabase _temporary = SqliteDatabase.OpenInMemory(TemporarySchema);
+
     private ApplicationDatabase(SqliteDatabase database, ApplicationDatabaseOptions options)
     {
         Database = database;
         State = new SqliteStateStore(database, options.TimeProvider);
         ConsoleHistory = new SqliteConsoleHistory(database, options.ConsoleHistoryCapacity, options.TimeProvider);
         ModuleOverrides = new SqliteModuleOverrides(database, options.TimeProvider);
+        Work = new SqliteWorkStore(database);
+        TemporaryWork = new SqliteWorkStore(_temporary, "m");
     }
 
     /// <summary>
@@ -70,7 +78,8 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
     } = new(ApplicationId,
     [
         Migration.FromSql(1, "state, console history and module overrides",
-            SqliteStateStore.TableSql + SqliteConsoleHistory.TableSql + SqliteModuleOverrides.TablesSql)
+            SqliteStateStore.TableSql + SqliteConsoleHistory.TableSql + SqliteModuleOverrides.TablesSql),
+        Migration.FromSql(2, "queued jobs", SqliteWorkStore.TablesSql)
     ]);
 
     /// <summary>
@@ -97,6 +106,16 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
     }
 
     public IModuleOverrides ModuleOverrides
+    {
+        get;
+    }
+
+    public IWorkStore Work
+    {
+        get;
+    }
+
+    public IWorkStore TemporaryWork
     {
         get;
     }
@@ -187,6 +206,7 @@ public sealed class ApplicationDatabase : IApplicationStorage, IStorageInspector
 
     public void Dispose()
     {
+        _temporary.Dispose();
         Database.Dispose();
     }
 
