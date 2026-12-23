@@ -61,8 +61,8 @@ public class ThemeConfiguration : IConfiguration
         Success = new Vector4(0.54f, 0.78f, 0.15f, 1f);
         Error = new Vector4(1, 0.35f, 0.36f, 1f);
         Debug = new Vector4(1, 0.8f, 0.22f, 1f);
-        Warning = new Vector4(0.54f, 0.78f, 0.15f, 1f);
-        Information = new Vector4(0.09f, 0.50f, 0.76f, 1f);
+        Warning = new Vector4(1f, 0.70f, 0.20f, 1f);
+        Information = new Vector4(0.40f, 0.72f, 0.95f, 1f);
     }
 
     public float FrameRounding

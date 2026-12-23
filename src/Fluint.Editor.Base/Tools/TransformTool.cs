@@ -70,7 +70,7 @@ public class TransformTool : ITool
         if (ctx.Tools.TryBeginModal(new TransformOperation(session, _logger)))
         {
             input.ConsumeKeyboard();
-            _logger.Information("[TransformTool] Session started — {0}", type);
+            _logger.Debug("[TransformTool] Session started — {0}", type);
         }
     }
 
@@ -110,13 +110,13 @@ public class TransformTool : ITool
             if (input.IsShortcutJustPressed(Key.Enter) || input.IsMouseButtonJustPressed(MouseButton.Left))
             {
                 Session.Confirm();
-                _logger.Information("[TransformTool] Session confirmed — type={0}", Session.Type);
+                _logger.Debug("[TransformTool] Session confirmed — type={0}", Session.Type);
                 return false;
             }
             if (input.IsShortcutJustPressed(Key.Escape) || input.IsMouseButtonJustPressed(MouseButton.Right))
             {
                 Session.Cancel();
-                _logger.Information("[TransformTool] Session cancelled — type={0}", Session.Type);
+                _logger.Debug("[TransformTool] Session cancelled — type={0}", Session.Type);
                 return false;
             }
 
@@ -129,7 +129,7 @@ public class TransformTool : ITool
         public void Cancel(IViewportContext ctx)
         {
             Session.Cancel();
-            _logger.Information("[TransformTool] Session cancelled — type={0}", Session.Type);
+            _logger.Debug("[TransformTool] Session cancelled — type={0}", Session.Type);
         }
     }
 }

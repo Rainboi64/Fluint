@@ -7,6 +7,7 @@
         <NoWarn>$(NoWarn);xUnit1031</NoWarn>
     </PropertyGroup>
     <ItemGroup>
+        <PackageReference Include="ImGui.NET" Version="1.91.6.1"/>
         <PackageReference Include="xunit" Version="2.9.3"/>
         <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
             <PrivateAssets>all</PrivateAssets>
@@ -15,6 +16,8 @@
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0"/>
     </ItemGroup>
     <ItemGroup>
+        <ProjectReference Include="..\..\src\Fluint.UI.Base\Fluint.UI.Base.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Diagnostics.Base\Fluint.Diagnostics.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Jobs.Base\Fluint.Jobs.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj"/>

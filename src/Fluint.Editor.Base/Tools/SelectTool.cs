@@ -127,7 +127,7 @@ public class SelectTool : ITool
         if (_system.PickMesh(ray, out var mesh))
         {
             _system.SelectMesh(mesh, additive);
-            _logger.Information("[SelectTool] Mesh selected (additive={0})", additive);
+            _logger.Debug("[SelectTool] Mesh selected (additive={0})", additive);
         }
         else if (!additive)
         {
