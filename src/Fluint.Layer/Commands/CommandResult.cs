@@ -44,6 +44,16 @@ public sealed class CommandResult
         get;
     }
 
+    /// <summary>
+    ///     A picture that belongs to the answer, or null. Callers that can show pictures get it as one; the
+    ///     console only prints <see cref="Message" />, so say there where the picture was saved.
+    /// </summary>
+    public CommandImage Image
+    {
+        get;
+        init;
+    }
+
     /// <summary>It worked and there is nothing to report.</summary>
     public static CommandResult Success => new(CommandStatus.Success);
 
@@ -75,3 +85,8 @@ public sealed class CommandResult
         return $"[{Status}] : [{Message ?? Data}]";
     }
 }
+
+/// <summary>A picture in a <see cref="CommandResult" />.</summary>
+/// <param name="Content">The contents of the image file.</param>
+/// <param name="MediaType">Its format, for example <c>image/png</c>.</param>
+public sealed record CommandImage(byte[] Content, string MediaType = "image/png");

@@ -201,6 +201,24 @@ public class McpTests
         Assert.Equal("ok", Text(McpToolServer.ToToolResult(CommandResult.Success)));
     }
 
+    [Fact]
+    public void ToolResult_SendsLongDataOnce_AndPicturesAsImages()
+    {
+        var text = new string('x', McpToolServer.LongestStructuredAnswer);
+        var longAnswer = McpToolServer.ToToolResult(CommandResult.Ok(new { text }, "a lot"));
+        Assert.Null(longAnswer.StructuredContent);
+        Assert.Contains(text, Text(longAnswer));
+
+        byte[] png = [137, 80, 78, 71];
+        var picture = McpToolServer.ToToolResult(
+            new CommandResult(CommandStatus.Success, new { file = "a.png" }, "drew it") { Image = new CommandImage(png) });
+        var image = Assert.Single(picture.Content.OfType<ImageContentBlock>());
+        Assert.Equal("image/png", image.MimeType);
+        Assert.Equal(png, image.DecodedData.ToArray());
+        Assert.Contains("a.png", Text(picture));
+        Assert.Null(picture.StructuredContent);
+    }
+
     // ---- over loopback HTTP ----
 
     private sealed class HttpServer : IDisposable

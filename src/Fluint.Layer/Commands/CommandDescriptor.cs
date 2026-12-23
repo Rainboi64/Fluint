@@ -180,6 +180,16 @@ public sealed record CommandDescriptor
                 kind = CommandParameterKind.FilePath;
             }
 
+            if (attribute.Json)
+            {
+                if (kind != CommandParameterKind.String || isArray || attribute.FilePath)
+                {
+                    throw new CommandDeclarationException($"{where} is marked Json, so it must be a string and nothing else.");
+                }
+
+                kind = CommandParameterKind.Json;
+            }
+
             if (attribute.Rest && elementType != typeof(string))
             {
                 throw new CommandDeclarationException(

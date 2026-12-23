@@ -32,7 +32,13 @@ public enum CommandParameterKind
     Enum,
 
     /// <summary>Text that is a path to a file or a folder.</summary>
-    FilePath
+    FilePath,
+
+    /// <summary>
+    ///     JSON as text. A caller that speaks JSON gives the object or list itself; the same thing written into a
+    ///     string is accepted too, which is all a console can do. C# <c>string</c>.
+    /// </summary>
+    Json
 }
 
 /// <summary>
@@ -144,6 +150,7 @@ public sealed record CommandParameter
                 CommandParameterKind.Number => "number",
                 CommandParameterKind.Boolean => "boolean",
                 CommandParameterKind.FilePath => "path",
+                CommandParameterKind.Json => "json",
                 CommandParameterKind.Enum => string.Join('|', EnumValues),
                 _ => Kind.ToString()
             };

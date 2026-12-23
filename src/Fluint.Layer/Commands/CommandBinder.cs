@@ -311,6 +311,9 @@ public static class CommandBinder
 
             case CommandParameterKind.Boolean when element.ValueKind is JsonValueKind.True or JsonValueKind.False:
                 return element.GetBoolean();
+
+            case CommandParameterKind.Json when element.ValueKind is JsonValueKind.Object or JsonValueKind.Array:
+                return element.GetRawText();
         }
 
         var expected = parameter.Kind switch
@@ -319,6 +322,7 @@ public static class CommandBinder
             CommandParameterKind.Number => "a number",
             CommandParameterKind.Boolean => "true or false",
             CommandParameterKind.Enum => $"one of: {string.Join(", ", parameter.EnumValues)}",
+            CommandParameterKind.Json => "a JSON object or list",
             _ => "a string"
         };
 

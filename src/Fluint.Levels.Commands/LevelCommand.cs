@@ -57,9 +57,9 @@ public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace) : Comm
         return module ?? throw new LevelEditException("not_loaded", $"This needs {typeof(T).Name}, which no loaded module provides.");
     }
 
-    protected static CommandResult Answer(object data, string message)
+    protected static CommandResult Answer(object data, string message, CommandImage? image = null)
     {
-        return CommandResult.Ok(ToData(data), message);
+        return new CommandResult(CommandStatus.Success, ToData(data), message) { Image = image };
     }
 
     protected static CommandResult Failed(LevelError error, object? data = null, string prefix = "")

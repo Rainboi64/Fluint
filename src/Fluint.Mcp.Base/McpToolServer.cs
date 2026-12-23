@@ -40,6 +40,9 @@ namespace Fluint.Mcp.Base;
 /// </remarks>
 public sealed class McpToolServer : IDisposable
 {
+    /// <summary>Data longer than this many characters is sent as text only. See <see cref="ToToolResult" />.</summary>
+    public const int LongestStructuredAnswer = 2000;
+
     private readonly ICommandGateway _gateway;
 
     // The connections that stay open, so they can be told when the tool list changes.
@@ -96,9 +99,13 @@ public sealed class McpToolServer : IDisposable
         {
             ServerInfo = new Implementation { Name = "fluint", Title = "Fluint level editor", Version = Version },
             ServerInstructions =
-                "Tools are the commands of the Fluint level editor. Call 'scene' first to see which meshes " +
-                "exist, 'selection' and 'editor-state' for what the user is doing, and 'camera' for the view. " +
-                "Tools marked read-only change nothing.",
+                "Tools are the commands of the Fluint level editor. To build or change a level, call 'level' first: " +
+                "it says which level is open, who else is editing it and what they have selected. Then use the " +
+                "other level-… tools: level-operations lists what can be done, level-edit does it, level-describe " +
+                "and level-picture show the result. You and the person work on the same level at the same time. " +
+                "'map' and the map-… tools control and photograph the map editor they are looking at. " +
+                "For the older mesh editor, call 'scene' to see which meshes exist, 'selection' and 'editor-state' " +
+                "for what the user is doing, and 'camera' for the view. Tools marked read-only change nothing.",
             Capabilities = new ServerCapabilities { Tools = new ToolsCapability { ListChanged = true } },
             Handlers = new McpServerHandlers
             {
@@ -157,9 +164,15 @@ public sealed class McpToolServer : IDisposable
     }
 
     /// <summary>
-    ///     A command result as an MCP tool result: the message as text (what a model reads), the data as
-    ///     structured content (what a program reads), and the failure flag.
+    ///     A command result as an MCP tool result: the message and the data as text (what a model reads), a
+    ///     picture as an image, and the failure flag. A short answer also carries its data as structured content
+    ///     (what a program reads).
     /// </summary>
+    /// <remarks>
+    ///     A long answer is sent once, as text, because every client reads text: a described level can be
+    ///     hundreds of kilobytes. An answer with a picture has no structured content either: some clients show
+    ///     the model only that when it is present, and the picture would be lost.
+    /// </remarks>
     public static CallToolResult ToToolResult(CommandResult result)
     {
         var toolResult = new CallToolResult { IsError = result.Status == CommandStatus.Failure };
@@ -185,16 +198,24 @@ public sealed class McpToolServer : IDisposable
 
         if (data is { } value)
         {
-            // Clients that do not read structured content find the same data here as JSON text.
+            var text = value.GetRawText();
             if (result.Message is null || value.ValueKind is JsonValueKind.Object or JsonValueKind.Array)
             {
-                toolResult.Content.Add(new TextContentBlock { Text = value.GetRawText() });
+                toolResult.Content.Add(new TextContentBlock { Text = text });
             }
 
             // Structured content is a JSON object, so a bare list or number is wrapped in one.
-            toolResult.StructuredContent = value.ValueKind == JsonValueKind.Object
-                ? value
-                : JsonSerializer.SerializeToElement(new { result = value });
+            if (text.Length <= LongestStructuredAnswer && result.Image is null)
+            {
+                toolResult.StructuredContent = value.ValueKind == JsonValueKind.Object
+                    ? value
+                    : JsonSerializer.SerializeToElement(new { result = value });
+            }
+        }
+
+        if (result.Image is { } image)
+        {
+            toolResult.Content.Add(ImageContentBlock.FromBytes(image.Content, image.MediaType));
         }
 
         if (toolResult.Content.Count == 0)

@@ -10,7 +10,7 @@ using Fluint.Layer.Levels;
 
 namespace Fluint.Levels.Commands;
 
-[Command("level-picture", "Draws the current level into a PNG file in the folder \"pictures\" of the project and returns its path. " +
+[Command("level-picture", "Draws the current level into a PNG file in the folder \"pictures\" of the project and returns it. " +
                           "top, front (seen from the south) and side (seen from the west, z to the right) are drawings with a grid, " +
                           "coordinates in metres and names; perspective is shaded 3D.",
     Access = CommandAccess.Write)]
@@ -39,9 +39,10 @@ public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRen
             CameraTarget = Vector("target", arguments.Target)
         });
         // Pictures are for looking at once, so the previous one of the same name is replaced without asking.
-        ProjectFiles.Write(path, Need(renderer).ToPng(image));
+        var png = Need(renderer).ToPng(image);
+        ProjectFiles.Write(path, png);
         return Answer(new { File = Path.GetRelativePath(Workspace.ProjectFolder, path), FullPath = path, image.Width, image.Height, image.Notes },
-            string.Join('\n', [$"Drew {path}.", .. image.Notes]));
+            string.Join('\n', [$"Drew {path}.", .. image.Notes]), new CommandImage(png));
     }
 
     public sealed class Arguments

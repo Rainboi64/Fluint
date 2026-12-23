@@ -97,6 +97,24 @@ public sealed class CommandTests : IDisposable
     }
 
     [Fact]
+    public void OperationsCanBeGivenAsJsonOrAsText()
+    {
+        Do("level-new");
+        Do("level-edit", new { operations = new { op = "create_box", name = "a", min = new[] { 0, 0, 0 }, max = new[] { 1, 1, 1 } } });
+        Do("level-edit", new { operations = new object[] { new { op = "translate", objects = new[] { "a" }, by = new[] { 1, 0, 0 } } } });
+        Do("level-edit", new { operations = """{"op": "create_box", "name": "b", "min": [0,0,0], "max": [1,1,1]}""" });
+        Assert.Equal(2, _host.Workspace.Current!.Objects().Count);
+        var result = Call("level-edit", new { operations = 5 });
+        Assert.Equal(CommandStatus.Failure, result.Status);
+        Assert.Contains("JSON object or list", result.Message);
+
+        var schema = _gateway.List(Ann).Single(command => command.Descriptor.Name == "level-edit").InputSchema;
+        Assert.Contains("object", schema.GetProperty("properties").GetProperty("operations").GetProperty("type").EnumerateArray().Select(type => type.GetString()));
+
+        Assert.Equal("image/png", Call("level-picture").Image.MediaType);
+    }
+
+    [Fact]
     public void AFailedStepSaysWhichAndChangesNothing()
     {
         Do("level-new");

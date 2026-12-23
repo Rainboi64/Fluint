@@ -76,6 +76,16 @@ public sealed class ParameterAttribute : Attribute
     }
 
     /// <summary>
+    ///     True when a string parameter holds JSON. Callers may then give the object or list itself instead of
+    ///     text with JSON in it.
+    /// </summary>
+    public bool Json
+    {
+        get;
+        set;
+    }
+
+    /// <summary>
     ///     True for a last parameter that takes the rest of the console line exactly as typed, including words
     ///     that start with <c>--</c>. On a <c>string</c> the words are joined with spaces (a sentence, an SQL
     ///     statement); on a <c>string[]</c> they are kept apart (the arguments of another command).

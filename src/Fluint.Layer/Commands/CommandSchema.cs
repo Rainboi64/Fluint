@@ -73,6 +73,10 @@ public static class CommandSchema
                 value["type"] = "string";
                 value["enum"] = new JsonArray(parameter.EnumValues.Select(word => (JsonNode)word).ToArray());
                 break;
+            case CommandParameterKind.Json:
+                value["type"] = new JsonArray("object", "array", "string");
+                value["items"] = new JsonObject { ["type"] = "object" };
+                break;
             default:
                 // A file path is a string to JSON Schema; the description says what it is.
                 value["type"] = "string";
