@@ -121,10 +121,16 @@ public sealed class MapWindow : IDisposable
         ImGui.SetCursorPos(new Vector2(LeftWidth, top));
         DrawViews(window, area, io);
 
+        // While the selection follows the mouse without a button, a click anywhere means "there". It must not also press what
+        // happens to be under it.
+        ImGui.PushStyleVar(ImGuiStyleVar.DisabledAlpha, 1);
+        ImGui.BeginDisabled(_controller.Transform.IsRunning);
         Panel("menu", Vector2.Zero, new Vector2(screen.Size.X, MenuHeight), new Vector2(8, 4), DrawMenu);
         Panel("bar", new Vector2(0, MenuHeight), new Vector2(screen.Size.X, BarHeight), new Vector2(8, 6), DrawBar);
         Panel("objects", new Vector2(0, top), new Vector2(LeftWidth - 1, area.Y), new Vector2(10, 10), _objects.Draw);
         Panel("inspector", new Vector2(LeftWidth + area.X + 1, top), new Vector2(RightWidth - 1, area.Y), new Vector2(14, 12), _inspector.Draw, true);
+        ImGui.EndDisabled();
+        ImGui.PopStyleVar();
         Panel("status", new Vector2(0, top + area.Y + 1), new Vector2(screen.Size.X, StatusHeight - 1), new Vector2(12, 6), DrawStatus);
 
         // Closing the window with unsaved changes first asks here.
@@ -384,8 +390,7 @@ public sealed class MapWindow : IDisposable
         Gap();
         foreach (var gizmo in Enum.GetValues<MapGizmo>())
         {
-            var key = gizmo switch { MapGizmo.Move => MapKeys.Move, MapGizmo.Rotate => MapKeys.Rotate, _ => MapKeys.Resize };
-            if (Tool(gizmo.ToString(), Icons.Of(gizmo), "", state.Gizmo == gizmo, map.Keys.Describe($"{gizmo} in the 3D view", key)))
+            if (Tool(gizmo.ToString(), Icons.Of(gizmo), "", state.Gizmo == gizmo, $"{gizmo} in the 3D view"))
             {
                 state.Gizmo = gizmo;
             }
@@ -514,7 +519,7 @@ public sealed class MapWindow : IDisposable
         var limit = message.IsProblem ? 10 : 4;
         var isMessage = message.Age < limit && message.Text.Length > 0;
         list.PushClipRect(at - new Vector2(0, 4), new Vector2(right - 12, at.Y + 22), true);
-        Theme.Text(list, at, isMessage ? message.Text : map.ActiveTool?.Hint(map) ?? "",
+        Theme.Text(list, at, isMessage ? message.Text : map.Hint,
             Theme.Color(!isMessage ? Palette.Muted : message.IsProblem ? Palette.Problem : Palette.Text), 14);
         list.PopClipRect();
         return;

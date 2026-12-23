@@ -64,9 +64,13 @@ internal static class ChangeSet
     ///     Takes changes back, except where somebody else has changed the same value since. The registry records
     ///     what this does like any other edit, which is how redo gets its list.
     /// </summary>
-    /// <returns>A sentence for everything that was left as it is.</returns>
-    public static List<string> Revert(LevelDocument document, IEnumerable<Change> changes)
+    /// <param name="session">Whose changes they are.</param>
+    /// <param name="changes">What to take back.</param>
+    /// <param name="notes">Finds the words for what is left as it is.</param>
+    /// <returns>A sentence for every object that was not, or only partly, changed back.</returns>
+    public static List<string> Revert(LevelSession session, IEnumerable<Change> changes, KeptNotes notes)
     {
+        var document = session.Document;
         var registry = document.Registry;
         var kept = new List<string>();
         var entities = GroupByEntity(changes);
@@ -78,15 +82,19 @@ internal static class ChangeSet
             {
                 case (false, true) when exists:
                     // Undoing a creation. Only if the object is still exactly what was created.
-                    if (IsAsLeft(registry, entity, step))
+                    if (ChangedSince(registry, entity, step) is { } changed)
                     {
-                        registry.Destroy(entity);
+                        kept.Add(notes.Creation(step.Id, notes.WhoChanged(step.Id, changed, Current(registry, entity, changed))));
                     }
                     else
                     {
-                        kept.Add($"{document.NameOf(entity)} was not removed, because it has been changed since.");
+                        registry.Destroy(entity);
                     }
 
+                    break;
+
+                case (false, true):
+                    kept.Add(notes.Creation(step.Id, notes.WhoDeleted(step.Id), true));
                     break;
 
                 case (true, false) when !exists:
@@ -102,6 +110,8 @@ internal static class ChangeSet
                     break;
 
                 case (true, true) when exists:
+                    string? who = null;
+                    var isPartly = false;
                     foreach (var (type, (old, left)) in step.Components)
                     {
                         if (Equals(old, left))
@@ -112,19 +122,25 @@ internal static class ChangeSet
                         var current = Current(registry, entity, type);
                         if (!Equals(current, left))
                         {
-                            kept.Add($"{document.NameOf(entity)} keeps its {type}, because it has been changed since.");
+                            who ??= notes.WhoChanged(step.Id, type, current);
                             continue;
                         }
 
+                        isPartly = true;
                         registry.Apply(old == null
                             ? Change.ComponentRemoved(step.Id, type, left!)
                             : Change.ComponentAdded(step.Id, type, old));
                     }
 
+                    if (who != null)
+                    {
+                        kept.Add(notes.Change(step.Id, who, isPartly));
+                    }
+
                     break;
 
                 case (true, true):
-                    kept.Add($"An object ({step.Id}) was not changed back, because it has been deleted since.");
+                    kept.Add(notes.Change(step.Id, notes.WhoDeleted(step.Id), false, true));
                     break;
             }
         }
@@ -132,12 +148,11 @@ internal static class ChangeSet
         return kept;
     }
 
-    private static bool IsAsLeft(Registry registry, Entity entity, EntityChanges step)
+    /// <summary>The first component that is not what the step left behind, or null.</summary>
+    private static string? ChangedSince(Registry registry, Entity entity, EntityChanges step)
     {
-        var current = registry.GetComponents(entity);
-        return current.Count == step.Components.Count(pair => pair.Value.New != null)
-               && current.All(component => step.Components.TryGetValue(component.TypeName, out var values)
-                                           && Equals(component.Value, values.New));
+        return registry.GetComponents(entity).Select(component => component.TypeName).Union(step.Components.Keys)
+            .FirstOrDefault(type => !Equals(Current(registry, entity, type), step.Components.GetValueOrDefault(type).New));
     }
 
     private static object? Current(Registry registry, Entity entity, string type)
