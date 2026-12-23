@@ -50,12 +50,17 @@ public abstract class PanelCommand<TArguments> : Command<TArguments> where TArgu
         Add("value", control.Value);
         Add("min", control.Min);
         Add("max", control.Max);
+        Add("unit", control.Unit);
         Add("whole_number", control.IsWholeNumber ? true : null);
         Add("choices", control.Choices);
         Add("allows_other", control.AllowsOther ? true : null);
         Add("depth", control.Depth > 0 ? control.Depth : null);
         Add("selected", control.IsSelected ? true : null);
         Add("expanded", control.IsExpanded);
+        Add("icon", control.Look?.Icon?.Name);
+        Add("faded", control.Look?.IsFaded == true ? true : null);
+        Add("mark", control.Look?.Mark?.Text);
+        Add("button", control.Look?.Button?.Label);
         Add("hint", control.Hint);
         data["enabled"] = control.IsEnabled;
         Add("person_only", control.IsPersonOnly ? true : null);
@@ -208,7 +213,7 @@ public sealed class PanelPressCommand(IPanelHost host) : PanelCommand<PanelPress
             init;
         }
 
-        [Parameter("Only for a row: select it, add it to the selection, extend the selection to it, activate it (a double click), or toggle what is below it.")]
+        [Parameter("Only for a row: select it, add it to the selection, extend the selection to it, activate it (a double click), toggle what is below it, or press its button.")]
         public RowAction Action
         {
             get;

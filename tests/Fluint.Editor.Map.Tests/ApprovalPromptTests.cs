@@ -16,6 +16,7 @@ using Xunit;
 namespace Fluint.Editor.Map.Tests;
 
 /// <summary>The question in real ImGui frames, without a window: what the person sees, and which clicks count.</summary>
+[Collection("ImGui")] // ImGui has one current context for the whole process, so these take turns.
 public sealed unsafe class ApprovalPromptTests : IDisposable
 {
     private static readonly Vector2 Screen = new(1200, 900);
@@ -350,7 +351,7 @@ public sealed unsafe class ApprovalPromptTests : IDisposable
         return Marshal.PtrToStringUTF8((IntPtr)list.NativePtr->_OwnerName) ?? "";
     }
 
-    private sealed class Questions : IApprovalRequests
+    internal sealed class Questions : IApprovalRequests
     {
         private readonly List<ApprovalRequest> _requests = [];
 

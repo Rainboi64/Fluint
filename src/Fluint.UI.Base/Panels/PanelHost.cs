@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
+using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Localization;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
@@ -22,13 +23,15 @@ public sealed class PanelHost : IPanelHost
 {
     private readonly ILocalizationManager _language;
     private readonly ILogger _logger;
+    private readonly Dictionary<string, PanelMemory> _memories = new(StringComparer.Ordinal);
+    private readonly ModulePacket _packet;
     private readonly InstancedView<IReadOnlyList<Found>> _panels;
     private readonly Dictionary<string, State> _states = new(StringComparer.Ordinal);
     private readonly ITheme _theme;
 
     public PanelHost(ModulePacket packet, ITheme theme, ILocalizationManager language, ILogger logger)
     {
-        (_theme, _language, _logger) = (theme, language, logger);
+        (_packet, _theme, _language, _logger) = (packet, theme, language, logger);
         _panels = packet.ViewInstances<IReadOnlyList<Found>>(modules =>
         [
             .. modules.OfType<IEditorPanel>().GroupBy(IdOf, StringComparer.Ordinal)
@@ -40,7 +43,7 @@ public sealed class PanelHost : IPanelHost
 
     public void Draw(string panel)
     {
-        var ui = new ImGuiPanelUi(panel, _theme.Current, _language);
+        var ui = UiFor(panel, panel);
         if (Find(panel) is not { } found)
         {
             // Its module was removed a moment ago. Whoever arranges the panels will notice on the next frame.
@@ -54,7 +57,7 @@ public sealed class PanelHost : IPanelHost
             if (!Run(found, ui))
             {
                 // What it drew until it failed stays above. The next frame shows only the problem.
-                Explain(found, new ImGuiPanelUi($"{panel}/problem", _theme.Current, _language));
+                Explain(found, UiFor(panel, $"{panel}/problem"));
             }
         }
         finally
@@ -87,6 +90,17 @@ public sealed class PanelHost : IPanelHost
         return action == RowAction.None
             ? throw new PanelException("None is not something that can be done to a row.")
             : Use(panel, new PanelInput(control, null, action));
+    }
+
+    private ImGuiPanelUi UiFor(string panel, string id)
+    {
+        if (!_memories.TryGetValue(panel, out var memory))
+        {
+            _memories[panel] = memory = new PanelMemory();
+        }
+
+        // Asked for when a picture is drawn and not before: commands can read panels in a program without a graphics card.
+        return new ImGuiPanelUi(id, _theme.Current, _language, memory, () => _packet.GetSingleton<IGraphicsDevice>().IsTextureOriginBottomLeft);
     }
 
     private PanelContent Use(string panel, PanelInput input)
@@ -167,16 +181,17 @@ public sealed class PanelHost : IPanelHost
     private PanelInfo InfoOf(Found found)
     {
         string? title = null;
+        var isView = false;
         try
         {
-            title = found.Panels[0].Title;
+            (title, isView) = (found.Panels[0].Title, found.Panels[0].IsView);
         }
         catch (Exception exception)
         {
             StateOf(found).Problem ??= $"{exception.GetType().Name}: {exception.Message}";
         }
 
-        return new PanelInfo(found.Id, title ?? found.Id, ProblemOf(found));
+        return new PanelInfo(found.Id, title ?? found.Id, ProblemOf(found), isView);
     }
 
     private Found? Find(string panel)

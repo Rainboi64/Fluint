@@ -1,0 +1,306 @@
+//
+// WindowTests.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System.Runtime.InteropServices;
+using Fluint.Editor.Map.Panels;
+using Fluint.Layer.Approvals;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Input;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.UI.Panels;
+using ImGuiNET;
+using Xunit;
+using V3 = Fluint.Layer.Mathematics.Vector3;
+using Vector2 = System.Numerics.Vector2;
+
+namespace Fluint.Editor.Map.Tests;
+
+/// <summary>The whole window with its panels: who gets the mouse and the keys, and what the panels do to the level.</summary>
+[Collection("ImGui")] // ImGui has one current context for the whole process, so these take turns.
+public sealed class WindowTests : IDisposable
+{
+    private const string Agent = "claude";
+
+    private readonly ApprovalPromptTests.Questions _approvals = new();
+    private readonly WindowLab _lab;
+
+    public WindowTests()
+    {
+        _lab = new WindowLab(_approvals);
+    }
+
+    // The panels at the sides, by their distance from the edge of the window.
+    private static Vector2 InObjects => new(120, 0);
+
+    private MapController Map => _lab.Map;
+
+    private LevelSession Session => Map.Session;
+
+    public void Dispose()
+    {
+        _lab.Dispose();
+    }
+
+    private void Box(string name, V3 min, V3 max)
+    {
+        var result = Map.Editor.ExecuteJson(Session, LevelJson.Serialize(new { op = "create_box", name, min, max }));
+        Assert.True(result.Ok, result.Error?.Message);
+        _lab.Frame(2);
+    }
+
+    private StableId Find(string name)
+    {
+        return Map.Scene.Objects.Single(item => item.Name == name).Id;
+    }
+
+    private LevelBounds BoundsOfCrate()
+    {
+        return Map.Document.BoundsOf(Assert.Single(Map.Document.FindByName("crate")))!.Value;
+    }
+
+    private void Select(params string[] names)
+    {
+        Session.Selection = LevelSelection.Of(names.Select(Find));
+        _lab.Frame(6);
+    }
+
+    private string[] Selected()
+    {
+        return [.. Session.SelectedObjects().Select(Map.Document.NameOf)];
+    }
+
+    private PanelControl Control(string panel, string start)
+    {
+        return _lab.Panels.Read(panel).Controls.First(control => control.Id?.StartsWith(start, StringComparison.Ordinal) == true);
+    }
+
+    private Vector2 Row(string name)
+    {
+        // Pressing the rows from the top until it is the right one finds it without knowing how high a row is.
+        for (var y = 90f; y < 500; y += 8)
+        {
+            _lab.Click(InObjects with { Y = y });
+            if (Selected() is [var only] && only == name)
+            {
+                return InObjects with { Y = y + 4 };
+            }
+        }
+
+        throw new InvalidOperationException($"No row {name}.");
+    }
+
+    // The letters x, y, z in front of the numbers are what can be dragged. The first one is the x of the position.
+    private Vector2 FirstLetter()
+    {
+        for (var x = 1290f; x < 1400; x += 6)
+        {
+            for (var y = 110f; y < 600; y += 6)
+            {
+                ImGui.GetIO().AddMousePosEvent(x, y);
+                _lab.Frame(2);
+                if (ImGui.GetMouseCursor() == ImGuiMouseCursor.ResizeEW && _lab.Window.Controller.Hovered.IsNone
+                                                                        && Map.State.Panes.Values.All(pane => pane.Position.X + pane.Size.X < x - 10))
+                {
+                    return new Vector2(x + 3, y + 3);
+                }
+            }
+        }
+
+        throw new InvalidOperationException("Nothing in Details can be dragged.");
+    }
+
+    [Fact]
+    public void BothWorkspacesShowTheirPanels()
+    {
+        Assert.Equal(["map", "modelling"], _lab.Layout.Workspaces.Select(workspace => workspace.Id));
+        Assert.Equal("map", _lab.Layout.Workspace.Id);
+        Assert.Equal(4, Map.State.Panes.Count);
+        Assert.All(["map.objects", "map.details"], panel => Assert.True(_lab.Layout.IsOpen(panel)));
+        Assert.True(Map.State.Panes[LevelView.Top].Position.X < Map.State.Panes[LevelView.Perspective].Position.X);
+        Assert.True(Map.State.Panes[LevelView.Top].Position.Y < Map.State.Panes[LevelView.Front].Position.Y);
+
+        _lab.Layout.Switch("modelling", Agent);
+        _lab.Frame(6);
+        var (view, place) = Assert.Single(Map.State.Panes);
+        Assert.Equal(LevelView.Perspective, view);
+        Assert.True(place.Size.X > 1000 && place.Position.X < 10, place.ToString());
+
+        // The person is told, and one undo brings the four views back.
+        Assert.Contains(Agent, Map.Message.Text);
+        _lab.Layout.Undo("You");
+        _lab.Frame(6);
+        Assert.Equal(4, Map.State.Panes.Count);
+    }
+
+    [Fact]
+    public void AClickInAView_SelectsThere_AndAClickInAPanelDoesNot()
+    {
+        Box("crate", new V3(-1, 0, -1), new V3(1, 1, 1));
+        Session.Selection = LevelSelection.Empty;
+        _lab.Frame(2);
+        _lab.Click(_lab.On(LevelView.Top, new V3(-1, 1, 0)));
+        Assert.Equal(["crate"], Selected());
+
+        _lab.Click(new Vector2(1500, 600)); // The free part of Details.
+        Assert.Equal(["crate"], Selected());
+    }
+
+    [Fact]
+    public void ObjectsSelectsAndHides_AndAgentsSeeTheSame()
+    {
+        Box("one", new V3(0, 0, 0), new V3(1, 1, 1));
+        Box("two", new V3(2, 0, 0), new V3(3, 1, 1));
+        Box("three", new V3(4, 0, 0), new V3(5, 1, 1));
+        Row("two");
+        Assert.True(Control("map.objects", $"object.{Find("two")}").IsSelected);
+
+        _lab.Panels.Press("map.objects", $"object.{Find("three")}", RowAction.Add);
+        Assert.Equal(["two", "three"], Selected());
+
+        _lab.Panels.Press("map.objects", $"object.{Find("one")}", RowAction.Button);
+        _lab.Frame(2);
+        Assert.True(Map.Scene.Find(Find("one"))!.IsHidden);
+
+        _lab.Panels.Set("map.objects", "search", "TW");
+        Assert.Equal(["two"], _lab.Panels.Read("map.objects").Controls.Where(control => control.Kind == PanelControlKind.Row).Select(row => row.Label));
+    }
+
+    [Fact]
+    public void AGroupOpens_WhenOneOfItsMembersIsSelectedInAView()
+    {
+        Box("one", new V3(0, 0, 0), new V3(1, 1, 1));
+        Box("two", new V3(2, 0, 0), new V3(3, 1, 1));
+        Select("one", "two");
+        Map.Actions.Group();
+        Session.Selection = LevelSelection.Empty;
+        _lab.Frame(4);
+        Assert.DoesNotContain(_lab.Panels.Read("map.objects").Controls, control => control.Label == "one");
+
+        Select("one");
+        Assert.Contains(_lab.Panels.Read("map.objects").Controls, control => control.Label == "one" && control.IsSelected);
+    }
+
+    [Fact]
+    public void ADraggedNumberChangesTheLevelAtOnce_AndIsOneStep()
+    {
+        Box("crate", new V3(0, 0, 0), new V3(1, 1, 1));
+        Select("crate");
+        var steps = Session.History.Undo.Count;
+        var letter = FirstLetter();
+        _lab.Move(letter);
+        _lab.Down();
+        for (var i = 1; i <= 10; i++)
+        {
+            _lab.Move(letter + new Vector2(i * 5, 0));
+        }
+
+        var during = BoundsOfCrate();
+        Assert.True(during.Min.X > 0.2f, during.ToString());
+        Assert.Equal(new V3(1, 1, 1), during.Size);
+        _lab.Up();
+        Assert.Equal(steps + 1, Session.History.Undo.Count);
+
+        Map.Actions.Undo();
+        Assert.Equal(0, BoundsOfCrate().Min.X);
+    }
+
+    [Fact]
+    public void ANumberDraggedBack_LeavesNoStep_AndNotOneLess()
+    {
+        Box("crate", new V3(0, 0, 0), new V3(1, 1, 1));
+        Select("crate");
+        var steps = Session.History.Undo.Count;
+        var letter = FirstLetter();
+        _lab.Drag(letter, letter + new Vector2(60, 0), letter, letter + new Vector2(40, 0), letter);
+        Assert.Equal(0, BoundsOfCrate().Min.X);
+        Assert.Equal(steps, Session.History.Undo.Count);
+    }
+
+    [Fact]
+    public void EscClosesAMenu_AndTheBlockToolStays()
+    {
+        Map.State.Tool = "block";
+        _lab.Frame(2);
+        _lab.Click(new Vector2(24, 15));
+        Assert.True(ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel));
+        _lab.Press(Key.Escape, ImGuiKey.Escape);
+        Assert.False(ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel));
+        Assert.Equal("block", Map.State.Tool);
+
+        _lab.Press(Key.Escape, ImGuiKey.Escape);
+        Assert.Equal("select", Map.State.Tool);
+    }
+
+    [Fact]
+    public void KeysTypedIntoAField_DoNotReachTheLevel()
+    {
+        Box("crate", new V3(0, 0, 0), new V3(1, 1, 1));
+        Select("crate");
+        _lab.Click(InObjects with { Y = 122 });
+        Assert.True(ImGui.GetIO().WantTextInput);
+        ImGui.GetIO().AddInputCharactersUTF8("b");
+        _lab.Press(Key.B, ImGuiKey.B);
+        _lab.Press(Key.Delete, ImGuiKey.Delete);
+        Assert.Equal("select", Map.State.Tool);
+        Assert.NotEmpty(Map.Document.FindByName("crate"));
+    }
+
+    [Fact]
+    public void DetailsFollowsABlockThatIsMovedWithAKey_AndCannotBeUsedMeanwhile()
+    {
+        Map.State.Tool = "block";
+        _lab.Frame(2);
+        _lab.Drag(_lab.On(LevelView.Top, new V3(0, 0, 0)), _lab.On(LevelView.Top, new V3(2, 0, 2)));
+        Assert.Equal("block", Map.State.Tool); // Built, and still adjustable.
+        var before = Control("map.details", "position").Value;
+
+        _lab.Move(_lab.On(LevelView.Top, new V3(1, 0, 1)));
+        _lab.Press(Key.G, ImGuiKey.G);
+        Assert.True(Map.Transform.IsRunning);
+        _lab.Move(_lab.On(LevelView.Top, new V3(4, 0, 1)));
+        var during = Control("map.details", "position");
+        Assert.NotEqual(before, during.Value);
+        Assert.False(during.IsEnabled);
+
+        _lab.Press(Key.Escape, ImGuiKey.Escape);
+        Assert.Equal(before, Control("map.details", "position").Value);
+    }
+
+    [Fact]
+    public void NoLayoutChangeAndNoPanelButton_ReachesTheQuestion()
+    {
+        _approvals.Ask(new ApprovalQuestion { Kind = "module", Subject = "My.Sample", AskedBy = Agent, Facts = "New.", Words = "Sample", Warning = "Real code.", Changes = [] }, () => throw new InvalidOperationException());
+        _lab.Frame(4);
+        Assert.DoesNotContain(_lab.Panels.Panels, panel => _lab.Panels.Read(panel.Id).Controls.Any(control => control.Label.Contains("Sample")));
+        for (var x = 200f; x < 700 && !IsOnTop(); x += 40)
+        {
+            _lab.Click(new Vector2(x, 15));
+        }
+
+        Assert.True(IsOnTop());
+        _lab.Layout.Move("map.details", PanelSide.Float, null, Agent);
+        _lab.Frame(6);
+        Assert.True(IsOnTop());
+        _lab.Layout.Switch("modelling", Agent);
+        _lab.Layout.Open("map.top", Agent);
+        _lab.Frame(6);
+        Assert.True(IsOnTop());
+        _lab.Layout.Reset(Agent);
+        _lab.Layout.Undo(Agent);
+        _lab.Frame(6);
+        Assert.True(IsOnTop());
+        Assert.Equal((0, 0), (_approvals.Allowed, _approvals.Refused));
+    }
+
+    // What is drawn last is above everything.
+    private static unsafe bool IsOnTop()
+    {
+        var data = ImGui.GetDrawData();
+        var last = data.CmdLists[data.CmdListsCount - 1];
+        return Marshal.PtrToStringUTF8((IntPtr)last.NativePtr->_OwnerName)?.Contains("approval") == true;
+    }
+}

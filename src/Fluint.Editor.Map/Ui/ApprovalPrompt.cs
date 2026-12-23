@@ -333,7 +333,7 @@ internal sealed class ApprovalPrompt(MapController map, Theme bar, IApprovalRequ
         palette ??= Palette;
         if (isPrimary && width > 0)
         {
-            return Inspector.Primary(_look, text, width);
+            return _look.Primary(text, width);
         }
 
         // Without a width it is the one in the menu bar, as high as the menus.

@@ -9,7 +9,7 @@ using Fluint.Layer.Levels;
 
 namespace Fluint.Levels.Commands;
 
-[Command("map-layout", "Shows all four views of the map editor on the screen, or only one of them.", Access = CommandAccess.Write)]
+[Command("map-layout", "Shows only one view of the map editor for a while, or all views of the workspace again. To open, close or move panels use panel-open, panel-close and panel-move.", Access = CommandAccess.Write)]
 public sealed class MapLayout(LevelWorkspace? workspace = null) : MapCommand<MapLayout.Arguments>(workspace)
 {
     public enum Choice
@@ -24,12 +24,12 @@ public sealed class MapLayout(LevelWorkspace? workspace = null) : MapCommand<Map
     protected override CommandResult Execute(Arguments arguments)
     {
         Map.Maximised = arguments.Views == Choice.Four ? null : (LevelView)(arguments.Views - 1);
-        return Answer(new { Map.Maximised }, arguments.Views == Choice.Four ? "All four views are shown." : $"Only the {arguments.Views} view is shown.");
+        return Answer(new { Map.Maximised }, arguments.Views == Choice.Four ? "All views of the workspace are shown." : $"Only the {arguments.Views} view is shown.");
     }
 
     public sealed class Arguments
     {
-        [Parameter("Four, or the name of one view.")]
+        [Parameter("The name of one view, or four for all of the workspace.")]
         public Choice Views
         {
             get;

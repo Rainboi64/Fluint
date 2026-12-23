@@ -29,6 +29,12 @@ public interface IEditorPanel : IModule
         get;
     }
 
+    /// <summary>
+    ///     Whether it is a picture that fills the panel up to its edges, such as a view of the level, and not a list of controls.
+    ///     One view can take the place of all others for a while.
+    /// </summary>
+    bool IsView => false;
+
     /// <summary>Shows the panel as it is now, and does what was asked of it when a control says so.</summary>
     /// <remarks>
     ///     Called on the main thread, once per frame while the panel is on the screen, and once more whenever an agent reads or

@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using Fluint.Layer.Localization;
 using Fluint.Layer.UI.Panels;
@@ -49,11 +50,25 @@ internal abstract class PanelRules(string panel, ILocalizationManager language)
         return new Scope(() => _personOnly--);
     }
 
-    public virtual IDisposable Columns(int count)
+    public IDisposable Columns(int count)
     {
+        return Columns(Enumerable.Repeat(1f, Math.Max(count, 0)).ToArray());
+    }
+
+    public virtual IDisposable Columns(params ReadOnlySpan<float> parts)
+    {
+        var count = parts.Length;
         if (count < 1 || ColumnCount > 0)
         {
             throw new PanelException(count < 1 ? $"Columns({count}): there must be at least one column." : "Columns cannot be inside other columns.");
+        }
+
+        foreach (var part in parts)
+        {
+            if (!(part > 0) || !float.IsFinite(part))
+            {
+                throw new PanelException($"Columns: a part of the width cannot be {part.ToString(CultureInfo.InvariantCulture)}.");
+            }
         }
 
         ColumnCount = count;
@@ -83,6 +98,12 @@ internal abstract class PanelRules(string panel, ILocalizationManager language)
         }
     }
 
+    /// <summary>The numbers of a vector are three controls, for a person and for an agent.</summary>
+    protected static string PartOf(string id, int axis)
+    {
+        return $"{id}.{"xyz"[axis]}";
+    }
+
     protected string LabelOf(string id, string? label)
     {
         return label ?? language.Fetch($"{panel}.{id}", Words(id));
@@ -99,9 +120,15 @@ internal abstract class PanelRules(string panel, ILocalizationManager language)
     }
 
     /// <summary>Reads what a person or an agent wrote. Without limits, but never something that is not a number of this type.</summary>
-    protected static bool TryRead<T>(string text, out T value) where T : struct, INumber<T>
+    protected static bool TryRead<T>(string text, string? unit, out T value) where T : struct, INumber<T>
     {
         value = default;
+        text = text.Trim();
+        if (unit != null && text.EndsWith(unit, StringComparison.OrdinalIgnoreCase))
+        {
+            text = text[..^unit.Length];
+        }
+
         // A comma is what a German or Arabic keyboard has beside the zero.
         if (!double.TryParse(text.Replace(',', '.').Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
             || !double.IsFinite(number) || (IsWhole<T>() && !double.IsInteger(number)))

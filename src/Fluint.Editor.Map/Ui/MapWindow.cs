@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Rendering;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Approvals;
@@ -19,6 +20,7 @@ using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
 using Fluint.Layer.VirtualFileSystem;
 using Fluint.Layer.Windowing;
 using ImGuiNET;
@@ -26,37 +28,40 @@ using Vector2 = System.Numerics.Vector2;
 
 namespace Fluint.Editor.Map.Ui;
 
-/// <summary>The whole map editor on the screen: menu, tool bar, the four views, the panels at both sides and the status bar.</summary>
+/// <summary>The whole map editor on the screen: menu, tool bar, status bar and dialogs. Between them is the space for the panels.</summary>
 /// <remarks>
 ///     It only draws and passes on. What clicks and keys mean is in <see cref="MapController" /> and the tools, which work
 ///     without a window.
 /// </remarks>
 public sealed class MapWindow : IDisposable
 {
-    private const float MenuHeight = 30, BarHeight = 46, StatusHeight = 28, LeftWidth = 236, RightWidth = 288;
+    private const float MenuHeight = 30, BarHeight = 46, StatusHeight = 28;
 
-    /// <summary>Classes that games know by these names. Every other one can be typed.</summary>
-    internal static readonly string[] EntityClasses = ["player_start", "light", "spawn_point", "trigger", "sound"];
+    // What a person is called in messages about the theme and the layout.
+    private const string Person = "You";
 
     private readonly ApprovalPrompt _approval;
     private readonly MapController _controller;
     private readonly Dialogs _dialogs;
+    private readonly InstancedView<IReadOnlyList<string>> _entities;
     private readonly MapFiles _files;
-    private readonly Inspector _inspector;
-    private readonly ObjectList _objects;
-    private readonly PaneView _panes;
+    private readonly IPanelLayout _layout;
+    private readonly IPanelHost _panels;
     private readonly MapRenderer _renderer;
     private readonly IInputScript? _script;
     private readonly Theme _theme;
     private readonly ITheme? _themes;
     private readonly InstancedView<IReadOnlyList<IMapTool>> _tools;
     private readonly LevelWorkspace _workspace;
+    private bool _hadPopup;
+    private LayoutChange? _layoutChange;
     private int _themeVersion;
     private string _title = "";
-    private string _undoable = "";
+    private (string Text, Action Undo)? _undoable;
 
-    public MapWindow(ModulePacket packet, IGraphicsFactory factory, IGraphicsDevice device, LevelWorkspace workspace,
-        ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator, IMaterialPalette materials, IVirtualFileSystem? project = null, ILevelExport? export = null,
+    public MapWindow(ModulePacket packet, IGraphicsFactory factory, LevelWorkspace workspace,
+        ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator, IMaterialPalette materials,
+        IPanelLayout layout, IPanelHost panels, IVirtualFileSystem? project = null, ILevelExport? export = null,
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null)
     {
@@ -67,15 +72,26 @@ public sealed class MapWindow : IDisposable
         _script = script;
         // A view and not a copy: it follows when a module with a tool is added or replaced.
         _tools = packet.ViewInstances<IReadOnlyList<IMapTool>>(modules => [.. modules.OfType<IMapTool>()]);
+        _entities = packet.ViewInstances<IReadOnlyList<string>>(modules =>
+            [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Classes).Distinct(StringComparer.Ordinal)]);
         _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings));
         _files = new MapFiles(workspace, documents, project, export, _controller.Say);
-        _dialogs = new Dialogs(_controller, _files, _theme);
+        (_layout, _panels, _layoutChange) = (layout, panels, layout.LastChange);
+        _dialogs = new Dialogs(_controller, _files, layout, _theme);
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
-        _objects = new ObjectList(_controller, _theme);
-        _inspector = new Inspector(_controller, _theme);
         _renderer = new MapRenderer(factory, materials, _theme.Palette);
-        _panes = new PaneView(_controller, _renderer, _theme, device.IsTextureOriginBottomLeft);
         workspace.Map.IsOpen = true;
+    }
+
+    internal MapController Controller => _controller;
+
+    internal MapRenderer Renderer => _renderer;
+
+    /// <summary>Whether more than one view is on the screen, so that the active one needs a mark.</summary>
+    internal bool HasSeveralViews
+    {
+        get;
+        private set;
     }
 
     private Theme Theme => _theme;
@@ -88,6 +104,7 @@ public sealed class MapWindow : IDisposable
     {
         var start = Stopwatch.GetTimestamp();
         FollowTheme();
+        FollowLayout();
         DrawFrame(window);
 
         var state = _workspace.Map;
@@ -114,20 +131,35 @@ public sealed class MapWindow : IDisposable
         _theme.Update(values);
         if (_themes.LastChange is { } change)
         {
-            _undoable = change.IsUndo ? "" : change.Text;
-            _controller.Say(change.Text);
+            Tell(change.Text, change.IsUndo ? null : () => _themes.Undo(Person));
         }
     }
 
-    private void UndoTheme()
+    // The same for the layout, which has an undo of its own.
+    private void FollowLayout()
+    {
+        if (_layout.LastChange is { } change && !ReferenceEquals(change, _layoutChange))
+        {
+            _layoutChange = change;
+            Tell(change.Text, change.IsUndo ? null : () => _layout.Undo(Person));
+        }
+    }
+
+    private void Tell(string text, Action? undo)
+    {
+        _undoable = undo == null ? null : (text, undo);
+        _controller.Say(text);
+    }
+
+    private void Try(Action action)
     {
         try
         {
-            _themes!.Undo("You");
+            action();
         }
-        catch (ThemeException exception)
+        catch (Exception exception) when (exception is ThemeException or PanelException)
         {
-            _undoable = "";
+            _undoable = null;
             _controller.Say(exception.Message, true);
         }
     }
@@ -152,9 +184,8 @@ public sealed class MapWindow : IDisposable
         }
 
         var top = MenuHeight + BarHeight + 1;
-        var area = new Vector2(Math.Max(screen.Size.X - LeftWidth - RightWidth, 100), Math.Max(screen.Size.Y - top - StatusHeight, 100));
-        ImGui.SetCursorPos(new Vector2(LeftWidth, top));
-        DrawViews(window, area, io);
+        var area = new Vector2(screen.Size.X, Math.Max(screen.Size.Y - top - StatusHeight, 100));
+        DrawPanels(window, screen.Pos + new Vector2(0, top), area, io);
 
         // While the selection follows the mouse without a button, a click anywhere means "there". It must not also press what
         // happens to be under it.
@@ -162,8 +193,6 @@ public sealed class MapWindow : IDisposable
         ImGui.BeginDisabled(_controller.Transform.IsRunning);
         Panel("menu", Vector2.Zero, new Vector2(screen.Size.X, MenuHeight), new Vector2(8, 4), DrawMenu);
         Panel("bar", new Vector2(0, MenuHeight), new Vector2(screen.Size.X, BarHeight), new Vector2(8, 6), DrawBar);
-        Panel("objects", new Vector2(0, top), new Vector2(LeftWidth - 1, area.Y), Theme.Inside(-2, -2), _objects.Draw);
-        Panel("inspector", new Vector2(LeftWidth + area.X + 1, top), new Vector2(RightWidth - 1, area.Y), Theme.Inside(2, 0), _inspector.Draw, true);
         ImGui.EndDisabled();
         ImGui.PopStyleVar();
         Panel("status", new Vector2(0, top + area.Y + 1), new Vector2(screen.Size.X, StatusHeight - 1), new Vector2(12, 6), DrawStatus);
@@ -187,63 +216,55 @@ public sealed class MapWindow : IDisposable
         }
 
         ImGui.End();
+        _hadPopup = ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
         ShowTitle(window);
     }
 
-    private static void Panel(string id, Vector2 position, Vector2 size, Vector2 padding, Action content, bool canScroll = false)
+    private static void Panel(string id, Vector2 position, Vector2 size, Vector2 padding, Action content)
     {
         ImGui.SetCursorPos(position);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, padding);
         ImGui.BeginChild(id, size, ImGuiChildFlags.AlwaysUseWindowPadding,
-            canScroll ? ImGuiWindowFlags.NoNavFocus : ImGuiWindowFlags.NoNavFocus | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
+            ImGuiWindowFlags.NoNavFocus | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
         ImGui.PopStyleVar();
         content();
         ImGui.EndChild();
     }
 
     // ---------------------------------------------------------------------------------------------------------
-    // The views
+    // The panels
     // ---------------------------------------------------------------------------------------------------------
 
-    private void DrawViews(IWindow window, Vector2 area, ImGuiIOPtr io)
+    private void DrawPanels(IWindow window, Vector2 position, Vector2 area, ImGuiIOPtr io)
     {
-        var position = ImGui.GetCursorScreenPos();
-        // One invisible button over all views: ImGui then knows that a drag that began here is not for its panels.
-        ImGui.InvisibleButton("views", area, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight | ImGuiButtonFlags.MouseButtonMiddle);
-        var hasMouse = ImGui.IsItemHovered() || ImGui.IsItemActive();
-        if (ImGui.IsItemActivated())
-        {
-            ImGui.SetKeyboardFocusHere(-1); // Takes the keyboard away from a text field.
-        }
-
         var map = _controller;
-        map.Arrange(new Layer.Mathematics.Vector2(position.X, position.Y), new Layer.Mathematics.Vector2(area.X, area.Y));
-        map.Update(window.InputManager, io.DeltaTime, hasMouse && !IsAsking, !io.WantTextInput && !IsAsking,
-            window.GestureManager?.Snapshot ?? default);
-        map.Arrange(new Layer.Mathematics.Vector2(position.X, position.Y), new Layer.Mathematics.Vector2(area.X, area.Y));
-
-        var others = map.Document.Sessions.Where(session => session != map.Session).SelectMany(session => session.Selection.Objects).ToList();
-        _renderer.Update(map.Scene, Palette, map.Session.Selection.Objects, others, map.IsDragging ? default : map.Hovered);
-        var scale = new Layer.Mathematics.Vector2(Math.Max(io.DisplayFramebufferScale.X, 0.5f), Math.Max(io.DisplayFramebufferScale.Y, 0.5f));
-        var list = ImGui.GetWindowDrawList();
-        foreach (var (kind, pane) in map.State.Panes.ToList())
+        // The menu is closed by the same Esc that would leave a tool, and by now it is closed already.
+        var hasPopup = _hadPopup || ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
+        _layout.Draw(new PanelFrame(new Layer.Mathematics.Vector2(position.X, position.Y), new Layer.Mathematics.Vector2(area.X, area.Y))
         {
-            _panes.Draw(list, kind, pane, scale);
-        }
+            Alone = map.State.Maximised is { } view ? ViewPanel.IdOf(view) : null,
+            IsHeld = IsAsking || map.IsDragging,
+            Update = Update
+        });
+        return;
 
-        if (map.Layout.Hot is var (x, y) && (x || y) && map.State.Panes.TryGetValue(LevelView.Top, out var corner))
+        bool Update(string? panel)
         {
-            var center = new Vector2(corner.Position.X + corner.Size.X, corner.Position.Y + corner.Size.Y) + new Vector2(PaneLayout.Gap, PaneLayout.Gap) / 2;
-            var color = Theme.Color(Palette.Accent, 0.8f);
-            if (x)
+            LevelView? over = null;
+            foreach (var kind in Enum.GetValues<LevelView>())
             {
-                list.AddLine(new Vector2(center.X, position.Y), new Vector2(center.X, position.Y + area.Y), color, 2);
+                over = !IsAsking && panel == ViewPanel.IdOf(kind) ? kind : over;
             }
 
-            if (y)
-            {
-                list.AddLine(new Vector2(position.X, center.Y), new Vector2(position.X + area.X, center.Y), color, 2);
-            }
+            map.Update(window.InputManager, io.DeltaTime, over, !io.WantTextInput && !IsAsking && !hasPopup,
+                window.GestureManager?.Snapshot ?? default);
+
+            // Every view says where it is when it is drawn. One that is closed or behind another tab does not.
+            HasSeveralViews = map.State.Panes.Count > 1;
+            map.State.Panes.Clear();
+            var others = map.Document.Sessions.Where(session => session != map.Session).SelectMany(session => session.Selection.Objects).ToList();
+            _renderer.Update(map.Scene, Palette, map.Session.Selection.Objects, others, map.IsDragging ? default : map.Hovered);
+            return map.IsDragging;
         }
     }
 
@@ -298,7 +319,7 @@ public sealed class MapWindow : IDisposable
             ImGui.Separator();
             if (ImGui.BeginMenu("Add entity"))
             {
-                foreach (var name in EntityClasses)
+                foreach (var name in _entities.Value)
                 {
                     Item(name, "", () => actions.AddEntity(name));
                 }
@@ -310,7 +331,7 @@ public sealed class MapWindow : IDisposable
         {
             Item("Show selection", keys.NameOf(MapKeys.Frame), actions.Frame);
             ImGui.Separator();
-            Item("Four views", keys.NameOf(MapKeys.Maximise), () => map.State.Maximised = null, map.State.Maximised != null);
+            Item("All views", keys.NameOf(MapKeys.Maximise), () => map.State.Maximised = null, map.State.Maximised != null);
             foreach (var kind in Enum.GetValues<LevelView>())
             {
                 if (ImGui.MenuItem(kind == LevelView.Perspective ? "Only 3D" : $"Only {kind.ToString().ToLowerInvariant()}", "", map.State.Maximised == kind))
@@ -319,7 +340,28 @@ public sealed class MapWindow : IDisposable
                 }
             }
 
-            Item("Even views", "", () => map.State.SplitX = map.State.SplitY = 0.5f);
+            ImGui.Separator();
+            if (ImGui.BeginMenu("Panels"))
+            {
+                foreach (var panel in _panels.Panels)
+                {
+                    var isOpen = _layout.IsOpen(panel.Id);
+                    if (ImGui.MenuItem($"{panel.Title}###{panel.Id}", "", isOpen))
+                    {
+                        Try(() => _ = isOpen ? _layout.Close(panel.Id, Person) : _layout.Open(panel.Id, Person));
+                    }
+                }
+
+                ImGui.EndMenu();
+            }
+
+            Item("Reset layout", "", () => Try(() => _layout.Reset(Person)));
+            Item("Save layout as...", "", _dialogs.SaveLayout);
+            Item("Undo layout change", "", () => Try(() => _layout.Undo(Person)), _layout.CanUndo);
+            if (!_layout.Workspace.IsBuiltIn)
+            {
+                Item($"Delete the workspace {_layout.Workspace.Title}", "", () => Try(() => _layout.Delete(_layout.Workspace.Id, Person)));
+            }
         });
 
         _approval.DrawButton();
@@ -383,11 +425,21 @@ public sealed class MapWindow : IDisposable
         if (ImGui.BeginPopup(id, ImGuiWindowFlags.NoMove))
         {
             items();
+            CloseWithEsc();
             ImGui.EndPopup();
         }
 
         ImGui.PopStyleVar(2);
         ImGui.SameLine(0, 2);
+    }
+
+    // ImGui itself only does this when its keyboard navigation is on, which would also take keys from the views.
+    private static void CloseWithEsc()
+    {
+        if (ImGui.IsKeyPressed(ImGuiKey.Escape, false))
+        {
+            ImGui.CloseCurrentPopup();
+        }
     }
 
     private static void Item(string text, string shortcut, Action action, bool isEnabled = true)
@@ -424,7 +476,7 @@ public sealed class MapWindow : IDisposable
         var state = map.State;
         foreach (var tool in map.Tools)
         {
-            if (Tool(tool.Id, Icons.Of(tool.Id), tool.Title, state.Tool == tool.Id, map.Keys.Describe(tool.Title, MapKeys.ToolAction(tool.Id))))
+            if (Tool(tool.Id, tool.Icon, tool.Title, state.Tool == tool.Id, map.Keys.Describe(tool.Title, MapKeys.ToolAction(tool.Id))))
             {
                 state.Tool = tool.Id;
             }
@@ -440,19 +492,19 @@ public sealed class MapWindow : IDisposable
         }
 
         Gap();
-        if (Tool("undo", Icon.Undo, "", false, map.Keys.Describe("Undo", MapKeys.Undo), map.Actions.CanUndo))
+        if (Tool("undo", Icons.Undo, "", false, map.Keys.Describe("Undo", MapKeys.Undo), map.Actions.CanUndo))
         {
             map.Actions.Undo();
         }
 
-        if (Tool("redo", Icon.Redo, "", false, map.Keys.Describe("Redo", MapKeys.Redo), map.Actions.CanRedo))
+        if (Tool("redo", Icons.Redo, "", false, map.Keys.Describe("Redo", MapKeys.Redo), map.Actions.CanRedo))
         {
             map.Actions.Redo();
         }
 
         Gap();
         var grid = map.Session.Grid;
-        if (Tool("snap", Icon.Magnet, "", grid.Snap, $"{map.Keys.Describe("Snap to the grid", MapKeys.Snap)}. Hold {MapKeys.Command} while dragging to place freely"))
+        if (Tool("snap", Icons.Magnet, "", grid.Snap, $"{map.Keys.Describe("Snap to the grid", MapKeys.Snap)}. Hold {MapKeys.Command} while dragging to place freely"))
         {
             map.Actions.ToggleSnap();
         }
@@ -469,6 +521,7 @@ public sealed class MapWindow : IDisposable
                 }
             }
 
+            CloseWithEsc();
             ImGui.EndCombo();
         }
 
@@ -476,15 +529,42 @@ public sealed class MapWindow : IDisposable
         Theme.Tooltip($"Grid size ({map.Keys.NameOf(MapKeys.GridSmaller)} and {map.Keys.NameOf(MapKeys.GridLarger)})");
         ImGui.SameLine();
         Gap();
-        if (Tool("frame", Icon.Frame, "", false, map.Keys.Describe("Show the selection, or the whole level", MapKeys.Frame)))
+        if (Tool("frame", Icons.Frame, "", false, map.Keys.Describe("Show the selection, or the whole level", MapKeys.Frame)))
         {
             map.Actions.Frame();
         }
 
-        if (Tool("layout", state.Maximised == null ? Icon.Four : Icon.One, "", false, map.Keys.Describe("One view or all four", MapKeys.Maximise)))
+        if (Tool("layout", state.Maximised == null ? Icons.Four : Icons.One, "", false, map.Keys.Describe("One view or all of them", MapKeys.Maximise)))
         {
             map.Actions.ToggleMaximised(state.ActiveView);
         }
+
+        DrawWorkspaces();
+    }
+
+    private void DrawWorkspaces()
+    {
+        const float width = 150;
+        var current = _layout.Workspace;
+        ImGui.SameLine(ImGui.GetWindowWidth() - width - 8);
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 8));
+        ImGui.SetNextItemWidth(width);
+        if (ImGui.BeginCombo("##workspace", current.Title))
+        {
+            foreach (var workspace in _layout.Workspaces)
+            {
+                if (ImGui.Selectable($"{workspace.Title}###{workspace.Id}", workspace.Id == current.Id))
+                {
+                    Try(() => _layout.Switch(workspace.Id, Person));
+                }
+            }
+
+            CloseWithEsc();
+            ImGui.EndCombo();
+        }
+
+        ImGui.PopStyleVar();
+        Theme.Tooltip("Workspace: where the panels are. The menu View has more");
     }
 
     private void Gap()
@@ -495,7 +575,7 @@ public sealed class MapWindow : IDisposable
         ImGui.SameLine();
     }
 
-    private bool Tool(string id, Icon? icon, string title, bool isActive, string tooltip, bool isEnabled = true)
+    private bool Tool(string id, PanelIcon? icon, string title, bool isActive, string tooltip, bool isEnabled = true)
     {
         const float height = 34;
         var width = title.Length == 0 ? 36 : 38 + ImGui.CalcTextSize(title).X + 10;
@@ -515,7 +595,7 @@ public sealed class MapWindow : IDisposable
         var color = Theme.Color(isActive ? Palette.Accent : Palette.Text, isEnabled ? 1 : 0.3f);
         if (icon is { } known)
         {
-            Icons.Draw(list, known, at + new Vector2(18, height / 2), color);
+            Theme.Icon(list, known, at + new Vector2(18, height / 2), color);
         }
         else
         {
@@ -548,7 +628,7 @@ public sealed class MapWindow : IDisposable
         Part(step.Snap ? $"Grid {Snapping.Metres(step.Size)}" : $"Grid {Snapping.Metres(step.Size)}, not snapping", 0);
         if (map.SelectionBounds is { } box && box.Size.LengthSquared() > 0)
         {
-            Part($"Selection {Fields.Format(box.Size.X)} × {Fields.Format(box.Size.Y)} × {Fields.Format(box.Size.Z)} m", 0);
+            Part($"Selection {Snapping.Metres(box.Size)}", 0);
         }
 
         if (map.Cursor is { } cursor)
@@ -559,7 +639,7 @@ public sealed class MapWindow : IDisposable
         }
 
         var message = map.Message;
-        var canUndo = message.Text.Length > 0 && message.Text == _undoable && !map.Transform.IsRunning;
+        var canUndo = message.Text.Length > 0 && message.Text == _undoable?.Text && !map.Transform.IsRunning;
         var limit = message.IsProblem || canUndo ? 10 : 4;
         var isMessage = message.Age < limit && message.Text.Length > 0;
         list.PushClipRect(at - new Vector2(0, 4), new Vector2(right - 12, at.Y + 22), true);
@@ -570,9 +650,9 @@ public sealed class MapWindow : IDisposable
             const string undo = "Undo";
             var place = at + new Vector2(Theme.Width(message.Text, 14) + 12, 0);
             ImGui.SetCursorScreenPos(place - new Vector2(4, 4));
-            if (ImGui.InvisibleButton("undo theme", new Vector2(Theme.Width(undo, 14) + 8, 22)))
+            if (ImGui.InvisibleButton("undo change", new Vector2(Theme.Width(undo, 14) + 8, 22)))
             {
-                UndoTheme();
+                Try(_undoable!.Value.Undo);
             }
 
             Theme.Text(list, place, undo, Theme.Color(ImGui.IsItemHovered() ? Palette.AccentHover : Palette.Accent), 14);

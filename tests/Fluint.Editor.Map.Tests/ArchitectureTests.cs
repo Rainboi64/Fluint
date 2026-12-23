@@ -11,6 +11,7 @@ using Fluint.Layer;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Modularity;
+using Fluint.Layer.UI.Panels;
 using Xunit;
 
 namespace Fluint.Editor.Map.Tests;
@@ -76,5 +77,30 @@ public class ArchitectureTests
         {
             Assert.DoesNotContain("GetSingleton<", File.ReadAllText(file));
         }
+    }
+
+    /// <summary>
+    ///     A panel is described with <c>IPanelUi</c> only, so that it looks like all the others and agents see what is in it. When a
+    ///     control is missing, it belongs in that contract, where every module gets it.
+    /// </summary>
+    [Fact]
+    public void PanelsDoNotUseImGui()
+    {
+        Assert.All(Directory.GetFiles(Path.Combine(Source(), "Panels"), "*.cs"), file => Assert.DoesNotContain("ImGui", File.ReadAllText(file)));
+        Assert.All(Module.GetTypes().Where(type => typeof(IEditorPanel).IsAssignableFrom(type)),
+            type => Assert.Equal("Fluint.Editor.Map.Panels", type.Namespace));
+    }
+
+    /// <summary>What is not a panel yet. Take a file out of this list when it no longer needs ImGui; never add one.</summary>
+    [Fact]
+    public void OnlyTheseFilesStillUseImGui()
+    {
+        string[] known = ["Ui/ApprovalPrompt.cs", "Ui/DefaultStyle.cs", "Ui/Dialogs.cs", "Ui/MapWindow.cs", "Ui/Theme.cs"];
+        var found = Directory.GetFiles(Source(), "*.cs", SearchOption.AllDirectories)
+            .Select(file => Path.GetRelativePath(Source(), file).Replace('\\', '/'))
+            .Where(file => !file.StartsWith("obj/", StringComparison.Ordinal) && !file.StartsWith("bin/", StringComparison.Ordinal))
+            .Where(file => File.ReadAllText(Path.Combine(Source(), file)).Contains("ImGuiNET", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal);
+        Assert.Equal(known, found);
     }
 }

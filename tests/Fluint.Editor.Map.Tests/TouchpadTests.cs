@@ -120,7 +120,7 @@ public class TouchpadTests
         map.MoveTo(LevelView.Top, Vector3.Zero);
         map.Frame(30);
         var before = map.Session.Cameras["top"];
-        map.Map.Update(map.Input, 0.01, false, true, Swipe(10, 0));
+        map.Map.Update(map.Input, 0.01, null, true, Swipe(10, 0));
         Do(map, Swipe(10, 0, false)); // Its inertia, with the mouse back over the view.
         Assert.Equal(before, map.Session.Cameras["top"]);
     }

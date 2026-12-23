@@ -1,0 +1,590 @@
+//
+// DetailsPanel.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using Fluint.Editor.Map.Scene;
+using Fluint.Editor.Map.Tools;
+using Fluint.Editor.Map.Ui;
+using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Localization;
+using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
+
+namespace Fluint.Editor.Map.Panels;
+
+/// <summary>What can be changed: the selection, or the block that was just built, or the next one.</summary>
+/// <remarks>
+///     A value that is dragged changes the level at once. The first change of a drag is a step of its own, and every further one
+///     takes its place (<see cref="ILevelEditor.Amend" />), so the drag is one undo step.
+/// </remarks>
+public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts) : MapPanel(packet, texts)
+{
+    public const string PanelId = "map.details";
+
+    // Nothing gets thinner than a millimetre.
+    private const float Thinnest = 0.001f;
+
+    private static readonly string[] Selection = ["@selection"];
+
+    private readonly InstancedView<IReadOnlyList<string>> _classes = packet.ViewInstances<IReadOnlyList<string>>(modules =>
+        [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Classes).Distinct(StringComparer.Ordinal)]);
+
+    private readonly Dictionary<string, PanelIcon> _icons = [];
+
+    // The box when a drag began, and the undo step it has made so far.
+    private (LevelBounds Box, LevelUndoStep? Step) _drag;
+    private IReadOnlyList<OperationInfo>? _iconsOf;
+
+    public override string Id => PanelId;
+
+    public override string Title => Text("details.title", "Details");
+
+    internal override void Draw(IPanelUi ui, MapWindow window)
+    {
+        var map = window.Controller;
+        // While something is dragged in a view, or follows the mouse, the level belongs to that.
+        using (ui.Disabled(map.IsDragging))
+        {
+            if (map.ActiveTool is IShapeBuilder builder)
+            {
+                DrawShape(ui, map, builder);
+            }
+            else if (map.Actions.HasSelection)
+            {
+                DrawSelection(ui, map);
+            }
+            else
+            {
+                DrawLevel(ui, map);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // The next block, and the one that was just built
+    // ---------------------------------------------------------------------------------------------------------
+
+    private void DrawShape(IPanelUi ui, MapController map, IShapeBuilder builder)
+    {
+        var state = map.State;
+        var shapes = Shapes.Of(map.Operations);
+        ui.Heading(builder.Adjusted(map) ?? Text("details.new", "New block"), true);
+        var chosen = state.Shape;
+        var isChanged = ui.Pictures("shape", ref chosen, [.. shapes.Select(one => new PanelPicture(one.Name, TitleOf(one), IconOf(map, one), one.Description))],
+            Text("details.shape", "Shape"));
+        state.Shape = chosen;
+        var others = Shapes.NotDrawable(map.Operations);
+        if (others.Count > 0)
+        {
+            ui.Text(Text("details.not_drawable", "Not drawn with the mouse, because a box does not describe them: {0}. Commands can build them.",
+                string.Join(", ", others.Select(other => TitleOf(other).ToLowerInvariant()))), ThemeColor.Muted);
+        }
+
+        if (shapes.FirstOrDefault(one => one.Name == state.Shape) is not { } shape)
+        {
+            return;
+        }
+
+        // Grabbed with a key, it is somewhere else than where it was built.
+        var current = map.Transform.IsRunning ? map.SelectionBounds : builder.BoxOf(map);
+        var options = Shapes.OptionsOf(shape).Where(option => option.Type is "integer" or "number" or "boolean" or "text" or "choice" or "choice[]").ToList();
+        if (options.Count > 0)
+        {
+            ui.Heading(TitleOf(shape));
+            foreach (var option in options)
+            {
+                isChanged |= DrawOption(ui, map, shape, option, current ?? state.LastBlock);
+            }
+        }
+
+        var material = state.Material;
+        if (ui.Choice("material", ref material, Materials(map), Text("details.material", "Material"), true, Text("details.none", "None")))
+        {
+            state.Material = material.Trim();
+            isChanged = true;
+        }
+
+        if (current is not { } box)
+        {
+            ui.Text(Text("details.draw", "Drag a rectangle in the top, front or side view. Then drag its handles in another view for the depth."), ThemeColor.Muted);
+            return;
+        }
+
+        var (min, size) = (box.Min, box.Size);
+        if (ui.Vector("position", ref min, Text("details.position", "Position"), unit: "m"))
+        {
+            (box, isChanged) = (new LevelBounds(min, min + size), true);
+        }
+
+        if (ui.Vector("size", ref size, Text("details.size", "Size"), Thinnest, unit: "m"))
+        {
+            (box, isChanged) = (new LevelBounds(min, min + size), true);
+        }
+
+        if (isChanged)
+        {
+            builder.Change(map, box);
+        }
+
+        if (state.PendingBlock == null)
+        {
+            return;
+        }
+
+        if (builder.ProblemOf(map) is { } problem)
+        {
+            ui.Text(problem, ThemeColor.Problem);
+        }
+
+        if (ui.Button("discard", Text("details.discard", "Discard"), hint: map.Keys.NameOf(MapKeys.Cancel)))
+        {
+            map.ActiveTool?.Cancel(map);
+        }
+    }
+
+    // The shape itself, built small and seen from above a corner. So a shape from any module has an icon.
+    private PanelIcon IconOf(MapController map, OperationInfo shape)
+    {
+        // A module was added or replaced: its shape may look different now.
+        if (!ReferenceEquals(_iconsOf, map.Operations))
+        {
+            if (_iconsOf == null || !_iconsOf.SequenceEqual(map.Operations))
+            {
+                _icons.Clear();
+            }
+
+            _iconsOf = map.Operations;
+        }
+
+        if (_icons.TryGetValue(shape.Name, out var icon))
+        {
+            return icon;
+        }
+
+        var box = new LevelBounds(Vector3.Zero, new Vector3(3, 2.4f, 3));
+        var plain = new MapState();
+        // Thirteen steps are a grey patch at this size.
+        plain.ShapeOptions[shape.Name] = shape.Parameters.Where(option => option is { Type: "integer", Required: true })
+            .Aggregate(PropertyMap.Empty, (options, option) => options.WithNumber(option.Name, 5));
+        var lines = ShapePreview.Of(map.Documents, map.Editor, Shapes.Request(plain, shape, box)).Lines
+            .Select(line => new[] { Flat(line.From), Flat(line.To) }).ToList();
+        if (lines.Count > 0)
+        {
+            var (min, max) = (lines.SelectMany(line => line).Aggregate(Vector2.Min), lines.SelectMany(line => line).Aggregate(Vector2.Max));
+            var scale = 1 / Math.Max(max.X - min.X, max.Y - min.Y);
+            var offset = (Vector2.One - (max - min) * scale) * 0.5f;
+            lines = [.. lines.Select(line => line.Select(point => (point - min) * scale + offset).ToArray())];
+        }
+
+        return _icons[shape.Name] = new PanelIcon(shape.Name, lines) { LineWidth = 1.2f };
+
+        static Vector2 Flat(Vector3 point)
+        {
+            return new Vector2((point.X - point.Z) * 0.87f, (point.X + point.Z) * 0.42f - point.Y);
+        }
+    }
+
+    private bool DrawOption(IPanelUi ui, MapController map, OperationInfo shape, OperationParameter option, LevelBounds box)
+    {
+        var json = Shapes.ValueOf(map.State, shape, option, box);
+        var id = $"{shape.Name}.{option.Name}";
+        var label = Text($"option.{option.Name}", Words(option.Name));
+        var chosen = map.State.ShapeOptions.GetValueOrDefault(shape.Name, PropertyMap.Empty);
+        PropertyMap? next = null;
+        switch (option.Type)
+        {
+            case "boolean":
+                var isOn = json == "true";
+                if (ui.Checkbox(id, ref isOn, label, option.Description))
+                {
+                    next = chosen.With(option.Name, isOn ? "true" : "false");
+                }
+
+                break;
+            case "choice":
+                var word = json?.Trim('"') ?? "";
+                if (ui.Choice(id, ref word, option.Choices ?? [], label, hint: option.Description))
+                {
+                    next = chosen.WithText(option.Name, word);
+                }
+
+                break;
+            case "choice[]":
+                ui.Heading(label);
+                var active = json == null ? [] : JsonSerializer.Deserialize<List<string>>(json) ?? [];
+                using (ui.Columns(2))
+                {
+                    foreach (var one in option.Choices ?? [])
+                    {
+                        var isChosen = active.Contains(one);
+                        if (ui.Checkbox($"{id}.{one}", ref isChosen, Text($"option.{option.Name}.{one}", Words(one)), option.Description))
+                        {
+                            next = chosen.With(option.Name, JsonSerializer.Serialize(isChosen ? active.Append(one) : active.Where(other => other != one)));
+                        }
+                    }
+                }
+
+                break;
+            case "text":
+                var text = json == null ? "" : JsonSerializer.Deserialize<string>(json) ?? "";
+                if (ui.TextField(id, ref text, label, Text("details.none", "None"), hint: option.Description))
+                {
+                    next = text.Length == 0 ? chosen.Without(option.Name) : chosen.WithText(option.Name, text);
+                }
+
+                break;
+            case "integer":
+                var count = int.TryParse(json, NumberStyles.Integer, CultureInfo.InvariantCulture, out var whole) ? whole : 0;
+                if (ui.Number(id, ref count, label: label, hint: option.Description, step: 1))
+                {
+                    next = chosen.WithNumber(option.Name, count);
+                }
+
+                break;
+            default:
+                var number = float.TryParse(json, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
+                if (ui.Number(id, ref number, label: label, hint: option.Description, step: 0.01f))
+                {
+                    next = chosen.WithNumber(option.Name, Math.Round(number, 4));
+                }
+
+                break;
+        }
+
+        if (next == null)
+        {
+            return false;
+        }
+
+        map.State.ShapeOptions[shape.Name] = next;
+        return true;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // The selection
+    // ---------------------------------------------------------------------------------------------------------
+
+    private void DrawSelection(IPanelUi ui, MapController map)
+    {
+        var objects = map.Session.Selection.Objects.Select(map.Scene.Find).OfType<SceneObject>().ToList();
+        var single = objects.Count == 1 ? objects[0] : null;
+        // Every field belongs to this selection, so that half a word typed for one object cannot end up in the next.
+        var key = single?.Id.ToString() ?? $"{objects[0].Id}+{objects.Count - 1}";
+        ui.Heading(single?.Name ?? Text("details.several", "{0} objects", objects.Count), true);
+        if (single != null)
+        {
+            var name = single.Name;
+            if (ui.TextField($"name.{key}", ref name, Text("details.name", "Name")))
+            {
+                Run(map, new { op = "arrange", objects = Selection, name = name.Trim() });
+            }
+        }
+
+        if (map.SelectionBounds is { } box)
+        {
+            DrawBox(ui, map, key, box);
+        }
+
+        var solids = Parts(map, objects).Where(item => item.Class == null && item.Faces.Length > 0).ToList();
+        if (solids.Count > 0)
+        {
+            var used = solids.SelectMany(item => item.Faces).Select(face => face.Material).Distinct().Take(2).ToList();
+            var material = used.Count == 1 ? used[0] : "";
+            if (ui.Choice($"material.{key}", ref material, Materials(map), Text("details.material", "Material"), true, NoneOr(used.Count)))
+            {
+                Run(map, new { op = "set_material", objects = Selection, material = material.Trim() });
+            }
+        }
+
+        DrawLayer(ui, map, key, objects);
+        if (single is { Kind: LevelObjectKind.Entity or LevelObjectKind.Solid })
+        {
+            DrawEntity(ui, map, key, single);
+        }
+
+        DrawActions(ui, map, objects);
+    }
+
+    private void DrawBox(IPanelUi ui, MapController map, string key, LevelBounds box)
+    {
+        var position = box.Min;
+        if (ui.Vector($"position.{key}", ref position, Text("details.position", "Position"), unit: "m",
+                hint: Text("details.position.hint", "The lowest x, y and z of the box around it.")))
+        {
+            var from = Begin(ui, box);
+            Drag(ui, map, new { op = "translate", objects = Selection, by = position - from.Min });
+        }
+
+        var size = box.Size;
+        if (size.Length() > 0 && ui.Vector($"size.{key}", ref size, Text("details.size", "Size"), Thinnest, unit: "m"))
+        {
+            var from = Begin(ui, box);
+            Drag(ui, map, new { op = "resize", objects = Selection, min = from.Min, max = from.Min + size });
+        }
+    }
+
+    // Everything is calculated from where the drag began, because that is what the step before is taken back to.
+    private LevelBounds Begin(IPanelUi ui, LevelBounds box)
+    {
+        if (!ui.IsContinuing)
+        {
+            _drag = (box, null);
+        }
+
+        return _drag.Box;
+    }
+
+    private void Drag(IPanelUi ui, MapController map, object request)
+    {
+        var steps = map.Session.History.Undo;
+        var json = LevelJson.Serialize(request);
+        var isMore = ui.IsContinuing && _drag.Step != null && ReferenceEquals(steps.LastOrDefault(), _drag.Step);
+        var before = isMore ? steps.ElementAtOrDefault(steps.Count - 2) : steps.LastOrDefault();
+        if ((isMore ? map.Run(() => map.Editor.Amend(map.Session, json)) : map.ExecuteJson(json)) != null)
+        {
+            // Dragged back to where it began there is no step any more, and the newest one is about something else.
+            _drag.Step = steps.LastOrDefault() is { } step && !ReferenceEquals(step, before) ? step : null;
+        }
+    }
+
+    private void DrawLayer(IPanelUi ui, MapController map, string key, List<SceneObject> objects)
+    {
+        if (objects.Any(item => item.Kind == LevelObjectKind.Layer))
+        {
+            return;
+        }
+
+        var layers = map.Scene.Objects.Where(item => item.Kind == LevelObjectKind.Layer).Select(item => item.Name).ToList();
+        var used = objects.Select(item => map.Scene.Find(item.Layer)?.Name ?? "").Distinct().ToList();
+        var layer = used.Count == 1 ? used[0] : "";
+        if (!ui.Choice($"layer.{key}", ref layer, [.. layers.Prepend("")], Text("details.layer", "Layer"), true, NoneOr(used.Count)))
+        {
+            return;
+        }
+
+        layer = layer.Trim();
+        var steps = new List<object>();
+        if (layer.Length > 0 && !layers.Contains(layer))
+        {
+            steps.Add(new { op = "create_layer", name = layer });
+        }
+
+        steps.Add(new { op = "arrange", objects = Selection, layer });
+        Run(map, steps);
+    }
+
+    private void DrawEntity(IPanelUi ui, MapController map, string key, SceneObject item)
+    {
+        var name = item.Class ?? "";
+        if (ui.Choice($"class.{key}", ref name, Classes(map), Text("details.class", "Entity class"), true, Text("details.none", "None")) && name.Trim().Length > 0)
+        {
+            Run(map, new { op = "set_entity", objects = Selection, @class = name.Trim() });
+        }
+
+        if (item.Class == null || !map.Document.Registry.TryGet<EntityClass>(item.Entity, out var entity))
+        {
+            return;
+        }
+
+        ui.Heading(Text("details.properties", "Properties"));
+        using (ui.Columns(1, 0.14f))
+        {
+            foreach (var (property, json) in entity.Properties.ToList())
+            {
+                var text = json.StartsWith('"') ? JsonSerializer.Deserialize<string>(json)! : json;
+                if (ui.TextField($"property.{key}.{property}", ref text, property))
+                {
+                    Set(map, property, text);
+                }
+
+                if (ui.Button($"remove.{key}.{property}", Text("details.remove", "Remove {0}", property), icon: Icons.Remove))
+                {
+                    Run(map, new { op = "set_entity", objects = Selection, unset = new[] { property } });
+                }
+            }
+        }
+
+        var added = "";
+        if (!ui.TextField($"add.{key}", ref added, "", Text("details.add", "Add: name = value")))
+        {
+            return;
+        }
+
+        if (added.Split('=', 2) is [var left, var right] && left.Trim().Length > 0)
+        {
+            Set(map, left.Trim(), right.Trim());
+        }
+        else
+        {
+            map.Say(Text("details.add.problem", "Write a property as name = value."), true);
+        }
+    }
+
+    private static void Set(MapController map, string key, string text)
+    {
+        // 5, true and [1, 2, 3] are stored as what they are; everything else is text.
+        object value = text;
+        try
+        {
+            value = JsonDocument.Parse(text).RootElement;
+        }
+        catch (JsonException)
+        {
+        }
+
+        Run(map, new { op = "set_entity", objects = Selection, set = new Dictionary<string, object> { [key] = value } });
+    }
+
+    private void DrawActions(IPanelUi ui, MapController map, List<SceneObject> objects)
+    {
+        var actions = map.Actions;
+        using (ui.Columns(2))
+        {
+            if (ui.Button("duplicate", Text("details.duplicate", "Duplicate"), hint: map.Keys.NameOf(MapKeys.Duplicate)))
+            {
+                actions.Duplicate();
+            }
+
+            if (ui.Button("turn", Text("details.turn", "Turn 90°"), hint: Text("details.turn.hint", "Around the upright axis")))
+            {
+                Run(map, new { op = "rotate", objects = Selection, axis = "y", degrees = 90, pivot = map.SelectionBounds?.Center ?? default });
+            }
+
+            if (objects.Any(item => item.Kind == LevelObjectKind.Group))
+            {
+                if (ui.Button("ungroup", Text("details.ungroup", "Ungroup"), hint: map.Keys.NameOf(MapKeys.Ungroup)))
+                {
+                    actions.Ungroup();
+                }
+            }
+            else
+            {
+                using (ui.Disabled(objects.Count < 2))
+                {
+                    if (ui.Button("group", Text("details.group", "Group"), hint: Text("details.group.hint", "{0}, with two objects or more", map.Keys.NameOf(MapKeys.Group))))
+                    {
+                        actions.Group();
+                    }
+                }
+            }
+
+            if (ui.Button("delete", Text("details.delete", "Delete"), hint: map.Keys.NameOf(MapKeys.Delete)))
+            {
+                actions.Delete();
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Nothing selected
+    // ---------------------------------------------------------------------------------------------------------
+
+    private void DrawLevel(IPanelUi ui, MapController map)
+    {
+        ui.Heading(MapFiles.NameOf(map.Document), true);
+        var visible = map.Scene.Objects.Count(item => item.HasGeometry);
+        ui.Text(visible switch
+        {
+            0 => Text("details.empty", "An empty level."),
+            1 => Text("details.one", "1 object"),
+            _ => Text("details.several", "{0} objects", visible)
+        }, ThemeColor.Muted);
+        if (map.Scene.VisibleBounds() is { } box)
+        {
+            ui.Heading(Text("details.level_size", "Size of the level"));
+            ui.Text(Snapping.Metres(box.Size));
+        }
+
+        var keys = map.Keys;
+        var fly = string.Concat(((string[])[MapKeys.FlyForward, MapKeys.FlyLeft, MapKeys.FlyBack, MapKeys.FlyRight]).Select(keys.NameOf));
+        ui.Heading(Text("help.title", "Getting around"));
+        Rows(
+            (Text("help.draw", "Draw a block"), Text("help.draw.how", "{0}, then drag", keys.NameOf(MapKeys.ToolAction(BlockTool.ToolId)))),
+            (Text("help.select", "Select"), Text("help.select.how", "{0}, then click", keys.NameOf(MapKeys.ToolAction(SelectTool.ToolId)))),
+            (Text("help.zoom", "Zoom"), Text("help.zoom.how", "wheel")),
+            (Text("help.pan", "Move the view"), Text("help.pan.how", "right drag")),
+            (Text("help.fly", "Look and fly in 3D"), Text("help.fly.how", "right + {0}", fly)),
+            (Text("help.orbit", "Circle in 3D"), Text("help.orbit.how", "middle drag")),
+            (Text("help.frame", "Show selection"), keys.NameOf(MapKeys.Frame)),
+            (Text("help.one_view", "One view, all views"), keys.NameOf(MapKeys.Maximise)),
+            (Text("help.grid", "Grid size"), $"{keys.NameOf(MapKeys.GridSmaller)}  {keys.NameOf(MapKeys.GridLarger)}"));
+        if (OperatingSystem.IsMacOS())
+        {
+            ui.Heading(Text("help.touchpad", "On the touchpad"));
+            Rows(
+                (Text("help.orbit", "Circle in 3D"), Text("help.touchpad.orbit", "two fingers")),
+                (Text("help.pan", "Move the view"), Text("help.touchpad.pan", "Shift + two fingers")),
+                (Text("help.zoom", "Zoom"), Text("help.touchpad.zoom", "pinch")),
+                (Text("help.turn", "Turn the 3D view"), Text("help.touchpad.turn", "twist")),
+                (Text("help.frame", "Show selection"), Text("help.touchpad.frame", "tap twice with two")));
+        }
+
+        return;
+
+        void Rows(params ReadOnlySpan<(string What, string How)> rows)
+        {
+            using (ui.Columns(1.15f, 1))
+            {
+                foreach (var (what, how) in rows)
+                {
+                    ui.Text(what, ThemeColor.Muted);
+                    ui.Text(how);
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Pieces
+    // ---------------------------------------------------------------------------------------------------------
+
+    private string TitleOf(OperationInfo shape)
+    {
+        return Text($"shape.{shape.Name}", Shapes.TitleOf(shape.Name));
+    }
+
+    private string NoneOr(int used)
+    {
+        return used == 1 ? Text("details.none", "None") : Text("details.mixed", "Several");
+    }
+
+    private static string Words(string name)
+    {
+        var words = name.Replace('_', ' ');
+        return words.Length == 0 ? name : char.ToUpperInvariant(words[0]) + words[1..];
+    }
+
+    private static void Run(MapController map, object request)
+    {
+        map.ExecuteJson(LevelJson.Serialize(request));
+    }
+
+    private static List<SceneObject> Parts(MapController map, List<SceneObject> objects)
+    {
+        var ids = objects.Select(item => item.Id).ToHashSet();
+        return map.Scene.Objects.Where(item => map.Scene.IsIn(item, ids)).ToList();
+    }
+
+    private static List<string> Materials(MapController map)
+    {
+        return map.Scene.Objects.Where(item => item.Class == null).SelectMany(item => item.Faces).Select(face => face.Material)
+            .Append("").Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private List<string> Classes(MapController map)
+    {
+        return map.Scene.Objects.Select(item => item.Class).OfType<string>().Concat(_classes.Value)
+            .Distinct().Order(StringComparer.Ordinal).ToList();
+    }
+}
