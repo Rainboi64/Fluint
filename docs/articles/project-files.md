@@ -6,6 +6,7 @@ A project is a normal folder, so Git works with it from the first day:
 house/
   .gitignore
   levels/house.level
+  flows/life.flow
   prefabs/door.prefab
   textures/brick.png
   exports/            made by level-export, ignored by Git
@@ -68,7 +69,7 @@ The `.gitignore` is written together with the first folder of a project, if ther
 |---|---|
 | `files [folder] --all` | lists files with their sizes, at most 300 |
 | `file-read <path> --from 1 --lines 500` | shows a text file, at most about 50,000 characters at once |
-| `file-write <path> <text>` | writes `.level`, `.prefab`, `.json`, `.txt`, `.md` or `.csv` |
+| `file-write <path> <text>` | writes `.level`, `.flow`, `.prefab`, `.json`, `.txt`, `.md` or `.csv` |
 | `file-move <from> <to>` | moves or renames, and brings back from the trash |
 | `file-delete <path>` | moves to the trash |
 
