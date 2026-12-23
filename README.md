@@ -34,7 +34,7 @@ Start Fluint with `--mcp` and point the agent at `tools/fluint-mcp.py`, for exam
 you can access the ``Fluint.Layer`` documentation by clicking [here](.).
 
 Currently these modules include :
-* [``Fluint.Configuration.Base``](.) is a module that implements tools for storing, reading, and writing configurations, and themes in real-time.
+* [``Fluint.Configuration.Base``](.) is a module that implements tools for storing, reading, and writing configurations, and the theme, which changes in real-time.
 * [``Fluint.Diagnostics.Base``](.) is a module that implements tools for logging, and debugging.
 * [``Fluint.Input.Base``](.) is a module that implements mouse, and keyboard input into Fluint.
 * [``Fluint.IO.Base``](.) is a module that implements file IO tools into Fluint, such as model importers, and exporters.
@@ -92,6 +92,13 @@ public class MeshColorCommand : Command<MeshColorCommand.Arguments>
 ```
 
 Every command has an access level: ``Read`` (only looks), ``Write`` (changes the editor or the scene) or ``Dangerous`` (ends the program, touches files or the network, blocks, or runs other commands). A command that declares nothing is ``Dangerous``.
+
+## Theme
+All of Fluint has one theme: named roles for colours (``accent``, ``panel``, ``text``, ``problem``, the axes, ...) and for sizes (``window_padding``, ``frame_rounding``, ...). It is in ``configs/UI/ThemeConfiguration.json`` next to the program. Edit that file while Fluint runs and the window follows; a value that makes no sense is reported and does not count.
+
+The same from the console, or for an AI agent: ``theme`` lists the roles, ``theme-set accent=#800080 window_padding=12,12`` changes some, ``theme-reset accent`` brings back a default, and ``theme-undo`` takes back the last change. It has its own undo because a colour is not part of a level.
+
+A module takes ``ITheme`` in its constructor and asks for a role, never for a colour of its own. Whoever keeps something made from the theme compares ``Current.Version`` and makes it again when the number changed.
 
 ## AI agents (MCP)
 

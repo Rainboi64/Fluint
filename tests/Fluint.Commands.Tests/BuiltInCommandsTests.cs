@@ -74,6 +74,7 @@ public class BuiltInCommandsTests
     [InlineData("dump")]
     [InlineData("clients")]
     [InlineData("sql")]
+    [InlineData("theme")]
     public void CommandsThatOnlyLook_AreRead(string name)
     {
         Assert.Equal(CommandAccess.Read, BuiltIn[name].Access);
@@ -87,6 +88,9 @@ public class BuiltInCommandsTests
     [InlineData("render-wireframe")]
     [InlineData("clear")]
     [InlineData("information")]
+    [InlineData("theme-set")]
+    [InlineData("theme-reset")]
+    [InlineData("theme-undo")]
     public void CommandsThatChangeTheEditor_AreWrite(string name)
     {
         Assert.Equal(CommandAccess.Write, BuiltIn[name].Access);
