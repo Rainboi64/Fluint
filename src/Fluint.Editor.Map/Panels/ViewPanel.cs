@@ -55,13 +55,15 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
         canvas.Image(window.Renderer.Draw(view, canvas.Scale, step), Vector2.Zero, canvas.Size);
         map.Draw(new MapPainter(canvas, view));
         DrawAxes(canvas, view);
-        if (map.State.ActiveView == kind && window.HasSeveralViews)
+        // In Edit mode every view has a frame in the colour of what is picked, so that nobody has to wonder.
+        if (map.Edit.IsOn || (map.State.ActiveView == kind && window.HasSeveralViews))
         {
+            var color = map.Edit.IsOn ? ThemeColor.Accent : ThemeColor.Faint;
             var (right, bottom) = (canvas.Size.X - 0.5f, canvas.Size.Y - 0.5f);
             Vector2[] corners = [new(0.5f, 0.5f), new(right, 0.5f), new(right, bottom), new(0.5f, bottom)];
             for (var i = 0; i < 4; i++)
             {
-                canvas.Line(corners[i], corners[(i + 1) % 4], ThemeColor.Faint, 1);
+                canvas.Line(corners[i], corners[(i + 1) % 4], color, 1);
             }
         }
     }

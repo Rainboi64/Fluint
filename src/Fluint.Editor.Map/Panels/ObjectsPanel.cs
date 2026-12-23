@@ -49,13 +49,19 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
                     map.Keys.NameOf(MapKeys.ToolAction(BlockTool.ToolId))), ThemeColor.Muted);
         }
 
+        if (map.Edit.IsOn)
+        {
+            ui.Text(Text("edit.list", "{0} leaves Edit mode, then others can be selected.", map.Keys.NameOf(MapKeys.EditMode)), ThemeColor.Muted);
+        }
+
         ShowSelection(map);
         var others = Others(map);
         var selected = map.Session.Selection.Objects.ToHashSet();
         var done = RowAction.None;
         var row = -1;
         // While something is dragged in a view, or follows the mouse, the level belongs to that.
-        using (ui.Disabled(map.IsDragging))
+        // In Edit mode it is about one block, which nobody should leave by accident.
+        using (ui.Disabled(map.IsDragging || map.Edit.IsOn))
         {
             var reveal = map.Session.Selection.Objects is [var first, ..] ? _rows.FindIndex(entry => entry.Item.Id == first) : -1;
             var isFree = ui.List("list", _rows.Count, i =>
@@ -137,8 +143,10 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
             return;
         }
 
+        // Picking a corner is not another selection for this list.
+        var isSame = _seen?.Objects == selection.Objects;
         _seen = selection;
-        if (selection.Objects.Length == 0 || map.Scene.Find(selection.Objects[0]) is not { } item)
+        if (isSame || selection.Objects.Length == 0 || map.Scene.Find(selection.Objects[0]) is not { } item)
         {
             return;
         }

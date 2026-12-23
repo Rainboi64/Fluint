@@ -15,6 +15,7 @@ using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map;
@@ -54,8 +55,10 @@ public sealed class MapController : IMapContext
     /// <param name="triangulator">For the faces in the 3D view.</param>
     /// <param name="tools">Asked for on every frame, because tools can be added and replaced while the program runs.</param>
     /// <param name="keys">Which keys do what, or null for the defaults.</param>
+    /// <param name="texts">The translations, or null for English.</param>
     public MapController(LevelWorkspace workspace, ILevelEditor editor, ILevelDocuments documents,
-        ISolidTriangulator triangulator, Func<IEnumerable<IMapTool>> tools, MapKeys? keys = null)
+        ISolidTriangulator triangulator, Func<IEnumerable<IMapTool>> tools, MapKeys? keys = null,
+        ILocalizationManager? texts = null)
     {
         _workspace = workspace;
         _tools = tools;
@@ -64,6 +67,7 @@ public sealed class MapController : IMapContext
         Documents = documents;
         Scene = new MapScene(triangulator);
         Actions = new MapActions(this);
+        Edit = new EditMode(this, texts);
         View = new MapView(LevelView.Top, new LevelCamera(Vector3.Zero, Vector3.Zero, 0.02f), new Vector2(1, 1));
         EnsureLevel();
     }
@@ -74,6 +78,12 @@ public sealed class MapController : IMapContext
     }
 
     public MapActions Actions
+    {
+        get;
+    }
+
+    /// <summary>Working inside of one block.</summary>
+    public EditMode Edit
     {
         get;
     }
@@ -172,6 +182,12 @@ public sealed class MapController : IMapContext
         set;
     }
 
+    public IReadOnlyList<SolidElement> HoveredElements
+    {
+        get;
+        set;
+    } = [];
+
     public LevelBounds? SelectionBounds
     {
         get
@@ -182,14 +198,14 @@ public sealed class MapController : IMapContext
             if (!ReferenceEquals(now.Item2, _selectionBoundsOf.Item2) || now.Version != _selectionBoundsOf.Item1)
             {
                 _selectionBoundsOf = now;
-                _selectionBounds = Scene.BoundsOf(Session.Selection.Objects);
+                _selectionBounds = Edit.IsOn ? Edit.Bounds : Scene.BoundsOf(Session.Selection.Objects);
             }
 
             return _selectionBounds;
         }
     }
 
-    /// <summary>The tools there are, in the order of the tool bar.</summary>
+    /// <summary>The tools there are now, in the order of the tool bar. Edit mode has its own.</summary>
     public IReadOnlyList<IMapTool> Tools
     {
         get;
@@ -213,6 +229,36 @@ public sealed class MapController : IMapContext
     {
         Scene.Update(Document);
         return ScenePicker.Inside(Scene, View, from, to, whole);
+    }
+
+    public IReadOnlyList<ElementHit> PickElements(Vector2 point, ElementKind kind)
+    {
+        Scene.Update(Document);
+        return Edit.Pick(point, kind);
+    }
+
+    public IReadOnlyList<SolidElement> PickElementsInside(Vector2 from, Vector2 to, ElementKind kind, bool whole)
+    {
+        Scene.Update(Document);
+        return Edit.PickInside(from, to, kind, whole);
+    }
+
+    public void BeginDrag(Vector2 from, Vector3 at, int? axis = null)
+    {
+        Transform.Begin(this, MapGizmo.Move, from, at, axis);
+    }
+
+    /// <summary>Makes a tool the active one, from the next frame on.</summary>
+    public void Choose(IMapTool tool)
+    {
+        if (tool.IsForElements)
+        {
+            State.ElementTool = tool.Id;
+        }
+        else
+        {
+            State.Tool = tool.Id;
+        }
     }
 
     public EditResult? Execute(object request)
@@ -267,6 +313,7 @@ public sealed class MapController : IMapContext
     /// <summary>Draws the marks of whoever has the input over one view.</summary>
     public void Draw(IMapPainter painter)
     {
+        Edit.Draw(painter);
         if (Transform.IsRunning)
         {
             Transform.Draw(this, painter);
@@ -299,6 +346,11 @@ public sealed class MapController : IMapContext
 
         EnsureLevel();
         Scene.Update(Document);
+        if (!IsDragging)
+        {
+            Edit.Check();
+        }
+
         ChooseTool();
 
         if (Transform.IsRunning && !State.Panes.ContainsKey(Transform.View))
@@ -343,6 +395,7 @@ public sealed class MapController : IMapContext
         var frame = new InputFrame(input, null, Pointer, time, HasPointer, keyboard);
         GridStep = Session.Grid.Snap && !(keyboard && input.IsCommandHeld()) ? Session.Grid.Size : 0;
         Hovered = StableId.None;
+        HoveredElements = [];
 
         if (!IsDragging)
         {
@@ -454,10 +507,10 @@ public sealed class MapController : IMapContext
     // Looked up by name on every frame: a command may have chosen another one, or a module may have replaced it.
     private void ChooseTool()
     {
-        Tools = [.. _tools().OrderBy(tool => tool.Order).ThenBy(tool => tool.Id, StringComparer.Ordinal)];
+        Tools = [.. _tools().Where(tool => tool.IsForElements == Edit.IsOn).OrderBy(tool => tool.Order).ThenBy(tool => tool.Id, StringComparer.Ordinal)];
         Keys.DefineTools(Tools);
-        var wanted = Tools.FirstOrDefault(tool => tool.Id == State.Tool)
-                     ?? Tools.FirstOrDefault(tool => tool.Id == SelectTool.ToolId) ?? Tools.FirstOrDefault();
+        var (chosen, usual) = Edit.IsOn ? (State.ElementTool, ElementTool.ToolId) : (State.Tool, SelectTool.ToolId);
+        var wanted = Tools.FirstOrDefault(tool => tool.Id == chosen) ?? Tools.FirstOrDefault(tool => tool.Id == usual) ?? Tools.FirstOrDefault();
         if (ReferenceEquals(wanted, _activeTool))
         {
             return;
@@ -465,10 +518,13 @@ public sealed class MapController : IMapContext
 
         StopTool();
         _activeTool = wanted;
-        State.Tool = wanted?.Id ?? State.Tool;
+        if (wanted != null)
+        {
+            Choose(wanted);
+        }
     }
 
-    // A tool of another module may fail. That ends the tool and not the editor. Our own select tool has nothing to fall back to.
+    // A tool of another module may fail. That ends the tool and not the editor. Our own two have nothing to fall back to.
     private string? Ask(Func<IMapTool, string> use)
     {
         if (_activeTool is not { } tool)
@@ -480,11 +536,11 @@ public sealed class MapController : IMapContext
         {
             return use(tool);
         }
-        catch (Exception exception) when (tool.Id != SelectTool.ToolId)
+        catch (Exception exception) when (tool is not (SelectTool or ElementTool))
         {
             StopTool();
             _activeTool = null;
-            State.Tool = SelectTool.ToolId;
+            (State.Tool, State.ElementTool) = tool.IsForElements ? (State.Tool, ElementTool.ToolId) : (SelectTool.ToolId, State.ElementTool);
             Say($"The tool \"{tool.Id}\" failed: {exception.Message}", true);
             return null;
         }

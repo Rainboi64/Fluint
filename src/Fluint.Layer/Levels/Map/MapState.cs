@@ -30,6 +30,12 @@ public readonly record struct MapPane(Vector2 Position, Vector2 Size)
     }
 }
 
+/// <summary>Something that was done on the side of the person at the screen by somebody else, such as an agent.</summary>
+/// <param name="Session">The person's session in the level it was done in.</param>
+/// <param name="Text">For the status bar, with who did it.</param>
+/// <param name="Before">The selection to go back to, or null when the newest undo step is what there is to take back.</param>
+public sealed record MapNote(LevelSession Session, string Text, LevelSelection? Before);
+
 /// <summary>
 ///     How the map editor is set up at this moment: which views are shown, which tool is chosen, what is about to be
 ///     built.
@@ -69,12 +75,33 @@ public sealed class MapState
         set;
     } = LevelView.Top;
 
-    /// <summary>The <see cref="IMapTool.Id" /> of the active tool.</summary>
+    /// <summary>The <see cref="IMapTool.Id" /> of the active tool. In Edit mode it waits, and <see cref="ElementTool" /> is active.</summary>
     public string Tool
     {
         get;
         set;
     } = "select";
+
+    /// <summary>The <see cref="IMapTool.Id" /> of the tool that is active in Edit mode.</summary>
+    public string ElementTool
+    {
+        get;
+        set;
+    } = "pick";
+
+    /// <summary>What Edit mode begins with: what was picked last time.</summary>
+    public ElementKind ElementKind
+    {
+        get;
+        set;
+    }
+
+    /// <summary>The last thing a command did for the person. The status bar shows each new one, with a button to take it back.</summary>
+    public MapNote? Note
+    {
+        get;
+        set;
+    }
 
     public MapGizmo Gizmo
     {

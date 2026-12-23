@@ -62,6 +62,9 @@ public sealed class SceneObject
         internal set;
     } = "";
 
+    /// <summary>Its shape, or null when it is no block. <see cref="Points" />, <see cref="Edges" /> and <see cref="Faces" /> are in the order of its own lists.</summary>
+    public Solid? Solid => _solid;
+
     /// <summary>The entity class, or null.</summary>
     public string? Class
     {

@@ -271,6 +271,75 @@ public sealed class WindowTests : IDisposable
     }
 
     [Fact]
+    public void TabOpensTheSelectedBlock_AndNoPanelTakesTheKey()
+    {
+        Box("crate", new V3(0, 0, 0), new V3(2, 2, 2));
+        Box("other", new V3(-3, 0, -3), new V3(-2, 1, -2));
+        Select("crate");
+        var layout = Map.State.Panes.ToDictionary();
+        _lab.Move(new Vector2(1500, 600)); // Over Details, whose first field ImGui would go to.
+        _lab.Press(Key.Tab, ImGuiKey.Tab);
+        _lab.Frame(4);
+        Assert.True(Map.Edit.IsOn);
+        Assert.False(ImGui.GetIO().WantTextInput);
+        Assert.Equal(layout, Map.State.Panes);
+        Assert.Contains(_lab.Panels.Read("map.details").Controls, control => control.Label == "Edit mode: crate");
+        Assert.All(_lab.Panels.Read("map.objects").Controls.Where(control => control.Kind == PanelControlKind.Row), row => Assert.False(row.IsEnabled));
+
+        // The rest cannot be clicked, in no view and not in the list.
+        _lab.Click(_lab.On(LevelView.Top, new V3(-3, 0, -2.5f)));
+        _lab.Click(InObjects with { Y = 150 });
+        Assert.Equal(["crate"], Selected());
+        Assert.True(Map.Edit.IsOn);
+
+        _lab.Press(Key.Tab, ImGuiKey.Tab);
+        _lab.Frame(4);
+        Assert.False(Map.Edit.IsOn);
+        Assert.Contains(_lab.Panels.Read("map.details").Controls, control => control.Id?.StartsWith("size", StringComparison.Ordinal) == true);
+        Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));
+    }
+
+    [Fact]
+    public void DetailsShowsWhatIsPicked_AndMovesItToATypedPosition()
+    {
+        Box("crate", new V3(0, 0, 0), new V3(2, 2, 2));
+        Select("crate");
+        _lab.Press(Key.Tab, ImGuiKey.Tab);
+        _lab.Click(_lab.On(LevelView.Top, new V3(2, 0, 2)));
+        Assert.Equal(2, Session.Selection.Vertices.Length);
+        Assert.Contains(_lab.Panels.Read("map.details").Controls, control => control.Label == "2 corners picked");
+
+        var steps = Session.History.Undo.Count;
+        _lab.Panels.Set("map.details", Control("map.details", "edit.position").Id!, "3");
+        _lab.Frame(4);
+        Assert.Equal(new V3(3, 2, 2), BoundsOfCrate().Max);
+        Assert.Equal(steps + 1, Session.History.Undo.Count);
+
+        _lab.Panels.Set("map.details", "edit.kind", "Faces");
+        _lab.Frame(2);
+        Assert.Equal(ElementKind.Faces, Map.Edit.Kind);
+        _lab.Panels.Press("map.details", "edit.all");
+        _lab.Frame(2);
+        Assert.Equal(6, Session.Selection.Faces.Length);
+        _lab.Panels.Press("map.details", "edit.leave");
+        _lab.Frame(2);
+        Assert.False(Map.Edit.IsOn);
+    }
+
+    [Fact]
+    public void WhatAnAgentDoesInEditModeIsTold()
+    {
+        Box("crate", new V3(0, 0, 0), new V3(2, 2, 2));
+        Select("crate");
+        var before = Session.Selection;
+        Session.Selection = SolidElements.Enter(Map.Document, before.Objects, ElementKind.Edges);
+        Map.State.Note = new MapNote(Session, "claude opened crate in Edit mode", before);
+        _lab.Frame(4);
+        Assert.Equal(("claude opened crate in Edit mode", false), (Map.Message.Text, Map.Message.IsProblem));
+        Assert.True(Map.Edit.IsOn);
+    }
+
+    [Fact]
     public void NoLayoutChangeAndNoPanelButton_ReachesTheQuestion()
     {
         _approvals.Ask(new ApprovalQuestion { Kind = "module", Subject = "My.Sample", AskedBy = Agent, Facts = "New.", Words = "Sample", Warning = "Real code.", Changes = [] }, () => throw new InvalidOperationException());
