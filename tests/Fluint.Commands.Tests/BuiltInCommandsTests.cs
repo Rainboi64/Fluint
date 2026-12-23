@@ -48,7 +48,6 @@ public class BuiltInCommandsTests
     [InlineData("write")]
     [InlineData("load")]
     [InlineData("rebuild")]
-    [InlineData("read")]
     [InlineData("import-geometry")]
     [InlineData("listen")]
     [InlineData("connect")]

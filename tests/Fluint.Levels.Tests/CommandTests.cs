@@ -104,7 +104,7 @@ public sealed class CommandTests : IDisposable
 
         Assert.EndsWith("perspective.png", Do("level-picture").GetProperty("file").GetString());
 
-        Do("level-save", new { file = "house.fluint" });
+        Do("level-save", new { file = "house" });
         Do("level-export");
         Assert.True(File.Exists(Path.Combine(_folder, "exports", "level.glb")));
         Assert.Contains("overwrite", Fail("level-export"));
@@ -112,7 +112,7 @@ public sealed class CommandTests : IDisposable
         Assert.Contains("obj", Fail("level-export", new { format = "fbx" }));
 
         var status = Do("level");
-        Assert.Equal("house.fluint", status.GetProperty("files")[0].GetString());
+        Assert.Equal("levels/house.level", status.GetProperty("files")[0].GetString());
         Assert.Equal("batch", status.GetProperty("you").GetProperty("can_undo")[0].GetString());
     }
 
@@ -268,7 +268,7 @@ public sealed class CommandTests : IDisposable
     {
         Do("level-new");
         Do("level-edit", new { operations = """{"op": "create_box", "min": [0,0,0], "max": [1,1,1]}""" });
-        foreach (var file in new[] { "../out.fluint", "/tmp/out.fluint", "a.txt" })
+        foreach (var file in new[] { "../out", "../out.level", "/tmp/out.level", "a.txt", "a.fluint" })
         {
             Fail("level-save", new { file });
         }
@@ -277,18 +277,77 @@ public sealed class CommandTests : IDisposable
         Fail("level-export", new { name = "../x" });
         Fail("level-run", new { file = "../x.json" });
         Fail("level-save");
-        Do("level-save", new { file = "sub/a.fluint" });
+        Do("level-save", new { file = "sub/a.level" });
         Do("level-save");
 
         Do("level-new");
-        Assert.Contains("exists", Fail("level-save", new { file = "sub/a.fluint" }));
-        Assert.Contains("open", Fail("level-save", new { file = "sub/a.fluint", overwrite = true }));
-        Assert.Equal(1, Do("level-open", new { level = "sub/a.fluint" }).GetProperty("number").GetInt32()); // Not loaded twice.
+        Assert.Contains("open", Fail("level-save", new { file = "sub/a.level" }));
+        Assert.Contains("open", Fail("level-save", new { file = "sub/a.level", overwrite = true }));
+        Assert.Equal(1, Do("level-open", new { level = "sub/a.level" }).GetProperty("number").GetInt32()); // Not loaded twice.
         Do("level-edit", new { operations = """{"op": "create_box", "min": [2,0,0], "max": [3,1,1]}""" });
         Assert.Contains("unsaved", Fail("level-close"));
         Do("level-close", new { discard = true });
-        Assert.Equal(1, Do("level-open", new { level = "sub/a.fluint" }).GetProperty("objects").GetInt32());
+        Assert.Equal(1, Do("level-open", new { level = "sub/a.level" }).GetProperty("objects").GetInt32());
+        Do("level-new");
+        Do("level-save", new { file = "b" });
+        Do("level-close");
+        Do("level-new");
+        Assert.Contains("exists", Fail("level-save", new { file = "b" }));
+        Assert.Equal("levels/b.level", Do("level-save", new { file = "b.level", overwrite = true }).GetProperty("file").GetString());
         Assert.DoesNotContain(Directory.GetFiles(_folder, "*", SearchOption.AllDirectories), file => file.EndsWith(".tmp"));
+    }
+
+    [Fact]
+    public void AnOldLevelIsOpenedByItsNameAndKeptWhenSaved()
+    {
+        Do("level-new");
+        Do("level-edit", new { operations = """{"op": "create_box", "name": "box", "min": [0,0,0], "max": [1,1,1]}""" });
+        var file = Path.Combine(_folder, "house.fluint");
+        OldLevelFile.Write(file, _host.Workspace.Current!);
+        var bytes = File.ReadAllBytes(file);
+
+        Assert.Equal("house.fluint", Do("level-open", new { level = "house" }).GetProperty("file").GetString());
+        var saved = Call("level-save");
+        Assert.Equal(CommandStatus.Success, saved.Status);
+        Assert.Contains("old file house.fluint was left as it was", saved.Message);
+        Assert.Equal(bytes, File.ReadAllBytes(file));
+        Assert.Equal(["levels/house.level", "house.fluint"], Do("level").GetProperty("files").EnumerateArray().Select(name => name.GetString()));
+
+        Do("level-close");
+        Assert.Equal("levels/house.level", Do("level-open", new { level = "house" }).GetProperty("file").GetString()); // The new one from now on.
+        Assert.Contains("levels/house.level", Fail("level-open", new { level = "horse" }));
+    }
+
+    [Fact]
+    public void ALevelThatChangedOnDiskIsNotOverwrittenSilently()
+    {
+        Do("level-new");
+        Do("level-edit", new { operations = """{"op": "create_box", "name": "box", "min": [0,0,0], "max": [1,1,1]}""" });
+        Do("level-save", new { file = "a" });
+        var file = Path.Combine(_folder, "levels", "a.level");
+        var first = File.ReadAllText(file);
+        File.WriteAllText(file, first.Replace("\"box\"", "\"crate\""));
+
+        Assert.True(Do("level").GetProperty("open")[0].GetProperty("changed_on_disk").GetBoolean());
+        Do("level-edit", new { operations = """{"op": "translate", "objects": ["box"], "by": [1,0,0]}""" });
+        var refused = Fail("level-save");
+        Assert.Contains("changed or removed by something else", refused);
+        Assert.Contains("overwrite", refused);
+        Assert.Contains("reload", refused);
+        Assert.Contains("crate", File.ReadAllText(file));
+        Assert.True(Do("level-open", new { level = "a" }).GetProperty("changed_on_disk").GetBoolean());
+        Assert.Single(_host.Workspace.Current!.FindByName("box")); // Still the open one.
+
+        Do("level-open", new { level = "a", reload = true });
+        Assert.Single(_host.Workspace.Documents);
+        Assert.Single(_host.Workspace.Current!.FindByName("crate"));
+        Assert.False(_host.Workspace.Current!.IsModified);
+
+        File.WriteAllText(file, first);
+        Fail("level-save");
+        Do("level-save", new { overwrite = true });
+        Assert.Contains("crate", File.ReadAllText(file));
+        Do("level-save");
     }
 
     [Fact]

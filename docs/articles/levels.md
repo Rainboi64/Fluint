@@ -16,11 +16,11 @@ level-run two-rooms.json
 level-picture top --section 1.5
 level-edit {"op": "create_box", "name": "crate", "min": [1,0,1], "max": [2,1,2], "material": "wood"}
 level-history undo
-level-save two-rooms.fluint
+level-save two-rooms
 level-export glb
 ```
 
-`--project <folder>` chooses another project folder. Commands cannot read or write level files outside of it. `level-operations` lists what `level-edit` accepts, `level-operations create_room subtract` explains these two with their defaults, `level-operations all` everything.
+`--project <folder>` chooses another project folder. Commands cannot read or write files outside of it; see [Project files](project-files.md). `level-operations` lists what `level-edit` accepts, `level-operations create_room subtract` explains these two with their defaults, `level-operations all` everything.
 
 ![Plan of the sample level](../../samples/levels/pictures/plan.png)
 
@@ -88,7 +88,7 @@ context.Do("subtract", new { Objects = new[] { "house.south" }, Min = low, Max =
 | Contract (`Fluint.Layer`) | Lifetime | Implemented in | Who replaces or extends it |
 |---|---|---|---|
 | `ILevelEditor` | singleton | `Fluint.Levels.Editor` | replace, to change how edits, transactions and undo work |
-| `ILevelDocuments`, `ILevelPaths` | singleton | `Fluint.Levels.Editor` | replace |
+| `ILevelDocuments` | singleton | `Fluint.Levels.Editor` | replace |
 | `ILevelOperation` | instanced | `Fluint.Levels.Operations` | **add your own**: a new operation appears in `level-edit` by itself |
 | | | `Fluint.Levels.Blocks` | doors, windows, roofs, railings, spiral stairs |
 | `ISolidSplitter`, `ISolidSubtractor` | singleton | `Fluint.Levels.Operations` | replace, for a better cutting algorithm |
@@ -101,7 +101,8 @@ context.Do("subtract", new { Objects = new[] { "house.south" }, Min = low, Max =
 | `ILevelExporter` | instanced | `Fluint.Levels.Export` | **add your own**: a new format appears in `level-export` |
 | `ILevelViewRenderer` | singleton | `Fluint.Levels.Rendering` | replace |
 | `ICommand` | instanced | `Fluint.Levels.Commands` | add your own |
-| `ILevelFileStore` | host instance | `Fluint.Storage` | the program that hosts the modules |
+| `IVirtualFileSystem` | singleton | `Fluint.VirtualFileSystem.Base` | replace, to keep projects in another way |
+| `ILevelFileStore` | host instance | `Fluint.Storage` | the program that hosts the modules; only reads old files |
 
 No module refers to another one, and none keeps state: documents, sessions and undo histories are plain data that the host holds. That is why all modules can be replaced while a level is open.
 
@@ -114,6 +115,23 @@ The question is: *would two implementations that differ here corrupt documents o
 - **Stays**: `Solid`, `SolidTopology` (what "neighbour" and "closed" mean), `TextureMapping.Project` (what the stored numbers mean), `LevelJson` (the file and request format), and the parts of `PolygonMath` with one right answer, such as an area or a normal.
 - **In modules**: triangulation, cutting, validation, comparing, path rules, every operation. There are several good ways to do these.
 
-## Project files
+## Level files
 
-A `.fluint` file is an SQLite database with the application id `FLPR`: a row per object, and a row of JSON per component. Saving is one transaction. Components that this version does not know are kept as they are.
+A level is a text file, `levels/<name>.level`. The first line is about the file, and then there is one line of JSON for each object with all of its components:
+
+```
+{"fluint_level":1,"unit":"metre","axes":"right-handed, x east, y up, z south"}
+{"id":"ead488b70676c6f8-1","fluint.name":{"value":"lamps"},"fluint.group":{}}
+{"id":"ead488b70676c6f8-2","fluint.name":{"value":"lamp"},"fluint.entity":{"class_name":"light","properties":{"intensity":5}},"fluint.member":{"group":"ead488b70676c6f8-1"},"fluint.transform":{"position":[2,2.4,3],"rotation":[0,0,0,1]}}
+```
+
+- Objects are sorted by id, and in a line the name comes first and the other components follow in the order of the alphabet. So a moved door is one changed line in Git, and saving an unchanged level gives the same bytes.
+- It is UTF-8 with `\n` on every system. Reading also accepts the line ends of Windows and objects in another order, as a merge may leave them.
+- Components that this version does not know are kept as they are.
+- A damaged file is refused with the line and the reason, and so is one with an unresolved merge conflict. Nothing is guessed.
+
+`LevelDocuments` does this, in a module, with the text itself in `LevelText`.
+
+**When the file changes while the level is open**, for example by a Git checkout, saving refuses. `level-save --overwrite` replaces the file, `level-open <name> --reload` reads it again and loses unsaved changes. In the map editor, "Save as" with the same name replaces it, and opening it again reads it. The content is compared and not the time, so going to another branch and back is no change.
+
+**Files of older versions** (`.fluint`, an SQLite database) can be opened. Saving such a level writes `levels/<name>.level` and leaves the old file as it was.

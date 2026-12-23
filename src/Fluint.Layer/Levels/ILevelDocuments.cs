@@ -12,55 +12,71 @@ using Fluint.Layer.Ecs;
 namespace Fluint.Layer.Levels;
 
 /// <summary>
-///     Creates documents and moves them to and from project files. Stateless: it does not remember what it opened.
+///     Creates documents and moves them to and from the files of the project. Stateless: it does not remember what it opened.
 ///     Keep the documents in <see cref="LevelWorkspace" /> or your own field.
 /// </summary>
+/// <remarks>
+///     A level is a text file (<c>.level</c>) with one object per line, so that Git shows and merges changes object by object.
+///     Files of older versions (<c>.fluint</c>, a database) can be opened but are never written: such a level is saved as a new
+///     file. All paths are those of <see cref="VirtualFileSystem.IVirtualFileSystem" />.
+/// </remarks>
 [Initialization(InitializationMethod.Singleton)]
 public interface ILevelDocuments : IModule
 {
     /// <summary>A new, empty document that is not in a file yet.</summary>
     LevelDocument Create();
 
-    /// <summary>Reads a project file (<c>.fluint</c>).</summary>
-    /// <exception cref="LevelEditException">The file does not exist, is no project file, or is damaged.</exception>
+    /// <summary>Reads a level, in the new or the old form.</summary>
+    /// <exception cref="LevelEditException">The file does not exist, is no level, or is damaged. It says in which line.</exception>
     LevelDocument Open(string path);
 
     /// <summary>
-    ///     Writes the document to a project file. Either all of it is written or, if anything fails, the file stays
+    ///     Writes the document to a <c>.level</c> file. Either all of it is written or, if anything fails, the file stays
     ///     as it was.
     /// </summary>
     /// <param name="document">What to save. It afterwards counts as unmodified and remembers the path.</param>
-    /// <param name="path">Null means the file it came from.</param>
-    /// <exception cref="LevelEditException">No path is known, or the file cannot be written.</exception>
-    void Save(LevelDocument document, string? path = null);
+    /// <param name="path">Null means the file it came from; see <see cref="LevelFiles.SavePathOf" />.</param>
+    /// <param name="overwrite">
+    ///     Replace the file also when it holds something this document does not come from: another level, or what another
+    ///     program wrote since (<see cref="HasChangedOnDisk" />).
+    /// </param>
+    /// <exception cref="LevelEditException">
+    ///     No path is known, the file cannot be written, or it would need <paramref name="overwrite" />: then the code is
+    ///     <c>file_exists</c> or <c>changed_on_disk</c>.
+    /// </exception>
+    void Save(LevelDocument document, string? path = null, bool overwrite = false);
+
+    /// <summary>
+    ///     Whether the document's file was changed, moved or deleted by something else since it was opened or saved, for
+    ///     example by a Git checkout. False for a document without a file. It reads the file.
+    /// </summary>
+    bool HasChangedOnDisk(LevelDocument document);
 }
 
 /// <summary>
-///     Stores a level in a file as rows of text. Implemented by the host, not by a module.
+///     Reads the levels of older versions. Implemented by the host, not by a module.
 /// </summary>
 /// <remarks>
-///     The project file is a SQLite database, and SQLite needs a native library that is only found next to the
-///     executable. So the host implements this contract and registers it with <c>ModuleCollection.AddInstance</c>,
-///     as it does for <see cref="Storage.IApplicationStorage" />; it is no <see cref="IModule" /> and the scan never finds
-///     it. It knows nothing about component types: <see cref="ILevelDocuments" /> turns components into text and
-///     back, so new kinds of components need no change on the host side.
+///     Such a file is a SQLite database, and SQLite needs a native library that is only found next to the executable. So the
+///     host implements this contract and registers it with <c>ModuleCollection.AddInstance</c>, as it does for
+///     <see cref="Storage.IApplicationStorage" />; it is no <see cref="IModule" /> and the scan never finds it. It gets the
+///     content and not a path, so the file itself is never touched, and it knows nothing about component types.
 /// </remarks>
 public interface ILevelFileStore
 {
-    /// <summary>Replaces the contents of the file, in one transaction. Creates the file when there is none.</summary>
-    /// <exception cref="LevelEditException">The file is something else, or cannot be written.</exception>
-    void Write(string path, LevelFile content);
-
-    /// <exception cref="LevelEditException">The file does not exist, is something else, or is damaged.</exception>
-    LevelFile Read(string path);
+    /// <param name="content">The bytes of the <c>.fluint</c> file.</param>
+    /// <param name="log">
+    ///     Those of the file beside it that ends in <c>-wal</c>. There is one when the program was ended while saving, and it
+    ///     holds the last changes.
+    /// </param>
+    /// <exception cref="LevelEditException">It is something else, or is damaged.</exception>
+    LevelFile Read(byte[] content, byte[]? log = null);
 }
 
-/// <summary>The contents of a project file.</summary>
+/// <summary>The contents of a level's file, whatever its form.</summary>
 /// <param name="Objects">Every object, including those without components.</param>
 /// <param name="Components">The components.</param>
-/// <param name="Metadata">Facts about the file as a whole, such as the unit and the axes.</param>
-public sealed record LevelFile(IReadOnlyList<StableId> Objects, IReadOnlyList<LevelFileComponent> Components,
-    IReadOnlyDictionary<string, string> Metadata);
+public sealed record LevelFile(IReadOnlyList<StableId> Objects, IReadOnlyList<LevelFileComponent> Components);
 
 /// <summary>One component as text.</summary>
 /// <param name="ObjectId">The object it belongs to.</param>

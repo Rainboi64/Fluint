@@ -7,6 +7,8 @@
 using System.Collections.Concurrent;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Runtime;
+using Fluint.Layer.VirtualFileSystem;
 using Fluint.Storage;
 using Xunit;
 
@@ -19,13 +21,17 @@ internal sealed class TestHost : IDisposable
 {
     private static readonly ConcurrentDictionary<string, ModuleManifest> Manifests = new();
 
-    public TestHost(string folder = "base", LevelWorkspace? workspace = null)
+    public TestHost(string folder = "base", LevelWorkspace? workspace = null, ModuleStore? modules = null)
     {
         Workspace = workspace ?? new LevelWorkspace(Path.Combine(AppContext.BaseDirectory, "projects"));
         Modules = ModulesManager.LoadManifest(ManifestOf(folder), configure: services =>
         {
             services.AddInstance<ILevelFileStore>(new LevelFileStore());
             services.AddInstance(Workspace);
+            if (modules != null)
+            {
+                services.AddInstance(modules);
+            }
         });
         Packet = Modules.GenerateModulePacket(null);
     }
@@ -41,6 +47,8 @@ internal sealed class TestHost : IDisposable
     public ILevelQueries Queries => Packet.GetSingleton<ILevelQueries>();
 
     public ILevelDocuments Documents => Packet.GetSingleton<ILevelDocuments>();
+
+    public IVirtualFileSystem Project => Packet.GetSingleton<IVirtualFileSystem>();
 
     public ILevelExport Export => Packet.GetSingleton<ILevelExport>();
 

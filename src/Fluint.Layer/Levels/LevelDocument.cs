@@ -56,8 +56,21 @@ public sealed class LevelDocument
         get;
     }
 
-    /// <summary>The project file this document was read from or last saved to, or null.</summary>
+    /// <summary>
+    ///     The file this document was read from or last saved to, as a path in the project such as
+    ///     <c>levels/house.level</c>, or null.
+    /// </summary>
     public string? Path
+    {
+        get;
+        set;
+    }
+
+    /// <summary>
+    ///     What was in that file then, as a short text. <see cref="ILevelDocuments" /> compares it, so that a save does not
+    ///     replace what another program wrote since.
+    /// </summary>
+    public string? FileFingerprint
     {
         get;
         set;
