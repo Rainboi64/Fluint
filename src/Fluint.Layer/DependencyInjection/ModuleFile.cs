@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using Fluint.Layer.Ecs;
@@ -69,6 +70,32 @@ internal sealed record ModuleFile(
         catch (BadImageFormatException)
         {
             return null;
+        }
+    }
+
+    /// <summary>Whether the DLL carries an assembly attribute of one of these types.</summary>
+    public static bool HasAttribute(string path, params Type[] attributes)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+            using var file = new PEReader(stream);
+
+            if (!file.HasMetadata || file.GetMetadataReader() is not { IsAssembly: true } metadata)
+            {
+                return false;
+            }
+
+            return metadata.GetAssemblyDefinition().GetCustomAttributes()
+                .Select(handle => metadata.GetCustomAttribute(handle).Constructor)
+                .Where(constructor => constructor.Kind == HandleKind.MemberReference)
+                .Select(constructor => metadata.GetMemberReference((MemberReferenceHandle)constructor).Parent)
+                .Any(parent => parent.Kind == HandleKind.TypeReference
+                               && attributes.Any(type => Is(metadata, (TypeReferenceHandle)parent, type)));
+        }
+        catch (Exception exception) when (exception is IOException or BadImageFormatException)
+        {
+            return false;
         }
     }
 

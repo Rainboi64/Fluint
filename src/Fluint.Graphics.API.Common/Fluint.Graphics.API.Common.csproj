@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- What every graphics backend shares, whichever API it drives: the window, input, the ImGui renderer, command
+         recording, resource bookkeeping, shader sources and the shader compiler. It contains no OpenGL, Metal or
+         Vulkan call. -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Platforms>AnyCPU;x64;x86</Platforms>
+        <Configurations>Debug;Release;Debug With Modules Setup;Release With Modules Setup</Configurations>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="ImGui.NET" Version="1.91.6.1"/>
+        <PackageReference Include="OpenTK" Version="4.9.4"/>
+        <PackageReference Include="Silk.NET.Shaderc" Version="2.23.0"/>
+        <PackageReference Include="Silk.NET.SPIRV.Cross" Version="2.23.0"/>
+        <PackageReference Include="SixLabors.ImageSharp" Version="3.2.1"/>
+        <ProjectReference Include="..\Fluint.Layer\Fluint.Layer.csproj"/>
+    </ItemGroup>
+
+    <!-- One set of GLSL files for every backend. Content items travel with the assembly: each backend project that
+         references this one gets a shaders folder next to its copy of the DLL. -->
+    <ItemGroup>
+        <Content Include="shaders\**\*.glsl">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </Content>
+    </ItemGroup>
+
+</Project>

@@ -5,7 +5,7 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
+using Fluint.Graphics.API.Common;
 using Fluint.Layer.Graphics.API;
 using OpenTK.Graphics.OpenGL4;
 
@@ -17,9 +17,9 @@ namespace Fluint.Graphics.API.GLCommon;
 /// </summary>
 public sealed class GLInputLayout : GLResource, IInputLayout
 {
-    public GLInputLayout(GLDevice device, IEnumerable<GLVertexAttribute> attributes) : base(device)
+    public GLInputLayout(GLDevice device, IReadOnlyList<VertexElement> attributes) : base(device)
     {
-        Attributes = attributes.ToArray();
+        Attributes = attributes;
         Handle = device.CreateVertexArray(Attributes);
     }
 
@@ -31,47 +31,26 @@ public sealed class GLInputLayout : GLResource, IInputLayout
         get;
     }
 
-    public IReadOnlyList<GLVertexAttribute> Attributes
+    public IReadOnlyList<VertexElement> Attributes
     {
         get;
     }
 
-    public static GLInputLayout Create(GLDevice device, VertexType vertexType)
+    /// <summary>
+    ///     How OpenGL spells a vertex format: the type of one component, how many there are, and whether whole
+    ///     numbers are to be scaled to 0..1.
+    /// </summary>
+    public static (VertexAttribType Type, int Components, bool Normalized) Describe(Format format)
     {
-        // Offsets are byte offsets into the vertex struct of the same name in Fluint.Layer.Graphics.API.
-        GLVertexAttribute[] attributes = vertexType switch
+        return format switch
         {
-            VertexType.Unknown => [],
-            VertexType.Position =>
-            [
-                new GLVertexAttribute("i_position", 0, VertexAttribType.Float, 3, 0)
-            ],
-            VertexType.PositionColor =>
-            [
-                new GLVertexAttribute("i_position", 0, VertexAttribType.Float, 3, 0),
-                new GLVertexAttribute("i_color", 1, VertexAttribType.Float, 4, 12)
-            ],
-            VertexType.PositionNormal =>
-            [
-                new GLVertexAttribute("i_position", 0, VertexAttribType.Float, 3, 0),
-                new GLVertexAttribute("i_normal", 1, VertexAttribType.Float, 3, 12)
-            ],
-            VertexType.PositionTexture =>
-            [
-                new GLVertexAttribute("i_position", 0, VertexAttribType.Float, 3, 0),
-                new GLVertexAttribute("i_uv", 1, VertexAttribType.Float, 2, 12)
-            ],
-            VertexType.PositionTextureNormalTangent =>
-            [
-                new GLVertexAttribute("i_position", 0, VertexAttribType.Float, 3, 0),
-                new GLVertexAttribute("i_uv", 1, VertexAttribType.Float, 2, 12),
-                new GLVertexAttribute("i_normal", 2, VertexAttribType.Float, 3, 20),
-                new GLVertexAttribute("i_tangent", 3, VertexAttribType.Float, 3, 32)
-            ],
-            _ => throw new ArgumentOutOfRangeException(nameof(vertexType), vertexType, null)
+            Format.R32Float => (VertexAttribType.Float, 1, false),
+            Format.R32G32Float => (VertexAttribType.Float, 2, false),
+            Format.R32G32B32Float => (VertexAttribType.Float, 3, false),
+            Format.R32G32B32A32Float => (VertexAttribType.Float, 4, false),
+            Format.R8G8B8A8UNorm => (VertexAttribType.UnsignedByte, 4, true),
+            _ => throw new ArgumentOutOfRangeException(nameof(format), format, "Not a vertex format.")
         };
-
-        return new GLInputLayout(device, attributes);
     }
 
     internal static GLInputLayout From(IInputLayout layout)

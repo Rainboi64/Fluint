@@ -1,0 +1,65 @@
+//
+// LevelStatus.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Fluint.Layer.Commands;
+using Fluint.Layer.Levels;
+
+namespace Fluint.Levels.Commands;
+
+[Command("level", "Shows which levels are open, which one is current, what you can undo, your grid, and the project files. " +
+                  "Start here. All level commands work on the current level, in metres: x points east, y up and z south.",
+    Access = CommandAccess.Read)]
+public sealed class LevelStatus(LevelWorkspace? workspace = null) : LevelCommand<NoArguments>(workspace)
+{
+    protected override CommandResult Execute(NoArguments arguments)
+    {
+        var open = Workspace.Documents.Select((level, index) => new
+        {
+            Number = index + 1,
+            File = level.Path == null ? null : Path.GetFileName(level.Path),
+            Objects = level.Objects().Count,
+            Unsaved = level.IsModified,
+            Current = level == Workspace.Current
+        }).ToList();
+        var files = Directory.Exists(Workspace.ProjectFolder)
+            ? Directory.EnumerateFiles(Workspace.ProjectFolder, "*.fluint").Select(Path.GetFileName)
+                .Order(StringComparer.Ordinal).ToList()
+            : [];
+
+        var text = new StringBuilder();
+        foreach (var level in open)
+        {
+            text.AppendLine($"{(level.Current ? "*" : " ")} {level.Number}  {level.File ?? "(never saved)"}, {level.Objects} objects{(level.Unsaved ? ", unsaved changes" : "")}");
+        }
+
+        text.Append(open.Count == 0 ? "No level is open; use level-new or level-open. " : "");
+        text.Append($"Project folder: {Workspace.ProjectFolder} ({files.Count} levels)");
+        if (Workspace.Current == null)
+        {
+            return Answer(new { Open = open, Workspace.ProjectFolder, Files = files }, text.ToString());
+        }
+
+        var history = Session.History;
+        return Answer(new
+        {
+            Open = open,
+            Workspace.ProjectFolder,
+            Files = files,
+            You = new
+            {
+                Session.User,
+                Session.Grid,
+                CanUndo = history.Undo.Select(step => step.Label).Reverse().Take(10),
+                CanRedo = history.Redo.Select(step => step.Label).Reverse().Take(10),
+                Transaction = history.Transaction?.Label
+            }
+        }, text.ToString());
+    }
+}

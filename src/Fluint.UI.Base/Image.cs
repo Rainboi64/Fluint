@@ -42,7 +42,7 @@ public class Image : IImage
     {
         if (_texture is not null)
         {
-            ImGui.Image(_texture.View.NativeHandle, new Vector2(Size.X, Size.Y));
+            ImGui.Image(_texture.View.Id, new Vector2(Size.X, Size.Y));
             return;
         }
 

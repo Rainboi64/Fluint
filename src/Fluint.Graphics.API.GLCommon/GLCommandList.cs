@@ -4,9 +4,7 @@
 // Copyright (C) 2021 Yaman Alhalabi
 
 using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
-using System.Text;
+using Fluint.Graphics.API.Common;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Mathematics;
@@ -15,388 +13,30 @@ using OpenTK.Graphics.OpenGL4;
 namespace Fluint.Graphics.API.GLCommon;
 
 /// <summary>
-///     Records commands and later replays them as OpenGL calls.
-///     <para>
-///         The class has two halves that never run at the same time. The interface methods (the first half of the
-///         file) only append to <see cref="_commands" />: they make no OpenGL call and can therefore be used before
-///         anything is drawn. <see cref="Submit" /> (the second half) walks the recording and is the only place
-///         that talks to the driver.
-///     </para>
-///     <para>
-///         A replay starts with nothing bound. A list has to set the pipeline, buffers and textures it draws with
-///         itself, and may not rely on what an earlier list left behind. The one thing that does carry over is the
-///         render target.
-///     </para>
+///     Replays recorded commands as OpenGL calls, one after the other. OpenGL itself works like that, so there is
+///     little to translate.
 /// </summary>
-public sealed class GLCommandList : ICommandList
+public sealed class GLCommandList : CommandRecorder
 {
-    private const int MaxConstantBufferSlots = 16;
-
-    private enum CommandType : byte
-    {
-        Begin,
-        End,
-        SetPipeline,
-        Draw,
-        DrawIndexed,
-        SetViewport,
-        SetScissor,
-        SetPrimitiveTopology,
-        SetInputLayout,
-        SetBlendState,
-        SetDepthStencilState,
-        SetRasterizerState,
-        SetVertexBuffer,
-        SetIndexBuffer,
-        SetConstantBuffer,
-        UpdateConstantBuffer,
-        SetSampler,
-        SetTexture,
-        SetStructuredBuffer,
-        SetRenderTargets,
-        ClearRenderTarget,
-        ClearDepthStencil
-    }
-
-    /// <summary>
-    ///     One recorded call. It is a struct in a list, so recording a frame allocates nothing once the list has
-    ///     grown to its working size. Which fields are used depends on <see cref="Type" />.
-    /// </summary>
-    private struct Command
-    {
-        public CommandType Type;
-
-        /// <summary>The resource, state object or pass name the command refers to.</summary>
-        public object Target;
-
-        /// <summary>The depth-stencil view of <see cref="CommandType.SetRenderTargets" />.</summary>
-        public object Target2;
-
-        /// <summary>Counts, offsets, slots and rectangles.</summary>
-        public int A, B, C, D;
-
-        /// <summary>Clear colour, or clear depth in <see cref="X" />.</summary>
-        public float X, Y, Z, W;
-    }
-
-    private readonly List<Command> _commands = [];
     private readonly GLDevice _device;
 
-    // Values copied by UpdateConstantBuffer live here, back to back; the command remembers offset and length.
-    private byte[] _payload = new byte[512];
-    private int _payloadSize;
-
-    public GLCommandList(GLDevice device)
+    public GLCommandList(GLDevice device) : base(device)
     {
         _device = device;
     }
 
-    #region Recording
-
-    public void Clear()
-    {
-        _commands.Clear();
-        _payloadSize = 0;
-    }
-
-    public void Begin(string passName, IPipeline pipeline)
-    {
-        _commands.Add(new Command { Type = CommandType.Begin, Target = passName });
-
-        if (pipeline == null)
-        {
-            return;
-        }
-
-        _commands.Add(new Command { Type = CommandType.SetPipeline, Target = GLPipeline.From(pipeline) });
-
-        // "is not null" on purpose: Viewport overloads the != operator, and that overload dereferences its
-        // left operand.
-        if (pipeline.Viewport is not null)
-        {
-            SetViewport(pipeline.Viewport);
-        }
-    }
-
-    public void End()
-    {
-        _commands.Add(new Command { Type = CommandType.End });
-    }
-
-    public void ClearRenderTarget(TextureView renderTarget, Color4 clearColor)
-    {
-        _commands.Add(new Command
-        {
-            Type = CommandType.ClearRenderTarget,
-            Target = GLTextureView.From(renderTarget, nameof(renderTarget)),
-            X = clearColor.Red,
-            Y = clearColor.Green,
-            Z = clearColor.Blue,
-            W = clearColor.Alpha
-        });
-    }
-
-    public void ClearDepthStencil(TextureView depthStencil, float clearDepth, byte clearStencil)
-    {
-        _commands.Add(new Command
-        {
-            Type = CommandType.ClearDepthStencil,
-            Target = GLTextureView.From(depthStencil, nameof(depthStencil)),
-            X = clearDepth,
-            A = clearStencil
-        });
-    }
-
-    public void Draw(int vertexCount)
-    {
-        _commands.Add(new Command { Type = CommandType.Draw, A = vertexCount });
-    }
-
-    public void DrawIndexed(int indexCount, int indexOffset, int vertexOffset)
-    {
-        _commands.Add(new Command
-        {
-            Type = CommandType.DrawIndexed,
-            A = indexCount,
-            B = indexOffset,
-            C = vertexOffset
-        });
-    }
-
-    public void SetBlendState(IBlendState blendState)
-    {
-        _commands.Add(new Command { Type = CommandType.SetBlendState, Target = GLBlendState.From(blendState) });
-    }
-
-    public void SetDepthStencilState(IDepthStencilState depthStencilState)
-    {
-        _commands.Add(new Command
-        {
-            Type = CommandType.SetDepthStencilState,
-            Target = GLDepthStencilState.From(depthStencilState)
-        });
-    }
-
-    public void SetRasterizerState(IRasterizerState rasterizerState)
-    {
-        _commands.Add(new Command
-        {
-            Type = CommandType.SetRasterizerState,
-            Target = GLRasterizerState.From(rasterizerState)
-        });
-    }
-
-    public void SetConstantBuffer(IConstantBuffer buffer, int slot, BufferScope bufferScope = BufferScope.Global)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(slot);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(slot, MaxConstantBufferSlots);
-
-        // OpenGL binds a uniform buffer for the whole program, so bufferScope has nothing to select here.
-        _commands.Add(new Command
-        {
-            Type = CommandType.SetConstantBuffer,
-            Target = Own<GLConstantBuffer>(buffer, nameof(buffer)),
-            A = slot
-        });
-    }
-
-    public void UpdateConstantBuffer<T>(IConstantBuffer buffer, in T constants) where T : unmanaged
-    {
-        var target = Own<GLConstantBuffer>(buffer, nameof(buffer));
-        var bytes = MemoryMarshal.AsBytes(new ReadOnlySpan<T>(in constants));
-
-        if (bytes.Length > target.SizeInBytes)
-        {
-            throw new ArgumentException(
-                $"{typeof(T).Name} is {bytes.Length} bytes but the constant buffer holds {target.SizeInBytes}.",
-                nameof(constants));
-        }
-
-        // The copy is the point: the caller's value may change or go away before Submit runs.
-        if (_payloadSize + bytes.Length > _payload.Length)
-        {
-            Array.Resize(ref _payload, Math.Max(_payload.Length * 2, _payloadSize + bytes.Length));
-        }
-
-        bytes.CopyTo(_payload.AsSpan(_payloadSize));
-
-        _commands.Add(new Command
-        {
-            Type = CommandType.UpdateConstantBuffer,
-            Target = target,
-            A = _payloadSize,
-            B = bytes.Length
-        });
-
-        _payloadSize += bytes.Length;
-    }
-
-    public void SetIndexBuffer(IIndexBuffer indexBuffer)
-    {
-        _commands.Add(new Command
-        {
-            Type = CommandType.SetIndexBuffer,
-            Target = Own<GLIndexBuffer>(indexBuffer, nameof(indexBuffer))
-        });
-    }
-
-    public void SetInputLayout(IInputLayout inputLayout)
-    {
-        _commands.Add(new Command { Type = CommandType.SetInputLayout, Target = GLInputLayout.From(inputLayout) });
-    }
-
-    public void SetPrimitiveTopology(PrimitiveTopology primitiveTopology)
-    {
-        _commands.Add(new Command
-        {
-            Type = CommandType.SetPrimitiveTopology,
-            A = (int)primitiveTopology.ToOpenTK()
-        });
-    }
-
-    public void SetRenderTarget(TextureView renderTarget, TextureView depthStencilView)
-    {
-        SetRenderTargets(renderTarget == null ? [] : [renderTarget], depthStencilView);
-    }
-
-    public void SetRenderTargets(TextureView[] renderTargets, TextureView depthStencilView)
-    {
-        renderTargets ??= [];
-
-        // A private copy, so the caller can reuse its array.
-        var colors = new GLTextureView[renderTargets.Length];
-        for (var i = 0; i < colors.Length; i++)
-        {
-            colors[i] = GLTextureView.From(renderTargets[i], nameof(renderTargets)) ??
-                        throw new ArgumentNullException(nameof(renderTargets), "A render target is null.");
-        }
-
-        _commands.Add(new Command
-        {
-            Type = CommandType.SetRenderTargets,
-            Target = colors,
-            Target2 = GLTextureView.From(depthStencilView, nameof(depthStencilView))
-        });
-    }
-
-    public void SetSampler(ISampler sampler, int slot)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(slot);
-
-        _commands.Add(new Command
-        {
-            Type = CommandType.SetSampler,
-            Target = sampler == null ? null : Own<GLSampler>(sampler, nameof(sampler)),
-            A = slot
-        });
-    }
-
-    public void SetScissorRectangle(Rectangle rectangle)
-    {
-        _commands.Add(new Command
-        {
-            Type = CommandType.SetScissor,
-            A = rectangle.X,
-            B = rectangle.Y,
-            C = rectangle.Width,
-            D = rectangle.Height
-        });
-    }
-
-    public void SetTexture(TextureView textureView, int slot)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(slot);
-
-        _commands.Add(new Command
-        {
-            Type = CommandType.SetTexture,
-            Target = GLTextureView.From(textureView, nameof(textureView)),
-            A = slot
-        });
-    }
-
-    public void SetStructuredBuffer(IStructuredBuffer buffer, int slot)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(slot);
-
-        _commands.Add(new Command
-        {
-            Type = CommandType.SetStructuredBuffer,
-            Target = Own<GLStructuredBuffer>(buffer, nameof(buffer)),
-            A = slot
-        });
-    }
-
-    public void SetVertexBuffer(IVertexBuffer vertexBuffer)
-    {
-        _commands.Add(new Command
-        {
-            Type = CommandType.SetVertexBuffer,
-            Target = Own<GLVertexBuffer>(vertexBuffer, nameof(vertexBuffer))
-        });
-    }
-
-    public void SetViewport(Viewport viewport)
-    {
-        ArgumentNullException.ThrowIfNull(viewport);
-
-        // Viewport is a class that its owner keeps changing; the numbers are copied so the recording holds the
-        // value it had when the pass was recorded.
-        _commands.Add(new Command
-        {
-            Type = CommandType.SetViewport,
-            A = viewport.X,
-            B = viewport.Y,
-            C = viewport.Width,
-            D = viewport.Height
-        });
-    }
-
-    public override string ToString()
-    {
-        var text = new StringBuilder();
-        foreach (var command in _commands)
-        {
-            text.Append(command.Type);
-            if (command.Target != null)
-            {
-                text.Append(' ').Append(command.Target is string name ? name : command.Target.GetType().Name);
-            }
-
-            text.AppendLine();
-        }
-
-        return text.ToString();
-    }
-
-    /// <summary>
-    ///     Checks at record time that a resource belongs to this backend, so a mistake is reported where it was made
-    ///     and not later, in the middle of a replay.
-    /// </summary>
-    private static T Own<T>(object resource, string parameterName) where T : GLResource
-    {
-        return resource as T ?? throw new ArgumentException(
-            resource == null
-                ? "A resource is required."
-                : $"{resource.GetType().Name} was not created by the OpenGL backend.", parameterName);
-    }
-
-    #endregion
-
-    #region Replay
-
     // What the replay has bound so far. OpenGL could be asked for most of this, but asking is slow and the list
     // already knows, because it made the calls.
-    private readonly GLConstantBuffer[] _constantBuffers = new GLConstantBuffer[MaxConstantBufferSlots];
-    private GLDepthStencilState _depthStencil;
+    private readonly BackendConstantBuffer[] _constantBuffers = new BackendConstantBuffer[MaxConstantBufferSlots];
+    private DepthStencilState _depthStencil;
     private GLIndexBuffer _indexBuffer;
     private GLInputLayout _layout;
     private string _passName;
     private GLPipeline _pipeline;
     private PrimitiveType _primitiveType;
-    private GLRasterizerState _rasterizer;
+    private RasterizerState _rasterizer;
 
-    public void Submit()
+    protected override void Replay(ReadOnlySpan<Command> commands)
     {
         _device.DiscardStaleErrors();
 
@@ -408,8 +48,6 @@ public sealed class GLCommandList : ICommandList
         _pipeline = null;
         _primitiveType = PrimitiveType.Triangles;
         _rasterizer = null;
-
-        var commands = CollectionsMarshal.AsSpan(_commands);
 
         for (var i = 0; i < commands.Length; i++)
         {
@@ -443,7 +81,7 @@ public sealed class GLCommandList : ICommandList
                 GL.UseProgram(_pipeline.Program);
 
                 // All of it, every time: whatever the previous pass or the UI renderer left behind is replaced.
-                _pipeline.Blend.Apply();
+                GLState.Apply(_pipeline.Blend);
                 ApplyDepthStencil(_pipeline.DepthStencil);
                 ApplyRasterizer(_pipeline.Rasterizer);
                 BindLayout(_pipeline.Layout);
@@ -459,23 +97,23 @@ public sealed class GLCommandList : ICommandList
                 break;
 
             case CommandType.SetPrimitiveTopology:
-                _primitiveType = (PrimitiveType)command.A;
+                _primitiveType = ((PrimitiveTopology)command.A).ToOpenTK();
                 break;
 
             case CommandType.SetInputLayout:
-                BindLayout((GLInputLayout)command.Target);
+                BindLayout(GLInputLayout.From((IInputLayout)command.Target));
                 break;
 
             case CommandType.SetBlendState:
-                ((GLBlendState)command.Target).Apply();
+                GLState.Apply((BlendState)command.Target);
                 break;
 
             case CommandType.SetDepthStencilState:
-                ApplyDepthStencil((GLDepthStencilState)command.Target);
+                ApplyDepthStencil((DepthStencilState)command.Target);
                 break;
 
             case CommandType.SetRasterizerState:
-                ApplyRasterizer((GLRasterizerState)command.Target);
+                ApplyRasterizer((RasterizerState)command.Target);
                 break;
 
             case CommandType.SetVertexBuffer:
@@ -501,7 +139,7 @@ public sealed class GLCommandList : ICommandList
             }
 
             case CommandType.UpdateConstantBuffer:
-                Alive((GLConstantBuffer)command.Target).Update(_payload.AsSpan(command.A, command.B));
+                Alive((GLConstantBuffer)command.Target).Update(Payload(in command));
                 break;
 
             case CommandType.SetSampler:
@@ -522,7 +160,7 @@ public sealed class GLCommandList : ICommandList
                 break;
 
             case CommandType.SetRenderTargets:
-                _device.SetRenderTargets((GLTextureView[])command.Target, (GLTextureView)command.Target2);
+                _device.SetRenderTargets(Array.ConvertAll((BackendTextureView[])command.Target, view => (GLTextureView)view), (GLTextureView)command.Target2);
                 break;
 
             case CommandType.ClearRenderTarget:
@@ -556,16 +194,16 @@ public sealed class GLCommandList : ICommandList
         }
     }
 
-    private void ApplyDepthStencil(GLDepthStencilState state)
+    private void ApplyDepthStencil(DepthStencilState state)
     {
         _depthStencil = state;
-        state.Apply();
+        GLState.Apply(state);
     }
 
-    private void ApplyRasterizer(GLRasterizerState state)
+    private void ApplyRasterizer(RasterizerState state)
     {
         _rasterizer = state;
-        state.Apply();
+        GLState.Apply(state);
     }
 
     private void BindLayout(GLInputLayout layout)
@@ -672,29 +310,13 @@ public sealed class GLCommandList : ICommandList
                 $"pass '{_passName}': a draw was recorded without a pipeline");
         }
 
-        foreach (var block in _pipeline.UniformBlocks)
-        {
-            var buffer = block.Slot < MaxConstantBufferSlots ? _constantBuffers[block.Slot] : null;
-
-            if (buffer == null)
-            {
-                throw new EngineApiException(_device.BackendName,
-                    $"pass '{_passName}': shader block '{block.Name}' reads constant buffer slot {block.Slot}, but this list bound nothing there");
-            }
-
-            if (buffer.SizeInBytes < block.SizeInBytes)
-            {
-                throw new EngineApiException(_device.BackendName,
-                    $"pass '{_passName}': shader block '{block.Name}' reads {block.SizeInBytes} bytes from slot {block.Slot}, but the constant buffer bound there holds only {buffer.SizeInBytes}");
-            }
-        }
+        _pipeline.CheckConstantBuffers(_passName, _constantBuffers);
     }
 
-    private static T Alive<T>(T resource) where T : GLResource
+    private static T Alive<T>(T resource) where T : GraphicsResource
     {
         resource.ThrowIfDisposed();
         return resource;
     }
 
-    #endregion
 }

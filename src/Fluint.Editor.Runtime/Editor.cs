@@ -44,7 +44,11 @@ public static class Editor
         // method returns. The modules receive it through the container; they never open it themselves.
         using var storage = ApplicationDatabase.OpenForHost(manifest.CommandLineArguments, ConsoleHelper.WriteWarning);
 
-        var manager = new InstanceManager(manifest, configureServices: storage.RegisterWith);
+        var manager = new InstanceManager(manifest, configureServices: services =>
+        {
+            storage.RegisterWith(services);
+            LevelFileStore.RegisterWith(services, manifest.CommandLineArguments);
+        });
 
         if (manifest.CommandLineArguments.Any(x => x.ToUpper() == "--SDK"))
         {

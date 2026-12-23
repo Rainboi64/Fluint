@@ -46,4 +46,14 @@ public class McpConfiguration : IConfiguration
         get;
         set;
     } = [];
+
+    /// <summary>
+    ///     Write everything clients send, and what they get back, to <c>logs/mcp-traffic.jsonl</c>. See
+    ///     <see cref="McpTrafficLog" />.
+    /// </summary>
+    public bool LogTraffic
+    {
+        get;
+        set;
+    } = true;
 }

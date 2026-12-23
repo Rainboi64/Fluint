@@ -5,13 +5,15 @@
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Runtime.InteropServices;
+using Fluint.Graphics.API.Common;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Mathematics;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Windowing.Common;
+using OpenTK.Windowing.Desktop;
 using OpenTK.Windowing.GraphicsLibraryFramework;
 using ErrorCode = OpenTK.Graphics.OpenGL4.ErrorCode;
 
@@ -36,16 +38,10 @@ namespace Fluint.Graphics.API.GLCommon;
 ///         </item>
 ///     </list>
 ///     <para>
-///         This base class deliberately does not implement <see cref="IGraphicsDevice" /> itself. Fluint's module
-///         scanner registers every class that implements a module interface, abstract ones included, so an
-///         abstract device here would compete with the real backend for the <see cref="IGraphicsDevice" /> slot.
-///         The concrete backend class declares the interface; this class supplies the members.
-///     </para>
-///     <para>
 ///         Like all of OpenGL, a device may only be used on the thread that owns the context.
 ///     </para>
 /// </summary>
-public abstract class GLDevice : IDisposable
+public abstract class GLDevice : GraphicsDeviceBase
 {
     // The driver keeps a raw function pointer to this delegate, so it must stay reachable for as long as the
     // context lives; a local or a lambda would be collected.
@@ -53,21 +49,13 @@ public abstract class GLDevice : IDisposable
 
     private readonly HashSet<string> _extensions = [];
     private readonly List<FramebufferEntry> _framebuffers = [];
-    private readonly ModulePacket _packet;
-    private readonly List<GLResource> _resources = [];
-    private bool _disposed;
-    private ILogger _logger;
     private string _pendingDebugError;
 
-    protected GLDevice(ModulePacket packet)
-    {
-        _packet = packet;
-        ValidateEveryCommand = Environment.GetEnvironmentVariable("FLUINT_GL_VALIDATE") == "1";
-    }
+    private NativeWindow _window;
 
-    public abstract string BackendName
+    protected GLDevice(ModulePacket packet) : base(packet)
     {
-        get;
+        ValidateEveryCommand = Environment.GetEnvironmentVariable("FLUINT_GL_VALIDATE") == "1";
     }
 
     /// <summary>
@@ -92,9 +80,7 @@ public abstract class GLDevice : IDisposable
     /// </summary>
     public virtual ContextFlags ContextFlags => ContextFlags.ForwardCompatible;
 
-    public bool IsTextureOriginBottomLeft => true;
-
-    public int LiveResourceCount => _resources.Count;
+    public override bool IsTextureOriginBottomLeft => true;
 
     /// <summary>
     ///     The version of the context that was actually created; null until <see cref="InitializeContext" /> ran.
@@ -125,17 +111,11 @@ public abstract class GLDevice : IDisposable
         set;
     }
 
-    public ILogger Logger
-    {
-        get => _logger ??= _packet?.GetSingleton<ILogger>();
-        set => _logger = value;
-    }
-
     /// <summary>
     ///     The device behind the <see cref="IGraphicsDevice" /> the module system handed out, or a clear error when
     ///     OpenGL code is running without an OpenGL backend.
     /// </summary>
-    public static GLDevice From(IGraphicsDevice device)
+    public new static GLDevice From(IGraphicsDevice device)
     {
         return device as GLDevice ?? throw new EngineApiException("OpenGL",
             $"the active graphics device ({device?.BackendName ?? "none"}) is not an OpenGL device");
@@ -143,12 +123,24 @@ public abstract class GLDevice : IDisposable
 
     #region Context
 
-    /// <summary>
-    ///     Called once, right after the window created the context: checks that the context is new enough and
-    ///     turns on the driver's debug output where it exists.
-    /// </summary>
-    public void InitializeContext()
+    public override void ConfigureWindow(NativeWindowSettings settings)
     {
+        settings.API = ContextAPI.OpenGL;
+        settings.Profile = ContextProfile.Core;
+        settings.Flags = ContextFlags;
+        settings.APIVersion = ContextVersion;
+        settings.DepthBits = 24;
+    }
+
+    /// <summary>
+    ///     Checks that the context the window created is new enough and turns on the driver's debug output where it
+    ///     exists.
+    /// </summary>
+    public override void AttachWindow(NativeWindow window)
+    {
+        _window = window;
+        window.MakeCurrent();
+
         ActualVersion = new Version(GL.GetInteger(GetPName.MajorVersion), GL.GetInteger(GetPName.MinorVersion));
 
         Logger?.Information("[{0}] OpenGL {1}, GLSL {2}", BackendName, GL.GetString(StringName.Version),
@@ -186,6 +178,62 @@ public abstract class GLDevice : IDisposable
         }
     }
 
+    public override void BeginFrame(Color4 clearColor)
+    {
+        SetRenderTargets([], null);
+        GL.Viewport(0, 0, _window.FramebufferSize.X, _window.FramebufferSize.Y);
+        GL.Disable(EnableCap.ScissorTest);
+        GL.ColorMask(true, true, true, true);
+        GL.DepthMask(true);
+        GL.ClearColor(clearColor.Red, clearColor.Green, clearColor.Blue, clearColor.Alpha);
+        GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit | ClearBufferMask.StencilBufferBit);
+    }
+
+    public override void EndFrame()
+    {
+        _window.Context.SwapBuffers();
+    }
+
+    public override void SetVSync(bool enabled)
+    {
+        _window.VSync = enabled ? VSyncMode.On : VSyncMode.Off;
+    }
+
+    /// <summary>
+    ///     OpenGL returns rows bottom first, and the bottom row of a render target is the one at v = 0, so the order
+    ///     already matches the contract.
+    /// </summary>
+    public override byte[] ReadTexture(TextureView view)
+    {
+        var glView = (GLTextureView)view;
+        glView.ThrowIfDisposed();
+
+        var format = GLFormat.From(glView.Format);
+        var pixels = new byte[glView.Width * glView.Height * TextureFormats.BytesPerPixel(glView.Format)];
+
+        GL.ActiveTexture(TextureUnit.Texture0);
+        GL.BindTexture(TextureTarget.Texture2D, glView.Name);
+        GL.PixelStore(PixelStoreParameter.PackAlignment, 1);
+        GL.GetTexImage(TextureTarget.Texture2D, 0, format.PixelFormat, format.PixelType, pixels);
+        GL.BindTexture(TextureTarget.Texture2D, 0);
+        return pixels;
+    }
+
+    public override ITexture CreateTexture(in TextureDescription description)
+    {
+        return new GLTexture(this, description);
+    }
+
+    public override IDepthBuffer CreateDepthBuffer(int width, int height, Format format)
+    {
+        return new GLRenderbuffer(this, width, height, format);
+    }
+
+    public override ICommandList CreateCommandList()
+    {
+        return new GLCommandList(this);
+    }
+
     public bool HasExtension(string name)
     {
         return _extensions.Contains(name);
@@ -218,7 +266,7 @@ public abstract class GLDevice : IDisposable
     ///     Forgets errors raised by code outside the command lists (the UI renderer, console commands) so they
     ///     are not blamed on the pass that happens to run next.
     /// </summary>
-    public void DiscardStaleErrors()
+    public override void DiscardStaleErrors()
     {
         if (_pendingDebugError != null)
         {
@@ -248,7 +296,7 @@ public abstract class GLDevice : IDisposable
     /// <summary>
     ///     Throws if the driver reported an error since the last check.
     /// </summary>
-    public void ThrowOnError(string where)
+    public override void ThrowOnError(string where)
     {
         var message = _pendingDebugError;
         _pendingDebugError = null;
@@ -277,57 +325,15 @@ public abstract class GLDevice : IDisposable
 
     #endregion
 
-    #region Resource ownership
-
-    internal void Register(GLResource resource)
+    protected override void DisposeDevice()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        _resources.Add(resource);
-    }
-
-    internal void Unregister(GLResource resource)
-    {
-        _resources.Remove(resource);
-    }
-
-    /// <summary>
-    ///     Releases every resource that is still alive, newest first. Call it while the context still exists.
-    /// </summary>
-    public void Dispose()
-    {
-        if (_disposed)
-        {
-            return;
-        }
-
-        if (_resources.Count > 0)
-        {
-            var summary = string.Join(", ", _resources
-                .GroupBy(resource => resource.GetType().Name)
-                .OrderBy(group => group.Key)
-                .Select(group => $"{group.Count()} {group.Key}"));
-
-            Logger?.Debug("[{0}] Releasing {1} resources that were still alive at shutdown: {2}", BackendName,
-                _resources.Count, summary);
-        }
-
-        // Dispose removes the resource from the list, so walk a copy.
-        var alive = _resources.ToArray();
-        for (var i = alive.Length - 1; i >= 0; i--)
-        {
-            alive[i].Dispose();
-        }
-
         foreach (var entry in _framebuffers)
         {
             GL.DeleteFramebuffer(entry.Framebuffer);
         }
 
         _framebuffers.Clear();
-        _disposed = true;
     }
-
-    #endregion
 
     #region Render targets
 
@@ -420,8 +426,10 @@ public abstract class GLDevice : IDisposable
     /// <summary>
     ///     Called when a texture or renderbuffer is released: every framebuffer that points at it is now useless.
     /// </summary>
-    internal void ReleaseFramebuffersUsing(GLTextureView view)
+    protected internal override void ForgetView(BackendTextureView view)
     {
+        base.ForgetView(view);
+
         for (var i = _framebuffers.Count - 1; i >= 0; i--)
         {
             var entry = _framebuffers[i];
@@ -439,27 +447,6 @@ public abstract class GLDevice : IDisposable
 
             GL.DeleteFramebuffer(entry.Framebuffer);
         }
-    }
-
-    // Texture names of colour targets whose pixels are stored with colour already multiplied by alpha. The UI
-    // renderer only receives a texture name from ImGui, so this is how it learns which blend to use for it.
-    private readonly HashSet<int> _premultipliedTextures = [];
-
-    internal void SetPremultiplied(int texture, bool premultiplied)
-    {
-        if (premultiplied)
-        {
-            _premultipliedTextures.Add(texture);
-        }
-        else
-        {
-            _premultipliedTextures.Remove(texture);
-        }
-    }
-
-    public bool IsPremultiplied(int texture)
-    {
-        return _premultipliedTextures.Contains(texture);
     }
 
     private static unsafe int GetWindowFramebufferHeight()
@@ -632,7 +619,7 @@ public abstract class GLDevice : IDisposable
     /// <summary>
     ///     Creates a vertex array object: the record of which buffer feeds which shader input.
     /// </summary>
-    public virtual int CreateVertexArray(IReadOnlyList<GLVertexAttribute> attributes)
+    public virtual int CreateVertexArray(IReadOnlyList<VertexElement> attributes)
     {
         // In 3.3 an attribute's format and the buffer it reads from are set by one call, so there is nothing to
         // describe until a buffer is attached.
@@ -642,7 +629,7 @@ public abstract class GLDevice : IDisposable
     /// <summary>
     ///     Points every attribute of <paramref name="vertexArray" /> at <paramref name="buffer" />.
     /// </summary>
-    public virtual void VertexArrayVertexBuffer(int vertexArray, IReadOnlyList<GLVertexAttribute> attributes,
+    public virtual void VertexArrayVertexBuffer(int vertexArray, IReadOnlyList<VertexElement> attributes,
         int buffer, int stride)
     {
         GL.BindVertexArray(vertexArray);
@@ -650,9 +637,10 @@ public abstract class GLDevice : IDisposable
 
         foreach (var attribute in attributes)
         {
-            GL.EnableVertexAttribArray(attribute.Index);
-            GL.VertexAttribPointer(attribute.Index, attribute.Components,
-                (VertexAttribPointerType)attribute.Type, false, stride, attribute.Offset);
+            GL.EnableVertexAttribArray(attribute.Location);
+            var (type, components, normalized) = GLInputLayout.Describe(attribute.Format);
+            GL.VertexAttribPointer(attribute.Location, components, (VertexAttribPointerType)type, normalized, stride,
+                attribute.Offset);
         }
     }
 

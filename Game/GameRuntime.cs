@@ -26,7 +26,11 @@ public static class BehindTheSun
         // Which modules are switched off or preferred is stored in here, so every program that loads modules opens it.
         using var storage = ApplicationDatabase.OpenForHost(manifest.CommandLineArguments, ConsoleHelper.WriteWarning);
 
-        var manager = new InstanceManager(manifest, configureServices: storage.RegisterWith);
+        var manager = new InstanceManager(manifest, configureServices: services =>
+        {
+            storage.RegisterWith(services);
+            LevelFileStore.RegisterWith(services, manifest.CommandLineArguments);
+        });
 
         var fluint = manager.CreateInstance<GameInstance>();
         var packet = manager.Instances[fluint].Packet;

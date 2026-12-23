@@ -500,6 +500,31 @@ public sealed class Registry
     }
 
     /// <summary>
+    ///     Copies the named components of one entity, sorted by type name: the part of <see cref="TakeSnapshot" />
+    ///     that concerns this entity. Empty for a local entity and for a stale handle.
+    /// </summary>
+    public IReadOnlyList<ComponentRecord> GetComponents(Entity entity)
+    {
+        var id = GetStableId(entity);
+        var components = new List<ComponentRecord>();
+        if (id.IsNone)
+        {
+            return components;
+        }
+
+        foreach (var pool in _poolOrder)
+        {
+            if (pool.Name != null && pool.Contains(entity))
+            {
+                components.Add(new ComponentRecord(id, pool.Name, pool.GetBoxed(pool.IndexOf(entity))));
+            }
+        }
+
+        components.Sort(static (left, right) => string.CompareOrdinal(left.TypeName, right.TypeName));
+        return components;
+    }
+
+    /// <summary>
     ///     Adds the contents of a snapshot to this registry. Nothing is added when the snapshot names an unknown
     ///     component type or an entity this registry already has.
     /// </summary>

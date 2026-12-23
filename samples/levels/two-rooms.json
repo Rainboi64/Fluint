@@ -1,0 +1,22 @@
+[
+  {"op": "create_room", "name": "hall", "min": [0, -0.2, 0], "max": [8, 3.2, 8], "material": "plaster", "floor_material": "planks", "ceiling_material": "plaster"},
+  {"op": "create_room", "name": "corridor", "min": [8, -0.2, 3], "max": [12, 2.8, 5], "open": ["east", "west"], "material": "brick", "floor_material": "stone"},
+  {"op": "create_room", "name": "gallery", "min": [12, -0.2, 0], "max": [20, 5.2, 8], "material": "plaster", "floor_material": "stone"},
+
+  {"op": "subtract", "min": [7.5, 0, 3.4], "max": [8.1, 2.2, 4.6], "objects": ["hall"], "material": "brick"},
+  {"op": "subtract", "min": [11.9, 0, 3.4], "max": [12.5, 2.2, 4.6], "objects": ["gallery"], "material": "brick"},
+  {"op": "subtract", "min": [19.5, 2.4, 2.5], "max": [20.5, 4.2, 5.5], "objects": ["gallery"], "material": "wood"},
+
+  {"op": "create_cylinder", "name": "pillar", "min": [3.6, 0, 3.6], "max": [4.4, 3, 4.4], "sides": 16, "material": "marble"},
+  {"op": "create_box", "name": "platform", "min": [16.8, 0, 0.2], "max": [19.8, 1.5, 7.8], "material": "stone"},
+  {"op": "create_stairs", "name": "stairs", "min": [14, 0, 3], "max": [16.8, 1.5, 5], "steps": 8, "rises": "east", "material": "stone"},
+  {"op": "set_material", "objects": ["platform"], "faces": "up", "material": "planks"},
+  {"op": "set_uv", "objects": ["hall.floor", "platform"], "faces": "up", "scale": [2, 2], "rotation": 90},
+
+  {"op": "create_layer", "name": "gameplay"},
+  {"op": "create_entity", "name": "spawn", "class": "player_start", "position": [1.5, 0, 6.5], "rotation": [0, -45, 0], "properties": {"team": 1}},
+  {"op": "create_entity", "name": "hall-light", "class": "light", "position": [2, 2.6, 2], "properties": {"intensity": 5, "color": [1, 0.9, 0.8]}},
+  {"op": "create_entity", "name": "gallery-light", "class": "light", "position": [15, 4.4, 1.5], "properties": {"intensity": 8, "color": [0.8, 0.9, 1]}},
+  {"op": "create_entity", "name": "trophy", "class": "pickup", "position": [18.5, 1.5, 4], "rotation": [0, 90, 0], "properties": {"item": "trophy", "respawns": false}},
+  {"op": "arrange", "objects": ["spawn", "trophy"], "layer": "gameplay"}
+]

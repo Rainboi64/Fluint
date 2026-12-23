@@ -5,6 +5,7 @@
 
 using System;
 using System.Collections.Generic;
+using Fluint.Graphics.API.Common;
 using Fluint.Graphics.API.GLCommon;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
@@ -12,8 +13,9 @@ using Fluint.Layer.Graphics.API;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Windowing.Common;
 
-// macOS never went past OpenGL 4.1, so this backend cannot start there.
-[assembly: GraphicsBackend("GL46", Family = "GL", Priority = 20, Platforms = ["windows", "linux"])]
+// macOS never went past OpenGL 4.1, so this backend cannot start there. Nobody has run it on real hardware yet, hence
+// the low priority: it has to be asked for.
+[assembly: GraphicsBackend("GL46", Family = "GL", Priority = 2, Platforms = ["windows", "linux"])]
 
 namespace Fluint.Graphics.API.GL46;
 
@@ -31,7 +33,7 @@ namespace Fluint.Graphics.API.GL46;
 ///         creation method is overridden together with the methods that edit its result.
 ///     </para>
 /// </summary>
-public sealed class GL46Device : GLDevice, IGraphicsDevice
+public sealed class GL46Device : GLDevice
 {
     public GL46Device(ModulePacket packet) : base(packet)
     {
@@ -162,7 +164,7 @@ public sealed class GL46Device : GLDevice, IGraphicsDevice
         }
     }
 
-    public override int CreateVertexArray(IReadOnlyList<GLVertexAttribute> attributes)
+    public override int CreateVertexArray(IReadOnlyList<VertexElement> attributes)
     {
         GL.CreateVertexArrays(1, out int vertexArray);
 
@@ -171,16 +173,18 @@ public sealed class GL46Device : GLDevice, IGraphicsDevice
         // single call that fills that binding.
         foreach (var attribute in attributes)
         {
-            GL.EnableVertexArrayAttrib(vertexArray, attribute.Index);
-            GL.VertexArrayAttribFormat(vertexArray, attribute.Index, attribute.Components, attribute.Type, false,
+            var (type, components, normalized) = GLInputLayout.Describe(attribute.Format);
+
+            GL.EnableVertexArrayAttrib(vertexArray, attribute.Location);
+            GL.VertexArrayAttribFormat(vertexArray, attribute.Location, components, type, normalized,
                 attribute.Offset);
-            GL.VertexArrayAttribBinding(vertexArray, attribute.Index, 0);
+            GL.VertexArrayAttribBinding(vertexArray, attribute.Location, 0);
         }
 
         return vertexArray;
     }
 
-    public override void VertexArrayVertexBuffer(int vertexArray, IReadOnlyList<GLVertexAttribute> attributes,
+    public override void VertexArrayVertexBuffer(int vertexArray, IReadOnlyList<VertexElement> attributes,
         int buffer, int stride)
     {
         GL.VertexArrayVertexBuffer(vertexArray, 0, buffer, IntPtr.Zero, stride);

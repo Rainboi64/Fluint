@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using Fluint.Layer.Runtime;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Fluint.Layer.Ecs;
@@ -39,7 +40,7 @@ public sealed class ModuleLoader
     public ModuleLoader(string modulesFolder)
     {
         _modulesFolder = Path.GetFullPath(modulesFolder);
-        NativeLibraries.ServeDefaultContextFrom(_modulesFolder);
+        ModuleNativeLibraries.Register(_modulesFolder);
     }
 
     internal IReadOnlyCollection<LoadedModule> Loaded

@@ -8,7 +8,7 @@ using Fluint.Graphics.API.GLCommon;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Graphics.API;
 
-[assembly: GraphicsBackend("GL33", Family = "GL", Priority = 10)]
+[assembly: GraphicsBackend("GL33", Aliases = ["OpenGL", "GL"], Family = "GL", Priority = 10)]
 
 namespace Fluint.Graphics.API.GL33;
 
@@ -20,7 +20,7 @@ namespace Fluint.Graphics.API.GL33;
 ///         names the backend and states which context and shading language version it wants.
 ///     </para>
 /// </summary>
-public sealed class GL33Device : GLDevice, IGraphicsDevice
+public sealed class GL33Device : GLDevice
 {
     public GL33Device(ModulePacket packet) : base(packet)
     {

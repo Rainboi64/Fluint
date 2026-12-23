@@ -1,7 +1,7 @@
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Modularity;
 
-// Modules shared by the OpenGL backends (window, input, UI renderer, factory). They are only meaningful together
+// Modules shared by the OpenGL backends (factory, console commands). They are only meaningful together
 // with one backend of the "GL" family; see GraphicsBackendAttribute.
 [assembly: GraphicsBackendFamily("GL")]
 

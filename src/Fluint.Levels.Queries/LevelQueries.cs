@@ -1,0 +1,254 @@
+//
+// LevelQueries.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Levels.Queries;
+
+/// <summary>Reads documents and answers questions about them.</summary>
+public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQueries
+{
+    public LevelDescription Describe(LevelDocument document, bool withGeometry = false)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var objects = document.Objects().Select(entity => Describe(document, entity, withGeometry)).ToList();
+        var materials = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var entity in document.Objects())
+        {
+            if (document.TryGetSolid(entity, out var solid))
+            {
+                foreach (var face in solid.Faces)
+                {
+                    materials[face.Material] = materials.GetValueOrDefault(face.Material) + 1;
+                }
+            }
+        }
+
+        return new LevelDescription
+        {
+            Bounds = Rounded(document.Bounds()),
+            Objects = objects,
+            Materials = materials,
+            ObjectsWithProblems = objects.Where(info => info.Problems != null).Select(info => info.Name).ToList()
+        };
+    }
+
+    public LevelObjectInfo Describe(LevelDocument document, Entity entity, bool withGeometry = false)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var registry = document.Registry;
+        var kind = document.KindOf(entity);
+        var hasPose = registry.TryGet<Pose>(entity, out var pose);
+        var isEntity = registry.TryGet<EntityClass>(entity, out var data);
+        var info = new LevelObjectInfo
+        {
+            Id = document.IdOf(entity),
+            Name = document.NameOf(entity),
+            Kind = kind,
+            Group = document.GroupOf(entity) is { } group ? document.NameOf(group) : null,
+            Layer = document.LayerOf(entity) is { } layer ? document.NameOf(layer) : null,
+            Hidden = document.IsHidden(entity) ? true : null,
+            Position = hasPose ? Rounded(pose.Position) : null,
+            Rotation = hasPose && pose.Rotation != Quaternion.Identity ? Rounded(Pose.RotationToDegrees(pose.Rotation)) : null,
+            Bounds = kind == LevelObjectKind.Entity ? null : Rounded(document.BoundsOf(entity)),
+            Members = kind == LevelObjectKind.Group ? document.MembersOf(entity).Select(document.NameOf).ToList() : null,
+            Class = isEntity ? data.ClassName : null,
+            Properties = isEntity && data.Properties.Count > 0 ? data.Properties : null
+        };
+
+        if (!document.TryGetSolid(entity, out var solid))
+        {
+            return info;
+        }
+
+        var report = Validate(solid);
+        return info with
+        {
+            Materials = solid.Faces.Select(face => face.Material).Distinct().Order(StringComparer.Ordinal).ToList(),
+            FaceCount = solid.Faces.Length,
+            VertexCount = solid.Vertices.Length,
+            Volume = report.Volume is { } volume ? Math.Round(volume, 5) : null,
+            Convex = report.IsConvex,
+            Problems = report.IsSound ? null : report.Problems,
+            Vertices = withGeometry
+                ? solid.Vertices.ToDictionary(vertex => vertex.Id, vertex => Rounded(pose.ToWorld(vertex.Position).ToVector3()))
+                : null,
+            Faces = withGeometry ? solid.Faces.Select(face => Describe(solid, face, pose)).ToList() : null
+        };
+    }
+
+    public SolidReport Validate(Solid solid)
+    {
+        ArgumentNullException.ThrowIfNull(solid);
+        return SolidValidator.Check(solid);
+    }
+
+    public IReadOnlyList<LevelRayHit> Raycast(LevelDocument document, Vector3 origin, Vector3 direction,
+        float maxDistance = float.PositiveInfinity)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var along = ((Double3)direction).Normalized();
+        if (along == Double3.Zero)
+        {
+            throw new LevelEditException("no_direction", "The direction is [0, 0, 0].", "Use for example [0, -1, 0] for down.");
+        }
+
+        var hits = new List<LevelRayHit>();
+        foreach (var entity in document.Objects())
+        {
+            if (document.IsHidden(entity) || !document.TryGetSolid(entity, out var solid))
+            {
+                continue;
+            }
+
+            var seen = new HashSet<int>(); // A ray through the line between two triangles of a face hits both.
+            foreach (var triangle in Triangles(solid, document.PoseOf(entity)))
+            {
+                var normal = triangle.AreaVector;
+                var towards = Double3.Dot(normal, along);
+                if (towards >= 0)
+                {
+                    continue; // The back of the face, or seen from the side.
+                }
+
+                var distance = Double3.Dot(normal, triangle.A - (Double3)origin) / towards;
+                var point = origin + along * distance;
+                if (distance >= 0 && distance <= maxDistance && SolidComparison.IsInside(point, triangle, normal)
+                    && seen.Add(triangle.Face))
+                {
+                    var facing = normal.Normalized().ToVector3();
+                    hits.Add(new LevelRayHit(document.IdOf(entity), document.NameOf(entity), triangle.Face,
+                        LevelAxes.Nearest(facing), Rounded(point.ToVector3()), Rounded(facing), Math.Round(distance, 5)));
+                }
+            }
+        }
+
+        return hits.OrderBy(hit => hit.Distance).ThenBy(hit => hit.Id).ThenBy(hit => hit.Face).ToList();
+    }
+
+    public IReadOnlyList<Entity> InBox(LevelDocument document, LevelBounds box, bool whole = false)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var boxSurface = BoxSurface(box);
+        return document.Objects().Where(entity =>
+        {
+            if (document.IsHidden(entity)
+                || document.KindOf(entity) is not (LevelObjectKind.Solid or LevelObjectKind.Entity)
+                || document.BoundsOf(entity) is not { } bounds)
+            {
+                return false;
+            }
+
+            if (box.Contains(bounds))
+            {
+                return true;
+            }
+
+            if (whole || !box.Overlaps(bounds) || !document.TryGetSolid(entity, out var solid))
+            {
+                return false;
+            }
+
+            // The boxes overlap; a slanted or hollow solid may still miss.
+            return !solid.Topology.IsClosed
+                   || SolidComparison.SharedVolume(Triangles(solid, document.PoseOf(entity)), boxSurface) > 1e-6;
+        }).ToList();
+    }
+
+    public SolidRelationInfo Compare(LevelDocument document, Entity first, Entity second)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        var (a, b) = (Surface(first), Surface(second));
+        double? shared = null;
+        if (a.Closed && b.Closed)
+        {
+            shared = SolidComparison.SharedVolume(a.Triangles, b.Triangles);
+
+            // Walls that touch can overlap by a rounding error. Spread over their whole surface that is a volume, so
+            // compare with the volume of a layer as thin as the tolerance.
+            var smaller = Math.Min(a.Triangles.Sum(t => t.AreaVector.Length), b.Triangles.Sum(t => t.AreaVector.Length));
+            if (shared > smaller / 2 * Solid.Tolerance)
+            {
+                return new SolidRelationInfo(SolidRelation.Overlapping, 0, null, null, Math.Round(shared.Value, 6),
+                    Rounded(document.BoundsOf(first)!.Value.Intersection(document.BoundsOf(second)!.Value)));
+            }
+
+            shared = 0;
+        }
+
+        var (from, to) = SolidComparison.Closest(a.Triangles, b.Triangles);
+        var gap = (to - from).Length;
+        var touching = gap <= Solid.Tolerance;
+        return new SolidRelationInfo(touching ? SolidRelation.Touching : SolidRelation.Apart,
+            touching ? 0 : Math.Round(gap, 5), Rounded(from.ToVector3()), Rounded(to.ToVector3()), shared, null);
+
+        (List<Triangle> Triangles, bool Closed) Surface(Entity entity)
+        {
+            if (!document.TryGetSolid(entity, out var solid))
+            {
+                throw new LevelEditException("not_a_solid", $"{document.NameOf(entity)} is not a solid.",
+                    "Only blocks can be compared.");
+            }
+
+            return (Triangles(solid, document.PoseOf(entity)), solid.Topology.IsClosed);
+        }
+    }
+
+    private static LevelFaceInfo Describe(Solid solid, SolidFace face, Pose pose)
+    {
+        var corners = solid.Corners(face);
+        var normal = pose.DirectionToWorld(solid.Normal(face)).ToVector3();
+        return new LevelFaceInfo(face.Id, LevelAxes.Nearest(normal), Rounded(normal),
+            Rounded(pose.ToWorld(PolygonMath.Center(corners)).ToVector3()),
+            Math.Round(PolygonMath.AreaVector(corners).Length, 5), face.Vertices, face.Material, face.Mapping);
+    }
+
+    // For reading only: 0.30000001 says nothing that 0.3 does not. Documents and exports keep the exact numbers.
+    private static Vector3 Rounded(Vector3 v)
+    {
+        return new Vector3(MathF.Round(v.X, 4) + 0f, MathF.Round(v.Y, 4) + 0f, MathF.Round(v.Z, 4) + 0f);
+    }
+
+    private static LevelBounds? Rounded(LevelBounds? bounds)
+    {
+        return bounds is { } box ? new LevelBounds(Rounded(box.Min), Rounded(box.Max)) : null;
+    }
+
+    private static List<Triangle> BoxSurface(LevelBounds box)
+    {
+        var c = box.Corners();
+        var surface = new List<Triangle>();
+        foreach (var quad in (int[][])[[0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5], [0, 2, 3, 1], [4, 5, 7, 6]])
+        {
+            surface.Add(new Triangle(c[quad[0]], c[quad[1]], c[quad[2]], 0));
+            surface.Add(new Triangle(c[quad[0]], c[quad[2]], c[quad[3]], 0));
+        }
+
+        return surface;
+    }
+
+    private List<Triangle> Triangles(Solid solid, Pose pose)
+    {
+        var result = new List<Triangle>();
+        foreach (var face in solid.Faces)
+        {
+            var corners = solid.Corners(face).Select(pose.ToWorld).ToArray();
+            var indices = triangulator.Triangulate(solid, face);
+            for (var i = 0; i < indices.Length; i += 3)
+            {
+                result.Add(new Triangle(corners[indices[i]], corners[indices[i + 1]], corners[indices[i + 2]], face.Id));
+            }
+        }
+
+        return result;
+    }
+}

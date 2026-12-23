@@ -8,18 +8,8 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="ImGui.NET" Version="1.91.6.1"/>
-        <PackageReference Include="OpenTK" Version="4.9.4"/>
-        <PackageReference Include="SixLabors.ImageSharp" Version="3.2.1"/>
+        <ProjectReference Include="..\Fluint.Graphics.API.Common\Fluint.Graphics.API.Common.csproj"/>
         <ProjectReference Include="..\Fluint.Layer\Fluint.Layer.csproj"/>
-    </ItemGroup>
-
-    <!-- One set of GLSL files for every OpenGL backend. Content items travel with the assembly: each backend
-         project that references this one gets a shaders folder next to its copy of the DLL. -->
-    <ItemGroup>
-        <Content Include="shaders\**\*.glsl">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-        </Content>
     </ItemGroup>
 
 </Project>

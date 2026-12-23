@@ -65,18 +65,21 @@ public sealed class McpHttpTransport : IDisposable
 
     private readonly HashSet<string> _allowedOrigins;
     private readonly McpToolServer _core;
+    private readonly McpTrafficLog _log;
     private readonly CancellationTokenSource _stopping = new();
     private readonly ConcurrentDictionary<string, Session> _sessions = new(StringComparer.Ordinal);
     private readonly McpAccessToken _token;
 
     private HttpListener _listener;
 
-    public McpHttpTransport(McpToolServer core, McpAccessToken token, int port, IEnumerable<string> allowedOrigins = null)
+    public McpHttpTransport(McpToolServer core, McpAccessToken token, int port, IEnumerable<string> allowedOrigins = null,
+        McpTrafficLog log = null)
     {
         ArgumentNullException.ThrowIfNull(core);
         ArgumentNullException.ThrowIfNull(token);
 
         _core = core;
+        _log = log;
         _token = token;
         Port = port;
         _allowedOrigins = new HashSet<string>(
@@ -150,25 +153,29 @@ public sealed class McpHttpTransport : IDisposable
 
     private async Task ServeAsync(HttpListenerContext http)
     {
+        var exchange = new McpExchange(http, _log);
+
         try
         {
-            await HandleAsync(http.Request, http.Response);
+            await HandleAsync(http.Request, exchange);
         }
         catch (Exception)
         {
             // Nothing a client sends may take the editor down. Details are not sent back: an error text can
             // tell an attacker more than it should.
-            TryRespond(http.Response, HttpStatusCode.InternalServerError, "Internal error.");
+            TryRespond(exchange, HttpStatusCode.InternalServerError, "Internal error.");
         }
     }
 
-    private async Task HandleAsync(HttpListenerRequest request, HttpListenerResponse response)
+    private async Task HandleAsync(HttpListenerRequest request, McpExchange exchange)
     {
+        var response = exchange.Response;
+
         // 1. Host: only our own address.
         var host = request.Headers["Host"];
         if (host != $"127.0.0.1:{Port}" && host != $"localhost:{Port}")
         {
-            TryRespond(response, HttpStatusCode.Forbidden, "This server only answers to 127.0.0.1.");
+            TryRespond(exchange, HttpStatusCode.Forbidden, "This server only answers to 127.0.0.1.");
             return;
         }
 
@@ -176,7 +183,7 @@ public sealed class McpHttpTransport : IDisposable
         var origin = request.Headers["Origin"];
         if (origin is not null && !_allowedOrigins.Contains(origin.Trim().TrimEnd('/')))
         {
-            TryRespond(response, HttpStatusCode.Forbidden, "Requests from this origin are not allowed.");
+            TryRespond(exchange, HttpStatusCode.Forbidden, "Requests from this origin are not allowed.");
             return;
         }
 
@@ -190,36 +197,38 @@ public sealed class McpHttpTransport : IDisposable
         if (!_token.Matches(presented))
         {
             response.Headers["WWW-Authenticate"] = "Bearer realm=\"fluint-mcp\"";
-            TryRespond(response, HttpStatusCode.Unauthorized, "A valid bearer token is required.");
+            TryRespond(exchange, HttpStatusCode.Unauthorized, "A valid bearer token is required.");
             return;
         }
 
         switch (request.HttpMethod)
         {
             case "POST":
-                await HandlePostAsync(request, response);
+                await HandlePostAsync(request, exchange);
                 break;
 
             case "DELETE" when request.Headers["Mcp-Session-Id"] is { } sessionId:
                 // An older client saying goodbye.
                 await CloseSessionAsync(sessionId);
-                TryRespond(response, HttpStatusCode.OK, null);
+                TryRespond(exchange, HttpStatusCode.OK, null);
                 break;
 
             default:
                 // GET would open a stream for messages the server starts by itself. This server offers none
                 // over HTTP, and the protocol's answer for that is 405.
                 response.Headers["Allow"] = "POST, DELETE";
-                TryRespond(response, HttpStatusCode.MethodNotAllowed, "Use POST.");
+                TryRespond(exchange, HttpStatusCode.MethodNotAllowed, "Use POST.");
                 break;
         }
     }
 
-    private async Task HandlePostAsync(HttpListenerRequest request, HttpListenerResponse response)
+    private async Task HandlePostAsync(HttpListenerRequest request, McpExchange exchange)
     {
+        var response = exchange.Response;
+
         if (request.ContentType is null || !request.ContentType.StartsWith("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            TryRespond(response, HttpStatusCode.UnsupportedMediaType, "The body must be application/json.");
+            TryRespond(exchange, HttpStatusCode.UnsupportedMediaType, "The body must be application/json.");
             return;
         }
 
@@ -227,9 +236,11 @@ public sealed class McpHttpTransport : IDisposable
 
         if (body is null)
         {
-            TryRespond(response, HttpStatusCode.RequestEntityTooLarge, "The request is too large.");
+            TryRespond(exchange, HttpStatusCode.RequestEntityTooLarge, "The request is too large.");
             return;
         }
+
+        exchange.Received = Encoding.UTF8.GetString(body);
 
         JsonRpcMessage message;
 
@@ -244,13 +255,13 @@ public sealed class McpHttpTransport : IDisposable
 
         if (message is null)
         {
-            RespondJsonRpcError(response, HttpStatusCode.BadRequest, McpErrorCode.ParseError, "The body is not a JSON-RPC message.");
+            RespondJsonRpcError(exchange, HttpStatusCode.BadRequest, McpErrorCode.ParseError, "The body is not a JSON-RPC message.");
             return;
         }
 
         if (HeaderMismatch(request, message) is { } mismatch)
         {
-            RespondJsonRpcError(response, HttpStatusCode.BadRequest, McpErrorCode.HeaderMismatch, mismatch);
+            RespondJsonRpcError(exchange, HttpStatusCode.BadRequest, McpErrorCode.HeaderMismatch, mismatch);
             return;
         }
 
@@ -263,7 +274,7 @@ public sealed class McpHttpTransport : IDisposable
             // A message inside a connection an older client opened earlier.
             if (!_sessions.TryGetValue(sessionId, out session))
             {
-                TryRespond(response, HttpStatusCode.NotFound, "Unknown session. Start again with 'initialize'.");
+                TryRespond(exchange, HttpStatusCode.NotFound, "Unknown session. Start again with 'initialize'.");
                 return;
             }
         }
@@ -273,6 +284,7 @@ public sealed class McpHttpTransport : IDisposable
             // the client repeats on every later request.
             session = OpenSession();
             sessionId = session.Id;
+            exchange.Session = sessionId;
             response.Headers["Mcp-Session-Id"] = sessionId;
         }
         else
@@ -294,13 +306,14 @@ public sealed class McpHttpTransport : IDisposable
             if (!answered)
             {
                 // A notification: accepted, nothing to say.
-                TryRespond(response, HttpStatusCode.Accepted, null);
+                TryRespond(exchange, HttpStatusCode.Accepted, null);
                 return;
             }
 
             response.StatusCode = (int)HttpStatusCode.OK;
             response.ContentType = "text/event-stream";
             response.Headers["Cache-Control"] = "no-store";
+            exchange.Answer(response.StatusCode, buffer.ToArray());
             response.Close(buffer.ToArray(), false);
         }
         finally
@@ -408,10 +421,12 @@ public sealed class McpHttpTransport : IDisposable
         return buffer.ToArray();
     }
 
-    private static void RespondJsonRpcError(HttpListenerResponse response, HttpStatusCode status, McpErrorCode code,
+    private static void RespondJsonRpcError(McpExchange exchange, HttpStatusCode status, McpErrorCode code,
         string message)
     {
+        var response = exchange.Response;
         var body = JsonSerializer.Serialize(new { jsonrpc = "2.0", error = new { code = (int)code, message } });
+        exchange.Answer((int)status, body);
 
         try
         {
@@ -425,8 +440,11 @@ public sealed class McpHttpTransport : IDisposable
         }
     }
 
-    private static void TryRespond(HttpListenerResponse response, HttpStatusCode status, string text)
+    private static void TryRespond(McpExchange exchange, HttpStatusCode status, string text)
     {
+        var response = exchange.Response;
+        exchange.Answer((int)status, text);
+
         try
         {
             response.StatusCode = (int)status;

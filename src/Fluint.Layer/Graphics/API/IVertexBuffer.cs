@@ -20,5 +20,5 @@ public interface IVertexBuffer : IDisposable
     /// <summary>
     ///     Replaces the contents immediately.
     /// </summary>
-    void Initialize<T>(T[] vertices) where T : unmanaged;
+    void Initialize<T>(ReadOnlySpan<T> vertices) where T : unmanaged;
 }

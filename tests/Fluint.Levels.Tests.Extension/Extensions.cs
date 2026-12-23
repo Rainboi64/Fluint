@@ -1,0 +1,68 @@
+//
+// Extensions.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System.ComponentModel;
+using System.Text;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Levels.Tests.Extension;
+
+// The example from the documentation of ILevelOperation, word for word.
+public sealed record CreatePyramidRequest
+{
+    [Description("One corner of the base, in metres.")]
+    public required Vector3 Min { get; init; }
+
+    [Description("The opposite corner; its height is the tip's height.")]
+    public required Vector3 Max { get; init; }
+
+    [Description("The new object's name. Chosen automatically when left out.")]
+    public string? Name { get; init; }
+}
+
+public sealed class CreatePyramid : LevelOperation<CreatePyramidRequest>
+{
+    public override string Name => "create_pyramid";
+    public override string Description => "Creates a four-sided pyramid that fills a box.";
+
+    protected override void Execute(CreatePyramidRequest request, IEditContext context)
+    {
+        var box = LevelBounds.FromCorners(context.Snap(request.Min), context.Snap(request.Max));
+        if (box.Size.Y <= 0)
+        {
+            throw new LevelEditException("invalid_size", "The pyramid has no height.",
+                "Make max.y larger than min.y.");
+        }
+
+        var builder = new SolidBuilder();
+        var a = builder.AddVertex(new Vector3(box.Min.X, box.Min.Y, box.Max.Z));
+        var b = builder.AddVertex(new Vector3(box.Max.X, box.Min.Y, box.Max.Z));
+        var c = builder.AddVertex(new Vector3(box.Max.X, box.Min.Y, box.Min.Z));
+        var d = builder.AddVertex(new Vector3(box.Min.X, box.Min.Y, box.Min.Z));
+        var tip = builder.AddVertex(new Vector3(box.Center.X, box.Max.Y, box.Center.Z));
+        builder.AddFace(d, c, b, a); // corners counter-clockwise, seen from outside
+        builder.AddFace(a, b, tip);
+        builder.AddFace(b, c, tip);
+        builder.AddFace(c, d, tip);
+        builder.AddFace(d, a, tip);
+        context.CreateSolid(request.Name, "pyramid", builder.Build());
+    }
+}
+
+public sealed class NameListExporter : ILevelExporter
+{
+    public LevelExportFormat Format => new("names", "A list of the objects' names.");
+
+    public LevelExportResult Export(ExportScene scene, LevelExportOptions options)
+    {
+        return new LevelExportResult([
+            new LevelExportFile(options.Name + ".txt", Encoding.UTF8.GetBytes(string.Join('\n', scene.Nodes.Select(node => node.Name))))
+        ], []);
+    }
+}

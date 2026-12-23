@@ -5,7 +5,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
+using Fluint.Graphics.API.Common;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
 using OpenTK.Graphics.OpenGL4;
@@ -31,12 +31,6 @@ public abstract class GLBuffer : GLResource
         get;
     }
 
-    public int SizeInBytes
-    {
-        get;
-        private set;
-    }
-
     /// <summary>
     ///     Replaces the buffer's storage with a copy of <paramref name="data" />.
     /// </summary>
@@ -52,27 +46,6 @@ public abstract class GLBuffer : GLResource
         fixed (T* pointer = data)
         {
             Device.BufferData(Handle, target, size, (IntPtr)pointer, usage);
-        }
-
-        SizeInBytes = size;
-    }
-
-    /// <summary>
-    ///     Overwrites the start of the existing storage.
-    /// </summary>
-    protected unsafe void Write(BufferTarget target, ReadOnlySpan<byte> data)
-    {
-        ThrowIfDisposed();
-
-        if (data.Length > SizeInBytes)
-        {
-            throw new EngineApiException(Device.BackendName,
-                $"{GetType().Name} holds {SizeInBytes} bytes; cannot write {data.Length}.");
-        }
-
-        fixed (byte* pointer = data)
-        {
-            Device.BufferSubData(Handle, target, data.Length, (IntPtr)pointer);
         }
     }
 
@@ -94,10 +67,8 @@ public sealed class GLVertexBuffer : GLBuffer, IVertexBuffer
         private set;
     }
 
-    public void Initialize<T>(T[] vertices) where T : unmanaged
+    public void Initialize<T>(ReadOnlySpan<T> vertices) where T : unmanaged
     {
-        ArgumentNullException.ThrowIfNull(vertices);
-
         VertexStride = Unsafe.SizeOf<T>();
         Allocate<T>(BufferTarget.ArrayBuffer, vertices, BufferUsageHint.DynamicDraw);
     }
@@ -105,14 +76,14 @@ public sealed class GLVertexBuffer : GLBuffer, IVertexBuffer
 
 public sealed class GLIndexBuffer : GLBuffer, IIndexBuffer
 {
-    private GLIndexBuffer(GLDevice device) : base(device)
+    public GLIndexBuffer(GLDevice device) : base(device)
     {
     }
 
     public bool Is16Bit
     {
         get;
-        private init;
+        private set;
     }
 
     public DrawElementsType ElementType => Is16Bit ? DrawElementsType.UnsignedShort : DrawElementsType.UnsignedInt;
@@ -122,52 +93,71 @@ public sealed class GLIndexBuffer : GLBuffer, IIndexBuffer
     /// </summary>
     public int IndexSize => Is16Bit ? sizeof(ushort) : sizeof(uint);
 
-    public static GLIndexBuffer Create<T>(GLDevice device, T[] indices) where T : unmanaged
+    public void Initialize<T>(ReadOnlySpan<T> indices) where T : unmanaged
     {
-        ArgumentNullException.ThrowIfNull(indices);
-
         if (typeof(T) != typeof(ushort) && typeof(T) != typeof(uint))
         {
             throw new ArgumentException($"Indices must be ushort or uint, not {typeof(T).Name}.", nameof(indices));
         }
 
-        var buffer = new GLIndexBuffer(device)
-        {
-            Is16Bit = typeof(T) == typeof(ushort)
-        };
+        Is16Bit = typeof(T) == typeof(ushort);
 
         // Uploaded through the array-buffer binding point on purpose: the element-array binding is part of
         // whichever vertex array is bound, and filling a buffer should not rewire someone's vertex array.
-        buffer.Allocate<T>(BufferTarget.ArrayBuffer, indices, BufferUsageHint.StaticDraw);
-        return buffer;
+        Allocate(BufferTarget.ArrayBuffer, indices, BufferUsageHint.DynamicDraw);
     }
 }
 
-public sealed class GLConstantBuffer : GLBuffer, IConstantBuffer
+public sealed class GLConstantBuffer : BackendConstantBuffer
 {
-    private GLConstantBuffer(GLDevice device) : base(device)
+    public unsafe GLConstantBuffer(GLDevice device, ReadOnlySpan<byte> data) : base(device)
     {
+        SizeInBytes = data.Length;
+        Handle = device.CreateBuffer();
+
+        fixed (byte* pointer = data)
+        {
+            device.BufferData(Handle, BufferTarget.UniformBuffer, data.Length, (IntPtr)pointer,
+                BufferUsageHint.DynamicDraw);
+        }
     }
 
-    public static GLConstantBuffer Create<T>(GLDevice device, T constants) where T : unmanaged
+    /// <summary>
+    ///     The OpenGL buffer name.
+    /// </summary>
+    public int Handle
     {
-        var buffer = new GLConstantBuffer(device);
-        buffer.Allocate(BufferTarget.UniformBuffer, new ReadOnlySpan<T>(in constants), BufferUsageHint.DynamicDraw);
-        return buffer;
+        get;
     }
 
-    public void UpdateBuffer<T>(T constants) where T : unmanaged
+    public override int SizeInBytes
     {
-        Update(MemoryMarshal.AsBytes(new ReadOnlySpan<T>(in constants)));
+        get;
     }
 
     /// <summary>
     ///     Copies <paramref name="data" /> into the buffer. The driver queues the copy in order with the draw
     ///     calls around it, so there is no need to wait for the GPU here.
     /// </summary>
-    internal void Update(ReadOnlySpan<byte> data)
+    public override unsafe void Update(ReadOnlySpan<byte> data)
     {
-        Write(BufferTarget.UniformBuffer, data);
+        ThrowIfDisposed();
+
+        if (data.Length > SizeInBytes)
+        {
+            throw new EngineApiException(Device.BackendName,
+                $"a constant buffer of {SizeInBytes} bytes cannot take {data.Length}.");
+        }
+
+        fixed (byte* pointer = data)
+        {
+            ((GLDevice)Device).BufferSubData(Handle, BufferTarget.UniformBuffer, data.Length, (IntPtr)pointer);
+        }
+    }
+
+    protected override void Release()
+    {
+        GL.DeleteBuffer(Handle);
     }
 }
 

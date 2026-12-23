@@ -9,6 +9,8 @@
 using System;
 using System.IO;
 using System.Reflection;
+using System.Linq;
+using Fluint.Layer.Runtime;
 using System.Runtime.Loader;
 
 namespace Fluint.Layer.DependencyInjection;
@@ -80,10 +82,10 @@ internal sealed class ModuleLoadContext : AssemblyLoadContext
     /// <summary>Asked for every native library a <c>[DllImport]</c> in the module names.</summary>
     protected override nint LoadUnmanagedDll(string name)
     {
-        var path = Resolver.ResolveUnmanagedDllToPath(name) ?? NativeLibraries.Find(_folder, name);
+        var path = Resolver.ResolveUnmanagedDllToPath(name) ?? ModuleNativeLibraries.Candidates(_folder, name).FirstOrDefault();
 
         // Then the ones Fluint ships. .NET asks the default context only about modules that were loaded there.
-        return path is null ? NativeLibraries.Resolve(name) : LoadUnmanagedDllFromPath(path);
+        return path is null ? ModuleNativeLibraries.Load(name) : LoadUnmanagedDllFromPath(path);
     }
 
     private Assembly LoadFromMemory(string path)

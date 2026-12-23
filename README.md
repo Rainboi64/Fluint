@@ -19,12 +19,12 @@ work on this project is very slow since am doing other stuff. and it's honestly 
 coding on this is generally for fun. feel free to contirbute.
 
 ## Building
-Fluint has scripts to automatically build and setup the file structure, mainly fluint has two important build configurations ``Release With Modules Setup`` and ``Debug With Modules Setup`` these two build configuration will automatically copy the modules into the defualt ``(SlnDir)/output/base/`` directory.
+Fluint has scripts to automatically build and setup the file structure, mainly fluint has two important build configurations ``Release With Modules Setup`` and ``Debug With Modules Setup`` these two build configuration will automatically copy the modules into the defualt ``(SlnDir)/output/<debug or release>/AnyCPU/base/`` directory.
 
 included is also a shell script for building and running fluint in the output directory.
 
 ## Running 
-Starting fluint for the first time will probably popup an issue about missing runtimes, these could be located in the ``/base/runtimes`` directory, you will need to copy the files contained depending on your system into the ``output`` and ``base`` folder.
+`./run.sh` builds Fluint and starts the editor. Nothing has to be copied by hand: native libraries are found inside the modules folder. Open the 3D view with **Tools → Camera**.
 
 ## Modules
 
@@ -40,6 +40,7 @@ Currently these modules include :
 * [``Fluint.SDK.Base``](.) is a module that provides a toolset to make the debugging and module creation process for developers and third-parties easier.
 * [``Fluint.SDK.Commands.Base``](.) is a module that contains the built-in console commands (the ones typed at the ``λ`` prompt).
 * [``Fluint.Mcp.Base``](.) is an optional module that offers the commands to AI agents as tools, through a Model Context Protocol server on this computer only. It is off unless started with ``--mcp``.
+* [``Fluint.Levels.*``](docs/articles/levels.md) are the modules of the level core: editing, operations, queries, export, pictures and commands for levels.
 * [``Fluint.Tasks.Base``](.) is a module for creating scheduled tasks that run at Fluint's runtime.
 * [``Fluint.Graphics.Base``](.) is a module responsible for rendering in Fluint which is abstracted over the individual graphics APIs.
 * [``Fluint.UI.Base``](.) contains an ImGui implementation of the UI library provided by Fluint.
@@ -50,15 +51,16 @@ Currently these modules include :
 * [``Fluint.Modularity.Base``](.) is a module that builds other modules from source and swaps them in while Fluint runs. It is off unless started with ``--hotswap <folder>``. See [the article](docs/articles/module-hot-swap.md).
 
 There are also engine modules, which house components for rendering in different APIs, and these include :
-* [``Fluint.Graphics.API.GLCommon``](.) holds everything the OpenGL backends share: window, input, UI renderer, shaders and the implementation of the graphics contracts.
+* [``Fluint.Graphics.API.Common``](.) holds everything the backends share: window, input, UI renderer, command recording, shaders and the shader compiler, and the core of the Metal and Vulkan backends.
+* [``Fluint.Graphics.API.GLCommon``](.) holds what the OpenGL backends share.
 * [``Fluint.Graphics.API.GL33``](.) is the OpenGL 3.3 backend and the default one. It also runs on macOS.
-* [``Fluint.Graphics.API.GL46``](.) is the OpenGL 4.6 backend. It only replaces the calls that differ from 3.3 and needs Windows or Linux.
+* [``Fluint.Graphics.API.GL46``](.) is the OpenGL 4.6 backend. It only replaces the calls that differ from 3.3, needs Windows or Linux, and has not been run on real hardware yet.
+* [``Fluint.Graphics.API.Metal``](.) is the Metal backend, for macOS.
+* [``Fluint.Graphics.API.VK``](.) is the Vulkan 1.3 backend. On macOS it runs on MoltenVK, which comes with it.
 * [``Fluint.Graphics.API.D3D11``](.) **[NOT STARTED]** is the placeholder for a Direct3D 11 backend.
 * [``Fluint.Graphics.API.D3D12``](.) **[NOT STARTED]** is the placeholder for a Direct3D 12 backend.
-* [``Fluint.Graphics.API.VK``](.) **[NOT STARTED]** is the placeholder for a Vulkan backend.
-* [``Fluint.Graphics.API.Metal``](.) **[NOT STARTED]** is the placeholder for a Metal backend.
 
-Only one backend can be active. The default one builds into `base/`, the folder the runtime loads modules from; every other backend builds into `backends/<name>/` next to it.
+One backend is active at a time. Choose it when starting the editor: `./run.sh --backend Metal` (or `GL33`, `GL46`, `Vulkan`).
 
 ## Commands
 

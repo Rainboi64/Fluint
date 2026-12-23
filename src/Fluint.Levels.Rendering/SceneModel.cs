@@ -1,0 +1,149 @@
+//
+// SceneModel.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+
+namespace Fluint.Levels.Rendering;
+
+/// <param name="Owner">Index into <see cref="SceneModel.Names" />.</param>
+internal sealed record ScenePolygon(Double3[] Corners, int[] Triangles, Double3 Normal, Color Color, bool IsCut, int Owner);
+
+/// <summary>An edge between two faces. The normals are null where a face is missing.</summary>
+internal sealed record SceneEdge(Double3 A, Double3 B, Double3? Left, Double3? Right);
+
+internal sealed record SceneMarker(Double3 Position, Double3 Facing, int Owner);
+
+/// <summary>What there is to draw: the visible objects in world space, cut open where the options ask for it.</summary>
+internal sealed class SceneModel
+{
+    private readonly List<string> _names = [];
+
+    public List<ScenePolygon> Polygons { get; } = [];
+
+    public List<SceneEdge> Edges { get; } = [];
+
+    public List<SceneMarker> Markers { get; } = [];
+
+    /// <summary>What gets a name in the picture: groups, or objects, depending on the options.</summary>
+    public IReadOnlyList<string> Names => _names;
+
+    public LevelBounds? Bounds { get; private set; }
+
+    /// <summary>Names of the entities that the section took away.</summary>
+    public List<string> CutAway { get; } = [];
+
+    public static SceneModel Build(LevelDocument document, LevelViewOptions options, ISolidSplitter splitter,
+        ISolidTriangulator triangulator)
+    {
+        var scene = new SceneModel();
+        var owners = new Dictionary<Entity, int>();
+        var colors = new MaterialColors(document.Objects().SelectMany(entity =>
+            document.TryGetSolid(entity, out var solid) ? solid.Faces.Select(face => face.Material) : []));
+
+        // Everything in front of this plane is left out.
+        SolidPlane? section = options.Section is { } at
+            ? SolidPlane.FromPointNormal(options.View switch
+            {
+                LevelView.Front => new Double3(0, 0, at),
+                LevelView.Side => new Double3(at, 0, 0),
+                _ => new Double3(0, at, 0)
+            }, -Camera.Axes(options.View == LevelView.Perspective ? LevelView.Top : options.View).Forward)
+            : null;
+
+        foreach (var entity in document.Objects())
+        {
+            var kind = document.KindOf(entity);
+            if (kind is not (LevelObjectKind.Solid or LevelObjectKind.Entity) || document.IsHidden(entity))
+            {
+                continue;
+            }
+
+            scene.Bounds = LevelBounds.Union(scene.Bounds, document.BoundsOf(entity));
+            var pose = document.PoseOf(entity);
+            if (document.TryGetSolid(entity, out var solid))
+            {
+                scene.AddSolid(solid, pose, section, () => OwnerOf(entity), colors, splitter, triangulator);
+            }
+            else if (section is { } plane && plane.DistanceTo(pose.Position) > 0)
+            {
+                scene.CutAway.Add(document.NameOf(entity));
+            }
+            else
+            {
+                scene.Markers.Add(new SceneMarker(pose.Position, pose.DirectionToWorld(new Double3(0, 0, -1)), OwnerOf(entity)));
+            }
+        }
+
+        return scene;
+
+        int OwnerOf(Entity entity)
+        {
+            var named = entity;
+            if (options.Labels != LevelLabels.All && document.KindOf(entity) != LevelObjectKind.Entity)
+            {
+                var seen = new HashSet<Entity> { named };
+                while (document.GroupOf(named) is { } group && seen.Add(group))
+                {
+                    named = group;
+                }
+            }
+
+            if (!owners.TryGetValue(named, out var owner))
+            {
+                owners.Add(named, owner = scene._names.Count);
+                scene._names.Add(document.NameOf(named));
+            }
+
+            return owner;
+        }
+    }
+
+    private void AddSolid(Solid solid, Pose pose, SolidPlane? section, Func<int> findOwner, MaterialColors colors,
+        ISolidSplitter splitter, ISolidTriangulator triangulator)
+    {
+        var cut = new HashSet<int>();
+        if (section is { } plane)
+        {
+            // The splitter works relative to the solid's own origin.
+            var normal = pose.DirectionToLocal(plane.Normal);
+            var split = splitter.Split(solid, SolidPlane.FromPointNormal(pose.ToLocal(plane.Normal * plane.Distance), normal));
+            if (split.Back == null)
+            {
+                return;
+            }
+
+            solid = split.Back;
+            cut = split.BackCap.IsDefault ? [] : split.BackCap.ToHashSet();
+        }
+
+        var owner = findOwner();
+        var normals = new Dictionary<int, Double3>();
+        foreach (var face in solid.Faces)
+        {
+            var normal = pose.DirectionToWorld(solid.Normal(face)).Normalized();
+            normals.Add(face.Id, normal);
+            var isCut = cut.Contains(face.Id);
+            Polygons.Add(new ScenePolygon(solid.Corners(face).Select(pose.ToWorld).ToArray(),
+                triangulator.Triangulate(solid, face), normal, colors[face.Material], isCut, owner));
+        }
+
+        var halfEdges = solid.Topology.HalfEdges;
+        for (var i = 0; i < halfEdges.Length; i++)
+        {
+            var edge = halfEdges[i];
+            if (edge.Twin < 0 || edge.Twin > i)
+            {
+                Edges.Add(new SceneEdge(pose.ToWorld(solid.Position(edge.From)), pose.ToWorld(solid.Position(edge.To)),
+                    normals[edge.FaceId], edge.Twin < 0 ? null : normals[halfEdges[edge.Twin].FaceId]));
+            }
+        }
+    }
+}

@@ -5,15 +5,14 @@
 
 using System;
 using System.Runtime.InteropServices;
-using Fluint.Graphics.API.GLCommon;
-using Fluint.Graphics.API.GLCommon.UI;
+using Fluint.Graphics.API.Common;
+using Fluint.Graphics.API.Common.UI;
 using Fluint.Graphics.Base.Renderers;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Graphics.Common;
 using Fluint.Layer.Mathematics;
 using ImGuiNET;
-using OpenTK.Graphics.OpenGL4;
 using Vector2 = Fluint.Layer.Mathematics.Vector2;
 using Vector3 = Fluint.Layer.Mathematics.Vector3;
 using Vector4 = Fluint.Layer.Mathematics.Vector4;
@@ -40,7 +39,7 @@ internal sealed class Suite
     private const string FlatPixel =
         """
         UNIFORM_BLOCK(0, FlatConstants) { vec4 color; vec4 offset; };
-        out vec4 o_color;
+        layout(location = 0) out vec4 o_color;
         void main() { o_color = color; }
         """;
 
@@ -48,15 +47,15 @@ internal sealed class Suite
         """
         layout(location = 0) in vec3 i_position;
         layout(location = 1) in vec2 i_uv;
-        out vec2 fs_uv;
+        VARYING(0) out vec2 fs_uv;
         void main() { fs_uv = i_uv; gl_Position = vec4(i_position, 1.0); }
         """;
 
     private const string TexturedPixel =
         """
         TEXTURE_2D(0, u_texture);
-        in vec2 fs_uv;
-        out vec4 o_color;
+        VARYING(0) in vec2 fs_uv;
+        layout(location = 0) out vec4 o_color;
         void main() { o_color = texture(u_texture, fs_uv); }
         """;
 
@@ -86,18 +85,18 @@ internal sealed class Suite
         public Vector2 Uv;
     }
 
-    private readonly GLDevice _device;
+    private readonly GraphicsDeviceBase _device;
     private readonly IGraphicsFactory _factory;
     private readonly CollectingLogger _logger;
     private readonly Viewport _viewport = new(0, 0, Size, Size);
     private int _failed;
     private ISwapChain _target;
 
-    public Suite(GLDevice device, CollectingLogger logger)
+    public Suite(GraphicsDeviceBase device, IGraphicsFactory factory, CollectingLogger logger)
     {
         _device = device;
         _logger = logger;
-        _factory = new GLGraphicsFactory((IGraphicsDevice)device, logger);
+        _factory = factory;
     }
 
     public int Run()
@@ -131,7 +130,9 @@ internal sealed class Suite
         Check("both viewport blend states leave premultiplied colour", ViewportTargetIsPremultiplied);
         Check("UI renderer composites a viewport image and leaves scene passes intact", UiRendererThenScene);
         Check("resizing the swap chain replaces its targets", SwapChainResize);
-        Check("render target returns to the window", RenderTargetReturnsToWindow);
+        Check("frames are drawn into the window and shown", WindowFrames);
+        Check("wireframe draws only the edges", Wireframe);
+        Check("mip maps are generated", MipMaps);
         Check("disposing resources empties the device's list", DisposeBalances);
         Check("the device releases what is left at shutdown", DeviceReleasesLeftovers);
 
@@ -348,8 +349,8 @@ internal sealed class Suite
     private void DepthTestKeepsNearer()
     {
         using var scene = new FlatScene(_factory, _viewport, null, null, null);
-        using var near = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, -0.5f));
-        using var far = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, 0.5f));
+        using var near = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, 0.25f));
+        using var far = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, 0.75f));
 
         var list = BeginFrame(Blue);
         list.Begin("Depth", scene.Pipeline);
@@ -371,8 +372,8 @@ internal sealed class Suite
     private void DepthClearReallyClears()
     {
         using var scene = new FlatScene(_factory, _viewport, null, null, null);
-        using var near = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, -0.5f));
-        using var far = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, 0.5f));
+        using var near = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, 0.25f));
+        using var far = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, 0.75f));
 
         var list = BeginFrame(Blue);
         list.Begin("Depth Clear", scene.Pipeline);
@@ -398,8 +399,8 @@ internal sealed class Suite
     {
         using var noDepth = _factory.CreateDepthStencilState(false, false, ComparisonFunction.Always);
         using var scene = new FlatScene(_factory, _viewport, null, noDepth, null);
-        using var near = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, -0.5f));
-        using var far = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, 0.5f));
+        using var near = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, 0.25f));
+        using var far = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1, 0.75f));
 
         var list = BeginFrame(Blue);
         list.Begin("No Depth", scene.Pipeline);
@@ -661,10 +662,10 @@ internal sealed class Suite
         var before = _device.LiveResourceCount;
 
         using (var vertexShader = _factory.CreateShader(ShaderStage.Vertex,
-                   "out vec3 link; void main() { link = vec3(1.0); gl_Position = vec4(0.0); }", VertexType.Unknown,
+                   "VARYING(0) out vec3 link; void main() { link = vec3(1.0); gl_Position = vec4(0.0); }", VertexType.Unknown,
                    []))
         using (var pixelShader = _factory.CreateShader(ShaderStage.Pixel,
-                   "in vec4 link; out vec4 o_color; void main() { o_color = link; }", VertexType.Unknown, []))
+                   "VARYING(0) in vec4 link; layout(location = 0) out vec4 o_color; void main() { o_color = link; }", VertexType.Unknown, []))
         {
             ExpectThrows<EngineApiException>(
                 () => _factory.CreatePipeline(vertexShader, pixelShader, vertexShader.InputLayout, null, null, null,
@@ -752,9 +753,14 @@ internal sealed class Suite
         toWindow.Submit();
 
         var window = new StubWindow(Size, Size);
-        var puppet = new ImGuiPuppet(_logger, new StubConfiguration(), (IGraphicsDevice)_device);
+        var puppet = new ImGuiPuppet(_logger, new StubConfiguration(), _device, _factory);
         puppet.SetPossessed(window);
         puppet.OnLoad();
+        unsafe
+        {
+            // Keeps ImGui from leaving an imgui.ini in the current folder.
+            ImGui.GetIO().NativePtr->IniFilename = null;
+        }
 
         // One borderless ImGui window that shows the viewport image over the bottom half only.
         ImGui.SetNextWindowPos(new System.Numerics.Vector2(0, 0));
@@ -763,12 +769,10 @@ internal sealed class Suite
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, 0f);
         ImGui.Begin("Smoke", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoBackground);
         ImGui.SetCursorPos(new System.Numerics.Vector2(0, Size / 2));
-        ImGui.Image(_target.TextureView.NativeHandle, new System.Numerics.Vector2(Size, Size / 2));
+        ImGui.Image(_target.TextureView.Id, new System.Numerics.Vector2(Size, Size / 2));
         ImGui.End();
         ImGui.PopStyleVar(2);
 
-        // The window provider sets the viewport before the UI is drawn; the puppet relies on that.
-        GL.Viewport(0, 0, Size, Size);
         puppet.PreRender(1.0 / 60.0);
         _device.ThrowOnError("UI renderer");
 
@@ -798,6 +802,7 @@ internal sealed class Suite
 
         var stale = _factory.CreateCommandList();
         stale.SetRenderTarget(oldColor, null);
+        stale.ClearRenderTarget(oldColor, Blue);
         ExpectThrows<ObjectDisposedException>(stale.Submit, "rendering into the replaced colour view");
 
         var list = _factory.CreateCommandList();
@@ -815,24 +820,114 @@ internal sealed class Suite
         EndFrame();
     }
 
-    private void RenderTargetReturnsToWindow()
+    private void WindowFrames()
     {
-        BeginFrame(Blue).Submit();
-        if (_device.CurrentFramebuffer == 0)
+        // More frames than the device keeps in flight, so every per-frame object gets reused.
+        using var scene = new FlatScene(_factory, _viewport, null, null, null);
+        using var leftHalf = _factory.CreateVertexBuffer(Quad(-1, -1, 0, 1));
+        var toWindow = _factory.CreateCommandList();
+
+        for (var frame = 0; frame < 8; frame++)
         {
-            throw new Exception("the off-screen target is not bound after SetRenderTarget");
+            BeginFrame(Blue).Submit();
+
+            _device.BeginFrame(new Color4(0f, 1f, 0f, 1f));
+
+            toWindow.Clear();
+            toWindow.SetRenderTarget(null, null);
+            toWindow.Begin("Window", scene.Pipeline);
+            toWindow.SetConstantBuffer(scene.Constants, 0);
+            toWindow.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 1));
+            toWindow.SetVertexBuffer(leftHalf);
+            toWindow.Draw(6);
+            toWindow.End();
+            toWindow.Submit();
+
+            if (frame == 7 && _device.BackBuffer is { } backBuffer)
+            {
+                // Window images are often stored blue first, so only green, which is in the middle either way, and
+                // the difference between the halves are compared. The viewport covers the top left 64x64 pixels.
+                var pixels = _device.ReadTexture(backBuffer);
+                int GreenAt(int x, int y) => pixels[(y * backBuffer.Width + x) * 4 + 1];
+
+                if (GreenAt(8, 8) != 0 || GreenAt(48, 8) != 255)
+                {
+                    throw new Exception(
+                        $"window image: green is {GreenAt(8, 8)} where red was drawn and {GreenAt(48, 8)} where only the clear is");
+                }
+            }
+
+            _device.EndFrame();
+            _device.ThrowOnError("window frame");
         }
 
-        EndFrame();
-        if (_device.CurrentFramebuffer != 0)
+        Expect(ReadTarget(), 8, 8, 0, 0, 255, 255, "the off-screen target kept its own contents");
+    }
+
+    private void Wireframe()
+    {
+        using var wire = _factory.CreateRasterizerState(CullMode.None, FillMode.Wireframe, true, false, false, false);
+        using var scene = new FlatScene(_factory, _viewport, null, null, wire);
+        using var triangle = _factory.CreateVertexBuffer(new[] { V(-0.9f, -0.9f), V(0.9f, -0.9f), V(0f, 0.9f) });
+
+        var list = BeginFrame(Blue);
+        list.Begin("Wireframe", scene.Pipeline);
+        list.SetConstantBuffer(scene.Constants, 0);
+        list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 1));
+        list.SetVertexBuffer(triangle);
+        list.Draw(3);
+        list.End();
+        list.Submit();
+
+        var pixels = ReadTarget();
+        Expect(pixels, 32, 40, 0, 0, 255, 255, "inside the triangle");
+
+        var bottomEdge = false;
+        for (var y = 56; y < 64; y++)
         {
-            throw new Exception("SetRenderTarget(null, null) did not return to the window");
+            bottomEdge |= Pixel(pixels, 32, y).R == 255;
         }
 
-        GL.GetInteger(GetPName.DrawFramebufferBinding, out int bound);
-        if (bound != 0)
+        if (!bottomEdge)
         {
-            throw new Exception($"OpenGL still has framebuffer {bound} bound");
+            throw new Exception("the bottom edge of the triangle was not drawn");
+        }
+    }
+
+    private void MipMaps()
+    {
+        // A fine black and white checkerboard drawn very small: sampled from the full image a pixel is black or
+        // white, from the mip chain it is grey.
+        const int size = 256;
+        var pixels = new byte[size * size * 4];
+        for (var i = 0; i < size * size; i++)
+        {
+            var shade = (i % size + i / size) % 2 == 0 ? (byte)255 : (byte)0;
+            pixels[i * 4] = pixels[i * 4 + 1] = pixels[i * 4 + 2] = shade;
+            pixels[i * 4 + 3] = 255;
+        }
+
+        using var texture = _factory.CreateTextureFactory().CreateTexture(size, size, Format.R8G8B8A8UNorm);
+        texture.SetData(pixels);
+
+        using var sampler = _factory.CreateSampler(TextureAddressMode.Clamp, TextureAddressMode.Clamp,
+            Filter.Anisotropic, ComparisonFunction.Never);
+        using var scene = new TexturedScene(_factory, _viewport, 1f);
+
+        var list = BeginFrame(Blue);
+        list.Begin("Mip Maps", scene.Pipeline);
+        list.SetTexture(texture.View, 0);
+        list.SetSampler(sampler, 0);
+        list.SetVertexBuffer(scene.Vertices);
+        list.Draw(6);
+        list.SetSampler(null, 0);
+        list.End();
+        list.Submit();
+
+        var pixel = Pixel(ReadTarget(), 32, 32);
+        if (pixel.R is < 110 or > 145)
+        {
+            throw new Exception($"expected mid grey from the mip chain, got {pixel}");
         }
     }
 
@@ -947,25 +1042,33 @@ internal sealed class Suite
     }
 
     /// <summary>
-    ///     Copies the colour target back from the GPU. OpenGL returns the bottom row first.
+    ///     Copies the colour target back from the GPU, bottom row first.
     /// </summary>
     private byte[] ReadTarget()
     {
         return Read(_target);
     }
 
-    private static byte[] Read(ISwapChain swapChain)
+    private byte[] Read(ISwapChain swapChain)
     {
         var view = swapChain.TextureView;
-        var pixels = new byte[view.Width * view.Height * 4];
+        var pixels = _device.ReadTexture(view);
 
-        GL.ActiveTexture(TextureUnit.Texture0);
-        GL.BindTexture(TextureTarget.Texture2D, (int)view.NativeHandle);
-        GL.PixelStore(PixelStoreParameter.PackAlignment, 1);
-        GL.GetTexImage(TextureTarget.Texture2D, 0, PixelFormat.Rgba, PixelType.UnsignedByte, pixels);
-        GL.BindTexture(TextureTarget.Texture2D, 0);
+        if (_device.IsTextureOriginBottomLeft)
+        {
+            return pixels;
+        }
 
-        return pixels;
+        // The checks expect the bottom row first, which is how OpenGL stores a render target. Everything else
+        // starts at the top.
+        var stride = view.Width * 4;
+        var flipped = new byte[pixels.Length];
+        for (var row = 0; row < view.Height; row++)
+        {
+            Array.Copy(pixels, row * stride, flipped, (view.Height - 1 - row) * stride, stride);
+        }
+
+        return flipped;
     }
 
     private static (byte R, byte G, byte B, byte A) Pixel(byte[] pixels, int x, int yFromTop)

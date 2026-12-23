@@ -1,0 +1,155 @@
+//
+// SolidValidator.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+
+namespace Fluint.Levels.Queries;
+
+/// <summary>Looks for everything that can be wrong with a solid. It reports and never repairs.</summary>
+internal static class SolidValidator
+{
+    // Cutting treats points within Tolerance of the plane as lying in it, so a sound face can be off by twice that.
+    private const double Unevenness = 2 * Solid.Tolerance;
+
+    public static SolidReport Check(Solid solid)
+    {
+        var topology = solid.Topology;
+        var problems = ImmutableArray.CreateBuilder<SolidProblem>();
+
+        AddEdges(SolidProblemKind.Open, topology.OpenEdges, "have a face on one side only: the surface has a hole");
+        AddEdges(SolidProblemKind.NonManifold, topology.CrowdedEdges, "have more than two faces");
+        AddEdges(SolidProblemKind.InconsistentWinding, topology.InconsistentEdges,
+            "join two faces that look to opposite sides");
+
+        var degenerate = new List<int>();
+        var uneven = new List<int>();
+        var crossing = new List<int>();
+        foreach (var face in solid.Faces)
+        {
+            var corners = solid.Corners(face);
+            var area = PolygonMath.AreaVector(corners);
+            if (area.Length < Solid.Tolerance * Solid.Tolerance || HasRepeatedCorner(corners))
+            {
+                degenerate.Add(face.Id);
+                continue;
+            }
+
+            if (PolygonMath.Unevenness(corners) > Unevenness)
+            {
+                uneven.Add(face.Id);
+            }
+
+            if (CrossesItself(PolygonMath.Flatten(corners, area.Normalized())))
+            {
+                crossing.Add(face.Id);
+            }
+        }
+
+        AddFaces(SolidProblemKind.Degenerate, degenerate, "have no area or two corners in the same place");
+        AddFaces(SolidProblemKind.NotPlanar, uneven, "are not flat, so they are drawn with a crease");
+        AddFaces(SolidProblemKind.SelfCrossing, crossing, "have an outline that crosses itself");
+
+        double? volume = null;
+        if (topology.IsClosed)
+        {
+            var signed = solid.SignedVolume();
+            volume = Math.Abs(signed);
+            if (volume > 1e-9 && signed > 0 != (solid.Orientation == SolidOrientation.Outward))
+            {
+                problems.Add(new SolidProblem(SolidProblemKind.InsideOut,
+                    solid.Orientation == SolidOrientation.Outward
+                        ? "The faces look inwards, but the solid is meant to be seen from outside. Use flip twice or rebuild it."
+                        : "The faces look outwards, but the solid is meant to be seen from inside."));
+            }
+        }
+
+        var convex = topology.IsClosed && topology.Shells.Length == 1 && uneven.Count == 0 && degenerate.Count == 0
+                     && IsConvex(solid);
+        return new SolidReport(topology.IsClosed, topology.CrowdedEdges.IsEmpty, uneven.Count == 0, convex, volume,
+            problems.ToImmutable());
+
+        void AddEdges(SolidProblemKind kind, ImmutableArray<SolidEdge> edges, string what)
+        {
+            if (!edges.IsEmpty)
+            {
+                problems.Add(new SolidProblem(kind, $"{edges.Length} edges {what}.") { Edges = edges });
+            }
+        }
+
+        void AddFaces(SolidProblemKind kind, List<int> faces, string what)
+        {
+            if (faces.Count > 0)
+            {
+                problems.Add(new SolidProblem(kind, $"{faces.Count} faces {what}.") { Faces = [.. faces] });
+            }
+        }
+    }
+
+    // Convex means: seen from any face, the whole solid is behind it.
+    private static bool IsConvex(Solid solid)
+    {
+        var front = solid.Orientation == SolidOrientation.Outward ? 1 : -1;
+        foreach (var face in solid.Faces)
+        {
+            var corners = solid.Corners(face);
+            var plane = SolidPlane.FromPointNormal(PolygonMath.Center(corners), PolygonMath.AreaVector(corners));
+            if (solid.Vertices.Any(vertex => plane.DistanceTo(vertex.Position) * front > Unevenness))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool HasRepeatedCorner(Double3[] corners)
+    {
+        for (var i = 0; i < corners.Length; i++)
+        {
+            if ((corners[i] - corners[(i + 1) % corners.Length]).Length < Solid.Tolerance)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Whether the outline crosses itself.</summary>
+    private static bool CrossesItself(ReadOnlySpan<Double2> polygon)
+    {
+        for (var i = 0; i < polygon.Length; i++)
+        {
+            var (a, b) = (polygon[i], polygon[(i + 1) % polygon.Length]);
+            for (var j = i + 2; j < polygon.Length; j++)
+            {
+                if (i == 0 && j == polygon.Length - 1)
+                {
+                    continue; // These two edges are neighbours.
+                }
+
+                var (c, d) = (polygon[j], polygon[(j + 1) % polygon.Length]);
+                if (Opposite(Double2.Turn(a, b, c), Double2.Turn(a, b, d))
+                    && Opposite(Double2.Turn(c, d, a), Double2.Turn(c, d, b)))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+
+        static bool Opposite(double x, double y)
+        {
+            return (x > 1e-9 && y < -1e-9) || (x < -1e-9 && y > 1e-9);
+        }
+    }
+}

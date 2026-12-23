@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 
 using System;
+using Fluint.Graphics.API.Common;
 using Fluint.Layer.Graphics.API;
 using OpenTK.Graphics.OpenGL4;
 
@@ -12,21 +13,21 @@ namespace Fluint.Graphics.API.GLCommon;
 /// <summary>
 ///     Storage that can only be rendered into. Used for depth-stencil buffers that are never sampled.
 /// </summary>
-public sealed class GLRenderbuffer : GLResource
+public sealed class GLRenderbuffer : GLResource, IDepthBuffer
 {
     public GLRenderbuffer(GLDevice device, int width, int height, Format format) : base(device)
     {
         try
         {
             var glFormat = GLFormat.From(format);
-            if (!glFormat.IsDepth)
+            if (!TextureFormats.IsDepth(format))
             {
                 throw new ArgumentException($"{format} is not a depth format.", nameof(format));
             }
 
             Handle = device.CreateRenderbuffer((RenderbufferStorage)glFormat.InternalFormat, width, height);
-            View = new GLTextureView(this, Handle, TextureViewType.DepthStencil, width, height, true,
-                glFormat.HasStencil);
+            View = new GLTextureView(this, Handle, TextureViewType.DepthStencil, width, height, format,
+                true);
         }
         catch
         {
@@ -40,7 +41,7 @@ public sealed class GLRenderbuffer : GLResource
         get;
     }
 
-    public GLTextureView View
+    public TextureView View
     {
         get;
     }
@@ -49,7 +50,7 @@ public sealed class GLRenderbuffer : GLResource
     {
         if (View != null)
         {
-            Device.ReleaseFramebuffersUsing(View);
+            Device.ForgetView((GLTextureView)View);
         }
 
         if (Handle != 0)
