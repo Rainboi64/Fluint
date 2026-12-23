@@ -52,4 +52,8 @@ There are also engine modules, which house components for rendering in different
 * [``Fluint.Engine.D3D12``](.) **[INCOMPLETE]** is a module that implements the DirectX 12 graphics API into fluint.
 * [``Fluint.Engine.VK``](.) **[INCOMPLETE]** is a module that implements the Vulkan graphics API into fluint.
 
-Copyright (C) Yaman Alhalabi 2022
+## License
+
+Fluint is released under the [MIT License](LICENSE). Code taken from other projects is credited in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+Copyright (C) Yaman Alhalabi 2020-2026

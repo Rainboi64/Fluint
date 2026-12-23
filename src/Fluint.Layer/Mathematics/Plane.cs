@@ -1,7 +1,11 @@
 ﻿//
 // Plane.cs
 //
-// Copyright (C) 2021 Yaman Alhalabi
+// Derived from SharpDX.Mathematics, which is in turn derived from SlimMath.
+// Copyright (c) 2010-2014 SharpDX - Alexandre Mutel
+// Copyright (c) 2007-2011 SlimDX Group
+// Modifications Copyright (C) 2021 Yaman Alhalabi
+// MIT licensed; the original notices are in THIRD-PARTY-NOTICES.md.
 //
 
 using System;

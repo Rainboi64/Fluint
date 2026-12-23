@@ -25,6 +25,8 @@ _site/
 [Rr]eleases/
 x64/
 x86/
+# "Debug" is also a source namespace folder here, not only a build output
+!src/Fluint.Layer/Graphics/Debug/
 build/
 bld/
 [Bb]in/
