@@ -14,6 +14,7 @@
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0"/>
         <!-- A glTF reader that was written by somebody else, to check the exporter with. -->
         <PackageReference Include="SharpGLTF.Core" Version="1.0.7"/>
+        <PackageReference Include="StbImageSharp" Version="2.30.16"/>
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
@@ -26,6 +27,8 @@
         <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="CommandModule"/>
         <ProjectReference Include="..\Fluint.Levels.Tests.Extension\Fluint.Levels.Tests.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionModule"/>
+        <!-- The real reader of pictures, without the graphics backends that come with its module. -->
+        <Compile Include="..\..\src\Fluint.Graphics.API.Common\ImageReader.cs" Link="ImageReader.cs"/>
         <Content Include="..\..\samples\levels\*.json" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
     <Target Name="CopyModules" AfterTargets="Build">

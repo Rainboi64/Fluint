@@ -14,6 +14,7 @@ using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Graphics.Common;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map.Rendering;
@@ -35,6 +36,7 @@ internal sealed class MapRenderer : IDisposable
     private readonly IPipeline _faces;
     private readonly IGraphicsFactory _factory;
     private readonly LineBatch _block;
+    private readonly SkinBatch _blockSkins;
     private readonly LevelGeometry _geometry;
     private readonly LineBatch _grid;
     private readonly LineBatch _highlights;
@@ -42,8 +44,12 @@ internal sealed class MapRenderer : IDisposable
     private readonly IConstantBuffer _lineConstants;
     private readonly IPipeline _lines;
     private readonly List<IDisposable> _owned = [];
+    private readonly ISampler _repeating;
+    private readonly IConstantBuffer _skinConstants;
+    private readonly IPipeline _skins;
     private readonly IPipeline _spatialLines;
     private readonly Dictionary<LevelView, Target> _targets = [];
+    private readonly MaterialTextures _textures;
     private readonly IPipeline _tint;
     private readonly LineBatch _veil;
     private readonly IPipeline _veiled;
@@ -56,23 +62,29 @@ internal sealed class MapRenderer : IDisposable
     private Palette _palette;
     private int _sceneVersion = -1;
 
-    public MapRenderer(IGraphicsFactory factory, IMaterialPalette materials, Palette palette)
+    public MapRenderer(IGraphicsFactory factory, IMaterialPalette materials, Palette palette, IMaterialImages? images = null)
     {
         _palette = palette;
         _factory = factory;
-        _geometry = new LevelGeometry(factory, materials);
+        _textures = Own(new MaterialTextures(factory, materials, images));
+        _geometry = new LevelGeometry(factory, materials, _textures);
         _grid = new LineBatch(factory);
         _highlights = new LineBatch(factory);
         _block = new LineBatch(factory);
+        _blockSkins = new SkinBatch(factory);
         _veil = new LineBatch(factory);
         _commands = factory.CreateCommandList();
         _faceConstants = Own(factory.CreateConstantBuffer(new ModelViewProjection()));
         _lineConstants = Own(factory.CreateConstantBuffer(new LineConstants()));
+        _skinConstants = Own(factory.CreateConstantBuffer(new SkinConstants()));
+        _repeating = Own(factory.CreateSampler(TextureAddressMode.Wrap, TextureAddressMode.Wrap, Filter.Anisotropic, ComparisonFunction.Never));
 
         var lineVertex = Own(factory.CreateShader(ShaderStage.Vertex, MapShaders.LineVertex, VertexType.Unknown, []));
         var linePixel = Own(factory.CreateShader(ShaderStage.Pixel, MapShaders.LinePixel, VertexType.Unknown, []));
         var faceVertex = Own(factory.CreateShaderFromFile(ShaderStage.Vertex, "debug.vert", VertexType.PositionColor, []));
         var facePixel = Own(factory.CreateShaderFromFile(ShaderStage.Pixel, "debug.frag", VertexType.PositionColor, []));
+        var skinVertex = Own(factory.CreateShader(ShaderStage.Vertex, MapShaders.SkinVertex, VertexType.PositionTextureNormalTangent, []));
+        var skinPixel = Own(factory.CreateShader(ShaderStage.Pixel, MapShaders.SkinPixel, VertexType.PositionTextureNormalTangent, []));
 
         // The pictures are laid over the panel, so their own opacity has to come out right as well.
         var blend = Own(factory.CreateBlendState(true, Blend.SourceAlpha, Blend.InverseSourceAlpha, BlendOperation.Add,
@@ -90,6 +102,7 @@ internal sealed class MapRenderer : IDisposable
         _spatialLines = Pipeline(lineVertex, linePixel, blend, inFront, bothSides);
         _hiddenLines = Pipeline(lineVertex, linePixel, blend, behind, bothSides);
         _faces = Pipeline(faceVertex, facePixel, opaque, solid, outside);
+        _skins = Pipeline(skinVertex, skinPixel, opaque, solid, outside);
         _tint = Pipeline(faceVertex, facePixel, blend, inFront, outside);
         _veiled = Pipeline(faceVertex, facePixel, blend, reset, bothSides);
     }
@@ -98,6 +111,9 @@ internal sealed class MapRenderer : IDisposable
 
     /// <summary>How many views were really drawn and how many chunks copied. For measuring.</summary>
     public (int Views, int Chunks) Work => (_drawn, _geometry.Uploads);
+
+    /// <summary>The images on the graphics card. For tests.</summary>
+    internal MaterialTextures Textures => _textures;
 
     private int _drawn;
 
@@ -118,7 +134,7 @@ internal sealed class MapRenderer : IDisposable
 
         _palette = palette;
         _geometry.Update(scene, palette);
-        var key = $"{palette.Version}|{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}{(edited is { } now ? $"|{now.Block.Id}:{string.Join(',', now.Picked.Picked)}|{now.Picked.Editing}|{string.Join(',', now.Hovered)}" : "")}";
+        var key = $"{palette.Version}|{scene.MaterialVersion}|{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}{(edited is { } now ? $"|{now.Block.Id}:{string.Join(',', now.Picked.Picked)}|{now.Picked.Editing}|{string.Join(',', now.Hovered)}" : "")}";
         if (scene.Version == _sceneVersion && key == _highlightsOf)
         {
             return;
@@ -131,8 +147,10 @@ internal sealed class MapRenderer : IDisposable
         if (edited is { } edit)
         {
             _block.Clear();
-            _geometry.Add(_block, scene, palette, edit.Block);
+            _blockSkins.Clear();
+            _geometry.Add(_block, _blockSkins, scene, palette, edit.Block);
             _block.Upload();
+            _blockSkins.Upload();
             AddElements(edit.Block, edit.Picked.Picked.ToHashSet(), edit.Hovered);
         }
 
@@ -228,8 +246,8 @@ internal sealed class MapRenderer : IDisposable
             target.Shows = default;
         }
 
-        // Colours of materials come from files, so they can change while the level stays the same.
-        var shows = (view.Camera, view.Size, _sceneVersion, _highlightVersion, Palette.Version, _geometry.Uploads, gridSize);
+        // Colours and images of materials come from files, so they can change while the level stays the same.
+        var shows = (view.Camera, view.Size, _sceneVersion, _highlightVersion, Palette.Version, _geometry.Uploads, _textures.Version, gridSize);
         if (target.Shows == shows)
         {
             return target.Picture.TextureView;
@@ -261,6 +279,7 @@ internal sealed class MapRenderer : IDisposable
 
         _geometry.Dispose();
         _block.Dispose();
+        _blockSkins.Dispose();
         _veil.Dispose();
         _grid.Dispose();
         _highlights.Dispose();
@@ -299,6 +318,7 @@ internal sealed class MapRenderer : IDisposable
         }
 
         Faces("Map: faces", _faces, _geometry.Batches);
+        Skins("Map: images", _geometry.Skins);
         Lines("Map: ground", _spatialLines, 0.6f, 0, [_grid], _gridStep * 60);
         Lines("Map: edges", _spatialLines, 0.32f, Pull, _geometry.Batches);
         if (_isEditing)
@@ -307,6 +327,7 @@ internal sealed class MapRenderer : IDisposable
             DrawVeil(view);
             Faces("Map: rest of the level", _veiled, [_veil]);
             Faces("Map: edited block", _faces, [_block]);
+            Skins("Map: images of the block", [_blockSkins]);
             Lines("Map: edges of the block", _spatialLines, 0.8f, Pull, [_block]);
         }
 
@@ -338,6 +359,37 @@ internal sealed class MapRenderer : IDisposable
             foreach (var batch in batches)
             {
                 batch.DrawTriangles(_commands);
+            }
+
+            _commands.End();
+        }
+
+        void Skins(string name, IEnumerable<SkinBatch> batches)
+        {
+            if (_geometry.SkinMaterials.Count == 0)
+            {
+                return;
+            }
+
+            Begin(name, _skins);
+            _commands.SetConstantBuffer(_skinConstants, 0);
+            _commands.SetSampler(_repeating, 0);
+            var all = batches.ToList();
+            foreach (var material in _geometry.SkinMaterials)
+            {
+                var (image, tint) = _textures.Of(material);
+                _commands.UpdateConstantBuffer(_skinConstants, new SkinConstants
+                {
+                    Matrices = new ModelViewProjection(Matrix.Identity, constants.View, constants.Projection),
+                    Tint = tint,
+                    Light = Palette.Light,
+                    Shades = Palette.Shades
+                });
+                _commands.SetTexture(image, 0);
+                foreach (var batch in all)
+                {
+                    batch.Draw(_commands, material);
+                }
             }
 
             _commands.End();
@@ -437,6 +489,15 @@ internal sealed class MapRenderer : IDisposable
         public Vector4 Style;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SkinConstants
+    {
+        public ModelViewProjection Matrices;
+        public Vector4 Tint;
+        public Vector4 Light;
+        public Vector4 Shades;
+    }
+
     private sealed class Target(ISwapChain picture)
     {
         public ISwapChain Picture => picture;
@@ -448,7 +509,7 @@ internal sealed class MapRenderer : IDisposable
         }
 
         /// <summary>What was drawn last time. When it is the same again there is nothing to do.</summary>
-        public (LevelCamera, Vector2, int, int, int, int, float) Shows
+        public (LevelCamera, Vector2, int, int, int, int, int, float) Shows
         {
             get;
             set;

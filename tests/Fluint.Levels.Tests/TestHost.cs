@@ -5,7 +5,9 @@
 //
 
 using System.Collections.Concurrent;
+using Fluint.Graphics.API.Common;
 using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Runtime;
 using Fluint.Layer.VirtualFileSystem;
@@ -28,6 +30,7 @@ internal sealed class TestHost : IDisposable
         {
             services.AddInstance<ILevelFileStore>(new LevelFileStore());
             services.AddInstance(Workspace);
+            services.AddInstance<IImageReader>(new ImageReader());
             if (modules != null)
             {
                 services.AddInstance(modules);

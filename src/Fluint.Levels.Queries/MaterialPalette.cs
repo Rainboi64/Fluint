@@ -23,12 +23,24 @@ namespace Fluint.Levels.Queries;
 public sealed class MaterialPalette(IMaterials? materials = null) : IMaterialPalette
 {
     private static readonly MaterialColor Unnamed = new(0xd2, 0xd2, 0xd0);
+    private static readonly MaterialColor White = new(255, 255, 255);
     private static readonly MaterialColor Missing = new(0xe0, 0x21, 0x8a); // Nothing in a level looks like this by accident.
 
     public MaterialColor ColorOf(LevelDocument document, string material)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return document.ColorSetFor(material) ?? materials?.Find(material)?.Surface.Color ?? Guess(material);
+        return Chosen(document, material) ?? Guess(material);
+    }
+
+    public MaterialColor TintOf(LevelDocument document, string material)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return Chosen(document, material) ?? White;
+    }
+
+    private MaterialColor? Chosen(LevelDocument document, string material)
+    {
+        return document.ColorSetFor(material) ?? materials?.Find(material)?.Surface.Color;
     }
 
     public MaterialColor Guess(string material)

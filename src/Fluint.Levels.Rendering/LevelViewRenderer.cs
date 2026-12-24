@@ -10,6 +10,7 @@ using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Materials;
 
 namespace Fluint.Levels.Rendering;
 
@@ -18,7 +19,7 @@ namespace Fluint.Levels.Rendering;
 ///     The flat views follow the rules of technical drawings: thick dark lines are visible, thin light ones are
 ///     behind something. With a section, only what is visible is drawn and the cut is dark.
 /// </remarks>
-public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulator triangulator, IMaterialPalette palette) : ILevelViewRenderer
+public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulator triangulator, IMaterialPalette palette, IMaterialImages? images = null) : ILevelViewRenderer
 {
     // Surfaces and edges are drawn twice as large and then scaled down, which smooths slanted lines.
     private const int Oversampling = 2;
@@ -40,7 +41,8 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
         ArgumentNullException.ThrowIfNull(options);
         Check(options);
 
-        var scene = SceneModel.Build(document, options, splitter, triangulator, palette);
+        var notes = new List<string>();
+        var scene = SceneModel.Build(document, options, splitter, triangulator, material => Look(document, material, notes));
         var focus = options.Focus ?? scene.Bounds ?? LevelBounds.FromCorners(new(-5, 0, -5), new(5, 3, 5));
         var plot = Plot.For(options, focus);
         var large = new Canvas(options.Width * Oversampling, options.Height * Oversampling);
@@ -59,7 +61,6 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
 
         DrawEdges(scene, plot.LargeCamera, rasterizer, options);
         var canvas = large.ScaleDown(Oversampling);
-        var notes = new List<string>();
         if (plot.HasFrame)
         {
             DrawFrame(canvas, plot, options);
@@ -67,6 +68,28 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
 
         DrawNames(scene, plot, rasterizer, canvas, options, notes);
         return new LevelImage(options.Width, options.Height, canvas.Pixels, notes);
+    }
+
+    private SceneMaterial Look(LevelDocument document, string material, List<string> notes)
+    {
+        var color = ColorFrom(palette.ColorOf(document, material));
+        if (images?.Load(material) is not { } image)
+        {
+            return new SceneMaterial(color, color);
+        }
+
+        if (image.Problem != null && !notes.Contains(image.Problem))
+        {
+            notes.Add(image.Problem);
+        }
+
+        return new SceneMaterial(color, ColorFrom(palette.TintOf(document, material)), image,
+            image.Pixels is { } pixels ? new Texture(pixels) : null);
+
+        static Color ColorFrom(MaterialColor color)
+        {
+            return new Color(color.R / 255f, color.G / 255f, color.B / 255f);
+        }
     }
 
     private static void Check(LevelViewOptions options)
@@ -101,10 +124,10 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
         {
             if (polygon.Triangles.Length > 0 && camera.Faces(polygon.Corners[0], polygon.Normal))
             {
-                var color = polygon.IsCut ? Cut
-                    : options.View == LevelView.Perspective ? polygon.Color.Shade(Light(polygon.Normal))
-                    : polygon.Color.Mix(Color.White, options.Section == null ? 0.55f : 0.25f);
-                rasterizer.Fill(polygon, color);
+                var light = Light(polygon.Normal);
+                rasterizer.Fill(polygon, polygon.IsCut ? _ => Cut
+                    : options.View == LevelView.Perspective ? color => color.Shade(light)
+                    : color => color.Mix(Color.White, options.Section == null ? 0.55f : 0.25f));
             }
         }
     }

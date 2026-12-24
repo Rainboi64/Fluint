@@ -378,15 +378,35 @@ public sealed class Solid : IEquatable<Solid>
             NextVertexId, NextFaceId);
     }
 
-    /// <summary>The same solid after every point went through a function from world space to world space.</summary>
+    /// <summary>
+    ///     The same solid after every point went through a function from world space to world space. A texture that is fixed to the
+    ///     object is stretched with it.
+    /// </summary>
     /// <param name="pose">Where the solid is.</param>
     /// <param name="map">For example a stretch. It also moves the pose; the rotation stays.</param>
     /// <param name="mirrors">Whether the function mirrors. The faces must then be turned around.</param>
     public (Solid Solid, Pose Pose) Map(Pose pose, Func<Double3, Double3> map, bool mirrors)
     {
         var moved = pose with { Position = map(pose.Position).ToVector3() };
-        var result = WithPositions(vertex => moved.ToLocal(map(pose.ToWorld(vertex.Position))).ToVector3());
-        return (mirrors ? result.Reversed(Orientation) : result, moved);
+        var result = WithPositions(vertex => MapLocal(vertex.Position).ToVector3());
+        result = mirrors ? result.Reversed(Orientation) : result;
+        if (!mirrors && result.Vertices.Zip(Vertices).All(pair => (pair.First.Position - pair.Second.Position).Length() < 1e-5f))
+        {
+            return (result, moved); // Only moved.
+        }
+
+        return (result.WithFaces(face =>
+        {
+            Double3 corner = Position(face.Vertices[0]);
+            var (normal, newNormal) = (Normal(Face(face.Id)), result.Normal(face));
+            return face.Mapping.Space == TextureSpace.World || normal == Double3.Zero || newNormal == Double3.Zero ? face
+                : face with { Mapping = face.Mapping.LyingAs(face.Mapping, corner, normal, pose, MapLocal, newNormal, moved) };
+        }), moved);
+
+        Double3 MapLocal(Double3 point)
+        {
+            return moved.ToLocal(map(pose.ToWorld(point)));
+        }
     }
 
     /// <summary>The same shape with other face properties. The function returns the face to use instead.</summary>

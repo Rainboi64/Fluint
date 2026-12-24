@@ -54,6 +54,12 @@ public sealed class LevelWorkspace
         get;
     } = new();
 
+    /// <summary>The images of those materials. Read them through <see cref="IMaterialImages" />.</summary>
+    public MaterialImageLibrary MaterialImages
+    {
+        get;
+    } = new();
+
     /// <summary>The chats with AI agents. Change them through <see cref="IChats" />.</summary>
     public ChatWorld Chats
     {

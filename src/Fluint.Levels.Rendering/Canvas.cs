@@ -23,6 +23,11 @@ internal readonly record struct Color(float R, float G, float B)
         return new Color(R + (other.R - R) * amount, G + (other.G - G) * amount, B + (other.B - B) * amount);
     }
 
+    public Color Times(Color other)
+    {
+        return new Color(R * other.R, G * other.G, B * other.B);
+    }
+
     public Color Shade(float light)
     {
         return new Color(R * light, G * light, B * light);

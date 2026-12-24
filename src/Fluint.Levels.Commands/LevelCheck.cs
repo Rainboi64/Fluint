@@ -10,6 +10,8 @@ using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Levels.Commands;
 
@@ -17,10 +19,17 @@ namespace Fluint.Levels.Commands;
                         "stairs that are too steep or too low, entities inside solids and broken geometry. Every finding names the objects and the place. " +
                         "Hidden objects are left out. Set explain to read what each rule notices, what it does not and its limits.",
     Access = CommandAccess.Read)]
-public sealed class LevelCheck(LevelWorkspace? workspace = null, ILevelChecker? checker = null, ILevelEditor? editor = null, IPrefabs? prefabs = null)
+[CommandThread(CommandThread.Caller)]
+public sealed class LevelCheck(LevelWorkspace? workspace = null, ILevelChecker? checker = null, ILevelEditor? editor = null, IPrefabs? prefabs = null,
+    IMaterialImages? images = null, IMainThreadDispatcher? dispatcher = null)
     : LevelCommand<LevelCheck.Arguments>(workspace, prefabs)
 {
     protected override CommandResult Execute(Arguments arguments)
+    {
+        return WithImages(images, dispatcher, () => Check(arguments));
+    }
+
+    private CommandResult Check(Arguments arguments)
     {
         if (arguments.Explain)
         {

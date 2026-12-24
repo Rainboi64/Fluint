@@ -22,6 +22,10 @@ public interface IImageReader : IModule
     /// <param name="most">A picture that is wider or higher than this many pixels is made smaller, and keeps its shape.</param>
     /// <exception cref="InvalidDataException">It is damaged, too large, or not a picture.</exception>
     ImagePixels Read(byte[] file, int most = int.MaxValue);
+
+    /// <summary>How many pixels a picture says it has. Costs nothing, because only the beginning of the file is looked at.</summary>
+    /// <returns>Null when it is not a picture.</returns>
+    (int Width, int Height)? Measure(byte[] file);
 }
 
 /// <param name="Width">In pixels.</param>
