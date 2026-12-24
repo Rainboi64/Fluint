@@ -6,7 +6,6 @@
 using System;
 using System.IO;
 using Fluint.Layer.Graphics.API;
-using StbImageSharp;
 
 namespace Fluint.Graphics.API.Common;
 
@@ -48,15 +47,14 @@ public sealed class TextureFactory : ITextureFactory
             return CreateMissingTexture(createMipMaps);
         }
 
-        ImageResult image;
+        ImagePixels image;
         try
         {
-            // PNG, JPEG, BMP, TGA, PSD, GIF (its first frame) and HDR, always as four bytes per pixel.
-            image = ImageResult.FromMemory(File.ReadAllBytes(filePath), ColorComponents.RedGreenBlueAlpha);
+            image = new ImageReader().Read(File.ReadAllBytes(filePath));
         }
         catch (Exception exception)
         {
-            // A damaged or unknown file is any exception here, and no reason to stop the program.
+            // A damaged file is no reason to stop the program.
             _device.Logger?.Error("[{0}] Texture {1} could not be read: {2}", _device.BackendName, filePath, exception.Message);
             return CreateMissingTexture(createMipMaps);
         }
