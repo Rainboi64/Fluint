@@ -35,6 +35,12 @@ public interface IEditorPanel : IModule
     /// </summary>
     bool IsView => false;
 
+    /// <summary>
+    ///     Whether it has the space of the panels above and below it while the person types in it, and until the mouse is somewhere else
+    ///     after that. For a panel that is small beside others and still a place to write.
+    /// </summary>
+    bool IsTallWhileTyping => false;
+
     /// <summary>Shows the panel as it is now, and does what was asked of it when a control says so.</summary>
     /// <remarks>
     ///     Called on the main thread, once per frame while the panel is on the screen, and once more whenever an agent reads or

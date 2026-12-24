@@ -77,6 +77,27 @@ public sealed class BareWindowTests : IDisposable
     }
 
     [Fact]
+    public void ChatIsBelowDetails_WhicheverWasThereFirst()
+    {
+        var modules = (DetailsPanel.PanelId, MapWorkspace.ChatPanelId);
+        foreach (var (first, second) in (ReadOnlySpan<(string, string)>)[modules, (modules.Item2, modules.Item1), modules])
+        {
+            _lab.Layout.Open(first, "You");
+            _lab.Frame(4);
+            Assert.Equal(first, Assert.IsType<PanelTabs>(Assert.IsType<PanelSplit>(_lab.Layout.Arrangement.Main).Second).Panels[0]);
+            _lab.Layout.Close(first, "You");
+            _lab.Layout.Open(second, "You");
+            _lab.Layout.Open(first, "You");
+            _lab.Frame(4);
+            var side = Assert.IsType<PanelSplit>(Assert.IsType<PanelSplit>(_lab.Layout.Arrangement.Main).Second);
+            Assert.Equal((PanelDirection.Down, DetailsPanel.PanelId, MapWorkspace.ChatPanelId),
+                (side.Direction, ((PanelTabs)side.First).Panels[0], ((PanelTabs)side.Second).Panels[0]));
+            _lab.Layout.Close(second, "You");
+            _lab.Layout.Close(first, "You");
+        }
+    }
+
+    [Fact]
     public void WhatTheBarsHad_IsInTheMenuWithItsKeys_AndIsFound()
     {
         var actions = _lab.Window.Menus.All.SelectMany(menu => menu.Entries()).ToList();

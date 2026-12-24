@@ -323,6 +323,9 @@ What the screen shows only for now is `IPanelLayout.Glimpse`. It is no change of
 layout.Glimpse = layout.Glimpse with { Tall = "sample.notes" }; // It gets the space of the panels above and below it.
 ```
 
+A panel with a place to write says `IsTallWhileTyping`, as Chat does: it has the whole side while the person types in it, and is small
+again once the mouse is somewhere else.
+
 Opening, closing or moving a panel ends `OnlyViews`, so that the person sees what an agent has opened for them.
 
 | Command | Access | |

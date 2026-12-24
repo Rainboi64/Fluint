@@ -50,7 +50,7 @@ public sealed class MapWorkspace(ILocalizationManager texts) : IPanelWorkspace
         get
         {
             return new PanelArrangement(new PanelSplit(PanelDirection.Across, 0.8f,
-                WithFiles(new PanelSplit(PanelDirection.Across, 0.206f, new PanelTabs([ObjectsPanel.PanelId]), FourViews)), new PanelTabs([DetailsPanel.PanelId, ChatPanelId], DetailsPanel.PanelId)))
+                WithFiles(new PanelSplit(PanelDirection.Across, 0.206f, new PanelTabs([ObjectsPanel.PanelId]), FourViews)), new PanelSplit(PanelDirection.Down, 0.62f, new PanelTabs([DetailsPanel.PanelId]), new PanelTabs([ChatPanelId]))))
             {
                 Closed = new Dictionary<string, PanelSpot> { [FlowPanelId] = BesideViews }
             };

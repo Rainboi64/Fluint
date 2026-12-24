@@ -220,17 +220,17 @@ public sealed class PanelHost : IPanelHost
     private PanelInfo InfoOf(Found found)
     {
         string? title = null;
-        var isView = false;
+        var (isView, isTall) = (false, false);
         try
         {
-            (title, isView) = (found.Panels[0].Title, found.Panels[0].IsView);
+            (title, isView, isTall) = (found.Panels[0].Title, found.Panels[0].IsView, found.Panels[0].IsTallWhileTyping);
         }
         catch (Exception exception)
         {
             StateOf(found).Problem ??= $"{exception.GetType().Name}: {exception.Message}";
         }
 
-        return new PanelInfo(found.Id, title ?? found.Id, ProblemOf(found), isView, found.Panels[0] is IPanelOverlay);
+        return new PanelInfo(found.Id, title ?? found.Id, ProblemOf(found), isView, found.Panels[0] is IPanelOverlay, isTall);
     }
 
     private Found? Find(string panel)

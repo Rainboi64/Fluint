@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Text.Json;
 using Fluint.Layer.UI.Panels;
 using Fluint.UI.Base.Panels;
+using ImGuiNET;
 using Assert = Xunit.Assert;
 
 namespace Fluint.Implementation.Threading.Tests;
@@ -95,6 +96,40 @@ public class GlimpseTests
         lab.Layout.Move(Extra, PanelSide.Below, Solid, "You");
         Show(lab, PanelGlimpse.None with { Tall = Extra });
         Assert.True(lab.Places.ContainsKey(Solid));
+    }
+
+    [Fact]
+    public void APanelToWriteInIsTallWhileThePersonTypes_AndUntilTheMouseLeaves()
+    {
+        using var lab = new DockLab();
+        lab.Layout.Move(Extra, PanelSide.Below, Details, "You");
+        lab.Frames(6);
+        var io = ImGui.GetIO();
+        Click(lab.Places[Extra].Min + new Vector2(60, 34));
+        Assert.True(io.WantTextInput);
+        Assert.False(lab.Places.ContainsKey(Details));
+
+        // The keyboard is still there, although the whole layout is another one now.
+        io.AddInputCharactersUTF8("abc");
+        lab.Frames(4);
+        Assert.Equal("abc", lab.Words);
+
+        Click(lab.Places[Extra].Min + new Vector2(60, 300));
+        Assert.False(io.WantTextInput);
+        Assert.False(lab.Places.ContainsKey(Details)); // What is under the mouse stays there.
+        Click(lab.Places[Top].Min + new Vector2(60, 60));
+        Assert.True(lab.Places.ContainsKey(Details));
+        Assert.Equal(PanelGlimpse.None, lab.Layout.Glimpse);
+
+        void Click(Vector2 at)
+        {
+            io.AddMousePosEvent(at.X, at.Y);
+            lab.Frames(2);
+            io.AddMouseButtonEvent(0, true);
+            lab.Frames(2);
+            io.AddMouseButtonEvent(0, false);
+            lab.Frames(8);
+        }
     }
 
     [Fact]

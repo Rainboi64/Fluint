@@ -78,7 +78,8 @@ public interface IPanelHost : IModule
 /// <param name="Problem">Why it cannot be shown, or null.</param>
 /// <param name="IsView">See <see cref="IEditorPanel.IsView" />.</param>
 /// <param name="IsOverlay">Whether it is an <see cref="IPanelOverlay" />, which has no place among the others.</param>
-public sealed record PanelInfo(string Id, string Title, string? Problem, bool IsView = false, bool IsOverlay = false);
+/// <param name="IsTallWhileTyping">See <see cref="IEditorPanel.IsTallWhileTyping" />.</param>
+public sealed record PanelInfo(string Id, string Title, string? Problem, bool IsView = false, bool IsOverlay = false, bool IsTallWhileTyping = false);
 
 /// <param name="Panel">The panel.</param>
 /// <param name="Controls">Everything in it, from top to bottom.</param>

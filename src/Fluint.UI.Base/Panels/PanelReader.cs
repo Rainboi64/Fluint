@@ -322,7 +322,7 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         side();
     }
 
-    public IDisposable Card()
+    public IDisposable Card(bool filled = false)
     {
         return new Scope(() => { });
     }

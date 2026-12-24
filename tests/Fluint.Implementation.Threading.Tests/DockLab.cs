@@ -57,6 +57,12 @@ public sealed class DockLab : IDisposable
     /// <summary>Where the content of a panel is, for those that were drawn in the last frame.</summary>
     public Dictionary<string, (Vector2 Min, Vector2 Size)> Places { get; } = [];
 
+    /// <summary>The upper left corner of their windows.</summary>
+    public Dictionary<string, Vector2> Corners { get; } = [];
+
+    /// <summary>What was typed into the panel Extra.</summary>
+    public string Words { get; set; } = "";
+
     /// <summary>Panels whose module is gone.</summary>
     public HashSet<string> Missing { get; } = [];
 
@@ -116,10 +122,11 @@ public sealed class DockLab : IDisposable
         Frames(12);
     }
 
-    /// <summary>The middle of the tab of a panel that has the first or only tab.</summary>
+    /// <summary>Where a panel is taken to move it: its tab when it has the first one, and its handle when it is alone in its place.</summary>
     public Vector2 TabOf(string panel)
     {
-        return Places[panel].Min + new Vector2(24, -18);
+        var (min, size) = Places[panel];
+        return PanelTree.TabsOf(Layout.Arrangement, panel)!.Panels.Count > 1 ? min + new Vector2(24, -18) : Corners[panel] + new Vector2(size.X / 2, 4);
     }
 
     public CommandResult Ask(string command, object? arguments = null)
@@ -237,8 +244,14 @@ public abstract class LabPanel(DockLab lab, string id, string title, bool isView
 
     public void Draw(IPanelUi ui)
     {
+        lab.Corners[id] = ImGui.GetWindowPos();
         lab.Places[id] = (ImGui.GetCursorScreenPos(), ImGui.GetWindowSize());
         ui.Text(title);
+        More(ui);
+    }
+
+    protected virtual void More(IPanelUi ui)
+    {
     }
 }
 
@@ -246,7 +259,18 @@ public sealed class ListPanel(DockLab lab) : LabPanel(lab, "lab.list", "List");
 
 public sealed class DetailsPanel(DockLab lab) : LabPanel(lab, "lab.details", "Details");
 
-public sealed class ExtraPanel(DockLab lab) : LabPanel(lab, "lab.extra", "Extra");
+public sealed class ExtraPanel(DockLab lab) : LabPanel(lab, "lab.extra", "Extra"), IEditorPanel
+{
+    public string Words = "";
+
+    public bool IsTallWhileTyping => true;
+
+    protected override void More(IPanelUi ui)
+    {
+        ui.Compose("words", ref Words);
+        lab.Words = Words;
+    }
+}
 
 public sealed class TopPanel(DockLab lab) : LabPanel(lab, "lab.top", "Top", true);
 

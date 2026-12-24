@@ -318,7 +318,7 @@ internal sealed class Person : IPanelUi
         return new Scope(() => { });
     }
 
-    public IDisposable Card()
+    public IDisposable Card(bool filled = false)
     {
         return new Scope(() => { });
     }

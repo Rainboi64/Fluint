@@ -70,7 +70,7 @@ internal sealed class WindowLab : IDisposable
 
         foreach (var type in typeof(MapWindow).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type))
                      .Append(typeof(PanelHost)).Append(typeof(PanelLayout)).Append(typeof(ImageReader)).Append(typeof(PanelOverlays))
-                     .Append(typeof(PanelReadCommand)).Append(typeof(PanelSetCommand)).Append(typeof(PanelPressCommand)).Append(typeof(PanelDropCommand)).Append(typeof(DrawingOpener))
+                     .Append(typeof(PanelReadCommand)).Append(typeof(PanelSetCommand)).Append(typeof(PanelPressCommand)).Append(typeof(PanelDropCommand)).Append(typeof(DrawingOpener)).Append(typeof(ChatStandIn))
                      .Concat(commander ? typeof(Finder).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type)) : []))
         {
             Assert.True(modules.AddModule(type));
@@ -279,6 +279,19 @@ internal sealed class WindowLab : IDisposable
         {
             return method!.Name == "Fetch" ? args![^1] : null;
         }
+    }
+}
+
+/// <summary>A panel in the place that the workspaces have for the chat, whose module is not here.</summary>
+public sealed class ChatStandIn : IEditorPanel
+{
+    public string Id => MapWorkspace.ChatPanelId;
+
+    public string Title => "Chat";
+
+    public void Draw(IPanelUi ui)
+    {
+        ui.Text("Nobody answers here.");
     }
 }
 

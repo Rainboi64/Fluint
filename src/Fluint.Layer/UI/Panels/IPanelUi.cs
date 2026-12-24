@@ -299,7 +299,8 @@ public interface IPanelUi
     IDisposable Columns(params ReadOnlySpan<float> parts);
 
     /// <summary>What is shown until it is disposed belongs together, and has a thin line around it.</summary>
-    IDisposable Card();
+    /// <param name="filled">On a plate of its own and a little to the right, as for what somebody has said.</param>
+    IDisposable Card(bool filled = false);
 
     /// <summary>
     ///     Puts what follows side by side, each as wide as it needs, until the result is disposed. What does not fit goes to the next

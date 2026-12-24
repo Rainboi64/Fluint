@@ -790,9 +790,18 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         memory.HeightBelow[id] = MathF.Max(ImGui.GetCursorPosY() - top - spacing, 0);
     }
 
-    public IDisposable Card()
+    public IDisposable Card(bool filled = false)
     {
         var padding = theme[ThemeSize.FramePadding].X;
+        var before = filled ? padding * 2 : 0;
+        if (filled)
+        {
+            // How high the plate is comes out only after what is on it.
+            ImGui.Indent(before);
+            ImGui.GetWindowDrawList().ChannelsSplit(2);
+            ImGui.GetWindowDrawList().ChannelsSetCurrent(1);
+        }
+
         var from = ImGui.GetCursorScreenPos();
         var width = MathF.Max(ImGui.GetContentRegionAvail().X - _inset, 1);
         ImGui.Dummy(new Vector2(1, 0));
@@ -804,7 +813,17 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             ImGui.Unindent(padding);
             ImGui.Dummy(new Vector2(1, 0));
             var bottom = ImGui.GetItemRectMax().Y;
-            ImGui.GetWindowDrawList().AddRect(from, new Vector2(from.X + width, bottom), Color(ThemeColor.Border), theme[ThemeSize.FrameRounding].X);
+            var (list, to) = (ImGui.GetWindowDrawList(), new Vector2(from.X + width, bottom));
+            if (!filled)
+            {
+                list.AddRect(from, to, Color(ThemeColor.Border), theme[ThemeSize.FrameRounding].X);
+                return;
+            }
+
+            list.ChannelsSetCurrent(0);
+            list.AddRectFilled(from, to, Color(ThemeColor.Raised), theme[ThemeSize.FrameRounding].X);
+            list.ChannelsMerge();
+            ImGui.Unindent(before);
         });
     }
 

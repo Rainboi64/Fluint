@@ -54,6 +54,8 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
 
     public string Title => Text("title", "Chat");
 
+    public bool IsTallWhileTyping => true;
+
     public void Draw(IPanelUi ui)
     {
         if (chats == null || chats.Agents.Count == 0)
@@ -161,20 +163,15 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
 
     private void Message(IPanelUi ui, ShownMessage message, ShownChat chat)
     {
-        ui.Heading(message.Cost > 0 ? $"{message.Author}  {Money(message.Cost)}" : message.Author);
-        if (message.With != null)
+        if (!message.IsAgent)
         {
-            ui.Text(Text("with", "With: {0}", message.With.Length == 0 ? Text("gone", "objects that are not in this level") : message.With), ThemeColor.Muted);
+            Question(ui, message, chat);
+            return;
         }
 
         if (message.Text.Length > 0)
         {
             ui.Text(message.Text);
-        }
-
-        if (message.Ran.Length > 0)
-        {
-            ui.Text(Text("ran", "Ran {0}", message.Ran), ThemeColor.Muted);
         }
 
         var isFree = chat.IsMine && !message.IsAnswering;
@@ -204,19 +201,53 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
         {
             ui.Text(chat.IsStopping ? Text("stopping", "Stopping…") : Text("answering", "Answering…"), ThemeColor.Muted);
         }
+
+        // Last and quiet: what it took, for whoever wants to know.
+        string[] took = [message.Ran.Length > 0 ? Text("ran", "Ran {0}", message.Ran) : "", message.Cost > 0 ? Money(message.Cost) : ""];
+        if (took.Any(part => part.Length > 0))
+        {
+            ui.Text(string.Join("  ", took.Where(part => part.Length > 0)), ThemeColor.Muted);
+        }
+    }
+
+    // On a plate, so that it is clear who said what without a name on everything. In somebody else's chat the name is there.
+    private void Question(IPanelUi ui, ShownMessage message, ShownChat chat)
+    {
+        using (ui.Card(true))
+        {
+            if (!chat.IsMine)
+            {
+                ui.Text(message.Author, ThemeColor.Muted);
+            }
+
+            if (message.With != null)
+            {
+                ui.Text(message.With.Length == 0 ? Text("gone", "objects that are not in this level") : message.With, ThemeColor.Accent);
+            }
+
+            if (message.Text.Length > 0)
+            {
+                ui.Text(message.Text);
+            }
+
+            if (message.Failure != null)
+            {
+                ui.Text(message.Failure, ThemeColor.Problem);
+            }
+        }
     }
 
     private void Change(IPanelUi ui, ShownChange change, bool isFree)
     {
         using (ui.Card())
+        using (ui.Columns(4, 1, 1))
         {
-            ui.Text(change.Names.Length == 0 ? change.What : $"{change.What}: {change.Names}", change.IsUndone ? ThemeColor.Muted : ThemeColor.Text);
+            ui.Text(change.Names.Length == 0 ? change.What : $"{change.Names}  {change.What.ToLowerInvariant()}", change.IsUndone ? ThemeColor.Muted : ThemeColor.Text);
             using (ui.PersonOnly())
-            using (ui.Line())
             {
                 using (ui.Disabled(change.Objects.Count == 0 || commands == null))
                 {
-                    if (ui.Button($"show.{change.Id}", Text("show", "Show"), hint: Text("show.hint", "Selects it and moves the views there")))
+                    if (ui.Link($"show.{change.Id}", Text("show", "Show"), hint: Text("show.hint", "Selects it and moves the views there")))
                     {
                         Show(change);
                     }
@@ -224,13 +255,13 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
 
                 if (change.IsUndone)
                 {
-                    ui.Text(Text("undone", "Taken back"), ThemeColor.Muted);
+                    ui.Text(Text("undone", "Undone"), ThemeColor.Muted);
                     return;
                 }
 
                 using (ui.Disabled(!isFree || !change.HasStep))
                 {
-                    if (ui.Button($"undo.{change.Id}", Text("undo", "Undo"),
+                    if (ui.Link($"undo.{change.Id}", Text("undo", "Undo"),
                             hint: change.HasStep ? Text("undo.hint", "Takes back only this") : Text("undo.late", "Not possible any more: Fluint was closed since")))
                     {
                         Undo(change.Id);

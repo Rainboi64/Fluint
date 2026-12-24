@@ -18,6 +18,7 @@ public class LayoutTests
     public void TheCrossOnATabClosesThePanel()
     {
         using var lab = new DockLab();
+        lab.Layout.Switch("looking", "You");
         lab.Frames(6);
         var (min, size) = lab.Places[Details];
         var at = new Vector2(min.X + size.X - 24, min.Y - 18);
@@ -72,6 +73,34 @@ public class LayoutTests
         lab.Frames(4);
         Assert.InRange(lab.Places[Top].Size.X, 715, 722);
         Assert.Equal([Details], PanelTree.TabsOf(lab.Layout.Arrangement, Details)!.Panels);
+    }
+
+    [Fact]
+    public void OnlyPanelsThatShareAPlaceHaveTabs()
+    {
+        using var lab = new DockLab();
+        lab.Frames(6);
+        Assert.All([List, Top, Details], panel => Assert.InRange(lab.Places[panel].Min.Y, DockLab.Corner.Y, DockLab.Corner.Y + 8));
+
+        lab.Drag(lab.TabOf(Details), DockLab.Corner + new Vector2(120, 350));
+        Assert.True(lab.Places[Details].Min.Y > DockLab.Corner.Y + 16);
+        lab.Layout.Close(Details, "You");
+        lab.Frames(4);
+        Assert.InRange(lab.Places[List].Min.Y, DockLab.Corner.Y, DockLab.Corner.Y + 8);
+    }
+
+    [Fact]
+    public void TheHandleOfAPanelIsNotThePanelBelowIt()
+    {
+        using var lab = new DockLab();
+        lab.Frames(6);
+        var handle = lab.TabOf(Top);
+        ImGui.GetIO().AddMousePosEvent(handle.X, handle.Y);
+        lab.Frames(4);
+        Assert.Null(lab.Pointed);
+        ImGui.GetIO().AddMousePosEvent(handle.X, handle.Y + 30);
+        lab.Frames(4);
+        Assert.Equal(Top, lab.Pointed);
     }
 
     [Fact]
@@ -393,8 +422,7 @@ public class LayoutTests
         lab.Layout.Move(List, PanelSide.Tab, Solid, "You");
         var expected = lab.Layout.Arrangement;
         lab.Frames(6);
-        var text = new DockText().Read(ImGui.SaveIniSettingsToMemory(), [.. PanelTree.PanelsOf(expected)], DockLab.Corner, out var hasHole);
-        Assert.False(hasHole);
+        var text = new DockText().Read(ImGui.SaveIniSettingsToMemory(), [.. PanelTree.PanelsOf(expected)], DockLab.Corner);
         Assert.True(PanelTree.IsAlike(expected, text, true));
         Assert.Equal(expected.Floating[0] with { Area = null! }, text.Floating[0] with { Area = null! });
     }

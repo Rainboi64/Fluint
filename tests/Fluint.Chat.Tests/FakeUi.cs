@@ -92,7 +92,7 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
         below();
     }
 
-    public IDisposable Card()
+    public IDisposable Card(bool filled = false)
     {
         return new Scope(() => { });
     }

@@ -4,14 +4,14 @@ In the panel **Chat** you write what should be built, and an AI agent does it in
 
 ## Try it
 
-1. Open the tab **Chat** beside Details. With a layout of your own, type `panel-open chat` in the console.
+1. Press Cmd+5. **Chat** is at the right, below Details when that is open. While you type it has the whole side.
 2. The first time, Claude asks for an API key. Create one at platform.claude.com and paste it into the field. It shows dots, and Fluint keeps the key in the keychain of your Mac. Anthropic bills what you use to that account.
 3. Select something if the message is about it. The line **With: …** above the field says what goes along; untick it to leave it out for one message.
 4. Write, and press Enter. Where you are looking goes along too, so "here" means something.
 
 For a short question the [Commander](commander.md) is quicker: Cmd+K, write, Cmd+Enter. It is the same chat.
 
-Below an answer is a card for every change. **Show** selects what was changed and moves the views there. **Undo** takes back only that change, **Undo all of this answer** everything the answer did. **Stop** and the cost of the chat are always at the bottom.
+Below an answer is a row for every change. **Show** selects what was changed and moves the views there. **Undo** takes back only that change, **Undo all of this answer** everything the answer did. **Stop** and the cost of the chat are always at the bottom.
 
 The same works from the console:
 

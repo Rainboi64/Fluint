@@ -158,7 +158,12 @@ public sealed partial class PanelLayout : IPanelLayout
     // Where a panel that is closed comes back to.
     private PanelSpot SpotFor(string panel)
     {
-        var (all, definition) = (Arrangement, DefinitionOf(CurrentId));
+        return SpotFor(Arrangement, panel);
+    }
+
+    private PanelSpot SpotFor(PanelArrangement all, string panel)
+    {
+        var definition = DefinitionOf(CurrentId);
         // A place beside panels that are all closed is none, so then the next best counts.
         return ((PanelSpot?[])[all.Closed.GetValueOrDefault(panel), PanelTree.SpotOf(definition, panel), definition.Closed.GetValueOrDefault(panel)])
             .FirstOrDefault(spot => spot != null && (spot.Beside == null || spot.Beside.Any(all.Has))) ?? new PanelSpot(PanelSide.Right, null, ShareOfControls);
@@ -206,6 +211,14 @@ public sealed partial class PanelLayout : IPanelLayout
         if (all.Instead.GetValueOrDefault(panel) is not { } instead || spot.Side != PanelSide.Left || spot.Beside?.Contains(instead.View) != true)
         {
             closed[panel] = spot;
+        }
+
+        // Where it would come anyway is nobody's choice either: with other panels open, the workspace may have a better place for it.
+        var forgotten = without with { Closed = closed.Where(other => other.Key != panel).ToDictionary() };
+        var again = PanelTree.With(forgotten, panel, SpotFor(forgotten, panel));
+        if (PanelTree.IsAlike(all, again, false) && MathF.Abs(PanelTree.SpotOf(again, panel)!.Share - spot.Share) < 0.01f)
+        {
+            closed.Remove(panel);
         }
 
         return Keep(With(without with { Closed = closed }), $"{by} closed {TitleOf(panel)}.", $"closing {TitleOf(panel)}");
