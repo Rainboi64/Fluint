@@ -22,13 +22,16 @@ namespace Fluint.Machines.Editor;
 /// <remarks>It also gives the time to the machines while a level is on the screen.</remarks>
 public sealed class MachineOverlay(IMachines? machines = null, ILocalizationManager? texts = null) : IMapOverlay
 {
-    private const float Button = 26, Top = 8, Padding = 8, TimeWidth = 62;
+    private const float Button = 26, Top = 8, Padding = 8, TimeWidth = 52;
 
     // The mark in the middle of what is selected would be in the way of its handles.
     private const float HandleReach = 14;
 
     private readonly JointMarks _marks = new();
     private (LevelDocument? Document, string? Text) _said;
+
+    // Decided before the views are drawn: while they are, the list of them only has those that came first.
+    private LevelView _barView = LevelView.Perspective;
 
     private enum Part
     {
@@ -51,6 +54,7 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
         }
 
         _marks.Update(document);
+        _barView = ViewOf(context);
         var now = (document, document.Motion.Message);
         if (_said != now)
         {
@@ -83,7 +87,7 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
             painter.Label(painter.Pointer!.Value + new Vector2(0, -20), context.Document.NameOf(entity), ThemeColor.Text);
         }
 
-        if (painter.View.Kind == ViewOf(context))
+        if (painter.View.Kind == _barView)
         {
             DrawBar(motion, painter);
         }
@@ -166,7 +170,7 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
     // Play, Pause and Stop
     // ---------------------------------------------------------------------------------------------------------
 
-    private static LevelView? ViewOf(IMapContext context)
+    private static LevelView ViewOf(IMapContext context)
     {
         var panes = context.State.Panes;
         return panes.ContainsKey(LevelView.Perspective) || panes.Count == 0 ? LevelView.Perspective : panes.Keys.Min();
@@ -178,9 +182,9 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
         return (new Vector2(MathF.Round((view.Size.X - width) / 2), Top), width);
     }
 
-    private static Part PartAt(IMapContext context, Vector2 point)
+    private Part PartAt(IMapContext context, Vector2 point)
     {
-        if (context.View.Kind != ViewOf(context))
+        if (context.View.Kind != _barView)
         {
             return Part.None;
         }
@@ -226,6 +230,6 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
 
         middle += new Vector2(Button, 0);
         painter.Fill(middle - new Vector2(4.5f, 4.5f), middle + new Vector2(4.5f, 4.5f), ThemeColor.Text);
-        painter.Text(from + new Vector2(Button * 2 + Padding / 2, 5.5f), string.Create(CultureInfo.InvariantCulture, $"{motion.Time:0.0} s"), ThemeColor.Muted);
+        painter.Text(from + new Vector2(Button * 2 + Padding / 2, 6.5f), string.Create(CultureInfo.InvariantCulture, $"{motion.Time:0.0} s"), ThemeColor.Muted);
     }
 }

@@ -178,6 +178,14 @@ public sealed class MachineViewTests : IDisposable
         Hinge(", \"speed\": 60");
         Assert.NotEmpty(Drawn(LevelView.Perspective).Fills);
         Assert.Empty(Drawn(Front).Fills);
+
+        // The window empties the list of views before it draws them, and a view is in it only from its own turn on.
+        var panes = _map.Map.State.Panes;
+        var perspective = panes[LevelView.Perspective];
+        panes.Remove(LevelView.Perspective);
+        Assert.All(panes.Keys, view => Assert.Empty(Drawn(view).Fills));
+        panes[LevelView.Perspective] = perspective;
+
         ClickBar(0);
         Assert.Equal(MotionState.Playing, Motion.State);
         for (var i = 0; i < 6; i++)
