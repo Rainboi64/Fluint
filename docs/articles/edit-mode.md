@@ -44,7 +44,7 @@ screen is out. **I** works the same way: the further the mouse goes, whichever w
 
 ## Materials and images
 
-With faces picked, Details shows their material and how its image lies on them: offset, width and height of one repeat, angle, and the
+With faces picked, Details shows their material and how its image lies on them: how far it is shifted right and up, width and height of one repeat, angle, and the
 buttons Fit and Reset. What is typed is for all picked faces and is one undo step, also when a number is dragged. See
 [Images on faces](levels.md#images-on-faces).
 

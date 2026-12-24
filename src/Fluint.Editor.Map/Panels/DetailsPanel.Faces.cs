@@ -56,16 +56,16 @@ public sealed partial class DetailsPanel
             ui.Text(Text("faces.no_image", "The material has no image."), ThemeColor.Muted);
         }
 
-        var offset = first.Mapping.Offset;
-        var hint = Text("faces.offset.hint", "In metres of the image in its own size. A larger number moves it left or down.");
+        var shift = ShiftOf(first);
+        var hint = Text("faces.shift.hint", "How far the image is moved to the right and up, seen from the front. When it is turned, these turn with it.");
         using (ui.Columns(2))
         {
-            var isMoved = ui.Number($"face.offset.x.{key}", ref offset.X, label: Text("faces.offset.x", "Offset across"), hint: hint, step: 0.01f, unit: "m");
-            isMoved |= ui.Number($"face.offset.y.{key}", ref offset.Y, label: Text("faces.offset.y", "Offset up"), hint: hint, step: 0.01f, unit: "m");
+            var isMoved = ui.Number($"face.shift.x.{key}", ref shift.X, label: Text("faces.shift.x", "Shift x"), hint: hint, step: 0.01f, unit: "m");
+            isMoved |= ui.Number($"face.shift.y.{key}", ref shift.Y, label: Text("faces.shift.y", "Shift y"), hint: hint, step: 0.01f, unit: "m");
             if (isMoved)
             {
-                Begin(ui, faces);
-                Drag(ui, map, new { op = "set_uv", objects, faces = ids, offset });
+                Drag(ui, map, ForAll(Begin(ui, faces), face => face.Mapping.Scale,
+                    (scale, some) => new { op = "set_uv", objects, faces = some, offset = new Vector2(0 - shift.X / scale.X, 0 - shift.Y / scale.Y) }));
             }
         }
 
@@ -123,6 +123,13 @@ public sealed partial class DetailsPanel
     private static List<object> ForAll<T>(IReadOnlyList<SolidFace> faces, Func<SolidFace, T> value, Func<T, int[], object> request)
     {
         return [.. faces.GroupBy(value).Select(alike => request(alike.Key, [.. alike.Select(face => face.Id)]))];
+    }
+
+    // The other way round than the stored offset, which says what a point of the face shows.
+    private static Vector2 ShiftOf(SolidFace face)
+    {
+        var mapping = face.Mapping;
+        return new Vector2(0 - mapping.Offset.X * mapping.Scale.X, 0 - mapping.Offset.Y * mapping.Scale.Y);
     }
 
     private static Vector2 SizeOf(MapController map, SolidFace face)

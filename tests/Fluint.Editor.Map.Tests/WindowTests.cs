@@ -517,8 +517,9 @@ public sealed class WindowTests : IDisposable
         Assert.All(Faces(), face => Assert.Equal(new Layer.Mathematics.Vector2(2, 1), face.Mapping.Scale));
         Set("face.turn", "30");
         Assert.All(Faces(), face => Assert.Equal(30, face.Mapping.Rotation, 3));
-        Set("face.offset.y", "0.125");
-        Assert.All(Faces(), face => Assert.Equal(0.125f, face.Mapping.Offset.Y));
+        Set("face.shift.y", "0.125");
+        Assert.Equal(0.125, Convert.ToDouble(Control("map.details", "face.shift.y").Value), 4);
+        Assert.All(Faces(), face => Assert.Equal(-0.125f, face.Mapping.Offset.Y));
         Set("face.fixed", "true");
         Assert.All(Faces(), face => Assert.Equal(TextureSpace.Object, face.Mapping.Space));
         Set("face.along", "true");
