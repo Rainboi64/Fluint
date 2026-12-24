@@ -111,6 +111,13 @@ public sealed record ExportScene(IReadOnlyList<ExportNode> Nodes, IReadOnlyList<
         get;
         init;
     } = new Dictionary<string, MaterialColor>();
+
+    /// <summary>The parts of those that have a file, as they are written there, for formats that can hold data of the application.</summary>
+    public IReadOnlyDictionary<string, PropertyMap> Parts
+    {
+        get;
+        init;
+    } = new Dictionary<string, PropertyMap>();
 }
 
 /// <summary>One object of an exported level.</summary>

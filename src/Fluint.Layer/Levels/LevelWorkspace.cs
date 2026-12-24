@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Levels.Materials;
 
 namespace Fluint.Layer.Levels;
 
@@ -46,6 +47,12 @@ public sealed class LevelWorkspace
     {
         get;
     } = [];
+
+    /// <summary>The materials of the project. Read them through <see cref="IMaterials" />, which follows the files.</summary>
+    public MaterialLibrary Materials
+    {
+        get;
+    } = new();
 
     /// <summary>The document commands work on when they do not say which.</summary>
     public LevelDocument? Current

@@ -78,12 +78,15 @@ A face stays the one face that was made, whatever its number of corners, also wh
 | `entity` | entities inside a solid | `depth` 0.01 m | whether there is enough room around them; solids with a class, such as triggers, are allowed |
 | `geometry` | holes in the surface, faces that look inwards or cross themselves | none | faces of one solid that go through each other |
 | `prefab` | copies of [prefabs](prefabs.md) that cannot be shown | none | |
+| `material` | [materials](materials.md) in use whose file is damaged or has a mistake | none | a material without a file, because it needs none |
 
-The limits are what is comfortable for a person, not a building code. The door and stairs rules recognise shapes, so an unusual one can be missed. "Nothing found" means that these eight rules found nothing.
+The limits are what is comfortable for a person, not a building code. The door and stairs rules recognise shapes, so an unusual one can be missed. "Nothing found" means that these nine rules found nothing.
 
 ## Colours
 
 A material has the colour its name suggests: `grass` is green, `dark_oak` a dark brown. A name without a known word gets a colour calculated from its letters. Either way it depends on the name alone, so it never changes because something else was added. `{"op": "set_material_color", "material": "grass", "color": "#6fa03f"}` chooses one; it is saved with the level, can be undone and is exported to glTF and OBJ.
+
+To share a colour between levels, give the material a file: see [Materials](materials.md).
 
 ## Building blocks
 
@@ -104,6 +107,8 @@ context.Do("subtract", new { Objects = new[] { "house.south" }, Min = low, Max =
 | `ILevelEditor` | singleton | `Fluint.Levels.Editor` | replace, to change how edits, transactions and undo work |
 | `ILevelDocuments` | singleton | `Fluint.Levels.Editor` | replace |
 | `IPrefabs` | singleton | `Fluint.Levels.Editor` | replace; see [Prefabs](prefabs.md) |
+| `IMaterials` | singleton | `Fluint.Levels.Editor` | replace; see [Materials](materials.md) |
+| `ILevelLinks` | singleton | `Fluint.Levels.Editor` | replace |
 | `ILevelOperation` | instanced | `Fluint.Levels.Operations` | **add your own**: a new operation appears in `level-edit` by itself |
 | | | `Fluint.Levels.Blocks` | doors, windows, roofs, railings, spiral stairs |
 | `ISolidSplitter`, `ISolidSubtractor` | singleton | `Fluint.Levels.Operations` | replace, for a better cutting algorithm |
@@ -121,7 +126,7 @@ context.Do("subtract", new { Objects = new[] { "house.south" }, Min = low, Max =
 
 No module refers to another one, and none keeps state: documents, sessions and undo histories are plain data that the host holds. That is why all modules can be replaced while a level is open.
 
-The documentation of `ILevelOperation` has a complete operation to copy. `tests/Fluint.Levels.Tests.Extension` is a module that adds an operation, an exporter and a rule.
+The documentation of `ILevelOperation` has a complete operation to copy. `tests/Fluint.Levels.Tests.Extension` is a module that adds an operation, an exporter, a rule and a part of materials.
 
 ## What belongs into Fluint.Layer
 

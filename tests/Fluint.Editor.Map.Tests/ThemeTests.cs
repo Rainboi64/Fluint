@@ -72,6 +72,37 @@ public class ThemeTests
     }
 
     [Fact]
+    public void AViewIsDrawnAgainWhenOnlyTheFileOfAMaterialChanged()
+    {
+        using var map = new MapDriver();
+        Assert.True(map.Host.Editor.ExecuteJson(map.Session, """{"op":"create_box","min":[0,0,0],"max":[1,1,1],"material":"grass"}""").Ok);
+        var graphics = new FakeGraphics();
+        using var renderer = new MapRenderer(graphics.Factory, map.Host.Packet.GetSingleton<IMaterialPalette>(), new Palette(new ThemeValues()));
+        Draw();
+        var (revision, before) = (map.Document.Revision, graphics.Faces());
+
+        map.Host.Project.Write("materials/grass.material", """{"fluint_material": 1, "surface": {"color": "#800080"}}"""u8.ToArray());
+        Draw();
+        Assert.Equal((2, 2), renderer.Work);
+        Assert.Equal(revision, map.Document.Revision);
+        Assert.All(graphics.Faces(), color => Assert.True(color.Y == 0 && color.X > 0 && color.X == color.Z, color.ToString()));
+        Draw();
+        Assert.Equal((2, 2), renderer.Work);
+
+        map.Host.Project.Delete("materials/grass.material");
+        Draw();
+        Assert.Equal(before, graphics.Faces());
+        return;
+
+        void Draw()
+        {
+            map.Frame();
+            renderer.Update(map.Map.Scene, new Palette(new ThemeValues()), [], [], StableId.None);
+            renderer.Draw(map.Map.ViewOf(LevelView.Perspective)!, new Vector2(1, 1), 1);
+        }
+    }
+
+    [Fact]
     public void AMaterialHasTheColourOfTheLevelAndNotOfTheTheme()
     {
         using var map = new MapDriver();

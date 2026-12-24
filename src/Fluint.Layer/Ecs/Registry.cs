@@ -105,6 +105,17 @@ public sealed class Registry
         get;
     }
 
+    /// <summary>
+    ///     Whether the components only repeat what is written somewhere else, and can be read again from there. When a module is
+    ///     replaced, its components are then simply taken out, and the owner reads them again: see
+    ///     <see cref="ComponentTypes.Version" />. Otherwise they are moved to the new version, because they are the only copy.
+    /// </summary>
+    public bool IsDerived
+    {
+        get;
+        init;
+    }
+
     /// <summary>How many entities are alive.</summary>
     public int EntityCount => _aliveCount;
 

@@ -13,6 +13,7 @@ using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Export;
@@ -20,8 +21,11 @@ namespace Fluint.Levels.Export;
 /// <summary>Prepares a document for exporters and hands it to the one for the format.</summary>
 /// <param name="triangulator">Cuts faces into triangles.</param>
 /// <param name="queries">Knows whether a solid is convex.</param>
+/// <param name="palette">Knows the colours of materials.</param>
 /// <param name="packet">Only for looking up the exporters at the moment they are used.</param>
-public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries queries, IMaterialPalette palette, ModulePacket packet) : ILevelExport
+/// <param name="library">Has the parts of materials. Null when no loaded module reads them.</param>
+public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries queries, IMaterialPalette palette, ModulePacket packet, IMaterials? library = null)
+    : ILevelExport
 {
     public IReadOnlyList<LevelExportFormat> GetFormats()
     {
@@ -84,7 +88,12 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
 
         var materials = nodes.Where(node => node.Mesh != null).SelectMany(node => node.Mesh!.Polygons)
             .Select(polygon => polygon.Material).Distinct().Order(StringComparer.Ordinal).ToList();
-        return new ExportScene(nodes, materials) { Colors = materials.ToDictionary(name => name, name => palette.ColorOf(document, name)) };
+        return new ExportScene(nodes, materials) 
+        {
+            Colors = materials.ToDictionary(name => name, name => palette.ColorOf(document, name)),
+            Parts = materials.Select(name => library?.Find(name)).OfType<Material>().Where(material => material.Parts.Count > 0)
+                .ToDictionary(material => material.Name, material => material.Parts)
+        };
 
         void Add(Entity entity, int parent)
         {

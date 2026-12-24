@@ -13,6 +13,7 @@ using System.Linq;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Modularity;
 
 namespace Fluint.Layer.DependencyInjection;
@@ -132,7 +133,7 @@ internal sealed record ModuleFile(
     {
         foreach (var handle in metadata.TypeReferences)
         {
-            if (Is(metadata, handle, typeof(ComponentAttribute)))
+            if (Is(metadata, handle, typeof(ComponentAttribute)) || Is(metadata, handle, typeof(MaterialPartAttribute)))
             {
                 return true;
             }

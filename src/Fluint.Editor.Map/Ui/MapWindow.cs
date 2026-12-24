@@ -18,6 +18,7 @@ using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Localization;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
@@ -46,6 +47,7 @@ public sealed class MapWindow : IDisposable
     private readonly InstancedView<IReadOnlyList<string>> _entities;
     private readonly MapFiles _files;
     private readonly IPanelLayout _layout;
+    private readonly IMaterials? _library;
     private readonly IPanelHost _panels;
     private readonly MapRenderer _renderer;
     private readonly IInputScript? _script;
@@ -56,6 +58,7 @@ public sealed class MapWindow : IDisposable
     private readonly LevelWorkspace _workspace;
     private bool _hadPopup;
     private LayoutChange? _layoutChange;
+    private MaterialChange? _materialChange;
     private MapNote? _note;
     private int _themeVersion;
     private string _title = "";
@@ -65,7 +68,8 @@ public sealed class MapWindow : IDisposable
         ILevelEditor editor, ILevelDocuments documents, ISolidTriangulator triangulator, IMaterialPalette materials,
         IPanelLayout layout, IPanelHost panels, IVirtualFileSystem? project = null, ILevelExport? export = null,
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
-        IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null)
+        IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
+        IMaterials? library = null)
     {
         (_themes, _texts) = (themes, texts);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -76,9 +80,10 @@ public sealed class MapWindow : IDisposable
         _tools = packet.ViewInstances<IReadOnlyList<IMapTool>>(modules => [.. modules.OfType<IMapTool>()]);
         _entities = packet.ViewInstances<IReadOnlyList<string>>(modules =>
             [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Classes).Distinct(StringComparer.Ordinal)]);
-        _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings), prefabs, texts);
+        _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings), prefabs, texts, library);
         _files = new MapFiles(workspace, documents, project, export, _controller.Say, texts);
         (_layout, _panels, _layoutChange) = (layout, panels, layout.LastChange);
+        (_library, _materialChange) = (library, library?.LastChange);
         _dialogs = new Dialogs(_controller, _files, layout, _theme, texts);
         _controller.OpenFile = _files.Open;
         Menu = new MapMenu(_controller, texts, _dialogs.MakePrefab);
@@ -118,6 +123,7 @@ public sealed class MapWindow : IDisposable
         FollowTheme();
         FollowLayout();
         FollowNote();
+        FollowMaterials();
         DrawFrame(window);
 
         var state = _workspace.Map;
@@ -184,6 +190,16 @@ public sealed class MapWindow : IDisposable
         }
     }
 
+    // And for materials, which all levels share.
+    private void FollowMaterials()
+    {
+        if (_library?.LastChange is { } change && !ReferenceEquals(change, _materialChange))
+        {
+            _materialChange = change;
+            Tell(change.Text, change.IsUndo ? null : () => _library.Undo(Person));
+        }
+    }
+
     private void Tell(string text, Action? undo)
     {
         _undoable = undo == null ? null : (text, undo);
@@ -196,7 +212,7 @@ public sealed class MapWindow : IDisposable
         {
             action();
         }
-        catch (Exception exception) when (exception is ThemeException or PanelException)
+        catch (Exception exception) when (exception is ThemeException or PanelException or LevelEditException)
         {
             _undoable = null;
             _controller.Say(exception.Message, true);

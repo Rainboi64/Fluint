@@ -26,6 +26,6 @@
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
     </ItemGroup>
     <Target Name="CopyModules" AfterTargets="Build">
-        <Copy SourceFiles="@(TestedModule);..\..\src\Fluint.Multiplayer\bin\$(Configuration)\net11.0\Fluint.Multiplayer.dll" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
+        <Copy SourceFiles="@(TestedModule);$(OutDir)Fluint.Multiplayer.dll" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
     </Target>
 </Project>

@@ -66,7 +66,7 @@ Each is one undo step.
 - A copy that is turned within the selection cannot be scaled unevenly along the axes of the level, because it would become crooked (`cannot_skew`). Use the same factor for all axes, turn it back first, or detach it.
 - Undoing `make_prefab` brings the objects back and leaves the file, because another level may use it by then. Doing the same again accepts the identical file. A different prefab with that name is never replaced.
 - Textures that are fixed to the world are fixed to the prefab in a copy, so they move along with it.
-- When a level and a prefab both choose a colour for the same material, that of the level counts.
+- When a level and a prefab both choose a colour for the same material, that of the level counts. Both come before the colour in the [file of the material](materials.md).
 
 ## Changing a prefab
 

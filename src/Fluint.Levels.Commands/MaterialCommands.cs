@@ -1,0 +1,358 @@
+//
+// MaterialCommands.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using Fluint.Layer.Commands;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Values;
+
+namespace Fluint.Levels.Commands;
+
+/// <summary>What the commands for materials share.</summary>
+public abstract class MaterialCommand<TArguments>(LevelWorkspace? workspace, IMaterials? materials, IPrefabs? prefabs = null)
+    : LevelCommand<TArguments>(workspace, prefabs) where TArguments : class
+{
+    protected IMaterials Materials => Need(materials);
+
+    /// <summary>For the message about a change, which the person at the screen reads as well.</summary>
+    protected string Caller => Context.Caller.Name;
+
+    /// <exception cref="LevelEditException">One is not <c>part.value=text</c>.</exception>
+    protected static IReadOnlyList<KeyValuePair<string, string>> Pairs(IEnumerable<string> entries)
+    {
+        return [.. entries.Select(entry => entry.Split('=', 2) switch
+        {
+            [var name, var text] => new KeyValuePair<string, string>(name.Trim(), text),
+            [var part] when !part.Contains('.') => new KeyValuePair<string, string>(part.Trim(), ""),
+            _ => throw new LevelEditException("invalid_value", $"\"{entry}\" is not part.value=text.", "For example surface.color=#7fa650, or only the name of a part to add it.")
+        })];
+    }
+
+    protected CommandResult Changed(MaterialChange? change)
+    {
+        return change == null
+            ? Answer(new { Changed = false }, "Nothing changed: the material has these values already.")
+            : Answer(new { Changed = true, change.Materials, Notes = Notes(change) }, string.Join(' ', [change.Text, .. Notes(change) ?? []]));
+    }
+
+    private IReadOnlyList<string>? Notes(MaterialChange change)
+    {
+        return change.Materials.SelectMany(name => Materials.Find(name)?.Problems ?? []).Take(5).ToList() is { Count: > 0 } notes ? notes : null;
+    }
+
+    protected static object Describe(ValueInfo value)
+    {
+        return new
+        {
+            value.Name, value.Title, value.Description, Type = value.Kind, Default = value.Default == null ? (JsonElement?)null : Json(value.Default), value.Min, value.Max, value.Unit, value.Choices,
+            Files = value.Endings, Optional = value.IsOptional ? true : (bool?)null
+        };
+    }
+
+    protected static JsonElement Json(string text)
+    {
+        return JsonDocument.Parse(text).RootElement;
+    }
+}
+
+[Command("materials", "Lists the materials of the project: files that all levels share. A material that only has a name, and no file, is not listed. " +
+                      "See material for one with all its values.", Access = CommandAccess.Read)]
+public sealed class MaterialList(LevelWorkspace? workspace = null, IMaterials? materials = null) : MaterialCommand<NoArguments>(workspace, materials)
+{
+    protected override CommandResult Execute(NoArguments arguments)
+    {
+        var all = Materials.All;
+        var problem = Materials.Problem;
+        var lines = all.Select(material => $"{material.Name}  {material.Surface.Color?.ToString() ?? "-"}  {string.Join(", ", material.Parts.Select(part => part.Key))}" +
+                                           (material.Problems.Count > 0 ? $"  ! {string.Join(" ", material.Problems)}" : ""));
+        return Answer(new
+            {
+                Materials = all.Select(material => new
+                {
+                    material.Name, Color = material.Surface.Color?.ToString(), material.Surface.Image, Parts = material.Parts.Select(part => part.Key),
+                    Problems = material.Problems.Count > 0 ? material.Problems : null
+                }),
+                Problem = problem
+            },
+            TextFor($"{all.Count} materials.", () => all.Count == 0 && problem == null ? "The project has no files of materials yet. material-make makes one."
+                : string.Join('\n', problem == null ? lines : lines.Append(problem))));
+    }
+}
+
+[Command("material", "Shows a material: every part with its values, what is wrong with it, and which levels and prefabs use it.", Access = CommandAccess.Read)]
+public sealed class MaterialShow(LevelWorkspace? workspace = null, IMaterials? materials = null, IMaterialPalette? palette = null, ILevelLinks? links = null)
+    : MaterialCommand<MaterialShow.Arguments>(workspace, materials)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        var (name, material) = (arguments.Name, Materials.Find(arguments.Name));
+        var known = Materials.Parts.ToDictionary(part => part.Name);
+        var users = Need(links).UsersOf(MaterialFiles.PathFor(name)).Select(user => user.ToString()).Distinct().Order(StringComparer.Ordinal).ToList();
+        var color = material?.Surface.Color?.ToString() ?? palette?.Guess(name).ToString();
+        var parts = (material?.Parts ?? PropertyMap.Empty).Select(part => (part.Key, part.Value, IsKnown: known.ContainsKey(part.Key))).ToList();
+        var lines = new List<string> { material == null ? $"{name} has no file, so its colour {color} comes from its name. material-make makes a file." : $"{material.Path}  {color}" };
+        lines.AddRange(parts.Select(part => $"{part.Key}{(part.IsKnown ? "" : " (of a module that is not loaded; it stays in the file)")}: {part.Value.ReplaceLineEndings("").Replace("    ", " ").Replace("  }", " }")}"));
+        lines.AddRange(material?.Problems ?? []);
+        lines.Add(users.Count == 0 ? "Nothing uses it." : $"Used in {string.Join(", ", users)}.");
+        return Answer(new
+            {
+                Name = name, File = material?.Path, Color = color, IsColorGuessed = material?.Surface.Color == null,
+                Parts = parts.ToDictionary(part => part.Key, part => Json(part.Value)),
+                PartsOfMissingModules = parts.Where(part => !part.IsKnown).Select(part => part.Key).ToList() is { Count: > 0 } unknown ? unknown : null,
+                Problems = material?.Problems.Count > 0 ? material.Problems : null, UsedIn = users
+            },
+            TextFor(lines[0], () => string.Join('\n', lines)));
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The name as faces use it, such as \"wood\" or \"roof/tiles\".")]
+        public required string Name
+        {
+            get;
+            init;
+        }
+    }
+}
+
+[Command("material-parts", "Lists the parts that a material can have, with the values in them, their limits and defaults. \"surface\" is what it looks like; others come from modules.",
+    Access = CommandAccess.Read)]
+public sealed class MaterialPartList(LevelWorkspace? workspace = null, IMaterials? materials = null) : MaterialCommand<MaterialPartList.Arguments>(workspace, materials)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        var all = Materials.Parts;
+        var parts = arguments.Part == null ? all : [.. all.Where(part => part.Name == arguments.Part)];
+        if (parts.Count == 0)
+        {
+            throw new LevelEditException("unknown_part", $"No loaded module has a part \"{arguments.Part}\".", $"There are: {string.Join(", ", all.Select(part => part.Name))}.");
+        }
+
+        return Answer(new { Parts = parts.Select(part => new { part.Name, part.Title, part.Description, part.Module, Values = part.Values.Select(Describe), part.Problem }) },
+            TextFor($"{parts.Count} parts.", () => string.Join('\n', parts.SelectMany(part => part.Values
+                .Select(value => $"  {part.Name}.{value.Name}  {value.Expected}{(value.Unit == null ? "" : $", in {value.Unit}")}, default {value.Default ?? "none"}. {value.Description}")
+                .Prepend($"{part.Name}: {part.Description} ({part.Module}){(part.Problem == null ? "" : $" It cannot be used: {part.Problem}")}")))));
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Only this part, for example \"surface\".")]
+        public string? Part
+        {
+            get;
+            init;
+        }
+    }
+}
+
+[Command("material-make", "Makes a file for a material, which all levels then share. Without a colour it gets the one that its name has had so far, so nothing looks different. " +
+                          "The person at the screen is told; material-undo takes it back.", Access = CommandAccess.Write)]
+public sealed class MaterialMake(LevelWorkspace? workspace = null, IMaterials? materials = null, IMaterialPalette? palette = null)
+    : MaterialCommand<MaterialMake.Arguments>(workspace, materials)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        const string color = $"{MaterialSurface.Name}.color";
+        var values = Pairs(arguments.Values).ToList();
+        if (values.All(value => value.Key != color))
+        {
+            values.Insert(0, new KeyValuePair<string, string>(color, Need(palette).Guess(arguments.Name).ToString()));
+        }
+
+        return Changed(Materials.Make(new Dictionary<string, IReadOnlyList<KeyValuePair<string, string>>> { [arguments.Name] = values }, Caller));
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The name as faces use it: \"wood\" is the file materials/wood.material, \"roof/tiles\" is in a folder.")]
+        public required string Name
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Values to begin with, as part.value=text, such as surface.color=#7fa650. See material-parts.")]
+        public string[] Values
+        {
+            get;
+            init;
+        } = [];
+    }
+}
+
+[Command("material-set", "Changes values of a material, all given ones or none. Every face made of it changes, in every level. It is saved at once, and the person at the screen is told. " +
+                         "material-undo takes it back; undo in a level does not. See material-parts for the values.", Access = CommandAccess.Write)]
+public sealed class MaterialSet(LevelWorkspace? workspace = null, IMaterials? materials = null) : MaterialCommand<MaterialSet.Arguments>(workspace, materials)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        return arguments.Values.Length == 0
+            ? throw new LevelEditException("invalid_value", "There is nothing to change.", "Give at least one part.value=text, for example surface.color=#7fa650.")
+            : Changed(Materials.Set(arguments.Name, Pairs(arguments.Values), Caller));
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The material.")]
+        public required string Name
+        {
+            get;
+            init;
+        }
+
+        [Parameter("One or more part.value=text, for example surface.color=#7fa650 surface.width=2. Nothing after the = takes an optional value away. The name of a part alone adds it with its defaults.")]
+        public required string[] Values
+        {
+            get;
+            init;
+        }
+    }
+}
+
+[Command("material-remove-part", "Takes a part out of a material, also one of a module that is not loaded. material-undo brings it back.", Access = CommandAccess.Write)]
+public sealed class MaterialRemovePart(LevelWorkspace? workspace = null, IMaterials? materials = null)
+    : MaterialCommand<MaterialRemovePart.Arguments>(workspace, materials)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        return Changed(Materials.RemovePart(arguments.Name, arguments.Part, Caller));
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The material.")]
+        public required string Name
+        {
+            get;
+            init;
+        }
+
+        [Parameter("The part, for example \"fire\".")]
+        public required string Part
+        {
+            get;
+            init;
+        }
+    }
+}
+
+[Command("material-delete", "Deletes the file of a material. One that a level or prefab uses is only deleted with break_links. material-undo brings it back.", Access = CommandAccess.Write)]
+public sealed class MaterialDelete(LevelWorkspace? workspace = null, IMaterials? materials = null, ILevelLinks? links = null)
+    : MaterialCommand<MaterialDelete.Arguments>(workspace, materials)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        if (!arguments.BreakLinks)
+        {
+            LinkCheck.Refuse(Need(links), MaterialFiles.PathFor(arguments.Name), false);
+        }
+
+        return Changed(Materials.Delete(arguments.Name, Caller));
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The material.")]
+        public required string Name
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Delete it although it is used. The faces keep its name, and look as the name suggests.")]
+        public bool BreakLinks
+        {
+            get;
+            init;
+        }
+    }
+}
+
+[Command("material-undo", "Takes back the newest change of a material, whoever made it. Repeat it for the ones before. Levels have an undo of their own.", Access = CommandAccess.Write)]
+public sealed class MaterialUndo(LevelWorkspace? workspace = null, IMaterials? materials = null) : MaterialCommand<NoArguments>(workspace, materials)
+{
+    protected override CommandResult Execute(NoArguments arguments)
+    {
+        return Changed(Materials.Undo(Caller));
+    }
+}
+
+[Command("materials-from-level", "Turns the colours that were set in the current level into files of materials, so that all levels share them. The level looks the same afterwards. " +
+                                 "Existing files are never changed: a colour that differs from them stays in the level. Two undo steps: undo in the level, and material-undo for the files.",
+    Access = CommandAccess.Write)]
+public sealed class MaterialsFromLevel(LevelWorkspace? workspace = null, IMaterials? materials = null, ILevelEditor? editor = null, IPrefabs? prefabs = null)
+    : MaterialCommand<NoArguments>(workspace, materials, prefabs)
+{
+    protected override CommandResult Execute(NoArguments arguments)
+    {
+        var level = Level;
+        var looks = new SortedDictionary<string, List<Entity>>(StringComparer.Ordinal);
+        foreach (var entity in level.Everything())
+        {
+            if (level.Registry.TryGet<MaterialLook>(entity, out var look) && MaterialColor.TryParse(look.Color, out _))
+            {
+                looks.TryAdd(look.Material, []);
+                looks[look.Material].Add(entity);
+            }
+        }
+
+        var kept = new List<string>();
+        var shared = new List<string>();
+        var wanted = new Dictionary<string, IReadOnlyList<KeyValuePair<string, string>>>();
+        foreach (var name in looks.Keys)
+        {
+            var color = level.ColorSetFor(name)!.Value;
+            if (level.Prefabs.ColorSetFor(name) is { } inside && inside != color)
+            {
+                kept.Add($"\"{name}\" stays in the level: a prefab in it has another colour, {inside}, which would show instead.");
+            }
+            else if (Materials.Find(name) is not { } material)
+            {
+                wanted.Add(name, [new KeyValuePair<string, string>($"{MaterialSurface.Name}.color", color.ToString())]);
+            }
+            else if (material.Surface.Color == color)
+            {
+                shared.Add(name);
+            }
+            else
+            {
+                kept.Add($"\"{name}\" stays in the level: {material.Path} {(material.Surface.Color is { } other ? $"has another colour, {other}" : "has no colour")}.");
+            }
+        }
+
+        var change = wanted.Count == 0 ? null : Materials.Make(wanted, Caller, kept);
+        var made = change?.Materials ?? [];
+        var cleared = made.Concat(shared).SelectMany(name => looks[name]).ToList();
+        var result = cleared.Count == 0 ? null : Need(editor).Edit(Session, "materials from level", context =>
+        {
+            foreach (var entity in cleared)
+            {
+                context.Delete(entity);
+            }
+        });
+        if (result is { Ok: false })
+        {
+            if (change != null)
+            {
+                Materials.Undo(Caller);
+            }
+
+            return Failed(result.Error!, prefix: "Nothing was changed. ");
+        }
+
+        var text = looks.Count == 0 ? "No colour is set in this level."
+            : string.Create(CultureInfo.InvariantCulture, $"Made {made.Count} files{(made.Count == 0 ? "" : $": {string.Join(", ", made)}")}.") +
+              (shared.Count == 0 ? "" : $" {string.Join(", ", shared)} had the same colour in a file already.") +
+              (cleared.Count == 0 ? "" : " Save the level to keep that it uses them.");
+        return Answer(new { Made = made, Shared = shared, Kept = kept }, string.Join('\n', [text, .. kept]));
+    }
+}

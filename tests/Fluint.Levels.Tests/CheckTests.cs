@@ -41,7 +41,7 @@ public class CheckTests
         var report = Check(level);
         Assert.Empty(report.Failed);
         Assert.Empty(report.Findings.Select(finding => finding.Message));
-        Assert.Equal(["door", "duplicate", "entity", "floating", "geometry", "overlap", "prefab", "stairs"], report.Rules);
+        Assert.Equal(["door", "duplicate", "entity", "floating", "geometry", "material", "overlap", "prefab", "stairs"], report.Rules);
     }
 
     [Fact]

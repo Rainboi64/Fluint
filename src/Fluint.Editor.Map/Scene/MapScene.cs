@@ -55,6 +55,12 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         private set;
     }
 
+    /// <summary>The files of materials changed, so everything may have another colour.</summary>
+    public void NoticeMaterials()
+    {
+        MaterialVersion++;
+    }
+
     public SceneObject? Find(StableId id)
     {
         return _objects.GetValueOrDefault(id);

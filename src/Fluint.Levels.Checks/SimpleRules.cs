@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
 
@@ -222,5 +223,29 @@ public sealed class PrefabRule : ILevelRule
             var names = group.Select(document.NameOf).ToList();
             return new LevelFinding($"{RuleHelpers.List(names)}: {group.Key}", names, RuleHelpers.Rounded(document.PoseOf(group.First()).Position));
         });
+    }
+}
+
+/// <param name="materials">Null when no loaded module reads them: then there is nothing to find.</param>
+public sealed class MaterialRule(IMaterials? materials = null) : ILevelRule
+{
+    public string Name => "material";
+
+    public string Description =>
+        "Materials whose file is damaged, has a value that is not allowed, or names an image that is not there. Until it is corrected they look as their name suggests. " +
+        "Not noticed: a material that has no file at all, because it does not need one.";
+
+    public IReadOnlyList<LevelRuleSetting> Settings => [];
+
+    public IEnumerable<LevelFinding> Check(LevelRuleContext context)
+    {
+        foreach (var material in (materials?.All ?? []).Where(material => material.Problems.Count > 0))
+        {
+            var users = context.Solids.Where(solid => solid.Solid.Faces.Any(face => face.Material == material.Name)).ToList();
+            if (users.Count > 0)
+            {
+                yield return new LevelFinding(string.Join(" ", material.Problems), [.. users.Select(solid => solid.Name).Distinct()], RuleHelpers.Rounded(users[0].Bounds.Center));
+            }
+        }
     }
 }

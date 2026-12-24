@@ -15,6 +15,7 @@ using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 
@@ -37,6 +38,7 @@ public sealed class MapController : IMapContext
     private const double TouchPause = 0.25;
 
     private readonly Navigation _navigation = new();
+    private readonly IMaterials? _materials;
     private readonly IPrefabs? _prefabs;
     private readonly Func<IEnumerable<IMapTool>> _tools;
     private readonly LevelWorkspace _workspace;
@@ -46,6 +48,9 @@ public sealed class MapController : IMapContext
     private double _sinceTouch = double.MaxValue;
     private LevelDocument? _document;
     private long _frame;
+    private string? _materialProblem;
+    private LevelDocument? _materialDocument;
+    private long _materialVersion;
     private string? _prefabProblem;
     private IReadOnlyList<OperationInfo> _operations = [];
     private LevelBounds? _selectionBounds;
@@ -61,13 +66,15 @@ public sealed class MapController : IMapContext
     /// <param name="keys">Which keys do what, or null for the defaults.</param>
     /// <param name="prefabs">Notices when the files of prefabs change. Null when no loaded module does.</param>
     /// <param name="texts">The translations, or null for English.</param>
+    /// <param name="materials">Notices when the files of materials change. Null when no loaded module does.</param>
     public MapController(LevelWorkspace workspace, ILevelEditor editor, ILevelDocuments documents,
         ISolidTriangulator triangulator, Func<IEnumerable<IMapTool>> tools, MapKeys? keys = null, IPrefabs? prefabs = null,
-        ILocalizationManager? texts = null)
+        ILocalizationManager? texts = null, IMaterials? materials = null)
     {
         _workspace = workspace;
         _tools = tools;
         _prefabs = prefabs;
+        _materials = materials;
         Keys = keys ?? new MapKeys();
         Editor = editor;
         Documents = documents;
@@ -296,6 +303,22 @@ public sealed class MapController : IMapContext
         Message = (message, isProblem, message.Length == 0 ? double.PositiveInfinity : 0);
     }
 
+    private void SayMaterialProblem(IMaterials materials)
+    {
+        var problems = materials.ProblemsIn(Document);
+        var problem = problems.Count == 0 ? null : problems[0] + (problems.Count > 1 ? $" ({problems.Count - 1} more like this: level-check lists them.)" : "");
+        if (problem != null && problem != _materialProblem)
+        {
+            Say(problem, true);
+        }
+        else if (problem == null && _materialProblem != null && Message.Text == _materialProblem)
+        {
+            Message = ("", false, double.PositiveInfinity);
+        }
+
+        _materialProblem = problem;
+    }
+
     // Somebody else removed or broke a file, so nothing the person just did explains the placeholders.
     private void SayPrefabProblem()
     {
@@ -390,6 +413,13 @@ public sealed class MapController : IMapContext
         if (_prefabs?.Update(Document) == true)
         {
             SayPrefabProblem();
+        }
+
+        if (_materials != null && (_materials.Version, Document) != (_materialVersion, _materialDocument))
+        {
+            (_materialVersion, _materialDocument) = (_materials.Version, Document);
+            Scene.NoticeMaterials();
+            SayMaterialProblem(_materials);
         }
 
         Scene.Update(Document);

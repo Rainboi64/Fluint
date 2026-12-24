@@ -8,8 +8,10 @@ using System.ComponentModel;
 using System.Text;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Values;
 
 namespace Fluint.Levels.Tests.Extension;
 
@@ -131,5 +133,24 @@ public sealed class ScaleElements : LevelOperation<ScaleElementsRequest>
         var pose = context.Document.PoseOf(entity);
         context.Set(entity, new SolidShape(solid.WithPositions(corner => !corners.Contains(corner.Id) ? corner.Position
             : pose.ToLocal(request.Pivot + (pose.ToWorld(corner.Position).ToVector3() - request.Pivot) * request.Factor).ToVector3())));
+    }
+}
+
+/// <summary>A part that a module adds to materials. Nothing in the product burns yet.</summary>
+[MaterialPart("fire", "How it behaves in a fire.")]
+public record struct Burnable(
+    [Value("How well it burns.", Min = 0, Max = 1, Step = 0.01)] float Burns = 0,
+    [Value("How long it burns.", Min = 1, Unit = "s")] int Seconds = 3);
+
+/// <summary>What a module does with its part: it asks for it, and a material without it does not burn.</summary>
+public sealed class Fire(IMaterials materials) : ILevelExporter
+{
+    public LevelExportFormat Format => new("fire", "What burns, for the tests.");
+
+    public LevelExportResult Export(ExportScene scene, LevelExportOptions options)
+    {
+        var lines = scene.Materials.Where(name => materials.Find(name)?.TryGet(out Burnable _) == true)
+            .Select(name => materials.Find(name)!.TryGet(out Burnable fire) ? FormattableString.Invariant($"{name} {fire.Burns} {fire.Seconds}") : "");
+        return new LevelExportResult([new LevelExportFile("fire.txt", Encoding.UTF8.GetBytes(string.Join('\n', lines)))], []);
     }
 }

@@ -32,5 +32,6 @@
         <Copy SourceFiles="@(LevelModule)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
         <Copy SourceFiles="@(LevelModule);@(ExtensionModule)" DestinationFolder="$(OutDir)base-extended" SkipUnchangedFiles="true"/>
         <Copy SourceFiles="@(LevelModule);@(CommandModule)" DestinationFolder="$(OutDir)base-commands" SkipUnchangedFiles="true"/>
+        <Copy SourceFiles="@(LevelModule);@(CommandModule);@(ExtensionModule)" DestinationFolder="$(OutDir)base-materials" SkipUnchangedFiles="true"/>
     </Target>
 </Project>
