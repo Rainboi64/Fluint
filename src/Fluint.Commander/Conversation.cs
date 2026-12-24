@@ -31,6 +31,11 @@ internal sealed class Conversation(LevelWorkspace workspace, IChats? chats, ISec
         }
 
         var (agent, _) = AgentFor(chat);
+        if (chats.StateOf(agent) is { IsReady: false } state)
+        {
+            return texts.Text("not_ready", "{0} Your text waits in the chat.", state.Text);
+        }
+
         if (chats.KeyOf(agent) is not { } key)
         {
             return null;
@@ -93,7 +98,9 @@ internal sealed class Conversation(LevelWorkspace workspace, IChats? chats, ISec
                 : World.Has<Agent>(World.Chosen) ? World.Chosen
                 : World.Agents().Where(known => World.PlayerOf(known) == workspace.Map.User)
                     .OrderByDescending(known => World.Get<ChatFile>(known) is { Changed.Ticks: > 0 } file ? file.Changed : DateTime.MaxValue).FirstOrDefault();
-            return World.Get<Agent>(from) is { } agent && chats!.Agents.Contains(agent.Name) ? (agent.Name, World.Get<Model>(from)?.Name) : (chats!.Agents[0], null);
+            var last = World.Get<Agent>(from)?.Name;
+            var name = chats!.AgentFor(last);
+            return (name, name == last ? World.Get<Model>(from)?.Name : null);
         }
     }
 }

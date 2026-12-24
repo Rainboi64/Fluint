@@ -482,7 +482,7 @@ public sealed class McpHttpTransport : IDisposable
 
         public async Task DisposeAsync(McpToolServer core)
         {
-            core.Disconnect(Server);
+            core.Disconnect(Server, Id);
 
             try
             {

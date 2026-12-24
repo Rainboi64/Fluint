@@ -45,6 +45,9 @@ public sealed class McpToolServer : IDisposable
 
     private readonly ICommandGateway _gateway;
 
+    // Who spoke last on each lasting connection, to tell the gateway when it ends.
+    private readonly ConcurrentDictionary<string, CommandCaller> _callers = new(StringComparer.Ordinal);
+
     // The connections that stay open, so they can be told when the tool list changes.
     private readonly ConcurrentDictionary<McpServer, bool> _open = new();
 
@@ -89,9 +92,15 @@ public sealed class McpToolServer : IDisposable
     }
 
     /// <summary>Forgets a connection made with <see cref="Connect" />. Call it before disposing the server.</summary>
-    public void Disconnect(McpServer server)
+    /// <param name="server">The connection.</param>
+    /// <param name="session">Its name, if it was a lasting one.</param>
+    public void Disconnect(McpServer server, string session = null)
     {
         _open.TryRemove(server, out _);
+        if (session is not null && _callers.TryRemove(session, out var caller))
+        {
+            _gateway.Leave(caller);
+        }
     }
 
     private McpServerOptions CreateOptions(string session, string name)
@@ -107,6 +116,7 @@ public sealed class McpToolServer : IDisposable
                 "where you work, 'level' says where they point and look, and level-point shows them a place. " +
                 "'map' and the map-… tools control and photograph the map editor they are looking at. " +
                 "Tools marked read-only change nothing. " +
+                "When you are asked to answer the chat in Fluint, call chat-wait: it brings you what the person writes there. " +
                 "To add something to the editor itself, such as a new tool, write a module: module-create, module-write, " +
                 "module-build, then module-ask, which asks the person whether it may run. This needs Fluint started with --hotswap <folder>.",
             Capabilities = new ServerCapabilities { Tools = new ToolsCapability { ListChanged = true } },
@@ -144,6 +154,10 @@ public sealed class McpToolServer : IDisposable
     {
         var caller = Caller(context, session, client);
         var name = context.Params?.Name ?? "";
+        if (session is not null)
+        {
+            _callers[session] = caller;
+        }
 
         var arguments = context.Params?.Arguments is { Count: > 0 } given
             ? JsonSerializer.SerializeToElement(given)
