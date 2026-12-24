@@ -185,10 +185,10 @@ public class AreaTests
         // The same menu on a panel. A drag of the tab opens nothing.
         lab.Click(lab.TabOf(Extra));
         Choose(lab, Extra, 0);
-        Assert.Equal([List, One, Two, Details], PanelTree.PanelsOf(lab.Layout.Arrangement));
-        lab.Drag(lab.TabOf(One), lab.TabOf(One) + new Vector2(8, 0));
+        Assert.Equal([List, Three, Two, Details], PanelTree.PanelsOf(lab.Layout.Arrangement)); // The first one is closed, and showed the front.
+        lab.Drag(lab.TabOf(Three), lab.TabOf(Three) + new Vector2(8, 0));
         Assert.False(IsMenuOpen);
-        lab.Click(lab.TabOf(One));
+        lab.Click(lab.TabOf(Three));
         ImGui.GetIO().AddKeyEvent(ImGuiKey.Escape, true);
         lab.Frames(3);
         Assert.False(IsMenuOpen);
@@ -199,7 +199,7 @@ public class AreaTests
     {
         using var lab = Lab();
         var (min, size) = lab.Places[One];
-        var at = min + new Vector2(size.X - 8 - 14, -18);
+        var at = min + new Vector2(size.X - 36, -14);
         lab.Click(at);
         Assert.Equal(One, lab.Layout.Alone);
         lab.Click(at);

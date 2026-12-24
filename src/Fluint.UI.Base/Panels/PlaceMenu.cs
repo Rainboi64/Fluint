@@ -188,12 +188,12 @@ internal sealed class PlaceMenu(PanelLayout layout, IPanelHost host, ITheme them
     private void Fill(string panel, (Vector2 Min, Vector2 Max) tab)
     {
         var (at, size, side) = (ImGui.GetWindowPos(), ImGui.GetWindowSize(), tab.Max.Y - tab.Min.Y);
-        // A window of its own has its cross there.
-        var right = at.X + size.X - (ImGui.IsWindowDocked() ? 0 : side) - 2;
+        // At the very end is the cross of ImGui. The button stays where it is when there is none, so that a second click brings everything back.
+        var right = at.X + size.X - side - 6;
         var (min, max) = (new Vector2(right - side, tab.Min.Y), new Vector2(right, tab.Max.Y));
         if (min.X < tab.Max.X || ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup) || _hadPopup || IsDragging
             || !ImGui.IsMouseHoveringRect(at with { Y = tab.Min.Y }, at + size, false)
-            || !ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.DockHierarchy))
+            || !ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.DockHierarchy | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem))
         {
             return;
         }
