@@ -1,16 +1,18 @@
 //
-// Dice.cs
+// FlowDice.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+#nullable enable
+
 using System;
 using System.Runtime.CompilerServices;
 
-namespace Fluint.Flows.Engine;
+namespace Fluint.Layer.Flows;
 
 /// <summary>Chance that is calculated and not drawn, so that it does not matter who asks first.</summary>
-internal static class Dice
+public static class FlowDice
 {
     /// <summary>Mixes a number into another. The steps are those of SplitMix64, which has no visible pattern left.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -151,7 +151,7 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
         // Settings that the flow does not have any more are left alone: somebody may be in the middle of changing it.
         flow = flow with { Settings = start.Settings.Where(setting => flow.Settings[setting.Key] != null).Aggregate(flow.Settings, (map, setting) => map.With(setting.Key, setting.Value)) };
         CheckTakes(start, flow.Takes);
-        var plan = _flows.Compile(start.Path.Length == 0 ? null : start.Path, flow, limits, out _, out var problems) ?? throw FlowFinder.Invalid(start.Path, problems);
+        var plan = _flows.Compile(start.Path.Length == 0 ? null : start.Path, flow, limits, [], out var problems) ?? throw FlowProblem.ToException("flow", start.Path, problems);
         if (plan.Grows == null)
         {
             throw new LevelEditException("flow_grows_nothing", $"\"{start.Path}\" has no box that makes a piece of a living object, such as \"piece\".", "Start it on the level with flow-start instead.");
@@ -162,9 +162,8 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
             throw new FlowException(beat.Name, "It is called on every beat of a clock, so the object would never be fully grown.", "Give it a wire that says when.");
         }
 
-        var wanted = start.Cores ?? limits.Cores;
-        var simulation = new Simulation(new World([], []), plan.Flow.Grid is { } grid ? grids.Create(grid) : null, Dice.Mix(0x47524F57, (ulong)start.Seed), limits, scheduler,
-            Math.Clamp(wanted <= 0 ? Environment.ProcessorCount : wanted, 1, 256), stopping) { GrownFrom = start.From, On = start.On };
+        var simulation = new Simulation(new World([], []), plan.Flow.Grid is { } grid ? grids.Create(grid) : null, FlowDice.Mix(0x47524F57, (ulong)start.Seed), limits, scheduler,
+            limits.CoresFor(start.Cores), stopping) { GrownFrom = start.From, On = new FlowSurface(start.On, stopping) };
         simulation.Use(plan);
         return simulation;
     }
@@ -192,12 +191,12 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
     }
 
     /// <summary>Gives every piece a name of its own.</summary>
-    private static ImmutableArray<Piece> Name(List<GrownPiece> grown, Dictionary<string, int>? same)
+    private static ImmutableArray<Piece> Name(IReadOnlyList<GrownPiece> grown, Dictionary<string, int>? same)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         var next = new Dictionary<string, int>(StringComparer.Ordinal);
         var pieces = ImmutableArray.CreateBuilder<Piece>(grown.Count);
-        foreach (var (node, form, prefab, material) in grown)
+        foreach (var (box, form, prefab, material) in grown)
         {
             var name = form.Name.IsEmpty ? "piece" : form.Name.Path;
             var wanted = name;
@@ -212,7 +211,7 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
                 next[wanted] = number;
                 if (same != null)
                 {
-                    same[node.Name] = same.GetValueOrDefault(node.Name) + 1;
+                    same[box] = same.GetValueOrDefault(box) + 1;
                 }
             }
 
@@ -245,7 +244,7 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
         private readonly ManualResetEventSlim _ended = new();
         private FlowGrown? _grown;
         private Exception? _problem;
-        private Simulation? _simulation;
+        private IFlowGrowing? _simulation;
         private long _tickStarted = -1;
 
         public CancellationToken Token => _cancel.Token;
@@ -303,8 +302,7 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
                     "Let the box that sends several spaces give each one a name, for example with Named(\"floor\", 3).", false))])
                 {
                     Wires = simulation.Wires(),
-                    // Sorted, because threads ask in any order.
-                    Asked = [.. simulation.Asked.OrderBy(pair => pair.Key).Select(pair => pair.Value)]
+                    Asked = [.. simulation.Asked]
                 };
             }
             catch (Exception exception)

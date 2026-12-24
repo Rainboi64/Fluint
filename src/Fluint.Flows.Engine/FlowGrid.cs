@@ -150,6 +150,24 @@ internal sealed class FlowGrid : IFlowGridStore
         cells.CopyTo(_layers[layer].Bytes);
     }
 
+    public Array CellsOf(int layer)
+    {
+        return _layers[layer].All;
+    }
+
+    public Array Exchange(int layer, Array cells)
+    {
+        ArgumentNullException.ThrowIfNull(cells);
+        var old = _layers[layer].All;
+        if (cells.GetType() != old.GetType() || cells.Length != old.Length)
+        {
+            throw new ArgumentException("The cells have another type or number.", nameof(cells));
+        }
+
+        _layers[layer].All = cells;
+        return old;
+    }
+
     private static double Rounded(double value)
     {
         return double.IsNaN(value) ? 0 : Math.Round(value, MidpointRounding.AwayFromZero);
@@ -350,6 +368,12 @@ internal sealed class FlowGrid : IFlowGridStore
             get;
         }
 
+        Array All
+        {
+            get;
+            set;
+        }
+
         double Read(int cell);
 
         void Read(in FlowBatch cells, Span<double> values);
@@ -362,7 +386,14 @@ internal sealed class FlowGrid : IFlowGridStore
         public T[] Cells
         {
             get;
+            private set;
         } = new T[count];
+
+        public Array All
+        {
+            get => Cells;
+            set => Cells = (T[])value;
+        }
 
         public Span<byte> Bytes => MemoryMarshal.AsBytes(Cells.AsSpan());
 
@@ -440,7 +471,7 @@ internal sealed class FlowGrid : IFlowGridStore
 
         private static ulong Weight(ulong seed, int cell, T value)
         {
-            return Dice.Mix(Dice.Mix(seed, (ulong)cell), BitConverter.DoubleToUInt64Bits(double.CreateTruncating(value)));
+            return FlowDice.Mix(FlowDice.Mix(seed, (ulong)cell), BitConverter.DoubleToUInt64Bits(double.CreateTruncating(value)));
         }
 
         private static double ToDouble(T value)
