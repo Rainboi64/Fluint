@@ -94,7 +94,7 @@ A material without the part does not have it; it does not have a part full of ze
 
 ## Describing values
 
-`[Value]` is not only for materials. It is the one way to describe a value that somebody can set (`Fluint.Layer.Values`). It goes on a property or on the parameter of a record, and says the description and, where they make sense, `Title`, `Min`, `Max`, `Step`, `Unit`, `Files` (the endings a file may have) and `ChoicesFrom` (for a name that only the owner of the value knows, such as a layer). Type and default are those in the code: numbers, whole numbers, `bool`, `string`, enumerations and `MaterialColor`. With a `?` the value may be missing.
+`[Value]` is not only for materials. It is the one way to describe a value that somebody can set (`Fluint.Layer.Values`). It goes on a property or on the parameter of a record, and says the description and, where they make sense, `Title`, `Min`, `Max`, `Step`, `Unit`, `Longest` (of a text), `Files` (the endings a file may have) and `ChoicesFrom` (for a name that only the owner of the value knows, such as a layer). Type and default are those in the code: numbers, whole numbers, `bool`, `string`, enumerations and `MaterialColor`. With a `?` the value may be missing.
 
 ```csharp
 var described = DescribedValues.Of(typeof(Burnable));

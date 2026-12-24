@@ -70,7 +70,7 @@ public sealed class Floors : FlowNode<Floors.Options>
 
     public sealed class Options
     {
-        [Setting("How many.", Minimum = 1, Maximum = 200)]
+        [Value("How many.", Min = 1, Max = 200)]
         public int Count { get; init; } = 3;
     }
 }

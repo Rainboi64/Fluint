@@ -7,6 +7,7 @@
 using System.Text;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Values;
 using Xunit;
 
 namespace Fluint.Flows.Tests;
@@ -69,7 +70,7 @@ public sealed class FormatTests : IDisposable
             Assert.All(node.Settings, setting =>
             {
                 Assert.EndsWith(".", setting.Description);
-                Assert.True(setting.Type != FlowSettingType.Choice || setting.Choices!.Count > 1);
+                Assert.True(setting.Kind != ValueKind.Choice || setting.Choices!.Count > 1);
             });
         });
         var around = nodes.Single(node => node.Name == "cells-around");

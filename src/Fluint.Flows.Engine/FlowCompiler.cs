@@ -10,6 +10,7 @@ using System.Linq;
 using System.Text.Json;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Values;
 
 namespace Fluint.Flows.Engine;
 
@@ -51,7 +52,7 @@ internal sealed class FlowCompiler(IReadOnlyDictionary<string, NodeType> types, 
         var inputs = Ports(FlowFiles.InputNode).Select(box => new FlowPort(box.Name, Only(box.Wires.Select(wire => Type(wire.To)?.Inputs.FirstOrDefault(port => port.Name == wire.ToPort)?.Kind)), ""));
         var outputs = Ports(FlowFiles.OutputNode).Select(box => new FlowPort(box.Name, Only(flow.Boxes.SelectMany(from => from.Wires.Where(wire => wire.To == box.Name)
             .Select(wire => Type(from.Name)?.Outputs.FirstOrDefault(port => port.Name == wire.Port)?.Kind))), ""));
-        var settings = flow.Settings.Select(setting => new FlowSetting(setting.Key, TypeOf(setting.Value), setting.Value, ""));
+        var settings = flow.Settings.Select(setting => new ValueInfo(setting.Key, ValueInfo.InWords(setting.Key), "", KindOf(setting.Value), setting.Value));
         return new FlowNodeInfo(path, flow.About, [.. inputs], [.. outputs], [.. settings], false, false, true);
 
         IEnumerable<FlowBox> Ports(string node)
@@ -69,9 +70,9 @@ internal sealed class FlowCompiler(IReadOnlyDictionary<string, NodeType> types, 
             return kinds.Distinct().ToList() is [{ } kind] ? kind : FlowKind.Any;
         }
 
-        static FlowSettingType TypeOf(string json)
+        static ValueKind KindOf(string json)
         {
-            return json is "true" or "false" ? FlowSettingType.Truth : json.StartsWith('"') ? FlowSettingType.Text : FlowSettingType.Number;
+            return json is "true" or "false" ? ValueKind.Truth : json.StartsWith('"') ? ValueKind.Text : ValueKind.Number;
         }
     }
 
@@ -207,7 +208,7 @@ internal sealed class FlowCompiler(IReadOnlyDictionary<string, NodeType> types, 
     private void Add(string name, NodeType type, PropertyMap settings)
     {
         var node = new PlanNode(name, type, type.Read(settings, (message, hint) => Error(name, message, hint)));
-        foreach (var setting in type.Settings.Where(setting => setting.Type == FlowSettingType.Layer))
+        foreach (var setting in type.Settings.Where(setting => setting.ChoicesFrom == NodeType.Layer))
         {
             var layer = type.TextOf(node.Settings, setting.Name);
             if (_grid == null)

@@ -84,11 +84,25 @@ public sealed record ValueInfo(string Name, string Title, string Description, Va
         init;
     }
 
+    /// <summary>For a text: how many characters it may have.</summary>
+    public int Longest
+    {
+        get;
+        init;
+    } = DescribedValues.LongestText;
+
     /// <summary>For a file: the endings it may have. Null for any.</summary>
     public IReadOnlyList<string>? Endings
     {
         get;
         init;
+    }
+
+    /// <summary>A name as a title: <c>max_heat</c> is "Max heat".</summary>
+    public static string InWords(string name)
+    {
+        var words = name.Replace('_', ' ');
+        return words.Length == 0 ? words : char.ToUpperInvariant(words[0]) + words[1..];
     }
 
     /// <summary>What is allowed, in words that fit after "It has to be": <c>a number from 0 to 1</c>.</summary>
@@ -104,7 +118,7 @@ public sealed record ValueInfo(string Name, string Title, string Description, Va
                 ValueKind.Color => "a colour like \"#7fa650\"",
                 ValueKind.File => $"the path of a file in the project{(Endings == null ? "" : $" that ends in {string.Join(" or ", Endings)}")}",
                 _ when Choices != null => Choices.Count == 0 ? $"a {ChoicesFrom ?? "choice"}, but there is none" : $"one of {string.Join(", ", Choices.Select(choice => $"\"{choice}\""))}",
-                _ => $"a text of up to {DescribedValues.LongestText} characters"
+                _ => $"a text of up to {Longest} characters"
             };
             return string.Create(CultureInfo.InvariantCulture, $"{what}{(Min, Max) switch
             {

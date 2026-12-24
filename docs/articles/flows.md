@@ -92,7 +92,7 @@ The rules:
 2. **Keep nothing in fields.** One object serves every flow and every core. What has to be remembered belongs into the grid, into a property of an object, or into a wire that leads through `wait`.
 3. **Chance is `flow.Random(thing.Id)`**, time is `flow.Time`. `Random`, `DateTime` and `Guid.NewGuid` give something else every time.
 4. **Say how far it looks.** `[Reach(1)]` is one metre, or one cell for a box that gets cells, and 0 is only the thing itself. Such a box is called for a part of the things at a time, on several cores at once, so it must not count or compare *across* what arrives. A box that has to, leaves `[Reach]` out and gets everything in one call on one core. Looking further than it says ends the run.
-5. **Settings** are a class with a `[Setting]` on each property, given to `FlowNode<TSettings>`.
+5. **Settings** are a class with a `[Value]` on each property ([what it can say](materials.md)), given to `FlowNode<TSettings>`. `ChoicesFrom = "layer"` makes a text the name of a layer of the grid, which is checked before the flow starts.
 6. A box that calculates for long in one call without reading or sending looks at `flow.Stopping`.
 
 Every loop over `flow.Read<Cell>` is fine for a million cells. A box that only passes on or calculates can be faster with whole ranges: `flow.Output("out").SendAll(flow.Input("in"))` gives the values as a `Span<double>`.
