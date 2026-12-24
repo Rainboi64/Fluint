@@ -78,7 +78,7 @@ internal static class LookPictures
         lab.Look = ViewLooks.Materials;
         var bounds = lab.Document.Bounds()!.Value;
         var isWrong = false;
-        foreach (var kind in new[] { LevelView.Top, LevelView.Front, LevelView.Side })
+        foreach (var kind in new[] { LevelView.Top, LevelView.Front, LevelView.Left })
         {
             var view = new MapView(kind, new LevelCamera(bounds.Center, bounds.Center, 1), Size);
             view = new MapView(kind, view.Framing(bounds), Size);
