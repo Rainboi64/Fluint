@@ -18,7 +18,9 @@ public sealed class MapFrame(LevelWorkspace? workspace = null, ILevelEditor? edi
     protected override CommandResult Execute(Arguments arguments)
     {
         LevelBounds? box = null;
-        foreach (var entity in arguments.Objects.Length == 0 ? [] : Need(editor).Find(Session, arguments.Objects))
+        var chosen = arguments.Objects.Length == 0 ? [] : Need(editor).Find(Session, arguments.Objects);
+        PointAt(chosen);
+        foreach (var entity in chosen)
         {
             box = LevelBounds.Union(box, Level.BoundsOf(entity));
         }

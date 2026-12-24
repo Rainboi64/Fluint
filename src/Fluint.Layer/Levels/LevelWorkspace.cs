@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Fluint.Layer.Chat;
+using Fluint.Layer.Commands;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
@@ -85,6 +86,14 @@ public sealed class LevelWorkspace
     {
         get;
     } = new();
+
+    /// <summary>The session in which a command works for its caller. For the person at the screen it is the one of the editor.</summary>
+    public LevelSession SessionFor(LevelDocument document, CommandCaller caller)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        return caller.IsAtScreen ? Map.SessionIn(document)
+            : SessionFor(document, caller.ToString(), caller.Kind == CommandCallerKind.Agent ? LevelUserKind.Agent : LevelUserKind.Console);
+    }
 
     /// <summary>The session of a user in a document, opened when there is none yet.</summary>
     public static LevelSession SessionFor(LevelDocument document, string user, LevelUserKind kind)

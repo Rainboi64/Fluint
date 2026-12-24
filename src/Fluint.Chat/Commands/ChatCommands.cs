@@ -147,6 +147,7 @@ public sealed class ChatRead(LevelWorkspace? workspace = null, IChats? chats = n
             Author = World.Get<Author>(id)?.Name,
             World.Get<Message>(id)?.Text,
             Attached = World.Get<Attached>(id)?.Objects,
+            LookingAt = World.Get<LookingAt>(id)?.ToString(),
             Commands = World.ChildrenOf(id).Select(child => World.Get<ToolCall>(child)).OfType<ToolCall>().Select(call => $"{call.Command}: {call.State.ToString().ToLowerInvariant()}").ToList(),
             Changes = World.ChildrenOf(id).Where(child => World.Has<LevelChange>(child))
                 .Select(child => (Id: child, Change: World.Get<LevelChange>(child)!.Value))

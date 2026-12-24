@@ -392,6 +392,57 @@ public class McpTests
         Assert.Equal(HttpStatusCode.NotFound, (await client.SendAsync(stale)).StatusCode);
     }
 
+    [Theory]
+    [InlineData("Claude/2.1 (macOS)", "", "Claude")]
+    [InlineData("Claude", "", "Claude")]
+    [InlineData(null, "", "unknown")]
+    [InlineData("curl/8.1", ""","_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{},"io.modelcontextprotocol/clientInfo":{"name":"codex","version":"1"}}""", "codex")]
+    public async Task Http_WithoutASession_TheNameIsInTheMessage_OrElseInTheUserAgent(string userAgent, string meta, string name)
+    {
+        var packet = Packets.Create(Commands);
+        using var http = new HttpServer(packet);
+        using var client = new HttpClient();
+
+        // It says hello and then forgets the session, as simple clients do.
+        await client.SendAsync(http.Post(http.Token.Value,
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"forgotten","version":"1"}}}"""));
+        var call = http.Post(http.Token.Value, """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ping","arguments":{}META}}""".Replace("META", meta));
+        if (meta != "")
+        {
+            call.Headers.Add("MCP-Protocol-Version", PerRequestEra);
+            call.Headers.Add("Mcp-Method", "tools/call");
+            call.Headers.Add("Mcp-Name", "ping");
+        }
+
+        if (userAgent != null)
+        {
+            call.Headers.UserAgent.ParseAdd(userAgent);
+        }
+
+        Assert.Contains("pong", await (await client.SendAsync(call)).Content.ReadAsStringAsync());
+        Assert.Equal(CommandCaller.Agent(name, null), Assert.Single(Packets.Audit(packet)).Caller);
+    }
+
+    [Fact]
+    public async Task Http_TwoAgentsWithTheSameName_AreTwoCallers()
+    {
+        var packet = Packets.Create(Commands);
+        using var http = new HttpServer(packet);
+        using var client = new HttpClient();
+        for (var i = 0; i < 2; i++)
+        {
+            var hello = await client.SendAsync(http.Post(http.Token.Value,
+                """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"Claude","version":"1"}}}"""));
+            var call = http.Post(http.Token.Value, """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ping","arguments":{}}}""");
+            call.Headers.Add("Mcp-Session-Id", hello.Headers.GetValues("Mcp-Session-Id").Single());
+            await client.SendAsync(call);
+        }
+
+        var callers = Packets.Audit(packet).Select(entry => entry.Caller).ToList();
+        Assert.Equal(["Claude", "Claude"], callers.Select(caller => caller.Name));
+        Assert.NotEqual(callers[0].Session, callers[1].Session);
+    }
+
     [Fact]
     public async Task Http_WithoutTheToken_OrWithAWrongOne_IsRefused_BeforeAnythingRuns()
     {

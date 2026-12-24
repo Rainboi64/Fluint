@@ -36,6 +36,12 @@ public sealed class MapFiles(LevelWorkspace workspace, ILevelDocuments documents
 
     public string Folder => workspace.ProjectFolder;
 
+    /// <summary>Whether the map editor itself opens a file of this name.</summary>
+    public static bool CanOpen(string name)
+    {
+        return LevelFiles.IsLevel(name) || LevelFiles.IsPrefab(name) || LevelFiles.IsOld(name);
+    }
+
     public static string NameOf(LevelDocument document)
     {
         return document.Path == null ? "Untitled" : Path.GetFileNameWithoutExtension(document.Path);

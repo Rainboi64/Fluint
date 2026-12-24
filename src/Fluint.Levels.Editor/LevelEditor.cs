@@ -12,6 +12,7 @@ using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Editor;
 
@@ -465,7 +466,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
             .ToHashSet();
         var changed = net.Select(change => change.EntityId).Where(id => !created.Contains(id) && !deleted.Contains(id));
 
-        return new EditResult
+        var result = new EditResult
         {
             Ok = true,
             Operation = label,
@@ -479,6 +480,8 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
             Warnings = warnings.ToList(),
             InTransaction = session.History.Transaction != null
         };
+        ShowWork(session, result, net);
+        return result;
 
         List<LevelObjectInfo> Describe(IEnumerable<StableId> ids)
         {
@@ -486,6 +489,39 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
                     ? queries.Describe(document, entity)
                     : null)
                 .OfType<LevelObjectInfo>().ToList();
+        }
+    }
+
+    // An agent has no hand to move its pointer with, so the pointer goes to what the agent does.
+    private static void ShowWork(LevelSession session, EditResult result, IReadOnlyList<Change> net)
+    {
+        if (session.Kind != LevelUserKind.Agent || net.Count == 0)
+        {
+            return;
+        }
+
+        var place = Around(result.Created) ?? Around(result.Changed) ?? LevelBounds.Around(net.Where(change => change.Kind == ChangeKind.ComponentRemoved)
+            .GroupBy(change => change.EntityId).SelectMany(PointsOf));
+        session.Work.Change(result.Created.Concat(result.Changed).Select(info => info.Id), place?.Center);
+        return;
+
+        static LevelBounds? Around(IEnumerable<LevelObjectInfo> objects)
+        {
+            return objects.Select(info => info.Bounds).Aggregate((LevelBounds?)null, LevelBounds.Union);
+        }
+
+        // Where something was that is gone now.
+        static IEnumerable<Vector3> PointsOf(IEnumerable<Change> removed)
+        {
+            var before = removed.Select(change => change.OldValue).ToList();
+            if (before.OfType<Pose>().Cast<Pose?>().FirstOrDefault() is not { } pose)
+            {
+                return [];
+            }
+
+            return before.OfType<SolidShape>().Cast<SolidShape?>().FirstOrDefault() is { } shape
+                ? shape.Solid.Vertices.Select(vertex => pose.ToWorld(vertex.Position).ToVector3())
+                : [pose.Position];
         }
     }
 }

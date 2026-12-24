@@ -17,7 +17,7 @@ namespace Fluint.Chat;
 
 /// <summary>What the module gets. It only passes on: <see cref="Chats" /> changes the components.</summary>
 internal sealed class RunningAnswer(Chats chats, StableId chat, StableId id, CommandCaller caller, string question,
-    IReadOnlyList<StableId> attached, IReadOnlyList<ChatTurn> before, string model) : IAnswer
+    IReadOnlyList<StableId> attached, LookingAt? looking, IReadOnlyList<ChatTurn> before, string model) : IAnswer
 {
     private readonly Lock _gate = new();
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
@@ -70,6 +70,8 @@ internal sealed class RunningAnswer(Chats chats, StableId chat, StableId id, Com
     public string Question => question;
 
     public IReadOnlyList<StableId> Attached => attached;
+
+    public LookingAt? LookingAt => looking;
 
     public IReadOnlyList<ChatTurn> Before => before;
 

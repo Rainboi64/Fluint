@@ -254,6 +254,11 @@ internal sealed class ChatFiles(LevelWorkspace workspace, IVirtualFileSystem fil
                 World.Set(id, new Attached(attached));
             }
 
+            if (message.LookingAt is { } looking)
+            {
+                World.Set(id, looking);
+            }
+
             foreach (var (callId, call) in message.Calls)
             {
                 World.Add(id, call, callId);

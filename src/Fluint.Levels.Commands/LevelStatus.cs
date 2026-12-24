@@ -12,7 +12,8 @@ using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Levels.Commands;
 
-[Command("level", "Shows which levels are open, which one is current, what you can undo, your grid, and the project files. " +
+[Command("level", "Shows which levels are open, which one is current, what you can undo, your grid, the project files, and who else works here: " +
+                  "what they have selected, where they point and what they look at. " +
                   "Start here. All level commands work on the current level, in metres: x points east, y up and z south.",
     Access = CommandAccess.Read)]
 public sealed class LevelStatus(LevelWorkspace? workspace = null, IVirtualFileSystem? project = null, ILevelDocuments? documents = null, IPrefabs? prefabs = null)
@@ -52,11 +53,13 @@ public sealed class LevelStatus(LevelWorkspace? workspace = null, IVirtualFileSy
         {
             session.User,
             Kind = session.Kind.ToString().ToLowerInvariant(),
-            Selected = session.SelectedObjects().Select(Level.NameOf).Take(20).ToList()
+            Selected = session.SelectedObjects().Select(Level.NameOf).Take(20).ToList(),
+            Pointing = Pointing.Of(session),
+            Looking = Looking.Of(session, Workspace.Map)
         }).ToList();
         foreach (var other in others)
         {
-            text.Append($"\n{other.User} ({other.Kind}) also works here{(other.Selected.Count > 0 ? $" and has selected: {string.Join(", ", other.Selected)}" : "")}.");
+            text.Append($"\n{other.User} ({other.Kind}) also works here{(other.Selected.Count > 0 ? $" and has selected: {string.Join(", ", other.Selected)}" : "")}.{other.Pointing}{other.Looking}");
         }
 
         return Answer(new

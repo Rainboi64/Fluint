@@ -8,9 +8,12 @@
 
 using System;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Chat;
 
@@ -18,7 +21,7 @@ namespace Fluint.Layer.Chat;
 //
 //     Player
 //       Agent, Model, StopRequested                    one chat
-//         Message, Author, Attached                    a question
+//         Message, Author, Attached, LookingAt         a question
 //         Message, Author, Cost, Failed, Answering     an answer
 //           ToolCall
 //           LevelChange
@@ -64,6 +67,44 @@ public readonly record struct Attached(ImmutableArray<StableId> Objects)
     public override int GetHashCode()
     {
         return Objects.IsDefault ? 0 : Objects.Length;
+    }
+}
+
+/// <summary>What the person was looking at when the message was sent, so that "here" and "that side" mean something.</summary>
+/// <param name="Level">The file of the level, or an empty text when it had none.</param>
+/// <param name="View">Which view the mouse was in last.</param>
+/// <param name="Position">Where the camera was. In a flat view the same as <paramref name="Target" />.</param>
+/// <param name="Target">The point in the middle of the view.</param>
+[Component("chat.looking-at")]
+public readonly record struct LookingAt(string Level, LevelView View, Vector3 Position, Vector3 Target)
+{
+    /// <summary>What the person at the screen looks at now, or null when no map editor is open.</summary>
+    public static LookingAt? Now(LevelWorkspace workspace)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        if (!workspace.Map.IsOpen || workspace.Current is not { } level)
+        {
+            return null;
+        }
+
+        var kind = workspace.Map.ActiveView;
+        var size = workspace.Map.Panes.TryGetValue(kind, out var pane) ? pane.Size : new Vector2(800, 600);
+        var camera = MapView.Of(workspace.Map.SessionIn(level), kind, size).Camera;
+        return new LookingAt(level.Path ?? "", kind, camera.Position, camera.Target);
+    }
+
+    /// <summary>In a sentence, for the agent.</summary>
+    public override string ToString()
+    {
+        var where = Level.Length == 0 ? "a new level" : Level;
+        return View == LevelView.Perspective
+            ? $"Looking at {where} in the 3D view, from {Write(Position)} towards {Write(Target)}"
+            : $"Looking at {where} in the {MapView.NameOf(View)} view, around {Write(Target)}";
+    }
+
+    private static string Write(Vector3 point)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"({point.X:0.##}, {point.Y:0.##}, {point.Z:0.##})");
     }
 }
 

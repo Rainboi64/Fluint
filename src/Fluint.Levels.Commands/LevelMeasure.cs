@@ -89,6 +89,7 @@ public sealed class LevelCompare(LevelWorkspace? workspace = null, ILevelQueries
     {
         var first = Need(editor).Find(Session, arguments.First)[0];
         var second = Need(editor).Find(Session, arguments.Second)[0];
+        PointAt([first, second]);
         var info = Need(queries).Compare(Level, first, second);
         return Answer(info, info.Relation switch
         {

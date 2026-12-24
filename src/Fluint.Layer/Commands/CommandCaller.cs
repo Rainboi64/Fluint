@@ -4,6 +4,8 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using Fluint.Layer.Miscellaneous;
+
 namespace Fluint.Layer.Commands;
 
 public enum CommandCallerKind
@@ -39,9 +41,32 @@ public sealed record CommandCaller(CommandCallerKind Kind, string Name, string S
         get;
     } = new(CommandCallerKind.Console, "console", null);
 
+    /// <summary>
+    ///     Whether it is the person at the screen of the editor. What they change is then a step in the undo list of the editor, beside
+    ///     what they do with the mouse, and not in one of its own as for the console.
+    /// </summary>
+    public bool IsAtScreen
+    {
+        get;
+        private init;
+    }
+
+    /// <summary>The person at the screen, who uses a command from the editor itself. Trusted, like the console.</summary>
+    /// <param name="name">What the audit log calls them.</param>
+    public static CommandCaller Person(string name)
+    {
+        return new CommandCaller(CommandCallerKind.Console, name, null) { IsAtScreen = true };
+    }
+
+    /// <summary>The most characters of an agent's name.</summary>
+    public const int LongestName = 40;
+
+    /// <summary>An agent under the name it gave itself, on one line and not too long.</summary>
     public static CommandCaller Agent(string name, string session)
     {
-        return new CommandCaller(CommandCallerKind.Agent, string.IsNullOrWhiteSpace(name) ? "unknown" : name, session);
+        // The session stands in parentheses behind the name. A name that brings its own could pass for somebody else.
+        var shown = OneLine.Of(name?.Replace('(', ' ').Replace(')', ' '), LongestName);
+        return new CommandCaller(CommandCallerKind.Agent, shown.Length == 0 ? "unknown" : shown, session);
     }
 
     public override string ToString()
