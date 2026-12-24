@@ -66,7 +66,7 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
         return isUsed;
     }
 
-    public SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false)
+    public SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false, bool small = false)
     {
         var isUsed = Show(id, text);
         var isTyped = isUsed && value != null && value != text;
@@ -137,6 +137,16 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
     }
 
     public bool Slider<T>(string id, ref T number, T min, T max, string? label = null, string? hint = null) where T : struct, INumber<T>
+    {
+        throw new NotSupportedException();
+    }
+
+    public (int Number, NumberChange Change)? Numbers(string id, IReadOnlyList<PanelNumber> numbers, string? label = null)
+    {
+        throw new NotSupportedException();
+    }
+
+    public IDisposable On(Layer.Mathematics.Vector2 center, float width)
     {
         throw new NotSupportedException();
     }

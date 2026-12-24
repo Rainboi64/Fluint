@@ -95,19 +95,50 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
     public bool Vector(string id, ref Layer.Mathematics.Vector3 value, string? label = null, float? min = null, float step = 0.05f, string? unit = null,
         string? hint = null)
     {
-        Claim(id);
-        var (text, isUsed) = (LabelOf(id, label), false);
-        for (var axis = 0; axis < 3; axis++)
+        var text = LabelOf(id, label);
+        if (Numbers(id, PartsOf(id, value, text, min, step, unit, hint), text) is not var (axis, change))
         {
-            var part = value[axis];
-            if (Number(PanelControlKind.Number, PartOf(id, axis), ref part, min, null, $"{text} {"xyz"[axis]}".TrimStart(), hint, unit))
+            return false;
+        }
+
+        value[axis] = change.Of(value[axis]);
+        return true;
+    }
+
+    public (int Number, NumberChange Change)? Numbers(string id, IReadOnlyList<PanelNumber> numbers, string? label = null)
+    {
+        Claim(id);
+        (int, NumberChange)? used = null;
+        for (var i = 0; i < numbers.Count; i++)
+        {
+            var number = numbers[i];
+            Claim(number.Id, number.Min, number.Max);
+            var control = Add(new PanelControl(PanelControlKind.Number, number.Id, number.Label)
             {
-                value[axis] = part;
-                isUsed = true;
+                Value = number.Value, Min = number.Min, Max = number.Max, Unit = number.Unit,
+                Hint = number.Value != null ? number.Hint : $"The things it belongs to have different ones. A number sets all, +1 or *2 changes each.{(number.Hint is { } hint ? " " + hint : "")}"
+            });
+            if (TextFor(control) is not { } text)
+            {
+                continue;
+            }
+
+            if (!NumberChange.TryParse(text, number.Unit, out var change))
+            {
+                Refuse($"\"{text}\" is not a number.");
+            }
+            else if (number.Value is not { } value)
+            {
+                (Refusal, used) = (null, (i, change));
+            }
+            else if (IsWithin(change.Of(value), number.Min, number.Max))
+            {
+                Refusal = null;
+                used = change.Of(value).Equals(value) ? null : (i, change);
             }
         }
 
-        return isUsed;
+        return used;
     }
 
     public bool Slider<T>(string id, ref T value, T min, T max, string? label = null, string? hint = null) where T : struct, INumber<T>
@@ -136,7 +167,7 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         return true;
     }
 
-    public SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false)
+    public SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false, bool small = false)
     {
         Claim(id);
         var control = Add(new PanelControl(PanelControlKind.TextField, id, LabelOf(id, null)) { Value = text, Hint = placeholder });
@@ -191,7 +222,7 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
             return false;
         }
 
-        return TryReadColor(text, out var wanted) ? Take(ref value, wanted) : Refuse($"\"{text}\" is not a colour. Write it as #RRGGBB, for example #ED6AFF.");
+        return TryReadColor(text, out var wanted) ? Take(ref value, wanted) : Refuse($"\"{text}\" is not a colour. Write it as #RRGGBB, for example #B79CF0.");
     }
 
     public bool Pictures(string id, ref string value, IReadOnlyList<PanelPicture> choices, string? label = null, int columns = 3)
@@ -274,6 +305,7 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         }
 
         Last = PanelControlKind.Canvas;
+        AllowOn();
     }
 
     public void Scroll(string id, Action content, Action below, string? end = null)
@@ -334,22 +366,22 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
             return false;
         }
 
-        if (!TryRead<T>(text, unit, out var wanted))
+        if (!TryRead(text, unit, value, out T wanted))
         {
             return Refuse($"\"{text}\" is not a {(control.IsWholeNumber ? "whole " : "")}number.");
         }
 
-        if (wanted < min || wanted > max)
-        {
-            return Refuse((min, max) switch
-            {
-                ({ } low, { } high) => $"{Write(wanted)} is not between {Write(low)} and {Write(high)}.",
-                ({ } low, _) => $"{Write(wanted)} is below {Write(low)}, the lowest it can be.",
-                _ => $"{Write(wanted)} is above {Write(max!.Value)}, the highest it can be."
-            });
-        }
+        return IsWithin(wanted, min, max) && Take(ref value, wanted);
+    }
 
-        return Take(ref value, wanted);
+    private bool IsWithin<T>(T wanted, T? min, T? max) where T : struct, INumber<T>
+    {
+        return (!(wanted < min) && !(wanted > max)) || Refuse((min, max) switch
+        {
+            ({ } low, { } high) => $"{Write(wanted)} is not between {Write(low)} and {Write(high)}.",
+            ({ } low, _) => $"{Write(wanted)} is below {Write(low)}, the lowest it can be.",
+            _ => $"{Write(wanted)} is above {Write(max!.Value)}, the highest it can be."
+        });
     }
 
     private PanelControl Add(PanelControl control)
@@ -435,7 +467,6 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
 
     private static double? Data<T>(T? value) where T : struct, INumber<T>
     {
-        // Through text, because 0.1f as a double is 0.10000000149.
-        return value is { } number ? double.Parse(Write(number), CultureInfo.InvariantCulture) : null;
+        return value is { } number ? Exactly(number) : null;
     }
 }

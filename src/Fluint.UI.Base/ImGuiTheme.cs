@@ -21,7 +21,7 @@ internal static class ImGuiTheme
         (ImGuiCol.MenuBarBg, ThemeColor.Panel, 1), (ImGuiCol.ModalWindowDimBg, ThemeColor.Backdrop, 0.6f),
         (ImGuiCol.TitleBg, ThemeColor.Panel, 1), (ImGuiCol.TitleBgActive, ThemeColor.Panel, 1), (ImGuiCol.TitleBgCollapsed, ThemeColor.Panel, 1),
         (ImGuiCol.Border, ThemeColor.Pressed, 0.7f), (ImGuiCol.BorderShadow, ThemeColor.Backdrop, 0),
-        (ImGuiCol.FrameBg, ThemeColor.Backdrop, 1), (ImGuiCol.FrameBgHovered, ThemeColor.Raised, 1), (ImGuiCol.FrameBgActive, ThemeColor.Backdrop, 1),
+        (ImGuiCol.FrameBg, ThemeColor.Field, 1), (ImGuiCol.FrameBgHovered, ThemeColor.Hover, 1), (ImGuiCol.FrameBgActive, ThemeColor.Field, 1),
         (ImGuiCol.Button, ThemeColor.Raised, 1), (ImGuiCol.ButtonHovered, ThemeColor.Hover, 1), (ImGuiCol.ButtonActive, ThemeColor.Pressed, 1),
         (ImGuiCol.Header, ThemeColor.Raised, 1), (ImGuiCol.HeaderHovered, ThemeColor.Hover, 1), (ImGuiCol.HeaderActive, ThemeColor.Pressed, 1),
         (ImGuiCol.CheckMark, ThemeColor.Accent, 1), (ImGuiCol.SliderGrab, ThemeColor.Accent, 1), (ImGuiCol.SliderGrabActive, ThemeColor.AccentPressed, 1),
@@ -64,7 +64,7 @@ internal static class ImGuiTheme
         style.GrabMinSize = theme[ThemeSize.GrabMinSize].X;
         style.GrabRounding = theme[ThemeSize.GrabRounding].X;
         style.TabRounding = theme[ThemeSize.TabRounding].X;
-        style.TabBarOverlineSize = 2; // The line that says which tab is in front.
+        style.TabBarOverlineSize = 0; // The tab in front is lighter, and a line does not go with round corners.
         style.WindowMenuButtonPosition = ImGuiDir.None; // It would hide the tab, and there is a menu for that.
     }
 

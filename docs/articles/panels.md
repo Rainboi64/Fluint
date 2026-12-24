@@ -133,6 +133,26 @@ if (ui.Vector("position", ref position, unit: "m"))
 Everything is calculated from where the drag began, because `Amend` goes back to that first. `DetailsPanel` in
 `src/Fluint.Editor.Map` also handles a drag that ends where it began, which leaves no step.
 
+### Numbers
+
+Every field for a number does maths: `2.5+0.25`, `(3-0.4)/2`, or `*2` and `+1` to go on from what was there. An agent can write the same.
+
+`ui.Numbers` shows a few that belong together, each with a letter, and also when they belong to several things. A `null` is
+a number that is not the same for all of them and shows as a dash. The answer is not a value but a change, so that `+1` can be done to each:
+
+```csharp
+if (ui.Numbers($"position.{key}", [new("x", "X", common.X), new("y", "Y", common.Y), new("z", "Z", common.Z)], "Place") is var (number, change))
+{
+    foreach (var item in items)
+    {
+        Move(item, number, change.Of(item.Position[number]));
+    }
+}
+```
+
+`using (ui.On(center, width))` puts the next control onto the canvas before it, for the sizes in a drawing. For an agent it is
+a control like every other.
+
 `ui.Color("accent", ref color)` is a colour, 0xRRGGBB: a square that opens a picker, and a field for `#RRGGBB`, which is also how an
 agent reads and sets it. `ThemePanel` in the same folder uses it with `ITheme.Set(..., amend: ui.IsContinuing)`.
 
@@ -161,6 +181,7 @@ ui.Pictures("shape", ref shape, [new PanelPicture("box", "Box", Icons.Box), new 
 A **list** scrolls by itself and only draws the rows that can be seen, so thousands are fine. An agent still gets them all, and
 presses the button of a row with `panel-press <panel> <row> button`. **Pictures** are a choice that is easier to see than to read; an
 agent sees an ordinary choice. A `PanelIcon` is a few lines in a square, so it takes the colours of the theme.
+`RowLook.Swatch` is a small square of colour at the end of a row, for what a thing is made of.
 
 A **menu** opens where the mouse is. `ui.Row` returns `RowAction.Menu` for a right click:
 

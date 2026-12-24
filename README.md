@@ -102,9 +102,11 @@ Every command has an access level: ``Read`` (only looks), ``Write`` (changes the
 ## Theme
 All of Fluint has one theme: named roles for colours (``accent``, ``panel``, ``text``, ``problem``, the axes, ...) and for sizes (``window_padding``, ``frame_rounding``, ...). It is in ``configs/UI/ThemeConfiguration.json`` next to the program. It only has what differs from the defaults, for example ``{ "Version": 2, "Colors": { "Accent": "#800080" }, "Sizes": { "FrameRounding": 4 } }``; the command ``theme`` shows every name with its value and default. Edit that file while Fluint runs and the window follows; a value that makes no sense is reported and does not count.
 
+There are looks to choose: ``lavender``, which is the default, and ``purple``, which was it before. Choosing one replaces every colour and size.
+
 To play with it, open View > Panels > Theme: every colour with a picker and every size with a slider. The window follows while you drag, what you choose is saved, and Undo takes a whole drag back.
 
-The same from the console, or for an AI agent: ``theme`` lists the roles, ``theme-set accent=#800080 window_padding=12,12`` changes some, ``theme-reset accent`` brings back a default, and ``theme-undo`` takes back the last change. It has its own undo because a colour is not part of a level.
+The same from the console, or for an AI agent: ``theme`` lists the roles, ``theme-set accent=#800080 window_padding=12,12`` changes some, ``theme-reset accent`` brings back a default, ``theme-use purple`` chooses a look, and ``theme-undo`` takes back the last change. It has its own undo because a colour is not part of a level.
 
 A module takes ``ITheme`` in its constructor and asks for a role, never for a colour of its own. Whoever keeps something made from the theme compares ``Current.Version`` and makes it again when the number changed.
 

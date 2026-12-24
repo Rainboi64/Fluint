@@ -72,6 +72,13 @@ public sealed record RowLook(PanelIcon? Icon = null, ThemeColor IconColor = Them
         init;
     }
 
+    /// <summary>A small square in this colour at the right end, such as that of a material: 0xRRGGBB.</summary>
+    public uint? Swatch
+    {
+        get;
+        init;
+    }
+
     /// <summary>The letters of the label that are emphasised, by their number from 0 and in order: those that a search was about.</summary>
     public IReadOnlyList<int> Marked
     {

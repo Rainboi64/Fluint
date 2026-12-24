@@ -188,6 +188,16 @@ internal sealed class Person : IPanelUi
         return Take(id, ref value, number => T.CreateChecked(Convert.ToDouble(number)));
     }
 
+    public (int Number, NumberChange Change)? Numbers(string id, IReadOnlyList<PanelNumber> numbers, string? label = null)
+    {
+        throw new NotSupportedException();
+    }
+
+    public IDisposable On(Vector2 center, float width)
+    {
+        throw new NotSupportedException();
+    }
+
     public bool Vector(string id, ref Vector3 value, string? label = null, float? min = null, float step = 0.05f, string? unit = null, string? hint = null)
     {
         return Take(id, ref value, vector => (Vector3)vector!);
@@ -208,7 +218,7 @@ internal sealed class Person : IPanelUi
         return Take(id, ref text, typed => (string)typed!);
     }
 
-    public SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false)
+    public SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false, bool small = false)
     {
         return Take(id, ref text, typed => (string)typed!) ? SearchKey.Typed : SearchKey.None;
     }

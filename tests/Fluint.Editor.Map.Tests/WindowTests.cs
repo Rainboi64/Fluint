@@ -638,7 +638,7 @@ public sealed class WindowTests : IDisposable
         Assert.Throws<PanelException>(() => _lab.Panels.Set("theme", "frame_rounding", "31"));
 
         _lab.Panels.Press("theme", "reset.accent");
-        Assert.Equal("#ED6AFF", Control("theme", "accent").Value);
+        Assert.Equal("#B79CF0", Control("theme", "accent").Value);
         _lab.Panels.Press("theme", "undo");
         Assert.Equal("#112233", Control("theme", "accent").Value);
         _lab.Panels.Press("theme", "reset_all");

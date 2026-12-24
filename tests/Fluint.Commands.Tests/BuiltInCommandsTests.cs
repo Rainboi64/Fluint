@@ -79,6 +79,7 @@ public class BuiltInCommandsTests
     [InlineData("theme-set")]
     [InlineData("theme-reset")]
     [InlineData("theme-undo")]
+    [InlineData("theme-use")]
     public void CommandsThatChangeTheEditor_AreWrite(string name)
     {
         Assert.Equal(CommandAccess.Write, BuiltIn[name].Access);

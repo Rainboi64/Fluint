@@ -365,6 +365,142 @@ public sealed class PanelControlTests
     }
 
     // Goes these ways one after the other, with the button held down.
+    [Theory]
+    [InlineData("2.5+0.25", 2.75)]
+    [InlineData("2,5 m + 25", 27.5)]
+    [InlineData("+1", 5.0)]
+    [InlineData("*2", 8.0)]
+    [InlineData("/ 4", 1.0)]
+    [InlineData("*2+1", 9.0)]
+    [InlineData("+1*3", 7.0)]
+    [InlineData("-1", -1.0)]
+    [InlineData("2-3", -1.0)]
+    [InlineData("+-1", 3.0)]
+    [InlineData("(1+2)*-(3)", -9.0)]
+    [InlineData("1e2", 100.0)]
+    [InlineData("0.1+0.2", 0.3)]
+    [InlineData("", null)]
+    [InlineData("2+", null)]
+    [InlineData("1/0", null)]
+    [InlineData("1/(2-2)", null)]
+    [InlineData("(1", null)]
+    [InlineData("1)", null)]
+    [InlineData("two", null)]
+    [InlineData("1.2.3", null)]
+    [InlineData("2 3", null)]
+    [InlineData("1e999", null)]
+    public void ANumberCanBeASumAndGoOnFromTheOneBefore(string text, double? expected)
+    {
+        var isNumber = NumberChange.TryParse(text, "m", out var change);
+        Assert.Equal(expected, isNumber ? Math.Round(change.Of(4.0), 9) : null);
+        using var lab = new PanelLab(ui =>
+        {
+            var value = 4.0;
+            if (ui.Number("a", ref value, unit: "m"))
+            {
+                Assert.Equal(expected, value);
+                isNumber = false; // Used up.
+            }
+        });
+        var answer = lab.Ask("panel-set", new { panel = "test.first", control = "a", value = text });
+        Assert.Equal(expected != null, answer.Status == CommandStatus.Success);
+        Assert.False(isNumber);
+        Assert.False(NumberChange.TryParse(new string('(', 5000), null, out _));
+    }
+
+    [Fact]
+    public void NumbersOfSeveralThingsAreChangedEachFromWhereItIs()
+    {
+        var (width, height) = (new[] { 1f, 2f }, new[] { 3f, 3f });
+        var used = 0;
+        using var lab = new PanelLab(ui =>
+        {
+            var numbers = new[] { width, height }.Select((values, i) => new PanelNumber($"size.{"wh"[i]}", "WH"[i].ToString(), values.Distinct().Count() == 1 ? values[0] : null, i == 0 ? "Width" : "Height")
+            {
+                Min = 0.5, Unit = "m"
+            }).ToArray();
+            if (ui.Numbers("size", numbers, "") is var (which, change))
+            {
+                used++;
+                var values = which == 0 ? width : height;
+                (values[0], values[1]) = (change.Of(values[0]), change.Of(values[1]));
+            }
+        });
+        lab.Type(PanelLab.Origin + new Vector2(60, 8), "+0.1");
+        Assert.Equal([1.1f, 2.1f], width);
+        lab.Type(PanelLab.Origin + new Vector2(200, 8), "*2");
+        Assert.Equal([6f, 6f], height);
+        lab.Type(PanelLab.Origin + new Vector2(200, 8), "0"); // The lowest it can be, as in any other field.
+        Assert.Equal([0.5f, 0.5f], height);
+        lab.Type(PanelLab.Origin + new Vector2(60, 8), "wide");
+        Assert.Equal((3, 1.1f), (used, width[0]));
+
+        // A letter can be dragged when all have the same, and says nothing when they differ.
+        Drag(lab, PanelLab.Origin + new Vector2(5, 8), 20);
+        Assert.Equal(1.1f, width[0]);
+        Drag(lab, PanelLab.Origin + new Vector2(150, 8), 20);
+        Assert.Equal([1.5f, 1.5f], height);
+
+        var read = PanelLab.Json(lab.Ask("panel-read", new { panel = "test.first" }));
+        Assert.Contains("\"id\":\"size.w\",\"label\":\"Width\",\"min\":0.5", read);
+        Assert.Contains("have different ones", read);
+        Assert.Equal(CommandStatus.Success, lab.Ask("panel-set", new { panel = "test.first", control = "size.w", value = "2" }).Status);
+        Assert.Equal([2f, 2f], width);
+        Assert.Contains("below 0.5", lab.Ask("panel-set", new { panel = "test.first", control = "size.w", value = "-1" }).Message);
+    }
+
+    [Fact]
+    public void ANumberStandsOnADrawing()
+    {
+        var (value, presses, below) = (2f, 0, 0);
+        using var lab = new PanelLab(ui =>
+        {
+            ui.Canvas("drawing", 120, canvas => presses += canvas.IsHeld ? 1 : 0);
+            using (ui.On(new Point(100, 60), 50))
+            {
+                ui.Number("width", ref value, 0.1f, label: "Width", unit: "m");
+            }
+
+            using (ui.On(new Point(5000, 60), 50)) // Kept inside, or the panel would become as wide.
+            {
+                ui.Number("height", ref value, 0.1f, label: "Height");
+            }
+
+            below += ui.Row("below", "Below") == RowAction.Select ? 1 : 0;
+        });
+        lab.Type(PanelLab.Origin + new Vector2(100, 60), "2+0.5");
+        Assert.Equal((2.5f, 0), (value, presses));
+        lab.Click(PanelLab.Origin + new Vector2(30, 20));
+        Assert.True(presses > 0);
+        // What follows is where it would be without them.
+        lab.Click(PanelLab.Origin + new Vector2(60, 120 + ImGui.GetStyle().ItemSpacing.Y + 8));
+        Assert.Equal(1, below);
+        Assert.Equal(CommandStatus.Success, lab.Ask("panel-set", new { panel = "test.first", control = "width", value = "3 m" }).Status);
+        Assert.Equal(3, value);
+
+        using var wrong = new PanelLab(ui =>
+        {
+            ui.Row("a", "A");
+            ui.On(default, 10);
+        });
+        Assert.Contains("does not follow a canvas", wrong.Ask("panel-read", new { panel = "test.first" }).Message + PanelLab.Json(wrong.Ask("panel-read", new { panel = "test.first" })));
+    }
+
+    [Fact]
+    public void ASmallSearchIsAFieldLikeOthers()
+    {
+        var (text, keys) = ("", new List<SearchKey>());
+        using var lab = new PanelLab(ui =>
+        {
+            keys.Add(ui.Search("find", ref text, "brick, w>2", small: true));
+            ui.Row("a", "A");
+        });
+        lab.Type(PanelLab.Origin + new Vector2(100, 8), "brick");
+        Assert.Equal("brick", text);
+        Assert.Contains(SearchKey.Typed, keys);
+        Assert.Contains(SearchKey.Enter, keys);
+    }
+
     private static void Drag(PanelLab lab, Vector2 from, params float[] ways)
     {
         var io = ImGui.GetIO();

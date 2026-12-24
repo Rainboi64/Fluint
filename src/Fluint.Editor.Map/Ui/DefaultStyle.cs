@@ -25,7 +25,7 @@ internal readonly struct DefaultStyle : IDisposable
         (ImGuiCol.PopupBg, ThemeColor.Raised, 1), (ImGuiCol.ChildBg, ThemeColor.Panel, 1),
         (ImGuiCol.TitleBg, ThemeColor.Panel, 1), (ImGuiCol.TitleBgActive, ThemeColor.Panel, 1),
         (ImGuiCol.Border, ThemeColor.Pressed, 0.7f), (ImGuiCol.BorderShadow, ThemeColor.Backdrop, 0),
-        (ImGuiCol.FrameBg, ThemeColor.Backdrop, 1), (ImGuiCol.FrameBgHovered, ThemeColor.Raised, 1), (ImGuiCol.FrameBgActive, ThemeColor.Backdrop, 1),
+        (ImGuiCol.FrameBg, ThemeColor.Field, 1), (ImGuiCol.FrameBgHovered, ThemeColor.Hover, 1), (ImGuiCol.FrameBgActive, ThemeColor.Field, 1),
         (ImGuiCol.Button, ThemeColor.Raised, 1), (ImGuiCol.ButtonHovered, ThemeColor.Hover, 1), (ImGuiCol.ButtonActive, ThemeColor.Pressed, 1),
         (ImGuiCol.ScrollbarBg, ThemeColor.Panel, 0), (ImGuiCol.ScrollbarGrab, ThemeColor.Hover, 1),
         (ImGuiCol.ScrollbarGrabHovered, ThemeColor.Pressed, 1), (ImGuiCol.ScrollbarGrabActive, ThemeColor.Faint, 1),

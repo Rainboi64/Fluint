@@ -89,10 +89,10 @@ internal sealed class Theme(ThemeValues values)
     /// <summary>The one button of a dialog that most people want.</summary>
     public bool Primary(string text, float width)
     {
-        ImGui.PushStyleColor(ImGuiCol.Button, Vector(Palette.Accent));
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Vector(Palette.AccentHover));
-        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Vector(Palette.AccentPressed));
-        ImGui.PushStyleColor(ImGuiCol.Text, Vector(Palette.Backdrop));
+        ImGui.PushStyleColor(ImGuiCol.Button, Vector(Palette.AccentFill));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Vector(Palette.AccentPressed));
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Vector(Palette.AccentFill));
+        ImGui.PushStyleColor(ImGuiCol.Text, Vector(Palette.OnAccentFill));
         var pressed = ImGui.Button(text, new Vector2(width, 30));
         ImGui.PopStyleColor(4);
         return pressed;

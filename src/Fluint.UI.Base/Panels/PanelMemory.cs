@@ -72,6 +72,19 @@ internal sealed class PanelMemory
         set;
     }
 
+    /// <summary>The field for a number that the person is typing into.</summary>
+    public string? Entry
+    {
+        get;
+        set;
+    }
+
+    /// <summary>The canvases with other controls on them, which the mouse has to find first.</summary>
+    public HashSet<string> Covered
+    {
+        get;
+    } = new(StringComparer.Ordinal);
+
     /// <summary>What was typed into the menu that is open.</summary>
     public string Search
     {

@@ -17,7 +17,7 @@ using Newtonsoft.Json.Linq;
 
 namespace Fluint.Configuration.Base;
 
-/// <summary>The theme as JSON: <c>{ "Version": 2, "Colors": { "Accent": "#ED6AFF" }, "Sizes": { "FrameRounding": 4, "FramePadding": "8 4" } }</c>.</summary>
+/// <summary>The theme as JSON: <c>{ "Version": 2, "Colors": { "Accent": "#B79CF0" }, "Sizes": { "FrameRounding": 4, "FramePadding": "8 6" } }</c>.</summary>
 /// <remarks>
 ///     It only has what differs from the defaults, so that everything else follows when a default changes. Before version 2 it
 ///     listed every value, also those nobody had touched.
@@ -42,6 +42,7 @@ internal sealed class ThemeFile(string path)
         ["Wire"] = ["#8C98AB"], ["Hovered"] = ["#F7F9FC"], ["Surface"] = ["#999EA8"], ["GridMinor"] = ["#1D2127"], ["GridMajor"] = ["#272C34"],
         ["GridCoarse"] = ["#343B46"], ["GroundMinor"] = ["#3A414C"], ["GroundMajor"] = ["#59626F"],
         ["Warning"] = ["#FFB333", "#8AC726"], ["Information"] = ["#66B8F2", "#1780C2"],
+        ["ChildRounding"] = ["0"], ["GrabRounding"] = ["0"], ["TabRounding"] = ["0"],
         ["WindowRounding"] = ["6"], ["PopupRounding"] = ["6"], ["FrameRounding"] = ["4"], ["ScrollbarRounding"] = ["6"]
     };
 
