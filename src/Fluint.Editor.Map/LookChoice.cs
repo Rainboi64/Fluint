@@ -20,19 +20,17 @@ using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map;
 
-/// <summary>Which look every view has: the two words in its corner, the menu behind them, the key for the next one, and what is kept for the next start.</summary>
+/// <summary>Which look every view has: the two words in its corner, the menu behind them, and the key for the next one.</summary>
 /// <remarks>
-///     What was chosen is in <see cref="MapState.Looks" />, where commands write too. Only what somebody has chosen is kept, so a view
+///     What was chosen is in <see cref="MapViewInfo.Look" />, and so in the layout of the panels. Only what somebody has chosen is kept, so a view
 ///     that nobody touched follows <see cref="ViewLooks.DefaultOf" />.
 /// </remarks>
 /// <param name="map">The editor.</param>
 /// <param name="looks">Asked for on every use, because looks come and go with their modules.</param>
-/// <param name="storage">Where the choices are kept, or null to forget them at the end.</param>
+/// <param name="change">Gives a view another look in the layout of the person, which keeps it. Null when there is no layout.</param>
 /// <param name="texts">Null for English.</param>
-/// <param name="logger">Hears about choices that cannot be kept.</param>
-public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEntry>> looks, IApplicationStorage? storage = null, ILocalizationManager? texts = null, ILogger? logger = null)
+public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEntry>> looks, Action<string, MapViewInfo>? change = null, ILocalizationManager? texts = null)
 {
-    private const string Scope = "editor.map", Key = "looks";
     private const float Left = 4, Top = 4, Height = 21, Gap = 6;
 
     // By the look itself and not its name: the same look from a new version of its module has not failed yet. And weak, because
@@ -40,52 +38,15 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
     private readonly ConditionalWeakTable<IViewLook, string> _problems = [];
 
     // How far the words of every view reached to the right last time.
-    private readonly Dictionary<LevelView, float> _words = [];
-    private Dictionary<string, string> _kept = [];
+    private readonly Dictionary<string, float> _words = [];
     private IReadOnlyList<ViewLookEntry>? _checked;
 
     /// <summary>All there are, in the order of the list.</summary>
     public IReadOnlyList<ViewLookEntry> All => looks();
 
-    /// <summary>Takes over what the person chose the last time. What is chosen already stays, for when this module was replaced in between.</summary>
-    public void Load()
-    {
-        try
-        {
-            if (map.State.Looks.Count == 0 && storage?.State.TryGet<Dictionary<string, string>>(Scope, Key, out var stored) == true && stored != null)
-            {
-                foreach (var (view, look) in stored.Where(pair => !string.IsNullOrEmpty(pair.Value)))
-                {
-                    map.State.Looks[view] = look;
-                }
-            }
-        }
-        catch (Exception exception)
-        {
-            // Nothing that is stored may keep the editor from opening.
-            logger?.Warning("[{0}] {1}", "Looks", $"The looks of the views cannot be read, so they are the usual ones. {exception.Message}");
-        }
-
-        _kept = new Dictionary<string, string>(map.State.Looks);
-    }
-
-    /// <summary>Once per frame: keeps what was chosen, by the person or by a command, and says in the state what does not work.</summary>
+    /// <summary>Once per frame: says in the state what does not work.</summary>
     public void Follow()
     {
-        var chosen = map.State.Looks;
-        if (chosen.Count != _kept.Count || chosen.Any(pair => _kept.GetValueOrDefault(pair.Key) != pair.Value))
-        {
-            _kept = new Dictionary<string, string>(chosen);
-            try
-            {
-                storage?.State.Set(Scope, Key, _kept);
-            }
-            catch (Exception exception)
-            {
-                logger?.Warning("[{0}] {1}", "Looks", $"The looks of the views could not be saved. They stay as they are until Fluint is closed. {exception.Message}");
-            }
-        }
-
         if (!ReferenceEquals(_checked, All))
         {
             _checked = All;
@@ -109,19 +70,24 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
     }
 
     /// <summary>The name of the look that a view really shows: what was chosen, or the materials when that is not there or does not work.</summary>
-    public string ShownIn(LevelView view)
+    public string ShownIn(string view)
     {
         var name = map.State.LookOf(view);
         return All.Any(look => look.Name == name && !_problems.TryGetValue(look.Look, out _)) ? name : ViewLooks.Materials;
     }
 
-    public void Choose(LevelView view, string look)
+    public void Choose(string view, string look)
     {
-        map.State.Looks[MapView.NameOf(view)] = look;
+        if (map.State.Views.TryGetValue(view, out var before) && before.Look != look)
+        {
+            var now = before with { Look = look };
+            change?.Invoke(view, now);
+            map.State.Views[view] = now;
+        }
     }
 
     /// <summary>The next one in the list, and after the last the first.</summary>
-    public void Next(LevelView view)
+    public void Next(string view)
     {
         var names = All.Where(look => !_problems.TryGetValue(look.Look, out _)).Select(look => look.Name).ToList();
         if (names.Count > 0)
@@ -144,43 +110,43 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
     // In the views
     // ---------------------------------------------------------------------------------------------------------
 
-    /// <summary>The name of the view and of its look, in the corner.</summary>
-    internal void Draw(ICanvas canvas, LevelView view, string title)
+    /// <summary>The name of the view and of its look, in the corner. That of the view that the keys work in is brighter.</summary>
+    internal void Draw(ICanvas canvas, string view, string title, bool isActive)
     {
         var look = TitleOf(ShownIn(view));
         var (first, second) = (canvas.WidthOf(title), canvas.WidthOf(look));
         var end = _words[view] = Left + 7 + first + Gap + second + 7;
-        var isHot = map.HasPointer && map.View.Kind == view && IsAt(view, map.Pointer);
+        var isHot = map.HasPointer && map.View.Id == view && IsAt(view, map.Pointer);
         // The plate makes the words readable over a bright wall as well.
         canvas.Fill(new Vector2(Left, Top), new Vector2(end, Top + Height), isHot ? ThemeColor.Hover : ThemeColor.Backdrop, isHot ? 0.95f : 0.6f, 1);
-        var isWrong = map.State.LookOf(view) != ShownIn(view) && map.State.Looks.ContainsKey(MapView.NameOf(view));
-        canvas.Text(new Vector2(Left + 7, Top + 3), title, ThemeColor.Text);
+        var isWrong = map.State.LookOf(view) != ShownIn(view) && map.State.Views.GetValueOrDefault(view)?.Look != null;
+        canvas.Text(new Vector2(Left + 7, Top + 3), title, isActive || isHot ? ThemeColor.Text : ThemeColor.Muted);
         canvas.Text(new Vector2(Left + 7 + first + Gap, Top + 3), look, isWrong ? ThemeColor.Problem : isHot ? ThemeColor.Text : ThemeColor.Muted);
     }
 
     /// <summary>Whether a point of a view is on the words in its corner.</summary>
-    internal bool IsAt(LevelView view, Vector2 point)
+    internal bool IsAt(string view, Vector2 point)
     {
         return point.X >= Left && point.Y >= Top && point.Y < Top + Height && point.X < WidthIn(view);
     }
 
     /// <summary>How much of the top of a view the words take.</summary>
-    internal float WidthIn(LevelView view)
+    internal float WidthIn(string view)
     {
         return _words.GetValueOrDefault(view);
     }
 
-    /// <summary>The menu with all looks, for the panel of a view.</summary>
-    internal void Show(IPanelUi ui, LevelView view, bool open)
+    /// <summary>All looks, in the menu of the place that a view is in. The words in its corner open it.</summary>
+    internal void Show(IPanelUi ui, string view, bool open)
     {
-        if (ui.Menu("look", open, () => Items(view)) is { } chosen)
+        if (ui.PlaceMenu("look", texts.Text("look.title", "Look"), open, () => Items(view)) is { } chosen)
         {
             Choose(view, chosen);
         }
     }
 
     /// <summary>One line for every look, with a mark at the one that a view has.</summary>
-    internal IReadOnlyList<PanelMenuItem> Items(LevelView view)
+    internal IReadOnlyList<PanelMenuItem> Items(string view)
     {
         var shown = ShownIn(view);
         return

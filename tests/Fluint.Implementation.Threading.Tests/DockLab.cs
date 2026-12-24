@@ -27,10 +27,14 @@ public sealed class DockLab : IDisposable
     public static readonly Vector2 Space = new(1200, 700);
 
     private readonly IntPtr _context = ImGui.CreateContext();
+    private readonly Type[] _more;
     private ModulePacket _packet;
 
-    public DockLab(FakeStates? states = null)
+    /// <param name="states">What was stored before.</param>
+    /// <param name="more">Modules besides the usual ones.</param>
+    public DockLab(FakeStates? states = null, params Type[] more)
     {
+        _more = more;
         States = states ?? new FakeStates();
         ImGui.SetCurrentContext(_context);
         var io = ImGui.GetIO();
@@ -46,6 +50,8 @@ public sealed class DockLab : IDisposable
     public FakeStates States { get; }
 
     public IPanelLayout Layout { get; private set; } = null!;
+
+    public IPanelHost Host { get; private set; } = null!;
 
     public ICommandGateway Gateway { get; private set; } = null!;
 
@@ -122,6 +128,11 @@ public sealed class DockLab : IDisposable
         Frames(12);
     }
 
+    public void Click(Vector2 at)
+    {
+        Drag(at, at);
+    }
+
     /// <summary>Where a panel is taken to move it: its tab when it has the first one, and its handle when it is alone in its place.</summary>
     public Vector2 TabOf(string panel)
     {
@@ -150,15 +161,16 @@ public sealed class DockLab : IDisposable
                      typeof(PanelHost), typeof(PanelLayout), typeof(CommandRegistry), typeof(CommandRunner), typeof(CommandGateway),
                      typeof(CommandAccessPolicy), typeof(WorkspacesCommand), typeof(LayoutShowCommand), typeof(WorkspaceSwitchCommand),
                      typeof(WorkspaceSaveCommand), typeof(WorkspaceDeleteCommand), typeof(LayoutResetCommand), typeof(LayoutUndoCommand), typeof(LayoutOnlyViewsCommand),
-                     typeof(PanelOpenCommand), typeof(PanelCloseCommand), typeof(PanelMoveCommand), typeof(ListPanel), typeof(DetailsPanel),
+                     typeof(PanelOpenCommand), typeof(PanelShowCommand), typeof(PanelSplitCommand), typeof(PanelAloneCommand), typeof(PanelCloseCommand), typeof(PanelMoveCommand), typeof(ListPanel), typeof(DetailsPanel),
                      typeof(TopPanel), typeof(SolidPanel), typeof(ExtraPanel), typeof(DrawingWorkspace), typeof(LookingWorkspace)
-                 }.Except(without))
+                 }.Concat(_more).Except(without))
         {
             Assert.True(modules.AddModule(type));
         }
 
         var packet = modules.GenerateModulePacket(null);
         Layout = packet.GetSingleton<IPanelLayout>();
+        Host = packet.GetSingleton<IPanelHost>();
         Gateway = packet.GetSingleton<ICommandGateway>();
         return packet;
     }

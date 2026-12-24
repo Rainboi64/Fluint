@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Text.Json;
 
 namespace Fluint.Layer.UI.Panels;
 
@@ -32,6 +33,28 @@ namespace Fluint.Layer.UI.Panels;
 /// </remarks>
 public interface IPanelUi
 {
+    /// <summary>The id of the copy of the panel that is shown: that of the panel itself, or <c>map.view#2</c>. See <see cref="IEditorPanel.AllowsCopies" />.</summary>
+    string Panel
+    {
+        get;
+    }
+
+    /// <summary>What was chosen for this copy, or null. Part of the layout: it is saved and undone with it, and changed with <see cref="IPanelLayout.Change" />.</summary>
+    JsonElement? State
+    {
+        get;
+    }
+
+    /// <summary>
+    ///     Something small that this copy wants to know again tomorrow, such as how far it was scrolled. It is kept with the layout, but
+    ///     changing it is no change of the layout: nobody is told, and undo does not touch it.
+    /// </summary>
+    JsonElement? Note
+    {
+        get;
+        set;
+    }
+
     /// <summary>
     ///     Whether the control that was used last is being dragged and has reported another value of the same drag before. What
     ///     follows from this one then belongs to the same undo step.
@@ -230,6 +253,21 @@ public interface IPanelUi
     /// </param>
     /// <returns>The <see cref="PanelMenuItem.Id" /> of the item that was chosen, or null.</returns>
     string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items, string? search = null);
+
+    /// <summary>
+    ///     Lines of the panel in the menu of the place it is in, which says what the place shows and divides and closes it. For a panel
+    ///     that has a name of its own in its corner, so that there is one menu there and not two.
+    /// </summary>
+    /// <remarks>Call it on every frame: the person can open the menu without the panel. An agent sees the lines as those of a <see cref="Menu" />.</remarks>
+    /// <param name="id">Unique in the panel.</param>
+    /// <param name="title">What the lines are about, in a word. They are behind it.</param>
+    /// <param name="open">True on the frame on which the panel itself opens the menu.</param>
+    /// <param name="items">See <see cref="Menu" />.</param>
+    /// <returns>The <see cref="PanelMenuItem.Id" /> of the item of the panel that was chosen, or null.</returns>
+    string? PlaceMenu(string id, string title, bool open, Func<IReadOnlyList<PanelMenuItem>> items)
+    {
+        return Menu(id, open, items);
+    }
 
     /// <summary>
     ///     Controls and texts of any height that scroll, with others below that always stay in sight. Takes the rest of the panel, so

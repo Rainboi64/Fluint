@@ -25,7 +25,7 @@ public class ViewTests
     [Theory]
     [InlineData(LevelView.Top, 1, 0, 0, 0, 0, 1)]
     [InlineData(LevelView.Front, 1, 0, 0, 0, -1, 0)]
-    [InlineData(LevelView.Side, 0, 0, 1, 0, -1, 0)]
+    [InlineData(LevelView.Left, 0, 0, 1, 0, -1, 0)]
     public void FlatViewsAreLaidOutAsDescribed(LevelView kind, float rightX, float rightY, float rightZ, float downX, float downY, float downZ)
     {
         var view = View(kind);
@@ -38,7 +38,7 @@ public class ViewTests
     [Theory]
     [InlineData(LevelView.Top)]
     [InlineData(LevelView.Front)]
-    [InlineData(LevelView.Side)]
+    [InlineData(LevelView.Left)]
     [InlineData(LevelView.Perspective)]
     public void TheScreenAndTheMatricesAgree(LevelView kind)
     {
@@ -60,7 +60,7 @@ public class ViewTests
 
     [Theory]
     [InlineData(LevelView.Top)]
-    [InlineData(LevelView.Side)]
+    [InlineData(LevelView.Left)]
     public void ZoomingKeepsWhatIsUnderTheMouse(LevelView kind)
     {
         var view = View(kind);
@@ -91,7 +91,7 @@ public class ViewTests
     [Theory]
     [InlineData(LevelView.Top)]
     [InlineData(LevelView.Front)]
-    [InlineData(LevelView.Side)]
+    [InlineData(LevelView.Left)]
     [InlineData(LevelView.Perspective)]
     public void FramingShowsAllOfIt(LevelView kind)
     {
@@ -126,7 +126,7 @@ public class ViewTests
         map.MoveTo(LevelView.Top, new Vector3(1, 0, 1));
         map.Input.MouseScrollDelta = new Vector2(0, 2);
         map.Frame();
-        Assert.True(map.Session.Cameras["top"].Zoom < 1 / 40f);
+        Assert.True(map.Session.Cameras["1"].Zoom < 1 / 40f);
         Near(new Vector3(1, 0, 1), map.Map.Cursor!.Value);
 
         map.Input.Press(MouseButton.Right);
@@ -139,13 +139,13 @@ public class ViewTests
 
         // Flying: forwards is where the camera looks, and W does not choose the gizmo meanwhile.
         map.Map.State.Gizmo = MapGizmo.Rotate;
-        var before = map.Map.ViewOf(LevelView.Perspective)!;
+        var before = map.Map.ViewOf(LevelView.Perspective.Id())!;
         map.MoveTo(LevelView.Perspective, Vector3.Zero);
         map.Input.Press(MouseButton.Right).Press(Key.W);
         map.Frame(30);
         map.Input.Release(MouseButton.Right).Release(Key.W);
         map.Frame();
-        var flown = map.Map.ViewOf(LevelView.Perspective)!.Camera.Position - before.Camera.Position;
+        var flown = map.Map.ViewOf(LevelView.Perspective.Id())!.Camera.Position - before.Camera.Position;
         Near(before.Forward * flown.Length(), flown);
         Assert.InRange(flown.Length(), 3.5f, 4.5f); // Half a second at 8 metres per second.
         Assert.Equal(MapGizmo.Rotate, map.Map.State.Gizmo);
@@ -158,9 +158,9 @@ public class ViewTests
         map.Box("a", new Vector3(50, 0, 50), new Vector3(51, 1, 51));
         map.Press(Key.LeftSuper, Key.A);
         map.Press(Key.F);
-        foreach (var kind in Enum.GetValues<LevelView>())
+        foreach (var id in map.Map.State.Views.Keys)
         {
-            var view = map.Map.ViewOf(kind)!;
+            var view = map.Map.ViewOf(id)!;
             Assert.True(Vector2.Distance(view.ToScreen(new Vector3(50.5f, 0.5f, 50.5f)), view.Size * 0.5f) < 0.1f);
         }
     }

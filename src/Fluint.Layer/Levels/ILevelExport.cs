@@ -9,6 +9,7 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Levels;
@@ -124,6 +125,20 @@ public sealed record ExportScene(IReadOnlyList<ExportNode> Nodes, IReadOnlyList<
         get;
         init;
     } = new Dictionary<string, ExportImage>();
+
+    /// <summary>The pictures of bumps of those that have one, like <see cref="Images" />.</summary>
+    public IReadOnlyDictionary<string, ExportImage> Normals
+    {
+        get;
+        init;
+    } = new Dictionary<string, ExportImage>();
+
+    /// <summary>How rough, metallic, glowing and see-through those are that have a file. The others have the defaults.</summary>
+    public IReadOnlyDictionary<string, MaterialSurface> Surfaces
+    {
+        get;
+        init;
+    } = new Dictionary<string, MaterialSurface>();
 
     /// <summary>The parts of those that have a file, as they are written there, for formats that can hold data of the application.</summary>
     public IReadOnlyDictionary<string, PropertyMap> Parts

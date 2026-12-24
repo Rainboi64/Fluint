@@ -23,7 +23,7 @@ namespace Fluint.Editor.Map.Tests;
 [Collection("ImGui")]
 public sealed class BareWindowTests : IDisposable
 {
-    private static readonly string[] Views = ["map.3d", "map.front", "map.side", "map.top"];
+    private static readonly string[] Views = ["map.view", "map.view#2", "map.view#3", "map.view#4"];
 
     private readonly WindowLab _lab = new(commander: true, workspace: "views");
 
@@ -40,7 +40,7 @@ public sealed class BareWindowTests : IDisposable
     public void ItStartsWithNothingButTheViews()
     {
         Assert.Equal("views", _lab.Layout.Workspaces[0].Id);
-        Assert.Equal(Views, _lab.Panels.Panels.Where(panel => _lab.Layout.IsOpen(panel.Id)).Select(panel => panel.Id).Order());
+        Assert.Equal(Views, Across(_lab.Layout.Arrangement.Main!).Order());
         Assert.Equal(1600, Map.State.Panes.Values.Max(pane => pane.Position.X + pane.Size.X), 1f);
         Assert.Equal(900, Map.State.Panes.Values.Max(pane => pane.Position.Y + pane.Size.Y), 1f);
     }
@@ -69,11 +69,11 @@ public sealed class BareWindowTests : IDisposable
 
             Assert.Equal(Views, Across(_lab.Layout.Arrangement.Main!).Order());
         }
+    }
 
-        static IEnumerable<string> Across(PanelArea area)
-        {
-            return area is PanelSplit split ? Across(split.First).Concat(Across(split.Second)) : ((PanelTabs)area).Panels;
-        }
+    private static IEnumerable<string> Across(PanelArea area)
+    {
+        return area is PanelSplit split ? Across(split.First).Concat(Across(split.Second)) : ((PanelTabs)area).Panels;
     }
 
     [Fact]
@@ -106,7 +106,7 @@ public sealed class BareWindowTests : IDisposable
         foreach (var id in (string[])
                  [
                      "tool.select", "tool.block", "tool.brush", "edit_mode", "arrows.move", "arrows.rotate", "arrows.resize", "undo", "redo", "snap", "grid_smaller", "grid_larger",
-                     "frame", "all_views", "kind.corners", "kind.edges", "kind.faces", $"follow.{MapKeys.Move}", $"follow.{MapKeys.Extrude}", $"follow.{MapKeys.Inset}", "next_workspace"
+                     "frame", "fill", "kind.corners", "kind.edges", "kind.faces", $"follow.{MapKeys.Move}", $"follow.{MapKeys.Extrude}", $"follow.{MapKeys.Inset}", "next_workspace"
                  ])
         {
             var entry = actions.Single(entry => entry.Item.Id == id);

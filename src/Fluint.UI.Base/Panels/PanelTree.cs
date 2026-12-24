@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using Fluint.Layer.UI.Panels;
 
 namespace Fluint.UI.Base.Panels;
@@ -366,17 +367,96 @@ internal static class PanelTree
         return Tabs(area, tabs => tabs.Panels.All(wanted) ? tabs : tabs.Panels.Where(wanted).ToArray() is { Length: > 0 } left ? new PanelTabs(left, tabs.Front) : null);
     }
 
-    /// <summary>Only one of the views, where the views are. Everything else stays.</summary>
-    public static PanelArrangement Alone(PanelArrangement all, string view, Func<string, bool> isView)
+    /// <summary>Only one panel, where the views are. Everything else stays. Without any view it is the only panel at all.</summary>
+    /// <param name="all">An arrangement with the panel.</param>
+    /// <param name="panel">The panel. When it is somewhere else, it comes to where the views are.</param>
+    /// <param name="isAmong">Whether a panel has its place among the views.</param>
+    public static PanelArrangement Alone(PanelArrangement all, string panel, Func<string, bool> isAmong)
     {
-        var others = PanelsOf(all).Where(panel => panel != view && isView(panel)).ToList();
-        if (!all.Has(view))
+        var others = PanelsOf(all.Main).Where(other => other != panel && isAmong(other)).ToList();
+        if (!isAmong(panel) || !PanelsOf(all.Main).Contains(panel))
         {
-            // In the place of a view if there is one, otherwise beside everything.
-            all = With(all, view, others.Count > 0 ? new PanelSpot(PanelSide.Tab, [others[0]]) : new PanelSpot(PanelSide.Left, null, 0.7f));
+            if (others.Count == 0)
+            {
+                return all with { Main = new PanelTabs([panel]), Floating = [] };
+            }
+
+            all = With(Without(all, panel), panel, new PanelSpot(PanelSide.Tab, [others[0]]));
         }
 
-        return Front(others.Aggregate(all, Without), view);
+        return Front(others.Aggregate(all, Without), panel);
+    }
+
+    /// <summary>With a panel in the place of another one, between the same tabs.</summary>
+    /// <param name="all">An arrangement without the panel.</param>
+    /// <param name="old">The one that goes.</param>
+    /// <param name="panel">The one that comes, at the front.</param>
+    public static PanelArrangement InPlaceOf(PanelArrangement all, string old, string panel)
+    {
+        return Change(all, area => Tabs(area, tabs => tabs.Panels.Contains(old) ? new PanelTabs([.. tabs.Panels.Select(id => id == old ? panel : id)], panel) : tabs));
+    }
+
+    /// <summary>With other views in the place of all that are there now. Whatever is not among the views stays.</summary>
+    /// <param name="all">What is there now.</param>
+    /// <param name="views">The part with the new ones, or null for none.</param>
+    /// <param name="among">The panels that have to go for them.</param>
+    public static PanelArrangement WithViews(PanelArrangement all, PanelArea? views, IReadOnlyCollection<string> among)
+    {
+        string[] docked = [.. PanelsOf(all.Main).Where(among.Contains)];
+        if (docked.Length == 0 || views == null)
+        {
+            var rest = among.Aggregate(all, Without);
+            return views == null ? rest : rest with { Main = rest.Main is { } main ? new PanelSplit(PanelDirection.Across, 0.7f, views, main) : views };
+        }
+
+        // One of them keeps the place for the new ones. Tabs that lay in front of it stay beside them.
+        all = among.Where(panel => panel != docked[0]).Aggregate(all, Without);
+        var tabs = TabsOf(all, docked[0])!;
+        string[] left = [.. tabs.Panels.Where(panel => panel != docked[0])];
+        return all with { Main = Replace(all.Main!, tabs, left.Length == 0 ? views : new PanelSplit(PanelDirection.Across, 0.7f, views, new PanelTabs(left))) };
+    }
+
+    /// <summary>The part of a window with only some of its panels. Null when none of them is in it.</summary>
+    public static PanelArea? Only(PanelArea? area, IReadOnlyCollection<string> panels)
+    {
+        return area == null ? null : Only(area, panels.Contains);
+    }
+
+    /// <summary>The same places with other names for the panels.</summary>
+    public static PanelArrangement Renamed(PanelArrangement all, Func<string, string> name)
+    {
+        return all with
+        {
+            Main = all.Main == null ? null : In(all.Main),
+            Floating = [.. all.Floating.Select(window => window with { Area = In(window.Area) })],
+            Closed = Keys(all.Closed, spot => spot with { Beside = spot.Beside?.Select(name).ToArray() }),
+            Instead = Keys(all.Instead, one => new PanelInstead(name(one.View), In(one.Area))),
+            States = Keys(all.States, state => state),
+            Notes = Keys(all.Notes, note => note),
+            AmongViews = [.. all.AmongViews.Select(name).Distinct()]
+        };
+
+        PanelArea In(PanelArea area)
+        {
+            return Tabs(area, tabs => new PanelTabs([.. tabs.Panels.Select(name)], tabs.Front == null ? null : name(tabs.Front)))!;
+        }
+
+        IReadOnlyDictionary<string, T> Keys<T>(IReadOnlyDictionary<string, T> of, Func<T, T> value)
+        {
+            var renamed = new Dictionary<string, T>();
+            foreach (var (id, one) in of)
+            {
+                renamed.TryAdd(name(id), value(one));
+            }
+
+            return renamed;
+        }
+    }
+
+    /// <summary>Whether both have every panel at the same place and size, because nothing was done to the places of one of them.</summary>
+    public static bool HasSamePlaces(PanelArrangement one, PanelArrangement other)
+    {
+        return ReferenceEquals(one.Main, other.Main) && ReferenceEquals(one.Floating, other.Floating);
     }
 
     /// <summary>
@@ -413,7 +493,12 @@ internal static class PanelTree
                 seen = open;
             }
 
-            return new PanelArrangement(main) { Floating = floating, Closed = closed, Instead = instead };
+            return new PanelArrangement(main)
+            {
+                Floating = floating, Closed = closed, Instead = instead,
+                States = all.States ?? new Dictionary<string, JsonElement>(), Notes = all.Notes ?? new Dictionary<string, JsonElement>(),
+                AmongViews = [.. (all.AmongViews ?? []).Where(seen.Contains)]
+            };
         }
         catch (FormatException)
         {
@@ -460,6 +545,13 @@ internal static class PanelTree
             (PanelSplit x, PanelSplit y) => x.Direction == y.Direction && IsAlike(x.First, y.First, withFront) && IsAlike(x.Second, y.Second, withFront),
             _ => false
         };
+    }
+
+    /// <summary>Whether the borders between the parts of two arrangements that are alike are at the same places, as far as anybody can see.</summary>
+    public static bool HasSameSizes(PanelArea? one, PanelArea? other)
+    {
+        return one is not PanelSplit a || other is not PanelSplit b
+                                       || (MathF.Abs(a.Share - b.Share) < 0.01f && HasSameSizes(a.First, b.First) && HasSameSizes(a.Second, b.Second));
     }
 
     public static float Limit(float share)

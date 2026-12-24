@@ -19,7 +19,7 @@ A material is a file of the project, `materials/wood.material`, that all levels 
 ```
 
 - `fluint_material` is the version of the form.
-- `surface` is what Fluint itself knows: an image, a colour, and how many metres of a wall the image covers. See [Images](#images).
+- `surface` is what Fluint itself knows: an image, a colour, how many metres of a wall the image covers, and how the material reflects light. See [Images](#images) and [How it reflects light](#how-it-reflects-light).
 - Every other group is a **part** that a module has added.
 
 ## From a name to a file
@@ -63,9 +63,27 @@ A face whose material has an image shows it, repeated every `width` × `height` 
 | All images together | 256 MB. When there are more, large ones are made smaller, down to 128 pixels, and read again when there is room |
 | On the graphics card | only what the open level shows, at most 8 MB of new images in one frame |
 
-Transparent parts are painted white: walls cannot be looked through so far.
+Transparent parts of an image are painted white. `transparency` is for the whole material.
 
 **For modules:** ask `IMaterialImages` for the image of a material and never read the file. `Find` answers at once and may say "not yet", `Load` waits, `Version` tells when to ask again. An image could then also be calculated, by another implementation of the contract.
+
+## How it reflects light
+
+The look [Materials](view-looks.md#the-light) and exports use these, all in `surface`:
+
+| Value | Limits | When nothing is said | |
+|---|---|---|---|
+| `roughness` | 0 to 1 | 1 | 0 mirrors, 1 is dull like plaster |
+| `metalness` | 0 to 1 | 0 | 1 is bare metal: it mirrors in its own colour. Values between are for dust or rust on metal |
+| `normal` | a PNG or JPEG file | | an image of the bumps (a normal map, green up, as in glTF). It covers the same `width` × `height` as `image` |
+| `glow` | 0 to 100 | 0 | how much light the colour itself gives off. 1 is as bright as white paper in the sun. It does not light other things |
+| `transparency` | 0 to 1 | 0 | 0 cannot be looked through, 1 shows only reflections |
+
+What says nothing is rough and no metal, so levels and materials from before look like plaster, not like plastic.
+
+`samples/materials` has ready ones: `steel`, `brass`, `glass` and `wood`. Copy those you want into the `materials` folder of a project.
+
+**A name alone never makes metal.** `steel` without a file is a grey colour, as it has always been. That it reflects is said in one place only, the file. Otherwise a level would look different because of a word in it, and nobody could see why or change it.
 
 ## A part from a module
 
@@ -142,6 +160,8 @@ The file is written the same way every time: `surface` first, then the other par
 ## In exports
 
 OBJ and glTF have the images, placed as in the 3D view, each picture once however many materials use it. `glb` has them inside, `gltf` and `obj` beside the file as `house.brick.png`. They are the files as they are in the project, not made smaller. The tint is in `baseColorFactor` and `Kd`. An image that cannot be read is left out, and the answer says so.
+
+glTF also has roughness, metalness, bumps, glow (above 1 with `KHR_materials_emissive_strength`) and transparency. OBJ has them under the names that Blender reads: `Pr`, `Pm`, `norm`, `Ke` and `d`. Nothing is read back. glTF has the sun and the lamps too, with `KHR_lights_punctual`; the default sun is not in it, because it is not in the level.
 
 In glTF each material with a file also has its parts as `extras`: `fluint_surface`, and the others under their own names. Unity, Godot and Blender hand those to scripts.
 

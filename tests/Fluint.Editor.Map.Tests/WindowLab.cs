@@ -20,6 +20,7 @@ using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Storage;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.VirtualFileSystem;
@@ -39,16 +40,20 @@ namespace Fluint.Editor.Map.Tests;
 internal sealed class WindowLab : IDisposable
 {
     private readonly IntPtr _context = ImGui.CreateContext();
-    private readonly TestHost _host = new(workspace: new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-map-").FullName));
+    private readonly TestHost _host;
     private readonly ScriptedInput _input = new();
     private readonly ModulePacket _packet;
     private readonly MapEditorScreen _screen;
+    private readonly IWindow _window;
 
-    /// <param name="approvals">Where questions wait for the person.</param>
+    /// <param name="approvals">Questions to the person, or null for none.</param>
+    /// <param name="states">What was stored when Fluint was open the last time, or null to keep nothing.</param>
+    /// <param name="folder">The project, or null for a new one.</param>
     /// <param name="commander">Whether the module with the Commander is there. The editor works without it.</param>
-    /// <param name="workspace">Where the panels are. The one a new person starts with has only the views.</param>
-    public WindowLab(IApprovalRequests? approvals = null, bool commander = false, string workspace = "map")
+    /// <param name="workspace">Where the panels are, or null for the last one. A new person starts with the views only.</param>
+    public WindowLab(IApprovalRequests? approvals = null, IStateStore? states = null, string? folder = null, bool commander = false, string? workspace = "map")
     {
+        _host = new TestHost(workspace: new LevelWorkspace(folder ?? Directory.CreateTempSubdirectory("fluint-map-").FullName));
         ImGui.SetCurrentContext(_context);
         var io = ImGui.GetIO();
         io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;
@@ -68,9 +73,14 @@ internal sealed class WindowLab : IDisposable
             modules.AddInstance(approvals);
         }
 
+        if (states != null)
+        {
+            modules.AddInstance(ThemeTests.Idle.Of<IApplicationStorage>(type => type == typeof(IStateStore) ? states : null));
+        }
+
         foreach (var type in typeof(MapWindow).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type))
-                     .Append(typeof(PanelHost)).Append(typeof(PanelLayout)).Append(typeof(ImageReader)).Append(typeof(PanelOverlays))
-                     .Append(typeof(PanelReadCommand)).Append(typeof(PanelSetCommand)).Append(typeof(PanelPressCommand)).Append(typeof(PanelDropCommand)).Append(typeof(DrawingOpener)).Append(typeof(ChatStandIn))
+                     .Append(typeof(PanelHost)).Append(typeof(PanelLayout)).Append(typeof(ImageReader)).Append(typeof(PanelOverlays)).Append(typeof(DrawingOpener)).Append(typeof(ChatStandIn))
+                     .Concat(typeof(PanelLayout).Assembly.GetTypes().Where(type => !type.IsAbstract && type.Name.EndsWith("Command") && type.Namespace == typeof(PanelLayout).Namespace))
                      .Concat(commander ? typeof(Finder).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type)) : []))
         {
             Assert.True(modules.AddModule(type));
@@ -84,11 +94,15 @@ internal sealed class WindowLab : IDisposable
         _packet = modules.GenerateModulePacket(null);
         Layout = _packet.GetSingleton<IPanelLayout>();
         Panels = _packet.GetSingleton<IPanelHost>();
-        Layout.Switch(workspace, "You");
+        if (workspace != null)
+        {
+            Layout.Switch(workspace, "You");
+        }
+
         var ui = ThemeTests.Idle.Of<IUILayer>(_ => null);
-        var window = ThemeTests.Idle.Of<IWindow>(type => type == typeof(IInputManager) ? _input : type == typeof(IUILayer) ? ui : null);
+        _window = ThemeTests.Idle.Of<IWindow>(type => type == typeof(IInputManager) ? _input : type == typeof(IUILayer) ? ui : null);
         _screen = _packet.GetInstances().OfType<MapEditorScreen>().Single();
-        _screen.Open(window);
+        _screen.Open(_window);
         Frame(6);
         // A panel that fails shows its problem instead of ending the program, which would hide a mistake in a test.
         Assert.All(Panels.Panels, panel => Assert.Null(panel.Problem));
@@ -123,6 +137,16 @@ internal sealed class WindowLab : IDisposable
         return CommandContext.Enter(new CommandContext(caller, (name, tokens) => gateway.Invoke(caller, name, tokens),
             (name, arguments) => gateway.Invoke(caller, name, arguments)));
     }
+
+    /// <summary>What happens when the module of the editor is replaced while the program runs: another window, with the same layout and state.</summary>
+    public void Reopen(int frames = 6)
+    {
+        _screen.Dispose();
+        _screen.Open(_window);
+        Frame(frames);
+    }
+
+    public ILevelDocuments Documents => _host.Documents;
 
     public void Dispose()
     {
@@ -218,6 +242,11 @@ internal sealed class WindowLab : IDisposable
 
     /// <summary>A point of the world in a view, in window points.</summary>
     public Vector2 On(LevelView view, Layer.Mathematics.Vector3 world)
+    {
+        return On(view.Id(), world);
+    }
+
+    public Vector2 On(string view, Layer.Mathematics.Vector3 world)
     {
         var at = Map.State.Panes[view].Position + Map.ViewOf(view)!.ToScreen(world);
         return new Vector2(at.X, at.Y);

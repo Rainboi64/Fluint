@@ -73,7 +73,7 @@ public sealed class ThingTests : IDisposable
     {
         yield return new MapView(LevelView.Perspective, new LevelCamera(new Vector3(9, 6, 11), new Vector3(0, 2, 0), 60), new Vector2(400, 300));
         yield return new MapView(LevelView.Perspective, new LevelCamera(new Vector3(0.5f, 2, 0.5f), new Vector3(3, 2, 4), 60), new Vector2(400, 300)); // In the middle of it.
-        foreach (var kind in new[] { LevelView.Top, LevelView.Front, LevelView.Side })
+        foreach (var kind in new[] { LevelView.Top, LevelView.Front, LevelView.Left })
         {
             yield return new MapView(kind, new LevelCamera(default, new Vector3(0, 2, 0), 0.05f), new Vector2(400, 300));
         }

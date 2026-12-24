@@ -23,6 +23,7 @@ namespace Fluint.UI.Base.Panels;
 /// <inheritdoc cref="IPanelHost" />
 public sealed class PanelHost : IPanelHost
 {
+    private readonly InstancedView<IReadOnlyDictionary<string, string>> _formerIds;
     private readonly PanelHand _hand = new();
     private readonly ILocalizationManager _language;
     private readonly ILogger _logger;
@@ -40,16 +41,39 @@ public sealed class PanelHost : IPanelHost
             .. modules.OfType<IEditorPanel>().GroupBy(IdOf, StringComparer.Ordinal)
                 .Select(same => new Found(same.Key, [.. same])).OrderBy(panel => panel.Id, StringComparer.Ordinal)
         ]);
+        _formerIds = packet.ViewInstances<IReadOnlyDictionary<string, string>>(modules =>
+        {
+            var all = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (former, now) in modules.OfType<IEditorPanel>().SelectMany(FormerIdsOf))
+            {
+                all.TryAdd(former, now);
+            }
+
+            return all;
+        });
     }
 
-    public IReadOnlyList<PanelInfo> Panels => [.. _panels.Value.Select(InfoOf)];
+    public IReadOnlyList<PanelInfo> Panels => [.. _panels.Value.Select(found => InfoOf(found))];
+
+    public IReadOnlyDictionary<string, string> FormerIds => _formerIds.Value;
 
     public PanelDrag? Dragged => _hand.Item;
 
     public string? Keyboard => _hand.Keyboard;
 
+    public PanelInfo? Find(string panel)
+    {
+        return CopyOf(panel) is { } copy && FoundOf(copy) is { } found ? InfoOf(found, copy) : null;
+    }
+
     /// <summary>For the overlays, which borrow the keyboard and give it back.</summary>
     internal PanelHand Hand => _hand;
+
+    /// <summary>What a panel on the screen remembers, or null when it was not drawn yet.</summary>
+    internal PanelMemory? MemoryOf(string panel)
+    {
+        return _memories.GetValueOrDefault(panel);
+    }
 
     public void Draw(string panel, GestureSnapshot fingers = default)
     {
@@ -64,7 +88,7 @@ public sealed class PanelHost : IPanelHost
         _hand.Begin(_theme.Current);
         var ui = UiFor(panel, panel, fingers);
         ui.IsFree = isFree;
-        if (Find(panel) is not { } found)
+        if (FoundOf(panel) is not { } found)
         {
             // Its module was removed a moment ago. Whoever arranges the panels will notice on the next frame.
             ui.Text(_language.Fetch("panel.missing", "This panel is not there any more."), ThemeColor.Muted);
@@ -88,15 +112,15 @@ public sealed class PanelHost : IPanelHost
 
     public PanelContent Read(string panel)
     {
-        var found = Need(panel);
-        var reader = new PanelReader(panel, _language);
+        var (found, copy) = Need(panel);
+        var reader = new PanelReader(copy, _language, Layout);
         if (!Run(found, reader))
         {
             // It failed just now. Read the problem instead.
-            Explain(found, reader = new PanelReader(panel, _language));
+            Explain(found, reader = new PanelReader(copy, _language, Layout));
         }
 
-        return new PanelContent(InfoOf(found), reader.Controls);
+        return new PanelContent(InfoOf(found, copy), reader.Controls);
     }
 
     public PanelContent Set(string panel, string control, string value)
@@ -139,19 +163,19 @@ public sealed class PanelHost : IPanelHost
         }
 
         // Asked for when a picture is drawn and not before: commands can read panels in a program without a graphics card.
-        return new ImGuiPanelUi(id, _theme.Current, _language, memory, _hand, () => _packet.GetSingleton<IGraphicsDevice>().IsTextureOriginBottomLeft, fingers);
+        return new ImGuiPanelUi(id, _theme.Current, _language, memory, _hand, Layout, () => _packet.GetSingleton<IGraphicsDevice>().IsTextureOriginBottomLeft, fingers);
     }
 
     private PanelContent Use(string panel, PanelInput input)
     {
-        var found = Need(panel);
-        var reader = new PanelReader(panel, _language, input);
+        var (found, copy) = Need(panel);
+        var reader = new PanelReader(copy, _language, Layout, input);
         if (!Run(found, reader))
         {
             throw new PanelException($"The panel \"{panel}\" failed, so this may be half done. {ProblemOf(found)}");
         }
 
-        return reader.Refusal is { } refusal ? throw new PanelException(refusal) : Read(panel);
+        return reader.Refusal is { } refusal ? throw new PanelException(refusal) : Read(copy);
     }
 
     // Lets the panel draw itself, or its problem when it has one. False when it failed just now.
@@ -217,31 +241,64 @@ public sealed class PanelHost : IPanelHost
         return state;
     }
 
-    private PanelInfo InfoOf(Found found)
+    // Without a copy it is about the panel itself, which the layout may ask for while it is being read.
+    private PanelInfo InfoOf(Found found, string? copy = null)
     {
         string? title = null;
-        var (isView, isTall) = (false, false);
+        var (isView, allowsCopies, isTall) = (false, false, false);
+        IReadOnlyList<PanelVariant> variants = [];
         try
         {
-            (title, isView, isTall) = (found.Panels[0].Title, found.Panels[0].IsView, found.Panels[0].IsTallWhileTyping);
+            var panel = found.Panels[0];
+            (isView, allowsCopies, variants, isTall) = (panel.IsView, panel.AllowsCopies, panel.Variants, panel.IsTallWhileTyping);
+            title = copy != null && (allowsCopies || variants.Count > 0) && Layout()?.StateOf(copy) is { } state ? panel.TitleOf(state) : panel.Title;
         }
         catch (Exception exception)
         {
             StateOf(found).Problem ??= $"{exception.GetType().Name}: {exception.Message}";
         }
 
-        return new PanelInfo(found.Id, title ?? found.Id, ProblemOf(found), isView, found.Panels[0] is IPanelOverlay, isTall);
+        return new PanelInfo(copy ?? found.Id, title ?? found.Id, ProblemOf(found), isView, found.Panels[0] is IPanelOverlay)
+        {
+            AllowsCopies = allowsCopies, Variants = variants, IsTallWhileTyping = isTall
+        };
     }
 
-    private Found? Find(string panel)
+    // Asked for when a panel wants to know it: the layout itself needs this host to be there first.
+    private IPanelLayout? Layout()
     {
-        return _panels.Value.FirstOrDefault(found => found.Id == panel);
+        return _packet.IsRegistered(typeof(IPanelLayout)) ? _packet.GetSingleton<IPanelLayout>() : null;
     }
 
-    private Found Need(string panel)
+    // The copy that is meant. A variant is a copy only when one is open that shows it.
+    private string? CopyOf(string panel)
     {
-        return Find(panel) ?? throw new PanelException(
+        return Layout()?.Find(panel) ?? (PanelId.Parse(FormerIds.GetValueOrDefault(panel, panel)) is { Number: > 0 } id ? id.Copy : null);
+    }
+
+    // A number is only for panels that can be open more than once.
+    private Found? FoundOf(string copy)
+    {
+        var id = PanelId.Parse(copy);
+        return _panels.Value.FirstOrDefault(found => found.Id == id.Panel && (id.Number == 1 || found.Panels[0].AllowsCopies));
+    }
+
+    private (Found, string Copy) Need(string panel)
+    {
+        return CopyOf(panel) is { } copy && FoundOf(copy) is { } found ? (found, copy) : throw new PanelException(
             $"There is no panel \"{panel}\". There are: {string.Join(", ", _panels.Value.Select(found => found.Id))}.");
+    }
+
+    private static IReadOnlyDictionary<string, string> FormerIdsOf(IEditorPanel panel)
+    {
+        try
+        {
+            return panel.FormerIds;
+        }
+        catch (Exception)
+        {
+            return new Dictionary<string, string>(); // It fails when it is drawn too, and is shown with its problem then.
+        }
     }
 
     private static string IdOf(IEditorPanel panel)

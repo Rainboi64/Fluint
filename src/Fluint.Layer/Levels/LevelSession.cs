@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Text.Json.Serialization;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
@@ -81,7 +82,20 @@ public sealed record LevelSelection(ImmutableArray<StableId> Objects, ImmutableA
 /// <param name="Position">Where it is.</param>
 /// <param name="Target">What it looks at.</param>
 /// <param name="Zoom">Flat views: metres per point (a Retina pixel is half a point). The 3D view: the vertical angle of view in degrees.</param>
-public readonly record struct LevelCamera(Vector3 Position, Vector3 Target, float Zoom);
+public readonly record struct LevelCamera(Vector3 Position, Vector3 Target, float Zoom)
+{
+    /// <summary>
+    ///     The direction that <see cref="Zoom" /> and <see cref="Position" /> are meant for, or null when that is the one of the view that
+    ///     has the camera. With it a view that is turned from 3D to the front goes on showing the same place.
+    /// </summary>
+    /// <remarks>Whoever sends or stores a camera writes this down by name: the numbers of the directions can change.</remarks>
+    [JsonIgnore]
+    public LevelView? View
+    {
+        get;
+        init;
+    }
+}
 
 /// <summary>
 ///     One user's side of an open document: selection, grid, cameras and undo history.
@@ -148,7 +162,7 @@ public sealed class LevelSession
         set;
     }
 
-    /// <summary>The user's cameras, by view name (<c>top</c>, <c>perspective</c> …).</summary>
+    /// <summary>The user's cameras, by the <see cref="Map.MapView.Id" /> of the view.</summary>
     public Dictionary<string, LevelCamera> Cameras
     {
         get;

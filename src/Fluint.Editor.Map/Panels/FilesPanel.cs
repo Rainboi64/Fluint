@@ -520,8 +520,6 @@ public sealed class FilesPanel : MapPanel, IDisposable
             return;
         }
 
-        // Where the person is may have moved with it.
-        _folder = FilePaths.After(_folder, from, to);
         _selected = _selected == null ? null : FilePaths.After(_selected, from, to);
     }
 

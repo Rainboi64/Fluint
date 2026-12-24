@@ -48,6 +48,13 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         private set;
     }
 
+    /// <summary>What a class of entities has, see <see cref="MapController.FormOf" />.</summary>
+    internal Func<string, EntityForm?> FormOf
+    {
+        get;
+        init;
+    } = _ => null;
+
     /// <summary>The level this is a copy of, or null before the first <see cref="Update" />.</summary>
     public LevelDocument? Document => _document;
 
@@ -127,6 +134,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
                 membership = true;
             }
 
+            item.Class = registry.TryGet<EntityClass>(entity, out var role) ? role.ClassName : null;
             if (document.ContentOf(entity) is { } content)
             {
                 var kind = document.KindOf(entity);
@@ -141,12 +149,11 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             else
             {
                 var solid = registry.TryGet<SolidShape>(entity, out var shape) ? shape.Solid : null;
-                item.Update(document.KindOf(entity), solid, document.PoseOf(entity), triangulator);
+                item.Update(document.KindOf(entity), solid, document.PoseOf(entity), triangulator, item.Class != null && (FormOf(item.Class)?.HasDirection ?? false));
             }
 
             item.Name = document.NameOf(entity);
             item.Piece = registry.TryGet<ByHand>(entity, out var by) ? by.Piece : default;
-            item.Class = registry.TryGet<EntityClass>(entity, out var role) ? role.ClassName : null;
             item.Group = registry.TryGet<GroupMember>(entity, out var member) ? member.Group : StableId.None;
             item.Layer = registry.TryGet<OnLayer>(entity, out var layer) ? layer.Layer : StableId.None;
             item.IsMarkedHidden = registry.Has<HiddenMarker>(entity);

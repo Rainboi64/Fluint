@@ -67,9 +67,9 @@ public sealed class MaterialImages(LevelWorkspace workspace, IMaterials? materia
         }
     }
 
-    public MaterialImage? Find(string material)
+    public MaterialImage? Find(string material, MaterialImageKind kind = MaterialImageKind.Color)
     {
-        if (SurfaceOf(material) is not { Image: { } path } surface)
+        if (SurfaceOf(material) is not { } surface || PathOf(surface, kind) is not { } path)
         {
             return null;
         }
@@ -81,9 +81,9 @@ public sealed class MaterialImages(LevelWorkspace workspace, IMaterials? materia
         }
     }
 
-    public MaterialImage? Load(string material)
+    public MaterialImage? Load(string material, MaterialImageKind kind = MaterialImageKind.Color)
     {
-        if (SurfaceOf(material) is not { Image: { } path } surface)
+        if (SurfaceOf(material) is not { } surface || PathOf(surface, kind) is not { } path)
         {
             return null;
         }
@@ -92,9 +92,9 @@ public sealed class MaterialImages(LevelWorkspace workspace, IMaterials? materia
         return new MaterialImage(path, surface.Width, surface.Height, pixels, problem);
     }
 
-    public MaterialImageFile? FileOf(string material)
+    public MaterialImageFile? FileOf(string material, MaterialImageKind kind = MaterialImageKind.Color)
     {
-        if (SurfaceOf(material) is not { Image: { } path } || Wait(path) is not { Pixels: not null } known)
+        if (SurfaceOf(material) is not { } surface || PathOf(surface, kind) is not { } path || Wait(path) is not { Pixels: not null } known)
         {
             return null;
         }
@@ -123,8 +123,9 @@ public sealed class MaterialImages(LevelWorkspace workspace, IMaterials? materia
         ArgumentNullException.ThrowIfNull(document);
         return
         [
-            .. MaterialFiles.NamesIn(document).Where(name => materials?.Find(name) is { Surface.Image: { } path } material && !material.Problems.Any(problem => problem.Contains(path)))
-                .Select(name => (waits ? Load(name) : Find(name))?.Problem).OfType<string>().Distinct()
+            .. MaterialFiles.NamesIn(document).SelectMany(name => Enum.GetValues<MaterialImageKind>().Select(kind => (Name: name, Kind: kind)))
+                .Where(image => materials?.Find(image.Name) is { } material && PathOf(material.Surface, image.Kind) is { } path && !material.Problems.Any(problem => problem.Contains(path)))
+                .Select(image => (waits ? Load(image.Name, image.Kind) : Find(image.Name, image.Kind))?.Problem).OfType<string>().Distinct()
         ];
     }
 
@@ -144,6 +145,11 @@ public sealed class MaterialImages(LevelWorkspace workspace, IMaterials? materia
     {
         ArgumentNullException.ThrowIfNull(material);
         return materials?.Find(material)?.Surface;
+    }
+
+    private static string? PathOf(MaterialSurface surface, MaterialImageKind kind)
+    {
+        return kind == MaterialImageKind.Normal ? surface.Normal : surface.Image;
     }
 
     private (ImagePixels? Pixels, string? Problem, bool IsSolid) Wait(string path)

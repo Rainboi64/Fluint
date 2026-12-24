@@ -58,7 +58,7 @@ public class LivingTests(ITestOutputHelper output)
         map.Click(LevelView.Front, on);
         Assert.Equal(["oak"], map.Selected());
         Assert.Null(map.Map.Piece);
-        map.Click(LevelView.Side, on, Key.LeftAlt);
+        map.Click(LevelView.Left, on, Key.LeftAlt);
         Assert.Equal(["oak"], map.Selected());
         Assert.Equal("trunk", map.Map.Piece!.Value.Name);
 
@@ -69,7 +69,7 @@ public class LivingTests(ITestOutputHelper output)
         Assert.Equal(["oak.trunk"], map.Selected());
         Assert.Null(map.Map.ChosenPiece); // It is what is selected.
         map.Frame(60);
-        map.Click(LevelView.Side, on);
+        map.Click(LevelView.Left, on);
         Assert.Equal(["oak"], map.Selected());
     }
 
@@ -116,7 +116,7 @@ public class LivingTests(ITestOutputHelper output)
     {
         using var lab = new WindowLab();
         lab.Project.Write("flows/tree.flow", Tree);
-        Until(() => Ask(lab, "panel-drop", new { panel = "map.files", control = "file.flows/tree.flow", to_panel = "map.top", to_control = "view" }).Status == CommandStatus.Success);
+        Until(() => Ask(lab, "panel-drop", new { panel = "map.files", control = "file.flows/tree.flow", to_panel = "map.view:top", to_control = "view" }).Status == CommandStatus.Success);
         var document = lab.Map.Document;
         var tree = Assert.Single(document.Objects(), entity => document.KindOf(entity) == LevelObjectKind.Living);
         var id = document.IdOf(tree);

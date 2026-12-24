@@ -76,11 +76,11 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
     public bool LeavesView => _grabbed == null;
 
     /// <summary>The view it began in. The mouse counts there, wherever it goes.</summary>
-    public LevelView View
+    public string View
     {
         get;
         private set;
-    }
+    } = "";
 
     public string Hint(IMapContext context)
     {
@@ -148,7 +148,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         }
 
         context.Say(""); // So that the line at the bottom shows the keys.
-        (IsRunning, View, _mode, _box) = (true, context.View.Kind, MapGizmo.Move, box);
+        (IsRunning, View, _mode, _box) = (true, context.View.Id, MapGizmo.Move, box);
         (_start, _last, _angle, _axis, _progress, _applied) = (pointer, pointer, 0, null, "", null);
         (_now, _way, _outwards, _camera) = ((Vector3.Zero, 0), Vector3.Zero, Vector2.Zero, context.View.Camera);
         _since = _now;
@@ -230,7 +230,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
             painter.Line(from, to, ThemeColor.Accent, 2);
         }
 
-        if (painter.View.Kind == View)
+        if (painter.View.Id == View)
         {
             var at = _amount != null ? _last + new Vector2(0, 34) : painter.View.IsFlat
                 ? BoxHandles.Rectangle(painter.View, box).Max + new Vector2(0, 42)
@@ -262,7 +262,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         (_since, _start, _angle, _onGround) = (_now, pointer, 0, Vector3.Zero);
         if (_grabbed is { } held)
         {
-            _grabbed = SpatialGizmo.InPlane(new MapView(View, _camera, _size).RayAt(pointer), held, Vector3.UnitY) ?? held;
+            _grabbed = SpatialGizmo.InPlane(new MapView(_camera.View ?? LevelView.Perspective, _camera, _size).RayAt(pointer), held, Vector3.UnitY) ?? held;
         }
     }
 
@@ -287,7 +287,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
                 else if (_way == Vector3.Zero)
                 {
                     // Not moved yet: where a typed number goes.
-                    _way = context.View.IsFlat ? context.View.Across.ToVector() : Vector3.UnitX;
+                    _way = context.View.IsFlat ? context.View.Right : Vector3.UnitX;
                 }
 
                 _since.By = Snapping.ScrollMove(_box, _since.By, _way, step, steps);
@@ -418,8 +418,9 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         {
             // Without an axis a number goes to the right in a flat view, and along x in 3D.
             var axis = _axis ?? (view.IsFlat ? (int)view.Across : 0);
-            by[axis] = amount;
-            _progress = $"{"xyz"[axis]} {_typed.Text} m";
+            var isToTheLeft = _axis == null && view.IsFlat && view.Right[axis] < 0;
+            by[axis] = isToTheLeft ? -amount : amount;
+            _progress = $"{"xyz"[axis]} {(!isToTheLeft ? _typed.Text : _typed.Text.StartsWith('-') ? _typed.Text[1..] : $"-{_typed.Text}")} m";
         }
         else
         {

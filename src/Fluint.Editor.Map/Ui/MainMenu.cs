@@ -133,19 +133,14 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
         var all = new List<MapMenuEntry>
         {
             Entry("frame", "Show selection", MapKeys.Frame, map.Actions.Frame),
-            Entry("all_views", "All views", MapKeys.Maximise, () => map.State.Maximised = null, map.State.Maximised != null, true)
+            Entry("fill", layout.Alone == null ? Text("view.fill", "Only the last used view") : Text("view.all", "All views"), MapKeys.Maximise, () => map.Fill?.Invoke(), startsGroup: true),
+            Entry("reset_views", Text("view.reset", "Back to four views"), "", () => attempt(() => layout.ResetViews(MapWindow.Person)))
         };
-        all.AddRange(Enum.GetValues<LevelView>().Select(kind =>
-            Entry($"only.{kind.ToString().ToLowerInvariant()}", kind == LevelView.Perspective ? "Only 3D" : $"Only {kind.ToString().ToLowerInvariant()}", "",
-                () => map.State.Maximised = kind) with
-            {
-                IsChosen = map.State.Maximised == kind
-            }));
         if (map.Looks is { } looks)
         {
             // For the view that the mouse was in last, as with the key.
             var view = map.State.ActiveView;
-            var title = Text("menu.look", "Look of {0}", texts.NameOf(view));
+            var title = Text("menu.look", "Look of {0}", texts.NameOf(map.State.DirectionOf(view)));
             all.AddRange(looks.Items(view).Select((look, index) => Entry($"look.{look.Id}", look.Label, "", () => looks.Choose(view, look.Id), startsGroup: index == 0) with
             {
                 Submenu = title, IsChosen = look.IsChosen
@@ -153,7 +148,7 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
             all.Add(Entry("next_look", Text("menu.next_look", "Next look"), MapKeys.NextLook, () => looks.Next(view)));
         }
 
-        all.AddRange(panels.Panels.Where(panel => !panel.IsOverlay).Select((panel, index) =>
+        all.AddRange(panels.Panels.Where(panel => panel is { IsOverlay: false, IsView: false }).Select((panel, index) =>
         {
             return Entry($"panel.{panel.Id}", panel.Title, PanelKeys.ActionOf(panel.Id), () => keys.Toggle(panel), startsGroup: index == 0) with
             {

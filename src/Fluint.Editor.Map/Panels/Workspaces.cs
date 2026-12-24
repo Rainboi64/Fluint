@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.UI.Panels;
 
@@ -60,11 +61,11 @@ public sealed class MapWorkspace(ILocalizationManager texts) : IPanelWorkspace
     // Of other modules. Where one is missing, its place is missing too.
     internal const string ChatPanelId = "chat", FlowPanelId = "flow";
 
-    internal static IReadOnlyList<string> Views => [.. Enum.GetValues<LevelView>().Select(ViewPanel.IdOf)];
+    internal static IReadOnlyList<string> Views => [IdOf(1, LevelView.Top), IdOf(2, LevelView.Perspective), IdOf(3, LevelView.Front), IdOf(4, LevelView.Left)];
 
     internal static PanelSplit FourViews => new(PanelDirection.Down, 0.5f,
-        new PanelSplit(PanelDirection.Across, 0.5f, View(LevelView.Top), View(LevelView.Perspective)),
-        new PanelSplit(PanelDirection.Across, 0.5f, View(LevelView.Front), View(LevelView.Side)));
+        new PanelSplit(PanelDirection.Across, 0.5f, View(1, LevelView.Top), View(2, LevelView.Perspective)),
+        new PanelSplit(PanelDirection.Across, 0.5f, View(3, LevelView.Front), View(4, LevelView.Left)));
 
     /// <summary>A flow needs more space than a list, and one still sees in the views what it does.</summary>
     internal static PanelSpot BesideViews => new(PanelSide.Left, Views, 0.56f);
@@ -75,9 +76,15 @@ public sealed class MapWorkspace(ILocalizationManager texts) : IPanelWorkspace
         return new PanelSplit(PanelDirection.Down, 0.74f, above, new PanelTabs([FilesPanel.PanelId]));
     }
 
-    internal static PanelTabs View(LevelView kind)
+    // The same direction has the same number in all workspaces, so changing the workspace does not move the camera.
+    internal static string IdOf(int number, LevelView direction)
     {
-        return new PanelTabs([ViewPanel.IdOf(kind)]);
+        return new PanelId(MapViews.Panel, number, LevelViews.NameOf(direction)).ToString();
+    }
+
+    internal static PanelTabs View(int number, LevelView direction)
+    {
+        return new PanelTabs([IdOf(number, direction)]);
     }
 }
 
@@ -94,13 +101,13 @@ public sealed class ModellingWorkspace(ILocalizationManager texts) : IPanelWorks
     {
         get
         {
-            var behind = new PanelSpot(PanelSide.Tab, [ViewPanel.IdOf(LevelView.Perspective)]);
-            return new PanelArrangement(new PanelSplit(PanelDirection.Across, 0.78f, MapWorkspace.WithFiles(MapWorkspace.View(LevelView.Perspective)),
+            var behind = new PanelSpot(PanelSide.Tab, [MapWorkspace.IdOf(2, LevelView.Perspective)]);
+            return new PanelArrangement(new PanelSplit(PanelDirection.Across, 0.78f, MapWorkspace.WithFiles(MapWorkspace.View(2, LevelView.Perspective)),
                 new PanelSplit(PanelDirection.Down, 0.4f, new PanelTabs([ObjectsPanel.PanelId]), new PanelTabs([DetailsPanel.PanelId, MapWorkspace.ChatPanelId], DetailsPanel.PanelId))))
             {
                 Closed = new Dictionary<string, PanelSpot>
                 {
-                    [ViewPanel.IdOf(LevelView.Top)] = behind, [ViewPanel.IdOf(LevelView.Front)] = behind, [ViewPanel.IdOf(LevelView.Side)] = behind,
+                    [MapWorkspace.IdOf(1, LevelView.Top)] = behind, [MapWorkspace.IdOf(3, LevelView.Front)] = behind, [MapWorkspace.IdOf(4, LevelView.Left)] = behind,
                     [MapWorkspace.FlowPanelId] = MapWorkspace.BesideViews
                 }
             };

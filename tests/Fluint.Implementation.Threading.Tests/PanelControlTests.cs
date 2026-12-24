@@ -331,7 +331,7 @@ public sealed class PanelControlTests
         });
         lab.Frame("test.first");
         Assert.Equal(3, widths[0] / widths[1], 0.1f);
-        Assert.Throws<PanelException>(() => new Fluint.UI.Base.Panels.PanelReader("p", null!).Columns(1f, 0f));
+        Assert.Throws<PanelException>(() => new Fluint.UI.Base.Panels.PanelReader("p", null!, () => null).Columns(1f, 0f));
     }
 
     [Fact]

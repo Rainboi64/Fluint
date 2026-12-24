@@ -3,7 +3,7 @@
 A panel is a module that says **what** it shows. Fluint draws it, in the colours and sizes of the theme. Because Fluint
 knows every control, an AI agent can read a panel, change a value and press a button without the author doing anything for it.
 
-The map editor consists of them: Objects, Details, [Files](project-files.md#the-files-panel), and the views Top, 3D, Front and Side. They can be dragged beside each
+The map editor consists of them: Objects, Details, [Files](project-files.md#the-files-panel), and the [views](views.md). They can be dragged beside each
 other, behind each other's tabs or out into a window of their own, by a person and by an agent.
 
 ## An example
@@ -264,6 +264,38 @@ Ctrl, and is one undo step. Nothing places images yet, and a view says so. `file
 A double click in the Files panel asks every `IFileOpener` whether it is for that file. `IPanelLayout.OpenBeside(panel, view, by)` then
 shows a panel in the place of all views but one, and closing it brings them back. A panel that the person has put somewhere else opens there.
 
+## Every place can show anything
+
+The name in the corner of a place, or on its tab, opens a menu: what a view can show, all panels, **Split right**, **Split below**,
+**Close** and **Back to four views**. A small button beside it lets the place fill the space of the views; Space does the same for
+what is under the mouse, and brings everything back.
+
+A panel is open once: choosing it in that menu moves it there. One that has something of its own to show in every place can be open as
+often as the person likes. It says so, and Fluint does the rest:
+
+```csharp
+public bool AllowsCopies => true;
+
+// For the menu. The state is what makes a copy show this.
+public IReadOnlyList<PanelVariant> Variants => [new("hot", "Hot", Shows("hot")), new("cold", "Cold", Shows("cold"))];
+
+private static JsonElement Shows(string what) => JsonSerializer.SerializeToElement(new Dictionary<string, string> { ["shows"] = what });
+
+public void Draw(IPanelUi ui)
+{
+    // ui.Panel is the copy, ui.State what it shows, ui.Note what it has remembered.
+}
+```
+
+| | |
+|---|---|
+| **id** | the first copy is `my.panel`, the others `my.panel#2`, `my.panel#3`. `my.panel:hot` is whichever copy shows that and was used last |
+| **state** (`IPanelLayout.Change`) | belongs to the layout: it is saved with the workspace, and undone with the layout |
+| **note** (`IPanelLayout.Note`) | is remembered in the same place, but is nothing to undo: where a view looks, how far something is scrolled |
+| **former ids** (`IEditorPanel.FormerIds`) | names from earlier versions, so that a saved layout opens as it was |
+
+Keep nothing about a copy in a field without its id: there is one object for all of them.
+
 ## When a panel fails
 
 The error is shown in its place with a button to try again, and is written to the log once. The other panels carry on. An agent
@@ -284,7 +316,7 @@ public sealed class LightingWorkspace(ILocalizationManager language) : IPanelWor
 
     // The 3D view, and at its right a fifth of the space with two tabs.
     public PanelArrangement Arrangement => new(new PanelSplit(PanelDirection.Across, 0.8f,
-        new PanelTabs(["map.3d"]), new PanelTabs(["sample.lights", "map.details"])));
+        new PanelTabs(["map.view:3d"]), new PanelTabs(["sample.lights", "map.details"])));
 }
 ```
 
@@ -336,10 +368,14 @@ Opening, closing or moving a panel ends `OnlyViews`, so that the person sees wha
 | `workspace-save <name>`, `workspace-delete <workspace>` | Write | keeps this layout as a workspace, or forgets one |
 | `panel-open <panel>`, `panel-close <panel>` | Write | a panel comes back to where it was |
 | `panel-move <panel> <side> [beside]` | Write | `details right 3d`, `details tab objects`, `details float` |
+| `panel-show <place> <panel>` | Write | changes what a place shows: `2 front`, `details flow` |
+| `panel-split <place> <side> [panel]` | Write | divides a place: `1 right 3d`. Without a panel both halves show the same |
+| `panel-alone [panel]` | Write | fills the space of the views with one, and brings all back |
 | `layout-only-views [on]` | Write | hides all panels that are not views for now, or shows them again |
-| `layout-reset`, `layout-undo` | Write | back to the beginning, or one change back |
+| `layout-reset [--only views]`, `layout-undo` | Write | back to the beginning, only the views back to four, or one change back |
 
-The last part of an id is enough when it is clear: `details` for `map.details`. The line at the bottom tells the person who changed the
+The last part of an id is enough when it is clear: `details` for `map.details`. A view is named by its number or its direction. At least
+one place always stays. The line at the bottom tells the person who changed the
 layout, with an Undo beside it. That history is separate from the one of the level. An agent rearranges the screen only when
 the person asked for it, and never while something is dragged or a question is open: such a change waits until then.
 

@@ -29,7 +29,8 @@ internal sealed record PanelInput(string Control, string? Value, RowAction Actio
 ///     An input is given to its control in the middle of this, exactly where a person's input would arrive. The rules are
 ///     checked at that moment, against the control as it is then and not as the agent has seen it earlier.
 /// </remarks>
-internal sealed class PanelReader(string panel, ILocalizationManager language, PanelInput? input = null) : PanelRules(panel, language), IPanelUi
+internal sealed class PanelReader(string panel, ILocalizationManager language, Func<IPanelLayout?> layout, PanelInput? input = null)
+    : PanelRules(panel, language, layout), IPanelUi
 {
     private readonly List<PanelControl> _controls = [];
     private readonly string _panel = panel;

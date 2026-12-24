@@ -96,9 +96,26 @@ public sealed class PanelsCommand(IPanelHost host) : PanelCommand<NoArguments>
 {
     protected override CommandResult Answer(NoArguments arguments)
     {
-        var panels = host.Panels.Select(panel => panel.Problem == null
-            ? (object)new { id = panel.Id, title = panel.Title }
-            : new { id = panel.Id, title = panel.Title, problem = panel.Problem }).ToList();
+        var panels = host.Panels.Select(panel =>
+        {
+            var data = new Dictionary<string, object> { ["id"] = panel.Id, ["title"] = panel.Title };
+            if (panel.Problem is { } problem)
+            {
+                data["problem"] = problem;
+            }
+
+            if (panel.Variants.Count > 0)
+            {
+                data["shows"] = panel.Variants.Select(variant => variant.Id).ToList(); // What panel-show takes.
+            }
+
+            if (panel.AllowsCopies)
+            {
+                data["allows_copies"] = true;
+            }
+
+            return data;
+        }).ToList();
         return CommandResult.Ok(new { panels });
     }
 }

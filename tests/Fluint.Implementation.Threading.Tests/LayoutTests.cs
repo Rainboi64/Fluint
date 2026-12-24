@@ -202,19 +202,24 @@ public class LayoutTests
     }
 
     [Fact]
-    public void AllPanelsCanBeClosedAndComeBack()
+    public void AllPanelsButTheLastCanBeClosedAndComeBack()
     {
         using var lab = new DockLab();
-        foreach (var panel in new[] { List, Top, Solid, Details })
+        foreach (var panel in new[] { List, Top, Solid })
         {
             lab.Layout.Close(panel, "You");
         }
 
         lab.Frames(6);
-        Assert.Empty(lab.Places);
+        Assert.Equal(DockLab.Space.X, lab.Places[Details].Size.X);
+        Assert.Contains("At least one", Assert.Throws<PanelException>(() => lab.Layout.Close(Details, "You")).Message);
+        Assert.Contains("At least one", Assert.Throws<PanelException>(() => lab.Layout.Move(Details, PanelSide.Float, null, "You")).Message);
+        // Not with the mouse either.
+        lab.Drag(lab.TabOf(Details), new Vector2(700, 500));
+        Assert.Empty(lab.Layout.Arrangement.Floating);
         lab.Layout.Open(Top, "You");
         lab.Frames(6);
-        Assert.Equal(DockLab.Space.X, lab.Places[Top].Size.X);
+        Assert.Equal(2, lab.Places.Count);
         lab.Layout.Reset("You");
         lab.Frames(6);
         Assert.Equal(4, lab.Places.Count);
@@ -226,7 +231,7 @@ public class LayoutTests
         using var lab = new DockLab();
         lab.Frames(6);
         var before = lab.Layout.Arrangement;
-        lab.Next = lab.Next with { Alone = Top };
+        lab.Layout.ShowAlone(Top);
         lab.Frames(4);
         Assert.Equal([List, Top, Details], [.. lab.Places.Keys]);
         Assert.InRange(lab.Places[Top].Size.X, 715, 722);
@@ -238,7 +243,7 @@ public class LayoutTests
         lab.Frames(4);
         Assert.Equal(3, lab.Places.Count);
 
-        lab.Next = lab.Next with { Alone = null };
+        lab.Layout.ShowAlone(null);
         lab.Frames(4);
         Assert.Equal(4, lab.Places.Count);
     }

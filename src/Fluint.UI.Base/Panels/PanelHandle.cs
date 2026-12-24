@@ -33,8 +33,10 @@ internal sealed class PanelHandle(ITheme theme)
     private readonly PointerFunction _window = Function<PointerFunction>("igGetCurrentWindowRead");
     private readonly PointerFunction _node = Function<PointerFunction>("igGetWindowDockNode");
     private readonly MoveFunction _move = Function<MoveFunction>("igStartMouseMovingWindowOrNode");
-    private bool _isHeld;
     private bool _isHot;
+
+    // Whether it was dragged since it was pressed, so that letting go is no click.
+    private bool _wasDragged;
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate nint PointerFunction();
@@ -42,8 +44,22 @@ internal sealed class PanelHandle(ITheme theme)
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate void MoveFunction(nint window, nint node, [MarshalAs(UnmanagedType.I1)] bool undocks);
 
+    /// <summary>Whether the mouse holds the one that was asked for last.</summary>
+    public bool IsHeld
+    {
+        get;
+        private set;
+    }
+
     /// <summary>Whether the mouse was on one of them in the last frame, or holds it.</summary>
     public bool IsTaken
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>Right below the one that was asked for last, for a menu.</summary>
+    public Vector2 Below
     {
         get;
         private set;
@@ -56,21 +72,25 @@ internal sealed class PanelHandle(ITheme theme)
     }
 
     /// <summary>In the window of the panel, before what is in it, so that the handle gets the mouse first.</summary>
-    public void Take()
+    /// <returns>Whether it was clicked.</returns>
+    public bool Take()
     {
         var (at, before) = (Corner, ImGui.GetCursorScreenPos());
         ImGui.PushClipRect(at, at + Reach, false);
         ImGui.SetCursorScreenPos(at);
-        ImGui.InvisibleButton("##handle", Reach);
+        var isClicked = ImGui.InvisibleButton("##handle", Reach, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight);
         ImGui.PopClipRect();
-        (_isHot, _isHeld) = (ImGui.IsItemHovered(), ImGui.IsItemActive());
-        IsTaken |= _isHot || _isHeld;
-        if (_isHeld && ImGui.IsMouseDragging(ImGuiMouseButton.Left) && _node() is not 0 and var node)
+        (_isHot, IsHeld) = (ImGui.IsItemHovered(), ImGui.IsItemActive());
+        IsTaken |= _isHot || IsHeld;
+        Below = at + new Vector2(0, Reach.Y);
+        _wasDragged = !ImGui.IsItemActivated() && (_wasDragged || (IsHeld && ImGui.IsMouseDragging(ImGuiMouseButton.Left)));
+        if (IsHeld && ImGui.IsMouseDragging(ImGuiMouseButton.Left) && _node() is not 0 and var node)
         {
             _move(_window(), node, true);
         }
 
         ImGui.SetCursorScreenPos(before);
+        return isClicked && !_wasDragged;
     }
 
     /// <summary>In the same window, after what is in it.</summary>
@@ -79,12 +99,12 @@ internal sealed class PanelHandle(ITheme theme)
         var (window, size) = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
         var isNear = !ImGui.IsMouseDown(ImGuiMouseButton.Left) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows)
                                                               && ImGui.IsMouseHoveringRect(window, window + size with { Y = Near }, false);
-        if (!isNear && !_isHot && !_isHeld)
+        if (!isNear && !_isHot && !IsHeld)
         {
             return;
         }
 
-        if (_isHot || _isHeld)
+        if (_isHot || IsHeld)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         }
@@ -92,7 +112,7 @@ internal sealed class PanelHandle(ITheme theme)
         var at = Corner + (Reach - Line) / 2;
         var list = ImGui.GetWindowDrawList();
         list.PushClipRect(window, window + size, false);
-        list.AddRectFilled(at, at + Line, ImGuiTheme.PackedColorOf(theme.Current[_isHot || _isHeld ? ThemeColor.Text : ThemeColor.Faint]), Line.Y / 2);
+        list.AddRectFilled(at, at + Line, ImGuiTheme.PackedColorOf(theme.Current[_isHot || IsHeld ? ThemeColor.Text : ThemeColor.Faint]), Line.Y / 2);
         list.PopClipRect();
     }
 

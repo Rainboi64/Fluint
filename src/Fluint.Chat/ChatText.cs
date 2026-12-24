@@ -72,7 +72,7 @@ internal static class ChatText
             {
                 message["looking_at"] = new JsonObject
                 {
-                    ["level"] = looking.Level, ["view"] = MapView.NameOf(looking.View), ["position"] = Point(looking.Position), ["target"] = Point(looking.Target)
+                    ["level"] = looking.Level, ["view"] = LevelViews.NameOf(looking.View), ["position"] = Point(looking.Position), ["target"] = Point(looking.Target)
                 };
             }
 
@@ -236,7 +236,7 @@ internal static class ChatText
         static LookingAt? Looking(JsonElement looking)
         {
             // A view that this version does not know is no reason to refuse the whole chat.
-            return Enum.TryParse<LevelView>(Text(looking, "view"), true, out var view)
+            return LevelViews.TryParse(Text(looking, "view"), out var view)
                 ? new LookingAt(Text(looking, "level") ?? "", view, Point(looking.GetProperty("position")), Point(looking.GetProperty("target"))) : null;
         }
 

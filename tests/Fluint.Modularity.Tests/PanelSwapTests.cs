@@ -28,6 +28,7 @@ public class PanelSwapTests
             services.AddInstance(DispatchProxy.Create<ILocalizationManager, Nothing>());
             services.AddInstance(DispatchProxy.Create<ILogger, Nothing>());
             services.AddModule(typeof(PanelHost));
+            services.AddModule(typeof(PanelLayout));
         });
     }
 
@@ -75,6 +76,48 @@ public class PanelSwapTests
         Assert.Null(Problem(host));
     }
 
+    private static string Copies(string title)
+    {
+        return $$"""
+                 public class TestPanel : Fluint.Layer.UI.Panels.IEditorPanel
+                 {
+                     public string Id => "test.panel";
+                     public string Title => "Test";
+                     public bool AllowsCopies => true;
+                     public System.Collections.Generic.IReadOnlyList<Fluint.Layer.UI.Panels.PanelVariant> Variants => new[]
+                     {
+                         new Fluint.Layer.UI.Panels.PanelVariant("a", "{{title}} A", System.Text.Json.JsonDocument.Parse("{\"shows\":\"a\"}").RootElement),
+                         new Fluint.Layer.UI.Panels.PanelVariant("b", "{{title}} B", System.Text.Json.JsonDocument.Parse("{\"shows\":\"b\"}").RootElement)
+                     };
+                     public void Draw(Fluint.Layer.UI.Panels.IPanelUi ui) { ui.Text("{{title}} " + ui.Panel + " " + ui.State); }
+                 }
+                 """;
+    }
+
+    [Fact]
+    public void APanelThatIsOpenTwice_IsReplaced_AndBothStayWhatTheyWere()
+    {
+        using var lab = CreateLab();
+        var host = lab.Packet.GetSingleton<IPanelHost>();
+        var layout = lab.Packet.GetSingleton<IPanelLayout>();
+        lab.Swap(Copies("Old"));
+        Open(layout);
+        Assert.Equal(["Old test.panel {\"shows\":\"a\"}", "Old test.panel#2 {\"shows\":\"b\"}"], Texts(host));
+        var before = layout.Arrangement;
+
+        lab.Swap(Copies("New"));
+
+        Assert.Equal(["New test.panel {\"shows\":\"a\"}", "New test.panel#2 {\"shows\":\"b\"}"], Texts(host));
+        Assert.Equal("New B", TitleOf(host));
+        Assert.Equal(before.Main, layout.Arrangement.Main);
+
+        // Without the module both keep their places, for when it comes back.
+        Assert.True(lab.Swapper.Swap(Lab.Module, 0).Succeeded);
+        Assert.Empty(host.Panels);
+        Assert.True(layout.IsOpen("test.panel#2"));
+        Assert.Empty(lab.Swapper.CheckUnloads());
+    }
+
     // In methods of their own, so that no hidden local variable of the test holds the panel.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static string Use(IPanelHost host)
@@ -86,6 +129,25 @@ public class PanelSwapTests
     private static string? Problem(IPanelHost host)
     {
         return host.Read("test.panel").Panel.Problem;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void Open(IPanelLayout layout)
+    {
+        layout.Open("test.panel:a", "You");
+        layout.Split("test.panel", PanelSide.Right, "test.panel:b", "You");
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string[] Texts(IPanelHost host)
+    {
+        return [.. new[] { "test.panel", "test.panel#2" }.Select(id => string.Join(" ", host.Read(id).Controls.Select(control => control.Label)))];
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static string TitleOf(IPanelHost host)
+    {
+        return host.Find("test.panel#2")!.Title;
     }
 
     public class Nothing : DispatchProxy

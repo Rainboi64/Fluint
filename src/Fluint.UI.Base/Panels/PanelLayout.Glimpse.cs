@@ -21,7 +21,7 @@ public sealed partial class PanelLayout
 
     public bool IsInFront(string panel)
     {
-        return !(Glimpse.OnlyViews && !IsView(panel)) && PanelTree.TabsOf(Arrangement, panel) is { } tabs && PanelTree.FrontOf(tabs) == panel;
+        return Find(panel) is { } copy && !(Glimpse.OnlyViews && !IsView(copy)) && PanelTree.TabsOf(Arrangement, copy) is { } tabs && PanelTree.FrontOf(tabs) == copy;
     }
 
     /// <summary>What the screen shows instead of an arrangement.</summary>
@@ -38,8 +38,8 @@ public sealed partial class PanelLayout
             seen = PanelTree.Tall(seen, tall, IsView);
         }
 
-        return Glimpse.Panel is not { } panel || !CanOpen(panel) ? seen
-            : PanelTree.Front(seen.Has(panel) ? seen : PanelTree.With(seen, panel, PanelTree.SpotOf(all, panel) ?? SpotFor(panel)), panel);
+        return Glimpse.Panel is not { } panel || !IsKnown(panel) ? seen
+            : PanelTree.Front(seen.Has(panel) ? seen : PanelTree.With(seen, panel, PanelTree.SpotOf(all, panel) ?? SpotFor(all, panel)), panel);
     }
 
     // A real change is meant to be seen.

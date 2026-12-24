@@ -72,7 +72,7 @@ public readonly record struct Attached(ImmutableArray<StableId> Objects)
 
 /// <summary>What the person was looking at when the message was sent, so that "here" and "that side" mean something.</summary>
 /// <param name="Level">The file of the level, or an empty text when it had none.</param>
-/// <param name="View">Which view the mouse was in last.</param>
+/// <param name="View">The direction of the view that the mouse was in last.</param>
 /// <param name="Position">Where the camera was. In a flat view the same as <paramref name="Target" />.</param>
 /// <param name="Target">The point in the middle of the view.</param>
 [Component("chat.looking-at")]
@@ -87,10 +87,11 @@ public readonly record struct LookingAt(string Level, LevelView View, Vector3 Po
             return null;
         }
 
-        var kind = workspace.Map.ActiveView;
-        var size = workspace.Map.Panes.TryGetValue(kind, out var pane) ? pane.Size : new Vector2(800, 600);
-        var camera = MapView.Of(workspace.Map.SessionIn(level), kind, size).Camera;
-        return new LookingAt(level.Path ?? "", kind, camera.Position, camera.Target);
+        var id = workspace.Map.ActiveView;
+        var direction = workspace.Map.DirectionOf(id);
+        var size = workspace.Map.Panes.TryGetValue(id, out var pane) ? pane.Size : new Vector2(800, 600);
+        var camera = MapView.Of(workspace.Map.SessionIn(level), id, direction, size).Camera;
+        return new LookingAt(level.Path ?? "", direction, camera.Position, camera.Target);
     }
 
     /// <summary>In a sentence, for the agent.</summary>
@@ -99,7 +100,7 @@ public readonly record struct LookingAt(string Level, LevelView View, Vector3 Po
         var where = Level.Length == 0 ? "a new level" : Level;
         return View == LevelView.Perspective
             ? $"Looking at {where} in the 3D view, from {Write(Position)} towards {Write(Target)}"
-            : $"Looking at {where} in the {MapView.NameOf(View)} view, around {Write(Target)}";
+            : $"Looking at {where} in the {LevelViews.NameOf(View)} view, around {Write(Target)}";
     }
 
     private static string Write(Vector3 point)

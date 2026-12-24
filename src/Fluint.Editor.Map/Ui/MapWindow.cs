@@ -19,6 +19,7 @@ using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Lights;
 using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
@@ -66,7 +67,9 @@ public sealed class MapWindow : IDisposable
     private readonly ITheme? _themes;
     private readonly InstancedView<IReadOnlyList<IMapTool>> _tools;
     private readonly LevelWorkspace _workspace;
+    private readonly OpenViews _views;
     private bool _hadPopup;
+    private string? _under;
     private LayoutChange? _layoutChange;
     private MaterialChange? _materialChange;
     private MapNote? _note;
@@ -79,8 +82,7 @@ public sealed class MapWindow : IDisposable
         IPanelLayout layout, IPanelHost panels, IVirtualFileSystem? project = null, ILevelExport? export = null,
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
-        IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, IApplicationStorage? storage = null,
-        ILogger? logger = null)
+        IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -92,12 +94,16 @@ public sealed class MapWindow : IDisposable
         _entities = packet.ViewInstances<IReadOnlyList<string>>(modules =>
             [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Classes).Distinct(StringComparer.Ordinal)]);
         _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings), prefabs, texts, library, images);
+        var forms = packet.ViewInstances<IReadOnlyList<EntityForm>>(modules => [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms)]);
+        _controller.FormOf = name => forms.Value.FirstOrDefault(form => form.ClassName == name);
         _controller.Others.Theme = _theme.Values;
         _files = new MapFiles(workspace, documents, project, export, _controller.Say, texts);
         (_layout, _panels, _layoutChange) = (layout, panels, layout.LastChange);
         (_library, _materialChange) = (library, library?.LastChange);
         _dialogs = new Dialogs(_controller, _files, layout, _theme, texts);
-        _controller.OpenFile = _files.Open;
+        (_controller.OpenFile, _controller.Fill) = (_files.Open, Fill);
+        _views = new OpenViews(_controller, layout);
+        _controller.Remembered = _views.CameraOf;
         Menu = new MapMenu(_controller, texts, _dialogs.MakePrefab);
         _overlays = overlays;
         _panelKeys = new PanelKeys(_controller.Keys, layout, panels, Quietly);
@@ -106,9 +112,8 @@ public sealed class MapWindow : IDisposable
         Placing = new FilePlacing(_controller, () => placers.Value, texts);
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
         var looks = packet.ViewInstances<IReadOnlyList<ViewLookEntry>>(ViewLooks.Among);
-        _controller.Looks = Looks = new LookChoice(_controller, () => looks.Value, storage, texts, logger);
-        Looks.Load();
-        _renderer = new MapRenderer(factory, materials, _theme.Palette, images) { Looks = () => looks.Value, Failed = Looks.Report };
+        _controller.Looks = Looks = new LookChoice(_controller, () => looks.Value, (id, view) => layout.Change(MapViews.PanelOf(id), MapViews.StateOf(view), Person), texts);
+        _renderer = new MapRenderer(factory, materials, _theme.Palette, images, library, lights) { Looks = () => looks.Value, Failed = Looks.Report };
         workspace.Map.IsOpen = true;
         _note = workspace.Map.Note;
     }
@@ -143,6 +148,12 @@ public sealed class MapWindow : IDisposable
     internal string ProjectName => Path.GetFileName(Path.TrimEndingDirectorySeparator(_files.Folder)) is { Length: > 0 } name ? name : _files.Folder;
 
     /// <summary>How every view draws the level.</summary>
+    /// <summary>What a view is called that looks in a direction.</summary>
+    internal string TitleOf(LevelView direction)
+    {
+        return _texts.NameOf(direction);
+    }
+
     internal LookChoice Looks
     {
         get;
@@ -258,6 +269,12 @@ public sealed class MapWindow : IDisposable
             _materialChange = change;
             Tell(change.Text, change.IsUndo ? null : () => _library.Undo(Person));
         }
+    }
+
+    // What is under the mouse, whatever it is. From a button or a menu, where nothing is, the view that was used last.
+    private void Fill()
+    {
+        Try(() => _layout.ShowAlone(_layout.Alone != null ? null : _under ?? MapViews.PanelOf(_controller.State.ActiveView)));
     }
 
     private void Tell(string text, Action? undo)
@@ -381,13 +398,13 @@ public sealed class MapWindow : IDisposable
     private void DrawPanels(IWindow window, Vector2 position, Vector2 area, ImGuiIOPtr io)
     {
         var map = _controller;
+        _views.Update();
         // The menu is closed by the same Esc that would leave a tool, and by now it is closed already.
         var hasPopup = _hadPopup || ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
         // ImGui goes to the first field of a panel with Tab, also when nobody is typing. In a view that key is for Edit mode.
         ImGui.PushItemFlag(ImGuiItemFlags.NoTabStop, !io.WantTextInput);
         _layout.Draw(new PanelFrame(new Layer.Mathematics.Vector2(position.X, position.Y), new Layer.Mathematics.Vector2(area.X, area.Y))
         {
-            Alone = map.State.Maximised is { } view ? ViewPanel.IdOf(view) : null,
             IsHeld = IsAsking || map.IsDragging,
             Fingers = window.GestureManager?.Snapshot ?? default,
             Update = Update
@@ -398,15 +415,10 @@ public sealed class MapWindow : IDisposable
 
         bool Update(string? panel)
         {
-            LevelView? over = null;
-            foreach (var kind in Enum.GetValues<LevelView>())
-            {
-                over = !IsAsking && panel == ViewPanel.IdOf(kind) ? kind : over;
-            }
-
+            _under = panel;
             // Esc puts back what is dragged from a panel, and nothing else.
             var isPutBack = _panels.Dragged != null && ImGui.IsKeyPressed(ImGuiKey.Escape, false);
-            map.Update(window.InputManager, io.DeltaTime, over, !io.WantTextInput && !IsAsking && !hasPopup && !isPutBack && _panels.Keyboard == null,
+            map.Update(window.InputManager, io.DeltaTime, IsAsking ? null : MapViews.ViewIn(panel), !io.WantTextInput && !IsAsking && !hasPopup && !isPutBack && _panels.Keyboard == null,
                 window.GestureManager?.Snapshot ?? default);
 
             // Every view says where it is when it is drawn. One that is closed or behind another tab does not.

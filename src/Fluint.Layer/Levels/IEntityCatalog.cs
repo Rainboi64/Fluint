@@ -22,4 +22,7 @@ public interface IEntityCatalog : IModule
     {
         get;
     }
+
+    /// <summary>What some of them have. The editor then shows their values with the right controls. A class need not have one.</summary>
+    IReadOnlyList<EntityForm> Forms => [];
 }

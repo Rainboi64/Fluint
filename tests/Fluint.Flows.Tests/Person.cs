@@ -5,6 +5,7 @@
 //
 
 using System.Numerics;
+using System.Text.Json;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Input;
 using Fluint.Layer.UI;
@@ -156,6 +157,12 @@ internal sealed class Person : IPanelUi
     // ---------------------------------------------------------------------------------------------------------
     // The controls
     // ---------------------------------------------------------------------------------------------------------
+
+    public string Panel => _panel.Id;
+
+    public JsonElement? State => null;
+
+    public JsonElement? Note { get; set; }
 
     public bool IsContinuing => false;
 

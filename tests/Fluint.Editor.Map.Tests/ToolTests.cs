@@ -50,7 +50,7 @@ public class ToolTests
         Assert.Single(map.Document.Objects());
 
         // The next one starts with the height of the last one.
-        map.Drag(LevelView.Side, V(0, 0, 2), V(0, 1, 3));
+        map.Drag(LevelView.Left, V(0, 0, 2), V(0, 1, 3));
         Near(new LevelBounds(V(-1, 0, 2), V(2, 1, 3)), map.Bounds(Assert.Single(map.Selected())));
         map.Press(Key.Escape);
         Assert.Equal("block", map.Map.State.Tool);
@@ -287,7 +287,7 @@ public class ToolTests
         Near(new LevelBounds(V(0, 0, 0), V(3, 2, 2.5f)), map.Bounds("a"));
         map.Drag(LevelView.Front, V(1.5f, 2, 0), V(1.5f, 2.75f, 0));
         Near(new LevelBounds(V(0, 0, 0), V(3, 2.75f, 2.5f)), map.Bounds("a"));
-        map.Drag(LevelView.Side, V(0, 0, 0), V(0, 0.5f, 0.5f)); // Bottom left there is low and north.
+        map.Drag(LevelView.Left, V(0, 0, 0), V(0, 0.5f, 0.5f)); // Bottom left there is low and north.
         Near(new LevelBounds(V(0, 0.5f, 0.5f), V(3, 2.75f, 2.5f)), map.Bounds("a"));
 
         map.Drag(LevelView.Top, V(3, 0, 1.5f), V(-3, 0, 1.5f)); // Never through the other side.
@@ -298,14 +298,14 @@ public class ToolTests
     [Theory]
     [InlineData(LevelView.Top)]
     [InlineData(LevelView.Front)]
-    [InlineData(LevelView.Side)]
+    [InlineData(LevelView.Left)]
     public void TheRoundHandleTurnsTheWayTheMouseGoes(LevelView view)
     {
         using var map = new MapDriver();
         map.Box("a", V(-1, -1, -1), V(1, 1, 1));
         map.Press(Key.LeftSuper, Key.A);
-        var pane = map.Map.State.Panes[view].Position;
-        var flat = map.Map.ViewOf(view)!;
+        var pane = map.Map.State.Panes[view.Id()].Position;
+        var flat = map.Map.ViewOf(view.Id())!;
         var knob = pane + flat.Size * 0.5f - new Vector2(0, 40 + 24);
         var center = pane + flat.Size * 0.5f;
 
@@ -326,7 +326,7 @@ public class ToolTests
         using var map = new MapDriver();
         map.Box("a", V(-1, 0, -1), V(1, 2, 1));
         map.Press(Key.LeftSuper, Key.A);
-        var view = map.Map.ViewOf(LevelView.Perspective)!;
+        var view = map.Map.ViewOf(LevelView.Perspective.Id())!;
         var length = view.MetresPerPoint(V(0, 1, 0)) * 84;
 
         map.MoveTo(LevelView.Perspective, V(0, 0, 0));
@@ -335,13 +335,13 @@ public class ToolTests
 
         map.Map.State.Gizmo = MapGizmo.Resize; // The button in the menu Tools.
         map.Frame();
-        var outside = map.Map.ViewOf(LevelView.Perspective)!.MetresPerPoint(V(0, 2, 0)) * 14;
+        var outside = map.Map.ViewOf(LevelView.Perspective.Id())!.MetresPerPoint(V(0, 2, 0)) * 14;
         map.Drag(LevelView.Perspective, V(1 + outside, 2, 0), V(2 + outside, 2, 0));
         Near(new LevelBounds(V(-1, 1, -1), V(2, 3, 1)), map.Bounds("a"));
 
         map.Map.State.Gizmo = MapGizmo.Rotate;
         map.Frame();
-        var ring = map.Map.ViewOf(LevelView.Perspective)!.MetresPerPoint(V(0.5f, 2, 0)) * 84;
+        var ring = map.Map.ViewOf(LevelView.Perspective.Id())!.MetresPerPoint(V(0.5f, 2, 0)) * 84;
         map.Drag(LevelView.Perspective, V(0.5f, 2, ring), V(0.5f + ring, 2, 0)); // A quarter turn around the upright axis.
         Near(new LevelBounds(V(-0.5f, 1, -1.5f), V(1.5f, 3, 1.5f)), map.Bounds("a"));
         Assert.Equal(["create_box", "move", "resize", "rotate"], map.Session.History.Undo.Select(step => step.Label));
@@ -371,7 +371,7 @@ public class ToolTests
         Near(V(0.25f, 0, 0.25f), map.Bounds("a").Min);
         map.Press(Key.RightBracket);
         Assert.Equal(0.5f, map.Session.Grid.Size);
-        map.MoveTo(LevelView.Side, V(0, 3, 3));
+        map.MoveTo(LevelView.Left, V(0, 3, 3));
         map.Press(Key.Up);
         map.Press(Key.Left);
         Near(V(0.25f, 0.5f, -0.25f), map.Bounds("a").Min);
@@ -398,7 +398,7 @@ public class ToolTests
         map.Press(Key.Backspace);
         Assert.Single(map.Document.Objects());
         map.Press(Key.Space);
-        Assert.NotNull(map.Map.State.Maximised);
+        Assert.NotNull(map.Alone);
         Assert.Single(map.Map.State.Panes);
         map.Press(Key.Space);
         Assert.Equal(4, map.Map.State.Panes.Count);

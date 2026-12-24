@@ -6,6 +6,10 @@
 
 #nullable enable
 
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Text.Json;
+
 namespace Fluint.Layer.UI.Panels;
 
 /// <summary>One panel of the editor. Every class that implements this is found by the module scan.</summary>
@@ -40,6 +44,36 @@ public interface IEditorPanel : IModule
     ///     after that. For a panel that is small beside others and still a place to write.
     /// </summary>
     bool IsTallWhileTyping => false;
+
+    /// <summary>
+    ///     Whether it can be open in several places at once. All copies are drawn by this one object, so what belongs to a single copy goes
+    ///     into a table by <see cref="IPanelUi.Panel" />, or into <see cref="IPanelUi.State" /> and <see cref="IPanelUi.Note" /> when it
+    ///     has to be there again tomorrow.
+    /// </summary>
+    bool AllowsCopies => false;
+
+    /// <summary>What the person can choose to see in it, such as the directions of a view. Empty when it always shows the same.</summary>
+    IReadOnlyList<PanelVariant> Variants => [];
+
+    /// <summary>
+    ///     Ids that this panel, or a part of it, had in earlier versions, each with what it is called today:
+    ///     <c>map.view#2:front</c>. Layouts that were saved with them open as they were.
+    /// </summary>
+    IReadOnlyDictionary<string, string> FormerIds => ReadOnlyDictionary<string, string>.Empty;
+
+    /// <summary>What the person sees on a copy with a state. Not called for one without a state, which has the <see cref="Title" />.</summary>
+    string TitleOf(JsonElement state)
+    {
+        foreach (var variant in Variants)
+        {
+            if (variant.IsIn(state))
+            {
+                return variant.Title;
+            }
+        }
+
+        return Title;
+    }
 
     /// <summary>Shows the panel as it is now, and does what was asked of it when a control says so.</summary>
     /// <remarks>

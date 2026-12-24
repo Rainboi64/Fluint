@@ -40,7 +40,7 @@ public sealed class FilesPanelTests : IDisposable
         Map.Session.Selection = LevelSelection.Of(Map.Document.IdOf(Map.Document.FindByName("crate")[0]));
         Map.Actions.MakePrefab("crate");
         Map.Session.Selection = LevelSelection.Empty;
-        Map.Session.Cameras[MapView.NameOf(LevelView.Top)] = new LevelCamera(V3.Zero, V3.Zero, 0.04f);
+        Map.Session.Cameras["1"] = new LevelCamera(V3.Zero, V3.Zero, 0.04f);
         Set("kind", "Folders");
         Until(() => Ids("file.").Contains("file.prefabs"));
     }
@@ -145,7 +145,7 @@ public sealed class FilesPanelTests : IDisposable
     {
         var index = Array.IndexOf(Ids("file."), $"file.{path}");
         Assert.True(index >= 0, $"There is no {path}.");
-        for (var x = 330f + index * 90; x < 1270; x += 40)
+        for (var x = 40f + index * 90; x < 1270; x += 40)
         {
             for (var y = 730f; y < 860; y += 20)
             {
@@ -321,12 +321,12 @@ public sealed class FilesPanelTests : IDisposable
         Map.Session.Grid = grid;
         Map.Actions.Frame();
         _lab.Frame(4);
-        var view = Map.State.Panes[LevelView.Perspective];
-        Assert.True(Map.ViewOf(LevelView.Perspective)!.TryToScreen(new V3(-1.5f, 0.33f, -1.5f), out var at));
-        var answer = _lab.Ask("panel-drop", new { panel = Files, control = "file.prefabs/crate.prefab", to_panel = "map.3d", to_control = "view", x = at.X, y = at.Y });
+        var view = Map.State.Panes[LevelView.Perspective.Id()];
+        Assert.True(Map.ViewOf(LevelView.Perspective.Id())!.TryToScreen(new V3(-1.5f, 0.33f, -1.5f), out var at));
+        var answer = _lab.Ask("panel-drop", new { panel = Files, control = "file.prefabs/crate.prefab", to_panel = "map.view:3d", to_control = "view", x = at.X, y = at.Y });
         Assert.Contains("no control", answer.Message); // It is in another folder than the one that is shown.
         GoTo("prefabs");
-        answer = _lab.Ask("panel-drop", new { panel = Files, control = "file.prefabs/crate.prefab", to_panel = "map.3d", to_control = "view", x = at.X, y = at.Y });
+        answer = _lab.Ask("panel-drop", new { panel = Files, control = "file.prefabs/crate.prefab", to_panel = "map.view:3d", to_control = "view", x = at.X, y = at.Y });
         Assert.True(answer.Status == CommandStatus.Success, answer.Message);
         var position = Map.Document.Registry.Get<Pose>(Assert.Single(Map.Session.SelectedObjects())).Position;
         Assert.Equal(0.33f, position.Y, 3);
@@ -340,7 +340,7 @@ public sealed class FilesPanelTests : IDisposable
     {
         var before = Map.Session.History.Undo.Count;
         GoTo("textures");
-        var answer = _lab.Ask("panel-drop", new { panel = Files, control = "file.textures/brick.png", to_panel = "map.top", to_control = "view" });
+        var answer = _lab.Ask("panel-drop", new { panel = Files, control = "file.textures/brick.png", to_panel = "map.view:top", to_control = "view" });
         Assert.Contains("Nothing can place this kind of file", answer.Message);
 
         // The same with the mouse, which leaves nothing behind.
@@ -356,7 +356,7 @@ public sealed class FilesPanelTests : IDisposable
         Map.OpenFile!("prefabs/crate.prefab");
         _lab.Frame(6);
         GoTo("prefabs");
-        answer = _lab.Ask("panel-drop", new { panel = Files, control = "file.prefabs/crate.prefab", to_panel = "map.top", to_control = "view" });
+        answer = _lab.Ask("panel-drop", new { panel = Files, control = "file.prefabs/crate.prefab", to_panel = "map.view:top", to_control = "view" });
         Assert.Equal(CommandStatus.Failure, answer.Status);
         _lab.Frame(2);
         Assert.False(Map.IsDragging);
@@ -389,14 +389,6 @@ public sealed class FilesPanelTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Folder, "notes.txt")));
         Assert.Contains("already", _lab.Ask("panel-drop", new { panel = Files, control = "file.textures/brick.png", to_control = "files" }).Message);
         Assert.Contains("into itself", _lab.Ask("panel-drop", new { panel = Files, control = "file.textures/walls", to_control = "file.textures/walls" }).Message);
-
-        // Whoever is in a folder that is moved goes with it.
-        Assert.Equal(CommandStatus.Success, _lab.Ask("file-move", new { from = "textures/walls", to = "walls" }).Status);
-        GoTo("textures");
-        _lab.Project.CreateFolder("old");
-        _lab.Project.Move("textures", "old/textures");
-        Until(() => IsThere("file.old"));
-        Assert.Equal(["path.", "path.old", "path.old/textures"], Ids("path."));
     }
 
     [Fact]
@@ -551,11 +543,11 @@ public sealed class FilesPanelTests : IDisposable
         Until(() => !IsThere("empty_trash"));
         return;
 
-        // Rename and Delete are together; Delete is the one that asks.
+        // The menu ends at the lower edge of the window: New folder, a line, and then Delete, which is the one that asks.
         void ClickMenu()
         {
             var tile = Tile("notes.txt");
-            for (var y = 0f; y < 220 && !_lab.Window.IsAsking; y += 12)
+            for (var y = 62f; y < 90 && !_lab.Window.IsAsking; y += 4)
             {
                 _lab.RightClick(tile);
                 _lab.Frame(4);

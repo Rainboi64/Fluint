@@ -17,5 +17,7 @@ fi
 
 if [ "$1" = "debug" ]; then configuration="Debug"; else configuration="Release"; fi
 
-dotnet build Fluint.sln -c "$configuration With Modules Setup" -nologo -v quiet
+# These configurations leave out the tests and Game; tests/Fluint.Layer.Tests/SolutionTests.cs keeps it that way.
+# The static graph finds out what to restore with less work, which matters when nothing changed.
+dotnet build Fluint.sln -c "$configuration With Modules Setup" -nologo -v quiet -p:RestoreUseStaticGraphEvaluation=true
 echo "Build completed."

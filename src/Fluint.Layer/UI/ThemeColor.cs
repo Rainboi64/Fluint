@@ -44,7 +44,7 @@ public enum ThemeColor
     [ThemeRole("#A9A9B0", "Labels and hints.")]
     Muted,
 
-    [ThemeRole("#6E6E76", "Barely there: the frame of the active view.")]
+    [ThemeRole("#6E6E76", "Barely there: the handle of a panel and other small marks.")]
     Faint,
 
     [ThemeRole("#B79CF0", "The selection, and what can be grabbed.")]

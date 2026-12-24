@@ -52,6 +52,20 @@ internal readonly struct ViewCut
         (FadedFrom, ShortAs) = (shortLines.Y * 1.01f, shortLines.Z);
     }
 
+    /// <summary>What light from far away passes on its way to a square. Everything towards the light belongs to it, however far.</summary>
+    /// <param name="right">One axis of the square.</param>
+    /// <param name="up">The other one.</param>
+    /// <param name="forward">Where the light goes to.</param>
+    /// <param name="middle">Its middle on those axes, counted from the point 0.</param>
+    /// <param name="half">Half its width, in metres.</param>
+    public ViewCut(Vector3 right, Vector3 up, Vector3 forward, Vector2 middle, float half)
+    {
+        (_forward, IsFlat, _eye) = (forward, true, right * middle.X + up * middle.Y);
+        (_pointsPerMetre, FadedFrom, ShortAs) = (0, 0, 0);
+        (_a, _b, _c, _d) = (new Plane(right, half - middle.X), new Plane(-right, half + middle.X), new Plane(up, half - middle.Y), new Plane(-up, half + middle.Y));
+        _front = new Plane(default, 1);
+    }
+
     private ViewCut(in ViewCut other, Pose pose)
     {
         this = other;

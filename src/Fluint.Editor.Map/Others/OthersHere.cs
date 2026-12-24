@@ -45,7 +45,7 @@ public sealed class OthersHere(MapController map, ILocalizationManager? texts)
     private readonly Held _held = new(map);
     private readonly List<(Vector2 From, Vector2 To)> _tags = [];
     private long _now, _pointedAt;
-    private (LevelView, Vector2, LevelCamera) _pointed;
+    private (string, LevelView, Vector2, LevelCamera) _pointed;
 
     /// <summary>Everybody except the person at the screen, in the order in which they came.</summary>
     public IReadOnlyList<Somebody> All => _all;
@@ -110,11 +110,12 @@ public sealed class OthersHere(MapController map, ILocalizationManager? texts)
         _marks.Draw(painter, _now);
         _held.Draw(painter);
         _tags.Clear();
-        var own = map.HasPointer && map.View.Kind == painter.View.Kind ? map.Pointer : (Vector2?)null;
+        var own = map.HasPointer && map.View.Id == painter.View.Id ? map.Pointer : (Vector2?)null;
         foreach (var other in _all)
         {
-            // Who points in a flat view says nothing about the depth, so only the views of that direction can show it.
-            var isShown = other.Pointer?.View is null or LevelView.Perspective || other.Pointer.View == painter.View.Kind;
+            // Who points in a flat view says nothing about the depth, so only the views along the same axis can show it.
+            var isShown = other.Pointer?.View is not { } from || from == LevelView.Perspective
+                || (painter.View.IsFlat && new MapView(from, default, default).Depth == painter.View.Depth);
             if (isShown && other.PlaceAt(_now) is { } place && other.OpacityAt(_now) is > 0 and var opacity)
             {
                 Cursor.Draw(painter, place, other, opacity, own, _tags);
@@ -131,7 +132,7 @@ public sealed class OthersHere(MapController map, ILocalizationManager? texts)
         }
 
         var view = map.View;
-        var pointed = (view.Kind, map.Pointer, view.Camera);
+        var pointed = (view.Id, view.Direction, map.Pointer, view.Camera);
         if (pointed == _pointed)
         {
             return;
@@ -140,7 +141,7 @@ public sealed class OthersHere(MapController map, ILocalizationManager? texts)
         (_pointed, _pointedAt) = (pointed, _now);
         var (place, there) = view.IsFlat ? (view.ToWorld(map.Pointer), map.Hovered)
             : map.PickSurface(map.Pointer) is var hit ? (hit.Point, hit.Id) : default;
-        map.Session.Work.PointAt(place, null, view.Kind, there);
+        map.Session.Work.PointAt(place, null, view.Direction, there);
     }
 
     // The other users of this program, and in a shared level everybody at the other ones.

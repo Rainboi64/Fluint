@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using Fluint.Layer.Input;
+using Fluint.Layer.UI.Panels;
 
 namespace Fluint.UI.Base.Panels;
 
@@ -99,6 +100,20 @@ internal sealed class PanelMemory
         set;
     }
 
+    /// <summary>What the panel has in the menu of its place in this frame.</summary>
+    public PlaceLines? Place
+    {
+        get;
+        set;
+    }
+
+    /// <summary>The line of it that was chosen, until the panel asks.</summary>
+    public string? PlaceChoice
+    {
+        get;
+        set;
+    }
+
     public void BeginDrag(string control, double value)
     {
         (Drag, DragStart, HasReported) = (control, value, false);
@@ -120,3 +135,8 @@ internal sealed class PanelMemory
         return isNew;
     }
 }
+
+/// <param name="Title">See <see cref="IPanelUi.PlaceMenu" />.</param>
+/// <param name="Opens">Whether the panel wants it open now.</param>
+/// <param name="Items">Asked for only while the menu is open.</param>
+internal sealed record PlaceLines(string Title, bool Opens, Func<IReadOnlyList<PanelMenuItem>> Items);

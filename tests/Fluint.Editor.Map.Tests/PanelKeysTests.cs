@@ -71,7 +71,7 @@ public sealed class PanelKeysTests : IDisposable
     [Fact]
     public void ItWorksInATextField_AndLeavesTheTextAlone()
     {
-        _lab.Click(new Vector2(120, 76));
+        _lab.Click(new Vector2(120, 50));
         Assert.True(ImGui.GetIO().WantTextInput);
         ImGui.GetIO().AddInputCharacter('a');
         _lab.Frame(2);
