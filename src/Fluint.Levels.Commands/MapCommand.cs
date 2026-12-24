@@ -18,7 +18,7 @@ public abstract class MapCommand<TArguments>(LevelWorkspace? workspace) : LevelC
     protected MapState Map => Workspace.Map.IsOpen
         ? Workspace.Map
         : throw new LevelEditException("no_map_editor", "No map editor is on the screen.",
-            "Start Fluint without --editor classic. The other level commands work without it.");
+            "Start Fluint with its window, showing the map editor. The other level commands work without it.");
 
     /// <summary>The session of the person at the screen, whose cameras and selection the editor shows.</summary>
     protected LevelSession Person => Map.SessionIn(Level);

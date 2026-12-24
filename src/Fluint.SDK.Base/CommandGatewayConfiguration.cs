@@ -17,7 +17,7 @@ public class CommandGatewayConfiguration : IConfiguration
 {
     /// <summary>
     ///     The allowlist: names of commands an agent may use although they are Dangerous or Restricted, for
-    ///     example <c>["import-geometry"]</c>. Empty by default. An allowlist names what is permitted and
+    ///     example <c>["work-retry"]</c>. Empty by default. An allowlist names what is permitted and
     ///     refuses the rest, so a command added later is not open by accident.
     /// </summary>
     public List<string> AllowedForAgents
