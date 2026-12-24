@@ -108,7 +108,7 @@ A module says so itself, in one line:
    list of instanced modules use `packet.ViewInstances(...)` instead of copying `GetInstances()`.
 6. **State that must survive** goes into the document, the ECS registry or the application storage. For small
    things implement `IHandoverState`: the old object writes text, the new one reads it.
-7. **A component** is moved to its new version field by field, by name. Use plain fields.
+7. **A component** is moved to its new version field by field, by name. Use plain fields. A part of a [material](materials.md) is read again from its file instead.
 8. **A job handler** must pass on its cancellation token. A swap interrupts the job and the new version runs it
    again. If the handler does not stop within two seconds, the swap is refused.
 9. **Put DLLs only you need in a folder called `lib`.** A `PackageReference` works for libraries Fluint ships

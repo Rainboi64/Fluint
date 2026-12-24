@@ -68,7 +68,7 @@ The `.gitignore` is written together with the first folder of a project, if ther
 |---|---|
 | `files [folder] --all` | lists files with their sizes, at most 300 |
 | `file-read <path> --from 1 --lines 500` | shows a text file, at most about 50,000 characters at once |
-| `file-write <path> <text>` | writes `.level`, `.prefab`, `.json`, `.txt`, `.md` or `.csv` |
+| `file-write <path> <text>` | writes `.level`, `.prefab`, `.material`, `.json`, `.txt`, `.md` or `.csv` |
 | `file-move <from> <to>` | moves or renames, and brings back from the trash |
 | `file-delete <path>` | moves to the trash |
 
@@ -77,5 +77,5 @@ Agents may use them all, so they are careful:
 - Only data can be written, no scripts or libraries, and a move cannot change the ending.
 - Nothing is replaced without `--overwrite`, and then the old file goes to the trash.
 - A level that is open with unsaved changes is not written, and an open level is not deleted. When one is moved, the open level follows.
-- A [prefab](prefabs.md) that has copies in some level is only moved or deleted with `--break-links`.
+- A [prefab](prefabs.md) that has copies in some level is only moved or deleted with `--break-links`. The same goes for a [material](materials.md) that is used.
 - A level that was written but cannot be opened is reported at once, with the line.
