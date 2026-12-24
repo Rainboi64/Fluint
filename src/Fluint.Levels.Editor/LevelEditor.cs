@@ -166,6 +166,18 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
         return Step(session, "undo", KeptVerb.Undo, session.History.Undo, session.History.Redo);
     }
 
+    public EditResult Undo(LevelSession session, LevelUndoStep step)
+    {
+        // The same step object, not an equal one: two steps can have done the same.
+        var index = session.History.Undo.FindLastIndex(own => ReferenceEquals(own, step));
+        if (index < 0)
+        {
+            throw new LevelEditException("nothing_to_undo", $"\"{step.Label}\" cannot be taken back any more: it was undone already, or is too long ago.");
+        }
+
+        return Step(session, "undo", KeptVerb.Undo, session.History.Undo, session.History.Redo, index);
+    }
+
     public EditResult Redo(LevelSession session)
     {
         return Step(session, "redo", KeptVerb.Redo, session.History.Redo, session.History.Undo);
@@ -382,7 +394,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
         return Report(session, label, EntityChanges.Net(changes), context.Warnings);
     }
 
-    private EditResult Step(LevelSession session, string name, KeptVerb verb, List<LevelUndoStep> from, List<LevelUndoStep> to)
+    private EditResult Step(LevelSession session, string name, KeptVerb verb, List<LevelUndoStep> from, List<LevelUndoStep> to, int? at = null)
     {
         RequireNoTransaction(session);
         if (from.Count == 0)
@@ -391,9 +403,10 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
                 "Only your own edits are in this list.");
         }
 
-        var step = from[^1];
+        var index = at ?? from.Count - 1;
+        var step = from[index];
         var (changes, kept) = Record(session, () => ChangeSet.Revert(session, step.Changes, new KeptNotes(session, verb, step.Label)));
-        from.RemoveAt(from.Count - 1);
+        from.RemoveAt(index);
 
         // What was really changed is what the opposite direction has to take back.
         var net = EntityChanges.Net(changes);

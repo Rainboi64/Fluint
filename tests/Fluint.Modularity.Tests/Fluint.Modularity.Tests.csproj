@@ -20,6 +20,7 @@
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\..\src\Fluint.Storage\Fluint.Storage.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Chat\Fluint.Chat.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Jobs.Base\Fluint.Jobs.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.Editor\Fluint.Levels.Editor.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj"/>

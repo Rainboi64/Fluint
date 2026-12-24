@@ -121,6 +121,13 @@ public interface ILevelEditor : IModule
     /// <exception cref="LevelEditException">There is nothing to undo, or a transaction is open.</exception>
     EditResult Undo(LevelSession session);
 
+    /// <summary>
+    ///     Takes back one particular step, also when it is not the newest. What later steps, of this user or of others, have
+    ///     changed since stays, and the result has a warning for it.
+    /// </summary>
+    /// <exception cref="LevelEditException">The step is not in the user's undo list any more, or a transaction is open.</exception>
+    EditResult Undo(LevelSession session, LevelUndoStep step);
+
     /// <summary>Does the step again that was undone last. New edits empty the redo list.</summary>
     /// <exception cref="LevelEditException">There is nothing to redo, or a transaction is open.</exception>
     EditResult Redo(LevelSession session);
