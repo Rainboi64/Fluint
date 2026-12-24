@@ -12,6 +12,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Operations;
@@ -62,6 +63,7 @@ public sealed class DetachCopy : LevelOperation<DetachCopyRequest>
 
         registry.TryGet<PrefabLink>(copy, out var link);
         var mirrors = link.Factor.X * link.Factor.Y * link.Factor.Z < 0;
+        var isLoose = registry.Has<Loose>(copy); // It is one piece and stays that.
         var isOnLayer = registry.TryGet<OnLayer>(copy, out var layer);
         var parts = source.Objects().Where(entity => source.KindOf(entity) != LevelObjectKind.Layer).ToList();
         KeepColors(context, content);
@@ -118,7 +120,8 @@ public sealed class DetachCopy : LevelOperation<DetachCopyRequest>
             var kind = source.KindOf(part);
             foreach (var component in source.Registry.GetComponents(part))
             {
-                if (component.Value is not (ObjectName or GroupMember or OnLayer or Pose or SolidShape or PrefabLink or HiddenMarker))
+                if (component.Value is not (ObjectName or GroupMember or OnLayer or Pose or SolidShape or PrefabLink or HiddenMarker)
+                    && !(isLoose && component.Value is Loose))
                 {
                     registry.Apply(Change.ComponentAdded(document.IdOf(entity), component.TypeName, component.Value));
                 }

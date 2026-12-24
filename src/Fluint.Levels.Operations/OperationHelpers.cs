@@ -19,6 +19,42 @@ namespace Fluint.Levels.Operations;
 /// <summary>Checks that several operations share.</summary>
 internal static class OperationHelpers
 {
+    /// <summary>The mark that a member gets when its loose group goes away, or null when it has one or could not fall.</summary>
+    public static Loose? MarkFor(this LevelDocument document, Entity member, Loose group)
+    {
+        var kind = document.KindOf(member);
+        return document.Registry.Has<Loose>(member) || kind is not (LevelObjectKind.Solid or LevelObjectKind.Copy or LevelObjectKind.Group or LevelObjectKind.Living) ? null
+            : new Loose(group.Apart && kind == LevelObjectKind.Group);
+    }
+
+    /// <summary>Whether everything in a level that has a shape is loose. A copy of it as a prefab is loose too.</summary>
+    public static bool IsLoose(this LevelDocument document)
+    {
+        var any = false;
+        foreach (var entity in document.Objects())
+        {
+            if (document.KindOf(entity) is not (LevelObjectKind.Solid or LevelObjectKind.Copy or LevelObjectKind.Living))
+            {
+                continue;
+            }
+
+            var isLoose = false;
+            for (Entity? around = entity; around is { } one && !isLoose; around = document.GroupOf(one))
+            {
+                isLoose = document.Registry.Has<Loose>(one);
+            }
+
+            if (!isLoose)
+            {
+                return false;
+            }
+
+            any = true;
+        }
+
+        return any;
+    }
+
     /// <summary>The box between two corners on the user's grid.</summary>
     /// <exception cref="LevelEditException">It is flat.</exception>
     public static LevelBounds SnapBox(this IEditContext context, Vector3 min, Vector3 max)

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!--
+        A module: the loader finds its classes in the "base" folder. It references Fluint.Layer and nothing else
+        of Fluint; what it needs from other modules it asks the container for. tests/Fluint.Machines.Tests checks this.
+    -->
+
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <Platforms>AnyCPU;x64;x86</Platforms>
+        <Configurations>Debug;Release;Debug With Modules Setup;Release With Modules Setup</Configurations>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(Configuration)'=='Debug With Modules Setup'">
+        <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+        <OutputPath>$(SolutionDir)output\debug\$(Platform)\base</OutputPath>
+        <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    </PropertyGroup>
+
+    <PropertyGroup Condition="'$(Configuration)'=='Release With Modules Setup'">
+        <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+        <OutputPath>$(SolutionDir)output\release\$(Platform)\base</OutputPath>
+        <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Fluint.Layer\Fluint.Layer.csproj"/>
+    </ItemGroup>
+
+</Project>

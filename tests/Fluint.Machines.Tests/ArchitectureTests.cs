@@ -18,7 +18,7 @@ namespace Fluint.Machines.Tests;
 /// <summary>The rules that keep every part of the machines replaceable. The flows and the levels have the same ones.</summary>
 public class ArchitectureTests
 {
-    private static readonly string[] Modules = ["Fluint.Machines.Engine", "Fluint.Machines.Operations", "Fluint.Machines.Commands", "Fluint.Machines.Editor"];
+    private static readonly string[] Modules = ["Fluint.Machines.Runner", "Fluint.Machines.Engine", "Fluint.Machines.Bodies", "Fluint.Machines.Operations", "Fluint.Machines.Commands", "Fluint.Machines.Editor"];
 
     public static TheoryData<string> Names => new(Modules);
 
@@ -55,7 +55,7 @@ public class ArchitectureTests
     {
         var contracts = typeof(IMachines).Assembly.GetExportedTypes()
             .Where(type => type.IsInterface && type.Namespace == typeof(IMachines).Namespace && typeof(IModule).IsAssignableFrom(type)).ToList();
-        Assert.Equal(["IMachines", "IRoundEdges"], contracts.Select(contract => contract.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["ILevelRunner", "ILooseThings", "IMachines", "IRoundEdges"], contracts.Select(contract => contract.Name).Order(StringComparer.Ordinal));
         foreach (var contract in contracts)
         {
             Assert.NotNull(contract.GetCustomAttribute<InitializationAttribute>());

@@ -34,7 +34,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     // Large things that grow are cut into triangles on another thread. Until then they look as they did.
     private readonly List<Task> _waiting = [];
     // What the machines of the level move while they run, and where it is at rest.
-    private readonly List<(SceneObject Item, MovingPart Part, Pose AtRest)> _moving = [];
+    private readonly List<Follower> _moving = [];
     // The blocks among them. Two that look the same share a shape, however many machines there are.
     private Dictionary<(Solid? Solid, Pose Images), SceneShape> _movingShapes = [];
     private Dictionary<StableId, MaterialLook> _looks = [];
@@ -66,6 +66,12 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     public int Changes => Version + Motions;
 
     /// <summary>The objects that machines move while they run.</summary>
+    /// <summary>An object that is moved by a run, and which movement it was shown with last.</summary>
+    private sealed record Follower(SceneObject Item, MovingPart Part, Pose AtRest)
+    {
+        public long Version;
+    }
+
     public IEnumerable<SceneObject> Moving => _moving.Select(one => one.Item);
 
     /// <summary>Says whether a material is drawn with an image. Set by whoever draws; without it, nothing is.</summary>
@@ -173,7 +179,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             var (pose, part) = (document.PoseOf(entity), motion.PartOf(entity));
             if (part != null)
             {
-                _moving.Add((item, part, pose));
+                _moving.Add(new Follower(item, part, pose) { Version = part.Version });
             }
 
             var now = part?.Motion.Moved(pose) ?? pose;
@@ -247,9 +253,14 @@ public sealed class MapScene(ISolidTriangulator triangulator)
 
         _motion = motion.Version;
         Motions++;
-        foreach (var (item, part, atRest) in _moving)
+        foreach (var follower in _moving)
         {
-            item.MoveTo(part.Motion.Moved(atRest));
+            // Of thousands of loose things most lie still.
+            if (follower.Version != follower.Part.Version)
+            {
+                follower.Version = follower.Part.Version;
+                follower.Item.MoveTo(follower.Part.Motion.Moved(follower.AtRest));
+            }
         }
 
         return true;

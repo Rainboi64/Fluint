@@ -24,12 +24,12 @@ public class RunningTests
     {
         using var host = MachineHost.WithEngine();
         var (state, revision, content, steps) = (host.State(), host.Level.Revision, host.Level.ContentRevision, host.Session.History.Undo.Count);
-        host.Machines.RunTo(host.Level, 1);
+        host.Runner.RunTo(host.Level, 1);
         host.Machines.Drive(host.Level, host.Id("crank"), 100);
         host.Machines.SetSpeed(host.Level, host.Id("crank"), 7);
         Assert.NotEqual(host.Level.PoseOf(host.Find("piston-crown")), host.Shown("piston-crown"));
         Assert.Equal((state, revision, content, steps), (host.State(), host.Level.Revision, host.Level.ContentRevision, host.Session.History.Undo.Count));
-        host.Machines.Stop(host.Level);
+        host.Runner.Stop(host.Level);
         Assert.Equal((MotionState.Stopped, 0, 0), (host.Motion.State, host.Motion.Parts.Count, host.Motion.Joints.Count));
         Assert.Equal(host.Level.PoseOf(host.Find("piston-crown")), host.Shown("piston-crown"));
         Assert.Equal((state, revision), (host.State(), host.Level.Revision));
@@ -39,18 +39,18 @@ public class RunningTests
     public void TheSameRunGivesTheSameToTheLastDigit()
     {
         using var first = MachineHost.WithEngine();
-        first.Machines.RunTo(first.Level, 2.5);
+        first.Runner.RunTo(first.Level, 2.5);
         using var second = MachineHost.WithEngine();
         foreach (var time in new[] { 0.3, 0.31, 1.7, 2.5 })
         {
-            second.Machines.RunTo(second.Level, time);
+            second.Runner.RunTo(second.Level, time);
         }
 
         Assert.Equal(Values(first), Values(second));
 
         // Going back begins from the start.
-        second.Machines.RunTo(second.Level, 3);
-        second.Machines.RunTo(second.Level, 2.5);
+        second.Runner.RunTo(second.Level, 3);
+        second.Runner.RunTo(second.Level, 2.5);
         Assert.Equal(Values(first), Values(second));
     }
 
@@ -58,19 +58,19 @@ public class RunningTests
     public void InTimeWithTheClockItGoesThroughTheSameSteps()
     {
         using var host = MachineHost.WithEngine();
-        host.Machines.Play(host.Level);
+        host.Runner.Play(host.Level);
         while (host.Motion.Step < 60)
         {
             Thread.Sleep(7);
-            host.Machines.Follow(host.Level);
+            host.Runner.Follow(host.Level);
         }
 
-        host.Machines.Pause(host.Level);
+        host.Runner.Pause(host.Level);
         var (step, values) = (host.Motion.Step, Values(host));
-        host.Machines.Follow(host.Level);
+        host.Runner.Follow(host.Level);
         Assert.Equal(step, host.Motion.Step);
-        host.Machines.Stop(host.Level);
-        host.Machines.RunTo(host.Level, step * LevelMotion.TimeStep);
+        host.Runner.Stop(host.Level);
+        host.Runner.RunTo(host.Level, step * LevelMotion.TimeStep);
         Assert.Equal((step, values), (host.Motion.Step, Values(host)), (a, b) => a.Item1 == b.Item1 && a.Item2.SequenceEqual(b.Item2));
     }
 
@@ -78,16 +78,16 @@ public class RunningTests
     public void AMachineGoesOnWhenTheModulesAreReplaced()
     {
         using var host = MachineHost.WithEngine();
-        host.Machines.RunTo(host.Level, 1.4);
+        host.Runner.RunTo(host.Level, 1.4);
         host.Machines.SetSpeed(host.Level, host.Id("crank"), 90);
         using var after = new MachineHost(host);
-        after.Machines.RunTo(after.Level, 2.5);
+        after.Runner.RunTo(after.Level, 2.5);
         var values = Values(after);
-        after.Machines.Stop(after.Level);
+        after.Runner.Stop(after.Level);
 
-        after.Machines.RunTo(after.Level, 1.4);
+        after.Runner.RunTo(after.Level, 1.4);
         after.Machines.SetSpeed(after.Level, after.Id("crank"), 90);
-        after.Machines.RunTo(after.Level, 2.5);
+        after.Runner.RunTo(after.Level, 2.5);
         Assert.All(values.Zip(Values(after)), pair => Assert.Equal(pair.First.Item1, pair.Second.Item1, 9));
         Assert.Equal(90, after.Machines.Read(after.Level, after.Id("crank")).Speed!.Value, 9);
     }
@@ -96,10 +96,10 @@ public class RunningTests
     public void AMotorThatIsChangedWhileItRunsCountsAtOnce()
     {
         using var host = MachineHost.WithEngine();
-        host.Machines.RunTo(host.Level, 1);
+        host.Runner.RunTo(host.Level, 1);
         host.Do("""{"op": "set_motor", "joint": "crank", "speed": -60}""");
         host.Do("""{"op": "create_box", "name": "far away", "min": [50, 0, 0], "max": [51, 1, 1]}""");
-        host.Machines.RunTo(host.Level, 1.5);
+        host.Runner.RunTo(host.Level, 1.5);
         Assert.Equal(180, host.Value("crank"), 9);
         Assert.Null(host.Motion.Message);
     }
@@ -108,13 +108,13 @@ public class RunningTests
     public void APartThatIsChangedWhileItRunsStopsTheMachineAndKeepsTheChange()
     {
         using var host = MachineHost.WithEngine();
-        host.Machines.Play(host.Level);
+        host.Runner.Play(host.Level);
         host.Do("""{"op": "translate", "objects": ["weight"], "by": [0, -0.05, 0]}""");
-        host.Machines.Follow(host.Level);
+        host.Runner.Follow(host.Level);
         Assert.Equal(MotionState.Stopped, host.Motion.State);
         Assert.Contains("one of its parts or joints was changed", host.Motion.Message);
         Assert.Equal(1.2f, host.Level.BoundsOf(host.Find("weight-body"))!.Value.Min.Y, 5);
-        host.Machines.RunTo(host.Level, 0.5);
+        host.Runner.RunTo(host.Level, 0.5);
         Assert.Null(host.Motion.Message);
     }
 
@@ -122,16 +122,16 @@ public class RunningTests
     public void ASpeedFromOutsideIsForgottenByStop()
     {
         using var host = MachineHost.WithEngine();
-        host.Machines.RunTo(host.Level, 0.5);
+        host.Runner.RunTo(host.Level, 0.5);
         host.Machines.SetSpeed(host.Level, host.Id("crank"), 120);
-        host.Machines.RunTo(host.Level, 1);
+        host.Runner.RunTo(host.Level, 1);
         Assert.Equal(180 + 360, host.Value("crank"), 9);
         host.Machines.SetSpeed(host.Level, host.Id("crank"), null);
-        host.Machines.RunTo(host.Level, 1.5);
+        host.Runner.RunTo(host.Level, 1.5);
         Assert.Equal(180 + 360 + 180, host.Value("crank"), 9);
         host.Machines.SetSpeed(host.Level, host.Id("crank"), 0);
-        host.Machines.Stop(host.Level);
-        host.Machines.RunTo(host.Level, 1);
+        host.Runner.Stop(host.Level);
+        host.Runner.RunTo(host.Level, 1);
         Assert.Equal(360, host.Value("crank"), 9);
     }
 
@@ -172,14 +172,14 @@ public class RunningTests
     public void WithoutAMotorNothingRuns()
     {
         using var host = new MachineHost();
-        Assert.Equal("no_motor", Assert.Throws<LevelEditException>(() => host.Machines.Play(host.Level)).Code);
+        Assert.Equal("nothing_moves", Assert.Throws<LevelEditException>(() => host.Runner.Play(host.Level)).Code);
         host.Block("wheel", 0, 0);
         host.Joint("hinge", "turn", "wheel", null, "\"at\": [0, 0, 0], \"axis\": [0, 0, 1]");
-        Assert.Equal("no_motor", Assert.Throws<LevelEditException>(() => host.Machines.Play(host.Level)).Code);
+        Assert.Equal("nothing_moves", Assert.Throws<LevelEditException>(() => host.Runner.Play(host.Level)).Code);
         Assert.Equal(MotionState.Stopped, host.Motion.State);
         // A program can drive it all the same.
         host.Machines.SetSpeed(host.Level, host.Id("turn"), 60);
-        host.Machines.RunTo(host.Level, 0.5);
+        host.Runner.RunTo(host.Level, 0.5);
         Assert.Equal(180, host.Value("turn"), 9);
     }
 }

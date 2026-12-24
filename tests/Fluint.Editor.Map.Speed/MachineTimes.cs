@@ -41,7 +41,7 @@ internal static class MachineTimes
                           + ", debug build"
 #endif
         );
-        var machines = lab.Get<IMachines>();
+        var (machines, runner) = (lab.Get<IMachines>(), lab.Get<ILevelRunner>());
         clock.Restart();
         var report = machines.Inspect(lab.Document);
         Console.WriteLine($"  {report.Joints.Count} joints, {report.Parts} moving parts, {report.Freedom} independent movements, {report.Problems.Count} problems, looked at in {clock.Elapsed.TotalMilliseconds:0} ms");
@@ -50,16 +50,16 @@ internal static class MachineTimes
         lab.Draw(view, Scale);
         Time("another view, all at rest", i => lab.Draw(new MapView(LevelView.Perspective, view.Camera with { Zoom = 50 + i % 2 * 0.01f }, Size), Scale));
         clock.Restart();
-        machines.RunTo(lab.Document, 1 / 60.0);
+        runner.RunTo(lab.Document, 1 / 60.0);
         lab.Draw(view, Scale);
         lab.Finish();
         Console.WriteLine($"  the first step and its picture {clock.Elapsed.TotalMilliseconds,9:0.0} ms");
         var (uploads, shapes) = (lab.Renderer.Geometry.Uploads, lab.Renderer.Geometry.Shapes.Boxes.Uploads);
         var step = 1;
-        Time("two steps of 1/120 s", _ => machines.RunTo(lab.Document, ++step / 60.0), false);
+        Time("two steps of 1/120 s", _ => runner.RunTo(lab.Document, ++step / 60.0), false);
         Time("two steps and the picture", _ =>
         {
-            machines.RunTo(lab.Document, ++step / 60.0);
+            runner.RunTo(lab.Document, ++step / 60.0);
             lab.Draw(view, Scale);
         });
         Time("another view, paused", i => lab.Draw(new MapView(LevelView.Perspective, view.Camera with { Zoom = 50 + i % 2 * 0.01f }, Size), Scale));

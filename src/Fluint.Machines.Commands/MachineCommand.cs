@@ -13,15 +13,21 @@ using System.Text.Json;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Mathematics;
 
 namespace Fluint.Machines.Commands;
 
 /// <summary>What the machine commands share: the level they work on, and how answers and errors look.</summary>
 /// <remarks>The parameters are optional because all commands are built in one go, and one that cannot be built would take the others down.</remarks>
-public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMachines? machines) : Command<TArguments> where TArguments : class
+public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMachines? machines, ILevelRunner? runner, ILooseThings? loose) : Command<TArguments> where TArguments : class
 {
     protected IMachines Machines => machines ?? throw new LevelEditException("not_loaded", $"This needs {nameof(IMachines)}, which no loaded module provides.");
+
+    protected ILevelRunner Runner => runner ?? throw new LevelEditException("not_loaded", $"This needs {nameof(ILevelRunner)}, which no loaded module provides.");
+
+    protected LevelSession Session => workspace!.SessionFor(Level, Context.Caller);
 
     protected LevelDocument Level => workspace?.Current ?? throw new LevelEditException("no_level", "No level is open.", "Use level-new or level-open first.");
 
@@ -45,13 +51,62 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
         return new CommandResult(isFailure ? CommandStatus.Failure : CommandStatus.Success, ToData(data), message);
     }
 
-    /// <summary>How all machines are doing now.</summary>
+    /// <summary>How all machines and loose things are doing now.</summary>
     protected CommandResult Answer(string? first = null)
     {
         // Between two pictures, and where there is no window at all, nobody else keeps the time.
-        Machines.Follow(Level);
+        Runner.Follow(Level);
         var report = Machines.Inspect(Level);
-        return Answer(report, first == null ? TextOf(report) : $"{first} {TextOf(report)}");
+        var things = loose?.Inspect(Level);
+        var text = first == null ? TextOf(report, things) : $"{first} {TextOf(report, things)}";
+        return Answer(new { report.State, report.Time, report.Message, report.Parts, report.Freedom, report.Joints, report.Problems, Loose = things }, text);
+    }
+
+    /// <summary>Where an object is now.</summary>
+    /// <param name="Name">Its name.</param>
+    /// <param name="Center">The middle of the box around it, which has moved and turned with it, in metres.</param>
+    /// <param name="Moved">How far that is from where the level says.</param>
+    /// <param name="Turned">How far it is turned from where the level says, in degrees about <paramref name="About" />.</param>
+    /// <param name="About">The axis of that turn.</param>
+    /// <param name="Speed">Of the centre, or for a loose thing of its centre of mass, in metres per second.</param>
+    /// <param name="Turning">In degrees per second about each axis. Only for loose things.</param>
+    /// <param name="By">loose, joint, or null when nothing moves it.</param>
+    /// <param name="Asleep">Whether a loose thing has come to rest.</param>
+    protected sealed record Whereabouts(string Name, Vector3 Center, Vector3 Moved, double Turned, Vector3 About, Vector3 Speed, Vector3? Turning, string? By, bool? Asleep);
+
+    protected Whereabouts PlaceOf(string reference)
+    {
+        var level = Level;
+        var named = level.FindByName(reference);
+        var entity = named.Count == 1 ? named[0]
+            : named.Count == 0 && StableId.TryParse(reference, out var id) && level.Registry.TryGetEntity(id, out var found) ? found
+            : throw new LevelEditException("unknown_object", $"There {(named.Count == 0 ? "is no object" : $"are {named.Count} objects")} with the name \"{reference}\".");
+        var center = (Double3)(level.BoundsOf(entity) ?? throw new LevelEditException("empty_group", $"There is nothing in {reference}.")).Center;
+        var parts = level.AllMembersOf(entity).Prepend(entity).Select(level.Motion.PartOf).Distinct().ToList();
+        // Of a group the marker itself is in no part, so it says nothing about the rest.
+        parts = parts.Count > 1 ? [.. parts.Where(one => one != null)] : parts;
+        if (parts.Count > 1)
+        {
+            throw new LevelEditException("many_parts", $"{reference} has {parts.Count} parts that move by themselves.", "Name one of the things in it.");
+        }
+
+        if (parts[0] is not { } part)
+        {
+            return new Whereabouts(level.NameOf(entity), center.ToVector3(), default, 0, default, default, null, null, null);
+        }
+
+        var (motion, now) = (part.Motion, part.Motion.Moved(center));
+        var axis = new Double3(motion.X, motion.Y, motion.Z) * (motion.W < 0 ? -1 : 1);
+        var turned = 2 * Math.Atan2(axis.Length, Math.Abs(motion.W)) * 180 / Math.PI;
+        return new Whereabouts(level.NameOf(entity), now.ToVector3(), (now - center).ToVector3(), Math.Round(turned, 6), axis.Length > 1e-12 ? (axis / axis.Length).ToVector3() : default,
+            (part.IsLoose ? part.Speed : part.SpeedAt(center)).ToVector3(),
+            part.IsLoose ? (part.Turning * (180 / Math.PI)).ToVector3() : null, part.IsLoose ? "loose" : "joint", part.IsLoose ? part.IsAsleep : null);
+    }
+
+    protected static string TextOf(Whereabouts place)
+    {
+        var text = string.Create(CultureInfo.InvariantCulture, $"{place.Name}: {(place.By == null ? "nothing moves it" : place.By == "joint" ? "a joint moves it" : place.Asleep == true ? "loose, at rest" : "loose")}, at [{place.Center.X:0.####}, {place.Center.Y:0.####}, {place.Center.Z:0.####}]");
+        return place.By == null ? text : text + string.Create(CultureInfo.InvariantCulture, $", moved by [{place.Moved.X:0.####}, {place.Moved.Y:0.####}, {place.Moved.Z:0.####}], turned by {place.Turned:0.##}°, speed [{place.Speed.X:0.###}, {place.Speed.Y:0.###}, {place.Speed.Z:0.###}] m/s");
     }
 
     protected StableId Joint(string reference)
@@ -63,11 +118,16 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
                 $"The joints are {string.Join(", ", Machines.Inspect(Level).Joints.Select(joint => joint.Name).DefaultIfEmpty("none"))}.");
     }
 
-    protected static string TextOf(MachineReport report)
+    protected static string TextOf(MachineReport report, LooseReport? loose)
     {
         var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture,
             $"{(report.State == MotionState.Stopped ? "Stopped" : report.State == MotionState.Playing ? "Playing" : "Paused")} at {report.Time:0.###} s. {report.Parts} moving parts, {report.Joints.Count} joints"));
         text.Append(report.Freedom < 0 ? "." : $", {report.Freedom} independent {(report.Freedom == 1 ? "movement" : "movements")}.");
+        if (loose is { Things: > 0 })
+        {
+            text.Append($" {loose.Things} loose {(loose.Things == 1 ? "thing" : "things")}{(report.State == MotionState.Stopped ? "" : $", {loose.Awake} of them moving")}.");
+        }
+
         if (report.Message is { } message)
         {
             text.Append($" {message}");
@@ -79,6 +139,11 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
         }
 
         foreach (var problem in report.Problems)
+        {
+            text.Append($"\nproblem: {problem.Message}");
+        }
+
+        foreach (var problem in loose?.Problems ?? [])
         {
             text.Append($"\nproblem: {problem.Message}");
         }

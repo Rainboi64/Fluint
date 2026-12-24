@@ -36,4 +36,14 @@ public interface IMapOverlay : IModule
     void Click(IMapContext context, Vector2 point)
     {
     }
+
+    /// <summary>Called for every picture after <see cref="Click" /> while the button is held, also when the mouse has left the view.</summary>
+    void Drag(IMapContext context, Vector2 point)
+    {
+    }
+
+    /// <summary>The button was let go after <see cref="Click" />, or the editor has to stop what is under way.</summary>
+    void Release(IMapContext context, Vector2 point)
+    {
+    }
 }

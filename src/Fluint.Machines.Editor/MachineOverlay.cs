@@ -18,11 +18,17 @@ using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Machines.Editor;
 
-/// <summary>Quiet marks for the joints of the level, and Play, Pause and Stop at the top of the 3D view. A level without joints looks as ever.</summary>
-/// <remarks>It also gives the time to the machines while a level is on the screen.</remarks>
-public sealed class MachineOverlay(IMachines? machines = null, ILocalizationManager? texts = null) : IMapOverlay
+/// <summary>
+///     Quiet marks for the joints of the level, and Play, Pause, Stop and Keep at the top of the 3D view. A level where nothing can move looks as ever. While it
+///     runs, a loose thing can be dragged and thrown.
+/// </summary>
+/// <remarks>It also gives the time to the level that is on the screen.</remarks>
+public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? loose = null, ILocalizationManager? texts = null) : IMapOverlay
 {
     private const float Button = 26, Top = 8, Padding = 8, TimeWidth = 52;
+
+    // A hand that shakes a little while it clicks does not mean to drag.
+    private const float Shake = 4;
 
     // The mark in the middle of what is selected would be in the way of its handles.
     private const float HandleReach = 14;
@@ -33,11 +39,16 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
     // Decided before the views are drawn: while they are, the list of them only has those that came first.
     private string? _barView;
 
+    // Whether anything is marked as loose, and the revision of the level when that was looked up.
+    private (LevelDocument? Document, long Revision, bool Is) _hasLoose;
+    private (LevelDocument Document, Entity Object, Vector3 Plane, Vector2 From, bool IsMoving)? _hand;
+
     private enum Part
     {
         None,
         Run,
         Stop,
+        Keep,
         Plate
     }
 
@@ -46,7 +57,7 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
         var document = context.Document;
         try
         {
-            machines?.Follow(document);
+            runner?.Follow(document);
         }
         catch (LevelEditException exception)
         {
@@ -55,6 +66,11 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
 
         _marks.Update(document);
         _barView = ViewOf(context);
+        if (_hasLoose.Document != document || _hasLoose.Revision != document.ContentRevision)
+        {
+            _hasLoose = (document, document.ContentRevision, HasLoose(document));
+        }
+
         var now = (document, document.Motion.Message);
         if (_said != now)
         {
@@ -68,7 +84,7 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
 
     public void Draw(IMapContext context, IMapPainter painter)
     {
-        if (_marks.All.Count == 0)
+        if (!IsShown)
         {
             return;
         }
@@ -91,11 +107,28 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
         {
             DrawBar(motion, painter);
         }
+
+        if (_hand is { IsMoving: true } hand && motion.PartOf(hand.Object) != null && painter.Pointer is { } end)
+        {
+            painter.Line(hand.Plane, TargetOf(painter.View, end, hand.Plane), ThemeColor.Accent, 1.5f);
+        }
+    }
+
+    private bool IsShown => _marks.All.Count > 0 || _hasLoose.Is;
+
+    private static bool HasLoose(LevelDocument document)
+    {
+        foreach (var _ in document.Registry.View<Loose>())
+        {
+            return true;
+        }
+
+        return false;
     }
 
     public bool TakesClick(IMapContext context, Vector2 point)
     {
-        return _marks.All.Count > 0 && (PartAt(context, point) != Part.None || MarkAt(context, point) != null);
+        return IsShown && (PartAt(context, point) != Part.None || MarkAt(context, point) != null || LooseAt(context, point) != null);
     }
 
     public void Click(IMapContext context, Vector2 point)
@@ -108,23 +141,100 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
             case Part.Stop:
                 Press(context, "stop");
                 break;
+            case Part.Keep:
+                Press(context, "keep");
+                break;
             case Part.None when MarkAt(context, point) is { } mark:
                 context.Session.Selection = LevelSelection.Of(mark.Id);
+                break;
+            case Part.None when LooseAt(context, point) is { } hit && context.Document.Registry.TryGetEntity(hit.Id, out var entity):
+                _hand = (context.Document, entity, hit.Point, point, false);
                 break;
         }
     }
 
+    // ---------------------------------------------------------------------------------------------------------
+    // Loose things by hand
+    // ---------------------------------------------------------------------------------------------------------
+
+    // Only while it runs. When it stands still, nothing would follow the hand, and a click means the block.
+    private MapHit? LooseAt(IMapContext context, Vector2 point)
+    {
+        if (loose == null || context.Document.Motion.State != MotionState.Playing || IsBusy(context))
+        {
+            return null;
+        }
+
+        var hits = context.Pick(point);
+        return hits.Count > 0 && context.Document.Registry.TryGetEntity(hits[0].Id, out var entity) && context.Document.Motion.PartOf(entity) is { IsLoose: true } ? hits[0] : null;
+    }
+
+    // The thing stays as far away from the viewer as it was.
+    private static Vector3 TargetOf(MapView view, Vector2 pointer, Vector3 plane)
+    {
+        var ray = view.RayAt(pointer);
+        return ray.At(Vector3.Dot(plane - ray.Origin, view.Forward) / Vector3.Dot(ray.Direction, view.Forward));
+    }
+
+    public void Drag(IMapContext context, Vector2 point)
+    {
+        if (_hand is not { } hand || loose == null || (!hand.IsMoving && Vector2.Distance(point, hand.From) < Shake))
+        {
+            return;
+        }
+
+        try
+        {
+            // The point it is held at is the one of the first call.
+            _hand = loose.Hold(hand.Document, hand.Object, hand.Plane, TargetOf(context.View, point, hand.Plane)) ? hand with { IsMoving = true } : null;
+        }
+        catch (LevelEditException exception)
+        {
+            _hand = null;
+            context.Say(exception.Message, true);
+        }
+    }
+
+    public void Release(IMapContext context, Vector2 point)
+    {
+        if (_hand is not { } hand)
+        {
+            return;
+        }
+
+        _hand = null;
+        if (hand.IsMoving)
+        {
+            loose?.LetGo(hand.Document);
+        }
+        else if (hand.Document == context.Document && context.Document.Motion.PartOf(hand.Object) != null)
+        {
+            context.Session.Selection = LevelSelection.Of(OuterOf(context.Document, hand.Object));
+        }
+    }
+
+    // What a click selects: the outermost group.
+    private static StableId OuterOf(LevelDocument document, Entity entity)
+    {
+        for (var i = 0; i < 64 && document.GroupOf(entity) is { } group; i++)
+        {
+            entity = group;
+        }
+
+        return document.IdOf(entity);
+    }
+
     private void Press(IMapContext context, string what)
     {
-        Run(machines, context.Document, what, message => context.Say(message, true));
+        Run(runner, context.Document, json => context.ExecuteJson(json), what, message => context.Say(message, true));
     }
 
     /// <summary>What the buttons do, here and in the panel.</summary>
-    public static void Run(IMachines? machines, LevelDocument document, string what, Action<string> say)
+    public static void Run(ILevelRunner? runner, LevelDocument document, Func<string, EditResult?>? edit, string what, Action<string> say)
     {
-        if (machines == null)
+        if (runner == null)
         {
-            say("The module that runs machines is not loaded.");
+            say("The module that runs the level is not loaded.");
             return;
         }
 
@@ -133,13 +243,23 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
             switch (what)
             {
                 case "play":
-                    machines.Play(document);
+                    runner.Play(document);
                     break;
                 case "pause":
-                    machines.Pause(document);
+                    runner.Pause(document);
+                    break;
+                case "keep" when edit != null:
+                    runner.Follow(document);
+                    if (edit("""{"op": "keep_places"}""") is { Ok: false, Error: { } error })
+                    {
+                        say(error.Message);
+                        break;
+                    }
+
+                    runner.Stop(document);
                     break;
                 default:
-                    machines.Stop(document);
+                    runner.Stop(document);
                     break;
             }
         }
@@ -176,11 +296,14 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
         return context.State.Panes.Keys.OrderBy(view => context.State.DirectionOf(view) != LevelView.Perspective).ThenBy(view => view.Length).ThenBy(view => view, StringComparer.Ordinal).FirstOrDefault();
     }
 
-    private static (Vector2 From, float Width) PlaceOf(LevelMotion motion, MapView view)
+    private (Vector2 From, float Width) PlaceOf(LevelMotion motion, MapView view)
     {
-        var width = motion.State == MotionState.Stopped ? Button : Button * 2 + TimeWidth;
+        var width = motion.State == MotionState.Stopped ? Button : Button * Buttons + TimeWidth;
         return (new Vector2(MathF.Round((view.Size.X - width) / 2), Top), width);
     }
+
+    // Without loose things there is nothing to keep.
+    private int Buttons => _hasLoose.Is ? 3 : 2;
 
     private Part PartAt(IMapContext context, Vector2 point)
     {
@@ -194,6 +317,7 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
         return inside.X < 0 || inside.Y < 0 || inside.X > width || inside.Y > Button ? Part.None
             : inside.X < Button ? Part.Run
             : inside.X < Button * 2 ? Part.Stop
+            : inside.X < Button * Buttons ? Part.Keep
             : Part.Plate;
     }
 
@@ -202,13 +326,13 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
         var (from, width) = PlaceOf(motion, painter.View);
         painter.Fill(from, from + new Vector2(width, Button), ThemeColor.Raised, 0.92f, 4);
         var pointer = painter.Pointer is { } at ? at - from : new Vector2(-1, -1);
-        var hot = pointer.Y is >= 0 and <= Button && pointer.X >= 0 && pointer.X < Math.Min(width, Button * 2) ? (int)(pointer.X / Button) : -1;
+        var hot = pointer.Y is >= 0 and <= Button && pointer.X >= 0 && pointer.X < Math.Min(width, Button * Buttons) ? (int)(pointer.X / Button) : -1;
         if (hot >= 0)
         {
             var corner = from + new Vector2(Button * hot, 0);
             painter.Fill(corner, corner + new Vector2(Button, Button), ThemeColor.Hover, 1, 4);
-            var hint = hot == 1 ? texts.Text("stop.hint", "Stop, and put everything back")
-                : motion.State == MotionState.Playing ? texts.Text("pause", "Pause") : texts.Text("play.hint", "Let the machines run");
+            var hint = hot == 2 ? texts.Text("keep.hint", "Keep it like this: what is loose stays where it lies now") : hot == 1 ? texts.Text("stop.hint", "Stop, and put everything back")
+                : motion.State == MotionState.Playing ? texts.Text("pause", "Pause") : texts.Text("play.hint", "Let everything run");
             painter.Label(from + new Vector2(width / 2, Button + 14), hint, ThemeColor.Text);
         }
 
@@ -230,6 +354,15 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
 
         middle += new Vector2(Button, 0);
         painter.Fill(middle - new Vector2(4.5f, 4.5f), middle + new Vector2(4.5f, 4.5f), ThemeColor.Text);
-        painter.Text(from + new Vector2(Button * 2 + Padding / 2, 6.5f), string.Create(CultureInfo.InvariantCulture, $"{motion.Time:0.0} s"), ThemeColor.Muted);
+        if (_hasLoose.Is)
+        {
+            // An arrow down onto a line: it is put down here.
+            middle += new Vector2(Button, 0);
+            painter.Fill(middle + new Vector2(-1, -5.5f), middle + new Vector2(1, 0), ThemeColor.Text);
+            painter.Triangle(middle + new Vector2(-4, -1), middle + new Vector2(4, -1), middle + new Vector2(0, 3), ThemeColor.Text);
+            painter.Fill(middle + new Vector2(-5, 4.5f), middle + new Vector2(5, 6), ThemeColor.Text);
+        }
+
+        painter.Text(from + new Vector2(Button * Buttons + Padding / 2, 6.5f), string.Create(CultureInfo.InvariantCulture, $"{motion.Time:0.0} s"), ThemeColor.Muted);
     }
 }

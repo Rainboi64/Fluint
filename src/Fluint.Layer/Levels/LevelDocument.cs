@@ -117,7 +117,7 @@ public sealed class LevelDocument
     public long ContentRevision => Revision + Prefabs.Version + Growths.Version;
 
     /// <summary>
-    ///     Where the parts of machines are while they run. Not part of the level either, and also not of <see cref="ContentRevision" />, because
+    ///     Where everything is that moves while the level runs. Not part of the level either, and also not of <see cref="ContentRevision" />, because
     ///     it changes all the time and only where things are.
     /// </summary>
     public LevelMotion Motion
