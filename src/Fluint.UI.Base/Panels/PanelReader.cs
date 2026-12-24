@@ -233,7 +233,7 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         return input.Action;
     }
 
-    public string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items)
+    public string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items, string? search = null)
     {
         Claim(id);
         string? chosen = null;
@@ -269,6 +269,13 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         ClaimScroll(id);
         content();
         below();
+    }
+
+    public void Side(string id, float width, Action main, Action side)
+    {
+        ClaimScroll(id);
+        main();
+        side();
     }
 
     public IDisposable Card()

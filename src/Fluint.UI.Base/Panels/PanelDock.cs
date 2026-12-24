@@ -99,7 +99,7 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
                 // Only for a moment, so it does not turn pale.
                 ImGui.PushStyleVar(ImGuiStyleVar.DisabledAlpha, isDisabled ? 1 : ImGui.GetStyle().DisabledAlpha);
                 ImGui.BeginDisabled(isDisabled);
-                host.Draw(id);
+                host.Draw(id, frame.Fingers);
                 ImGui.EndDisabled();
                 ImGui.PopStyleVar();
             }
@@ -206,14 +206,14 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         if (!PanelTree.IsAlike(now, before, false))
         {
             now = Inside(now, out var isOutside);
-            layout.Follow(now with { Closed = _applied!.Closed }, MovedIn(before, now));
+            layout.Follow(now with { Closed = _applied!.Closed, Instead = _applied.Instead }, MovedIn(before, now));
             // A hole that a panel left behind closes when the layout is applied once more.
             _applied = hasHole || isOutside ? Outdated : layout.Arrangement;
         }
         else if (IsResized(before, now))
         {
             now = Inside(now, out var isOutside);
-            layout.Follow(now with { Closed = _applied!.Closed }, null);
+            layout.Follow(now with { Closed = _applied!.Closed, Instead = _applied.Instead }, null);
             _applied = isOutside ? Outdated : layout.Arrangement;
         }
         else if (!PanelTree.IsAlike(now, before, true))
@@ -227,7 +227,7 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
 
     private void Adopt(PanelArrangement now, bool save)
     {
-        layout.Adopt(now with { Closed = _applied!.Closed }, save);
+        layout.Adopt(now with { Closed = _applied!.Closed, Instead = _applied.Instead }, save);
         _applied = layout.Arrangement;
     }
 

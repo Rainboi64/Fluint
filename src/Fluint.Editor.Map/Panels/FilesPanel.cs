@@ -31,6 +31,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
     private (FilesView View, string? Path, int Index) _chosen = (null!, null, -1);
     private readonly ICommandRunner? _commands;
     private readonly FilesLookup? _files;
+    private readonly InstancedView<IReadOnlyList<IFileOpener>> _openers;
     private readonly IVirtualFileSystem? _project;
     private readonly Thumbnails? _thumbnails;
     private IReadOnlySet<string> _expanded = new HashSet<string> { "" };
@@ -49,6 +50,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
         IImageReader? images = null) : base(packet, texts)
     {
         (_project, _commands) = (project, commands);
+        _openers = packet.ViewInstances<IReadOnlyList<IFileOpener>>(modules => [.. modules.OfType<IFileOpener>()]);
         _files = project == null ? null : new FilesLookup(project);
         _thumbnails = images == null ? null : new Thumbnails(images);
     }
@@ -455,9 +457,9 @@ public sealed class FilesPanel : MapPanel, IDisposable
         }
     }
 
-    private static bool CanOpen(FileEntry file)
+    private bool CanOpen(FileEntry file)
     {
-        return file.IsFolder || LevelFiles.IsLevel(file.Name) || LevelFiles.IsPrefab(file.Name) || LevelFiles.IsOld(file.Name);
+        return OpenerOf(file) != null || file.IsFolder || LevelFiles.IsLevel(file.Name) || LevelFiles.IsPrefab(file.Name) || LevelFiles.IsOld(file.Name);
     }
 
     private void Open(FileEntry file, MapWindow window)
@@ -465,6 +467,18 @@ public sealed class FilesPanel : MapPanel, IDisposable
         if (file.IsFolder)
         {
             GoTo(file.Path);
+        }
+        else if (OpenerOf(file) is { } opener)
+        {
+            try
+            {
+                opener.Open(file.Path, CommandContext.Current?.Caller.Name ?? "You");
+                _problem = null;
+            }
+            catch (Exception exception) when (exception is LevelEditException or PanelException)
+            {
+                _problem = exception.Message;
+            }
         }
         else if (!CanOpen(file))
         {
@@ -479,6 +493,12 @@ public sealed class FilesPanel : MapPanel, IDisposable
         {
             window.Controller.OpenFile?.Invoke(file.Path);
         }
+    }
+
+    // Whoever knows this kind of file: a module that can come and go.
+    private IFileOpener? OpenerOf(FileEntry file)
+    {
+        return file.IsFolder ? null : _openers.Value.FirstOrDefault(opener => opener.CanOpen(file.Path));
     }
 
     private void NewFolder(MapWindow window)

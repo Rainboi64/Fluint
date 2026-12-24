@@ -8,6 +8,7 @@ using Fluint.Layer;
 using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
+using Fluint.Layer.Input;
 using Fluint.Layer.Localization;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
@@ -81,13 +82,19 @@ public sealed class PanelLab : IDisposable
     /// <summary>One frame with these panels, one below the other.</summary>
     public int Frame(params string[] panels)
     {
+        return Frame(default(GestureSnapshot), panels);
+    }
+
+    /// <summary>The same, while something happens on the touchpad.</summary>
+    public int Frame(GestureSnapshot fingers, params string[] panels)
+    {
         ImGui.NewFrame();
         ImGui.SetNextWindowPos(Vector2.Zero);
         ImGui.SetNextWindowSize(new Vector2(300, 600));
         ImGui.Begin("panels", ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove);
         foreach (var panel in panels)
         {
-            Host.Draw(panel);
+            Host.Draw(panel, fingers);
         }
 
         ImGui.End();

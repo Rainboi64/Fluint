@@ -12,6 +12,7 @@ using System.Linq;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Input;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
@@ -45,10 +46,12 @@ public sealed class PanelHost : IPanelHost
 
     public PanelDrag? Dragged => _hand.Item;
 
-    public void Draw(string panel)
+    public string? Keyboard => _hand.Keyboard;
+
+    public void Draw(string panel, GestureSnapshot fingers = default)
     {
         _hand.Begin(_theme.Current);
-        var ui = UiFor(panel, panel);
+        var ui = UiFor(panel, panel, fingers);
         if (Find(panel) is not { } found)
         {
             // Its module was removed a moment ago. Whoever arranges the panels will notice on the next frame.
@@ -116,7 +119,7 @@ public sealed class PanelHost : IPanelHost
         }
     }
 
-    private ImGuiPanelUi UiFor(string panel, string id)
+    private ImGuiPanelUi UiFor(string panel, string id, GestureSnapshot fingers = default)
     {
         if (!_memories.TryGetValue(panel, out var memory))
         {
@@ -124,7 +127,7 @@ public sealed class PanelHost : IPanelHost
         }
 
         // Asked for when a picture is drawn and not before: commands can read panels in a program without a graphics card.
-        return new ImGuiPanelUi(id, _theme.Current, _language, memory, _hand, () => _packet.GetSingleton<IGraphicsDevice>().IsTextureOriginBottomLeft);
+        return new ImGuiPanelUi(id, _theme.Current, _language, memory, _hand, () => _packet.GetSingleton<IGraphicsDevice>().IsTextureOriginBottomLeft, fingers);
     }
 
     private PanelContent Use(string panel, PanelInput input)

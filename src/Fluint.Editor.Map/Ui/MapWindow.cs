@@ -323,6 +323,7 @@ public sealed class MapWindow : IDisposable
         {
             Alone = map.State.Maximised is { } view ? ViewPanel.IdOf(view) : null,
             IsHeld = IsAsking || map.IsDragging,
+            Fingers = window.GestureManager?.Snapshot ?? default,
             Update = Update
         });
         Placing.Update();
@@ -339,7 +340,7 @@ public sealed class MapWindow : IDisposable
 
             // Esc puts back what is dragged from a panel, and nothing else.
             var isPutBack = _panels.Dragged != null && ImGui.IsKeyPressed(ImGuiKey.Escape, false);
-            map.Update(window.InputManager, io.DeltaTime, over, !io.WantTextInput && !IsAsking && !hasPopup && !isPutBack,
+            map.Update(window.InputManager, io.DeltaTime, over, !io.WantTextInput && !IsAsking && !hasPopup && !isPutBack && _panels.Keyboard == null,
                 window.GestureManager?.Snapshot ?? default);
 
             // Every view says where it is when it is drawn. One that is closed or behind another tab does not.

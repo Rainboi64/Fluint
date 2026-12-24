@@ -27,6 +27,8 @@ internal sealed class PanelHand
     private DropAnswer? _answer;
     private int _frame = -1;
     private bool _isSpent;
+    private string? _keyboard;
+    private int _keptIn = -10;
     private DropAnswer? _shown;
 
     public PanelDrag? Item
@@ -43,6 +45,28 @@ internal sealed class PanelHand
 
     public bool IsLetGo => Item != null && ImGui.IsMouseReleased(ImGuiMouseButton.Left);
 
+    /// <summary>The panel with the canvas that has the keyboard, or null when nobody asked for it.</summary>
+    public string? Keyboard => ImGui.GetFrameCount() - _keptIn <= 1 ? _keyboard : null;
+
+    /// <summary>This panel shows a canvas that wants the keyboard.</summary>
+    /// <param name="panel">Its id.</param>
+    /// <param name="isPointed">Whether the mouse is on the panel, so that a click now means it.</param>
+    public void Keep(string panel, bool isPointed)
+    {
+        if (isPointed && IsClicked)
+        {
+            _keyboard = panel;
+        }
+
+        if (_keyboard == panel)
+        {
+            _keptIn = ImGui.GetFrameCount();
+        }
+    }
+
+    private static bool IsClicked => ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)
+                                                                                  || ImGui.IsMouseClicked(ImGuiMouseButton.Middle);
+
     /// <summary>Before every panel; does something only for the first one of a frame.</summary>
     public void Begin(ThemeValues theme)
     {
@@ -53,6 +77,11 @@ internal sealed class PanelHand
 
         _frame = ImGui.GetFrameCount();
         (_shown, _answer) = (_answer, null);
+        if (IsClicked)
+        {
+            _keyboard = null; // The panel that was meant takes it again in this frame.
+        }
+
         if (!ImGui.IsMouseDown(ImGuiMouseButton.Left) && !ImGui.IsMouseReleased(ImGuiMouseButton.Left))
         {
             (Item, _isSpent) = (null, false);

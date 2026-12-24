@@ -368,4 +368,96 @@ public class LayoutTests
         Assert.True(PanelTree.IsAlike(expected, text, true));
         Assert.Equal(expected.Floating[0] with { Area = null! }, text.Floating[0] with { Area = null! });
     }
+
+    [Fact]
+    public void APanelTakesThePlaceOfTheOtherViewsAndGivesItBack()
+    {
+        using var lab = new DockLab();
+        lab.Frames(6);
+        lab.Drag(DockLab.Corner + new Vector2(240, 300), DockLab.Corner + new Vector2(400, 300)); // The person has sizes of their own.
+        var before = lab.Layout.Arrangement;
+        Assert.Equal("You opened Extra.", lab.Layout.OpenBeside(Extra, Solid, "You")!.Text);
+        lab.Frames(6);
+        Assert.Equal([List, Extra, Solid, Details], [.. lab.Places.Keys]);
+        Assert.InRange(lab.Places[Extra].Size.Y, 660, 700);
+
+        // It is kept, also over a restart and a change of the sizes in between.
+        lab.Restart();
+        lab.Drag(new Vector2(lab.Places[Solid].Min.X - 1, 400), new Vector2(lab.Places[Solid].Min.X + 60, 400));
+        lab.Layout.Close(Extra, "You");
+        lab.Frames(6);
+        Assert.Equal(before.Main, lab.Layout.Arrangement.Main, AreSame);
+        Assert.Empty(lab.Layout.Arrangement.Instead);
+
+        // And again, as often as one wants. One step back brings the panel back too.
+        lab.Layout.OpenBeside(Extra, Solid, "You");
+        Assert.False(lab.Layout.IsOpen(Top));
+        lab.Layout.Close(Extra, "You");
+        Assert.True(lab.Layout.IsOpen(Top));
+        lab.Layout.Undo("You");
+        Assert.True(lab.Layout.IsOpen(Extra));
+        lab.Layout.Close(Extra, "You");
+        Assert.Equal(before.Main, lab.Layout.Arrangement.Main, AreSame);
+    }
+
+    [Fact]
+    public void WhatWasMovedMeanwhileStaysThereWhenTheViewsComeBack()
+    {
+        using var lab = new DockLab();
+        lab.Layout.OpenBeside(Extra, Solid, "You");
+        lab.Layout.Move(Solid, PanelSide.Tab, Details, "You");
+        lab.Layout.Close(Extra, "You");
+        Assert.Equal([List, Top, Details, Solid], PanelTree.PanelsOf(lab.Layout.Arrangement).ToArray());
+        lab.Frames(6);
+        Assert.Equal(3, lab.Places.Count);
+        lab.Layout.Reset("You");
+
+        // The person closed the view that had stayed. The others still come back.
+        lab.Layout.OpenBeside(Extra, Solid, "You");
+        lab.Layout.Close(Solid, "You");
+        lab.Layout.Close(Extra, "You");
+        Assert.Equal([List, Top, Details], PanelTree.PanelsOf(lab.Layout.Arrangement).ToArray());
+        lab.Layout.Reset("You");
+
+        // Somewhere else is where the person wants it from then on.
+        lab.Layout.OpenBeside(Extra, Solid, "You");
+        lab.Layout.Move(Extra, PanelSide.Tab, List, "You");
+        lab.Layout.Close(Extra, "You");
+        Assert.True(PanelTree.IsAlike(new DrawingWorkspace().Arrangement, lab.Layout.Arrangement, true));
+        lab.Layout.OpenBeside(Extra, Solid, "You");
+        Assert.Equal([List, Extra], PanelTree.TabsOf(lab.Layout.Arrangement, Extra)!.Panels);
+        Assert.True(lab.Layout.IsOpen(Top));
+    }
+
+    [Fact]
+    public void AViewThatWasClosedIsOpenedForThePanelAndClosedWithIt()
+    {
+        using var lab = new DockLab();
+        lab.Layout.Close(Solid, "You");
+        var before = lab.Layout.Arrangement;
+        lab.Layout.OpenBeside(Extra, Solid, "You");
+        Assert.Equal([List, Extra, Solid, Details], PanelTree.PanelsOf(lab.Layout.Arrangement).ToArray());
+        lab.Layout.Close(Extra, "You");
+        Assert.True(PanelTree.IsAlike(before, lab.Layout.Arrangement, true));
+
+        // Without any other view it simply goes beside.
+        lab.Layout.Close(Top, "You");
+        lab.Layout.Open(Solid, "You");
+        lab.Layout.OpenBeside(Extra, Solid, "You");
+        Assert.Empty(lab.Layout.Arrangement.Instead);
+        lab.Layout.Close(Extra, "You");
+        Assert.True(lab.Layout.IsOpen(Solid));
+        Assert.Contains("no panel", Assert.Throws<PanelException>(() => lab.Layout.OpenBeside("gone", Solid, "You")).Message);
+    }
+
+    // With the sizes. Lists of panels are not equal by themselves.
+    private static bool AreSame(PanelArea? one, PanelArea? other)
+    {
+        return (one, other) switch
+        {
+            (PanelTabs a, PanelTabs b) => a.Panels.SequenceEqual(b.Panels),
+            (PanelSplit a, PanelSplit b) => a.Direction == b.Direction && MathF.Abs(a.Share - b.Share) < 0.002f && AreSame(a.First, b.First) && AreSame(a.Second, b.Second),
+            _ => one == null && other == null
+        };
+    }
 }

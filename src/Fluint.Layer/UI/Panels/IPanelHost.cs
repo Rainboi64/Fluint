@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using Fluint.Layer.Input;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.UI.Panels;
@@ -26,7 +27,18 @@ public interface IPanelHost : IModule
     ///     Draws a panel into the window that is being drawn. It never throws because of the panel: when that fails, the error is
     ///     shown in its place, with a button to try again.
     /// </summary>
-    void Draw(string panel);
+    /// <param name="panel">The id of the panel.</param>
+    /// <param name="fingers">What happens on the touchpad in this frame, for a canvas under the mouse.</param>
+    void Draw(string panel, GestureSnapshot fingers = default);
+
+    /// <summary>
+    ///     The panel with a canvas that has the keyboard, because the person clicked into it, or null. Until they click somewhere else,
+    ///     keys mean something there and nothing in the rest of the editor.
+    /// </summary>
+    string? Keyboard
+    {
+        get;
+    }
 
     /// <summary>What a panel shows now, whether or not it is on the screen.</summary>
     /// <exception cref="PanelException">There is no such panel.</exception>
