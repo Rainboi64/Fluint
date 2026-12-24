@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Fluint.Layer.Commands;
+using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Levels;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -421,5 +422,36 @@ public sealed class TrashEmpty(LevelWorkspace? workspace = null, IVirtualFileSys
     {
         var count = Project.EmptyTrash();
         return Answer(new { Removed = count }, count == 0 ? "The trash was empty." : $"Emptied the trash. {count} deletions can no longer be undone.");
+    }
+}
+
+[Command("file-place", "Places a file of the project in the current level, as when it is dragged into a view: a prefab becomes a linked copy. " +
+                       "It is one undo step.", Access = CommandAccess.Write)]
+public sealed class FilePlace(ModulePacket packet, LevelWorkspace? workspace = null, IVirtualFileSystem? project = null, ILevelEditor? editor = null)
+    : FileCommand<FilePlace.Arguments>(workspace, project)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        Existing(arguments.File);
+        var operation = packet.GetInstances().OfType<IFilePlacer>().ToList().Place(arguments.File, RequiredVector("position", arguments.Position));
+        var result = Need(editor).ExecuteJson(Session, operation.ToJsonString());
+        return result.Ok ? Answer(result.Brief(Level), result.Summary(Level)) : Failed(result.Error!, result, "Nothing was changed. ");
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The file, such as \"prefabs/door.prefab\".")]
+        public required string File
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Where it goes: x (east), y (up), z (south), in metres. It snaps to your grid.")]
+        public required float[] Position
+        {
+            get;
+            init;
+        }
     }
 }
