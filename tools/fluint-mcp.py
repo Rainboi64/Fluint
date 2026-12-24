@@ -14,7 +14,9 @@ The folder defaults to output/debug/AnyCPU in this repository. Needs only Python
 import argparse
 import json
 import pathlib
+import signal
 import sys
+import threading
 import urllib.error
 import urllib.request
 
@@ -33,8 +35,9 @@ class Fluint:
         self.url = f"http://127.0.0.1:{port}/mcp"
         self.hello = None  # the agent's own "initialize", repeated when Fluint was restarted
         self.session = None
+        self.lock = threading.Lock()  # for connecting
 
-    def post(self, message):
+    def post(self, message, method="POST", timeout=300):
         try:
             token = self.token_file.read_text().strip()
         except OSError:
@@ -49,11 +52,11 @@ class Fluint:
         if self.session:
             headers["Mcp-Session-Id"] = self.session
 
-        request = urllib.request.Request(self.url, json.dumps(message).encode(), headers)
+        request = urllib.request.Request(self.url, json.dumps(message).encode(), headers, method=method)
         # No proxy: this only ever talks to this computer.
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         try:
-            with opener.open(request, timeout=300) as response:
+            with opener.open(request, timeout=timeout) as response:
                 self.session = response.headers.get("Mcp-Session-Id") or self.session
                 body = response.read().decode()
         except urllib.error.HTTPError:
@@ -81,16 +84,28 @@ class Fluint:
             self.hello, self.session = message, None
             return self.post(message)
 
-        if self.hello and not self.session:
-            self.connect()
+        with self.lock:
+            if self.hello and not self.session:
+                self.connect()
+            session = self.session
 
         try:
             return self.post(message)
         except urllib.error.HTTPError as error:
             if error.code != 404 or not self.hello:
                 raise
-            self.connect()  # Fluint was restarted and does not know the old session
+            with self.lock:
+                if self.session in (session, None):
+                    self.connect()  # Fluint was restarted and does not know the old session
             return self.post(message)
+
+    def goodbye(self):
+        """Tells Fluint that the agent has gone, so that no message of the chat waits for it."""
+        if self.session:
+            try:
+                self.post(None, "DELETE", 2)
+            except (Offline, OSError, ValueError):
+                pass
 
 
 def offline_answer(message):
@@ -114,32 +129,55 @@ def offline_answer(message):
     return {"error": {"code": -32000, "message": OFFLINE}}
 
 
+def handle(fluint, message, printing):
+    try:
+        answers = fluint.send(message)
+    except Offline:
+        fluint.session = None
+        answers = [offline_answer(message)]
+    except (urllib.error.HTTPError, ValueError) as error:
+        answers = [{"error": {"code": -32000, "message": f"Fluint refused the request: {error}"}}]
+
+    if "id" not in message:
+        return  # a notification has no answer
+    for answer in answers:
+        if message["method"] == "tools/list" and answer.get("result", {}).get("tools"):
+            CACHE.parent.mkdir(parents=True, exist_ok=True)
+            CACHE.write_text(json.dumps(answer["result"]))
+        with printing:
+            print(json.dumps({"jsonrpc": "2.0", "id": message["id"]} | answer), flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Connects an AI agent to a running Fluint editor.")
     parser.add_argument("folder", nargs="?", default=ROOT / "output" / "debug" / "AnyCPU")
     parser.add_argument("--port", type=int, default=47130)
     options = parser.parse_args()
     fluint = Fluint(options.folder, options.port)
+    printing = threading.Lock()
+    running = []
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 
-    for line in sys.stdin:
-        if not line.strip():
-            continue
-        message = json.loads(line)
-        try:
-            answers = fluint.send(message)
-        except Offline:
-            fluint.session = None
-            answers = [offline_answer(message)]
-        except (urllib.error.HTTPError, ValueError) as error:
-            answers = [{"error": {"code": -32000, "message": f"Fluint refused the request: {error}"}}]
+    try:
+        for line in sys.stdin:
+            if not line.strip():
+                continue
+            message = json.loads(line)
+            if message.get("method") != "tools/call":
+                handle(fluint, message, printing)
+                continue
 
-        if "id" not in message:
-            continue  # a notification has no answer
-        for answer in answers:
-            if message["method"] == "tools/list" and answer.get("result", {}).get("tools"):
-                CACHE.parent.mkdir(parents=True, exist_ok=True)
-                CACHE.write_text(json.dumps(answer["result"]))
-            print(json.dumps({"jsonrpc": "2.0", "id": message["id"]} | answer), flush=True)
+            # On its own thread: chat-wait takes minutes, and the agent may want something else meanwhile.
+            thread = threading.Thread(target=handle, args=(fluint, message, printing), daemon=True)
+            thread.start()
+            if message.get("params", {}).get("name") != "chat-wait":
+                running = [other for other in running if other.is_alive()] + [thread]
+        for thread in running:
+            thread.join()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        fluint.goodbye()
 
 
 if __name__ == "__main__":

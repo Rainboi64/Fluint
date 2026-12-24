@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using Fluint.Layer.Commands;
 
 namespace Fluint.SDK.Base;
@@ -16,6 +17,8 @@ namespace Fluint.SDK.Base;
 public class CommandGateway : ICommandGateway
 {
     private readonly ICommandAuditLog _audit;
+    private readonly Dictionary<CommandCaller, ICommandFollower> _followers = [];
+    private readonly Lock _gate = new();
     private readonly ICommandAccessPolicy _policy;
     private readonly ICommandRegistry _registry;
     private readonly ICommandRunner _runner;
@@ -48,20 +51,70 @@ public class CommandGateway : ICommandGateway
             .ToList();
     }
 
+    public IDisposable Follow(CommandCaller caller, ICommandFollower follower)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        ArgumentNullException.ThrowIfNull(follower);
+        lock (_gate)
+        {
+            _followers[caller] = follower;
+        }
+
+        return new Following(this, caller, follower);
+    }
+
+    public void Leave(CommandCaller caller)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        FollowerOf(caller)?.Left();
+    }
+
+    private ICommandFollower FollowerOf(CommandCaller caller)
+    {
+        lock (_gate)
+        {
+            return _followers.GetValueOrDefault(caller);
+        }
+    }
+
+    private sealed class Following(CommandGateway gateway, CommandCaller caller, ICommandFollower follower) : IDisposable
+    {
+        public void Dispose()
+        {
+            lock (gateway._gate)
+            {
+                if (ReferenceEquals(gateway._followers.GetValueOrDefault(caller), follower))
+                {
+                    gateway._followers.Remove(caller);
+                }
+            }
+        }
+    }
+
     public CommandResult Invoke(CommandCaller caller, string name, JsonElement arguments)
     {
-        var text = arguments.ValueKind == JsonValueKind.Undefined ? null : arguments.GetRawText();
-        return Invoke(caller, name, text, (runner, context) => runner.Run(name, arguments, context));
+        return Invoke(caller, name, arguments, false);
     }
 
     public CommandResult Invoke(CommandCaller caller, string name, IReadOnlyList<string> tokens)
     {
+        return Invoke(caller, name, tokens, false);
+    }
+
+    private CommandResult Invoke(CommandCaller caller, string name, JsonElement arguments, bool isInner)
+    {
+        var text = arguments.ValueKind == JsonValueKind.Undefined ? null : arguments.GetRawText();
+        return Invoke(caller, name, text, (runner, context) => runner.Run(name, arguments, context), isInner);
+    }
+
+    private CommandResult Invoke(CommandCaller caller, string name, IReadOnlyList<string> tokens, bool isInner)
+    {
         var text = tokens is null || tokens.Count == 0 ? null : JsonSerializer.Serialize(tokens);
-        return Invoke(caller, name, text, (runner, context) => runner.Run(name, tokens, context));
+        return Invoke(caller, name, text, (runner, context) => runner.Run(name, tokens, context), isInner);
     }
 
     private CommandResult Invoke(CommandCaller caller, string name, string arguments,
-        Func<ICommandRunner, CommandContext, CommandResult> run)
+        Func<ICommandRunner, CommandContext, CommandResult> run, bool isInner)
     {
         ArgumentNullException.ThrowIfNull(caller);
 
@@ -91,10 +144,13 @@ public class CommandGateway : ICommandGateway
             // The command is told who called it. If it runs other commands, those come back here as calls
             // of the same caller: checked by the policy and written to the log like any other.
             var context = new CommandContext(caller,
-                (inner, tokens) => Invoke(caller, inner, tokens),
-                (inner, json) => Invoke(caller, inner, json));
+                (inner, tokens) => Invoke(caller, inner, tokens, true),
+                (inner, json) => Invoke(caller, inner, json, true));
 
-            result = run(_runner, context) ?? CommandResult.Unknown;
+            // Whoever follows the caller sees what was asked for, not the commands that it consists of.
+            result = (!isInner && FollowerOf(caller) is { } follower
+                ? follower.Run(command, arguments, () => run(_runner, context) ?? CommandResult.Unknown)
+                : run(_runner, context)) ?? CommandResult.Unknown;
         }
         catch (Exception e)
         {

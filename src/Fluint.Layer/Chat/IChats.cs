@@ -43,6 +43,16 @@ public interface IChats : IModule
     /// <summary>The key an agent needs from the person, or null.</summary>
     ChatKey? KeyOf(string agent);
 
+    /// <summary>Whether an agent that is not always there could answer now. Null when that is no question.</summary>
+    ChatAgentState? StateOf(string agent);
+
+    /// <summary>
+    ///     Who answers when the person has not just chosen somebody: the wanted agent, or the first there is. When that one has no
+    ///     key yet and another one waits for a message without needing one, it is the one that waits.
+    /// </summary>
+    /// <returns>An empty text when there is no agent.</returns>
+    string AgentFor(string? wanted);
+
     /// <summary>
     ///     Brings <see cref="LevelWorkspace.Chats" /> up to date with the files. Cheap when nothing changed: call it before
     ///     every look.

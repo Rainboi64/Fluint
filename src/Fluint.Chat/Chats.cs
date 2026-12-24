@@ -53,6 +53,7 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
     private readonly ISecrets? _secrets;
     private readonly LevelWorkspace _workspace;
     private bool _isDisposed;
+    private (string Name, long LookedAt, bool Has) _key = ("", 0, false);
 
     public Chats(LevelWorkspace workspace, IVirtualFileSystem files, ICommandGateway gateway, IMainThreadDispatcher dispatcher,
         ModulePacket packet, ILevelEditor? editor = null, IInputScript? inputScript = null, ISecrets? secrets = null)
@@ -79,6 +80,19 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
     public ChatKey? KeyOf(string agent)
     {
         return Find(agent)?.Key;
+    }
+
+    public ChatAgentState? StateOf(string agent)
+    {
+        return Find(agent)?.State;
+    }
+
+    public string AgentFor(string? wanted)
+    {
+        var module = (wanted == null ? null : Find(wanted)) ?? Modules().FirstOrDefault();
+        return module is { Key: { } key } && Modules().FirstOrDefault(other => other is { Key: null, State.IsReady: true }) is { } waiting && !HasKey(key)
+            ? waiting.Name
+            : module?.Name ?? "";
     }
 
     public void Refresh()
@@ -109,7 +123,7 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
         {
             var newest = World.Agents().Where(IsMine).OrderByDescending(chat => World.Get<ChatFile>(chat)?.Changed ?? DateTime.MaxValue)
                 .Select(chat => World.Get<Agent>(chat)!.Value.Name).FirstOrDefault(name => Find(name) != null);
-            var module = Require(agent ?? newest ?? Agents.FirstOrDefault());
+            var module = Require(agent ?? (AgentFor(newest) is { Length: > 0 } usual ? usual : null));
             var chat = World.Add(World.Player(_workspace.Map.User), new Agent(module.Name, ""));
             World.Set(chat, new Model(ModelFor(module, model)));
             return chat;
@@ -155,7 +169,14 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
             }
 
             var agent = World.Get<Agent>(chat)!.Value;
-            var module = Require(agent.Name);
+            var module = Require(Find(agent.Name) == null ? agent.Name : AgentFor(agent.Name));
+            if (module.Name != agent.Name)
+            {
+                agent = agent with { Name = module.Name };
+                World.Set(chat, agent);
+                World.Set(chat, new Model(ModelFor(module, null)));
+            }
+
             text = text.Trim();
             if (agent.Title.Length == 0)
             {
@@ -280,7 +301,6 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
 
     internal async Task<string> RunAsync(RunningAnswer answer, string command, string input)
     {
-        var stop = answer.Stopping;
         var arguments = default(JsonElement);
         string? mistake = null;
         try
@@ -294,39 +314,43 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
         }
 
         var descriptor = _gateway.List(answer.Caller).FirstOrDefault(offered => offered.Descriptor.Name == command)?.Descriptor;
-        var (call, before) = await OnMain(() => BeginCall(answer, new ToolCall(Hide(command), Hide(input), "", ToolCallState.Running))).WaitAsync(stop).ConfigureAwait(false);
-        CommandResult result;
-        if (mistake != null)
-        {
-            result = CommandResult.Error(mistake);
-            await OnMain(() => EndCall(answer, call, before, result)).WaitAsync(stop).ConfigureAwait(false);
-        }
-        else if (descriptor is { Thread: CommandThread.Caller })
+        return TextOf(await NoteAsync(answer, answer.Caller, command, input, mistake == null && descriptor != null ? descriptor.Thread : CommandThread.Main,
+            () => mistake != null ? CommandResult.Error(mistake) : _gateway.Invoke(answer.Caller, command, arguments)).ConfigureAwait(false));
+    }
+
+    /// <summary>Runs a command and notes with the answer that it ran and what it changed.</summary>
+    /// <param name="answer">For which answer.</param>
+    /// <param name="caller">In whose name it changes levels.</param>
+    /// <param name="command">Its name.</param>
+    /// <param name="input">The arguments as JSON.</param>
+    /// <param name="thread">Where it runs.</param>
+    /// <param name="run">Runs it.</param>
+    internal async Task<CommandResult> NoteAsync(RunningAnswer answer, CommandCaller caller, string command, string input, CommandThread thread, Func<CommandResult> run)
+    {
+        var stop = answer.Stopping;
+        var (call, before) = await OnMain(() => BeginCall(answer, caller, new ToolCall(Hide(command), Hide(input), "", ToolCallState.Running))).WaitAsync(stop).ConfigureAwait(false);
+        if (thread == CommandThread.Caller)
         {
             // It may wait for the main thread, or for the person: nobody else has to wait with it. When the answer is stopped
             // it goes on, and what it changed is still noted.
             var work = Task.Run(async () =>
             {
-                var outcome = _gateway.Invoke(answer.Caller, command, arguments);
-                await OnMain(() => EndCall(answer, call, before, outcome)).ConfigureAwait(false);
+                var outcome = run();
+                await OnMain(() => EndCall(answer, caller, call, before, outcome)).ConfigureAwait(false);
                 return outcome;
             }, CancellationToken.None);
-            result = await work.WaitAsync(stop).ConfigureAwait(false);
-        }
-        else
-        {
-            // In one piece, so that everything that is new afterwards was done by this command.
-            result = await OnMain(() =>
-            {
-                RequireRunning(answer);
-                var steps = Steps(answer, true);
-                var outcome = _gateway.Invoke(answer.Caller, command, arguments);
-                EndCall(answer, call, steps, outcome);
-                return outcome;
-            }).WaitAsync(stop).ConfigureAwait(false);
+            return await work.WaitAsync(stop).ConfigureAwait(false);
         }
 
-        return TextOf(result);
+        // In one piece, so that everything that is new afterwards was done by this command.
+        return await OnMain(() =>
+        {
+            RequireRunning(answer);
+            var steps = Steps(caller, true);
+            var outcome = run();
+            EndCall(answer, caller, call, steps, outcome);
+            return outcome;
+        }).WaitAsync(stop).ConfigureAwait(false);
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -525,16 +549,16 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
         }
     }
 
-    private (StableId Call, Dictionary<LevelSession, LevelUndoStep[]> Before) BeginCall(RunningAnswer answer, ToolCall call)
+    private (StableId Call, Dictionary<LevelSession, LevelUndoStep[]> Before) BeginCall(RunningAnswer answer, CommandCaller caller, ToolCall call)
     {
         RequireRunning(answer);
         Copy(answer);
         var id = World.Add(answer.Id, call);
         _files.SaveSoon(answer.Chat);
-        return (id, Steps(answer, false));
+        return (id, Steps(caller, false));
     }
 
-    private bool EndCall(RunningAnswer answer, StableId call, Dictionary<LevelSession, LevelUndoStep[]> before, CommandResult result)
+    private bool EndCall(RunningAnswer answer, CommandCaller caller, StableId call, Dictionary<LevelSession, LevelUndoStep[]> before, CommandResult result)
     {
         if (World.Get<ToolCall>(call) is not { } running)
         {
@@ -547,25 +571,25 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
             State = result.Status == CommandStatus.Failure ? ToolCallState.Failed : ToolCallState.Done,
             Answer = text.Length > ChatWorld.LongestKeptAnswer ? text[..ChatWorld.LongestKeptAnswer] + " …" : text
         });
-        Note(answer, before);
+        Note(answer, caller, before);
         _files.SaveSoon(answer.Chat);
         return true;
     }
 
     /// <summary>The undo steps in all open levels: of the agent, and of the person when a command works in their name, like those of the map editor.</summary>
-    private Dictionary<LevelSession, LevelUndoStep[]> Steps(RunningAnswer answer, bool withPerson)
+    private Dictionary<LevelSession, LevelUndoStep[]> Steps(CommandCaller caller, bool withPerson)
     {
-        var user = answer.Caller.ToString();
+        var user = caller.ToString();
         return _workspace.Documents.SelectMany(document => document.Sessions)
             .Where(session => session.Kind == LevelUserKind.Agent ? session.User == user : withPerson)
             .ToDictionary(session => session, session => session.History.Undo.ToArray());
     }
 
-    private void Note(RunningAnswer answer, Dictionary<LevelSession, LevelUndoStep[]> before)
+    private void Note(RunningAnswer answer, CommandCaller caller, Dictionary<LevelSession, LevelUndoStep[]> before)
     {
         // A session that began with this command had no steps before.
         var withPerson = before.Keys.Any(session => session.Kind != LevelUserKind.Agent);
-        foreach (var (session, steps) in Steps(answer, withPerson))
+        foreach (var (session, steps) in Steps(caller, withPerson))
         {
             var old = before.GetValueOrDefault(session) ?? [];
             var added = steps.Except(old, ReferenceEqualityComparer.Instance).Cast<LevelUndoStep>().ToList();
@@ -708,6 +732,17 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
     private IEnumerable<IChatAgent> Modules()
     {
         return _packet.GetInstances<IChatAgent>().Where(module => !_leaving.Contains(module));
+    }
+
+    // Not asked on every frame, because that is a question to the system.
+    private bool HasKey(ChatKey key)
+    {
+        if (_key.Name != key.Name || Environment.TickCount64 - _key.LookedAt > 2000)
+        {
+            _key = (key.Name, Environment.TickCount64, _secrets is { Unavailable: null } && _secrets.Has(key.Name));
+        }
+
+        return _key.Has;
     }
 
     private IChatAgent? Find(string name)
