@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Commands;
+using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI.Panels;
 
 namespace Fluint.UI.Base.Panels;
@@ -62,6 +63,8 @@ public abstract class PanelCommand<TArguments> : Command<TArguments> where TArgu
         Add("mark", control.Look?.Mark?.Text);
         Add("button", control.Look?.Button?.Label);
         Add("hint", control.Hint);
+        Add("offers", control.Offers is { } item ? $"{item.Kind} {item.Value}" : null);
+        Add("takes_drops", control.TakesDrops ? true : null);
         data["enabled"] = control.IsEnabled;
         Add("person_only", control.IsPersonOnly ? true : null);
         return data;
@@ -219,5 +222,67 @@ public sealed class PanelPressCommand(IPanelHost host) : PanelCommand<PanelPress
             get;
             init;
         } = RowAction.Select;
+    }
+}
+
+[Command("panel-drop", "Drags what one control offers to another one that takes_drops, also in another panel, as a person would with the mouse: a file " +
+                       "onto a folder or into a view. A control with person_only refuses.", Access = CommandAccess.Write)]
+public sealed class PanelDropCommand(IPanelHost host) : PanelCommand<PanelDropCommand.Arguments>
+{
+    protected override CommandResult Answer(Arguments arguments)
+    {
+        if (arguments.X == null != (arguments.Y == null))
+        {
+            throw new PanelException("Give both x and y, or neither.");
+        }
+
+        Vector2? position = arguments is { X: { } x, Y: { } y } ? new Vector2(x, y) : null;
+        return Outcome(host.Drop(arguments.Panel, arguments.Control, arguments.ToPanel ?? arguments.Panel, arguments.ToControl, position), arguments.ToControl,
+            $"Dropped {arguments.Control} on {arguments.ToControl}.");
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The id of the panel with the control that offers something.")]
+        public required string Panel
+        {
+            get;
+            init;
+        }
+
+        [Parameter("The id of that control, from panel-read.")]
+        public required string Control
+        {
+            get;
+            init;
+        }
+
+        [Parameter("The id of the control it is dropped on.")]
+        public required string ToControl
+        {
+            get;
+            init;
+        }
+
+        [Parameter("The panel of that control. The same one when left out.")]
+        public string? ToPanel
+        {
+            get;
+            init;
+        }
+
+        [Parameter("How far from the left edge of that control, in points. The middle or whatever suits it when left out.")]
+        public float? X
+        {
+            get;
+            init;
+        }
+
+        [Parameter("How far from its upper edge.")]
+        public float? Y
+        {
+            get;
+            init;
+        }
     }
 }

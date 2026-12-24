@@ -249,7 +249,7 @@ public sealed class PanelTests
         using var lab = new PanelLab();
         var commands = lab.Gateway.List(PanelLab.Agent).Select(command => command.Descriptor).Where(command => command.Name.StartsWith("panel")).ToList();
 
-        Assert.Equal([("panel-press", CommandAccess.Write), ("panel-read", CommandAccess.Read), ("panel-set", CommandAccess.Write), ("panels", CommandAccess.Read)],
+        Assert.Equal([("panel-drop", CommandAccess.Write), ("panel-press", CommandAccess.Write), ("panel-read", CommandAccess.Read), ("panel-set", CommandAccess.Write), ("panels", CommandAccess.Read)],
             commands.Select(command => (command.Name, command.Access)).Order());
         Assert.All(commands, command => Assert.Equal(CommandThread.Main, command.Thread));
     }

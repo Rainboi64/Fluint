@@ -13,6 +13,7 @@ using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 
@@ -21,6 +22,7 @@ namespace Fluint.UI.Base.Panels;
 /// <inheritdoc cref="IPanelHost" />
 public sealed class PanelHost : IPanelHost
 {
+    private readonly PanelHand _hand = new();
     private readonly ILocalizationManager _language;
     private readonly ILogger _logger;
     private readonly Dictionary<string, PanelMemory> _memories = new(StringComparer.Ordinal);
@@ -41,8 +43,11 @@ public sealed class PanelHost : IPanelHost
 
     public IReadOnlyList<PanelInfo> Panels => [.. _panels.Value.Select(InfoOf)];
 
+    public PanelDrag? Dragged => _hand.Item;
+
     public void Draw(string panel)
     {
+        _hand.Begin(_theme.Current);
         var ui = UiFor(panel, panel);
         if (Find(panel) is not { } found)
         {
@@ -92,6 +97,25 @@ public sealed class PanelHost : IPanelHost
             : Use(panel, new PanelInput(control, null, action));
     }
 
+    public PanelContent Drop(string fromPanel, string fromControl, string toPanel, string toControl, Vector2? position = null)
+    {
+        Need(toPanel);
+        var from = Read(fromPanel).Controls.FirstOrDefault(control => control.Id == fromControl)
+                   ?? throw new PanelException($"There is no control \"{fromControl}\" in the panel \"{fromPanel}\" now. Read the panel again.");
+        return from switch
+        {
+            { Offers: null } => throw Refused("There is nothing to pick up."),
+            { IsPersonOnly: true } => throw Refused("Only the person at the screen can use it. Ask them."),
+            { IsEnabled: false } => throw Refused("It is disabled now."),
+            _ => Use(toPanel, new PanelInput(toControl, null, Drop: new PanelDrop(from.Offers, position)))
+        };
+
+        PanelException Refused(string reason)
+        {
+            return new PanelException($"\"{fromControl}\" in the panel \"{fromPanel}\": {reason}");
+        }
+    }
+
     private ImGuiPanelUi UiFor(string panel, string id)
     {
         if (!_memories.TryGetValue(panel, out var memory))
@@ -100,7 +124,7 @@ public sealed class PanelHost : IPanelHost
         }
 
         // Asked for when a picture is drawn and not before: commands can read panels in a program without a graphics card.
-        return new ImGuiPanelUi(id, _theme.Current, _language, memory, () => _packet.GetSingleton<IGraphicsDevice>().IsTextureOriginBottomLeft);
+        return new ImGuiPanelUi(id, _theme.Current, _language, memory, _hand, () => _packet.GetSingleton<IGraphicsDevice>().IsTextureOriginBottomLeft);
     }
 
     private PanelContent Use(string panel, PanelInput input)

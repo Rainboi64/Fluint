@@ -7,6 +7,7 @@
 #nullable enable
 
 using System.Collections.Generic;
+using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.UI.Panels;
@@ -45,7 +46,18 @@ public sealed record PanelPicture(string Value, string Label, PanelIcon Icon, st
 /// <param name="Mark">A dot at the right.</param>
 /// <param name="Button">A button at the right end.</param>
 public sealed record RowLook(PanelIcon? Icon = null, ThemeColor IconColor = ThemeColor.Muted, bool IsFaded = false, RowMark? Mark = null,
-    RowButton? Button = null);
+    RowButton? Button = null)
+{
+    /// <summary>
+    ///     A picture from the graphics card instead of the icon, for a list of tiles. Its first row of pixels was given to the card
+    ///     first, as with <see cref="ITextureFactory.CreateTexture(int, int)" />. It keeps its shape.
+    /// </summary>
+    public TextureView? Picture
+    {
+        get;
+        init;
+    }
+}
 
 /// <param name="Color">The colour of the dot.</param>
 /// <param name="Text">What it means. Shown when the mouse rests on the row.</param>
