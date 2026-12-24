@@ -11,6 +11,7 @@ using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
 using Fluint.Levels.Tests;
 using Xunit;
@@ -27,7 +28,8 @@ internal sealed class MapDriver : IDisposable
     {
         Host = host ?? new TestHost(workspace: new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-map-").FullName));
         tools ??= [new SelectTool(), new BlockTool()];
-        Map = new MapController(Host.Workspace, Host.Editor, Host.Documents, Host.Packet.GetSingleton<ISolidTriangulator>(), () => tools, prefabs: Host.Packet.GetSingleton<IPrefabs>());
+        Map = new MapController(Host.Workspace, Host.Editor, Host.Documents, Host.Packet.GetSingleton<ISolidTriangulator>(), () => tools, prefabs: Host.Packet.GetSingleton<IPrefabs>(),
+            materials: Host.Packet.GetSingleton<IMaterials>());
 
         // Four views of 398 x 298 points. The flat ones show 1 metre as 40 points, with the origin in the middle.
         foreach (var view in new[] { LevelView.Top, LevelView.Front, LevelView.Side })
