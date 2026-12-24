@@ -147,6 +147,18 @@ internal abstract class PanelRules(string panel, ILocalizationManager language)
         }
     }
 
+    protected static string WriteColor(uint color)
+    {
+        return $"#{color & 0xFFFFFF:X6}";
+    }
+
+    protected static bool TryReadColor(string text, out uint color)
+    {
+        var digits = text.Trim().TrimStart('#');
+        color = 0;
+        return digits.Length == 6 && uint.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out color);
+    }
+
     private static string Words(string id)
     {
         // "materials.wall_color" is "Wall color".

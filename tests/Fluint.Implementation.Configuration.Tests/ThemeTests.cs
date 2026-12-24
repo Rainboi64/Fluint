@@ -357,6 +357,67 @@ public class ThemeTests : IDisposable
         Assert.Throws<ThemeException>(() => theme.Undo("tester"));
     }
 
+    [Fact]
+    public void ADragIsOneUndoStepAndIsSavedWhenItIsOver()
+    {
+        var theme = Start();
+        Set(theme, "text", "#112233");
+        _log.Told.Clear();
+        Drag("#100000", false);
+        for (var i = 2; i <= 9; i++)
+        {
+            Assert.NotNull(Drag($"#{i}00000", true));
+        }
+
+        Assert.Null(Drag("#900000", true));
+        Assert.Equal("tester changed Accent, #ED6AFF to #900000.", theme.LastChange!.Text);
+        Assert.Equal(0x900000u, theme.Current[ThemeColor.Accent]);
+        Assert.Equal("#100000", InFile("Colors", "Accent"));
+        Assert.True(SpinWait.SpinUntil(() => theme.Current != null && InFile("Colors", "Accent") == "#900000", 5000));
+        Assert.Equal(0x900000u, theme.Current[ThemeColor.Accent]);
+        Assert.Equal(2, _log.Told.Count); // Where it began and where it ended.
+
+        theme.Undo("tester");
+        Assert.Equal(0xED6AFFu, theme.Current[ThemeColor.Accent]);
+        Assert.Equal(0x112233u, theme.Current[ThemeColor.Text]);
+
+        // What does not go on with the newest change is one of its own.
+        Drag("#200000", true);
+        Set(theme, "text", "#445566");
+        Drag("#300000", true);
+        theme.Undo("tester");
+        Assert.Equal(0x200000u, theme.Current[ThemeColor.Accent]);
+        return;
+
+        ThemeChange Drag(string color, bool amend)
+        {
+            return theme.Set([KeyValuePair.Create("accent", color)], "tester", amend);
+        }
+    }
+
+    [Fact]
+    public void ADragIsNotLostByWhatComesRightAfterIt()
+    {
+        var theme = Start();
+        Drag("#100000", "#200000");
+        // Somebody writes into the file while the drag is not saved yet.
+        File.WriteAllText(FilePath, File.ReadAllText(FilePath).Replace("\"Sizes\": {}", "\"Sizes\": { \"FrameRounding\": 7 }"));
+        Set(theme, "text", "#112233");
+        Assert.Equal((0x200000u, 7f), (theme.Current[ThemeColor.Accent], theme.Current[ThemeSize.FrameRounding].X));
+        Assert.Equal("#200000", InFile("Colors", "Accent"));
+
+        Drag("#300000", "#400000");
+        theme.Dispose(); // The program ends.
+        Assert.Equal("#400000", InFile("Colors", "Accent"));
+        return;
+
+        void Drag(string first, string second)
+        {
+            theme.Set([KeyValuePair.Create("accent", first)], "tester");
+            theme.Set([KeyValuePair.Create("accent", second)], "tester", true);
+        }
+    }
+
     [Theory]
     [InlineData("accent", "purple", "#RRGGBB")]
     [InlineData("accent", "#12345", "#RRGGBB")]
@@ -401,8 +462,15 @@ public class ThemeTests : IDisposable
     {
         public List<string> Lines { get; } = [];
 
+        public List<string> Told { get; } = [];
+
         protected override object Invoke(MethodInfo method, object[] args)
         {
+            if (method!.Name == nameof(ILogger.Information))
+            {
+                Told.Add(string.Join(' ', args));
+            }
+
             if (method!.Name == nameof(ILogger.Warning))
             {
                 Lines.Add(string.Join(' ', args));

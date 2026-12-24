@@ -22,9 +22,13 @@ namespace Fluint.Configuration.Base;
 ///     A person may edit the file while the program runs. That counts as a change like any other: it shows at once and can be
 ///     undone. So the file is looked at a few times per second, when somebody reads the theme.
 /// </remarks>
-public sealed class Theme : ITheme
+public sealed class Theme : ITheme, IDisposable
 {
     private const int MaximumHistory = 100;
+    private const string HowToUndo = "The command theme-undo takes it back.";
+
+    // In milliseconds: this long after its last value a drag is over, and is saved.
+    private const int Settled = 500;
     private const string TheFile = "The theme file";
 
     // In milliseconds. A file is only read when it stayed the same between two looks, because an editor may still be writing.
@@ -46,6 +50,13 @@ public sealed class Theme : ITheme
     private string? _problem;
     private object? _readStamp;
     private object? _seenStamp;
+
+    // The change that a drag may go on with: who made it, and the roles it was asked for.
+    private (ThemeChange Change, string By, HashSet<ThemeRole> Roles)? _step;
+
+    // What a drag has done so far. It goes to the file and the log once, when nothing more comes: waiting for the disk on
+    // every frame would make the drag stutter.
+    private (string Text, long At)? _unsaved;
 
     public Theme(ILogger? logger = null) : this(ConfigurationManager.DefaultRootDirectory, logger)
     {
@@ -80,8 +91,14 @@ public sealed class Theme : ITheme
                 lock (_gate)
                 {
                     Interlocked.Exchange(ref _lookedAt, Environment.TickCount64);
+                    if (_unsaved is { } unsaved && Environment.TickCount64 - unsaved.At >= Settled)
+                    {
+                        Settle();
+                    }
+
+                    // Not during a drag, because the file has the old value until then.
                     var stamp = _file.Stamp();
-                    if (Equals(stamp, _seenStamp))
+                    if (_unsaved == null && Equals(stamp, _seenStamp))
                     {
                         Follow(stamp);
                     }
@@ -98,7 +115,7 @@ public sealed class Theme : ITheme
 
     public ThemeChange? LastChange => _lastChange;
 
-    public ThemeChange? Set(IEnumerable<KeyValuePair<string, string>> values, string by)
+    public ThemeChange? Set(IEnumerable<KeyValuePair<string, string>> values, string by, bool amend = false)
     {
         var changes = new Dictionary<ThemeRole, string>();
         foreach (var (name, text) in values)
@@ -109,13 +126,13 @@ public sealed class Theme : ITheme
             }
         }
 
-        return Change(changes, what => $"{by} changed {what}.");
+        return Change(changes, by, what => $"{by} changed {what}.", amend);
     }
 
     public ThemeChange? Reset(IReadOnlyCollection<string> roles, string by)
     {
         var changes = (roles.Count == 0 ? ThemeRole.All : roles.Select(RoleOf).Distinct()).ToDictionary(role => role, role => role.Default);
-        return Change(changes, what => $"{by} reset {what}.");
+        return Change(changes, by, what => $"{by} reset {what}.", false);
     }
 
     public ThemeChange Undo(string by)
@@ -136,16 +153,79 @@ public sealed class Theme : ITheme
         });
     }
 
-    private ThemeChange? Change(IReadOnlyDictionary<ThemeRole, string> changes, Func<string, string> describe)
+    /// <summary>Saves a drag that was let go a moment ago.</summary>
+    public void Dispose()
     {
+        lock (_gate)
+        {
+            Settle();
+        }
+    }
+
+    private ThemeChange? Change(IReadOnlyDictionary<ThemeRole, string> changes, string by, Func<string, string> describe, bool amend)
+    {
+        lock (_gate)
+        {
+            if (amend && _step is { } step && ReferenceEquals(step.Change, _lastChange) && step.By == by && step.Roles.SetEquals(changes.Keys))
+            {
+                return Amend(changes, by, describe);
+            }
+        }
+
         return Locked(() =>
         {
             var next = _current.With(changes, _current.Version + 1);
             var roles = Differences(_current, next);
             // Also when nothing differs: the file may have text for these roles that could not be read.
             Save(next, [.. changes.Keys]);
-            return roles.Count == 0 ? null : Keep(next, roles, describe);
+            if (roles.Count == 0)
+            {
+                return null;
+            }
+
+            var change = Keep(next, roles, describe);
+            _step = (change, by, [.. changes.Keys]);
+            return change;
         });
+    }
+
+    // The undo step stays, and with it what was there before the drag.
+    private ThemeChange? Amend(IReadOnlyDictionary<ThemeRole, string> changes, string by, Func<string, string> describe)
+    {
+        var next = _current.With(changes, _current.Version + 1);
+        if (Differences(_current, next) is not { Count: > 0 } roles)
+        {
+            return null;
+        }
+
+        var text = describe(What(_history[^1].Before, next, [.. changes.Keys]));
+        var change = new ThemeChange(text, [.. roles.Select(role => role.Name)], false);
+        (_lastChange, _current) = (change, next);
+        (_unsaved, _step) = ((text, Environment.TickCount64), (change, by, [.. changes.Keys]));
+        return change;
+    }
+
+    // Before anything else is done with the theme or its file.
+    private void Settle()
+    {
+        if (_unsaved is not { } unsaved)
+        {
+            return;
+        }
+
+        _unsaved = null;
+        try
+        {
+            // When somebody wrote into the file meanwhile, both are in it now, and it still has to be read.
+            var isKnown = Equals(_file.Stamp(), _readStamp);
+            _file.Write(_current, _step!.Value.Roles);
+            _readStamp = _seenStamp = isKnown ? _file.Stamp() : _readStamp;
+            _messages.Add(($"{unsaved.Text} {HowToUndo}", false));
+        }
+        catch (ThemeException exception)
+        {
+            Warn(exception.Message);
+        }
     }
 
     private T Locked<T>(Func<T> change)
@@ -154,6 +234,7 @@ public sealed class Theme : ITheme
         {
             lock (_gate)
             {
+                Settle();
                 // What a person wrote a moment ago must not be lost by saving over it.
                 Follow(_file.Stamp());
                 return _problem == null
@@ -203,12 +284,7 @@ public sealed class Theme : ITheme
 
     private ThemeChange Keep(ThemeValues next, IReadOnlyList<ThemeRole> roles, Func<string, string> describe)
     {
-        var what = roles switch
-        {
-            [var role] => $"{role.Name}, {_current[role]} to {next[role]}",
-            _ when roles.Count <= 4 => string.Join(", ", roles.Select(role => role.Name)),
-            _ => $"{roles.Count} parts of the theme"
-        };
+        var what = What(_current, next, roles);
         _history.Add((_current, roles.Count == 1 ? roles[0].Name : what));
         if (_history.Count > MaximumHistory)
         {
@@ -218,13 +294,23 @@ public sealed class Theme : ITheme
         return Show(next, describe(what), roles, false);
     }
 
+    private static string What(ThemeValues before, ThemeValues after, IReadOnlyList<ThemeRole> roles)
+    {
+        return roles switch
+        {
+            [var role] => $"{role.Name}, {before[role]} to {after[role]}",
+            _ when roles.Count <= 4 => string.Join(", ", roles.Select(role => role.Name)),
+            _ => $"{roles.Count} parts of the theme"
+        };
+    }
+
     private ThemeChange Show(ThemeValues next, string text, IReadOnlyList<ThemeRole> roles, bool isUndo)
     {
         var change = new ThemeChange(text, [.. roles.Select(role => role.Name)], isUndo);
         // The change first: who sees the new version then also sees what it was.
         _lastChange = change;
         _current = next;
-        _messages.Add((isUndo ? text : $"{text} The command theme-undo takes it back.", false));
+        _messages.Add((isUndo ? text : $"{text} {HowToUndo}", false));
         return change;
     }
 

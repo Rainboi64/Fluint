@@ -69,12 +69,19 @@ public sealed class ThemeRole
 
     public string Description => _about.Description;
 
+    /// <summary>The lowest a size can be.</summary>
+    public float Minimum => _about.Minimum;
+
+    /// <summary>The highest a size can be.</summary>
+    public float Maximum => _about.Maximum;
+
+    /// <summary>Whether it is two numbers, across and down.</summary>
+    public bool IsPair => Default.Contains(' ');
+
     internal int Index
     {
         get;
     }
-
-    private bool IsPair => Default.Contains(' ');
 
     /// <summary>Finds a role by its name: <c>AccentHover</c>, <c>accent_hover</c> and <c>accent-hover</c> are the same.</summary>
     public static ThemeRole? Find(string name)

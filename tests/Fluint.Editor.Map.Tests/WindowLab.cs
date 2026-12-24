@@ -212,13 +212,36 @@ internal sealed class WindowLab : IDisposable
         throw new InvalidOperationException($"Not found between {from} and {to}.");
     }
 
+    /// <summary>The defaults, until something changes them. It keeps nothing in a file.</summary>
     public class DefaultTheme : DispatchProxy
     {
-        private readonly ThemeValues _values = new();
+        private readonly List<ThemeValues> _before = [];
+        private ThemeValues _values = new();
 
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
-            return method!.Name == "get_Current" ? _values : null;
+            switch (method!.Name)
+            {
+                case "get_Current": return _values;
+                case nameof(ITheme.Set): return Change((IEnumerable<KeyValuePair<string, string>>)args![0]!, (string)args[1]!);
+                case nameof(ITheme.Reset):
+                    var names = (IReadOnlyCollection<string>)args![0]!;
+                    return Change(ThemeRole.All.Where(role => names.Count == 0 || names.Contains(role.Name))
+                        .Select(role => KeyValuePair.Create(role.Name, role.Default)), (string)args[1]!);
+                case nameof(ITheme.Undo) when _before.Count == 0: throw new ThemeException("There is nothing to take back.");
+                case nameof(ITheme.Undo):
+                    (_values, _before[^1]) = (_before[^1], _values);
+                    _before.RemoveAt(_before.Count - 1);
+                    return new ThemeChange("undone", [], true);
+                default: return null;
+            }
+        }
+
+        private ThemeChange Change(IEnumerable<KeyValuePair<string, string>> values, string by)
+        {
+            _before.Add(_values);
+            _values = _values.With(values.Select(value => KeyValuePair.Create(ThemeRole.Find(value.Key)!, value.Value)), _values.Version + 1);
+            return new ThemeChange($"{by} changed it.", [], false);
         }
     }
 

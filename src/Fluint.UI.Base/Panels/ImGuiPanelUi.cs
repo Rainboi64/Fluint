@@ -333,6 +333,64 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         return isDone && Take(ref value, chosen);
     }
 
+    public bool Color(string id, ref uint value, string? label = null, string? hint = null)
+    {
+        Claim(id);
+        Label(LabelOf(id, label));
+        var (width, side, gap) = (ImGui.CalcItemWidth(), ImGui.GetFrameHeight(), theme[ThemeSize.ItemInnerSpacing].X);
+        var popup = $"{id}/picker";
+        ImGui.BeginDisabled(!IsEnabled);
+        if (ImGui.ColorButton(Named("", $"{id}/square"), new Vector4(PartsOf(value), 1), ImGuiColorEditFlags.NoTooltip | ImGuiColorEditFlags.NoDragDrop,
+                new Vector2(side, side)))
+        {
+            ImGui.OpenPopup(popup);
+        }
+
+        ImGui.EndDisabled();
+        Hint(hint);
+        ImGui.SameLine(0, gap);
+        ImGui.SetNextItemWidth(MathF.Max(width - side - gap, 1));
+        var text = WriteColor(value);
+        var isTyped = Input(id, ref text, "#RRGGBB", false) && TryReadColor(text, out var typed) && Take(ref value, typed);
+        Hint(hint);
+        if (!ImGui.BeginPopup(popup))
+        {
+            return isTyped;
+        }
+
+        var parts = PartsOf(value);
+        ImGui.BeginDisabled(!IsEnabled);
+        ImGui.SetNextItemWidth(ImGui.GetFontSize() * 13);
+        var isPicked = ImGui.ColorPicker3(Named("", "colour"), ref parts, ImGuiColorEditFlags.NoSidePreview | ImGuiColorEditFlags.NoSmallPreview
+            | ImGuiColorEditFlags.DisplayRGB | ImGuiColorEditFlags.DisplayHSV);
+        ImGui.EndDisabled();
+        if (ImGui.IsItemActivated())
+        {
+            memory.BeginDrag(id, 0);
+        }
+
+        CloseWithEsc();
+        ImGui.EndPopup();
+        if (!isPicked || !IsEnabled || !Take(ref value, ColorFrom(parts)))
+        {
+            return isTyped;
+        }
+
+        IsContinuing = memory.Report(id);
+        return true;
+
+        static Vector3 PartsOf(uint color)
+        {
+            return new Vector3((color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF) / 255;
+        }
+
+        static uint ColorFrom(Vector3 parts)
+        {
+            var bytes = Vector3.Clamp(parts, Vector3.Zero, Vector3.One) * 255;
+            return ((uint)MathF.Round(bytes.X) << 16) | ((uint)MathF.Round(bytes.Y) << 8) | (uint)MathF.Round(bytes.Z);
+        }
+    }
+
     public bool Pictures(string id, ref string value, IReadOnlyList<PanelPicture> choices, string? label = null, int columns = 3)
     {
         Claim(id);

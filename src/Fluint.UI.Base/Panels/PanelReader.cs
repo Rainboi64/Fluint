@@ -136,6 +136,18 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         return IsOneLine(text) && Take(ref value, text);
     }
 
+    public bool Color(string id, ref uint value, string? label = null, string? hint = null)
+    {
+        Claim(id);
+        var control = Add(new PanelControl(PanelControlKind.Color, id, LabelOf(id, label)) { Value = WriteColor(value), Hint = hint });
+        if (TextFor(control) is not { } text)
+        {
+            return false;
+        }
+
+        return TryReadColor(text, out var wanted) ? Take(ref value, wanted) : Refuse($"\"{text}\" is not a colour. Write it as #RRGGBB, for example #ED6AFF.");
+    }
+
     public bool Pictures(string id, ref string value, IReadOnlyList<PanelPicture> choices, string? label = null, int columns = 3)
     {
         return Choice(id, ref value, [.. choices.Select(choice => choice.Value)], label,
