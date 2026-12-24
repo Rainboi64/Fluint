@@ -66,6 +66,24 @@ The `.gitignore` and the `.gitattributes` are written together with the first fo
 
 Agents cannot change anything in `chats`, however they try: every write, move and deletion that a command of an agent asks for is refused by `IVirtualFileSystem` itself. They can read it.
 
+## The Files panel
+
+Files is along the bottom of both built-in workspaces. Somebody whose layout is already saved finds it under View > Panels. On the left are the folders, beside them what is in the chosen one, with small pictures for images.
+
+| To | |
+|---|---|
+| open a level or a prefab | double click it. A level with unsaved changes asks first, as with File > Open |
+| place a prefab | drag it into a view. It becomes a [linked copy](prefabs.md) where it is let go, in one undo step |
+| move something | drag it onto a folder, on the left, in the list or in the path above it |
+| go up | press a part of the path |
+| rename, delete, make a folder | the buttons above, or a click with the right button. The ending of a file stays as it is |
+| find something | type a part of its name. The whole project is searched |
+| get rid of deleted files | Empty trash. The button is there when there is something in the trash |
+
+Esc puts back what is being dragged. Levels of an older version (`.fluint`) are grey and marked as old; they can still be opened.
+
+The panel reads folders and pictures on other threads, so a folder with thousands of files does not hold up a frame. Changes made by Git or another program appear by themselves. Everything it does goes through the commands below, so the same rules hold, and an agent can use the panel as well, except for deleting and the trash.
+
 ## Commands
 
 | Command | |
@@ -76,9 +94,10 @@ Agents cannot change anything in `chats`, however they try: every write, move an
 | `file-move <from> <to>` | moves or renames, and brings back from the trash |
 | `file-delete <path>` | moves to the trash |
 | `folder-create <path>` | makes a folder, and those around it |
+| `file-place <file> <x> <y> <z>` | places a file in the current level, as when it is dragged into a view |
 | `trash-empty` | empties the trash for good; not for agents |
 
-Agents may use all of them but the last, so they are careful:
+Agents may use all of them except `trash-empty`, so they are careful:
 
 - Only data can be written, no scripts or libraries, and a move cannot change the ending.
 - Nothing is replaced without `--overwrite`, and then the old file goes to the trash.

@@ -20,6 +20,7 @@ namespace Fluint.Editor.Map.Ui;
 /// <summary>The questions in the middle of the window: which level to open, under which name to save, what to do with changes.</summary>
 internal sealed class Dialogs(MapController map, MapFiles files, IPanelLayout layout, Theme theme, ILocalizationManager? texts)
 {
+    private (string Title, string Text, string Yes, Action Then)? _ask;
     private string _format = "glb";
     private string _name = "";
     private bool _isNew;
@@ -39,7 +40,8 @@ internal sealed class Dialogs(MapController map, MapFiles files, IPanelLayout la
         Export,
         SaveLayout,
         MakePrefab,
-        SaveAsPrefab
+        SaveAsPrefab,
+        Ask
     }
 
     private Theme Theme => theme;
@@ -90,6 +92,17 @@ internal sealed class Dialogs(MapController map, MapFiles files, IPanelLayout la
         Show(Kind.Export);
     }
 
+    /// <summary>A question before something is done that a person may regret.</summary>
+    /// <param name="title">The question.</param>
+    /// <param name="text">What would happen.</param>
+    /// <param name="yes">What the button says that does it.</param>
+    /// <param name="then">Runs when that one is pressed.</param>
+    public void Ask(string title, string text, string yes, Action then)
+    {
+        _ask = (title, text, yes, then);
+        Show(Kind.Ask);
+    }
+
     public void SaveLayout()
     {
         _name = layout.Workspace.IsBuiltIn ? "" : layout.Workspace.Title;
@@ -123,6 +136,9 @@ internal sealed class Dialogs(MapController map, MapFiles files, IPanelLayout la
             case Kind.SaveAsPrefab:
                 Window(Text("dialog.save_as_prefab", "Save as prefab"), 440, DrawSaveAsPrefab, Close);
                 break;
+            case Kind.Ask:
+                Window(_ask!.Value.Title, 440, DrawAsk, Close);
+                break;
             case Kind.SaveLayout:
                 Window("Save layout", 420, DrawSaveLayout, Close);
                 break;
@@ -141,7 +157,24 @@ internal sealed class Dialogs(MapController map, MapFiles files, IPanelLayout la
             files.Cancel();
         }
 
-        (_kind, _thenGoOn) = (Kind.None, false);
+        (_kind, _thenGoOn, _ask) = (Kind.None, false, null);
+    }
+
+    private void DrawAsk()
+    {
+        var (_, text, yes, then) = _ask!.Value;
+        Wrapped(text);
+        ImGui.Dummy(new Vector2(0, 8));
+        // Not with Enter: it is about something that is hard to take back.
+        if (theme.Primary(yes, 130))
+        {
+            Close();
+            then();
+            return;
+        }
+
+        ImGui.SameLine();
+        CancelButton();
     }
 
     private void Question()

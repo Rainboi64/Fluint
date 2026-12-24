@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Rendering;
@@ -45,6 +46,7 @@ public sealed class MapWindow : IDisposable
     private readonly Dialogs _dialogs;
     private readonly InstancedView<IReadOnlyList<string>> _entities;
     private readonly MapFiles _files;
+    private readonly IGraphicsFactory _graphics;
     private readonly IPanelLayout _layout;
     private readonly IPanelHost _panels;
     private readonly MapRenderer _renderer;
@@ -67,7 +69,7 @@ public sealed class MapWindow : IDisposable
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null)
     {
-        (_themes, _texts) = (themes, texts);
+        (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
         _themeVersion = _theme.Palette.Version;
         _workspace = workspace;
@@ -82,6 +84,8 @@ public sealed class MapWindow : IDisposable
         _dialogs = new Dialogs(_controller, _files, layout, _theme, texts);
         _controller.OpenFile = _files.Open;
         Menu = new MapMenu(_controller, texts, _dialogs.MakePrefab);
+        var placers = packet.ViewInstances<IReadOnlyList<IFilePlacer>>(modules => [.. modules.OfType<IFilePlacer>()]);
+        Placing = new FilePlacing(_controller, () => placers.Value, texts);
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
         _renderer = new MapRenderer(factory, materials, _theme.Palette);
         workspace.Map.IsOpen = true;
@@ -91,6 +95,17 @@ public sealed class MapWindow : IDisposable
     internal MapController Controller => _controller;
 
     internal MapRenderer Renderer => _renderer;
+
+    internal IGraphicsFactory Graphics => _graphics;
+
+    /// <summary>What happens to a file that is dragged into a view.</summary>
+    internal FilePlacing Placing
+    {
+        get;
+    }
+
+    /// <summary>What the project is called: the name of its folder.</summary>
+    internal string ProjectName => Path.GetFileName(Path.TrimEndingDirectorySeparator(_files.Folder)) is { Length: > 0 } name ? name : _files.Folder;
 
     /// <summary>What can be done with the selection, for a right click in a panel.</summary>
     internal MapMenu Menu
@@ -112,6 +127,12 @@ public sealed class MapWindow : IDisposable
     /// <summary>Whether a dialog has the mouse and the keyboard.</summary>
     internal bool IsAsking => _dialogs.IsOpen || _approval.IsOpen;
 
+    /// <inheritdoc cref="Dialogs.Ask" />
+    internal void Ask(string title, string text, string yes, Action then)
+    {
+        _dialogs.Ask(title, text, yes, then);
+    }
+
     public void Draw(IWindow window)
     {
         var start = Stopwatch.GetTimestamp();
@@ -127,6 +148,7 @@ public sealed class MapWindow : IDisposable
     public void Dispose()
     {
         _approval.Dispose();
+        Placing.Cancel();
         _controller.Close();
         _renderer.Dispose();
         _workspace.Map.IsOpen = false;
@@ -287,6 +309,7 @@ public sealed class MapWindow : IDisposable
             IsHeld = IsAsking || map.IsDragging,
             Update = Update
         });
+        Placing.Update();
         ImGui.PopItemFlag();
         return;
 
@@ -298,7 +321,9 @@ public sealed class MapWindow : IDisposable
                 over = !IsAsking && panel == ViewPanel.IdOf(kind) ? kind : over;
             }
 
-            map.Update(window.InputManager, io.DeltaTime, over, !io.WantTextInput && !IsAsking && !hasPopup,
+            // Esc puts back what is dragged from a panel, and nothing else.
+            var isPutBack = _panels.Dragged != null && ImGui.IsKeyPressed(ImGuiKey.Escape, false);
+            map.Update(window.InputManager, io.DeltaTime, over, !io.WantTextInput && !IsAsking && !hasPopup && !isPutBack,
                 window.GestureManager?.Snapshot ?? default);
 
             // Every view says where it is when it is drawn. One that is closed or behind another tab does not.

@@ -330,7 +330,7 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         }
 
         // Accept comes after this, if the control takes anything.
-        return input.Drop == null ? IsFree(control) : Refuse("Nothing can be dropped on it.");
+        return input!.Drop == null ? IsFree(control) : Refuse("Nothing can be dropped on it.");
     }
 
     private bool IsFree(PanelControl control)

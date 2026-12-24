@@ -3,7 +3,7 @@
 A panel is a module that says **what** it shows. Fluint draws it, in the colours and sizes of the theme. Because Fluint
 knows every control, an AI agent can read a panel, change a value and press a button without the author doing anything for it.
 
-The map editor consists of them: Objects, Details, and the views Top, 3D, Front and Side. They can be dragged beside each
+The map editor consists of them: Objects, Details, [Files](project-files.md#the-files-panel), and the views Top, 3D, Front and Side. They can be dragged beside each
 other, behind each other's tabs or out into a window of their own, by a person and by an agent.
 
 ## An example
@@ -218,7 +218,7 @@ public sealed class PrefabPlacer : IFilePlacer
 ```
 
 This one is there, so a prefab can be dragged from the Files panel into a view: it follows the mouse on the grid, or freely with Cmd or
-Ctrl, and is one undo step. Nothing places images yet, and a view says so. `file-place <file> <position>` does the same as a command.
+Ctrl, and is one undo step. Nothing places images yet, and a view says so. `file-place <file> <x> <y> <z>` does the same as a command.
 
 ## When a panel fails
 

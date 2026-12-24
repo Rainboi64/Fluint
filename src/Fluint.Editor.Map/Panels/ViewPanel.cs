@@ -38,6 +38,11 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
     {
         var map = window.Controller;
         ui.Canvas("view", 0, canvas => Draw(canvas, window), Text("view.description", "A view of the level. The command map-screenshot makes a picture of it."));
+        if (ui.Accept(drop => window.Placing.Ask(kind, drop)) != null)
+        {
+            window.Placing.Drop();
+        }
+
         window.Menu.Show(ui, map.MenuView == kind);
     }
 
