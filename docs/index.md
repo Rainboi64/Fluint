@@ -17,6 +17,8 @@ Fluint has scripts to automatically build and setup the file structure, mainly f
 
 included is also a shell script for building and running fluint in the output directory.
 
+These two configurations, and so `./build.sh` and `./run.sh`, build everything in `src` but not the tests or `Game`. `dotnet build` without a configuration builds the whole solution, tests included, and `dotnet test tests/<name>` builds what that test needs. `dotnet sln add` puts a new project into every configuration. That is right for a module; for a test project, remove its `With Modules Setup` lines that end in `Build.0` from `Fluint.sln`. `SolutionTests` in `tests/Fluint.Layer.Tests` names them if they were forgotten.
+
 ## Running
 
 `./run.sh` builds Fluint and starts the editor. Nothing has to be copied by hand: native libraries are found inside the modules folder. It opens the map editor.
