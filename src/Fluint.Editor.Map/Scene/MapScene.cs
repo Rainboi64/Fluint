@@ -176,32 +176,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
                 _moving.Add((item, part, pose));
             }
 
-            var now = part?.Motion.Moved(pose) ?? pose;
-            item.Class = registry.TryGet<EntityClass>(entity, out var role) ? role.ClassName : null;
-            if (document.ContentOf(entity) is { } content)
-            {
-                var kind = document.KindOf(entity);
-                var shape = _shapes.GetValue(content, inside => ShapeOf(inside, kind));
-                if (!shape.IsCompleted)
-                {
-                    _waiting.Add(shape);
-                }
-
-                item.UpdateCopy(shape.IsCompleted ? shape.Result : null, now, kind);
-            }
-            else
-            {
-                var solid = registry.TryGet<SolidShape>(entity, out var shape) ? shape.Solid : null;
-                if (part != null)
-                {
-                    item.UpdateMoving(ShapeOf(solid, pose), solid, now, document.KindOf(entity));
-                }
-                else
-                {
-                    item.Update(document.KindOf(entity), solid, pose, triangulator, item.Class != null && (FormOf(item.Class)?.HasDirection ?? false));
-                }
-            }
-
+            Show(item, document, part, pose, _waiting);
             item.Name = document.NameOf(entity);
             item.Piece = registry.TryGet<ByHand>(entity, out var by) ? by.Piece : default;
             item.Group = registry.TryGet<GroupMember>(entity, out var member) ? member.Group : registry.TryGet<Joint>(entity, out var joint) ? joint.Part : StableId.None;
@@ -236,6 +211,41 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         }
 
         return true;
+    }
+
+    /// <summary>Gives an object the shape and place it has in a level, which can also be another one than <see cref="Document" />.</summary>
+    /// <param name="item">What is drawn.</param>
+    /// <param name="document">The level its <see cref="SceneObject.Entity" /> is in.</param>
+    /// <param name="part">What moves it, or null.</param>
+    /// <param name="pose">Where it is at rest.</param>
+    /// <param name="waiting">Gets the work that has to be done before it looks as it should.</param>
+    internal void Show(SceneObject item, LevelDocument document, MovingPart? part, Pose pose, List<Task> waiting)
+    {
+        var (registry, entity) = (document.Registry, item.Entity);
+        var now = part?.Motion.Moved(pose) ?? pose;
+        item.Class = registry.TryGet<EntityClass>(entity, out var role) ? role.ClassName : null;
+        if (document.ContentOf(entity) is { } content)
+        {
+            var kind = document.KindOf(entity);
+            var shape = _shapes.GetValue(content, inside => ShapeOf(inside, kind));
+            if (!shape.IsCompleted)
+            {
+                waiting.Add(shape);
+            }
+
+            item.UpdateCopy(shape.IsCompleted ? shape.Result : null, now, kind);
+            return;
+        }
+
+        var solid = registry.TryGet<SolidShape>(entity, out var own) ? own.Solid : null;
+        if (part != null)
+        {
+            item.UpdateMoving(ShapeOf(solid, pose), solid, now, document.KindOf(entity));
+        }
+        else
+        {
+            item.Update(document.KindOf(entity), solid, pose, triangulator, item.Class != null && (FormOf(item.Class)?.HasDirection ?? false));
+        }
     }
 
     private bool Follow(LevelMotion motion)

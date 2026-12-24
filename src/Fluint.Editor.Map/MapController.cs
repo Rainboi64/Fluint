@@ -92,6 +92,7 @@ public sealed class MapController : IMapContext
         Inside = new InsideGroup(this, texts);
         Transform = new KeyTransform(texts);
         Others = new OthersHere(this, texts);
+        Drafts = new Drafts(this, prefabs);
         Follows = new FollowActions(this, texts);
         View = new MapView(LevelView.Top, new LevelCamera(Vector3.Zero, Vector3.Zero, 0.02f), new Vector2(1, 1));
         EnsureLevel();
@@ -170,6 +171,12 @@ public sealed class MapController : IMapContext
 
     /// <summary>Who else works in the level, and how the views show that.</summary>
     public OthersHere Others
+    {
+        get;
+    }
+
+    /// <summary>What others are still writing.</summary>
+    internal Drafts Drafts
     {
         get;
     }
@@ -589,6 +596,7 @@ public sealed class MapController : IMapContext
         ForOverlays(overlay => overlay.Update(this));
         Scene.Update(Document);
         Others.Update(LevelWork.Now, time);
+        Drafts.Update(Others.All);
         if (!IsDragging)
         {
             Edit.Check();
