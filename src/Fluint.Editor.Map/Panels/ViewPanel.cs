@@ -25,7 +25,7 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
     private const float LeastSpacing = 9;
 
     // Over faces that hide the grid it is drawn once more, faintly.
-    private const float CoveredGrid = 0.35f;
+    private const float CoveredGrid = 0.2f;
 
     public override string Id => IdOf(kind);
 

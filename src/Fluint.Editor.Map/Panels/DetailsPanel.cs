@@ -699,6 +699,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             (Text("help.orbit", "Circle in 3D"), Text("help.orbit.how", "middle drag")),
             (Text("help.frame", "Show selection"), keys.NameOf(MapKeys.Frame)),
             (Text("help.one_view", "One view, all views"), keys.NameOf(MapKeys.Maximise)),
+            (Text("help.look", "Next look of the view"), keys.NameOf(MapKeys.NextLook)),
             (Text("help.grid", "Grid size"), $"{keys.NameOf(MapKeys.GridSmaller)}  {keys.NameOf(MapKeys.GridLarger)}"));
         if (OperatingSystem.IsMacOS())
         {
