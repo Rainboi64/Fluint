@@ -25,21 +25,7 @@ public sealed class Machines(ILevelQueries? queries = null, IRoundEdges? edges =
     {
         var run = Present(document);
         var motion = document.Motion;
-        List<MachineProblem> problems = [.. run.Plan.Problems];
-        var freedom = 0;
-        foreach (var mechanism in run.Plan.Mechanisms)
-        {
-            var (free, locked) = Diagnosis.Look(mechanism);
-            freedom = free < 0 || freedom < 0 ? -1 : freedom + free;
-            problems.AddRange(locked.Select(one => new MachineProblem("locked", one.Message,
-                [.. run.Plan.Joints.Where(joint => joint.Used is { } used && one.Joints.Contains(used)).Select(joint => joint.Id)])));
-        }
-
-        if (edges != null)
-        {
-            problems.AddRange(GearCheck.Look(document, run.Plan, edges));
-        }
-
+        var (freedom, problems) = run.Plan.Findings ??= Look(document, run.Plan);
         var speeds = SpeedsOf(run);
         return new MachineReport(motion.State, motion.Time, run.Plan.Parts.Count, freedom, [.. run.Plan.Joints.Select(joint => Reading(document, joint, speeds))], problems)
         {
@@ -103,6 +89,27 @@ public sealed class Machines(ILevelQueries? queries = null, IRoundEdges? edges =
     public IReadOnlyList<PartOverlap> Overlaps(LevelDocument document)
     {
         return queries == null ? [] : OverlapCheck.Look(document, Present(document).Plan, queries);
+    }
+
+    // What is wrong with the machine as it is in the level. So it is found once for each plan and not again while the machine runs.
+    private (int Freedom, IReadOnlyList<MachineProblem> Problems) Look(LevelDocument document, MachinePlan plan)
+    {
+        List<MachineProblem> problems = [.. plan.Problems];
+        var freedom = 0;
+        foreach (var mechanism in plan.Mechanisms)
+        {
+            var (free, locked) = Diagnosis.Look(mechanism);
+            freedom = free < 0 || freedom < 0 ? -1 : freedom + free;
+            problems.AddRange(locked.Select(one => new MachineProblem("locked", one.Message,
+                [.. plan.Joints.Where(joint => joint.Used is { } used && one.Joints.Contains(used)).Select(joint => joint.Id)])));
+        }
+
+        if (edges != null)
+        {
+            problems.AddRange(GearCheck.Look(document, plan, edges));
+        }
+
+        return (freedom, problems);
     }
 
     private MachineRun Present(LevelDocument document)

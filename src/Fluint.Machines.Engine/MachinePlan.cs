@@ -68,6 +68,13 @@ internal sealed class MachinePlan
 
     public List<MachineProblem> Problems { get; } = [];
 
+    /// <summary>In how many ways the machines can move and all that is wrong with them, when somebody has asked for that already.</summary>
+    public (int Freedom, IReadOnlyList<MachineProblem> Problems)? Findings
+    {
+        get;
+        set;
+    }
+
     public static MachinePlan Read(LevelDocument document)
     {
         var plan = new MachinePlan(document);

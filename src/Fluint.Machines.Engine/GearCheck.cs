@@ -23,6 +23,13 @@ internal static class GearCheck
 {
     public static IEnumerable<MachineProblem> Look(LevelDocument document, MachinePlan plan, IRoundEdges edges)
     {
+        if (!plan.Joints.Exists(joint => joint.Rule is Gears))
+        {
+            yield break;
+        }
+
+        // Once for all gears, because asking the level for the members of a group looks at every object.
+        var members = document.Objects().Select(entity => (Entity: entity, Group: document.GroupOf(entity))).Where(one => one.Group != null).ToLookup(one => one.Group!.Value, one => one.Entity);
         foreach (var joint in plan.Joints)
         {
             if (joint.Rule is not Gears || !document.Registry.TryGet<GearPair>(joint.Entity, out var pair))
@@ -32,7 +39,7 @@ internal static class GearCheck
 
             Double3 center = joint.Pose.Position;
             var (axis, line) = (joint.Pose.DirectionToWorld(new Double3(0, 1, 0)).Normalized(), joint.Pose.DirectionToWorld(pair.Other));
-            var (own, other) = (TeethOf(document, edges, joint.Joint.Part, center, axis, pair.Teeth), TeethOf(document, edges, joint.Joint.On, center + line, axis, pair.OnTeeth));
+            var (own, other) = (TeethOf(document, members, edges, joint.Joint.Part, center, axis, pair.Teeth), TeethOf(document, members, edges, joint.Joint.On, center + line, axis, pair.OnTeeth));
             foreach (var (teeth, wanted, name) in new[] { (own, pair.Teeth, joint.PartName), (other, pair.OnTeeth, joint.OnName) })
             {
                 if (teeth is { } found && found.Count != wanted)
@@ -64,14 +71,20 @@ internal static class GearCheck
     }
 
     // In a group with several things, the one that has as many teeth as the joint says.
-    private static ToothedEdge? TeethOf(LevelDocument document, IRoundEdges edges, StableId id, Double3 center, Double3 axis, int wanted)
+    private static ToothedEdge? TeethOf(LevelDocument document, ILookup<Entity, Entity> members, IRoundEdges edges, StableId id, Double3 center, Double3 axis, int wanted)
     {
         if (!document.Registry.TryGetEntity(id, out var entity))
         {
             return null;
         }
 
-        var found = document.AllMembersOf(entity).Prepend(entity).SelectMany(one => document.PiecesOf(one)).Where(piece => !piece.IsPoint && piece.Box == null)
+        var inside = new List<Entity> { entity };
+        for (var i = 0; i < inside.Count; i++)
+        {
+            inside.AddRange(members[inside[i]].Except(inside));
+        }
+
+        var found = inside.SelectMany(one => document.PiecesOf(one)).Where(piece => !piece.IsPoint && piece.Box == null)
             .Select(piece => edges.TeethOf(piece.Solid!, piece.Pose, center, axis)).OfType<ToothedEdge>().ToList();
         return found.Exists(teeth => teeth.Count == wanted) ? found.Find(teeth => teeth.Count == wanted) : found.Count == 1 ? found[0] : null;
     }

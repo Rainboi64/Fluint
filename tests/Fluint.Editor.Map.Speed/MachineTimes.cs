@@ -27,6 +27,7 @@ internal static class MachineTimes
     public static void Run(string backend, int copies, int gears, int frames)
     {
         using var lab = new Lab(backend);
+        lab.Session.Grid = lab.Session.Grid with { Snap = false };
         var clock = Stopwatch.StartNew();
         lab.Do(copies > 0 ? File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "machines", "engine.json")) : Train(gears));
         var across = (int)Math.Ceiling(Math.Sqrt(copies));
