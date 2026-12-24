@@ -36,6 +36,15 @@ internal sealed class World : IDisposable
 
     private const int MostInSmallCompound = 8;
 
+    // The library lets sleep what is slow. Two blocks that lie on each other's edges can tremble for minutes, too fast for that and without going anywhere. So
+    // what has stayed in the same place for a second may be a little faster. The values are the squares of a speed, in m/s and turns in radians per second.
+    private const float Slow = 0.01f, SlowInPlace = 0.25f;
+
+    private const int StepsInPlace = 120;
+
+    // 2 mm, and half a degree as the cosine of half of it.
+    private const float SamePlace = 0.002f * 0.002f, SameTurn = 0.99999f;
+
     private readonly BufferPool _pool = new();
     private readonly ContactBook _book = new();
     private readonly Simulation _simulation;
@@ -61,6 +70,11 @@ internal sealed class World : IDisposable
     {
         /// <summary>It is in the list of those that have to be shown.</summary>
         public bool HasMoved;
+
+        /// <summary>Where it was when it last went somewhere, and for how many steps it has been there.</summary>
+        public RigidPose Place;
+
+        public int InPlace;
     }
 
     private sealed record Driven(MovingPart Part, BodyHandle Handle, Double3 Middle)
@@ -186,7 +200,7 @@ internal sealed class World : IDisposable
 
         void Add(TypedIndex shape)
         {
-            var handle = _simulation.Bodies.Add(BodyDescription.CreateKinematic(PoseOf(part.Motion, middle, Quaternion.Identity), new CollidableDescription(shape), new BodyActivityDescription(0.01f)));
+            var handle = _simulation.Bodies.Add(BodyDescription.CreateKinematic(PoseOf(part.Motion, middle, Quaternion.Identity), new CollidableDescription(shape), new BodyActivityDescription(Slow)));
             Put(_book.Bodies, handle.Value, MatterOf(pieces[0]));
             _driven.Add(new Driven(part, handle, middle));
         }
@@ -244,7 +258,7 @@ internal sealed class World : IDisposable
         }
 
         var description = BodyDescription.CreateDynamic(PoseOf(part.Motion, middle.ToDouble(), atRest), new BodyVelocity(part.Speed.ToVector3().ToNumerics(), part.Turning.ToVector3().ToNumerics()),
-            inertia, new CollidableDescription(form), new BodyActivityDescription(0.01f));
+            inertia, new CollidableDescription(form), new BodyActivityDescription(Slow));
         var handle = _simulation.Bodies.Add(description);
         Put(_book.Bodies, handle.Value, matter);
         var body = new Body(part, handle, middle.ToDouble(), atRest, all);
@@ -428,6 +442,16 @@ internal sealed class World : IDisposable
                 body.Velocity = default;
                 body.Pose.Position.Y = _lowest;
             }
+
+            if (Vector3.DistanceSquared(body.Pose.Position, own.Place.Position) > SamePlace || Math.Abs(Quaternion.Dot(body.Pose.Orientation, own.Place.Orientation)) < SameTurn)
+            {
+                (own.Place, own.InPlace) = (body.Pose, 0);
+                body.Activity.SleepThreshold = Slow;
+            }
+            else if (++own.InPlace == StepsInPlace)
+            {
+                body.Activity.SleepThreshold = SlowInPlace;
+            }
         }
     }
 
@@ -484,13 +508,13 @@ internal sealed class World : IDisposable
     /// <summary>Writes where everything is into the parts. What sleeps costs nothing.</summary>
     public void Show()
     {
-        foreach (var body in _moved)
+        // One that is awake stays in the list. When it falls asleep in the next step, that has to be said too.
+        _moved.RemoveAll(body =>
         {
-            body.HasMoved = false;
-            Show(body, !_simulation.Bodies[body.Handle].Awake);
-        }
-
-        _moved.Clear();
+            body.HasMoved = _simulation.Bodies[body.Handle].Awake;
+            Show(body, !body.HasMoved);
+            return !body.HasMoved;
+        });
     }
 
     private void Show(Body body, bool isAsleep)

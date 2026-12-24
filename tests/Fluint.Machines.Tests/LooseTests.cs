@@ -407,6 +407,21 @@ public class LooseTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void HowOftenSomebodyLooksChangesNothing()
+    {
+        using var often = Heap();
+        for (var step = 1; step <= 720; step++)
+        {
+            often.Runner.RunTo(often.Level, step * LevelMotion.TimeStep);
+        }
+
+        using var once = Heap();
+        once.Runner.RunTo(once.Level, 6);
+        Assert.Equal(Bytes(once), Bytes(often));
+        Assert.Equal(0, often.Loose.Inspect(often.Level).Awake);
+    }
+
+    [Fact]
     public void ThatWhichLiesStillCostsNothing()
     {
         using var host = OnTheGround();

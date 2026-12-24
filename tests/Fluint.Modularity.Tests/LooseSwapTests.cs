@@ -36,19 +36,20 @@ public class LooseSwapTests
     private static LevelDocument Level()
     {
         var level = new LevelDocument();
+        // A box stands on its place.
         void Add(string name, Vector3 size, Vector3 position, bool isLoose)
         {
             var entity = level.Registry.Create();
             level.Registry.Set(entity, new ObjectName(name));
             level.Registry.Set(entity, Pose.At(position));
-            level.Registry.Set(entity, new SolidShape(Solid.Box(size * -0.5f, size * 0.5f, "")));
+            level.Registry.Set(entity, new SolidShape(Growth.BoxOf(new Piece(new PieceName("box"), Pose.Identity, size, "", ""))));
             if (isLoose)
             {
                 level.Registry.Set(entity, new Loose());
             }
         }
 
-        Add("ground", new(20, 1, 20), new(0, -0.5f, 0), false);
+        Add("ground", new(20, 1, 20), new(0, -1, 0), false);
         Add("stone", new(0.2f, 0.2f, 0.2f), new(0, 10, 0), true);
         return level;
     }
@@ -71,7 +72,7 @@ public class LooseSwapTests
         Load(lab, Bodies, "2");
         Assert.Equal(10 - 9.81 / 2, Height(lab, level, 1), 0.03);
         Load(lab, Runner, "2");
-        Assert.Equal(0.1, Height(lab, level, 3), 0.01);
+        Assert.Equal(0, Height(lab, level, 3), 0.01);
 
         // Without the module everything goes back, and with it it falls again.
         lab.Packet.GetSingleton<ILevelRunner>().Stop(level);
