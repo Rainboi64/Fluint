@@ -137,7 +137,7 @@ public class FlowSwapTests
         level = Start(lab, 0);
         Until(() => Cell(runner, level) == 3);
         runner.Stop(level);
-        Assert.Empty(lab.Swapper.CheckUnloads().Where(unload => !unload.Collected));
+        Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
     }
 
     private static double Cell(IFlowRunner runner, LevelDocument level)

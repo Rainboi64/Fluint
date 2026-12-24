@@ -49,7 +49,7 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
         get;
     } = [];
 
-    /// <summary>Reads all solids and entities of a level.</summary>
+    /// <summary>Reads all solids, entities and copies of prefabs in a level.</summary>
     public static List<LevelEntry> Read(LevelDocument level)
     {
         var entries = new List<LevelEntry>();
@@ -65,11 +65,12 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
     }
 
     /// <summary>Makes an object look like this. Null when it is gone.</summary>
-    public void Write(IEditContext edit, int number, FlowObject? wanted)
+    /// <returns>False when somebody in a shared level holds it, so that nobody else can change it now.</returns>
+    public bool Write(IEditContext edit, int number, FlowObject? wanted)
     {
         if (Foreign.Contains(number))
         {
-            return;
+            return true;
         }
 
         var isKnown = _entries.TryGetValue(number, out var entry);
@@ -78,10 +79,15 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
         {
             if (wanted != null)
             {
+                if (IsHeld(_group))
+                {
+                    return false;
+                }
+
                 _entries.Add(number, Create(edit, wanted));
             }
 
-            return;
+            return true;
         }
 
         if (!level.Registry.TryGetEntity(entry.Id, out var entity))
@@ -91,7 +97,12 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
                 Foreign.Add(number);
             }
 
-            return;
+            return true;
+        }
+
+        if (IsHeld(entry.Id))
+        {
+            return false;
         }
 
         if (IsChanged(entity, entry))
@@ -106,6 +117,8 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
         {
             _entries[number] = Change(edit, entity, entry, wanted);
         }
+
+        return true;
     }
 
     /// <summary>Takes back everything that was written.</summary>
@@ -119,11 +132,12 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
                 continue;
             }
 
-            if (Foreign.Contains(number) || IsChanged(entity, entry))
+            var isHeld = IsHeld(entry.Id);
+            if (isHeld || Foreign.Contains(number) || IsChanged(entity, entry))
             {
                 Foreign.Add(number);
                 hasLeft |= number >= start.Count;
-                if (_hidden.Contains(number))
+                if (_hidden.Contains(number) && !isHeld)
                 {
                     edit.Remove<HiddenMarker>(entity);
                 }
@@ -164,7 +178,7 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
         }
 
         // Deleting a group deletes what is in it, so it stays when there is something in it that somebody else has touched.
-        if (!hasLeft && level.Registry.TryGetEntity(_group, out var members) && level.MembersOf(members).Count == 0)
+        if (!hasLeft && level.Registry.TryGetEntity(_group, out var members) && level.MembersOf(members).Count == 0 && !IsHeld(_group))
         {
             edit.Delete(members);
         }
@@ -174,7 +188,7 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
     {
         var hasShape = level.TryGetSolid(entity, out var solid);
         var hasClass = level.Registry.TryGet<EntityClass>(entity, out var entityClass);
-        if ((!hasShape && !hasClass) || !level.Registry.TryGet<Pose>(entity, out var pose) || level.BoundsOf(entity) is not { } bounds)
+        if ((!hasShape && !hasClass && !level.Registry.Has<PrefabLink>(entity)) || !level.Registry.TryGet<Pose>(entity, out var pose) || level.BoundsOf(entity) is not { } bounds)
         {
             return null;
         }
@@ -203,6 +217,11 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
 
         // Rounded, because a quarter turn should be 90 and not 89.99999.
         return (float)Math.Round(Math.Atan2(-north.X, -north.Z) * 180 / Math.PI, 3) + 0f;
+    }
+
+    private bool IsHeld(StableId id)
+    {
+        return level.Sharing?.HoldOver(level, [id], _ => false) != null;
     }
 
     private bool IsChanged(Entity entity, LevelEntry entry)

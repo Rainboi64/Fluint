@@ -121,6 +121,36 @@ public class RunTests
     }
 
     [Fact]
+    public void InASharedLevel_AFlowMayDoWhatItsStarterMay_AndLeavesAloneWhatSomebodyHolds()
+    {
+        var dispatcher = new MainThreadDispatcher();
+        using var host = new FlowHost(services => services.AddInstance<IMainThreadDispatcher>(dispatcher));
+        using var pump = dispatcher.BindToCurrentThread(exception => Assert.Fail(exception.ToString()));
+        DeterminismTests.Fill(host, 9);
+        var sharing = new LevelSharing(LevelSharingState.Hosting, 1);
+        var me = new LevelPerson { Number = 1, Name = "Me", Color = "#000000", Access = LevelAccess.Build, AgentAccess = LevelAccess.Look };
+        sharing.SetPeople([me], false);
+        host.Level.Sharing = sharing;
+        Assert.Contains("only look", Assert.Throws<LevelEditException>(() => host.Start(WalkOnGrid)).Message);
+
+        sharing.SetPeople([me with { AgentAccess = LevelAccess.Build }], false);
+        var held = Assert.Single(host.Level.FindByName("b4"));
+        var place = host.Level.PoseOf(held);
+        var free = Assert.Single(host.Level.FindByName("b0"));
+        var from = host.Level.PoseOf(free).Position.Z;
+        sharing.Hold(new LevelHold(host.Level.IdOf(held), 2, false, 1));
+        host.Runner.Start(host.Session, new FlowStart { Path = "flows/test.flow", Flow = host.Read(WalkOnGrid), Speed = 0, Ticks = 10 });
+        PumpUntil(pump, () => Math.Abs(host.Level.PoseOf(free).Position.Z - (from - 10)) < 0.01f);
+        Assert.Equal(from - 10, host.Level.PoseOf(free).Position.Z, 0.01f);
+        Assert.Equal(place, host.Level.PoseOf(held));
+
+        host.Runner.Stop(host.Level);
+        Assert.Contains("b4", Assert.Single(host.Runner.GetStatus(host.Level)!.Notes));
+        Assert.Equal(place, host.Level.PoseOf(held));
+        Assert.Equal(from - 10, host.Level.PoseOf(free).Position.Z, 0.01f);
+    }
+
+    [Fact]
     public void AFlowThatFinishesByItselfBringsTheLevelUpToDate()
     {
         var dispatcher = new MainThreadDispatcher();

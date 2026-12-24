@@ -43,6 +43,7 @@ internal sealed class LevelLink
     public LevelLink(LevelSession starter, ILevelEditor editor, string name, string label)
     {
         Starter = starter;
+        Level.Sharing?.RequireBuild(starter); // Said now and not when the flow has ended.
         _editor = editor;
         _name = name;
         _label = label;
@@ -119,6 +120,12 @@ internal sealed class LevelLink
 
         var clock = Stopwatch.StartNew();
         var done = 0;
+        var held = new List<KeyValuePair<int, FlowObject?>>();
+        if (!MayBuild())
+        {
+            done = changes.Length; // Only the picture is missing. Finish tells whoever started the flow.
+        }
+
         while (done < changes.Length && (done == 0 || clock.Elapsed < Budget))
         {
             var some = changes.AsSpan(done, Math.Min(Together, changes.Length - done)).ToArray();
@@ -126,7 +133,10 @@ internal sealed class LevelLink
             {
                 foreach (var (number, item) in some)
                 {
-                    _preview.Write(edit, number, item);
+                    if (!_preview.Write(edit, number, item))
+                    {
+                        held.Add(KeyValuePair.Create(number, item));
+                    }
                 }
             });
             done += some.Length;
@@ -140,13 +150,20 @@ internal sealed class LevelLink
                 _pending.TryAdd(number, item);
             }
 
-            return _pending.Count == 0;
+            var isDone = _pending.Count == 0;
+            foreach (var (number, item) in held)
+            {
+                _pending.TryAdd(number, item); // Again when they let go, but there is no hurry.
+            }
+
+            return isDone;
         }
     }
 
     /// <summary>Takes back what was shown and, if wanted, makes the result.</summary>
     public void Finish(World world, bool keep)
     {
+        Level.Sharing?.RequireBuild(Starter);
         if (_session != null)
         {
             _editor.Edit(Session(), _label, _preview.Restore);
@@ -165,7 +182,10 @@ internal sealed class LevelLink
             {
                 foreach (var number in numbers)
                 {
-                    result.Write(edit, number, world.Objects[number]);
+                    if (!result.Write(edit, number, world.Objects[number]))
+                    {
+                        result.Foreign.Add(number);
+                    }
                 }
             });
             Step = steps.Count > 0 && steps[^1] != before ? steps[^1] : null;
@@ -178,6 +198,19 @@ internal sealed class LevelLink
         }
     }
 
+    private bool MayBuild()
+    {
+        try
+        {
+            Level.Sharing?.RequireBuild(Starter);
+            return true;
+        }
+        catch (LevelEditException)
+        {
+            return false;
+        }
+    }
+
     private LevelSession Session()
     {
         if (_session is { History.Undo.Count: >= StepsKept })
@@ -186,6 +219,7 @@ internal sealed class LevelLink
             _session = null;
         }
 
-        return _session ??= Level.OpenSession(_label, LevelUserKind.Console);
+        // Of the same kind as the starter: in a shared level agents may be allowed less, and a flow can do no more than its caller.
+        return _session ??= Level.OpenSession(_label, Starter.Kind);
     }
 }
