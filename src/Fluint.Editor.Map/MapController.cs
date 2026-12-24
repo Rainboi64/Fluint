@@ -95,6 +95,12 @@ public sealed class MapController : IMapContext
         get;
     }
 
+    /// <summary>The materials that have a file, or null when no loaded module knows them.</summary>
+    public IMaterials? Materials => _materials;
+
+    /// <summary>The images of materials, or null when no loaded module reads them.</summary>
+    public IMaterialImages? Images => _images;
+
     public MapActions Actions
     {
         get;

@@ -28,7 +28,7 @@ namespace Fluint.Editor.Map.Panels;
 ///     A value that is dragged changes the level at once. The first change of a drag is a step of its own, and every further one
 ///     takes its place (<see cref="ILevelEditor.Amend" />), so the drag is one undo step.
 /// </remarks>
-public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts) : MapPanel(packet, texts)
+public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManager texts) : MapPanel(packet, texts)
 {
     public const string PanelId = "map.details";
 
@@ -42,8 +42,8 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
 
     private readonly Dictionary<string, PanelIcon> _icons = [];
 
-    // The box when a drag began, and the undo step it has made so far.
-    private (LevelBounds Box, LevelUndoStep? Step) _drag;
+    // What was there when a drag began, and the undo step it has made so far.
+    private (object? Start, LevelUndoStep? Step) _drag;
     private IReadOnlyList<OperationInfo>? _iconsOf;
 
     public override string Id => PanelId;
@@ -387,6 +387,7 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
             }
         }
 
+        DrawFaces(ui, map, block);
         using (ui.Columns(2))
         {
             if (ui.Button("edit.all", Text("edit.all", "Pick all"), hint: map.Keys.NameOf(MapKeys.SelectAll)))
@@ -402,14 +403,15 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
     }
 
     // Everything is calculated from where the drag began, because that is what the step before is taken back to.
-    private LevelBounds Begin(IPanelUi ui, LevelBounds box)
+    private T Begin<T>(IPanelUi ui, T now) where T : notnull
     {
-        if (!ui.IsContinuing)
+        if (ui.IsContinuing && _drag.Start is T start)
         {
-            _drag = (box, null);
+            return start;
         }
 
-        return _drag.Box;
+        _drag = (now, null);
+        return now;
     }
 
     private void Drag(IPanelUi ui, MapController map, object request)
@@ -665,7 +667,7 @@ public sealed class DetailsPanel(ModulePacket packet, ILocalizationManager texts
     private static List<string> Materials(MapController map)
     {
         return map.Scene.Objects.Where(item => item.Class == null).SelectMany(item => item.Faces).Select(face => face.Material)
-            .Append("").Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList();
+            .Concat(map.Materials?.All.Select(material => material.Name) ?? []).Append("").Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     private List<string> Classes(MapController map)

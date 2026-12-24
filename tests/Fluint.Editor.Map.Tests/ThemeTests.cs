@@ -189,6 +189,12 @@ public class ThemeTests
             return [.. _buffers.SelectMany(buffer => buffer.Colors)];
         }
 
+        /// <summary>The corners of triangles that show an image.</summary>
+        public SkinBatch.Vertex[] Skins()
+        {
+            return [.. _buffers.SelectMany(buffer => buffer.Skins)];
+        }
+
         private Buffer Add()
         {
             _buffers.Add(new Buffer());
@@ -200,15 +206,24 @@ public class ThemeTests
     {
         public Vector4[] Colors { get; private set; } = [];
 
+        public SkinBatch.Vertex[] Skins { get; private set; } = [];
+
         public int VertexStride => 0;
 
         public void Initialize<T>(ReadOnlySpan<T> vertices) where T : unmanaged
         {
+            if (typeof(T) == typeof(SkinBatch.Vertex))
+            {
+                Skins = MemoryMarshal.Cast<T, SkinBatch.Vertex>(vertices).ToArray();
+                return;
+            }
+
             Colors = [.. MemoryMarshal.Cast<T, PositionColorVertex>(vertices).ToArray().Select(vertex => vertex.Color)];
         }
 
         public void Dispose()
         {
+            (Colors, Skins) = ([], []);
         }
     }
 
