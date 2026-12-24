@@ -50,6 +50,8 @@ public sealed class MapController : IMapContext
     private IReadOnlyList<OperationInfo> _operations = [];
     private LevelBounds? _selectionBounds;
     private (int, LevelSelection?) _selectionBoundsOf;
+    private LevelSharing? _sharing;
+    private long _sharingVersion, _lastNotice;
 
     /// <param name="workspace">What is open.</param>
     /// <param name="editor">Makes the changes.</param>
@@ -384,6 +386,7 @@ public sealed class MapController : IMapContext
         }
 
         EnsureLevel();
+        FollowSharing();
         if (_prefabs?.Update(Document) == true)
         {
             SayPrefabProblem();
@@ -551,6 +554,30 @@ public sealed class MapController : IMapContext
         if (Session.History.Transaction != null)
         {
             Editor.Rollback(Session);
+        }
+    }
+
+    // In a shared level a change can be refused a moment after it was made. It then disappears, so say why.
+    private void FollowSharing()
+    {
+        if (!ReferenceEquals(Document.Sharing, _sharing))
+        {
+            (_sharing, _sharingVersion, _lastNotice) = (Document.Sharing, -1, 0);
+        }
+
+        if (_sharing == null || _sharing.Version == _sharingVersion)
+        {
+            return;
+        }
+
+        _sharingVersion = _sharing.Version;
+        foreach (var notice in _sharing.Notices.Where(notice => notice.Number > _lastNotice))
+        {
+            _lastNotice = notice.Number;
+            if (notice.Session == null || notice.Session == Session)
+            {
+                Say(notice.Text, true);
+            }
         }
     }
 

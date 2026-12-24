@@ -39,11 +39,12 @@ Currently these modules include :
 * [``Fluint.Input.Base``](.) is a module that implements mouse, and keyboard input into Fluint.
 * [``Fluint.IO.Base``](.) is a module that implements file IO tools into Fluint, such as model importers, and exporters.
 * [``Fluint.Localization.Base``](.) is a module that implements a localization/globalization system into fluint, with expandability in mind.
-* [``Fluint.Networking.Base``](.) is a module that implements a server, and client networking features for cooperative work.
 * [``Fluint.SDK.Base``](.) is a module that provides a toolset to make the debugging and module creation process for developers and third-parties easier.
 * [``Fluint.SDK.Commands.Base``](.) is a module that contains the built-in console commands (the ones typed at the ``λ`` prompt).
 * [``Fluint.Mcp.Base``](.) is an optional module that offers the commands to AI agents as tools, through a Model Context Protocol server on this computer only. It is off unless started with ``--mcp``.
 * [``Fluint.Levels.*``](docs/articles/levels.md) are the modules of the level core: editing, operations, queries, export, pictures and commands for levels. [Prefabs](docs/articles/prefabs.md) are part of it.
+* [``Fluint.Multiplayer``](docs/articles/multiplayer.md) lets people build a level together, for now between programs on one computer.
+* [``Fluint.Networking.Loopback``](docs/articles/networking.md) carries messages between programs on one computer.
 * [``Fluint.VirtualFileSystem.Base``](docs/articles/project-files.md) is the module through which everything reads and writes the files of a project.
 * [``Fluint.Tasks.Base``](.) is a module for creating scheduled tasks that run at Fluint's runtime.
 * [``Fluint.Graphics.Base``](.) is a module responsible for rendering in Fluint which is abstracted over the individual graphics APIs.

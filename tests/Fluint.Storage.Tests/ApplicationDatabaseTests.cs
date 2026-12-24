@@ -78,7 +78,7 @@ public class ApplicationDatabaseTests
         {
             first.State.Set("editor", "lastProject", "castle.fluint");
             first.ConsoleHistory.Append("help");
-            first.ModuleOverrides.SetAssemblyDisabled("Fluint.Networking.Base", true);
+            first.ModuleOverrides.SetAssemblyDisabled("Fluint.IO.Base", true);
             first.ModuleOverrides.SetPreferredImplementation("Fluint.Layer.Diagnostics.ILogger", "My.Logger");
         }
 
@@ -86,7 +86,7 @@ public class ApplicationDatabaseTests
 
         Assert.Equal("castle.fluint", second.State.Get("editor", "lastProject", ""));
         Assert.Equal(["help"], second.ConsoleHistory.Last(10));
-        Assert.True(second.ModuleOverrides.IsAssemblyDisabled("Fluint.Networking.Base"));
+        Assert.True(second.ModuleOverrides.IsAssemblyDisabled("Fluint.IO.Base"));
         Assert.Equal("My.Logger", second.ModuleOverrides.GetPreferredImplementation("Fluint.Layer.Diagnostics.ILogger"));
     }
 
@@ -332,19 +332,19 @@ public class ApplicationDatabaseTests
         using var storage = ApplicationDatabase.Open(temp.File("app.db"));
         var overrides = storage.ModuleOverrides;
 
-        Assert.False(overrides.IsAssemblyDisabled("Fluint.Networking.Base"));
+        Assert.False(overrides.IsAssemblyDisabled("Fluint.IO.Base"));
 
-        overrides.SetAssemblyDisabled("Fluint.Networking.Base", true);
-        overrides.SetAssemblyDisabled("Fluint.Networking.Base", true);
+        overrides.SetAssemblyDisabled("Fluint.IO.Base", true);
+        overrides.SetAssemblyDisabled("Fluint.IO.Base", true);
         overrides.SetAssemblyDisabled("Fluint.Graphics.API.VK", true);
 
-        Assert.True(overrides.IsAssemblyDisabled("Fluint.Networking.Base"));
+        Assert.True(overrides.IsAssemblyDisabled("Fluint.IO.Base"));
         Assert.Equal(2, overrides.Snapshot().DisabledAssemblies.Count);
 
-        overrides.SetAssemblyDisabled("Fluint.Networking.Base", false);
+        overrides.SetAssemblyDisabled("Fluint.IO.Base", false);
         overrides.SetAssemblyDisabled("Never.Disabled", false);
 
-        Assert.False(overrides.IsAssemblyDisabled("Fluint.Networking.Base"));
+        Assert.False(overrides.IsAssemblyDisabled("Fluint.IO.Base"));
         Assert.Equal(["Fluint.Graphics.API.VK"], overrides.Snapshot().DisabledAssemblies);
     }
 

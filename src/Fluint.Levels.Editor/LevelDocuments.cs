@@ -37,6 +37,7 @@ public sealed class LevelDocuments(IVirtualFileSystem? project = null, IPrefabs?
     public void Save(LevelDocument document, string? path = null, bool overwrite = false)
     {
         ArgumentNullException.ThrowIfNull(document);
+        document.Sharing?.RequireSave();
         path ??= LevelFiles.SavePathOf(document) ?? throw new LevelEditException("no_path", "The level has not been saved before.",
             "Give it a name such as \"house\".");
         CheckEnding(path);
@@ -61,6 +62,7 @@ public sealed class LevelDocuments(IVirtualFileSystem? project = null, IPrefabs?
     public void SaveCopy(LevelDocument document, string path, bool overwrite = false)
     {
         ArgumentNullException.ThrowIfNull(document);
+        document.Sharing?.RequireSave();
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         CheckEnding(path);
         if (path == document.Path)

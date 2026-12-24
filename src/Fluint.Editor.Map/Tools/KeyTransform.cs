@@ -95,7 +95,11 @@ public sealed class KeyTransform
         }
 
         var what = context.Session.Selection.Editing is { } kind ? $" {kind.ToString().ToLowerInvariant()}" : "";
-        context.Editor.Begin(context.Session, mode switch { MapGizmo.Move => "move", MapGizmo.Rotate => "rotate", _ => "scale" } + what);
+        if (!DragStart.Begin(context, mode switch { MapGizmo.Move => "move", MapGizmo.Rotate => "rotate", _ => "scale" } + what))
+        {
+            return;
+        }
+
         context.Say(""); // So that the status bar shows the keys.
         (IsRunning, View, _mode, _box) = (true, context.View.Kind, mode, box);
         (_start, _last, _angle, _axis, _typed, _progress, _applied) = (pointer, pointer, 0, axis, "", "", null);
