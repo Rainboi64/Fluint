@@ -50,23 +50,40 @@ public sealed class FindWords
     /// <summary>Compares it with a name.</summary>
     /// <param name="name">What the thing is called.</param>
     /// <param name="more">What else is known about it and counts less, such as a description or a folder. It gets no marks.</param>
-    /// <param name="recent">How many things were chosen after this one, or a negative number when it never was.</param>
     /// <returns>Null when it does not fit.</returns>
-    public FindMatch? In(string name, string? more = null, int recent = -1)
+    public FindMatch? In(string name, string? more = null)
+    {
+        var marks = new List<(int At, int Length)>();
+        return ScoreOf(name, more, marks) is > 0 and var score ? new FindMatch(score, Positions(marks)) : null;
+    }
+
+    /// <summary>What something is worth more because it was chosen before.</summary>
+    /// <param name="later">How many other things were chosen after it, or a negative number when it never was.</param>
+    public static double LiftOf(int later)
+    {
+        return later < 0 ? 0 : Recent / (1 + later * 0.2);
+    }
+
+    /// <summary>The score alone, for many names of which only the best are shown. 0 when it does not fit.</summary>
+    public double ScoreOf(string name, string? more = null)
+    {
+        return ScoreOf(name, more, null);
+    }
+
+    private double ScoreOf(string name, string? more, List<(int At, int Length)>? marks)
     {
         if (IsEmpty || string.IsNullOrEmpty(name))
         {
-            return null;
+            return 0;
         }
 
         var letters = LettersOf(name);
-        List<(int At, int Length)>? marks = null;
         var sum = 0.0;
         foreach (var (word, wanted) in _words)
         {
             // Most names are out after this one line, which is what makes a search in many thousands of them quick.
             var missing = BitOperations.PopCount(wanted & ~letters);
-            var best = missing > MistakesIn(word) ? default : Compare(word, name, missing == 0, marks ??= []);
+            var best = missing > MistakesIn(word) ? default : Compare(word, name, missing == 0, marks);
             if (best <= 0)
             {
                 best = more?.Contains(word, StringComparison.OrdinalIgnoreCase) == true ? Elsewhere : 0;
@@ -74,7 +91,7 @@ public sealed class FindWords
 
             if (best <= 0)
             {
-                return null;
+                return 0;
             }
 
             sum += best;
@@ -87,12 +104,10 @@ public sealed class FindWords
         }
 
         // Of two names that fit equally, the shorter one has less in it that was not asked for.
-        score -= Math.Min(name.Length, 80) / 20.0;
-        score += recent < 0 ? 0 : Recent / (1 + recent * 0.2);
-        return new FindMatch(score, marks is not { Count: > 0 } ? [] : Positions(marks));
+        return score - Math.Min(name.Length, 80) / 20.0;
     }
 
-    private static double Compare(string word, string name, bool hasAllLetters, List<(int, int)> marks)
+    private static double Compare(string word, string name, bool hasAllLetters, List<(int, int)>? marks)
     {
         if (hasAllLetters)
         {
@@ -110,7 +125,7 @@ public sealed class FindWords
 
             if (score > Inside)
             {
-                marks.Add((at, word.Length));
+                marks?.Add((at, word.Length));
                 return score;
             }
 
@@ -121,7 +136,7 @@ public sealed class FindWords
 
             if (score > 0)
             {
-                marks.Add((at, word.Length));
+                marks?.Add((at, word.Length));
                 return score;
             }
         }
@@ -159,15 +174,15 @@ public sealed class FindWords
             return 0;
         }
 
-        marks.Add((found, Math.Min(length, word.Length)));
+        marks?.Add((found, Math.Min(length, word.Length)));
         return Almost + 5 - fewest * 5;
     }
 
     // "sg" is Select group, and "mpb" is Make plain blocks.
-    private static bool IsFirstLetters(string word, string name, List<(int, int)> marks)
+    private static bool IsFirstLetters(string word, string name, List<(int, int)>? marks)
     {
         var next = 0;
-        var first = marks.Count;
+        var first = marks?.Count ?? 0;
         for (var i = 0; i < name.Length && next < word.Length; i++)
         {
             if (!StartsWord(name, i))
@@ -177,7 +192,7 @@ public sealed class FindWords
 
             if (char.ToLowerInvariant(name[i]) == word[next])
             {
-                marks.Add((i, 1));
+                marks?.Add((i, 1));
                 next++;
             }
             else if (next > 0)
@@ -191,7 +206,7 @@ public sealed class FindWords
             return true;
         }
 
-        marks.RemoveRange(first, marks.Count - first);
+        marks?.RemoveRange(first, marks.Count - first);
         return false;
     }
 

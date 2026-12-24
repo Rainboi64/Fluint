@@ -11,6 +11,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI.Panels;
+using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Editor.Map.Panels;
 
@@ -100,6 +101,23 @@ internal static class Icons
             ElementKind.Edges => Edges,
             _ => Faces
         };
+    }
+
+    public static PanelIcon Of(LevelObjectKind kind, string? entity)
+    {
+        return kind switch
+        {
+            LevelObjectKind.Group => Group,
+            LevelObjectKind.Layer => Layer,
+            LevelObjectKind.Copy => Copy,
+            LevelObjectKind.Living => Living,
+            _ => entity == null ? Block : Entity
+        };
+    }
+
+    public static PanelIcon Of(FileEntry file)
+    {
+        return file.IsFolder ? Group : LevelFiles.IsPrefab(file.Name) ? Copy : MapFiles.CanOpen(file.Name) ? Block : File;
     }
 
     public static PanelIcon Of(MapGizmo gizmo)

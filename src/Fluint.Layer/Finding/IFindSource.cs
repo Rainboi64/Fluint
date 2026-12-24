@@ -58,7 +58,71 @@ public interface IFindSource : IModule
 /// <param name="Most">How many results are wanted at the most, the best of them.</param>
 /// <param name="Recent">What was chosen from this source before, by <see cref="Found.Id" />, the last one first.</param>
 /// <param name="Stop">Nobody waits for the answer any more.</param>
-public sealed record FindRequest(FindWords Words, int Most, IReadOnlyList<string> Recent, CancellationToken Stop = default);
+public sealed record FindRequest(FindWords Words, int Most, IReadOnlyList<string> Recent, CancellationToken Stop = default)
+{
+    /// <summary>The best of many things. What every source does that has a list of what there is.</summary>
+    /// <param name="all">Everything there is.</param>
+    /// <param name="id">The <see cref="Found.Id" /> of a thing. Asked for only when it matters.</param>
+    /// <param name="name">What it is called, and what else is known about it.</param>
+    /// <param name="make">The result for one of the best, with its score and the letters that fit.</param>
+    /// <returns>With nothing typed those chosen before, the last one first. Otherwise at most <see cref="Most" />, the best first.</returns>
+    /// <exception cref="OperationCanceledException">Nobody waits any more.</exception>
+    public IReadOnlyList<Found> Best<T>(IReadOnlyList<T> all, Func<T, string> id, Func<T, (string Name, string? More)> name, Func<T, FindMatch, Found> make)
+    {
+        ArgumentNullException.ThrowIfNull(all);
+        var before = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < Recent.Count; i++)
+        {
+            before.TryAdd(Recent[i], i);
+        }
+
+        // The worst of those kept is the first to go. Of two that are equal the earlier one stays.
+        var best = new PriorityQueue<(int At, double Score), (double, int)>();
+        for (var i = 0; i < all.Count && (before.Count > 0 || !Words.IsEmpty); i++)
+        {
+            if (i % 1024 == 0)
+            {
+                Stop.ThrowIfCancellationRequested();
+            }
+
+            double score;
+            if (Words.IsEmpty)
+            {
+                score = before.TryGetValue(id(all[i]), out var place) ? 1 + FindWords.LiftOf(place) : 0;
+            }
+            else
+            {
+                var (title, more) = name(all[i]);
+                score = Words.ScoreOf(title, more);
+                score += score > 0 && before.Count > 0 && before.TryGetValue(id(all[i]), out var place) ? FindWords.LiftOf(place) : 0;
+            }
+
+            if (score <= 0)
+            {
+                continue;
+            }
+
+            if (best.Count < Most)
+            {
+                best.Enqueue((i, score), (score, -i));
+            }
+            else
+            {
+                best.EnqueueDequeue((i, score), (score, -i));
+            }
+        }
+
+        var found = new List<Found>(best.Count);
+        while (best.TryDequeue(out var entry, out _))
+        {
+            var (title, more) = name(all[entry.At]);
+            found.Add(make(all[entry.At], new FindMatch(entry.Score, Words.In(title, more)?.Marked ?? [])));
+        }
+
+        found.Reverse();
+        return found;
+    }
+}
 
 /// <summary>One result.</summary>
 /// <param name="Id">Unique in its source, and the same tomorrow, so that it can be remembered.</param>
