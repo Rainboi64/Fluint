@@ -16,7 +16,6 @@
     <ItemGroup>
         <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Storage\Fluint.Storage.csproj"/>
-        <ProjectReference Include="..\..\src\Fluint.Secrets\Fluint.Secrets.csproj"/>
         <!-- Built but not referenced: found in a folder and reached through contracts, exactly like in the program. The box in the window is in tests/Fluint.Editor.Map.Tests. -->
         <ProjectReference Include="..\..\src\Fluint.Commander\Fluint.Commander.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Chat\Fluint.Chat.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
@@ -27,7 +26,6 @@
         <!-- The program with pretend agents, and the person who uses one control of a panel. -->
         <Compile Include="..\Fluint.Chat.Tests\Program.cs" Link="Program.cs"/>
         <Compile Include="..\Fluint.Chat.Tests\FakeUi.cs" Link="FakeUi.cs"/>
-        <Compile Include="..\Fluint.Chat.Tests\KeyStore.cs" Link="KeyStore.cs"/>
         <Using Include="Fluint.Chat.Tests"/>
     </ItemGroup>
     <Target Name="CopyModules" AfterTargets="Build">

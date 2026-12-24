@@ -15,6 +15,7 @@ namespace Fluint.Layer.UI.Panels;
 ///     It is found, drawn and read like every <see cref="IEditorPanel" />, so agents see what is in it with <c>panel-read</c>. It is in no
 ///     workspace and cannot be docked. Whoever draws the window shows all of them with <see cref="IPanelOverlays" />.
 /// </remarks>
+[Initialization(InitializationMethod.Instanced)]
 public interface IPanelOverlay : IEditorPanel
 {
     /// <summary>Whether it is on the screen now.</summary>

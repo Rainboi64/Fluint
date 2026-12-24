@@ -110,8 +110,10 @@ public sealed class Finder : IFinder, IModuleUser, IDisposable
 
     public FindResults FindNow(string words)
     {
+        // What changed since the last look counts too, because whoever calls this does not come back in the next frame.
+        _lookedAt = 0;
         var results = Find(words);
-        for (var i = 0; i < 20 && !results.IsDone && _holds == 0; i++)
+        for (var i = 0; i < 20 && _holds == 0 && (!results.IsDone || _searches.Values.Any(search => search.Running != null)); i++)
         {
             Task.WaitAny([.. _searches.Values.Select(search => (Task?)search.Running).OfType<Task>().Append(Task.Delay(50))]);
             results = Find(words);

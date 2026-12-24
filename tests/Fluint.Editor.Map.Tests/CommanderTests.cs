@@ -27,9 +27,9 @@ public sealed class CommanderTests(ITestOutputHelper output) : IDisposable
 
     private MapController Map => _lab.Map;
 
-    private IPanelOverlay Commander => _lab.Packet.GetInstances<IPanelOverlay>().Single(overlay => overlay.Id == IPanelOverlays.Commander);
+    private IPanelOverlay Commander => _lab.Packet.GetInstances<IEditorPanel>().OfType<IPanelOverlay>().Single(overlay => overlay.Id == IPanelOverlays.Commander);
 
-    private IPanelOverlay Line => _lab.Packet.GetInstances<IPanelOverlay>().Single(overlay => overlay.Id == "commander.line");
+    private IPanelOverlay Line => _lab.Packet.GetInstances<IEditorPanel>().OfType<IPanelOverlay>().Single(overlay => overlay.Id == "commander.line");
 
     private IFinder Finder => _lab.Packet.GetSingleton<IFinder>();
 

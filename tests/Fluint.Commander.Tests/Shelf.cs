@@ -95,13 +95,13 @@ public sealed class PaintRoom(Shelf shelf) : Command<PaintRoom.Arguments>
 
     public sealed class Arguments
     {
-        [Parameter("Which one.", Position = 0)]
+        [Parameter("Which one.")]
         public required string Room { get; init; }
 
-        [Parameter("How often.", Position = 1, Minimum = 1, Maximum = 5)]
+        [Parameter("How often.", Minimum = 1, Maximum = 5)]
         public required int Coats { get; init; }
 
-        [Parameter("How bright.", Position = 2)]
+        [Parameter("How bright.")]
         public required Shade Shade { get; init; }
 
         [Parameter("For later.")]
@@ -110,9 +110,9 @@ public sealed class PaintRoom(Shelf shelf) : Command<PaintRoom.Arguments>
 }
 
 [Command("burn-house", "Burns everything. Nothing is left.", Access = CommandAccess.Dangerous)]
-public sealed class BurnHouse(Shelf shelf) : Command
+public sealed class BurnHouse(Shelf shelf) : Command<NoArguments>
 {
-    public override CommandResult Run()
+    public override CommandResult Run(NoArguments arguments)
     {
         shelf.Chosen.Enqueue(("burned", new FoundChoice(CommandContext.Current.Caller, new Dictionary<string, string>())));
         return CommandResult.Ok(null, "All gone.");
@@ -120,9 +120,9 @@ public sealed class BurnHouse(Shelf shelf) : Command
 }
 
 [Command("fall-over", "Fails.", Access = CommandAccess.Write)]
-public sealed class FallOver : Command
+public sealed class FallOver : Command<NoArguments>
 {
-    public override CommandResult Run()
+    public override CommandResult Run(NoArguments arguments)
     {
         throw new InvalidOperationException("the floor is not there");
     }
@@ -163,5 +163,34 @@ public class Memory : DispatchProxy
             .MakeGenericMethod(type, typeof(Memory)).Invoke(null, null)!;
         ((Memory)below)._state = null;
         return below;
+    }
+}
+
+/// <summary>No key was ever typed in.</summary>
+public sealed class NoKeys : Layer.Secrets.ISecrets
+{
+    public string? Unavailable => null;
+
+    public bool Has(string name)
+    {
+        return false;
+    }
+
+    public void Set(string name, string value)
+    {
+    }
+
+    public void Remove(string name)
+    {
+    }
+
+    public string? Read(string name)
+    {
+        return null;
+    }
+
+    public string Hide(string text)
+    {
+        return text;
     }
 }

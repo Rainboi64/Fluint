@@ -27,8 +27,8 @@ What a tool is in the middle of stays as it is while the box is open. While you 
 A command that needs values asks for them one after another, and says what each one is and what it can be. **Backspace** in an empty field goes back to the one before. If you know them, type the whole line, like on the console:
 
 ```
-level-export house.obj
-paint-room "living room" --coats 2
+level-open levels/house.level
+level-grid --size 0.5
 ```
 
 What the command says appears in the line at the bottom. A change to the level is a step in your own undo list, like one with the mouse. A command that can reach beyond the editor says so first and needs a second Enter.

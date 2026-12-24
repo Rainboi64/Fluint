@@ -23,7 +23,6 @@ public sealed class BoxTests : IDisposable
     private readonly Layout _layout = new();
     private readonly Program _program;
     private readonly Shelf _shelf = new() { Names = ["front wall", "back wall", "floor"] };
-    private readonly KeyStore _store = new();
 
     public BoxTests()
     {
@@ -31,7 +30,7 @@ public sealed class BoxTests : IDisposable
         {
             services.AddInstance(_shelf);
             services.AddInstance(Memory.New());
-            services.AddInstance<ISecrets>(new Secrets.Secrets(_store, null));
+            services.AddInstance<ISecrets>(new NoKeys());
             services.AddInstance(_layout.Contract);
             services.AddModule(typeof(ShelfSource));
             services.AddModule(typeof(OtherSource));
@@ -180,7 +179,7 @@ public sealed class BoxTests : IDisposable
         Assert.False(Box.IsOpen);
         await Answered();
         var answer = Assert.Single(_program.Script.Answers);
-        Assert.Equal(("wall", wall), (answer.Text, Assert.Single(answer.Attached)));
+        Assert.Equal(("wall", wall), (answer.Question, Assert.Single(answer.Attached)));
         Assert.Contains("Hello.", LineNow().All);
         Assert.NotNull(Line.Place.Fades);
     }
@@ -198,7 +197,7 @@ public sealed class BoxTests : IDisposable
         await Task.Delay(400);
         Press(SearchKey.Enter);
         await Answered();
-        Assert.Equal("make the xylophone taller", Assert.Single(_program.Script.Answers).Text);
+        Assert.Equal("make the xylophone taller", Assert.Single(_program.Script.Answers).Question);
     }
 
     [Fact]
@@ -208,7 +207,7 @@ public sealed class BoxTests : IDisposable
         _program.Script.Answer = async (answer, stop) =>
         {
             await gate.WaitAsync(stop);
-            await answer.Run("level-edit", System.Text.Json.JsonSerializer.SerializeToElement(new { operations = new[] { new { op = "create_box", name = "tower", min = new[] { 0, 0, 0 }, max = new[] { 1, 5, 1 } } } }));
+            await answer.Run("level-edit", """{"operations":[{"op":"create_box","name":"tower","min":[0,0,0],"max":[1,5,1]}]}""");
             answer.Write("I built a **tower**. It is five high.\n\nMore about it.");
         };
         Ask("build a tower");
@@ -310,8 +309,8 @@ public sealed class BoxTests : IDisposable
             services.AddInstance(_layout.Contract);
             services.AddInstance(System.Reflection.DispatchProxy.Create<IChats, NoAgents>());
         });
-        var box = alone.Packet.GetInstances<IPanelOverlay>().Single(overlay => overlay.Id == IPanelOverlays.Commander);
-        var line = alone.Packet.GetInstances<IPanelOverlay>().Single(overlay => overlay.Id == "commander.line");
+        var box = alone.Packet.GetInstances<IEditorPanel>().OfType<IPanelOverlay>().Single(overlay => overlay.Id == IPanelOverlays.Commander);
+        var line = alone.Packet.GetInstances<IEditorPanel>().OfType<IPanelOverlay>().Single(overlay => overlay.Id == "commander.line");
         var seen = alone.Dispatcher.Invoke(() =>
         {
             box.Open();
@@ -375,9 +374,9 @@ public sealed class BoxTests : IDisposable
         Assert.Equal(agent, _shelf.Chosen.Single().Choice.By);
     }
 
-    private IPanelOverlay Box => _program.Packet.GetInstances<IPanelOverlay>().Single(overlay => overlay.Id == IPanelOverlays.Commander);
+    private IPanelOverlay Box => _program.Packet.GetInstances<IEditorPanel>().OfType<IPanelOverlay>().Single(overlay => overlay.Id == IPanelOverlays.Commander);
 
-    private IPanelOverlay Line => _program.Packet.GetInstances<IPanelOverlay>().Single(overlay => overlay.Id == "commander.line");
+    private IPanelOverlay Line => _program.Packet.GetInstances<IEditorPanel>().OfType<IPanelOverlay>().Single(overlay => overlay.Id == "commander.line");
 
     private void Open()
     {

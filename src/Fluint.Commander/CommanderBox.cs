@@ -40,8 +40,8 @@ public sealed class CommanderBox : IPanelOverlay
 
     private readonly Conversation _agents;
     private readonly IFinder _finder;
-    private readonly InstancedView<CommanderLine?> _line;
-    private readonly InstancedView<PanelSource?> _panels;
+    private readonly InstancedView<IReadOnlyList<CommanderLine>> _lines;
+    private readonly InstancedView<IReadOnlyList<PanelSource>> _panels;
     private readonly IInputScript? _script;
     private readonly ILocalizationManager? _texts;
     private readonly LevelWorkspace _workspace;
@@ -53,9 +53,11 @@ public sealed class CommanderBox : IPanelOverlay
     {
         (_finder, _workspace, _script, _texts) = (finder, workspace, script, texts);
         _agents = new Conversation(workspace, chats, secrets, texts);
-        _line = packet.ViewInstances(modules => modules.OfType<CommanderLine>().FirstOrDefault());
-        _panels = packet.ViewInstances(modules => modules.OfType<PanelSource>().FirstOrDefault());
+        _lines = packet.ViewInstances<IReadOnlyList<CommanderLine>>(modules => [.. modules.OfType<CommanderLine>()]);
+        _panels = packet.ViewInstances<IReadOnlyList<PanelSource>>(modules => [.. modules.OfType<PanelSource>()]);
     }
+
+    private CommanderLine? Line => _lines.Value.FirstOrDefault();
 
     public string Id => IPanelOverlays.Commander;
 
@@ -211,7 +213,7 @@ public sealed class CommanderBox : IPanelOverlay
 
     private IReadOnlyList<FoundGroup> GroupsFor(string words, FindResults results)
     {
-        if (words.Length > 0 || _panels.Value is not { } panels)
+        if (words.Length > 0 || _panels.Value is not [var panels, ..])
         {
             return results.Groups;
         }
@@ -286,7 +288,7 @@ public sealed class CommanderBox : IPanelOverlay
 
         page.Asking = null;
         var doing = _finder.Choose(found, new FoundChoice(by, values));
-        if (isPerson && _line.Value is { } line)
+        if (isPerson && Line is { } line)
         {
             line.Follow(found.Item.Title, doing);
             return;
@@ -310,14 +312,14 @@ public sealed class CommanderBox : IPanelOverlay
             if (_agents.WhyNot(chat) is { } reason)
             {
                 Close();
-                _agents.LeaveInChat(text, chat, _line.Value?.Layout);
-                _line.Value?.Tell(new FoundOutcome(reason, true));
+                _agents.LeaveInChat(text, chat, Line?.Layout);
+                Line?.Tell(new FoundOutcome(reason, true));
                 return;
             }
 
             var (used, answer) = _agents.Send(text, chat);
             Close();
-            _line.Value?.Follow(used, answer);
+            Line?.Follow(used, answer);
         }
         catch (Exception exception) when (exception is LevelEditException or PanelException)
         {

@@ -5,6 +5,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Fluint.Layer.Approvals;
@@ -30,7 +31,7 @@ public sealed class CommanderLine : IPanelOverlay
     private const int Beginning = 600;
 
     private readonly IApprovalRequests? _approvals;
-    private readonly InstancedView<CommanderBox?> _box;
+    private readonly InstancedView<IReadOnlyList<CommanderBox>> _box;
     private readonly IChats? _chats;
     private readonly ILocalizationManager? _texts;
     private readonly LevelWorkspace _workspace;
@@ -47,7 +48,7 @@ public sealed class CommanderLine : IPanelOverlay
         ILocalizationManager? texts = null)
     {
         (_workspace, _chats, _approvals, Layout, _texts) = (workspace, chats, approvals, layout, texts);
-        _box = packet.ViewInstances(modules => modules.OfType<CommanderBox>().FirstOrDefault());
+        _box = packet.ViewInstances<IReadOnlyList<CommanderBox>>(modules => [.. modules.OfType<CommanderBox>()]);
     }
 
     internal IPanelLayout? Layout
@@ -201,7 +202,7 @@ public sealed class CommanderLine : IPanelOverlay
 
         if (ui.Link("reply", _texts.Text("line.reply", "Reply")))
         {
-            _box.Value?.OpenFor(_chat);
+            _box.Value.FirstOrDefault()?.OpenFor(_chat);
         }
 
         // One that fades by itself needs no such thing.

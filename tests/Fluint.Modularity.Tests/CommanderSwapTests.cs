@@ -8,6 +8,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using Fluint.Commander;
 using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
@@ -65,17 +66,66 @@ public class CommanderSwapTests
         Assert.Empty(lab.Swapper.CheckUnloads());
     }
 
+    [Fact]
+    public void WhileASearchDoesNotEndNothingIsReplaced_AndSearchingGoesOn()
+    {
+        using var gate = new ManualResetEventSlim();
+        using var lab = new Lab(services =>
+        {
+            services.AddInstance(new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-find-").FullName));
+            services.AddInstance(gate);
+            services.AddModule(typeof(SlowSource));
+        });
+        using var finder = new Finder(lab.Packet, lab.Packet.Resolve<LevelWorkspace>());
+        finder.Find("wall");
+        Assert.Throws<ModuleException>(() => finder.StopUsing([], TimeSpan.FromMilliseconds(50)));
+
+        gate.Set();
+        Assert.Single(finder.FindNow("wall").Groups);
+        using (finder.StopUsing([], TimeSpan.FromSeconds(5)))
+        {
+            Assert.Empty(finder.Find("wall").Groups);
+            Assert.False(finder.Find("wall").IsDone);
+        }
+
+        Assert.Single(finder.FindNow("wall").Groups);
+    }
+
+    /// <summary>Does not listen when it is asked to stop.</summary>
+    public sealed class SlowSource(ManualResetEventSlim gate) : IFindSource
+    {
+        public string Id => "slow";
+
+        public string Title => "Slow";
+
+        public Func<FindRequest, System.Collections.Generic.IReadOnlyList<Found>> Look()
+        {
+            return Search;
+        }
+
+        public System.Threading.Tasks.Task<FoundOutcome> Choose(Found found, FoundChoice choice)
+        {
+            return FoundOutcome.Done;
+        }
+
+        private System.Collections.Generic.IReadOnlyList<Found> Search(FindRequest request)
+        {
+            gate.Wait(TimeSpan.FromSeconds(20));
+            return [new Found("wall", "wall", 1)];
+        }
+    }
+
     // In methods of their own, so that no hidden local variable of the test holds the module.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void Open(Lab lab)
     {
-        lab.Packet.GetInstances<IPanelOverlay>().OfType<CommanderBox>().Single().Open();
+        lab.Packet.GetInstances<IEditorPanel>().OfType<IPanelOverlay>().OfType<CommanderBox>().Single().Open();
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static bool IsOpen(Lab lab)
     {
-        return lab.Packet.GetInstances<IPanelOverlay>().OfType<CommanderBox>().Single().IsOpen;
+        return lab.Packet.GetInstances<IEditorPanel>().OfType<IPanelOverlay>().OfType<CommanderBox>().Single().IsOpen;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]

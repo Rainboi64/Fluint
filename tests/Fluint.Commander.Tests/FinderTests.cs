@@ -7,7 +7,6 @@
 using System.Diagnostics;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Finding;
-using Fluint.Layer.Modularity;
 using Fluint.Layer.Storage;
 using Xunit;
 
@@ -171,32 +170,6 @@ public sealed class FinderTests : IDisposable
         Assert.Equal(new FoundOutcome("wall: later", true), await Choose("wall", Person));
         var gone = await Finder.Choose(new FoundIn("nobody", new Found("x", "X")), new FoundChoice(Person, new Dictionary<string, string>()));
         Assert.True(gone.IsProblem);
-    }
-
-    [Fact]
-    public async Task BeforeAModuleIsReplacedNothingOfItRuns()
-    {
-        using var gate = new ManualResetEventSlim();
-        _shelf.Search = request =>
-        {
-            gate.Wait(TimeSpan.FromSeconds(20));
-            return [];
-        };
-        Finder.Find("wall");
-        var user = (IModuleUser)Finder;
-        Assert.Throws<ModuleException>(() => user.StopUsing([], TimeSpan.FromMilliseconds(50)));
-
-        // It goes on as before.
-        gate.Set();
-        await Program.Until(() => Finder.Find("wall").IsDone);
-        (_shelf.Search, _shelf.Names) = (null, ["wall"]);
-        using (user.StopUsing([], TimeSpan.FromSeconds(5)))
-        {
-            Assert.False(Finder.Find("wall").IsDone);
-            Assert.Empty(Names(Finder.Find("wall")));
-        }
-
-        Assert.Equal(["wall"], Names(Finder.FindNow("wall")));
     }
 
     private Task<FoundOutcome> Choose(string name, CommandCaller by)
