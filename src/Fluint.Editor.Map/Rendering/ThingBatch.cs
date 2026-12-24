@@ -308,11 +308,11 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
         var startAt = begin();
         list.SetStructuredBuffer(_listBuffer, 1);
         list.SetStructuredBuffer(_thingBuffer, 2);
-        foreach (var (page, first, count) in lists.Draws)
+        foreach (var (page, length, first, count) in lists.Draws)
         {
             startAt(first);
             list.SetStructuredBuffer(lists.Pages.BufferOf(page), 0);
-            list.DrawInstanced(corners * lists.Pages.Length, count);
+            list.DrawInstanced(corners * length, count);
         }
 
         list.End();
@@ -334,15 +334,21 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
         _isChanged = true;
     }
 
-    /// <summary>Blocks to draw, by page.</summary>
+    /// <summary>Blocks to draw, by page and by how full they are.</summary>
+    /// <remarks>
+    ///     All blocks of a draw call have the same number of corners. A small prefab fills only a part of its block, and with
+    ///     thousands of copies the rest would be most of the work. So blocks that are at most half or a quarter full have their own calls.
+    /// </remarks>
     private sealed class PageLists(PageSet pages)
     {
+        private const int Fills = 3;
+
         private readonly List<List<Vector4>> _byPage = [];
 
         public PageSet Pages => pages;
 
-        /// <summary>After <see cref="Gather" />: a page, and where its blocks are in the list of all.</summary>
-        public List<(int Page, int First, int Count)> Draws
+        /// <summary>After <see cref="Gather" />: a page, how many things to draw per block, and where the blocks are in the list of all.</summary>
+        public List<(int Page, int Length, int First, int Count)> Draws
         {
             get;
         } = [];
@@ -350,12 +356,12 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
         public void Add(int place, int thing, int count)
         {
             var (page, block) = Math.DivRem(place, pages.BlocksInPage);
-            while (_byPage.Count <= page)
+            while (_byPage.Count < (page + 1) * Fills)
             {
                 _byPage.Add([]);
             }
 
-            _byPage[page].Add(new Vector4(block * pages.Length, thing, count, 0));
+            _byPage[page * Fills + (count * 4 <= pages.Length ? 2 : count * 2 <= pages.Length ? 1 : 0)].Add(new Vector4(block * pages.Length, thing, count, 0));
         }
 
         public void Clear()
@@ -370,9 +376,9 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
 
         public void Gather(ref Vector4[] all, ref int count)
         {
-            for (var page = 0; page < _byPage.Count; page++)
+            for (var i = 0; i < _byPage.Count; i++)
             {
-                var blocks = _byPage[page];
+                var blocks = _byPage[i];
                 if (blocks.Count == 0)
                 {
                     continue;
@@ -384,7 +390,7 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
                 }
 
                 blocks.CopyTo(all, count);
-                Draws.Add((page, count, blocks.Count));
+                Draws.Add((i / Fills, pages.Length >> (i % Fills), count, blocks.Count));
                 count += blocks.Count;
             }
         }
