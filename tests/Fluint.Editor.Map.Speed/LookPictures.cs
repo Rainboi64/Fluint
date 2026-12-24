@@ -22,7 +22,13 @@ internal static class LookPictures
     public static void Take(Lab lab, string folder, string? level, string? only)
     {
         Directory.CreateDirectory(folder);
-        if (level != null)
+        if (level?.EndsWith(".json", StringComparison.Ordinal) == true)
+        {
+            // Operations, as for level-edit.
+            lab.Session.Grid = lab.Session.Grid with { Snap = false };
+            lab.Do(File.ReadAllText(level));
+        }
+        else if (level != null)
         {
             lab.Restart(lab.Get<ILevelDocuments>().Open(level));
         }
