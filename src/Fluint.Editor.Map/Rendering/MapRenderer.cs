@@ -164,7 +164,8 @@ internal sealed class MapRenderer : IDisposable
             target.Shows = default;
         }
 
-        var shows = (view.Camera, view.Size, _sceneVersion, _highlightVersion, Palette.Version, gridSize);
+        // Colours of materials come from files, so they can change while the level stays the same.
+        var shows = (view.Camera, view.Size, _sceneVersion, _highlightVersion, Palette.Version, _geometry.Uploads, gridSize);
         if (target.Shows == shows)
         {
             return target.Picture.TextureView;
@@ -348,7 +349,7 @@ internal sealed class MapRenderer : IDisposable
         }
 
         /// <summary>What was drawn last time. When it is the same again there is nothing to do.</summary>
-        public (LevelCamera, Vector2, int, int, int, float) Shows
+        public (LevelCamera, Vector2, int, int, int, int, float) Shows
         {
             get;
             set;
