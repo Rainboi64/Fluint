@@ -83,7 +83,11 @@ internal static class Living
 
     /// <summary>The object that stands for a piece, made when there is none yet.</summary>
     /// <exception cref="LevelEditException">There is no such piece.</exception>
-    public static Entity ChangeOf(this IEditContext context, Entity thing, string piece)
+    /// <param name="context">The edit.</param>
+    /// <param name="thing">The living object.</param>
+    /// <param name="piece">The name of the piece.</param>
+    /// <param name="orOnlyParent">The name can also be one that is no piece itself but that pieces are on.</param>
+    public static Entity ChangeOf(this IEditContext context, Entity thing, string piece, bool orOnlyParent = false)
     {
         var document = context.Document;
         var id = document.IdOf(thing);
@@ -94,7 +98,7 @@ internal static class Living
         }
 
         var growth = document.Growths.Of(id);
-        if (!growth.TryFind(piece, out _))
+        if (!growth.TryFind(piece, out _) && !(orOnlyParent && growth.CountOn(name) > 0))
         {
             var close = growth.Pieces.Select(one => one.Name.Path).OrderBy(one => one.Contains(piece, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
                 .ThenBy(one => Math.Abs(one.Length - piece.Length)).Take(5).Select(one => $"\"{one}\"");
@@ -131,7 +135,7 @@ internal static class Living
     {
         var document = context.Document;
         var registry = document.Registry;
-        if (!document.Growths.TryGetPiece(entity, out _, out var piece) || (registry.TryGet<ByHand>(entity, out var by) && by.IsRemoved))
+        if (!document.Growths.TryGetPiece(entity, out _, out var piece) || document.Growths.StateOf(entity) != ChangeState.Shown)
         {
             return false;
         }
@@ -149,6 +153,45 @@ internal static class Living
         }
 
         return true;
+    }
+
+    /// <summary>Gives an object another place. When it is a changed piece, those on it that have a place of their own go along; the others do anyway.</summary>
+    /// <param name="context">The edit.</param>
+    /// <param name="entity">What is moved or turned.</param>
+    /// <param name="pose">Where it is then.</param>
+    /// <param name="moved">All that this edit moves. They do not go along as well.</param>
+    public static void Place(this IEditContext context, Entity entity, Pose pose, IReadOnlyCollection<Entity>? moved = null)
+    {
+        var old = context.Document.PoseOf(entity);
+        context.Set(entity, pose);
+        context.TakeAlong(context.Document.Growths.ChangesOn(entity), old, pose, moved);
+    }
+
+    /// <summary>Forgets a change by hand. What was moved along with the piece goes back along with it.</summary>
+    /// <param name="context">The edit.</param>
+    /// <param name="entity">The changed piece.</param>
+    /// <param name="deleted">All that this edit deletes.</param>
+    public static void BringBack(this IEditContext context, Entity entity, IReadOnlyCollection<Entity>? deleted = null)
+    {
+        var growths = context.Document.Growths;
+        var (old, on) = (context.Document.PoseOf(entity), growths.ChangesOn(entity));
+        var isKnown = growths.TryGetPiece(entity, out var thing, out var piece);
+        context.Delete(entity);
+        if (isKnown)
+        {
+            context.TakeAlong(on, old, growths.PlaceOf(thing, piece), deleted);
+        }
+    }
+
+    private static void TakeAlong(this IEditContext context, IReadOnlyList<Entity> pieces, Pose from, Pose to, IReadOnlyCollection<Entity>? except)
+    {
+        foreach (var piece in pieces)
+        {
+            if (from != to && except?.Contains(piece) != true && context.Document.Registry.TryGet<Pose>(piece, out var pose))
+            {
+                context.Set(piece, to.ToWorld(from.ToLocal(pose)));
+            }
+        }
     }
 
     /// <summary>What a piece is, as components.</summary>

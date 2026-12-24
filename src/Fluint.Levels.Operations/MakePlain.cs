@@ -47,7 +47,7 @@ public sealed class MakePlain(IPrefabs prefabs) : LevelOperation<MakePlainReques
     {
         var document = context.Document;
         var registry = document.Registry;
-        var (id, name, pose) = (document.IdOf(thing), document.NameOf(thing), document.PoseOf(thing));
+        var (id, name) = (document.IdOf(thing), document.NameOf(thing));
         var growth = document.Growths.Of(id);
         if (growth.Problem != null || growth.Progress < 1)
         {
@@ -59,12 +59,18 @@ public sealed class MakePlain(IPrefabs prefabs) : LevelOperation<MakePlainReques
             throw new LevelEditException("too_large", $"{name} cannot become normal objects. {excess}");
         }
 
-        // First those that need the piece, because without the recipe there is none.
-        var changed = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var entity in document.MembersOf(thing).Where(registry.Has<ByHand>).ToList())
+        if (growth.Lost.Count > 0)
         {
-            registry.TryGet<ByHand>(entity, out var by);
-            if (document.Growths.ChangeOf(id, by.Piece) == entity && context.Materialise(entity))
+            context.Warn($"{document.Growths.LostText(thing) ?? $"{name}: {growth.Lost.Count} changes by hand had no piece any more."} Normal objects cannot remember that, so it is gone.");
+        }
+
+        // All of this needs the recipe and the changes by hand, so nothing of them may be gone before it is known.
+        var changed = document.MembersOf(thing).Where(registry.Has<ByHand>).ToList();
+        var stay = changed.Where(entity => registry.TryGet<ByHand>(entity, out var by) && document.Growths.ChangeOf(id, by.Piece) == entity && context.Materialise(entity)).ToHashSet();
+        var pieces = stay.Prepend(thing).SelectMany(entity => document.Growths.PiecesWith(entity).Select(piece => piece with { Pose = document.PoseOf(entity).ToWorld(piece.Pose) })).ToList();
+        foreach (var entity in changed)
+        {
+            if (stay.Contains(entity))
             {
                 context.Remove<ByHand>(entity);
             }
@@ -72,13 +78,6 @@ public sealed class MakePlain(IPrefabs prefabs) : LevelOperation<MakePlainReques
             {
                 context.Delete(entity);
             }
-
-            changed.Add(by.Piece.Path);
-        }
-
-        if (growth.Lost.Count > 0)
-        {
-            context.Warn($"{document.Growths.LostText(thing) ?? $"{name}: {growth.Lost.Count} changes by hand had no piece any more."} Normal objects cannot remember that, so it is gone.");
         }
 
         var isOnLayer = registry.TryGet<OnLayer>(thing, out var layer);
@@ -87,16 +86,11 @@ public sealed class MakePlain(IPrefabs prefabs) : LevelOperation<MakePlainReques
         context.Remove<GrownFrom>(thing);
         context.Remove<Pose>(thing);
         context.Set(thing, new GroupMarker());
-        foreach (var piece in growth.Pieces)
+        foreach (var piece in pieces)
         {
-            if (changed.Contains(piece.Name.Path))
-            {
-                continue;
-            }
-
             var entity = context.Create(context.FreeName(Living.NameOf(name, piece.Name)), "piece");
             context.Set(entity, new GroupMember(id));
-            context.Set(entity, pose.ToWorld(piece.Pose));
+            context.Set(entity, piece.Pose);
             context.SetForm(entity, piece);
             if (isOnLayer)
             {

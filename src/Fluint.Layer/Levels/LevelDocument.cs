@@ -229,7 +229,7 @@ public sealed class LevelDocument
     public Pose PoseOf(Entity entity)
     {
         return Registry.TryGet<Pose>(entity, out var pose) ? pose
-            : Registry.Has<ByHand>(entity) && Growths.TryGetPiece(entity, out var thing, out var piece) ? PoseOf(thing).ToWorld(piece.Pose)
+            : Registry.Has<ByHand>(entity) && Growths.TryGetPiece(entity, out var thing, out var piece) ? Growths.PlaceOf(thing, piece)
             : Pose.Identity;
     }
 

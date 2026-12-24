@@ -24,8 +24,10 @@ The tree gets higher, loses a branch and then becomes another tree, still withou
 |---|---|
 | Plant one | drag a `.flow` file from the [Files panel](project-files.md#the-files-panel) into a view |
 | Change it | select it. Details has the seed with a "New seed" button, the settings of the flow, and how far it has grown |
-| Change one piece | Alt+click the piece, then "Change this piece" or "Remove this piece" in Details |
+| Change one piece | Alt+click the piece, then "Change this piece" or "Remove" in Details. Details also says how many pieces grow on it |
 | Make it ordinary | "Make plain blocks", in Details and in the menu |
+
+A selected living thing shows its outline and its box, not the edges of every piece. A piece chosen with Alt+click lights up, and what grows on it lights up a little weaker.
 
 It grows in the background. The first time you see it coming; after a change the old form stays until the new one is ready. Growing is in nobody's undo list. Every change of the recipe or of a piece is one undo step.
 
@@ -42,6 +44,12 @@ It grows in the background. The first time you see it coming; after a change the
 ## Changed by hand
 
 A changed piece is an object of its own inside the living thing. It remembers the **name** of the piece, for example `branch 3/branch 1`, and only what was changed. So it stays changed when the thing grows again.
+
+What grows on a piece goes along with it when it is moved, turned or removed. That goes by the name: `branch 3/branch 1` is on `branch 3`. In the sample tree the branches are not named after the trunk, so removing only the `trunk` leaves them standing.
+
+- A piece further out that was moved by hand goes along too. A piece that was removed with its branch comes back with it.
+- Resizing a piece resizes only that piece.
+- A moved piece stays where it was put in the living thing, also when the rest grows to another height.
 
 If nothing with this name grows any more, the change is **lost** but not deleted. Details, `level-describe` and `level-check` say so, and it counts again as soon as the piece is back.
 
@@ -76,7 +84,7 @@ public sealed class Floors : FlowNode<Floors.Options>
 }
 ```
 
-**Name a piece by what it is**, and not by how many came before it. `floor 2` is still `floor 2` when a floor is added on top. Chance goes by the name too: `flow.Random(space.Id)` stays the same for `floor 2`. When several pieces come out with the same name, a warning says which box sends them.
+**Name a piece after what it grows on**, as `Named` does: `floor 2/window 1` goes when `floor 2` is removed. **And name it by what it is**, and not by how many came before it. `floor 2` is still `floor 2` when a floor is added on top. Chance goes by the name too: `flow.Random(space.Id)` stays the same for `floor 2`. When several pieces come out with the same name, a warning says which box sends them.
 
 Everything else in [Writing a box in C#](flows.md#writing-a-box-in-c) counts here too. A box that makes pieces itself has `[Grows]` and calls `flow.Change.Grow`.
 
@@ -96,6 +104,8 @@ All living things of a level together may have 100 000 pieces.
 
 `file-move` and `file-delete` refuse to break a flow that a level grows something with. They do not know what is named *inside* of a flow, such as a material or a prefab.
 
+`level-check` reports a living thing that grows into something else once, with the number of its pieces that do, and not once for every leaf.
+
 ## Together, and in files
 
 - In a [shared level](multiplayer.md) only the recipe and the changes by hand travel, and everybody grows the same to the last bit. Whoever does not have the flow in their project sees the placeholder and is told which file is missing.
@@ -109,7 +119,7 @@ All living things of a level together may have 100 000 pieces.
 | `Grown`, `GrownFrom` | the recipe |
 | `ByHand`, `PieceMaterial` | a changed piece |
 | `IGrower` | grows in the background. Implemented in `Fluint.Growing` |
-| `LevelDocument.Growths` | what has grown: pieces, progress, problem and lost changes. Plain data, so it stays when the grower is replaced while Fluint runs |
+| `LevelDocument.Growths` | what has grown: pieces, progress, problem, and what became of every change by hand (`ChangeState`). Plain data, so it stays when the grower is replaced while Fluint runs |
 | `IFlowCalculator` | works out a flow without a level |
 | `Space`, `PieceName` | what is on the wires |
 

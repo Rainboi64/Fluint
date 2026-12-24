@@ -130,6 +130,35 @@ public sealed record Growth
         return found;
     }
 
+    /// <summary>The piece that a part belongs to: a copy of a prefab consists of several, named after it. Null when there is none.</summary>
+    public PieceName? PieceOf(string part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        while (!Has(part))
+        {
+            if (part.LastIndexOf('/') is not (> 0 and var slash))
+            {
+                return null;
+            }
+
+            part = part[..slash];
+        }
+
+        return new PieceName(part);
+    }
+
+    /// <summary>How many pieces grow on this one, on those too.</summary>
+    public int CountOn(PieceName name)
+    {
+        var count = 0;
+        foreach (var piece in Pieces)
+        {
+            count += piece.Name.IsOn(name) ? 1 : 0;
+        }
+
+        return count;
+    }
+
     internal bool Has(string name)
     {
         return Prepare()._prepared.Places.ContainsKey(name);

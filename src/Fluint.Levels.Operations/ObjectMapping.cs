@@ -19,7 +19,7 @@ namespace Fluint.Levels.Operations;
 internal static class ObjectMapping
 {
     /// <summary>Moves every point of the objects with a function from world space to world space.</summary>
-    public static void MapObjects(this IEditContext context, IEnumerable<Entity> objects, Func<Double3, Double3> map,
+    public static void MapObjects(this IEditContext context, IReadOnlyCollection<Entity> objects, Func<Double3, Double3> map,
         bool mirrors)
     {
         foreach (var entity in objects)
@@ -52,18 +52,18 @@ internal static class ObjectMapping
                         FormattableString.Invariant($"A copy can be {LevelPrefabs.SmallestFactor} to {LevelPrefabs.LargestFactor} times as large as its prefab."));
                 }
 
-                context.Set(entity, place);
+                context.Place(entity, place, objects);
                 context.Set(entity, link.WithFactor(factor));
             }
             else if (context.Document.TryGetSolid(entity, out var solid))
             {
                 var (shape, moved) = solid.Map(pose, map, mirrors);
-                context.Set(entity, moved);
+                context.Place(entity, moved, objects);
                 context.Set(entity, new SolidShape(shape));
             }
             else
             {
-                context.Set(entity, pose with { Position = map(pose.Position).ToVector3() });
+                context.Place(entity, pose with { Position = map(pose.Position).ToVector3() }, objects);
             }
         }
     }

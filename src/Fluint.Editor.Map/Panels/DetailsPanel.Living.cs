@@ -114,34 +114,7 @@ public sealed partial class DetailsPanel
     // The piece that was clicked with Alt, and those that are not what the flow says.
     private void DrawChanges(IPanelUi ui, MapController map, SceneObject thing, Growth growth)
     {
-        if (map.Piece is { } piece)
-        {
-            // A piece that is a copy of a prefab consists of several parts, named after it.
-            var name = piece.Name;
-            while (!growth.TryFind(name, out _) && name.LastIndexOf('/') is > 0 and var slash)
-            {
-                name = name[..slash];
-            }
-
-            ui.Heading(name);
-            using (ui.Columns(2))
-            {
-                if (ui.Button("change_piece", Text("details.change_piece", "Change this piece"), hint: Text("details.change_piece.hint", "Makes it an object of its own in the tree of objects, which stays as you make it when the rest grows again.")))
-                {
-                    if (Change(new { op = "change_piece", @object = thing.Id.ToString(), pieces = new[] { name } }) && map.Document.Growths.ChangeOf(thing.Id, new PieceName(name)) is { } changed)
-                    {
-                        map.Session.Selection = LevelSelection.Of(map.Document.IdOf(changed));
-                    }
-                }
-
-                if (ui.Button("remove_piece", Text("details.remove_piece", "Remove this piece")))
-                {
-                    Change(new { op = "change_piece", @object = thing.Id.ToString(), pieces = new[] { name }, removed = true });
-                    map.Piece = null;
-                }
-            }
-        }
-        else
+        if (!DrawChosenPiece(ui, map))
         {
             ui.Text(Text("details.pick_piece", "Alt and a click choose one piece of it."), ThemeColor.Muted);
         }
@@ -161,10 +134,48 @@ public sealed partial class DetailsPanel
             Change(new { op = "bring_back_piece", @object = thing.Id.ToString() });
         }
 
-        bool Change(object request)
+        void Change(object request)
         {
-            return map.ExecuteJson(LevelJson.Serialize(request)) != null;
+            map.ExecuteJson(LevelJson.Serialize(request));
         }
+    }
+
+    // The piece that was clicked with Alt, which can also be on one that was changed before.
+    private bool DrawChosenPiece(IPanelUi ui, MapController map)
+    {
+        if (map.ChosenPiece is not var (thing, name))
+        {
+            return false;
+        }
+
+        var id = thing.ToString();
+        var along = map.Document.Growths.Of(thing).CountOn(name);
+        ui.Heading(name.Path);
+        if (along > 0)
+        {
+            ui.Text(along == 1 ? Text("details.goes_along.one", "1 piece grows on it and goes along with it.")
+                : Text("details.goes_along", "{0} pieces grow on it and go along with it.", along), ThemeColor.Muted);
+        }
+
+        using (ui.Columns(2))
+        {
+            if (ui.Button("change_piece", Text("details.change_piece", "Change this piece"), hint: Text("details.change_piece.hint", "Makes it an object of its own in the tree of objects, which stays as you make it when the rest grows again.")))
+            {
+                if (map.ExecuteJson(LevelJson.Serialize(new { op = "change_piece", @object = id, pieces = new[] { name.Path } })) != null && map.Document.Growths.ChangeOf(thing, name) is { } changed)
+                {
+                    map.Session.Selection = LevelSelection.Of(map.Document.IdOf(changed));
+                }
+            }
+
+            if (ui.Button("remove_piece", along == 0 ? Text("details.remove_piece", "Remove this piece") : Text("details.remove_pieces", "Remove {0} pieces", along + 1),
+                    hint: along == 0 ? null : Text("details.remove_pieces.hint", "The piece and everything that grows on it. All of it can be brought back.")))
+            {
+                map.ExecuteJson(LevelJson.Serialize(new { op = "change_piece", @object = id, pieces = new[] { name.Path }, removed = true }));
+                map.Piece = null;
+            }
+        }
+
+        return true;
     }
 
     private void DrawPiece(IPanelUi ui, MapController map, string key, SceneObject item)
@@ -176,13 +187,25 @@ public sealed partial class DetailsPanel
 
         var (name, id) = (map.Document.NameOf(thing), map.Document.IdOf(thing).ToString());
         ui.Text(Text("details.piece", "The piece \"{0}\" of {1}, changed by hand", by.Piece.Path, name), ThemeColor.Muted);
-        if (!map.Document.Growths.TryGetPiece(item.Entity, out _, out _))
+        var state = map.Document.Growths.StateOf(item.Entity);
+        var along = map.Document.Growths.Of(map.Document.IdOf(thing)).CountOn(by.Piece);
+        if (state is ChangeState.Shown or ChangeState.Removed && along > 0)
+        {
+            ui.Text(along == 1 ? Text("details.goes_along.one", "1 piece grows on it and goes along with it.")
+                : Text("details.goes_along", "{0} pieces grow on it and go along with it.", along), ThemeColor.Muted);
+        }
+
+        if (state == ChangeState.Lost)
         {
             ui.Text(Text("details.piece.lost", "It does not grow any more. The change is kept and comes back when the piece does."), ThemeColor.Problem);
         }
-        else if (by.IsRemoved)
+        else if (state == ChangeState.Removed)
         {
             ui.Text(Text("details.piece.removed", "It is removed."), ThemeColor.Muted);
+        }
+        else if (state == ChangeState.RemovedWithParent)
+        {
+            ui.Text(Text("details.piece.removed_with", "What it grows on is removed. It comes back together with that."), ThemeColor.Muted);
         }
         else if (item.Faces.Length > 0 && !map.Document.Registry.Has<PrefabLink>(item.Entity))
         {
@@ -197,6 +220,8 @@ public sealed partial class DetailsPanel
         {
             Run(map, new { op = "bring_back_piece", @object = id, pieces = new[] { by.Piece.Path } });
         }
+
+        DrawChosenPiece(ui, map);
     }
 
     // Asked for on every frame, and it reads a file.
