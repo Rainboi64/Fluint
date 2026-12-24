@@ -16,6 +16,6 @@ public sealed class MaterialsLook : IViewLook
     {
         frame.DrawFaces(new FacePass());
         frame.DrawGround();
-        frame.DrawLines(new LinePass { Opacity = frame.IsInside ? 0.8f : 0.32f, FadesShort = !frame.IsInside });
+        frame.DrawLines(new LinePass { Opacity = frame.IsInside ? 0.8f : 0.32f, Fading = frame.IsInside ? null : LineFading.Usual });
     }
 }

@@ -35,14 +35,26 @@ internal static class Drawing
             return metres(depth) * 0.3 + 0.0005 + abs(depth) * 0.00002;
         }
 
+        // How far the edge is in front of what is on the side where more room is, and negative when it cannot be seen. An edge right behind an
+        // outline is hidden in its own pixel, although one of its sides may look past the outline.
+        float room(sampler2D seen)
+        {
+            float middle = before(seen, 0.0);
+            return middle < -slack() ? middle : max(before(seen, 1.0), before(seen, -1.0));
+        }
+
         // 1 for a line with nothing near behind it, 0 for a corner between two faces that both can be seen.
         float outline(float gap)
         {
             return smoothstep(2.0, 24.0, gap / metres(depth) / frame_scale);
         }
 
-        // Far away things are less important.
-        float nearness()
+        """;
+
+    public const string Nearness =
+        """
+        // Far away things are less important: 1 for the nearest of the level, 0 for the farthest.
+        float nearness(float depth)
         {
             return 1.0 - clamp((depth - frame_near) / max(frame_far - frame_near, 0.001), 0.0, 1.0);
         }

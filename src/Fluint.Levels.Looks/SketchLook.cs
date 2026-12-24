@@ -56,9 +56,9 @@ public sealed class SketchLook : IViewLook
         frame.DrawFaces(new FacePass { Name = "surfaces", Into = [seen, colors], Shader = "out_color = surface(); out_color1 = vec4(color, 1.0);" });
         frame.DrawLines(new LinePass
         {
-            Name = "edges", Into = [ink], Inputs = [seen], Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.8f, FadesShort = !frame.IsInside, Functions = Drawing.OfLines,
+            Name = "edges", Into = [ink], Inputs = [seen], Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.8f, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines,
             Shader = """
-                     float gap = max(before(input0, 1.0), before(input0, -1.0));
+                     float gap = room(input0);
                      if (gap < -slack()) {
                          discard;
                      }

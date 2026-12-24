@@ -13,7 +13,7 @@ namespace Fluint.Levels.Looks;
 [ViewLook("blueprint", "Blueprint", 70, Description = "Edges that can be seen and edges that cannot, the weaker the more is in front of them.")]
 public sealed class BlueprintLook : IViewLook
 {
-    private const string Color = "vec3 paper() { return mix(theme_pane, theme_accent, 0.3) * vec3(0.55, 0.7, 1.1); }\n";
+    private const string Color = "vec3 paper() { return mix(theme_pane, theme_accent, 0.2) * vec3(0.55, 0.85, 1.35); }\n";
 
     public void Draw(IViewFrame frame)
     {
@@ -49,7 +49,7 @@ public sealed class BlueprintLook : IViewLook
                          glass *= texelFetch(input1, ivec2(pixel), 0).x > 0.0 ? 0.94 : 1.0;
                          Surface front = surface_at(input0, ivec2(pixel));
                          glass *= front.depth < nothing ? mix(1.0, 0.86, light(front.normal)) : 1.0;
-                         out_color = vec4(mix(theme_accent, color, glass), frame_flat ? mix(0.95, 0.55, glass) : 1.0);
+                         out_color = vec4(color + theme_text * vec3(0.5, 0.7, 1.0) * (1.0 - glass) * 0.55, frame_flat ? mix(0.95, 0.55, glass) : 1.0);
                          """
             });
         }
@@ -58,18 +58,18 @@ public sealed class BlueprintLook : IViewLook
         var ink = frame.Target("ink");
         frame.DrawLines(new LinePass
         {
-            Name = "edges", Into = [ink], Inputs = layers, Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.6f, FadesShort = !frame.IsInside, Functions = Drawing.OfLines,
+            Name = "edges", Into = [ink], Inputs = layers, Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.6f, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines,
             Shader = """
-                     float gap = max(before(input0, 1.0), before(input0, -1.0));
+                     float gap = room(input0);
                      float ink = 1.0;
                      float width = mix(1.0, 1.6, outline(gap));
                      if (gap < -slack()) {
                          width = 0.9;
                          ink = 0.42;
-                         if (max(before(input1, 1.0), before(input1, -1.0)) < -slack()) {
+                         if (room(input1) < -slack()) {
                              ink = 0.26;
-                             if (max(before(input2, 1.0), before(input2, -1.0)) < -slack()) {
-                                 ink = max(before(input3, 1.0), before(input3, -1.0)) < -slack() ? 0.09 : 0.16;
+                             if (room(input2) < -slack()) {
+                                 ink = room(input3) < -slack() ? 0.09 : 0.16;
                              }
                          }
                      }

@@ -53,10 +53,10 @@ internal static class Measure
         Console.WriteLine($"  until the first whole picture {clock.Elapsed.TotalMilliseconds,9:0.0} ms");
         if (save != null)
         {
-            Pictures.Save(lab, lab.Draw(Overview(0), Scale), save + "-overview.png");
-            Pictures.Save(lab, lab.Draw(Inside(0), Scale), save + "-inside.png");
-            Pictures.Save(lab, lab.Draw(Flat(LevelView.Top, 0), Scale), save + "-top.png");
-            Pictures.Save(lab, lab.Draw(Flat(LevelView.Front, 0), Scale), save + "-front.png");
+            LookPictures.Save(lab, lab.Draw(Overview(0), Scale), save + "-overview.png");
+            LookPictures.Save(lab, lab.Draw(Inside(0), Scale), save + "-inside.png");
+            LookPictures.Save(lab, lab.Draw(Flat(LevelView.Top, 0), Scale), save + "-top.png");
+            LookPictures.Save(lab, lab.Draw(Flat(LevelView.Front, 0), Scale), save + "-front.png");
         }
 
         var (managedAll, cardAll) = Memory(lab);

@@ -42,9 +42,8 @@ internal sealed class MapRenderer : IDisposable
     private const float OutsideFaded = 0.41f, OutsideVeil = 0.55f;
 
     // Many lines close together become a grey spot. So from the first distance on, in metres, those that are short on the screen
-    // fade, fully from the second one on. They are gone at the third number of points and whole at the last. Of a far house the
-    // walls and doors stay, of a far tree the leaves lose their edges.
-    private static readonly Vector4 ShortLines = new(20, 60, 5, 40);
+    // fade, fully from the second one on. See LineFading for what is short.
+    private static readonly Vector2 FarAway = new(20, 60);
 
     private readonly ICommandList _commands;
     private readonly IConstantBuffer _faceConstants;
@@ -670,10 +669,10 @@ internal sealed class MapRenderer : IDisposable
         };
         var steps = frame.Steps;
         var linePasses = steps.Select(step => step.Pass).OfType<LinePass>().ToList();
-        var shortLines = ShortLinesIn(view);
-        var cut = new ViewCut(view, shortLines with { Z = shortLines.Z * 1.15f });
+        var shortest = linePasses.All(pass => pass.Fading != null) ? linePasses.Select(pass => ShortFor(pass.Fading, pass.Width).Z * pass.Width).DefaultIfEmpty().Min() : 0;
+        var cut = new ViewCut(view, new Vector4(FarAway.X, FarAway.Y, shortest * 1.15f, 0));
         var needsAll = steps.Any(step => step.Pass is FacePass { Shader: not null, WithImages: false });
-        _geometry.Things.Look(cut, _geometry.HasImage, steps.Any(step => step.Pass is FacePass { Shader: null } or FacePass { WithImages: true }), linePasses.All(pass => pass.FadesShort), needsAll,
+        _geometry.Things.Look(cut, _geometry.HasImage, steps.Any(step => step.Pass is FacePass { Shader: null } or FacePass { WithImages: true }), shortest > 0, needsAll,
             linePasses.Count > 0);
         _insideThings.Look(cut, _geometry.HasImage, closer != null, false, closer != null);
         _marks.Look(cut, _geometry.HasImage, true, false);
@@ -756,7 +755,7 @@ internal sealed class MapRenderer : IDisposable
                         var set = pass.Test switch { LookDepth.Any => _lines, LookDepth.Behind => _hiddenLines, _ => _spatialLines };
                         var pull = pass.Test == LookDepth.Any || view.IsFlat ? 0 : Pull;
                         Lines("Map: edges", set, pass.Opacity, pull, part.Batches, part.Things, push: view.IsFlat && pass.Test != LookDepth.Any ? -2 * view.Camera.Zoom : 0,
-                            fadesShort: pass.FadesShort, width: pass.Width);
+                            fading: pass.Fading, width: pass.Width);
                         break;
                     case { Pass: LinePass pass }:
                         OwnLines(pass, part);
@@ -927,7 +926,7 @@ internal sealed class MapRenderer : IDisposable
             own.Screen.Z *= pass.Width;
             var isPulled = pass.Test is LookDepth.InFront or LookDepth.Solid;
             own.Style = new Vector4(pass.Opacity, isPulled && !view.IsFlat ? Pull : 0, 0, isPulled && view.IsFlat ? -2 * view.Camera.Zoom : 0);
-            own.Short = ShortFor(pass.FadesShort, pass.Width);
+            own.Short = ShortFor(pass.Fading, pass.Width);
             begin(set.Hand);
             _commands.SetConstantBuffer(_lineConstants, 0);
             _commands.UpdateConstantBuffer(_lineConstants, in own);
@@ -949,9 +948,22 @@ internal sealed class MapRenderer : IDisposable
         }
 
         // The numbers of short lines count in parts of the usual width.
-        Vector4 ShortFor(bool fades, float width)
+        Vector4 ShortFor(LineFading? fading, float width)
         {
-            return fades ? shortLines with { Z = shortLines.Z / width, W = shortLines.W / width } : Vector4.Zero;
+            if (fading is not { } wanted)
+            {
+                return Vector4.Zero;
+            }
+
+            var away = 1f;
+            if (view.IsFlat)
+            {
+                // In a flat view everything is equally far away: as far as a 3D view with 450 points in its height is when it shows as much.
+                // A drawing keeps small things a little longer.
+                away = Math.Clamp((view.Camera.Zoom * 390 - FarAway.X) / (FarAway.Y - FarAway.X), 0, 1);
+            }
+
+            return new Vector4(view.IsFlat ? 1e-7f : FarAway.X, view.IsFlat ? 1e-6f : FarAway.Y, wanted.Gone * away / width, wanted.Whole * away / width);
         }
 
         FrameConstants FrameOf(LookPass pass, float width, float height)
@@ -982,10 +994,10 @@ internal sealed class MapRenderer : IDisposable
         // Passes of the editor
         // -----------------------------------------------------------------------------------------------------
 
-        void Lines(string name, PipelineSet pipelines, float opacity, float pull, IEnumerable<LineBatch> batches, ThingBatch? things = null, float fade = 0, float push = 0, bool fadesShort = false, float width = 1)
+        void Lines(string name, PipelineSet pipelines, float opacity, float pull, IEnumerable<LineBatch> batches, ThingBatch? things = null, float fade = 0, float push = 0, LineFading? fading = null, float width = 1)
         {
             constants.Style = new Vector4(opacity, pull, fade, push);
-            constants.Short = ShortFor(fadesShort, width);
+            constants.Short = ShortFor(fading, width);
             constants.Screen.Z = scale * 1.15f * width;
             Begin(name, pipelines.Hand);
             _commands.SetConstantBuffer(_lineConstants, 0);
@@ -1095,19 +1107,6 @@ internal sealed class MapRenderer : IDisposable
             _commands.SetRenderTarget(picture.TextureView, picture.DepthStencilView);
             _commands.SetViewport(viewport);
         }
-    }
-
-    // In a flat view everything is equally far away, so there the lines that fade are found by how large a metre is.
-    private static Vector4 ShortLinesIn(MapView view)
-    {
-        if (!view.IsFlat)
-        {
-            return ShortLines;
-        }
-
-        // As far as a 3D view with 900 points in its height is away when it shows as much.
-        var away = Math.Clamp((view.Camera.Zoom * 780 - ShortLines.X) / (ShortLines.Y - ShortLines.X), 0, 1);
-        return new Vector4(1e-7f, 1e-6f, ShortLines.Z * away, ShortLines.W * away);
     }
 
     // The camera of a flat view is between two planes that are infinitely far apart, as far as a depth buffer with its few digits is concerned.

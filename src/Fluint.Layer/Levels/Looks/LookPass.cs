@@ -191,12 +191,21 @@ public sealed record LinePass : LookPass
         init;
     } = LookDepth.InFront;
 
-    /// <summary>Whether lines that are far away and short on the screen fade. Without that a forest is a grey spot, and slow.</summary>
-    public bool FadesShort
+    /// <summary>How lines fade that are far away and short on the screen, or null when they do not. Without that a forest is a grey spot, and slow.</summary>
+    public LineFading? Fading
     {
         get;
         init;
     }
+}
+
+/// <summary>Which lines are too short to be drawn when they are far away. In a flat view that is, when little is large on the screen.</summary>
+/// <param name="Gone">Lines that are shorter than that, in points, are not drawn.</param>
+/// <param name="Whole">Longer ones are as strong as any other. In between they fade.</param>
+public readonly record struct LineFading(float Gone, float Whole)
+{
+    /// <summary>For lines that only help to see the faces. Of a far house the walls and doors keep theirs, the leaves of a far tree lose them.</summary>
+    public static readonly LineFading Usual = new(5, 40);
 }
 
 /// <summary>Calculates every pixel of a target, from what other passes have drawn.</summary>
