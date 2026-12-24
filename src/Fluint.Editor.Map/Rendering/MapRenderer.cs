@@ -549,7 +549,7 @@ internal sealed class MapRenderer : IDisposable
 
             _commands.End();
             var of = ConstantsOf(default);
-            things?.DrawLines(_commands, first => BeginThings(name, pipelines.Boxes, of, first), first => BeginThings(name, pipelines.Others, of, first));
+            things?.DrawLines(_commands, () => BeginThings(name, pipelines.Boxes, of), () => BeginThings(name, pipelines.Others, of));
         }
 
         void Faces(string name, PipelineSet pipelines, IEnumerable<LineBatch> batches, ThingBatch? things = null)
@@ -565,7 +565,7 @@ internal sealed class MapRenderer : IDisposable
 
             _commands.End();
             var of = ConstantsOf(default);
-            things?.DrawFaces(_commands, first => BeginThings(name, pipelines.Boxes, of, first, true), first => BeginThings(name, pipelines.Others, of, first, true));
+            things?.DrawFaces(_commands, () => BeginThings(name, pipelines.Boxes, of, true), () => BeginThings(name, pipelines.Others, of, true));
         }
 
         void Skins(string name, IEnumerable<SkinBatch> batches, ThingBatch? things = null)
@@ -600,7 +600,7 @@ internal sealed class MapRenderer : IDisposable
                 {
                     var of = ConstantsOf(tint);
                     of.First = new Vector4(0, number, image.Width, image.Height);
-                    things.DrawFaces(_commands, first => BeginThings(name, _skins.Boxes, of, first, true, texture), first => BeginThings(name, _skins.Others, of, first, true, texture), number);
+                    things.DrawFaces(_commands, () => BeginThings(name, _skins.Boxes, of, true, texture), () => BeginThings(name, _skins.Others, of, true, texture), number);
                 }
             }
         }
@@ -614,12 +614,10 @@ internal sealed class MapRenderer : IDisposable
             };
         }
 
-        void BeginThings(string name, IPipeline pipeline, ThingConstants of, int first, bool haveFaces = false, TextureView? image = null)
+        Action<int> BeginThings(string name, IPipeline pipeline, ThingConstants of, bool haveFaces = false, TextureView? image = null)
         {
-            of.First.X = first;
             Begin(name, pipeline);
             _commands.SetConstantBuffer(_thingConstants, 0);
-            _commands.UpdateConstantBuffer(_thingConstants, in of);
             if (haveFaces)
             {
                 _commands.SetStructuredBuffer(_geometry.Looks, 3);
@@ -630,6 +628,12 @@ internal sealed class MapRenderer : IDisposable
                 _commands.SetSampler(_repeating, 4);
                 _commands.SetTexture(image, 4);
             }
+
+            return first =>
+            {
+                of.First.X = first;
+                _commands.UpdateConstantBuffer(_thingConstants, in of);
+            };
         }
 
         void Begin(string name, IPipeline pipeline)

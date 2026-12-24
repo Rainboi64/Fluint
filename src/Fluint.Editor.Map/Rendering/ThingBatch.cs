@@ -274,10 +274,10 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
 
     /// <summary>Draws faces, all of them or with <paramref name="material" /> only those with that image.</summary>
     /// <param name="list">Where to.</param>
-    /// <param name="boxes">What to do before those that are boxes. Gets the first place in the list, and is called for every page.</param>
+    /// <param name="boxes">Selects how to draw those that are boxes. What it gives back is told, for every page, the first place in the list.</param>
     /// <param name="others">The same for all others.</param>
     /// <param name="material">The number of a material with an image, or 0 for the faces without one.</param>
-    public void DrawFaces(ICommandList list, Action<int> boxes, Action<int> others, int material = 0)
+    public void DrawFaces(ICommandList list, Func<Action<int>> boxes, Func<Action<int>> others, int material = 0)
     {
         var (first, second) = material == 0 ? (_faceBoxes, _faceTriangles) : _images.GetValueOrDefault(material);
         Draw(list, first, 18, boxes);
@@ -285,7 +285,7 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
     }
 
     /// <summary>Draws lines, like <see cref="DrawFaces" />.</summary>
-    public void DrawLines(ICommandList list, Action<int> boxes, Action<int> others)
+    public void DrawLines(ICommandList list, Func<Action<int>> boxes, Func<Action<int>> others)
     {
         Draw(list, _lineBoxes, 72, boxes);
         Draw(list, _lineEdges, 6, others);
@@ -298,17 +298,24 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
         _thingBuffer?.Dispose();
     }
 
-    private void Draw(ICommandList list, PageLists? lists, int corners, Action<int> begin)
+    private void Draw(ICommandList list, PageLists? lists, int corners, Func<Action<int>> begin)
     {
-        foreach (var (page, first, count) in lists?.Draws ?? [])
+        if (lists is not { Draws.Count: > 0 })
         {
-            begin(first);
-            list.SetStructuredBuffer(lists!.Pages.BufferOf(page), 0);
-            list.SetStructuredBuffer(_listBuffer, 1);
-            list.SetStructuredBuffer(_thingBuffer, 2);
-            list.DrawInstanced(corners * lists.Pages.Length, count);
-            list.End();
+            return;
         }
+
+        var startAt = begin();
+        list.SetStructuredBuffer(_listBuffer, 1);
+        list.SetStructuredBuffer(_thingBuffer, 2);
+        foreach (var (page, first, count) in lists.Draws)
+        {
+            startAt(first);
+            list.SetStructuredBuffer(lists.Pages.BufferOf(page), 0);
+            list.DrawInstanced(corners * lists.Pages.Length, count);
+        }
+
+        list.End();
     }
 
     private void Write(int place)

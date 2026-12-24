@@ -57,6 +57,9 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
     private const int UploadChunkSize = 1 << 20;
     private const int SmallestBuffer = 256;
 
+    // Free buffers are kept for the next one who needs that size, but not for ever after something large was closed.
+    private const long MostFreeBytes = 64L << 20;
+
     private sealed class Slot
     {
         public readonly List<BackingBuffer> Chunks = [];
@@ -67,6 +70,7 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
 
     private readonly Dictionary<int, Stack<BackingBuffer>> _freeBuffers = [];
     private readonly Slot[] _slots = new Slot[SlotCount];
+    private long _freeBytes;
 
     // The current render target. Empty and null means the window.
     private ExplicitTextureView[] _colors = [];
@@ -208,6 +212,7 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
         }
 
         _freeBuffers.Clear();
+        _freeBytes = 0;
     }
 
     #endregion
@@ -253,15 +258,26 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
     {
         var capacity = (int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(size, SmallestBuffer));
 
-        return _freeBuffers.TryGetValue(capacity, out var free) && free.Count > 0
-            ? free.Pop()
-            : CreateBackingBuffer(capacity);
+        if (_freeBuffers.TryGetValue(capacity, out var free) && free.Count > 0)
+        {
+            _freeBytes -= capacity;
+            return free.Pop();
+        }
+
+        return CreateBackingBuffer(capacity);
     }
 
     public void ReturnBuffer(BackingBuffer buffer)
     {
         Retire(() =>
         {
+            if (_freeBytes + buffer.Capacity > MostFreeBytes)
+            {
+                buffer.Destroy();
+                return;
+            }
+
+            _freeBytes += buffer.Capacity;
             if (!_freeBuffers.TryGetValue(buffer.Capacity, out var free))
             {
                 _freeBuffers.Add(buffer.Capacity, free = []);
@@ -280,6 +296,12 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
         if (colors.Length > MaxColorTargets)
         {
             throw new EngineApiException(BackendName, $"at most {MaxColorTargets} colour targets are supported");
+        }
+
+        // The same targets again: the pass goes on. Ending one writes the whole picture to memory, and the next one reads it back.
+        if (depth == _depth && colors.AsSpan().SequenceEqual(_colors))
+        {
+            return;
         }
 
         FinishPasses();
