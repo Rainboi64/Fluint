@@ -148,6 +148,9 @@ internal sealed class MapRenderer : IDisposable
     /// <summary>The copies and living things on the graphics card. For measuring and tests.</summary>
     internal LevelGeometry Geometry => _geometry;
 
+    /// <summary>What of them is drawn once more because it is selected or pointed at. For tests.</summary>
+    internal ThingBatch Marks => _marks;
+
     /// <summary>The images on the graphics card. For tests.</summary>
     internal MaterialTextures Textures => _textures;
 

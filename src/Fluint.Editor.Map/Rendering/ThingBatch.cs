@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Fluint.Editor.Map.Scene;
@@ -54,6 +55,9 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
     private readonly List<(Thing Thing, StoredShape Stored, bool IsUsed)> _things = [];
 
     public int Count => _things.Count - _free.Count;
+
+    /// <summary>Everything in it. For tests.</summary>
+    public IEnumerable<Thing> All => _things.Where(item => item.IsUsed).Select(item => item.Thing);
 
     /// <summary>How many blocks the last <see cref="Look" /> has seen. For measuring and tests.</summary>
     public int Seen
@@ -173,7 +177,10 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
                 continue;
             }
 
-            var own = cut.From(pose);
+            // Turning the view is only worth it when blocks have to be looked at one by one.
+            var radius = shape.Bounds.Size.Length() * 0.5f;
+            var canFade = fades && cut.IsFadedAt(middle, radius);
+            var own = sees == 0 || canFade ? cut.From(pose) : cut;
             if (sees == 0 && !own.Sees(shape.Bounds.Min, shape.Bounds.Max))
             {
                 continue;
@@ -194,10 +201,10 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
                 AddFaces(shape.TriangleBlocks, item.Stored.Triangles, shape.Triangles.Length, item.Stored, i, in own, _faceTriangles, sees > 0, withImage, hasImage);
             }
 
-            if (!fades || !own.HasFaded(shape.Bounds.Min, shape.Bounds.Max, shape.Longest))
+            if (!canFade || !own.HasFaded(shape.Bounds.Min, shape.Bounds.Max, shape.Longest))
             {
-                AddLines(shape.BoxLineBlocks, item.Stored.BoxLines, shape.Boxes.Length, i, in own, _lineBoxes, sees > 0, fades);
-                AddLines(shape.EdgeBlocks, item.Stored.Edges, shape.Edges.Length, i, in own, _lineEdges, sees > 0, fades);
+                AddLines(shape.BoxLineBlocks, item.Stored.BoxLines, shape.Boxes.Length, i, in own, _lineBoxes, sees > 0, canFade);
+                AddLines(shape.EdgeBlocks, item.Stored.Edges, shape.Edges.Length, i, in own, _lineEdges, sees > 0, canFade);
             }
         }
 

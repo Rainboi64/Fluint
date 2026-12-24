@@ -82,6 +82,12 @@ internal readonly struct ViewCut
         return nearest >= radius ? 1 : nearest >= -radius ? 0 : -1;
     }
 
+    /// <summary>Whether a ball is so far away that short lines in it have faded.</summary>
+    public bool IsFadedAt(Vector3 center, float radius)
+    {
+        return !IsFlat && Vector3.Distance(_eye, center) + radius >= FadedFrom;
+    }
+
     /// <summary>Whether any of a box may be seen.</summary>
     public bool Sees(Vector3 min, Vector3 max)
     {

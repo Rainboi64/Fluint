@@ -24,7 +24,7 @@ internal sealed class ShapeStore(IGraphicsFactory factory) : IDisposable
     private readonly Dictionary<string, int> _materials = new(StringComparer.Ordinal);
     private readonly Dictionary<SceneShape, StoredShape> _shapes = [];
 
-    public PageSet Boxes { get; } = new(factory, SceneShape.BoxesInBlock, 3);
+    public PageSet Boxes { get; } = new(factory, SceneShape.BoxesInBlock, 4);
 
     public PageSet Triangles { get; } = new(factory, SceneShape.TrianglesInBlock, 5);
 

@@ -266,7 +266,7 @@ internal interface ISceneItem
 ///     the axis of the prefab it is closest to, and <see cref="Own" /> when images go by the box itself and not by the prefab.
 /// </remarks>
 [StructLayout(LayoutKind.Sequential)]
-internal readonly struct SceneBox(Vector3 center, float look, Quaternion rotation, Vector3 size, float part) : ISceneItem
+internal readonly struct SceneBox(Vector3 center, float look, Quaternion rotation, Vector3 size, float part, Vector3 shift) : ISceneItem
 {
     public const int Flags = 128, Own = 64;
 
@@ -284,14 +284,18 @@ internal readonly struct SceneBox(Vector3 center, float look, Quaternion rotatio
     public readonly Vector3 Size = size;
     public readonly float Part = part;
 
+    /// <summary>What to add to a place in the prefab, or relative to the middle of the box itself, to get the place in an image.</summary>
+    public readonly Vector3 Shift = shift;
+    private readonly float _unused = 0;
+
     /// <summary>A number for its longest side; the next one is for half as much again.</summary>
     public int SizeClass => (int)MathF.Floor(MathF.Log(Math.Max(Size.X, Math.Max(Size.Y, Size.Z)), 1.5f));
 
-    /// <summary>Whether a piece is a plain box: no diamond, nothing cut off, the same material on all sides, and no image that somebody has moved.</summary>
+    /// <summary>Whether a piece is a plain box: no diamond, nothing cut off, the same material on all sides, and the images on them go on around the corners.</summary>
     public static bool TryOf(LevelPiece piece, int part, Func<string, int> placeOf, out SceneBox box)
     {
         box = default;
-        var (size, middle, material) = (default(Vector3), default(Vector3), "");
+        var (size, middle, shift, material) = (default(Vector3), default(Vector3), default(Vector3), "");
         if (piece.Role != null || piece.IsPoint)
         {
             return false; // The faces of what means something to the game have its colour.
@@ -301,7 +305,7 @@ internal readonly struct SceneBox(Vector3 center, float look, Quaternion rotatio
         {
             (size, middle, material) = (known.Size, new Vector3(0, known.Size.Y / 2, 0), known.Material);
         }
-        else if (!IsBox(piece.Solid!, out size, out middle, out material))
+        else if (!IsBox(piece.Solid!, piece.TexturePose, out size, out middle, out shift, out material))
         {
             return false;
         }
@@ -311,16 +315,17 @@ internal readonly struct SceneBox(Vector3 center, float look, Quaternion rotatio
         {
             flags = AxisOf(piece.Pose, new Vector3(1, 0, 0)) | (AxisOf(piece.Pose, new Vector3(0, 1, 0)) << 2) | (AxisOf(piece.Pose, new Vector3(0, 0, 1)) << 4);
         }
-        else if (piece.TexturePose == Pose.Identity && middle == new Vector3(0, size.Y / 2, 0))
+        else if (piece.TexturePose == Pose.Identity)
         {
             flags = Straight | Own;
+            shift += middle;
         }
         else
         {
             return false;
         }
 
-        box = new SceneBox(piece.Pose.ToWorld(middle).ToVector3(), placeOf(material) * Flags + flags, piece.Pose.Rotation, size, part);
+        box = new SceneBox(piece.Pose.ToWorld(middle).ToVector3(), placeOf(material) * Flags + flags, piece.Pose.Rotation, size, part, shift);
         return true;
 
         static int AxisOf(Pose pose, Vector3 normal)
@@ -334,9 +339,9 @@ internal readonly struct SceneBox(Vector3 center, float look, Quaternion rotatio
         }
     }
 
-    private static bool IsBox(Solid solid, out Vector3 size, out Vector3 middle, out string material)
+    private static bool IsBox(Solid solid, Pose images, out Vector3 size, out Vector3 middle, out Vector3 shift, out string material)
     {
-        (size, middle, material) = (default, default, solid.Faces.Length == 6 ? solid.Faces[0].Material : "");
+        (size, middle, shift, material) = (default, default, default, solid.Faces.Length == 6 ? solid.Faces[0].Material : "");
         if (solid.Vertices.Length != 8 || solid.Faces.Length != 6 || solid.Bounds() is not { } bounds)
         {
             return false;
@@ -362,9 +367,11 @@ internal readonly struct SceneBox(Vector3 center, float look, Quaternion rotatio
 
         // Six faces with four corners each that look in the six directions: nothing else than a box is left, unless a side is folded.
         var seen = 0;
+        Span<float> moved = [float.NaN, float.NaN, float.NaN];
         foreach (var face in solid.Faces)
         {
-            if (face.Vertices.Length != 4 || face.Material != material || !face.Mapping.Equals(TextureMapping.Default))
+            if (face.Vertices.Length != 4 || face.Material != material || !(face.Mapping with { Offset = default }).Equals(TextureMapping.Default)
+                || !TakeShift(LevelAxes.Nearest(images.DirectionToWorld(solid.Normal(face)).ToVector3()), face.Mapping.Offset, moved))
             {
                 return false;
             }
@@ -386,7 +393,37 @@ internal readonly struct SceneBox(Vector3 center, float look, Quaternion rotatio
             seen |= 1 << (int)side;
         }
 
+        foreach (ref var axis in moved)
+        {
+            axis = float.IsNaN(axis) ? 0 : axis; // No side needs it.
+        }
+
+        shift = new Vector3(moved[0], moved[1], moved[2]);
         return int.PopCount(seen) == 6;
+    }
+
+    // A block that was moved into a prefab has other numbers on every side, but all of them come from one step in space. See TextureMapping.Project.
+    private static bool TakeShift(LevelDirection side, Vector2 offset, Span<float> moved)
+    {
+        return side switch
+        {
+            LevelDirection.Up => Take(0, offset.X, moved) && Take(2, -offset.Y, moved),
+            LevelDirection.Down => Take(0, -offset.X, moved) && Take(2, -offset.Y, moved),
+            LevelDirection.East => Take(2, -offset.X, moved) && Take(1, offset.Y, moved),
+            LevelDirection.West => Take(2, offset.X, moved) && Take(1, offset.Y, moved),
+            LevelDirection.South => Take(0, offset.X, moved) && Take(1, offset.Y, moved),
+            _ => Take(0, -offset.X, moved) && Take(1, offset.Y, moved)
+        };
+
+        static bool Take(int axis, float value, Span<float> moved)
+        {
+            if (float.IsNaN(moved[axis]))
+            {
+                moved[axis] = value;
+            }
+
+            return Math.Abs(moved[axis] - value) < 1e-4f;
+        }
     }
 
     /// <summary>Where it is when its shape is at a place: the middle, and from there to the middle of three of its sides.</summary>

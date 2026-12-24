@@ -191,7 +191,7 @@ internal static class MapShaders
 
         """;
 
-    /// <summary>The three sides of a box that look towards the viewer: 18 corners. Per box three entries: (middle, look), turn, size. See <c>SceneBox</c>.</summary>
+    /// <summary>The three sides of a box that look towards the viewer: 18 corners. Per box four entries: (middle, look), turn, size, what to add for the place in an image. See <c>SceneBox</c>.</summary>
     public const string BoxFaceVertex = Things + ThingFace +
         """
         // Images follow the axis a side is closest to, see TextureMapping.
@@ -213,7 +213,7 @@ internal static class MapShaders
                 return;
             }
 
-            int entry = (int(block.x) + item) * 3;
+            int entry = (int(block.x) + item) * 4;
             vec4 middle = STRUCTURED_LOAD(u_items, entry);
             float material = floor(middle.w / 128.0);
             if (!has_color(thing, material)) {
@@ -246,7 +246,8 @@ internal static class MapShaders
             if (u_first.y > 0.5) {
                 int look = int(middle.w - material * 128.0);
                 int closest = axis == 0 ? look % 4 : axis == 1 ? (look / 4) % 4 : (look / 16) % 4;
-                v_uv = look >= 64 ? place_on(axis, side, at + vec3(0.0, size.y * 0.5, 0.0)) : place_on(closest, normal[closest], inside);
+                vec3 shift = STRUCTURED_LOAD(u_items, entry + 3).xyz;
+                v_uv = look >= 64 ? place_on(axis, side, at + shift) : place_on(closest, normal[closest], inside + shift);
                 v_uv = vec2(v_uv.x / u_first.z, -v_uv.y / u_first.w);
             }
             gl_Position = projection * view * vec4(turn(thing_turn, inside) + place.xyz, 1.0);
@@ -336,7 +337,7 @@ internal static class MapShaders
             }
 
             int thing = int(block.y) * 4;
-            int entry = (int(block.x) + item) * 3;
+            int entry = (int(block.x) + item) * 4;
             vec3 middle = STRUCTURED_LOAD(u_items, entry).xyz;
             vec4 box_turn = STRUCTURED_LOAD(u_items, entry + 1);
             vec3 half_size = STRUCTURED_LOAD(u_items, entry + 2).xyz * 0.5;
