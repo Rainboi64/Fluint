@@ -1,0 +1,29 @@
+{"fluint_script":1,"about":"Fire that eats its way through the blocks of a level, in all directions. It starts at the spark.","beat":0.2,"grid":{"size":[24,12,24],"at":[-6,0,-6],"cell":0.5,"edge":"empty"}}
+{"variable":"Catch","type":"number","default":0.35,"setting":true,"min":0,"max":1,"about":"How easily something next to a fire begins to burn, from 0 to 1."}
+{"variable":"Fire","type":"truth","per":"cell"}
+{"variable":"Fuel","type":"truth","per":"cell"}
+{"variable":"Spark","type":"place","default":[0,0.25,0],"setting":true,"about":"Where it starts. There has to be a block."}
+{"name":"any fire","box":"any-cell-beside","set":{"has":"Fire","within":1},"at":[58,306]}
+{"name":"at first","box":"every-cell-at-start","at":[12,560],"then":"fill"}
+{"name":"at the spark","box":"equal","from":{"a":"at first.cell","b":"spark cell"},"at":[340,700]}
+{"name":"beat","box":"every-cell","at":[12,24],"then":"burning"}
+{"name":"burning","box":"if","from":{"is":"fire"},"at":[196,24],"then":{"no":"can catch","yes":"dies"}}
+{"name":"burns out","box":"chance","set":{"of":0.12},"at":[196,132]}
+{"name":"can catch","box":"if","from":{"is":"dry and near"},"at":[440,226],"then":{"yes":"light"}}
+{"name":"catches","box":"chance","from":{"of":"ease"},"at":[126,410]}
+{"name":"dies","box":"if","from":{"is":"burns out"},"at":[336,24],"then":{"yes":"put out"}}
+{"name":"dry and near","box":"all-of","from":{"a":"fuel","b":"any fire","c":"catches"},"at":[300,290]}
+{"name":"ease","box":"get:Catch","at":[14,424]}
+{"name":"fill","box":"set:Fuel","from":{"to":"is something"},"at":[340,560],"then":"start"}
+{"name":"fire","box":"get:Fire","at":[40,118]}
+{"name":"flame","box":"show-block","set":{"material":"fire","size":1.04},"at":[340,880]}
+{"name":"fuel","box":"get:Fuel","at":[150,252]}
+{"name":"is something","box":"is-something-at","from":{"at":"at first.cell"},"at":[180,620]}
+{"name":"light","box":"set:Fire","set":{"to":true},"at":[588,226]}
+{"name":"look","box":"every-cell","at":[12,880],"then":"see fire"}
+{"name":"put out","box":"set:Fire","set":{"to":false},"at":[466,24],"then":"used up"}
+{"name":"see fire","box":"if","from":{"is":"fire"},"at":[180,880],"then":{"yes":"flame"}}
+{"name":"spark","box":"get:Spark","at":[12,760]}
+{"name":"spark cell","box":"cell-at","from":{"at":"spark"},"at":[180,760]}
+{"name":"start","box":"set:Fire","from":{"to":"at the spark"},"at":[500,560]}
+{"name":"used up","box":"set:Fuel","set":{"to":false},"at":[594,24]}
