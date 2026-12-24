@@ -14,7 +14,7 @@ namespace Fluint.Editor.Map.Rendering;
 [ViewLook(ViewLooks.Materials, "Render", 10, IsFinished = true, Description = "The finished picture: the materials in the light of the level, without grid, marks and handles. It only shows; work on the level in another view.")]
 public sealed class MaterialsLook : IViewLook
 {
-    private const string Reflect = "vec3 base = to_light(color); Reflected seen = reflect_light(base, roughness, metalness, point, bent_normal, sunlight(point, normal));";
+    private const string Reflect = "vec3 base = to_light(color); Reflected seen = reflect_light(base, roughness, metalness, point, bent_normal, normal);";
 
     /// <summary>Also what a pass without a shader of its own does. Glass comes last, over everything that is behind it.</summary>
     internal static readonly IReadOnlyList<FacePass> Faces =

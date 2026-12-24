@@ -89,7 +89,7 @@ public enum LookFaces
 ///         <item><term><c>float sunlight(vec3 point, vec3 normal)</c></term><description>How much of the sun arrives at a face, from 0 in the shadow to 1. Only shadows, not the slant.</description></item>
 ///         <item><term><c>vec3 surroundings(vec3 direction, float softness)</c></term><description>The grey light from all around, 0 as in a mirror, 1 as on plaster.</description></item>
 ///         <item><term><c>vec3 mirrored_surroundings(vec3 direction, float roughness)</c></term><description>The same for what a face mirrors: there are white panels in it, as around a product that is photographed.</description></item>
-///         <item><term><c>Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, float sun)</c></term><description>What a material makes of all this light, the lamps included: <c>scattered</c>, <c>mirrored</c>, and <c>share</c>, how much of the light is mirrored.</description></item>
+///         <item><term><c>Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, vec3 face)</c></term><description>What a material makes of all this light, that of the sun and of the lamps with their shadows: <c>normal</c> may be bent by bumps, <c>face</c> is the direction of the face itself. It gives back <c>scattered</c>, <c>mirrored</c>, and <c>share</c>, how much of the light is mirrored.</description></item>
 ///     </list>
 /// </remarks>
 public abstract record LookPass

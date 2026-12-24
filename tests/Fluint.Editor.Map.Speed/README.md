@@ -59,4 +59,5 @@ and rods, glass and something round. Run it on two backends and `compare` the fo
 ```bash
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machines --gears 100
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machines --engines 200
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machines --engines 1 --lamps 4
 ```

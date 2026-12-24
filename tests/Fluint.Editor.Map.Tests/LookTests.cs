@@ -168,6 +168,63 @@ public sealed class LookTests : IDisposable
     }
 
     [Fact]
+    public void ShadowsOfLampsAreDrawnWhenTheLevelOrALampChanges_ForTheStrongestOnes()
+    {
+        _map.Box("a", Vector3.Zero, Vector3.One);
+        Do("lamp", 3);
+        Update();
+        Draw(ViewLooks.Materials);
+        Assert.Equal(2, _renderer.Light.Drawn); // That of the sun and that of the lamp.
+        Assert.Equal((0, 0), (Draw(ViewLooks.Materials), _renderer.Light.Drawn - 2));
+        Draw(ViewLooks.Materials, LevelView.Top);
+        Assert.Equal(2, _renderer.Light.Drawn); // One for all views.
+
+        Assert.True(_map.Host.Editor.ExecuteJson(_map.Session, """{"op":"translate","objects":["lamp"],"by":[0.5,0,0]}""").Ok);
+        Update();
+        Draw(ViewLooks.Materials);
+        Assert.Equal(4, _renderer.Light.Drawn);
+
+        // The strongest ones come first, and moving the camera away from all of them changes nothing.
+        for (var i = 0; i < LookShaders.MostShades + 2; i++)
+        {
+            Do($"more-{i}", i + 5);
+        }
+
+        Update();
+        Draw(ViewLooks.Materials);
+        Assert.Equal(6, _renderer.Light.Drawn);
+        _map.Map.Session.Cameras[LevelView.Perspective.Id()] = new LevelCamera(new Vector3(9, 5, 9), Vector3.Zero, 50) { View = LevelView.Perspective };
+        Assert.Equal((1, 6), (Draw(ViewLooks.Materials), _renderer.Light.Drawn));
+        Assert.Empty(_failed);
+
+        void Do(string name, float intensity)
+        {
+            var result = _map.Host.Editor.ExecuteJson(_map.Session, FormattableString.Invariant($$$"""{"op":"create_entity","name":"{{{name}}}","class":"light","position":[3,3,3],"properties":{"intensity":{{{intensity}}}}}"""));
+            Assert.True(result.Ok, result.Error?.Message);
+        }
+    }
+
+    [Fact]
+    public void AFinishedPictureIsNotDrawnAgainForTheSelection_AndHasNoAreasForTheGame()
+    {
+        var forms = _map.Host.Packet.GetInstances().OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms).ToList();
+        _map.Map.FormOf = name => forms.Find(form => form.ClassName == name);
+        _map.Box("a", Vector3.Zero, Vector3.One);
+        _map.Box("area", new Vector3(5, 0, 0), new Vector3(6, 1, 1));
+        Update();
+        var a = _map.Map.Scene.Objects.Single(item => item.Name == "a").Id;
+        Assert.Equal((1, 1), (Draw(ViewLooks.Materials), Draw("solid", LevelView.Front)));
+        Update(a);
+        Assert.Equal((0, 1), (Draw(ViewLooks.Materials), Draw("solid", LevelView.Front)));
+
+        Assert.Equal(6, _renderer.Geometry.SolidBounds!.Value.Max.X);
+        Assert.True(_map.Host.Editor.ExecuteJson(_map.Session, """{"op":"set_entity","objects":["area"],"class":"trigger"}""").Ok);
+        Update(a);
+        Assert.Equal(1, _renderer.Geometry.SolidBounds!.Value.Max.X); // It throws no shadow either.
+        Assert.Equal(1, Draw(ViewLooks.Materials));
+    }
+
+    [Fact]
     public void ShadowsGoAlongWithAMachineThatRuns()
     {
         var machines = _map.Host.Packet.GetSingleton<IMachines>();

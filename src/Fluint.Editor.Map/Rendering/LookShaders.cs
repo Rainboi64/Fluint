@@ -14,7 +14,7 @@ namespace Fluint.Editor.Map.Rendering;
 /// <summary>Puts around the few lines of a look what they can use. <see cref="LookPass" /> describes it for those who write them.</summary>
 internal static class LookShaders
 {
-    public const int MostInputs = 8, MostValues = 8, MostTargets = 4;
+    public const int MostInputs = 7, MostValues = 8, MostTargets = 4;
 
     /// <summary>The slot of the first input. The ones before it belong to the shapes.</summary>
     public const int FirstInput = 5;
@@ -22,11 +22,14 @@ internal static class LookShaders
     /// <summary>The image of a material, and that of its bumps.</summary>
     public const int Image = 4, Bumps = FirstInput + MostInputs;
 
-    /// <summary>The shadows of the whole level, and those near the camera.</summary>
-    public const int AllShadows = Bumps + 1, NearShadows = Bumps + 2;
+    /// <summary>The shadows of the lamps, those of the sun in the whole level, and those of the sun near the camera.</summary>
+    public const int LampShadows = Bumps + 1, AllShadows = Bumps + 2, NearShadows = Bumps + 3;
 
     /// <summary>How many lamps a view can have.</summary>
     public const int MostLamps = 16;
+
+    /// <summary>How many of them throw shadows: the strongest ones. Each takes about a quarter of a millisecond in a large view.</summary>
+    public const int MostShades = 4;
 
     // OpenGL counts the rows of a target from the bottom, everybody else from the top.
     private const string Up =
@@ -171,9 +174,11 @@ internal static class LookShaders
             vec4 u_shadow_forward;
             vec4 u_all_shadows;    // middle, half the width in metres, pixels
             vec4 u_near_shadows;   // the same, no pixels when there is no such picture
-            vec4 u_lamps[32];      // place, colour
+            vec4 u_shades;         // of the shadows of lamps: half the width of a picture one metre away, its pixels, the rows of pixels in all
+            vec4 u_lamps[32];      // place and the number of its shadows from 1, colour
         };
 
+        TEXTURE_2D(13, u_lamp_map);
         TEXTURE_2D(14, u_all_map);
         TEXTURE_2D(15, u_near_map);
 
@@ -251,6 +256,57 @@ internal static class LookShaders
             return mix(far, near, inside);
         }
 
+        // How much of a lamp arrives at a face. There are six pictures around it, and the comparison is that of the sun. Only here the plane of
+        // the face is seen from a point, so how far away it is in a pixel follows from where the way through that pixel meets it.
+        float lamplight(int lamp, vec3 point, vec3 normal)
+        {
+            vec3 way = point - u_lamps[lamp * 2].xyz;
+            if (dot(way, normal) >= 0.0) {
+                return 0.0;
+            }
+            int number = int(u_lamps[lamp * 2].w) - 1;
+            if (number < 0) {
+                return 1.0;
+            }
+            vec3 size = abs(way);
+            int axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+            float side = way[axis] < 0.0 ? -1.0 : 1.0;
+            vec3 forward = vec3(axis == 0 ? side : 0.0, axis == 1 ? side : 0.0, axis == 2 ? side : 0.0);
+            vec3 top = axis == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+            vec3 right = cross(forward, top);
+            float depth = max(size[axis], 0.0001);
+            vec2 at = vec2(dot(way, right), dot(way, top)) / depth;
+            vec3 n = vec3(dot(normal, right), dot(normal, top), dot(normal, forward));
+            float straight = dot(n, vec3(at, 1.0));
+
+            float one = 2.0 * u_shades.x / u_shades.y;
+            vec2 place = (at / u_shades.x * vec2(0.5, 0.5 * UP) + 0.5) * u_shades.y - 0.5;
+            vec2 cell = floor(place);
+            vec2 t = place - cell;
+            vec2 s = 1.0 - t;
+            vec2 weights[4];
+            weights[0] = s * s * s / 6.0;
+            weights[1] = (3.0 * t * t * t - 6.0 * t * t + 4.0) / 6.0;
+            weights[2] = (3.0 * s * s * s - 6.0 * s * s + 4.0) / 6.0;
+            weights[3] = t * t * t / 6.0;
+            int pixels = int(u_shades.y);
+            ivec2 first = ivec2(axis * 2 + (side < 0.0 ? 1 : 0), number) * pixels;
+            #ifndef VULKAN
+            first.y = int(u_shades.z) - first.y - pixels;
+            #endif
+            float room = depth * one * 1.2 + 0.002;
+            float light = 0.0;
+            for (int j = 0; j < 4; j++) {
+                for (int i = 0; i < 4; i++) {
+                    vec2 away = vec2(float(i - 1), float(j - 1));
+                    float hit = texelFetch(u_lamp_map, first + clamp(ivec2(cell + away), ivec2(0), ivec2(pixels - 1)), 0).x;
+                    float own = depth * straight / min(dot(n, vec3(at + (away - t) * vec2(one, one * UP), 1.0)), straight * 0.05);
+                    light += weights[i].x * weights[j].y * (hit > 0.0 && hit < own - room ? 0.0 : 1.0);
+                }
+            }
+            return light;
+        }
+
         vec3 surroundings(vec3 direction, float softness)
         {
             float from_all = mix(0.16, 0.42, direction.y * 0.5 + 0.5);
@@ -290,8 +346,9 @@ internal static class LookShaders
         }
 
         // The usual model (GGX, Smith, Schlick), and what is lost between the small mirrors of a rough face given back, so that a white
-        // face in white light is white however rough it is. A light of 1 that falls on it straight makes it 1.
-        Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, float sun)
+        // face in white light is white however rough it is. A light of 1 that falls on it straight makes it 1. Shadows belong to the face itself
+        // and not to its bumps, so they ask for its own direction.
+        Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, vec3 face)
         {
             vec3 view = frame_flat ? -u_forward.xyz : normalize(u_eye.xyz - point);
             float n_view = clamp(dot(normal, view), 0.001, 1.0);
@@ -314,7 +371,7 @@ internal static class LookShaders
             int count = int(u_sun_color.w) + 1;
             for (int i = 0; i < count; i++) {
                 vec3 to = to_sun;
-                vec3 light = sun_color * sun;
+                vec3 light = sun_color;
                 if (i > 0) {
                     vec3 way = u_lamps[i * 2 - 2].xyz - point;
                     float squared = max(dot(way, way), 0.01);
@@ -325,7 +382,7 @@ internal static class LookShaders
                 if (n_light <= 0.0) {
                     continue;
                 }
-                light *= n_light;
+                light *= n_light * (i > 0 ? lamplight(i - 1, point, face) : sunlight(point, face));
                 vec3 middle = normalize(to + view);
                 float n_middle = clamp(dot(normal, middle), 0.0, 1.0);
                 float d = n_middle * n_middle * (alpha * alpha - 1.0) + 1.0;
