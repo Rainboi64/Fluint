@@ -516,7 +516,7 @@ internal sealed class MapRenderer : IDisposable
             target.DropLooks();
         }
 
-        var entry = Find(look);
+        var entry = Find(look) ?? Find(ViewLooks.Materials);
         while (true)
         {
             var number = NumberOf(entry?.Look ?? _fallback);
@@ -533,12 +533,12 @@ internal sealed class MapRenderer : IDisposable
                 target.Shows = shows;
                 return target.Picture.TextureView;
             }
-            catch (Exception exception) when (entry != null && entry.Name != ViewLooks.Materials)
+            catch (Exception exception) when (entry != null)
             {
                 // Whatever is wrong with it, the person has to be able to go on. It gets another chance when its module is replaced.
                 _broken.Add(number);
                 Failed?.Invoke(entry, exception);
-                entry = Find(ViewLooks.Materials);
+                entry = Find(ViewLooks.Materials); // Somebody may have replaced even that one. Then it is our own.
             }
         }
     }
