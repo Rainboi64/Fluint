@@ -48,7 +48,7 @@ internal static class Living
         return settings;
     }
 
-    public static GrownFrom From(IReadOnlyList<Vector3>? outline, float height)
+    public static GrownFrom From(IReadOnlyList<Vector3>? outline, float height, bool isLine = false)
     {
         if (outline is { Count: 0 or > MostPoints } || !float.IsFinite(height) || height < 0 || height > LevelPrefabs.LargestFactor)
         {
@@ -56,7 +56,7 @@ internal static class Living
                 string.Create(CultureInfo.InvariantCulture, $"Use 1 to {MostPoints} points and a height of 0 to {LevelPrefabs.LargestFactor} m."));
         }
 
-        return outline == null ? GrownFrom.Point with { Height = height } : new GrownFrom([.. outline], height);
+        return outline == null ? GrownFrom.Point with { Height = height } : new GrownFrom([.. outline], height, isLine);
     }
 
     /// <exception cref="LevelEditException">It is not alive.</exception>

@@ -132,10 +132,17 @@ public sealed class FlowFormat : IFlowFormat
         return new FlowDocument
         {
             About = fields.Text("about") ?? "",
+            Takes = fields.Find("takes") == null ? [] : [.. fields.Texts("takes").Select(ReadKind)],
             Beat = beat,
             Grid = fields.Object("grid") is { } grid ? ReadGrid(grid) : null,
             Settings = fields.Map("settings")
         };
+    }
+
+    private static StrokeKind ReadKind(string word)
+    {
+        return Enum.GetValues<StrokeKind>().Cast<StrokeKind?>().FirstOrDefault(kind => WordFor(kind!.Value) == word)
+               ?? throw new FormatException($"\"{word}\" in \"takes\" is not known; known are {string.Join(", ", Enum.GetValues<StrokeKind>().Select(kind => WordFor(kind)))}");
     }
 
     private static FlowGridInfo ReadGrid(Fields fields)
@@ -207,6 +214,18 @@ public sealed class FlowFormat : IFlowFormat
             writer.WriteString("about", flow.About);
         }
 
+        // Only when it says so, also because what is written decides whether something has to grow again.
+        if (flow.Takes.Length > 0)
+        {
+            writer.WriteStartArray("takes");
+            foreach (var kind in flow.Takes)
+            {
+                writer.WriteStringValue(WordFor(kind));
+            }
+
+            writer.WriteEndArray();
+        }
+
         writer.WriteNumber("beat", flow.Beat);
         if (flow.Grid is { } grid)
         {
@@ -254,7 +273,7 @@ public sealed class FlowFormat : IFlowFormat
         writer.WriteEndObject();
     }
 
-    private static string WordFor(FlowLayerType type)
+    private static string WordFor(Enum type)
     {
         return JsonNamingPolicy.SnakeCaseLower.ConvertName(type.ToString());
     }
@@ -385,7 +404,7 @@ public sealed class FlowFormat : IFlowFormat
             var items = value.ValueKind == JsonValueKind.Array ? [.. value.EnumerateArray()] : new[] { value };
             return items.All(item => item.ValueKind == JsonValueKind.String)
                 ? items.Select(item => item.GetString()!)
-                : throw new FormatException($"\"{name}\" should be a list like [\"box.in\"]");
+                : throw new FormatException($"\"{name}\" should be a list of texts in [ ]");
         }
 
         public Fields? Object(string name)

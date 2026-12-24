@@ -283,7 +283,7 @@ public sealed class LevelGrowths
     // Where it will grow: the ground it covers, or a cube of a metre.
     private static LevelPiece Placeholder(GrownFrom from, bool isProblem)
     {
-        var box = from.Outline.Length > 1 ? from.Bounds : new LevelBounds(new Vector3(-0.5f, 0, -0.5f), new Vector3(0.5f, 1, 0.5f));
+        var box = from.Points.Length > 1 ? from.Bounds : new LevelBounds(new Vector3(-0.5f, 0, -0.5f), new Vector3(0.5f, 1, 0.5f));
         box = new LevelBounds(box.Min, Vector3.Max(box.Max, box.Min + new Vector3(0.1f, 0.1f, 0.1f)));
         return new LevelPiece(StableId.None, "placeholder", PrefabContent.Box(box, isProblem ? PrefabContent.PlaceholderMaterial : ""), Pose.Identity, Pose.Identity) { IsPlaceholder = true };
     }

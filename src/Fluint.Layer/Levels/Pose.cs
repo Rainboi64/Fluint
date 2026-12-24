@@ -65,6 +65,52 @@ public readonly record struct Pose(Vector3 Position, Quaternion Rotation)
         return new Quaternion(direction.X, direction.Y, direction.Z, (float)cos);
     }
 
+    /// <summary>
+    ///     The rotation that puts the own Y axis into the direction <paramref name="up" /> and the own X axis as near to
+    ///     <paramref name="east" /> as that allows. Calculated without angles, so it is the same on every computer.
+    /// </summary>
+    public static Quaternion RotationFromAxes(Double3 up, Double3 east)
+    {
+        var y = up.Normalized();
+        y = y == Double3.Zero ? new Double3(0, 1, 0) : y;
+        var x = east - y * Double3.Dot(east, y);
+        if (x.LengthSquared <= 1e-12 * east.LengthSquared)
+        {
+            // They are the same direction, so any other does.
+            var other = Math.Abs(y.X) < 0.9 ? new Double3(1, 0, 0) : new Double3(0, 0, 1);
+            x = other - y * Double3.Dot(other, y);
+        }
+
+        x = x.Normalized();
+        var z = Double3.Cross(x, y);
+
+        // From the axes to a quaternion, by way of its largest number, because dividing by a small one would lose digits.
+        double qx, qy, qz, qw;
+        if (x.X + y.Y + z.Z > 0)
+        {
+            var s = Math.Sqrt(1 + x.X + y.Y + z.Z) * 2;
+            (qx, qy, qz, qw) = ((y.Z - z.Y) / s, (z.X - x.Z) / s, (x.Y - y.X) / s, s / 4);
+        }
+        else if (x.X > y.Y && x.X > z.Z)
+        {
+            var s = Math.Sqrt(1 + x.X - y.Y - z.Z) * 2;
+            (qx, qy, qz, qw) = (s / 4, (x.Y + y.X) / s, (z.X + x.Z) / s, (y.Z - z.Y) / s);
+        }
+        else if (y.Y > z.Z)
+        {
+            var s = Math.Sqrt(1 + y.Y - x.X - z.Z) * 2;
+            (qx, qy, qz, qw) = ((x.Y + y.X) / s, s / 4, (y.Z + z.Y) / s, (z.X - x.Z) / s);
+        }
+        else
+        {
+            var s = Math.Sqrt(1 + z.Z - x.X - y.Y) * 2;
+            (qx, qy, qz, qw) = ((z.X + x.Z) / s, (y.Z + z.Y) / s, s / 4, (x.Y - y.X) / s);
+        }
+
+        var sign = qw < 0 ? -1 : 1;
+        return new Quaternion((float)(qx * sign), (float)(qy * sign), (float)(qz * sign), (float)(qw * sign));
+    }
+
     /// <summary>The angles that <see cref="RotationFromDegrees" /> turns back into this rotation.</summary>
     public static Vector3 RotationToDegrees(Quaternion q)
     {

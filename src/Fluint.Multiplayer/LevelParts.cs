@@ -489,8 +489,8 @@ internal static class LevelParts
                 Require(grown.Settings.Count <= Limits.Properties && text.Length <= Limits.TextBytes, "A living object has too many settings.");
                 break;
             case GrownFrom from:
-                Require(from.Outline.Length is > 0 and <= Limits.Corners && from.Height is >= 0 and <= Limits.Farthest, "What a living object grows from is empty or too large.");
-                foreach (var point in from.Outline)
+                Require(from.Points.Length is > 0 and <= Limits.Corners && from.Height is >= 0 and <= Limits.Farthest, "What a living object grows from is empty or too large.");
+                foreach (var point in from.Points)
                 {
                     RequireNear(point);
                 }

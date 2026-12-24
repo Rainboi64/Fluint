@@ -71,6 +71,12 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
         return _flows.Load(path).Settings;
     }
 
+    public ImmutableArray<StrokeKind> TakesOf(string path)
+    {
+        var takes = _flows.Load(path).Takes;
+        return takes.Length > 0 ? takes : [StrokeKind.Point];
+    }
+
     public FlowGrown Grow(FlowGrowth start, Action<ImmutableArray<Piece>, double>? show, CancellationToken stopping)
     {
         ArgumentNullException.ThrowIfNull(start);
@@ -144,6 +150,7 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
         var flow = start.Flow ?? _flows.Load(start.Path);
         // Settings that the flow does not have any more are left alone: somebody may be in the middle of changing it.
         flow = flow with { Settings = start.Settings.Where(setting => flow.Settings[setting.Key] != null).Aggregate(flow.Settings, (map, setting) => map.With(setting.Key, setting.Value)) };
+        CheckTakes(start, flow.Takes);
         var plan = _flows.Compile(start.Path.Length == 0 ? null : start.Path, flow, limits, out _, out var problems) ?? throw FlowFinder.Invalid(start.Path, problems);
         if (plan.Grows == null)
         {
@@ -160,6 +167,28 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
             Math.Clamp(wanted <= 0 ? Environment.ProcessorCount : wanted, 1, 256), stopping) { GrownFrom = start.From };
         simulation.Use(plan);
         return simulation;
+    }
+
+    private static void CheckTakes(FlowGrowth start, ImmutableArray<StrokeKind> takes)
+    {
+        var kind = start.From.Kind;
+        // An area does not mind that it also has a height.
+        if (takes.Length > 0 && !takes.Contains(kind) && !(kind == StrokeKind.Volume && takes.Contains(StrokeKind.Area)))
+        {
+            throw new LevelEditException("flow_takes", $"\"{start.Path}\" grows from {string.Join(" or ", takes.Select(NameOf))}, and this is {NameOf(kind)}.",
+                "Paint it another way, or use a flow that takes this.");
+        }
+
+        static string NameOf(StrokeKind kind)
+        {
+            return kind switch
+            {
+                StrokeKind.Point => "a point",
+                StrokeKind.Line => "a line",
+                StrokeKind.Area => "an area",
+                _ => "an area with a height"
+            };
+        }
     }
 
     /// <summary>Gives every piece a name of its own.</summary>

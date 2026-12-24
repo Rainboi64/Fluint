@@ -27,6 +27,10 @@ public interface IFlowCalculator : IModule
     /// <exception cref="LevelEditException">The file is missing or damaged.</exception>
     PropertyMap SettingsOf(string path);
 
+    /// <summary>What a flow grows from. <see cref="StrokeKind.Point" /> for one that does not say.</summary>
+    /// <exception cref="LevelEditException">The file is missing or damaged.</exception>
+    ImmutableArray<StrokeKind> TakesOf(string path);
+
     /// <param name="start">What to calculate.</param>
     /// <param name="show">Called now and then from another thread with what there is so far and a guess from 0 to 1 of how far it is.</param>
     /// <param name="stopping">Gives it up.</param>

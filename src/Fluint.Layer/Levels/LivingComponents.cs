@@ -38,32 +38,58 @@ public readonly record struct Grown(string Flow, int Seed, PropertyMap Settings)
     } = Settings;
 }
 
-/// <summary>What it grows from, relative to its <see cref="Pose" />, so that moving it does not grow it again.</summary>
-/// <param name="Outline">One point for something like a tree, several for the ground it covers.</param>
-/// <param name="Height">How high it may become, in metres. 0 leaves that to the flow.</param>
-[Component("fluint.grown-from")]
-public readonly record struct GrownFrom(ImmutableArray<Vector3> Outline, float Height)
+/// <summary>What a person can give a flow to grow from.</summary>
+public enum StrokeKind
 {
-    public ImmutableArray<Vector3> Outline
+    Point,
+    Line,
+
+    /// <summary>An outline.</summary>
+    Area,
+
+    /// <summary>An outline with a height.</summary>
+    Volume
+}
+
+/// <summary>What it grows from, relative to its <see cref="Pose" />, so that moving it does not grow it again.</summary>
+/// <param name="Points">One point, the points of a line from its beginning to its end, or the corners of an area.</param>
+/// <param name="Height">How high it may become, in metres. 0 leaves that to the flow.</param>
+/// <param name="IsLine">The points are a line and do not go around an area.</param>
+[Component("fluint.grown-from")]
+public readonly record struct GrownFrom(ImmutableArray<Vector3> Points, float Height, bool IsLine = false)
+{
+    // Files had this name before there were lines.
+    [JsonPropertyName("outline")]
+    public ImmutableArray<Vector3> Points
     {
         get => field.IsDefault ? [] : field;
         init;
-    } = Outline;
+    } = Points;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsLine
+    {
+        get;
+        init;
+    } = IsLine;
 
     public static GrownFrom Point => new([Vector3.Zero], 0);
 
     [JsonIgnore]
-    public LevelBounds Bounds => LevelBounds.Around(Outline) is not { } flat ? default : new LevelBounds(flat.Min, flat.Max + new Vector3(0, Height, 0));
+    public StrokeKind Kind => Points.Length < 2 ? StrokeKind.Point : IsLine ? StrokeKind.Line : Height > 0 ? StrokeKind.Volume : StrokeKind.Area;
+
+    [JsonIgnore]
+    public LevelBounds Bounds => LevelBounds.Around(Points) is not { } flat ? default : new LevelBounds(flat.Min, flat.Max + new Vector3(0, Height, 0));
 
     // An array compares by where it is in memory, and undo needs "exactly the value I left".
     public bool Equals(GrownFrom other)
     {
-        return Height.Equals(other.Height) && Outline.Length == other.Outline.Length && Outline.Zip(other.Outline).All(pair => Exact.Same(pair.First, pair.Second));
+        return Height.Equals(other.Height) && IsLine == other.IsLine && Points.Length == other.Points.Length && Points.Zip(other.Points).All(pair => Exact.Same(pair.First, pair.Second));
     }
 
     public override int GetHashCode()
     {
-        return Outline.Aggregate(Height.GetHashCode(), (hash, point) => HashCode.Combine(hash, Exact.Hash(point)));
+        return Points.Aggregate(HashCode.Combine(Height, IsLine), (hash, point) => HashCode.Combine(hash, Exact.Hash(point)));
     }
 }
 

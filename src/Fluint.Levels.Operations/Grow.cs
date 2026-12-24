@@ -60,6 +60,13 @@ public sealed record GrowRequest
         init;
     }
 
+    [Description("The points of outline are a line from the first to the last and not the corners of an area.")]
+    public bool IsLine
+    {
+        get;
+        init;
+    }
+
     [Description("How high it may become, in metres, for a flow that asks for it.")]
     public float Height
     {
@@ -105,7 +112,7 @@ public sealed class Grow(IFlowCalculator? flows = null) : LevelOperation<GrowReq
         var entity = context.Create(request.Name, FlowFiles.NameOf(path));
         context.Set(entity, new Pose(context.Snap(request.Position), Pose.RotationFromDegrees(request.Rotation)));
         context.Set(entity, new Grown(path, seed, settings));
-        context.Set(entity, Living.From(request.Outline, request.Height));
+        context.Set(entity, Living.From(request.Outline, request.Height, request.IsLine));
         context.PutInGroup(entity, request.Group);
     }
 }
@@ -162,6 +169,13 @@ public sealed record SetGrowthRequest
         init;
     }
 
+    [Description("Whether the points are a line and not the corners of an area.")]
+    public bool? IsLine
+    {
+        get;
+        init;
+    }
+
     [Description("How high it may become, in metres.")]
     public float? Height
     {
@@ -199,9 +213,9 @@ public sealed class SetGrowth(IFlowCalculator? flows = null) : LevelOperation<Se
 
             var seed = request.Seed ?? (request.NewSeed ? unchecked(grown.Seed * 31 + 17) & 0xFFFFFF : grown.Seed);
             context.Set(entity, new Grown(path, seed, settings));
-            if (request.Outline != null || request.Height != null)
+            if (request.Outline != null || request.Height != null || request.IsLine != null)
             {
-                context.Set(entity, Living.From(request.Outline ?? from.Outline, request.Height ?? from.Height));
+                context.Set(entity, Living.From(request.Outline ?? from.Points, request.Height ?? from.Height, request.IsLine ?? from.IsLine));
             }
         }
     }

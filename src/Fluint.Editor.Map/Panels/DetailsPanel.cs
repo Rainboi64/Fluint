@@ -316,7 +316,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
 
         if (map.SelectionBounds is { } box)
         {
-            DrawBox(ui, map, key, box, !objects.Any(item => map.Document.Registry.TryGet<GrownFrom>(item.Entity, out var from) && from.Outline.Length < 2));
+            DrawBox(ui, map, key, box, !objects.Any(item => map.Document.Registry.TryGet<GrownFrom>(item.Entity, out var from) && from.Points.Length < 2));
         }
 
         // What is in a copy belongs to its prefab, and what has grown to its flow.

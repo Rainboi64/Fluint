@@ -17,7 +17,7 @@ public sealed class GrownFromBox : IFlowNode
 {
     public void Run(IFlow flow)
     {
-        var from = flow.GrownFrom ?? throw new FlowException("", "This flow grows a living object, and here it runs on a level.", "Use grow of level-edit.");
+        var from = Stroke.Of(flow);
         var (min, max) = (from.Bounds.Min, from.Bounds.Max);
         flow.Send("out", new Space(Pose.At(new Vector3((min.X + max.X) / 2, min.Y, (min.Z + max.Z) / 2)), max - min, default));
     }
