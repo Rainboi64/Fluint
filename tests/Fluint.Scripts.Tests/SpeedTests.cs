@@ -96,12 +96,12 @@ public class SpeedTests(ITestOutputHelper output)
             return;
         }
 
-        output.WriteLine("| cells | loop in C#, 1 core | script, 1 core | script, all cores | flow, 1 core | flow, all cores |");
+        output.WriteLine("| cells | loop in C#, 1 core | careful loop, 1 core | script, 1 core | script, all cores | flow, 1 core | flow, all cores |");
         foreach (var (size, ticks) in new[] { (128, 200), (512, 30), (1024, 10), (4096, 2) })
         {
             var script = CellTests.Life.Replace("SIZE", $"{size}", StringComparison.Ordinal);
             var flow = LifeFlow.Replace("SIZE", $"{size}", StringComparison.Ordinal);
-            output.WriteLine($"| {size}² | {Show(Loop(size, ticks))} | {Show(Run(script, 1))} | {Show(Run(script, 0))} | {Show(Run(flow, 1))} | {Show(Run(flow, 0))} |");
+            output.WriteLine($"| {size}² | {Show(Loop(Life, size, ticks))} | {Show(Loop(CarefulLife, size, ticks))} | {Show(Run(script, 1))} | {Show(Run(script, 0))} | {Show(Run(flow, 1))} | {Show(Run(flow, 0))} |");
 
             double Run(string text, int cores)
             {
@@ -181,7 +181,7 @@ public class SpeedTests(ITestOutputHelper output)
         return $"{(cellsPerSecond / 1e6).ToString(cellsPerSecond < 1e7 ? "0.0" : "0", CultureInfo.InvariantCulture)} M/s";
     }
 
-    private static double Loop(int size, int ticks)
+    private static double Loop(Action<byte[], byte[], int> life, int size, int ticks)
     {
         var random = new Random(1);
         var cells = Enumerable.Range(0, size * size).Select(_ => random.NextDouble() < 0.3 ? (byte)1 : (byte)0).ToArray();
@@ -191,7 +191,7 @@ public class SpeedTests(ITestOutputHelper output)
             var clock = Stopwatch.StartNew();
             for (var tick = 0; tick < ticks; tick++)
             {
-                Life(cells, next, size);
+                life(cells, next, size);
                 (cells, next) = (next, cells);
             }
 
@@ -242,6 +242,30 @@ public class SpeedTests(ITestOutputHelper output)
             }
 
             return false;
+        }
+    }
+
+    /// <summary>With some thought: every row is added up once, and nothing is asked twice.</summary>
+    internal static void CarefulLife(byte[] cells, byte[] next, int size)
+    {
+        var columns = new byte[size + 2];
+        for (var z = 0; z < size; z++)
+        {
+            var above = cells.AsSpan((z + size - 1) % size * size, size);
+            var here = cells.AsSpan(z * size, size);
+            var below = cells.AsSpan((z + 1) % size * size, size);
+            for (var x = 0; x < size; x++)
+            {
+                columns[x + 1] = (byte)(above[x] + here[x] + below[x]);
+            }
+
+            (columns[0], columns[size + 1]) = (columns[size], columns[1]);
+            var row = next.AsSpan(z * size, size);
+            for (var x = 0; x < size; x++)
+            {
+                var count = columns[x] + columns[x + 1] + columns[x + 2] - here[x];
+                row[x] = (count | here[x]) == 3 ? (byte)1 : (byte)0;
+            }
         }
     }
 

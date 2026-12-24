@@ -47,6 +47,9 @@ public class CellTests
         {
             var next = new byte[cells.Length];
             SpeedTests.Life(cells, next, size);
+            var careful = new byte[cells.Length];
+            SpeedTests.CarefulLife(cells, careful, size);
+            Assert.Equal(next, careful);
             cells = next;
             host.Step();
             Assert.Equal(cells, Read(host, "Alive").Select(cell => (byte)cell));

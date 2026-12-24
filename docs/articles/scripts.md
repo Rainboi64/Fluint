@@ -136,6 +136,7 @@ A script can have many of them, also the same one several times.
 
 ## What happens at the same moment
 
+- The first moment is only for what happens at the start. Beats begin one beat later.
 - `start` and `beat` run one after the other, by the names of their boxes. What one of them sets counts at once.
 - After them, the events for every cell and every block run. They all see everything as it was before, and all their changes happen together, as in the Game of Life. If two events set the same variable of the same cell, the one with the later name counts.
 - `set:Fire` with a `cell` sets another cell than the own one. If several cells want something different there, the seed decides.
@@ -149,9 +150,11 @@ They are those of flows, with two more: 10 million steps in one run of an event 
 
 ## Making things
 
-`make-block` makes a block of the level, or a piece of a living thing, depending on what the script is used for. `show-block` shows one for as long as it is asked to on every beat, and takes it away again.
+`make-block` makes a block of the level, or a piece of a living thing, depending on what the script is used for. `show-block` shows one for as long as it is asked to on every beat, and takes it away again. `show-cell` does the same for a cell, and fills it.
 
-Pieces of living things get their names from the functions they were made in, and from the round of the loop: `Branch/Branch 2/Branch 1`. So a piece that was changed by hand is found again, and what grows on it goes along. `called` adds a step to the name; it is needed when one function makes several.
+An event for every cell sees what was before. So what it shows is one beat behind what it sets.
+
+Pieces of living things get their names from the boxes that call the function they are made in, and from the round of the loop: `Branch/Branch 2/Branch 1`. The first piece that a function makes has the name of the call. The others add the name of their own box. So a piece that was changed by hand is found again, and what grows on it goes along. `called` adds a step to the name; it is needed when one function makes several.
 
 ## Writing a box in C#
 
@@ -178,7 +181,7 @@ public sealed class MyBoxes : IScriptBoxes
 - `[Value]` says what an input is for, and its limits ([what it can say](materials.md#describing-values)). A typed value outside of them is a mistake; one that comes over a wire is brought back into them.
 - Several outputs are a tuple with names: `(Pose Top, double Length)`.
 - Some parameters are no inputs, and the box gets them by itself: `IScript` for the level, the grid and the time, `ScriptDice` for chance, and `PieceName` for what a thing made here is called.
-- A `ScriptCell` or `ScriptBlock` without a value is the one that the event runs for.
+- A `ScriptCell` or `ScriptBlock` without a value is the one that the event runs for. An event that runs for none needs a wire there, unless the parameter has a default (`ScriptBlock except = default`): then it is none.
 - `ScriptCells<bool>` is a variable of all cells, and the input is its name.
 - A box for any type is a generic method: `static int Count<T>(ScriptList<T> list)`.
 - An event is a static method with `[ScriptEvent]` that says when it is next.
@@ -208,14 +211,23 @@ The compiler for .NET is in `Fluint.Scripts.Engine`. It makes one piece of machi
 
 Not built yet. This is what the first stage was made for:
 
-- A component holds a list of scripts, each with its own values for settings. `ScriptStart.Settings` is the same map.
-- One checked and compiled script serves all objects that have it. What differs is only the state: `ScriptState` with the variables, one for each object or copy of a prefab.
+- A component holds a list of scripts, each with its own values for settings. `FlowStart.Settings` is the same map.
+- One checked and compiled script serves all objects that have it. What differs is only the state: the variables, one set for each object or copy of a prefab.
 - A block in a script is a number that the run gives out (`ScriptBlock`), and not an entity. A thing inside of a copy is no entity, but it can have such a number: the copy together with what is in it. So a script can move the leaf of one door, and only there.
 - Moving goes through `IScriptChanges`, and a script does not know where that ends up. Today it is an edit when the run is over. For machines and prefabs it will be the place where things are while they play.
 
 ## Speed
 
-Measured at the end of this stage.
+Millions of cells in a second, on a Mac with 10 cores that was busy with other work, so they are only rough. "All cores" are 4, because tests get no more. `FLUINT_FLOW_SPEED=1 dotnet test tests/Fluint.Scripts.Tests -c Release --filter SpeedTests` measures again.
+
+| | simple loop in C# | careful loop in C# | script, 1 core | script, 4 cores | flow, 1 core | flow, 4 cores |
+|---|---|---|---|---|---|---|
+| Game of Life, 512² cells | 30 | 590 | 194 | 279 | 61 | 103 |
+| Game of Life, 1024² cells | 33 | 972 | 192 | 368 | 74 | 183 |
+| Game of Life, 4096² cells | 36 | 562 | 124 | 329 | 69 | 216 |
+| Fire, 128 × 32 × 128 cells | 23 | | 73 | 142 | 5.5 | 6.9 |
+
+The simple loop is what one writes first, and it looks at every neighbour of every cell. A script is faster than that because counting neighbours is made with care in C# (`ScriptCells`). Whoever writes the whole rule with the same care is 3 to 5 times faster than a script on one core.
 
 ## Parts
 

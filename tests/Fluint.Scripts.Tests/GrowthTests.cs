@@ -68,6 +68,35 @@ public sealed class GrowthTests : IDisposable
     }
 
     [Fact]
+    public void APieceChangedByHandStaysChanged_AndIsFoundAgainByItsName()
+    {
+        Plant();
+        _host.Do("""{"op":"change_piece","object":"oak","pieces":["Branch/Branch 2"],"material":"gold"}""");
+        var changed = _host.Level.Growths.ChangeOf(_host.Level.IdOf(Oak()), new PieceName("Branch/Branch 2"))!.Value;
+        Assert.Equal(1 + 3 + 9 + 27 + 81, _host.Level.PiecesOf(changed).Count()); // With everything that grows on it.
+        _host.Do("""{"op":"set_growth","objects":["oak"],"settings":{"Steps left":2,"Length":3}}""");
+        Oak();
+        Assert.Empty(Growth.Lost);
+        Assert.Equal(4, _host.Level.PiecesOf(changed).Count());
+        Assert.All(_host.Level.PiecesOf(changed).First().Solid!.Faces, face => Assert.Equal("gold", face.Material));
+        _host.Do("""{"op":"set_growth","objects":["oak"],"settings":{"Steps left":0}}""");
+        Oak();
+        Assert.Equal([new PieceName("Branch/Branch 2")], Growth.Lost);
+    }
+
+    [Fact]
+    public void TheBrushPaintsWithAScript()
+    {
+        _host.Do("""{"op":"paint","flow":"tree.script","points":[[1,0,1],[11,0,1]],"spacing":2,"settings":{"Steps left":1}}""");
+        Prefabs.Update(_host.Level, TimeSpan.MaxValue);
+        var trees = _host.Level.Objects().Where(_host.Level.Registry.Has<Grown>).Select(tree => _host.Level.Growths.Of(_host.Level.IdOf(tree))).ToList();
+        Assert.Equal(6, trees.Count);
+        Assert.All(trees, tree => Assert.Equal(4, tree.Pieces.Length));
+        Assert.True(_host.Editor.Undo(_host.Session).Ok);
+        Assert.Empty(_host.Level.Objects());
+    }
+
+    [Fact]
     public void WhenItsFileChanges_ItGrowsAgain()
     {
         Plant(""","settings":{"Steps left":1}""");
