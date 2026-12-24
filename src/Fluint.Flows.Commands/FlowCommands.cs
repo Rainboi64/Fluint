@@ -143,7 +143,7 @@ public sealed class FlowPlay(LevelWorkspace? workspace = null, IFlowRunner? runn
 
 [Command("flow-change", "Reads the file of the running flow again. The new rules count from the next tick, and everything else stays: the grid, the objects, the time. " +
                         "If the file has errors, the flow goes on with the old rules and the answer says what is wrong.", Access = CommandAccess.Write)]
-public sealed class FlowChange(LevelWorkspace? workspace = null, IFlowRunner? runner = null) : FlowCommand<NoArguments>(workspace, runner)
+public sealed class FlowChangeCommand(LevelWorkspace? workspace = null, IFlowRunner? runner = null) : FlowCommand<NoArguments>(workspace, runner)
 {
     protected override CommandResult Execute(NoArguments arguments)
     {
@@ -151,12 +151,18 @@ public sealed class FlowChange(LevelWorkspace? workspace = null, IFlowRunner? ru
     }
 }
 
-[Command("flow-restart", "Puts the level back to how it was before the flow and starts again, with the same seed and the file as it is now.", Access = CommandAccess.Write)]
-public sealed class FlowRestart(LevelWorkspace? workspace = null, IFlowRunner? runner = null) : FlowCommand<NoArguments>(workspace, runner)
+[Command("flow-restart", "Puts the level back to how it was before the flow and starts again with the file as it is now.", Access = CommandAccess.Write)]
+public sealed class FlowRestart(LevelWorkspace? workspace = null, IFlowRunner? runner = null) : FlowCommand<FlowRestart.Arguments>(workspace, runner)
 {
-    protected override CommandResult Execute(NoArguments arguments)
+    protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(Runner.Restart(Level), true);
+        return Answer(Runner.Restart(Level, arguments.Seed), true);
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Another seed. Left out, it stays the same one.")]
+        public long? Seed { get; init; }
     }
 }
 

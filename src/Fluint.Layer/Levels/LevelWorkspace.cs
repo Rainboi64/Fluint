@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using Fluint.Layer.Chat;
+using Fluint.Layer.Flows;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 
@@ -62,6 +63,12 @@ public sealed class LevelWorkspace
 
     /// <summary>The chats with AI agents. Change them through <see cref="IChats" />.</summary>
     public ChatWorld Chats
+    {
+        get;
+    } = new();
+
+    /// <summary>The flows that are open for drawing. Change them through <see cref="IFlowEditor" />.</summary>
+    public FlowDesk Flows
     {
         get;
     } = new();

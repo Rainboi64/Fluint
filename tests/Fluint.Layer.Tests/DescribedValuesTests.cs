@@ -162,6 +162,15 @@ public class DescribedValuesTests
         Assert.Equal("target cannot be \"sand\". It has to be one of \"height\", \"water\".", described.Check("target", Json("\"sand\"")));
     }
 
+    [Fact]
+    public void ATextIsAsLongAsItsDescriptionSays()
+    {
+        var described = DescribedValues.Of(typeof(Texts));
+        var text = Json($"\"{new string('x', 1500)}\"");
+        Assert.Contains("up to 1000 characters", described.Check("name", text));
+        Assert.Null(described.Check("drawing", text));
+    }
+
     [Theory]
     [InlineData(typeof(WrongLimits), "limits that leave nothing")]
     [InlineData(typeof(WrongDefault), "default that is not allowed")]
@@ -214,6 +223,8 @@ public class DescribedValuesTests
     }
 
     public record struct Tenth([Value("Share.", Max = 0.1)] float Share = 0.1f);
+
+    public record Texts([Value("A name.")] string Name = "", [Value("A long one.", Longest = 2000)] string Drawing = "");
 
     public record Picks([Value("Which layer.", ChoicesFrom = "layer")] string Target = "");
 

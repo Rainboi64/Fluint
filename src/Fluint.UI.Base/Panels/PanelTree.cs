@@ -186,6 +186,114 @@ internal static class PanelTree
         }
     }
 
+    /// <summary>With a panel in the place of all views but one, which stays beside it. What had to go is kept in the result.</summary>
+    /// <param name="all">An arrangement without the panel.</param>
+    /// <param name="panel">The panel.</param>
+    /// <param name="view">The view that stays.</param>
+    /// <param name="isView">Whether a panel is a view.</param>
+    /// <param name="home">Where the view belongs when it is closed.</param>
+    public static PanelArrangement WithBeside(PanelArrangement all, string panel, string view, Func<string, bool> isView, PanelSpot? home)
+    {
+        // A view in a window of its own is in nobody's way.
+        var others = PanelsOf(all.Main).Where(other => other != view && isView(other)).ToList();
+        var area = others.Count == 0 ? null : Smallest(all.Main!, [.. others, .. PanelsOf(all.Main).Where(other => other == view)]);
+        if (!all.Has(view))
+        {
+            all = With(all, view, others.Count > 0 ? new PanelSpot(PanelSide.Tab, [others[0]])
+                : all.Closed.GetValueOrDefault(view) ?? home ?? new PanelSpot(PanelSide.Left, null, 0.7f));
+        }
+
+        all = With(Front(others.Aggregate(all, Without), view), panel, new PanelSpot(PanelSide.Left, [view]));
+        return area == null ? all : all with { Instead = all.Instead.Append(new KeyValuePair<string, PanelInstead>(panel, new PanelInstead(view, area))).ToDictionary() };
+    }
+
+    /// <summary>Without a panel that <see cref="WithBeside" /> put there, and with what had to go for it.</summary>
+    public static PanelArrangement WithoutBeside(PanelArrangement all, string panel)
+    {
+        var (view, area) = all.Instead[panel];
+        var old = PanelsOf(area).ToHashSet();
+        if (!old.Contains(view))
+        {
+            all = Without(all, view); // It was opened only for this.
+        }
+
+        var without = Without(all, panel) with { Instead = all.Instead.Where(other => other.Key != panel).ToDictionary() };
+
+        var there = PanelsOf(without).ToHashSet();
+        string[] stayed = [.. PanelsOf(without.Main).Where(old.Contains)];
+        if (stayed.Length > 0 && Smallest(without.Main!, stayed) is var part && Only(area, there.Contains) is { } rest && IsAlike(part, rest, false))
+        {
+            // Nothing was moved meanwhile, so everything comes back to where it was.
+            return Clear(without with { Main = Replace(without.Main!, part, area) });
+        }
+
+        // Otherwise whatever is open stays where the person has put it, and the rest comes back around the view that stayed.
+        var anchor = there.Contains(view) ? view : null;
+        if (Only(area, id => id == anchor || (id != view && !there.Contains(id))) is not { } missing || PanelsOf(missing).All(id => id == anchor))
+        {
+            return without;
+        }
+
+        if (anchor != null && PanelsOf(without.Main).Contains(anchor))
+        {
+            var tabs = TabsOf(without, anchor)!;
+            // Other tabs that lie there stay with the view.
+            return Clear(without with { Main = Replace(without.Main!, tabs, Tabs(missing, one => one.Panels.Contains(anchor)
+                ? new PanelTabs([.. tabs.Panels, .. one.Panels.Where(id => id != anchor)], anchor) : one)!) });
+        }
+
+        missing = Only(missing, id => id != anchor)!;
+        if (PanelsOf(all.Main).Contains(panel))
+        {
+            var tabs = TabsOf(all, panel)!;
+            string[] left = [.. tabs.Panels.Where(id => id != panel)];
+            var main = Replace(all.Main!, tabs, left.Length == 0 ? missing : new PanelSplit(PanelDirection.Down, 0.5f, missing, new PanelTabs(left)));
+            return Clear(without with { Main = main });
+        }
+
+        return Clear(without with { Main = without.Main is { } main2 ? new PanelSplit(PanelDirection.Across, 0.5f, missing, main2) : missing });
+
+        // What is open again is not closed.
+        static PanelArrangement Clear(PanelArrangement all)
+        {
+            var open = PanelsOf(all).ToHashSet();
+            return all with { Closed = all.Closed.Where(closed => !open.Contains(closed.Key)).ToDictionary() };
+        }
+    }
+
+    // The smallest part that has all of these.
+    private static PanelArea Smallest(PanelArea area, IReadOnlyCollection<string> panels)
+    {
+        while (area is PanelSplit split)
+        {
+            if (panels.All(PanelsOf(split.First).Contains))
+            {
+                area = split.First;
+            }
+            else if (panels.All(PanelsOf(split.Second).Contains))
+            {
+                area = split.Second;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        return area;
+    }
+
+    private static PanelArea Replace(PanelArea area, PanelArea old, PanelArea next)
+    {
+        return ReferenceEquals(area, old) ? next
+            : area is PanelSplit split ? split with { First = Replace(split.First, old, next), Second = Replace(split.Second, old, next) } : area;
+    }
+
+    private static PanelArea? Only(PanelArea area, Func<string, bool> wanted)
+    {
+        return Tabs(area, tabs => tabs.Panels.All(wanted) ? tabs : tabs.Panels.Where(wanted).ToArray() is { Length: > 0 } left ? new PanelTabs(left, tabs.Front) : null);
+    }
+
     /// <summary>Only one of the views, where the views are. Everything else stays.</summary>
     public static PanelArrangement Alone(PanelArrangement all, string view, Func<string, bool> isView)
     {
@@ -219,7 +327,21 @@ internal static class PanelTree
                     MathF.Max(Number(pair.window.Width, 420), LeastSize), MathF.Max(Number(pair.window.Height, 460), LeastSize))).ToList();
             var closed = (all.Closed ?? new Dictionary<string, PanelSpot>()).Where(spot => spot.Value != null && !seen.Contains(spot.Key))
                 .ToDictionary(spot => spot.Key, spot => spot.Value);
-            return new PanelArrangement(main) { Floating = floating, Closed = closed };
+            // Where nobody is any more, nothing has to come back.
+            var instead = new Dictionary<string, PanelInstead>();
+            foreach (var (panel, one) in all.Instead ?? new Dictionary<string, PanelInstead>())
+            {
+                var open = seen;
+                seen = new HashSet<string>(StringComparer.Ordinal) { panel };
+                if (open.Contains(panel) && one?.View != null && Clean(one.Area, 0) is { } area)
+                {
+                    instead[panel] = one with { Area = area };
+                }
+
+                seen = open;
+            }
+
+            return new PanelArrangement(main) { Floating = floating, Closed = closed, Instead = instead };
         }
         catch (FormatException)
         {
@@ -253,19 +375,19 @@ internal static class PanelTree
     /// <summary>Whether the same panels are in the same places. Sizes do not count, and which tab is in front only when wanted.</summary>
     public static bool IsAlike(PanelArrangement one, PanelArrangement other, bool withFront)
     {
-        return Alike(one.Main, other.Main) && one.Floating.Count == other.Floating.Count
-                                           && one.Floating.All(window => other.Floating.Any(second => Alike(window.Area, second.Area)));
+        return IsAlike(one.Main, other.Main, withFront) && one.Floating.Count == other.Floating.Count
+                                                        && one.Floating.All(window => other.Floating.Any(second => IsAlike(window.Area, second.Area, withFront)));
+    }
 
-        bool Alike(PanelArea? a, PanelArea? b)
+    private static bool IsAlike(PanelArea? one, PanelArea? other, bool withFront)
+    {
+        return (one, other) switch
         {
-            return (a, b) switch
-            {
-                (null, null) => true,
-                (PanelTabs x, PanelTabs y) => x.Panels.SequenceEqual(y.Panels) && (!withFront || FrontOf(x) == FrontOf(y)),
-                (PanelSplit x, PanelSplit y) => x.Direction == y.Direction && Alike(x.First, y.First) && Alike(x.Second, y.Second),
-                _ => false
-            };
-        }
+            (null, null) => true,
+            (PanelTabs x, PanelTabs y) => x.Panels.SequenceEqual(y.Panels) && (!withFront || FrontOf(x) == FrontOf(y)),
+            (PanelSplit x, PanelSplit y) => x.Direction == y.Direction && IsAlike(x.First, y.First, withFront) && IsAlike(x.Second, y.Second, withFront),
+            _ => false
+        };
     }
 
     public static float Limit(float share)

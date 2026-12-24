@@ -28,6 +28,9 @@ internal sealed class FlowRun
 {
     private static readonly TimeSpan ShowEvery = TimeSpan.FromMilliseconds(80);
 
+    // Whoever looks at the grid asks again on every frame.
+    private static readonly TimeSpan WishesLast = TimeSpan.FromSeconds(1);
+
     // How long a box may take to notice that it should stop. After that the run ends without it.
     private static readonly TimeSpan StopPatience = TimeSpan.FromMilliseconds(400);
 
@@ -44,6 +47,7 @@ internal sealed class FlowRun
     private readonly Simulation _simulation;
     private readonly FlowStart _start;
     private readonly Timer _watch;
+    private readonly List<Wish> _wishes = [];
 
     private int _changed;
     private int _changes;
@@ -337,6 +341,73 @@ internal sealed class FlowRun
         }
     }
 
+    /// <inheritdoc cref="IFlowRunner.Look" />
+    public FlowPicture? Look(string layer, int most)
+    {
+        lock (_gate)
+        {
+            var wish = _wishes.Find(wish => wish.Layer == layer && wish.Most == most);
+            if (wish == null)
+            {
+                _wishes.Add(wish = new Wish(layer, most));
+            }
+
+            wish.AskedAt = _clock.Elapsed;
+            if (_tickStarted == null && !_isAbandoned)
+            {
+                Paint(wish);
+            }
+
+            return wish.Picture;
+        }
+    }
+
+    /// <summary>Between two ticks, for whoever has looked lately. When ticks follow each other without a pause, nobody else gets to see the grid.</summary>
+    private void PaintAll()
+    {
+        _wishes.RemoveAll(wish => _clock.Elapsed - wish.AskedAt > WishesLast);
+        foreach (var wish in _wishes.Where(wish => _clock.Elapsed - wish.PaintedAt > ShowEvery))
+        {
+            Paint(wish);
+        }
+    }
+
+    private void Paint(Wish wish)
+    {
+        if (_simulation.Grid is not { } grid || wish.Picture?.Ticks == _ticks || grid.Info.Layers.All(layer => layer.Name != wish.Layer))
+        {
+            return;
+        }
+
+        wish.PaintedAt = _clock.Elapsed;
+        wish.Picture = GridPictures.Of(grid, grid.LayerOf(wish.Layer), wish.Most, _ticks);
+    }
+
+    private sealed class Wish(string layer, int most)
+    {
+        public string Layer => layer;
+
+        public int Most => most;
+
+        public TimeSpan AskedAt
+        {
+            get;
+            set;
+        }
+
+        public TimeSpan PaintedAt
+        {
+            get;
+            set;
+        } = -ShowEvery;
+
+        public FlowPicture? Picture
+        {
+            get;
+            set;
+        }
+    }
+
     // ---------------------------------------------------------------------------------------------------------
     // Module swaps
     // ---------------------------------------------------------------------------------------------------------
@@ -520,6 +591,7 @@ internal sealed class FlowRun
             _lastTick = (_clock.Elapsed - _tickStarted!.Value).TotalMilliseconds;
             _tickStarted = null;
             Count();
+            PaintAll();
             _ticksLeft -= 1;
             Post();
             return true;

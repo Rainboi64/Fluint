@@ -80,4 +80,11 @@ public sealed record FlowGrown(ImmutableArray<Piece> Pieces, IReadOnlyList<FlowP
         get;
         init;
     } = [];
+
+    /// <summary>How many things went through every wire, to look at.</summary>
+    public IReadOnlyList<FlowWireStatus> Wires
+    {
+        get;
+        init;
+    } = [];
 }
