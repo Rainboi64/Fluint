@@ -46,6 +46,11 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
         }
 
         var chosen = arguments.Objects.Length > 0 ? Need(editor).Find(Session, arguments.Objects) : Level.Objects();
+        if (arguments.Objects.Length > 0 || arguments.Group != null)
+        {
+            PointAt(arguments.Objects.Length > 0 ? chosen : Need(editor).Find(Session, arguments.Group!));
+        }
+
         var infos = Filter(chosen, arguments).Select(entity => Need(queries).Describe(Level, entity)).ToList();
         if (arguments.Problems)
         {

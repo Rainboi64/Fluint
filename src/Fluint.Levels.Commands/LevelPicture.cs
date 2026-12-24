@@ -31,7 +31,9 @@ public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRen
     private CommandResult Draw(Arguments arguments)
     {
         LevelBounds? focus = null;
-        foreach (var entity in arguments.Focus.Length == 0 ? [] : Need(editor).Find(Session, arguments.Focus))
+        var chosen = arguments.Focus.Length == 0 ? [] : Need(editor).Find(Session, arguments.Focus);
+        PointAt(chosen);
+        foreach (var entity in chosen)
         {
             focus = LevelBounds.Union(focus, Level.BoundsOf(entity));
         }

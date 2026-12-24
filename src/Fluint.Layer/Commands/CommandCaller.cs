@@ -4,6 +4,8 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using Fluint.Layer.Miscellaneous;
+
 namespace Fluint.Layer.Commands;
 
 public enum CommandCallerKind
@@ -39,9 +41,15 @@ public sealed record CommandCaller(CommandCallerKind Kind, string Name, string S
         get;
     } = new(CommandCallerKind.Console, "console", null);
 
+    /// <summary>The most characters of an agent's name.</summary>
+    public const int LongestName = 40;
+
+    /// <summary>An agent under the name it gave itself, on one line and not too long.</summary>
     public static CommandCaller Agent(string name, string session)
     {
-        return new CommandCaller(CommandCallerKind.Agent, string.IsNullOrWhiteSpace(name) ? "unknown" : name, session);
+        // The session stands in parentheses behind the name. A name that brings its own could pass for somebody else.
+        var shown = OneLine.Of(name?.Replace('(', ' ').Replace(')', ' '), LongestName);
+        return new CommandCaller(CommandCallerKind.Agent, shown.Length == 0 ? "unknown" : shown, session);
     }
 
     public override string ToString()
