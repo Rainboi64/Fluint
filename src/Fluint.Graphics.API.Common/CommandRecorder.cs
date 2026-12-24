@@ -18,6 +18,7 @@ public enum CommandType : byte
     End,
     SetPipeline,
     Draw,
+    DrawInstanced,
     DrawIndexed,
     SetViewport,
     SetScissor,
@@ -158,6 +159,11 @@ public abstract class CommandRecorder : ICommandList
     public void Draw(int vertexCount)
     {
         _commands.Add(new Command { Type = CommandType.Draw, A = vertexCount });
+    }
+
+    public void DrawInstanced(int vertexCount, int instanceCount)
+    {
+        _commands.Add(new Command { Type = CommandType.DrawInstanced, A = vertexCount, B = instanceCount });
     }
 
     public void DrawIndexed(int indexCount, int indexOffset, int vertexOffset)

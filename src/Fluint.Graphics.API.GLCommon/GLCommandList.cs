@@ -176,6 +176,11 @@ public sealed class GLCommandList : CommandRecorder
                 GL.DrawArrays(_primitiveType, 0, command.A);
                 break;
 
+            case CommandType.DrawInstanced:
+                ValidateDraw();
+                GL.DrawArraysInstanced(_primitiveType, 0, command.A, command.B);
+                break;
+
             case CommandType.DrawIndexed:
             {
                 ValidateDraw();

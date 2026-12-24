@@ -50,6 +50,13 @@ public interface ICommandList
     void Draw(int vertexCount);
 
     /// <summary>
+    ///     Draws the same <paramref name="vertexCount" /> vertices <paramref name="instanceCount" /> times. The
+    ///     vertex shader sees which time it is in <c>INSTANCE_ID</c>, counted from 0, and usually reads from a
+    ///     structured buffer what is different about it, such as its place and colour.
+    /// </summary>
+    void DrawInstanced(int vertexCount, int instanceCount);
+
+    /// <summary>
     ///     Draws <paramref name="indexCount" /> indices starting at index <paramref name="indexOffset" />;
     ///     <paramref name="vertexOffset" /> is added to every index before it is used to fetch a vertex.
     /// </summary>

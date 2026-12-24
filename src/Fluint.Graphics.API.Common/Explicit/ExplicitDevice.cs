@@ -416,11 +416,11 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
         }
     }
 
-    internal void Draw(DrawState state, int vertexCount)
+    internal void Draw(DrawState state, int vertexCount, int instanceCount)
     {
         if (PrepareDraw(state))
         {
-            Draw(state.Topology, vertexCount);
+            Draw(state.Topology, vertexCount, instanceCount);
         }
     }
 
@@ -498,7 +498,7 @@ public abstract class ExplicitDevice : GraphicsDeviceBase
     /// </summary>
     protected abstract void BindState(DrawState state, ulong pipeline);
 
-    protected abstract void Draw(PrimitiveTopology topology, int vertexCount);
+    protected abstract void Draw(PrimitiveTopology topology, int vertexCount, int instanceCount);
 
     protected abstract void DrawIndexed(PrimitiveTopology topology, BackingBuffer indices, bool is16Bit,
         int indexCount, int firstIndex, int vertexOffset);

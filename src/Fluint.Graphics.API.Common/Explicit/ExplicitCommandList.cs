@@ -264,7 +264,15 @@ public sealed class ExplicitCommandList : CommandRecorder
             case CommandType.Draw:
                 if (IsDrawable(command.A))
                 {
-                    _device.Draw(state, command.A);
+                    _device.Draw(state, command.A, 1);
+                }
+
+                break;
+
+            case CommandType.DrawInstanced:
+                if (IsDrawable(Math.Min(command.A, command.B)))
+                {
+                    _device.Draw(state, command.A, command.B);
                 }
 
                 break;

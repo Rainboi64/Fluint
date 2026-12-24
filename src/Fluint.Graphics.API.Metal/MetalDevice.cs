@@ -550,9 +550,9 @@ public sealed class MetalDevice : ExplicitDevice
         return native;
     }
 
-    protected override void Draw(PrimitiveTopology topology, int vertexCount)
+    protected override void Draw(PrimitiveTopology topology, int vertexCount, int instanceCount)
     {
-        _encoder.DrawPrimitives(topology.ToMetal(), 0, (ulong)vertexCount);
+        _encoder.DrawPrimitives(topology.ToMetal(), 0, (ulong)vertexCount, (ulong)instanceCount);
     }
 
     protected override void DrawIndexed(PrimitiveTopology topology, BackingBuffer indices, bool is16Bit,
