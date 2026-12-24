@@ -11,7 +11,6 @@ public class WindowConfiguration : IConfiguration
         VSync = true;
         Resizable = true;
         WindowSize = new Vector2i(1600, 900);
-        FrameLimit = 60;
     }
 
     public bool VSync
@@ -32,7 +31,11 @@ public class WindowConfiguration : IConfiguration
         set;
     }
 
-    public int FrameLimit
+    /// <summary>
+    ///     The most frames to draw in a second, or 0 for no limit. Vertical sync is separate: when it is on, the screen sets
+    ///     the pace, and when it is off nothing does except this.
+    /// </summary>
+    public int MaximumFramesPerSecond
     {
         get;
         set;

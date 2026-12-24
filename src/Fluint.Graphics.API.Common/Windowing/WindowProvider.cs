@@ -199,7 +199,8 @@ public class WindowProvider : GameWindow, IWindowProvider
         ClientSize = OpenTKConversions.ToOpenTK(config.WindowSize);
         WindowBorder = config.Resizable ? WindowBorder.Resizable : WindowBorder.Fixed;
 
-        UpdateFrequency = config.FrameLimit;
+        WindowVSync = config.VSync;
+        UpdateFrequency = Math.Max(config.MaximumFramesPerSecond, 0);
 
         _logger.Debug("[{0}] Loaded", "OpenTK Window");
 
