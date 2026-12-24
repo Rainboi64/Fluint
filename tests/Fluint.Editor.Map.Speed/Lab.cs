@@ -169,7 +169,7 @@ internal sealed class Lab : IDisposable
         return new MapRenderer(_factory, Get<IMaterialPalette>(), new Palette(new ThemeValues()), Get<IMaterialImages>())
         {
             Looks = () => _looks.Value,
-            Failed = (look, exception) => throw new InvalidOperationException($"The look '{look}' cannot be drawn: {exception.Message}", exception)
+            Failed = (look, exception) => throw new InvalidOperationException($"The look '{look.Name}' cannot be drawn: {exception.Message}", exception)
         };
     }
 }
