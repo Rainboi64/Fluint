@@ -5,6 +5,7 @@
 //
 
 using Fluint.Layer.Flows;
+using Fluint.Layer.Values;
 
 namespace Fluint.Flows.Boxes;
 
@@ -20,7 +21,7 @@ public sealed class Start : FlowNode<Start.Options>
 
     public sealed class Options
     {
-        [Setting("The number that goes along.")]
+        [Value("The number that goes along.")]
         public double Value { get; init; }
     }
 }
@@ -38,7 +39,7 @@ public sealed class Clock : FlowNode<Clock.Options>
 
     public sealed class Options
     {
-        [Setting("The time between two signals, in seconds.", Minimum = 0.000001)]
+        [Value("The time between two signals, in seconds.", Min = 0.000001)]
         public double Seconds { get; init; } = 1;
     }
 }
@@ -60,10 +61,10 @@ public sealed class Wait : FlowNode<Wait.Options>
 
     public sealed class Options
     {
-        [Setting("How long, in seconds.", Minimum = 0)]
+        [Value("How long, in seconds.", Min = 0)]
         public double Seconds { get; init; } = 1;
 
-        [Setting("Up to this much longer, by chance, for each thing.", Minimum = 0)]
+        [Value("Up to this much longer, by chance, for each thing.", Min = 0)]
         public double Spread { get; init; }
     }
 }

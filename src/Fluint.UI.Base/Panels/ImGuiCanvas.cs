@@ -17,7 +17,8 @@ using Vector2 = Fluint.Layer.Mathematics.Vector2;
 namespace Fluint.UI.Base.Panels;
 
 /// <summary>A canvas is drawn into the window that is open now, and the tools of the map draw into one too.</summary>
-internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native origin, Native size, Native? pointer, bool isHeld, Func<bool> isUpsideDown)
+internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native origin, Native size, Native? pointer, bool isHeld, Func<bool> isUpsideDown,
+    Func<CanvasInput>? input = null)
     : ICanvas
 {
     private const float Dash = 5;
@@ -36,6 +37,21 @@ internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native 
     {
         get;
     } = ImGui.GetIO().DisplayFramebufferScale is var scale ? new Vector2(Math.Max(scale.X, 0.5f), Math.Max(scale.Y, 0.5f)) : default;
+
+    private CanvasInput? _input;
+
+    /// <summary>Whether what is drawn here wants the keyboard.</summary>
+    public bool WantsKeyboard => _input != null;
+
+    public CanvasInput Input => _input ??= input?.Invoke() ?? CanvasInput.None;
+
+    public void Curve(Vector2 from, Vector2 towards, Vector2 comingFrom, Vector2 to, CanvasColor color, float width = 1.5f)
+    {
+        if (IsNear(from) && IsNear(towards) && IsNear(comingFrom) && IsNear(to))
+        {
+            list.AddBezierCubic(Place(from), Place(towards), Place(comingFrom), Place(to), Color(color), width);
+        }
+    }
 
     public void Line(Vector2 from, Vector2 to, CanvasColor color, float width = 1.5f)
     {

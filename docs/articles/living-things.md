@@ -25,6 +25,7 @@ The tree gets higher, loses a branch and then becomes another tree, still withou
 | Paint many | [the brush](brush.md), key `P` |
 | Plant one | drag a `.flow` file from the [Files panel](project-files.md#the-files-panel) into a view |
 | Change it | select it. Details has the seed with a "New seed" button, the settings of the flow, and how far it has grown |
+| Change how it grows | double click its `.flow` file: the [flow panel](flow-panel.md) shows it, and the tree grows again while you change it |
 | Change one piece | double click it, or Alt+click, then "Change this piece" or "Remove" in Details. Details also says how many pieces grow on it |
 | Make it ordinary | "Make plain blocks", in Details and in the menu |
 
@@ -92,7 +93,7 @@ public sealed class Floors : FlowNode<Floors.Options>
 
     public sealed class Options
     {
-        [Setting("How many.", Minimum = 1, Maximum = 200)]
+        [Value("How many.", Min = 1, Max = 200)]
         public int Count { get; init; } = 3;
     }
 }

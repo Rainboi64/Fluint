@@ -60,6 +60,7 @@ internal sealed class Simulation
     private Dictionary<(string From, string To), long> _oldTotals = [];
     private long[] _wireLast = [];
     private long[] _wireTotals = [];
+    private double[] _wireValues = [];
 
     public Simulation(World world, IFlowGridStore? grid, ulong seed, FlowLimits limits, IFlowScheduler scheduler, int cores, CancellationToken stopping)
     {
@@ -193,6 +194,8 @@ internal sealed class Simulation
         lock (_statistics)
         {
             _wireLast = new long[plan.Wires.Length];
+            _wireValues = new double[plan.Wires.Length];
+            Array.Fill(_wireValues, double.NaN);
             _wireTotals = [.. plan.Wires.Select(wire => _oldTotals.GetValueOrDefault((wire.From.Label, wire.Target)))];
         }
     }
@@ -238,7 +241,7 @@ internal sealed class Simulation
         {
             return _plan is not { } plan || _wireLast.Length != plan.Wires.Length
                 ? [.. _oldTotals.Select(wire => new FlowWireStatus(wire.Key.From, wire.Key.To, 0, wire.Value))]
-                : [.. plan.Wires.Select((wire, index) => new FlowWireStatus(wire.From.Label, wire.Target, _wireLast[index], _wireTotals[index]))];
+                : [.. plan.Wires.Select((wire, index) => new FlowWireStatus(wire.From.Label, wire.Target, _wireLast[index], _wireTotals[index]) { Value = double.IsNaN(_wireValues[index]) ? null : _wireValues[index] })];
         }
     }
 
@@ -353,7 +356,7 @@ internal sealed class Simulation
 
             if (port.IsLater)
             {
-                _workers[0].WireCounts[wire.Index] += things.Count;
+                _workers[0].Count(wire.Index, things);
             }
 
             var kind = wire.To.InputKinds[wire.Input];
@@ -625,7 +628,7 @@ internal sealed class Simulation
             Array.Clear(_wireLast);
             foreach (var worker in _workers)
             {
-                worker.Report(_wireLast, _boxTicks);
+                worker.Report(_wireLast, _wireValues, _boxTicks);
             }
 
             for (var i = 0; i < _wireLast.Length; i++)
@@ -701,10 +704,16 @@ internal sealed class Simulation
         /// <summary>The box it is in, to know which one hangs.</summary>
         public volatile string? Current;
 
-        public long[] WireCounts
+        private readonly long[] _wireCounts = new long[plan.Wires.Length];
+
+        // Only to look at, so one value is enough and no other core has to be asked.
+        private readonly double[] _wireValues = new double[plan.Wires.Length];
+
+        public void Count(int wire, in FlowBatch things)
         {
-            get;
-        } = new long[plan.Wires.Length];
+            _wireCounts[wire] += things.Count;
+            _wireValues[wire] = things.Values.IsEmpty ? double.NaN : things.Values[^1];
+        }
 
         /// <summary>Calls a box with a part of what arrived, and then every box behind it that can go on with what came out.</summary>
         public void Run(PlanNode node, int input, in FlowBatch things, PartResult result)
@@ -723,7 +732,7 @@ internal sealed class Simulation
                 var sent = output.Look();
                 foreach (var wire in port.Wires)
                 {
-                    WireCounts[wire.Index] += sent.Count;
+                    Count(wire.Index, sent);
                     if (wire.IsDirect)
                     {
                         Run(wire.To, wire.Input, Fit(wire, sent), result);
@@ -746,7 +755,7 @@ internal sealed class Simulation
                 {
                     foreach (var wire in node.Outputs[i].Wires)
                     {
-                        WireCounts[wire.Index] += call.Outputs[i].Count;
+                        Count(wire.Index, call.Outputs[i].Look());
                     }
 
                     Collect(node.Outputs[i], call.Outputs[i].Look(), result);
@@ -756,14 +765,15 @@ internal sealed class Simulation
         }
 
         /// <summary>Adds up what was counted and starts again at zero.</summary>
-        public void Report(long[] wires, Dictionary<string, long> boxes)
+        public void Report(long[] wires, double[] values, Dictionary<string, long> boxes)
         {
             for (var i = 0; i < wires.Length; i++)
             {
-                wires[i] += WireCounts[i];
+                wires[i] += _wireCounts[i];
+                values[i] = _wireCounts[i] > 0 ? _wireValues[i] : values[i];
             }
 
-            Array.Clear(WireCounts);
+            Array.Clear(_wireCounts);
             for (var i = 0; i < _calls.Length; i++)
             {
                 if (_calls[i] is { Ticks: > 0 } call)

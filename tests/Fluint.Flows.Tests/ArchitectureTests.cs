@@ -19,7 +19,7 @@ namespace Fluint.Flows.Tests;
 /// <summary>The rules that keep every part of the flows replaceable. The map editor and the levels have the same ones.</summary>
 public class ArchitectureTests
 {
-    private static readonly string[] Modules = ["Fluint.Flows.Engine", "Fluint.Flows.Boxes", "Fluint.Flows.Commands", "Fluint.Growing"];
+    private static readonly string[] Modules = ["Fluint.Flows.Engine", "Fluint.Flows.Boxes", "Fluint.Flows.Commands", "Fluint.Flows.Editor", "Fluint.Flows.Panel", "Fluint.Growing"];
 
     public static TheoryData<string> Names => new(Modules);
 
@@ -81,7 +81,7 @@ public class ArchitectureTests
     {
         var contracts = typeof(IFlowNode).Assembly.GetExportedTypes()
             .Where(type => type.IsInterface && type.Namespace == typeof(IFlowNode).Namespace && typeof(IModule).IsAssignableFrom(type)).ToList();
-        Assert.Equal(["IFlowCalculator", "IFlowFormat", "IFlowGridFactory", "IFlowNode", "IFlowRunner", "IFlowScheduler"], contracts.Select(contract => contract.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["IFlowCalculator", "IFlowEditor", "IFlowFormat", "IFlowGridFactory", "IFlowNode", "IFlowRunner", "IFlowScheduler"], contracts.Select(contract => contract.Name).Order(StringComparer.Ordinal));
         foreach (var contract in contracts)
         {
             Assert.NotNull(contract.GetCustomAttribute<InitializationAttribute>());

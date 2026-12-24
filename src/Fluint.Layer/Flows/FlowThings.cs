@@ -34,6 +34,23 @@ public enum FlowKind
     Space
 }
 
+/// <summary>Which kinds go together.</summary>
+public static class FlowKinds
+{
+    /// <summary>Whether a wire can bring things of this kind to a port that wants that one.</summary>
+    public static bool Fits(FlowKind kind, FlowKind wanted)
+    {
+        return kind == wanted || wanted is FlowKind.Any or FlowKind.Number || (wanted == FlowKind.Place && kind is FlowKind.Block or FlowKind.Cell);
+    }
+
+    /// <summary>What to do when they do not, or null.</summary>
+    public static string? HintFor(FlowKind kind, FlowKind wanted)
+    {
+        return kind == FlowKind.Cell && wanted == FlowKind.Block ? "\"cells-to-blocks\" makes blocks of cells."
+            : kind == FlowKind.Space ? "A space is a part of a living object and not a place in a level." : null;
+    }
+}
+
 /// <summary>Where a thing is and where it looks.</summary>
 /// <param name="Position">In metres.</param>
 /// <param name="Direction">In degrees about the vertical axis: 0 is north, 90 west, as for every rotation in a level.</param>

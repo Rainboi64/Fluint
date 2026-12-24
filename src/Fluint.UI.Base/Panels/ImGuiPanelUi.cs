@@ -9,8 +9,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using System.Text;
+using Fluint.Layer.Input;
 using Fluint.Layer.Localization;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
@@ -29,8 +31,9 @@ namespace Fluint.UI.Base.Panels;
 /// <param name="memory">What this panel has to know from one frame to the next.</param>
 /// <param name="hand">What the person is dragging from one control to another.</param>
 /// <param name="isUpsideDown">Whether the graphics card keeps the first row of a picture at the bottom.</param>
+/// <param name="fingers">What happens on the touchpad in this frame.</param>
 internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizationManager language, PanelMemory memory, PanelHand hand,
-    Func<bool> isUpsideDown)
+    Func<bool> isUpsideDown, GestureSnapshot fingers = default)
     : PanelRules(panel, language), IPanelUi
 {
     // The label stands left of its field and takes this part of the line, or more when one of them is longer.
@@ -849,13 +852,14 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         return drop;
     }
 
-    public string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items)
+    public string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items, string? search = null)
     {
         Claim(id);
         var name = Named("", id);
         if (open && IsEnabled)
         {
             ImGui.OpenPopup(name);
+            memory.Search = "";
         }
 
         if (!ImGui.IsPopupOpen(name))
@@ -867,18 +871,29 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         var lines = items();
         string? chosen = null;
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 8));
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(12, 8));
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, search == null ? new Vector2(12, 8) : new Vector2(12, 5));
+        if (search != null)
+        {
+            ImGui.SetNextWindowSizeConstraints(new Vector2(SearchWidth, 0), new Vector2(SearchWidth, ImGui.GetFontSize() * 24));
+        }
+
         if (ImGui.BeginPopup(name, ImGuiWindowFlags.NoMove))
         {
+            if (search != null)
+            {
+                lines = Found(lines, open, search, out chosen);
+            }
+
             for (var i = 0; i < lines.Count; i++)
             {
                 var item = lines[i];
-                if (item.StartsGroup && i > 0)
+                if (item.StartsGroup && i > 0 && search == null)
                 {
                     ImGui.Separator();
                 }
 
                 chosen = ImGui.MenuItem(Named(item.Label, item.Id), item.Keys, false, item.IsEnabled && IsEnabled) ? item.Id : chosen;
+                Hint(item.Hint);
             }
 
             CloseWithEsc();
@@ -887,6 +902,37 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
         ImGui.PopStyleVar(2);
         return chosen;
+    }
+
+    // The field on top of a long menu, and what is left of it. Names that begin with what was typed come first.
+    private IReadOnlyList<PanelMenuItem> Found(IReadOnlyList<PanelMenuItem> items, bool isNew, string search, out string? chosen)
+    {
+        if (isNew)
+        {
+            ImGui.SetKeyboardFocusHere();
+        }
+
+        var typed = memory.Search;
+        ImGui.SetNextItemWidth(-1);
+        var isEntered = ImGui.InputTextWithHint("##search", search, ref typed, LongestText, ImGuiInputTextFlags.EnterReturnsTrue);
+        memory.Search = typed;
+        var words = typed.Trim();
+        IReadOnlyList<PanelMenuItem> found = words.Length == 0 ? items
+            : [.. items.Select(item => (item, rank: RankOf(item, words))).Where(pair => pair.rank < 3).OrderBy(pair => pair.rank).Select(pair => pair.item)];
+        chosen = isEntered ? found.FirstOrDefault(item => item.IsEnabled)?.Id : null;
+        if (isEntered)
+        {
+            ImGui.CloseCurrentPopup();
+        }
+
+        return found;
+
+        static int RankOf(PanelMenuItem item, string words)
+        {
+            return item.Label.StartsWith(words, StringComparison.CurrentCultureIgnoreCase) ? 0
+                : item.Label.Contains(words, StringComparison.CurrentCultureIgnoreCase) ? 1
+                : item.Hint?.Contains(words, StringComparison.CurrentCultureIgnoreCase) == true ? 2 : 3;
+        }
     }
 
     public void Canvas(string id, float height, Action<ICanvas> draw, string? description = null)
@@ -909,15 +955,111 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         var pointer = isActive || (IsEnabled && ImGui.IsItemHovered()) ? ImGui.GetMousePos() - at : (Vector2?)null;
         var list = ImGui.GetWindowDrawList();
         list.PushClipRect(at, at + size, true);
+        var canvas = new ImGuiCanvas(list, theme, at, size, pointer, isActive && ImGui.IsMouseDown(ImGuiMouseButton.Left), isUpsideDown, () => InputOn(id));
         try
         {
-            draw(new ImGuiCanvas(list, theme, at, size, pointer, isActive && ImGui.IsMouseDown(ImGuiMouseButton.Left), isUpsideDown));
+            draw(canvas);
         }
         finally
         {
             list.PopClipRect();
         }
+
+        if (canvas.WantsKeyboard)
+        {
+            hand.Keep(_panel, IsEnabled && ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem));
+        }
     }
+
+    public void Side(string id, float width, Action main, Action side)
+    {
+        ClaimScroll(id);
+        var space = ImGui.GetContentRegionAvail() - new Vector2(_inset, 0);
+        // In a panel too narrow for both side by side, one below the other: a drawing half as wide is of no use.
+        var isBelow = space.X < 3 * width;
+        var high = MathF.Floor(space.Y * 0.4f);
+        var inset = _inset;
+        _inset = 0;
+        try
+        {
+            Part("main", isBelow ? new Vector2(space.X, space.Y - high - Gap) : new Vector2(space.X - width - Gap, space.Y), ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse, main);
+            if (!isBelow)
+            {
+                ImGui.SameLine(0, Gap);
+            }
+
+            Part("side", isBelow ? new Vector2(space.X, high) : new Vector2(width, space.Y), ImGuiWindowFlags.None, side);
+        }
+        finally
+        {
+            _inset = inset;
+        }
+
+        return;
+
+        void Part(string name, Vector2 size, ImGuiWindowFlags flags, Action content)
+        {
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+            ImGui.BeginChild(Named("", $"{id}/{name}"), Vector2.Max(size, Vector2.One), ImGuiChildFlags.None, flags | ImGuiWindowFlags.NoNavFocus);
+            ImGui.PopStyleVar();
+            try
+            {
+                content();
+            }
+            finally
+            {
+                ImGui.EndChild();
+            }
+        }
+    }
+
+    // About the invisible button of the canvas, which is the last one for ImGui.
+    private CanvasInput InputOn(string canvas)
+    {
+        var io = ImGui.GetIO();
+        var isHovered = IsEnabled && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem);
+        MouseButton? pressed = null, held = null, released = null;
+        var isDouble = false;
+        foreach (var (button, native) in Buttons)
+        {
+            if (IsEnabled && ImGui.IsItemActivated() && ImGui.IsMouseClicked(native))
+            {
+                (pressed, memory.CanvasPress) = (button, (canvas, button));
+                isDouble = ImGui.IsMouseDoubleClicked(native);
+            }
+
+            if (memory.CanvasPress != (canvas, button))
+            {
+                continue;
+            }
+
+            held = ImGui.IsMouseDown(native) ? button : null;
+            if (held == null)
+            {
+                (released, memory.CanvasPress) = (IsEnabled ? button : null, null);
+            }
+        }
+
+        // A menu is closed by the same Esc, and a field has the keyboard for itself.
+        var hasKeyboard = IsEnabled && hand.Keyboard == _panel && !io.WantTextInput && !ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
+        return new CanvasInput
+        {
+            Pressed = pressed, Held = held, Released = released, IsDoubleClick = isDouble,
+            Wheel = isHovered && !fingers.IsTouchpadScroll ? io.MouseWheel : 0,
+            Pan = isHovered ? fingers.PanDelta : default,
+            Zoom = isHovered ? fingers.MagnificationDelta : 0,
+            Shift = io.KeyShift, Command = io.KeyCtrl || io.KeySuper, Alt = io.KeyAlt,
+            HasKeyboard = hasKeyboard, Keys = hasKeyboard ? PanelKeys.Pressed() : []
+        };
+    }
+
+    private static readonly (MouseButton, ImGuiMouseButton)[] Buttons =
+    [
+        (MouseButton.Left, ImGuiMouseButton.Left), (MouseButton.Right, ImGuiMouseButton.Right), (MouseButton.Middle, ImGuiMouseButton.Middle)
+    ];
+
+    // How wide a menu with a search is, whatever is found.
+    private const float SearchWidth = 260;
 
     // A little smaller than other text: a list has many of them.
     private const float RowText = 0.85f;

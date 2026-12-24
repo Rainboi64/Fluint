@@ -55,7 +55,19 @@ public sealed record PanelArrangement(PanelArea? Main)
         get;
         init;
     } = new Dictionary<string, PanelSpot>();
+
+    /// <summary>What had to go for a panel that is open now, by its id, so that closing it brings that back. See <see cref="IPanelLayout.OpenBeside" />.</summary>
+    public IReadOnlyDictionary<string, PanelInstead> Instead
+    {
+        get;
+        init;
+    } = new Dictionary<string, PanelInstead>();
 }
+
+/// <summary>The part of an arrangement whose place a panel took for a while.</summary>
+/// <param name="View">The view that stayed beside the panel.</param>
+/// <param name="Area">That part as it was before.</param>
+public sealed record PanelInstead(string View, PanelArea Area);
 
 /// <param name="Area">What is in the window.</param>
 /// <param name="X">In points from the left edge of the space for panels.</param>

@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using Fluint.Layer.Input;
 
 namespace Fluint.UI.Base.Panels;
 
@@ -59,6 +60,20 @@ internal sealed class PanelMemory
 
     /// <summary>The field that gets the keyboard back on the next frame.</summary>
     public string? Refocus
+    {
+        get;
+        set;
+    }
+
+    /// <summary>What was typed into the menu that is open.</summary>
+    public string Search
+    {
+        get;
+        set;
+    } = "";
+
+    /// <summary>The canvas on which a mouse button went down, and which one, until it comes up.</summary>
+    public (string Canvas, MouseButton Button)? CanvasPress
     {
         get;
         set;

@@ -1,4 +1,4 @@
-{"fluint_flow":1,"about":"A fractal from the boxes of the tree: every arm has smaller arms on both sides, and those again.","settings":{"levels":3,"material":"ice","size":4}}
+{"fluint_flow":1,"about":"A fractal from the boxes of the tree: every arm has smaller arms on both sides, and those again.","beat":1,"settings":{"levels":3,"material":"ice","size":4}}
 {"name":"arm","box":"piece","set":{"material":"$material"},"at":[1000,0]}
 {"name":"arms","box":"split","set":{"count":6,"from":0,"lean":90,"length":0.5,"name":"arm","thickness":0.03,"to":0},"at":[400,200],"to":{"out":["arm.in","one further.in"]}}
 {"name":"go on","box":"if","set":{"is":"less","than":"$levels"},"at":[800,300],"to":{"yes":["next.in"]}}

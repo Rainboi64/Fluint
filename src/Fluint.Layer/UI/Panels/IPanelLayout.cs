@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using Fluint.Layer.Input;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.UI.Panels;
@@ -82,6 +83,17 @@ public interface IPanelLayout : IModule
     /// <inheritdoc cref="Switch" />
     LayoutChange? Open(string panel, string by);
 
+    /// <summary>
+    ///     Opens a panel for work on what a view shows: it takes the place of all other views, and only this one stays beside it.
+    ///     Closing the panel brings the others back as they were.
+    /// </summary>
+    /// <remarks>Where the person has put the panel somewhere else before, it opens there and no view has to go.</remarks>
+    /// <param name="panel">The id of the panel.</param>
+    /// <param name="view">The id of the view that stays. It is opened when it is closed.</param>
+    /// <param name="by">Who does it, for the message.</param>
+    /// <inheritdoc cref="Switch" />
+    LayoutChange? OpenBeside(string panel, string view, string by);
+
     /// <inheritdoc cref="Switch" />
     LayoutChange? Close(string panel, string by);
 
@@ -127,6 +139,13 @@ public sealed record PanelFrame(Vector2 Position, Vector2 Size)
     ///     brought to the front, whoever wants it.
     /// </summary>
     public bool IsHeld
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What happens on the touchpad in this frame.</summary>
+    public GestureSnapshot Fingers
     {
         get;
         init;

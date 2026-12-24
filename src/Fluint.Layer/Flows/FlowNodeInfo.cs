@@ -7,6 +7,7 @@
 #nullable enable
 
 using System.Collections.Generic;
+using Fluint.Layer.Values;
 
 namespace Fluint.Layer.Flows;
 
@@ -20,7 +21,22 @@ namespace Fluint.Layer.Flows;
 /// <param name="ChangesLevel">Whether it changes the level or the grid.</param>
 /// <param name="IsFlow">Whether it holds other boxes.</param>
 public sealed record FlowNodeInfo(string Name, string Description, IReadOnlyList<FlowPort> Inputs, IReadOnlyList<FlowPort> Outputs,
-    IReadOnlyList<FlowSetting> Settings, bool AllCores, bool ChangesLevel, bool IsFlow);
+    IReadOnlyList<ValueInfo> Settings, bool AllCores, bool ChangesLevel, bool IsFlow)
+{
+    /// <summary>The name of the module whose C# is in the box, or null for a flow. Its source may be known to <see cref="Modularity.IModuleWorkshop" />.</summary>
+    public string? Module
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Whether it makes pieces of living objects, by itself or in a box inside of it. A flow with such a box does not run on a level.</summary>
+    public bool Grows
+    {
+        get;
+        init;
+    }
+}
 
 /// <summary>A port of a box.</summary>
 /// <param name="Name">Unique among the inputs, or the outputs, of the box.</param>
@@ -30,39 +46,6 @@ public sealed record FlowNodeInfo(string Name, string Description, IReadOnlyList
 /// <param name="When">For an input: it only says when.</param>
 /// <param name="Later">For an output: what leaves it arrives later, so a wire from it may lead back.</param>
 public sealed record FlowPort(string Name, FlowKind Kind, string Description, bool Everything = false, bool When = false, bool Later = false);
-
-/// <summary>Which control a setting needs. There is one for each in <see cref="UI.Panels.IPanelUi" />.</summary>
-public enum FlowSettingType
-{
-    /// <summary><c>Number</c> or <c>Slider</c> with a <c>double</c>.</summary>
-    Number,
-
-    /// <summary><c>Number</c> or <c>Slider</c> with an <c>int</c>.</summary>
-    Whole,
-
-    /// <summary><c>Checkbox</c>.</summary>
-    Truth,
-
-    /// <summary><c>TextField</c>.</summary>
-    Text,
-
-    /// <summary><c>Choice</c>.</summary>
-    Choice,
-
-    /// <summary><c>Choice</c> with the layers of the grid.</summary>
-    Layer
-}
-
-/// <summary>A setting of a box.</summary>
-/// <param name="Name">What a flow file calls it.</param>
-/// <param name="Type">What it holds.</param>
-/// <param name="Default">As JSON.</param>
-/// <param name="Description">What it means, with the unit.</param>
-/// <param name="Minimum">The smallest number allowed, or null.</param>
-/// <param name="Maximum">The largest number allowed, or null.</param>
-/// <param name="Choices">The words of a <see cref="FlowSettingType.Choice" />.</param>
-public sealed record FlowSetting(string Name, FlowSettingType Type, string Default, string Description, double? Minimum = null, double? Maximum = null,
-    IReadOnlyList<string>? Choices = null);
 
 /// <summary>Something that is wrong in a flow.</summary>
 /// <param name="Box">Where, or empty for the flow itself. In a flow inside a box: <c>outer/inner</c>.</param>
