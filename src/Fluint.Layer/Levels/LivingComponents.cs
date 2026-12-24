@@ -93,6 +93,87 @@ public readonly record struct GrownFrom(ImmutableArray<Vector3> Points, float He
     }
 }
 
+/// <summary>What it grows on. When one of them gets another form or place, it grows again.</summary>
+/// <param name="Things">
+///     Any objects: other living ones, blocks, copies, groups. One that was deleted stays in the list, so that undo brings the link
+///     back; until then <see cref="GrownOnGone" /> stands for it.
+/// </param>
+[Component("fluint.grown-on")]
+public readonly record struct GrownOn(ImmutableArray<StableId> Things)
+{
+    public ImmutableArray<StableId> Things
+    {
+        get => field.IsDefault ? [] : field;
+        init;
+    } = Things;
+
+    public bool Equals(GrownOn other)
+    {
+        return Things.AsSpan().SequenceEqual(other.Things.AsSpan());
+    }
+
+    public override int GetHashCode()
+    {
+        return Things.Aggregate(0, HashCode.Combine);
+    }
+}
+
+/// <summary>What is left of things that it grew on and that were deleted. Only used as long as they are not there.</summary>
+[Component("fluint.grown-on-gone")]
+public readonly record struct GrownOnGone(ImmutableArray<GoneThing> Things)
+{
+    public ImmutableArray<GoneThing> Things
+    {
+        get => field.IsDefault ? [] : field;
+        init;
+    } = Things;
+
+    public bool Equals(GrownOnGone other)
+    {
+        return Things.AsSpan().SequenceEqual(other.Things.AsSpan());
+    }
+
+    public override int GetHashCode()
+    {
+        return Things.Aggregate(0, HashCode.Combine);
+    }
+}
+
+/// <summary>
+///     All that a flow had asked about a thing before it was deleted. With the same answers it grows into the same form, also after
+///     the level was saved and opened. A new question gets the answer of the nearest old one.
+/// </summary>
+/// <param name="Id">The thing in <see cref="GrownOn" />.</param>
+/// <param name="Name">What it was called.</param>
+/// <param name="Places">Relative to the object that grows. At most <see cref="MostPlaces" />.</param>
+public sealed record GoneThing(StableId Id, string Name, ImmutableArray<SurfaceQuestion> Places)
+{
+    // It is saved, and sent to everybody in a shared level.
+    public const int MostPlaces = 2000;
+
+    public string Name
+    {
+        get;
+        init;
+    } = Name ?? "";
+
+    public ImmutableArray<SurfaceQuestion> Places
+    {
+        get => field.IsDefault ? [] : field;
+        init;
+    } = Places;
+
+    public bool Equals(GoneThing? other)
+    {
+        return other is not null && Id == other.Id && Name == other.Name && Places.AsSpan().SequenceEqual(other.Places.AsSpan());
+    }
+
+    public override int GetHashCode()
+    {
+        return HashCode.Combine(Id, Name, Places.Length);
+    }
+}
+
 /// <summary>
 ///     The object stands for one piece of the living object that it is a <see cref="GroupMember" /> of. What it has itself, such as
 ///     a <see cref="Pose" />, a <see cref="PrefabLink" />, a <see cref="SolidShape" /> or a <see cref="PieceMaterial" />, replaces

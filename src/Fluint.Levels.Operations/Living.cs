@@ -59,6 +59,69 @@ internal static class Living
         return outline == null ? GrownFrom.Point with { Height = height } : new GrownFrom([.. outline], height, isLine);
     }
 
+    /// <summary>The things that somebody named for something to grow on, as they are kept.</summary>
+    /// <exception cref="LevelEditException">One of them has no form.</exception>
+    public static GrownOn FindOn(this IEditContext context, IReadOnlyList<string> references)
+    {
+        var document = context.Document;
+        return references.Count == 0 ? default : new GrownOn([.. context.FindAll(references).Select(entity =>
+        {
+            // A piece that was changed by hand comes and goes with the object it is in.
+            entity = document.Registry.Has<ByHand>(entity) && document.GroupOf(entity) is { } whole ? whole : entity;
+            return document.KindOf(entity) is LevelObjectKind.Layer or LevelObjectKind.Entity or LevelObjectKind.Material or LevelObjectKind.Other
+                ? throw new LevelEditException("nothing_to_grow_on", $"{document.NameOf(entity)} has no surface that something could grow on.", "Name a block, a copy, a group or something living.")
+                : document.IdOf(entity);
+        }).Distinct()]);
+    }
+
+    /// <summary>Says what an object grows on from now on.</summary>
+    public static void SetOn(this IEditContext context, Entity entity, GrownOn on)
+    {
+        var registry = context.Document.Registry;
+        if (on.Things.Length == 0)
+        {
+            context.Remove<GrownOn>(entity);
+        }
+        else
+        {
+            context.Set(entity, on);
+        }
+
+        if (registry.TryGet<GrownOnGone>(entity, out var gone))
+        {
+            var still = gone.Things.Where(one => on.Things.Contains(one.Id)).ToArray();
+            if (still.Length == 0)
+            {
+                context.Remove<GrownOnGone>(entity);
+            }
+            else
+            {
+                context.Set(entity, new GrownOnGone([.. still]));
+            }
+        }
+    }
+
+    /// <summary>After objects were copied: a copy grows on the copies of what the original grows on, and on the same as before where there is none.</summary>
+    public static void MapOn(this IEditContext context, Entity copy, IReadOnlyDictionary<StableId, StableId> ids)
+    {
+        if (context.Document.Registry.TryGet<GrownOn>(copy, out var on) && on.Things.Any(ids.ContainsKey))
+        {
+            context.Set(copy, new GrownOn([.. on.Things.Select(id => ids.TryGetValue(id, out var other) ? other : id).Distinct()]));
+        }
+    }
+
+    /// <summary>A seed that nothing with this flow has. Not by chance: an operation has to do the same when it is asked again.</summary>
+    public static int NextSeed(LevelDocument document, string path)
+    {
+        var last = 0;
+        foreach (var row in document.Registry.View<Grown>())
+        {
+            last = row.Item1.Flow == path && row.Item1.Seed < int.MaxValue ? Math.Max(last, row.Item1.Seed) : last;
+        }
+
+        return last + 1;
+    }
+
     /// <exception cref="LevelEditException">It is not alive.</exception>
     public static Entity FindLiving(this IEditContext context, string reference)
     {

@@ -4,13 +4,14 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Linq;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Flows.Boxes;
 
-[FlowNode("grown-from", "Sends the space that a living object grows from, once.")]
+[FlowNode("grown-from", "Sends the space that a living object grows from, once. It stands on what the object grows on.")]
 [RunsOnce]
 [Out<Space>("out", "The ground it covers, as high as it may become. Something that grows from one point has no width yet: give it one with size.")]
 public sealed class GrownFromBox : IFlowNode
@@ -19,7 +20,9 @@ public sealed class GrownFromBox : IFlowNode
     {
         var from = Stroke.Of(flow);
         var (min, max) = (from.Bounds.Min, from.Bounds.Max);
-        flow.Send("out", new Space(Pose.At(new Vector3((min.X + max.X) / 2, min.Y, (min.Z + max.Z) / 2)), max - min, default));
+        // As low as the lowest corner is on what it grows on, so that nothing hangs in the air on a slope.
+        var low = from.Points.Select(point => flow.On(point, new Vector3(0, 1, 0))?.Position.Y ?? point.Y).DefaultIfEmpty(min.Y).Min();
+        flow.Send("out", new Space(Pose.At(new Vector3((min.X + max.X) / 2, low, (min.Z + max.Z) / 2)), max - min, default));
     }
 }
 

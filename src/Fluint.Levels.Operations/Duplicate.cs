@@ -56,21 +56,33 @@ public sealed class Duplicate : LevelOperation<DuplicateRequest>
         // An object that is inside a chosen group is copied with it.
         var inside = chosen.SelectMany(document.AllMembersOf).ToHashSet();
         context.RefusePieces(chosen.Where(entity => !inside.Contains(entity)));
+        var copies = Enumerable.Range(0, request.Count).Select(_ => new Dictionary<StableId, StableId>()).ToArray();
         foreach (var original in chosen.Where(entity => !inside.Contains(entity)))
         {
             for (var i = 1; i <= request.Count; i++)
             {
-                CopyWithMembers(context, original, offset * i);
+                CopyWithMembers(context, original, offset * i, copies[i - 1]);
+            }
+        }
+
+        // Only now, because something can come before what it grows on.
+        foreach (var ids in copies)
+        {
+            foreach (var copy in ids.Values)
+            {
+                if (document.Registry.TryGetEntity(copy, out var entity))
+                {
+                    context.MapOn(entity, ids);
+                }
             }
         }
     }
 
-    private static void CopyWithMembers(IEditContext context, Entity original, Vector3 offset)
+    private static void CopyWithMembers(IEditContext context, Entity original, Vector3 offset, Dictionary<StableId, StableId> ids)
     {
         var document = context.Document;
         var oldName = document.NameOf(original);
         var newName = context.FreeName(oldName);
-        var ids = new Dictionary<StableId, StableId>();
         foreach (var entity in document.AllMembersOf(original).Prepend(original))
         {
             // hall.north in a copy of hall called hall-1 becomes hall-1.north.

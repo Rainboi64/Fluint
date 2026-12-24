@@ -421,14 +421,22 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
         return Report(session, name, net, kept) with { Label = step.Label };
     }
 
-    /// <summary>The edit, refused when it places more copies than a level can show. Copies that were too many before do not matter.</summary>
+    /// <summary>
+    ///     The edit, with what follows from it for things that grow on others, and refused when it places more copies than a level
+    ///     can show. Copies that were too many before do not matter.
+    /// </summary>
     private Action<IEditContext> WithinLimits(LevelDocument document, Action<IEditContext> edit)
     {
         prefabs?.Update(document);
         var before = document.Prefabs.Excess;
         return context =>
         {
-            edit(context);
+            using (var recorder = new ChangeRecorder(document.Registry))
+            {
+                edit(context);
+                GrownOnStep.Finish(context, recorder.Drain());
+            }
+
             prefabs?.Update(document);
             if (document.Prefabs.Excess.Values.FirstOrDefault(_ => document.Prefabs.Excess.Count > before.Count) is { } reason)
             {

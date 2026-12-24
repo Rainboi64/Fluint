@@ -496,6 +496,24 @@ internal static class LevelParts
                 }
 
                 break;
+            case GrownOn on:
+                Require(on.Things.Length <= Limits.Corners && !on.Things.Any(id => id.IsNone), "Something grows on too many things.");
+                break;
+            case GrownOnGone gone:
+                Require(gone.Things.Length <= Limits.Corners && gone.Things.Sum(thing => thing.Places.Length) <= 2 * GoneThing.MostPlaces, "Too much is kept of what something grew on.");
+                foreach (var thing in gone.Things)
+                {
+                    Require(thing.Name.Length <= Limits.TextBytes, "A name is too long.");
+                    foreach (var place in thing.Places)
+                    {
+                        RequireNear(place.Point);
+                        RequireNear(place.Along);
+                        RequireNear(place.Answer?.Position ?? Vector3.Zero);
+                        RequireNear(place.Answer?.Direction ?? Vector3.Zero);
+                    }
+                }
+
+                break;
             case ByHand by:
                 Require(by.Piece.Path.Length <= PieceName.Longest && !by.Piece.Path.Any(char.IsControl), "The name of a piece is too long or has characters that are not allowed.");
                 break;

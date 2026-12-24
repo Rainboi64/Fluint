@@ -91,6 +91,36 @@ public sealed class LevelGrowths
                   : "were changed by hand and do not grow any more. The changes are kept and come back when the pieces do.");
     }
 
+    /// <summary>What to tell people when something that it grew on was deleted, or null.</summary>
+    public string? GoneText(Entity thing)
+    {
+        if (!_document.Registry.TryGet<GrownOn>(thing, out var on))
+        {
+            return null;
+        }
+
+        _document.Registry.TryGet<GrownOnGone>(thing, out var gone);
+        var names = on.Things.Where(id => !_document.Registry.TryGetEntity(id, out _))
+            .Select(id => gone.Things.FirstOrDefault(one => one.Id == id) is { Name.Length: > 0 } known ? known.Name : "something").ToList();
+        return names.Count == 0 ? null
+            : $"{_document.NameOf(thing)} grew on {string.Join(" and ", names)}, which was deleted. It keeps its form, and no longer follows anything there.";
+    }
+
+    /// <summary>What is kept of a thing for an object that grows on it, when it is deleted now.</summary>
+    /// <param name="above">What grows on it.</param>
+    /// <param name="id">The thing.</param>
+    /// <param name="name">What it is called.</param>
+    public GoneThing Keep(Entity above, StableId id, string name)
+    {
+        _document.Registry.TryGet<GrownOn>(above, out var on);
+        var asked = _growths.GetValueOrDefault(_document.IdOf(above))?.Asked ?? [];
+        // Every second, third ... when there are too many. The first one always, so that there is something.
+        var step = Math.Max(1, (asked.Length + GoneThing.MostPlaces - 1) / GoneThing.MostPlaces);
+        // Also what it did not answer. Otherwise it would answer that from now on.
+        return new GoneThing(id, name, [.. asked.Where((_, i) => i % step == 0)
+            .Select(one => one with { Answer = one.Answer is { } answer && answer.Thing == on.Things.IndexOf(id) ? answer with { Thing = 0 } : null })]);
+    }
+
     /// <summary>For the grower.</summary>
     public void Set(StableId thing, Growth? growth)
     {

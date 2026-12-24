@@ -164,7 +164,7 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
 
         var wanted = start.Cores ?? limits.Cores;
         var simulation = new Simulation(new World([], []), plan.Flow.Grid is { } grid ? grids.Create(grid) : null, Dice.Mix(0x47524F57, (ulong)start.Seed), limits, scheduler,
-            Math.Clamp(wanted <= 0 ? Environment.ProcessorCount : wanted, 1, 256), stopping) { GrownFrom = start.From };
+            Math.Clamp(wanted <= 0 ? Environment.ProcessorCount : wanted, 1, 256), stopping) { GrownFrom = start.From, On = start.On };
         simulation.Use(plan);
         return simulation;
     }
@@ -300,7 +300,11 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
                 var pieces = Name(simulation.Pieces, same);
                 _grown = new FlowGrown(pieces, [.. same.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new FlowProblem(pair.Key,
                     $"{pair.Value} of its pieces have the same name as another one. They get numbers, and what is changed by hand can jump to another piece when a setting changes.",
-                    "Let the box that sends several spaces give each one a name, for example with Named(\"floor\", 3).", false))]);
+                    "Let the box that sends several spaces give each one a name, for example with Named(\"floor\", 3).", false))])
+                {
+                    // Sorted, because threads ask in any order.
+                    Asked = [.. simulation.Asked.OrderBy(pair => pair.Key).Select(pair => pair.Value)]
+                };
             }
             catch (Exception exception)
             {

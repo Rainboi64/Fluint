@@ -111,6 +111,28 @@ public readonly record struct Pose(Vector3 Position, Quaternion Rotation)
         return new Quaternion((float)(qx * sign), (float)(qy * sign), (float)(qz * sign), (float)(qw * sign));
     }
 
+    /// <summary>The same place, leaning over by the shortest way until its own up is this direction.</summary>
+    public Pose Upright(Double3 up)
+    {
+        var (from, to) = (DirectionToWorld(new Double3(0, 1, 0)).Normalized(), up.Normalized());
+        var cross = Double3.Cross(from, to);
+        var w = 1 + Double3.Dot(from, to);
+        if (w < 1e-9)
+        {
+            // Upside down: every way is the shortest, so over its own X axis.
+            var side = DirectionToWorld(new Double3(1, 0, 0)).Normalized();
+            return this with { Rotation = Quaternion.Normalize(new Quaternion((float)side.X, (float)side.Y, (float)side.Z, 0) * Rotation) };
+        }
+
+        if (cross == Double3.Zero)
+        {
+            return this;
+        }
+
+        var length = Math.Sqrt(cross.LengthSquared + w * w);
+        return this with { Rotation = Quaternion.Normalize(new Quaternion((float)(cross.X / length), (float)(cross.Y / length), (float)(cross.Z / length), (float)(w / length)) * Rotation) };
+    }
+
     /// <summary>The angles that <see cref="RotationFromDegrees" /> turns back into this rotation.</summary>
     public static Vector3 RotationToDegrees(Quaternion q)
     {

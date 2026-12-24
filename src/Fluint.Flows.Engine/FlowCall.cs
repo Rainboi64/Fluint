@@ -110,6 +110,42 @@ internal sealed class FlowCall : IFlow, IFlowChanges, IFlowGrid
 
     public GrownFrom? GrownFrom => _run.GrownFrom;
 
+    public SurfacePoint On(Vector3 point)
+    {
+        return Ask(point, Vector3.Zero) ?? new SurfacePoint(point, new Vector3(0, 1, 0));
+    }
+
+    public SurfacePoint? On(Vector3 point, Vector3 along)
+    {
+        return IsFinite(along) && along.LengthSquared() > 1e-12 ? Ask(point, along)
+            : throw Mistake("It looks for a place on what the object grows on, but not in any direction.", "This is a mistake in the box.");
+    }
+
+    private SurfacePoint? Ask(Vector3 point, Vector3 along)
+    {
+        if (!IsFinite(point))
+        {
+            throw Mistake("It looks for a place on what the object grows on, and needs finite numbers for that.", null);
+        }
+
+        if (_run.On == null)
+        {
+            return new SurfacePoint(point, along == Vector3.Zero ? new Vector3(0, 1, 0) : Vector3.Normalize(along));
+        }
+
+        // The same question twice is not only quicker this way: it is also remembered once.
+        var key = (point.X, point.Y, point.Z, along.X, along.Y, along.Z);
+        if (_run.Asked.TryGetValue(key, out var known))
+        {
+            return known.Answer;
+        }
+
+        Stopping.ThrowIfCancellationRequested();
+        var answer = _run.On.Find(point, along);
+        _run.Asked.TryAdd(key, new SurfaceQuestion(point, along, answer));
+        return answer;
+    }
+
     public IFlowGrid Grid => _run.Grid == null ? throw Mistake("The flow has no grid.", "Add one to its first line.") : this;
 
     public IFlowChanges Change => _node.Type.ChangesLevel || _node.Type.Grows

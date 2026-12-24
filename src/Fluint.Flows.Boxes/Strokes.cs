@@ -32,7 +32,13 @@ public sealed class Along : FlowNode<Along.Options>
             throw new FlowException("", "It walks along a line, and this grows from a single point.", "Draw a line or an area, and let the flow say \"takes\":[\"line\"].");
         }
 
+        // First the steps, then what it stands on: a step is as long on a slope as it is on the plane that the line was drawn on.
         var steps = Walk(from, settings.Every, out var isClosed);
+        for (var i = 0; i < steps.Count; i++)
+        {
+            steps[i] = steps[i] with { At = flow.On(steps[i].At.ToVector3(), new Vector3(0, 1, 0))?.Position ?? steps[i].At };
+        }
+
         var (output, between) = (flow.Output("out"), flow.Output("between"));
         for (var i = 0; i < steps.Count; i++)
         {
@@ -53,7 +59,7 @@ public sealed class Along : FlowNode<Along.Options>
         }
     }
 
-    private static List<(Double3 At, Double3 Way, double Length)> Walk(GrownFrom from, double every, out bool isClosed)
+    private static List<Step> Walk(GrownFrom from, double every, out bool isClosed)
     {
         var points = new List<Double3>();
         foreach (var point in from.Points)
@@ -82,7 +88,7 @@ public sealed class Along : FlowNode<Along.Options>
         }
 
         var ways = Enumerable.Range(0, points.Count - 1).Select(i => (points[i + 1] - points[i]).Normalized()).ToList();
-        var steps = new List<(Double3, Double3, double)>();
+        var steps = new List<Step>();
         for (var start = 0; start < ways.Count;)
         {
             // One stretch without a corner.
@@ -116,12 +122,12 @@ public sealed class Along : FlowNode<Along.Options>
                     segment++;
                 }
 
-                steps.Add((points[segment] + ways[segment] * (wanted - before), ways[segment], step));
+                steps.Add(new Step(points[segment] + ways[segment] * (wanted - before), ways[segment], step));
             }
 
             if (end == ways.Count && !isClosed)
             {
-                steps.Add((points[^1], ways[^1], step));
+                steps.Add(new Step(points[^1], ways[^1], step));
             }
 
             start = end;
@@ -129,6 +135,8 @@ public sealed class Along : FlowNode<Along.Options>
 
         return steps;
     }
+
+    private readonly record struct Step(Double3 At, Double3 Way, double Length);
 
     public sealed class Options
     {
@@ -170,9 +178,11 @@ public sealed class Scatter : FlowNode<Scatter.Options>
                 var space = new Space(Pose.Identity, new Vector3((float)every, from.Height, (float)every),
                     default(PieceName).Child(string.Create(CultureInfo.InvariantCulture, $"{settings.Name} {x},{z}")));
                 var at = new Double3((x + 0.5 + (flow.Random(space.Id) - 0.5) * settings.Chance) * every, 0, (z + 0.5 + (flow.Random(space.Id, 1) - 0.5) * settings.Chance) * every);
-                if (Stroke.Contains(from.Points, at.X, at.Z))
+                // Past the edge of what it grows on there is nothing to lie on.
+                if (Stroke.Contains(from.Points, at.X, at.Z)
+                    && flow.On((at with { Y = Stroke.HeightAt(from.Points, at.X, at.Z) }).ToVector3(), new Vector3(0, 1, 0)) is { } spot)
                 {
-                    var place = new Pose((at with { Y = Stroke.HeightAt(from.Points, at.X, at.Z) }).ToVector3(),
+                    var place = new Pose(spot.Position,
                         settings.Turn ? Pose.About(LevelAxis.Y, flow.Random(space.Id, 2) * 360) : Quaternion.Identity);
                     output.Send(new Space(place, space.Size, space.Name));
                 }
@@ -193,6 +203,60 @@ public sealed class Scatter : FlowNode<Scatter.Options>
 
         [Setting("Each looks somewhere else.")]
         public bool Turn { get; init; } = true;
+    }
+}
+
+public enum Stance
+{
+    /// <summary>It is turned as before.</summary>
+    AsBefore,
+
+    /// <summary>Its up leads away from the surface.</summary>
+    Away,
+
+    /// <summary>Its up leads along the surface, where it went before as far as that is possible, and its front faces away from it.</summary>
+    Along
+}
+
+[FlowNode("on", "Puts every space on the nearest place of what the living object grows on: a floor, a slope, a wall or a ceiling. When it grows on nothing, they stay where they are.")]
+[Reach(0)]
+[In<Space>("in", "The spaces.")]
+[Out<Space>("out", "The same on the surface.")]
+public sealed class OnBox : FlowNode<OnBox.Options>
+{
+    protected override void Run(IFlow flow, Options settings)
+    {
+        var output = flow.Output("out");
+        foreach (var space in flow.Read<Space>("in"))
+        {
+            var found = flow.On(space.Place.Position);
+            var place = space.Place with { Position = (found.Position + (Double3)found.Direction * settings.Lift).ToVector3() };
+            place = settings.Turn switch
+            {
+                Stance.Away => place.Upright(found.Direction),
+                Stance.Along => place with { Rotation = Lying(place, found.Direction) },
+                _ => place
+            };
+            output.Send(new Space(place, space.Size, space.Name, space.Value));
+        }
+    }
+
+    private static Quaternion Lying(Pose place, Double3 away)
+    {
+        var up = place.DirectionToWorld(Stroke.Up);
+        var along = up - away * Double3.Dot(up, away);
+        // It came straight out of the surface or goes straight into it. Then its front says where to.
+        along = along.LengthSquared > 1e-6 ? along : place.DirectionToWorld(new Double3(0, 0, -1));
+        return Pose.RotationFromAxes(along - away * Double3.Dot(along, away), Double3.Cross(along, away));
+    }
+
+    public sealed class Options
+    {
+        [Setting("Whether it is turned as well: \"away\" leads its height away from the surface, and \"along\" along it, for something that creeps or climbs.")]
+        public Stance Turn { get; init; }
+
+        [Setting("How far in front of the surface, in metres. Less than 0 puts it inside.")]
+        public double Lift { get; init; }
     }
 }
 

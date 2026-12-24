@@ -85,6 +85,8 @@ public sealed class MakePlain(IPrefabs prefabs) : LevelOperation<MakePlainReques
         var isHidden = registry.Has<HiddenMarker>(thing);
         context.Remove<Grown>(thing);
         context.Remove<GrownFrom>(thing);
+        context.Remove<GrownOn>(thing);
+        context.Remove<GrownOnGone>(thing);
         context.Remove<Pose>(thing);
         context.Set(thing, new GroupMarker());
         foreach (var piece in growth.Pieces)

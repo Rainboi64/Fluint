@@ -5,6 +5,7 @@
 //
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -93,6 +94,19 @@ internal sealed class Simulation
         get;
         init;
     }
+
+    /// <summary>What a living object grows on, or null.</summary>
+    public ISurface? On
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What boxes wanted to know about it, from all threads, by the exact numbers of the question.</summary>
+    public ConcurrentDictionary<(float, float, float, float, float, float), SurfaceQuestion> Asked
+    {
+        get;
+    } = [];
 
     /// <summary>What has grown, in an order that does not depend on the number of cores.</summary>
     public List<GrownPiece> Pieces
