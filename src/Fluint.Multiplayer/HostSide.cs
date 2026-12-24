@@ -33,7 +33,7 @@ internal sealed class HostSide
     // Told apart by people who see colours differently, and visible on a dark background.
     private static readonly string[] Colors =
     [
-        "#4c9ffe", "#ff9f43", "#2ecc9a", "#e86af0", "#f7d154", "#ff6b6b", "#7ee0ff", "#b8e05a",
+        "#3ea2ff", "#ff9f43", "#2ecc9a", "#e86af0", "#f7d154", "#ff6b6b", "#7ee0ff", "#b8e05a",
         "#c39bff", "#ff8fc2", "#5ad1c8", "#d9a066", "#8fa8ff", "#a3f0b5", "#ffb3a0", "#cfd8dc"
     ];
 
