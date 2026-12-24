@@ -16,7 +16,7 @@ using Fluint.Layer.Mathematics;
 namespace Fluint.Editor.Map.Rendering;
 
 /// <summary>Triangles that show an image, sorted by material, because the graphics card draws those with the same image in one go.</summary>
-/// <remarks>Looks also need to know where a face without an image looks to and what it belongs to. Those have no material here.</remarks>
+/// <remarks>Faces without an image are in one too, all together and with no name of a material.</remarks>
 internal sealed class SkinBatch(IGraphicsFactory factory) : IDisposable
 {
     private readonly Dictionary<string, Part> _parts = new(StringComparer.Ordinal);
@@ -37,7 +37,8 @@ internal sealed class SkinBatch(IGraphicsFactory factory) : IDisposable
     /// <param name="image">Its image, or null.</param>
     /// <param name="color">Its colour without an image, as one number.</param>
     /// <param name="number">A number of the block that no other one has.</param>
-    public void Add(SceneObject item, SceneFace face, MaterialImage? image, uint color = 0, int number = 0)
+    /// <param name="surface">The number of its material in <see cref="ShapeStore.Materials" />, for how it reflects light. 0 for a mark that is not really there.</param>
+    public void Add(SceneObject item, SceneFace face, MaterialImage? image, uint color = 0, int number = 0, int surface = 0)
     {
         var material = image == null ? "" : face.Material;
         if (!_parts.TryGetValue(material, out var part))
@@ -45,7 +46,7 @@ internal sealed class SkinBatch(IGraphicsFactory factory) : IDisposable
             _parts.Add(material, part = new Part());
         }
 
-        var facts = new Vector3(color, number, 0);
+        var facts = new Vector3(color, number, surface);
         if (image == null)
         {
             foreach (var corner in face.Triangles)
@@ -127,7 +128,7 @@ internal sealed class SkinBatch(IGraphicsFactory factory) : IDisposable
         } = [];
     }
 
-    /// <summary><see cref="VertexType.PositionTextureNormalTangent" />. In place of the tangent are the colour and the number of the block, for looks.</summary>
+    /// <summary><see cref="VertexType.PositionTextureNormalTangent" />. In place of the tangent are the colour, the number of the block and that of the material.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public readonly struct Vertex(Vector3 position, Vector2 texture, Vector3 normal, Vector3 facts)
     {

@@ -19,6 +19,7 @@ using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Lights;
 using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
@@ -77,7 +78,7 @@ public sealed class MapWindow : IDisposable
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
         IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, IApplicationStorage? storage = null,
-        ILogger? logger = null)
+        ILogger? logger = null, ILevelLights? lights = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -104,7 +105,7 @@ public sealed class MapWindow : IDisposable
         var looks = packet.ViewInstances<IReadOnlyList<ViewLookEntry>>(ViewLooks.Among);
         _controller.Looks = Looks = new LookChoice(_controller, () => looks.Value, storage, texts, logger);
         Looks.Load();
-        _renderer = new MapRenderer(factory, materials, _theme.Palette, images) { Looks = () => looks.Value, Failed = Looks.Report };
+        _renderer = new MapRenderer(factory, materials, _theme.Palette, images, library, lights) { Looks = () => looks.Value, Failed = Looks.Report };
         workspace.Map.IsOpen = true;
         _note = workspace.Map.Note;
     }

@@ -21,7 +21,10 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
     /// <summary>Multiplies what is there with the alpha of the shader. Only the editor itself does that.</summary>
     public const LookBlend Weaken = (LookBlend)(-1);
 
-    private readonly Dictionary<(string Pixel, LookBlend Blend, LookDepth Depth), (PipelineSet Set, Shader Pixel)> _sets = [];
+    /// <summary>The faces that throw a shadow: all that cannot be looked through and are really in the level.</summary>
+    public const LookFaces Shading = (LookFaces)(-1);
+
+    private readonly Dictionary<(string Pixel, LookBlend Blend, LookDepth Depth, LookFaces Which), (PipelineSet Set, Shader Pixel)> _sets = [];
     private readonly Dictionary<object, IDisposable> _shared = [];
 
     /// <summary>How many different passes there are. For tests.</summary>
@@ -31,8 +34,9 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
     public PipelineSet Of(LookPass pass)
     {
         var depth = pass switch { FacePass faces => faces.Test, LinePass lines => lines.Test, _ => LookDepth.Any };
+        var which = (pass as FacePass)?.Which ?? LookFaces.All;
         var text = LookShaders.PixelOf(pass);
-        if (_sets.TryGetValue((text, pass.Blend, depth), out var known))
+        if (_sets.TryGetValue((text, pass.Blend, depth, which), out var known))
         {
             return known.Set;
         }
@@ -42,14 +46,15 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
         {
             var set = pass switch
             {
-                FacePass { WithImages: var withImages } => new PipelineSet(Faces(LookShaders.HandFaceVertex, VertexType.PositionTextureNormalTangent),
-                    Faces(LookShaders.LookVertex + (withImages ? "" : "#define ALL_FACES\n") + MapShaders.BoxFaceVertex, VertexType.Unknown),
-                    Faces(LookShaders.LookVertex + (withImages ? "" : "#define ALL_FACES\n") + MapShaders.TriangleFaceVertex, VertexType.Unknown)),
+                FacePass { WithImages: var withImages } => new PipelineSet(
+                    Faces(LookShaders.FaceVertex(which, withImages) + LookShaders.HandFaceVertex, VertexType.PositionTextureNormalTangent),
+                    Faces(LookShaders.FaceVertex(which, withImages) + MapShaders.BoxFaceVertex, VertexType.Unknown),
+                    Faces(LookShaders.FaceVertex(which, withImages) + MapShaders.TriangleFaceVertex, VertexType.Unknown)),
                 LinePass => new PipelineSet(Flat(LookShaders.LookVertex + MapShaders.LineVertex), Flat(LookShaders.LookVertex + MapShaders.BoxLineVertex),
                     Flat(LookShaders.LookVertex + MapShaders.EdgeLineVertex)),
                 _ => new PipelineSet(Flat(LookShaders.ScreenVertex), null!, null!)
             };
-            _sets.Add((text, pass.Blend, depth), (set, pixel));
+            _sets.Add((text, pass.Blend, depth, which), (set, pixel));
             return set;
         }
         catch
@@ -111,6 +116,7 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
             LookBlend.Mix => factory.CreateBlendState(true, Blend.SourceAlpha, Blend.InverseSourceAlpha, BlendOperation.Add, Blend.One, Blend.InverseSourceAlpha, BlendOperation.Add),
             LookBlend.Most => factory.CreateBlendState(true, Blend.One, Blend.One, BlendOperation.Max, Blend.One, Blend.One, BlendOperation.Max),
             LookBlend.Add => factory.CreateBlendState(true, Blend.One, Blend.One, BlendOperation.Add, Blend.One, Blend.One, BlendOperation.Add),
+            LookBlend.Over => factory.CreateBlendState(true, Blend.One, Blend.InverseSourceAlpha, BlendOperation.Add, Blend.One, Blend.InverseSourceAlpha, BlendOperation.Add),
             Weaken => factory.CreateBlendState(true, Blend.Zero, Blend.SourceAlpha, BlendOperation.Add, Blend.Zero, Blend.SourceAlpha, BlendOperation.Add),
             _ => factory.CreateBlendState(false, Blend.One, Blend.Zero, BlendOperation.Add, Blend.One, Blend.Zero, BlendOperation.Add)
         });

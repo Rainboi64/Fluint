@@ -184,15 +184,21 @@ public class ThemeTests
 
         public IGraphicsFactory Factory { get; }
 
+        /// <summary>The colours of the corners of all other triangles, without light.</summary>
         public Vector4[] Faces()
         {
-            return [.. _buffers.SelectMany(buffer => buffer.Colors)];
+            return [.. _buffers.SelectMany(buffer => buffer.Colors), .. _buffers.Where(buffer => !HasImage(buffer)).SelectMany(buffer => buffer.Skins).Select(corner => new Vector4(Palette.Rgb((uint)corner.Facts.X), 1))];
         }
 
         /// <summary>The corners of triangles that show an image.</summary>
         public SkinBatch.Vertex[] Skins()
         {
-            return [.. _buffers.SelectMany(buffer => buffer.Skins)];
+            return [.. _buffers.Where(HasImage).SelectMany(buffer => buffer.Skins)];
+        }
+
+        private static bool HasImage(Buffer buffer)
+        {
+            return buffer.Skins.Any(corner => corner.Texture != Vector2.Zero);
         }
 
         private Buffer Add()

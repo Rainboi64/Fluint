@@ -9,7 +9,7 @@ which nothing was chosen shows Materials in 3D and Lines from the top, the front
 
 | | |
 |---|---|
-| ![Materials](images/looks/materials.png) | **Materials** `materials`: images and colours, in the light |
+| ![Materials](images/looks/materials.png) | **Materials** `materials`: what the level looks like, in its own light. See [the light](#the-light) |
 | ![Colours](images/looks/colours.png) | **Colours** `colours`: the same without the images |
 | ![Solid](images/looks/solid.png) | **Solid** `solid`: one grey, so that only the shape counts |
 | ![Lines](images/looks/lines.png) | **Lines** `lines`: outlines wide, inner edges thin, far things faint, and nothing that is behind something else |
@@ -21,6 +21,35 @@ which nothing was chosen shows Materials in 3D and Lines from the top, the front
 
 The selection, handles, grid, measures and what is being made are drawn over every look in the same way. A click takes what is in front
 in every look, and another click on the same spot takes the next thing behind it.
+
+## The light
+
+**Materials** shows what [the values of a material](materials.md#how-it-reflects-light) say: metal mirrors, glass lets through, plaster is dull.
+The other looks stay simple and quick and do not know the light of the level.
+
+![Steel, brass, glass and paint](images/looks/materials-metal.png)
+
+- **The sun is an object of the level.** Menu **Add**, `sun`. It has an arrow that shows where the light goes, is turned like anything else
+  with the usual tools, and Details has its direction as on a compass, its slope, strength and colour. It is saved, undone, shared and
+  exported like any other object. Where it stands does not matter. Of several, the oldest that is not hidden counts.
+- **Without a sun there is a white one**, from the front, the right and above.
+- **Lamps** are the entities `light`, with a strength and a colour. At a distance of one metre a strength of 1 is as bright as the sun.
+- **Everything around is grey**, brightest at the horizon and darker below. It is calculated, so metal has something to mirror. The level
+  does not mirror itself.
+
+Fluint adds no colour: a white wall without a sun or lamp of the level has the same red, green and blue. What is brighter than the screen can
+show becomes softly brighter and keeps its hue.
+
+What it does not do:
+
+- Only the sun throws shadows. **Lamps shine through walls.**
+- At most 16 lamps shine in a view, those that are brightest where the camera is.
+- Things to look through throw no shadow, and several behind each other are not sorted.
+- Corners do not get darker by themselves.
+- Shadows are pictures of 2048 by 2048 points: one for the whole level, and a finer one for 48 by 48 metres around where a 3D view looks
+  when the level is larger than 60 metres. Far away in a very large level they are coarse.
+
+Shadows are drawn again only when the level, the sun or the place of the finer picture has changed, not when the camera moves a little.
 
 ## Writing your own
 
@@ -80,6 +109,18 @@ It is in the list as soon as its module is there. With `--hotswap` a module can 
 A shader is the inside of one GLSL function that sets `out_color`. What it can use, such as `color`, `normal`, `depth`, `light()` and
 `surface()`, is written at `LookPass`, `FacePass` and `LinePass`. It runs on every backend.
 
+`WithLight = true` gives a pass the sun, its shadows, the lamps and the grey around. This look shows only where the sun arrives:
+
+```csharp
+frame.DrawFaces(new FacePass
+{
+    WithLight = true,
+    Shader = "out_color = vec4(vec3(0.2 + 0.8 * max(dot(normal, to_sun), 0.0) * sunlight(point, normal)), 1.0);"
+});
+```
+
+`reflect_light()` is what Materials itself uses. `FacePass.Which` draws only the solid faces or only those to look through.
+
 Rules:
 
 - **Remember nothing about a view.** Several views can have the same look, and a new version of the module can replace it at any time.
@@ -119,7 +160,7 @@ Metal, at 3200 by 1800 points, with everything in view:
 
 | | House, 3D | Forest of 100,000 pieces, 3D | the forest from the front | the forest in four views |
 |---|---|---|---|---|
-| Materials | 0.6 | 5.0 | 6.0 | 6.5 |
+| Materials | 2.1 | 7.8 | 8.1 | 8.6 |
 | Colours | 0.6 | 5.1 | 6.3 | 6.9 |
 | Solid | 0.4 | 5.0 | 6.2 | 6.4 |
 | Lines | 3.4 | 12.8 | 14.1 | 15.7 |
@@ -127,5 +168,8 @@ Metal, at 3200 by 1800 points, with everything in view:
 | X-ray | 0.6 | 5.4 | 8.0 | 7.5 |
 | Blueprint | 3.6 | 20.8 | 30.5 | 32.1 |
 | Sketch | 4.0 | 12.8 | 13.9 | 13.4 |
+
+Materials was measured again when it got the light of the level, on a busier computer; before, it took 4.9, 5.9 and 6.5 in the forest there.
+While something in the forest is dragged, its shadows are drawn anew for every picture: 3.5 instead of 1.8 for a view from inside.
 
 A view in which nothing changes is not drawn again and costs nothing.

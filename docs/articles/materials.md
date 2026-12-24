@@ -69,7 +69,7 @@ Transparent parts of an image are painted white. `transparency` is for the whole
 
 ## How it reflects light
 
-The look [Materials](view-looks.md) and exports use these, all in `surface`:
+The look [Materials](view-looks.md#the-light) and exports use these, all in `surface`:
 
 | Value | Limits | When nothing is said | |
 |---|---|---|---|
@@ -161,7 +161,7 @@ The file is written the same way every time: `surface` first, then the other par
 
 OBJ and glTF have the images, placed as in the 3D view, each picture once however many materials use it. `glb` has them inside, `gltf` and `obj` beside the file as `house.brick.png`. They are the files as they are in the project, not made smaller. The tint is in `baseColorFactor` and `Kd`. An image that cannot be read is left out, and the answer says so.
 
-glTF also has roughness, metalness, bumps, glow (above 1 with `KHR_materials_emissive_strength`) and transparency. OBJ has them under the names that Blender reads: `Pr`, `Pm`, `norm`, `Ke` and `d`. Nothing is read back.
+glTF also has roughness, metalness, bumps, glow (above 1 with `KHR_materials_emissive_strength`) and transparency. OBJ has them under the names that Blender reads: `Pr`, `Pm`, `norm`, `Ke` and `d`. Nothing is read back. glTF has the sun and the lamps too, with `KHR_lights_punctual`; the default sun is not in it, because it is not in the level.
 
 In glTF each material with a file also has its parts as `extras`: `fluint_surface`, and the others under their own names. Unity, Godot and Blender hand those to scripts.
 
