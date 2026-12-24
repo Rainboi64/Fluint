@@ -6,11 +6,14 @@
 
 using System.Collections.Generic;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Lights;
 
 namespace Fluint.Levels.Operations;
 
 /// <summary>Classes that most games know by these names.</summary>
 public sealed class CommonEntities : IEntityCatalog
 {
-    public IReadOnlyList<string> Classes { get; } = ["player_start", "light", "spawn_point", "trigger", "sound"];
+    public IReadOnlyList<string> Classes { get; } = ["player_start", LevelLighting.SunClass, LevelLighting.LampClass, "spawn_point", "trigger", "sound"];
+
+    public IReadOnlyList<EntityForm> Forms => LevelLighting.Forms;
 }

@@ -13,6 +13,7 @@ using Fluint.Layer.Commands;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Lights;
 using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
@@ -48,7 +49,7 @@ public sealed class LookTests : IDisposable
                 throw new InvalidOperationException("line 1: nonsense is not known");
             }
         });
-        _renderer = new MapRenderer(graphics, _map.Host.Packet.GetSingleton<IMaterialPalette>(), _palette)
+        _renderer = new MapRenderer(graphics, _map.Host.Packet.GetSingleton<IMaterialPalette>(), _palette, null, _map.Host.Packet.GetSingleton<IMaterials>(), _map.Host.Packet.GetSingleton<ILevelLights>())
         {
             Looks = () => _looks, Failed = (look, exception) => _failed.Add((look.Name, exception.Message))
         };
@@ -112,6 +113,8 @@ public sealed class LookTests : IDisposable
     public void AViewThatDoesNotChangeIsNotDrawnAgain_AndItsShadersAreMadeOnce()
     {
         _map.Box("a", Vector3.Zero, Vector3.One);
+        Update();
+        Draw(ViewLooks.Materials);
         foreach (var look in _looks)
         {
             Update();
@@ -123,6 +126,58 @@ public sealed class LookTests : IDisposable
             Draw(look.Name);
             Assert.Equal(shaders, _shaders);
         }
+    }
+
+    [Fact]
+    public void ShadowsAreDrawnWhenTheLevelChanges_AndNotWhenTheCameraMoves()
+    {
+        _map.Box("a", Vector3.Zero, Vector3.One);
+        Update();
+        Draw("solid");
+        Assert.Equal(0, _renderer.Light.Drawn); // Nobody has asked for them.
+        Draw(ViewLooks.Materials);
+        Assert.Equal(1, _renderer.Light.Drawn);
+        Look(new Vector3(9, 5, 9));
+        Assert.Equal((1, 1), (Draw(ViewLooks.Materials), _renderer.Light.Drawn));
+        Draw(ViewLooks.Materials, LevelView.Top);
+        Assert.Equal(1, _renderer.Light.Drawn); // One for all views.
+
+        _map.Box("b", new Vector3(3, 0, 0), new Vector3(4, 1, 1));
+        Update();
+        Draw(ViewLooks.Materials);
+        Assert.Equal(2, _renderer.Light.Drawn);
+
+        // A large level has finer ones near the camera, and they go along only when it has come far enough.
+        _map.Box("far", new Vector3(300, 0, 0), new Vector3(301, 1, 1));
+        Update();
+        Draw(ViewLooks.Materials);
+        Assert.Equal(4, _renderer.Light.Drawn);
+        Look(new Vector3(9.05f, 5, 9));
+        Draw(ViewLooks.Materials);
+        Assert.Equal(4, _renderer.Light.Drawn);
+        Look(new Vector3(69, 5, 9));
+        Draw(ViewLooks.Materials);
+        Assert.Equal(5, _renderer.Light.Drawn);
+        Assert.Empty(_failed);
+
+        void Look(Vector3 from)
+        {
+            _map.Map.Session.Cameras[LevelView.Perspective.Id()] = new LevelCamera(from, from + new Vector3(-1, -0.5f, -1), 50) { View = LevelView.Perspective };
+        }
+    }
+
+    [Fact]
+    public void GlassIsDrawnByItself_AndNeedsNothingWhenThereIsNone()
+    {
+        Assert.Equal([LookFaces.Solid, LookFaces.SeeThrough], MaterialsLook.Faces.Select(pass => pass.Which));
+        _map.Host.Project.Write("materials/glass.material", """{"fluint_material": 1, "surface": {"transparency": 0.8}}"""u8.ToArray());
+        _map.Box("a", Vector3.Zero, Vector3.One);
+        Update();
+        Assert.False(_renderer.Geometry.HasSeeThrough);
+        Assert.True(_map.Host.Editor.ExecuteJson(_map.Session, """{"op":"set_material","objects":["a"],"material":"glass"}""").Ok);
+        Update();
+        Assert.True(_renderer.Geometry.HasSeeThrough);
+        Assert.Equal(1, Draw(ViewLooks.Materials));
     }
 
     [Fact]

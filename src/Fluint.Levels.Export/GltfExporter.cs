@@ -12,13 +12,14 @@ using System.Linq;
 using System.Text;
 using System.Text.Json.Nodes;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Lights;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Export;
 
 /// <summary>glTF 2.0 in one binary file.</summary>
-public sealed class GlbExporter : ILevelExporter
+public sealed class GlbExporter(ILevelLights? lights = null) : ILevelExporter
 {
     private const uint Magic = 0x46546C67; // "glTF"
     private const uint JsonChunk = 0x4E4F534A; // "JSON"
@@ -29,7 +30,7 @@ public sealed class GlbExporter : ILevelExporter
 
     public LevelExportResult Export(ExportScene scene, LevelExportOptions options)
     {
-        var (json, binary) = GltfWriter.Write(scene, null, null);
+        var (json, binary) = GltfWriter.Write(scene, lights, null, null);
         var text = Padded(Encoding.UTF8.GetBytes(json.ToJsonString()), (byte)' ');
 
         using var stream = new MemoryStream();
@@ -64,7 +65,7 @@ public sealed class GlbExporter : ILevelExporter
 }
 
 /// <summary>glTF 2.0 as readable JSON with a separate file for the numbers.</summary>
-public sealed class GltfExporter : ILevelExporter
+public sealed class GltfExporter(ILevelLights? lights = null) : ILevelExporter
 {
     public LevelExportFormat Format => new("gltf",
         "glTF 2.0 as readable JSON plus a .bin file. The same content as glb, for tools and version control that prefer text.");
@@ -72,7 +73,7 @@ public sealed class GltfExporter : ILevelExporter
     public LevelExportResult Export(ExportScene scene, LevelExportOptions options)
     {
         var binaryName = options.Name + ".bin";
-        var (json, binary) = GltfWriter.Write(scene, Uri.EscapeDataString(binaryName), image => Uri.EscapeDataString(FileFor(image)));
+        var (json, binary) = GltfWriter.Write(scene, lights, Uri.EscapeDataString(binaryName), image => Uri.EscapeDataString(FileFor(image)));
         var text = Encoding.UTF8.GetBytes(json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
         var files = new List<LevelExportFile> { new(options.Name + ".gltf", text) };
         if (binary.Length > 0)
@@ -80,7 +81,7 @@ public sealed class GltfExporter : ILevelExporter
             files.Add(new LevelExportFile(binaryName, binary));
         }
 
-        files.AddRange(scene.Images.Values.Distinct().Select(image => new LevelExportFile(FileFor(image), image.Content)));
+        files.AddRange(scene.Images.Values.Concat(scene.Normals.Values).Distinct().Select(image => new LevelExportFile(FileFor(image), image.Content)));
         return new LevelExportResult(files, []);
 
         string FileFor(ExportImage image)
@@ -101,6 +102,8 @@ internal static class GltfWriter
     private const int VertexData = 34962;
     private const int IndexData = 34963;
 
+    private const string LightExtension = "KHR_lights_punctual";
+    private const string GlowExtension = "KHR_materials_emissive_strength";
     private const int Linear = 9729;
     private const int LinearMipmapLinear = 9987;
     private const int Repeat = 10497;
@@ -108,9 +111,9 @@ internal static class GltfWriter
     /// <param name="scene">What to write.</param>
     /// <param name="binaryUri">Where the numbers are, or null when they are in the same file.</param>
     /// <param name="imageUri">The same for each image.</param>
-    public static (JsonObject Json, byte[] Binary) Write(ExportScene scene, string? binaryUri, Func<ExportImage, string>? imageUri)
+    public static (JsonObject Json, byte[] Binary) Write(ExportScene scene, ILevelLights? lights, string? binaryUri, Func<ExportImage, string>? imageUri)
     {
-        var images = scene.Images.Values.Distinct().ToList();
+        var images = scene.Images.Values.Concat(scene.Normals.Values).Distinct().ToList();
         var positions = new NumberBuffer();
         var normals = new NumberBuffer();
         var uvs = new NumberBuffer();
@@ -118,6 +121,7 @@ internal static class GltfWriter
         var accessors = new JsonArray();
         var meshes = new JsonArray();
         var nodes = new JsonArray();
+        var shining = new JsonArray();
         var materialIndex = scene.Materials.Select((name, index) => (name, index)).ToDictionary(p => p.name, p => p.index);
 
         var childrenOf = Enumerable.Range(0, scene.Nodes.Count).ToLookup(child => scene.Nodes[child].Parent);
@@ -155,6 +159,12 @@ internal static class GltfWriter
                 }
 
                 node["mesh"] = index;
+            }
+
+            if (WriteLight(source, lights) is { } light)
+            {
+                node["extensions"] = new JsonObject { [LightExtension] = new JsonObject { ["light"] = shining.Count } };
+                shining.Add(light);
             }
 
             node["extras"] = WriteExtras(source);
@@ -206,9 +216,18 @@ internal static class GltfWriter
         };
 
         // The format does not allow empty lists.
+        AddIfAny("extensionsUsed", new JsonArray(new (string Name, bool IsUsed)[]
+        {
+            (LightExtension, shining.Count > 0), (GlowExtension, scene.Materials.Any(name => scene.Surfaces.TryGetValue(name, out var surface) && surface.Glow > 1))
+        }.Where(extension => extension.IsUsed).Select(extension => (JsonNode)extension.Name).ToArray()));
+        if (shining.Count > 0)
+        {
+            json["extensions"] = new JsonObject { [LightExtension] = new JsonObject { ["lights"] = shining } };
+        }
+
         AddIfAny("nodes", nodes);
-        AddIfAny("materials", new JsonArray(scene.Materials.Select(name => WriteMaterial(name, scene.Colors.GetValueOrDefault(name), scene.Parts.GetValueOrDefault(name),
-            scene.Images.TryGetValue(name, out var image) ? images.IndexOf(image) : null)).ToArray<JsonNode?>()));
+        AddIfAny("materials", new JsonArray(scene.Materials.Select(name => WriteMaterial(name, scene.Colors.GetValueOrDefault(name), scene.Surfaces.TryGetValue(name, out var surface) ? surface : new MaterialSurface(null),
+            scene.Parts.GetValueOrDefault(name), PlaceOf(scene.Images.GetValueOrDefault(name)), PlaceOf(scene.Normals.GetValueOrDefault(name)))).ToArray<JsonNode?>()));
         AddIfAny("meshes", meshes);
         AddIfAny("accessors", accessors);
         AddIfAny("bufferViews", views);
@@ -230,6 +249,11 @@ internal static class GltfWriter
         }
 
         return (json, binary.ToArray());
+
+        int? PlaceOf(ExportImage? image)
+        {
+            return image == null ? null : images.IndexOf(image);
+        }
 
         void AddIfAny(string name, JsonArray items)
         {
@@ -305,20 +329,61 @@ internal static class GltfWriter
         return roots.Length == 0 ? [] : new JsonObject { ["nodes"] = new JsonArray(roots.Select(i => (JsonNode)i).ToArray()) };
     }
 
-    private static JsonNode WriteMaterial(string name, MaterialColor color, PropertyMap? parts, int? texture)
+    // A light of glTF looks to -Z as ours do. It counts in lux and candela: a white wall that gets pi lux is as bright as the screen can.
+    private static JsonObject? WriteLight(ExportNode node, ILevelLights? lights)
+    {
+        if (lights == null || node.EntityClass is not (LevelLighting.SunClass or LevelLighting.LampClass))
+        {
+            return null;
+        }
+
+        var isSun = node.EntityClass == LevelLighting.SunClass;
+        var color = isSun ? lights.SunOf(node.Properties, node.Pose).Color : lights.LampOf(node.Properties, node.Pose).Color;
+        var strength = Math.Max(color.X, Math.Max(color.Y, color.Z));
+        var part = strength > 0 ? color / strength : color;
+        return new JsonObject
+        {
+            ["name"] = node.Name, ["type"] = isSun ? "directional" : "point", ["color"] = new JsonArray(part.X, part.Y, part.Z), ["intensity"] = strength * MathF.PI
+        };
+    }
+
+    private static JsonNode WriteMaterial(string name, MaterialColor color, MaterialSurface surface, PropertyMap? parts, int? texture, int? bumps)
     {
         var (r, g, b) = color.ToLinear();
-        var material = new JsonObject
+        var looks = new JsonObject
         {
-            ["name"] = name.Length > 0 ? name : "default",
-            ["pbrMetallicRoughness"] = new JsonObject
-            {
-                ["baseColorFactor"] = new JsonArray(r, g, b, 1), ["metallicFactor"] = 0, ["roughnessFactor"] = 1
-            }
+            ["baseColorFactor"] = new JsonArray(r, g, b, 1 - surface.Transparency), ["metallicFactor"] = surface.Metalness, ["roughnessFactor"] = surface.Roughness
         };
+        var material = new JsonObject { ["name"] = name.Length > 0 ? name : "default", ["pbrMetallicRoughness"] = looks };
         if (texture is { } index)
         {
-            material["pbrMetallicRoughness"]!["baseColorTexture"] = new JsonObject { ["index"] = index };
+            looks["baseColorTexture"] = new JsonObject { ["index"] = index };
+        }
+
+        if (bumps is { } normal)
+        {
+            material["normalTexture"] = new JsonObject { ["index"] = normal };
+        }
+
+        if (surface.Transparency > 0)
+        {
+            material["alphaMode"] = "BLEND";
+        }
+
+        if (surface.Glow > 0)
+        {
+            // The format itself allows no more than 1.
+            var factor = Math.Min(surface.Glow, 1);
+            material["emissiveFactor"] = new JsonArray(r * factor, g * factor, b * factor);
+            if (texture is { } image)
+            {
+                material["emissiveTexture"] = new JsonObject { ["index"] = image };
+            }
+
+            if (surface.Glow > 1)
+            {
+                material["extensions"] = new JsonObject { [GlowExtension] = new JsonObject { ["emissiveStrength"] = surface.Glow } };
+            }
         }
 
         if (parts != null)

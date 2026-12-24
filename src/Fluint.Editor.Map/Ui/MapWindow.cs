@@ -19,6 +19,7 @@ using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Lights;
 using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
@@ -78,7 +79,7 @@ public sealed class MapWindow : IDisposable
         IPanelLayout layout, IPanelHost panels, IVirtualFileSystem? project = null, ILevelExport? export = null,
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
-        IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null)
+        IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -90,6 +91,8 @@ public sealed class MapWindow : IDisposable
         _entities = packet.ViewInstances<IReadOnlyList<string>>(modules =>
             [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Classes).Distinct(StringComparer.Ordinal)]);
         _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings), prefabs, texts, library, images);
+        var forms = packet.ViewInstances<IReadOnlyList<EntityForm>>(modules => [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms)]);
+        _controller.FormOf = name => forms.Value.FirstOrDefault(form => form.ClassName == name);
         _controller.Others.Theme = _theme.Values;
         _files = new MapFiles(workspace, documents, project, export, _controller.Say, texts);
         (_layout, _panels, _layoutChange) = (layout, panels, layout.LastChange);
@@ -106,7 +109,7 @@ public sealed class MapWindow : IDisposable
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
         var looks = packet.ViewInstances<IReadOnlyList<ViewLookEntry>>(ViewLooks.Among);
         _controller.Looks = Looks = new LookChoice(_controller, () => looks.Value, (id, view) => layout.Change(MapViews.PanelOf(id), MapViews.StateOf(view), Person), texts);
-        _renderer = new MapRenderer(factory, materials, _theme.Palette, images) { Looks = () => looks.Value, Failed = Looks.Report };
+        _renderer = new MapRenderer(factory, materials, _theme.Palette, images, library, lights) { Looks = () => looks.Value, Failed = Looks.Report };
         workspace.Map.IsOpen = true;
         _note = workspace.Map.Note;
     }
