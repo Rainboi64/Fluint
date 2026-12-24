@@ -143,12 +143,12 @@ public sealed class FlowEditor(ModulePacket packet, LevelWorkspace workspace, IF
         {
             var bytes = ReadFile(path);
             var flow = format.Read(path, bytes);
-            open = new OpenFlow { Bytes = bytes, Drawing = Draw(path, 1, flow, null, null), SeenProject = revision, SeenNodes = nodes };
+            open = new OpenFlow { Bytes = bytes, Drawing = Draw(path, 1, flow, null, null), SeenProject = revision, SeenNodes = new WeakReference(nodes) };
             Desk.Files.Add(path, open);
             return open;
         }
 
-        if (!isSure && open.SeenProject == revision && ReferenceEquals(open.SeenNodes, nodes))
+        if (!isSure && open.SeenProject == revision && open.HasSeen(nodes))
         {
             return open;
         }
@@ -177,7 +177,7 @@ public sealed class FlowEditor(ModulePacket packet, LevelWorkspace workspace, IF
 
         // Also when the file is the same: another flow inside of it, or a box, may have changed.
         var next = Draw(path, drawing.Version + 1, drawing.Flow, drawing.Damage, open);
-        (open.SeenProject, open.SeenNodes) = (revision, nodes);
+        (open.SeenProject, open.SeenNodes) = (revision, new WeakReference(nodes));
         if (hasChanged || next.Damage != open.Drawing.Damage || !next.Problems.SequenceEqual(open.Drawing.Problems) || !SamePlaces(next.Places, open.Drawing.Places))
         {
             open.Drawing = next;
@@ -204,9 +204,10 @@ public sealed class FlowEditor(ModulePacket packet, LevelWorkspace workspace, IF
 
     private FlowDrawing Draw(string path, long version, FlowDocument flow, string? damage, OpenFlow? open, IReadOnlyList<FlowProblem>? problems = null)
     {
-        return new FlowDrawing(path, version, flow, FlowLayout.Places(flow, Nodes), problems ?? runner.Check(flow, path, false))
+        // Arrays, because the drawing outlives this module and the engine: the compiler gives [..] a type of the module it is in.
+        return new FlowDrawing(path, version, flow, FlowLayout.Places(flow, Nodes), (problems ?? runner.Check(flow, path, false)).ToArray())
         {
-            Damage = damage, Undo = [.. (open?.Undo ?? []).Select(step => step.Info)], Redo = [.. (open?.Redo ?? []).Select(step => step.Info)]
+            Damage = damage, Undo = (open?.Undo ?? []).Select(step => step.Info).ToArray(), Redo = (open?.Redo ?? []).Select(step => step.Info).ToArray()
         };
     }
 

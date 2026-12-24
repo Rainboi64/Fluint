@@ -33,6 +33,7 @@ internal sealed class Board(LevelWorkspace workspace, IFlowEditor editor)
 
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private object? _facesOf;
+    private object? _nodes;
 
     // After a swap of this module the numbers begin again, and must not be taken for the drag before it.
     private readonly Guid _hand = Guid.NewGuid();
@@ -122,13 +123,15 @@ internal sealed class Board(LevelWorkspace workspace, IFlowEditor editor)
             return;
         }
 
-        if (ReferenceEquals(drawing, _facesOf))
+        // The boxes too: a module that was swapped can give one other settings, and the flow is the same.
+        var nodes = editor.Nodes;
+        if (ReferenceEquals(drawing, _facesOf) && ReferenceEquals(nodes, _nodes))
         {
             return;
         }
 
-        _facesOf = drawing;
-        Shapes = FlowBoxShape.Of(drawing.Flow, editor.Nodes);
+        (_facesOf, _nodes) = (drawing, nodes);
+        Shapes = FlowBoxShape.Of(drawing.Flow, nodes);
         Wrong = drawing.Problems.Where(problem => problem.Box.Length > 0).GroupBy(problem => problem.Box.Split('/')[0])
             .ToDictionary(problems => problems.Key, problems => problems.OrderByDescending(problem => problem.IsError).First(), StringComparer.Ordinal);
         Strands = Strand.Of(drawing.Flow, Shapes);
@@ -299,10 +302,11 @@ internal sealed class Board(LevelWorkspace workspace, IFlowEditor editor)
     {
         if (View.Selected.Count > 0)
         {
-            View.Copied = [.. Drawing!.Flow.Boxes.Where(box => View.Selected.Contains(box.Name)).Select(box => box with
+            // An array, because it outlives this module, and [..] would be a type of it.
+            View.Copied = Drawing!.Flow.Boxes.Where(box => View.Selected.Contains(box.Name)).Select(box => box with
             {
                 Position = Drawing.Places[box.Name], Wires = [.. box.Wires.Where(wire => View.Selected.Contains(wire.To))]
-            })];
+            }).ToArray();
         }
     }
 

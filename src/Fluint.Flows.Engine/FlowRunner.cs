@@ -84,8 +84,11 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
             growing.UnionWith(more);
         }
 
-        nodes = [.. nodes.Select(node => node.IsFlow && growing.Contains(node.Name) ? node with { Grows = true } : node)];
-        return [.. nodes.OrderBy(node => node.IsFlow).ThenBy(node => node.Name, StringComparer.Ordinal)];
+        // Arrays, because others keep this while the engine is replaced: the compiler gives [..] a type of the module it is in.
+        return nodes.Select(node => node with
+        {
+            Inputs = node.Inputs.ToArray(), Outputs = node.Outputs.ToArray(), Settings = node.Settings.ToArray(), Grows = node.Grows || (node.IsFlow && growing.Contains(node.Name))
+        }).OrderBy(node => node.IsFlow).ThenBy(node => node.Name, StringComparer.Ordinal).ToArray();
     }
 
     public IReadOnlyList<FlowProblem> Check(string path)

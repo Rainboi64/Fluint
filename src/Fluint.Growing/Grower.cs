@@ -401,7 +401,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
             try
             {
                 var grown = flows.Grow(start, Show, _cancel.Token);
-                Result = new Growth { Pieces = grown.Pieces, Wires = grown.Wires }.Prepare();
+                Result = new Growth { Pieces = grown.Pieces, Wires = grown.Wires.ToArray() }.Prepare();
             }
             catch (FlowException exception)
             {

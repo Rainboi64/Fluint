@@ -64,11 +64,16 @@ public sealed class OpenFlow
         set;
     }
 
-    /// <summary>The boxes there were when it was last checked. Only compared.</summary>
-    public object? SeenNodes
+    /// <summary>The boxes there were when it was last checked. Only compared, and weak, because they come from a module that can leave.</summary>
+    public WeakReference? SeenNodes
     {
         get;
         set;
+    }
+
+    public bool HasSeen(object nodes)
+    {
+        return ReferenceEquals(SeenNodes?.Target, nodes);
     }
 
     public List<FlowStep> Undo
