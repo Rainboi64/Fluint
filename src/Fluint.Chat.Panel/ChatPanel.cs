@@ -25,7 +25,7 @@ namespace Fluint.Chat.Panel;
 ///     Agents can read it like every panel. All controls are for the person only, because an agent must not write to another agent
 ///     or to itself; <see cref="IChats" /> refuses that too.
 /// </remarks>
-public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, ISecrets? secrets = null, ICommandGateway? commands = null,
+public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, ISecrets? secrets = null, ICommandRunner? commands = null,
     ILocalizationManager? texts = null) : IEditorPanel
 {
     /// <summary>Between two looks for chats that came from outside, for example with Git.</summary>
@@ -385,7 +385,7 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
 
             var there = change.Objects.Where(id => level.Registry.TryGetEntity(id, out _)).ToList();
             workspace.Map.SessionIn(level).Selection = LevelSelection.Of(there);
-            var result = commands!.Invoke(CommandCaller.Console, "map-frame", JsonSerializer.SerializeToElement(new { objects = there.Select(id => id.ToString()) }));
+            var result = commands!.Run("map-frame", JsonSerializer.SerializeToElement(new { objects = there.Select(id => id.ToString()) }));
             if (result.Status == CommandStatus.Failure)
             {
                 throw new LevelEditException("not_shown", result.Message ?? "");
