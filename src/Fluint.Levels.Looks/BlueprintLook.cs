@@ -1,0 +1,91 @@
+//
+// BlueprintLook.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Levels.Looks;
+
+namespace Fluint.Levels.Looks;
+
+/// <summary>The edges of what can be seen and of what is behind it, layer by layer, as on the paper that plans used to be copied to.</summary>
+[ViewLook("blueprint", "Blueprint", 70, Description = "Edges that can be seen and edges that cannot, the weaker the more is in front of them.")]
+public sealed class BlueprintLook : IViewLook
+{
+    private const string Color = "vec3 paper() { return mix(theme_pane, theme_accent, 0.3) * vec3(0.55, 0.7, 1.1); }\n";
+
+    public void Draw(IViewFrame frame)
+    {
+        // Each layer is what would be seen if all layers before it were taken away.
+        ILookTarget[] layers = [frame.DrawSurfaces(), frame.Target("second", Format.R32G32Float), frame.Target("third", Format.R32G32Float), frame.Target("fourth", Format.R32G32Float)];
+        var depth = frame.DepthTarget("behind");
+        for (var i = 1; i < layers.Length; i++)
+        {
+            frame.Clear(depth);
+            frame.DrawFaces(new FacePass
+            {
+                Name = "what is behind", Into = [layers[i]], Inputs = [layers[i - 1]], Depth = depth,
+                Shader = """
+                         float before = texelFetch(input0, ivec2(pixel), 0).x;
+                         if (before <= 0.0 || depth <= before + 0.001 + before * 0.00002) {
+                             discard;
+                         }
+                         out_color = surface();
+                         """
+            });
+        }
+
+        if (!frame.IsInside)
+        {
+            frame.DrawScreen(new ScreenPass
+            {
+                Name = "paper", Inputs = layers, Blend = LookBlend.Mix, Functions = Color,
+                Shader = """
+                         vec3 color = paper();
+                         float glass = 1.0;
+                         glass *= texelFetch(input3, ivec2(pixel), 0).x > 0.0 ? 0.95 : 1.0;
+                         glass *= texelFetch(input2, ivec2(pixel), 0).x > 0.0 ? 0.95 : 1.0;
+                         glass *= texelFetch(input1, ivec2(pixel), 0).x > 0.0 ? 0.94 : 1.0;
+                         Surface front = surface_at(input0, ivec2(pixel));
+                         glass *= front.depth < nothing ? mix(1.0, 0.86, light(front.normal)) : 1.0;
+                         out_color = vec4(mix(theme_accent, color, glass), frame_flat ? mix(0.95, 0.55, glass) : 1.0);
+                         """
+            });
+        }
+
+        frame.DrawGround();
+        var ink = frame.Target("ink");
+        frame.DrawLines(new LinePass
+        {
+            Name = "edges", Into = [ink], Inputs = layers, Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.6f, FadesShort = !frame.IsInside, Functions = Drawing.OfLines,
+            Shader = """
+                     float gap = max(before(input0, 1.0), before(input0, -1.0));
+                     float ink = 1.0;
+                     float width = mix(1.0, 1.6, outline(gap));
+                     if (gap < -slack()) {
+                         width = 0.9;
+                         ink = 0.42;
+                         if (max(before(input1, 1.0), before(input1, -1.0)) < -slack()) {
+                             ink = 0.26;
+                             if (max(before(input2, 1.0), before(input2, -1.0)) < -slack()) {
+                                 ink = max(before(input3, 1.0), before(input3, -1.0)) < -slack() ? 0.09 : 0.16;
+                             }
+                         }
+                     }
+                     ink *= cover(width * frame_scale) * strength;
+                     out_color = vec4(ink);
+                     """
+        });
+        frame.DrawScreen(new ScreenPass
+        {
+            Name = "where blocks cut each other", Into = [ink], Inputs = [layers[0]], Blend = LookBlend.Most, Functions = Drawing.OfScreen,
+            Shader = "out_color = vec4(cut(input0, frame_scale));"
+        });
+        frame.DrawScreen(new ScreenPass
+        {
+            Name = "ink", Inputs = [ink], Blend = LookBlend.Mix,
+            Shader = "out_color = vec4(mix(theme_text, theme_accent, 0.15), texelFetch(input0, ivec2(pixel), 0).a);"
+        });
+    }
+}

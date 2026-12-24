@@ -20,9 +20,9 @@ internal static class Measure
     private const float Scale = 2;
     private static readonly Vector2 Size = new(1600, 900);
 
-    public static void Run(string backend, string scene, int pieces, int each, int forms, int frames, string? save)
+    public static void Run(string backend, string scene, int pieces, int each, int forms, int frames, string? save, string? look)
     {
-        using var lab = new Lab(backend);
+        using var lab = new Lab(backend) { Look = look };
         var (managed, card) = Memory(lab);
         switch (scene)
         {
@@ -33,7 +33,7 @@ internal static class Measure
         }
 
         var (managedLevel, _) = Memory(lab);
-        Console.WriteLine($"{backend}, {scene}, {pieces:#,0} pieces, {(scene == "blocks" ? "" : $"{forms} forms, ")}{Size.X * Scale}x{Size.Y * Scale}"
+        Console.WriteLine($"{backend}, {scene}, {pieces:#,0} pieces, {(scene == "blocks" ? "" : $"{forms} forms, ")}{(look == null ? "" : $"look {look}, ")}{Size.X * Scale}x{Size.Y * Scale}"
 #if DEBUG
                           + ", debug build"
 #endif
@@ -55,6 +55,8 @@ internal static class Measure
         {
             Pictures.Save(lab, lab.Draw(Overview(0), Scale), save + "-overview.png");
             Pictures.Save(lab, lab.Draw(Inside(0), Scale), save + "-inside.png");
+            Pictures.Save(lab, lab.Draw(Flat(LevelView.Top, 0), Scale), save + "-top.png");
+            Pictures.Save(lab, lab.Draw(Flat(LevelView.Front, 0), Scale), save + "-front.png");
         }
 
         var (managedAll, cardAll) = Memory(lab);
