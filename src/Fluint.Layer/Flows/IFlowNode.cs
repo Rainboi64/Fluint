@@ -32,7 +32,7 @@ namespace Fluint.Layer.Flows;
 /// <example>
 ///     <code>
 ///     [FlowNode("nothing-above", "Separates blocks with free space on top of them from the rest.")]
-///     [Reach(100)]
+///     [Reach(1)]
 ///     [In&lt;Block&gt;("in", "The blocks to look at.")]
 ///     [Out&lt;Block&gt;("yes", "Those with nothing above them.")]
 ///     [Out&lt;Block&gt;("rest", "The others.")]
