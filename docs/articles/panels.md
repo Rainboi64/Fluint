@@ -178,6 +178,14 @@ A **canvas** is a free area for a graph, a colour wheel or an image from the gra
 the tools of the map editor draw with, is a canvas that also knows lines in 3D. An agent sees only its description, so put what can
 be changed there into a control beside it as well.
 
+`ICanvas.Input` has everything a person does on a canvas: all mouse buttons, the wheel, two fingers, and the keyboard once they have
+clicked into it. Until they click somewhere else, keys mean nothing in the rest of the editor (`IPanelHost.Keyboard`). A canvas that
+never asks for it leaves the keyboard alone.
+
+`ui.Side` puts a canvas and the controls that belong to it side by side, or one below the other in a narrow panel. A long menu gets a
+field to search in with `ui.Menu(..., search: "Find a box")`. `ui.Value(id, info, ref json)` shows the control that suits a value
+described with [`[Value]`](materials.md).
+
 With `tile: 96` the same rows of a list stand side by side as **tiles**, with a large picture (`RowLook.Picture`, or the icon) and the name
 below it. `using (ui.Line())` puts buttons, texts and fields side by side, each as wide as it needs, and goes on in the next line.
 
@@ -227,6 +235,11 @@ public sealed class PrefabPlacer : IFilePlacer
 
 This one is there, so a prefab can be dragged from the Files panel into a view: it follows the mouse on the grid, or freely with Cmd or
 Ctrl, and is one undo step. Nothing places images yet, and a view says so. `file-place <file> <x> <y> <z>` does the same as a command.
+
+### Files that a panel opens
+
+A double click in the Files panel asks every `IFileOpener` whether it is for that file. `IPanelLayout.OpenBeside(panel, view, by)` then
+shows a panel in the place of all views but one, and closing it brings them back. A panel that the person has put somewhere else opens there.
 
 ## When a panel fails
 

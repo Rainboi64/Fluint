@@ -142,6 +142,25 @@ public sealed class ConvergenceTests
     }
 
     [Fact]
+    public void OutlinesAreTheSameForEverybody()
+    {
+        // What two people do with the block tool: a wedge-shaped hole in one's slab, while the other builds a star beside it.
+        using var world = new World();
+        world.Must(world.HostSession, """{"op":"create_box","name":"slab","min":[-4,0,-4],"max":[4,1,4]}""");
+        var ann = world.Join("Ann");
+        var ben = world.Join("Ben");
+        world.Must(ann.Session, """{"op":"subtract","objects":["slab"],"points":[[0,1,0],[2,1,0],[2,1,1],[1,1,1],[1,1,2.33],[0,1,2]],"by":[0,-1.01,0]}""");
+        world.Must(ben.Session, """{"op":"create_prism","name":"star","points":[[6,0,0],[7,0,0.4],[8,0,0],[7.6,0,1],[8,0,2],[7,0,1.6],[6,0,2],[6.4,0,1]],"by":[0,2.7,0.3]}""");
+        world.Settle();
+        world.AssertSame();
+        Assert.Equal(2, world.Level.Objects().Count);
+        Assert.Empty(ann.Notices);
+        world.Editor.Undo(ann.Session);
+        world.Settle();
+        world.AssertSame();
+    }
+
+    [Fact]
     public void DifferentThingsAboutOneObjectDoNotGetInEachOthersWay()
     {
         using var world = new World();

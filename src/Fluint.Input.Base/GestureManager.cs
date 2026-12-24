@@ -27,6 +27,9 @@ public sealed class GestureManager(IInputScript script = null) : IGestureManager
     // NSEventPhase.
     private const long Began = 1;
 
+    // NSEventModifierFlagShift.
+    private const long Shift = 1 << 17;
+
     private IntPtr _block;
     private GestureSnapshot _collected;
     private IntPtr _monitor;
@@ -115,14 +118,39 @@ public sealed class GestureManager(IInputScript script = null) : IGestureManager
 
             // A wheel has no phases: only fingers are put down, moved and lifted.
             case ScrollWheel when HasPhase("phase", -1) || HasPhase("momentumPhase", -1):
+                var slid = Scrolled();
                 _collected = _collected with
                 {
-                    PanDelta = _collected.PanDelta + new Vector2((float)SendDouble(nsEvent, Selector("scrollingDeltaX")),
-                        (float)SendDouble(nsEvent, Selector("scrollingDeltaY"))),
+                    PanDelta = _collected.PanDelta + slid,
+                    GlideDelta = _collected.GlideDelta + (HasPhase("momentumPhase", -1) ? slid : Vector2.Zero),
                     IsTouchpadScroll = true,
+                    IsScrollInverted = Is("isDirectionInvertedFromDevice"),
                     HasBegun = _collected.HasBegun || HasPhase("phase", Began)
                 };
                 break;
+
+            // How far a notch scrolls depends on how fast it is turned, so only the direction counts.
+            case ScrollWheel:
+                var (turned, isInverted) = (Scrolled(), Is("isDirectionInvertedFromDevice"));
+                // With Shift held, macOS makes a sideways wheel of it.
+                var way = turned.Y == 0 && HasPhase("modifierFlags", Shift) ? turned.X : turned.Y;
+                _collected = _collected with
+                {
+                    WheelNotches = _collected.WheelNotches + (Is("hasPreciseScrollingDeltas") ? 0 : Math.Sign(way) * (isInverted ? -1 : 1)),
+                    IsScrollInverted = isInverted
+                };
+                break;
+        }
+
+        Vector2 Scrolled()
+        {
+            return new Vector2((float)SendDouble(nsEvent, Selector("scrollingDeltaX")), (float)SendDouble(nsEvent, Selector("scrollingDeltaY")));
+        }
+
+        // A BOOL is one byte; the rest of the register can be anything.
+        bool Is(string name)
+        {
+            return ((long)Send(nsEvent, Selector(name)) & 0xff) != 0;
         }
 
         bool HasPhase(string name, long which)

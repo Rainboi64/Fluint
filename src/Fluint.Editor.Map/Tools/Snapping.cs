@@ -8,6 +8,7 @@ using System;
 using System.Globalization;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map.Tools;
@@ -61,6 +62,38 @@ internal static class Snapping
         return Snap(distance, step);
     }
 
+    /// <summary>The next multiples of a step from a value, upwards or downwards. A value between two of them goes to the nearest in that direction first.</summary>
+    /// <param name="offset">What is on the multiples is the value plus this.</param>
+    public static float Next(float value, float offset, float step, int count)
+    {
+        var place = (value + offset) / step;
+        // What is on a multiple already, apart from rounding, goes a whole step.
+        var next = count > 0 ? MathF.Floor(place + 1e-3f) + count : count < 0 ? MathF.Ceiling(place - 1e-3f) + count : place;
+        return MathF.Round(next * step - offset, 4);
+    }
+
+    /// <summary>How far one step of scrolling goes: a grid step, also while snapping is off, and with <paramref name="isFine" /> a quarter of it.</summary>
+    public static float ScrollStep(IMapContext context, bool isFine)
+    {
+        return Math.Max(context.Session.Grid.Size, 0.001f) * (isFine ? 0.25f : 1);
+    }
+
+    /// <summary>How far a box has to be moved after scrolling: further in the direction it was going, or back.</summary>
+    public static Vector3 ScrollMove(LevelBounds box, Vector3 by, Vector3 way, float step, int count)
+    {
+        for (var axis = 0; axis < 3; axis++)
+        {
+            if (Math.Abs(way[axis]) > 0.9999f)
+            {
+                // Along an axis the box lands on the grid, as it does with the mouse.
+                by[axis] = Next(by[axis], box.Min[axis], step, way[axis] > 0 ? count : -count);
+                return by;
+            }
+        }
+
+        return way * Next(Vector3.Dot(by, way), 0, step, count);
+    }
+
     /// <summary>The box with one side moved, but never through the opposite one.</summary>
     /// <param name="sign">1 for the side with the larger coordinate, -1 for the other, 0 for none.</param>
     public static LevelBounds MoveSide(LevelBounds box, int axis, int sign, float by, float step)
@@ -106,11 +139,12 @@ internal static class Snapping
     public static string Metres(Vector3 size)
     {
         return $"{Number(size.X)} × {Number(size.Y)} × {Number(size.Z)} m";
+    }
 
-        static string Number(float value)
-        {
-            // -0 is a leftover of rounding and looks like a mistake.
-            return (MathF.Round(value, 3) + 0f).ToString("0.###", CultureInfo.InvariantCulture);
-        }
+    /// <summary>A length without the unit.</summary>
+    public static string Number(float value)
+    {
+        // -0 is a leftover of rounding and looks like a mistake.
+        return (MathF.Round(value, 3) + 0f).ToString("0.###", CultureInfo.InvariantCulture);
     }
 }

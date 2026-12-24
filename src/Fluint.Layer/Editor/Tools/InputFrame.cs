@@ -19,6 +19,8 @@ namespace Fluint.Layer.Editor.Tools;
 /// </summary>
 public sealed class InputFrame
 {
+    private bool _isScrollUsed;
+
     public InputFrame(IInputManager input, Vector2 pointer, double time, bool mouseAvailable, bool keyboardAvailable)
     {
         Raw = input;
@@ -64,7 +66,13 @@ public sealed class InputFrame
         private set;
     }
 
-    public Vector2 ScrollDelta => MouseAvailable ? Raw.MouseScrollDelta : Vector2.Zero;
+    public Vector2 ScrollDelta => MouseAvailable && !_isScrollUsed ? Raw.MouseScrollDelta : Vector2.Zero;
+
+    /// <summary>Uses only the wheel; the buttons are still there for whoever comes next.</summary>
+    public void ConsumeScroll()
+    {
+        _isScrollUsed = true;
+    }
 
     public void ConsumeMouse()
     {

@@ -190,8 +190,12 @@ public interface IPanelUi
     /// <param name="id">Unique in the panel.</param>
     /// <param name="open">True on the frame on which it should open, for example when <see cref="Row" /> returned <see cref="RowAction.Menu" />.</param>
     /// <param name="items">Asked for only while the menu is open or an agent reads the panel.</param>
+    /// <param name="search">
+    ///     For a long menu: what is written in an empty field on top of it. The person types a part of a name, and Enter takes the
+    ///     first item that is left. Null for a menu without it.
+    /// </param>
     /// <returns>The <see cref="PanelMenuItem.Id" /> of the item that was chosen, or null.</returns>
-    string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items);
+    string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items, string? search = null);
 
     /// <summary>
     ///     Controls and texts of any height that scroll, with others below that always stay in sight. Takes the rest of the panel, so
@@ -202,6 +206,16 @@ public interface IPanelUi
     /// <param name="below">Shows what stays below.</param>
     /// <param name="end">When this is another text than on the last frame, it scrolls to the end.</param>
     void Scroll(string id, Action content, Action below, string? end = null);
+
+    /// <summary>
+    ///     Two parts side by side that take the rest of the panel: one for the thing itself, such as a <see cref="Canvas" />, and a
+    ///     narrow one at the right for what belongs to it, which scrolls by itself. In a narrow panel that one is below.
+    /// </summary>
+    /// <param name="id">Unique in the panel.</param>
+    /// <param name="width">How wide the narrow part is, in points.</param>
+    /// <param name="main">Shows the main part.</param>
+    /// <param name="side">Shows the narrow part.</param>
+    void Side(string id, float width, Action main, Action side);
 
     /// <summary>The person can pick up the control that was shown last, and take it to another one, also in another panel.</summary>
     /// <remarks>

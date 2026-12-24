@@ -40,11 +40,15 @@ public static class Shapes
                                              && Placement(operation, AnyBox) != null).ToList();
     }
 
-    /// <summary>Operations that make something solid but need more than a box, such as a list of corners.</summary>
+    /// <summary>
+    ///     Operations that make something solid but need more than a box, such as a list of corners. Not the one that pulls up an
+    ///     outline: lines are drawn for that.
+    /// </summary>
     public static IReadOnlyList<OperationInfo> NotDrawable(IEnumerable<OperationInfo> operations)
     {
         return operations.Where(operation => operation.Name.StartsWith(Prefix, StringComparison.Ordinal)
-                                             && Has(operation, "material") && Placement(operation, AnyBox) == null).ToList();
+                                             && Has(operation, "material") && !(Has(operation, "points") && Has(operation, "by"))
+                                             && Placement(operation, AnyBox) == null).ToList();
     }
 
     /// <summary>
@@ -166,7 +170,11 @@ public static class Shapes
     }
 
     /// <summary>The request that builds the shape, for <see cref="ILevelEditor.ExecuteJson" />.</summary>
-    public static string Request(MapState state, OperationInfo shape, LevelBounds box)
+    /// <param name="state">What was chosen.</param>
+    /// <param name="shape">What to build.</param>
+    /// <param name="box">Where.</param>
+    /// <param name="towards">For a shape that can lie: the axis of the world to turn it to, unless the person has chosen one.</param>
+    public static string Request(MapState state, OperationInfo shape, LevelBounds box, LevelAxis? towards = null)
     {
         var request = Placement(shape, box) ?? [];
         request["op"] = shape.Name;
@@ -181,6 +189,13 @@ public static class Shapes
             {
                 request[option.Name] = JsonNode.Parse(value);
             }
+        }
+
+        const string axis = "axis";
+        if (towards is { } way && shape.Parameters.Any(parameter => parameter is { Name: axis, Type: "choice" })
+            && !(state.ShapeOptions.TryGetValue(shape.Name, out var chosen) && chosen[axis] != null))
+        {
+            request[axis] = way.ToString().ToLowerInvariant();
         }
 
         return request.ToJsonString();

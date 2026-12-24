@@ -84,6 +84,13 @@ public sealed class ValueAttribute(string description, [CallerLineNumber] int li
         set;
     }
 
+    /// <summary>For a text: how many characters it may have.</summary>
+    public int Longest
+    {
+        get;
+        set;
+    } = DescribedValues.LongestText;
+
     /// <summary>
     ///     For a text that names something only the owner of the value knows, such as <c>"layer"</c> for a layer of a flow. The
     ///     owner tells <see cref="DescribedValues.Of" /> what there is at the moment.

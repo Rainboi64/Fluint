@@ -37,7 +37,7 @@ public interface ISolidSplitter : IModule
 public readonly record struct SolidSplit(Solid? Front, Solid? Back, ImmutableArray<int> FrontCap,
     ImmutableArray<int> BackCap);
 
-/// <summary>Takes a convex shape, such as a box, out of a solid. Stateless.</summary>
+/// <summary>Takes a shape, such as a box, out of a solid. Stateless.</summary>
 /// <remarks>
 ///     <para>
 ///         What is left stays one solid with a hole in it, and its faces keep their ids: the side of a wall is still
@@ -58,7 +58,20 @@ public interface ISolidSubtractor : IModule
     /// </param>
     /// <param name="material">The material of the new faces. Null takes the solid's most used one.</param>
     /// <exception cref="LevelEditException">There is no sound result.</exception>
-    SolidDifference Subtract(Solid solid, IReadOnlyList<SolidPlane> cutter, string? material = null);
+    SolidDifference Subtract(Solid solid, IReadOnlyList<SolidPlane> cutter, string? material = null)
+    {
+        return Subtract(solid, [cutter], material);
+    }
+
+    /// <summary>The same with a shape that need not be convex, put together from parts that are.</summary>
+    /// <param name="solid">What to cut. It may be concave, hollow and have holes.</param>
+    /// <param name="parts">
+    ///     Each like the cutter of the other method. Everything in any of them is taken away, in one go: where two parts touch
+    ///     nothing is left between them, and what lies in one plane becomes one face.
+    /// </param>
+    /// <param name="material">The material of the new faces. Null takes the solid's most used one.</param>
+    /// <exception cref="LevelEditException">There is no sound result.</exception>
+    SolidDifference Subtract(Solid solid, IReadOnlyList<IReadOnlyList<SolidPlane>> parts, string? material = null);
 }
 
 /// <summary>What is left of a solid after something was taken out of it.</summary>

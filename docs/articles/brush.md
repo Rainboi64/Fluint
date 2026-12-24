@@ -15,6 +15,7 @@ It works in every view. A flat view paints on what you see in it from the front.
 
 - **Shift** makes a line straight and an area a rectangle.
 - Clicks and straight strokes go to the grid. Cmd/Ctrl switches that off. Lines drawn by hand never do.
+- **Scrolling** in the middle of a stroke with many things changes how wide it is, or how far apart they are when it has no width. It is the setting in Details, so it stays for the next stroke.
 - **Escape** gives the stroke up. Pressed again, it leaves the brush.
 - While you draw, the stroke and everything it will make are shown. Nothing is in the level before you let go, and then it is one undo step.
 

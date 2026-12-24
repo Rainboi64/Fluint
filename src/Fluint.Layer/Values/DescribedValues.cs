@@ -36,7 +36,7 @@ namespace Fluint.Layer.Values;
 /// </remarks>
 public sealed class DescribedValues
 {
-    /// <summary>The longest text a value can be.</summary>
+    /// <summary>The longest text a value can be, unless <see cref="ValueAttribute.Longest" /> says something else.</summary>
     public const int LongestText = 1000;
 
     private readonly Dictionary<string, (ValueInfo Info, PropertyInfo Property)> _byName = new(StringComparer.Ordinal);
@@ -236,13 +236,14 @@ public sealed class DescribedValues
             throw Undescribable(property, "has limits that leave nothing");
         }
 
-        var info = new ValueInfo(name, string.IsNullOrWhiteSpace(mark.Title) ? InWords(name) : mark.Title, mark.Description, kind, Write(initial))
+        var info = new ValueInfo(name, string.IsNullOrWhiteSpace(mark.Title) ? ValueInfo.InWords(name) : mark.Title, mark.Description, kind, Write(initial))
         {
             IsOptional = initial == null || Nullable.GetUnderlyingType(property.PropertyType) != null,
             Min = OrNull(mark.Min), Max = OrNull(mark.Max), Step = OrNull(mark.Step), Unit = mark.Unit,
             Choices = type.IsEnum ? [.. Enum.GetNames(type).Select(JsonNamingPolicy.SnakeCaseLower.ConvertName)] : null,
             ChoicesFrom = mark.ChoicesFrom,
-            Endings = mark.Files
+            Endings = mark.Files,
+            Longest = mark.Longest
         };
         if (info.Default != null)
         {
@@ -279,13 +280,6 @@ public sealed class DescribedValues
     private static ValueException Undescribable(PropertyInfo property, string reason)
     {
         return new ValueException($"The value {property.Name} of {property.DeclaringType!.Name} {reason}.");
-    }
-
-    // "max_heat" is "Max heat".
-    private static string InWords(string name)
-    {
-        var words = name.Replace('_', ' ');
-        return char.ToUpperInvariant(words[0]) + words[1..];
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -358,8 +352,8 @@ public sealed class DescribedValues
             ValueKind.Color => MaterialColor.TryParse(text, out var color) ? color : null,
             ValueKind.Choice => Enum.GetNames(type).FirstOrDefault(name => string.Equals(JsonNamingPolicy.SnakeCaseLower.ConvertName(name), text, StringComparison.OrdinalIgnoreCase)) is { } name
                 ? Enum.Parse(type, name) : null,
-            ValueKind.File => text.Length <= LongestText && (info.Endings == null || info.Endings.Any(ending => text.EndsWith(ending, StringComparison.OrdinalIgnoreCase))) ? text : null,
-            ValueKind.Text => text.Length <= LongestText && info.Choices?.Contains(text) != false ? text : null,
+            ValueKind.File => text.Length <= info.Longest && (info.Endings == null || info.Endings.Any(ending => text.EndsWith(ending, StringComparison.OrdinalIgnoreCase))) ? text : null,
+            ValueKind.Text => text.Length <= info.Longest && info.Choices?.Contains(text) != false ? text : null,
             _ => null
         };
     }

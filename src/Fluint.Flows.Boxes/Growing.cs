@@ -8,6 +8,7 @@ using System.Linq;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Values;
 
 namespace Fluint.Flows.Boxes;
 
@@ -49,19 +50,19 @@ public sealed class Size : FlowNode<Size.Options>
 
     public sealed class Options
     {
-        [Setting("In metres. 0 leaves it as it is.", Minimum = 0)]
+        [Value("In metres. 0 leaves it as it is.", Min = 0)]
         public double Width { get; init; }
 
-        [Setting("In metres. 0 leaves it as it is.", Minimum = 0)]
+        [Value("In metres. 0 leaves it as it is.", Min = 0)]
         public double Height { get; init; }
 
-        [Setting("In metres. 0 leaves it as it is.", Minimum = 0)]
+        [Value("In metres. 0 leaves it as it is.", Min = 0)]
         public double Depth { get; init; }
 
-        [Setting("One more step in the name, or empty. What sprouts from it is then on it, and goes along when a person moves or removes its piece.")]
+        [Value("One more step in the name, or empty. What sprouts from it is then on it, and goes along when a person moves or removes its piece.")]
         public string Name { get; init; } = "";
 
-        [Setting("The numbers are not metres but how many times as large as before.")]
+        [Value("The numbers are not metres but how many times as large as before.")]
         public bool Times { get; init; }
     }
 }
@@ -98,40 +99,40 @@ public sealed class Split : FlowNode<Split.Options>
 
     public sealed class Options
     {
-        [Setting("What they are called. It is a part of the names of the pieces.")]
+        [Value("What they are called. It is a part of the names of the pieces.")]
         public string Name { get; init; } = "part";
 
-        [Setting("How many.", Minimum = 0, Maximum = 10000)]
+        [Value("How many.", Min = 0, Max = 10000)]
         public int Count { get; init; } = 2;
 
-        [Setting("Where the first one is along the height: 0 is the foot, 1 the top.")]
+        [Value("Where the first one is along the height: 0 is the foot, 1 the top.")]
         public double From { get; init; } = 1;
 
-        [Setting("Where the last one is.")]
+        [Value("Where the last one is.")]
         public double To { get; init; } = 1;
 
-        [Setting("To which side the first one leans, in degrees: 0 is north, 90 west, as long as nothing before it was turned.")]
+        [Value("To which side the first one leans, in degrees: 0 is north, 90 west, as long as nothing before it was turned.")]
         public double Turn { get; init; }
 
-        [Setting("Over how many degrees they are spread around it.")]
+        [Value("Over how many degrees they are spread around it.")]
         public double Around { get; init; } = 360;
 
-        [Setting("Up to this many degrees more or less, by chance.", Minimum = 0)]
+        [Value("Up to this many degrees more or less, by chance.", Min = 0)]
         public double TurnByChance { get; init; }
 
-        [Setting("How far they lean away from it, in degrees.")]
+        [Value("How far they lean away from it, in degrees.")]
         public double Lean { get; init; } = 45;
 
-        [Setting("Up to this many degrees more or less, by chance.", Minimum = 0)]
+        [Value("Up to this many degrees more or less, by chance.", Min = 0)]
         public double LeanByChance { get; init; }
 
-        [Setting("How long they are, compared with it.", Minimum = 0)]
+        [Value("How long they are, compared with it.", Min = 0)]
         public double Length { get; init; } = 0.7;
 
-        [Setting("Up to this part of it longer or shorter, by chance.", Minimum = 0, Maximum = 0.95)]
+        [Value("Up to this part of it longer or shorter, by chance.", Min = 0, Max = 0.95)]
         public double LengthByChance { get; init; }
 
-        [Setting("How thick they are, compared with it.", Minimum = 0)]
+        [Value("How thick they are, compared with it.", Min = 0)]
         public double Thickness { get; init; } = 0.7;
     }
 }
@@ -152,13 +153,13 @@ public sealed class PieceBox : FlowNode<PieceBox.Options>
 
     public sealed class Options
     {
-        [Setting("One more step in the name, or empty when the space already has a name of its own.")]
+        [Value("One more step in the name, or empty when the space already has a name of its own.")]
         public string Name { get; init; } = "";
 
-        [Setting("The material of a block.")]
+        [Value("The material of a block.")]
         public string Material { get; init; } = "";
 
-        [Setting("A prefab instead of a block, for example \"prefabs/leaf.prefab\".")]
+        [Value("A prefab instead of a block, for example \"prefabs/leaf.prefab\".")]
         public string Prefab { get; init; } = "";
     }
 }

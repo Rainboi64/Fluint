@@ -223,6 +223,20 @@ public sealed class FilesPanelTests : IDisposable
     }
 
     [Fact]
+    public void AModuleOpensFilesThatTheEditorDoesNotKnow()
+    {
+        Write("cat.drawing", "{}"u8);
+        Write("broken.drawing", "{}"u8);
+        Until(() => IsThere("file.cat.drawing"));
+        _lab.DoubleClick(Tile("cat.drawing"));
+        Until(() => IsThere("file.opened.txt"));
+        Assert.Equal("You opened cat.drawing", File.ReadAllText(Path.Combine(Folder, "opened.txt")));
+
+        Press("file.broken.drawing", RowAction.Activate);
+        Assert.Contains("This drawing is broken.", Texts());
+    }
+
+    [Fact]
     public void AnOldLevelIsMarked()
     {
         Write("house.fluint", "{}"u8);

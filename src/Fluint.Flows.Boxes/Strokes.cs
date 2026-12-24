@@ -12,6 +12,7 @@ using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Values;
 
 namespace Fluint.Flows.Boxes;
 
@@ -140,10 +141,10 @@ public sealed class Along : FlowNode<Along.Options>
 
     public sealed class Options
     {
-        [Setting("What the steps are called. It is a part of the names of the pieces.")]
+        [Value("What the steps are called. It is a part of the names of the pieces.")]
         public string Name { get; init; } = "step";
 
-        [Setting("How long a step is, in metres. It becomes a little longer or shorter, so that one ends at every corner.", Minimum = 0.01)]
+        [Value("How long a step is, in metres. It becomes a little longer or shorter, so that one ends at every corner.", Min = 0.01)]
         public double Every { get; init; } = 1;
     }
 }
@@ -192,16 +193,16 @@ public sealed class Scatter : FlowNode<Scatter.Options>
 
     public sealed class Options
     {
-        [Setting("What they are called. It is a part of the names of the pieces.")]
+        [Value("What they are called. It is a part of the names of the pieces.")]
         public string Name { get; init; } = "spot";
 
-        [Setting("How far apart they are, in metres.", Minimum = 0.01)]
+        [Value("How far apart they are, in metres.", Min = 0.01)]
         public double Every { get; init; } = 1;
 
-        [Setting("0 puts them in straight rows, 1 anywhere.", Minimum = 0, Maximum = 1)]
+        [Value("0 puts them in straight rows, 1 anywhere.", Min = 0, Max = 1)]
         public double Chance { get; init; } = 1;
 
-        [Setting("Each looks somewhere else.")]
+        [Value("Each looks somewhere else.")]
         public bool Turn { get; init; } = true;
     }
 }
@@ -252,10 +253,10 @@ public sealed class OnBox : FlowNode<OnBox.Options>
 
     public sealed class Options
     {
-        [Setting("Whether it is turned as well: \"away\" leads its height away from the surface, and \"along\" along it, for something that creeps or climbs.")]
+        [Value("Whether it is turned as well: \"away\" leads its height away from the surface, and \"along\" along it, for something that creeps or climbs.")]
         public Stance Turn { get; init; }
 
-        [Setting("How far in front of the surface, in metres. Less than 0 puts it inside.")]
+        [Value("How far in front of the surface, in metres. Less than 0 puts it inside.")]
         public double Lift { get; init; }
     }
 }

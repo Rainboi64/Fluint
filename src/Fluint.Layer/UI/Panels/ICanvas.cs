@@ -46,7 +46,30 @@ public interface ICanvas
         get;
     }
 
+    /// <summary>What the person does with the mouse buttons, the touchpad and the keyboard. Asking for it means that the canvas wants the keyboard.</summary>
+    CanvasInput Input => CanvasInput.None;
+
     void Line(Vector2 from, Vector2 to, CanvasColor color, float width = 1.5f);
+
+    /// <summary>A bent line that leaves the first point towards the second one, and comes from the third one to the last (a cubic Bézier curve).</summary>
+    void Curve(Vector2 from, Vector2 towards, Vector2 comingFrom, Vector2 to, CanvasColor color, float width = 1.5f)
+    {
+        const int Parts = 16;
+        var before = from;
+        for (var i = 1; i <= Parts; i++)
+        {
+            var next = PointOf(from, towards, comingFrom, to, i / (float)Parts);
+            Line(before, next, color, width);
+            before = next;
+        }
+    }
+
+    /// <summary>The point of a <see cref="Curve" /> at a part of its way, from 0 to 1.</summary>
+    static Vector2 PointOf(Vector2 from, Vector2 towards, Vector2 comingFrom, Vector2 to, float part)
+    {
+        var left = 1 - part;
+        return from * (left * left * left) + towards * (3 * left * left * part) + comingFrom * (3 * left * part * part) + to * (part * part * part);
+    }
 
     /// <summary>A rectangle with a faint filling.</summary>
     void Rectangle(Vector2 from, Vector2 to, CanvasColor color, bool dashed = false);

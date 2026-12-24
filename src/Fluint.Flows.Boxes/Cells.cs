@@ -9,13 +9,14 @@ using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Values;
 
 namespace Fluint.Flows.Boxes;
 
 /// <summary>The setting of every box that works with one layer.</summary>
 public class LayerOptions
 {
-    [Setting("The layer of the grid.", Layer = true)]
+    [Value("The layer of the grid.", ChoicesFrom = "layer")]
     public string Layer { get; init; } = "";
 }
 
@@ -78,13 +79,13 @@ public sealed class CellsAround : FlowNode<CellsAround.Options>
 
     public sealed class Options : LayerOptions
     {
-        [Setting("What to find out: how many are not 0, or something about their values.")]
+        [Value("What to find out: how many are not 0, or something about their values.")]
         public FlowAround What { get; init; } = FlowAround.Count;
 
-        [Setting("Which cells: \"all\", also over corners, or \"sides\".")]
+        [Value("Which cells: \"all\", also over corners, or \"sides\".")]
         public FlowNeighbours Which { get; init; } = FlowNeighbours.All;
 
-        [Setting("How many steps away.", Minimum = 1, Maximum = 16)]
+        [Value("How many steps away.", Min = 1, Max = 16)]
         public int Reach { get; init; } = 1;
     }
 }
@@ -118,10 +119,10 @@ public sealed class WriteCells : FlowNode<WriteCells.Options>
 
     public sealed class Options : LayerOptions
     {
-        [Setting("What to write.")]
+        [Value("What to write.")]
         public double Value { get; init; } = 1;
 
-        [Setting("Write the value of each thing instead.")]
+        [Value("Write the value of each thing instead.")]
         public bool Own { get; init; }
     }
 }
@@ -152,16 +153,16 @@ public sealed class Pattern : FlowNode<Pattern.Options>
 
     public sealed class Options
     {
-        [Setting("The drawing seen from above, north on top. A / starts a new row: \".#./..#/###\" is a glider.")]
+        [Value("The drawing seen from above, north on top. A / starts a new row: \".#./..#/###\" is a glider.", Longest = 1_000_000)]
         public string Rows { get; init; } = "#";
 
-        [Setting("The cell where it starts, counted from the west.", Minimum = 0)]
+        [Value("The cell where it starts, counted from the west.", Min = 0)]
         public int East { get; init; }
 
-        [Setting("Counted from the bottom.", Minimum = 0)]
+        [Value("Counted from the bottom.", Min = 0)]
         public int Up { get; init; }
 
-        [Setting("Counted from the north.", Minimum = 0)]
+        [Value("Counted from the north.", Min = 0)]
         public int South { get; init; }
     }
 }
@@ -240,13 +241,13 @@ public sealed class CellsToBlocks : FlowNode<CellsToBlocks.Options>
 
     public sealed class Options
     {
-        [Setting("The material. {value} in it stands for the value of the cells.")]
+        [Value("The material. {value} in it stands for the value of the cells.")]
         public string Material { get; init; } = "";
 
-        [Setting("A class for the blocks, or empty.")]
+        [Value("A class for the blocks, or empty.")]
         public string Class { get; init; } = "";
 
-        [Setting("The height of the blocks in metres, for a grid that is one cell high. 0 is the size of a cell.", Minimum = 0)]
+        [Value("The height of the blocks in metres, for a grid that is one cell high. 0 is the size of a cell.", Min = 0)]
         public double Height { get; init; }
     }
 }

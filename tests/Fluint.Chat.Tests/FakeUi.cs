@@ -83,6 +83,12 @@ internal sealed class FakeUi(string? use = null, string? value = null) : IPanelU
         return new Scope(() => { });
     }
 
+    public void Side(string id, float width, Action main, Action side)
+    {
+        main();
+        side();
+    }
+
     public IDisposable Columns(int count)
     {
         return new Scope(() => { });
@@ -153,7 +159,7 @@ internal sealed class FakeUi(string? use = null, string? value = null) : IPanelU
         throw new NotSupportedException();
     }
 
-    public string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items)
+    public string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items, string? search = null)
     {
         throw new NotSupportedException();
     }

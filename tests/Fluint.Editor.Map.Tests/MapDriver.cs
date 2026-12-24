@@ -142,6 +142,23 @@ internal sealed class MapDriver : IDisposable
         }
     }
 
+    /// <summary>Turns the wheel, positive away from the hand.</summary>
+    public void Wheel(float notches)
+    {
+        Input.MouseScrollDelta = new Vector2(0, notches);
+        Frame();
+    }
+
+    /// <summary>Two fingers on the touchpad go up by some points in one frame.</summary>
+    public void Swipe(float away, bool begins = false, bool glides = false, bool isInverted = false)
+    {
+        var by = new Vector2(0, isInverted ? -away : away);
+        Fingers = new GestureSnapshot
+            { PanDelta = by, GlideDelta = glides ? by : Vector2.Zero, IsTouchpadScroll = true, HasBegun = begins, IsScrollInverted = isInverted };
+        Input.MouseScrollDelta = by / 10; // It is reported as a wheel too.
+        Frame();
+    }
+
     public void Press(params Key[] keys)
     {
         Input.Press(keys);

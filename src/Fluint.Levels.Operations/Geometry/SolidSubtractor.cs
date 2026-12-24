@@ -14,7 +14,7 @@ using Fluint.Layer.Levels.Geometry;
 
 namespace Fluint.Levels.Operations.Geometry;
 
-/// <summary>Takes a convex shape out of a solid and leaves one solid with a hole in it.</summary>
+/// <summary>Takes a shape out of a solid and leaves one solid with a hole in it.</summary>
 /// <remarks>
 ///     <para>
 ///         <b>How it works.</b> The solid is sawn with each side of the cutter in turn. What is outside of a side is
@@ -22,6 +22,12 @@ namespace Fluint.Levels.Operations.Geometry;
 ///         of the result: every part of the old surface that was set apart, and the cut surfaces of the inner piece,
 ///         turned around, which become the walls of the hole. The cuts between the pieces that were set apart are not
 ///         part of it, so the pieces are never really separate.
+///     </para>
+///     <para>
+///         <b>A shape of several convex parts</b> is done part by part: each saws through all pieces that the ones before have
+///         set apart. The surface of all removed pieces together is the walls of the hole. Where two of them touch, both have a
+///         cut there, facing each other, and those cancel out. Pieces that were sawn separately have corners of their own at
+///         the same places, so these are brought together first (<see cref="Weld" />).
 ///     </para>
 ///     <para>
 ///         <b>Putting faces back together.</b> The saw also went through faces, so a wall's side is in many
@@ -40,33 +46,66 @@ namespace Fluint.Levels.Operations.Geometry;
 /// </remarks>
 public sealed class SolidSubtractor(ILevelQueries queries) : ISolidSubtractor
 {
-    public SolidDifference Subtract(Solid solid, IReadOnlyList<SolidPlane> cutter, string? material = null)
+    public SolidDifference Subtract(Solid solid, IReadOnlyList<IReadOnlyList<SolidPlane>> parts, string? material = null)
     {
         ArgumentNullException.ThrowIfNull(solid);
-        ArgumentNullException.ThrowIfNull(cutter);
+        ArgumentNullException.ThrowIfNull(parts);
 
         // Every face carries the name of where it came from in place of its material while it is cut up.
-        var rest = solid.WithFaces(face => face with { Material = OldFace(face.Id) });
-        var fragments = new Dictionary<string, List<ImmutableArray<int>>>();
-        var positions = new Dictionary<int, Double3>();
+        List<Solid> left = [solid.WithFaces(face => face with { Material = OldFace(face.Id) })];
+        var removed = new List<Solid>();
+        var planes = new List<SolidPlane>();
         var divided = new Dictionary<SolidEdge, int>();
-        for (var i = 0; i < cutter.Count; i++)
+        var nextVertex = solid.NextVertexId;
+        foreach (var part in parts)
         {
-            var (outside, inside, _, _) = SolidSplitter.Split(rest, cutter[i], NewFace(i), divided);
-            if (inside == null)
+            var names = part.Select(side => NewFace(NumberOf(planes, side))).ToList();
+            var apart = new List<Solid>();
+            foreach (var piece in left)
             {
-                return new SolidDifference(true, [solid]);
+                // No two corners may get the same id, whichever piece they are in.
+                var rest = new Solid(piece.Vertices, piece.Faces, piece.Orientation, nextVertex, piece.NextFaceId);
+                var outsides = new List<Solid>();
+                var cuts = new Dictionary<SolidEdge, int>();
+                for (var i = 0; i < part.Count && rest != null; i++)
+                {
+                    var (outside, inside, _, _) = SolidSplitter.Split(rest, part[i], names[i], cuts);
+                    if (outside != null)
+                    {
+                        outsides.Add(outside);
+                    }
+
+                    rest = inside;
+                }
+
+                if (rest == null)
+                {
+                    apart.Add(piece); // It is beside this part, so it stays in one piece.
+                    continue;
+                }
+
+                foreach (var (edge, middle) in cuts)
+                {
+                    divided[edge] = middle;
+                }
+
+                nextVertex = rest.NextVertexId;
+                removed.Add(rest);
+                apart.AddRange(outsides);
             }
 
-            if (outside != null)
-            {
-                Collect(outside, false);
-            }
-
-            rest = inside;
+            left = apart;
         }
 
-        Collect(rest, true);
+        if (removed.Count == 0)
+        {
+            return new SolidDifference(true, [solid]);
+        }
+
+        var fragments = new Dictionary<string, List<ImmutableArray<int>>>();
+        var positions = new Dictionary<int, Double3>();
+        left.ForEach(piece => Collect(piece, false));
+        removed.ForEach(piece => Collect(piece, true));
         if (!fragments.Keys.Any(IsOld))
         {
             return new SolidDifference(false, []);
@@ -74,30 +113,44 @@ public sealed class SolidSubtractor(ILevelQueries queries) : ISolidSubtractor
 
         material ??= solid.Faces.GroupBy(face => face.Material).OrderByDescending(group => group.Count())
             .ThenBy(group => group.Key, StringComparer.Ordinal).First().Key;
-        var areas = PutTogether(fragments, positions, divided);
+        var areas = PutTogether(fragments, positions, divided, planes, parts.Count > 1 ? solid.NextVertexId : null);
         RemoveNeedlessCorners(areas, positions, solid.NextVertexId);
         var (result, origins) = Build(solid, areas, positions, material);
-        Check(solid, rest, result);
+        Check(solid, removed, result);
         return new SolidDifference(false, Separate(solid, result, origins));
 
-        // From the pieces outside: what is left of the old faces. From the piece inside: the cuts, turned around.
-        void Collect(Solid piece, bool inside)
+        // From the pieces that are left: what there is of the old faces. From those removed: the cuts, turned around.
+        void Collect(Solid piece, bool isRemoved)
         {
             foreach (var vertex in piece.Vertices)
             {
                 positions[vertex.Id] = vertex.Position;
             }
 
-            foreach (var face in piece.Faces.Where(face => IsOld(face.Material) != inside))
+            foreach (var face in piece.Faces.Where(face => IsOld(face.Material) != isRemoved))
             {
                 if (!fragments.TryGetValue(face.Material, out var list))
                 {
                     fragments.Add(face.Material, list = []);
                 }
 
-                list.Add(inside ? [.. face.Vertices.Reverse()] : face.Vertices);
+                list.Add(isRemoved ? [.. face.Vertices.Reverse()] : face.Vertices);
             }
         }
+    }
+
+    /// <summary>Sides that lie in one plane have one number, whichever way they face.</summary>
+    private static int NumberOf(List<SolidPlane> planes, SolidPlane side)
+    {
+        var known = planes.FindIndex(plane => Double3.Cross(plane.Normal, side.Normal).Length < 1e-6
+                                              && Math.Abs(plane.Distance - side.Distance * Math.Sign(Double3.Dot(plane.Normal, side.Normal))) < Solid.Tolerance / 2);
+        if (known >= 0)
+        {
+            return known;
+        }
+
+        planes.Add(side);
+        return planes.Count - 1;
     }
 
     private static string OldFace(int id)
@@ -115,26 +168,114 @@ public sealed class SolidSubtractor(ILevelQueries queries) : ISolidSubtractor
         return origin.StartsWith("old ", StringComparison.Ordinal);
     }
 
+    /// <param name="fragments">The outlines of all fragments, by where they came from.</param>
+    /// <param name="positions">Where the corners are.</param>
+    /// <param name="divided">The edges that were sawn through, with the corner that is now in the middle.</param>
+    /// <param name="planes">The planes of the cutter, by number.</param>
+    /// <param name="firstNew">When pieces were sawn separately: the first id that is no corner of the old solid. Else null.</param>
     private static List<Area> PutTogether(Dictionary<string, List<ImmutableArray<int>>> fragments,
-        Dictionary<int, Double3> positions, Dictionary<SolidEdge, int> divided)
+        Dictionary<int, Double3> positions, Dictionary<SolidEdge, int> divided, List<SolidPlane> planes, int? firstNew)
     {
+        var edges = fragments.ToDictionary(pair => pair.Key,
+            pair => pair.Value.SelectMany(outline => FaceRegions.EdgesOf(outline)).SelectMany(edge => Refine(edge.From, edge.To)).ToList());
+        if (firstNew is { } first)
+        {
+            Weld(edges, positions, first);
+        }
+
         var areas = new List<Area>();
         foreach (var (origin, outlines) in fragments.OrderBy(pair => pair.Key, StringComparer.Ordinal))
         {
-            var normal = outlines.Aggregate(Double3.Zero, (sum, outline) =>
-                sum + PolygonMath.AreaVector([.. outline.Select(vertex => positions[vertex])])).Normalized();
-            var edges = outlines.SelectMany(outline => FaceRegions.EdgesOf(outline)).SelectMany(edge => Refine(edge.From, edge.To));
-            areas.AddRange(FaceRegions.ToAreas(edges, positions, normal)
-                .Select(area => new Area(origin, normal, [area.Outline, .. area.Holes])));
+            if (IsOld(origin))
+            {
+                Add(origin, edges[origin], outlines.Aggregate(Double3.Zero, (sum, outline) =>
+                    sum + PolygonMath.AreaVector([.. outline.Select(vertex => positions[vertex])])).Normalized());
+                continue;
+            }
+
+            // Two walls of a hole can lie in one plane and face each other's back.
+            var normal = planes[int.Parse(origin.AsSpan(4), CultureInfo.InvariantCulture)].Normal;
+            var (front, back) = FaceRegions.BySide(edges[origin], positions, normal);
+            Add(origin, front, normal);
+            Add(origin, back, -normal);
         }
 
         return areas;
+
+        void Add(string origin, IEnumerable<(int, int)> around, Double3 normal)
+        {
+            areas.AddRange(FaceRegions.ToAreas(around, positions, normal)
+                .Select(area => new Area(origin, normal, [area.Outline, .. area.Holes])));
+        }
 
         IEnumerable<(int From, int To)> Refine(int from, int to)
         {
             return divided.TryGetValue(new SolidEdge(from, to), out var middle)
                 ? Refine(from, middle).Concat(Refine(middle, to))
                 : [(from, to)];
+        }
+    }
+
+    /// <summary>Makes one corner of those at the same place, and lets every edge know all corners that lie on it.</summary>
+    private static void Weld(Dictionary<string, List<(int From, int To)>> edges, Dictionary<int, Double3> positions, int firstNew)
+    {
+        const double near = Solid.Tolerance / 2;
+        var kept = new List<int>();
+        var same = new Dictionary<int, int>();
+        foreach (var vertex in edges.Values.SelectMany(list => list).SelectMany(edge => (int[])[edge.From, edge.To]).Distinct().Order())
+        {
+            var other = vertex < firstNew ? -1 : kept.FindIndex(known => (positions[known] - positions[vertex]).LengthSquared < near * near);
+            same.Add(vertex, other < 0 ? vertex : kept[other]);
+            if (other < 0)
+            {
+                kept.Add(vertex);
+            }
+        }
+
+        var parts = new Dictionary<SolidEdge, List<int>>();
+        foreach (var origin in edges.Keys.ToList())
+        {
+            edges[origin] = [.. edges[origin].Select(edge => (From: same[edge.From], To: same[edge.To])).Where(edge => edge.From != edge.To)
+                .SelectMany(edge => Divide(edge.From, edge.To))];
+        }
+
+        IEnumerable<(int, int)> Divide(int from, int to)
+        {
+            var edge = new SolidEdge(from, to);
+            if (!parts.TryGetValue(edge, out var middles))
+            {
+                parts.Add(edge, middles = from < firstNew && to < firstNew ? [] : OnEdge(edge));
+            }
+
+            var previous = from;
+            foreach (var middle in from == edge.A ? middles : Enumerable.Reverse(middles))
+            {
+                yield return (previous, middle);
+                previous = middle;
+            }
+
+            yield return (previous, to);
+        }
+
+        List<int> OnEdge(SolidEdge edge)
+        {
+            var start = positions[edge.A];
+            var line = positions[edge.B] - start;
+            var length = line.Length;
+            var along = line / length;
+            var found = new List<(double At, int Vertex)>();
+            foreach (var vertex in kept)
+            {
+                var offset = positions[vertex] - start;
+                var at = Double3.Dot(offset, along);
+                if (at > near && at < length - near && (offset - along * at).LengthSquared < near * near)
+                {
+                    found.Add((at, vertex));
+                }
+            }
+
+            found.Sort();
+            return found.ConvertAll(item => item.Vertex);
         }
     }
 
@@ -240,7 +381,7 @@ public sealed class SolidSubtractor(ILevelQueries queries) : ISolidSubtractor
         }
     }
 
-    private void Check(Solid before, Solid removed, Solid after)
+    private void Check(Solid before, List<Solid> removed, Solid after)
     {
         if (!before.Topology.IsClosed)
         {
@@ -256,7 +397,7 @@ public sealed class SolidSubtractor(ILevelQueries queries) : ISolidSubtractor
         var report = queries.Validate(before);
         var known = report.Problems.Select(problem => problem.Kind).ToHashSet();
         var area = before.Faces.Sum(face => PolygonMath.AreaVector(before.Corners(face)).Length);
-        var lost = Math.Abs(before.SignedVolume()) - Math.Abs(after.SignedVolume()) - Math.Abs(removed.SignedVolume());
+        var lost = Math.Abs(before.SignedVolume()) - Math.Abs(after.SignedVolume()) - removed.Sum(piece => Math.Abs(piece.SignedVolume()));
         if (Math.Abs(lost) > 2 * Solid.Tolerance * area + 1e-6
             || queries.Validate(after).Problems.Any(problem => !known.Contains(problem.Kind)))
         {
