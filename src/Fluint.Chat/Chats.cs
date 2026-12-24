@@ -33,7 +33,7 @@ namespace Fluint.Chat;
 /// </remarks>
 public sealed class Chats : IChats, IModuleUser, IDisposable
 {
-    private const string Stopped = "Stopped.";
+    private const string Stopped = ChatWorld.Stopped;
     private const int MostObjects = 200;
 
     /// <summary>How long an agent may go on after Stop.</summary>

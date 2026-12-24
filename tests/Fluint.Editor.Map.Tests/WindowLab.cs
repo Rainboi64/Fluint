@@ -6,6 +6,7 @@
 
 using System.Reflection;
 using System.Text.Json;
+using Fluint.Commander;
 using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Ui;
 using Fluint.Graphics.API.Common;
@@ -43,7 +44,9 @@ internal sealed class WindowLab : IDisposable
     private readonly ModulePacket _packet;
     private readonly MapEditorScreen _screen;
 
-    public WindowLab(IApprovalRequests? approvals = null)
+    /// <param name="approvals">Where questions wait for the person.</param>
+    /// <param name="commander">Whether the module with the Commander is there. The editor works without it.</param>
+    public WindowLab(IApprovalRequests? approvals = null, bool commander = false)
     {
         ImGui.SetCurrentContext(_context);
         var io = ImGui.GetIO();
@@ -65,8 +68,9 @@ internal sealed class WindowLab : IDisposable
         }
 
         foreach (var type in typeof(MapWindow).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type))
-                     .Append(typeof(PanelHost)).Append(typeof(PanelLayout)).Append(typeof(ImageReader))
-                     .Append(typeof(PanelReadCommand)).Append(typeof(PanelSetCommand)).Append(typeof(PanelPressCommand)).Append(typeof(PanelDropCommand)).Append(typeof(DrawingOpener)))
+                     .Append(typeof(PanelHost)).Append(typeof(PanelLayout)).Append(typeof(ImageReader)).Append(typeof(PanelOverlays))
+                     .Append(typeof(PanelReadCommand)).Append(typeof(PanelSetCommand)).Append(typeof(PanelPressCommand)).Append(typeof(PanelDropCommand)).Append(typeof(DrawingOpener))
+                     .Concat(commander ? typeof(Finder).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type)) : []))
         {
             Assert.True(modules.AddModule(type));
         }
@@ -97,6 +101,8 @@ internal sealed class WindowLab : IDisposable
     public MapController Map => Window.Controller;
 
     public ScriptedInput Input => _input;
+
+    public ModulePacket Packet => _packet;
 
     public LevelWorkspace Workspace => _host.Workspace;
 

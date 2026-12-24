@@ -30,6 +30,9 @@ namespace Fluint.Layer.Chat;
 /// </remarks>
 public sealed class ChatWorld
 {
+    /// <summary>The reason in <see cref="Failed" /> of an answer that the person stopped. That is no problem to point out.</summary>
+    public const string Stopped = "Stopped.";
+
     /// <summary>How the answer of a command starts that failed.</summary>
     public const string FailedPrefix = "Failed: ";
 

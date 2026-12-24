@@ -8,4 +8,3 @@ using Fluint.Layer.Modularity;
 
 [assembly: ModuleSwap(SwapLevel.Live)]
 
-[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("Fluint.Commander.Tests")]
