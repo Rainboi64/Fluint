@@ -260,6 +260,35 @@ internal static class LookShaders
             return vec3(mix(mix(below, above, smoothstep(-width, width, direction.y)), from_all, softness * (2.0 - softness)));
         }
 
+        // How much of a mirrored direction falls on a lit panel far away. The panel stands upright on its middle, and a rough face sees it blurred.
+        float panel(vec3 direction, vec3 middle, vec2 half_size, float blur)
+        {
+            float towards = dot(direction, middle);
+            if (towards <= 0.01) {
+                return 0.0;
+            }
+            vec3 right = normalize(cross(vec3(0.0, 1.0, 0.02), middle));
+            vec3 top = cross(middle, right);
+            vec2 outside = abs(vec2(dot(direction, right), dot(direction, top)) / towards) - half_size;
+            vec2 inside = 1.0 - smoothstep(vec2(-blur), vec2(blur), outside);
+            return inside.x * inside.y;
+        }
+
+        // What a face mirrors: the grey surroundings, and in them the white panels of somebody who takes pictures of products. Metal is only as
+        // good as what it has to mirror. They light nothing, and plaster, which is as rough as can be, does not know about them.
+        vec3 mirrored_surroundings(vec3 direction, float roughness)
+        {
+            float blur = 0.04 + roughness * 0.7;
+            float panels = 1.5 * panel(direction, vec3(0.17, 0.955, 0.24), vec2(0.75, 0.5), blur)
+                + 1.25 * panel(direction, vec3(-0.80, 0.36, 0.48), vec2(0.28, 0.85), blur)
+                + 0.9 * panel(direction, vec3(0.67, 0.30, 0.68), vec2(0.16, 0.8), blur)
+                + 0.7 * panel(direction, vec3(0.62, 0.42, -0.66), vec2(0.35, 0.7), blur);
+            // Two cards near the ground, for upright faces that somebody looks at from above. Their edges are soft: a flat face shows a gradient.
+            float cards = 0.8 * panel(direction, vec3(0.48, -0.30, 0.82), vec2(0.45, 0.25), blur + 0.35)
+                + 0.8 * panel(direction, vec3(-0.48, -0.30, -0.82), vec2(0.45, 0.25), blur + 0.35);
+            return surroundings(direction, roughness) + (panels + cards) * (1.0 - roughness * roughness * roughness);
+        }
+
         // The usual model (GGX, Smith, Schlick), and what is lost between the small mirrors of a rough face given back, so that a white
         // face in white light is white however rough it is. A light of 1 that falls on it straight makes it 1.
         Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, float sun)
@@ -281,7 +310,7 @@ internal static class LookShaders
             Reflected result;
             result.share = share;
             result.scattered = scattering * surroundings(normal, 1.0);
-            result.mirrored = mirrored * surroundings(reflect(-view, normal), roughness);
+            result.mirrored = mirrored * mirrored_surroundings(reflect(-view, normal), roughness);
             int count = int(u_sun_color.w) + 1;
             for (int i = 0; i < count; i++) {
                 vec3 to = to_sun;
