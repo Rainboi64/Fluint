@@ -288,7 +288,7 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
         }
 
         var descriptor = _gateway.List(answer.Caller).FirstOrDefault(offered => offered.Descriptor.Name == command)?.Descriptor;
-        var (call, before) = await OnMain(() => BeginCall(answer, new ToolCall(command, Hide(input), "", ToolCallState.Running))).WaitAsync(stop).ConfigureAwait(false);
+        var (call, before) = await OnMain(() => BeginCall(answer, new ToolCall(Hide(command), Hide(input), "", ToolCallState.Running))).WaitAsync(stop).ConfigureAwait(false);
         CommandResult result;
         if (mistake != null)
         {

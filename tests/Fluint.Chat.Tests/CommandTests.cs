@@ -67,6 +67,7 @@ public sealed class CommandTests : IDisposable
     public async Task StopWorksFromTheConsole()
     {
         _program.Script.Answer = (_, stop) => Task.Delay(Timeout.Infinite, stop);
+        Ok("chat-use", new { agent = "Fake" });
         Ok("chat-send", new { text = "Wait" });
         Assert.Equal("Stopping.", Ok("chat-stop").Message);
         await Program.Until(() => Ok("chat-read").Message.Contains("Stopped."));

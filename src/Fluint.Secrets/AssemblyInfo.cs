@@ -9,3 +9,4 @@ using Fluint.Layer.Modularity;
 
 [assembly: ModuleSwap(SwapLevel.Live)]
 [assembly: InternalsVisibleTo("Fluint.Secrets.Tests")]
+[assembly: InternalsVisibleTo("Fluint.Chat.Tests")]
