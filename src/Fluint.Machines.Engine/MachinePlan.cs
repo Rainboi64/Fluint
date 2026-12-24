@@ -1,0 +1,477 @@
+//
+// MachinePlan.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Machines;
+
+namespace Fluint.Machines.Engine;
+
+/// <summary>A joint as it is in the level, and what became of it.</summary>
+internal sealed class PlannedJoint(Entity entity, StableId id, string name, Joint joint, Pose pose)
+{
+    public Entity Entity => entity;
+
+    public StableId Id => id;
+
+    public string Name => name;
+
+    public Joint Joint => joint;
+
+    public Pose Pose => pose;
+
+    /// <summary>In radians or metres per second, or null without a motor.</summary>
+    public double? Motor;
+
+    public Mechanism? Mechanism;
+
+    /// <summary>Its part in the calculation of a hinge, slider or fixed joint. Null when it is not used.</summary>
+    public MechanismJoint? Used;
+
+    /// <summary>What it demands, for all that is not simply a way to move.</summary>
+    public Rule? Rule;
+
+    public string PartName = "", OnName = "";
+
+    public string Unit => joint.Kind == JointKind.Slider ? "m" : "°";
+}
+
+/// <summary>The machines of a level, read once and used until something about them changes.</summary>
+internal sealed class MachinePlan
+{
+    private const double SameDirection = 1e-4;
+
+    private readonly LevelDocument _document;
+    private readonly List<Double3> _directions = [new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)];
+    private readonly List<(StableId Id, object Value)> _signature = [];
+
+    private MachinePlan(LevelDocument document)
+    {
+        _document = document;
+    }
+
+    public List<PlannedJoint> Joints { get; } = [];
+
+    public Dictionary<StableId, PlannedJoint> ById { get; } = [];
+
+    /// <summary>What moves, with the link that says how.</summary>
+    public List<(MovingPart Part, Link Link, Mechanism Mechanism)> Parts { get; } = [];
+
+    public List<Mechanism> Mechanisms { get; } = [];
+
+    public List<MachineProblem> Problems { get; } = [];
+
+    public static MachinePlan Read(LevelDocument document)
+    {
+        var plan = new MachinePlan(document);
+        plan.ReadJoints();
+        plan.Build();
+        return plan;
+    }
+
+    /// <summary>Whether two plans are about the same joints and the same moving things. Motors may differ.</summary>
+    public bool IsSameMachine(MachinePlan other)
+    {
+        return _signature.Count == other._signature.Count && _signature.SequenceEqual(other._signature);
+    }
+
+    private void ReadJoints()
+    {
+        var registry = _document.Registry;
+        var found = new List<(StableId Id, Entity Entity, Joint Joint)>();
+        foreach (var row in registry.View<Joint>())
+        {
+            found.Add((_document.IdOf(row.Entity), row.Entity, row.Item1));
+        }
+
+        foreach (var (id, entity, joint) in found.Where(one => !one.Id.IsNone).OrderBy(one => one.Id))
+        {
+            var pose = _document.PoseOf(entity);
+            var planned = new PlannedJoint(entity, id, _document.NameOf(entity), joint, pose)
+            {
+                PartName = Name(joint.Part) ?? "?", OnName = joint.On.IsNone ? "the level" : Name(joint.On) ?? "?"
+            };
+            if (registry.TryGet<Motor>(entity, out var motor) && joint.Kind is JointKind.Hinge or JointKind.Slider && float.IsFinite(motor.Speed))
+            {
+                planned.Motor = ToOwn(joint.Kind, motor.Speed);
+            }
+
+            Joints.Add(planned);
+            ById.Add(id, planned);
+            _signature.Add((id, joint));
+            _signature.Add((id, pose));
+            Sign<JointLimits>(id, entity);
+            Sign<GearPair>(id, entity);
+            Sign<Cable>(id, entity);
+        }
+
+        string? Name(StableId id)
+        {
+            return registry.TryGetEntity(id, out var entity) ? _document.NameOf(entity) : null;
+        }
+    }
+
+    private void Sign<T>(StableId id, Entity entity) where T : struct
+    {
+        if (_document.Registry.TryGet<T>(entity, out var value))
+        {
+            _signature.Add((id, value));
+        }
+    }
+
+    /// <summary>From what a person says to what is calculated with.</summary>
+    public static double ToOwn(JointKind kind, double speed)
+    {
+        return kind == JointKind.Slider ? speed : speed * Math.Tau / 60;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // From joints to mechanisms
+    // ---------------------------------------------------------------------------------------------------------
+
+    private void Build()
+    {
+        if (Joints.Count == 0)
+        {
+            return;
+        }
+
+        var registry = _document.Registry;
+        var usable = Joints.Where(IsComplete).ToList();
+        var movers = new Dictionary<Entity, int>();
+        foreach (var joint in usable.Where(joint => joint.Joint.Carries))
+        {
+            movers.TryAdd(Entity(joint.Joint.Part), movers.Count + 1);
+        }
+
+        var links = Enumerable.Range(0, movers.Count + 1).Select(_ => new Link()).ToArray();
+        var ends = new Dictionary<PlannedJoint, (int Part, int On)>();
+        foreach (var joint in usable)
+        {
+            var (part, on) = (BodyOf(Entity(joint.Joint.Part)), joint.Joint.On.IsNone ? 0 : BodyOf(Entity(joint.Joint.On)));
+            if (part == on)
+            {
+                Problem("same_part", part == 0
+                    ? $"{joint.Name} joins {joint.PartName} and {joint.OnName}, and neither of them can move. Give at least one of them a hinge or a slider."
+                    : $"{joint.Name} joins {joint.PartName} and {joint.OnName}, which move as one part.", joint);
+                continue;
+            }
+
+            ends.Add(joint, (part, on));
+        }
+
+        BuildTree(links, ends, [.. movers.Keys]);
+        BuildMechanisms(links, ends);
+        CollectParts(links, movers);
+        return;
+
+        Entity Entity(StableId id)
+        {
+            registry.TryGetEntity(id, out var entity);
+            return entity;
+        }
+
+        // An object goes with the nearest thing around it that a joint moves.
+        int BodyOf(Entity entity)
+        {
+            var seen = new HashSet<Entity>();
+            for (Entity? current = entity; current is { } item && seen.Add(item); current = _document.GroupOf(item))
+            {
+                if (movers.TryGetValue(item, out var index))
+                {
+                    return index;
+                }
+            }
+
+            return 0;
+        }
+
+        bool IsComplete(PlannedJoint joint)
+        {
+            var (part, on) = (registry.TryGetEntity(joint.Joint.Part, out _), joint.Joint.On.IsNone || registry.TryGetEntity(joint.Joint.On, out _));
+            if (!part || !on)
+            {
+                Problem("missing_part", $"{joint.Name} joins something that is not there any more: {(part ? $"what {joint.PartName} moved on" : "the part that it moved")} is gone. Delete the joint, or give it another part with set_joint.", joint);
+                return false;
+            }
+
+            var isWhole = joint.Joint.Kind switch
+            {
+                JointKind.Gears => registry.TryGet<GearPair>(joint.Entity, out var gears) && gears is { Teeth: > 0, OnTeeth: > 0 },
+                JointKind.Cable => registry.TryGet<Cable>(joint.Entity, out var cable) && float.IsFinite(cable.Radius) && float.IsFinite(cable.OnRadius),
+                _ => true
+            };
+            if (!isWhole)
+            {
+                Problem("incomplete", $"{joint.Name} does not say how {(joint.Joint.Kind == JointKind.Gears ? "many teeth the gears have" : "the cable runs")}.", joint);
+            }
+
+            return isWhole;
+        }
+    }
+
+    // Which joint leads to which part. What closes a loop is left over and becomes a rule.
+    private void BuildTree(Link[] links, Dictionary<PlannedJoint, (int Part, int On)> ends, Entity[] bodies)
+    {
+        var leader = Enumerable.Range(0, links.Length).ToArray();
+        var next = links.Select(_ => new List<(PlannedJoint Joint, int Other)>()).ToArray();
+        // Fixed ones first, because they need no number. Then the motors, whose number is known.
+        foreach (var joint in ends.Keys.Where(joint => joint.Joint.Carries).OrderBy(joint => joint.Joint.Kind == JointKind.Fixed ? 0 : joint.Motor != null ? 1 : 2).ThenBy(joint => joint.Id))
+        {
+            ReadLimits(joint, out var limits);
+            joint.Used = new MechanismJoint { Name = joint.Name, Kind = joint.Joint.Kind, Point = joint.Pose.Position, Axis = AxisOf(joint), Limits = limits };
+            var (part, on) = ends[joint];
+            (joint.Used.Part, joint.Used.On) = (links[part], links[on]);
+            if (Find(part) == Find(on))
+            {
+                continue;
+            }
+
+            leader[Find(part)] = Find(on);
+            next[part].Add((joint, on));
+            next[on].Add((joint, part));
+        }
+
+        var isPlaced = new bool[links.Length];
+        for (var start = 0; start < links.Length; start++)
+        {
+            if (isPlaced[start])
+            {
+                continue;
+            }
+
+            isPlaced[start] = true;
+            if (start > 0)
+            {
+                links[start].Parent = links[0];
+                var circle = ends.Where(pair => pair.Key.Joint.Carries && Find(pair.Value.Part) == Find(start)).Select(pair => pair.Key).ToArray();
+                Problem("nothing_holds", $"{List(circle.Select(joint => joint.PartName).Distinct())} are only joined to each other, and nothing joins them to the level. {_document.NameOf(bodies[start - 1])} stands still so that the others can move.", circle);
+            }
+
+            var waiting = new Queue<int>([start]);
+            while (waiting.TryDequeue(out var index))
+            {
+                foreach (var (joint, other) in next[index].Where(pair => !isPlaced[pair.Other]))
+                {
+                    var link = links[other];
+                    (isPlaced[other], link.Parent) = (true, links[index]);
+                    if (joint.Joint.Kind != JointKind.Fixed)
+                    {
+                        link.Way = joint.Used!.Way = new Way(joint.Used, ends[joint].Part == other);
+                    }
+
+                    link.Path = link.Way is { } way ? [.. links[index].Path, way] : links[index].Path;
+                    waiting.Enqueue(other);
+                }
+            }
+        }
+
+        return;
+
+        int Find(int index)
+        {
+            while (leader[index] != index)
+            {
+                index = leader[index] = leader[leader[index]];
+            }
+
+            return index;
+        }
+
+        void ReadLimits(PlannedJoint joint, out (double, double)? limits)
+        {
+            var scale = joint.Joint.Kind == JointKind.Slider ? 1 : Math.PI / 180;
+            limits = _document.Registry.TryGet<JointLimits>(joint.Entity, out var own) && own.Least <= own.Most ? (own.Least * scale, own.Most * scale) : null;
+        }
+    }
+
+    // Nearly the same direction is the same direction: a level stores them with six digits, and a loop needs them exactly.
+    private Double3 AxisOf(PlannedJoint joint)
+    {
+        var axis = joint.Pose.DirectionToWorld(new Double3(0, 1, 0)).Normalized();
+        foreach (var known in _directions)
+        {
+            if (Double3.Cross(axis, known).Length < SameDirection)
+            {
+                return Double3.Dot(axis, known) > 0 ? known : -known;
+            }
+        }
+
+        _directions.Add(axis);
+        return axis;
+    }
+
+    private void BuildMechanisms(Link[] links, Dictionary<PlannedJoint, (int Part, int On)> ends)
+    {
+        // What stands still joins nothing: two machines on the same floor do not depend on each other.
+        var leader = Enumerable.Range(0, links.Length).ToArray();
+        foreach (var (part, on) in ends.Values.Where(pair => pair is { Part: > 0, On: > 0 }))
+        {
+            leader[Find(part)] = Find(on);
+        }
+
+        var order = Enumerable.Range(1, links.Length - 1).OrderBy(index => Depth(links[index])).ToLookup(Find);
+        var jointsOf = ends.ToLookup(pair => Find(pair.Value.Part > 0 ? pair.Value.Part : pair.Value.On), pair => pair.Key);
+        foreach (var group in order)
+        {
+            var own = group.Select(index => links[index]).ToArray();
+            var joints = jointsOf[group.Key].OrderBy(joint => joint.Id).ToList();
+            foreach (var joint in joints.Where(joint => joint.Joint.Carries && joint.Used!.Way == null && !IsInTree(joint)))
+            {
+                joint.Rule = joint.Used!.Loop = new Loop(joint.Used, joint.Used.Part, joint.Used.On);
+            }
+
+            foreach (var joint in joints.Where(joint => !joint.Joint.Carries))
+            {
+                joint.Rule = RuleOf(joint, links[ends[joint].Part], links[ends[joint].On]);
+            }
+
+            var mechanism = new Mechanism(links[0], own, [.. own.Select(link => link.Way).OfType<Way>()], [.. joints.Select(joint => joint.Rule).OfType<Rule>()],
+                [.. joints.Select(joint => joint.Used).OfType<MechanismJoint>()]);
+            foreach (var joint in joints)
+            {
+                joint.Mechanism = mechanism;
+            }
+
+            Mechanisms.Add(mechanism);
+        }
+
+        int Find(int index)
+        {
+            while (leader[index] != index)
+            {
+                index = leader[index] = leader[leader[index]];
+            }
+
+            return index;
+        }
+
+        static int Depth(Link link)
+        {
+            var depth = 0;
+            for (var current = link.Parent; current != null; current = current.Parent)
+            {
+                depth++;
+            }
+
+            return depth;
+        }
+
+        static bool IsInTree(PlannedJoint joint)
+        {
+            // Only a fixed one is in the tree without a way.
+            return joint.Joint.Kind == JointKind.Fixed && ((joint.Used!.Part.Parent == joint.Used.On && joint.Used.Part.Way == null) || (joint.Used.On.Parent == joint.Used.Part && joint.Used.On.Way == null));
+        }
+    }
+
+    private Rule? RuleOf(PlannedJoint joint, Link part, Link on)
+    {
+        var registry = _document.Registry;
+        var axis = AxisOf(joint);
+        var form = new MechanismJoint { Name = joint.Name, Kind = joint.Joint.Kind, Point = joint.Pose.Position, Axis = axis };
+        if (registry.TryGet<GearPair>(joint.Entity, out var pair))
+        {
+            var (center, other) = Middles(joint, part, on, pair.Other, true, true);
+            var gears = new Gears(form, part, on, center, other, pair.Teeth, pair.OnTeeth, pair.Inside);
+            if (gears.IsParallel && Double3.Cross(other - center, axis).Length > 1e-6)
+            {
+                return gears;
+            }
+
+            Problem("gear_axes", $"The gears {joint.PartName} and {joint.OnName} do not turn about parallel axes next to each other, so {joint.Name} cannot join them.", joint);
+            return null;
+        }
+
+        registry.TryGet<Cable>(joint.Entity, out var cable);
+        var (from, to) = Middles(joint, part, on, cable.Other, cable.Radius != 0, cable.OnRadius != 0);
+        var rule = new CableRule(form, part, on, from, to, cable.Radius, cable.OnRadius);
+        if (rule is { Fits: true, IsUsable: true })
+        {
+            return rule;
+        }
+
+        Problem(rule.Fits ? "cable_axes" : "cable_short", rule.Fits
+            ? $"The cable {joint.Name} lies on a wheel, but something between its ends turns about another direction than that wheel."
+            : $"There is no room for the cable {joint.Name} between {joint.PartName} and {joint.OnName}.", joint);
+        return null;
+    }
+
+    // A wheel turns about its hinge. When the joint says nearly the same place, it means that.
+    private static (Double3 Center, Double3 Other) Middles(PlannedJoint joint, Link part, Link on, Layer.Mathematics.Vector3 other, bool isWheel, bool isOtherWheel)
+    {
+        Double3 center = joint.Pose.Position;
+        var far = center + joint.Pose.DirectionToWorld(other);
+        return (isWheel ? OnAxis(part, center) : center, isOtherWheel ? OnAxis(on, far) : far);
+
+        static Double3 OnAxis(Link link, Double3 point)
+        {
+            if (link.Path.Length == 0 || link.Path[^1] is not { Slides: false } way)
+            {
+                return point;
+            }
+
+            var hinge = way.Joint;
+            var foot = hinge.Point + hinge.Axis * Double3.Dot(point - hinge.Point, hinge.Axis);
+            return (foot - point).Length < 1e-5 ? foot : point;
+        }
+    }
+
+    private void CollectParts(Link[] links, Dictionary<Entity, int> movers)
+    {
+        var objects = links.Select(_ => new List<Entity>()).ToArray();
+        var bodyOf = new Dictionary<Entity, int>();
+        foreach (var entity in _document.Objects())
+        {
+            var index = Body(entity, 0);
+            if (index > 0 && _document.KindOf(entity) is not (LevelObjectKind.Group or LevelObjectKind.Layer or LevelObjectKind.Joint))
+            {
+                objects[index].Add(entity);
+                _signature.Add((_document.IdOf(entity), (index, _document.PoseOf(entity))));
+                Sign<SolidShape>(_document.IdOf(entity), entity);
+                Sign<PrefabLink>(_document.IdOf(entity), entity);
+            }
+        }
+
+        foreach (var (entity, index) in movers.OrderBy(pair => pair.Value))
+        {
+            Parts.Add((new MovingPart(_document.IdOf(entity), objects[index]), links[index], Mechanisms.Find(mechanism => mechanism.Links.Contains(links[index]))!));
+        }
+
+        int Body(Entity entity, int depth)
+        {
+            if (bodyOf.TryGetValue(entity, out var known))
+            {
+                return known;
+            }
+
+            var index = movers.TryGetValue(entity, out var own) ? own : depth < 64 && _document.GroupOf(entity) is { } group ? Body(group, depth + 1) : 0;
+            bodyOf[entity] = index;
+            return index;
+        }
+    }
+
+    public void Problem(string code, string message, params ReadOnlySpan<PlannedJoint> joints)
+    {
+        Problems.Add(new MachineProblem(code, message, [.. joints.ToArray().Select(joint => joint.Id)]));
+    }
+
+    public static string List(IEnumerable<string> names)
+    {
+        const int most = 8;
+        var all = names.ToList();
+        return all.Count switch
+        {
+            0 => "nothing",
+            1 => all[0],
+            <= most => $"{string.Join(", ", all.Take(all.Count - 1))} and {all[^1]}",
+            _ => $"{string.Join(", ", all.Take(most))} and {all.Count - most} more"
+        };
+    }
+}
