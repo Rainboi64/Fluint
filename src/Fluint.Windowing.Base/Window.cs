@@ -32,7 +32,6 @@ public class Window : IWindow
         _logger = logger;
         
         UILayer = layer;
-        UILayer.InitializeContext(new UIContext(this, UILayer));
         
         Profiler = packet.CreateScoped<IFrameProfiler>();
 
@@ -227,11 +226,6 @@ public class Window : IWindow
 
         GestureManager = _packet.CreateScoped<IGestureManager>();
         GestureManager.Load(provider);
-    }
-
-    public void Enqueue(Action action)
-    {
-        _provider.Dispatcher.Post(action);
     }
 
     public void Puppet<T>() where T : IPuppet

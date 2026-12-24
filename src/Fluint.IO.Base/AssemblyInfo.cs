@@ -6,4 +6,4 @@
 
 using Fluint.Layer.Modularity;
 
-[assembly: ModuleSwap(SwapLevel.Live, "importers keep nothing between calls")]
+[assembly: ModuleSwap(SwapLevel.Live, "it keeps nothing between calls")]

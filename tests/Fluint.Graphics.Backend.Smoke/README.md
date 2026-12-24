@@ -21,9 +21,8 @@ Add `--verbose` to see what the backend logs and a stack trace for each failed c
 
 ## Comparing backends
 
-`--scene picture.png` draws a scene with the editor's own renderers and UI and saves it. Two backends should give
-the same picture. The grid may differ slightly where lines cross: they lie in one plane, so rounding in the depth
-test decides which one is on top. Add `--frames 5000` to run for longer and print memory use along the way.
+To compare what the editor itself draws, start Fluint twice with different backends (`--backend Metal`, `--backend GL33`)
+on the same level and take a picture with `map-screenshot`.
 
 ## Letting the API check the backend
 

@@ -111,9 +111,7 @@ public class ArchitectureTests
         Assert.True(modules.AddModule(typeof(CommandAccessPolicy)));
         Assert.True(modules.AddModule(typeof(HelpCommand)));
         Assert.True(modules.AddModule(typeof(ListCommand)));
-        Assert.True(modules.AddModule(typeof(Scene)));
-        Assert.True(modules.AddModule(typeof(Camera)));
-        Assert.True(modules.AddModule(typeof(EditorState)));
+        Assert.True(modules.AddModule(typeof(Echo)));
         Assert.True(modules.AddModule(typeof(McpCommandServer)));
         modules.AddInstance<ICommandAuditLog>(new RecordingAuditLog());
         modules.AddInstance<ILogger>(SilentLogger.Create());
@@ -124,7 +122,7 @@ public class ArchitectureTests
         // registry, the runner, the policy and the log.
         var server = Assert.Single(packet.GetInstances<ICommandServer>());
         Assert.IsType<McpCommandServer>(server);
-        Assert.Equal(["camera", "editor-state", "help", "list", "scene"],
+        Assert.Equal(["echo", "help", "list"],
             packet.GetSingleton<ICommandGateway>().List(CommandCaller.Console).Select(command => command.Descriptor.Name));
     }
 }

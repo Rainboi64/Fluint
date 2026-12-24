@@ -1,10 +1,8 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
 using Fluint.Layer.Ecs;
 using Xunit;
 using Xunit.Abstractions;
-using OldEcs = Fluint.Layer.EntityComponentSystem;
 
 namespace Fluint.Layer.Ecs.Tests;
 
@@ -23,33 +21,6 @@ public class BenchmarkTests
     public BenchmarkTests(ITestOutputHelper output)
     {
         _output = output;
-    }
-
-    // The old ECS stores components as objects behind an interface, found through a dictionary per entity.
-    private sealed class OldPosition : OldEcs.IComponent
-    {
-        public float X;
-        public float Y;
-
-        public OldEcs.IEntity Entity
-        {
-            set
-            {
-            }
-        }
-    }
-
-    private sealed class OldVelocity : OldEcs.IComponent
-    {
-        public float X;
-        public float Y;
-
-        public OldEcs.IEntity Entity
-        {
-            set
-            {
-            }
-        }
     }
 
 #if DEBUG
@@ -177,29 +148,6 @@ public class BenchmarkTests
             foreach (var entity in entities)
             {
                 registry.Get<Position>(entity).X += 1;
-            }
-        }));
-
-        // The same update on the ECS that exists today.
-        var oldEntities = new List<OldEcs.Entity>(EntityCount);
-        for (var i = 0; i < EntityCount; i++)
-        {
-            var entity = new OldEcs.Entity();
-            entity.AddComponent(new OldPosition { X = i, Y = i });
-            entity.AddComponent(new OldVelocity { X = 1, Y = 2 });
-            oldEntities.Add(entity);
-        }
-
-        Report("old Fluint.Layer.EntityComponentSystem.Entity, 2 components", Measure(() =>
-        {
-            foreach (var entity in oldEntities)
-            {
-                if (entity.GetComponent<OldPosition>(out var position)
-                    && entity.GetComponent<OldVelocity>(out var velocity))
-                {
-                    position.X += velocity.X;
-                    position.Y += velocity.Y;
-                }
             }
         }));
 

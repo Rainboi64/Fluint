@@ -287,8 +287,13 @@ public class BindingsManagerTests
     private static (Fluint.Input.Base.BindingsManager bindings, ScriptedInput input) Make()
     {
         var input = new ScriptedInput();
-        var bindings = new TestModules().CreateBindings();
+        var bindings = TestModules.CreateBindings();
         bindings.InputManager = input;
+        bindings.LoadBindings(
+        [
+            new Binding { Tag = "GRID_SIZE_INCREASE", MainCombination = [Key.KeyPadAdd, Key.LeftControl] },
+            new Binding { Tag = "MOVE_CAMERA", MainCombination = [Key.Space] }
+        ]);
         return (bindings, input);
     }
 

@@ -24,7 +24,7 @@ Fluint has scripts to automatically build and setup the file structure, mainly f
 included is also a shell script for building and running fluint in the output directory.
 
 ## Running 
-`./run.sh` builds Fluint and starts the editor. Nothing has to be copied by hand: native libraries are found inside the modules folder. It opens the map editor. The old editor is still there with `./run.sh --editor classic`; it is the one that can import models.
+`./run.sh` builds Fluint and starts the editor. Nothing has to be copied by hand: native libraries are found inside the modules folder. It opens the map editor.
 
 ### AI agents
 Start Fluint with `--mcp` and point the agent at `tools/fluint-mcp.py`, for example `claude mcp add fluint -- python3 "$PWD/tools/fluint-mcp.py"`. It reads the access token by itself and reconnects when Fluint is restarted.
@@ -37,7 +37,7 @@ Currently these modules include :
 * [``Fluint.Configuration.Base``](.) is a module that implements tools for storing, reading, and writing configurations, and the theme, which changes in real-time.
 * [``Fluint.Diagnostics.Base``](.) is a module that implements tools for logging, and debugging.
 * [``Fluint.Input.Base``](.) is a module that implements mouse, and keyboard input into Fluint.
-* [``Fluint.IO.Base``](.) is a module that implements file IO tools into Fluint, such as model importers, and exporters.
+* [``Fluint.IO.Base``](.) is a module that opens model files with Assimp. Nothing uses it yet; importing models into a level will.
 * [``Fluint.Localization.Base``](.) is a module that implements a localization/globalization system into fluint, with expandability in mind.
 * [``Fluint.SDK.Base``](.) is a module that provides a toolset to make the debugging and module creation process for developers and third-parties easier.
 * [``Fluint.SDK.Commands.Base``](.) is a module that contains the built-in console commands (the ones typed at the ``λ`` prompt).
@@ -48,11 +48,9 @@ Currently these modules include :
 * [``Fluint.Flows.*``](docs/articles/flows.md) are the modules for automata and simulations: an engine, general boxes to build them of, and commands.
 * [``Fluint.VirtualFileSystem.Base``](docs/articles/project-files.md) is the module through which everything reads and writes the files of a project.
 * [``Fluint.Tasks.Base``](.) is a module for creating scheduled tasks that run at Fluint's runtime.
-* [``Fluint.Graphics.Base``](.) is a module responsible for rendering in Fluint which is abstracted over the individual graphics APIs.
-* [``Fluint.UI.Base``](.) contains an ImGui implementation of the UI library provided by Fluint, and the panels with their docking, which people and agents use alike. See [the article](docs/articles/panels.md).
+* [``Fluint.Graphics.Base``](.) is a module with a canvas of pixels, and the frame rate in the window title.
+* [``Fluint.UI.Base``](.) contains the ImGui layer with the look of the theme, and the panels with their docking, which people and agents use alike. See [the article](docs/articles/panels.md).
 * [``Fluint.Editor.Map``](docs/articles/edit-mode.md) is the map editor. The article is about Edit mode, where one works on the corners, edges and faces of a block.
-* [``Fluint.UI.Layout.Base``](.) is the module which contains the base layout of the application.
-* [``Fluint.Logic.Base``](.) is a module which contains separate pieces of logic which are reusable across the entirety of the project.
 * [``Fluint.Work.Base``](.) is a module that runs queued background jobs, in the style of BullMQ. See [the article](docs/articles/work-queue.md).
 * [``Fluint.Work.Commands``](.) is a module that contains the console commands for the job queue (``work-list``, ``work-add`` and so on).
 * [``Fluint.Modularity.Base``](.) is a module that builds other modules from source and swaps them in while Fluint runs. It is off unless started with ``--hotswap <folder>``. See [the article](docs/articles/module-hot-swap.md).
@@ -74,28 +72,28 @@ One backend is active at a time. Choose it when starting the editor: `./run.sh -
 Everything typed at the ``λ`` prompt is a command. ``list`` shows them all, ``help <command>`` explains one, and Tab completes a command name. Arguments are given in order or by name:
 
 ```
-mesh-color 1 0.5 0
-mesh-color --r 1 --g 0.5 --b 0
+level-grid 0.25 on
+level-grid --size 0.25 --snapping on
 ```
 
 A command is a class in any module that declares its name, what it does, how much it may do, and its parameters. Help, argument checking, completion and the tool list for AI agents are all generated from that one declaration:
 
 ```csharp
-[Command("mesh-color", "Sets the base colour of every mesh in the scene.", Access = CommandAccess.Write)]
-public class MeshColorCommand : Command<MeshColorCommand.Arguments>
+[Command("level-grid", "Sets your own grid.", Access = CommandAccess.Write)]
+public class LevelGridCommand : Command<LevelGridCommand.Arguments>
 {
     public sealed class Arguments
     {
-        [Parameter("Red, from 0 to 1.", Minimum = 0, Maximum = 1)]
-        public required float R { get; init; }
-        // G and B the same way. A property without 'required' is optional; its initial value is the default.
+        [Parameter("Distance between grid lines in metres.", Minimum = 0, Maximum = 1024)]
+        public required float Size { get; init; }
+        // A property without 'required' is optional; its initial value is the default.
     }
 
     public override CommandResult Run(Arguments arguments) { ... }
 }
 ```
 
-Every command has an access level: ``Read`` (only looks), ``Write`` (changes the editor or the scene) or ``Dangerous`` (ends the program, touches files or the network, blocks, or runs other commands). A command that declares nothing is ``Dangerous``.
+Every command has an access level: ``Read`` (only looks), ``Write`` (changes the editor or the level) or ``Dangerous`` (ends the program, touches files or the network, blocks, or runs other commands). A command that declares nothing is ``Dangerous``.
 
 ## Theme
 All of Fluint has one theme: named roles for colours (``accent``, ``panel``, ``text``, ``problem``, the axes, ...) and for sizes (``window_padding``, ``frame_rounding``, ...). It is in ``configs/UI/ThemeConfiguration.json`` next to the program. It only has what differs from the defaults, for example ``{ "Version": 2, "Colors": { "Accent": "#800080" }, "Sizes": { "FrameRounding": 4 } }``; the command ``theme`` shows every name with its value and default. Edit that file while Fluint runs and the window follows; a value that makes no sense is reported and does not count.
@@ -134,7 +132,7 @@ claude mcp add --transport http fluint http://127.0.0.1:47130/mcp --header "Auth
 An agent is offered the ``Read`` and ``Write`` commands. ``Dangerous`` ones (and ``sql``, which shows raw tables) are hidden from it unless you name them in ``configs/CommandGatewayConfiguration.json``:
 
 ```json
-{ "AllowedForAgents": ["import-geometry"] }
+{ "AllowedForAgents": ["work-retry"] }
 ```
 
 An agent can also write modules, such as a new tool for the map editor, when Fluint is started with ``--hotswap <folder>``. Their code only runs after you allow it in the window, each time. See [the article](docs/articles/module-hot-swap.md).

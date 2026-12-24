@@ -15,8 +15,8 @@ namespace Fluint.Layer.Commands;
 /// </summary>
 /// <example>
 ///     <code>
-///     [Command("mesh-color", "Sets the base colour of every mesh.", Access = CommandAccess.Write)]
-///     public class MeshColor : Command&lt;MeshColor.Arguments&gt; { ... }
+///     [Command("level-grid", "Sets your own grid.", Access = CommandAccess.Write)]
+///     public class LevelGrid : Command&lt;LevelGrid.Arguments&gt; { ... }
 ///     </code>
 /// </example>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]

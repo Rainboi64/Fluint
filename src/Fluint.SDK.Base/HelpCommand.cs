@@ -32,8 +32,8 @@ public class HelpCommand : Command<HelpCommand.Arguments>
         if (string.IsNullOrWhiteSpace(arguments.Command))
         {
             return CommandResult.Text(
-                "Type a command, then its arguments:      mesh-color 1 0.5 0\n" +
-                "Arguments can also be given by name:     mesh-color --r 1 --g 0.5 --b 0\n" +
+                "Type a command, then its arguments:      level-grid 0.25 on\n" +
+                "Arguments can also be given by name:     level-grid --size 0.25 --snapping on\n" +
                 "Put quotes around text with spaces:      echo \"two words\"\n" +
                 "'list' shows every command; 'help <command>' explains one. Tab completes a command name.");
         }

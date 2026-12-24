@@ -6,5 +6,4 @@
 
 using Fluint.Layer.Modularity;
 
-[assembly: ModuleSwap(SwapLevel.RestartRequired,
-    "the window holds its frame profiler, and receivers of notifications would have to subscribe again")]
+[assembly: ModuleSwap(SwapLevel.RestartRequired, "the window holds its frame profiler")]

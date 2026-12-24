@@ -13,7 +13,7 @@ namespace Fluint.Layer.UI;
 /// </summary>
 /// <remarks>
 ///     Every class that implements this is found by the module scan. The host shows one of them, chosen with
-///     <c>--editor &lt;name&gt;</c>, so a new editor can grow beside the old one. All screens are constructed to be able to list
+///     <c>--editor &lt;name&gt;</c>, so a module can bring a screen of its own. All screens are constructed to be able to list
 ///     them, and only one is opened: do the work in <see cref="Open" />, not in the constructor.
 /// </remarks>
 [Initialization(InitializationMethod.Instanced)]
@@ -37,15 +37,6 @@ public interface IEditorScreen : IModule
     /// </summary>
     void Open(IWindow window);
 
-    /// <summary>
-    ///     Draws the screen with ImGui. Called every frame. A screen made of <see cref="Control" />s, which the UI layer
-    ///     draws by itself, has nothing to do here.
-    /// </summary>
-    /// <remarks>
-    ///     A module that should be replaceable while Fluint runs draws here and does not hand controls to the UI layer:
-    ///     the layer would hold on to the old ones.
-    /// </remarks>
-    void Draw()
-    {
-    }
+    /// <summary>Draws the screen with ImGui. Called every frame.</summary>
+    void Draw();
 }

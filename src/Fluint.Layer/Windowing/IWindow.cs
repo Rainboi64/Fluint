@@ -110,10 +110,5 @@ public interface IWindow : IModule
 
     public void Puppet<TPuppet>() where TPuppet : IPuppet;
 
-    /// <summary>
-    ///     Queues <paramref name="action" /> to run on the window's thread at the start of the next frame.
-    ///     Safe to call from any thread.
-    /// </summary>
-    public void Enqueue(Action action);
     public void SetProvider(in IWindowProvider provider);
 }

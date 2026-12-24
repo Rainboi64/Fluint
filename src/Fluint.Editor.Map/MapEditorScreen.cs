@@ -30,12 +30,11 @@ public sealed class MapEditorScreen(ModulePacket packet) : IEditorScreen, IDispo
 
     public string Name => "map";
 
-    public string Description => "The new level editor: top, front, side and 3D views, blocks and entities.";
+    public string Description => "The level editor: top, front, side and 3D views, blocks and entities.";
 
     public void Open(IWindow window)
     {
         _window = window;
-        window.UILayer.Dockspace = false;
         Map = packet.CreateInstance<MapWindow>();
     }
 
