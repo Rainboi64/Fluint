@@ -27,9 +27,10 @@ public sealed record MapAmount
 
     /// <summary>
     ///     The operation for a number in metres: a typed request, or its JSON as a string. It always starts from the level as
-    ///     it was at the beginning. It is not asked for 0, which means "as it was".
+    ///     it was at the beginning. It is not asked for 0, which means "as it was". Null when it cannot be done; then say why with
+    ///     <see cref="IMapContext.Say" />.
     /// </summary>
-    public required Func<float, object> Request
+    public required Func<float, object?> Request
     {
         get;
         init;
@@ -55,6 +56,16 @@ public sealed record MapAmount
         init;
     }
 
+    /// <summary>
+    ///     The number to begin with where the view looks along <see cref="Along" />, so that there is something to see. There the
+    ///     mouse then changes nothing, only scrolling and digits do. When null it begins at 0, and up on the screen is more.
+    /// </summary>
+    public float? Start
+    {
+        get;
+        init;
+    }
+
     /// <summary>The number never goes below this, however it is given. Null for no limit.</summary>
     public float? Least
     {
@@ -71,6 +82,13 @@ public sealed record MapAmount
 
     /// <summary>What to write beside the mouse for a number, when that is more than its length in metres.</summary>
     public Func<float, string>? Text
+    {
+        get;
+        init;
+    }
+
+    /// <summary>For the status bar: what more and less mean here. When null it says that in general words.</summary>
+    public string? Hint
     {
         get;
         init;
