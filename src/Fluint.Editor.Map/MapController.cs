@@ -38,6 +38,7 @@ public sealed class MapController : IMapContext
     private const double TouchPause = 0.25;
 
     private readonly Navigation _navigation = new();
+    private readonly ScrollSteps _scroll = new();
     private readonly IMaterialImages? _images;
     private readonly IMaterials? _materials;
     private readonly IPrefabs? _prefabs;
@@ -246,6 +247,12 @@ public sealed class MapController : IMapContext
     }
 
     public float GridStep
+    {
+        get;
+        private set;
+    }
+
+    public int Scroll
     {
         get;
         private set;
@@ -570,12 +577,29 @@ public sealed class MapController : IMapContext
         HoveredElements = [];
         MenuView = null;
 
-        if (!IsDragging)
+        // With Command, scrolling always zooms. While flying, the wheel sets the speed.
+        var takesScroll = HasPointer && under == View.Kind && keyboard && !input.IsCommandHeld() && !_navigation.IsBusy
+                          && (Transform.IsRunning || Ask(tool => tool.TakesScroll(this) ? "yes" : "") == "yes");
+        Scroll = _scroll.Update(takesScroll, frame, fingers);
+        if (_scroll.IsTaken)
         {
-            _navigation.Update(State, Session, View, HasPointer, SelectionBounds?.Center ?? View.Camera.Target, frame, Keys, fingers.IsTouchpadScroll);
+            fingers = fingers with { PanDelta = Vector2.Zero, GlideDelta = Vector2.Zero, IsTouchpadScroll = false, IsScrollInverted = false };
+            fingers = fingers == new GestureSnapshot { HasBegun = true, WheelNotches = fingers.WheelNotches } ? default : fingers;
+        }
+
+        // What follows the mouse with no button held leaves the buttons to the view.
+        if (!IsDragging || (Transform.IsRunning && Transform.LeavesView))
+        {
+            var isIn = HasPointer && (!Transform.IsRunning || under == View.Kind);
+            _navigation.Update(State, Session, View, isIn, SelectionBounds?.Center ?? View.Camera.Target, frame, Keys, fingers.IsTouchpadScroll);
             Follow(fingers, input, time, under, pointer, isHeld);
             View = ViewOf(State.ActiveView, pane.Size);
-            if (_navigation.WasClicked && HasPointer)
+            if (_navigation.WasClicked && Transform.IsRunning)
+            {
+                Transform.Cancel(this);
+                frame.ConsumeAll();
+            }
+            else if (_navigation.WasClicked && HasPointer && Ask(tool => tool.GiveUp(this) ? "yes" : "") != "yes")
             {
                 MenuView = View.Kind;
                 Actions.SelectForMenu(SelectTool.Choices(this, Pick(Pointer), input.IsAltHeld()).FirstOrDefault());
@@ -762,6 +786,7 @@ public sealed class MapController : IMapContext
     // The tool may be one of a module that is gone already, and it may have been in the middle of a drag.
     private void StopTool()
     {
+        Transform.Cancel(this); // It may be doing something for the tool.
         try
         {
             _activeTool?.Cancel(this);

@@ -43,6 +43,9 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
     // A line drawn by hand may be out by this much, in points of the screen, when points that add nothing are left out.
     private const float Smoothness = 1.5f;
 
+    // The largest width and spacing there is.
+    private const float MostMetres = 1000;
+
     private readonly List<Vector3> _hand = [];
     private MapHit _first;
     private (long Project, IReadOnlyList<string> Names) _flowNames = (-1, []);
@@ -76,7 +79,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
 
         var keys = MapKeys.Of(context);
         var (name, cancel) = (FlowFiles.NameOf(brush.Flow), keys.NameOf(MapKeys.Cancel));
-        return _isDown ? _problem ?? $"{(brush.Kind == StrokeKind.Point && _points.Length > 0 ? $"{_plan.Length} × {name}   " : "")}Shift: straight   {cancel}: give up"
+        return _isDown ? _problem ?? $"{(brush.Kind == StrokeKind.Point && _points.Length > 0 ? $"{_plan.Length} × {name}   Scroll: {(brush.Width > 0 ? "width" : "distance")} {Snapping.Metres(brush.Width > 0 ? brush.Width : brush.Spacing)}   " : "")}Shift: straight   {cancel}: give up"
             : brush.Kind switch
             {
                 StrokeKind.Point => $"Click or drag to plant {name}   Shift: straight   {MapKeys.Command}: no snapping",
@@ -123,6 +126,15 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
             return;
         }
 
+        if (context.Scroll != 0)
+        {
+            // A wide stroke gets wider, a thin one gets its things further apart. Shift means straight here, so there are no finer steps.
+            var step = Snapping.ScrollStep(context, false);
+            context.State.Brush = brush.Width > 0
+                ? brush with { Width = Math.Clamp(Snapping.Next(brush.Width, 0, step, context.Scroll), step, MostMetres) }
+                : brush with { Spacing = Math.Clamp(Snapping.Next(brush.Spacing, 0, step, context.Scroll), step, MostMetres) };
+        }
+
         Follow(context, input);
         Plan(context);
         if (!input.Raw.IsMouseButtonHeld(MouseButton.Left))
@@ -153,6 +165,11 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
         {
             DrawPlanted(painter, pose.Position, pose.DirectionToWorld(new Layer.Levels.Geometry.Double3(0, 1, 0)).ToVector3(), color);
         }
+    }
+
+    public bool TakesScroll(IMapContext context)
+    {
+        return _isDown && context.State.Brush.Kind == StrokeKind.Point;
     }
 
     public void Cancel(IMapContext context)

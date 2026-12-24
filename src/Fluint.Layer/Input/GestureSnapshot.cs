@@ -44,6 +44,36 @@ public readonly record struct GestureSnapshot
         init;
     }
 
+    /// <summary>
+    ///     The part of <see cref="PanDelta" /> that came after the fingers were lifted. It suits a picture that glides on, and
+    ///     nothing that is being measured.
+    /// </summary>
+    public Vector2 GlideDelta
+    {
+        get;
+        init;
+    }
+
+    /// <summary>
+    ///     How many notches the mouse wheel was turned, positive when its top went away from the hand, whatever the direction of
+    ///     scrolling is set to. 0 where the system does not tell notches: then only the wheel's own scrolling is known.
+    /// </summary>
+    public int WheelNotches
+    {
+        get;
+        init;
+    }
+
+    /// <summary>
+    ///     The system turns scrolling around, which macOS calls natural: fingers that go away from the hand give a negative
+    ///     y. False where the system does not tell.
+    /// </summary>
+    public bool IsScrollInverted
+    {
+        get;
+        init;
+    }
+
     /// <summary>The fingers were just put down for something new.</summary>
     public bool HasBegun
     {
@@ -58,6 +88,6 @@ public readonly record struct GestureSnapshot
         init;
     }
 
-    /// <summary>Whether nothing happened.</summary>
-    public bool IsEmpty => this == default;
+    /// <summary>Whether nothing happened on the touchpad.</summary>
+    public bool IsEmpty => this with { WheelNotches = 0, IsScrollInverted = false } == default;
 }

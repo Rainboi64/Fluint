@@ -162,7 +162,7 @@ public static class ScenePicker
             }
 
             var nearest = float.PositiveInfinity;
-            var (corner, direction) = (0, Vector3.Zero);
+            var (corner, direction, skin) = (0, Vector3.Zero, default(SceneSkin));
             foreach (var face in item.Faces)
             {
                 // The back of a face is not drawn, so it cannot be clicked: one looks through it.
@@ -177,14 +177,14 @@ public static class ScenePicker
                         item.Points[face.Corners[face.Triangles[i + 1]]], item.Points[face.Corners[face.Triangles[i + 2]]]);
                     if (distance < nearest)
                     {
-                        (nearest, corner, direction) = (distance, face.Corners[0], face.Normal);
+                        (nearest, corner, direction, skin) = (distance, face.Corners[0], face.Normal, face.Skin);
                     }
                 }
             }
 
             if (float.IsFinite(nearest))
             {
-                hits.Add((new MapHit(item.Id, ray.At(nearest), false) { Piece = item.PieceAt(corner), Direction = direction }, nearest));
+                hits.Add((new MapHit(item.Id, ray.At(nearest), false) { Piece = item.PieceAt(corner), Direction = direction, Face = item.Solid == null ? null : skin.Solid?.Faces[skin.Face].Id }, nearest));
             }
         }
 
