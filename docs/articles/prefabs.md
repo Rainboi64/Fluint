@@ -83,7 +83,7 @@ So that no file can freeze Fluint, there are limits, counted before anything is 
 |---|---|
 | Prefabs inside each other | 8 |
 | Objects in a prefab, with what is in prefabs inside it | 20,000 |
-| Objects in a level, with what is in copies | 100,000 |
+| Objects in copies and pieces of living things, in a level | 1,000,000 |
 | Different prefabs in a level | 1000 |
 | Size of a prefab file | 20 MB |
 | `size` of a copy | 0.001 to 1000 |
