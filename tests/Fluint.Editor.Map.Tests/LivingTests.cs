@@ -84,16 +84,16 @@ public class LivingTests(ITestOutputHelper output)
 
         // Another piece with one click: any point where one is drawn and the trunk is not.
         var item = map.Map.Scene.Find(map.Session.Inside)!;
-        var branch = item.Parts.First(part => part.Name.StartsWith("branch", StringComparison.Ordinal)).First;
+        var branch = item.Parts.First(part => part.Name.StartsWith("trunk/branch", StringComparison.Ordinal)).First;
         map.Frame(60);
         map.Click(LevelView.Front, (item.Points[branch + 6] + item.Points[branch + 7]) / 2);
-        Assert.StartsWith("branch", map.Map.Piece!.Value.Name);
+        Assert.StartsWith("trunk/branch", map.Map.Piece!.Value.Name);
         Assert.Equal(["oak"], map.Selected());
 
         // Out again, and what was picked is still picked. Then a click is the whole tree.
         map.Press(Key.Escape);
         Assert.False(map.Map.Inside.IsOn);
-        Assert.StartsWith("branch", map.Map.Piece!.Value.Name);
+        Assert.StartsWith("trunk/branch", map.Map.Piece!.Value.Name);
         map.Frame(60);
         map.Click(LevelView.Front, on);
         Assert.Null(map.Map.Piece);
