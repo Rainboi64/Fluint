@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="xunit" Version="2.9.3"/>
+        <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0"/>
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Storage\Fluint.Storage.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Jobs.Base\Fluint.Jobs.Base.csproj"/>
+        <!--
+            Built before the tests but not referenced: the tests cannot name a class of a module, only ask for its
+            contract, exactly like the program. The DLLs are put into a folder that the module loader scans.
+        -->
+        <ProjectReference Include="..\..\src\Fluint.Flows.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="FlowModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="FlowModule"/>
+        <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="FlowModule"/>
+        <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="FlowModule"/>
+        <Content Include="..\..\samples\flows\*.flow" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
+    </ItemGroup>
+    <Target Name="CopyModules" AfterTargets="Build">
+        <Copy SourceFiles="@(FlowModule)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
+    </Target>
+</Project>
