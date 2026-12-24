@@ -9,7 +9,17 @@ An agent that works in the level has a cursor like a person. You see where it is
 
 The names are at the right end of the menu bar. Click them to follow an agent in the 3D view, or to hide all of this. Following stops as soon as you move that camera. An agent cannot turn it on.
 
-None of this is in the level file or in the undo history, and it does not mark the level as changed. The cursors of people who joined a [shared level](multiplayer.md) are not shown yet.
+None of this is in the level file or in the undo history, and it does not mark the level as changed. 
+## In a shared level
+
+In a [shared level](multiplayer.md) everybody sees everybody: people and their agents, who are called "Ann's agent" and have Ann's colour and a star.
+
+- The colour comes from the host, so Ann looks the same to all. Only where it would look like your own selection in your theme does she get another one. Your own agents make room for it.
+- Who points in a flat view is shown in the views of that direction and of the one against it, such as Top and Bottom. Nobody can tell how deep they mean, so the 3D view doesn't show them. Agents, and people who point in the 3D view, are shown everywhere.
+- What somebody is dragging has an outline in their colour until they let go. Nobody else can change it meanwhile.
+- A person can be followed like an agent, while they point in the 3D view.
+- Pointers are sent at most ten times a second. Whoever leaves or loses the connection disappears for everybody.
+- Somebody who has several agents shows the one that worked last.
 
 ## For agents
 
@@ -31,6 +41,7 @@ Everything is plain data in `Fluint.Layer`, without events:
 | Part | Has |
 |---|---|
 | `LevelSession.Work` | where this user points, since when, their note, and what they changed last. `Version` is another number after every change |
+| `LevelSharing.WorkOf` | the same for people and agents at another program; null for whoever is gone |
 | `MapState.Others` | whether the views show others, and whom the 3D view follows |
 
 `ILevelEditor` fills in the work of agents after every edit, so an operation in a module of yours needs nothing for it. A command calls `Session.Work.PointAt(place)` when it is about a place.

@@ -5,6 +5,7 @@
 //
 
 using System.Numerics;
+using System.Text.Json;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 
@@ -24,6 +25,12 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
     public bool IsUsed { get; private set; }
 
     public string All => string.Join('\n', Seen.Select(control => control.Text));
+
+    public string Panel => "";
+
+    public JsonElement? State => null;
+
+    public JsonElement? Note { get; set; }
 
     public bool IsContinuing => false;
 
@@ -150,7 +157,9 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
     public bool TextField(string id, ref string text, string? label = null, string? placeholder = null, bool whileTyping = false, string? hint = null,
         bool focus = false)
     {
-        throw new NotSupportedException();
+        var isUsed = Show(id, text);
+        text = isUsed ? value! : text;
+        return isUsed;
     }
 
     public bool Color(string id, ref uint color, string? label = null, string? hint = null)

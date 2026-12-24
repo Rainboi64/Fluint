@@ -141,6 +141,8 @@ public sealed class HostileTests : IDisposable
     [InlineData("""{"is":"edit","number":1,"agent":false,"drag":0,"objects":[{"id":"a-1","parts":{"x":null}}]}""")]
     [InlineData("""{"is":"edit","number":1,"agent":false,"drag":0,"objects":[{"id":"a-1","parts":{}},{"id":"a-1","parts":{}}]}""")]
     [InlineData("""{"is":"look","person":null,"agent":null}""")]
+    [InlineData("""{"is":"look","person":{"selected":[],"camera":[0,0,0,0,0,0,0],"pointer":{"x":"NaN","y":0,"z":0,"number":1,"age":0}},"agent":{"selected":[],"camera":[0,0,0,0,0,0,0]}}""")]
+    [InlineData("""{"is":"look","person":{"selected":[],"camera":[0,0,0,0,0,0,0],"pointer":{"x":0,"y":0,"z":0,"number":1,"age":0,"view":7}},"agent":{"selected":[],"camera":[0,0,0,0,0,0,0]}}""")]
     [InlineData("""{"is":"look","person":{"selected":[],"camera":[0,0,0,0,0,0,1e30]},"agent":{"selected":[],"camera":[0,0,0,0,0,0,0]}}""")]
     [InlineData("""{"is":"begin","number":1,"agent":false,"drag":1,"objects":["none"]}""")]
     public void NonsenseIsNoMessage(string text)
@@ -154,6 +156,11 @@ public sealed class HostileTests : IDisposable
     [InlineData("""{"is":"begin","number":1,"agent":false,"drag":-1,"objects":[]}""")]
     [InlineData("""{"is":"accepted","number":1,"sequence":1}""")]
     [InlineData("""{"is":"look","person":{"selected":[],"view":"<b>","camera":[0,0,0,0,0,0,0]},"agent":{"selected":[],"camera":[0,0,0,0,0,0,0]}}""")]
+    [InlineData("""{"is":"look","person":{"selected":[],"camera":[0,0,0,0,0,0,0],"pointer":{"x":1e30,"y":0,"z":0,"number":1,"age":0}},"agent":{"selected":[],"camera":[0,0,0,0,0,0,0]}}""")]
+    [InlineData("""{"is":"look","person":{"selected":[],"camera":[0,0,0,0,0,0,0],"pointer":{"x":1e300,"y":0,"z":0,"number":1,"age":0}},"agent":{"selected":[],"camera":[0,0,0,0,0,0,0]}}""")]
+    [InlineData("""{"is":"look","person":{"selected":[],"camera":[0,0,0,0,0,0,0],"pointer":{"x":0,"y":0,"z":0,"number":1,"age":-5}},"agent":{"selected":[],"camera":[0,0,0,0,0,0,0]}}""")]
+    [InlineData("""{"is":"look","person":{"selected":[],"camera":[0,0,0,0,0,0,0],"pointer":{"x":0,"y":0,"z":0,"number":1,"age":9000000000000000000}},"agent":{"selected":[],"camera":[0,0,0,0,0,0,0]}}""")]
+    [InlineData("""{"is":"look","person":{"selected":[],"camera":[0,0,0,0,0,0,0],"pointer":{"x":0,"y":0,"z":0,"number":1,"age":0,"note":"012345678901234567890123456789012345678901234567890123456789012345678901234567890"}},"agent":{"selected":[],"camera":[0,0,0,0,0,0,0]}}""")]
     [InlineData("""{"is":"welcome","you":1,"peer":"1"}""")]
     [InlineData("""{"is":"hello","version":1,"code":"x","name":"y"}""")]
     public void WhoBreaksTheRulesIsDisconnectedAndNobodyElse(string text)

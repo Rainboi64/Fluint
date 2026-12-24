@@ -17,6 +17,8 @@ Fluint has scripts to automatically build and setup the file structure, mainly f
 
 included is also a shell script for building and running fluint in the output directory.
 
+These two configurations, and so `./build.sh` and `./run.sh`, build everything in `src` but not the tests or `Game`. `dotnet build` without a configuration builds the whole solution, tests included, and `dotnet test tests/<name>` builds what that test needs. `dotnet sln add` puts a new project into every configuration. That is right for a module; for a test project, remove its `With Modules Setup` lines that end in `Build.0` from `Fluint.sln`. `SolutionTests` in `tests/Fluint.Layer.Tests` names them if they were forgotten.
+
 ## Running
 
 `./run.sh` builds Fluint and starts the editor. Nothing has to be copied by hand: native libraries are found inside the modules folder. It opens the map editor.
@@ -35,7 +37,7 @@ Currently these modules include :
 - [`Fluint.Flows.*`](articles/flows.md) are the modules for automata and simulations: an engine, general boxes to build them of, commands, and the [panel](articles/flow-panel.md) to draw them in.
 - [`Fluint.Machines.*`](articles/machines.md) are the modules for mechanisms that run: an exact engine for joints, gears and cables, operations, commands, and what the map editor shows of them.
 - [`Fluint.Growing`](articles/living-things.md) grows objects such as trees from a flow and keeps them alive. [The brush](articles/brush.md) paints with them.
-- [`Fluint.Chat`](articles/chat.md) is a module that lets a person write to an AI agent that builds in the level. `Fluint.Chat.Claude` is the agent for Claude, and `Fluint.Chat.Panel` the panel.
+- [`Fluint.Chat`](articles/chat.md) is a module that lets a person write to an AI agent that builds in the level. `Fluint.Chat.Claude` is the agent for Claude, `Fluint.Chat.Connected` lets an agent answer that you run yourself, and `Fluint.Chat.Panel` the panel.
 - [`Fluint.Levels.Looks`](articles/view-looks.md) is a module with the ways a view can draw a level: lines, X-ray, blueprint, sketch and more.
 - [`Fluint.Commander`](articles/commander.md) is a module with the box that finds everything, runs every command and asks the AI agent.
 - [`Fluint.Secrets`](articles/chat.md#keys) is a module that keeps API keys in the keychain of the system.
@@ -45,7 +47,7 @@ Currently these modules include :
 - [`Fluint.SDK.Base`](.) is a module that provides a toolset to make the debugging and module creation process for developers and third-parties easier.
 - [`Fluint.Tasks.Base`](.) is a module for creating scheduled tasks that run at Fluint's runtime.
 - [`Fluint.Graphics.Base`](.) is a module with a canvas of pixels, and the frame rate in the window title.
-- [`Fluint.UI.Base`](.) contains the ImGui layer with the look of the theme, and the panels.
+- [`Fluint.UI.Base`](.) contains the ImGui layer with the look of the theme, and the [panels](articles/panels.md), such as the [views](articles/views.md) of the level.
 
 There are also engine modules, which house components for rendering in different APIs, and these include :
 

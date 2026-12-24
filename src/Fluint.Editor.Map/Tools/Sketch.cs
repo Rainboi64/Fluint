@@ -14,7 +14,7 @@ using Fluint.Layer.Mathematics;
 namespace Fluint.Editor.Map.Tools;
 
 /// <summary>Lines that are drawn one after the other until they close. It does the geometry and knows nothing of the level.</summary>
-internal sealed class Sketch(SketchPlane plane, Vector2 begin, LevelView view)
+internal sealed class Sketch(SketchPlane plane, Vector2 begin, string view)
 {
     /// <summary>How near to the first point a click closes the shape, in points of the screen.</summary>
     public const float CloseReach = 12;
@@ -33,8 +33,12 @@ internal sealed class Sketch(SketchPlane plane, Vector2 begin, LevelView view)
 
     public SketchPlane Plane => plane;
 
-    /// <summary>The view it was begun in. Its points are set there.</summary>
-    public LevelView View => view;
+    /// <summary>The view it was begun in. Its points are set there, and in another one only when that is closed.</summary>
+    public string View
+    {
+        get;
+        set;
+    } = view;
 
     public Vector2 Start
     {

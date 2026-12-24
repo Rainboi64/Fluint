@@ -160,7 +160,7 @@ public sealed class MachineViewTests : IDisposable
     [Fact]
     public void TheButtonsAreInTheViewOnlyWhenThereIsAJoint()
     {
-        var bar = _map.Map.State.Panes[LevelView.Perspective].Position + new Vector2(199, 20);
+        var bar = _map.Map.State.Panes[LevelView.Perspective.Id()].Position + new Vector2(199, 20);
         void ClickBar(float x)
         {
             _map.Input.MouseLocation = bar + new Vector2(x, 0);
@@ -181,10 +181,10 @@ public sealed class MachineViewTests : IDisposable
 
         // The window empties the list of views before it draws them, and a view is in it only from its own turn on.
         var panes = _map.Map.State.Panes;
-        var perspective = panes[LevelView.Perspective];
-        panes.Remove(LevelView.Perspective);
-        Assert.All(panes.Keys, view => Assert.Empty(Drawn(view).Fills));
-        panes[LevelView.Perspective] = perspective;
+        var perspective = panes[LevelView.Perspective.Id()];
+        panes.Remove(LevelView.Perspective.Id());
+        Assert.All(panes.Keys, view => Assert.Empty(Drawn(_map.Map.State.DirectionOf(view)).Fills));
+        panes[LevelView.Perspective.Id()] = perspective;
 
         ClickBar(0);
         Assert.Equal(MotionState.Playing, Motion.State);
@@ -250,7 +250,7 @@ public sealed class MachineViewTests : IDisposable
 
     private OthersTests.Paper Drawn(LevelView view)
     {
-        var paper = new OthersTests.Paper(_map.Map.ViewOf(view)!);
+        var paper = new OthersTests.Paper(_map.Map.ViewOf(_map.Of(view))!);
         _map.Map.Draw(paper);
         return paper;
     }

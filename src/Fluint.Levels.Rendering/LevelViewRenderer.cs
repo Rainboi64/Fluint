@@ -212,13 +212,16 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
         var (title, across, down) = options.View switch
         {
             LevelView.Top => ("TOP", "X (east >)", "Z (south v)"),
+            LevelView.Bottom => ("BOTTOM, looking up", "X (east >)", "Z (south ^)"),
             LevelView.Front => ("FRONT, looking north", "X (east >)", "Y (up ^)"),
-            LevelView.Side => ("SIDE, looking east", "Z (south >)", "Y (up ^)"),
+            LevelView.Back => ("BACK, looking south", "X (< east)", "Y (up ^)"),
+            LevelView.Left => ("LEFT, looking east", "Z (south >)", "Y (up ^)"),
+            LevelView.Right => ("RIGHT, looking west", "Z (< south)", "Y (up ^)"),
             _ => ("3D", "", "")
         };
         if (options.Section is { } section)
         {
-            title += $", cut at {(options.View switch { LevelView.Front => "Z", LevelView.Side => "X", _ => "Y" })}={Number(section)}";
+            title += $", cut at {(options.View switch { LevelView.Front or LevelView.Back => "Z", LevelView.Left or LevelView.Right => "X", _ => "Y" })}={Number(section)}";
         }
 
         title += $"  grid {Number(plot.Step)} m";
@@ -618,9 +621,11 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
         /// <summary>The coordinate and pixel of each vertical grid line.</summary>
         public IEnumerable<(double Value, double Pixel)> LinesAcross(double step)
         {
-            var middle = Double3.Dot(_center, _right);
-            return Lines(step, middle + (Left - (Left + Right) / 2.0) / Camera.Scale, middle + (Right - (Left + Right) / 2.0) / Camera.Scale,
-                value => (Left + Right) / 2.0 + (value - middle) * Camera.Scale);
+            // From behind and from the right the coordinates grow to the left.
+            var sign = _right.X + _right.Y + _right.Z;
+            var middle = Double3.Dot(_center, _right) * sign;
+            var half = (Right - Left) / 2.0 / Camera.Scale;
+            return Lines(step, middle - half, middle + half, value => (Left + Right) / 2.0 + (value - middle) * sign * Camera.Scale);
         }
 
         /// <summary>The coordinate and pixel of each horizontal grid line.</summary>

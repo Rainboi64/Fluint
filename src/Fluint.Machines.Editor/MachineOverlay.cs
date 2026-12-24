@@ -31,7 +31,7 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
     private (LevelDocument? Document, string? Text) _said;
 
     // Decided before the views are drawn: while they are, the list of them only has those that came first.
-    private LevelView _barView = LevelView.Perspective;
+    private string? _barView;
 
     private enum Part
     {
@@ -87,7 +87,7 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
             painter.Label(painter.Pointer!.Value + new Vector2(0, -20), context.Document.NameOf(entity), ThemeColor.Text);
         }
 
-        if (painter.View.Kind == _barView)
+        if (painter.View.Id == _barView)
         {
             DrawBar(motion, painter);
         }
@@ -170,10 +170,10 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
     // Play, Pause and Stop
     // ---------------------------------------------------------------------------------------------------------
 
-    private static LevelView ViewOf(IMapContext context)
+    // One is enough: the first 3D view on the screen, or else the first view.
+    private static string? ViewOf(IMapContext context)
     {
-        var panes = context.State.Panes;
-        return panes.ContainsKey(LevelView.Perspective) || panes.Count == 0 ? LevelView.Perspective : panes.Keys.Min();
+        return context.State.Panes.Keys.OrderBy(view => context.State.DirectionOf(view) != LevelView.Perspective).ThenBy(view => view.Length).ThenBy(view => view, StringComparer.Ordinal).FirstOrDefault();
     }
 
     private static (Vector2 From, float Width) PlaceOf(LevelMotion motion, MapView view)
@@ -184,7 +184,7 @@ public sealed class MachineOverlay(IMachines? machines = null, ILocalizationMana
 
     private Part PartAt(IMapContext context, Vector2 point)
     {
-        if (context.View.Kind != _barView)
+        if (context.View.Id != _barView)
         {
             return Part.None;
         }

@@ -30,7 +30,7 @@ public sealed class MapEditorScreen(ModulePacket packet) : IEditorScreen, IDispo
 
     public string Name => "map";
 
-    public string Description => "The level editor: top, front, side and 3D views, blocks and entities.";
+    public string Description => "The level editor: as many views from any direction as you like, blocks and entities.";
 
     public void Open(IWindow window)
     {

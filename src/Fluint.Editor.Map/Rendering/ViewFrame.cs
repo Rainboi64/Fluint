@@ -91,7 +91,10 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
 
     public void DrawFaces(FacePass pass)
     {
-        Add(pass);
+        foreach (var part in pass.Shader == null ? MaterialsLook.Faces : [pass])
+        {
+            Add(part);
+        }
     }
 
     public void DrawLines(LinePass pass)

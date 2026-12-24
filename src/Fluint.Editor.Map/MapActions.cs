@@ -273,11 +273,17 @@ public sealed class MapActions(MapController map)
     public void AddEntity(string className)
     {
         var target = map.View.Camera.Target;
-        var position = map.Session.Grid.SnapPoint(map.View.Kind is LevelView.Top or LevelView.Perspective
+        var position = map.Session.Grid.SnapPoint(map.View.Direction is LevelView.Top or LevelView.Bottom or LevelView.Perspective
             ? new Vector3(target.X, 0, target.Z)
             : target);
+        var form = map.FormOf(className);
+        if (form?.StartsAbove == true && map.Scene.VisibleBounds() is { } level)
+        {
+            position.Y = MathF.Ceiling(level.Max.Y) + 1;
+        }
+
         if (map.ExecuteJson(LevelJson.Serialize(new Dictionary<string, object>
-                { ["op"] = "create_entity", ["class"] = className, ["position"] = position })) is { } result)
+                { ["op"] = "create_entity", ["class"] = className, ["position"] = position, ["rotation"] = form?.FirstRotation ?? Vector3.Zero })) is { } result)
         {
             map.Session.Selection = SelectTool.Outermost(map, result);
         }
@@ -333,17 +339,12 @@ public sealed class MapActions(MapController map)
             return;
         }
 
-        foreach (var kind in Enum.GetValues<LevelView>())
+        foreach (var (id, info) in map.State.Views)
         {
             // A view that is not shown has no size yet; when it is shown it fits closely enough.
-            var view = map.ViewOf(kind) ?? MapView.Of(map.Session, kind, new Vector2(800, 600));
-            map.Session.Cameras[MapView.NameOf(kind)] = view.Framing(bounds);
+            var view = map.ViewOf(id) ?? MapView.Of(map.Session, id, info.Direction, new Vector2(800, 600));
+            map.Session.Cameras[id] = view.Framing(bounds);
         }
-    }
-
-    public void ToggleMaximised(LevelView view)
-    {
-        map.State.Maximised = map.State.Maximised == null ? view : null;
     }
 
     /// <summary>Reacts to the keyboard. Called when neither a camera nor a tool used the key.</summary>
@@ -389,7 +390,7 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.Hide, HideSelection);
         yield return (MapKeys.ShowAll, ShowAll);
         yield return (MapKeys.Frame, Frame);
-        yield return (MapKeys.Maximise, () => ToggleMaximised(map.State.ActiveView));
+        yield return (MapKeys.Maximise, () => map.Fill?.Invoke());
         yield return (MapKeys.NextLook, () => map.Looks?.Next(map.State.ActiveView));
         yield return (MapKeys.GridSmaller, () => SetGrid(map.Session.Grid.Size / 2));
         yield return (MapKeys.GridLarger, () => SetGrid(map.Session.Grid.Size * 2));

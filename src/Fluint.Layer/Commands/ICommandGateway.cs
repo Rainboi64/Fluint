@@ -48,6 +48,31 @@ public interface ICommandGateway : IModule
     /// <summary>Runs a command with the words a person typed after its name.</summary>
     /// <inheritdoc cref="Invoke(CommandCaller, string, JsonElement)" path="/returns" />
     CommandResult Invoke(CommandCaller caller, string name, IReadOnlyList<string> tokens);
+
+    /// <summary>
+    ///     Lets somebody stand around every command that <paramref name="caller" /> runs from now on, for example to note what a
+    ///     connected agent does for a chat. It changes no rights: only what the policy allows gets there. Who followed this caller
+    ///     before does not any more.
+    /// </summary>
+    /// <returns>Dispose it to stop following.</returns>
+    IDisposable Follow(CommandCaller caller, ICommandFollower follower);
+
+    /// <summary>For a server: this caller has disconnected. Whoever follows them hears it.</summary>
+    void Leave(CommandCaller caller);
+}
+
+/// <summary>Stands around the commands of one caller. See <see cref="ICommandGateway.Follow" />.</summary>
+public interface ICommandFollower
+{
+    /// <summary>Called instead of the command, on the thread that asked for it. Not for commands which a command runs itself.</summary>
+    /// <param name="command">What was asked for.</param>
+    /// <param name="arguments">The arguments as JSON, or null.</param>
+    /// <param name="run">Runs the command and returns its result.</param>
+    /// <returns>What the caller gets.</returns>
+    CommandResult Run(CommandDescriptor command, string arguments, Func<CommandResult> run);
+
+    /// <summary>The caller has disconnected and will not come back.</summary>
+    void Left();
 }
 
 /// <summary>

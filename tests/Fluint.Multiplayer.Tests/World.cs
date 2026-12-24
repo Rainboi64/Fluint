@@ -156,14 +156,21 @@ internal sealed class World : IDisposable
 }
 
 /// <summary>A guest's program, and both ends of its connection.</summary>
-internal sealed class Player(string name)
+internal sealed class Player(string name, MapState map)
 {
+    public Player(string name) : this(name, new MapState())
+    {
+    }
+
+    /// <summary>The views on their screen.</summary>
+    public MapState Map => map;
+
     private readonly Queue<byte[]> _toGuest = [];
     private readonly Queue<byte[]> _toHost = [];
 
     public string Name => name;
 
-    public GuestSide Side { get; } = new(new Line(false), new MapState());
+    public GuestSide Side { get; } = new(new Line(false), map);
 
     public Line AtHost { get; } = new(true);
 

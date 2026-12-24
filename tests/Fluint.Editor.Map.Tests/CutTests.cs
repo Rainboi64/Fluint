@@ -42,8 +42,11 @@ public class CutTests
     {
         return view switch
         {
+            LevelView.Bottom => ([V(0, 0, 0), V(1, 0, 0), V(1, 0, 1), V(0, 0, 1)], -Vector3.UnitY),
+            LevelView.Back => ([V(0, 0.5f, -2), V(1, 0.5f, -2), V(1, 1.5f, -2), V(0, 1.5f, -2)], -Vector3.UnitZ),
             LevelView.Front => ([V(0, 0.5f, 2), V(1, 0.5f, 2), V(1, 1.5f, 2), V(0, 1.5f, 2)], Vector3.UnitZ),
-            LevelView.Side => (Side(-MathF.Sign(new MapView(LevelView.Side, new LevelCamera(), Vector2.One).Forward.X)), Vector3.UnitX * -MathF.Sign(new MapView(LevelView.Side, new LevelCamera(), Vector2.One).Forward.X)),
+            LevelView.Left => (Side(-1), -Vector3.UnitX),
+            LevelView.Right => (Side(1), Vector3.UnitX),
             _ => ([V(0, 2, 0), V(1, 2, 0), V(1, 2, 1), V(0, 2, 1)], Vector3.UnitY)
         };
 
@@ -98,7 +101,7 @@ public class CutTests
     private static string[] Labels(MapDriver map, LevelView view)
     {
         var painter = DispatchProxy.Create<IMapPainter, Painter>();
-        ((Painter)(object)painter).Shown = map.Map.ViewOf(view)!;
+        ((Painter)(object)painter).Shown = map.Map.ViewOf(map.Of(view))!;
         map.Map.Draw(painter);
         return [.. ((Painter)(object)painter).Texts];
     }
@@ -161,7 +164,7 @@ public class CutTests
 
         Assert.Contains("right through", Labels(map, view));
         Done(map);
-        Assert.Equal(view is LevelView.Top or Space ? 30 : 28, Volume(map), 2);
+        Assert.Equal(view is LevelView.Top or LevelView.Bottom or Space ? 30 : 28, Volume(map), 2);
         Assert.Equal(["a"], Names(map));
         map.Press(Key.LeftSuper, Key.Z);
 
@@ -196,11 +199,11 @@ public class CutTests
     [Theory]
     [InlineData(LevelView.Top)]
     [InlineData(LevelView.Front)]
-    [InlineData(LevelView.Side)]
+    [InlineData(LevelView.Left)]
     public void AFlatViewBeginsWithAnInset_AndTheMouseDoesNotChangeIt(LevelView view)
     {
         using var map = OnBlock();
-        var camera = map.Session.Cameras[MapView.NameOf(view)];
+        var camera = map.Session.Cameras[view.Id()];
         DrawIt(map, view, false, On(view).Corners);
         Assert.Equal(31.5, Volume(map), 3);
         map.Input.MouseLocation += new Vector2(3, 35);
@@ -211,7 +214,7 @@ public class CutTests
         map.Wheel(1); // And out.
         Assert.Contains("0.5 m", Labels(map, view));
         Assert.Equal(["a", "box-1"], Names(map).Order());
-        Assert.Equal(camera, map.Session.Cameras[MapView.NameOf(view)]);
+        Assert.Equal(camera, map.Session.Cameras[view.Id()]);
         Done(map);
 
         // The next one begins like the last one.
@@ -387,7 +390,7 @@ public class CutTests
     [Theory]
     [InlineData(LevelView.Top)]
     [InlineData(LevelView.Front)]
-    [InlineData(LevelView.Side)]
+    [InlineData(LevelView.Left)]
     [InlineData(Space)]
     public void OnABlockThatWasJustDrawnOneCanDraw(LevelView view)
     {
@@ -445,13 +448,13 @@ public class CutTests
     [InlineData(LevelView.Top, false, "down")]
     [InlineData(LevelView.Top, true, "down")]
     [InlineData(LevelView.Front, false, "to the back")]
-    [InlineData(LevelView.Side, true, "to the back")]
+    [InlineData(LevelView.Left, true, "to the back")]
     public void BesideEverythingAFlatViewGoesPastThePlaneToo(LevelView view, bool lines, string way)
     {
         using var map = OnBlock();
         map.Press(Key.LeftSuper, Key.Z);
         map.Map.State.LastBlock = new LevelBounds(V(0, 0, 0), V(1, 1, 1));
-        var flat = map.Map.ViewOf(view)!;
+        var flat = map.Map.ViewOf(map.Of(view))!;
         var (depth, isUp) = ((int)flat.Depth, flat.Forward[(int)flat.Depth] < 0);
         var from = isUp ? 0 : 1; // The side away from the viewer.
         DrawIt(map, view, lines, Vector3.Zero, flat.Right, flat.Right + flat.Up, flat.Up);

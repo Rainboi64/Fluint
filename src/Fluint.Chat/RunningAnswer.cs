@@ -123,6 +123,22 @@ internal sealed class RunningAnswer(Chats chats, StableId chat, StableId id, Com
         }
     }
 
+    public CommandResult Include(CommandCaller by, CommandDescriptor command, string input, Func<CommandResult> run)
+    {
+        ArgumentNullException.ThrowIfNull(by);
+        ArgumentNullException.ThrowIfNull(command);
+        ArgumentNullException.ThrowIfNull(run);
+        _oneAtATime.Wait(Stopping);
+        try
+        {
+            return chats.NoteAsync(this, by, command.Name, input ?? "", command.Thread, run).GetAwaiter().GetResult();
+        }
+        finally
+        {
+            _oneAtATime.Release();
+        }
+    }
+
     /// <summary>What there is so far.</summary>
     public (string Text, decimal Spent) Take()
     {

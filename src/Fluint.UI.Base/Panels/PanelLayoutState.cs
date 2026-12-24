@@ -25,6 +25,13 @@ namespace Fluint.UI.Base.Panels;
 internal sealed record PanelLayoutState(string? Current, ImmutableDictionary<string, PanelArrangement> Working,
     ImmutableDictionary<string, PanelArrangement> Saved)
 {
+    /// <summary>What copies of panels have noted since then, by workspace and by the id of the copy. Undo leaves it alone.</summary>
+    public ImmutableDictionary<string, ImmutableDictionary<string, JsonElement>> Notes
+    {
+        get;
+        init;
+    } = ImmutableDictionary.Create<string, ImmutableDictionary<string, JsonElement>>(StringComparer.OrdinalIgnoreCase);
+
     public static PanelLayoutState Empty
     {
         get;
@@ -60,7 +67,7 @@ internal sealed class PanelLayoutStore(IApplicationStorage? storage, ILogger? lo
             }
 
             var current = stored.TryGetProperty("current", out var name) && name.ValueKind == JsonValueKind.String ? name.GetString() : null;
-            return new PanelLayoutState(current, All(stored, "working"), All(stored, "saved"));
+            return new PanelLayoutState(current, All(stored, "working"), All(stored, "saved")) { Notes = NotesIn(stored) };
         }
         catch (Exception exception)
         {
@@ -76,13 +83,29 @@ internal sealed class PanelLayoutStore(IApplicationStorage? storage, ILogger? lo
         {
             storage?.State.Set(Scope, Key, JsonSerializer.SerializeToElement(new
             {
-                format = Format, current = state.Current, working = state.Working, saved = state.Saved
+                format = Format, current = state.Current, working = state.Working, saved = state.Saved, notes = state.Notes
             }, _json));
         }
         catch (Exception exception)
         {
             logger?.Warning("[{0}] {1}", "Panels", $"The layout could not be saved. It stays as it is until Fluint is closed. {exception.Message}");
         }
+    }
+
+    private static ImmutableDictionary<string, ImmutableDictionary<string, JsonElement>> NotesIn(JsonElement stored)
+    {
+        var all = PanelLayoutState.Empty.Notes;
+        if (!stored.TryGetProperty("notes", out var workspaces) || workspaces.ValueKind != JsonValueKind.Object)
+        {
+            return all; // Of a version that had none.
+        }
+
+        foreach (var workspace in workspaces.EnumerateObject().Where(one => one.Value.ValueKind == JsonValueKind.Object))
+        {
+            all = all.SetItem(workspace.Name, workspace.Value.EnumerateObject().ToImmutableDictionary(note => note.Name, note => note.Value.Clone()));
+        }
+
+        return all;
     }
 
     // One that is broken does not take the others with it.

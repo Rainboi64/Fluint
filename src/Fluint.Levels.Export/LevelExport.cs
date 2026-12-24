@@ -65,7 +65,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             var result = matches[0].Export(scene, options);
             var problems = document.PrefabProblems().Where(item => options.IncludeHidden || !document.IsHidden(item.Copy))
                 .GroupBy(item => item.Problem).Select(group => $"{group.Count()} {(group.Count() == 1 ? "copy is" : "copies are")} not complete in the file. {group.Key}").ToList();
-            problems.AddRange(scene.Materials.Where(name => !scene.Images.ContainsKey(name)).Select(name => images?.Load(name)?.Problem).OfType<string>().Distinct());
+            problems.AddRange(scene.Materials.SelectMany(name => new[] { scene.Images.ContainsKey(name) ? null : images?.Load(name)?.Problem, scene.Normals.ContainsKey(name) ? null : images?.Load(name, MaterialImageKind.Normal)?.Problem }).OfType<string>().Distinct());
             return problems.Count > 0 ? result with { Warnings = [.. problems, .. result.Warnings] } : result;
         }
     }
@@ -79,7 +79,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
         var nodes = new List<ExportNode>();
         var added = new HashSet<Entity>();
         var shared = new Dictionary<Solid, (Pose Texture, ExportMesh Mesh)>(ReferenceEqualityComparer.Instance);
-        var skins = new Dictionary<string, (MaterialImage Image, MaterialImageFile File)?>();
+        var skins = new Dictionary<(string, MaterialImageKind), (MaterialImage Image, MaterialImageFile File)?>();
 
         // Objects outside of any group first, and the members of a group right after it.
         var children = document.Objects().ToLookup(document.GroupOf);
@@ -96,13 +96,21 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
 
         var materials = nodes.Where(node => node.Mesh != null).SelectMany(node => node.Mesh!.Polygons)
             .Select(polygon => polygon.Material).Distinct().Order(StringComparer.Ordinal).ToList();
+        var pictures = PicturesOf(Enum.GetValues<MaterialImageKind>().SelectMany(kind => materials.Where(name => SkinOf(name, kind) != null).Select(name => ((name, kind), SkinOf(name, kind)!.Value.File))));
         return new ExportScene(nodes, materials)
         {
             Colors = materials.ToDictionary(name => name, name => SkinOf(name) == null ? palette.ColorOf(document, name) : palette.TintOf(document, name)),
-            Images = PicturesOf(materials.Where(name => SkinOf(name) != null).Select(name => (name, SkinOf(name)!.Value.File))),
+            Images = PicturesOfKind(MaterialImageKind.Color),
+            Normals = PicturesOfKind(MaterialImageKind.Normal),
+            Surfaces = materials.Select(name => library?.Find(name)).OfType<Material>().ToDictionary(material => material.Name, material => material.Surface),
             Parts = materials.Select(name => library?.Find(name)).OfType<Material>().Where(material => material.Parts.Count > 0)
                 .ToDictionary(material => material.Name, material => material.Parts)
         };
+
+        Dictionary<string, ExportImage> PicturesOfKind(MaterialImageKind kind)
+        {
+            return pictures.Where(picture => picture.Key.Kind == kind).ToDictionary(picture => picture.Key.Material, picture => picture.Value);
+        }
 
         void Add(Entity entity, int parent, Pose? around)
         {
@@ -133,7 +141,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
                 Layer = document.LayerOf(entity) is { } layer ? document.NameOf(layer) : null,
                 EntityClass = isEntity ? data.ClassName : null,
                 Properties = isEntity ? data.Properties : PropertyMap.Empty,
-                Mesh = content == null && document.TryGetSolid(entity, out var solid) ? BuildMesh(solid, pose, name => SkinOf(name)?.Image) : null
+                Mesh = content == null && document.TryGetSolid(entity, out var solid) ? BuildMesh(solid, pose, ImageOf) : null
             });
 
             var index = nodes.Count - 1;
@@ -160,12 +168,18 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             }
         }
 
-        (MaterialImage Image, MaterialImageFile File)? SkinOf(string material)
+        // Both cover the same part of a wall, so either says where the corners are.
+        MaterialImage? ImageOf(string material)
         {
-            if (!skins.TryGetValue(material, out var skin))
+            return (SkinOf(material) ?? SkinOf(material, MaterialImageKind.Normal))?.Image;
+        }
+
+        (MaterialImage Image, MaterialImageFile File)? SkinOf(string material, MaterialImageKind kind = MaterialImageKind.Color)
+        {
+            if (!skins.TryGetValue((material, kind), out var skin))
             {
-                skin = images?.FileOf(material) is { } file && images.Load(material) is { } image ? (image, file) : null;
-                skins.Add(material, skin);
+                skin = images?.FileOf(material, kind) is { } file && images.Load(material, kind) is { } image ? (image, file) : null;
+                skins.Add((material, kind), skin);
             }
 
             return skin;
@@ -175,7 +189,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
         {
             if (!shared.TryGetValue(solid, out var known) || known.Texture != texture)
             {
-                shared[solid] = known = (texture, BuildMesh(solid, texture, name => SkinOf(name)?.Image));
+                shared[solid] = known = (texture, BuildMesh(solid, texture, ImageOf));
             }
 
             return known.Mesh;
@@ -183,10 +197,10 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
     }
 
     // In the order of the materials, so that the names stay the same as long as the materials do.
-    private static Dictionary<string, ExportImage> PicturesOf(IEnumerable<(string Material, MaterialImageFile File)> files)
+    private static Dictionary<(string Material, MaterialImageKind Kind), ExportImage> PicturesOf(IEnumerable<((string, MaterialImageKind) Of, MaterialImageFile File)> files)
     {
-        var (images, byContent, names) = (new Dictionary<string, ExportImage>(), new Dictionary<string, ExportImage>(), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
-        foreach (var (material, file) in files)
+        var (images, byContent, names) = (new Dictionary<(string, MaterialImageKind), ExportImage>(), new Dictionary<string, ExportImage>(), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        foreach (var (of, file) in files)
         {
             var hash = Convert.ToHexString(SHA256.HashData(file.Content));
             if (!byContent.TryGetValue(hash, out var image))
@@ -202,7 +216,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
                 byContent.Add(hash, image = new ExportImage(free + file.Ending, file.Content));
             }
 
-            images.Add(material, image);
+            images.Add(of, image);
         }
 
         return images;

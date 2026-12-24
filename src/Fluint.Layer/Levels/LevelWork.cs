@@ -36,6 +36,13 @@ public sealed record LevelPointer(Vector3 Position, long Time)
         init;
     }
 
+    /// <summary>Another one every time the same user points, so that pointing at the same place again is something new.</summary>
+    public long Number
+    {
+        get;
+        init;
+    }
+
     /// <summary>What they say about it, such as "stairs here?". One short line, or empty.</summary>
     public string Note
     {
@@ -110,7 +117,20 @@ public sealed class LevelWork
         }
 
         Version++;
-        Pointer = new LevelPointer(position, Seen) { View = view, Object = at, Note = OneLine.Of(note, LongestNote) };
+        Pointer = new LevelPointer(position, Seen) { View = view, Object = at, Number = Version, Note = OneLine.Of(note, LongestNote) };
+    }
+
+    /// <summary>Takes over the pointer of somebody in another program. Null when they have none.</summary>
+    public void Show(LevelPointer? pointer)
+    {
+        if (pointer == Pointer)
+        {
+            return;
+        }
+
+        See();
+        Version++;
+        Pointer = pointer;
     }
 
     /// <summary>Notes what they created or changed, and moves the pointer there.</summary>

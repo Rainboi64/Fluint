@@ -444,6 +444,46 @@ public class McpTests
     }
 
     [Fact]
+    public async Task Http_WhoeverFollowsACaller_StandsAroundItsCommands_AndHearsWhenItLeaves()
+    {
+        var packet = Packets.Create(Commands);
+        using var http = new HttpServer(packet);
+        using var client = new HttpClient();
+        var hello = await client.SendAsync(http.Post(http.Token.Value,
+            """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"Claude","version":"1"}}}"""));
+        var session = hello.Headers.GetValues("Mcp-Session-Id").Single();
+        var follower = new Follower();
+        using var following = packet.GetSingleton<ICommandGateway>().Follow(CommandCaller.Agent("Claude", session), follower);
+
+        var call = http.Post(http.Token.Value, """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ping","arguments":{}}}""");
+        call.Headers.Add("Mcp-Session-Id", session);
+        Assert.Contains("pong, followed", await (await client.SendAsync(call)).Content.ReadAsStringAsync());
+        Assert.Equal(["ping"], follower.Seen);
+
+        var goodbye = http.Post(http.Token.Value);
+        goodbye.Method = HttpMethod.Delete;
+        goodbye.Headers.Add("Mcp-Session-Id", session);
+        await client.SendAsync(goodbye);
+        Assert.Equal(["ping", "left"], follower.Seen);
+    }
+
+    private sealed class Follower : ICommandFollower
+    {
+        public List<string> Seen { get; } = [];
+
+        public CommandResult Run(CommandDescriptor command, string arguments, Func<CommandResult> run)
+        {
+            Seen.Add(command.Name);
+            return CommandResult.Text(run().Message + ", followed");
+        }
+
+        public void Left()
+        {
+            Seen.Add("left");
+        }
+    }
+
+    [Fact]
     public async Task Http_WithoutTheToken_OrWithAWrongOne_IsRefused_BeforeAnythingRuns()
     {
         var packet = Packets.Create(Commands);

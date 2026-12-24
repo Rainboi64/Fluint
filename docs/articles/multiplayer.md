@@ -44,6 +44,7 @@ share-allow 2 build
 
 - **Everybody joins with the right to look.** The host changes that for each person at any time. A person's agents have a switch of their own, and never may do more than the person. They are called "Ann's agent".
 - **Who drags an object holds it** until they let go. Nobody else can change it meanwhile, and is told who has it. Selecting holds nothing. A held group holds everything in it. The person and their agent are two different users here.
+- **Everybody sees where the others are**: [their cursors](cursors.md#in-a-shared-level), and what they hold.
 - **Holds end** when the drag ends, when the connection does, when the right to build is taken away, and for agents after 30 seconds without a movement.
 - **Undo is personal.** It takes back only what is still as its user left it, also when somebody else's change is on its way at that moment.
 - **Guests send changes to objects and nothing else.** There is no message for running a command, naming a file or loading a module.
@@ -112,6 +113,8 @@ if (document.Sharing is { } sharing && sharing.Version != _seen)
         // person.Name, person.Color, person.Access, person.Presence.Selected, person.Presence.Camera ...
     }
 
+    // sharing.WorkOf(person.Number, isAgent): where they point and what they just changed
+
     foreach (var hold in sharing.Holds.Values)
     {
         // hold.Object is held by sharing.NameOf(hold)
@@ -147,6 +150,7 @@ Whatever writes a level or a part of it to a file calls `LevelSharing.RequireSav
 | values that are not numbers, or absurd | refused: places beyond 10 000 km, broken rotations, shapes with missing corners, faces with over 256 corners, long texts |
 | copies of prefabs with a path out of the project, to another kind of file, or with an absurd size | refused. The host reads only `.prefab` files inside its project, whatever a link says, and one that cannot be read is a block and never an error |
 | so many or such heavy copies that others are no longer shown, or a prefab inside itself | the change is taken back; the reason does not name the host's files |
+| pointers that are nowhere, from the future, with long or hidden text, or very many of them | such a value ends the connection; hidden characters are taken out; the others hear of it at most 10 times a second |
 | ids of others | new objects need an id from the range the host gave them, or must be something they deleted themselves |
 | filling the level | 100 000 objects in all, 128 MB of added text per guest |
 | changing without the right, or what somebody holds | looked up by the host for every request |
@@ -158,7 +162,7 @@ Whatever writes a level or a part of it to a file calls `LevelSharing.RequireSav
 - Make the level slow to draw with many complicated shapes within the limits.
 - Find out whether the host's project has a prefab with a certain name and how heavy it is, by placing copies until there are too many.
 - Keep a copy of whatever they saw. `share-copies` is a rule for honest programs.
-- Write names and properties that try to talk an AI agent of somebody else into something. To an agent, text in a level is text by a stranger.
+- Write names, properties and notes beside a cursor that try to talk an AI agent of somebody else into something. To an agent, text in a level is text by a stranger.
 - Choose a name that looks like another one, with letters from another alphabet.
 - Say that an agent's change was the person's.
 - Without any right: any program on this computer can use up the 5 wrong codes per minute, so that nobody can join meanwhile.

@@ -6,6 +6,7 @@
 
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Xunit;
 
 namespace Fluint.Multiplayer.Tests;
@@ -258,7 +259,7 @@ public sealed class RuleTests
         var second = world.Join("Ann");
         var version = second.Level.Sharing!.Version;
         ann.Session.Selection = LevelSelection.Of(World.Id(ann.Level, "crate"));
-        ann.Session.Cameras["top"] = new LevelCamera(new(1, 2, 3), new(0, 0, 0), 2);
+        ann.Session.Cameras["1"] = new LevelCamera(new(1, 2, 3), new(0, 0, 0), 2);
         world.Settle();
 
         var seen = second.Level.Sharing.Find(ann.Number)!;
@@ -269,9 +270,99 @@ public sealed class RuleTests
         Assert.Equal(3, second.Level.Sharing.People.Select(person => person.Color).Distinct().Count());
         Assert.Equal("Ann's agent", seen.NameOf(true));
 
+        // They see the direction of the view that was used last, whatever number it has over there.
+        var map = ann.Map;
+        map.Views["7"] = new MapViewInfo(LevelView.Perspective);
+        map.ActiveView = "7";
+        ann.Session.Cameras["7"] = new LevelCamera(new(4, 5, 6), new(0, 1, 0), 60) { View = LevelView.Perspective };
+        world.Settle();
+        seen = second.Level.Sharing.Find(ann.Number)!;
+        Assert.Equal(("perspective", ann.Session.Cameras["7"]), (seen.Presence.View, seen.Presence.Camera));
+        map.Views["9"] = new MapViewInfo(LevelView.Back);
+        map.ActiveView = "9";
+        ann.Session.Cameras["9"] = new LevelCamera(new(4, 5, 6), new(4, 5, 6), 0.5f);
+        world.Settle();
+        Assert.Equal("back", second.Level.Sharing.Find(ann.Number)!.Presence.View);
+
         version = second.Level.Sharing.Version;
         world.Settle();
         Assert.Equal(version, second.Level.Sharing.Version); // Nothing to draw again when nothing happens.
+    }
+
+    [Fact]
+    public void PointersOfPeopleAndTheirAgentsArriveEverywhereAndGoWithThem()
+    {
+        using var world = new World();
+        world.Box(world.HostSession, "crate");
+        var ann = world.Join("Ann", LevelAccess.Look);
+        var ben = world.Join("Ben");
+        ann.Session.Work.PointAt(new(1, 2, 3), "stairs\u202e here?", LevelView.Top, World.Id(ann.Level, "crate"));
+        world.HostSession.Work.PointAt(new(7, 0, 0));
+        world.Must(ben.Agent, """{"op":"create_box","name":"b","min":[0,0,0],"max":[2,2,2]}""");
+        world.Settle();
+
+        foreach (var sharing in new[] { world.Level.Sharing!, ben.Level.Sharing! })
+        {
+            var pointer = sharing.WorkOf(ann.Number, false)!.Pointer!;
+            Assert.Equal((new(1, 2, 3), LevelView.Top, "stairs here?", World.Id(world.Level, "crate")), (pointer.Position, pointer.View, pointer.Note, pointer.Object));
+            Assert.InRange(LevelWork.Now - pointer.Time, 0, 10_000);
+        }
+
+        Assert.Equal(new(7, 0, 0), ann.Level.Sharing!.WorkOf(LevelSharing.HostNumber, false)!.Pointer!.Position);
+        var agent = ann.Level.Sharing.WorkOf(ben.Number, true)!;
+        Assert.Equal(new(1, 1, 1), agent.Pointer!.Position);
+        Assert.Equal(World.Id(world.Level, "b"), Assert.Single(agent.Changed).Object);
+        Assert.NotEmpty(world.Level.Sharing!.WorkOf(ben.Number, true)!.Changed);
+        Assert.Null(ann.Level.Sharing.WorkOf(ann.Number, false)); // Nobody is somebody else to themselves.
+
+        // News about others is no movement, and pointing at the same place again is one.
+        var before = agent.Pointer;
+        ann.Session.Work.PointAt(new(5, 0, 0));
+        world.Settle();
+        Assert.Same(before, agent.Pointer);
+        ben.Agent.Work.PointAt(before.Position);
+        world.Settle();
+        Assert.NotSame(before, agent.Pointer);
+
+        ben.AtHost.End("The connection was lost.");
+        world.Players.Remove(ben);
+        world.Settle();
+        Assert.Null(world.Level.Sharing.WorkOf(ben.Number, true));
+        Assert.Null(ann.Level.Sharing.WorkOf(ben.Number, true));
+        ann.Side.Line.End("The connection was lost.");
+        ann.Side.Pump(world.Now);
+        Assert.Null(ann.Level.Sharing.WorkOf(LevelSharing.HostNumber, false));
+        Assert.False(world.Level.Sharing.Holds.Count > 0);
+    }
+
+    [Fact]
+    public void HoweverMuchSomebodyMovesOthersHearOfItTenTimesASecond()
+    {
+        using var world = new World();
+        var ann = world.Join("Ann");
+        var ben = world.Join("Ben");
+        while (ben.AtHost.TryTake(out _))
+        {
+        }
+
+        var messages = 0;
+        for (var i = 0; i < 1000; i++)
+        {
+            // Ann's own program is limited as well, so this one is not hers.
+            var look = new Look(WirePresence.Of(LevelPresence.None with { Pointer = new LevelPointer(new(i, 0, 0), LevelWork.Now) { Number = i } }), WirePresence.Of(LevelPresence.None));
+            ann.AtHost.Receive(look.ToBytes());
+            world.Host.Pump(world.Now++);
+            while (ann.AtHost.TryTake(out _))
+            {
+            }
+
+            while (ben.AtHost.TryTake(out _))
+            {
+                messages++;
+            }
+        }
+
+        Assert.InRange(messages, 5, 12);
     }
 
     [Theory]

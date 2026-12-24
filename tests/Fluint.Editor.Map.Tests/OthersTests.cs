@@ -47,7 +47,7 @@ public sealed class OthersTests : IDisposable
 
     private Paper Draw(LevelView view)
     {
-        var paper = new Paper(_map.Map.ViewOf(view)!);
+        var paper = new Paper(_map.Map.ViewOf(_map.Of(view))!);
         Others.Draw(paper);
         return paper;
     }
@@ -144,7 +144,7 @@ public sealed class OthersTests : IDisposable
     public void AgentsWithTheSameNameHaveAnotherNumberAndColourAndKeepThem()
     {
         var agents = new[] { "claude (4f2a)", "Claude (9c1b)", "codex (77aa)" }.Select(Agent).ToList();
-        Assert.Equal(["claude", "Claude 2", "codex"], agents.Select(Others.NameOf));
+        Assert.Equal(["claude", "Claude 2", "codex"], Others.All.Select(other => other.Name));
         Assert.Equal(3, Others.All.Select(other => other.Color).Distinct().Count());
         Assert.Equal(new ThemeValues()[ThemeColor.Other], Others.All[0].Rgb);
 
@@ -152,7 +152,8 @@ public sealed class OthersTests : IDisposable
         _map.Document.CloseSession(agents[0]);
         _map.Frame();
         Assert.Equal(("Claude 2", second), (Others.All[0].Name, Others.All[0].Color));
-        Assert.Equal("claude", Others.NameOf(Agent("claude (new)")));
+        Agent("claude (new)");
+        Assert.Equal("claude", Others.All[^1].Name);
     }
 
     [Fact]
@@ -222,40 +223,40 @@ public sealed class OthersTests : IDisposable
     public void The3DViewFollowsOnlyWhenAskedAndUntilThePersonMovesTheCamera()
     {
         var agent = Agent();
-        var before = _map.Session.Cameras["perspective"];
+        var before = _map.Session.Cameras[LevelView.Perspective.Id()];
         agent.Work.PointAt(V(80, 0, 0));
         _map.Frame(5);
-        Assert.Equal(before, _map.Session.Cameras["perspective"]);
+        Assert.Equal(before, _map.Session.Cameras[LevelView.Perspective.Id()]);
 
-        _map.Map.State.Others.Following = agent;
+        _map.Map.State.Others.Following = agent.Work;
         _map.Frame(3);
-        var way = _map.Session.Cameras["perspective"].Target.X;
+        var way = _map.Session.Cameras[LevelView.Perspective.Id()].Target.X;
         Assert.InRange(way, 1, 60); // It glides as well.
         _map.Frame(300);
-        MapDriver.Near(V(80, 0, 0), _map.Session.Cameras["perspective"].Target);
-        Assert.Equal(before.Zoom, _map.Session.Cameras["perspective"].Zoom);
+        MapDriver.Near(V(80, 0, 0), _map.Session.Cameras[LevelView.Perspective.Id()].Target);
+        Assert.Equal(before.Zoom, _map.Session.Cameras[LevelView.Perspective.Id()].Zoom);
 
         // Nearby, the camera has no reason to move.
-        var there = _map.Session.Cameras["perspective"];
+        var there = _map.Session.Cameras[LevelView.Perspective.Id()];
         agent.Work.PointAt(V(80.5f, 0, 0));
         _map.Frame(5);
-        Assert.Equal(there, _map.Session.Cameras["perspective"]);
+        Assert.Equal(there, _map.Session.Cameras[LevelView.Perspective.Id()]);
 
         // Turning the wheel in a flat view is not moving this camera. Turning it here is.
         _map.MoveTo(LevelView.Top, V(0, 0, 0));
         _map.Wheel(1);
         _map.Frame();
-        Assert.Same(agent, _map.Map.State.Others.Following);
-        _map.Input.MouseLocation = _map.Map.State.Panes[LevelView.Perspective].Position + new Vector2(200, 150);
+        Assert.Same(agent.Work, _map.Map.State.Others.Following);
+        _map.Input.MouseLocation = _map.Map.State.Panes[LevelView.Perspective.Id()].Position + new Vector2(200, 150);
         _map.Frame();
         _map.Wheel(1);
         _map.Frame();
         Assert.Null(_map.Map.State.Others.Following);
         Assert.Contains("does not follow claude", _map.Map.Message.Text);
-        var own = _map.Session.Cameras["perspective"];
+        var own = _map.Session.Cameras[LevelView.Perspective.Id()];
         agent.Work.PointAt(V(-80, 0, 0));
         _map.Frame(10);
-        Assert.Equal(own, _map.Session.Cameras["perspective"]);
+        Assert.Equal(own, _map.Session.Cameras[LevelView.Perspective.Id()]);
     }
 
     [Fact]
@@ -280,6 +281,97 @@ public sealed class OthersTests : IDisposable
         Assert.True(Vector3.Distance(V(0, 1, 0), spatial.Position) < 0.02f);
 
         Assert.Equal((revision, undo), (_map.Document.Revision, _map.Session.History.Undo.Count));
+    }
+
+    private static LevelPerson Ann(LevelPointer? pointer = null, LevelPointer? agent = null, string color = "#4c9ffe")
+    {
+        return new LevelPerson
+        {
+            Number = 2, Name = "Ann", Color = color, Presence = LevelPresence.None with { Pointer = pointer }, AgentPresence = LevelPresence.None with { Pointer = agent }
+        };
+    }
+
+    private LevelSharing Share(params LevelPerson[] others)
+    {
+        var sharing = _map.Document.Sharing ??= new LevelSharing(LevelSharingState.Hosting, LevelSharing.HostNumber);
+        sharing.SetPeople([new LevelPerson { Number = 1, Name = "Hana", Color = "#4c9ffe", Access = LevelAccess.Build, AgentAccess = LevelAccess.Build }, .. others], false);
+        _map.Frame();
+        return sharing;
+    }
+
+    [Fact]
+    public void InASharedLevelPeopleAndTheirAgentsHaveCursorsUntilTheyLeave()
+    {
+        Share(Ann());
+        Assert.Equal(["Ann"], Others.All.Select(other => other.Name)); // Her agent has done nothing yet, and nobody sees themselves.
+        Share(Ann(new LevelPointer(V(1, 0, 1), LevelWork.Now), new LevelPointer(V(2, 0, 2), LevelWork.Now)));
+        Assert.Equal(["Ann", "Ann's agent"], Draw(LevelView.Perspective).Texts);
+        Assert.Equal(0x4C9FFEu, Others.All[0].Rgb);
+        Assert.Equal(Others.All[0].Rgb, Others.All[1].Rgb);
+        Assert.Equal((false, true), (Others.All[0].IsAgent, Others.All[1].IsAgent));
+
+        _map.Map.State.Others.Following = Others.All[0].Work;
+        Share();
+        Assert.Empty(Others.All);
+        Assert.Null(_map.Map.State.Others.Following);
+        Assert.Empty(Draw(LevelView.Perspective).Texts);
+        Share(Ann()).End("The connection was lost.");
+        _map.Frame();
+        Assert.Empty(Others.All);
+    }
+
+    [Fact]
+    public void AnAgentHereMakesRoomForTheColourOfSomebodyWhoJoins()
+    {
+        Agent();
+        Assert.Equal(new ThemeValues()[ThemeColor.Other], Others.All[0].Rgb);
+        Share(Ann(color: "#ff9f43"));
+        Assert.Equal(["claude", "Ann"], Others.All.Select(other => other.Name));
+        Assert.Equal(0xFF9F43u, Others.All[1].Rgb);
+        Assert.True(Colors.Between(Others.All[0].Rgb, Others.All[1].Rgb) >= Colors.FromOthers);
+        var (agent, ann) = (Others.All[0].Rgb, Others.All[1].Rgb);
+        Others.Theme = new ThemeValues();
+        Assert.Equal((agent, ann), (Others.All[0].Rgb, Others.All[1].Rgb));
+    }
+
+    [Fact]
+    public void AColourFromTheHostThatLooksLikeThePersonsOwnIsNotUsed()
+    {
+        Share(Ann(color: "#e86af0"));
+        Assert.All(Colors.Own, own => Assert.True(Colors.Between(Others.All[0].Rgb, new ThemeValues()[own]) >= Colors.FromOwn));
+    }
+
+    [Theory]
+    [InlineData(LevelView.Top, 2)]
+    [InlineData(LevelView.Left, 2)]
+    [InlineData(LevelView.Perspective, 7)]
+    public void APointerFromAFlatViewIsOnlyShownInThatDirectionAndTheOneAgainstIt(LevelView from, int views)
+    {
+        Share(Ann(new LevelPointer(V(0, 0, 0), LevelWork.Now) { View = from }));
+        Assert.Equal(views, Enum.GetValues<LevelView>().Count(view => Draw(view).Texts.Count > 0));
+        Assert.NotEmpty(Draw(from).Texts);
+    }
+
+    [Fact]
+    public void WhatSomebodyElseHoldsHasAnOutlineAsLongAsTheyHoldIt()
+    {
+        _map.Box("a", V(1, 0, 1), V(2, 1, 2));
+        var sharing = Share(Ann());
+        var a = _map.Document.IdOf(_map.Document.FindByName("a").Single());
+        sharing.Hold(new LevelHold(a, 2, false, 1));
+        _map.Frame();
+        Later(OthersHere.Glow + 100);
+        Assert.Equal(12, Draw(LevelView.Perspective).Lines);
+        _map.Map.State.Others.AreHidden = true;
+        Assert.Equal(0, Draw(LevelView.Perspective).Lines);
+        _map.Map.State.Others.AreHidden = false;
+
+        sharing.Release(_ => true);
+        _map.Frame();
+        Assert.Equal(0, Draw(LevelView.Perspective).Lines);
+        sharing.Hold(new LevelHold(a, 1, false, 2, _map.Session)); // The person's own drag.
+        _map.Frame();
+        Assert.Equal(0, Draw(LevelView.Perspective).Lines);
     }
 
     /// <summary>Counts what is drawn.</summary>

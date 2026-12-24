@@ -34,7 +34,7 @@ public sealed class MapScreenshot(LevelWorkspace? workspace = null, IWindowCaptu
         }
 
         // First, so that a missing editor is an answer and not a long wait.
-        dispatcher!.Invoke(() => _ = Map);
+        var view = dispatcher!.Invoke(() => arguments.View is { } name ? FindView(name) : Map.IsOpen ? null : "");
         var taking = Need(capture).CaptureAsync();
         if (!taking.Wait(Patience))
         {
@@ -42,10 +42,10 @@ public sealed class MapScreenshot(LevelWorkspace? workspace = null, IWindowCaptu
         }
 
         var image = taking.Result;
-        if (arguments.View is { } view)
+        if (view != null)
         {
             var pane = dispatcher.Invoke(() => Map.Panes.TryGetValue(view, out var found) ? found : (MapPane?)null)
-                       ?? throw new LevelEditException("not_shown", $"The {view} view is not shown at the moment.", "Use map-layout or panel-open first.");
+                       ?? throw new LevelEditException("not_shown", $"View {view} is not shown at the moment.", "Use map-layout or panel-open first.");
             image = Cut(image, pane);
         }
 
@@ -72,8 +72,8 @@ public sealed class MapScreenshot(LevelWorkspace? workspace = null, IWindowCaptu
 
     public sealed class Arguments
     {
-        [Parameter("Only this view. The whole window when left out.")]
-        public LevelView? View
+        [Parameter("Only this view, the whole window when left out. " + ViewHelp)]
+        public string? View
         {
             get;
             init;

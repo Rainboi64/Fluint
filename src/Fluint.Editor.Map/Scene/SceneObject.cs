@@ -58,6 +58,10 @@ public sealed class SceneObject
     // A light or a spawn point has no size. It is shown as a diamond of this radius.
     private const float MarkerRadius = 0.2f;
 
+    // Out of the diamond of something that looks somewhere, such as a sun.
+    private static readonly Vector3[] ArrowPoints = [new(0, 0, -MarkerRadius), new(0, 0, -1.4f), new(0.12f, 0, -1.1f), new(-0.12f, 0, -1.1f), new(0, 0.12f, -1.1f), new(0, -0.12f, -1.1f)];
+    private static readonly (int, int)[] ArrowEdges = [(6, 7), (7, 8), (7, 9), (7, 10), (7, 11)];
+
     private static readonly (int, int)[] MarkerEdges =
         [(0, 2), (2, 1), (1, 3), (3, 0), (0, 4), (4, 1), (1, 5), (5, 0), (2, 4), (4, 3), (3, 5), (5, 2)];
 
@@ -70,6 +74,7 @@ public sealed class SceneObject
     private SceneFace[]? _faces = [];
     private Vector3[]? _points = [];
     private Pose _pose;
+    private bool _hasDirection;
     private Solid? _solid;
 
     public required StableId Id
@@ -199,16 +204,16 @@ public sealed class SceneObject
     }
 
     /// <summary>Takes over the object's shape and place. Does nothing when both are the same as before.</summary>
-    internal bool Update(LevelObjectKind kind, Solid? solid, Pose pose, ISolidTriangulator triangulator)
+    internal bool Update(LevelObjectKind kind, Solid? solid, Pose pose, ISolidTriangulator triangulator, bool hasDirection = false)
     {
         // Solids never change after they were created, so the same reference means the same shape.
-        if (Version > 0 && kind == Kind && ReferenceEquals(solid, _solid) && pose == _pose)
+        if (Version > 0 && kind == Kind && ReferenceEquals(solid, _solid) && pose == _pose && hasDirection == _hasDirection)
         {
             return false;
         }
 
         var sameShape = Version > 0 && _copied == null && ReferenceEquals(solid, _solid) && kind == Kind;
-        (Kind, _pose) = (kind, pose);
+        (Kind, _pose, _hasDirection) = (kind, pose, hasDirection);
         Version++;
         _copied = null;
         if (solid != null)
@@ -217,7 +222,7 @@ public sealed class SceneObject
         }
         else if (kind == LevelObjectKind.Entity)
         {
-            PlaceMarker(pose.Position);
+            PlaceMarker(pose, hasDirection);
         }
         else
         {
@@ -316,18 +321,19 @@ public sealed class SceneObject
         return pose.DirectionToWorld(solid.Normal(solid.Faces[face])).ToVector3();
     }
 
-    private void PlaceMarker(Vector3 center)
+    private void PlaceMarker(Pose pose, bool hasDirection)
     {
-        var points = _points = new Vector3[6];
+        var center = pose.Position;
+        var points = new Vector3[6];
         for (var i = 0; i < 6; i++)
         {
             points[i] = center + ((LevelAxis)(i / 2)).ToVector() * (i % 2 == 0 ? MarkerRadius : -MarkerRadius);
         }
 
-        _edges = MarkerEdges;
+        (_points, _edges) = hasDirection ? ([.. points, .. ArrowPoints.Select(point => pose.ToWorld(point).ToVector3())], [.. MarkerEdges, .. ArrowEdges]) : (points, MarkerEdges);
         _faces = MarkerFaces.Select(corners => new SceneFace(Vector3.Normalize(Vector3.Cross(
             points[corners[1]] - points[corners[0]], points[corners[2]] - points[corners[0]])), corners, [0, 1, 2], "")).ToArray();
         Bounds = new LevelBounds(center, center);
-        DrawnBounds = LevelBounds.Around(points)!.Value;
+        DrawnBounds = LevelBounds.Around(_points)!.Value;
     }
 }

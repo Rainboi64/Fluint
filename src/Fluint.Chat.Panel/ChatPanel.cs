@@ -32,6 +32,9 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
     private const long LookEvery = 5000;
 
     private bool _isNew;
+
+    // The person chose who answers, so nobody else is suggested.
+    private bool _isPicked;
     private bool _changesKey;
     private bool _leavesOut;
     private string? _notice;
@@ -121,6 +124,7 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
             if (ui.Choice("model", ref label, [.. choices.Select(choice => choice.Label)], Text("model", "Answers")))
             {
                 var wanted = choices.First(choice => choice.Label == label);
+                _isPicked = true;
                 Try(() => chats.Choose(Need(chat), wanted.Agent, wanted.Model));
             }
         }
@@ -250,6 +254,20 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
 
         var (agent, _) = AgentOf(shown);
         var needsKey = chats!.KeyOf(agent) is { } key && AskForKey(ui, agent, key);
+        var state = chats.StateOf(agent);
+        if (state != null)
+        {
+            ui.Text(state.Text, ThemeColor.Muted);
+            if (state.Start is { } line)
+            {
+                // A field, so that it can be marked and copied. What is typed into it is forgotten.
+                using (ui.Columns(1))
+                {
+                    ui.TextField("start", ref line, "", hint: Text("start.hint", "Copy this line into a terminal"));
+                }
+            }
+        }
+
         var selected = workspace.Current is { } level ? ShownChat.NamesOf(level, workspace.Map.SessionIn(level).Selection.Objects) : [];
         if (selected.Count > 0)
         {
@@ -269,7 +287,7 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
         var draft = World.Draft;
         var isSent = ui.Compose("message", ref draft, isAnswering ? Text("write_next", "The next message") : Text("write", "Write to {0}, Enter sends", agent));
         World.Draft = draft;
-        if (isSent && !isAnswering && !needsKey && draft.Trim().Length > 0)
+        if (isSent && !isAnswering && !needsKey && state is not { IsReady: false } && draft.Trim().Length > 0)
         {
             Send(chat);
         }
@@ -284,7 +302,12 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
                 }
             }
 
-            ui.Text(Text("cost", "{0} in this chat", Money(shown?.Cost ?? 0)), ThemeColor.Muted);
+            // What an agent costs that the person runs themselves is not known here.
+            if (state == null || shown?.Cost > 0)
+            {
+                ui.Text(Text("cost", "{0} in this chat", Money(shown?.Cost ?? 0)), ThemeColor.Muted);
+            }
+
             if (World.NotSaved is { } problem)
             {
                 ui.Text(problem, ThemeColor.Problem);
@@ -500,16 +523,22 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
 
         if (shown != null)
         {
-            return (shown.Agent, shown.Model);
+            return shown is { IsMine: true, IsAnswering: false } ? Suggested(shown.Agent, shown.Model) : (shown.Agent, shown.Model);
         }
 
         if (_last is { } last && chats!.Agents.Contains(last.Agent))
         {
-            return last;
+            return Suggested(last.Agent, last.Model);
         }
 
-        var agent = chats!.Agents[0];
-        return (agent, chats.ModelsOf(agent).FirstOrDefault() ?? "");
+        return Suggested(chats!.Agents[0], null);
+    }
+
+    /// <summary>The agent itself, or one that waits for a message while this one has no key.</summary>
+    private (string Agent, string Model) Suggested(string agent, string? model)
+    {
+        var name = _isPicked ? agent : chats!.AgentFor(agent);
+        return (name, name == agent && model != null ? model : chats!.ModelsOf(name).FirstOrDefault() ?? "");
     }
 
     /// <summary>Not asked on every frame, because that is a question to the system.</summary>

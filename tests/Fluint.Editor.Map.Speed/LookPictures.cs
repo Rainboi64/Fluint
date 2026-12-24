@@ -53,15 +53,51 @@ internal static class LookPictures
                 }
 
                 TextureView picture = null!;
-                for (var i = 0; i < 40; i++)
+                for (var (i, images) = (0, -1); i < 40; i++)
                 {
                     picture = lab.Draw(view, 2);
                     Thread.Sleep(3);
+                    if (images != lab.Renderer.Textures.Version)
+                    {
+                        (i, images) = (0, lab.Renderer.Textures.Version); // Images come one after the other, later when the computer is busy.
+                    }
                 }
 
                 Save(lab, picture, Path.Combine(folder, $"{look}-{kind}.png"));
             }
         }
+    }
+
+    /// <summary>
+    ///     A white block in Materials, from three sides and without a sun of the level. Fluint adds no colour, so red, green and blue are the same
+    ///     on each side. Returns 1 when they are not, or when the side is black or as bright as the screen can be.
+    /// </summary>
+    public static int CheckWhite(Lab lab)
+    {
+        lab.Do("""[{"op": "create_box", "name": "white", "min": [0, 0, 0], "max": [4, 4, 4], "material": "white"}, {"op": "set_material_color", "material": "white", "color": "#ffffff"}]""");
+        lab.Look = ViewLooks.Materials;
+        var bounds = lab.Document.Bounds()!.Value;
+        var isWrong = false;
+        foreach (var kind in new[] { LevelView.Top, LevelView.Front, LevelView.Left })
+        {
+            var view = new MapView(kind, new LevelCamera(bounds.Center, bounds.Center, 1), Size);
+            view = new MapView(kind, view.Framing(bounds), Size);
+            TextureView picture = null!;
+            for (var i = 0; i < 40; i++)
+            {
+                picture = lab.Draw(view, 1);
+                Thread.Sleep(3);
+            }
+
+            // Lines of the grid are thin, so what most of the pixels in the middle have is the wall.
+            var pixels = lab.Read(picture);
+            var (r, g, b) = Enumerable.Range(0, 60 * 60).Select(i => 4 * (((int)Size.Y / 2 - 30 + i / 60) * picture.Width + (int)Size.X / 2 - 30 + i % 60))
+                .GroupBy(at => (pixels[at], pixels[at + 1], pixels[at + 2])).MaxBy(group => group.Count())!.Key;
+            isWrong |= r != g || g != b || r is < 100 or > 254;
+            Console.WriteLine($"{kind,-6} {r} {g} {b}");
+        }
+
+        return isWrong ? 1 : 0;
     }
 
     /// <summary>On the colour of the pane, as in the editor.</summary>
