@@ -23,7 +23,7 @@ public sealed class LinesLook : IViewLook
         // 1 where a point of the screen is so many metres that a thing counts as a whole.
         float farness(float depth)
         {
-            return smoothstep(0.04, 0.11, metres(depth) * frame_scale);
+            return smoothstep(0.03, 0.08, metres(depth) * frame_scale);
         }
 
         """;
@@ -99,7 +99,7 @@ public sealed class LinesLook : IViewLook
                      if (depth >= nothing) {
                          discard;
                      }
-                     float ink = clamp(0.55 * frame_scale + 0.5 - (same - 0.5) * 7.0, 0.0, 1.0) * farness(depth) * mix(0.45, 0.85, nearness(depth));
+                     float ink = clamp(0.55 * frame_scale + 0.5 - (same - 0.5) * 7.0, 0.0, 1.0) * smoothstep(0.5, 1.0, farness(depth)) * mix(0.45, 0.85, nearness(depth));
                      out_color = vec4(mix(theme_wire, theme_text, 0.35) * ink, ink);
                      """
         });
