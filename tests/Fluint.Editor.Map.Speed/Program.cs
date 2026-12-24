@@ -46,6 +46,12 @@ internal static class Program
             return 0;
         }
 
+        if (args.Contains("--writing"))
+        {
+            WritingTimes.Run(backend, Number("--pieces", 5000), Number("--operations", 25), Number("--frames", 100));
+            return 0;
+        }
+
         if (args.Contains("--machines"))
         {
             MachineTimes.Run(backend, Number("--engines", 0), Number("--gears", 100), Number("--frames", 200));

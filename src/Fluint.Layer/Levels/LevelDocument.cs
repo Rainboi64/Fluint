@@ -173,6 +173,20 @@ public sealed class LevelDocument
         return copy;
     }
 
+    /// <summary>A <see cref="Copy" /> for something that takes long: another thread may read it while the level goes on changing.</summary>
+    public LevelDocument CopyToRead()
+    {
+        var copy = Copy();
+        foreach (var content in Prefabs.Contents.Values)
+        {
+            // Both levels have the same contents, which are put together when somebody asks for the first time.
+            _ = content.Pieces;
+            _ = content.Problems;
+        }
+
+        return copy;
+    }
+
     /// <summary>Everybody who is editing in this program.</summary>
     public IReadOnlyList<LevelSession> Sessions => _sessions;
 
