@@ -19,7 +19,7 @@ included is also a shell script for building and running fluint in the output di
 
 ## Running
 
-`./run.sh` builds Fluint and starts the editor. Nothing has to be copied by hand: native libraries are found inside the modules folder. Open the 3D view with **Tools → Camera**.
+`./run.sh` builds Fluint and starts the editor. Nothing has to be copied by hand: native libraries are found inside the modules folder. It opens the map editor.
 
 ## Modules
 
@@ -30,15 +30,13 @@ Currently these modules include :
 - [`Fluint.Configuration.Base`](.) is a module that implements tools for storing, reading, and writing configurations, and themes in real-time.
 - [`Fluint.Diagnostics.Base`](.) is a module that implements tools for logging, and debugging.
 - [`Fluint.Input.Base`](.) is a module that implements mouse, and keyboard input into Fluint.
-- [`Fluint.IO.Base`](.) is a module that implements file IO tools into Fluint, such as model importers, and exporters.
+- [`Fluint.IO.Base`](.) is a module that opens model files with Assimp. Nothing uses it yet; importing models into a level will.
 - [`Fluint.Localization.Base`](.) is a module that implements a localization/globalization system into fluint, with expandability in mind.
 - [`Fluint.Networking.Base`](.) is a module that implements a server, and client networking features for cooperative work.
 - [`Fluint.SDK.Base`](.) is a module that provides a toolset to make the debugging and module creation process for developers and third-parties easier.
 - [`Fluint.Tasks.Base`](.) is a module for creating scheduled tasks that run at Fluint's runtime.
-- [`Fluint.Graphics.Base`](.) is a module responsible for rendering in Fluint which is abstracted over the individual graphics APIs.
-- [`Fluint.UI.Base`](.) contains an ImGui implementation of the UI library provided by Fluint.
-- [`Fluint.UI.Layout.Base`](.) is the module which contains the base layout of the application.
-- [`Fluint.Logic.Base`](.) is a module which contains separate pieces of logic which are reusable across the entirety of the project.
+- [`Fluint.Graphics.Base`](.) is a module with a canvas of pixels, and the frame rate in the window title.
+- [`Fluint.UI.Base`](.) contains the ImGui layer with the look of the theme, and the panels.
 
 There are also engine modules, which house components for rendering in different APIs, and these include :
 
