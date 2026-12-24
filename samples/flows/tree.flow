@@ -1,0 +1,12 @@
+{"fluint_flow":1,"about":"A tree: a trunk, branches that split and get thinner, and leaves on the last ones. Copy it and change what you like.","settings":{"bark":"wood","branches":3,"height":6,"leaf":"leaves","levels":4,"lean":38}}
+{"name":"bark","box":"piece","set":{"material":"$bark"},"at":[1000,0]}
+{"name":"branches","box":"split","set":{"around":412,"count":"$branches","from":0.7,"lean":"$lean","lean_by_chance":12,"length":0.78,"length_by_chance":0.2,"name":"branch","thickness":0.62,"turn_by_chance":25},"at":[800,200],"to":{"out":["bark.in","one further.in"]}}
+{"name":"foot","box":"grown-from","at":[0,200],"to":{"out":["whole height.in"]}}
+{"name":"go on","box":"if","set":{"is":"less","than":"$levels"},"at":[1200,300],"to":{"no":["leaves.in"],"yes":["next.in"]}}
+{"name":"leaf","box":"piece","set":{"material":"$leaf"},"at":[1600,300]}
+{"name":"leaves","box":"split","set":{"count":2,"from":0.55,"lean":30,"lean_by_chance":30,"length":0.9,"length_by_chance":0.3,"name":"leaves","thickness":11,"turn_by_chance":60},"at":[1400,300],"to":{"out":["leaf.in"]}}
+{"name":"next","box":"wait","set":{"seconds":0.001},"at":[1000,500],"to":{"out":["branches.in"]}}
+{"name":"one further","box":"calculate","at":[1000,300],"to":{"out":["go on.in"]}}
+{"name":"trunk","box":"piece","set":{"material":"$bark","name":"trunk"},"at":[800,0]}
+{"name":"trunk size","box":"size","set":{"depth":0.05,"height":0.34,"times":true,"width":0.05},"at":[400,200],"to":{"out":["branches.in","trunk.in"]}}
+{"name":"whole height","box":"size","set":{"depth":"$height","height":"$height","width":"$height"},"at":[200,200],"to":{"out":["trunk size.in"]}}

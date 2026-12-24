@@ -74,6 +74,7 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
 
         var inside = found.SelectMany(document.AllMembersOf).ToHashSet();
         var chosen = found.Where(entity => !inside.Contains(entity)).ToList();
+        context.RefusePieces(chosen);
         // A copy is one thing already, so it needs no group around its parts.
         var group = chosen is [var only] && document.KindOf(only) == LevelObjectKind.Group ? only : (Entity?)null;
         var all = chosen.SelectMany(entity => document.AllMembersOf(entity).Prepend(entity)).Where(entity => entity != group).ToList();

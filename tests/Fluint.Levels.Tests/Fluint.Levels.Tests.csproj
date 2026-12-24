@@ -23,6 +23,7 @@
             Built before the tests but not referenced: the tests cannot name a class of a module, only ask for its
             contract, exactly like the program. The DLLs are put into folders that the module loader scans.
         -->
+        <ProjectReference Include="..\..\src\Fluint.Growing\Fluint.Growing.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="CommandModule"/>

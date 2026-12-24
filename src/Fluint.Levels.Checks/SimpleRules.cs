@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Ecs;
+using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Levels.Geometry;
@@ -198,7 +199,8 @@ public sealed class GeometryRule(ILevelQueries queries) : ILevelRule
     {
         // All copies of a prefab share one shape, so what is wrong with it is said once.
         var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        return context.Solids.Where(solid => solid.Prefab == null || seen.Add(solid.Solid)).SelectMany(solid => queries.Validate(solid.Solid).Problems.Select(problem =>
+        // What a flow grows is made of simple blocks, which are never wrong.
+        return context.Solids.Where(solid => solid.Prefab == null || (!FlowFiles.IsFlow(solid.Prefab) && seen.Add(solid.Solid))).SelectMany(solid => queries.Validate(solid.Solid).Problems.Select(problem =>
             new LevelFinding($"{solid.Name}: {problem.Message}{(solid.Prefab == null ? "" : $" This is in \"{solid.Prefab}\", so other copies have it too.")}",
                 [solid.Name], RuleHelpers.Rounded(solid.Bounds.Center))));
     }
@@ -218,11 +220,40 @@ public sealed class PrefabRule : ILevelRule
     {
         // Three hundred copies of a missing door are one problem, not three hundred.
         var document = context.Document;
-        return document.PrefabProblems().GroupBy(item => item.Problem, item => item.Copy).Select(group =>
+        return document.PrefabProblems().Where(item => !document.Registry.Has<Grown>(item.Copy)).GroupBy(item => item.Problem, item => item.Copy).Select(group =>
         {
             var names = group.Select(document.NameOf).ToList();
             return new LevelFinding($"{RuleHelpers.List(names)}: {group.Key}", names, RuleHelpers.Rounded(document.PoseOf(group.First()).Position));
         });
+    }
+}
+
+public sealed class LivingRule : ILevelRule
+{
+    public string Name => "living";
+
+    public string Description =>
+        "Living objects that could not grow, because their flow is missing, damaged, never ends or grows too much, and changes made by hand to pieces that do not grow any more. " +
+        "Nothing is lost: both come back when the flow or the setting does. Not noticed: whether it has grown into what was meant.";
+
+    public IReadOnlyList<LevelRuleSetting> Settings => [];
+
+    public IEnumerable<LevelFinding> Check(LevelRuleContext context)
+    {
+        var document = context.Document;
+        foreach (var group in document.PrefabProblems().Where(item => document.Registry.Has<Grown>(item.Copy)).GroupBy(item => item.Problem, item => item.Copy))
+        {
+            var names = group.Select(document.NameOf).ToList();
+            yield return new LevelFinding($"{RuleHelpers.List(names)}: {group.Key}", names, RuleHelpers.Rounded(document.PoseOf(group.First()).Position));
+        }
+
+        foreach (var entity in document.Objects().Where(document.Registry.Has<Grown>))
+        {
+            if (document.Growths.LostText(entity) is { } text)
+            {
+                yield return new LevelFinding(text, [document.NameOf(entity)], RuleHelpers.Rounded(document.PoseOf(entity).Position));
+            }
+        }
     }
 }
 

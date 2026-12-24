@@ -19,6 +19,8 @@
         <!-- Referenced for the tests that put host and guests together without a network, to control what arrives when. -->
         <ProjectReference Include="..\..\src\Fluint.Multiplayer\Fluint.Multiplayer.csproj"/>
         <!-- Everything else is found in a folder and reached through contracts, exactly like in the program. -->
+        <ProjectReference Include="..\..\src\Fluint.Growing\Fluint.Growing.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Flows.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Networking.Loopback\Fluint.Networking.Loopback.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>

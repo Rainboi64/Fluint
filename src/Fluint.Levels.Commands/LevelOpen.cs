@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -51,7 +52,7 @@ public sealed class LevelOpen(LevelWorkspace? workspace = null, ILevelDocuments?
         }
 
         Workspace.Current = level;
-        prefabs?.Update(level);
+        prefabs?.Update(level, TimeSpan.FromSeconds(1));
         var problems = level.PrefabProblems().Select(item => item.Problem).Distinct().ToList();
         List<string> materialProblems = [.. materials?.ProblemsIn(level) ?? [], .. images?.ProblemsIn(level) ?? []]; // Images that are still being read count as good.
         return Answer(new { Number = open.IndexOf(level) + 1, File = level.Path, Objects = level.Objects().Count, ChangedOnDisk = hasChanged, PrefabProblems = problems.Count > 0 ? problems : null,

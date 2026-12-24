@@ -26,8 +26,9 @@ namespace Fluint.Levels.Export;
 /// <param name="packet">Only for looking up the exporters at the moment they are used.</param>
 /// <param name="library">Has the parts of materials. Null when no loaded module reads them.</param>
 /// <param name="images">Has their images. Null when no loaded module reads them.</param>
+/// <param name="prefabs">Makes sure that everything is grown.</param>
 public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries queries, IMaterialPalette palette, ModulePacket packet, IMaterials? library = null,
-    IMaterialImages? images = null)
+    IMaterialImages? images = null, IPrefabs? prefabs = null)
     : ILevelExport
 {
     public IReadOnlyList<LevelExportFormat> GetFormats()
@@ -73,6 +74,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
     {
         ArgumentNullException.ThrowIfNull(document);
         document.Sharing?.RequireSave();
+        prefabs?.Update(document, TimeSpan.MaxValue); // Half a tree in a file is worse than waiting for it.
         var includeHidden = options?.IncludeHidden ?? false;
         var nodes = new List<ExportNode>();
         var added = new HashSet<Entity>();
@@ -83,13 +85,13 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
         var children = document.Objects().ToLookup(document.GroupOf);
         foreach (var entity in children[null])
         {
-            Add(entity, -1);
+            Add(entity, -1, null);
         }
 
         // Groups that two users put into each other are in no list above. Export them flat rather than not at all.
         foreach (var entity in document.Objects().Where(entity => !added.Contains(entity)))
         {
-            Add(entity, -1);
+            Add(entity, -1, null);
         }
 
         var materials = nodes.Where(node => node.Mesh != null).SelectMany(node => node.Mesh!.Polygons)
@@ -102,7 +104,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
                 .ToDictionary(material => material.Name, material => material.Parts)
         };
 
-        void Add(Entity entity, int parent)
+        void Add(Entity entity, int parent, Pose? around)
         {
             var kind = document.KindOf(entity);
             if (!added.Add(entity) || kind is LevelObjectKind.Layer or LevelObjectKind.Material or LevelObjectKind.Other
@@ -113,6 +115,11 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
 
             var pose = kind == LevelObjectKind.Group ? Pose.Identity : document.PoseOf(entity);
             var content = document.ContentOf(entity);
+            if (kind == LevelObjectKind.Piece && content is { Pieces.Length: 0 })
+            {
+                return; // Removed by hand, or lost.
+            }
+
             var isEntity = document.Registry.TryGet<EntityClass>(entity, out var data);
             nodes.Add(new ExportNode
             {
@@ -121,7 +128,8 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
                 Parent = parent,
                 Kind = kind,
                 Pose = pose,
-                Prefab = content?.Path,
+                Local = around?.ToLocal(pose),
+                Prefab = content is { Path.Length: > 0 } ? content.Path : null,
                 Layer = document.LayerOf(entity) is { } layer ? document.NameOf(layer) : null,
                 EntityClass = isEntity ? data.ClassName : null,
                 Properties = isEntity ? data.Properties : PropertyMap.Empty,
@@ -131,7 +139,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             var index = nodes.Count - 1;
             foreach (var member in children[entity])
             {
-                Add(member, index);
+                Add(member, index, kind == LevelObjectKind.Living ? pose : null);
             }
 
             foreach (var part in content?.Pieces.Where(part => !part.IsPlaceholder && (includeHidden || !part.IsHidden)) ?? [])

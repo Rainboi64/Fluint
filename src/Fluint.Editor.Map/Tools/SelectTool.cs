@@ -306,6 +306,12 @@ public sealed class SelectTool : IMapTool
         }
 
         _lastClick = _pressPoint;
+        if (context is MapController editor)
+        {
+            // A piece is no object that could be selected, so Details offers what can be done with it.
+            editor.Piece = !adds && input.Raw.IsAltHeld() && _pressHits.Find(hit => hit.Id == choice) is { Piece: { } piece } ? (choice, piece) : null;
+        }
+
         session.Selection = !adds ? LevelSelection.Of(choice)
             : selected.Contains(choice) ? LevelSelection.Of(selected.Where(id => id != choice))
             : LevelSelection.Of([.. selected, choice]);

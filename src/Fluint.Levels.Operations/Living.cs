@@ -1,0 +1,178 @@
+//
+// Living.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Flows;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Levels.Operations;
+
+/// <summary>What the operations on living objects share.</summary>
+internal static class Living
+{
+    // An outline is what a person draws. It also goes to everybody in a shared level.
+    public const int MostPoints = 256;
+
+    /// <exception cref="LevelEditException">No loaded module has it.</exception>
+    public static IFlowCalculator Need(this IFlowCalculator? flows)
+    {
+        return flows ?? throw new LevelEditException("nothing_grows", "Nothing can grow, because the module that calculates flows is not loaded.");
+    }
+
+    /// <summary>Some settings with others added or replaced. A value that is the default is not kept, so that a new default counts.</summary>
+    /// <exception cref="LevelEditException">The flow cannot be read, or has no such setting.</exception>
+    public static PropertyMap With(this IFlowCalculator flows, string path, PropertyMap settings, PropertyMap added)
+    {
+        var known = flows.SettingsOf(path);
+        foreach (var (name, value) in added)
+        {
+            if (known[name] is not { } usual)
+            {
+                throw new LevelEditException("unknown_setting", $"\"{path}\" has no setting \"{name}\".",
+                    known.Count == 0 ? "It has no settings at all." : $"It has {string.Join(", ", known.Select(one => $"{one.Key} (normally {one.Value})"))}.");
+            }
+
+            settings = value == usual ? settings.Without(name) : settings.With(name, value);
+        }
+
+        return settings;
+    }
+
+    public static GrownFrom From(IReadOnlyList<Vector3>? outline, float height)
+    {
+        if (outline is { Count: 0 or > MostPoints } || !float.IsFinite(height) || height < 0 || height > LevelPrefabs.LargestFactor)
+        {
+            throw new LevelEditException("out_of_range", string.Create(CultureInfo.InvariantCulture, $"The outline has {outline?.Count ?? 1} points and the height is {height} m."),
+                string.Create(CultureInfo.InvariantCulture, $"Use 1 to {MostPoints} points and a height of 0 to {LevelPrefabs.LargestFactor} m."));
+        }
+
+        return outline == null ? GrownFrom.Point with { Height = height } : new GrownFrom([.. outline], height);
+    }
+
+    /// <exception cref="LevelEditException">It is not alive.</exception>
+    public static Entity FindLiving(this IEditContext context, string reference)
+    {
+        var entity = context.Find(reference);
+        var document = context.Document;
+        // Somebody who has chosen a changed piece means the object it is in.
+        entity = document.Registry.Has<ByHand>(entity) && document.GroupOf(entity) is { } thing ? thing : entity;
+        return document.Registry.Has<Grown>(entity) ? entity
+            : throw new LevelEditException("not_living", $"{document.NameOf(entity)} has not grown from a flow.", "Use grow to make something that has.");
+    }
+
+    /// <summary>The living objects among these. A group stands for those in it, and a changed piece for the object it is in.</summary>
+    /// <exception cref="LevelEditException">There is none.</exception>
+    public static List<Entity> FindAllLiving(this IEditContext context, IReadOnlyList<string> references)
+    {
+        var (document, registry) = (context.Document, context.Document.Registry);
+        var things = context.FindMembers(references).Select(entity => registry.Has<ByHand>(entity) && document.GroupOf(entity) is { } thing ? thing : entity)
+            .Where(registry.Has<Grown>).Distinct().ToList();
+        return things.Count > 0 ? things
+            : throw new LevelEditException("not_living", $"There is nothing in {string.Join(", ", references)} that has grown from a flow.", "Use grow to make something that has.");
+    }
+
+    /// <summary>The object that stands for a piece, made when there is none yet.</summary>
+    /// <exception cref="LevelEditException">There is no such piece.</exception>
+    public static Entity ChangeOf(this IEditContext context, Entity thing, string piece)
+    {
+        var document = context.Document;
+        var id = document.IdOf(thing);
+        var name = new PieceName(piece);
+        if (document.Growths.ChangeOf(id, name) is { } changed)
+        {
+            return changed;
+        }
+
+        var growth = document.Growths.Of(id);
+        if (!growth.TryFind(piece, out _))
+        {
+            var close = growth.Pieces.Select(one => one.Name.Path).OrderBy(one => one.Contains(piece, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .ThenBy(one => Math.Abs(one.Length - piece.Length)).Take(5).Select(one => $"\"{one}\"");
+            throw new LevelEditException("unknown_piece", $"{document.NameOf(thing)} has no piece \"{piece}\"{(growth.IsGrowing ? " yet, because it is still growing" : "")}.",
+                growth.Pieces.Length == 0 ? "It has no pieces at all." : $"For example {string.Join(", ", close)}. level-raycast tells which piece is at a point.");
+        }
+
+        var entity = context.Create(context.FreeName(NameOf(document.NameOf(thing), name)), "piece");
+        context.Set(entity, new ByHand(name));
+        context.Set(entity, new GroupMember(id));
+        if (document.Registry.TryGet<OnLayer>(thing, out var layer))
+        {
+            context.Set(entity, layer);
+        }
+        else
+        {
+            context.Remove<OnLayer>(entity);
+        }
+
+        return entity;
+    }
+
+    /// <summary>tree-1.branch 3.branch 1. The path itself cannot be a part of a name, because a slash there means something inside a copy.</summary>
+    public static string NameOf(string thing, PieceName piece)
+    {
+        var name = $"{thing}.{piece.Path.Replace('/', '.')}";
+        // The end says more than the middle, and a number is added when it is not enough.
+        return name.Length <= 90 ? name : $"{thing[..Math.Min(thing.Length, 40)]}…{name[^45..]}";
+    }
+
+    /// <summary>Gives a changed piece everything that it still got from the flow, so that it can be shaped like any other object.</summary>
+    /// <returns>False when it is lost or removed and has no form.</returns>
+    public static bool Materialise(this IEditContext context, Entity entity)
+    {
+        var document = context.Document;
+        var registry = document.Registry;
+        if (!document.Growths.TryGetPiece(entity, out _, out var piece) || (registry.TryGet<ByHand>(entity, out var by) && by.IsRemoved))
+        {
+            return false;
+        }
+
+        if (registry.TryGet<PieceMaterial>(entity, out var other))
+        {
+            piece = piece with { Material = other.Material };
+            context.Remove<PieceMaterial>(entity);
+        }
+
+        context.Set(entity, document.PoseOf(entity));
+        if (!registry.Has<SolidShape>(entity) && !registry.Has<PrefabLink>(entity))
+        {
+            context.SetForm(entity, piece);
+        }
+
+        return true;
+    }
+
+    /// <summary>What a piece is, as components.</summary>
+    public static void SetForm(this IEditContext context, Entity entity, in Piece piece)
+    {
+        if (piece.Prefab.Length > 0)
+        {
+            context.Set(entity, new PrefabLink(piece.Prefab).WithFactor(piece.Size));
+        }
+        else
+        {
+            context.Set(entity, new SolidShape(Growth.BoxOf(piece)));
+        }
+    }
+
+    /// <exception cref="LevelEditException">One of them is a piece of a living object, which can only be a part of that.</exception>
+    public static void RefusePieces(this IEditContext context, IEnumerable<Entity> objects)
+    {
+        foreach (var entity in objects)
+        {
+            if (context.Document.Registry.Has<ByHand>(entity))
+            {
+                throw LevelPrefabs.RefuseInside(context.Document, entity);
+            }
+        }
+    }
+}

@@ -82,15 +82,16 @@ public static class ScenePicker
                 return new Vector2(corner[across], corner[along]);
             }
 
-            if (item.Edges.Any(edge => Distance(at, Flat(edge.From), Flat(edge.To)) <= reach))
+            var line = Array.FindIndex(item.Edges, edge => Distance(at, Flat(edge.From), Flat(edge.To)) <= reach);
+            if (line >= 0)
             {
                 // Lines first; of several, the one the viewer is nearest to.
                 var height = Math.Max(box.Max[depth] * towardsViewer, box.Min[depth] * towardsViewer);
-                hits.Add((new MapHit(item.Id, world, true), -height));
+                hits.Add((new MapHit(item.Id, world, true) { Piece = item.PieceAt(item.Edges[line].From) }, -height));
                 continue;
             }
 
-            var inside = item.Faces.Any(face =>
+            var inside = Array.FindIndex(item.Faces, face =>
             {
                 for (var i = 0; i < face.Triangles.Length; i += 3)
                 {
@@ -103,10 +104,10 @@ public static class ScenePicker
 
                 return false;
             });
-            if (inside)
+            if (inside >= 0)
             {
                 // Then areas, smallest first: a crate stands on a floor that reaches everywhere.
-                hits.Add((new MapHit(item.Id, world, false), box.Size[across] * box.Size[along]));
+                hits.Add((new MapHit(item.Id, world, false) { Piece = item.PieceAt(item.Faces[inside].Corners[0]) }, box.Size[across] * box.Size[along]));
             }
         }
 
@@ -125,6 +126,7 @@ public static class ScenePicker
             }
 
             var nearest = float.PositiveInfinity;
+            var corner = 0;
             foreach (var face in item.Faces)
             {
                 // The back of a face is not drawn, so it cannot be clicked: one looks through it.
@@ -135,14 +137,18 @@ public static class ScenePicker
 
                 for (var i = 0; i < face.Triangles.Length; i += 3)
                 {
-                    nearest = Math.Min(nearest, Distance(ray, item.Points[face.Corners[face.Triangles[i]]],
-                        item.Points[face.Corners[face.Triangles[i + 1]]], item.Points[face.Corners[face.Triangles[i + 2]]]));
+                    var distance = Distance(ray, item.Points[face.Corners[face.Triangles[i]]],
+                        item.Points[face.Corners[face.Triangles[i + 1]]], item.Points[face.Corners[face.Triangles[i + 2]]]);
+                    if (distance < nearest)
+                    {
+                        (nearest, corner) = (distance, face.Corners[0]);
+                    }
                 }
             }
 
             if (float.IsFinite(nearest))
             {
-                hits.Add((new MapHit(item.Id, ray.At(nearest), false), nearest));
+                hits.Add((new MapHit(item.Id, ray.At(nearest), false) { Piece = item.PieceAt(corner) }, nearest));
             }
         }
 

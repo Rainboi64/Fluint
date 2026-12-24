@@ -336,6 +336,11 @@ internal static class GltfWriter
     private static JsonObject WriteExtras(ExportNode node)
     {
         var extras = new JsonObject { ["fluint_id"] = node.Id.ToString(), ["fluint_kind"] = node.Kind.ToString().ToLowerInvariant() };
+        if (node.Id.IsNone)
+        {
+            extras.Remove("fluint_id"); // A piece of a living object is no object of the level.
+        }
+
         if (node.EntityClass != null)
         {
             extras["fluint_class"] = node.EntityClass;

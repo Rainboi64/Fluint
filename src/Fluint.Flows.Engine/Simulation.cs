@@ -12,6 +12,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
 using Fluint.Layer.Flows;
+using Fluint.Layer.Levels;
 
 namespace Fluint.Flows.Engine;
 
@@ -85,6 +86,22 @@ internal sealed class Simulation
     {
         get;
     }
+
+    /// <summary>What a living object grows from, or null when the flow runs on a level.</summary>
+    public GrownFrom? GrownFrom
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What has grown, in an order that does not depend on the number of cores.</summary>
+    public List<GrownPiece> Pieces
+    {
+        get;
+    } = [];
+
+    /// <summary>The box that most of what waits comes from, or null.</summary>
+    public string? Fullest => _waiting.Fullest(_plan!);
 
     public FlowLimits Limits
     {
@@ -445,7 +462,7 @@ internal sealed class Simulation
     /// <summary>Cuts what arrived into parts. Crumbs are put together, so that thousands of them do not become thousands of calls.</summary>
     private void Cut(PlanNode node, int input, List<FlowBatch> batches, List<Part> parts)
     {
-        var size = node.InputKinds[input] is FlowKind.Block or FlowKind.Place ? BlocksPerPart : CellsPerPart;
+        var size = node.InputKinds[input] is FlowKind.Block or FlowKind.Place or FlowKind.Space ? BlocksPerPart : CellsPerPart;
         FlowOutput? crumbs = null;
         foreach (var batch in batches)
         {
@@ -548,6 +565,12 @@ internal sealed class Simulation
             throw new FlowException(most, $"More than {Limits.WaitingThings} things would wait for a later moment or for a change.", "The limit is in the settings of flows.");
         }
 
+        if (Pieces.Count + results.Sum(result => (long)result.Pieces.Count) > Limits.Pieces)
+        {
+            var most = results.SelectMany(result => result.Pieces).GroupBy(piece => piece.Node.Name).MaxBy(group => group.Count())!.Key;
+            throw new FlowException(most, $"It would grow more than {Limits.Pieces} pieces.", "Let it split less often or stop earlier. The limit is in the settings of flows.");
+        }
+
         // Everything that can fail comes first.
         var decision = World.Decide([.. results.SelectMany(result => result.Requests)], seed, Limits.MadeObjects);
         Stopping.ThrowIfCancellationRequested();
@@ -570,7 +593,7 @@ internal sealed class Simulation
         {
             foreach (var thing in result.Later)
             {
-                _waiting.Add(now + thing.After, _plan!.Ports[thing.Port], thing.Id, thing.Value, thing.Pose);
+                _waiting.Add(now + thing.After, _plan!.Ports[thing.Port], thing.Id, thing.Value, thing.Pose, thing.Form);
             }
 
             foreach (var (node, after) in result.Wakes)
@@ -578,6 +601,7 @@ internal sealed class Simulation
                 _waiting.Wake(now + after, node);
             }
 
+            Pieces.AddRange(result.Pieces);
             result.Clear();
         }
 

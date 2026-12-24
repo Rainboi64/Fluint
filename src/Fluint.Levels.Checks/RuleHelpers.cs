@@ -55,7 +55,7 @@ internal static class RuleHelpers
         {
             var shown = entity;
             while (document.GroupOf(shown) is { } group && document.AllMembersOf(group).All(member =>
-                       inside.Contains(member) || document.KindOf(member) is not (LevelObjectKind.Solid or LevelObjectKind.Copy)))
+                       inside.Contains(member) || document.KindOf(member) is not (LevelObjectKind.Solid or LevelObjectKind.Copy or LevelObjectKind.Living)))
             {
                 shown = group;
             }

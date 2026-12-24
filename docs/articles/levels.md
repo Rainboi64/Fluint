@@ -77,10 +77,11 @@ A face stays the one face that was made, whatever its number of corners, also wh
 | `stairs` | flights of three or more equal steps that are too steep or have too little space above | `max_rise` 0.22 m, `min_run` 0.2 m, `min_headroom` 2 m | ramps; unequal steps; the step from the floor to the first one; where the stairs lead |
 | `entity` | entities inside a solid | `depth` 0.01 m | whether there is enough room around them; solids with a class, such as triggers, are allowed |
 | `geometry` | holes in the surface, faces that look inwards or cross themselves | none | faces of one solid that go through each other |
+| `living` | [living things](living-things.md) that cannot grow, and changes by hand whose piece is gone | none | |
 | `prefab` | copies of [prefabs](prefabs.md) that cannot be shown | none | |
 | `material` | [materials](materials.md) in use whose file is damaged or has a mistake | none | a material without a file, because it needs none |
 
-The limits are what is comfortable for a person, not a building code. The door and stairs rules recognise shapes, so an unusual one can be missed. "Nothing found" means that these nine rules found nothing.
+The limits are what is comfortable for a person, not a building code. The door and stairs rules recognise shapes, so an unusual one can be missed. "Nothing found" means that these rules found nothing.
 
 ## Colours
 
@@ -133,6 +134,7 @@ context.Do("subtract", new { Objects = new[] { "house.south" }, Min = low, Max =
 |---|---|---|---|
 | `ILevelEditor` | singleton | `Fluint.Levels.Editor` | replace, to change how edits, transactions and undo work |
 | `ILevelDocuments` | singleton | `Fluint.Levels.Editor` | replace |
+| `IGrower` | singleton | `Fluint.Growing` | replace; see [Living things](living-things.md) |
 | `IPrefabs` | singleton | `Fluint.Levels.Editor` | replace; see [Prefabs](prefabs.md) |
 | `IMaterials` | singleton | `Fluint.Levels.Editor` | replace; see [Materials](materials.md) |
 | `ILevelLinks` | singleton | `Fluint.Levels.Editor` | replace |

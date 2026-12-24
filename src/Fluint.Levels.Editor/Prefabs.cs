@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Levels;
@@ -20,7 +21,8 @@ namespace Fluint.Levels.Editor;
 ///     goes in circles or grows without end, <see cref="PrefabContent" /> puts the objects together.
 /// </remarks>
 /// <param name="project">Where the files are. Null when no loaded module provides it: then every copy is a placeholder.</param>
-public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
+/// <param name="grower">Null when no loaded module grows living objects: then they are placeholders.</param>
+public sealed class Prefabs(IVirtualFileSystem? project = null, IGrower? grower = null) : IPrefabs
 {
     private const int DeepestNesting = 8;
     private const int MostFiles = 1000;
@@ -28,10 +30,24 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
     private const long MostInPrefab = 20_000;
     private const long MostInLevel = 100_000;
 
-    public bool Update(LevelDocument document)
+    public bool Update(LevelDocument document, TimeSpan patience = default)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return Update(document, null);
+        var clock = Stopwatch.StartNew();
+        var hasChanged = Update(document, null);
+        while (grower != null && patience > clock.Elapsed && LivingIn(document).Any(level => level.Growths.HasAny))
+        {
+            // What has grown can use prefabs that nobody has read yet, and something may live in those.
+            var isDone = LivingIn(document).ToList().TrueForAll(level => grower.Wait(level, patience == TimeSpan.MaxValue ? patience : patience - clock.Elapsed));
+            var isNew = Update(document, null);
+            hasChanged |= isNew;
+            if (!isDone || !isNew)
+            {
+                break;
+            }
+        }
+
+        return hasChanged;
     }
 
     public PrefabContent Require(LevelDocument document, string path)
@@ -83,12 +99,18 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
         // Asked for before the files are read: what changes meanwhile is seen the next time.
         var revision = project?.Revision ?? 0;
         var isNewProject = revision != state.SeenProject;
-        if (!isNewProject && state.SeenDocument == document.Revision && (also == null || state.Contents.ContainsKey(also)))
+        var hasGrown = false;
+        foreach (var level in LivingIn(document).ToList())
+        {
+            hasGrown |= grower?.Update(level) == true;
+        }
+
+        if (!hasGrown && !isNewProject && state.SeenDocument == document.Revision && (also == null || state.Contents.ContainsKey(also)))
         {
             return false;
         }
 
-        var links = LinksIn(document);
+        var links = LinksIn(document).Union(LivingIn(document).SelectMany(level => level.Growths.Prefabs)).ToList();
         var contents = state.Contents;
         if (also != null && !links.Contains(also))
         {
@@ -100,7 +122,7 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
             contents = ImmutableDictionary<string, PrefabContent>.Empty;
         }
         // Those that nobody uses any more stay until something new is read, unless there are too many: then it matters which.
-        else if (isNewProject || contents.Count > MostFiles || links.Exists(path => !contents.ContainsKey(path)))
+        else if (isNewProject || contents.Count > MostFiles || links.Exists(path => !contents.ContainsKey(path)) || contents.Values.Any(IsOutgrown))
         {
             contents = Resolve(ReadAll(links, isNewProject ? null : contents, contents, document.Sharing is { Me: not LevelSharing.HostNumber }), contents);
         }
@@ -110,17 +132,32 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
         ForgetSizes(document, contents);
         if (IsSame(contents, state.Contents) && excess.Count == state.Excess.Count && excess.Keys.All(state.Excess.ContainsKey))
         {
-            return false;
+            return hasGrown;
         }
 
         // A prefab finds those inside of it the same way as a level does.
         foreach (var source in contents.Values.Select(content => content.Source).OfType<LevelDocument>())
         {
             source.Prefabs.Replace(contents, ImmutableDictionary<Layer.Ecs.StableId, string>.Empty);
+            if (source.Growths.HasAny)
+            {
+                grower?.Update(source); // One that was just read starts to grow now.
+            }
         }
 
         state.Replace(contents, excess);
         return true;
+    }
+
+    /// <summary>The level itself, and the prefabs in it that have something living in them.</summary>
+    private static IEnumerable<LevelDocument> LivingIn(LevelDocument document)
+    {
+        return document.Prefabs.Contents.Values.Select(content => content.Source).OfType<LevelDocument>().Where(source => source.Growths.HasAny).Prepend(document);
+    }
+
+    private static bool IsOutgrown(PrefabContent content)
+    {
+        return content.Source is { } source && source.Growths.Version != content.GrowthVersion;
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -322,10 +359,11 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
         {
             // Copies of what has not changed need not be drawn again, and they see that by getting the same object.
             var isSame = former.TryGetValue(file.Path, out var old) && old.Fingerprint == file.Fingerprint && old.Problem == problem
-                         && file.Links.All(link => contents.TryGetValue(link, out var inner) && ReferenceEquals(inner, former.GetValueOrDefault(link)));
+                         && file.Links.All(link => contents.TryGetValue(link, out var inner) && ReferenceEquals(inner, former.GetValueOrDefault(link)))
+                         && !IsOutgrown(old) && (old.Source?.Growths.Prefabs.All(link => files.GetValueOrDefault(link)?.Fingerprint == former.GetValueOrDefault(link)?.Fingerprint) ?? true);
             contents[file.Path] = isSame ? old!
                 : problem != null ? new PrefabContent(file.Path, file.Fingerprint, file.Links, problem)
-                : new PrefabContent(file.Path, file.Fingerprint, file.Source!, file.Links, weight);
+                : new PrefabContent(file.Path, file.Fingerprint, file.Source!, file.Links, weight) { GrowthVersion = file.Source!.Growths.Version };
         }
     }
 
@@ -347,19 +385,31 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
             weight += row.Item1.Solid.Faces.Sum(face => (long)face.Vertices.Length) / 100;
         }
 
+        foreach (var row in source.Registry.View<Grown>())
+        {
+            weight += source.Growths.WeightOf(source.IdOf(row.Entity), contents);
+        }
+
         return weight + source.Registry.EntityCount;
     }
 
     private static Dictionary<Layer.Ecs.StableId, string> ExcessIn(LevelDocument document, IReadOnlyDictionary<string, PrefabContent> contents)
     {
         var excess = new Dictionary<Layer.Ecs.StableId, string>();
-        var copies = new List<(Layer.Ecs.StableId Id, PrefabContent Content)>();
+        var copies = new List<(Layer.Ecs.StableId Id, string Path, long Weight)>();
         long total = 0;
         foreach (var row in document.Registry.View<PrefabLink>())
         {
             var content = contents[row.Item1.Path ?? ""];
             total += content.Weight;
-            copies.Add((document.IdOf(row.Entity), content));
+            copies.Add((document.IdOf(row.Entity), content.Path, content.Weight));
+        }
+
+        foreach (var row in document.Registry.View<Grown>())
+        {
+            var (id, weight) = (document.IdOf(row.Entity), document.Growths.WeightOf(document.IdOf(row.Entity), contents));
+            total += weight;
+            copies.Add((id, row.Item1.Flow, weight));
         }
 
         if (total <= MostInLevel)
@@ -368,13 +418,13 @@ public sealed class Prefabs(IVirtualFileSystem? project = null) : IPrefabs
         }
 
         total = 0;
-        foreach (var (id, content) in copies.OrderBy(copy => copy.Id))
+        foreach (var (id, path, weight) in copies.OrderBy(copy => copy.Id))
         {
-            total += content.Weight;
+            total += weight;
             if (total > MostInLevel)
             {
                 excess.Add(id, string.Create(CultureInfo.InvariantCulture,
-                    $"This copy of \"{content.Path}\" is not shown, because all copies together have more than {MostInLevel:#,0} objects."));
+                    $"{(LevelFiles.IsPrefab(path) ? "This copy" : "What has grown")} of \"{path}\" is not shown, because all copies and living objects together have more than {MostInLevel:#,0} objects."));
             }
         }
 

@@ -178,6 +178,18 @@ public sealed class SceneObject
     /// <summary>Whether it can be seen and hit, unlike a group or a layer.</summary>
     public bool HasGeometry => Points.Length > 0;
 
+    /// <summary>For something that has grown: the name of the piece that one of its <see cref="Points" /> belongs to.</summary>
+    internal string? PieceAt(int point)
+    {
+        if (Kind != LevelObjectKind.Living || _copied is not { Parts.Length: > 0 } shape)
+        {
+            return null;
+        }
+
+        var place = Array.BinarySearch(shape.Parts, (point, ""), Comparer<(int First, string)>.Create((a, b) => a.First.CompareTo(b.First)));
+        return shape.Parts[place >= 0 ? place : ~place - 1].Name;
+    }
+
     /// <summary>Takes over the object's shape and place. Does nothing when both are the same as before.</summary>
     internal bool Update(LevelObjectKind kind, Solid? solid, Pose pose, ISolidTriangulator triangulator)
     {
@@ -207,22 +219,24 @@ public sealed class SceneObject
         return true;
     }
 
-    /// <summary>The same for a copy of a prefab.</summary>
-    /// <param name="shape">What is in the prefab. The same object means the same content.</param>
+    /// <summary>The same for a copy of a prefab, and for something that has grown.</summary>
+    /// <param name="shape">What is in the prefab. The same object means the same content. Null when that is not ready: then it stays what it was.</param>
     /// <param name="pose">Where the copy is.</param>
-    internal bool UpdateCopy(SceneShape shape, Pose pose)
+    /// <param name="kind">Which of them it is.</param>
+    internal bool UpdateCopy(SceneShape? shape, Pose pose, LevelObjectKind kind)
     {
-        if (ReferenceEquals(shape, _copied) && pose == _pose)
+        shape ??= _copied ?? SceneShape.Nothing;
+        if (ReferenceEquals(shape, _copied) && pose == _pose && kind == Kind)
         {
             return false;
         }
 
-        (Kind, _pose, _copied, _solid) = (LevelObjectKind.Copy, pose, shape, null);
+        (Kind, _pose, _copied, _solid) = (kind, pose, shape, null);
         Version++;
         Points = Array.ConvertAll(shape.Points, point => pose.ToWorld(point).ToVector3());
         // Which corners belong together is the same in all copies, and those lists are shared.
         Edges = shape.Edges;
-        Faces = Array.ConvertAll(shape.Faces, face => face with { Normal = pose.DirectionToWorld(face.Normal).ToVector3() });
+        Faces = pose.Rotation == Quaternion.Identity ? shape.Faces : Array.ConvertAll(shape.Faces, face => face with { Normal = pose.DirectionToWorld(face.Normal).ToVector3() });
         DrawnBounds = LevelBounds.Around(Points) ?? new LevelBounds(pose.Position, pose.Position);
         Bounds = shape.Core == shape.Points ? DrawnBounds
             : LevelBounds.Around(shape.Core.Select(point => pose.ToWorld(point).ToVector3())) ?? DrawnBounds;

@@ -22,6 +22,7 @@ namespace Fluint.Layer.Flows;
 public readonly struct FlowBatch
 {
     private readonly int[]? _ids;
+    private readonly SpaceForm[]? _forms;
     private readonly FlowPose[]? _poses;
     private readonly double[]? _values;
     private readonly int _offset;
@@ -38,7 +39,8 @@ public readonly struct FlowBatch
     /// <param name="first">See <paramref name="ids" />.</param>
     /// <param name="offset">Where to start in the lists.</param>
     /// <param name="count">How many there are.</param>
-    public FlowBatch(FlowKind kind, int[]? ids, double[]? values, FlowPose[]? poses, int first, int offset, int count)
+    /// <param name="forms">What only spaces have.</param>
+    public FlowBatch(FlowKind kind, int[]? ids, double[]? values, FlowPose[]? poses, int first, int offset, int count, SpaceForm[]? forms = null)
     {
         Kind = kind;
         First = first;
@@ -46,6 +48,7 @@ public readonly struct FlowBatch
         _ids = ids;
         _values = values;
         _poses = poses;
+        _forms = forms;
         _offset = offset;
     }
 
@@ -77,6 +80,9 @@ public readonly struct FlowBatch
     /// <summary>Where the things are. Empty for cells and numbers.</summary>
     public ReadOnlySpan<FlowPose> Poses => _poses == null ? default : _poses.AsSpan(_offset, Count);
 
+    /// <summary>What only spaces have. Empty for all others.</summary>
+    public ReadOnlySpan<SpaceForm> Forms => _forms == null ? default : _forms.AsSpan(_offset, Count);
+
     public int IdOf(int index)
     {
         return _ids == null ? First + index : _ids[_offset + index];
@@ -87,13 +93,13 @@ public readonly struct FlowBatch
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)start, (uint)Count);
         ArgumentOutOfRangeException.ThrowIfGreaterThan((uint)count, (uint)(Count - start));
-        return new FlowBatch(Kind, _ids, _values, _poses, First + start, _offset + start, count);
+        return new FlowBatch(Kind, _ids, _values, _poses, First + start, _offset + start, count, _forms);
     }
 
     /// <summary>The same things for a port that wants less of them. Every thing is a number, and a block is a place.</summary>
     public FlowBatch As(FlowKind kind)
     {
-        return new FlowBatch(kind, _ids, _values, _poses, First, _offset, Count);
+        return new FlowBatch(kind, _ids, _values, _poses, First, _offset, Count, _forms);
     }
 }
 
@@ -106,8 +112,10 @@ public sealed class FlowOutput(string name, FlowKind kind, int limit)
     private const int Smallest = 4;
 
     private readonly bool _hasPoses = kind is FlowKind.Place or FlowKind.Block;
+    private readonly bool _hasForms = kind is FlowKind.Space;
     private int _capacity;
     private int _first;
+    private SpaceForm[]? _forms;
     private int[]? _ids;
     private bool _isRange;
     private FlowPose[]? _poses;
@@ -130,7 +138,7 @@ public sealed class FlowOutput(string name, FlowKind kind, int limit)
     /// <summary>Sends a thing on with another value.</summary>
     public void Send<T>(in T thing, double value) where T : struct, IFlowThing<T>
     {
-        if (thing.Kind != kind && kind is not (FlowKind.Place or FlowKind.Number) || (kind == FlowKind.Place && thing.Kind == FlowKind.Number))
+        if (thing.Kind != kind && kind is not (FlowKind.Place or FlowKind.Number) || (kind == FlowKind.Place && thing.Kind is FlowKind.Number or FlowKind.Space))
         {
             throw Mistake($"{name} sends {kind} and not {thing.Kind}.");
         }
@@ -138,6 +146,10 @@ public sealed class FlowOutput(string name, FlowKind kind, int limit)
         if (_hasPoses)
         {
             Send(thing.Id, value, thing.Pose);
+        }
+        else if (_hasForms)
+        {
+            Send(thing.Form!, value);
         }
         else
         {
@@ -156,10 +168,30 @@ public sealed class FlowOutput(string name, FlowKind kind, int limit)
         Send(thing.Id, thing.Value, pose);
     }
 
+    /// <summary>Sends a space.</summary>
+    public void Send(SpaceForm form, double value)
+    {
+        if (!_hasForms)
+        {
+            throw Mistake($"{name} sends {kind} and not {FlowKind.Space}.");
+        }
+
+        var count = Count;
+        if (count == _capacity || _isRange)
+        {
+            MakeRoom(1);
+        }
+
+        _ids![count] = form.Id;
+        _values![count] = value;
+        _forms![count] = form;
+        Count = count + 1;
+    }
+
     /// <summary>Sends a cell or a number by its number.</summary>
     public void Send(int id, double value)
     {
-        if (_hasPoses)
+        if (_hasPoses || _hasForms)
         {
             throw Mistake($"{name} sends {kind}, which has to be somewhere.");
         }
@@ -208,7 +240,7 @@ public sealed class FlowOutput(string name, FlowKind kind, int limit)
             return default;
         }
 
-        if (_hasPoses && things.Poses.IsEmpty)
+        if ((_hasPoses && things.Poses.IsEmpty) || (_hasForms && things.Forms.IsEmpty))
         {
             throw Mistake($"{name} sends {kind}, and a {things.Kind} is nowhere.");
         }
@@ -253,6 +285,11 @@ public sealed class FlowOutput(string name, FlowKind kind, int limit)
             things.Poses.CopyTo(_poses.AsSpan(start, things.Count));
         }
 
+        if (_hasForms)
+        {
+            things.Forms.CopyTo(_forms.AsSpan(start, things.Count));
+        }
+
         Count = start + things.Count;
         return values;
     }
@@ -263,7 +300,7 @@ public sealed class FlowOutput(string name, FlowKind kind, int limit)
     /// </summary>
     public void Reserve(int count, out Span<int> ids, out Span<double> values)
     {
-        if (_hasPoses)
+        if (_hasPoses || _hasForms)
         {
             throw Mistake($"{name} sends {kind}, which has to be somewhere.");
         }
@@ -287,7 +324,7 @@ public sealed class FlowOutput(string name, FlowKind kind, int limit)
     /// <summary>For the engine: what was sent so far. It is valid until <see cref="Clear" />.</summary>
     public FlowBatch Look()
     {
-        return new FlowBatch(kind, _isRange ? null : _ids, _values, _poses, _first, 0, Count);
+        return new FlowBatch(kind, _isRange ? null : _ids, _values, _poses, _first, 0, Count, _forms);
     }
 
     /// <summary>For the engine: forgets what was sent and keeps the memory for the next call.</summary>
@@ -320,6 +357,7 @@ public sealed class FlowOutput(string name, FlowKind kind, int limit)
             size = (int)Math.Min(Math.Max(needed, Math.Max(Smallest, 2L * size)), Math.Max(limit, Smallest));
             _values = Larger(_values, size);
             _poses = _hasPoses ? Larger(_poses, size) : null;
+            _forms = _hasForms ? Larger(_forms, size) : null;
         }
 
         if (asRange)
@@ -369,14 +407,16 @@ public readonly ref struct FlowReader<T>(IFlow flow, FlowBatch batch) where T : 
     {
         private readonly int _count = batch.Count;
         private readonly int _first = batch.First;
+        private readonly ReadOnlySpan<SpaceForm> _forms = batch.Forms;
         private readonly ReadOnlySpan<int> _ids = batch.Ids;
         private readonly FlowKind _kind = batch.Kind;
         private readonly ReadOnlySpan<FlowPose> _poses = batch.Poses;
         private readonly ReadOnlySpan<double> _values = batch.Values;
         private int _index = -1;
 
-        public readonly T Current => T.Create(flow, _kind, _ids.IsEmpty ? _first + _index : _ids[_index], _values.IsEmpty ? 0 : _values[_index],
-            _poses.IsEmpty ? default : _poses[_index]);
+        public readonly T Current => _forms.IsEmpty
+            ? T.Create(flow, _kind, _ids.IsEmpty ? _first + _index : _ids[_index], _values.IsEmpty ? 0 : _values[_index], _poses.IsEmpty ? default : _poses[_index])
+            : T.Create(flow, _kind, _ids[_index], _values.IsEmpty ? 0 : _values[_index], default, _forms[_index]);
 
         public bool MoveNext()
         {

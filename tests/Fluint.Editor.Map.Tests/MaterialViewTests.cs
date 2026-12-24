@@ -175,6 +175,45 @@ public sealed class MaterialViewTests : IDisposable
         Assert.Equal(before, Places());
     }
 
+    [Fact]
+    public void WhatHasGrownShowsImagesInTheView_InPicturesAndInExports()
+    {
+        _map.Host.Project.Write("flows/post.flow", """
+            {"fluint_flow":1}
+            {"name":"foot","box":"grown-from","to":{"out":["thick.in"]}}
+            {"name":"thick","box":"size","set":{"width":1,"height":4,"depth":1},"to":{"out":["arms.in","post.in"]}}
+            {"name":"post","box":"piece","set":{"material":"bark","name":"post"}}
+            {"name":"arms","box":"split","set":{"count":2,"lean":90,"name":"arm"},"to":{"out":["arm.in"]}}
+            {"name":"arm","box":"piece","set":{"material":"wood"}}
+            """u8.ToArray());
+        Do("""{"op":"grow","flow":"post","name":"post","position":[0,0,0]}""");
+        _map.Host.Packet.GetSingleton<IPrefabs>().Update(_map.Document, TimeSpan.MaxValue);
+        var plain = Picture();
+        Material("bark");
+        DrawUntil(1);
+        Assert.Equal(36, _graphics.Skins().Length);
+        Assert.NotEqual(plain, Picture()); // Bark is brown by its name, and the image is white.
+
+        // One that was changed by hand, and that leans.
+        Do("""{"op":"change_piece","object":"post","pieces":["arm 1"],"material":"bark"}""");
+        Draw(3);
+        Assert.Equal(72, _graphics.Skins().Length);
+
+        // The pattern goes along with each piece, two metres wide and half a metre high, however it leans.
+        var arm = Assert.Single(_map.Document.PiecesOf(_map.Document.FindByName("post.arm 1")[0]));
+        Assert.Equal(Pose.Identity, arm.TexturePose);
+
+        var export = _map.Host.Packet.GetSingleton<ILevelExport>();
+        var scene = export.BuildScene(_map.Document);
+        Assert.Equal(["bark"], scene.Images.Keys);
+        Assert.Contains(export.Export(_map.Document, "gltf").Files, file => file.Name.EndsWith(".png", StringComparison.Ordinal));
+
+        byte[] Picture()
+        {
+            return _map.Host.Renderer.Render(_map.Document, new LevelViewOptions { View = LevelView.Front, Width = 100, Height = 100, Labels = LevelLabels.None }).Pixels;
+        }
+    }
+
     private List<(float, float)> Places()
     {
         return [.. _graphics.Skins().Select(corner => (corner.Texture.X, corner.Texture.Y)).Order()];

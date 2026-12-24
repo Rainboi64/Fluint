@@ -99,6 +99,7 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
             LevelObjectKind.Group => Icons.Group,
             LevelObjectKind.Layer => Icons.Layer,
             LevelObjectKind.Copy => Icons.Copy,
+            LevelObjectKind.Living => Icons.Living,
             _ => item.Class == null ? Icons.Block : Icons.Entity
         };
         var mark = others.TryGetValue(item.Id, out var user) ? new RowMark(ThemeColor.Other, Text("objects.other", "Selected by {0}", user))
@@ -111,7 +112,8 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
     // Why a copy is a placeholder.
     private static string? ProblemOf(MapController map, SceneObject item)
     {
-        return item.Kind == LevelObjectKind.Copy ? map.Document.ContentOf(item.Entity)?.Problem : null;
+        return item.Kind is not (LevelObjectKind.Copy or LevelObjectKind.Living) ? null
+            : map.Document.ContentOf(item.Entity)?.Problem ?? (item.Kind == LevelObjectKind.Living ? map.Document.Growths.LostText(item.Entity) : null);
     }
 
     private void Do(MapController map, RowAction action, int row)

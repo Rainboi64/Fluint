@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.VirtualFileSystem;
@@ -31,7 +32,7 @@ public sealed class LevelLinks(LevelWorkspace workspace, IVirtualFileSystem? pro
         var isFolder = project?.Find(path) is { IsFolder: true };
         var materials = isFolder ? MaterialFiles.In(project!, path).Select(file => MaterialFiles.NameOf(file.Path)!).ToHashSet()
             : MaterialFiles.NameOf(path) is { } name ? [name] : [];
-        if (!isFolder && !LevelFiles.IsPrefab(path) && materials.Count == 0)
+        if (!isFolder && !LevelFiles.IsPrefab(path) && !FlowFiles.IsFlow(path) && materials.Count == 0)
         {
             return [];
         }
@@ -79,8 +80,24 @@ public sealed class LevelLinks(LevelWorkspace workspace, IVirtualFileSystem? pro
             }
         }
 
+        foreach (var row in document.Registry.View<Grown>())
+        {
+            if (row.Item1.Flow == path || (isFolder && row.Item1.Flow.StartsWith(path + "/", StringComparison.Ordinal)))
+            {
+                return true;
+            }
+        }
+
         if (materials.Count > 0)
         {
+            foreach (var row in document.Registry.View<PieceMaterial>())
+            {
+                if (materials.Contains(row.Item1.Material))
+                {
+                    return true;
+                }
+            }
+
             foreach (var row in document.Registry.View<SolidShape>())
             {
                 if (row.Item1.Solid.Faces.Any(face => materials.Contains(face.Material)))

@@ -103,7 +103,7 @@ internal static class OperationHelpers
 
     public static Solid SolidOf(this IEditContext context, Entity entity)
     {
-        return context.Document.KindOf(entity) == LevelObjectKind.Copy ? throw LevelPrefabs.RefuseInside(context.Document, entity)
+        return context.Document.KindOf(entity) is LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece ? throw LevelPrefabs.RefuseInside(context.Document, entity)
             : context.Document.TryGetSolid(entity, out var solid) ? solid
             : throw new LevelEditException("not_a_solid", $"{context.Document.NameOf(entity)} is not a solid.",
                 "This works on blocks only.");

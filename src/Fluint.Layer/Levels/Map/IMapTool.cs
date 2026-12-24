@@ -235,7 +235,15 @@ public interface IMapContext
 /// <param name="Id">The object itself, not the group it is in.</param>
 /// <param name="Point">Where, in the world. In a flat view its depth means nothing.</param>
 /// <param name="OnLine">Whether one of its lines is there, and not only the area between them.</param>
-public readonly record struct MapHit(StableId Id, Vector3 Point, bool OnLine);
+public readonly record struct MapHit(StableId Id, Vector3 Point, bool OnLine)
+{
+    /// <summary>For something that has grown: the name of the <see cref="Levels.Piece" /> there. Null for everything else.</summary>
+    public string? Piece
+    {
+        get;
+        init;
+    }
+}
 
 /// <summary>What one click can pick in Edit mode.</summary>
 /// <param name="Elements">Usually one. Several when they lie exactly on top of each other in a flat view.</param>

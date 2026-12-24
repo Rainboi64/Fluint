@@ -44,7 +44,8 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         ArgumentNullException.ThrowIfNull(document);
         var registry = document.Registry;
         var kind = document.KindOf(entity);
-        var hasPose = registry.TryGet<Pose>(entity, out var pose);
+        var pose = document.PoseOf(entity);
+        var hasPose = registry.Has<Pose>(entity) || kind == LevelObjectKind.Piece;
         var isEntity = registry.TryGet<EntityClass>(entity, out var data);
         var info = new LevelObjectInfo
         {
@@ -156,7 +157,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         return document.Objects().Where(entity =>
         {
             if (document.IsHidden(entity)
-                || document.KindOf(entity) is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy)
+                || document.KindOf(entity) is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece)
                 || document.BoundsOf(entity) is not { } bounds)
             {
                 return false;
@@ -249,12 +250,29 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
             names.Add($"and {pieces.Count - mostNames} more");
         }
 
+        var problems = content.Problems;
+        if (document.Registry.TryGet<Grown>(entity, out var grown))
+        {
+            var growth = document.Growths.Of(info.Id);
+            var from = document.Registry.TryGet<GrownFrom>(entity, out var own) ? own : GrownFrom.Point;
+            info = info with
+            {
+                Living = new LivingInfo(grown.Flow, grown.Seed, grown.Settings, from, growth.Pieces.Length, growth.IsGrowing ? Math.Round(growth.Progress, 2) : null,
+                    growth.Lost.Count > 0 ? [.. growth.Lost.Select(name => name.Path)] : null)
+            };
+            problems = document.Growths.LostText(entity) is { } lost ? [.. problems, lost] : problems;
+        }
+        else if (document.Registry.TryGet<ByHand>(entity, out var by))
+        {
+            info = info with { Piece = by.Piece.Path, PieceState = !document.Growths.TryGetPiece(entity, out _, out _) ? "lost" : by.IsRemoved ? "removed" : null };
+        }
+
         return info with
         {
             Prefab = link.Path,
             Size = link.Size,
             Parts = names,
-            PrefabProblem = content.Problems.Count > 0 ? string.Join(" ", content.Problems) : null,
+            PrefabProblem = problems.Count > 0 ? string.Join(" ", problems) : null,
             Materials = solids.SelectMany(solid => solid.Faces).Select(face => face.Material).Distinct().Order(StringComparer.Ordinal).ToList(),
             FaceCount = solids.Sum(solid => solid.Faces.Length),
             VertexCount = solids.Sum(solid => solid.Vertices.Length)

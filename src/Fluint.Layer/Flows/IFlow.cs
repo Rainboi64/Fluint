@@ -42,6 +42,12 @@ public interface IFlow
         get;
     }
 
+    /// <summary>What a living object grows from, or null when the flow runs on a level.</summary>
+    GrownFrom? GrownFrom
+    {
+        get;
+    }
+
     /// <summary>Set when the run is stopped. Only a box that calculates for long in one call has to look.</summary>
     CancellationToken Stopping
     {
@@ -55,7 +61,7 @@ public interface IFlow
     FlowOutput Output(string port);
 
     /// <summary>Sends something that arrives later. Use <see cref="FlowExtensions.After" />.</summary>
-    void SendLater(string port, double seconds, FlowKind kind, int id, double value, in FlowPose pose);
+    void SendLater(string port, double seconds, FlowKind kind, int id, double value, in FlowPose pose, SpaceForm? form = null);
 
     /// <summary>Calls this box again after this time, also when nothing arrives.</summary>
     void WakeAfter(double seconds);
@@ -116,6 +122,15 @@ public interface IFlowChanges
     ///     are made. Once per tick.
     /// </summary>
     void Show(IReadOnlyList<FlowShape> shapes);
+
+    /// <summary>
+    ///     Makes a piece of a living object, which fills this space. Needs <see cref="GrowsAttribute" />. The name of the space is the
+    ///     name of the piece.
+    /// </summary>
+    /// <param name="space">Where, and how large.</param>
+    /// <param name="material">The material of a box, or empty.</param>
+    /// <param name="prefab">A prefab to put there instead of a box, or empty. It is stretched as if it were a cube of a metre.</param>
+    void Grow(in Space space, string material, string prefab = "");
 }
 
 /// <summary>A block to be made.</summary>
@@ -252,7 +267,7 @@ public readonly struct FlowLater(IFlow flow, double seconds)
 {
     public void Send<T>(string port, in T thing) where T : struct, IFlowThing<T>
     {
-        flow.SendLater(port, seconds, thing.Kind, thing.Id, thing.Value, thing.Pose);
+        flow.SendLater(port, seconds, thing.Kind, thing.Id, thing.Value, thing.Pose, thing.Form);
     }
 }
 

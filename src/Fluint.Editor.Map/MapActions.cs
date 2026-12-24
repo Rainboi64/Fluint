@@ -202,6 +202,26 @@ public sealed class MapActions(MapController map)
         }
     }
 
+    /// <summary>Whether something in the selection has grown and is ready to become normal objects.</summary>
+    public bool CanMakePlain
+    {
+        get
+        {
+            var ids = map.Session.Selection.Objects.ToHashSet();
+            var things = ids.Count == 0 ? [] : map.Scene.Objects.Where(item => item.Kind == LevelObjectKind.Living && map.Scene.IsIn(item, ids)).ToList();
+            return things.Count > 0 && things.TrueForAll(item => map.Document.Growths.Of(item.Id) is { Progress: 1, Problem: null });
+        }
+    }
+
+    /// <summary>What has grown becomes normal objects.</summary>
+    public void MakePlain()
+    {
+        if (CanMakePlain && Do("make_plain") is { } result)
+        {
+            Report(result, "These are normal objects now, and do not grow any more.");
+        }
+    }
+
     /// <summary>
     ///     A right click means what is under it. Something that is selected already stays selected together with the rest, and in
     ///     Edit mode it is always the block that is edited.
@@ -365,6 +385,7 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.Ungroup, Ungroup);
         yield return (MapKeys.OpenPrefab, OpenPrefab);
         yield return (MapKeys.DetachCopy, DetachCopy);
+        yield return (MapKeys.MakePlain, MakePlain);
         yield return (MapKeys.Hide, HideSelection);
         yield return (MapKeys.ShowAll, ShowAll);
         yield return (MapKeys.Frame, Frame);

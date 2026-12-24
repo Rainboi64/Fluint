@@ -440,7 +440,8 @@ internal sealed class FlowCompiler(IReadOnlyDictionary<string, NodeType> types, 
             else if (!Fits(kind, wanted))
             {
                 Error(wire.To.Name, $"Its input \"{input.Name}\" needs {wanted}, but {label} sends {kind}.",
-                    kind == FlowKind.Cell && wanted == FlowKind.Block ? "\"cells-to-blocks\" makes blocks of cells." : null);
+                    kind == FlowKind.Cell && wanted == FlowKind.Block ? "\"cells-to-blocks\" makes blocks of cells."
+                    : kind == FlowKind.Space ? "A space is a part of a living object and not a place in a level." : null);
             }
         }
 

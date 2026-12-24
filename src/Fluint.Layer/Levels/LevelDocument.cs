@@ -45,6 +45,7 @@ public sealed class LevelDocument
     public LevelDocument(ulong peerId = 0)
     {
         Registry = new Registry(peerId);
+        Growths = new LevelGrowths(this);
 
         // The registry belongs to this document alone, so both are collected together.
         Registry.ChangeEmitted += (in Change _) => Revision++;
@@ -102,11 +103,17 @@ public sealed class LevelDocument
         get;
     } = new();
 
+    /// <summary>What the living objects in this level have grown into. Like <see cref="Prefabs" />, it is not part of the level.</summary>
+    public LevelGrowths Growths
+    {
+        get;
+    }
+
     /// <summary>
-    ///     Goes up with every change, and also when a prefab changed that is used here. Whoever draws compares this;
+    ///     Goes up with every change, and also when a prefab changed that is used here or something has grown. Whoever draws compares this;
     ///     <see cref="Revision" /> is about the level itself.
     /// </summary>
-    public long ContentRevision => Revision + Prefabs.Version;
+    public long ContentRevision => Revision + Prefabs.Version + Growths.Version;
 
     /// <summary>The <see cref="Revision" /> that is in the project file.</summary>
     public long SavedRevision
@@ -186,7 +193,9 @@ public sealed class LevelDocument
 
     public LevelObjectKind KindOf(Entity entity)
     {
-        return Registry.Has<PrefabLink>(entity) ? LevelObjectKind.Copy
+        return Registry.Has<ByHand>(entity) ? LevelObjectKind.Piece
+            : Registry.Has<Grown>(entity) ? LevelObjectKind.Living
+            : Registry.Has<PrefabLink>(entity) ? LevelObjectKind.Copy
             : Registry.Has<SolidShape>(entity) ? LevelObjectKind.Solid
             : Registry.Has<GroupMarker>(entity) ? LevelObjectKind.Group
             : Registry.Has<LayerMarker>(entity) ? LevelObjectKind.Layer
@@ -219,7 +228,9 @@ public sealed class LevelDocument
 
     public Pose PoseOf(Entity entity)
     {
-        return Registry.TryGet<Pose>(entity, out var pose) ? pose : Pose.Identity;
+        return Registry.TryGet<Pose>(entity, out var pose) ? pose
+            : Registry.Has<ByHand>(entity) && Growths.TryGetPiece(entity, out var thing, out var piece) ? PoseOf(thing).ToWorld(piece.Pose)
+            : Pose.Identity;
     }
 
     public bool TryGetSolid(Entity entity, out Solid solid)
@@ -229,10 +240,14 @@ public sealed class LevelDocument
         return found;
     }
 
-    /// <summary>What is in the prefab that this object is a copy of, in its size. Null when it is no copy.</summary>
+    /// <summary>
+    ///     What is in the prefab that this object is a copy of, in its size, or what a living object has grown into. Null when it is
+    ///     neither.
+    /// </summary>
     public PrefabContent? ContentOf(Entity entity)
     {
-        return Registry.TryGet<PrefabLink>(entity, out var link) ? Prefabs.ContentOf(IdOf(entity), link) : null;
+        return Registry.Has<Grown>(entity) || Registry.Has<ByHand>(entity) ? Growths.ContentOf(entity)
+            : Registry.TryGet<PrefabLink>(entity, out var link) ? Prefabs.ContentOf(IdOf(entity), link) : null;
     }
 
     /// <summary>
@@ -260,7 +275,7 @@ public sealed class LevelDocument
         return [new LevelPiece(IdOf(entity), NameOf(entity), solid, own, own) { Role = hasRole ? role : null }];
     }
 
-    /// <summary>The copies whose prefab cannot be shown, or not all of it, with the reason.</summary>
+    /// <summary>The copies whose prefab cannot be shown, or not all of it, and the living objects that could not grow, with the reason.</summary>
     public IReadOnlyList<(Entity Copy, string Problem)> PrefabProblems()
     {
         var found = new List<(Entity Copy, string Problem)>();
@@ -268,6 +283,12 @@ public sealed class LevelDocument
         {
             var (entity, id) = (row.Entity, IdOf(row.Entity));
             found.AddRange(Prefabs.ContentOf(id, row.Item1).Problems.Select(problem => (entity, problem)));
+        }
+
+        foreach (var row in Registry.View<Grown>())
+        {
+            var entity = row.Entity;
+            found.AddRange(Growths.ContentOf(entity)!.Problems.Select(problem => (entity, problem)));
         }
 
         return [.. found.OrderBy(item => IdOf(item.Copy))];
@@ -346,6 +367,14 @@ public sealed class LevelDocument
     /// </summary>
     public LevelBounds? BoundsOf(Entity entity)
     {
+        if (Registry.Has<Grown>(entity) || Registry.Has<ByHand>(entity))
+        {
+            // Around what was changed by hand too, which can be far away from the rest.
+            var own = PiecesOf(entity).Select(piece => piece.Bounds()).Aggregate((LevelBounds?)null, LevelBounds.Union);
+            var all = Registry.Has<ByHand>(entity) ? own : MembersOf(entity).Select(BoundsOf).Aggregate(own, LevelBounds.Union);
+            return all ?? (Registry.Has<Grown>(entity) ? new LevelBounds(PoseOf(entity).Position, PoseOf(entity).Position) : null);
+        }
+
         if (!Registry.Has<PrefabLink>(entity) && TryGetSolid(entity, out var solid))
         {
             var pose = PoseOf(entity);

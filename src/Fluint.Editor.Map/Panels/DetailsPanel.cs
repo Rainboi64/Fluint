@@ -14,12 +14,14 @@ using Fluint.Editor.Map.Tools;
 using Fluint.Editor.Map.Ui;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
+using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
+using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Editor.Map.Panels;
 
@@ -28,7 +30,11 @@ namespace Fluint.Editor.Map.Panels;
 ///     A value that is dragged changes the level at once. The first change of a drag is a step of its own, and every further one
 ///     takes its place (<see cref="ILevelEditor.Amend" />), so the drag is one undo step.
 /// </remarks>
-public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManager texts) : MapPanel(packet, texts)
+/// <param name="packet">Has the modules with entity classes.</param>
+/// <param name="texts">The translations.</param>
+/// <param name="flows">Knows the settings of flows. Null when no loaded module does.</param>
+/// <param name="project">To read the settings again only when a file changed.</param>
+public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManager texts, IFlowCalculator? flows = null, IVirtualFileSystem? project = null) : MapPanel(packet, texts)
 {
     public const string PanelId = "map.details";
 
@@ -299,14 +305,22 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         {
             DrawCopy(ui, map, single);
         }
+        else if (single is { Kind: LevelObjectKind.Living })
+        {
+            DrawLiving(ui, map, key, single);
+        }
+        else if (single is { Kind: LevelObjectKind.Piece })
+        {
+            DrawPiece(ui, map, key, single);
+        }
 
         if (map.SelectionBounds is { } box)
         {
-            DrawBox(ui, map, key, box);
+            DrawBox(ui, map, key, box, !objects.Any(item => map.Document.Registry.TryGet<GrownFrom>(item.Entity, out var from) && from.Outline.Length < 2));
         }
 
-        // What is in a copy belongs to its prefab.
-        var solids = Parts(map, objects).Where(item => item.Kind != LevelObjectKind.Copy && item.Class == null && item.Faces.Length > 0).ToList();
+        // What is in a copy belongs to its prefab, and what has grown to its flow.
+        var solids = Parts(map, objects).Where(item => item.Kind is not (LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece) && item.Class == null && item.Faces.Length > 0).ToList();
         if (solids.Count > 0)
         {
             var used = solids.SelectMany(item => item.Faces).Select(face => face.Material).Distinct().Take(2).ToList();
@@ -335,7 +349,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         }
     }
 
-    private void DrawBox(IPanelUi ui, MapController map, string key, LevelBounds box)
+    private void DrawBox(IPanelUi ui, MapController map, string key, LevelBounds box, bool canStretch)
     {
         var position = box.Min;
         if (ui.Vector($"position.{key}", ref position, Text("details.position", "Position"), unit: "m",
@@ -346,7 +360,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         }
 
         var size = box.Size;
-        if (size.Length() > 0 && ui.Vector($"size.{key}", ref size, Text("details.size", "Size"), Thinnest, unit: "m"))
+        if (canStretch && size.Length() > 0 && ui.Vector($"size.{key}", ref size, Text("details.size", "Size"), Thinnest, unit: "m"))
         {
             var from = Begin(ui, box);
             Drag(ui, map, new { op = "resize", objects = Selection, min = from.Min, max = from.Min + size });
@@ -558,6 +572,12 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
                     hint: Text("details.detach_copy.hint", "Turns it into normal objects, which no longer change with the prefab.")))
             {
                 actions.DetachCopy();
+            }
+
+            if (actions.CanMakePlain && ui.Button("make_plain", Text("details.make_plain", "Make plain blocks"),
+                    hint: Text("details.make_plain.hint", "Turns it into normal objects, which can be edited one by one and do not grow any more.")))
+            {
+                actions.MakePlain();
             }
 
             if (ui.Button("delete", Text("details.delete", "Delete"), hint: map.Keys.NameOf(MapKeys.Delete)))

@@ -40,6 +40,12 @@ internal sealed class FlowPlan(FlowDocument flow, PlanNode[] nodes, PlanWire[] w
     } = [.. nodes.GroupBy(node => node.Level).OrderBy(level => level.Key)
         .Select(level => new PlanStage([.. level.Where(node => node.IsParallel)], [.. level.Where(node => !node.IsParallel)]))];
 
+    /// <summary>A box that makes pieces of living objects, or null when the flow is for running on a level.</summary>
+    public PlanNode? Grows
+    {
+        get;
+    } = nodes.FirstOrDefault(node => node.Type.Grows);
+
     public long Beat
     {
         get;

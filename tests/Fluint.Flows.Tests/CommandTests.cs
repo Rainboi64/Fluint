@@ -92,4 +92,26 @@ public sealed class CommandTests : IDisposable
         Assert.Contains("flow-start", Call("flow-status").Message);
         Assert.Contains("Notes", Call("file-write", new { path = "flows/bad.flow", content = "x" }).Message + " Notes");
     }
+
+    [Fact]
+    public void AnAgentGrowsATree_LooksAtIt_AndChangesIt()
+    {
+        Do("file-write", new { path = "flows/tree.flow", content = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "tree.flow")) });
+        Do("level-edit", new { operations = JsonSerializer.Serialize(new object[] { new { op = "grow", flow = "tree", position = new[] { 0, 0, 0 }, name = "oak" } }) });
+        Assert.Contains("oak (living from flows/tree.flow)", Call("level-describe", new { kind = "living" }).Message + Text());
+        Assert.NotNull(Call("level-picture", new { file = "oak.png" }).Image);
+        Do("level-edit", new { operations = JsonSerializer.Serialize(new object[] { new { op = "change_piece", @object = "oak", pieces = new[] { "branch 3" }, removed = true } }) });
+        Do("level-edit", new { operations = JsonSerializer.Serialize(new object[] { new { op = "set_growth", objects = new[] { "oak" }, settings = new { branches = 2 } } }) });
+        Assert.Contains("\"branch 3\" was changed by hand", Do("level-describe").GetRawText().Replace("\\u0022", "\"").Replace("\\\"", "\""));
+        Assert.Contains("branch 3", Do("level-check", new { rules = new[] { "living" } }).GetRawText());
+        foreach (var name in (string[])["grow", "set_growth", "change_piece", "bring_back_piece", "make_plain"])
+        {
+            Assert.Contains(name, Do("level-operations").GetRawText());
+        }
+
+        string Text()
+        {
+            return _gateway.Invoke(CommandCaller.Console, "level-describe", JsonSerializer.SerializeToElement(new { kind = "living" })).Message;
+        }
+    }
 }

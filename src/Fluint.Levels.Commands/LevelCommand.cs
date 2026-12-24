@@ -28,6 +28,10 @@ namespace Fluint.Levels.Commands;
 /// <param name="prefabs">For commands that look at what is in copies: it is up to date then, also after a Git checkout.</param>
 public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefabs? prefabs = null) : Command<TArguments> where TArguments : class
 {
+    // Most things are grown by then, and whoever asks for a picture of a tree does not want half of one.
+    // Not longer, because this can be the main thread of a window.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
+
     protected LevelWorkspace Workspace => Need(workspace);
 
     protected LevelDocument Level
@@ -47,6 +51,11 @@ public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefa
     {
         try
         {
+            if (workspace?.Current is { } level)
+            {
+                prefabs?.Update(level, Patience);
+            }
+
             return Execute(arguments);
         }
         catch (LevelEditException exception)

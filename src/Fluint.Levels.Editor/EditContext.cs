@@ -113,6 +113,9 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
             AddMembers(entity, members);
         }
 
+        // A changed piece without a place of its own goes where its living object goes.
+        var all = members.ToHashSet();
+        members.RemoveAll(entity => Registry.Has<ByHand>(entity) && !Registry.Has<Pose>(entity) && Document.GroupOf(entity) is { } thing && all.Contains(thing));
         return members.Count > 0
             ? members.Distinct().ToList()
             : throw new LevelEditException("empty_group", $"There is nothing in {string.Join(", ", references)}.");
@@ -122,7 +125,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
     {
         var members = FindMembers(references);
         var solids = members.Where(entity => Document.KindOf(entity) == LevelObjectKind.Solid).ToList();
-        if (members.Where(Registry.Has<PrefabLink>).ToList() is { Count: > 0 } copies)
+        if (members.Where(IsWhole).ToList() is { Count: > 0 } copies)
         {
             // One that was named is meant. One that happens to be in a group is not a reason to refuse the rest.
             var named = FindAll(references);
@@ -131,7 +134,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
                 throw LevelPrefabs.RefuseInside(Document, copies.Find(named.Contains) is { IsNull: false } first ? first : copies[0]);
             }
 
-            Warn($"{string.Join(", ", copies.Take(5).Select(Document.NameOf))}{(copies.Count > 5 ? $" and {copies.Count - 5} more" : "")} stayed as they are, because they are copies of prefabs.");
+            Warn($"{string.Join(", ", copies.Take(5).Select(Document.NameOf))}{(copies.Count > 5 ? $" and {copies.Count - 5} more" : "")} stayed as they are, because they are copies of prefabs or have grown.");
         }
 
         return solids.Count > 0
@@ -142,7 +145,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
 
     public IReadOnlyList<int> FindFaces(Entity solid, FaceSelector faces)
     {
-        if (Registry.Has<PrefabLink>(solid))
+        if (IsWhole(solid))
         {
             throw LevelPrefabs.RefuseInside(Document, solid);
         }
@@ -249,7 +252,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
         }
 
         SetName(entity, CheckedName(name));
-        if (!Registry.Has<GroupMarker>(entity))
+        if (!Registry.Has<GroupMarker>(entity) && !Registry.Has<Grown>(entity))
         {
             return;
         }
@@ -318,7 +321,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
 
     public void Delete(Entity entity)
     {
-        if (Registry.Has<GroupMarker>(entity))
+        if (Registry.Has<GroupMarker>(entity) || Registry.Has<Grown>(entity))
         {
             foreach (var member in Document.AllMembersOf(entity))
             {
@@ -412,10 +415,20 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
                 }
 
                 break;
+            case LevelObjectKind.Living:
+                members.Add(entity);
+                members.AddRange(Document.MembersOf(entity));
+                break;
             default:
                 members.Add(entity);
                 break;
         }
+    }
+
+    /// <summary>Whether its parts are no objects of the level, because it is a copy of a prefab or alive.</summary>
+    private bool IsWhole(Entity entity)
+    {
+        return Registry.Has<PrefabLink>(entity) || Registry.Has<Grown>(entity) || Registry.Has<ByHand>(entity);
     }
 
     /// <summary>The copy that "door-1/leaf" is about. Null when there is none, so the name is only wrong.</summary>
@@ -423,7 +436,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
     {
         for (var slash = reference.LastIndexOf('/'); slash > 0; slash = reference.LastIndexOf('/', slash - 1))
         {
-            if (Document.FindByName(reference[..slash]).FirstOrDefault(Registry.Has<PrefabLink>) is { IsNull: false } copy)
+            if (Document.FindByName(reference[..slash]).FirstOrDefault(IsWhole) is { IsNull: false } copy)
             {
                 return copy;
             }

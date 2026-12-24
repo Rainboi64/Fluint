@@ -37,7 +37,7 @@ public sealed class DetachCopy : LevelOperation<DetachCopyRequest>
     protected override void Execute(DetachCopyRequest request, IEditContext context)
     {
         var document = context.Document;
-        var copies = context.FindMembers(request.Objects).Where(document.Registry.Has<PrefabLink>).ToList();
+        var copies = context.FindMembers(request.Objects).Where(entity => document.KindOf(entity) == LevelObjectKind.Copy).ToList();
         if (copies.Count == 0)
         {
             throw new LevelEditException("not_a_copy", $"There is no copy of a prefab in {string.Join(", ", request.Objects)}.",
