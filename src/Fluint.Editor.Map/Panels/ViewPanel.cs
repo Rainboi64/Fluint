@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using Fluint.Editor.Map.Tools;
 using Fluint.Editor.Map.Ui;
 using Fluint.Layer.DependencyInjection;
@@ -19,52 +20,103 @@ using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map.Panels;
 
-/// <summary>One view of the level: grid, level, the marks of the tool, the axes and a scale.</summary>
-public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizationManager texts) : MapPanel(packet, texts)
+/// <summary>A view of the level: grid, level, the marks of the tool, the axes and a scale. It can be open as often as somebody likes.</summary>
+/// <remarks>
+///     The direction and the look of a view are the state of its copy, so they are part of the layout, and the layout undoes them. The
+///     camera is its note, see <see cref="OpenViews" />.
+/// </remarks>
+public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) : MapPanel(packet, texts), IEditorPanel
 {
     private const float LeastSpacing = 9;
 
     // Over faces that hide the grid it is drawn once more, faintly.
     private const float CoveredGrid = 0.2f;
 
-    public override string Id => IdOf(kind);
+    // From before a view could look in any direction. The numbers are those of the workspaces.
+    private readonly Dictionary<string, string> _former = new()
+    {
+        ["map.top"] = "map.view#1:top", ["map.3d"] = "map.view#2:3d", ["map.front"] = "map.view#3:front", ["map.side"] = "map.view#4:left"
+    };
+
+    private readonly JsonElement[] _states = [.. LevelViews.All.Select(view => MapViews.StateOf(new MapViewInfo(view)))];
+
+    private PanelVariant[] _variants = [];
+
+    public override string Id => MapViews.Panel;
+
+    public override string Title => Text("view.title", "View");
 
     public override bool IsView => true;
 
-    /// <summary>The panel that shows a view.</summary>
-    public static string IdOf(LevelView kind)
+    public bool AllowsCopies => true;
+
+    public IReadOnlyDictionary<string, string> FormerIds => _former;
+
+    // Asked for on every frame, for every copy. New ones only when the language has changed, and one title is enough to see that.
+    public IReadOnlyList<PanelVariant> Variants
     {
-        return kind == LevelView.Perspective ? "map.3d" : $"map.{kind.ToString().ToLowerInvariant()}";
+        get
+        {
+            if (_variants.Length == 0 || _variants[0].Title != TitleOf(LevelViews.All[0]))
+            {
+                _variants = [.. LevelViews.All.Select((view, i) => new PanelVariant(LevelViews.NameOf(view), TitleOf(view), _states[i]))];
+            }
+
+            return _variants;
+        }
+    }
+
+    public string TitleOf(JsonElement state)
+    {
+        return TitleOf(MapViews.From(state).Direction);
+    }
+
+    private string TitleOf(LevelView view)
+    {
+        return Texts.NameOf(view);
     }
 
     internal override void Draw(IPanelUi ui, MapWindow window)
     {
         var map = window.Controller;
-        ui.Canvas("view", 0, canvas => Draw(canvas, window), Text("view.description", "A view of the level. The command map-screenshot makes a picture of it."));
-        if (ui.Accept(drop => window.Placing.Ask(kind, drop)) != null)
+        if (MapViews.ViewIn(ui.Panel) is not { } id)
+        {
+            return;
+        }
+
+        ui.Canvas("view", 0, canvas => Draw(canvas, window, id), Text("view.description", "A view of the level. The command map-screenshot makes a picture of it."));
+        if (ui.Accept(drop => window.Placing.Ask(id, drop)) != null)
         {
             window.Placing.Drop();
         }
 
-        window.Menu.Show(ui, map.MenuView == kind);
-        window.Looks.Show(ui, kind, map.LookMenuView == kind);
+        window.Menu.Show(ui, map.MenuView == id);
+        window.Looks.Show(ui, id, map.LookMenuView == id);
     }
 
-    private void Draw(ICanvas canvas, MapWindow window)
+    private static void Draw(ICanvas canvas, MapWindow window, string id)
     {
         var map = window.Controller;
         var pane = new MapPane(canvas.Position, canvas.Size);
-        map.State.Panes[kind] = pane;
-        var view = map.ViewOf(kind)!;
+        map.State.Panes[id] = pane;
+        var view = map.ViewOf(id)!;
         var step = map.Session.Grid.Size;
         canvas.Fill(Vector2.Zero, canvas.Size, ThemeColor.Pane);
-        if (view.IsFlat)
+        var isFinished = map.IsFinished(id);
+        if (view.IsFlat && !isFinished)
         {
             DrawGrid(canvas, view, step);
         }
 
-        canvas.Image(window.Renderer.Draw(view, canvas.Scale, step, map.State.LookOf(kind)), Vector2.Zero, canvas.Size);
-        if (view.IsFlat && window.Renderer.IsCovering(kind))
+        canvas.Image(window.Renderer.Draw(view, canvas.Scale, step, map.State.LookOf(id)), Vector2.Zero, canvas.Size);
+        if (isFinished)
+        {
+            map.Draw(new MapPainter(canvas, view));
+            window.Looks.Draw(canvas, id, window.TitleOf(view.Direction));
+            return;
+        }
+
+        if (view.IsFlat && window.Renderer.IsCovering(id))
         {
             DrawGrid(canvas, view, step, CoveredGrid);
         }
@@ -76,9 +128,9 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
 
         map.Draw(new MapPainter(canvas, view));
         DrawAxes(canvas, view);
-        window.Looks.Draw(canvas, kind, Title);
+        window.Looks.Draw(canvas, id, window.TitleOf(view.Direction));
         // In Edit mode every view has a frame in the colour of what is picked, so that nobody has to wonder.
-        if (map.Edit.IsOn || (map.State.ActiveView == kind && window.HasSeveralViews))
+        if (map.Edit.IsOn || (map.State.ActiveView == id && window.HasSeveralViews))
         {
             var color = map.Edit.IsOn ? ThemeColor.Accent : ThemeColor.Faint;
             var (across, down) = (new Vector2(canvas.Size.X, 1), new Vector2(1, canvas.Size.Y));
@@ -197,10 +249,11 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
         var origin = new Vector2(26, canvas.Size.Y - 26);
         if (view.IsFlat)
         {
-            Arrow(origin, new Vector2(1, 0), (int)view.Across);
-            // The arrow points to where the coordinate grows: upwards for y, downwards for z in the top view.
-            var down = view.Along == LevelAxis.Z;
-            Arrow(down ? origin - new Vector2(0, 22) : origin, new Vector2(0, down ? 1 : -1), (int)view.Along);
+            // The arrows point to where the coordinates grow: downwards for z in the top view, to the left for x from the back.
+            var direction = new Vector2(view.Right[(int)view.Across], -view.Up[(int)view.Along]);
+            var start = origin + new Vector2(direction.X < 0 ? 22 : 0, direction.Y > 0 ? -22 : 0);
+            Arrow(start with { Y = origin.Y }, new Vector2(direction.X, 0), (int)view.Across);
+            Arrow(start with { X = origin.X }, new Vector2(0, direction.Y), (int)view.Along);
             DrawScale(canvas, view, new Vector2(72, canvas.Size.Y - 20));
             return;
         }
@@ -242,24 +295,4 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
         canvas.Line(at + new Vector2(points, -4), at + new Vector2(points, 4), ThemeColor.Muted, 1.4f);
         canvas.Text(at + new Vector2(points + 8, -7), length >= 0.01f ? Snapping.Metres(length) : $"{length * 1000:0.#} mm", ThemeColor.Muted);
     }
-}
-
-public sealed class TopPanel(ModulePacket packet, ILocalizationManager texts) : ViewPanel(LevelView.Top, packet, texts)
-{
-    public override string Title => Texts.NameOf(LevelView.Top);
-}
-
-public sealed class SpatialPanel(ModulePacket packet, ILocalizationManager texts) : ViewPanel(LevelView.Perspective, packet, texts)
-{
-    public override string Title => Texts.NameOf(LevelView.Perspective);
-}
-
-public sealed class FrontPanel(ModulePacket packet, ILocalizationManager texts) : ViewPanel(LevelView.Front, packet, texts)
-{
-    public override string Title => Texts.NameOf(LevelView.Front);
-}
-
-public sealed class SidePanel(ModulePacket packet, ILocalizationManager texts) : ViewPanel(LevelView.Side, packet, texts)
-{
-    public override string Title => Texts.NameOf(LevelView.Side);
 }

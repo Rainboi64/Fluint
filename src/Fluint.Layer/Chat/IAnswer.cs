@@ -19,6 +19,12 @@ namespace Fluint.Layer.Chat;
 /// <remarks>Any thread may use it. When the answer is over, <see cref="Write" /> and <see cref="Spent" /> do nothing any more.</remarks>
 public interface IAnswer
 {
+    /// <summary>In whose name <see cref="Run" /> works. The same for all answers of a chat, so that they share one undo list.</summary>
+    CommandCaller Caller
+    {
+        get;
+    }
+
     string Question
     {
         get;

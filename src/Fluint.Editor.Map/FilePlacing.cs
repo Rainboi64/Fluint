@@ -32,7 +32,7 @@ public sealed class FilePlacing(MapController map, Func<IReadOnlyList<IFilePlace
 
     /// <summary>What a view says about something that is held over it, and shows it there.</summary>
     /// <returns>Null when it is no file.</returns>
-    public DropAnswer? Ask(LevelView kind, PanelDrop drop)
+    public DropAnswer? Ask(string viewId, PanelDrop drop)
     {
         if (drop.Item.Kind != PanelDrag.File)
         {
@@ -46,6 +46,11 @@ public sealed class FilePlacing(MapController map, Func<IReadOnlyList<IFilePlace
             return new DropAnswer(texts.Text("drop.unknown", "Nothing can place this kind of file in a level yet"), true);
         }
 
+        if (map.IsFinished(viewId))
+        {
+            return new DropAnswer(map.Looks!.OnlyShows(viewId), true);
+        }
+
         if (map.Edit.IsOn)
         {
             return new DropAnswer(texts.Text("drop.edit", "Leave Edit mode first"), true);
@@ -56,7 +61,7 @@ public sealed class FilePlacing(MapController map, Func<IReadOnlyList<IFilePlace
             return new DropAnswer(texts.Text("drop.busy", "Something else is being moved now"), true);
         }
 
-        if (map.ViewOf(kind) is not { } view)
+        if (map.ViewOf(viewId) is not { } view)
         {
             return new DropAnswer(texts.Text("drop.closed", "This view is not on the screen"), true);
         }

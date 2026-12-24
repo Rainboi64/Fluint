@@ -1,0 +1,139 @@
+//
+// MachinePanel.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Localization;
+using Fluint.Layer.Machines;
+using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
+
+namespace Fluint.Machines.Editor;
+
+/// <summary>The machines of the level: Play, Pause and Stop, all joints with what they do now, and what is wrong with them.</summary>
+public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines = null, ILocalizationManager? texts = null) : IEditorPanel
+{
+    // More often nobody can read a number, and looking for what is wrong takes a while in a large machine.
+    private static readonly TimeSpan LookEvery = TimeSpan.FromMilliseconds(200);
+
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private TimeSpan _looked;
+    private (LevelDocument, long, long, MotionState) _of;
+    private MachineReport? _report;
+    private string? _problem;
+
+    public string Id => "machine";
+
+    public string Title => texts.Text("title", "Machine");
+
+    public void Draw(IPanelUi ui)
+    {
+        if (machines == null || workspace.Current is not { } document)
+        {
+            ui.Text(machines == null ? texts.Text("no_engine", "The module that runs machines is not loaded.") : texts.Text("no_level", "No level is open."), ThemeColor.Muted);
+            return;
+        }
+
+        var report = Look(document);
+        DrawButtons(ui, document, report);
+        if (_problem != null)
+        {
+            ui.Text(_problem, ThemeColor.Problem);
+        }
+
+        if (report.Joints.Count == 0)
+        {
+            ui.Text(texts.Text("none", "No parts are joined yet. Take the tool Joint and click a round edge of the part that moves, then what it moves on."), ThemeColor.Muted);
+            return;
+        }
+
+        foreach (var problem in report.Problems)
+        {
+            ui.Text(problem.Message, ThemeColor.Problem);
+        }
+
+        if (report.Problems.Count == 0)
+        {
+            ui.Text(report.Freedom == 1 ? texts.Text("one_way", "{0} moving parts. One movement moves all of them.", report.Parts)
+                : texts.Text("ways", "{0} moving parts, {1} independent movements.", report.Parts, report.Freedom), ThemeColor.Muted);
+        }
+
+        DrawJoints(ui, document, report);
+    }
+
+    private void DrawButtons(IPanelUi ui, LevelDocument document, MachineReport report)
+    {
+        using (ui.Line())
+        {
+            var isPlaying = report.State == MotionState.Playing;
+            string? pressed = null;
+            using (ui.Disabled(report.Joints.Count == 0))
+            {
+                if (ui.Button("run", isPlaying ? texts.Text("pause", "Pause") : texts.Text("play", "Play"), !isPlaying))
+                {
+                    pressed = isPlaying ? "pause" : "play";
+                }
+            }
+
+            using (ui.Disabled(report.State == MotionState.Stopped))
+            {
+                if (ui.Button("stop", texts.Text("stop", "Stop"), hint: texts.Text("stop.hint", "Stop, and put everything back")))
+                {
+                    pressed = "stop";
+                }
+            }
+
+            if (report.State != MotionState.Stopped)
+            {
+                ui.Text(string.Create(CultureInfo.InvariantCulture, $"{document.Motion.Time:0.0} s"), ThemeColor.Muted);
+            }
+
+            if (pressed != null)
+            {
+                _problem = null;
+                MachineOverlay.Run(machines, document, pressed, message => _problem = message);
+                _report = null;
+            }
+        }
+
+        _problem = document.Motion.Message ?? (document.Motion.State == MotionState.Playing ? null : _problem);
+    }
+
+    private void DrawJoints(IPanelUi ui, LevelDocument document, MachineReport report)
+    {
+        var selected = workspace.Map.SessionIn(document).Selection.Objects;
+        ui.List("joints", report.Joints.Count, index =>
+        {
+            var joint = report.Joints[index];
+            var note = joint.On == null ? joint.Part : texts.Text("on", "{0} on {1}", joint.Part, joint.On);
+            var isWrong = report.Problems.Any(problem => problem.Joints.Contains(joint.Id));
+            var look = new RowLook(JointIcons.Of(joint.Kind), isWrong ? ThemeColor.Problem : ThemeColor.Muted)
+            {
+                Note = note,
+                End = joint.Value is { } value ? Texts.ValueOf(joint.Kind, value) : null
+            };
+            if (ui.Row($"{joint.Id}", joint.Name, selected: selected.Contains(joint.Id), look: look) != RowAction.None)
+            {
+                workspace.Map.SessionIn(document).Selection = LevelSelection.Of(joint.Id);
+            }
+        });
+    }
+
+    private MachineReport Look(LevelDocument document)
+    {
+        var now = (document, document.Revision, document.Motion.PartsVersion, document.Motion.State);
+        if (_report == null || _of != now || (document.Motion.State != MotionState.Stopped && _clock.Elapsed - _looked > LookEvery))
+        {
+            (_of, _looked, _report) = (now, _clock.Elapsed, machines!.Inspect(document));
+        }
+
+        return _report;
+    }
+}

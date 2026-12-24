@@ -27,13 +27,7 @@ internal sealed record Pointing(Vector3 At, string? Object, LevelView? View, Lev
         }
 
         var there = level.Registry.TryGetEntity(pointer.Object, out var entity) ? level.NameOf(entity) : null;
-        return new Pointing(Whereabouts.Round(pointer.Position), there, pointer.View, pointer.View switch
-        {
-            LevelView.Top => LevelAxis.Y,
-            LevelView.Front => LevelAxis.Z,
-            LevelView.Side => LevelAxis.X,
-            _ => null
-        }, pointer.Note.Length > 0 ? pointer.Note : null, Math.Round((LevelWork.Now - pointer.Time) / 1000.0, 1));
+        return new Pointing(Whereabouts.Round(pointer.Position), there, pointer.View, pointer.View is { } view and not LevelView.Perspective ? new MapView(view, default, default).Depth : null, pointer.Note.Length > 0 ? pointer.Note : null, Math.Round((LevelWork.Now - pointer.Time) / 1000.0, 1));
     }
 
     public override string ToString()
@@ -54,19 +48,18 @@ internal sealed record Looking(LevelView View, Vector3? From, Vector3 At, float?
     public static Looking? Of(LevelSession session, MapState map)
     {
         if (!map.IsOpen || session.Kind != LevelUserKind.Person || session.User != map.User
-            || !session.Cameras.TryGetValue(MapView.NameOf(map.ActiveView), out var camera))
+            || !session.Cameras.TryGetValue(map.ActiveView, out var camera))
         {
             return null;
         }
 
-        return Of(map.ActiveView, camera, map.Panes.TryGetValue(map.ActiveView, out var pane) ? pane.Size.X : null);
+        return Of(map.DirectionOf(map.ActiveView), camera, map.Panes.TryGetValue(map.ActiveView, out var pane) ? pane.Size.X : null);
     }
 
     /// <summary>What somebody in another program sees. How large their view is, nobody here knows.</summary>
     public static Looking? Of(LevelPresence presence)
     {
-        var view = Enum.GetValues<LevelView>().Cast<LevelView?>().FirstOrDefault(view => MapView.NameOf(view!.Value) == presence.View);
-        return view is { } known ? Of(known, presence.Camera, null) : null;
+        return LevelViews.TryParse(presence.View, out var view) ? Of(view, presence.Camera, null) : null;
     }
 
     private static Looking Of(LevelView view, LevelCamera camera, float? size)

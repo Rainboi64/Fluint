@@ -33,16 +33,16 @@ public class TouchpadTests
         using var map = new MapDriver();
         map.MoveTo(LevelView.Top, new Vector3(1, 0, 1));
         Do(map, Swipe(40, 80));
-        Assert.Equal(1 / 40f, map.Session.Cameras["top"].Zoom, 6);
+        Assert.Equal(1 / 40f, map.Session.Cameras["1"].Zoom, 6);
         map.Frame();
         Near(new Vector3(0, 0, -1), map.Map.Cursor!.Value);
 
         Do(map, new GestureSnapshot { MagnificationDelta = 0.5f, HasBegun = true });
         map.Frame();
-        Assert.True(map.Session.Cameras["top"].Zoom < 1 / 60f);
+        Assert.True(map.Session.Cameras["1"].Zoom < 1 / 60f);
         Near(new Vector3(0, 0, -1), map.Map.Cursor!.Value);
         Do(map, new GestureSnapshot { MagnificationDelta = -0.5f });
-        Assert.Equal(1 / 40f, map.Session.Cameras["top"].Zoom, 6);
+        Assert.Equal(1 / 40f, map.Session.Cameras["1"].Zoom, 6);
     }
 
     [Fact]
@@ -53,9 +53,9 @@ public class TouchpadTests
         map.Press(Key.LeftSuper, Key.A);
         map.MoveTo(LevelView.Perspective, Vector3.Zero);
         var center = new Vector3(2, 1, 2);
-        var before = map.Map.ViewOf(LevelView.Perspective)!;
+        var before = map.Map.ViewOf(LevelView.Perspective.Id())!;
         Do(map, Swipe(80, 0));
-        var after = map.Map.ViewOf(LevelView.Perspective)!;
+        var after = map.Map.ViewOf(LevelView.Perspective.Id())!;
         Assert.True(Vector3.Distance(before.Camera.Position, after.Camera.Position) > 1);
         Assert.Equal(Vector3.Distance(before.Camera.Position, center), Vector3.Distance(after.Camera.Position, center), 3);
         Assert.True(Vector2.Distance(before.ToScreen(center), after.ToScreen(center)) < 0.1f);
@@ -66,7 +66,7 @@ public class TouchpadTests
 
         map.Input.Press(Key.LeftShift);
         Do(map, Swipe(30, -20));
-        var panned = map.Map.ViewOf(LevelView.Perspective)!;
+        var panned = map.Map.ViewOf(LevelView.Perspective.Id())!;
         Near(after.Forward, panned.Forward);
         Assert.True(panned.ToScreen(center).X > after.ToScreen(center).X + 5);
     }
@@ -76,9 +76,9 @@ public class TouchpadTests
     {
         using var map = new MapDriver();
         map.MoveTo(LevelView.Perspective, Vector3.Zero);
-        var before = map.Map.ViewOf(LevelView.Perspective)!;
+        var before = map.Map.ViewOf(LevelView.Perspective.Id())!;
         Do(map, new GestureSnapshot { RotationDelta = MathF.PI / 9, HasBegun = true });
-        var after = map.Map.ViewOf(LevelView.Perspective)!;
+        var after = map.Map.ViewOf(LevelView.Perspective.Id())!;
 
         // Seen from above, counter-clockwise: what was in front of the centre moves to the right.
         var front = new Vector3(before.Camera.Position.X, 0, before.Camera.Position.Z) * 0.2f;
@@ -95,22 +95,22 @@ public class TouchpadTests
         map.MoveTo(LevelView.Top, Vector3.Zero);
         Do(map, Swipe(10, 0));
         map.MoveTo(LevelView.Front, Vector3.Zero);
-        var (top, front) = (map.Session.Cameras["top"], map.Session.Cameras["front"]);
+        var (top, front) = (map.Session.Cameras["1"], map.Session.Cameras["3"]);
         Do(map, Swipe(10, 0, false)); // Inertia.
-        Assert.NotEqual(top, map.Session.Cameras["top"]);
-        Assert.Equal(front, map.Session.Cameras["front"]);
+        Assert.NotEqual(top, map.Session.Cameras["1"]);
+        Assert.Equal(front, map.Session.Cameras["3"]);
 
         map.Input.Press(MouseButton.Left);
         map.Frame();
         map.Input.Release(MouseButton.Left);
         map.Frame();
-        top = map.Session.Cameras["top"];
+        top = map.Session.Cameras["1"];
         Do(map, Swipe(10, 0, false));
-        Assert.Equal(top, map.Session.Cameras["top"]);
-        Assert.Equal(front, map.Session.Cameras["front"]);
+        Assert.Equal(top, map.Session.Cameras["1"]);
+        Assert.Equal(front, map.Session.Cameras["3"]);
 
         Do(map, Swipe(10, 0));
-        Assert.NotEqual(front, map.Session.Cameras["front"]);
+        Assert.NotEqual(front, map.Session.Cameras["3"]);
     }
 
     [Fact]
@@ -119,10 +119,10 @@ public class TouchpadTests
         using var map = new MapDriver();
         map.MoveTo(LevelView.Top, Vector3.Zero);
         map.Frame(30);
-        var before = map.Session.Cameras["top"];
+        var before = map.Session.Cameras["1"];
         map.Map.Update(map.Input, 0.01, null, true, Swipe(10, 0));
         Do(map, Swipe(10, 0, false)); // Its inertia, with the mouse back over the view.
-        Assert.Equal(before, map.Session.Cameras["top"]);
+        Assert.Equal(before, map.Session.Cameras["1"]);
     }
 
     [Fact]
@@ -133,7 +133,7 @@ public class TouchpadTests
         map.Press(Key.LeftSuper, Key.A);
         map.MoveTo(LevelView.Top, Vector3.Zero);
         Do(map, new GestureSnapshot { IsDoubleTap = true, HasBegun = true });
-        var view = map.Map.ViewOf(LevelView.Perspective)!;
+        var view = map.Map.ViewOf(LevelView.Perspective.Id())!;
         Assert.True(Vector2.Distance(view.ToScreen(new Vector3(50.5f, 0.5f, 50.5f)), view.Size * 0.5f) < 0.1f);
     }
 }

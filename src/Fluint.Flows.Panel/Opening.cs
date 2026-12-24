@@ -12,6 +12,7 @@ using System.Text.Json;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 
@@ -20,8 +21,6 @@ namespace Fluint.Flows.Panel;
 /// <summary>Shows a flow in the panel, beside the 3D view, so that one sees what it does in the level.</summary>
 internal static class Opening
 {
-    private const string View = "map.3d";
-
     /// <param name="path">The flow, or null for the list of all.</param>
     public static void Open(LevelWorkspace workspace, IFlowEditor editor, IPanelLayout? layout, string? path, string by)
     {
@@ -41,7 +40,7 @@ internal static class Opening
         view.Opened++;
         try
         {
-            layout?.OpenBeside(FlowPanel.PanelId, View, by);
+            layout?.OpenBeside(FlowPanel.PanelId, MapViews.PanelOf(LevelView.Perspective), by);
         }
         catch (PanelException exception)
         {

@@ -31,13 +31,15 @@ internal sealed class MapDriver : IDisposable
         Map = new MapController(Host.Workspace, Host.Editor, Host.Documents, Host.Packet.GetSingleton<ISolidTriangulator>(), () => tools, prefabs: Host.Packet.GetSingleton<IPrefabs>(),
             materials: Host.Packet.GetSingleton<IMaterials>(), images: Host.Packet.GetSingleton<IMaterialImages>());
 
+        Map.Fill = () => Alone = Alone == null ? Map.State.ActiveView : null;
+
         // Four views of 398 x 298 points. The flat ones show 1 metre as 40 points, with the origin in the middle.
-        foreach (var view in new[] { LevelView.Top, LevelView.Front, LevelView.Side })
+        foreach (var view in new[] { LevelView.Top, LevelView.Front, LevelView.Left })
         {
-            Map.Session.Cameras[MapView.NameOf(view)] = new LevelCamera(Vector3.Zero, Vector3.Zero, 1 / 40f);
+            Map.Session.Cameras[view.Id()] = new LevelCamera(Vector3.Zero, Vector3.Zero, 1 / 40f) { View = view };
         }
 
-        Map.Session.Cameras["perspective"] = new LevelCamera(new Vector3(6, 6, 8), Vector3.Zero, 60);
+        Map.Session.Cameras["2"] = new LevelCamera(new Vector3(6, 6, 8), Vector3.Zero, 60) { View = LevelView.Perspective };
         Frame();
     }
 
@@ -60,21 +62,51 @@ internal sealed class MapDriver : IDisposable
     }
 
     /// <summary>The view under the mouse, as the panels would report it.</summary>
-    public LevelView? Over => Map.State.Panes.Where(pane => pane.Value.Contains(Input.MouseLocation)).Select(pane => (LevelView?)pane.Key).FirstOrDefault();
+    public string? Over => Map.State.Panes.Where(pane => pane.Value.Contains(Input.MouseLocation)).Select(pane => pane.Key).FirstOrDefault();
+
+    /// <summary>The view that fills everything, which is what the layout does in the program.</summary>
+    public string? Alone { get; set; }
+
+    /// <summary>Views that are shown below the four of the workspace, one after the other, each as large as those.</summary>
+    public List<string> More { get; } = [];
+
+    /// <summary>One more view. The camera of a flat one shows a metre as 40 points unless something else is said.</summary>
+    public string Open(LevelView direction, LevelCamera? camera = null)
+    {
+        var id = $"{Map.State.Views.Count + 1}";
+        Map.State.Views[id] = new MapViewInfo(direction);
+        Session.Cameras[id] = (camera ?? (direction == LevelView.Perspective ? new LevelCamera(new Vector3(6, 6, 8), Vector3.Zero, 60) : new LevelCamera(Vector3.Zero, Vector3.Zero, 1 / 40f))) with { View = direction };
+        More.Add(id);
+        Frame();
+        return id;
+    }
+
+    /// <summary>The view in a direction: one of the four of the workspace, or one that is opened now.</summary>
+    public string Of(LevelView direction)
+    {
+        return direction is LevelView.Top or LevelView.Perspective or LevelView.Front or LevelView.Left
+            ? direction.Id()
+            : More.Find(id => Map.State.DirectionOf(id) == direction) ?? Open(direction);
+    }
 
     // Where the workspace "Map" has the views, in a space of 800 x 600 points.
     private void Arrange()
     {
         Map.State.Panes.Clear();
+        for (var i = 0; i < More.Count && Alone == null; i++)
+        {
+            Map.State.Panes[More[i]] = new MapPane(new Vector2(402 * (i % 2), 604 + 302 * (i / 2)), new Vector2(398, 298));
+        }
+
         foreach (var (view, at) in ((LevelView, Vector2)[])
                  [
                      (LevelView.Top, Vector2.Zero), (LevelView.Perspective, new Vector2(402, 0)), (LevelView.Front, new Vector2(0, 302)),
-                     (LevelView.Side, new Vector2(402, 302))
+                     (LevelView.Left, new Vector2(402, 302))
                  ])
         {
-            if (Map.State.Maximised is null || Map.State.Maximised == view)
+            if (Alone == null || Alone == view.Id())
             {
-                Map.State.Panes[view] = Map.State.Maximised == null ? new MapPane(at, new Vector2(398, 298)) : new MapPane(Vector2.Zero, new Vector2(800, 600));
+                Map.State.Panes[view.Id()] = Alone == null ? new MapPane(at, new Vector2(398, 298)) : new MapPane(Vector2.Zero, new Vector2(800, 600));
             }
         }
     }
@@ -92,6 +124,11 @@ internal sealed class MapDriver : IDisposable
     }
 
     public Vector2 On(LevelView view, Vector3 world)
+    {
+        return On(Of(view), world);
+    }
+
+    public Vector2 On(string view, Vector3 world)
     {
         return Map.State.Panes[view].Position + Map.ViewOf(view)!.ToScreen(world);
     }
@@ -193,5 +230,14 @@ internal sealed class MapDriver : IDisposable
     {
         Near(expected.Min, actual.Min);
         Near(expected.Max, actual.Max);
+    }
+}
+
+internal static class ViewIds
+{
+    /// <summary>The number that a view has in the workspace "Map".</summary>
+    public static string Id(this LevelView view)
+    {
+        return view switch { LevelView.Top => "1", LevelView.Perspective => "2", LevelView.Front => "3", LevelView.Left => "4", _ => throw new ArgumentException($"There is no view of the {view} at the beginning.") };
     }
 }

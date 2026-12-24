@@ -128,8 +128,8 @@ public sealed class CommandTests : IDisposable
         var map = _host.Workspace.Map;
         map.IsOpen = true;
         var person = map.SessionIn(level);
-        person.Cameras["top"] = new LevelCamera(new(1, 0, 2), new(1, 0, 2), 0.02f);
-        map.Panes[LevelView.Top] = new(new(0, 0), new(500, 400));
+        person.Cameras["1"] = new LevelCamera(new(1, 0, 2), new(1, 0, 2), 0.02f);
+        map.Panes["1"] = new(new(0, 0), new(500, 400));
         person.Work.PointAt(new(1.23441f, 0, 1), null, LevelView.Top, level.IdOf(level.FindByName("crate").Single()));
 
         var result = Call("level");
@@ -214,6 +214,9 @@ public sealed class CommandTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_folder, "pictures", "top.png")));
 
         Assert.EndsWith("perspective.png", Do("level-picture").GetProperty("file").GetString());
+        Assert.EndsWith("left.png", Do("level-picture", new { view = "side" }).GetProperty("file").GetString()); // As it was called before.
+        Assert.EndsWith("back.png", Do("level-picture", new { view = "back" }).GetProperty("file").GetString());
+        Assert.EndsWith("perspective.png", Do("level-picture", new { view = "3d" }).GetProperty("file").GetString());
 
         Do("level-save", new { file = "house" });
         Do("level-export");
@@ -516,12 +519,13 @@ public sealed class CommandTests : IDisposable
         Assert.Contains("No map editor", Fail("map-look"));
         _host.Workspace.Map.IsOpen = true;
         var all = Do("map-look");
-        Assert.Equal(["lines", "lines", "lines", "materials"], all.GetProperty("views").EnumerateArray().Select(view => view.GetProperty("look").GetString()));
+        Assert.Equal(["lines", "sketch", "lines", "lines"], all.GetProperty("views").EnumerateArray().Select(view => view.GetProperty("look").GetString()));
+        Assert.All(all.GetProperty("views").EnumerateArray(), view => Assert.False(view.GetProperty("is_finished").GetBoolean()));
         Assert.Contains("wireframe", all.GetProperty("looks").EnumerateArray().Select(look => look.GetProperty("name").GetString()));
 
         Do("map-look", new { view = "front", look = "Blueprint" });
-        Assert.Equal("blueprint", _host.Workspace.Map.LookOf(LevelView.Front));
-        Assert.Equal("lines", _host.Workspace.Map.LookOf(LevelView.Top));
+        Assert.Equal("blueprint", _host.Workspace.Map.LookOf("3"));
+        Assert.Equal("lines", _host.Workspace.Map.LookOf("1"));
         Do("map-look", new { look = "solid" }); // The view the mouse was in last.
         Assert.Equal("solid", _host.Workspace.Map.LookOf(_host.Workspace.Map.ActiveView));
         Assert.Contains("There are", Fail("map-look", new { look = "shiny" }));

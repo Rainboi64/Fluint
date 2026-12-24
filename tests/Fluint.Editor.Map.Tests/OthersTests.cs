@@ -47,7 +47,7 @@ public sealed class OthersTests : IDisposable
 
     private Paper Draw(LevelView view)
     {
-        var paper = new Paper(_map.Map.ViewOf(view)!);
+        var paper = new Paper(_map.Map.ViewOf(_map.Of(view))!);
         Others.Draw(paper);
         return paper;
     }
@@ -223,40 +223,40 @@ public sealed class OthersTests : IDisposable
     public void The3DViewFollowsOnlyWhenAskedAndUntilThePersonMovesTheCamera()
     {
         var agent = Agent();
-        var before = _map.Session.Cameras["perspective"];
+        var before = _map.Session.Cameras[LevelView.Perspective.Id()];
         agent.Work.PointAt(V(80, 0, 0));
         _map.Frame(5);
-        Assert.Equal(before, _map.Session.Cameras["perspective"]);
+        Assert.Equal(before, _map.Session.Cameras[LevelView.Perspective.Id()]);
 
         _map.Map.State.Others.Following = agent.Work;
         _map.Frame(3);
-        var way = _map.Session.Cameras["perspective"].Target.X;
+        var way = _map.Session.Cameras[LevelView.Perspective.Id()].Target.X;
         Assert.InRange(way, 1, 60); // It glides as well.
         _map.Frame(300);
-        MapDriver.Near(V(80, 0, 0), _map.Session.Cameras["perspective"].Target);
-        Assert.Equal(before.Zoom, _map.Session.Cameras["perspective"].Zoom);
+        MapDriver.Near(V(80, 0, 0), _map.Session.Cameras[LevelView.Perspective.Id()].Target);
+        Assert.Equal(before.Zoom, _map.Session.Cameras[LevelView.Perspective.Id()].Zoom);
 
         // Nearby, the camera has no reason to move.
-        var there = _map.Session.Cameras["perspective"];
+        var there = _map.Session.Cameras[LevelView.Perspective.Id()];
         agent.Work.PointAt(V(80.5f, 0, 0));
         _map.Frame(5);
-        Assert.Equal(there, _map.Session.Cameras["perspective"]);
+        Assert.Equal(there, _map.Session.Cameras[LevelView.Perspective.Id()]);
 
         // Turning the wheel in a flat view is not moving this camera. Turning it here is.
         _map.MoveTo(LevelView.Top, V(0, 0, 0));
         _map.Wheel(1);
         _map.Frame();
         Assert.Same(agent.Work, _map.Map.State.Others.Following);
-        _map.Input.MouseLocation = _map.Map.State.Panes[LevelView.Perspective].Position + new Vector2(200, 150);
+        _map.Input.MouseLocation = _map.Map.State.Panes[LevelView.Perspective.Id()].Position + new Vector2(200, 150);
         _map.Frame();
         _map.Wheel(1);
         _map.Frame();
         Assert.Null(_map.Map.State.Others.Following);
         Assert.Contains("does not follow claude", _map.Map.Message.Text);
-        var own = _map.Session.Cameras["perspective"];
+        var own = _map.Session.Cameras[LevelView.Perspective.Id()];
         agent.Work.PointAt(V(-80, 0, 0));
         _map.Frame(10);
-        Assert.Equal(own, _map.Session.Cameras["perspective"]);
+        Assert.Equal(own, _map.Session.Cameras[LevelView.Perspective.Id()]);
     }
 
     [Fact]
@@ -342,9 +342,10 @@ public sealed class OthersTests : IDisposable
     }
 
     [Theory]
-    [InlineData(LevelView.Top, 1)]
-    [InlineData(LevelView.Perspective, 4)]
-    public void APointerFromAFlatViewIsOnlyShownInThatDirection(LevelView from, int views)
+    [InlineData(LevelView.Top, 2)]
+    [InlineData(LevelView.Left, 2)]
+    [InlineData(LevelView.Perspective, 7)]
+    public void APointerFromAFlatViewIsOnlyShownInThatDirectionAndTheOneAgainstIt(LevelView from, int views)
     {
         Share(Ann(new LevelPointer(V(0, 0, 0), LevelWork.Now) { View = from }));
         Assert.Equal(views, Enum.GetValues<LevelView>().Count(view => Draw(view).Texts.Count > 0));
@@ -374,7 +375,7 @@ public sealed class OthersTests : IDisposable
     }
 
     /// <summary>Counts what is drawn.</summary>
-    private sealed class Paper(MapView view) : IMapPainter
+    internal sealed class Paper(MapView view) : IMapPainter
     {
         public int Lines { get; private set; }
 
@@ -388,7 +389,7 @@ public sealed class OthersTests : IDisposable
 
         public Vector2 Size => view.Size;
 
-        public Vector2? Pointer => null;
+        public Vector2? Pointer { get; init; }
 
         public bool IsHeld => false;
 
@@ -406,9 +407,9 @@ public sealed class OthersTests : IDisposable
 
         public void Triangle(Vector2 a, Vector2 b, Vector2 c, CanvasColor color) => Triangles++;
 
-        public void Handle(Vector2 center, CanvasColor color, bool isHot, bool round = false)
-        {
-        }
+        public int Handles { get; private set; }
+
+        public void Handle(Vector2 center, CanvasColor color, bool isHot, bool round = false) => Handles++;
 
         public void Label(Vector2 center, string text, CanvasColor color) => Texts.Add(text);
 

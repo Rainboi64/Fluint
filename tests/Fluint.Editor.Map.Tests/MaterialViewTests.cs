@@ -57,7 +57,7 @@ public sealed class MaterialViewTests : IDisposable
         {
             _map.Frame();
             _renderer.Update(_map.Map.Scene, new Palette(new ThemeValues()), [], [], StableId.None);
-            _renderer.Draw(_map.Map.ViewOf(LevelView.Perspective)!, new Vector2(1, 1), 1);
+            _renderer.Draw(_map.Map.ViewOf(LevelView.Perspective.Id())!, new Vector2(1, 1), 1);
         }
     }
 

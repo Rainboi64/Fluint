@@ -79,9 +79,10 @@ public sealed class McpToolServer : IDisposable
     ///     True for a connection that stays open: it is told when the tool list changes.
     /// </param>
     /// <param name="name">What to call the client when it does not say its name in the protocol, or null.</param>
-    public McpServer Connect(ITransport transport, string session, bool keepInformed = true, string name = null)
+    /// <param name="guest">Who the client is, whatever it says, when Fluint has invited it. Null for everybody else.</param>
+    public McpServer Connect(ITransport transport, string session, bool keepInformed = true, string name = null, CommandCaller guest = null)
     {
-        var server = McpServer.Create(transport, CreateOptions(session, name));
+        var server = McpServer.Create(transport, CreateOptions(session, name, guest));
 
         if (keepInformed)
         {
@@ -103,7 +104,7 @@ public sealed class McpToolServer : IDisposable
         }
     }
 
-    private McpServerOptions CreateOptions(string session, string name)
+    private McpServerOptions CreateOptions(string session, string name, CommandCaller guest)
     {
         return new McpServerOptions
         {
@@ -122,8 +123,8 @@ public sealed class McpToolServer : IDisposable
             Capabilities = new ServerCapabilities { Tools = new ToolsCapability { ListChanged = true } },
             Handlers = new McpServerHandlers
             {
-                ListToolsHandler = (context, _) => ValueTask.FromResult(ListTools(Caller(context, session, name))),
-                CallToolHandler = (context, cancellation) => CallToolAsync(context, session, name, cancellation)
+                ListToolsHandler = (context, _) => ValueTask.FromResult(ListTools(guest ?? Caller(context, session, name))),
+                CallToolHandler = (context, cancellation) => CallToolAsync(context, session, name, guest, cancellation)
             }
         };
     }
@@ -150,11 +151,11 @@ public sealed class McpToolServer : IDisposable
     }
 
     private async ValueTask<CallToolResult> CallToolAsync(RequestContext<CallToolRequestParams> context,
-        string session, string client, CancellationToken cancellation)
+        string session, string client, CommandCaller guest, CancellationToken cancellation)
     {
-        var caller = Caller(context, session, client);
+        var caller = guest ?? Caller(context, session, client);
         var name = context.Params?.Name ?? "";
-        if (session is not null)
+        if (session is not null && guest is null)
         {
             _callers[session] = caller;
         }

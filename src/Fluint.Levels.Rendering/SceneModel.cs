@@ -59,8 +59,8 @@ internal sealed class SceneModel
         SolidPlane? section = options.Section is { } at
             ? SolidPlane.FromPointNormal(options.View switch
             {
-                LevelView.Front => new Double3(0, 0, at),
-                LevelView.Side => new Double3(at, 0, 0),
+                LevelView.Front or LevelView.Back => new Double3(0, 0, at),
+                LevelView.Left or LevelView.Right => new Double3(at, 0, 0),
                 _ => new Double3(0, at, 0)
             }, -Camera.Axes(options.View == LevelView.Perspective ? LevelView.Top : options.View).Forward)
             : null;
@@ -73,20 +73,24 @@ internal sealed class SceneModel
                 continue;
             }
 
-            scene.Bounds = LevelBounds.Union(scene.Bounds, document.BoundsOf(entity));
+            // While a machine runs, its parts are drawn where they are now. A texture stays on them as it is at rest.
+            var moving = document.Motion.PartOf(entity);
+            var bounds = document.BoundsOf(entity);
+            scene.Bounds = LevelBounds.Union(scene.Bounds, moving != null && bounds is { } box ? LevelBounds.Around(box.Corners().Select(corner => moving.Motion.Moved(corner).ToVector3())) : bounds);
             foreach (var piece in document.PiecesOf(entity))
             {
+                var pose = moving?.Motion.Moved(piece.Pose) ?? piece.Pose;
                 if (piece.Solid != null)
                 {
-                    scene.AddSolid(piece.Solid, piece.Pose, piece.TexturePose, section, () => OwnerOf(entity), MaterialOf, splitter, triangulator);
+                    scene.AddSolid(piece.Solid, pose, piece.TexturePose, section, () => OwnerOf(entity), MaterialOf, splitter, triangulator);
                 }
-                else if (section is { } plane && plane.DistanceTo(piece.Pose.Position) > 0)
+                else if (section is { } plane && plane.DistanceTo(pose.Position) > 0)
                 {
                     scene.CutAway.Add(piece.Name);
                 }
                 else
                 {
-                    scene.Markers.Add(new SceneMarker(piece.Pose.Position, piece.Pose.DirectionToWorld(new Double3(0, 0, -1)), OwnerOf(entity)));
+                    scene.Markers.Add(new SceneMarker(pose.Position, pose.DirectionToWorld(new Double3(0, 0, -1)), OwnerOf(entity)));
                 }
             }
         }

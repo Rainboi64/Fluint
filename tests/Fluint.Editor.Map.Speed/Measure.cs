@@ -77,15 +77,33 @@ internal static class Measure
             registry.Set(thing, pose with { Position = pose.Position + new Vector3(i % 20 * 0.1f, 0, 0) });
             lab.Draw(Inside(0), Scale, [id]);
         });
-        Time("the same, four views", i =>
+        foreach (var count in (int[])[1, 4, 6, 9])
         {
-            registry.Set(thing, pose with { Position = pose.Position + new Vector3(i % 20 * 0.1f, 0, 0) });
-            lab.Draw(Inside(0), Scale / 2, [id]);
-            foreach (var view in (LevelView[])[LevelView.Top, LevelView.Front, LevelView.Side])
+            // As in a window that is divided: each has a part of the pixels, its own direction and its own place.
+            var some = Scale / MathF.Sqrt(count);
+            for (var i = 0; i < 3; i++)
             {
-                lab.Draw(Flat(view, 0), Scale / 2, [id]);
+                All(0, []);
             }
-        });
+
+            Time($"{count} views, nothing happens", _ => All(0, []));
+            Time($"{count} views, one camera moves", i => All(i + 1, []));
+            Time($"{count} views, one is dragged", i =>
+            {
+                registry.Set(thing, pose with { Position = pose.Position + new Vector3(i % 20 * 0.1f, 0, 0) });
+                All(0, [id]);
+            });
+            registry.Set(thing, pose);
+
+            void All(int step, StableId[] selected)
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    lab.Draw(Several(i, i == 0 ? step : 0), some, selected);
+                }
+            }
+        }
+
         registry.Set(thing, pose);
         if (scene == "forest")
         {
@@ -144,6 +162,14 @@ internal static class Measure
             return new MapView(LevelView.Perspective, new LevelCamera(at, at + new Vector3(1, 0.1f, 0.6f), 60), Size);
         }
 
+        // Every second one is 3D, somewhere else in the level. The others are flat.
+        MapView Several(int number, int step)
+        {
+            var directions = (LevelView[])[LevelView.Top, LevelView.Front, LevelView.Left, LevelView.Back];
+            var view = number % 2 == 0 ? number % 4 == 0 ? Overview(number * 40 + step) : Inside(number * 40 + step) : Flat(directions[number / 2 % 4], number * 10 + step);
+            return new MapView(view.Direction, view.Camera, Size, $"several-{number}");
+        }
+
         MapView Flat(LevelView kind, int step)
         {
             return new MapView(kind, new LevelCamera(default, new Vector3(step * 0.1f, 0, 0), Math.Max(ground, 8) / 900), Size);
@@ -175,20 +201,11 @@ internal static class Measure
     public static void Looks(string backend, string? project, string? level, int pieces, int frames, string? only)
     {
         using var lab = new Lab(backend, project);
-        if (level != null)
-        {
-            lab.Restart(lab.Get<ILevelDocuments>().Open(level));
-            lab.Get<IPrefabs>().Update(lab.Document, TimeSpan.MaxValue);
-        }
-        else
-        {
-            Scenes.Forest(lab.Document, pieces, 1000, 8);
-        }
-
+        LookPictures.Open(lab, level ?? "forest", pieces);
         var bounds = lab.Document.Bounds()!.Value;
-        Console.WriteLine($"{backend}, {level ?? $"forest of {pieces:#,0} pieces"}, {Size.X * Scale}x{Size.Y * Scale}, processor / graphics card in ms");
+        Console.WriteLine($"{backend}, {(level is null or "forest" ? $"forest of {pieces:#,0} pieces" : Path.GetFileName(level))}, {Size.X * Scale}x{Size.Y * Scale}, processor / graphics card in ms, where it does not say that: processor and both together");
         Console.WriteLine($"  {"",-12}{"3D",18}{"top",18}{"front",18}{"four views",18}{"standing still",18}");
-        foreach (var look in lab.Looks.Select(entry => entry.Name).Prepend(ViewLooks.Materials).Where(name => only == null || only.Split(',').Contains(name)))
+        foreach (var look in lab.Looks.Select(entry => entry.Name).Where(name => only == null || only.Split(',').Contains(name)))
         {
             lab.Look = look;
             for (var i = 0; i < 40; i++)
@@ -225,7 +242,7 @@ internal static class Measure
 
         string Time(Action<int> frame)
         {
-            var (cpu, gpu) = (new List<double>(), new List<double>());
+            var (cpu, gpu, all) = (new List<double>(), new List<double>(), new List<double>());
             for (var i = 0; i < frames; i++)
             {
                 lab.Finish();
@@ -233,10 +250,11 @@ internal static class Measure
                 frame(i + 1);
                 cpu.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
                 lab.Finish();
+                all.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
                 gpu.Add(lab.GpuMilliseconds - before);
             }
 
-            return $"{Middle(cpu):0.0} / {Middle(gpu):0.0}";
+            return Middle(gpu) is > 0 and var card ? $"{Middle(cpu):0.0} / {card:0.0}" : $"{Middle(cpu):0.0} ({Middle(all):0.0})";
         }
     }
 

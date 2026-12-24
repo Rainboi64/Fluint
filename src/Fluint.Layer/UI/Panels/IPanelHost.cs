@@ -23,11 +23,22 @@ public interface IPanelHost : IModule
         get;
     }
 
+    /// <summary>What panels were called in earlier versions, with what each is called now. The same object until a module comes or goes.</summary>
+    /// <seealso cref="IEditorPanel.FormerIds" />
+    IReadOnlyDictionary<string, string> FormerIds
+    {
+        get;
+    }
+
+    /// <summary>A panel, or one copy of it with the title it has there. Null when no loaded module has it.</summary>
+    /// <param name="panel">The id of a panel or of a copy.</param>
+    PanelInfo? Find(string panel);
+
     /// <summary>
     ///     Draws a panel into the window that is being drawn. It never throws because of the panel: when that fails, the error is
     ///     shown in its place, with a button to try again.
     /// </summary>
-    /// <param name="panel">The id of the panel.</param>
+    /// <param name="panel">The id of the panel, or of a copy of it. The same everywhere here.</param>
     /// <param name="fingers">What happens on the touchpad in this frame, for a canvas under the mouse.</param>
     void Draw(string panel, GestureSnapshot fingers = default);
 
@@ -78,7 +89,22 @@ public interface IPanelHost : IModule
 /// <param name="Problem">Why it cannot be shown, or null.</param>
 /// <param name="IsView">See <see cref="IEditorPanel.IsView" />.</param>
 /// <param name="IsOverlay">Whether it is an <see cref="IPanelOverlay" />, which has no place among the others.</param>
-public sealed record PanelInfo(string Id, string Title, string? Problem, bool IsView = false, bool IsOverlay = false);
+public sealed record PanelInfo(string Id, string Title, string? Problem, bool IsView = false, bool IsOverlay = false)
+{
+    /// <inheritdoc cref="IEditorPanel.AllowsCopies" />
+    public bool AllowsCopies
+    {
+        get;
+        init;
+    }
+
+    /// <inheritdoc cref="IEditorPanel.Variants" />
+    public IReadOnlyList<PanelVariant> Variants
+    {
+        get;
+        init;
+    } = [];
+}
 
 /// <param name="Panel">The panel.</param>
 /// <param name="Controls">Everything in it, from top to bottom.</param>

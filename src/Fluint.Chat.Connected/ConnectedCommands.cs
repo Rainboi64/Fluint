@@ -95,7 +95,7 @@ public sealed class ChatWait(ModulePacket? packet = null, LevelWorkspace? worksp
         if (level != null && Workspace.Map.SessionIn(level).Work.Pointer is { } pointer)
         {
             var there = level.Registry.TryGetEntity(pointer.Object, out var entity) ? $"\"{OneLine.Of(level.NameOf(entity), 80)}\" at " : "";
-            var view = pointer.View is { } from ? $" in the {MapView.NameOf(from)} view" : "";
+            var view = pointer.View is { } from ? $" in the {LevelViews.NameOf(from)} view" : "";
             text.Append(string.Create(CultureInfo.InvariantCulture,
                 $"Pointed last at {there}({pointer.Position.X:0.##}, {pointer.Position.Y:0.##}, {pointer.Position.Z:0.##}){view}, {(LevelWork.Now - pointer.Time) / 1000} s ago\n"));
         }

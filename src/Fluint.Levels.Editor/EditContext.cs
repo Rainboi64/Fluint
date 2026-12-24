@@ -14,6 +14,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Editor;
@@ -323,7 +324,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
 
     public void Delete(Entity entity)
     {
-        if (Registry.Has<GroupMarker>(entity) || Registry.Has<Grown>(entity))
+        if (Registry.Has<GroupMarker>(entity) || Registry.Has<Grown>(entity) || HasJoints())
         {
             foreach (var member in Document.AllMembersOf(entity))
             {
@@ -423,8 +424,26 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
                 break;
             default:
                 members.Add(entity);
+                members.AddRange(JointsIn(entity));
                 break;
         }
+    }
+
+    // A joint goes where its part goes.
+    private IEnumerable<Entity> JointsIn(Entity entity)
+    {
+        return HasJoints() ? Document.MembersOf(entity).Where(Registry.Has<Joint>) : [];
+    }
+
+    // Looking for members means looking at every object, which most levels need not pay for.
+    private bool HasJoints()
+    {
+        foreach (var _ in Registry.View<Joint>())
+        {
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>Whether its parts are no objects of the level, because it is a copy of a prefab or alive.</summary>

@@ -26,6 +26,36 @@ public interface ICommandServer : IModule
     ///     reports why and leaves the host running.
     /// </summary>
     void Start();
+
+    /// <summary>Whether <see cref="Invite" /> works now: the server is running.</summary>
+    bool CanInvite => false;
+
+    /// <summary>
+    ///     Lets one program in for a while, under a name that Fluint gives it and not the program itself. For a module that starts
+    ///     a program which works for one answer of a chat.
+    /// </summary>
+    /// <param name="caller">Who it is, in every command it runs. It has the rights of this caller.</param>
+    /// <returns>Dispose it to shut the program out again. Null when the server is not running.</returns>
+    CommandInvitation Invite(CommandCaller caller)
+    {
+        return null;
+    }
+}
+
+/// <summary>Where a program that was invited connects to, and with what.</summary>
+/// <param name="url">The address of the server.</param>
+/// <param name="token">Its own secret, which is worth nothing any more when this is disposed. Never show it or write it into a log.</param>
+/// <param name="end">Shuts the program out.</param>
+public sealed class CommandInvitation(string url, string token, Action end) : IDisposable
+{
+    public string Url => url;
+
+    public string Token => token;
+
+    public void Dispose()
+    {
+        end();
+    }
 }
 
 /// <summary>

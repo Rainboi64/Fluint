@@ -48,24 +48,29 @@ public sealed class MapView
     // In the 3D view: half the height of the picture one metre in front of the camera.
     private readonly float _slope;
 
-    public MapView(LevelView kind, LevelCamera camera, Vector2 size)
+    /// <param name="direction">Where the viewer looks from.</param>
+    /// <param name="camera">What is in the middle, and how large. Numbers that the view cannot show are brought into its range.</param>
+    /// <param name="size">In points.</param>
+    /// <param name="id">See <see cref="Id" />.</param>
+    public MapView(LevelView direction, LevelCamera camera, Vector2 size, string id = "")
     {
-        Kind = kind;
+        (Direction, Id) = (direction, id);
         Size = new Vector2(Math.Max(size.X, 1), Math.Max(size.Y, 1));
-        (_right, _up, _forward) = kind switch
-        {
-            LevelView.Top => (Axis(0), -Axis(2), -Axis(1)),
-            LevelView.Front => (Axis(0), Axis(1), -Axis(2)),
-            LevelView.Side => (Axis(2), Axis(1), Axis(0)),
-            _ => Basis(camera)
-        };
+        (_right, _up, _forward) = IsFlat ? LevelViews.Axes(direction) : Basis(camera);
+        camera = camera with { View = direction };
         Camera = IsFlat
             ? camera with { Zoom = Math.Clamp(camera.Zoom, MinimumZoom, MaximumZoom) }
             : camera with { Zoom = Math.Clamp(camera.Zoom, 10, 120) };
         _slope = MathF.Tan(Camera.Zoom * MathF.PI / 360);
     }
 
-    public LevelView Kind
+    /// <summary>Which of the views on the screen it is, or empty for one that is only calculated with. Two views can look in the same direction, so nothing else tells them apart.</summary>
+    public string Id
+    {
+        get;
+    }
+
+    public LevelView Direction
     {
         get;
     }
@@ -81,22 +86,20 @@ public sealed class MapView
         get;
     }
 
-    /// <summary>True for the three drawings, false for the 3D view.</summary>
-    public bool IsFlat => Kind != LevelView.Perspective;
+    /// <summary>True for the drawings, false for the 3D view.</summary>
+    public bool IsFlat => Direction != LevelView.Perspective;
 
-    /// <summary>The world axis that runs across a flat view.</summary>
-    public LevelAxis Across => Kind == LevelView.Side ? LevelAxis.Z : LevelAxis.X;
+    /// <summary>The world axis that runs across a flat view. In some it grows to the left, see <see cref="Right" />.</summary>
+    public LevelAxis Across => Direction is LevelView.Left or LevelView.Right ? LevelAxis.Z : LevelAxis.X;
 
-    /// <summary>The world axis that runs along the height of a flat view.</summary>
-    public LevelAxis Along => Kind == LevelView.Top ? LevelAxis.Z : LevelAxis.Y;
+    /// <summary>The world axis that runs along the height of a flat view. In some it grows downwards, see <see cref="Up" />.</summary>
+    public LevelAxis Along => IsUpright ? LevelAxis.Y : LevelAxis.Z;
 
     /// <summary>The world axis a flat view looks along, which cannot be seen or changed in it.</summary>
-    public LevelAxis Depth => Kind switch
-    {
-        LevelView.Top => LevelAxis.Y,
-        LevelView.Front => LevelAxis.Z,
-        _ => LevelAxis.X
-    };
+    public LevelAxis Depth => !IsUpright ? LevelAxis.Y : Direction is LevelView.Front or LevelView.Back ? LevelAxis.Z : LevelAxis.X;
+
+    // Whether up in the picture is up in the world.
+    private bool IsUpright => Direction is not (LevelView.Top or LevelView.Bottom);
 
     /// <summary>The direction that is right on the screen, in the world.</summary>
     public Vector3 Right => _right;
@@ -107,24 +110,47 @@ public sealed class MapView
     /// <summary>The direction the viewer looks in.</summary>
     public Vector3 Forward => _forward;
 
-    /// <summary>The key under which <see cref="LevelSession.Cameras" /> keeps the camera of a view.</summary>
-    public static string NameOf(LevelView view)
+    /// <summary>A view as the user left it, or a sensible first one that shows the level.</summary>
+    /// <param name="session">Whose.</param>
+    /// <param name="id">Which, for <see cref="LevelSession.Cameras" />.</param>
+    /// <param name="direction">Where it looks from now. When the camera is from another direction, it goes on showing the same place equally large.</param>
+    /// <param name="size">In points.</param>
+    public static MapView Of(LevelSession session, string id, LevelView direction, Vector2 size)
     {
-        return view.ToString().ToLowerInvariant();
-    }
-
-    /// <summary>The view as the user left it, or a sensible first one that shows the level.</summary>
-    public static MapView Of(LevelSession session, LevelView kind, Vector2 size)
-    {
-        if (session.Cameras.TryGetValue(NameOf(kind), out var camera))
+        if (session.Cameras.TryGetValue(id, out var camera))
         {
-            return new MapView(kind, camera, size);
+            return camera.View is { } before && before != direction ? new MapView(before, camera, size, id).From(direction) : new MapView(direction, camera, size, id);
         }
 
         // Nothing built yet: about 16 metres, a comfortable room and its surroundings.
-        var first = new MapView(kind, FirstCamera(kind), size);
+        var first = new MapView(direction, FirstCamera(direction), size, id);
         var bounds = session.Document.Bounds() ?? new LevelBounds(new Vector3(-6, 0, -6), new Vector3(6, 4, 6));
-        return new MapView(kind, first.Framing(bounds), size);
+        return first.With(first.Framing(bounds));
+    }
+
+    /// <summary>The same view with another camera.</summary>
+    public MapView With(LevelCamera camera)
+    {
+        return new MapView(Direction, camera, Size, Id);
+    }
+
+    /// <summary>The same place from another direction, and as large as it is now.</summary>
+    public MapView From(LevelView direction)
+    {
+        if (direction == Direction)
+        {
+            return this;
+        }
+
+        var (target, scale) = (Camera.Target, MetresPerPoint(Camera.Target));
+        if (direction != LevelView.Perspective)
+        {
+            return new MapView(direction, new LevelCamera(target, target, scale), Size, Id);
+        }
+
+        var first = new MapView(direction, FirstCamera(direction), Size, Id);
+        var distance = scale * Size.Y * 0.5f / first._slope;
+        return first.With(first.Camera with { Position = target - first._forward * distance, Target = target });
     }
 
     /// <summary>Where a point in the world is on the screen. For the 3D view see <see cref="TryToScreen" />.</summary>
@@ -252,7 +278,7 @@ public sealed class MapView
         }
 
         var before = ToWorld(screen);
-        var zoomed = new MapView(Kind, Camera with { Zoom = Camera.Zoom * factor }, Size);
+        var zoomed = With(Camera with { Zoom = Camera.Zoom * factor });
         return zoomed.Moved(before - zoomed.ToWorld(screen));
     }
 
@@ -278,7 +304,7 @@ public sealed class MapView
             var height = Math.Abs(Vector3.Dot(bounds.Size, _up));
             // At least a metre, so that a single point does not fill the screen; a sixth of the view stays free.
             var zoom = Math.Max(Math.Max(width, 1) / Size.X, Math.Max(height, 1) / Size.Y) * 1.35f;
-            return new LevelCamera(center, center, Math.Clamp(zoom, MinimumZoom, MaximumZoom));
+            return Camera with { Position = center, Target = center, Zoom = Math.Clamp(zoom, MinimumZoom, MaximumZoom) };
         }
 
         var radius = Math.Max(bounds.Size.Length() * 0.5f, 0.75f);
@@ -315,10 +341,10 @@ public sealed class MapView
         return Math.Max(1000, Vector3.Distance(camera.Position, camera.Target) * 10);
     }
 
-    private static LevelCamera FirstCamera(LevelView kind)
+    private static LevelCamera FirstCamera(LevelView direction)
     {
         // From above the south-east corner, like the pictures that commands draw.
-        return new LevelCamera(new Vector3(1, 0.9f, 1.25f), Vector3.Zero, kind == LevelView.Perspective ? 60 : 0.02f);
+        return new LevelCamera(new Vector3(1, 0.9f, 1.25f), Vector3.Zero, direction == LevelView.Perspective ? 60 : 0.02f);
     }
 
     private LevelCamera Turned(Vector2 degrees, Vector3 pivot)
@@ -330,8 +356,8 @@ public sealed class MapView
         var newPitch = Math.Clamp(pitch + degrees.Y * MathF.PI / 180, -steepest, steepest);
         var newYaw = yaw + degrees.X * MathF.PI / 180;
 
-        var forward = Direction(newYaw, newPitch);
-        var turned = new MapView(Kind, Camera with { Target = Camera.Position + forward }, Size);
+        var forward = Towards(newYaw, newPitch);
+        var turned = With(Camera with { Target = Camera.Position + forward });
 
         // Where the pivot is, measured along the camera's own axes, stays the same.
         var offset = pivot - Camera.Position;
@@ -341,7 +367,7 @@ public sealed class MapView
         return Camera with { Position = position, Target = position + forward * distance };
     }
 
-    private static Vector3 Direction(float yaw, float pitch)
+    private static Vector3 Towards(float yaw, float pitch)
     {
         return new Vector3(MathF.Sin(yaw) * MathF.Cos(pitch), MathF.Sin(pitch), -MathF.Cos(yaw) * MathF.Cos(pitch));
     }

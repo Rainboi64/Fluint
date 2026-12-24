@@ -1,0 +1,385 @@
+//
+// LevelLight.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Editor.Map.Scene;
+using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Graphics.Common;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Lights;
+using Fluint.Layer.Levels.Looks;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Editor.Map.Rendering;
+
+/// <summary>The sun, its shadows and the lamps of the level on the graphics card.</summary>
+/// <remarks>
+///     Shadows are a picture of the level as the sun sees it, which says for each pixel how far the light came. There is one of the whole
+///     level. It has nothing to do with the camera, so it stays as it is while somebody looks around, and is only drawn again when the level
+///     or the sun has changed. In a large level its pixels are large. There every camera has a second, finer one of what is near it. That
+///     one moves in large steps of whole pixels, so its edges do not crawl.
+///     <para>
+///         The strongest lamps have six pictures each, one to every side, all next to each other in one large picture for all views.
+///         That one, too, is only drawn again when the level or the lamps have changed.
+///     </para>
+/// </remarks>
+internal sealed class LevelLight : IDisposable
+{
+    /// <summary>In pixels.</summary>
+    private const int Pixels = 2048;
+
+    // Half the width of the finer picture in metres, how far before the camera its middle is, and the steps in which it moves.
+    private const float NearHalf = 24, NearAway = 14, NearStep = 4;
+
+    // The pictures of a lamp: pixels, how far the square reaches one metre away (a little more than needed, so that the pixels around a place are
+    // always there), and where a lamp begins to see.
+    private const int LampPixels = 512;
+    private const float LampHalf = LampPixels / (LampPixels - 6f), LampNear = 0.02f;
+
+    // What glows and is around a lamp is its bulb, and lets its light out.
+    private static readonly FacePass LampPass = new() { Name = "shadows of lamps", Which = LookFaces.Solid, Shader = "if (glow > 0.0) {\ndiscard;\n}\nout_color = vec4(depth, 0.0, 0.0, 1.0);" };
+
+    private static readonly FacePass Pass = new() { Name = "shadows", Which = LookFaces.Solid, Shader = "out_color = vec4(depth, 0.0, 0.0, 1.0);" };
+
+    private readonly ShadowPicture _all = new();
+    private readonly IGraphicsFactory _factory;
+    private readonly IConstantBuffer _frameConstants;
+    private readonly LevelGeometry _geometry;
+    private readonly IConstantBuffer _handConstants;
+    private readonly IConstantBuffer _lightConstants;
+    private readonly ILevelLights? _lights;
+    private readonly LookPipelines _pipelines;
+    private readonly List<Vector3> _shades = [];
+    private readonly IConstantBuffer _thingConstants;
+    private readonly ITexture _nothing;
+    private ISwapChain? _lampMap;
+    private LevelLighting _lighting = LevelLighting.Default;
+    private int _lampRows, _shadesOf = -1;
+    private (LevelDocument? Document, int Version) _of;
+
+    public LevelLight(IGraphicsFactory factory, LevelGeometry geometry, LookPipelines pipelines, ILevelLights? lights)
+    {
+        (_factory, _geometry, _pipelines, _lights) = (factory, geometry, pipelines, lights);
+        _frameConstants = factory.CreateConstantBuffer(new FrameConstants());
+        _handConstants = factory.CreateConstantBuffer(new HandConstants());
+        _thingConstants = factory.CreateConstantBuffer(new ThingConstants());
+        _lightConstants = factory.CreateConstantBuffer(new LightConstants());
+        using var textures = factory.CreateTextureFactory();
+        _nothing = textures.CreateTexture(1, 1, Format.R8G8B8A8UNorm);
+        _nothing.SetData(new byte[4]);
+    }
+
+    /// <summary>What the level has. For tests.</summary>
+    public LevelLighting Lighting => _lighting;
+
+    /// <summary>How many pictures of shadows were drawn. For measuring and tests.</summary>
+    public int Drawn
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>Follows the lights of the level, once per frame.</summary>
+    public void Update(MapScene scene)
+    {
+        if (_lights != null && scene.Document is { } document && _of != (document, scene.Version))
+        {
+            _of = (document, scene.Version);
+            _lighting = _lights.Of(document);
+        }
+    }
+
+    /// <summary>Draws the shadows that a view needs, if they are not there yet.</summary>
+    /// <param name="commands">For recordings of its own.</param>
+    /// <param name="near">The finer picture of this view.</param>
+    /// <param name="view">The view.</param>
+    /// <returns>All that its shaders need.</returns>
+    public LightInView DrawShadows(ICommandList commands, ShadowPicture near, MapView view)
+    {
+        var sun = _lighting.Sun;
+        var lamps = Lamps(view);
+        var constants = new LightConstants { Sun = new Vector4(sun.Towards, 0), SunColor = new Vector4(sun.Color, lamps.Count) };
+        if (_geometry.SolidBounds is not { } bounds)
+        {
+            Fill();
+            return new LightInView(_lightConstants, constants, _nothing.View, _nothing.View, _nothing.View);
+        }
+
+        DrawLamps(commands, lamps, bounds);
+        constants.Shades = new Vector4(LampHalf, LampPixels, _lampRows * LampPixels, 0);
+        Fill();
+        var shades = _lampMap?.TextureView ?? _nothing.View;
+        if (sun.Color == Vector3.Zero)
+        {
+            return new LightInView(_lightConstants, constants, shades, _nothing.View, _nothing.View);
+        }
+
+        var forward = -sun.Towards;
+        var right = Vector3.Normalize(Vector3.Cross(forward, Math.Abs(forward.Y) > 0.99f ? new Vector3(0, 0, -1) : Vector3.UnitY));
+        var up = Vector3.Cross(right, forward);
+        var (low, high) = (new Vector3(float.PositiveInfinity), new Vector3(float.NegativeInfinity));
+        foreach (var corner in bounds.Corners())
+        {
+            var at = new Vector3(Vector3.Dot(corner, right), Vector3.Dot(corner, up), Vector3.Dot(corner, forward));
+            (low, high) = (Vector3.Min(low, at), Vector3.Max(high, at));
+        }
+
+        // Where the light is counted from: a little before the first block. Both pictures count from there.
+        var axes = new Axes(right, up, forward, low.Z - 1, high.Z - low.Z + 2);
+
+        // In steps, so that the pixels stay where they are when a block is moved at the edge of the level.
+        var needed = Math.Max(high.X - low.X, high.Y - low.Y) * 0.5f + 0.1f;
+        var step = MathF.Pow(2, MathF.Ceiling(MathF.Log2(needed)) - 3);
+        var all = new ShadowForm(new Vector2(Snapped((low.X + high.X) * 0.5f, step), Snapped((low.Y + high.Y) * 0.5f, step)), MathF.Ceiling((needed + step * 0.5f) / step) * step);
+        Draw(commands, _all, axes, all);
+        constants.Sun.W = 1;
+        (constants.ShadowRight, constants.ShadowTop, constants.ShadowForward) = (new Vector4(right, 0), new Vector4(up, 0), new Vector4(forward, -axes.From));
+        constants.AllShadows = new Vector4(all.Middle.X, all.Middle.Y, all.Half, Pixels);
+        if (view.IsFlat || all.Half <= NearHalf * 1.25f)
+        {
+            near.Dispose();
+            return new LightInView(_lightConstants, constants, shades, _all.Map!.TextureView, _nothing.View);
+        }
+
+        var middle = view.Camera.Position + view.Forward * NearAway;
+        var close = new ShadowForm(new Vector2(Snapped(Vector3.Dot(middle, right), NearStep), Snapped(Vector3.Dot(middle, up), NearStep)), NearHalf);
+        Draw(commands, near, axes, close);
+        constants.NearShadows = new Vector4(close.Middle.X, close.Middle.Y, close.Half, Pixels);
+        return new LightInView(_lightConstants, constants, shades, _all.Map!.TextureView, near.Map!.TextureView);
+
+        void Fill()
+        {
+            for (var i = 0; i < lamps.Count; i++)
+            {
+                constants.Lamps[i * 2] = new Vector4(lamps[i].Position, _shades.IndexOf(lamps[i].Position) + 1);
+                constants.Lamps[i * 2 + 1] = new Vector4(lamps[i].Color, 0);
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        _all.Dispose();
+        _lampMap?.Dispose();
+        _nothing.Dispose();
+        _frameConstants.Dispose();
+        _handConstants.Dispose();
+        _thingConstants.Dispose();
+        _lightConstants.Dispose();
+    }
+
+    private static float Snapped(float number, float step)
+    {
+        return MathF.Round(number / step) * step;
+    }
+
+    // Every pixel is lit by every lamp, so there is a limit: those that are brightest where the camera is. The first ones have shadows.
+    private IReadOnlyList<LevelLamp> Lamps(MapView view)
+    {
+        if (_lighting.Lamps.Count <= LookShaders.MostShades)
+        {
+            return _lighting.Lamps;
+        }
+
+        var eye = view.IsFlat ? view.Camera.Target : view.Camera.Position;
+        return [.. _lighting.Lamps.OrderByDescending(lamp => (lamp.Color.X + lamp.Color.Y + lamp.Color.Z) / (1 + Vector3.DistanceSquared(lamp.Position, eye))).Take(LookShaders.MostLamps)];
+    }
+
+    /// <summary>Draws what the strongest lamps of a view see. When views want different ones, the picture is that of the view that comes next.</summary>
+    private void DrawLamps(ICommandList commands, IReadOnlyList<LevelLamp> lamps, LevelBounds bounds)
+    {
+        var count = Math.Min(lamps.Count, LookShaders.MostShades);
+        var isSame = _shadesOf == _geometry.Changes && _shades.Count == count;
+        for (var i = 0; i < count && isSame; i++)
+        {
+            isSame = _shades.Contains(lamps[i].Position);
+        }
+
+        if (isSame)
+        {
+            return;
+        }
+
+        _shadesOf = _geometry.Changes;
+        _shades.Clear();
+        for (var i = 0; i < count; i++)
+        {
+            _shades.Add(lamps[i].Position);
+        }
+
+        if (_lampRows != count)
+        {
+            _lampRows = count;
+            _lampMap?.Dispose();
+            _lampMap = count == 0 ? null : _factory.CreateSwapchain(new SwapChainDescriptor(6 * LampPixels, count * LampPixels, true, false, SwapEffect.Discard, Format.R32Float));
+        }
+
+        if (_lampMap == null)
+        {
+            return;
+        }
+
+        Drawn++;
+        for (var row = 0; row < count; row++)
+        {
+            var eye = _shades[row];
+            var range = LampNear * 2;
+            foreach (var corner in bounds.Corners())
+            {
+                range = Math.Max(range, Vector3.Distance(corner, eye) + 1);
+            }
+
+            for (var side = 0; side < 6; side++)
+            {
+                // The same axes as in lamplight() of LookShaders.
+                var way = side % 2 == 0 ? 1 : -1;
+                var forward = (side / 2) switch { 0 => new Vector3(way, 0, 0), 1 => new Vector3(0, way, 0), _ => new Vector3(0, 0, way) };
+                var up = side / 2 == 1 ? Vector3.UnitZ : Vector3.UnitY;
+                var half = LampNear * LampHalf;
+                Draw(commands, _lampMap, new Viewport(side * LampPixels, row * LampPixels, LampPixels, LampPixels), row + side == 0, LampPass,
+                    new ViewCut(eye, Vector3.Cross(forward, up), up, forward, LampHalf), new Vector4(eye, 1),
+                    Matrix.LookAtRH(eye, eye + forward, up), Matrix.PerspectiveOffCenterRH(-half, half, -half, half, LampNear, range));
+            }
+        }
+
+        _lampMap.Present();
+    }
+
+    private void Draw(ICommandList commands, ShadowPicture picture, Axes axes, ShadowForm form)
+    {
+        if (picture.Shows == (_geometry.Changes, axes, form) && picture.Map != null)
+        {
+            return;
+        }
+
+        var map = picture.Map ??= _factory.CreateSwapchain(new SwapChainDescriptor(Pixels, Pixels, true, false, SwapEffect.Discard, Format.R32Float));
+        picture.Shows = (_geometry.Changes, axes, form);
+        Drawn++;
+        var eye = axes.Right * form.Middle.X + axes.Up * form.Middle.Y + axes.Forward * axes.From;
+        Draw(commands, map, new Viewport(0, 0, Pixels, Pixels), true, Pass, new ViewCut(axes.Right, axes.Up, axes.Forward, form.Middle, form.Half), new Vector4(-axes.Forward, 0),
+            Matrix.LookAtRH(eye, eye + axes.Forward, axes.Up), Matrix.OrthoOffCenterRH(-form.Half, form.Half, -form.Half, form.Half, 0, axes.Range));
+        map.Present();
+    }
+
+    /// <summary>Draws how far away everything is.</summary>
+    /// <param name="commands">For a recording of its own, because the lists of what is seen are one for all.</param>
+    /// <param name="map">What to draw into.</param>
+    /// <param name="part">Which part of it.</param>
+    /// <param name="isFirst">Whether to clear all of it before.</param>
+    /// <param name="pass">What to draw.</param>
+    /// <param name="cut">What can be seen.</param>
+    /// <param name="eye">See the shaders for things.</param>
+    /// <param name="view">The matrix.</param>
+    /// <param name="projection">The other matrix.</param>
+    private void Draw(ICommandList commands, ISwapChain map, Viewport part, bool isFirst, FacePass pass, ViewCut cut, Vector4 eye, Matrix view, Matrix projection)
+    {
+        _geometry.Things.Look(cut, _geometry.HasImage, false, false, true, false, true);
+        var set = _pipelines.Of(pass, true);
+        var hand = new HandConstants { Matrices = new ModelViewProjection(Matrix.Identity, view, projection) };
+        var things = new ThingConstants { View = view, Projection = projection, Eye = eye };
+        commands.Clear();
+        if (isFirst)
+        {
+            commands.Begin("Map: clear shadows", null);
+            commands.SetRenderTarget(map.TextureView, map.DepthStencilView);
+            commands.ClearRenderTarget(map.TextureView, new Color4(0, 0, 0, 0));
+            commands.ClearDepthStencil(map.DepthStencilView, 1, 0);
+            commands.End();
+        }
+
+        Begin(set.Hand);
+        commands.SetConstantBuffer(_handConstants, 0);
+        commands.UpdateConstantBuffer(_handConstants, in hand);
+        foreach (var blocks in _geometry.BlocksIn(cut, true))
+        {
+            blocks.Plain.DrawAll(commands);
+            blocks.Skins.DrawAll(commands);
+        }
+
+        commands.End();
+        _geometry.Things.DrawAllFaces(commands, () => Things(set.Boxes), () => Things(set.Others));
+
+        commands.Begin("Map: back to the window", null);
+        commands.SetRenderTarget(null, null);
+        commands.End();
+        commands.Submit();
+        return;
+
+        void Begin(IPipeline pipeline)
+        {
+            commands.Begin("Map: shadows", pipeline);
+            commands.SetRenderTarget(map.TextureView, map.DepthStencilView);
+            commands.SetViewport(part);
+            commands.SetConstantBuffer(_frameConstants, 1);
+            commands.UpdateConstantBuffer(_frameConstants, new FrameConstants());
+            commands.SetStructuredBuffer(_geometry.Looks, 3);
+        }
+
+        Action<int> Things(IPipeline pipeline)
+        {
+            Begin(pipeline);
+            commands.SetConstantBuffer(_thingConstants, 0);
+            return first =>
+            {
+                things.First.X = first;
+                commands.UpdateConstantBuffer(_thingConstants, in things);
+            };
+        }
+    }
+}
+
+/// <summary>How the sun looks at the level.</summary>
+/// <param name="Right">To the right in its picture.</param>
+/// <param name="Up">Upwards in it.</param>
+/// <param name="Forward">Where its light goes to.</param>
+/// <param name="From">Where on that axis the light is counted from.</param>
+/// <param name="Range">How far from there it is still counted.</param>
+internal readonly record struct Axes(Vector3 Right, Vector3 Up, Vector3 Forward, float From, float Range);
+
+/// <summary>The square that a picture of shadows covers, on the axes of the sun and in metres.</summary>
+internal readonly record struct ShadowForm(Vector2 Middle, float Half);
+
+/// <summary>A picture of shadows, and what it was drawn from.</summary>
+internal sealed class ShadowPicture : IDisposable
+{
+    public ISwapChain? Map
+    {
+        get;
+        set;
+    }
+
+    public (int, Axes, ShadowForm) Shows
+    {
+        get;
+        set;
+    }
+
+    public void Dispose()
+    {
+        Map?.Dispose();
+        Map = null;
+    }
+}
+
+/// <summary>What the shaders of a view need for <see cref="LookPass.WithLight" />.</summary>
+internal readonly record struct LightInView(IConstantBuffer Buffer, LightConstants Constants, TextureView Lamps, TextureView All, TextureView Near)
+{
+    /// <summary>For the pipeline that was just begun.</summary>
+    public void Bind(ICommandList commands, ISampler sampler)
+    {
+        commands.SetConstantBuffer(Buffer, 2);
+        commands.UpdateConstantBuffer(Buffer, Constants);
+        commands.SetSampler(sampler, LookShaders.LampShadows);
+        commands.SetTexture(Lamps, LookShaders.LampShadows);
+        commands.SetSampler(sampler, LookShaders.AllShadows);
+        commands.SetTexture(All, LookShaders.AllShadows);
+        commands.SetSampler(sampler, LookShaders.NearShadows);
+        commands.SetTexture(Near, LookShaders.NearShadows);
+    }
+}

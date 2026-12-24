@@ -58,17 +58,23 @@ public sealed class SceneObject
     // A light or a spawn point has no size. It is shown as a diamond of this radius.
     private const float MarkerRadius = 0.2f;
 
+    // Out of the diamond of something that looks somewhere, such as a sun.
+    private static readonly Vector3[] ArrowPoints = [new(0, 0, -MarkerRadius), new(0, 0, -1.4f), new(0.12f, 0, -1.1f), new(-0.12f, 0, -1.1f), new(0, 0.12f, -1.1f), new(0, -0.12f, -1.1f)];
+    private static readonly (int, int)[] ArrowEdges = [(6, 7), (7, 8), (7, 9), (7, 10), (7, 11)];
+
     private static readonly (int, int)[] MarkerEdges =
         [(0, 2), (2, 1), (1, 3), (3, 0), (0, 4), (4, 1), (1, 5), (5, 0), (2, 4), (4, 3), (3, 5), (5, 2)];
 
     private static readonly int[][] MarkerFaces =
         [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]];
 
+    private LevelBounds? _bounds;
     private SceneShape? _copied;
     private (int From, int To)[] _edges = [];
     private SceneFace[]? _faces = [];
     private Vector3[]? _points = [];
     private Pose _pose;
+    private bool _hasDirection;
     private Solid? _solid;
 
     public required StableId Id
@@ -103,6 +109,16 @@ public sealed class SceneObject
     {
         get;
         internal set;
+    }
+
+    /// <summary>Whether it is only a mark for whoever works on the level: a light or another point, or an area that only the game knows about.</summary>
+    public bool IsMark => Kind == LevelObjectKind.Entity || IsUnseen;
+
+    /// <summary>See <see cref="EntityForm.IsUnseen" />.</summary>
+    internal bool IsUnseen
+    {
+        get;
+        set;
     }
 
     /// <summary>The group it is directly in, or <see cref="StableId.None" />.</summary>
@@ -155,7 +171,7 @@ public sealed class SceneObject
     public SceneFace[] Faces => _faces ??= _pose.Rotation == Quaternion.Identity ? _copied!.Details.Faces
         : Array.ConvertAll(_copied!.Details.Faces, face => face with { Normal = _pose.DirectionToWorld(face.Normal).ToVector3() });
 
-    /// <summary>What it is made of when it is a copy or living, or null. All that look the same have the same object.</summary>
+    /// <summary>What it is made of when it is a copy, living or a part of a machine that runs, or null. All that look the same have the same object.</summary>
     internal SceneShape? Shape => _copied;
 
     /// <summary>Where <see cref="Shape" /> is.</summary>
@@ -171,11 +187,11 @@ public sealed class SceneObject
         private set;
     }
 
-    /// <summary>The same as <see cref="LevelDocument.BoundsOf" /> for a solid, an entity or a copy of a prefab.</summary>
+    /// <summary>The same as <see cref="LevelDocument.BoundsOf" /> for a solid, an entity or a copy of a prefab. For a part of a machine that runs: where it is now.</summary>
     public LevelBounds Bounds
     {
-        get;
-        private set;
+        get => _bounds ??= _copied!.BoundsAt(_pose).Core;
+        private set => _bounds = value;
     }
 
     /// <summary>For a piece of something living that was changed by hand: which one. Empty for everything else.</summary>
@@ -198,16 +214,16 @@ public sealed class SceneObject
     }
 
     /// <summary>Takes over the object's shape and place. Does nothing when both are the same as before.</summary>
-    internal bool Update(LevelObjectKind kind, Solid? solid, Pose pose, ISolidTriangulator triangulator)
+    internal bool Update(LevelObjectKind kind, Solid? solid, Pose pose, ISolidTriangulator triangulator, bool hasDirection = false)
     {
         // Solids never change after they were created, so the same reference means the same shape.
-        if (Version > 0 && kind == Kind && ReferenceEquals(solid, _solid) && pose == _pose)
+        if (Version > 0 && kind == Kind && ReferenceEquals(solid, _solid) && pose == _pose && hasDirection == _hasDirection)
         {
             return false;
         }
 
         var sameShape = Version > 0 && _copied == null && ReferenceEquals(solid, _solid) && kind == Kind;
-        (Kind, _pose) = (kind, pose);
+        (Kind, _pose, _hasDirection) = (kind, pose, hasDirection);
         Version++;
         _copied = null;
         if (solid != null)
@@ -216,7 +232,7 @@ public sealed class SceneObject
         }
         else if (kind == LevelObjectKind.Entity)
         {
-            PlaceMarker(pose.Position);
+            PlaceMarker(pose, hasDirection);
         }
         else
         {
@@ -244,6 +260,43 @@ public sealed class SceneObject
         (_points, _faces) = (null, null);
         (DrawnBounds, Bounds) = shape.BoundsAt(pose);
         return true;
+    }
+
+    /// <summary>The same for a part of a machine that runs. It is drawn like a copy, so that moving it sends only its place to the graphics card.</summary>
+    /// <param name="shape">The object at the origin, with the corners and faces of <paramref name="solid" /> in the same order.</param>
+    /// <param name="solid">Its own shape when it is a block.</param>
+    /// <param name="pose">Where it is now.</param>
+    /// <param name="kind">What it is.</param>
+    internal void UpdateMoving(SceneShape shape, Solid? solid, Pose pose, LevelObjectKind kind)
+    {
+        if (!ReferenceEquals(shape, _copied) || !ReferenceEquals(solid, _solid) || kind != Kind || pose != _pose)
+        {
+            (Kind, _copied, _solid) = (kind, shape, solid);
+            Put(pose);
+        }
+    }
+
+    /// <summary>Puts what has a <see cref="Shape" /> somewhere else. This happens for every picture, so nothing is calculated that nobody may ask for.</summary>
+    internal void MoveTo(Pose pose)
+    {
+        if (pose != _pose)
+        {
+            Put(pose);
+        }
+    }
+
+    private void Put(Pose pose)
+    {
+        _pose = pose;
+        Version++;
+        (_points, _faces, _bounds) = (null, null, null);
+
+        // Around its box, which can be a little more than around itself.
+        var (center, half) = (_copied!.Bounds.Center, _copied.Bounds.Size * 0.5f);
+        var middle = pose.Position + Turned.By(pose.Rotation, center);
+        var (x, y, z) = (Turned.By(pose.Rotation, new Vector3(half.X, 0, 0)), Turned.By(pose.Rotation, new Vector3(0, half.Y, 0)), Turned.By(pose.Rotation, new Vector3(0, 0, half.Z)));
+        var reach = new Vector3(Math.Abs(x.X) + Math.Abs(y.X) + Math.Abs(z.X), Math.Abs(x.Y) + Math.Abs(y.Y) + Math.Abs(z.Y), Math.Abs(x.Z) + Math.Abs(y.Z) + Math.Abs(z.Z));
+        DrawnBounds = new LevelBounds(middle - reach, middle + reach);
     }
 
     private void Place(Solid solid, Pose pose, bool sameShape, ISolidTriangulator triangulator)
@@ -278,18 +331,19 @@ public sealed class SceneObject
         return pose.DirectionToWorld(solid.Normal(solid.Faces[face])).ToVector3();
     }
 
-    private void PlaceMarker(Vector3 center)
+    private void PlaceMarker(Pose pose, bool hasDirection)
     {
-        var points = _points = new Vector3[6];
+        var center = pose.Position;
+        var points = new Vector3[6];
         for (var i = 0; i < 6; i++)
         {
             points[i] = center + ((LevelAxis)(i / 2)).ToVector() * (i % 2 == 0 ? MarkerRadius : -MarkerRadius);
         }
 
-        _edges = MarkerEdges;
+        (_points, _edges) = hasDirection ? ([.. points, .. ArrowPoints.Select(point => pose.ToWorld(point).ToVector3())], [.. MarkerEdges, .. ArrowEdges]) : (points, MarkerEdges);
         _faces = MarkerFaces.Select(corners => new SceneFace(Vector3.Normalize(Vector3.Cross(
             points[corners[1]] - points[corners[0]], points[corners[2]] - points[corners[0]])), corners, [0, 1, 2], "")).ToArray();
         Bounds = new LevelBounds(center, center);
-        DrawnBounds = LevelBounds.Around(points)!.Value;
+        DrawnBounds = LevelBounds.Around(_points)!.Value;
     }
 }

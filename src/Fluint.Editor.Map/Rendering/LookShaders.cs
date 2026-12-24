@@ -14,13 +14,22 @@ namespace Fluint.Editor.Map.Rendering;
 /// <summary>Puts around the few lines of a look what they can use. <see cref="LookPass" /> describes it for those who write them.</summary>
 internal static class LookShaders
 {
-    public const int MostInputs = 8, MostValues = 8, MostTargets = 4;
+    public const int MostInputs = 7, MostValues = 8, MostTargets = 4;
 
     /// <summary>The slot of the first input. The ones before it belong to the shapes.</summary>
     public const int FirstInput = 5;
 
-    /// <summary>The image of a material.</summary>
-    public const int Image = 4;
+    /// <summary>The image of a material, and that of its bumps.</summary>
+    public const int Image = 4, Bumps = FirstInput + MostInputs;
+
+    /// <summary>The shadows of the lamps, those of the sun in the whole level, and those of the sun near the camera.</summary>
+    public const int LampShadows = Bumps + 1, AllShadows = Bumps + 2, NearShadows = Bumps + 3;
+
+    /// <summary>How many lamps a view can have.</summary>
+    public const int MostLamps = 16;
+
+    /// <summary>How many of them throw shadows: the strongest ones. Each takes about a quarter of a millisecond in a large view.</summary>
+    public const int MostShades = 4;
 
     // OpenGL counts the rows of a target from the bottom, everybody else from the top.
     private const string Up =
@@ -154,8 +163,261 @@ internal static class LookShaders
 
         """;
 
+    // The sun is a direction and a colour, everything else around the level is grey: Fluint adds no colour of its own.
+    private const string Light =
+        """
+        UNIFORM_BLOCK(2, LightConstants) {
+            vec4 u_sun;            // direction to it, 1 when there are shadows
+            vec4 u_sun_color;      // and how many lamps there are
+            vec4 u_shadow_right;   // axes of the pictures of the shadows, and where the point 0 is on them
+            vec4 u_shadow_top;
+            vec4 u_shadow_forward;
+            vec4 u_all_shadows;    // middle, half the width in metres, pixels
+            vec4 u_near_shadows;   // the same, no pixels when there is no such picture
+            vec4 u_shades;         // of the shadows of lamps: half the width of a picture one metre away, its pixels, the rows of pixels in all
+            vec4 u_lamps[32];      // place and the number of its shadows from 1, colour
+        };
+
+        TEXTURE_2D(13, u_lamp_map);
+        TEXTURE_2D(14, u_all_map);
+        TEXTURE_2D(15, u_near_map);
+
+        #define to_sun u_sun.xyz
+        #define sun_color u_sun_color.rgb
+
+        struct Reflected {
+            vec3 scattered;
+            vec3 mirrored;
+            float share;
+        };
+
+        vec3 to_light(vec3 shown)
+        {
+            return mix(shown / 12.92, pow((shown + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), shown));
+        }
+
+        vec3 to_screen(vec3 light)
+        {
+            const float straight = 0.8;
+            float most = max(light.r, max(light.g, light.b));
+            if (most > straight) {
+                light *= (straight + (1.0 - straight) * (1.0 - exp((straight - most) / (1.0 - straight)))) / most;
+            }
+            light = clamp(light, 0.0, 1.0);
+            return mix(light * 12.92, 1.055 * pow(max(light, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), light));
+        }
+
+        // How much light passes, from sixteen pixels around the place. Every pixel is compared with the plane of the face at that pixel and
+        // not at the place itself, so a face never shades itself and nothing has to be moved away from walls.
+        float passes(sampler2D map, vec4 form, vec3 at, vec2 slope)
+        {
+            float size = 2.0 * form.z / form.w;
+            vec2 place = ((at.xy - form.xy) / form.z * vec2(0.5, 0.5 * UP) + 0.5) * form.w - 0.5;
+            vec2 cell = floor(place);
+            vec2 t = place - cell;
+            vec2 s = 1.0 - t;
+            vec2 weights[4];
+            weights[0] = s * s * s / 6.0;
+            weights[1] = (3.0 * t * t * t - 6.0 * t * t + 4.0) / 6.0;
+            weights[2] = (3.0 * s * s * s - 6.0 * s * s + 4.0) / 6.0;
+            weights[3] = t * t * t / 6.0;
+            float room = size * 1.2 + 0.002 + 0.01 * size * (abs(slope.x) + abs(slope.y));
+            ivec2 last = ivec2(int(form.w) - 1);
+            float light = 0.0;
+            for (int j = 0; j < 4; j++) {
+                for (int i = 0; i < 4; i++) {
+                    vec2 away = vec2(float(i - 1), float(j - 1));
+                    float hit = texelFetch(map, clamp(ivec2(cell + away), ivec2(0), last), 0).x;
+                    float own = at.z + dot(slope, (away - t) * vec2(1.0, UP)) * size;
+                    light += weights[i].x * weights[j].y * (hit > 0.0 && hit < own - room ? 0.0 : 1.0);
+                }
+            }
+            return light;
+        }
+
+        float sunlight(vec3 point, vec3 normal)
+        {
+            if (dot(normal, to_sun) <= 0.0) {
+                return 0.0;
+            }
+            if (u_sun.w < 0.5) {
+                return 1.0;
+            }
+            vec3 at = vec3(dot(point, u_shadow_right.xyz) + u_shadow_right.w, dot(point, u_shadow_top.xyz) + u_shadow_top.w, dot(point, u_shadow_forward.xyz) + u_shadow_forward.w);
+            vec3 n = vec3(dot(normal, u_shadow_right.xyz), dot(normal, u_shadow_top.xyz), dot(normal, u_shadow_forward.xyz));
+            vec2 slope = clamp(n.xy / max(-n.z, 0.0001), -30.0, 30.0);
+            float inside = 0.0;
+            if (u_near_shadows.w > 0.0) {
+                vec2 away = abs(at.xy - u_near_shadows.xy) / u_near_shadows.z;
+                inside = 1.0 - smoothstep(0.8, 0.95, max(away.x, away.y));
+            }
+            float near = inside > 0.0 ? passes(u_near_map, u_near_shadows, at, slope) : 1.0;
+            float far = inside < 1.0 ? passes(u_all_map, u_all_shadows, at, slope) : 1.0;
+            return mix(far, near, inside);
+        }
+
+        // How much of a lamp arrives at a face. There are six pictures around it, and the comparison is that of the sun. Only here the plane of
+        // the face is seen from a point, so how far away it is in a pixel follows from where the way through that pixel meets it.
+        float lamplight(int lamp, vec3 point, vec3 normal)
+        {
+            vec3 way = point - u_lamps[lamp * 2].xyz;
+            if (dot(way, normal) >= 0.0) {
+                return 0.0;
+            }
+            int number = int(u_lamps[lamp * 2].w) - 1;
+            if (number < 0) {
+                return 1.0;
+            }
+            vec3 size = abs(way);
+            int axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+            float side = way[axis] < 0.0 ? -1.0 : 1.0;
+            vec3 forward = vec3(axis == 0 ? side : 0.0, axis == 1 ? side : 0.0, axis == 2 ? side : 0.0);
+            vec3 top = axis == 1 ? vec3(0.0, 0.0, 1.0) : vec3(0.0, 1.0, 0.0);
+            vec3 right = cross(forward, top);
+            float depth = max(size[axis], 0.0001);
+            vec2 at = vec2(dot(way, right), dot(way, top)) / depth;
+            vec3 n = vec3(dot(normal, right), dot(normal, top), dot(normal, forward));
+            float straight = dot(n, vec3(at, 1.0));
+
+            float one = 2.0 * u_shades.x / u_shades.y;
+            vec2 place = (at / u_shades.x * vec2(0.5, 0.5 * UP) + 0.5) * u_shades.y - 0.5;
+            vec2 cell = floor(place);
+            vec2 t = place - cell;
+            vec2 s = 1.0 - t;
+            vec2 weights[4];
+            weights[0] = s * s * s / 6.0;
+            weights[1] = (3.0 * t * t * t - 6.0 * t * t + 4.0) / 6.0;
+            weights[2] = (3.0 * s * s * s - 6.0 * s * s + 4.0) / 6.0;
+            weights[3] = t * t * t / 6.0;
+            int pixels = int(u_shades.y);
+            ivec2 first = ivec2(axis * 2 + (side < 0.0 ? 1 : 0), number) * pixels;
+            #ifndef VULKAN
+            first.y = int(u_shades.z) - first.y - pixels;
+            #endif
+            float room = depth * one * 1.2 + 0.002;
+            float light = 0.0;
+            for (int j = 0; j < 4; j++) {
+                for (int i = 0; i < 4; i++) {
+                    vec2 away = vec2(float(i - 1), float(j - 1));
+                    float hit = texelFetch(u_lamp_map, first + clamp(ivec2(cell + away), ivec2(0), ivec2(pixels - 1)), 0).x;
+                    float own = depth * straight / min(dot(n, vec3(at + (away - t) * vec2(one, one * UP), 1.0)), straight * 0.05);
+                    light += weights[i].x * weights[j].y * (hit > 0.0 && hit < own - room ? 0.0 : 1.0);
+                }
+            }
+            return light;
+        }
+
+        vec3 surroundings(vec3 direction, float softness)
+        {
+            float from_all = mix(0.16, 0.42, direction.y * 0.5 + 0.5);
+            float above = mix(1.0, 0.4, sqrt(max(direction.y, 0.0)));
+            float below = mix(0.45, 0.16, sqrt(max(-direction.y, 0.0)));
+            float width = 0.02 + softness * 0.5;
+            return vec3(mix(mix(below, above, smoothstep(-width, width, direction.y)), from_all, softness * (2.0 - softness)));
+        }
+
+        // How much of a mirrored direction falls on a lit panel far away. The panel stands upright on its middle, and a rough face sees it blurred.
+        float panel(vec3 direction, vec3 middle, vec2 half_size, float blur)
+        {
+            float towards = dot(direction, middle);
+            if (towards <= 0.01) {
+                return 0.0;
+            }
+            vec3 right = normalize(cross(vec3(0.0, 1.0, 0.02), middle));
+            vec3 top = cross(middle, right);
+            vec2 outside = abs(vec2(dot(direction, right), dot(direction, top)) / towards) - half_size;
+            vec2 inside = 1.0 - smoothstep(vec2(-blur), vec2(blur), outside);
+            return inside.x * inside.y;
+        }
+
+        // What a face mirrors: the grey surroundings, and in them the white panels of somebody who takes pictures of products. Metal is only as
+        // good as what it has to mirror. They light nothing, and plaster, which is as rough as can be, does not know about them.
+        vec3 mirrored_surroundings(vec3 direction, float roughness)
+        {
+            float blur = 0.04 + roughness * 0.7;
+            float panels = 1.5 * panel(direction, vec3(0.17, 0.955, 0.24), vec2(0.75, 0.5), blur)
+                + 1.25 * panel(direction, vec3(-0.80, 0.36, 0.48), vec2(0.28, 0.85), blur)
+                + 0.9 * panel(direction, vec3(0.67, 0.30, 0.68), vec2(0.16, 0.8), blur)
+                + 0.7 * panel(direction, vec3(0.62, 0.42, -0.66), vec2(0.35, 0.7), blur);
+            // Two cards near the ground, for upright faces that somebody looks at from above. Their edges are soft: a flat face shows a gradient.
+            float cards = 0.8 * panel(direction, vec3(0.48, -0.30, 0.82), vec2(0.45, 0.25), blur + 0.35)
+                + 0.8 * panel(direction, vec3(-0.48, -0.30, -0.82), vec2(0.45, 0.25), blur + 0.35);
+            return surroundings(direction, roughness) + (panels + cards) * (1.0 - roughness * roughness * roughness);
+        }
+
+        // The usual model (GGX, Smith, Schlick), and what is lost between the small mirrors of a rough face given back, so that a white
+        // face in white light is white however rough it is. A light of 1 that falls on it straight makes it 1. Shadows belong to the face itself
+        // and not to its bumps, so they ask for its own direction.
+        Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, vec3 face)
+        {
+            vec3 view = frame_flat ? -u_forward.xyz : normalize(u_eye.xyz - point);
+            float n_view = clamp(dot(normal, view), 0.001, 1.0);
+            float alpha = max(roughness * roughness, 0.002);
+            vec3 straight = mix(vec3(0.04), color, metalness);
+
+            // How much is mirrored in all, after Karis.
+            vec4 r = roughness * vec4(-1.0, -0.0275, -0.572, 0.022) + vec4(1.0, 0.0425, 1.04, -0.04);
+            float a = min(r.x * r.x, exp2(-9.28 * n_view)) * r.x + r.y;
+            vec2 parts = vec2(-1.04, 1.04) * a + r.zw;
+            vec3 again = 1.0 + straight * (1.0 / max(parts.x + parts.y, 0.01) - 1.0);
+            vec3 mirrored = clamp((straight * parts.x + parts.y) * again, 0.0, 1.0);
+            float share = max(mirrored.r, max(mirrored.g, mirrored.b));
+            vec3 scattering = color * (1.0 - metalness) * (1.0 - share);
+
+            Reflected result;
+            result.share = share;
+            result.scattered = scattering * surroundings(normal, 1.0);
+            result.mirrored = mirrored * mirrored_surroundings(reflect(-view, normal), roughness);
+            int count = int(u_sun_color.w) + 1;
+            for (int i = 0; i < count; i++) {
+                vec3 to = to_sun;
+                vec3 light = sun_color;
+                if (i > 0) {
+                    vec3 way = u_lamps[i * 2 - 2].xyz - point;
+                    float squared = max(dot(way, way), 0.01);
+                    to = way / sqrt(squared);
+                    light = u_lamps[i * 2 - 1].rgb / squared;
+                }
+                float n_light = dot(normal, to);
+                if (n_light <= 0.0) {
+                    continue;
+                }
+                light *= n_light * (i > 0 ? lamplight(i - 1, point, face) : sunlight(point, face));
+                vec3 middle = normalize(to + view);
+                float n_middle = clamp(dot(normal, middle), 0.0, 1.0);
+                float d = n_middle * n_middle * (alpha * alpha - 1.0) + 1.0;
+                float spread = alpha * alpha / (d * d);
+                float hidden = 0.5 / (n_light * sqrt(n_view * n_view * (1.0 - alpha * alpha) + alpha * alpha) + n_view * sqrt(n_light * n_light * (1.0 - alpha * alpha) + alpha * alpha));
+                vec3 edge = straight + (1.0 - straight) * pow(1.0 - clamp(dot(middle, view), 0.0, 1.0), 5.0);
+                result.scattered += scattering * light;
+                result.mirrored += edge * again * (spread * hidden) * light;
+            }
+            return result;
+        }
+
+        """;
+
     /// <summary>The vertex shader for lines and things needs this in front of it.</summary>
-    public const string LookVertex = "#define LOOK\n" + Up;
+    /// <param name="isFinished">Whether it is for a finished picture, see <see cref="ViewLookAttribute.IsFinished" />.</param>
+    public static string LookVertex(bool isFinished)
+    {
+        return "#define LOOK\n" + (isFinished ? "#define FINISHED\n" : "") + Up;
+    }
+
+    /// <summary>What shaders for faces need in front of them.</summary>
+    /// <param name="which">See <see cref="FacePass.Which" />.</param>
+    /// <param name="withImages">See <see cref="FacePass.WithImages" />.</param>
+    /// <param name="isFinished">See <see cref="LookVertex" />.</param>
+    public static string FaceVertex(LookFaces which, bool withImages, bool isFinished)
+    {
+        var wanted = which switch
+        {
+            LookFaces.Solid => "transparency <= 0.0",
+            LookFaces.SeeThrough => "transparency > 0.0",
+            _ => "true"
+        };
+        return $"{LookVertex(isFinished)}{(withImages ? "" : "#define ALL_FACES\n")}bool is_wanted(float material, float transparency)\n{{\nreturn {(isFinished ? "material > 0.5 && " : "")}{wanted};\n}}\n";
+    }
 
     /// <summary>A triangle that is larger than the target, so that it covers all of it.</summary>
     public const string ScreenVertex =
@@ -172,7 +434,7 @@ internal static class LookShaders
         layout(location = 0) in vec3 i_position;
         layout(location = 1) in vec2 i_uv;
         layout(location = 2) in vec3 i_normal;
-        layout(location = 3) in vec3 i_facts; // colour, number of the block
+        layout(location = 3) in vec3 i_facts; // colour, number of the block, number of the material (0: a mark that is not there in the level)
 
         UNIFORM_BLOCK(0, HandConstants) {
             mat4 model;
@@ -181,11 +443,14 @@ internal static class LookShaders
             vec4 u_tint; // a colour instead of its own, when there is a 1 at the end
         };
 
+        STRUCTURED_BUFFER(3, u_looks); // see Things in MapShaders
+
         VARYING(0) out vec2 v_uv;
         VARYING(1) flat out vec4 v_color;
         VARYING(2) flat out vec3 v_normal;
         VARYING(3) out float v_depth;
         VARYING(4) flat out vec2 v_numbers;
+        VARYING(5) flat out vec4 v_values;
 
         void main()
         {
@@ -197,7 +462,8 @@ internal static class LookShaders
             v_normal = i_normal;
             v_depth = -(view * vec4(i_position, 1.0)).z;
             v_numbers = vec2(i_facts.y, 0.0);
-            gl_Position = projection * view * model * vec4(i_position, 1.0);
+            v_values = STRUCTURED_LOAD(u_looks, int(i_facts.z) * 2 + 1);
+            gl_Position = is_wanted(i_facts.z, v_values.w) ? projection * view * model * vec4(i_position, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
         }
         """;
 
@@ -208,9 +474,16 @@ internal static class LookShaders
         VARYING(2) flat in vec3 v_normal;
         VARYING(3) in float v_depth;
         VARYING(4) flat in vec2 v_numbers;
+        VARYING(5) flat in vec4 v_values;
 
         vec3 color;
         vec3 normal;
+        vec3 bent_normal;
+        vec3 point;
+        float roughness;
+        float metalness;
+        float glow;
+        float transparency;
         float depth;
         float part;
         float whole;
@@ -218,6 +491,31 @@ internal static class LookShaders
         vec4 surface()
         {
             return vec4(depth, pack_normal(normal), part, whole);
+        }
+
+        """;
+
+    // Which way the image runs over the face is seen from how both change from pixel to pixel. Green is up in the image, v grows down.
+    private const string Bent =
+        """
+        vec3 bent_by(vec3 bumps)
+        {
+            vec3 right = dFdx(point);
+            vec3 down = dFdy(point);
+            vec2 to_right = dFdx(v_uv);
+            vec2 to_down = dFdy(v_uv);
+            vec3 a = cross(down, normal);
+            vec3 b = cross(normal, right);
+            float turned = dot(right, a) < 0.0 ? -1.0 : 1.0;
+            vec3 u = (a * to_right.x + b * to_down.x) * turned;
+            vec3 v = (a * to_right.y + b * to_down.y) * turned;
+            float most = max(dot(u, u), dot(v, v));
+            if (most <= 0.0) {
+                return normal;
+            }
+            bumps = bumps * 2.0 - 1.0;
+            bumps.xy *= step(vec2(0.006), abs(bumps.xy)); // 128 is meant to be the middle.
+            return normalize((u * bumps.x - v * bumps.y) / sqrt(most) + normal * max(bumps.z, 0.05));
         }
 
         """;
@@ -254,7 +552,7 @@ internal static class LookShaders
             throw new ArgumentException($"The pass '{pass.Name}' has more than {MostInputs} inputs, {MostValues} values or {MostTargets} targets.");
         }
 
-        var text = new StringBuilder(Up).Append(Tools);
+        var text = new StringBuilder(Up).Append(Tools).Append(pass.WithLight ? Light : "");
         for (var i = 0; i < Math.Max(pass.Into.Count, 1); i++)
         {
             text.Append($"layout(location = {i}) out vec4 out_color{(i == 0 ? "" : i)};\n");
@@ -267,14 +565,15 @@ internal static class LookShaders
 
         var (parts, start) = pass switch
         {
-            FacePass faces => (Faces, "color = v_color.rgb; normal = v_normal; depth = v_depth; part = v_numbers.x; whole = v_numbers.y;\n"
-                                      + (faces.WithImages ? "color *= texture(u_image, v_uv).rgb;\n" : "")),
+            FacePass faces => (Faces + (faces.WithImages ? Bent : ""), "color = v_color.rgb; normal = v_normal; depth = v_depth; part = v_numbers.x; whole = v_numbers.y; point = world(pixel, depth);\n"
+                                      + "roughness = v_values.x; metalness = v_values.y; glow = v_values.z; transparency = v_values.w; bent_normal = normal;\n"
+                                      + (faces.WithImages ? "color *= texture(u_image, v_uv).rgb; bent_normal = bent_by(texture(u_bumps, v_uv).rgb);\n" : "")),
             LinePass => (Lines, "color = v_color.rgb; strength = v_color.a; side = v_side; across = v_across; depth = v_depth; whole = v_whole; point = world(pixel - across * side, depth);\n"),
             _ => ("", "")
         };
         if (pass is FacePass { WithImages: true })
         {
-            text.Append($"TEXTURE_2D({Image}, u_image);\n");
+            text.Append($"TEXTURE_2D({Image}, u_image);\nTEXTURE_2D({Bumps}, u_bumps);\n");
         }
 
         // The numbers of lines in messages are those of the look's own text.

@@ -291,7 +291,10 @@ internal sealed record WirePresence(StableId[] Selected, LevelCamera Camera, str
             throw new InvalidDataException("A selection or view that makes no sense.");
         }
 
-        return new LevelPresence([.. Selected], View, Camera) { Pointer = Pointer?.ToPointer(before?.Pointer) };
+        return new LevelPresence([.. Selected], View, Camera with { View = LevelViews.TryParse(View, out var view) ? view : null })
+        {
+            Pointer = Pointer?.ToPointer(before?.Pointer)
+        };
     }
 }
 

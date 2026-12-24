@@ -17,6 +17,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Lights;
 using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
@@ -67,10 +68,10 @@ internal sealed class Lab : IDisposable
             services.AddInstance<IImageReader>(new ImageReader());
         });
         Packet = modules.GenerateModulePacket(null);
-        _looks = Packet.ViewInstances<IReadOnlyList<ViewLookEntry>>(ViewLooks.Among);
+        _looks = Packet.ViewInstances(modules => ViewLooks.Among([.. modules, new MaterialsLook()])); // The editor itself is not among the modules here.
         Document = Get<ILevelDocuments>().Create();
         Session = Document.OpenSession("speed");
-        Scene = new MapScene(Get<ISolidTriangulator>());
+        Scene = NewScene();
         Renderer = NewRenderer();
     }
 
@@ -118,7 +119,7 @@ internal sealed class Lab : IDisposable
             (Document, Session) = (document, document.OpenSession("speed"));
         }
 
-        (Scene, Renderer) = (new MapScene(Get<ISolidTriangulator>()), NewRenderer());
+        (Scene, Renderer) = (NewScene(), NewRenderer());
     }
 
     public void Do(string edits)
@@ -164,9 +165,15 @@ internal sealed class Lab : IDisposable
         return pixels;
     }
 
+    private MapScene NewScene()
+    {
+        var forms = Packet.ViewInstances<IReadOnlyList<EntityForm>>(modules => [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms)]);
+        return new MapScene(Get<ISolidTriangulator>()) { FormOf = name => forms.Value.FirstOrDefault(form => form.ClassName == name) };
+    }
+
     private MapRenderer NewRenderer()
     {
-        return new MapRenderer(_factory, Get<IMaterialPalette>(), new Palette(new ThemeValues()), Get<IMaterialImages>())
+        return new MapRenderer(_factory, Get<IMaterialPalette>(), new Palette(new ThemeValues()), Get<IMaterialImages>(), Get<IMaterials>(), Get<ILevelLights>())
         {
             Looks = () => _looks.Value,
             Failed = (look, exception) => throw new InvalidOperationException($"The look '{look.Name}' cannot be drawn: {exception.Message}", exception)

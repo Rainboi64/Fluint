@@ -31,8 +31,8 @@ public class SampleLevelTests
                      ("plan", new LevelViewOptions { View = LevelView.Top, Section = 1.2f }),
                      ("front", new LevelViewOptions { View = LevelView.Front }),
                      ("front-section", new LevelViewOptions { View = LevelView.Front, Section = 4 }),
-                     ("side", new LevelViewOptions { View = LevelView.Side }),
-                     ("side-section", new LevelViewOptions { View = LevelView.Side, Section = 12.1f }),
+                     ("side", new LevelViewOptions { View = LevelView.Left }),
+                     ("side-section", new LevelViewOptions { View = LevelView.Left, Section = 12.1f }),
                      ("perspective", new LevelViewOptions()),
                      ("perspective-open", new LevelViewOptions { Section = 2.5f }),
                      ("perspective-inside", new LevelViewOptions { CameraPosition = new(1, 1.7f, 7), CameraTarget = new(8, 1.2f, 4), FieldOfView = 70 })

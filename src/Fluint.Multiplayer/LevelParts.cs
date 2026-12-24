@@ -15,6 +15,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -439,6 +440,7 @@ internal static class LevelParts
             MaterialLook look => look is { Material: not null, Color: not null },
             GroupMember member => !member.Group.IsNone,
             OnLayer link => !link.Layer.IsNone,
+            Joint joint => !joint.Part.IsNone,
             PrefabLink link => link.Path != null,
             ByHand by => !by.Piece.IsEmpty,
             _ => true
@@ -469,6 +471,20 @@ internal static class LevelParts
                 break;
             case SolidShape shape:
                 Check(shape.Solid);
+                break;
+            case GearPair gears:
+                RequireNear(gears.Other);
+                Require(gears is { Teeth: >= 1, OnTeeth: >= 1 }, "A gear has no teeth.");
+                break;
+            case Cable cable:
+                RequireNear(cable.Other);
+                Require(float.IsFinite(cable.Radius) && float.IsFinite(cable.OnRadius), "The cable has no size.");
+                break;
+            case Motor motor:
+                Require(float.IsFinite(motor.Speed), "The motor has no speed.");
+                break;
+            case JointLimits limits:
+                Require(float.IsFinite(limits.Least) && float.IsFinite(limits.Most), "The joint has no limits.");
                 break;
             case EntityClass entity:
                 RequireText(entity.ClassName, "The class");

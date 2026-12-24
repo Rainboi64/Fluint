@@ -14,6 +14,12 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map.Rendering;
 
+/// <summary>What to draw a material with.</summary>
+/// <param name="Image">Its image, or white.</param>
+/// <param name="Bumps">The image of its bumps, or a flat one.</param>
+/// <param name="Tint">The colour that the image is multiplied with.</param>
+internal readonly record struct MaterialTexture(TextureView Image, TextureView Bumps, Vector4 Tint);
+
 /// <summary>The images of materials on the graphics card: those that the level shows, and no others.</summary>
 /// <remarks>As long as an image is not there, and when it cannot be read, its material has a white texture and its colour.</remarks>
 internal sealed class MaterialTextures : IDisposable
@@ -26,12 +32,14 @@ internal sealed class MaterialTextures : IDisposable
     private readonly IMaterialPalette _palette;
     private readonly Dictionary<string, Skin> _skins = new(StringComparer.Ordinal);
     private readonly Dictionary<ImagePixels, ITexture> _textures = [];
+    private readonly ITexture _flat;
     private readonly ITexture _white;
 
     public MaterialTextures(IGraphicsFactory factory, IMaterialPalette palette, IMaterialImages? images)
     {
         (_factory, _palette, _images) = (factory, palette, images);
         _white = Create(new ImagePixels(1, 1, [255, 255, 255, 255]));
+        _flat = Create(new ImagePixels(1, 1, [128, 128, 255, 255]));
     }
 
     /// <summary>Another number whenever something is to be drawn differently.</summary>
@@ -44,10 +52,10 @@ internal sealed class MaterialTextures : IDisposable
     /// <summary>How many images are on the graphics card. For tests.</summary>
     public int Count => _textures.Count;
 
-    /// <summary>The image of a material, or null when it has none and is drawn in its colour.</summary>
+    /// <summary>The image of a material, or that of its bumps when it has only that, or null when it has none and is drawn in its colour.</summary>
     public MaterialImage? ImageOf(string material)
     {
-        return material.Length == 0 ? null : _images?.Find(material);
+        return material.Length == 0 ? null : _images?.Find(material) ?? _images?.Find(material, MaterialImageKind.Normal);
     }
 
     /// <summary>Follows the images, once per frame.</summary>
@@ -65,44 +73,55 @@ internal sealed class MaterialTextures : IDisposable
         var copied = 0;
         foreach (var material in used.Where(_ => document != null))
         {
-            var pixels = ImageOf(material)?.Pixels;
             var isNew = !_skins.TryGetValue(material, out var skin);
-            if (pixels != null && !_textures.ContainsKey(pixels))
-            {
-                if (copied > 0 && copied + pixels.Data.Length > MostBytes)
-                {
-                    pixels = skin?.Pixels; // Its turn comes with one of the next frames. What was there before stays so long.
-                }
-                else
-                {
-                    _textures.Add(pixels, Create(pixels));
-                    copied += pixels.Data.Length;
-                }
-            }
-
-            if (isNew || isRecoloured || skin!.Pixels != pixels)
+            var pixels = Copied(_images?.Find(material)?.Pixels, skin?.Pixels);
+            var bumps = Copied(_images?.Find(material, MaterialImageKind.Normal)?.Pixels, skin?.Bumps);
+            if (isNew || isRecoloured || skin!.Pixels != pixels || skin.Bumps != bumps)
             {
                 var color = pixels != null ? _palette.TintOf(document!, material) : _palette.ColorOf(document!, material);
-                _skins[material] = new Skin(pixels, new Vector4(color.R, color.G, color.B, 255) / 255f);
+                _skins[material] = new Skin(pixels, bumps, new Vector4(color.R, color.G, color.B, 255) / 255f);
                 Version++;
             }
         }
 
         if (_textures.Count > 0)
         {
-            var shown = _skins.Values.Select(skin => skin.Pixels).OfType<ImagePixels>().ToHashSet();
+            var shown = _skins.Values.SelectMany(skin => new[] { skin.Pixels, skin.Bumps }).OfType<ImagePixels>().ToHashSet();
             foreach (var (pixels, texture) in _textures.Where(pair => !shown.Contains(pair.Key)).ToList())
             {
                 texture.Dispose();
                 _textures.Remove(pixels);
             }
         }
+
+        return;
+
+        ImagePixels? Copied(ImagePixels? pixels, ImagePixels? before)
+        {
+            if (pixels == null || _textures.ContainsKey(pixels))
+            {
+                return pixels;
+            }
+
+            if (copied > 0 && copied + pixels.Data.Length > MostBytes)
+            {
+                return before; // Its turn comes with one of the next frames. What was there before stays so long.
+            }
+
+            _textures.Add(pixels, Create(pixels));
+            copied += pixels.Data.Length;
+            return pixels;
+        }
     }
 
-    /// <summary>What to draw a material with: an image, and the colour that it is multiplied with.</summary>
-    public (TextureView Image, Vector4 Tint) Of(string material)
+    public MaterialTexture Of(string material)
     {
-        return _skins.TryGetValue(material, out var skin) ? ((skin.Pixels == null ? _white : _textures[skin.Pixels]).View, skin.Tint) : (_white.View, Vector4.One);
+        return _skins.TryGetValue(material, out var skin) ? new MaterialTexture(ViewOf(skin.Pixels, _white), ViewOf(skin.Bumps, _flat), skin.Tint) : new MaterialTexture(_white.View, _flat.View, Vector4.One);
+
+        TextureView ViewOf(ImagePixels? pixels, ITexture other)
+        {
+            return (pixels == null ? other : _textures[pixels]).View;
+        }
     }
 
     public void Dispose()
@@ -113,6 +132,7 @@ internal sealed class MaterialTextures : IDisposable
         }
 
         _white.Dispose();
+        _flat.Dispose();
     }
 
     private ITexture Create(ImagePixels pixels)
@@ -123,5 +143,5 @@ internal sealed class MaterialTextures : IDisposable
         return texture;
     }
 
-    private sealed record Skin(ImagePixels? Pixels, Vector4 Tint);
+    private sealed record Skin(ImagePixels? Pixels, ImagePixels? Bumps, Vector4 Tint);
 }

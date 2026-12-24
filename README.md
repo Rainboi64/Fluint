@@ -23,6 +23,8 @@ Fluint has scripts to automatically build and setup the file structure, mainly f
 
 included is also a shell script for building and running fluint in the output directory.
 
+These two configurations, and so ``./build.sh`` and ``./run.sh``, build everything in ``src`` but not the tests or ``Game``. ``dotnet build`` without a configuration builds the whole solution, tests included, and ``dotnet test tests/<name>`` builds what that test needs. ``dotnet sln add`` puts a new project into every configuration. That is right for a module; for a test project, remove its ``With Modules Setup`` lines that end in ``Build.0`` from ``Fluint.sln``. ``SolutionTests`` in ``tests/Fluint.Layer.Tests`` names them if they were forgotten.
+
 ## Running 
 `./run.sh` builds Fluint and starts the editor. Nothing has to be copied by hand: native libraries are found inside the modules folder. It opens the map editor.
 
@@ -43,13 +45,14 @@ Currently these modules include :
 * [``Fluint.SDK.Commands.Base``](.) is a module that contains the built-in console commands (the ones typed at the ``λ`` prompt).
 * [``Fluint.Mcp.Base``](.) is an optional module that offers the commands to AI agents as tools, through a Model Context Protocol server on this computer only. It is off unless started with ``--mcp``.
 * [``Fluint.Levels.*``](docs/articles/levels.md) are the modules of the level core: editing, operations, queries, export, pictures and commands for levels. [Prefabs](docs/articles/prefabs.md) and [materials](docs/articles/materials.md) are part of it, and so are the [looks](docs/articles/view-looks.md) of the views.
-* [``Fluint.Chat``](docs/articles/chat.md) lets a person write to an AI agent that builds in the level. ``Fluint.Chat.Claude`` is the agent for Claude, ``Fluint.Chat.Connected`` lets an agent answer that you run yourself, and ``Fluint.Chat.Panel`` the panel.
+* [``Fluint.Chat``](docs/articles/chat.md) lets a person write to an AI agent that builds in the level. ``Fluint.Chat.Claude`` is the agent for Claude, ``Fluint.Chat.Connected`` lets an agent answer that you run yourself, ``Fluint.Chat.ClaudeCode`` runs the Claude Code that you have installed, and ``Fluint.Chat.Panel`` the panel.
 * [``Fluint.Commander``](docs/articles/commander.md) is the box that finds everything, runs every command and asks the AI agent.
 * [``Fluint.Secrets``](docs/articles/chat.md#keys) keeps API keys in the keychain of the system.
 * [``Fluint.Multiplayer``](docs/articles/multiplayer.md) lets people build a level together, for now between programs on one computer.
 * [``Fluint.Networking.Loopback``](docs/articles/networking.md) carries messages between programs on one computer.
 * [``Fluint.Flows.*``](docs/articles/flows.md) are the modules for automata and simulations: an engine, general boxes to build them of, commands, and the [panel](docs/articles/flow-panel.md) to draw them in.
 * [``Fluint.Scripts.*``](docs/articles/scripts.md) are the modules for scripts, the language that will replace flows: a compiler, boxes and commands.
+* [``Fluint.Machines.*``](docs/articles/machines.md) are the modules for mechanisms that run: an exact engine for joints, gears and cables, operations, commands, and what the map editor shows of them.
 * [``Fluint.Growing``](docs/articles/living-things.md) grows objects such as trees from a flow and keeps them alive. [The brush](docs/articles/brush.md) paints with them.
 * [``Fluint.VirtualFileSystem.Base``](docs/articles/project-files.md) is the module through which everything reads and writes the files of a project.
 * [``Fluint.Tasks.Base``](.) is a module for creating scheduled tasks that run at Fluint's runtime.

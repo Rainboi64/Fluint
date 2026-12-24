@@ -96,6 +96,38 @@ internal static class Drawing
 
         """;
 
+    /// <summary>Many lines close together would be one bright or dark spot. There each of them is weaker. Needs the target of <see cref="HowDense" />.</summary>
+    public const string Density =
+        """
+        float thinned(sampler2D dense)
+        {
+            float around = 0.0;
+            for (int i = 0; i < 9; i++) {
+                around += texture(dense, place + (vec2(i % 3, i / 3) - 1.0) * 10.0 / frame_size).r / 9.0;
+            }
+            return min(1.0, 0.3 / max(around, 0.001));
+        }
+
+        """;
+
+    /// <summary>How much of the surroundings of a pixel are lines, for <see cref="Density" />.</summary>
+    /// <param name="ink">The lines, in the last of the four numbers.</param>
+    /// <param name="dense">Where to, an eighth as large.</param>
+    public static ScreenPass HowDense(ILookTarget ink, ILookTarget dense)
+    {
+        return new ScreenPass
+        {
+            Name = "how dense", Into = [dense], Inputs = [ink],
+            Shader = """
+                     float sum = 0.0;
+                     for (int i = 0; i < 16; i++) {
+                         sum += texture(input0, place + (vec2(i % 4, i / 4) - 1.5) * 2.0 / frame_size).a;
+                     }
+                     out_color = vec4(sum / 16.0);
+                     """
+        };
+    }
+
     /// <summary>Draws the faces as numbers into a target.</summary>
     public static ILookTarget DrawSurfaces(this IViewFrame frame)
     {

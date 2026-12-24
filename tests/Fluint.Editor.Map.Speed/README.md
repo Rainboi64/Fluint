@@ -39,12 +39,25 @@ The [looks](../../docs/articles/view-looks.md): a picture of every look from all
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --looks pictures --project folder --level levels/house.level
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --looks pictures --level tests/Fluint.Editor.Map.Speed/levels/edges.json
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --times --project folder --level levels/house.level
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --white
 ```
+
+`--white` looks at a white block in the look Materials and says whether red, green and blue are the same on every side: Fluint's own light
+has no colour.
 
 | | |
 |---|---|
-| `--project`, `--level` | a level in the folder of a project. A file ending in `.json` has operations instead, as for `level-edit`. Without a level: the sample house, and for `--times` a forest of `--pieces` |
+| `--project`, `--level` | a level in the folder of a project. A file ending in `.json` has operations instead, as for `level-edit`. `forest` is one of `--pieces`. Without a level: the sample house, and for `--times` that forest |
 | `--look a,b` | only these |
+| `--view 3d,front` | pictures of only these views |
 
 `levels/edges.json` has what is hard for lines: blocks that touch and are flat with each other, blocks that cut each other, a thin sheet
 and rods, glass and something round. Run it on two backends and `compare` the folders.
+
+[Machines](../../docs/articles/machines.md) that run: how long the machine takes for a picture, and how long the picture takes.
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machines --gears 100
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machines --engines 200
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machines --engines 1 --lamps 4
+```

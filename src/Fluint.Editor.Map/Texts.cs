@@ -29,6 +29,21 @@ internal static class Texts
         return text;
     }
 
+    /// <summary>What a view is called that looks in a direction.</summary>
+    public static string NameOf(this ILocalizationManager? texts, LevelView view)
+    {
+        return view switch
+        {
+            LevelView.Top => texts.Text("view.top", "Top"),
+            LevelView.Bottom => texts.Text("view.bottom", "Bottom"),
+            LevelView.Front => texts.Text("view.front", "Front"),
+            LevelView.Back => texts.Text("view.back", "Back"),
+            LevelView.Left => texts.Text("view.left", "Left"),
+            LevelView.Right => texts.Text("view.right", "Right"),
+            _ => texts.Text("view.3d", "3D")
+        };
+    }
+
     public static string NameOf(this ILocalizationManager? texts, ElementKind kind)
     {
         return kind switch
@@ -36,17 +51,6 @@ internal static class Texts
             ElementKind.Corners => texts.Text("edit.corners", "Corners"),
             ElementKind.Edges => texts.Text("edit.edges", "Edges"),
             _ => texts.Text("edit.faces", "Faces")
-        };
-    }
-
-    public static string NameOf(this ILocalizationManager? texts, LevelView view)
-    {
-        return view switch
-        {
-            LevelView.Top => texts.Text("view.top", "Top"),
-            LevelView.Front => texts.Text("view.front", "Front"),
-            LevelView.Side => texts.Text("view.side", "Side"),
-            _ => texts.Text("view.3d", "3D")
         };
     }
 

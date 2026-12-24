@@ -31,19 +31,29 @@ public interface IMaterialImages : IModule
 
     /// <summary>The image as far as it is known now. Never waits: a file is read on another thread, and what was there before stays until that is done.</summary>
     /// <returns>Null when the material has no image, or no file.</returns>
-    MaterialImage? Find(string material);
+    MaterialImage? Find(string material, MaterialImageKind kind = MaterialImageKind.Color);
 
     /// <summary>Like <see cref="Find" />, but waits until the image is read. For pictures and checks, not for a frame.</summary>
-    MaterialImage? Load(string material);
+    MaterialImage? Load(string material, MaterialImageKind kind = MaterialImageKind.Color);
 
     /// <summary>The image in full size, for exports. Waits.</summary>
     /// <returns>Null when there is none, or it cannot be read; <see cref="Load" /> says why.</returns>
-    MaterialImageFile? FileOf(string material);
+    MaterialImageFile? FileOf(string material, MaterialImageKind kind = MaterialImageKind.Color);
 
     /// <summary>What is wrong with the images that a level uses, in sentences, without what <see cref="IMaterials.ProblemsIn" /> says already.</summary>
     /// <param name="document">The level.</param>
     /// <param name="waits">Whether to wait for images that are not read yet. Otherwise they count as good.</param>
     IReadOnlyList<string> ProblemsIn(LevelDocument document, bool waits = false);
+}
+
+/// <summary>What an image of a material is about.</summary>
+public enum MaterialImageKind
+{
+    /// <summary>What it looks like: <see cref="MaterialSurface.Image" />.</summary>
+    Color,
+
+    /// <summary>Its bumps: <see cref="MaterialSurface.Normal" />.</summary>
+    Normal
 }
 
 /// <summary>The image of a material at one moment. Two of them are equal when they look the same.</summary>

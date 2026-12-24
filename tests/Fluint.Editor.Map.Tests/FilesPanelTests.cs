@@ -39,7 +39,7 @@ public sealed class FilesPanelTests : IDisposable
         Map.Session.Selection = LevelSelection.Of(Map.Document.IdOf(Map.Document.FindByName("crate")[0]));
         Map.Actions.MakePrefab("crate");
         Map.Session.Selection = LevelSelection.Empty;
-        Map.Session.Cameras[MapView.NameOf(LevelView.Top)] = new LevelCamera(V3.Zero, V3.Zero, 0.04f);
+        Map.Session.Cameras["1"] = new LevelCamera(V3.Zero, V3.Zero, 0.04f);
         Until(() => Ids("file.").Contains("file.prefabs"));
     }
 
@@ -325,12 +325,12 @@ public sealed class FilesPanelTests : IDisposable
         Map.Session.Grid = grid;
         Map.Actions.Frame();
         _lab.Frame(4);
-        var view = Map.State.Panes[LevelView.Perspective];
-        Assert.True(Map.ViewOf(LevelView.Perspective)!.TryToScreen(new V3(-1.5f, 0.33f, -1.5f), out var at));
-        var answer = _lab.Ask("panel-drop", new { panel = Files, control = "file.prefabs/crate.prefab", to_panel = "map.3d", to_control = "view", x = at.X, y = at.Y });
+        var view = Map.State.Panes[LevelView.Perspective.Id()];
+        Assert.True(Map.ViewOf(LevelView.Perspective.Id())!.TryToScreen(new V3(-1.5f, 0.33f, -1.5f), out var at));
+        var answer = _lab.Ask("panel-drop", new { panel = Files, control = "file.prefabs/crate.prefab", to_panel = "map.view:3d", to_control = "view", x = at.X, y = at.Y });
         Assert.Contains("no control", answer.Message); // It is in another folder than the one that is shown.
         GoTo("prefabs");
-        answer = _lab.Ask("panel-drop", new { panel = Files, control = "file.prefabs/crate.prefab", to_panel = "map.3d", to_control = "view", x = at.X, y = at.Y });
+        answer = _lab.Ask("panel-drop", new { panel = Files, control = "file.prefabs/crate.prefab", to_panel = "map.view:3d", to_control = "view", x = at.X, y = at.Y });
         Assert.True(answer.Status == CommandStatus.Success, answer.Message);
         var position = Map.Document.Registry.Get<Pose>(Assert.Single(Map.Session.SelectedObjects())).Position;
         Assert.Equal(0.33f, position.Y, 3);
@@ -344,7 +344,7 @@ public sealed class FilesPanelTests : IDisposable
     {
         var before = Map.Session.History.Undo.Count;
         GoTo("textures");
-        var answer = _lab.Ask("panel-drop", new { panel = Files, control = "file.textures/brick.png", to_panel = "map.top", to_control = "view" });
+        var answer = _lab.Ask("panel-drop", new { panel = Files, control = "file.textures/brick.png", to_panel = "map.view:top", to_control = "view" });
         Assert.Contains("Nothing can place this kind of file", answer.Message);
 
         // The same with the mouse, which leaves nothing behind.
@@ -360,7 +360,7 @@ public sealed class FilesPanelTests : IDisposable
         Map.OpenFile!("prefabs/crate.prefab");
         _lab.Frame(6);
         GoTo("prefabs");
-        answer = _lab.Ask("panel-drop", new { panel = Files, control = "file.prefabs/crate.prefab", to_panel = "map.top", to_control = "view" });
+        answer = _lab.Ask("panel-drop", new { panel = Files, control = "file.prefabs/crate.prefab", to_panel = "map.view:top", to_control = "view" });
         Assert.Equal(CommandStatus.Failure, answer.Status);
         _lab.Frame(2);
         Assert.False(Map.IsDragging);

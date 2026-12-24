@@ -15,7 +15,7 @@ None of this is in the level file or in the undo history, and it does not mark t
 In a [shared level](multiplayer.md) everybody sees everybody: people and their agents, who are called "Ann's agent" and have Ann's colour and a star.
 
 - The colour comes from the host, so Ann looks the same to all. Only where it would look like your own selection in your theme does she get another one. Your own agents make room for it.
-- Who points in a flat view is shown in the views of that direction. Nobody can tell how deep they mean, so the 3D view doesn't show them. Agents, and people who point in the 3D view, are shown everywhere.
+- Who points in a flat view is shown in the views of that direction and of the one against it, such as Top and Bottom. Nobody can tell how deep they mean, so the 3D view doesn't show them. Agents, and people who point in the 3D view, are shown everywhere.
 - What somebody is dragging has an outline in their colour until they let go. Nobody else can change it meanwhile.
 - A person can be followed like an agent, while they point in the 3D view.
 - Pointers are sent at most ten times a second. Whoever leaves or loses the connection disappears for everybody.

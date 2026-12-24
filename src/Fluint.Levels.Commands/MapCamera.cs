@@ -15,7 +15,7 @@ public sealed class MapCamera(LevelWorkspace? workspace = null) : MapCommand<Map
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        var view = ViewOf(arguments.View);
+        var view = ViewOf(FindView(arguments.View));
         var camera = view.Camera;
         var target = Vector("target", arguments.Target);
         var position = Vector("position", arguments.Position);
@@ -41,21 +41,22 @@ public sealed class MapCamera(LevelWorkspace? workspace = null) : MapCommand<Map
         }
 
         // The view brings numbers into the range it can show.
-        camera = new MapView(arguments.View, camera, view.Size).Camera;
-        Person.Cameras[MapView.NameOf(arguments.View)] = camera;
-        return Answer(new { arguments.View, camera.Position, camera.Target, Width = view.IsFlat ? camera.Zoom * view.Size.X : (float?)null },
-            view.IsFlat ? $"The {arguments.View} view shows {camera.Zoom * view.Size.X:0.##} m around {camera.Target}."
-                : $"The 3D camera is at {camera.Position} and looks at {camera.Target}.");
+        camera = view.With(camera).Camera;
+        Person.Cameras[view.Id] = camera;
+        var direction = LevelViews.NameOf(view.Direction);
+        return Answer(new { View = view.Id, Direction = direction, camera.Position, camera.Target, Width = view.IsFlat ? camera.Zoom * view.Size.X : (float?)null },
+            view.IsFlat ? $"View {view.Id} ({direction}) shows {camera.Zoom * view.Size.X:0.##} m around {camera.Target}."
+                : $"The camera of view {view.Id} (3D) is at {camera.Position} and looks at {camera.Target}.");
     }
 
     public sealed class Arguments
     {
-        [Parameter("Which view.")]
-        public LevelView View
+        [Parameter(ViewHelp)]
+        public string View
         {
             get;
             init;
-        } = LevelView.Perspective;
+        } = "3d";
 
         [Parameter("The point in the middle of the view: x y z.")]
         public float[]? Target

@@ -13,6 +13,7 @@ using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Operations;
@@ -98,9 +99,17 @@ internal static class Living
         }
     }
 
-    /// <summary>After objects were copied: a copy grows on the copies of what the original grows on, and on the same as before where there is none.</summary>
+    /// <summary>
+    ///     After objects were copied: a copy grows on the copies of what the original grows on, and on the same as before where there is none.
+    ///     A joint joins the copies in the same way.
+    /// </summary>
     public static void MapOn(this IEditContext context, Entity copy, IReadOnlyDictionary<StableId, StableId> ids)
     {
+        if (context.Document.Registry.TryGet<Joint>(copy, out var joint))
+        {
+            context.Set(copy, joint with { Part = ids.GetValueOrDefault(joint.Part, joint.Part), On = ids.GetValueOrDefault(joint.On, joint.On) });
+        }
+
         if (context.Document.Registry.TryGet<GrownOn>(copy, out var on) && on.Things.Any(ids.ContainsKey))
         {
             context.Set(copy, new GrownOn([.. on.Things.Select(id => ids.TryGetValue(id, out var other) ? other : id).Distinct()]));

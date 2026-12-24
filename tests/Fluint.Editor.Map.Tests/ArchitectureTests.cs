@@ -45,7 +45,9 @@ public class ArchitectureTests
         foreach (var contract in contracts)
         {
             Assert.NotNull(contract.GetCustomAttribute<InitializationAttribute>());
-            Assert.Contains(Module.GetTypes(), type => type is { IsClass: true, IsAbstract: false } && contract.IsAssignableFrom(type));
+            // The editor itself, or a module that adds something to it.
+            Assert.Contains(Module.GetTypes().Concat(typeof(Fluint.Machines.Editor.JointTool).Assembly.GetTypes()),
+                type => type is { IsClass: true, IsAbstract: false } && contract.IsAssignableFrom(type));
         }
     }
 
