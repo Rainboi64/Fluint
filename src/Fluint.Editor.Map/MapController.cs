@@ -431,7 +431,6 @@ public sealed class MapController : IMapContext
     public void Draw(IMapPainter painter)
     {
         Edit.Draw(painter);
-        Inside.Draw(painter);
         if (Transform.IsRunning)
         {
             Transform.Draw(this, painter);
@@ -440,6 +439,8 @@ public sealed class MapController : IMapContext
         {
             Ask(tool => { tool.Draw(this, painter); return ""; });
         }
+
+        Inside.Draw(painter); // Last, so that no arrow or handle covers it.
     }
 
     /// <summary>One view as it is now, or null when it is not shown.</summary>
