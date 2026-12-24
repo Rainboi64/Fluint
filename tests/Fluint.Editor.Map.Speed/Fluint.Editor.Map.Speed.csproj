@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- A console program like tests/Fluint.Graphics.Backend.Smoke, and for the same reasons not in Fluint.sln: it needs a
+         graphics card and the main thread. README.md next to this file says how to use it. -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <IsPackable>false</IsPackable>
+        <!-- Metal types are only touched when that backend is asked for. -->
+        <NoWarn>$(NoWarn);CA1416</NoWarn>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Storage\Fluint.Storage.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Editor.Map\Fluint.Editor.Map.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Graphics.API.GL33\Fluint.Graphics.API.GL33.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Graphics.API.Metal\Fluint.Graphics.API.Metal.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Graphics.API.VK\Fluint.Graphics.API.VK.csproj"/>
+        <!-- Built but not referenced, and found by scanning a folder, as in the program. -->
+        <ProjectReference Include="..\..\src\Fluint.Growing\Fluint.Growing.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Flows.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <Content Include="..\..\samples\**\*" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
+    </ItemGroup>
+
+    <Target Name="CopyModules" AfterTargets="Build">
+        <Copy SourceFiles="@(LevelModule)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
+    </Target>
+
+</Project>

@@ -51,6 +51,9 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     /// <summary>The level this is a copy of, or null before the first <see cref="Update" />.</summary>
     public LevelDocument? Document => _document;
 
+    /// <summary>Whether something is still prepared in the background and looks as it did before.</summary>
+    public bool IsWaiting => _waiting.Count > 0;
+
     /// <summary>Goes up when somebody set the colour of a material, and with another level.</summary>
     public int MaterialVersion
     {

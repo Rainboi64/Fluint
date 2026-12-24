@@ -109,6 +109,16 @@ internal static partial class ObjC
     }
 
     /// <summary>
+    ///     How long the GPU worked on a finished command buffer, in seconds. SharpMetal declares these two properties
+    ///     as pointers, but they are doubles, which come back in another register.
+    /// </summary>
+    public static double GpuSeconds(nint commandBuffer)
+    {
+        return SendForDouble(commandBuffer, GetSelector("GPUEndTime")) -
+               SendForDouble(commandBuffer, GetSelector("GPUStartTime"));
+    }
+
+    /// <summary>
     ///     SharpMetal declares this property as a pointer, but it is a structure of two doubles.
     /// </summary>
     public static void SetDrawableSize(nint layer, int width, int height)
