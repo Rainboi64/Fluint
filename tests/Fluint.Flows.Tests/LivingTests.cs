@@ -8,6 +8,7 @@ using System.Diagnostics;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
 using Xunit;
 
@@ -157,7 +158,8 @@ public sealed class LivingTests : IDisposable
         var changed = Level.Growths.ChangeOf(Level.IdOf(Find("oak")), new PieceName("branch 3/branch 1"))!.Value;
         Assert.Equal("oak.branch 3.branch 1", Level.NameOf(changed));
         Assert.DoesNotContain("oak/branch 3/branch 1", Shown());
-        Assert.All(Assert.Single(Level.PiecesOf(changed)).Solid!.Faces, face => Assert.Equal("gold", face.Material));
+        Assert.All(Level.PiecesOf(changed).First().Solid!.Faces, face => Assert.Equal("gold", face.Material));
+        Assert.Equal(["branch 3/branch 1", "branch 3/branch 1/leaves 1", "branch 3/branch 1/leaves 2"], Level.PiecesOf(changed).Select(piece => piece.Name[(piece.Name.IndexOf('/') + 1)..]));
 
         _host.Do("""{"op":"set_growth","objects":["oak"],"settings":{"height":9}}""");
         Grown();
@@ -174,7 +176,7 @@ public sealed class LivingTests : IDisposable
         _host.Do("""{"op":"set_growth","objects":["oak"],"settings":{"branches":3}}""");
         Grown();
         Assert.Empty(Of().Lost);
-        Assert.Equal("gold", Assert.Single(Level.PiecesOf(changed)).Solid!.Faces[0].Material);
+        Assert.Equal("gold", Level.PiecesOf(changed).First().Solid!.Faces[0].Material);
     }
 
     [Fact]
@@ -188,7 +190,11 @@ public sealed class LivingTests : IDisposable
             """{"op":"set_growth","objects":["oak"],"settings":{"branches":4}}""",
             """{"op":"change_piece","object":"oak","pieces":["trunk"],"size":[1,2,1]}""",
             """{"op":"change_piece","object":"oak","pieces":["branch 1","branch 2/branch 1"],"removed":true}""",
+            """{"op":"change_piece","object":"oak","pieces":["branch 3/branch 1"],"position":[12,4,0]}""",
+            """{"op":"change_piece","object":"oak","pieces":["branch 3"],"rotation":[0,30,20]}""",
             """{"op":"translate","objects":["oak"],"by":[1,0,0]}""",
+            """{"op":"delete","objects":["oak.branch 3"]}""",
+            """{"op":"delete","objects":["oak.branch 3"]}""",
             """{"op":"bring_back_piece","object":"oak","pieces":["branch 1"]}""",
             """{"op":"make_plain","objects":["oak"]}""",
             """{"op":"delete","objects":["oak"]}"""
@@ -244,6 +250,225 @@ public sealed class LivingTests : IDisposable
         Assert.DoesNotContain("oak/branch 1", Shown());
         _host.Do("""{"op":"delete","objects":["oak.branch 1"]}""");
         Assert.Contains("oak/branch 1", Shown());
+    }
+
+    private List<string> Everything()
+    {
+        return [.. Level.Objects().SelectMany(entity => Level.PiecesOf(entity)).Select(piece => piece.Name).Order(StringComparer.Ordinal)];
+    }
+
+    // Where each piece is, by its own name. The names have the object in front that they belong to.
+    private Dictionary<string, Pose> Places()
+    {
+        return Level.Objects().SelectMany(entity => Level.PiecesOf(entity)).Where(piece => piece.Name.Contains('/')).ToDictionary(piece => piece.Name[(piece.Name.IndexOf('/') + 1)..], piece => piece.Pose);
+    }
+
+    private static void AssertNear(Vector3 expected, Vector3 actual)
+    {
+        Assert.True((expected - actual).Length() < 1e-3f, $"{actual} and not {expected}");
+    }
+
+    [Theory]
+    [InlineData("branch 1/leaves 2", "branch 1", true)]
+    [InlineData("branch 1/branch 2/leaves 2", "branch 1", true)]
+    [InlineData("branch 10", "branch 1", false)]
+    [InlineData("branch 10/leaves 1", "branch 1", false)]
+    [InlineData("branch 1", "branch 1", false)]
+    [InlineData("branch 1", "", false)]
+    public void ANameIsOnAnotherByWholeSteps(string name, string other, bool expected)
+    {
+        Assert.Equal(expected, new PieceName(name).IsOn(new PieceName(other)));
+    }
+
+    [Fact]
+    public void ARemovedPieceTakesAllThatGrowsOnItAlong()
+    {
+        Plant("{\"levels\":3,\"branches\":11}");
+        var all = Everything();
+        _host.Do("""{"op":"change_piece","object":"oak","pieces":["branch 1/branch 2/branch 3"],"material":"gold"}""");
+        var gold = Find("oak.branch 1.branch 2.branch 3");
+        _host.Do("""{"op":"change_piece","object":"oak","pieces":["branch 1/branch 2"],"removed":true}""");
+        Assert.Equal(2, Level.MembersOf(Find("oak")).Count); // One object, and the golden one from before.
+        Check();
+        Assert.Equal(all.Count - 1 - 11 - 22, Everything().Count);
+        Assert.Contains("oak/branch 1", Shown());
+        Assert.Contains("oak/branch 1/branch 1/branch 1/leaves 1", Shown());
+        Assert.Equal(ChangeState.RemovedWithParent, Level.Growths.StateOf(gold));
+        Assert.Empty(Of().Lost);
+        Assert.Null(Level.Growths.LostText(Find("oak")));
+        Assert.Contains("removed with", _host.Packet.GetSingleton<ILevelQueries>().Describe(Level, gold).PieceState);
+
+        foreach (var step in (string[])["""{"op":"set_growth","objects":["oak"],"new_seed":true}""", """{"op":"set_growth","objects":["oak"],"settings":{"height":9,"branches":12}}"""])
+        {
+            _host.Do(step);
+            Grown();
+            Check();
+        }
+
+        var documents = _host.Packet.GetSingleton<ILevelDocuments>();
+        documents.Save(Level, "levels/garden.level");
+        var again = documents.Open("levels/garden.level");
+        Prefabs.Update(again, TimeSpan.MaxValue);
+        Assert.Equal(Everything(), again.Objects().SelectMany(entity => again.PiecesOf(entity)).Select(piece => piece.Name).Order(StringComparer.Ordinal));
+        var nodes = _host.Packet.GetSingleton<ILevelExport>().BuildScene(Level).Nodes;
+        Assert.Equal(Everything().Count, nodes.Count(node => node.Mesh != null));
+
+        _host.Do("""{"op":"bring_back_piece","object":"oak","pieces":["branch 1/branch 2"]}""");
+        Assert.Contains("oak/branch 1/branch 2/branch 1/leaves 1", Shown());
+        Assert.Equal("gold", Level.PiecesOf(gold).First().Solid!.Faces[0].Material);
+        Assert.Equal(1 + 12 + 144 + 1728 + 3456, Everything().Count);
+
+        void Check()
+        {
+            Assert.DoesNotContain("oak/branch 1/branch 2", Everything());
+            Assert.DoesNotContain(Everything(), name => name.StartsWith("oak/branch 1/branch 2/", StringComparison.Ordinal));
+            Assert.Contains("oak/branch 1/branch 10", Shown());
+            Assert.Contains("oak/branch 11/branch 2", Shown());
+            Assert.Empty(Level.PiecesOf(gold));
+        }
+    }
+
+    [Fact]
+    public void WhatIsOnANameThatIsNoPieceCanBeRemovedToo()
+    {
+        // Only leaves are pieces here, so "branch 1" is a name and nothing else.
+        _host.Write("flows/tree.flow", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "tree.flow")).Replace("\"bark.in\",", ""));
+        Plant();
+        Assert.Equal(1 + 18, Everything().Count);
+        Assert.Contains("unknown_piece", Fail("""{"op":"change_piece","object":"oak","pieces":["branch 1"],"material":"gold"}"""));
+        Assert.Contains("unknown_piece", Fail("""{"op":"change_piece","object":"oak","pieces":["branch 7"],"removed":true}"""));
+        _host.Do("""{"op":"change_piece","object":"oak","pieces":["branch 1"],"removed":true}""");
+        Assert.Equal(1 + 12, Everything().Count);
+        Assert.Empty(Of().Lost);
+        Assert.Equal(ChangeState.Removed, Level.Growths.StateOf(Find("oak.branch 1")));
+        _host.Do("""{"op":"set_growth","objects":["oak"],"new_seed":true}""");
+        Grown();
+        Assert.Equal(1 + 12, Everything().Count);
+        _host.Do("""{"op":"bring_back_piece","object":"oak"}""");
+        Assert.Equal(1 + 18, Everything().Count);
+    }
+
+    [Fact]
+    public void WhatGrowsOnAMovedPieceMovesAndTurnsWithIt()
+    {
+        Plant("{\"levels\":3}");
+        _host.Do("""{"op":"rotate","objects":["oak"],"degrees":40}""");
+        _host.Do("""{"op":"change_piece","object":"oak","pieces":["branch 1/branch 2"],"material":"gold"}""");
+        _host.Do("""{"op":"change_piece","object":"oak","pieces":["branch 1/branch 3"],"rotation":[0,0,0]}""");
+        var before = Places();
+        _host.Do("""{"op":"change_piece","object":"oak","pieces":["branch 1"]}""");
+        var original = before;
+        AssertPlaces(before, Places(), pose => pose);
+        _host.Do("""{"op":"translate","objects":["oak.branch 1"],"by":[0,2,0]}""");
+        AssertPlaces(before, Places(), pose => pose with { Position = pose.Position + new Vector3(0, 2, 0) });
+        _host.Do("""{"op":"rotate","objects":["oak.branch 1","oak.branch 1.branch 2"],"degrees":90,"axis":"y","pivot":[10,0,0]}""");
+        var turn = new Pose(new Vector3(10, 0, 0), Pose.About(LevelAxis.Y, 90)).ToWorld(new Pose(new Vector3(-10, 2, 0), Quaternion.Identity));
+        AssertPlaces(before, Places(), turn.ToWorld);
+
+        // The branch is still what the flow says, only elsewhere, so all on it is still in the right place when it gets longer.
+        _host.Do("""{"op":"set_growth","objects":["oak"],"settings":{"height":9}}""");
+        Grown();
+        var (branch, twig) = (Find("oak.branch 1"), Places()["branch 1/branch 1"]);
+        Assert.True(Level.Growths.TryGetPiece(branch, out _, out var piece));
+        Assert.True(Level.Growths.Of(Level.IdOf(Find("oak"))).TryFind("branch 1/branch 1", out var grown));
+        AssertNear(Level.PoseOf(branch).ToWorld(piece.Pose.ToLocal(grown.Pose)).Position, twig.Position);
+        Assert.Equal(piece.Size.Y, Level.PiecesOf(branch).First().Solid!.Bounds()!.Value.Size.Y, 3);
+
+        // The whole tree takes each of them along once.
+        before = Places();
+        _host.Do("""{"op":"translate","objects":["oak"],"by":[5,0,0]}""");
+        var after = Places();
+        Assert.All(after, pair => AssertNear(before[pair.Key].Position + new Vector3(5, 0, 0), pair.Value.Position));
+        Undo();
+
+        Undo();
+
+        // Without the change everything is back where it was, also what has a place of its own.
+        _host.Do("""{"op":"bring_back_piece","object":"oak","pieces":["branch 1"]}""");
+        AssertPlaces(original, Places(), pose => pose);
+
+        void AssertPlaces(Dictionary<string, Pose> before, Dictionary<string, Pose> after, Func<Pose, Pose> move)
+        {
+            Assert.Equal(before.Count, after.Count);
+            foreach (var (name, pose) in after)
+            {
+                var expected = name.StartsWith("branch 1", StringComparison.Ordinal) ? move(before[name]) : before[name];
+                AssertNear(expected.Position, pose.Position);
+                AssertNear(expected.ToWorld(new Double3(0, 1, 0)).ToVector3(), pose.ToWorld(new Double3(0, 1, 0)).ToVector3());
+                AssertNear(expected.ToWorld(new Double3(1, 0, 0)).ToVector3(), pose.ToWorld(new Double3(1, 0, 0)).ToVector3());
+            }
+        }
+    }
+
+    [Fact]
+    public void ABranchThatIsLargerOrAPrefabKeepsWhatIsOnIt_AlsoAsPlainBlocks()
+    {
+        _host.Do("""{"op":"create_box","name":"ball","min":[-0.5,0,-0.5],"max":[0.5,1,0.5],"material":"red"}""");
+        _host.Do("""{"op":"make_prefab","objects":["ball"],"prefab":"ball"}""");
+        _host.Do("""{"op":"delete","objects":["@all"]}""".Replace("@all", Level.NameOf(Level.Objects()[0])));
+        Plant();
+        var count = Level.PiecesOf(Find("oak")).Count();
+        _host.Do("""{"op":"change_piece","object":"oak","pieces":["branch 1"],"prefab":"ball"}""");
+        _host.Do("""{"op":"change_piece","object":"oak","pieces":["branch 2"],"size":[1,1,1],"position":[14,3,1]}""");
+        _host.Do("""{"op":"change_piece","object":"oak","pieces":["branch 2/branch 1"],"position":[15,6,1]}""");
+        _host.Do("""{"op":"change_piece","object":"oak","pieces":["branch 3/branch 1"],"removed":true}""");
+        Grown();
+        Assert.Equal(1 + 3 + 6, Level.PiecesOf(Find("oak.branch 1")).Count());
+        var before = Boxes();
+        Assert.Equal(count - 3, before.Count);
+        _host.Do("""{"op":"make_plain","objects":["oak"]}""");
+        Grown();
+        Assert.Equal(before, Boxes());
+
+        List<string> Boxes()
+        {
+            return [.. Level.Objects().SelectMany(entity => Level.PiecesOf(entity)).Select(piece => $"{piece.Bounds()} {piece.Solid!.Faces[0].Material}").Order(StringComparer.Ordinal)];
+        }
+    }
+
+    [Fact]
+    public void ManyPiecesAreSortedByWhatTheyAreOnQuickly_AndMovingABranchWorksNothingOutAgain()
+    {
+        Plant("{\"levels\":7}", "big");
+        _host.Do("""{"op":"change_piece","object":"big","pieces":["branch 1"]}""");
+        var branch = Find("big.branch 1");
+        var clock = Stopwatch.StartNew();
+        var (whole, part) = (Level.ContentOf(Find("big")), Level.ContentOf(branch));
+        Assert.True(clock.Elapsed.TotalMilliseconds < 500, $"{clock.Elapsed}");
+        Console.WriteLine($"{whole!.Pieces.Length} and {part!.Pieces.Length} pieces sorted in {clock.Elapsed.TotalMilliseconds:0} ms");
+        _host.Do("""{"op":"translate","objects":["big.branch 1"],"by":[0,1,0]}""");
+        Assert.Same(part, Level.ContentOf(branch));
+        Assert.Same(whole, Level.ContentOf(Find("big")));
+    }
+
+    [Fact]
+    public void ATreeThatGrowsIntoAHouseIsReportedOnce()
+    {
+        Plant("{\"levels\":3}");
+        Assert.Empty(Check("overlap"));
+        _host.Do("""{"op":"change_piece","object":"oak","pieces":["branch 1"],"material":"gold"}""");
+        Assert.Empty(Check("overlap")); // A changed piece is still a piece of the same tree.
+        _host.Do("""[{"op":"create_box","name":"wall","min":[9.9,2,-9],"max":[10.2,9,9]},{"op":"create_box","name":"roof","min":[0,4,-9],"max":[9.8,4.2,9]},{"op":"create_box","name":"crate","min":[0,4.1,8],"max":[1,5,9]}]""");
+        var findings = Check("overlap");
+        Assert.Equal(2, findings.Count);
+        Assert.Single(findings, finding => finding.Objects.Contains("crate") && finding.Objects.Contains("roof"));
+        var tree = Assert.Single(findings, finding => finding.Objects[0] == "oak");
+        Assert.Equal(["oak", "roof", "wall"], tree.Objects.Order());
+        Assert.Matches(@"\d+ of its pieces share", tree.Message);
+
+        _host.Do("""{"op":"delete","objects":["wall","roof","crate"]}""");
+        _host.Do("""{"op":"grow","flow":"tree","position":[11,0,0],"seed":8,"settings":{"levels":3},"name":"elm"}""");
+        Grown("elm");
+        Assert.Equal(["oak", "elm"], Assert.Single(Check("overlap")).Objects); // Two trees are one finding.
+        _host.Do("""{"op":"translate","objects":["oak.branch 1"],"by":[0,30,0]}""");
+        Assert.DoesNotContain(Check("floating"), finding => finding.Objects.Contains("oak.branch 1"));
+
+        IReadOnlyList<LevelFinding> Check(string rule)
+        {
+            var report = _host.Packet.GetSingleton<ILevelChecker>().Check(Level, [rule]);
+            Assert.Empty(report.Failed);
+            return report.Findings;
+        }
     }
 
     [Fact]

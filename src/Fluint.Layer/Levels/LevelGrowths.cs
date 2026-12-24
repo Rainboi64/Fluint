@@ -25,6 +25,7 @@ namespace Fluint.Layer.Levels;
 public sealed class LevelGrowths
 {
     private readonly LevelDocument _document;
+    private readonly Dictionary<StableId, Arrangement> _arranged = [];
     private readonly Dictionary<StableId, Growth> _growths = [];
     private readonly Dictionary<StableId, Shown> _shown = [];
     private Dictionary<StableId, Dictionary<string, Entity>> _byHand = [];
@@ -77,7 +78,7 @@ public sealed class LevelGrowths
 
         // While it grows for the first time, nothing can be missing yet.
         return growth.Recipe == null || ByHand(thing) is not { Count: > 0 } changed ? growth
-            : growth with { Lost = [.. changed.Keys.Where(name => !growth.Has(name)).Order(StringComparer.Ordinal).Select(name => new PieceName(name))] };
+            : growth with { Lost = [.. changed.Where(pair => IsLost(growth, pair.Value)).Select(pair => pair.Key).Order(StringComparer.Ordinal).Select(name => new PieceName(name))] };
     }
 
     /// <summary>What to tell people about changes by hand whose piece does not grow any more, or null when there are none.</summary>
@@ -99,6 +100,7 @@ public sealed class LevelGrowths
         {
             _growths.Remove(thing);
             _shown.Remove(thing);
+            _arranged.Remove(thing);
         }
         else
         {
@@ -127,6 +129,62 @@ public sealed class LevelGrowths
         return ByHand(thing)?.TryGetValue(piece.Path, out var entity) == true ? entity : null;
     }
 
+    /// <summary>What has become of a changed piece.</summary>
+    public ChangeState StateOf(Entity changed)
+    {
+        if (!_document.Registry.TryGet<ByHand>(changed, out var by) || _document.GroupOf(changed) is not { } thing || !_document.Registry.Has<Grown>(thing)
+            || !_growths.TryGetValue(_document.IdOf(thing), out var growth) || IsLost(growth, changed))
+        {
+            return ChangeState.Lost;
+        }
+
+        return ChangesAbove(_document.IdOf(thing), by.Piece).Any(above => IsRemoved(above.Entity)) ? ChangeState.RemovedWithParent
+            : by.IsRemoved ? ChangeState.Removed : ChangeState.Shown;
+    }
+
+    /// <summary>The changed pieces that are on this changed one, on those too.</summary>
+    public IReadOnlyList<Entity> ChangesOn(Entity changed)
+    {
+        return _document.Registry.TryGet<ByHand>(changed, out var by) && _document.GroupOf(changed) is { } thing && ByHand(_document.IdOf(thing)) is { } all
+            ? [.. all.Where(pair => new PieceName(pair.Key).IsOn(by.Piece)).OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => pair.Value)]
+            : [];
+    }
+
+    /// <summary>
+    ///     Where a piece is in the level when nobody has moved the piece itself. It goes along with the nearest one it is on that was
+    ///     changed by hand, or else with the whole.
+    /// </summary>
+    public Pose PlaceOf(Entity thing, in Piece piece)
+    {
+        var id = _document.IdOf(thing);
+        if (_growths.TryGetValue(id, out var growth))
+        {
+            foreach (var (name, entity) in ChangesAbove(id, piece.Name))
+            {
+                if (growth.TryFind(name, out var above))
+                {
+                    return _document.PoseOf(entity).ToWorld(above.Pose.ToLocal(piece.Pose));
+                }
+            }
+        }
+
+        return _document.PoseOf(thing).ToWorld(piece.Pose);
+    }
+
+    /// <summary>
+    ///     The pieces that belong to a living object or to a changed piece, without itself and without what belongs to a changed piece
+    ///     on it. Relative to that object. Nothing when it is removed.
+    /// </summary>
+    public IReadOnlyList<Piece> PiecesWith(Entity entity)
+    {
+        if (_document.Registry.Has<Grown>(entity))
+        {
+            return !_growths.TryGetValue(_document.IdOf(entity), out var whole) ? [] : Arranged(_document.IdOf(entity), whole) is { } arranged ? arranged.Rest.Pieces : whole.Pieces;
+        }
+
+        return StateOf(entity) == ChangeState.Shown ? On(entity)?.Pieces ?? [] : [];
+    }
+
     /// <summary>How much there is to draw. See <see cref="PrefabContent.Weight" />.</summary>
     public long WeightOf(StableId thing, IReadOnlyDictionary<string, PrefabContent> prefabs)
     {
@@ -144,19 +202,22 @@ public sealed class LevelGrowths
             return Whole(id, entity);
         }
 
-        if (!TryGetPiece(entity, out _, out var piece) || (registry.TryGet<ByHand>(entity, out var by) && by.IsRemoved))
+        if (!TryGetPiece(entity, out _, out var piece) || StateOf(entity) != ChangeState.Shown)
         {
             return PrefabContent.Nothing;
         }
 
+        var on = On(entity);
         if (registry.TryGet<PrefabLink>(entity, out var link))
         {
-            return _document.Prefabs.ContentOf(id, link);
+            var copy = _document.Prefabs.ContentOf(id, link);
+            return on == null ? copy : Together(id, copy, on, () => copy);
         }
 
-        if (registry.Has<SolidShape>(entity))
+        if (registry.TryGet<SolidShape>(entity, out var shape))
         {
-            return null;
+            return on == null ? null : Together(id, shape.Solid, on,
+                () => new PrefabContent([new LevelPiece(StableId.None, piece.Name.Path, shape.Solid, Pose.Identity, Pose.Identity)], []));
         }
 
         if (registry.TryGet<PieceMaterial>(entity, out var other))
@@ -166,46 +227,165 @@ public sealed class LevelGrowths
 
         piece = piece with { Pose = Pose.Identity };
         var contents = _document.Prefabs.Contents;
-        if (_shown.GetValueOrDefault(id) is { } shown && shown.Contents == contents && shown.Single == piece)
+        if (_shown.GetValueOrDefault(id) is { } shown && shown.Contents == contents && shown.On == on && shown.Single == piece)
         {
             return shown.Content;
         }
 
-        var made = Make([piece], null, _ => false);
-        _shown[id] = new Shown(contents, made) { Single = piece };
+        var made = With(Make(new Part([piece], Growth.BoxesOf([piece]))), on);
+        _shown[id] = new Shown(contents, made) { Single = piece, On = on };
         return made;
+    }
+
+    // What a changed piece is itself, and what is on it.
+    private PrefabContent Together(StableId id, object own, Part on, Func<PrefabContent> make)
+    {
+        var contents = _document.Prefabs.Contents;
+        if (_shown.GetValueOrDefault(id) is { } shown && shown.Contents == contents && shown.On == on && ReferenceEquals(shown.Own, own))
+        {
+            return shown.Content;
+        }
+
+        var made = With(make(), on);
+        _shown[id] = new Shown(contents, made) { Own = own, On = on };
+        return made;
+    }
+
+    private PrefabContent With(PrefabContent own, Part? on)
+    {
+        if (on == null)
+        {
+            return own;
+        }
+
+        var rest = Make(on);
+        return new PrefabContent(own.Pieces.AddRange(rest.Pieces), [.. own.Problems.Union(rest.Problems)]);
+    }
+
+    // Null when nothing is on it. Of two objects for the same piece only one has it, and when the whole is too large to show, none.
+    private Part? On(Entity changed)
+    {
+        return _document.Registry.TryGet<ByHand>(changed, out var by) && _document.GroupOf(changed) is { } thing && _document.IdOf(thing) is var id
+               && ChangeOf(id, by.Piece) == changed && !_document.Prefabs.Excess.ContainsKey(id) && _growths.TryGetValue(id, out var growth)
+            ? Arranged(id, growth)?.On.GetValueOrDefault(by.Piece.Path)
+            : null;
+    }
+
+    private bool IsRemoved(Entity changed)
+    {
+        return _document.Registry.TryGet<ByHand>(changed, out var by) && by.IsRemoved;
+    }
+
+    private bool IsLost(Growth growth, Entity changed)
+    {
+        // Something can be on a name that is no piece itself, and removing that is a change that counts.
+        return _document.Registry.TryGet<ByHand>(changed, out var by) && !growth.Has(by.Piece.Path) && !(by.IsRemoved && growth.CountOn(by.Piece) > 0);
+    }
+
+    /// <summary>The changed pieces that this one is on, the nearest first.</summary>
+    private IEnumerable<(string Name, Entity Entity)> ChangesAbove(StableId thing, PieceName piece)
+    {
+        if (ByHand(thing) is not { } changed)
+        {
+            yield break;
+        }
+
+        for (var end = piece.Path.LastIndexOf('/'); end > 0; end = piece.Path.LastIndexOf('/', end - 1))
+        {
+            var name = piece.Path[..end];
+            if (changed.TryGetValue(name, out var entity))
+            {
+                yield return (name, entity);
+            }
+        }
+    }
+
+    /// <summary>Which pieces go with which changed one. Null when none is changed. As long as nothing about that changes, it is the same object.</summary>
+    private Arrangement? Arranged(StableId thing, Growth growth)
+    {
+        if (ByHand(thing) is not { Count: > 0 } changed)
+        {
+            return null;
+        }
+
+        if (_arranged.TryGetValue(thing, out var known) && known.Of == growth.Pieces && known.Changed.Count == changed.Count
+            && changed.All(pair => known.Changed.TryGetValue(pair.Key, out var isRemoved) && isRemoved == IsRemoved(pair.Value)))
+        {
+            return known;
+        }
+
+        var removed = changed.ToDictionary(pair => pair.Key, pair => IsRemoved(pair.Value), StringComparer.Ordinal);
+        var names = removed.GetAlternateLookup<ReadOnlySpan<char>>(); // There can be thousands of pieces, each with several steps in its name.
+        var boxes = growth.Boxes();
+        var rest = new PartBuilder(Pose.Identity);
+        var on = new Dictionary<string, PartBuilder>(StringComparer.Ordinal);
+        for (var i = 0; i < boxes.Length; i++)
+        {
+            var piece = growth.Pieces[i];
+            var path = piece.Name.Path;
+            if (removed.ContainsKey(path))
+            {
+                continue;
+            }
+
+            string? nearest = null;
+            var isGone = false;
+            for (var end = path.LastIndexOf('/'); end > 0 && !isGone; end = path.LastIndexOf('/', end - 1))
+            {
+                if (names.TryGetValue(path.AsSpan(0, end), out var name, out isGone) && !isGone && nearest == null && growth.Has(name))
+                {
+                    nearest = name;
+                }
+            }
+
+            if (isGone)
+            {
+                continue;
+            }
+
+            if (nearest == null)
+            {
+                rest.Add(piece, boxes[i]);
+                continue;
+            }
+
+            if (!on.TryGetValue(nearest, out var part))
+            {
+                growth.TryFind(nearest, out var parent);
+                on.Add(nearest, part = new PartBuilder(parent.Pose));
+            }
+
+            part.Add(piece, boxes[i]);
+        }
+
+        return _arranged[thing] = new Arrangement(growth.Pieces, removed, rest.Build(), on.ToDictionary(pair => pair.Key, pair => pair.Value.Build(), StringComparer.Ordinal));
     }
 
     private PrefabContent Whole(StableId id, Entity entity)
     {
         var growth = _growths.GetValueOrDefault(id) ?? new Growth();
         var contents = _document.Prefabs.Contents;
-        var changed = ByHand(id);
+        var arranged = Arranged(id, growth);
         var problem = _document.Prefabs.Excess.GetValueOrDefault(id) ?? growth.Problem;
         var isShown = _document.Prefabs.Excess.Count == 0 || !_document.Prefabs.Excess.ContainsKey(id);
         _document.Registry.TryGet<GrownFrom>(entity, out var from);
         if (_shown.GetValueOrDefault(id) is { } shown && shown.Contents == contents && shown.Pieces == growth.Pieces && shown.Problem == problem && shown.IsShown == isShown
-            && shown.From == from && SameNames(shown.ByHand, changed))
+            && shown.From == from && shown.Arranged == arranged)
         {
             return shown.Content;
         }
 
-        var made = isShown && growth.Pieces.Length > 0 ? Make(growth.Pieces, growth, name => changed?.ContainsKey(name) == true, problem)
+        var made = isShown && growth.Pieces.Length > 0 ? Make(arranged?.Rest ?? new Part(growth.Pieces, growth.Boxes()), problem)
             : isShown && growth.Recipe != null && problem == null ? PrefabContent.Nothing
             : new PrefabContent([Placeholder(from, problem != null)], problem == null ? [] : [problem]);
-        _shown[id] = new Shown(contents, made) { Pieces = growth.Pieces, Problem = problem, IsShown = isShown, From = from, ByHand = changed == null ? [] : [.. changed.Keys] };
+        _shown[id] = new Shown(contents, made) { Pieces = growth.Pieces, Problem = problem, IsShown = isShown, From = from, Arranged = arranged };
         return made;
     }
 
-    private static bool SameNames(HashSet<string> names, Dictionary<string, Entity>? changed)
-    {
-        return names.Count == (changed?.Count ?? 0) && (changed == null || changed.Keys.All(names.Contains));
-    }
-
-    private PrefabContent Make(ImmutableArray<Piece> pieces, Growth? growth, Func<string, bool> isLeftOut, string? problem = null)
+    private PrefabContent Make(Part part, string? problem = null)
     {
         var contents = _document.Prefabs.Contents;
-        var boxes = growth?.Boxes() ?? Growth.BoxesOf(pieces);
+        var (pieces, boxes) = (part.Pieces, part.Boxes);
         var made = ImmutableArray.CreateBuilder<LevelPiece>(pieces.Length);
         var problems = new SortedSet<string>(StringComparer.Ordinal);
         if (problem != null)
@@ -216,11 +396,6 @@ public sealed class LevelGrowths
         for (var i = 0; i < pieces.Length; i++)
         {
             var piece = pieces[i];
-            if (isLeftOut(piece.Name.Path))
-            {
-                continue;
-            }
-
             if (boxes[i] is { } box)
             {
                 made.Add(new LevelPiece(StableId.None, piece.Name.Path, box, piece.Pose, Pose.Identity));
@@ -240,9 +415,9 @@ public sealed class LevelGrowths
             }
 
             problems.UnionWith(content!.Problems);
-            foreach (var part in content.InSize(piece.Size).Pieces)
+            foreach (var inside in content.InSize(piece.Size).Pieces)
             {
-                made.Add(part.In(piece.Name.Path, piece.Pose));
+                made.Add(inside.In(piece.Name.Path, piece.Pose));
             }
         }
 
@@ -296,6 +471,34 @@ public sealed class LevelGrowths
         public string? Problem;
         public bool IsShown;
         public GrownFrom From;
-        public HashSet<string> ByHand = [];
+        public Arrangement? Arranged;
+        public object? Own;
+        public Part? On;
     }
+
+    /// <summary>Some of the pieces, relative to what they belong to, with the shapes of those that are boxes.</summary>
+    private sealed record Part(ImmutableArray<Piece> Pieces, Solid?[] Boxes);
+
+    private sealed class PartBuilder(Pose around)
+    {
+        private readonly List<Solid?> _boxes = [];
+        private readonly ImmutableArray<Piece>.Builder _pieces = ImmutableArray.CreateBuilder<Piece>();
+
+        public void Add(in Piece piece, Solid? box)
+        {
+            _pieces.Add(around == Pose.Identity ? piece : piece with { Pose = around.ToLocal(piece.Pose) });
+            _boxes.Add(box);
+        }
+
+        public Part Build()
+        {
+            return new Part(_pieces.ToImmutable(), [.. _boxes]);
+        }
+    }
+
+    /// <param name="Of">The pieces that this is about.</param>
+    /// <param name="Changed">The names that were changed by hand, and whether they are removed.</param>
+    /// <param name="Rest">What still belongs to the living object itself.</param>
+    /// <param name="On">What goes with a changed piece.</param>
+    private sealed record Arrangement(ImmutableArray<Piece> Of, Dictionary<string, bool> Changed, Part Rest, Dictionary<string, Part> On);
 }

@@ -70,12 +70,28 @@ public readonly record struct GrownFrom(ImmutableArray<Vector3> Outline, float H
 /// <summary>
 ///     The object stands for one piece of the living object that it is a <see cref="GroupMember" /> of. What it has itself, such as
 ///     a <see cref="Pose" />, a <see cref="PrefabLink" />, a <see cref="SolidShape" /> or a <see cref="PieceMaterial" />, replaces
-///     that of the piece; the rest still grows.
+///     that of the piece; the rest still grows. What grows on the piece, by its name, belongs to this object too: it goes where the
+///     object goes, and is gone when the piece is removed.
 /// </summary>
 /// <param name="Piece">Which one. When nothing with this name grows any more, the object stays and is lost until it does.</param>
-/// <param name="IsRemoved">There is nothing in its place.</param>
+/// <param name="IsRemoved">There is nothing in its place, and nothing on it. The name can then also be one that only pieces further out begin with.</param>
 [Component("fluint.by-hand")]
 public readonly record struct ByHand(PieceName Piece, bool IsRemoved = false);
+
+/// <summary>What has become of a piece that was changed by hand.</summary>
+public enum ChangeState
+{
+    Shown,
+
+    /// <summary>Somebody took it away.</summary>
+    Removed,
+
+    /// <summary>Somebody took away what it grows on. It comes back together with that.</summary>
+    RemovedWithParent,
+
+    /// <summary>Nothing with its name grows any more.</summary>
+    Lost
+}
 
 /// <summary>What a piece is made of instead. Only together with <see cref="ByHand" />.</summary>
 [Component("fluint.piece-material")]
