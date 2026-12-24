@@ -12,7 +12,7 @@ using System.Globalization;
 namespace Fluint.Layer.Levels;
 
 /// <summary>
-///     Says which colour a material has as long as it has no texture: in pictures, on screen and in exported files.
+///     Says which colour a material has: in pictures, on screen and in exported files.
 ///     Stateless.
 /// </summary>
 /// <remarks>
@@ -26,6 +26,12 @@ public interface IMaterialPalette : IModule
 {
     /// <summary>The colour of a material in a level.</summary>
     MaterialColor ColorOf(LevelDocument document, string material);
+
+    /// <summary>
+    ///     What the image of a material is multiplied with: the colour that somebody chose for it, in the same order as for
+    ///     <see cref="ColorOf" />, or white. A guess from the name would only spoil an image that shows the material already.
+    /// </summary>
+    MaterialColor TintOf(LevelDocument document, string material);
 
     /// <summary>What the name suggests: green for grass, brown for wood, and always the same for the same name.</summary>
     MaterialColor Guess(string material);

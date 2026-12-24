@@ -1,0 +1,96 @@
+"""Draws the pictures in samples/materials/textures. Everything in them is calculated, so nobody else has rights to them.
+
+    python3 tools/make-sample-textures.py
+
+Needs nothing but Python. The pictures repeat without a seam, because all noise in them wraps around.
+"""
+import math, os, random, struct, zlib
+
+SIZE = 512
+FOLDER = os.path.join(os.path.dirname(__file__), "..", "samples", "materials", "textures")
+
+
+def noise(seed, cells, down=None):
+    """Smooth random numbers from 0 to 1 that repeat after the picture; `cells` across and `down` from top to bottom."""
+    down = down or cells
+    rng = random.Random(seed)
+    grid = [[rng.random() for _ in range(cells)] for _ in range(down)]
+
+    def at(x, y):
+        x, y = x / SIZE * cells, y / SIZE * down
+        i, j = int(x), int(y)
+        s, t = x - i, y - j
+        s, t = s * s * (3 - 2 * s), t * t * (3 - 2 * t)
+        a, b = grid[j % down], grid[(j + 1) % down]
+        top = a[i % cells] * (1 - s) + a[(i + 1) % cells] * s
+        return top * (1 - t) + (b[i % cells] * (1 - s) + b[(i + 1) % cells] * s) * t
+
+    return at
+
+
+def save(name, color):
+    rows = bytearray()
+    for y in range(SIZE):
+        rows.append(0)
+        for x in range(SIZE):
+            rows.extend(max(0, min(255, round(c))) for c in color(x, y))
+
+    def chunk(kind, content):
+        return struct.pack(">I", len(content)) + kind + content + struct.pack(">I", zlib.crc32(kind + content))
+
+    with open(os.path.join(FOLDER, name), "wb") as file:
+        file.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", SIZE, SIZE, 8, 2, 0, 0, 0))
+                   + chunk(b"IDAT", zlib.compress(bytes(rows), 9)) + chunk(b"IEND", b""))
+
+
+def brick():
+    """8 rows of 4 bricks, every second row moved by half a brick."""
+    fine, coarse = noise(1, 128), noise(2, 24)
+    shades = [[random.Random(row * 10 + column).random() for column in range(4)] for row in range(8)]
+
+    def color(x, y):
+        row = y // 64
+        across = (x + (64 if row % 2 else 0)) % SIZE
+        inside = min(across % 128, 127 - across % 128, y % 64, 63 - y % 64)
+        grain = fine(x, y) - 0.5 + (coarse(x, y) - 0.5) * 0.8
+        if inside < 4:
+            return [188 + grain * 26, 182 + grain * 26, 170 + grain * 26]
+        light = (0.82 + 0.3 * shades[row][across // 128] + grain * 0.22) * (0.86 if inside < 6 else 1)
+        return [172 * light, 88 * light, 66 * light]
+
+    return color
+
+
+def planks():
+    """4 boards that lie across, each with its own grain and one joint."""
+    grain = [noise(10 + board, 6, 128) for board in range(4)]
+    wave = noise(20, 5)
+
+    def color(x, y):
+        board, inside = y // 128, y % 128
+        joint = (x + board * 197) % SIZE
+        line = grain[board](x, (y + wave(x, y) * 22) % SIZE)
+        light = 0.8 + 0.09 * ((board * 3) % 4) + 0.26 * (line - 0.5)
+        if min(inside, 127 - inside) < 2 or joint < 3:
+            light *= 0.45
+        return [176 * light, 126 * light, 80 * light]
+
+    return color
+
+
+def grass():
+    layers = [(noise(30, 160), 0.5), (noise(31, 64), 0.3), (noise(32, 12), 0.35)]
+    yellow = noise(33, 20)
+
+    def color(x, y):
+        light = 0.95 + sum((layer(x, y) - 0.5) * weight * 1.6 for layer, weight in layers)
+        dry = yellow(x, y) ** 3 * 40
+        return [(92 + dry) * light, (140 + dry * 0.5) * light, 62 * light]
+
+    return color
+
+
+if __name__ == "__main__":
+    os.makedirs(FOLDER, exist_ok=True)
+    for name, color in (("brick.png", brick()), ("planks.png", planks()), ("grass.png", grass())):
+        save(name, color)

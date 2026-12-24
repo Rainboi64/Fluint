@@ -89,6 +89,33 @@ A material has the colour its name suggests: `grass` is green, `dark_oak` a dark
 
 To share a colour between levels, give the material a file: see [Materials](materials.md).
 
+## Images on faces
+
+A [material](materials.md#images) can have an image. Each face says how it lies there; nothing said means:
+
+- It is fixed to the **world**, along the nearest axes. So walls side by side continue the pattern, and a block that is moved slides under it. On floors, up in the image is north.
+- On a slope it is stretched a little, so that it still meets the walls beside it. `"align": "face"` measures along the slope instead.
+- A bent face has one direction for all its triangles, so the image has no crack.
+
+| Operation | |
+|---|---|
+| `move_image` | to the right and up, in metres, as seen from the front |
+| `turn_image` | counter-clockwise, around the middle of all faces meant |
+| `scale_image` | larger or smaller, from the same middle. `[-1, 1]` mirrors it |
+| `fit_image` | just as large as the face, or `across` and `up` times. Each face for itself |
+| `set_uv` | sets the values directly, and whether the image is fixed to the `world` or the `object` |
+
+```
+{"op": "fit_image", "objects": ["sign"], "faces": "south"}
+{"op": "scale_image", "objects": ["shell"], "faces": [3, 5], "factor": [2, 2]}
+```
+
+An image that is fixed to the object moves, turns and stretches with it. `fit_image` fixes it, so that it still fits afterwards. When only `space` is changed with `set_uv`, the image stays where it is. In a prefab "the world" is that of the prefab, so every copy looks the same.
+
+`scale` counts in the size that the material gives its image, and `offset` in metres of the image in that size. So a level does not have to change when the size in the material does.
+
+A person finds the same in Details, for the faces picked in [Edit mode](edit-mode.md).
+
 ## Building blocks
 
 `Fluint.Levels.Blocks` adds `create_door`, `create_window`, `create_gable_roof`, `create_railing` and `create_spiral_stairs`. Each makes a named group. A door or window is moved to the middle of the wall it is put into, which may run in any direction, and is refused where it does not fit.
@@ -117,6 +144,7 @@ context.Do("subtract", new { Objects = new[] { "house.south" }, Min = low, Max =
 | `ISolidTriangulator` | singleton | `Fluint.Levels.Queries` | replace |
 | `ILevelQueries` | singleton | `Fluint.Levels.Queries` | replace |
 | `IMaterialPalette` | singleton | `Fluint.Levels.Queries` | replace, to guess other colours |
+| `IMaterialImages` | singleton | `Fluint.Levels.Rendering` | replace, for images that come from somewhere else than a file |
 | `ILevelChecker` | singleton | `Fluint.Levels.Checks` | replace |
 | `ILevelRule` | instanced | `Fluint.Levels.Checks` | **add your own**: a new rule appears in `level-check` |
 | `ILevelExport` | singleton | `Fluint.Levels.Export` | replace |

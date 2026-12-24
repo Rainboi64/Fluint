@@ -42,7 +42,7 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
     private long _lookedAt = long.MinValue;
 
     private ShownChat? _shown;
-    private (long Version, StableId Chat, LevelDocument? Level, long Revision) _shownFor = (-1, default, null, 0);
+    private (long Version, StableId Chat, string User, LevelDocument? Level, long Revision) _shownFor = (-1, default, "", null, 0);
     private (string Name, long LookedAt, bool Has) _key = ("", 0, false);
 
     // Who answers a new chat: whoever answered the one before it.
@@ -460,7 +460,7 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
     {
         lock (World.Gate)
         {
-            var now = (World.Version, chat, workspace.Current, workspace.Current?.Revision ?? 0);
+            var now = (World.Version, chat, workspace.Map.User, workspace.Current, workspace.Current?.Revision ?? 0);
             if (now != _shownFor)
             {
                 (_shown, _shownFor) = (ShownChat.Of(World, chat, workspace.Map.User, workspace.Current), now);

@@ -37,7 +37,7 @@ public class ArticleTests
         host.Do("""{"op":"set_growth","objects":["tower"],"settings":{"floors":4}}""");
         Assert.Equal(["floor 1", "floor 2", "floor 3", "floor 4"], Pieces().Select(piece => piece.Name.Path));
         var glass = Assert.Single(host.Level.Objects().SelectMany(entity => host.Level.PiecesOf(entity)), piece => piece.Solid?.Faces[0].Material == "glass");
-        Assert.Equal(new Vector3(4, 3, 3), glass.Bounds().Min with { X = 4, Z = 3 });
+        Assert.Equal(new Vector3(4, 3, 3), glass.Bounds()!.Value.Min with { X = 4, Z = 3 });
 
         Layer.Ecs.Entity Tower()
         {

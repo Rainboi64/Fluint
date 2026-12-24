@@ -105,12 +105,25 @@ public interface ILevelExporter : IModule
 /// <param name="Materials">The names of all materials in use, sorted.</param>
 public sealed record ExportScene(IReadOnlyList<ExportNode> Nodes, IReadOnlyList<string> Materials)
 {
-    /// <summary>The colour of every material in <see cref="Materials" />, for formats that can hold one.</summary>
+    /// <summary>
+    ///     The colour of every material in <see cref="Materials" />, for formats that can hold one. With an image it is what the
+    ///     image is multiplied with, so it is white when nobody chose a colour.
+    /// </summary>
     public IReadOnlyDictionary<string, MaterialColor> Colors
     {
         get;
         init;
     } = new Dictionary<string, MaterialColor>();
+
+    /// <summary>
+    ///     The images of those that have one, by the name of the material. Materials that show the same picture have the same object
+    ///     here, so it has to be written only once.
+    /// </summary>
+    public IReadOnlyDictionary<string, ExportImage> Images
+    {
+        get;
+        init;
+    } = new Dictionary<string, ExportImage>();
 
     /// <summary>The parts of those that have a file, as they are written there, for formats that can hold data of the application.</summary>
     public IReadOnlyDictionary<string, PropertyMap> Parts
@@ -119,6 +132,14 @@ public sealed record ExportScene(IReadOnlyList<ExportNode> Nodes, IReadOnlyList<
         init;
     } = new Dictionary<string, PropertyMap>();
 }
+
+/// <summary>A picture that goes with an exported level.</summary>
+/// <param name="Name">
+///     A file name with its ending, <c>.png</c> or <c>.jpg</c>: letters, digits, - and _ only, and not the same for any two. For a
+///     file beside the exported one put the name of that in front, because several exports share a folder.
+/// </param>
+/// <param name="Content">The finished file.</param>
+public sealed record ExportImage(string Name, byte[] Content);
 
 /// <summary>One object of an exported level.</summary>
 public sealed record ExportNode
@@ -220,5 +241,5 @@ public sealed record ExportPolygon(string Material, Vector3 Normal, ImmutableArr
 
 /// <summary>A corner of a face.</summary>
 /// <param name="Position">Relative to the node's pose.</param>
-/// <param name="Uv">The texture coordinate, v growing upwards.</param>
+/// <param name="Uv">The texture coordinate, v growing upwards. From 0 to 1 is the image once, or a metre when there is none.</param>
 public readonly record struct ExportCorner(Vector3 Position, Vector2 Uv);

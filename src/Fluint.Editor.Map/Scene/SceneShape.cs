@@ -39,7 +39,8 @@ internal sealed record SceneShape(Vector3[] Points, Vector3[] Core, (int From, i
             points.AddRange(part.Points);
             core.AddRange(piece.Solid != null ? part.Points : [piece.Pose.Position]);
             edges.AddRange(part.Edges.Select(edge => (edge.From + first, edge.To + first)));
-            faces.AddRange(part.Faces.Select(face => face with { Corners = Array.ConvertAll(face.Corners, corner => corner + first), IsMarker = isMarker }));
+            faces.AddRange(part.Faces.Select(face => face with { Corners = Array.ConvertAll(face.Corners, corner => corner + first), IsMarker = isMarker,
+                Skin = face.Skin with { Pose = piece.TexturePose } }));
         }
 
         var all = points.ToArray();

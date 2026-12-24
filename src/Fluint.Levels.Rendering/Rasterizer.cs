@@ -39,14 +39,19 @@ internal sealed class Rasterizer
         return _owners[y * Canvas.Width + x];
     }
 
-    public void Fill(ScenePolygon polygon, Color color)
+    /// <param name="polygon">What to draw. Its image is used when it has one.</param>
+    /// <param name="finish">Makes the colour of the picture from that of the material, for example darker.</param>
+    public void Fill(ScenePolygon polygon, Func<Color, Color> finish)
     {
+        var color = finish(polygon.Color);
         for (var i = 0; i < polygon.Triangles.Length; i += 3)
         {
-            var corners = new List<Double3>(4);
+            var corners = new List<ViewCorner>(4);
             for (var j = 0; j < 3; j++)
             {
-                corners.Add(_camera.ToView(polygon.Corners[polygon.Triangles[i + j]]));
+                var corner = polygon.Triangles[i + j];
+                var (u, v) = polygon.Skin?.Coordinates[corner] ?? default;
+                corners.Add(new ViewCorner(_camera.ToView(polygon.Corners[corner]), u, v));
             }
 
             if (_camera.IsPerspective)
@@ -57,8 +62,7 @@ internal sealed class Rasterizer
             // Cutting off a corner leaves four corners: two triangles.
             for (var j = 2; j < corners.Count; j++)
             {
-                FillTriangle(_camera.ToScreen(corners[0]), _camera.ToScreen(corners[j - 1]), _camera.ToScreen(corners[j]),
-                    color, polygon.Owner);
+                FillTriangle(corners[0], corners[j - 1], corners[j], color, polygon.Skin, finish, polygon.Owner);
             }
         }
     }
@@ -138,8 +142,9 @@ internal sealed class Rasterizer
         return false;
     }
 
-    private void FillTriangle(ScreenPoint a, ScreenPoint b, ScreenPoint c, Color color, int owner)
+    private void FillTriangle(ViewCorner first, ViewCorner second, ViewCorner third, Color color, SceneSkin? skin, Func<Color, Color> finish, int owner)
     {
+        var (a, b, c) = (_camera.ToScreen(first.At), _camera.ToScreen(second.At), _camera.ToScreen(third.At));
         var area = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
         if (Math.Abs(area) < 1e-9)
         {
@@ -170,26 +175,53 @@ internal sealed class Rasterizer
                 {
                     _nearness[i] = nearness;
                     _owners[i] = owner;
-                    Canvas.Blend(x, y, color);
+                    Canvas.Blend(x, y, skin == null ? color : finish(ColorAt(px, py)));
                 }
             }
         }
+
+        return;
+
+        Color ColorAt(double px, double py)
+        {
+            var (u, v) = CoordinateAt(px, py);
+            var (uRight, vRight) = CoordinateAt(px + 1, py);
+            var (uDown, vDown) = CoordinateAt(px, py + 1);
+            return skin!.Texture.At(u, v, (uRight - u, vRight - v), (uDown - u, vDown - v)).Times(skin.Tint);
+        }
+
+        (double U, double V) CoordinateAt(double px, double py)
+        {
+            var wc = ((b.X - a.X) * (py - a.Y) - (b.Y - a.Y) * (px - a.X)) / area;
+            var wb = ((px - a.X) * (c.Y - a.Y) - (py - a.Y) * (c.X - a.X)) / area;
+            var wa = 1 - wb - wc;
+            if (_camera.IsPerspective)
+            {
+                // What is farther away is smaller in the picture, so equal steps there are not equal steps on the wall.
+                (wa, wb, wc) = (wa * a.Nearness, wb * b.Nearness, wc * c.Nearness);
+                var sum = Math.Max(wa + wb + wc, 1e-9);
+                (wa, wb, wc) = (wa / sum, wb / sum, wc / sum);
+            }
+
+            return (wa * first.U + wb * second.U + wc * third.U, wa * first.V + wb * second.V + wc * third.V);
+        }
     }
 
-    private static List<Double3> ClipNear(List<Double3> corners)
+    private static List<ViewCorner> ClipNear(List<ViewCorner> corners)
     {
-        var kept = new List<Double3>(4);
+        var kept = new List<ViewCorner>(4);
         for (var i = 0; i < corners.Count; i++)
         {
             var (a, b) = (corners[i], corners[(i + 1) % corners.Count]);
-            if (a.Z >= Camera.Near)
+            if (a.At.Z >= Camera.Near)
             {
                 kept.Add(a);
             }
 
-            if (a.Z >= Camera.Near != b.Z >= Camera.Near)
+            if (a.At.Z >= Camera.Near != b.At.Z >= Camera.Near)
             {
-                kept.Add(a + (b - a) * ((Camera.Near - a.Z) / (b.Z - a.Z)));
+                var t = (Camera.Near - a.At.Z) / (b.At.Z - a.At.Z);
+                kept.Add(new ViewCorner(a.At + (b.At - a.At) * t, a.U + (b.U - a.U) * t, a.V + (b.V - a.V) * t));
             }
         }
 
@@ -234,4 +266,7 @@ internal sealed class Rasterizer
             return new ScreenPoint(a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t, a.Nearness + (b.Nearness - a.Nearness) * t);
         }
     }
+
+    /// <summary>A corner as the camera sees it, and the place in the image that belongs there.</summary>
+    private readonly record struct ViewCorner(Double3 At, double U, double V);
 }

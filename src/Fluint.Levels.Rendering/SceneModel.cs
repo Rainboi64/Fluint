@@ -10,11 +10,19 @@ using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Materials;
 
 namespace Fluint.Levels.Rendering;
 
 /// <param name="Owner">Index into <see cref="SceneModel.Names" />.</param>
-internal sealed record ScenePolygon(Double3[] Corners, int[] Triangles, Double3 Normal, Color Color, bool IsCut, int Owner);
+internal sealed record ScenePolygon(Double3[] Corners, int[] Triangles, Double3 Normal, Color Color, bool IsCut, int Owner, SceneSkin? Skin = null);
+
+/// <summary>The image on a polygon.</summary>
+/// <param name="Coordinates">The place in the image for each corner, in repeats.</param>
+internal sealed record SceneSkin(Texture Texture, Color Tint, (double U, double V)[] Coordinates);
+
+/// <summary>What a material looks like. The texture is null when it has no image, or it cannot be shown.</summary>
+internal sealed record SceneMaterial(Color Color, Color Tint, MaterialImage? Image = null, Texture? Texture = null);
 
 /// <summary>An edge between two faces. The normals are null where a face is missing.</summary>
 internal sealed record SceneEdge(Double3 A, Double3 B, Double3? Left, Double3? Right);
@@ -41,11 +49,11 @@ internal sealed class SceneModel
     public List<string> CutAway { get; } = [];
 
     public static SceneModel Build(LevelDocument document, LevelViewOptions options, ISolidSplitter splitter,
-        ISolidTriangulator triangulator, IMaterialPalette palette)
+        ISolidTriangulator triangulator, Func<string, SceneMaterial> findMaterial)
     {
         var scene = new SceneModel();
         var owners = new Dictionary<Entity, int>();
-        var colors = new Dictionary<string, Color>();
+        var materials = new Dictionary<string, SceneMaterial>();
 
         // Everything in front of this plane is left out.
         SolidPlane? section = options.Section is { } at
@@ -70,7 +78,7 @@ internal sealed class SceneModel
             {
                 if (piece.Solid != null)
                 {
-                    scene.AddSolid(piece.Solid, piece.Pose, section, () => OwnerOf(entity), ColorOf, splitter, triangulator);
+                    scene.AddSolid(piece.Solid, piece.Pose, piece.TexturePose, section, () => OwnerOf(entity), MaterialOf, splitter, triangulator);
                 }
                 else if (section is { } plane && plane.DistanceTo(piece.Pose.Position) > 0)
                 {
@@ -85,15 +93,14 @@ internal sealed class SceneModel
 
         return scene;
 
-        Color ColorOf(string material)
+        SceneMaterial MaterialOf(string name)
         {
-            if (!colors.TryGetValue(material, out var color))
+            if (!materials.TryGetValue(name, out var material))
             {
-                var (r, g, b) = palette.ColorOf(document, material);
-                colors.Add(material, color = new Color(r / 255f, g / 255f, b / 255f));
+                materials.Add(name, material = findMaterial(name));
             }
 
-            return color;
+            return material;
         }
 
         int OwnerOf(Entity entity)
@@ -118,7 +125,7 @@ internal sealed class SceneModel
         }
     }
 
-    private void AddSolid(Solid solid, Pose pose, SolidPlane? section, Func<int> findOwner, Func<string, Color> colorOf,
+    private void AddSolid(Solid solid, Pose pose, Pose texturePose, SolidPlane? section, Func<int> findOwner, Func<string, SceneMaterial> materialOf,
         ISolidSplitter splitter, ISolidTriangulator triangulator)
     {
         var cut = new HashSet<int>();
@@ -143,8 +150,12 @@ internal sealed class SceneModel
             var normal = pose.DirectionToWorld(solid.Normal(face)).Normalized();
             normals.Add(face.Id, normal);
             var isCut = cut.Contains(face.Id);
+            var material = materialOf(face.Material);
+            var skin = material.Texture == null || isCut ? null
+                : new SceneSkin(material.Texture, material.Tint, solid.Corners(face)
+                    .Select(corner => material.Image!.CoordinateAt(face.Mapping.Project(corner, solid.Normal(face), texturePose))).ToArray());
             Polygons.Add(new ScenePolygon(solid.Corners(face).Select(pose.ToWorld).ToArray(),
-                triangulator.Triangulate(solid, face), normal, colorOf(face.Material), isCut, owner));
+                triangulator.Triangulate(solid, face), normal, material.Color, isCut, owner, skin));
         }
 
         var halfEdges = solid.Topology.HalfEdges;

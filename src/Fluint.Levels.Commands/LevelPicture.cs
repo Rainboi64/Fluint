@@ -8,6 +8,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Levels.Commands;
@@ -16,10 +18,17 @@ namespace Fluint.Levels.Commands;
                           "top, front (seen from the south) and side (seen from the west, z to the right) are drawings with a grid, " +
                           "coordinates in metres and names; perspective is shaded 3D.",
     Access = CommandAccess.Write)]
+[CommandThread(CommandThread.Caller)]
 public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRenderer? renderer = null,
-    ILevelEditor? editor = null, IVirtualFileSystem? project = null, IPrefabs? prefabs = null) : LevelCommand<LevelPicture.Arguments>(workspace, prefabs)
+    ILevelEditor? editor = null, IVirtualFileSystem? project = null, IPrefabs? prefabs = null,
+    IMaterialImages? images = null, IMainThreadDispatcher? dispatcher = null) : LevelCommand<LevelPicture.Arguments>(workspace, prefabs)
 {
     protected override CommandResult Execute(Arguments arguments)
+    {
+        return WithImages(images, dispatcher, () => Draw(arguments));
+    }
+
+    private CommandResult Draw(Arguments arguments)
     {
         LevelBounds? focus = null;
         foreach (var entity in arguments.Focus.Length == 0 ? [] : Need(editor).Find(Session, arguments.Focus))

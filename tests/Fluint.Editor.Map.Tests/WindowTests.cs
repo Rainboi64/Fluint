@@ -10,6 +10,7 @@ using Fluint.Layer.Approvals;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
@@ -492,6 +493,80 @@ public sealed class WindowTests : IDisposable
         _lab.Panels.Press("map.details", "edit.leave");
         _lab.Frame(2);
         Assert.False(Map.Edit.IsOn);
+    }
+
+    [Fact]
+    public void DetailsPlacesTheImageOfThePickedFaces_InOneStepEach()
+    {
+        Box("crate", new V3(0, 0, 0), new V3(2, 2, 2));
+        _lab.Project.Write("materials/brick.material", "{\"fluint_material\": 1, \"surface\": {\"width\": 0.5, \"height\": 0.25}}"u8.ToArray());
+        Select("crate");
+        _lab.Press(Key.Tab, ImGuiKey.Tab);
+        _lab.Frame(2);
+        Assert.DoesNotContain(_lab.Panels.Read("map.details").Controls, control => control.Id?.StartsWith("face.", StringComparison.Ordinal) == true);
+        _lab.Panels.Set("map.details", "edit.kind", "Faces");
+        _lab.Frame(2);
+        _lab.Panels.Press("map.details", "edit.all");
+        _lab.Frame(2);
+        var steps = Session.History.Undo.Count;
+
+        Set("face.material", "brick");
+        Assert.All(Faces(), face => Assert.Equal("brick", face.Material));
+        Assert.Equal(0.5, Convert.ToDouble(Control("map.details", "face.size.x").Value), 5);
+        Set("face.size.x", "1");
+        Assert.All(Faces(), face => Assert.Equal(new Layer.Mathematics.Vector2(2, 1), face.Mapping.Scale));
+        Set("face.turn", "30");
+        Assert.All(Faces(), face => Assert.Equal(30, face.Mapping.Rotation, 3));
+        Set("face.shift.y", "0.125");
+        Assert.Equal(0.125, Convert.ToDouble(Control("map.details", "face.shift.y").Value), 4);
+        Assert.All(Faces(), face => Assert.Equal(-0.125f, face.Mapping.Offset.Y));
+        Set("face.fixed", "true");
+        Assert.All(Faces(), face => Assert.Equal(TextureSpace.Object, face.Mapping.Space));
+        Set("face.along", "true");
+        Assert.All(Faces(), face => Assert.Equal(TextureAlign.Face, face.Mapping.Align));
+        Press("face.fit");
+        Press("face.reset");
+        Assert.All(Faces(), face => Assert.Equal(TextureMapping.Default, face.Mapping));
+        Assert.Equal(steps + 8, Session.History.Undo.Count);
+        Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));
+        return;
+
+        void Set(string field, string value)
+        {
+            _lab.Panels.Set("map.details", Control("map.details", field).Id!, value);
+            _lab.Frame(4);
+        }
+
+        void Press(string button)
+        {
+            _lab.Panels.Press("map.details", button);
+            _lab.Frame(4);
+        }
+    }
+
+    [Fact]
+    public void FacesWithDifferentImagesGetTheSameTurn()
+    {
+        Box("crate", new V3(0, 0, 0), new V3(2, 2, 2));
+        var ids = Faces().Select(face => face.Id).ToList();
+        Assert.True(_lab.Map.ExecuteJson($$"""{"op":"turn_image","objects":["crate"],"faces":[{{ids[0]}}],"degrees":70}""")!.Ok);
+        Select("crate");
+        _lab.Press(Key.Tab, ImGuiKey.Tab);
+        _lab.Panels.Set("map.details", "edit.kind", "Faces");
+        _lab.Frame(2);
+        _lab.Panels.Press("map.details", "edit.all");
+        _lab.Frame(2);
+        var steps = Session.History.Undo.Count;
+        _lab.Panels.Set("map.details", Control("map.details", "face.turn").Id!, "45");
+        _lab.Frame(4);
+        Assert.All(Faces(), face => Assert.Equal(45, face.Mapping.Rotation, 3));
+        Assert.Equal(steps + 1, Session.History.Undo.Count);
+    }
+
+    private IReadOnlyList<SolidFace> Faces()
+    {
+        Assert.True(Map.Document.TryGetSolid(Assert.Single(Map.Document.FindByName("crate")), out var solid));
+        return [.. solid.Faces];
     }
 
     [Fact]

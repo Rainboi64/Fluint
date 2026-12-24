@@ -29,7 +29,7 @@ public sealed class GlbExporter : ILevelExporter
 
     public LevelExportResult Export(ExportScene scene, LevelExportOptions options)
     {
-        var (json, binary) = GltfWriter.Write(scene, null);
+        var (json, binary) = GltfWriter.Write(scene, null, null);
         var text = Padded(Encoding.UTF8.GetBytes(json.ToJsonString()), (byte)' ');
 
         using var stream = new MemoryStream();
@@ -72,7 +72,7 @@ public sealed class GltfExporter : ILevelExporter
     public LevelExportResult Export(ExportScene scene, LevelExportOptions options)
     {
         var binaryName = options.Name + ".bin";
-        var (json, binary) = GltfWriter.Write(scene, Uri.EscapeDataString(binaryName));
+        var (json, binary) = GltfWriter.Write(scene, Uri.EscapeDataString(binaryName), image => Uri.EscapeDataString(FileFor(image)));
         var text = Encoding.UTF8.GetBytes(json.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
         var files = new List<LevelExportFile> { new(options.Name + ".gltf", text) };
         if (binary.Length > 0)
@@ -80,7 +80,13 @@ public sealed class GltfExporter : ILevelExporter
             files.Add(new LevelExportFile(binaryName, binary));
         }
 
+        files.AddRange(scene.Images.Values.Distinct().Select(image => new LevelExportFile(FileFor(image), image.Content)));
         return new LevelExportResult(files, []);
+
+        string FileFor(ExportImage image)
+        {
+            return $"{options.Name}.{image.Name}";
+        }
     }
 }
 
@@ -95,8 +101,16 @@ internal static class GltfWriter
     private const int VertexData = 34962;
     private const int IndexData = 34963;
 
-    public static (JsonObject Json, byte[] Binary) Write(ExportScene scene, string? binaryUri)
+    private const int Linear = 9729;
+    private const int LinearMipmapLinear = 9987;
+    private const int Repeat = 10497;
+
+    /// <param name="scene">What to write.</param>
+    /// <param name="binaryUri">Where the numbers are, or null when they are in the same file.</param>
+    /// <param name="imageUri">The same for each image.</param>
+    public static (JsonObject Json, byte[] Binary) Write(ExportScene scene, string? binaryUri, Func<ExportImage, string>? imageUri)
     {
+        var images = scene.Images.Values.Distinct().ToList();
         var positions = new NumberBuffer();
         var normals = new NumberBuffer();
         var uvs = new NumberBuffer();
@@ -168,6 +182,22 @@ internal static class GltfWriter
             buffer.CopyTo(binary);
         }
 
+        var pictures = new JsonArray();
+        foreach (var image in images)
+        {
+            var type = image.Name.EndsWith(".png", StringComparison.Ordinal) ? "image/png" : "image/jpeg";
+            if (imageUri != null)
+            {
+                pictures.Add(new JsonObject { ["name"] = image.Name, ["uri"] = imageUri(image), ["mimeType"] = type });
+                continue;
+            }
+
+            pictures.Add(new JsonObject { ["name"] = image.Name, ["bufferView"] = views.Count, ["mimeType"] = type });
+            views.Add(new JsonObject { ["buffer"] = 0, ["byteOffset"] = binary.Length, ["byteLength"] = image.Content.Length });
+            binary.Write(image.Content);
+            binary.Write(new byte[(4 - image.Content.Length % 4) % 4]); // Whatever follows starts at a multiple of four.
+        }
+
         var json = new JsonObject
         {
             ["asset"] = new JsonObject { ["version"] = "2.0", ["generator"] = "Fluint" },
@@ -177,10 +207,17 @@ internal static class GltfWriter
 
         // The format does not allow empty lists.
         AddIfAny("nodes", nodes);
-        AddIfAny("materials", new JsonArray(scene.Materials.Select(name => WriteMaterial(name, scene.Colors.GetValueOrDefault(name), scene.Parts.GetValueOrDefault(name))).ToArray<JsonNode?>()));
+        AddIfAny("materials", new JsonArray(scene.Materials.Select(name => WriteMaterial(name, scene.Colors.GetValueOrDefault(name), scene.Parts.GetValueOrDefault(name),
+            scene.Images.TryGetValue(name, out var image) ? images.IndexOf(image) : null)).ToArray<JsonNode?>()));
         AddIfAny("meshes", meshes);
         AddIfAny("accessors", accessors);
         AddIfAny("bufferViews", views);
+        AddIfAny("images", pictures);
+        AddIfAny("textures", new JsonArray(images.Select((_, index) => new JsonObject { ["sampler"] = 0, ["source"] = index }).ToArray<JsonNode?>()));
+        AddIfAny("samplers", images.Count == 0 ? [] : new JsonArray(new JsonObject
+        {
+            ["magFilter"] = Linear, ["minFilter"] = LinearMipmapLinear, ["wrapS"] = Repeat, ["wrapT"] = Repeat
+        }));
         if (binary.Length > 0)
         {
             var file = new JsonObject { ["byteLength"] = binary.Length };
@@ -268,7 +305,7 @@ internal static class GltfWriter
         return roots.Length == 0 ? [] : new JsonObject { ["nodes"] = new JsonArray(roots.Select(i => (JsonNode)i).ToArray()) };
     }
 
-    private static JsonNode WriteMaterial(string name, MaterialColor color, PropertyMap? parts)
+    private static JsonNode WriteMaterial(string name, MaterialColor color, PropertyMap? parts, int? texture)
     {
         var (r, g, b) = color.ToLinear();
         var material = new JsonObject
@@ -279,6 +316,11 @@ internal static class GltfWriter
                 ["baseColorFactor"] = new JsonArray(r, g, b, 1), ["metallicFactor"] = 0, ["roughnessFactor"] = 1
             }
         };
+        if (texture is { } index)
+        {
+            material["pbrMetallicRoughness"]!["baseColorTexture"] = new JsonObject { ["index"] = index };
+        }
+
         if (parts != null)
         {
             // Whoever reads the file can look for "fire" without knowing Fluint, as with the properties of an entity.

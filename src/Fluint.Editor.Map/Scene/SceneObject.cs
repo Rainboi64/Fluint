@@ -20,7 +20,34 @@ namespace Fluint.Editor.Map.Scene;
 /// <param name="Triangles">Positions in <paramref name="Corners" />, three per triangle.</param>
 /// <param name="Material">The name of its material.</param>
 /// <param name="IsMarker">Whether it is a side of the diamond that stands for an entity.</param>
-public sealed record SceneFace(Vector3 Normal, int[] Corners, int[] Triangles, string Material, bool IsMarker = false);
+public sealed record SceneFace(Vector3 Normal, int[] Corners, int[] Triangles, string Material, bool IsMarker = false)
+{
+    /// <summary>How an image would lie on it.</summary>
+    public SceneSkin Skin
+    {
+        get;
+        init;
+    }
+}
+
+/// <summary>What the place in an image is calculated from. Only faces that show one need it, so it is done when somebody asks.</summary>
+/// <param name="Solid">The block the face belongs to.</param>
+/// <param name="Face">Its position in the faces of the block.</param>
+/// <param name="Pose">Where the block is as far as images are concerned, see <see cref="LevelPiece.TexturePose" />.</param>
+public readonly record struct SceneSkin(Solid? Solid, int Face, Pose Pose)
+{
+    /// <summary>What <see cref="TextureMapping.Project" /> says for a corner of the face.</summary>
+    public (double U, double V) At(int corner)
+    {
+        if (Solid == null)
+        {
+            return default;
+        }
+
+        var face = Solid.Faces[Face];
+        return face.Mapping.Project(Solid.Position(face.Vertices[corner]), Solid.Normal(face), Pose);
+    }
+}
 
 /// <summary>
 ///     One object of the level in the form that views need: corners in world space, each line once, faces cut into
@@ -228,7 +255,7 @@ public sealed class SceneObject
         if (sameShape)
         {
             // Only moved or turned: which corners belong together stays, and that is the expensive part.
-            Faces = Faces.Select((face, i) => face with { Normal = Normal(solid, i, pose) }).ToArray();
+            Faces = Faces.Select((face, i) => face with { Normal = Normal(solid, i, pose), Skin = new SceneSkin(solid, i, pose) }).ToArray();
             return;
         }
 
@@ -240,7 +267,7 @@ public sealed class SceneObject
 
         Edges = solid.Topology.Edges.Select(edge => (index[edge.A], index[edge.B])).ToArray();
         Faces = solid.Faces.Select((face, i) => new SceneFace(Normal(solid, i, pose),
-            face.Vertices.Select(id => index[id]).ToArray(), triangulator.Triangulate(solid, face), face.Material)).ToArray();
+            face.Vertices.Select(id => index[id]).ToArray(), triangulator.Triangulate(solid, face), face.Material) { Skin = new SceneSkin(solid, i, pose) }).ToArray();
     }
 
     private static Vector3 Normal(Solid solid, int face, Pose pose)

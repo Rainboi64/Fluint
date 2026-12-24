@@ -10,6 +10,7 @@ using System.Linq;
 using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map.Rendering;
@@ -18,14 +19,16 @@ namespace Fluint.Editor.Map.Rendering;
 /// <remarks>
 ///     One buffer per object would mean thousands of draw calls; one buffer for everything would mean copying the whole
 ///     level whenever a single crate moves. So the objects are packed into chunks, and only a chunk with a changed object
-///     in it is copied again. The colours are in there too, so a changed theme or material colour copies all of them.
+///     in it is copied again. The colours are in there too, so a changed theme or material copies all of them. Images are not:
+///     they come and go without that.
 /// </remarks>
-internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette materials) : IDisposable
+internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette materials, MaterialTextures textures) : IDisposable
 {
     public const int ChunkSize = 64;
 
     private readonly List<Chunk> _chunks = [];
     private readonly Dictionary<string, Vector3> _materialColors = [];
+    private readonly Dictionary<string, MaterialImage?> _materialImages = [];
     private readonly HashSet<SceneObject> _present = [];
     private readonly Dictionary<SceneObject, int> _slots = [];
     private int _materialVersion = -1;
@@ -41,17 +44,33 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
 
     public IEnumerable<LineBatch> Batches => _chunks.Select(chunk => chunk.Batch);
 
+    /// <summary>The faces that show an image.</summary>
+    public IEnumerable<SkinBatch> Skins => _chunks.Select(chunk => chunk.Skins);
+
+    /// <summary>The materials of those faces.</summary>
+    public IReadOnlySet<string> SkinMaterials
+    {
+        get;
+        private set;
+    } = new SortedSet<string>(StringComparer.Ordinal);
+
     public void Update(MapScene scene, Palette palette)
     {
         var isRecoloured = palette.Version != _paletteVersion || scene.MaterialVersion != _materialVersion;
-        if (scene.Version == _version && !isRecoloured)
+        if (scene.Version != _version || isRecoloured)
         {
-            return;
+            Fill(scene, palette, isRecoloured);
         }
 
+        textures.Update(scene.Document, SkinMaterials, isRecoloured);
+    }
+
+    private void Fill(MapScene scene, Palette palette, bool isRecoloured)
+    {
         if (isRecoloured)
         {
             _materialColors.Clear();
+            _materialImages.Clear();
         }
 
         (_version, _paletteVersion, _materialVersion) = (scene.Version, palette.Version, scene.MaterialVersion);
@@ -60,10 +79,12 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         {
             if (isRecoloured || chunk.IsChanged())
             {
-                chunk.Fill(palette, material => ColorOf(scene, palette, material));
+                chunk.Fill(palette, material => ColorOf(scene, palette, material), ImageOf);
                 Uploads++;
             }
         }
+
+        SkinMaterials = new SortedSet<string>(Skins.SelectMany(skins => skins.Materials), StringComparer.Ordinal);
     }
 
     // The colour of a material belongs to the level; only what has no material looks as the theme says.
@@ -83,11 +104,23 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         return color;
     }
 
+    // Only whether there is one and its size count here. Both come from the file of the material.
+    private MaterialImage? ImageOf(string material)
+    {
+        if (!_materialImages.TryGetValue(material, out var image))
+        {
+            _materialImages.Add(material, image = textures.ImageOf(material));
+        }
+
+        return image;
+    }
+
     public void Dispose()
     {
         foreach (var chunk in _chunks)
         {
             chunk.Batch.Dispose();
+            chunk.Skins.Dispose();
         }
     }
 
@@ -118,7 +151,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
 
             if (free == _chunks.Count * ChunkSize)
             {
-                _chunks.Add(new Chunk(new LineBatch(factory)));
+                _chunks.Add(new Chunk(new LineBatch(factory), new SkinBatch(factory)));
             }
 
             _chunks[free / ChunkSize].Items[free % ChunkSize] = item;
@@ -126,11 +159,13 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         }
     }
 
-    private sealed class Chunk(LineBatch batch)
+    private sealed class Chunk(LineBatch batch, SkinBatch skins)
     {
         private readonly (SceneObject? Item, int Version)[] _filled = new (SceneObject?, int)[ChunkSize];
 
         public LineBatch Batch => batch;
+
+        public SkinBatch Skins => skins;
 
         public SceneObject?[] Items
         {
@@ -150,34 +185,42 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
             return false;
         }
 
-        public void Fill(Palette palette, Func<string, Vector3> colorOf)
+        public void Fill(Palette palette, Func<string, Vector3> colorOf, Func<string, MaterialImage?> imageOf)
         {
             batch.Clear();
+            skins.Clear();
             for (var i = 0; i < ChunkSize; i++)
             {
                 var item = Items[i];
                 _filled[i] = (item, item?.Version ?? 0);
                 if (item is { IsHidden: false })
                 {
-                    Add(batch, palette, colorOf, item);
+                    Add(batch, skins, palette, colorOf, imageOf, item);
                 }
             }
 
             batch.Upload();
+            skins.Upload();
         }
     }
 
     /// <summary>One object with its usual colours.</summary>
-    public void Add(LineBatch batch, MapScene scene, Palette palette, SceneObject item)
+    public void Add(LineBatch batch, SkinBatch skins, MapScene scene, Palette palette, SceneObject item)
     {
-        Add(batch, palette, material => ColorOf(scene, palette, material), item);
+        Add(batch, skins, palette, material => ColorOf(scene, palette, material), ImageOf, item);
     }
 
-    private static void Add(LineBatch batch, Palette palette, Func<string, Vector3> colorOf, SceneObject item)
+    private static void Add(LineBatch batch, SkinBatch skins, Palette palette, Func<string, Vector3> colorOf, Func<string, MaterialImage?> imageOf, SceneObject item)
     {
         AddLines(batch, item, item.Class == null ? palette.Wire : palette.Entity, 1);
         foreach (var face in item.Faces)
         {
+            if (item.Class == null && !face.IsMarker && imageOf(face.Material) is { } image)
+            {
+                skins.Add(item, face, image);
+                continue;
+            }
+
             var color = item.Class != null || face.IsMarker ? Palette.Rgb(palette.Entity) : colorOf(face.Material);
             AddFace(batch, item, face, new Vector4(Palette.Shade(color, face.Normal), 1));
         }
