@@ -58,7 +58,7 @@ public sealed class SelectTool : IMapTool
     private Vector2 _lastClick = new(float.NaN, float.NaN);
     private List<MapHit> _pressHits = [];
     private Vector2 _pressPoint;
-    private LevelView _pressView;
+    private string _pressView = "";
     private GizmoPart? _part;
 
     // How the selection was when the drag began. Every move calculates from this, never from the move before.
@@ -189,7 +189,7 @@ public sealed class SelectTool : IMapTool
     {
         if (_drag == Drag.Marquee)
         {
-            if (painter.View.Kind == _pressView)
+            if (painter.View.Id == _pressView)
             {
                 painter.Rectangle(_pressPoint, _marqueeEnd, ThemeColor.Accent, _marqueeEnd.X < _pressPoint.X);
             }
@@ -202,7 +202,7 @@ public sealed class SelectTool : IMapTool
             return;
         }
 
-        var isHere = painter.View.Kind == context.View.Kind;
+        var isHere = painter.View.Id == context.View.Id;
         if (painter.View.IsFlat)
         {
             var (min, max) = BoxHandles.Rectangle(painter.View, box);
@@ -294,12 +294,12 @@ public sealed class SelectTool : IMapTool
     {
         _drag = Drag.Pressed;
         _pressPoint = _marqueeEnd = pointer;
-        if (_pressView != context.View.Kind)
+        if (_pressView != context.View.Id)
         {
             _lastClick = new Vector2(float.NaN, float.NaN); // The same place in another view is another place.
         }
 
-        _pressView = context.View.Kind;
+        _pressView = context.View.Id;
         _isSecondPress = _sinceClick <= DoubleClick && Vector2.Distance(_lastClick, pointer) <= DoubleClickReach;
         _pressHits = [.. context.Pick(pointer)];
         (_handle, _knob, _part) = (_hotHandle, _hotKnob, _hotPart);
@@ -458,7 +458,7 @@ public sealed class SelectTool : IMapTool
         if (context.Scroll != 0)
         {
             // Shift already means "one direction only" here, so there are no finer steps.
-            _way = _way != Vector3.Zero ? _way : _part is { } arrow ? Axis(arrow.Axis) : context.View.IsFlat ? context.View.Across.ToVector() : Vector3.UnitX;
+            _way = _way != Vector3.Zero ? _way : _part is { } arrow ? Axis(arrow.Axis) : context.View.IsFlat ? context.View.Right : Vector3.UnitX;
             by = Snapping.ScrollMove(_startBounds, by, _way, Snapping.ScrollStep(context, false), context.Scroll);
             _startPoint += DragVector(context, input.Pointer) ?? Vector3.Zero;
             _moved = by;

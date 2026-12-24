@@ -159,10 +159,10 @@ public class CopyTests(ITestOutputHelper output)
     {
         using var map = WithCopies();
         var on = new Vector3(-0.75f, 0, -0.5f);
-        var camera = map.Session.Cameras["top"];
-        Assert.Equal(LevelView.Top, Right(map.On(LevelView.Top, on), new Vector2(2, 1)));
+        var camera = map.Session.Cameras["1"];
+        Assert.Equal(LevelView.Top.Id(), Right(map.On(LevelView.Top, on), new Vector2(2, 1)));
         Assert.Equal(["gate"], map.Selected());
-        Assert.Equal(camera, map.Session.Cameras["top"]); // The shaky hand moved nothing.
+        Assert.Equal(camera, map.Session.Cameras["1"]); // The shaky hand moved nothing.
         map.Frame();
         Assert.Null(map.Map.MenuView);
 
@@ -170,16 +170,16 @@ public class CopyTests(ITestOutputHelper output)
         map.Map.Actions.SelectAll();
         Right(map.On(LevelView.Top, on), default);
         Assert.Equal(2, map.Selected().Length);
-        Assert.Equal(LevelView.Top, Right(map.On(LevelView.Top, new(3, 0, -3)), default));
+        Assert.Equal(LevelView.Top.Id(), Right(map.On(LevelView.Top, new(3, 0, -3)), default));
         Assert.Equal(2, map.Selected().Length);
 
         Assert.Null(Right(map.On(LevelView.Top, on), new Vector2(40, 0)));
-        Assert.NotEqual(camera, map.Session.Cameras["top"]);
+        Assert.NotEqual(camera, map.Session.Cameras["1"]);
 
         // Flying without moving the mouse is no click either.
-        var center = map.Map.State.Panes[LevelView.Perspective].Position + new Vector2(150, 100);
+        var center = map.Map.State.Panes[LevelView.Perspective.Id()].Position + new Vector2(150, 100);
         Assert.Null(Right(center, default, Key.W));
-        Assert.Equal(LevelView.Perspective, Right(center, default));
+        Assert.Equal(LevelView.Perspective.Id(), Right(center, default));
 
         // While the selection follows the mouse, the right button puts it back.
         map.MoveTo(LevelView.Top, on);
@@ -189,7 +189,7 @@ public class CopyTests(ITestOutputHelper output)
         Assert.False(map.Map.Transform.IsRunning);
         return;
 
-        LevelView? Right(Vector2 from, Vector2 by, params Key[] held)
+        string? Right(Vector2 from, Vector2 by, params Key[] held)
         {
             map.Input.MouseLocation = from;
             map.Frame();

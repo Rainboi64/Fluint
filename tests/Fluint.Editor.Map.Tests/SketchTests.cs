@@ -77,12 +77,12 @@ public class SketchTests
     [Theory]
     [InlineData(LevelView.Top)]
     [InlineData(LevelView.Front)]
-    [InlineData(LevelView.Side)]
+    [InlineData(LevelView.Left)]
     public void InAFlatViewAClosedShapeIsThereAtOnce_AsDeepAsTheLastOne(LevelView view)
     {
         using var map = Tool();
         map.Map.State.LastBlock = new LevelBounds(V(0.5f, 0.5f, 0.5f), V(2, 2, 2));
-        var flat = map.Map.ViewOf(view)!;
+        var flat = map.Map.ViewOf(view.Id())!;
         var (right, up) = (flat.Right, flat.Up);
         Clicks(map, view, Vector3.Zero, right * 2, right * 2 + up, right + up, right + up * 2, up * 2);
         Assert.Empty(map.Document.Objects());
@@ -116,13 +116,13 @@ public class SketchTests
         map.MoveTo(LevelView.Front, V(3, 3, 0));
         map.Wheel(1); // The front view shows the height, so this is for the view.
         Assert.Equal(0.5f, map.Bounds("box-1").Size.Y);
-        Assert.NotEqual(1 / 40f, map.Session.Cameras["front"].Zoom);
+        Assert.NotEqual(1 / 40f, map.Session.Cameras["3"].Zoom);
 
         map.MoveTo(LevelView.Top, V(3, 0, 3));
         map.Press(Key.Enter);
         map.Wheel(1);
         Assert.Equal(0.5f, map.Bounds("box-1").Size.Y);
-        Assert.NotEqual(1 / 40f, map.Session.Cameras["top"].Zoom);
+        Assert.NotEqual(1 / 40f, map.Session.Cameras["1"].Zoom);
     }
 
     [Fact]
@@ -208,9 +208,9 @@ public class SketchTests
         using var map = Tool();
         map.Click(LevelView.Top, V(0, 0, 0));
         map.MoveTo(LevelView.Top, V(2, 0, 0));
-        var camera = map.Session.Cameras["top"];
+        var camera = map.Session.Cameras["1"];
         map.Wheel(20); // At most a half circle, of radius 1.
-        Assert.Equal(camera, map.Session.Cameras["top"]);
+        Assert.Equal(camera, map.Session.Cameras["1"]);
         map.Click(LevelView.Top, V(2, 0, 0));
         map.Press(Key.Enter);
         var area = Volume(map, "block-1");
@@ -275,7 +275,7 @@ public class SketchTests
     public void In3DTheMouseAndScrollingPullItUp()
     {
         using var map = Tool();
-        var camera = map.Session.Cameras["perspective"];
+        var camera = map.Session.Cameras["2"];
         Clicks(map, Space, V(0, 0, 0), V(2, 0, 0), V(2, 0, 1), V(1, 0, 1), V(1, 0, 2), V(0, 0, 2), V(0, 0, 0));
         Assert.True(map.Map.Transform.IsRunning);
         map.Wheel(3);
@@ -294,7 +294,7 @@ public class SketchTests
         map.Frame();
 
         Assert.Equal(3 * 2.7, Volume(map, "block-1"), 2);
-        Assert.Equal(camera, map.Session.Cameras["perspective"]);
+        Assert.Equal(camera, map.Session.Cameras["2"]);
         Assert.Equal(["block-1"], map.Selected());
         Assert.Single(map.Session.History.Undo);
         IsWell(map);
@@ -557,7 +557,7 @@ public class SketchTests
         map.Frame();
         map.Input.Release(MouseButton.Right);
         map.Frame();
-        Near(V(-1, 0, 0), map.Session.Cameras["top"].Target);
+        Near(V(-1, 0, 0), map.Session.Cameras["1"].Target);
         map.Fingers = new GestureSnapshot { MagnificationDelta = 0.3f, HasBegun = true };
         map.Frame();
         Clicks(map, LevelView.Top, V(2, 0, 1), V(0, 0, 0));

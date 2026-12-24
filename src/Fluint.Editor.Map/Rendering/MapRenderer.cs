@@ -28,6 +28,9 @@ internal sealed class MapRenderer : IDisposable
 {
     private const float Pull = 0.0015f;
 
+    // A view that was not drawn for so many frames is closed or behind another tab, and its pictures take a lot of memory.
+    private const int Forgotten = 600;
+
     // How much of the rest of the level is left in Edit mode: of its lines, and in 3D of everything.
     private const float FadedLines = 0.22f, Veil = 0.78f;
 
@@ -46,7 +49,6 @@ internal sealed class MapRenderer : IDisposable
     private readonly LineBatch _block;
     private readonly SkinBatch _blockSkins;
     private readonly LevelGeometry _geometry;
-    private readonly LineBatch _grid;
     private readonly LineBatch _highlights;
     private readonly PipelineSet _hiddenLines;
     private readonly IConstantBuffer _lineConstants;
@@ -60,15 +62,12 @@ internal sealed class MapRenderer : IDisposable
     private readonly PipelineSet _skins;
     private readonly PipelineSet _spatialLines;
     private readonly IConstantBuffer _thingConstants;
-    private readonly Dictionary<LevelView, Target> _targets = [];
+    private readonly Dictionary<string, Target> _targets = [];
     private readonly MaterialTextures _textures;
     private readonly PipelineSet _tint;
     private readonly LineBatch _boxes;
-    private readonly LineBatch _veil;
     private readonly PipelineSet _veiled;
-    private (int, int) _gridAt = (int.MinValue, 0);
-    private int _gridPalette = -1;
-    private float _gridStep;
+    private int _frame;
     private int _highlightVersion;
     private bool _isEditing;
     private StableId _inside;
@@ -84,11 +83,9 @@ internal sealed class MapRenderer : IDisposable
         _factory = factory;
         _textures = Own(new MaterialTextures(factory, materials, images));
         _geometry = new LevelGeometry(factory, materials, _textures);
-        _grid = new LineBatch(factory);
         _highlights = new LineBatch(factory);
         _block = new LineBatch(factory);
         _blockSkins = new SkinBatch(factory);
-        _veil = new LineBatch(factory);
         _insideThings = new ThingBatch(_geometry.Shapes, factory);
         _marks = new ThingBatch(_geometry.Shapes, factory, true);
         _outlined = new ThingBatch(_geometry.Shapes, factory, true);
@@ -175,6 +172,13 @@ internal sealed class MapRenderer : IDisposable
     public void Update(MapScene scene, Palette palette, IReadOnlyCollection<StableId> selected, IReadOnlyCollection<StableId> others, StableId hovered,
         (SceneObject Block, LevelSelection Picked, IReadOnlyList<SolidElement> Hovered)? edited = null, (StableId Thing, PieceName Name)? piece = null, StableId inside = default)
     {
+        _frame++;
+        foreach (var (id, target) in _targets.Where(pair => _frame - pair.Value.DrawnAt > Forgotten).ToList())
+        {
+            _targets.Remove(id);
+            target.Dispose();
+        }
+
         if (edited != null)
         {
             selected = [];
@@ -455,12 +459,12 @@ internal sealed class MapRenderer : IDisposable
     {
         var width = Math.Max((int)MathF.Round(view.Size.X * scale.X), 1);
         var height = Math.Max((int)MathF.Round(view.Size.Y * scale.Y), 1);
-        if (!_targets.TryGetValue(view.Kind, out var target))
+        if (!_targets.TryGetValue(view.Id, out var target))
         {
-            var size = Describe(width, height);
-            _targets[view.Kind] = target = new Target(_factory.CreateSwapchain(size)) { Size = (width, height) };
+            _targets[view.Id] = target = new Target(_factory, Describe(width, height)) { Size = (width, height) };
         }
 
+        target.DrawnAt = _frame;
         if (target.Size != (width, height))
         {
             target.Picture.Modify(Describe(width, height));
@@ -479,11 +483,11 @@ internal sealed class MapRenderer : IDisposable
         _drawn++;
         if (!view.IsFlat)
         {
-            UpdateGround(view, gridSize);
+            UpdateGround(target, view, gridSize);
         }
 
         _commands.Clear();
-        Record(view, target.Picture, new Viewport(0, 0, width, height), scale.Y);
+        Record(view, target, new Viewport(0, 0, width, height), scale.Y);
         _commands.Begin("Map: back to the window", null);
         _commands.SetRenderTarget(null, null);
         _commands.End();
@@ -496,7 +500,7 @@ internal sealed class MapRenderer : IDisposable
     {
         foreach (var target in _targets.Values)
         {
-            target.Picture.Dispose();
+            target.Dispose();
         }
 
         _insideThings.Dispose();
@@ -505,9 +509,7 @@ internal sealed class MapRenderer : IDisposable
         _geometry.Dispose();
         _block.Dispose();
         _blockSkins.Dispose();
-        _veil.Dispose();
         _boxes.Dispose();
-        _grid.Dispose();
         _highlights.Dispose();
         foreach (var resource in Enumerable.Reverse(_owned))
         {
@@ -515,8 +517,9 @@ internal sealed class MapRenderer : IDisposable
         }
     }
 
-    private void Record(MapView view, ISwapChain picture, Viewport viewport, float scale)
+    private void Record(MapView view, Target target, Viewport viewport, float scale)
     {
+        var picture = target.Picture;
         var background = view.IsFlat ? new Color4(0, 0, 0, 0) : new Color4(Palette.Rgb(Palette.Pane), 1);
         _commands.Begin("Map: clear", null);
         _commands.SetRenderTarget(picture.TextureView, picture.DepthStencilView);
@@ -562,13 +565,13 @@ internal sealed class MapRenderer : IDisposable
 
         Faces("Map: faces", _faces, level, _geometry.Things);
         Skins("Map: images", _geometry.SkinsIn(cut), _geometry.Things);
-        Lines("Map: ground", _spatialLines, 0.6f, 0, [_grid], fade: _gridStep * 60);
+        Lines("Map: ground", _spatialLines, 0.6f, 0, [target.Ground], fade: target.GroundStep * 60);
         Lines("Map: edges", _spatialLines, 0.32f, Pull, level, _geometry.Things, fadesShort: true);
         if (_isEditing || isInside)
         {
             // Over everything so far, and as if it were far away: the block is seen through whatever is in front of it.
-            DrawVeil(view, isInside ? OutsideVeil : Veil);
-            Faces("Map: rest of the level", _veiled, [_veil]);
+            DrawVeil(target.Veil, view, isInside ? OutsideVeil : Veil);
+            Faces("Map: rest of the level", _veiled, [target.Veil]);
             Faces("Map: edited block", _faces, [_block], _insideThings);
             Skins("Map: images of the block", [_blockSkins], _insideThings);
             Lines("Map: edges of the block", _spatialLines, 0.8f, Pull, [_block], _insideThings);
@@ -692,15 +695,15 @@ internal sealed class MapRenderer : IDisposable
     }
 
     // A sheet in the colour of the background, as large as the view and close to the end of what can be seen.
-    private void DrawVeil(MapView view, float opacity)
+    private void DrawVeil(LineBatch veil, MapView view, float opacity)
     {
         var (width, height) = (view.Size.X, view.Size.Y);
         Vector3[] corners = [Far(-1, -1), Far(width + 1, -1), Far(width + 1, height + 1), Far(-1, height + 1)];
         var color = new Vector4(Palette.Rgb(Palette.Pane), opacity);
-        _veil.Clear();
-        _veil.Triangle(corners[0], corners[1], corners[2], color);
-        _veil.Triangle(corners[0], corners[2], corners[3], color);
-        _veil.Upload();
+        veil.Clear();
+        veil.Triangle(corners[0], corners[1], corners[2], color);
+        veil.Triangle(corners[0], corners[2], corners[3], color);
+        veil.Upload();
 
         Vector3 Far(float x, float y)
         {
@@ -710,7 +713,7 @@ internal sealed class MapRenderer : IDisposable
     }
 
     // Lines on the ground around the place the camera looks at. They fade with the distance, so the end is never seen.
-    private void UpdateGround(MapView view, float gridSize)
+    private void UpdateGround(Target target, MapView view, float gridSize)
     {
         var height = Math.Max(Math.Abs(view.Camera.Position.Y), Vector3.Distance(view.Camera.Position, view.Camera.Target) * 0.35f);
         var step = Math.Max(gridSize, 1 / 32f);
@@ -721,14 +724,15 @@ internal sealed class MapRenderer : IDisposable
 
         const int reach = 64, part = 8;
         var at = ((int)MathF.Round(view.Camera.Position.X / (step * part)), (int)MathF.Round(view.Camera.Position.Z / (step * part)));
-        if (at == _gridAt && step == _gridStep && Palette.Version == _gridPalette)
+        if (target.GroundIs == (at.Item1, at.Item2, step, Palette.Version))
         {
             return;
         }
 
-        (_gridAt, _gridStep, _gridPalette) = (at, step, Palette.Version);
+        target.GroundIs = (at.Item1, at.Item2, step, Palette.Version);
         var center = new Vector3(at.Item1, 0, at.Item2) * (step * part);
-        _grid.Clear();
+        var grid = target.Ground;
+        grid.Clear();
         for (var i = -reach; i <= reach; i++)
         {
             // Every line in pieces, because the fading is calculated at the ends of a piece.
@@ -744,11 +748,11 @@ internal sealed class MapRenderer : IDisposable
             {
                 var isAxis = Math.Abs(position) < step * 0.01f;
                 var isMajor = Math.Abs(position / (step * part) - MathF.Round(position / (step * part))) < 0.01f;
-                _grid.Line(center + from * step, center + to * step, isAxis ? axis : isMajor ? Palette.GroundMajor : Palette.GroundMinor, isAxis ? 1.4f : 1);
+                grid.Line(center + from * step, center + to * step, isAxis ? axis : isMajor ? Palette.GroundMajor : Palette.GroundMinor, isAxis ? 1.4f : 1);
             }
         }
 
-        _grid.Upload();
+        grid.Upload();
     }
 
     private IPipeline Pipeline(Shader vertex, Shader pixel, IBlendState blend, IDepthStencilState depth, IRasterizerState raster)
@@ -805,9 +809,39 @@ internal sealed class MapRenderer : IDisposable
     /// <summary>The same way of drawing for blocks by hand, and for the boxes and all other parts of copies and living things.</summary>
     private readonly record struct PipelineSet(IPipeline Hand, IPipeline Boxes, IPipeline Others);
 
-    private sealed class Target(ISwapChain picture)
+    /// <summary>What belongs to one view. Its ground and veil too: several 3D views are drawn in the same frame, each with its own.</summary>
+    private sealed class Target(IGraphicsFactory factory, SwapChainDescriptor size) : IDisposable
     {
-        public ISwapChain Picture => picture;
+        public ISwapChain Picture
+        {
+            get;
+        } = factory.CreateSwapchain(size);
+
+        public LineBatch Ground
+        {
+            get;
+        } = new(factory);
+
+        public LineBatch Veil
+        {
+            get;
+        } = new(factory);
+
+        /// <summary>Where the ground is, how far its lines are apart, and the version of its colours.</summary>
+        public (int X, int Z, float Step, int Palette) GroundIs
+        {
+            get;
+            set;
+        } = (0, 0, 0, -1);
+
+        public float GroundStep => GroundIs.Step;
+
+        /// <summary>The number of the last frame in which somebody wanted to see it.</summary>
+        public int DrawnAt
+        {
+            get;
+            set;
+        }
 
         public (int, int) Size
         {
@@ -820,6 +854,13 @@ internal sealed class MapRenderer : IDisposable
         {
             get;
             set;
+        }
+
+        public void Dispose()
+        {
+            Picture.Dispose();
+            Ground.Dispose();
+            Veil.Dispose();
         }
     }
 }

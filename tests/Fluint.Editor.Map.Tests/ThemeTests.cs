@@ -44,7 +44,7 @@ public class ThemeTests
         map.Box("box", Vector3.Zero, Vector3.One);
         var graphics = new FakeGraphics();
         using var renderer = new MapRenderer(graphics.Factory, map.Host.Packet.GetSingleton<IMaterialPalette>(), new Palette(new ThemeValues()));
-        var view = map.Map.ViewOf(LevelView.Perspective)!;
+        var view = map.Map.ViewOf(LevelView.Perspective.Id())!;
 
         Draw(new ThemeValues());
         Draw(new ThemeValues());
@@ -98,7 +98,7 @@ public class ThemeTests
         {
             map.Frame();
             renderer.Update(map.Map.Scene, new Palette(new ThemeValues()), [], [], StableId.None);
-            renderer.Draw(map.Map.ViewOf(LevelView.Perspective)!, new Vector2(1, 1), 1);
+            renderer.Draw(map.Map.ViewOf(LevelView.Perspective.Id())!, new Vector2(1, 1), 1);
         }
     }
 
@@ -111,7 +111,7 @@ public class ThemeTests
         var materials = map.Host.Packet.GetSingleton<IMaterialPalette>();
         var graphics = new FakeGraphics();
         using var renderer = new MapRenderer(graphics.Factory, materials, new Palette(new ThemeValues()));
-        var view = map.Map.ViewOf(LevelView.Perspective)!;
+        var view = map.Map.ViewOf(LevelView.Perspective.Id())!;
 
         Draw(new ThemeValues());
         Assert.Equal((1, 1), renderer.Work);

@@ -37,7 +37,7 @@ public class ScrollTests
     public void GGoesFurtherTheWayItWasGoing_AndTheMouseCountsFromThere()
     {
         using var map = Selected();
-        var camera = map.Session.Cameras["top"];
+        var camera = map.Session.Cameras["1"];
         map.Press(Key.G);
         map.MoveTo(LevelView.Top, V(0.5f, 0, 0));
         Near(V(0, 0, -0.5f), map.Bounds("a").Min);
@@ -62,7 +62,7 @@ public class ScrollTests
         Near(V(0.5625f, 0, 0), map.Bounds("a").Min);
         map.Press(Key.Enter);
         Assert.Equal(2, map.Session.History.Undo.Count);
-        Assert.Equal(camera, map.Session.Cameras["top"]);
+        Assert.Equal(camera, map.Session.Cameras["1"]);
     }
 
     [Fact]
@@ -115,7 +115,7 @@ public class ScrollTests
     public void ATouchpadCollectsSmallMovements_AndItsGlideDoesNotCount(bool isInverted)
     {
         using var map = Selected();
-        var camera = map.Session.Cameras["top"];
+        var camera = map.Session.Cameras["1"];
         map.Press(Key.G);
         map.Press(Key.X);
         for (var i = 0; i < 11; i++)
@@ -132,9 +132,9 @@ public class ScrollTests
         Near(V(0.5f, 0, 0), map.Bounds("a").Min);
         map.Press(Key.Enter); // It still glides, and that is not for the view now.
         map.Swipe(20, glides: true, isInverted: isInverted);
-        Assert.Equal(camera, map.Session.Cameras["top"]);
+        Assert.Equal(camera, map.Session.Cameras["1"]);
         map.Swipe(20, true, isInverted: isInverted);
-        Assert.NotEqual(camera, map.Session.Cameras["top"]);
+        Assert.NotEqual(camera, map.Session.Cameras["1"]);
     }
 
     [Fact]
@@ -175,7 +175,7 @@ public class ScrollTests
         map.Press(Key.G);
         map.Press(Key.X);
         map.Wheel(4);
-        var name = MapView.NameOf(view);
+        var name = view.Id();
         var camera = map.Session.Cameras[name];
         map.Input.Press(MouseButton.Right);
         map.Frame();
@@ -243,11 +243,11 @@ public class ScrollTests
         map.Map.State.Tool = tool;
         map.Frame();
         map.Wheel(1);
-        Assert.True(map.Session.Cameras["top"].Zoom < 1 / 40f);
+        Assert.True(map.Session.Cameras["1"].Zoom < 1 / 40f);
         Assert.Equal(0, map.Map.Scroll);
-        var target = map.Session.Cameras["top"].Target;
+        var target = map.Session.Cameras["1"].Target;
         map.Swipe(30, true);
-        Assert.NotEqual(target, map.Session.Cameras["top"].Target);
+        Assert.NotEqual(target, map.Session.Cameras["1"].Target);
     }
 
     [Fact]

@@ -238,7 +238,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
             painter.Line(from, to, color, 2);
         }
 
-        var isHere = painter.View.Kind == context.View.Kind;
+        var isHere = painter.View.Id == context.View.Id;
         if (painter.View.IsFlat)
         {
             var (min, max) = BoxHandles.Rectangle(painter.View, box);
@@ -457,7 +457,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         _asked = "";
         _drag = Drag.None;
         (_handle, _part, _hotHandle, _hotPart) = (null, null, null, null);
-        (_outline, _towards, _drawnIn, _plane, _rectangle) = (null, null, null, null, null);
+        (_outline, _towards, _drawnAlong, _plane, _rectangle) = (null, null, null, null, null);
     }
 
     private void SayProblem(IMapContext context)
@@ -538,7 +538,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         min[depth] = context.State.LastBlock.Min[depth];
         max[depth] = context.State.LastBlock.Max[depth];
         context.State.PendingBlock = new LevelBounds(min, max);
-        (_built, _asked, _outline, _towards, _drawnIn) = (null, "", null, null, context.View.Kind);
+        (_built, _asked, _outline, _towards, _drawnAlong) = (null, "", null, null, context.View.Depth);
     }
 
     private Vector3? PointAt(IMapContext context, Vector2 pointer)

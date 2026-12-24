@@ -28,7 +28,7 @@ public sealed class InsideGroup(MapController map, ILocalizationManager? texts)
     private const int LongestName = 24;
 
     // Where the steps of the path were drawn last, in each view.
-    private readonly Dictionary<LevelView, List<(float From, float To, float Top, StableId Group)>> _steps = [];
+    private readonly Dictionary<string, List<(float From, float To, float Top, StableId Group)>> _steps = [];
 
     // What was checked last, and the groups around the person then: when the innermost is deleted, the next one is left.
     private (LevelSession? Session, int Version, LevelSelection? Selection, StableId Inside) _checked;
@@ -198,7 +198,7 @@ public sealed class InsideGroup(MapController map, ILocalizationManager? texts)
         var top = map.Edit.IsOn ? PathTop + PathHeight + 4 : PathTop; // Below the title of Edit mode.
         var x = MathF.Round(Math.Max((painter.Size.X - Width()) / 2, 8));
         painter.Fill(new Vector2(x - 8, top), new Vector2(x + Width() + 8, top + PathHeight), ThemeColor.Backdrop, 0.9f, 1);
-        var steps = _steps[painter.View.Kind] = [];
+        var steps = _steps[painter.View.Id] = [];
         for (var i = 0; i < path.Count; i++)
         {
             if (i > 0)
@@ -233,7 +233,7 @@ public sealed class InsideGroup(MapController map, ILocalizationManager? texts)
     }
 
     /// <summary>The group of the step of the path that is at a point of a view, none for the whole level, or null when no step is there.</summary>
-    internal StableId? StepAt(LevelView view, Vector2 point)
+    internal StableId? StepAt(string view, Vector2 point)
     {
         if (!IsOn || !_steps.TryGetValue(view, out var steps))
         {

@@ -211,7 +211,7 @@ internal sealed class WindowLab : IDisposable
     /// <summary>A point of the world in a view, in window points.</summary>
     public Vector2 On(LevelView view, Layer.Mathematics.Vector3 world)
     {
-        var at = Map.State.Panes[view].Position + Map.ViewOf(view)!.ToScreen(world);
+        var at = Map.State.Panes[view.Id()].Position + Map.ViewOf(view.Id())!.ToScreen(world);
         return new Vector2(at.X, at.Y);
     }
 

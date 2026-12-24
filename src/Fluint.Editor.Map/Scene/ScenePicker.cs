@@ -54,13 +54,13 @@ public static class ScenePicker
         return AtSpatial(objects, ray, counts) is [var first, ..] ? first : new MapHit(StableId.None, Ground(view, point), false) { Direction = view.IsFlat ? -view.Forward : Vector3.UnitY };
     }
 
-    /// <summary>Where something goes that is put on nothing: on the ground, or in the front and side view as deep as the middle of what is looked at.</summary>
+    /// <summary>Where something goes that is put on nothing: on the ground, or in a view from the side as deep as the middle of what is looked at.</summary>
     public static Vector3 Ground(MapView view, Vector2 point)
     {
         var world = view.ToWorld(point);
         if (view.IsFlat)
         {
-            return view.Kind == LevelView.Top ? new Vector3(world.X, 0, world.Z) : world;
+            return view.Depth == LevelAxis.Y ? new Vector3(world.X, 0, world.Z) : world;
         }
 
         var ray = view.RayAt(point);

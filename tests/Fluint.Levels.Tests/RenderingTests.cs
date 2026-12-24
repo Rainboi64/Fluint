@@ -32,7 +32,7 @@ public class RenderingTests
     [Theory]
     [InlineData(LevelView.Top, 40, 60)] // x to the right, z down: the box is at the upper left
     [InlineData(LevelView.Front, 40, 200)] // x to the right, y up: lower left
-    [InlineData(LevelView.Side, 40, 200)] // z to the right, y up: lower left
+    [InlineData(LevelView.Left, 40, 200)] // z to the right, y up: lower left
     public void ViewsAreTheRightWayRound(LevelView view, int x, int y)
     {
         using var level = new Level();
@@ -115,7 +115,7 @@ public class RenderingTests
     [Theory]
     [InlineData(LevelView.Top)]
     [InlineData(LevelView.Front)]
-    [InlineData(LevelView.Side)]
+    [InlineData(LevelView.Left)]
     [InlineData(LevelView.Perspective)]
     public void AnEmptyLevelAndTinyPicturesWork(LevelView view)
     {

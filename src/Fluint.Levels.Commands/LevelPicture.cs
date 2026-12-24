@@ -15,7 +15,7 @@ using Fluint.Layer.VirtualFileSystem;
 namespace Fluint.Levels.Commands;
 
 [Command("level-picture", "Draws the current level into a PNG file in the folder \"pictures\" of the project and returns it. " +
-                          "top, front (seen from the south) and side (seen from the west, z to the right) are drawings with a grid, " +
+                          "top, bottom, front (seen from the south), back, left (seen from the west, z to the right) and right are drawings with a grid, " +
                           "coordinates in metres and names; perspective is shaded 3D.",
     Access = CommandAccess.Write)]
 [CommandThread(CommandThread.Caller)]
@@ -36,7 +36,7 @@ public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRen
             focus = LevelBounds.Union(focus, Level.BoundsOf(entity));
         }
 
-        var name = string.IsNullOrEmpty(arguments.File) ? $"{arguments.View.ToString().ToLowerInvariant()}.png" : arguments.File;
+        var name = string.IsNullOrEmpty(arguments.File) ? $"{LevelViews.NameOf(arguments.View)}.png" : arguments.File;
         var path = "pictures/" + WithEnding(name, ".png", "plan.png");
         Need(project).Find(path); // Refuses a bad name before the work is done.
         var image = Need(renderer).Render(Level, new LevelViewOptions
@@ -74,7 +74,7 @@ public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRen
             init;
         } = [];
 
-        [Parameter("Cuts the level open: hides what is above this height (top), south of this z (front) or east of this x (side), in metres. Use 1.5 with top for a floor plan.")]
+        [Parameter("Cuts the level open: hides what is above this height (top), below it (bottom), or on the side of the viewer of this z (front, back) or x (left, right), in metres. Use 1.5 with top for a floor plan.")]
         public float? Section
         {
             get;

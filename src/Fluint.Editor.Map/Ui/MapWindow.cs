@@ -58,7 +58,9 @@ public sealed class MapWindow : IDisposable
     private readonly ITheme? _themes;
     private readonly InstancedView<IReadOnlyList<IMapTool>> _tools;
     private readonly LevelWorkspace _workspace;
+    private readonly OpenViews _views;
     private bool _hadPopup;
+    private string? _under;
     private LayoutChange? _layoutChange;
     private MaterialChange? _materialChange;
     private MapNote? _note;
@@ -87,7 +89,8 @@ public sealed class MapWindow : IDisposable
         (_layout, _panels, _layoutChange) = (layout, panels, layout.LastChange);
         (_library, _materialChange) = (library, library?.LastChange);
         _dialogs = new Dialogs(_controller, _files, layout, _theme, texts);
-        _controller.OpenFile = _files.Open;
+        (_controller.OpenFile, _controller.Fill) = (_files.Open, Fill);
+        _views = new OpenViews(_controller, layout);
         Menu = new MapMenu(_controller, texts, _dialogs.MakePrefab);
         var placers = packet.ViewInstances<IReadOnlyList<IFilePlacer>>(modules => [.. modules.OfType<IFilePlacer>()]);
         Placing = new FilePlacing(_controller, () => placers.Value, texts);
@@ -222,6 +225,12 @@ public sealed class MapWindow : IDisposable
         }
     }
 
+    // What is under the mouse, whatever it is. From a button or a menu, where nothing is, the view that was used last.
+    private void Fill()
+    {
+        Try(() => _layout.ShowAlone(_layout.Alone != null ? null : _under ?? MapViews.PanelOf(_controller.State.ActiveView)));
+    }
+
     private void Tell(string text, Action? undo)
     {
         _undoable = undo == null ? null : (text, undo);
@@ -315,13 +324,13 @@ public sealed class MapWindow : IDisposable
     private void DrawPanels(IWindow window, Vector2 position, Vector2 area, ImGuiIOPtr io)
     {
         var map = _controller;
+        _views.Update();
         // The menu is closed by the same Esc that would leave a tool, and by now it is closed already.
         var hasPopup = _hadPopup || ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
         // ImGui goes to the first field of a panel with Tab, also when nobody is typing. In a view that key is for Edit mode.
         ImGui.PushItemFlag(ImGuiItemFlags.NoTabStop, !io.WantTextInput);
         _layout.Draw(new PanelFrame(new Layer.Mathematics.Vector2(position.X, position.Y), new Layer.Mathematics.Vector2(area.X, area.Y))
         {
-            Alone = map.State.Maximised is { } view ? ViewPanel.IdOf(view) : null,
             IsHeld = IsAsking || map.IsDragging,
             Fingers = window.GestureManager?.Snapshot ?? default,
             Update = Update
@@ -332,15 +341,10 @@ public sealed class MapWindow : IDisposable
 
         bool Update(string? panel)
         {
-            LevelView? over = null;
-            foreach (var kind in Enum.GetValues<LevelView>())
-            {
-                over = !IsAsking && panel == ViewPanel.IdOf(kind) ? kind : over;
-            }
-
+            _under = panel;
             // Esc puts back what is dragged from a panel, and nothing else.
             var isPutBack = _panels.Dragged != null && ImGui.IsKeyPressed(ImGuiKey.Escape, false);
-            map.Update(window.InputManager, io.DeltaTime, over, !io.WantTextInput && !IsAsking && !hasPopup && !isPutBack && _panels.Keyboard == null,
+            map.Update(window.InputManager, io.DeltaTime, IsAsking ? null : MapViews.ViewIn(panel), !io.WantTextInput && !IsAsking && !hasPopup && !isPutBack && _panels.Keyboard == null,
                 window.GestureManager?.Snapshot ?? default);
 
             // Every view says where it is when it is drawn. One that is closed or behind another tab does not.
@@ -431,19 +435,12 @@ public sealed class MapWindow : IDisposable
         {
             Item("Show selection", keys.NameOf(MapKeys.Frame), actions.Frame);
             ImGui.Separator();
-            Item("All views", keys.NameOf(MapKeys.Maximise), () => map.State.Maximised = null, map.State.Maximised != null);
-            foreach (var kind in Enum.GetValues<LevelView>())
-            {
-                if (ImGui.MenuItem(kind == LevelView.Perspective ? "Only 3D" : $"Only {kind.ToString().ToLowerInvariant()}", "", map.State.Maximised == kind))
-                {
-                    map.State.Maximised = kind;
-                }
-            }
-
+            Item(_layout.Alone == null ? Text("view.fill", "Only the last used view") : Text("view.all", "All views"), keys.NameOf(MapKeys.Maximise), Fill);
+            Item(Text("view.reset", "Back to four views"), "", () => Try(() => _layout.ResetViews(Person)));
             ImGui.Separator();
             if (ImGui.BeginMenu("Panels"))
             {
-                foreach (var panel in _panels.Panels)
+                foreach (var panel in _panels.Panels.Where(panel => !panel.IsView))
                 {
                     var isOpen = _layout.IsOpen(panel.Id);
                     if (ImGui.MenuItem($"{panel.Title}###{panel.Id}", "", isOpen))
@@ -684,9 +681,9 @@ public sealed class MapWindow : IDisposable
             map.Actions.Frame();
         }
 
-        if (Tool("layout", state.Maximised == null ? Icons.Four : Icons.One, "", false, map.Keys.Describe("One view or all of them", MapKeys.Maximise)))
+        if (Tool("layout", _layout.Alone == null ? Icons.Four : Icons.One, "", false, map.Keys.Describe("One view or all of them", MapKeys.Maximise)))
         {
-            map.Actions.ToggleMaximised(state.ActiveView);
+            Fill();
         }
 
         DrawPrefab();

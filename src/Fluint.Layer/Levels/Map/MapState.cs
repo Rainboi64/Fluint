@@ -20,6 +20,11 @@ public enum MapGizmo
     Resize
 }
 
+/// <summary>What a view of the map editor is, apart from its camera, which belongs to the level.</summary>
+/// <param name="Direction">Where it looks from.</param>
+/// <param name="Look">How it draws the level, or null for what is usual for this direction.</param>
+public sealed record MapViewInfo(LevelView Direction, string? Look = null);
+
 /// <summary>Where a view was last drawn, in points from the window's top-left corner.</summary>
 public readonly record struct MapPane(Vector2 Position, Vector2 Size)
 {
@@ -61,19 +66,72 @@ public sealed class MapState
         set;
     } = Environment.UserName is { Length: > 0 } name ? name : "you";
 
-    /// <summary>The view that has the space of all views for a while, or null when they are where the workspace has them.</summary>
-    public LevelView? Maximised
+    /// <summary>
+    ///     The views that are open, by their <see cref="MapView.Id" />, also those behind another tab. The same direction can be there several
+    ///     times.
+    /// </summary>
+    /// <remarks>
+    ///     This is what the layout of the person says, see <see cref="MapViews" />. The editor writes it here on every frame, so to change
+    ///     it, change the layout. Without a layout there are four views.
+    /// </remarks>
+    public Dictionary<string, MapViewInfo> Views
     {
         get;
-        set;
-    }
+    } = MapViews.Usual();
 
     /// <summary>The view that keyboard commands such as the arrow keys refer to: the last one the mouse was in.</summary>
-    public LevelView ActiveView
+    public string ActiveView
     {
         get;
-        set;
-    } = LevelView.Top;
+        set
+        {
+            field = value;
+            if (_used.Count == 0 || _used[^1] != value)
+            {
+                _used.Remove(value);
+                _used.Add(value);
+            }
+        }
+    } = "1";
+
+    // The views in which the mouse was, the last one at the end.
+    private readonly List<string> _used = [];
+
+    /// <summary>Which way a view looks. The top for one that is not open.</summary>
+    public LevelView DirectionOf(string view)
+    {
+        return Views.TryGetValue(view, out var info) ? info.Direction : LevelView.Top;
+    }
+
+    /// <summary>
+    ///     The view that somebody means who has written an id or a direction. Of several with the same direction it is the one that was used
+    ///     last, and before any was used the first one on the screen.
+    /// </summary>
+    /// <returns>The id, or null when no such view is open.</returns>
+    public string? FindView(string name)
+    {
+        if (Views.ContainsKey(name))
+        {
+            return name;
+        }
+
+        if (!LevelViews.TryParse(name, out var direction))
+        {
+            return null;
+        }
+
+        string? found = null;
+        var best = (-1, false);
+        foreach (var (id, view) in Views)
+        {
+            if (view.Direction == direction && (_used.IndexOf(id), Panes.ContainsKey(id)) is var rank && rank.CompareTo(best) > 0)
+            {
+                (found, best) = (id, rank);
+            }
+        }
+
+        return found;
+    }
 
     /// <summary>The <see cref="IMapTool.Id" /> of the active tool. In Edit mode it waits, and <see cref="ElementTool" /> is active.</summary>
     public string Tool
@@ -165,7 +223,7 @@ public sealed class MapState
     }
 
     /// <summary>The views that were drawn in the last frame.</summary>
-    public Dictionary<LevelView, MapPane> Panes
+    public Dictionary<string, MapPane> Panes
     {
         get;
     } = [];

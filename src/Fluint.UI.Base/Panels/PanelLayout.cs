@@ -44,7 +44,8 @@ public sealed class PanelLayout : IPanelLayout, IDisposable
     private const float ShareOfControls = 0.25f;
 
     private readonly Dictionary<string, PanelArrangement> _builtIn = new(StringComparer.Ordinal);
-    private readonly WeakReference<IReadOnlyList<IPanelWorkspace>> _builtInOf = new(null!);
+    private readonly WeakReference<IReadOnlyList<IPanelWorkspace>> _builtInOf = new(null!), _currentOf = new(null!);
+    private (object? Saved, string Name, string Id) _current = (null, "", "");
     private readonly PanelDock _dock;
     private readonly List<(PanelLayoutState Before, string What)> _history = [];
     private readonly IPanelHost _host;
@@ -97,10 +98,22 @@ public sealed class PanelLayout : IPanelLayout, IDisposable
     }
 
     // Asked for on every frame, so without the list of all workspaces and their titles.
-    private string CurrentId => _workspaces.Value.FirstOrDefault(workspace => Same(workspace.Id, _state.Current))?.Id
-                                ?? _state.Saved.Keys.FirstOrDefault(name => Same(name, _state.Current))
-                                ?? _workspaces.Value.FirstOrDefault()?.Id
-                                ?? Workspace.Id;
+    private string CurrentId
+    {
+        get
+        {
+            var (all, saved, current) = (_workspaces.Value, _state.Saved, _state.Current);
+            if (_currentOf.TryGetTarget(out var known) && ReferenceEquals(known, all) && ReferenceEquals(_current.Saved, saved) && _current.Name == current)
+            {
+                return _current.Id;
+            }
+
+            var id = all.FirstOrDefault(workspace => Same(workspace.Id, current))?.Id ?? saved.Keys.FirstOrDefault(name => Same(name, current)) ?? all.FirstOrDefault()?.Id ?? Workspace.Id;
+            _currentOf.SetTarget(all);
+            _current = (saved, current, id);
+            return id;
+        }
+    }
 
     public int Version
     {
@@ -508,7 +521,7 @@ public sealed class PanelLayout : IPanelLayout, IDisposable
     /// <summary>Whether it is the only one that is not in a window of its own, so that it has to stay.</summary>
     internal bool IsOnly(string panel)
     {
-        return PanelTree.PanelsOf(Arrangement.Main).Take(2).ToArray() is [var only] && only == panel;
+        return Arrangement.Main is PanelTabs { Panels: [var only] } && only == panel;
     }
 
     /// <summary>Tells the person why something they wanted was not done.</summary>

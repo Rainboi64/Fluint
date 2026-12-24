@@ -258,7 +258,7 @@ public sealed class RuleTests
         var second = world.Join("Ann");
         var version = second.Level.Sharing!.Version;
         ann.Session.Selection = LevelSelection.Of(World.Id(ann.Level, "crate"));
-        ann.Session.Cameras["top"] = new LevelCamera(new(1, 2, 3), new(0, 0, 0), 2);
+        ann.Session.Cameras["1"] = new LevelCamera(new(1, 2, 3), new(0, 0, 0), 2);
         world.Settle();
 
         var seen = second.Level.Sharing.Find(ann.Number)!;

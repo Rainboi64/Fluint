@@ -9,6 +9,7 @@ using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Levels.Commands;
 
@@ -23,28 +24,46 @@ public abstract class MapCommand<TArguments>(LevelWorkspace? workspace) : LevelC
     /// <summary>The session of the person at the screen, whose cameras and selection the editor shows.</summary>
     protected LevelSession Person => Map.SessionIn(Level);
 
-    /// <summary>A view with the size it has on the screen, or a usual one while it is not shown.</summary>
-    protected MapView ViewOf(LevelView kind)
+    /// <summary>What parameters that name a view say about it.</summary>
+    protected const string ViewHelp = "The number of a view, as the command map lists them, or a direction: top, bottom, front, back, left, right or 3d. " +
+                                      "Of several views with this direction it is the one that was used last.";
+
+    /// <summary>The view that a parameter names.</summary>
+    protected string FindView(string name)
     {
-        return MapView.Of(Person, kind, Map.Panes.TryGetValue(kind, out var pane) ? pane.Size : new Vector2(800, 600));
+        return Map.FindView(name) ?? throw new LevelEditException("no_view", LevelViews.TryParse(name, out var direction)
+                ? $"No view of the {LevelViews.NameOf(direction)} is open."
+                : $"There is no view \"{name}\".",
+            $"Open are {string.Join(", ", Map.Views.Select(view => $"{view.Key} ({LevelViews.NameOf(view.Value.Direction)})"))}. panel-show changes what a view shows, and panel-split adds one.");
+    }
+
+    /// <summary>A view with the size it has on the screen, or a usual one while it is not shown.</summary>
+    protected MapView ViewOf(string id)
+    {
+        return MapView.Of(Person, id, Map.DirectionOf(id), Map.Panes.TryGetValue(id, out var pane) ? pane.Size : new Vector2(800, 600));
     }
 }
 
-[Command("map", "Shows what the person at the screen sees in the map editor: which views, their cameras, the tool, the grid, the selection, the group they are inside of and " +
+[Command("map", "Shows what the person at the screen sees in the map editor: all views with their number, direction, camera and place, the tool, the grid, the selection, the group they are inside of and " +
                 "the block that is being drawn. Your own selection and undo are separate.", Access = CommandAccess.Read)]
-public sealed class MapStatus(LevelWorkspace? workspace = null) : MapCommand<NoArguments>(workspace)
+public sealed class MapStatus(LevelWorkspace? workspace = null, IPanelLayout? layout = null) : MapCommand<NoArguments>(workspace)
 {
     protected override CommandResult Execute(NoArguments arguments)
     {
         var (map, person) = (Map, Person);
         var selected = person.SelectedObjects().Select(Level.NameOf).ToList();
         var inside = person.PathInside().Select(Level.NameOf).ToList();
-        var views = map.Panes.Select(pane => new
+        // One that is behind another tab has no place on the screen now.
+        var views = map.Views.Select(view => (view.Key, view.Value, Camera: ViewOf(view.Key).Camera, IsShown: map.Panes.TryGetValue(view.Key, out var pane), Pane: pane)).Select(view => new
         {
-            View = pane.Key,
-            pane.Value.Position,
-            pane.Value.Size,
-            Camera = ViewOf(pane.Key).Camera
+            View = view.Key,
+            Panel = MapViews.PanelOf(view.Key),
+            Direction = LevelViews.NameOf(view.Value.Direction),
+            view.Value.Look,
+            view.IsShown,
+            Position = view.IsShown ? view.Pane.Position : (Vector2?)null,
+            Size = view.IsShown ? view.Pane.Size : (Vector2?)null,
+            Camera = new { view.Camera.Position, view.Camera.Target, view.Camera.Zoom }
         }).ToList();
         var pending = map.PendingBlock is { } block ? $", drawing a {map.Shape[(map.Shape.IndexOf('_') + 1)..]} of {block.Size}" : "";
         var isEditing = person.Selection.Editing != null;
@@ -53,7 +72,7 @@ public sealed class MapStatus(LevelWorkspace? workspace = null) : MapCommand<NoA
         return Answer(new
             {
                 Person = map.User,
-                map.Maximised,
+                layout?.Alone,
                 map.ActiveView,
                 Tool = tool,
                 EditMode = MapEdit.Describe(Level, person.Selection),
@@ -67,7 +86,7 @@ public sealed class MapStatus(LevelWorkspace? workspace = null) : MapCommand<NoA
                 map.FrameTime
             },
             $"{map.User} uses the {tool} tool{pending}, grid {person.Grid.Size} m, " +
-            $"views: {(views.Count == 0 ? "none" : string.Join(", ", views.Select(view => view.View)))}, selected: {(selected.Count == 0 ? "nothing" : string.Join(", ", selected))}.{(inside.Count == 0 ? "" : $" Inside of {string.Join(" > ", inside)}.")}{edit} " +
+            $"views: {(views.Count == 0 ? "none" : string.Join(", ", views.Select(view => $"{view.View} {view.Direction}{(view.IsShown ? "" : " (not shown)")}")))}, selected: {(selected.Count == 0 ? "nothing" : string.Join(", ", selected))}.{(inside.Count == 0 ? "" : $" Inside of {string.Join(" > ", inside)}.")}{edit} " +
             $"The editor needs {map.FrameTime:0.0} ms per frame.");
     }
 }

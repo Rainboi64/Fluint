@@ -4,10 +4,9 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using System;
+using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
-using Fluint.Layer.Levels.Map;
 
 namespace Fluint.Levels.Commands;
 
@@ -29,9 +28,9 @@ public sealed class MapFrame(LevelWorkspace? workspace = null, ILevelEditor? edi
             throw new LevelEditException("nothing_to_show", "There is nothing with a place in the level to show.");
         }
 
-        foreach (var kind in arguments.View is { } only ? [only] : Enum.GetValues<LevelView>())
+        foreach (var id in arguments.View is { } only ? [FindView(only)] : Map.Views.Keys.ToArray())
         {
-            Person.Cameras[MapView.NameOf(kind)] = ViewOf(kind).Framing(bounds);
+            Person.Cameras[id] = ViewOf(id).Framing(bounds);
         }
 
         return Answer(new { bounds.Min, bounds.Max }, $"Shows {bounds.Min} to {bounds.Max}.");
@@ -46,8 +45,8 @@ public sealed class MapFrame(LevelWorkspace? workspace = null, ILevelEditor? edi
             init;
         } = [];
 
-        [Parameter("Only move this view.")]
-        public LevelView? View
+        [Parameter("Only move this view. " + ViewHelp)]
+        public string? View
         {
             get;
             init;

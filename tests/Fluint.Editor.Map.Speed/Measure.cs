@@ -78,7 +78,7 @@ internal static class Measure
         {
             registry.Set(thing, pose with { Position = pose.Position + new Vector3(i % 20 * 0.1f, 0, 0) });
             lab.Draw(Inside(0), Scale / 2, [id]);
-            foreach (var view in (LevelView[])[LevelView.Top, LevelView.Front, LevelView.Side])
+            foreach (var view in (LevelView[])[LevelView.Top, LevelView.Front, LevelView.Left])
             {
                 lab.Draw(Flat(view, 0), Scale / 2, [id]);
             }

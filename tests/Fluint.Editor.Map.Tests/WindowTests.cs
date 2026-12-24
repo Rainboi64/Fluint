@@ -122,13 +122,13 @@ public sealed class WindowTests : IDisposable
         Assert.Equal("map", _lab.Layout.Workspace.Id);
         Assert.Equal(4, Map.State.Panes.Count);
         Assert.All(["map.objects", "map.details"], panel => Assert.True(_lab.Layout.IsOpen(panel)));
-        Assert.True(Map.State.Panes[LevelView.Top].Position.X < Map.State.Panes[LevelView.Perspective].Position.X);
-        Assert.True(Map.State.Panes[LevelView.Top].Position.Y < Map.State.Panes[LevelView.Front].Position.Y);
+        Assert.True(Map.State.Panes[LevelView.Top.Id()].Position.X < Map.State.Panes[LevelView.Perspective.Id()].Position.X);
+        Assert.True(Map.State.Panes[LevelView.Top.Id()].Position.Y < Map.State.Panes[LevelView.Front.Id()].Position.Y);
 
         _lab.Layout.Switch("modelling", Agent);
         _lab.Frame(6);
         var (view, place) = Assert.Single(Map.State.Panes);
-        Assert.Equal(LevelView.Perspective, view);
+        Assert.Equal(LevelView.Perspective.Id(), view);
         Assert.True(place.Size.X > 1000 && place.Position.X < 10, place.ToString());
 
         // The person is told, and one undo brings the four views back.
@@ -414,7 +414,7 @@ public sealed class WindowTests : IDisposable
         Assert.Equal("prefabs/crate.prefab", Map.Document.Path);
         _lab.Workspace.Current = level;
         _lab.Frame(4);
-        _lab.Panels.Press("map.top", "menu.detach_copy");
+        _lab.Panels.Press("map.view:top", "menu.detach_copy");
         _lab.Frame(4);
         Assert.Equal(LevelObjectKind.Solid, Map.Scene.Find(Find("crate"))!.Kind);
         Assert.Equal(["crate"], Selected());
@@ -598,7 +598,7 @@ public sealed class WindowTests : IDisposable
         _lab.Frame(6);
         Assert.True(IsOnTop());
         _lab.Layout.Switch("modelling", Agent);
-        _lab.Layout.Open("map.top", Agent);
+        _lab.Layout.Open("map.view:top", Agent);
         _lab.Frame(6);
         Assert.True(IsOnTop());
         _lab.Layout.Reset(Agent);

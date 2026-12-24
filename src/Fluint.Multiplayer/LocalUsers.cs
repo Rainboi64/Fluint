@@ -28,8 +28,9 @@ internal static class LocalUsers
             return LevelPresence.None;
         }
 
-        var view = MapView.NameOf(map.ActiveView);
-        var hasCamera = session.Cameras.TryGetValue(view, out var camera);
+        // The number of a view means nothing to somebody else, whose views are others. The direction does.
+        var hasCamera = session.Cameras.TryGetValue(map.ActiveView, out var camera);
+        var view = LevelViews.NameOf(camera.View ?? map.DirectionOf(map.ActiveView));
         var selected = session.Selection.Objects;
         return new LevelPresence(selected.Length > LevelPresence.MostSelected ? selected[..LevelPresence.MostSelected] : selected,
             hasCamera ? view : null, camera);

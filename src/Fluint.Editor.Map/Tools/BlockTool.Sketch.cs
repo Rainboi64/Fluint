@@ -34,7 +34,7 @@ public sealed partial class BlockTool
 
     private readonly TypedNumber _length = new();
     private Vector3? _dot;
-    private LevelView? _drawnIn;
+    private LevelAxis? _drawnAlong;
     private bool _isClick;
     private LevelBounds _lastBlock;
     private Outline? _outline;
@@ -87,7 +87,7 @@ public sealed partial class BlockTool
 
     public bool TakesScroll(IMapContext context)
     {
-        return _sketch != null ? context.View.Kind == _sketch.View : _drag == Drag.Draw ? _plane == null : _drag == Drag.None && CanScrollDepth(context);
+        return _sketch != null ? context.View.Id == _sketch.View : _drag == Drag.Draw ? _plane == null : _drag == Drag.None && CanScrollDepth(context);
     }
 
     public bool GiveUp(IMapContext context)
@@ -137,7 +137,7 @@ public sealed partial class BlockTool
             return; // Above the horizon.
         }
 
-        _sketch = new Sketch(plane, start, context.View.Kind);
+        _sketch = new Sketch(plane, start, context.View.Id);
         _sinceClick = 0;
         _length.Clear();
         context.Session.Selection = LevelSelection.Empty; // Its marks would lie on top of the lines.
@@ -171,7 +171,12 @@ public sealed partial class BlockTool
             input.ConsumeKeyboard();
         }
 
-        var isHere = context.HasPointer && context.View.Kind == sketch.View;
+        if (!context.State.Views.ContainsKey(sketch.View) && context.HasPointer)
+        {
+            sketch.View = context.View.Id;
+        }
+
+        var isHere = context.HasPointer && context.View.Id == sketch.View;
         if (isHere)
         {
             _pointer = input.Pointer;
@@ -251,7 +256,7 @@ public sealed partial class BlockTool
         var depth = (int)context.View.Depth;
         var by = ((LevelAxis)depth).ToVector() * context.State.LastBlock.Size[depth];
         Finish(context);
-        (_outline, _drawnIn) = (new Outline(points, by, context.State.Shape), context.View.Kind);
+        (_outline, _drawnAlong) = (new Outline(points, by, context.State.Shape), context.View.Depth);
         Adjust(context, _outline.Box);
         SayProblem(context);
     }
@@ -260,10 +265,10 @@ public sealed partial class BlockTool
     // How deep it is, in a flat view
     // ---------------------------------------------------------------------------------------------------------
 
-    /// <summary>Whether the block was just drawn in the flat view under the mouse, which does not show its depth.</summary>
+    /// <summary>Whether the block was just drawn in a flat view, and the mouse is in one that does not show its depth either.</summary>
     private bool CanScrollDepth(IMapContext context)
     {
-        return context.HasPointer && context.View.IsFlat && context.View.Kind == _drawnIn && BoxOf(context) != null;
+        return context.HasPointer && context.View.IsFlat && context.View.Depth == _drawnAlong && BoxOf(context) != null;
     }
 
     // The side that looks at the viewer moves.
@@ -541,7 +546,7 @@ public sealed partial class BlockTool
 
     private void DrawSketch(IMapContext context, IMapPainter painter)
     {
-        if (_dot is { } dot && painter.View.Kind == context.View.Kind)
+        if (_dot is { } dot && painter.View.Id == context.View.Id)
         {
             Dot(painter, dot, 2.5f, ThemeColor.Pending);
         }
@@ -554,7 +559,7 @@ public sealed partial class BlockTool
                 painter.Line(plane.ToWorld(corners[i]), plane.ToWorld(corners[(i + 1) % 4]), ThemeColor.Pending, 2);
             }
 
-            if (painter.View.Kind == context.View.Kind)
+            if (painter.View.Id == context.View.Id)
             {
                 var size = to - from;
                 painter.Label(_pointer + new Vector2(0, 34), $"{Snapping.Number(Math.Abs(size.X))} × {Snapping.Metres(Math.Abs(size.Y))}", ThemeColor.Pending);
@@ -591,7 +596,7 @@ public sealed partial class BlockTool
         }
 
         Dot(painter, on.ToWorld(sketch.Aim), sketch.Closes ? 5 : 2.5f, ThemeColor.Accent);
-        if (painter.View.Kind != sketch.View || (Vector2.Distance(sketch.Last, sketch.Aim) < 1e-4f && _length.Text.Length == 0))
+        if (painter.View.Id != sketch.View || (Vector2.Distance(sketch.Last, sketch.Aim) < 1e-4f && _length.Text.Length == 0))
         {
             return;
         }

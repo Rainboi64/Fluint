@@ -32,7 +32,7 @@ public sealed class ElementTool(ILocalizationManager? texts = null) : IMapTool
     private GizmoPart? _part;
     private Press _press;
     private Vector2 _pressPoint;
-    private LevelView _pressView;
+    private string _pressView = "";
 
     private enum Press
     {
@@ -82,7 +82,7 @@ public sealed class ElementTool(ILocalizationManager? texts = null) : IMapTool
             {
                 (_press, _part) = (Press.Down, _hotPart);
                 _pressPoint = _marqueeEnd = input.Pointer;
-                _pressView = context.View.Kind;
+                _pressView = context.View.Id;
                 _hits = context.PickElements(input.Pointer, kind);
                 input.ConsumeMouse();
             }
@@ -123,7 +123,7 @@ public sealed class ElementTool(ILocalizationManager? texts = null) : IMapTool
     {
         if (_press == Press.Marquee)
         {
-            if (painter.View.Kind == _pressView)
+            if (painter.View.Id == _pressView)
             {
                 painter.Rectangle(_pressPoint, _marqueeEnd, ThemeColor.Accent, _marqueeEnd.X < _pressPoint.X);
             }
