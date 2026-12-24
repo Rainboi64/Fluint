@@ -19,7 +19,7 @@ A material is a file of the project, `materials/wood.material`, that all levels 
 ```
 
 - `fluint_material` is the version of the form.
-- `surface` is what Fluint itself knows: a picture, a colour, and how many metres of a wall the picture covers. The picture is only stored and checked so far; views show the colour.
+- `surface` is what Fluint itself knows: an image, a colour, and how many metres of a wall the image covers. See [Images](#images).
 - Every other group is a **part** that a module has added.
 
 ## From a name to a file
@@ -41,6 +41,31 @@ A face is shown in the first of these that there is:
 4. the colour that the name suggests, see [Colours](levels.md#colours).
 
 `materials-from-level` turns the colours that are set in a level into files. The level looks the same afterwards. A file that exists is never changed: when its colour differs, the level keeps its own and the answer says so. It is one undo step in the level, and one of materials (`material-undo`) for the files.
+
+## Images
+
+A face whose material has an image shows it, repeated every `width` × `height` metres (1 × 1 when nothing is said), in the 3D view, in `level-picture` and in exports. PNG and JPEG work. `samples/materials` has bricks, planks and grass to try: copy its two folders into a project. `tools/make-sample-textures.py` drew them.
+
+**Colour and image.** With an image, a chosen colour is its **tint**: the two are multiplied, so white, or no colour at all, leaves the image as it is. The order is the same as above, the level before the prefab before the file, but without the last step: a colour that only the name suggests never tints. That colour is shown as long as the image is being read, and when it cannot be read. A material without an image looks as it always did.
+
+`materials-from-level` writes colours into files. Add an image to such a file and it is tinted; `material-set wood surface.color=` takes the colour away.
+
+**Where it lies** is said by each face, see [Images on faces](levels.md#images-on-faces).
+
+**When the file changes**, the image does too, within about a second. A damaged, missing or far too large one leaves the colour, with a sentence in the status bar and in `level-check`. Files are read in the background; a view never waits.
+
+**Limits**, all in `MaterialImages`:
+
+| | |
+|---|---|
+| Refused | files over 64 MB, and images over 8192 × 8192 pixels, whatever shape. The size is read from the start of the file, before memory is taken |
+| Made smaller, with a note | images with a side over 2048 pixels |
+| All images together | 256 MB. When there are more, large ones are made smaller, down to 128 pixels, and read again when there is room |
+| On the graphics card | only what the open level shows, at most 8 MB of new images in one frame |
+
+Transparent parts are painted white: walls cannot be looked through so far.
+
+**For modules:** ask `IMaterialImages` for the image of a material and never read the file. `Find` answers at once and may say "not yet", `Load` waits, `Version` tells when to ask again. An image could then also be calculated, by another implementation of the contract.
 
 ## A part from a module
 
@@ -107,7 +132,7 @@ A file from outside can hold anything, so nothing in it can break a level:
 
 - **The whole file is damaged** (no JSON, a merge conflict, a name twice, larger than 64 KB, another version): the material looks as if it had no file, and commands refuse to change it.
 - **One value is not allowed** (outside its limits, `NaN`, a path that leaves the project): that part is not used, the others are.
-- **A picture is missing:** it is mentioned, and the colour still works.
+- **An image is missing:** it is mentioned, and the colour still works.
 - **More than 1000 files:** only the first 1000 are read.
 
 The reason is in the status bar, in the answers of `level-open`, `materials` and `material`, and in `level-check` (rule `material`).
@@ -116,7 +141,9 @@ The file is written the same way every time: `surface` first, then the other par
 
 ## In exports
 
-OBJ, glTF and pictures use the colours. In glTF each material with a file also has its parts as `extras`: `fluint_surface`, and the others under their own names. Unity, Godot and Blender hand those to scripts.
+OBJ and glTF have the images, placed as in the 3D view, each picture once however many materials use it. `glb` has them inside, `gltf` and `obj` beside the file as `house.brick.png`. They are the files as they are in the project, not made smaller. The tint is in `baseColorFactor` and `Kd`. An image that cannot be read is left out, and the answer says so.
+
+In glTF each material with a file also has its parts as `extras`: `fluint_surface`, and the others under their own names. Unity, Godot and Blender hand those to scripts.
 
 ## Who does what
 
@@ -124,5 +151,7 @@ OBJ, glTF and pictures use the colours. In glTF each material with a file also h
 |---|---|
 | `IMaterials` | reads, follows, changes, takes back (`Fluint.Levels.Editor`) |
 | `IMaterialPalette` | decides on the colour (`Fluint.Levels.Queries`) |
+| `IMaterialImages` | reads the images, keeps them small enough, follows the files (`Fluint.Levels.Rendering`) |
 | `ILevelLinks` | finds the levels and prefabs that use a file: a prefab, a material, or a folder (`Fluint.Levels.Editor`) |
+| `MaterialImageLibrary` | the images that were read, held by the host in `LevelWorkspace.MaterialImages`, so they stay when the module is replaced |
 | `MaterialLibrary` | what was read and the history, held by the host in `LevelWorkspace.Materials`. A `Registry` of its own has one entity for each material. It is `IsDerived`: when a module goes, its components are dropped and read again |

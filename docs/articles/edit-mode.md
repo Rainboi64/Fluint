@@ -42,6 +42,12 @@ screen is out. **I** works the same way: the further the mouse goes, whichever w
 - Pushing in a whole side, or pulling out a face beside a wall, is refused: the new sides would lie on the old ones. G moves
   the face instead. For a pit, press I first and then E with the inner face.
 
+## Materials and images
+
+With faces picked, Details shows their material and how its image lies on them: offset, width and height of one repeat, angle, and the
+buttons Fit and Reset. What is typed is for all picked faces and is one undo step, also when a number is dragged. See
+[Images on faces](levels.md#images-on-faces).
+
 ## What a click means
 
 **In 3D** only what can be seen is picked. Only the block itself hides anything: what is in front of it is faded, and one works
