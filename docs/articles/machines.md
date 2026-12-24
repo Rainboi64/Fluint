@@ -4,6 +4,8 @@ A mechanism in a level can run: a crank turns, a piston goes up and down, gears 
 
 ![An engine that lifts a weight, at rest](images/machine-rest.png)
 
+![The same engine after 3.4 seconds](images/machine-running.png)
+
 This is the first piece: exact motion. There are no masses and forces yet, and parts do not push each other when they touch.
 
 ## With the mouse
@@ -40,7 +42,7 @@ With the Select tool a drag changes the level, as always.
 - Gears and cables only say how two parts depend on each other. Each part still needs its hinge or slider.
 - Angles and places count from where the part is at rest. An angle goes on after a whole turn: 720 is two turns. Turning is positive counter-clockwise when the axis points at you.
 - The teeth do not push. The ratio is exact, and the teeth are only for the eye. `machine-check` says when they run into each other.
-- A cable does not get longer and never hangs loose.
+- A cable does not get longer and never hangs loose. The editor draws a thin line for it, but pictures and exports only have the blocks of the level.
 
 A joint is an object with a name. It belongs to its part, so it is moved, turned, copied and deleted with it. A copy of a machine is a machine of its own. When something is deleted that a joint holds on to, the joint goes too, and the answer says so. The same happens to the joints of a group that is taken apart. In a [shared level](multiplayer.md) one person can delete what another one joins at the same moment: then the joint stays and says what is missing.
 
