@@ -449,25 +449,15 @@ public class EditModeTests
         Assert.True(map.Map.Edit.IsOn);
     }
 
-    [Theory]
-    [InlineData(Key.R)]
-    [InlineData(Key.S)]
-    public void TurningAndScalingSaySoUntilThereIsAnOperation(Key key)
-    {
-        using var map = Editing();
-        map.Press(Key.LeftSuper, Key.A);
-        map.Press(key);
-        Says(map, "only be moved");
-        Assert.False(map.Map.IsDragging);
-    }
+    // ---- turning and scaling ----
 
     [Theory]
     [InlineData(ElementKind.Corners)]
     [InlineData(ElementKind.Edges)]
     [InlineData(ElementKind.Faces)]
-    public void AsSoonAsAModuleBringsTheOperation_ItsKeyWorks(ElementKind kind)
+    public void SScalesWhatIsPicked(ElementKind kind)
     {
-        using var map = Editing(kind, host: new TestHost("base-extended", new LevelWorkspace(Path.GetTempPath())));
+        using var map = Editing(kind);
         map.Click(LevelView.Front, V(1, 2, 0)); // Nothing for corners, the lines or the area of the top for the others.
         if (kind == ElementKind.Corners)
         {
@@ -482,6 +472,292 @@ public class EditModeTests
         map.Press(Key.Enter);
         Assert.Equal(["create_box", $"scale {kind.ToString().ToLowerInvariant()}"], map.Session.History.Undo.Select(step => step.Label));
         Assert.Equal(8, Block(map).Vertices.Length);
+    }
+
+    [Fact]
+    public void SFollowsTheMouse_AndMakesATaperedTower()
+    {
+        using var map = Editing(ElementKind.Faces);
+        map.Click(LevelView.Perspective, V(1, 2, 1));
+        map.MoveTo(LevelView.Top, V(3, 0, 1));
+        map.Press(Key.S);
+        map.MoveTo(LevelView.Top, V(2, 0, 1)); // Half as far from the middle.
+        IsPicked(map, V(0.5f, 2, 0.5f), V(1.5f, 2, 0.5f), V(0.5f, 2, 1.5f), V(1.5f, 2, 1.5f));
+        Near(new LevelBounds(V(0, 0, 0), V(2, 2, 2)), map.Bounds("a"));
+        map.Press(Key.Escape);
+        Assert.Equal(["create_box"], map.Session.History.Undo.Select(step => step.Label));
+        IsPicked(map, V(0, 2, 0), V(2, 2, 0), V(0, 2, 2), V(2, 2, 2));
+    }
+
+    [Fact]
+    public void RTurnsWhatIsPicked_WithAnAxisNumbersAndSnapping()
+    {
+        using var map = Editing(ElementKind.Faces);
+        map.Click(LevelView.Perspective, V(1, 2, 1));
+        map.MoveTo(LevelView.Top, V(3, 0, 1));
+        map.Press(Key.R);
+        map.MoveTo(LevelView.Top, V(2.45f, 0, -0.4f)); // About 44 degrees, which snaps to 45.
+        var far = MathF.Sqrt(2);
+        IsPicked(map, V(1 - far, 2, 1), V(1 + far, 2, 1), V(1, 2, 1 - far), V(1, 2, 1 + far));
+        map.Press(Key.X);
+        foreach (var key in (Key[])[Key.D3, Key.D0])
+        {
+            map.Press(key);
+        }
+
+        map.Press(Key.Enter);
+        Assert.Equal(["create_box", "rotate faces"], map.Session.History.Undo.Select(step => step.Label));
+        var (sin, cos) = MathF.SinCos(MathF.PI / 6);
+        IsPicked(map, V(0, 2 + sin, 1 - cos), V(2, 2 + sin, 1 - cos), V(0, 2 - sin, 1 + cos), V(2, 2 - sin, 1 + cos));
+        map.Press(Key.LeftSuper, Key.Z);
+        Near(new LevelBounds(V(0, 0, 0), V(2, 2, 2)), map.Bounds("a"));
+    }
+
+    [Theory]
+    [InlineData(Key.R)]
+    [InlineData(Key.S)]
+    public void OneCornerCannotBeTurnedOrScaled(Key key)
+    {
+        using var map = Editing();
+        map.Click(LevelView.Perspective, V(2, 2, 2));
+        map.Press(key);
+        Says(map, "only a point", false);
+        Assert.False(map.Map.IsDragging);
+    }
+
+    // ---- extruding and insetting ----
+
+    [Fact]
+    public void EPullsAFaceOut_InOneStep_AndTheNewFaceIsPicked()
+    {
+        using var map = Editing(ElementKind.Faces);
+        map.Click(LevelView.Perspective, V(1, 2, 1));
+        map.MoveTo(LevelView.Front, V(1, 1, 0));
+        map.Press(Key.E);
+        Near(V(2, 2, 2), map.Bounds("a").Max);
+        map.MoveTo(LevelView.Front, V(2.2f, 2.04f, 0)); // Sideways does not count, and it snaps.
+        IsPicked(map, V(0, 3, 0), V(2, 3, 0), V(0, 3, 2), V(2, 3, 2));
+        Assert.Equal(10, Block(map).Faces.Length);
+        map.MoveTo(LevelView.Front, V(1, 1.5f, 0));
+        Near(V(2, 2.5f, 2), map.Bounds("a").Max);
+        Assert.Equal(10, Block(map).Faces.Length); // From the beginning each time, not one on top of the other.
+        map.Press(Key.D1);
+        map.Press(Key.Period);
+        map.Press(Key.D3);
+        map.Press(Key.Enter);
+        Near(V(2, 3.3f, 2), map.Bounds("a").Max);
+        Assert.Equal(["create_box", "extrude faces"], map.Session.History.Undo.Select(step => step.Label));
+        Assert.Single(map.Session.Selection.Faces);
+        Assert.Empty(map.Host.Queries.Validate(Block(map)).Problems);
+
+        map.Press(Key.LeftSuper, Key.Z);
+        Near(V(2, 2, 2), map.Bounds("a").Max);
+        Assert.Equal(6, Block(map).Faces.Length);
+        Assert.Single(map.Session.Selection.Faces);
+        map.Press(Key.LeftSuper, Key.LeftShift, Key.Z);
+        Near(V(2, 3.3f, 2), map.Bounds("a").Max);
+    }
+
+    [Theory]
+    [InlineData(Key.E)]
+    [InlineData(Key.I)]
+    public void EscOrARightClickLeavesNothingBehind_AndNeitherDoesAClickAtTheBeginning(Key key)
+    {
+        using var map = Editing(ElementKind.Faces);
+        map.Click(LevelView.Perspective, V(1, 2, 1));
+        var before = Level.State(map.Document);
+        for (var i = 0; i < 3; i++)
+        {
+            map.MoveTo(LevelView.Front, V(1, 1, 0));
+            map.Press(key);
+            Assert.True(map.Map.Transform.IsRunning);
+            if (i < 2)
+            {
+                map.MoveTo(LevelView.Front, V(1, 1.5f, 0));
+                Assert.NotEqual(before, Level.State(map.Document));
+            }
+
+            if (i == 0)
+            {
+                map.Press(Key.Escape);
+            }
+            else
+            {
+                map.Input.Press(i == 1 ? MouseButton.Right : MouseButton.Left);
+                map.Frame();
+                map.Input.Release(i == 1 ? MouseButton.Right : MouseButton.Left);
+                map.Frame();
+            }
+
+            Assert.False(map.Map.IsDragging);
+            Assert.Equal(before, Level.State(map.Document));
+            Assert.Equal(["create_box"], map.Session.History.Undo.Select(step => step.Label));
+            Assert.True(map.Map.Edit.IsOn);
+        }
+    }
+
+    [Fact]
+    public void WhereTheViewLooksAlongTheDirection_UpIsOut()
+    {
+        using var map = Editing(ElementKind.Faces);
+        map.Click(LevelView.Perspective, V(1, 2, 1));
+        map.MoveTo(LevelView.Top, V(1, 0, 1));
+        map.Press(Key.E);
+        map.MoveTo(LevelView.Top, V(1, 0, 0));
+        Near(V(2, 3, 2), map.Bounds("a").Max);
+    }
+
+    [Fact]
+    public void NeighboursAreExtrudedAsOne_AndOppositeFacesEachTheirOwnWay()
+    {
+        using var map = Editing(ElementKind.Faces);
+        map.Click(LevelView.Perspective, V(1, 2, 1));
+        map.Click(LevelView.Perspective, V(2, 1, 1), Key.LeftShift);
+        map.Press(Key.E);
+        map.Press(Key.D1);
+        map.Press(Key.Enter);
+        Assert.Equal(12, Block(map).Faces.Length); // Six new sides, and none between the two.
+        var way = MathF.Sqrt(0.5f);
+        Near(V(2 + way, 2 + way, 2), map.Bounds("a").Max);
+
+        map.Press(Key.LeftSuper, Key.Z);
+        map.Click(LevelView.Front, V(1, 2, 0));
+        map.Click(LevelView.Front, V(1, 0, 0), Key.LeftShift);
+        map.MoveTo(LevelView.Front, V(1, 1.75f, 0));
+        map.Press(Key.E);
+        map.MoveTo(LevelView.Front, V(1, 2.75f, 0));
+        Near(new LevelBounds(V(0, -1, 0), V(2, 3, 2)), map.Bounds("a"));
+    }
+
+    [Fact]
+    public void IPutsASmallerFaceInside_WhichCanBePushedInUntilItComesOutBelow()
+    {
+        using var map = Editing(ElementKind.Faces);
+        map.Click(LevelView.Perspective, V(1, 2, 1));
+        map.MoveTo(LevelView.Front, V(1, 1, 0));
+        map.Press(Key.I);
+        map.MoveTo(LevelView.Front, V(1.52f, 1, 0));
+        IsPicked(map, V(0.5f, 2, 0.5f), V(1.5f, 2, 0.5f), V(0.5f, 2, 1.5f), V(1.5f, 2, 1.5f));
+        map.MoveTo(LevelView.Front, V(3, 1, 0));
+        Says(map, "too wide");
+        foreach (var key in (Key[])[Key.Period, Key.D2, Key.Enter])
+        {
+            map.Press(key);
+        }
+
+        IsPicked(map, V(0.2f, 2, 0.2f), V(1.8f, 2, 0.2f), V(0.2f, 2, 1.8f), V(1.8f, 2, 1.8f));
+        Assert.Equal(["create_box", "inset faces"], map.Session.History.Undo.Select(step => step.Label));
+
+        map.MoveTo(LevelView.Front, V(1, 2, 0));
+        map.Press(Key.E);
+        map.MoveTo(LevelView.Front, V(1, 1, 0));
+        Assert.Equal(1, Picked(map)[0].Y, 3);
+        Assert.False(map.Map.Message.IsProblem);
+        var pit = Level.State(map.Document);
+        map.MoveTo(LevelView.Front, V(1, 0, 0)); // On the bottom, and then through it.
+        Says(map, "go through itself");
+        map.MoveTo(LevelView.Front, V(1, -1, 0));
+        Says(map, "go through itself");
+        Assert.NotEqual(pit, Level.State(map.Document));
+        map.MoveTo(LevelView.Front, V(1, 1, 0));
+        Assert.False(map.Map.Message.IsProblem);
+        Assert.Equal(pit, Level.State(map.Document));
+        map.Press(Key.Enter);
+        Assert.Equal(3, map.Session.History.Undo.Count);
+    }
+
+    [Fact]
+    public void WhatCannotBeExtrudedIsRefusedWithAReason()
+    {
+        using var map = Editing();
+        map.Press(Key.E);
+        Says(map, "Nothing is picked");
+        map.Press(Key.LeftSuper, Key.A);
+        map.Press(Key.E);
+        Says(map, "Only faces can be extruded");
+        map.Press(Key.D2);
+        map.Press(Key.I);
+        Says(map, "Only faces can be inset");
+        map.Press(Key.D3);
+        map.Press(Key.E); // All six.
+        map.Press(Key.D1);
+        Says(map, "opposite sides");
+        map.Press(Key.Escape);
+
+        map.Click(LevelView.Perspective, V(1, 2, 1));
+        map.Press(Key.E);
+        map.Press(Key.Minus);
+        map.Press(Key.D1);
+        Says(map, "For a pit, press I first");
+        map.Press(Key.Enter);
+        Assert.Equal(["create_box"], map.Session.History.Undo.Select(step => step.Label));
+    }
+
+    [Fact]
+    public void EAndIAreOnlyForEditMode()
+    {
+        using var map = Editing(ElementKind.Faces);
+        Assert.DoesNotContain("extrude", map.Map.Hint);
+        map.Click(LevelView.Perspective, V(1, 2, 1));
+        Assert.Contains("E: extrude   I: inset", map.Map.Hint);
+        map.Press(Key.E);
+        Assert.Contains("exact amount", map.Map.Hint);
+        map.Press(Key.Escape);
+        map.Press(Key.Tab);
+        map.Press(Key.E);
+        map.Press(Key.I);
+        Assert.False(map.Map.IsDragging);
+        Assert.False(map.Map.Message.IsProblem);
+    }
+
+    [Fact]
+    public void AnAgentWhoChangesTheBlockMeanwhile_EndsTheExtrusion()
+    {
+        using var map = Editing(ElementKind.Faces);
+        map.Click(LevelView.Perspective, V(1, 2, 1));
+        map.MoveTo(LevelView.Front, V(1, 1, 0));
+        map.Press(Key.E);
+        map.MoveTo(LevelView.Front, V(1, 2, 0));
+        var agent = map.Document.OpenSession("agent", LevelUserKind.Agent);
+        Assert.True(map.Host.Editor.ExecuteJson(agent, """{"op": "move_elements", "object": "a", "faces": "east", "by": [1, 0, 0]}""").Ok);
+        map.Frame();
+        Assert.False(map.Map.IsDragging);
+        Says(map, "Stopped");
+        Assert.Equal(3, map.Bounds("a").Max.X);
+    }
+
+    [Fact]
+    public void ATurnedBlockIsExtrudedWhereItLooks()
+    {
+        using var map = Editing(ElementKind.Faces);
+        Assert.True(map.Host.Editor.ExecuteJson(map.Session, """{"op": "rotate", "objects": ["a"], "axis": "y", "degrees": 30}""").Ok);
+        map.Frame();
+        var solid = Block(map);
+        var pose = map.Document.PoseOf(map.Document.FindByName("a").Single());
+        var east = solid.Faces.MaxBy(face => solid.Normal(face).X)!;
+        var way = pose.DirectionToWorld(solid.Normal(east)).ToVector3();
+        map.Session.Selection = map.Session.Selection.Picking([SolidElement.Face(east.Id)]);
+        var before = map.Map.SelectionBounds!.Value.Center;
+        map.MoveTo(LevelView.Top, V(0, 0, 0));
+        map.Press(Key.E);
+        map.MoveTo(LevelView.Top, way * 1.05f);
+        Near(before + way, map.Map.SelectionBounds!.Value.Center); // The distance is on the grid.
+    }
+
+    [Fact]
+    public void AToolOfAnotherModuleCanLetANumberOfItsOperationFollowTheMouse()
+    {
+        using var map = Editing(ElementKind.Faces);
+        map.MoveTo(LevelView.Front, V(0, 0, 0));
+        ((IMapContext)map.Map).BeginAmount(new MapAmount
+        {
+            Label = "stretch", Along = Vector3.UnitX, Origin = V(2, 1, 1),
+            Request = by => LevelJson.Serialize(new { op = "move_elements", @object = "a", faces = "east", by = V(by, 0, 0) })
+        }, map.Map.Pointer);
+        map.MoveTo(LevelView.Front, V(0.49f, 1, 0));
+        Near(V(2.5f, 2, 2), map.Bounds("a").Max);
+        map.Press(Key.Enter);
+        Assert.Equal("stretch", map.Session.History.Undo[^1].Label);
     }
 
     private sealed class GuestTool : IMapTool

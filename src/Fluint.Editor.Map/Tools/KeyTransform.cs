@@ -11,6 +11,7 @@ using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
 
@@ -18,13 +19,14 @@ namespace Fluint.Editor.Map.Tools;
 
 /// <summary>
 ///     Moves, turns or scales the selection the way Blender does with G, R and S: one key, and it follows the mouse with no
-///     button held, until a click or Enter. It works whichever tool is active, and has all input while it runs.
+///     button held, until a click or Enter. Any other operation with one number can do the same, see <see cref="MapAmount" />.
+///     It works whichever tool is active, and has all input while it runs.
 /// </summary>
 /// <remarks>
 ///     Like a drag it is one transaction, and every position is calculated from how the selection was at the start. When
 ///     somebody else changes the selected objects in the middle, it stops, and their version stays.
 /// </remarks>
-public sealed class KeyTransform
+public sealed class KeyTransform(ILocalizationManager? texts = null)
 {
     private const float AngleStep = 15;
 
@@ -39,6 +41,8 @@ public sealed class KeyTransform
         (Key.Period, '.'), (Key.Comma, '.'), (Key.KeyPadDecimal, '.'), (Key.Minus, '-'), (Key.KeyPadSubtract, '-'), (Key.Backspace, '\b')
     ];
 
+    // What follows the mouse instead of the selection as a whole, or null.
+    private MapAmount? _amount;
     private float _angle;
     private object? _applied;
     private int? _axis;
@@ -69,7 +73,10 @@ public sealed class KeyTransform
     public string Hint(IMapContext context)
     {
         var keys = MapKeys.Of(context);
-        return _grabbed != null
+        return _amount != null
+            ? texts.Text("follow.hint.amount", "Digits: exact amount, - for the other way   {0}: no snapping   Click or {1}: done   Right click or {2}: take it back",
+                MapKeys.Command, keys.NameOf(MapKeys.Build), keys.NameOf(MapKeys.Cancel))
+            : _grabbed != null
             ? $"{keys.NameOf(MapKeys.AxisX)}, {keys.NameOf(MapKeys.AxisY)}, {keys.NameOf(MapKeys.AxisZ)}: one axis   {MapKeys.Command}: no snapping   {keys.NameOf(MapKeys.Cancel)}: put it back"
             : $"{keys.NameOf(MapKeys.AxisX)}, {keys.NameOf(MapKeys.AxisY)}, {keys.NameOf(MapKeys.AxisZ)}: one axis   Digits: exact amount   "
                + $"{MapKeys.Command}: no snapping   Click or {keys.NameOf(MapKeys.Build)}: done   Right click or {keys.NameOf(MapKeys.Cancel)}: put it back";
@@ -88,18 +95,37 @@ public sealed class KeyTransform
             return;
         }
 
-        if (mode == MapGizmo.Resize && box.Size.Length() <= 0)
+        // An object that is only a point still looks somewhere, so it can be turned. A corner cannot.
+        var editing = context.Session.Selection.Editing;
+        if ((mode == MapGizmo.Resize || (mode == MapGizmo.Rotate && editing != null)) && box.Size.Length() <= 0)
         {
-            context.Say("This is only a point, so there is nothing to scale.");
+            context.Say(mode == MapGizmo.Resize ? texts.Text("follow.point.scale", "This is only a point, so there is nothing to scale.")
+                : texts.Text("follow.point.turn", "This is only a point, so there is nothing to turn."));
             return;
         }
 
-        var what = context.Session.Selection.Editing is { } kind ? $" {kind.ToString().ToLowerInvariant()}" : "";
-        context.Editor.Begin(context.Session, mode switch { MapGizmo.Move => "move", MapGizmo.Rotate => "rotate", _ => "scale" } + what);
+        var what = editing is { } kind ? $" {kind.ToString().ToLowerInvariant()}" : "";
+        Start(context, mode switch { MapGizmo.Move => "move", MapGizmo.Rotate => "rotate", _ => "scale" } + what, box, pointer);
+        (_mode, _axis, _grabbed) = (mode, axis, grabbed);
+    }
+
+    /// <summary>Starts with one number of an operation instead of the selection as a whole. See <see cref="IMapContext.BeginAmount" />.</summary>
+    public void Begin(IMapContext context, MapAmount amount, Vector2 pointer)
+    {
+        if (!IsRunning)
+        {
+            Start(context, amount.Label, context.SelectionBounds ?? new LevelBounds(amount.Origin, amount.Origin), pointer);
+            _amount = amount;
+        }
+    }
+
+    private void Start(IMapContext context, string label, LevelBounds box, Vector2 pointer)
+    {
+        context.Editor.Begin(context.Session, label);
         context.Say(""); // So that the status bar shows the keys.
-        (IsRunning, View, _mode, _box) = (true, context.View.Kind, mode, box);
-        (_start, _last, _angle, _axis, _typed, _progress, _applied) = (pointer, pointer, 0, axis, "", "", null);
-        (_grabbed, _onGround, _isRefused) = (grabbed, Vector3.Zero, false);
+        (IsRunning, View, _mode, _box) = (true, context.View.Kind, MapGizmo.Move, box);
+        (_start, _last, _angle, _axis, _typed, _progress, _applied) = (pointer, pointer, 0, null, "", "", null);
+        (_amount, _grabbed, _onGround, _isRefused) = (null, null, Vector3.Zero, false);
         _revision = context.Document.Revision;
     }
 
@@ -120,7 +146,7 @@ public sealed class KeyTransform
 
         foreach (var (action, axis) in ((string, int)[])[(MapKeys.AxisX, 0), (MapKeys.AxisY, 1), (MapKeys.AxisZ, 2)])
         {
-            if (keys.IsPressed(input, action, true))
+            if (_amount == null && keys.IsPressed(input, action, true))
             {
                 _axis = _axis == axis ? null : axis;
             }
@@ -227,6 +253,7 @@ public sealed class KeyTransform
             : float.TryParse(_typed, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : 0;
         object? request = _mode switch
         {
+            _ when _amount is { } amount => Amount(context, pointer, typed, amount),
             MapGizmo.Move => Move(context, pointer, typed),
             MapGizmo.Rotate => Rotate(context, typed),
             _ => Scale(context, pointer, typed)
@@ -290,7 +317,7 @@ public sealed class KeyTransform
         {
             if (_axis is { } axis)
             {
-                by[axis] = Along(view, axis, pointer - _start);
+                by[axis] = Along(view, _box.Center, ((LevelAxis)axis).ToVector(), pointer - _start) ?? 0;
             }
             else if (view.IsFlat)
             {
@@ -315,6 +342,24 @@ public sealed class KeyTransform
         }
 
         return by == Vector3.Zero ? null : SelectionRequests.Move(context, by);
+    }
+
+    private object? Amount(IMapContext context, Vector2 pointer, float? typed, MapAmount of)
+    {
+        var amount = typed ?? 0;
+        if (typed == null)
+        {
+            var (view, moved) = (context.View, pointer - _start);
+            var perPoint = view.MetresPerPoint(of.Origin);
+            // Where the view looks along the direction, up on the screen is more.
+            amount = of.Along is { } along
+                ? Snapping.SnapAlong(of.Origin, along, Along(view, of.Origin, along, moved) ?? -moved.Y * perPoint, context.GridStep)
+                : Snapping.Snap(moved.Length() * perPoint, context.GridStep);
+            amount = MathF.Round(amount, 3); // Less than a millimetre is nobody's intention.
+        }
+
+        _progress = typed == null ? Snapping.Metres(amount) : $"{_typed} m";
+        return amount == 0 ? null : of.Request(amount);
     }
 
     private object? Rotate(IMapContext context, float? typed)
@@ -392,19 +437,19 @@ public sealed class KeyTransform
     }
 
     /// <summary>
-    ///     How far along an axis the mouse has gone, in metres: its way measured along the picture of the axis. 0 when the
-    ///     view looks along the axis, because then the mouse says nothing about it.
+    ///     How far in a direction the mouse has gone, in metres: its way measured along the picture of the direction. Null when
+    ///     the view looks along it, because then the mouse says nothing about it.
     /// </summary>
-    private float Along(MapView view, int axis, Vector2 moved)
+    private static float? Along(MapView view, Vector3 origin, Vector3 direction, Vector2 moved)
     {
-        var metresPerPoint = view.MetresPerPoint(_box.Center);
+        var metresPerPoint = view.MetresPerPoint(origin);
         var length = metresPerPoint * LeastReach;
-        if (!view.TryToScreen(_box.Center, out var from) || !view.TryToScreen(_box.Center + ((LevelAxis)axis).ToVector() * length, out var to))
+        if (!view.TryToScreen(origin, out var from) || !view.TryToScreen(origin + direction * length, out var to))
         {
-            return 0;
+            return null;
         }
 
         var perMetre = (to - from) / length;
-        return perMetre.Length() * metresPerPoint < 0.05f ? 0 : Vector2.Dot(moved, perMetre) / perMetre.LengthSquared();
+        return perMetre.Length() * metresPerPoint < 0.05f ? null : Vector2.Dot(moved, perMetre) / perMetre.LengthSquared();
     }
 }

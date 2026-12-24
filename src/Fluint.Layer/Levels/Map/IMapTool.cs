@@ -210,6 +210,15 @@ public interface IMapContext
     void BeginDrag(Vector2 from, Vector3 at, int? axis = null);
 
     /// <summary>
+    ///     Lets one number of an operation follow the mouse, with no button held, until a click or Enter: how far a face is
+    ///     pulled out, how wide a rim is. Numbers can be typed, it snaps to the grid, Esc or a right click takes all of it back,
+    ///     and it is one undo step. When the number is 0 in the end, nothing has happened. The tool gets no input until it is over.
+    /// </summary>
+    /// <param name="amount">The operation, and how the mouse counts.</param>
+    /// <param name="from">Where the mouse is now, in the view.</param>
+    void BeginAmount(MapAmount amount, Vector2 from);
+
+    /// <summary>
     ///     Runs a request for the person at the screen. The numbers are taken as they are, because the tool has snapped
     ///     them already. Null when it cannot be done; the reason is then shown in the status bar.
     /// </summary>

@@ -356,6 +356,12 @@ public sealed class MapWindow : IDisposable
                     map.Edit.Choose(kind);
                 }
             }
+
+            ImGui.Separator();
+            foreach (var follow in map.Follows.All)
+            {
+                Item(follow.Title, keys.NameOf(follow.Key), follow.Begin, map.Edit.IsOn || (actions.HasSelection && !follow.IsForElements));
+            }
         });
         Menu("Object", () =>
         {
@@ -546,10 +552,18 @@ public sealed class MapWindow : IDisposable
         }
 
         Gap();
-        // What is picked in Edit mode always has the arrows.
-        foreach (var gizmo in Enum.GetValues<MapGizmo>())
+        // What is picked in Edit mode always has the arrows, so there is nothing to choose, only something to do.
+        foreach (var follow in edit.IsOn ? map.Follows.All : [])
         {
-            if (Tool(gizmo.ToString(), Icons.Of(gizmo), "", state.Gizmo == gizmo && !edit.IsOn, $"{gizmo} in the 3D view", !edit.IsOn))
+            if (Tool(follow.Key, follow.Icon, "", false, map.Keys.Describe(follow.Title, follow.Key)))
+            {
+                follow.Begin();
+            }
+        }
+
+        foreach (var gizmo in edit.IsOn ? [] : Enum.GetValues<MapGizmo>())
+        {
+            if (Tool(gizmo.ToString(), Icons.Of(gizmo), "", state.Gizmo == gizmo, $"{gizmo} in the 3D view"))
             {
                 state.Gizmo = gizmo;
             }

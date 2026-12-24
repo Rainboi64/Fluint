@@ -42,6 +42,25 @@ internal static class Snapping
         return result;
     }
 
+    /// <summary>
+    ///     How far to move a point in a direction so that it lands on the grid. In a direction that is not an axis there is no
+    ///     grid to land on, and the distance itself is a multiple of the step.
+    /// </summary>
+    public static float SnapAlong(Vector3 origin, Vector3 direction, float distance, float step)
+    {
+        for (var axis = 0; axis < 3; axis++)
+        {
+            if (Math.Abs(direction[axis]) > 0.9999f)
+            {
+                var by = Vector3.Zero;
+                by[axis] = distance * direction[axis];
+                return SnapMove(new LevelBounds(origin, origin), by, step)[axis] * direction[axis];
+            }
+        }
+
+        return Snap(distance, step);
+    }
+
     /// <summary>The box with one side moved, but never through the opposite one.</summary>
     /// <param name="sign">1 for the side with the larger coordinate, -1 for the other, 0 for none.</param>
     public static LevelBounds MoveSide(LevelBounds box, int axis, int sign, float by, float step)

@@ -1,0 +1,98 @@
+//
+// FollowActions.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Editor.Map.Panels;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Localization;
+using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI.Panels;
+
+namespace Fluint.Editor.Map.Tools;
+
+/// <summary>Something that begins with one key and then follows the mouse.</summary>
+/// <param name="Key">Its name in <see cref="MapKeys" />.</param>
+/// <param name="Title">For the menu and the tool bar.</param>
+/// <param name="Icon">For the tool bar.</param>
+/// <param name="IsForElements">Whether it only exists in Edit mode.</param>
+/// <param name="Begin">Starts it, or says why it cannot.</param>
+public sealed record FollowAction(string Key, string Title, PanelIcon Icon, bool IsForElements, Action Begin);
+
+/// <summary>
+///     Move, turn, scale, and in Edit mode extrude and inset. The keys, the menu and the tool bar all take them from here.
+/// </summary>
+public sealed class FollowActions(MapController map, ILocalizationManager? texts)
+{
+    public IReadOnlyList<FollowAction> All =>
+    [
+        new(MapKeys.Move, texts.Text("action.move", "Move"), Icons.Move, false, () => Transform(MapGizmo.Move)),
+        new(MapKeys.Rotate, texts.Text("action.rotate", "Rotate"), Icons.Rotate, false, () => Transform(MapGizmo.Rotate)),
+        new(MapKeys.Scale, texts.Text("action.scale", "Scale"), Icons.Resize, false, () => Transform(MapGizmo.Resize)),
+        new(MapKeys.Extrude, texts.Text("action.extrude", "Extrude"), Icons.Extrude, true, Extrude),
+        new(MapKeys.Inset, texts.Text("action.inset", "Inset"), Icons.Inset, true, Inset)
+    ];
+
+    private void Transform(MapGizmo mode)
+    {
+        if (map.Edit.CanUse(SelectionRequests.NameOf(mode)))
+        {
+            map.Transform.Begin(map, mode, map.Pointer);
+        }
+    }
+
+    private void Extrude()
+    {
+        if (!map.Edit.CanUse("extrude_faces", texts.Text("edit.extrude.only_faces",
+                "Only faces can be extruded, because a block is closed: a corner or an edge alone would stick out of it. {0} picks faces.", map.Keys.NameOf(MapKeys.Faces))))
+        {
+            return;
+        }
+
+        var faces = PickedFaces();
+        var all = faces.Aggregate(Double3.Zero, (sum, face) => sum + face.Area);
+
+        // Faces that look to opposite sides each go their own way. The mouse then counts for the one it is closest to.
+        var closest = faces.MinBy(face => Vector2.Distance(map.View.ToScreen(face.Middle), map.Pointer));
+        map.BeginAmount(new MapAmount
+        {
+            Label = "extrude faces",
+            Along = (all.Length > 1e-4 * faces.Sum(face => face.Area.Length) ? all : closest.Area).Normalized().ToVector3(),
+            Origin = closest.Middle,
+            Request = distance => new ExtrudeFacesRequest { Object = Name, Faces = Selector, Distance = distance }
+        }, map.Pointer);
+    }
+
+    private void Inset()
+    {
+        if (map.Edit.CanUse("inset_faces", texts.Text("edit.inset.only_faces", "Only faces can be inset. {0} picks faces.", map.Keys.NameOf(MapKeys.Faces))))
+        {
+            map.BeginAmount(new MapAmount
+            {
+                Label = "inset faces",
+                Origin = PickedFaces()[0].Middle,
+                Request = width => new InsetFacesRequest { Object = Name, Faces = Selector, Distance = width }
+            }, map.Pointer);
+        }
+    }
+
+    private string Name => map.Session.Selection.Objects[0].ToString();
+
+    private FaceSelector Selector => FaceSelector.Of(map.Session.Selection.Faces.AsSpan());
+
+    // In the world. The direction of an area is where the face looks, its length how large it is.
+    private List<(Vector3 Middle, Double3 Area)> PickedFaces()
+    {
+        map.Document.TryGetEdited(map.Session.Selection, out var block, out var solid);
+        var pose = map.Document.PoseOf(block);
+        return [.. map.Session.Selection.Faces.Select(id => solid.Corners(solid.Face(id)))
+            .Select(corners => (pose.ToWorld(PolygonMath.Center(corners)).ToVector3(), pose.DirectionToWorld(PolygonMath.AreaVector(corners))))];
+    }
+}

@@ -65,6 +65,9 @@ public sealed class MapKeys
     /// <summary>In and out of working on the corners, edges and faces of one block, and which of these.</summary>
     public const string EditMode = "map.edit_mode", Corners = "map.edit.corners", Edges = "map.edit.edges", Faces = "map.edit.faces";
 
+    /// <summary>In Edit mode: the picked faces follow the mouse outwards, or get a smaller face inside.</summary>
+    public const string Extrude = "map.edit.extrude", Inset = "map.edit.inset";
+
     private static readonly (string Action, Key[] Main, Key[] Second)[] Defaults =
     [
         (New, [Key.LeftControl, Key.N], []), (Open, [Key.LeftControl, Key.O], []), (Save, [Key.LeftControl, Key.S], []),
@@ -83,7 +86,8 @@ public sealed class MapKeys
         (FlyForward, [Key.W], []), (FlyBack, [Key.S], []), (FlyLeft, [Key.A], []), (FlyRight, [Key.D], []),
         (FlyUp, [Key.E], []), (FlyDown, [Key.Q], []),
         (Build, [Key.Enter], [Key.KeyPadEnter]), (Cancel, [Key.Escape], []), (EditMode, [Key.Tab], []),
-        (Corners, [Key.D1], []), (Edges, [Key.D2], []), (Faces, [Key.D3], [])
+        (Corners, [Key.D1], []), (Edges, [Key.D2], []), (Faces, [Key.D3], []),
+        (Extrude, [Key.E], []), (Inset, [Key.I], [])
     ];
 
     /// <summary>What the keys were before G, R and S moved, turned and scaled.</summary>
