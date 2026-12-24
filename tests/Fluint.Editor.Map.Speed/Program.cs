@@ -46,6 +46,19 @@ internal static class Program
             return 0;
         }
 
+        if (args.Contains("--loose"))
+        {
+            LooseTimes.Run(backend, Number("--loose", 1000), Number("--most", 20));
+            return 0;
+        }
+
+        if (Text("--film") is { } film)
+        {
+            using var lab = new Lab(backend, Text("--project"));
+            Film.Take(lab, film, Text("--level")!, Number("--seconds", 10), Number("--rate", 30));
+            return 0;
+        }
+
         if (args.Contains("--machines"))
         {
             MachineTimes.Run(backend, Number("--engines", 0), Number("--gears", 100), Number("--frames", 200));

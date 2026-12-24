@@ -44,10 +44,10 @@ internal sealed class World : IDisposable
     private readonly ISolidTriangulator? _triangulator;
     private readonly Dictionary<Solid, List<Convex>> _shapes = [];
     private readonly List<Body> _bodies = [];
-    private readonly Dictionary<int, Body> _byHandle = [];
+    private readonly List<Body?> _byHandle = [];
+    private readonly List<Body> _moved = [];
     private readonly List<Driven> _driven = [];
     private readonly float _lowest;
-    private List<Body> _awake = [], _wereAwake = [];
     private (Body Body, Vector3 Offset, Vector3 Target, ConstraintHandle Pull, ConstraintHandle Calm)? _held;
     private bool _isDisposed;
 
@@ -57,7 +57,11 @@ internal sealed class World : IDisposable
     /// <summary>The inertia of a shape with a mass of 1.</summary>
     private readonly record struct Symmetric(BodyInertia Of1);
 
-    private sealed record Body(MovingPart Part, BodyHandle Handle, Double3 Middle, Quaternion AtRest, float Mass);
+    private sealed record Body(MovingPart Part, BodyHandle Handle, Double3 Middle, Quaternion AtRest, float Mass)
+    {
+        /// <summary>It is in the list of those that have to be shown.</summary>
+        public bool HasMoved;
+    }
 
     private sealed record Driven(MovingPart Part, BodyHandle Handle, Double3 Middle)
     {
@@ -109,8 +113,6 @@ internal sealed class World : IDisposable
             Dispose();
             throw;
         }
-
-        _awake = [.. _bodies];
     }
 
     // The memory of the library is not known to the garbage collector. A level that is closed while it runs is not stopped by anybody.
@@ -247,7 +249,12 @@ internal sealed class World : IDisposable
         Put(_book.Bodies, handle.Value, matter);
         var body = new Body(part, handle, middle.ToDouble(), atRest, all);
         _bodies.Add(body);
-        _byHandle.Add(handle.Value, body);
+        while (_byHandle.Count <= handle.Value)
+        {
+            _byHandle.Add(null);
+        }
+
+        _byHandle[handle.Value] = body;
     }
 
     // Of a mass that is away from the middle.
@@ -401,8 +408,21 @@ internal sealed class World : IDisposable
         ref var active = ref _simulation.Bodies.ActiveSet;
         for (var i = active.Count - 1; i >= 0; i--)
         {
-            var body = _simulation.Bodies[active.IndexToHandle[i]];
-            if (body.Pose.Position.Y < _lowest && !body.Kinematic)
+            var handle = active.IndexToHandle[i];
+            if (handle.Value >= _byHandle.Count || _byHandle[handle.Value] is not { } own)
+            {
+                continue;
+            }
+
+            // Many steps can go by before anybody looks, and in that time something can wake up, fall and lie still again.
+            if (!own.HasMoved)
+            {
+                own.HasMoved = true;
+                _moved.Add(own);
+            }
+
+            var body = _simulation.Bodies[handle];
+            if (body.Pose.Position.Y < _lowest)
             {
                 // It stops there instead of falling for ever.
                 body.Velocity = default;
@@ -464,25 +484,13 @@ internal sealed class World : IDisposable
     /// <summary>Writes where everything is into the parts. What sleeps costs nothing.</summary>
     public void Show()
     {
-        (_awake, _wereAwake) = (_wereAwake, _awake);
-        _awake.Clear();
-        ref var active = ref _simulation.Bodies.ActiveSet;
-        for (var i = 0; i < active.Count; i++)
+        foreach (var body in _moved)
         {
-            if (_byHandle.TryGetValue(active.IndexToHandle[i].Value, out var body))
-            {
-                _awake.Add(body);
-                Show(body, false);
-            }
+            body.HasMoved = false;
+            Show(body, !_simulation.Bodies[body.Handle].Awake);
         }
 
-        foreach (var body in _wereAwake)
-        {
-            if (!_simulation.Bodies[body.Handle].Awake)
-            {
-                Show(body, true);
-            }
-        }
+        _moved.Clear();
     }
 
     private void Show(Body body, bool isAsleep)

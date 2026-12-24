@@ -338,6 +338,25 @@ public class LooseTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void TheSampleKnocksEverythingOver()
+    {
+        using var host = new MachineHost();
+        host.Do(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "bricks-and-dominoes.json")));
+        Assert.Empty(host.Loose.Inspect(host.Level).Problems);
+        host.Runner.RunTo(host.Level, 1);
+        // The weight has not reached the wall yet, and it stands.
+        var wall = host.Level.MembersOf(host.Find("wall")).Select(host.Level.NameOf).ToList();
+        Assert.All(wall, name => Assert.True((Center(host, name) - host.Level.BoundsOf(host.Find(name))!.Value.Center).Length() < 0.01f, name));
+        host.Runner.RunTo(host.Level, 12);
+        var fallen = wall.Count(name => (Center(host, name) - host.Level.BoundsOf(host.Find(name))!.Value.Center).Length() > 0.2f);
+        var dominoes = host.Level.MembersOf(host.Find("dominoes")).Select(host.Level.NameOf).ToList();
+        var down = dominoes.Count(name => Part(host, name).Motion.Turned(new Double3(0, 1, 0)).Y < 0.8);
+        output.WriteLine($"{fallen} of {wall.Count} bricks and {down} of {dominoes.Count} dominoes have fallen.");
+        Assert.True(fallen > wall.Count / 3);
+        Assert.Equal(dominoes.Count, down);
+    }
+
+    [Fact]
     public void AHandLiftsAndThrows()
     {
         using var host = OnTheGround();

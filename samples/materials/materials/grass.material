@@ -4,5 +4,10 @@
     "image": "textures/grass.png",
     "width": 3,
     "height": 3
+  },
+  "matter": {
+    "density": 1500,
+    "friction": 0.8,
+    "bounciness": 0
   }
 }
