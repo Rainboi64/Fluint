@@ -29,7 +29,12 @@ public sealed class PanelDragTests
     {
         return new PanelLab(ui =>
         {
-            _row = ImGui.GetCursorScreenPos() + new Vector2(60, 8);
+            // For an agent the panel is only read. Nothing is on the screen then, and ImGui would crash the whole test run.
+            if (CommandContext.Current == null)
+            {
+                _row = ImGui.GetCursorScreenPos() + new Vector2(60, 8);
+            }
+
             using (ui.Disabled(_isOff))
             {
                 _actions.Add(ui.Row("brick", "brick.png"));
@@ -305,7 +310,7 @@ public sealed class PanelDragTests
             {
                 foreach (var name in new[] { "one", "two", "three", "four" })
                 {
-                    ui.Button(name, $"Button {name}");
+                    ui.Button(name, $"Press {name}");
                     var min = ImGui.GetItemRectMin();
                     places.Add(min);
                 }
