@@ -205,7 +205,7 @@ internal static class Measure
         var bounds = lab.Document.Bounds()!.Value;
         Console.WriteLine($"{backend}, {(level is null or "forest" ? $"forest of {pieces:#,0} pieces" : Path.GetFileName(level))}, {Size.X * Scale}x{Size.Y * Scale}, processor / graphics card in ms, where it does not say that: processor and both together");
         Console.WriteLine($"  {"",-12}{"3D",18}{"top",18}{"front",18}{"four views",18}{"standing still",18}");
-        foreach (var look in lab.Looks.Select(entry => entry.Name).Prepend(ViewLooks.Materials).Where(name => only == null || only.Split(',').Contains(name)))
+        foreach (var look in lab.Looks.Select(entry => entry.Name).Where(name => only == null || only.Split(',').Contains(name)))
         {
             lab.Look = look;
             for (var i = 0; i < 40; i++)

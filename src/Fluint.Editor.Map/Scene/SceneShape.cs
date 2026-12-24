@@ -108,7 +108,7 @@ internal sealed class SceneShape
         return Of([.. content.Pieces.Where(piece => !piece.IsHidden)], triangulator);
     }
 
-    private static SceneShape Of(LevelPiece[] pieces, ISolidTriangulator triangulator)
+    public static SceneShape Of(LevelPiece[] pieces, ISolidTriangulator triangulator)
     {
         var (boxes, meshes) = (new List<SceneBox>(pieces.Length), new List<SceneMesh>());
         var materials = new Dictionary<string, int>(StringComparer.Ordinal);

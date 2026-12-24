@@ -519,7 +519,7 @@ public sealed class CommandTests : IDisposable
         Assert.Contains("No map editor", Fail("map-look"));
         _host.Workspace.Map.IsOpen = true;
         var all = Do("map-look");
-        Assert.Equal(["lines", "materials", "lines", "lines"], all.GetProperty("views").EnumerateArray().Select(view => view.GetProperty("look").GetString()));
+        Assert.Equal(["lines", "sketch", "lines", "lines"], all.GetProperty("views").EnumerateArray().Select(view => view.GetProperty("look").GetString()));
         Assert.Contains("wireframe", all.GetProperty("looks").EnumerateArray().Select(look => look.GetProperty("name").GetString()));
 
         Do("map-look", new { view = "front", look = "Blueprint" });

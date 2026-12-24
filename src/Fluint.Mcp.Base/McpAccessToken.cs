@@ -65,10 +65,7 @@ public sealed class McpAccessToken
             }
         }
 
-        // 32 bytes from the operating system's cryptographic generator: 256 bits nobody can guess.
-        // (System.Random is predictable and must never be used for secrets.)
-        var value = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
-            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var value = NewValue();
 
         Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
 
@@ -87,6 +84,20 @@ public sealed class McpAccessToken
 
         Protect(path);
         return new McpAccessToken(value, path);
+    }
+
+    /// <summary>A new one that is in no file.</summary>
+    public static McpAccessToken Create()
+    {
+        return new McpAccessToken(NewValue(), null);
+    }
+
+    // 32 bytes from the operating system's cryptographic generator: 256 bits nobody can guess.
+    // (System.Random is predictable and must never be used for secrets.)
+    private static string NewValue()
+    {
+        return Convert.ToBase64String(RandomNumberGenerator.GetBytes(32))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 
     /// <summary>

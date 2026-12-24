@@ -1,0 +1,45 @@
+//
+// IMapOverlay.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+#nullable enable
+
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Layer.Levels.Map;
+
+/// <summary>
+///     Something that the views of the map editor show whatever tool is active, such as marks for what has no shape of its own. Every class that
+///     implements this is found by the module scan.
+/// </summary>
+/// <remarks>It keeps nothing that matters: with another version of its module it begins anew.</remarks>
+[Initialization(InitializationMethod.Instanced)]
+public interface IMapOverlay : IModule
+{
+    /// <summary>
+    ///     Whether it also has something for a finished picture, see <see cref="IMapContext.IsFinished" />, such as buttons for what one watches there.
+    ///     Otherwise it is not asked for those views. No marks there, and nothing that is always to be seen: only what is needed, while the mouse is near it.
+    /// </summary>
+    bool IsForFinished => false;
+
+    /// <summary>Called once for every picture, before the editor looks at what has changed.</summary>
+    void Update(IMapContext context)
+    {
+    }
+
+    /// <summary>Draws over one view, below what the active tool draws. Called for every visible view; <see cref="IMapPainter.View" /> says which.</summary>
+    void Draw(IMapContext context, IMapPainter painter);
+
+    /// <summary>Whether a click at a point of <see cref="IMapContext.View" /> is for this and not for the active tool.</summary>
+    bool TakesClick(IMapContext context, Vector2 point)
+    {
+        return false;
+    }
+
+    /// <summary>The left button was pressed where <see cref="TakesClick" /> said so.</summary>
+    void Click(IMapContext context, Vector2 point)
+    {
+    }
+}

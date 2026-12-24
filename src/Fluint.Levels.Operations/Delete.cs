@@ -33,7 +33,11 @@ public sealed class Delete : LevelOperation<DeleteRequest>
     protected override void Execute(DeleteRequest request, IEditContext context)
     {
         var document = context.Document;
-        foreach (var entity in context.FindAll(request.Objects))
+        var chosen = context.FindAll(request.Objects);
+        var gone = chosen.Where(entity => document.KindOf(entity) is not (LevelObjectKind.Layer or LevelObjectKind.Piece))
+            .SelectMany(entity => document.AllMembersOf(entity).Prepend(entity)).ToHashSet();
+        context.DeleteJointsOf(gone, (joint, _) => gone.Contains(joint));
+        foreach (var entity in chosen)
         {
             if (document.KindOf(entity) == LevelObjectKind.Layer)
             {
@@ -43,7 +47,7 @@ public sealed class Delete : LevelOperation<DeleteRequest>
                 }
             }
 
-            // The living object that it is in can be gone already.
+            // The living object that it is in can be gone already, and so can a joint.
             if (!document.Registry.IsAlive(entity))
             {
                 continue;

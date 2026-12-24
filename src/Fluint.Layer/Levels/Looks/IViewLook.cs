@@ -65,6 +65,13 @@ public sealed class ViewLookAttribute(string name, string title, int order) : At
         get;
         init;
     }
+
+    /// <summary>Whether it is the look for working on what has no shape of its own, such as joints. Marks for that stand out in it, and are quiet in all others.</summary>
+    public bool HasClearMarks
+    {
+        get;
+        init;
+    }
 }
 
 /// <summary>A look that can be chosen.</summary>

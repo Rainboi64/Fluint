@@ -84,6 +84,12 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
         return Shown(view)?.About.IsFinished == true;
     }
 
+    /// <summary>Whether marks stand out in a view. See <see cref="IMapContext.HasClearMarks" />.</summary>
+    public bool HasClearMarks(string view)
+    {
+        return Shown(view)?.About.HasClearMarks == true;
+    }
+
     /// <summary>For somebody who tries to work in a finished picture: that this cannot be, and how to come to a view where it can.</summary>
     internal string OnlyShows(string view)
     {
@@ -94,8 +100,17 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
 
     private ViewLookEntry? Shown(string view)
     {
-        var name = map.State.LookOf(view);
-        return All.FirstOrDefault(look => look.Name == name && !_problems.TryGetValue(look.Look, out _));
+        // Everything that is drawn over a view asks this, so it makes nothing for the garbage collector.
+        var (name, all) = (map.State.LookOf(view), All);
+        for (var i = 0; i < all.Count; i++)
+        {
+            if (all[i].Name == name && !_problems.TryGetValue(all[i].Look, out _))
+            {
+                return all[i];
+            }
+        }
+
+        return null;
     }
 
     private ViewLookEntry? After(string view)

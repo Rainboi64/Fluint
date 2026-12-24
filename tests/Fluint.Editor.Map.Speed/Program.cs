@@ -46,6 +46,12 @@ internal static class Program
             return 0;
         }
 
+        if (args.Contains("--machines"))
+        {
+            MachineTimes.Run(backend, Number("--engines", 0), Number("--gears", 100), Number("--frames", 200));
+            return 0;
+        }
+
         Measure.Run(backend, Text("--scene") ?? "forest", Number("--pieces", 100_000), Number("--each", 1000), Number("--forms", 8), Number("--frames", 40), Text("--save"), Text("--look"));
         return 0;
 

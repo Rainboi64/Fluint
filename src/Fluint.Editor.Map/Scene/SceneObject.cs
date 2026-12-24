@@ -68,6 +68,7 @@ public sealed class SceneObject
     private static readonly int[][] MarkerFaces =
         [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]];
 
+    private LevelBounds? _bounds;
     private SceneShape? _copied;
     private (int From, int To)[] _edges = [];
     private SceneFace[]? _faces = [];
@@ -170,7 +171,7 @@ public sealed class SceneObject
     public SceneFace[] Faces => _faces ??= _pose.Rotation == Quaternion.Identity ? _copied!.Details.Faces
         : Array.ConvertAll(_copied!.Details.Faces, face => face with { Normal = _pose.DirectionToWorld(face.Normal).ToVector3() });
 
-    /// <summary>What it is made of when it is a copy or living, or null. All that look the same have the same object.</summary>
+    /// <summary>What it is made of when it is a copy, living or a part of a machine that runs, or null. All that look the same have the same object.</summary>
     internal SceneShape? Shape => _copied;
 
     /// <summary>Where <see cref="Shape" /> is.</summary>
@@ -186,11 +187,11 @@ public sealed class SceneObject
         private set;
     }
 
-    /// <summary>The same as <see cref="LevelDocument.BoundsOf" /> for a solid, an entity or a copy of a prefab.</summary>
+    /// <summary>The same as <see cref="LevelDocument.BoundsOf" /> for a solid, an entity or a copy of a prefab. For a part of a machine that runs: where it is now.</summary>
     public LevelBounds Bounds
     {
-        get;
-        private set;
+        get => _bounds ??= _copied!.BoundsAt(_pose).Core;
+        private set => _bounds = value;
     }
 
     /// <summary>For a piece of something living that was changed by hand: which one. Empty for everything else.</summary>
@@ -259,6 +260,43 @@ public sealed class SceneObject
         (_points, _faces) = (null, null);
         (DrawnBounds, Bounds) = shape.BoundsAt(pose);
         return true;
+    }
+
+    /// <summary>The same for a part of a machine that runs. It is drawn like a copy, so that moving it sends only its place to the graphics card.</summary>
+    /// <param name="shape">The object at the origin, with the corners and faces of <paramref name="solid" /> in the same order.</param>
+    /// <param name="solid">Its own shape when it is a block.</param>
+    /// <param name="pose">Where it is now.</param>
+    /// <param name="kind">What it is.</param>
+    internal void UpdateMoving(SceneShape shape, Solid? solid, Pose pose, LevelObjectKind kind)
+    {
+        if (!ReferenceEquals(shape, _copied) || !ReferenceEquals(solid, _solid) || kind != Kind || pose != _pose)
+        {
+            (Kind, _copied, _solid) = (kind, shape, solid);
+            Put(pose);
+        }
+    }
+
+    /// <summary>Puts what has a <see cref="Shape" /> somewhere else. This happens for every picture, so nothing is calculated that nobody may ask for.</summary>
+    internal void MoveTo(Pose pose)
+    {
+        if (pose != _pose)
+        {
+            Put(pose);
+        }
+    }
+
+    private void Put(Pose pose)
+    {
+        _pose = pose;
+        Version++;
+        (_points, _faces, _bounds) = (null, null, null);
+
+        // Around its box, which can be a little more than around itself.
+        var (center, half) = (_copied!.Bounds.Center, _copied.Bounds.Size * 0.5f);
+        var middle = pose.Position + Turned.By(pose.Rotation, center);
+        var (x, y, z) = (Turned.By(pose.Rotation, new Vector3(half.X, 0, 0)), Turned.By(pose.Rotation, new Vector3(0, half.Y, 0)), Turned.By(pose.Rotation, new Vector3(0, 0, half.Z)));
+        var reach = new Vector3(Math.Abs(x.X) + Math.Abs(y.X) + Math.Abs(z.X), Math.Abs(x.Y) + Math.Abs(y.Y) + Math.Abs(z.Y), Math.Abs(x.Z) + Math.Abs(y.Z) + Math.Abs(z.Z));
+        DrawnBounds = new LevelBounds(middle - reach, middle + reach);
     }
 
     private void Place(Solid solid, Pose pose, bool sameShape, ISolidTriangulator triangulator)

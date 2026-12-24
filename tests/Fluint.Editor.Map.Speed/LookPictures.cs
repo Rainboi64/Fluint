@@ -24,7 +24,7 @@ internal static class LookPictures
         Directory.CreateDirectory(folder);
         Open(lab, level, pieces);
         var bounds = lab.Document.Bounds()!.Value;
-        foreach (var look in lab.Looks.Select(entry => entry.Name).Prepend(ViewLooks.Materials).Where(name => only == null || only.Split(',').Contains(name)))
+        foreach (var look in lab.Looks.Select(entry => entry.Name).Where(name => only == null || only.Split(',').Contains(name)))
         {
             lab.Look = look;
             foreach (var kind in Enum.GetValues<LevelView>().Where(kind => views == null || views.Split(',').Any(name => LevelViews.TryParse(name, out var wanted) && wanted == kind)))

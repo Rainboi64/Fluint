@@ -90,6 +90,8 @@ internal sealed class MapRenderer : IDisposable
     private int _lastNumber;
     private IReadOnlyList<ViewLookEntry>? _knownLooks;
     private int _sceneVersion = -1;
+    private int _motions = -1;
+    private readonly List<(SceneObject Item, int Place)> _insideMoving = [];
 
     public MapRenderer(IGraphicsFactory factory, IMaterialPalette materials, Palette palette, IMaterialImages? images = null, IMaterials? library = null, ILevelLights? lights = null)
     {
@@ -220,10 +222,20 @@ internal sealed class MapRenderer : IDisposable
         var key = $"{palette.Version}|{scene.MaterialVersion}|{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}|{piece}|{inside}{(edited is { } now ? $"|{now.Block.Id}:{string.Join(',', now.Picked.Picked)}|{now.Picked.Editing}|{string.Join(',', now.Hovered)}" : "")}";
         if (scene.Version == _sceneVersion && key == _highlightsOf)
         {
-            return;
+            if (scene.Motions == _motions)
+            {
+                return;
+            }
+
+            FollowInside(scene, palette);
+            if (selected.Count == 0 && others.Count == 0 && hovered.IsNone && piece == null && edited == null)
+            {
+                _motions = scene.Motions;
+                return; // Nothing stands out that could have moved.
+            }
         }
 
-        (_sceneVersion, _highlightsOf) = (scene.Version, key);
+        (_sceneVersion, _highlightsOf, _motions) = (scene.Version, key, scene.Motions);
         _highlightVersion++;
         _highlights.Clear();
         _marks.Clear();
@@ -234,6 +246,7 @@ internal sealed class MapRenderer : IDisposable
         if (edited != null || inside.IsNone)
         {
             _insideThings.Clear();
+            _insideMoving.Clear();
             _blockOf = default;
         }
 
@@ -250,13 +263,14 @@ internal sealed class MapRenderer : IDisposable
             _blockOf = (scene.Version, scene.MaterialVersion, palette.Version, inside);
             _block.Clear();
             _insideThings.Clear();
+            _insideMoving.Clear();
             var number = 0;
             var group = new HashSet<StableId> { inside };
             foreach (var item in scene.Objects.Where(item => item is { HasGeometry: true, IsHidden: false } && scene.IsIn(item, group)))
             {
                 if (LevelGeometry.ThingOf(item, palette) is { } thing)
                 {
-                    _insideThings.Add(thing);
+                    _insideMoving.Add((item, _insideThings.Add(thing)));
                     continue;
                 }
 
@@ -315,6 +329,23 @@ internal sealed class MapRenderer : IDisposable
         _insideThings.Upload();
         _marks.Upload();
         _outlined.Upload();
+    }
+
+    // What a machine moves inside of the group that somebody works in.
+    private void FollowInside(MapScene scene, Palette palette)
+    {
+        if (_insideMoving.Count == 0)
+        {
+            return;
+        }
+
+        var moving = scene.Moving.ToHashSet();
+        foreach (var (item, place) in _insideMoving.Where(one => moving.Contains(one.Item)))
+        {
+            _insideThings.Set(place, LevelGeometry.ThingOf(item, palette)!.Value);
+        }
+
+        _insideThings.Upload();
     }
 
     // The lines of an object in a colour, and its faces tinted when that colour can be seen at all.
@@ -509,7 +540,7 @@ internal sealed class MapRenderer : IDisposable
             var isFinished = entry?.About.IsFinished == true;
             // Colours and images of materials come from files, so they can change while the level stays the same.
             // What is selected and how large the grid is cannot be seen in a finished picture.
-            var shows = (view.Camera, view.Size, _sceneVersion, isFinished ? 0 : _highlightVersion, Palette.Version, _geometry.Uploads, _textures.Version, isFinished ? 0 : gridSize, number);
+            var shows = (view.Camera, view.Size, _sceneVersion, isFinished ? 0 : _highlightVersion, Palette.Version, _geometry.Changes, _textures.Version, isFinished ? 0 : gridSize, number);
             if (target.Shows == shows && !target.IsMoving)
             {
                 return target.Picture.TextureView;

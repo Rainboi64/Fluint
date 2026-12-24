@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using Fluint.Editor.Map.Others;
 using Fluint.Editor.Map.Scene;
 using Fluint.Editor.Map.Tools;
@@ -63,6 +64,7 @@ public sealed class MapController : IMapContext
     private LevelSharing? _sharing;
     private long _sharingVersion, _lastNotice;
     private string? _toldThatItOnlyShows;
+    private readonly ConditionalWeakTable<IMapOverlay, string> _brokenOverlays = [];
 
     /// <param name="workspace">What is open.</param>
     /// <param name="editor">Makes the changes.</param>
@@ -114,6 +116,13 @@ public sealed class MapController : IMapContext
 
     /// <summary>How the views draw the level. Set by the window; without one there is nothing to choose.</summary>
     public LookChoice? Looks
+    {
+        get;
+        set;
+    }
+
+    /// <summary>What modules show in the views whatever tool is active. Asked for on every frame, like the tools. Set by the window.</summary>
+    public Func<IReadOnlyList<IMapOverlay>>? Overlays
     {
         get;
         set;
@@ -337,8 +346,8 @@ public sealed class MapController : IMapContext
         {
             // Asked for several times per frame, also in the middle of a drag, so the scene is brought up to date first.
             Scene.Update(Document);
-            var now = (Scene.Version, (LevelSelection?)Session.Selection);
-            if (!ReferenceEquals(now.Item2, _selectionBoundsOf.Item2) || now.Version != _selectionBoundsOf.Item1)
+            var now = (Scene.Changes, (LevelSelection?)Session.Selection);
+            if (!ReferenceEquals(now.Item2, _selectionBoundsOf.Item2) || now.Changes != _selectionBoundsOf.Item1)
             {
                 _selectionBoundsOf = now;
                 _selectionBounds = Edit.IsOn ? Edit.Bounds : Scene.BoundsOf(Session.Selection.Objects);
@@ -532,6 +541,11 @@ public sealed class MapController : IMapContext
         return Looks?.IsFinished(view) == true;
     }
 
+    public bool HasClearMarks(string view)
+    {
+        return Looks?.HasClearMarks(view) == true;
+    }
+
     /// <summary>Whether somebody can work in the view that was used last. If not, the person is told, because they have just tried it.</summary>
     internal bool CanWork()
     {
@@ -544,16 +558,24 @@ public sealed class MapController : IMapContext
         return false;
     }
 
-    /// <summary>Draws the marks of whoever has the input over one view. There are none over a finished picture.</summary>
+    /// <summary>Draws the marks of whoever has the input over one view. Over a finished picture there is only what an <see cref="IMapOverlay" /> has for it.</summary>
     public void Draw(IMapPainter painter)
     {
-        if (IsFinished(painter.View.Id))
+        if (Looks is { } looks && looks.IsFinished(painter.View.Id))
         {
+            ForOverlays(overlay =>
+            {
+                if (overlay.IsForFinished)
+                {
+                    overlay.Draw(this, painter);
+                }
+            });
             return;
         }
 
         Others.Draw(painter); // First, so that it is behind everything the person can grab.
         Edit.Draw(painter);
+        ForOverlays(overlay => overlay.Draw(this, painter));
         if (Transform.IsRunning)
         {
             Transform.Draw(this, painter);
@@ -606,6 +628,7 @@ public sealed class MapController : IMapContext
             SayMaterialProblem(_materials);
         }
 
+        ForOverlays(overlay => overlay.Update(this));
         Scene.Update(Document);
         Others.Update(LevelWork.Now, time);
         if (!IsDragging)
@@ -722,6 +745,10 @@ public sealed class MapController : IMapContext
         {
             frame.ConsumeMouse();
             LookMenuView = isClicked ? View.Id : null;
+        }
+        else if (isFree && IsForOverlay(isFinished, isClicked))
+        {
+            frame.ConsumeMouse();
         }
         else if (isFinished)
         {
@@ -876,6 +903,48 @@ public sealed class MapController : IMapContext
         if (wanted != null)
         {
             Choose(wanted);
+        }
+    }
+
+    // The first one that wants a click gets it. In a finished picture only those that have something for it are asked.
+    private bool IsForOverlay(bool isFinished, bool isClicked)
+    {
+        var isTaken = false;
+        ForOverlays(overlay =>
+        {
+            if (isTaken || (isFinished && !overlay.IsForFinished) || !overlay.TakesClick(this, Pointer))
+            {
+                return;
+            }
+
+            isTaken = true;
+            if (isClicked)
+            {
+                overlay.Click(this, Pointer);
+            }
+        });
+        return isTaken;
+    }
+
+    // One that fails is left out until its module is replaced. The others and the tools go on.
+    private void ForOverlays(Action<IMapOverlay> use)
+    {
+        foreach (var overlay in Overlays?.Invoke() ?? [])
+        {
+            if (_brokenOverlays.TryGetValue(overlay, out _))
+            {
+                continue;
+            }
+
+            try
+            {
+                use(overlay);
+            }
+            catch (Exception exception)
+            {
+                _brokenOverlays.Add(overlay, exception.Message); // Only the text: an exception would hold a replaced module in memory.
+                Say($"{overlay.GetType().Name} failed: {exception.Message}", true);
+            }
         }
     }
 

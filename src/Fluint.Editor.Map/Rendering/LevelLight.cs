@@ -164,13 +164,13 @@ internal sealed class LevelLight : IDisposable
 
     private void Draw(ICommandList commands, ShadowPicture picture, Axes axes, ShadowForm form)
     {
-        if (picture.Shows == (_geometry.Uploads, axes, form) && picture.Map != null)
+        if (picture.Shows == (_geometry.Changes, axes, form) && picture.Map != null)
         {
             return;
         }
 
         var map = picture.Map ??= _factory.CreateSwapchain(new SwapChainDescriptor(Pixels, Pixels, true, false, SwapEffect.Discard, Format.R32Float));
-        picture.Shows = (_geometry.Uploads, axes, form);
+        picture.Shows = (_geometry.Changes, axes, form);
         Drawn++;
         var cut = new ViewCut(axes.Right, axes.Up, axes.Forward, form.Middle, form.Half);
         _geometry.Things.Look(cut, _geometry.HasImage, false, false, true, false, true);

@@ -34,7 +34,8 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
         Group,
         Layer,
         Copy,
-        Living
+        Living,
+        Joint
     }
 
     protected override CommandResult Execute(Arguments arguments)

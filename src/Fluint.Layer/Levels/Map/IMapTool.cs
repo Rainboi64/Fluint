@@ -169,6 +169,9 @@ public interface IMapContext
     /// </summary>
     bool IsFinished(string view);
 
+    /// <summary>Whether marks for what has no shape of its own, such as joints, should stand out in a view. See <see cref="Looks.ViewLookAttribute.HasClearMarks" />.</summary>
+    bool HasClearMarks(string view);
+
     /// <summary>The distance between two places the mouse can put something, in metres; 0 while snapping is off.</summary>
     float GridStep
     {

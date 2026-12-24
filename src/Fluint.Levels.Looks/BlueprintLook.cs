@@ -10,7 +10,7 @@ using Fluint.Layer.Levels.Looks;
 namespace Fluint.Levels.Looks;
 
 /// <summary>The edges of what can be seen and of what is behind it, layer by layer, as on the paper that plans used to be copied to.</summary>
-[ViewLook("blueprint", "Blueprint", 70, Description = "Edges that can be seen and edges that cannot, the weaker the more is in front of them.")]
+[ViewLook("blueprint", "Blueprint", 70, HasClearMarks = true, Description = "For mechanisms: edges that can be seen and edges that cannot, the weaker the more is in front of them, and clear marks for joints.")]
 public sealed class BlueprintLook : IViewLook
 {
     private const string Color = "vec3 paper() { return mix(theme_pane, theme_accent, 0.2) * vec3(0.55, 0.85, 1.35); }\n";
