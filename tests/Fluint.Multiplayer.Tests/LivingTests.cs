@@ -82,6 +82,33 @@ public sealed class LivingTests : IDisposable
     }
 
     [Fact]
+    public void ARemovedOrMovedBranchIsOneObjectAndLooksTheSameForEverybody()
+    {
+        foreach (var who in (string[])["hana", "ann"])
+        {
+            File.WriteAllText(Path.Combine(_folder, Directory.CreateDirectory(Path.Combine(_folder, who, "flows")).FullName, "big.flow"),
+                File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "tree.flow")));
+        }
+
+        _world.Must(_world.HostSession, """{"op":"grow","flow":"big","position":[5,0,0],"name":"big","seed":4,"settings":{"levels":2}}""");
+        _world.Settle();
+        Grown(_annModules, _ann.Level);
+        Must("""{"op":"change_piece","object":"big","pieces":["branch 1"],"removed":true}""");
+        Must("""{"op":"change_piece","object":"big","pieces":["branch 2"],"position":[9,4,0]}""");
+        Assert.Equal(4, _world.Level.Objects().Count);
+        Grown(_world.Modules, _world.Level);
+        var shown = Shown(_world.Level);
+        Assert.Equal(shown, Shown(_ann.Level));
+        Assert.Equal(1 + 2 * 10, shown.Count);
+
+        static List<string> Shown(LevelDocument level)
+        {
+            return [.. level.Objects().SelectMany(entity => level.PiecesOf(entity)).Where(piece => piece.Name.StartsWith("big", StringComparison.Ordinal))
+                .Select(piece => $"{piece.Name} {piece.Bounds()}").Order(StringComparer.Ordinal)];
+        }
+    }
+
+    [Fact]
     public void SomebodyWithoutTheFlowSeesABlock_UntilTheFileIsThere()
     {
         Assert.Equal("Your project has no \"flows/tree.flow\". What it grows is shown as a block until the file is there.", Grown(_annModules, _ann.Level).Problem);

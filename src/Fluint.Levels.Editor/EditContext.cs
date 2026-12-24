@@ -113,9 +113,11 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
             AddMembers(entity, members);
         }
 
-        // A changed piece without a place of its own goes where its living object goes.
+        // A changed piece without a place of its own goes where its living object goes, or the changed piece that it is on.
         var all = members.ToHashSet();
-        members.RemoveAll(entity => Registry.Has<ByHand>(entity) && !Registry.Has<Pose>(entity) && Document.GroupOf(entity) is { } thing && all.Contains(thing));
+        var carried = all.Where(Registry.Has<ByHand>).SelectMany(Document.Growths.ChangesOn).ToHashSet();
+        members.RemoveAll(entity => Registry.Has<ByHand>(entity) && !Registry.Has<Pose>(entity) && Document.GroupOf(entity) is { } thing
+                                      && (all.Contains(thing) || carried.Contains(entity)));
         return members.Count > 0
             ? members.Distinct().ToList()
             : throw new LevelEditException("empty_group", $"There is nothing in {string.Join(", ", references)}.");

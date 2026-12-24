@@ -28,7 +28,7 @@ public sealed class Delete : LevelOperation<DeleteRequest>
     public override string Name => "delete";
 
     public override string Description =>
-        "Deletes objects. A group is deleted with everything in it. A changed piece of a living object is removed and stays away; deleting it once more brings it back.";
+        "Deletes objects. A group is deleted with everything in it. A changed piece of a living object is removed with all that grows on it and stays away; deleting it once more brings it back.";
 
     protected override void Execute(DeleteRequest request, IEditContext context)
     {
@@ -53,6 +53,12 @@ public sealed class Delete : LevelOperation<DeleteRequest>
             if (document.Growths.TryGetPiece(entity, out _, out _) && document.Registry.TryGet<ByHand>(entity, out var by) && !by.IsRemoved)
             {
                 context.Set(entity, by with { IsRemoved = true });
+                continue;
+            }
+
+            if (document.Registry.Has<ByHand>(entity))
+            {
+                context.BringBack(entity);
                 continue;
             }
 

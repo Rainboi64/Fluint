@@ -32,8 +32,8 @@ public sealed class Rotate : LevelOperation<RotateRequest>
         foreach (var entity in objects)
         {
             var pose = context.Document.PoseOf(entity);
-            context.Set(entity, new Pose((Pose.Rotate(turn, pose.Position - pivot) + pivot).ToVector3(),
-                Quaternion.Normalize(turn * pose.Rotation)));
+            context.Place(entity, new Pose((Pose.Rotate(turn, pose.Position - pivot) + pivot).ToVector3(),
+                Quaternion.Normalize(turn * pose.Rotation)), objects);
         }
     }
 }

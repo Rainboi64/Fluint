@@ -66,7 +66,7 @@ public sealed record ChangePieceRequest
         init;
     }
 
-    [Description("Takes the pieces away. false brings back those that were taken away and keeps their other changes.")]
+    [Description("Takes the pieces away with all that grows on them, such as the branches and leaves of a branch. false brings back those that were taken away and keeps their other changes.")]
     public bool? Removed
     {
         get;
@@ -82,7 +82,7 @@ public sealed class ChangePiece(IPrefabs prefabs) : LevelOperation<ChangePieceRe
 
     public override string Description =>
         "Changes, replaces or removes pieces of a living object. The change stays when the object grows again. Each changed piece is an object in it from then on, " +
-        "which can also be moved, turned and scaled like others. bring_back_piece takes it back.";
+        "which can also be moved, turned and scaled like others. What grows on a piece goes along when it is moved, turned or removed. bring_back_piece takes it back.";
 
     protected override void Execute(ChangePieceRequest request, IEditContext context)
     {
@@ -112,7 +112,9 @@ public sealed class ChangePiece(IPrefabs prefabs) : LevelOperation<ChangePieceRe
 
         foreach (var name in request.Pieces.Distinct())
         {
-            var entity = context.ChangeOf(thing, name);
+            // Everything on it can be removed even when it is no piece itself. There is nothing else about it that could change.
+            var isOnlyRemoved = request is { Removed: true, Position: null, Rotation: null, Size: null, Material: null, Prefab: null };
+            var entity = context.ChangeOf(thing, name, isOnlyRemoved);
             var registry = document.Registry;
             registry.TryGet<ByHand>(entity, out var by);
             if (request.Removed is { } isRemoved)
@@ -123,7 +125,7 @@ public sealed class ChangePiece(IPrefabs prefabs) : LevelOperation<ChangePieceRe
             if (request.Position != null || request.Rotation != null)
             {
                 var pose = document.PoseOf(entity);
-                context.Set(entity, new Pose(request.Position is { } position ? context.Snap(position) : pose.Position,
+                context.Place(entity, new Pose(request.Position is { } position ? context.Snap(position) : pose.Position,
                     request.Rotation is { } degrees ? Pose.RotationFromDegrees(degrees) : pose.Rotation));
             }
 
@@ -208,13 +210,11 @@ public sealed class BringBackPiece : LevelOperation<BringBackPieceRequest>
                 changed.Count == 0 ? null : $"These were: {string.Join(", ", names)}.");
         }
 
-        foreach (var entity in changed)
+        // By name and not by object, because two people can have changed the same piece.
+        var forgotten = changed.Where(entity => request.Pieces.Count == 0 || (document.Registry.TryGet<ByHand>(entity, out var by) && request.Pieces.Contains(by.Piece.Path))).ToHashSet();
+        foreach (var entity in forgotten)
         {
-            // By name and not by object, because two people can have changed the same piece.
-            if (request.Pieces.Count == 0 || (document.Registry.TryGet<ByHand>(entity, out var by) && request.Pieces.Contains(by.Piece.Path)))
-            {
-                context.Delete(entity);
-            }
+            context.BringBack(entity, forgotten);
         }
     }
 }

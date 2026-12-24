@@ -20,7 +20,8 @@ internal static class MapShaders
             mat4 view;
             mat4 projection;
             vec4 u_screen; // width and height in pixels, line width in pixels, near plane (0 in a flat view)
-            vec4 u_style;  // opacity, how far to pull towards the viewer, distance at which lines are gone (0: never)
+            vec4 u_style;  // opacity, how far to pull towards the viewer, distance at which lines are gone (0: never), how far to push away in metres
+            vec4 u_short;  // short lines fade: from this distance, fully at this one (0: never), gone at this many pixels, whole at this many
         };
 
         STRUCTURED_BUFFER(0, u_lines);
@@ -63,8 +64,11 @@ internal static class MapShaders
                     fade = 1.0 - smoothstep(u_style.z * 0.25, u_style.z, length(mix(from.xyz, to.xyz, at_end)));
                 }
                 // A little closer to the viewer, on the same spot of the screen: a line on a face wins against it.
-                from.xyz *= 1.0 - u_style.y;
-                to.xyz *= 1.0 - u_style.y;
+                from.xyz *= 1.0 - u_style.y + u_style.w / length(from.xyz);
+                to.xyz *= 1.0 - u_style.y + u_style.w / length(to.xyz);
+            } else {
+                from.z -= u_style.w;
+                to.z -= u_style.w;
             }
 
             vec4 clip_from = projection * from;
@@ -73,6 +77,10 @@ internal static class MapShaders
             vec2 pixel_to = clip_to.xy / clip_to.w * u_screen.xy * 0.5;
             vec2 along = pixel_to - pixel_from;
             float pixels = length(along);
+            if (u_short.y > 0.0) {
+                float distant = smoothstep(u_short.x, u_short.y, length(mix(from.xyz, to.xyz, at_end)));
+                fade *= 1.0 - distant * (1.0 - smoothstep(u_short.z, u_short.w, pixels / u_screen.z));
+            }
             along = pixels > 0.0001 ? along / pixels : vec2(1.0, 0.0);
 
             // Half a pixel longer at both ends, so that the corners of a box have no gaps.

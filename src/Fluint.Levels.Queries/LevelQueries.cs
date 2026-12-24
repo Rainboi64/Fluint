@@ -269,7 +269,13 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         }
         else if (document.Registry.TryGet<ByHand>(entity, out var by))
         {
-            info = info with { Piece = by.Piece.Path, PieceState = !document.Growths.TryGetPiece(entity, out _, out _) ? "lost" : by.IsRemoved ? "removed" : null };
+            info = info with { Piece = by.Piece.Path, PieceState = document.Growths.StateOf(entity) switch
+                {
+                    ChangeState.Lost => "lost",
+                    ChangeState.Removed => "removed",
+                    ChangeState.RemovedWithParent => "removed with what it grows on",
+                    _ => null
+                } };
         }
 
         return info with
