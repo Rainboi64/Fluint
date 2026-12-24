@@ -308,8 +308,8 @@ internal sealed class HostSide
 
                 break;
             case Look look:
-                guest.Presence = look.Person.ToPresence();
-                guest.AgentPresence = look.Agent.ToPresence();
+                guest.Presence = look.Person.ToPresence(guest.Presence);
+                guest.AgentPresence = look.Agent.ToPresence(guest.AgentPresence);
                 _peopleChanged = true;
                 break;
             case Bye bye:
@@ -402,6 +402,7 @@ internal sealed class HostSide
 
         guest.Growth += growth;
         Remember(guest, request);
+        Sharing.WorkOf(guest.Number, request.Agent)?.Change(request.Edits.Where(edit => !edit.Deleted).Select(edit => edit.Id), null);
         Broadcast([.. request.Edits], guest.Number, request.Agent, guest);
         guest.Line.Send(new Accepted(request.Number, Sequence));
     }

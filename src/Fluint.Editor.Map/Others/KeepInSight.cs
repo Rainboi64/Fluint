@@ -31,7 +31,7 @@ internal sealed class KeepInSight(MapController map, ILocalizationManager? texts
     private bool _isMoving;
     private LevelCamera _left;
     private string? _view;
-    private LevelSession? _whom;
+    private LevelWork? _whom;
 
     public void Update(double seconds)
     {
@@ -48,7 +48,7 @@ internal sealed class KeepInSight(MapController map, ILocalizationManager? texts
             _view = map.State.FindView(LevelViews.NameOf(LevelView.Perspective));
         }
 
-        if (map.Others.All.FirstOrDefault(other => other.Session == whom) is not { } other || _view is not { } name || !map.State.Views.ContainsKey(name) || map.State.DirectionOf(name) != LevelView.Perspective || !map.Session.Cameras.TryGetValue(name, out var camera))
+        if (map.Others.All.FirstOrDefault(other => other.Work == whom) is not { } other || _view is not { } name || !map.State.Views.ContainsKey(name) || map.State.DirectionOf(name) != LevelView.Perspective || !map.Session.Cameras.TryGetValue(name, out var camera))
         {
             state.Following = _whom = null; // They left, another level is open, or there is no 3D view.
             return;
@@ -66,8 +66,8 @@ internal sealed class KeepInSight(MapController map, ILocalizationManager? texts
             return;
         }
 
-        // Not while something is dragged: it would move away under the mouse.
-        if (state.AreHidden || map.IsDragging || other.Pointer is not { } pointer || map.ViewOf(name) is not { } view)
+        // Not while something is dragged: it would move away under the mouse. And from a flat view nobody can tell how deep they mean.
+        if (state.AreHidden || map.IsDragging || other.Pointer is not { View: null or LevelView.Perspective } pointer || map.ViewOf(name) is not { } view)
         {
             return;
         }

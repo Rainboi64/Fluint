@@ -59,7 +59,7 @@ public sealed class WindowTests : IDisposable
         _lab.Find(place.X - 20, 30, 80, () => ImGui.IsAnyItemHovered());
         _lab.Down();
         _lab.Up();
-        Assert.Same(Map.Others.All[0].Session, Map.State.Others.Following);
+        Assert.Same(Map.Others.All[0].Work, Map.State.Others.Following);
 
         _lab.Click(place);
         var first = _lab.Find(place.X - 20, 30, 80, () => ImGui.IsAnyItemHovered());

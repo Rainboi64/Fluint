@@ -13,6 +13,7 @@ using System.Text.Json.Serialization;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Miscellaneous;
 
 namespace Fluint.Multiplayer;
 
@@ -38,7 +39,7 @@ namespace Fluint.Multiplayer;
 [JsonDerivedType(typeof(Holding), "holds")]
 internal abstract record Message
 {
-    public const int Protocol = 1;
+    public const int Protocol = 2;
 
     private static readonly JsonSerializerOptions Options = new()
     {
@@ -243,21 +244,57 @@ internal sealed record WirePerson(int Number, string Name, string Color, LevelAc
 
 internal sealed record WireHold(StableId Object, int Person, bool Agent);
 
-internal sealed record WirePresence(StableId[] Selected, LevelCamera Camera, string? View = null)
+/// <summary>Where somebody points.</summary>
+/// <param name="Number">See <see cref="LevelPointer.Number" />.</param>
+/// <param name="Age">How many milliseconds ago. No clock of another computer is believed, and none is told.</param>
+/// <param name="Object">What is there, or null.</param>
+/// <param name="Note">A few words, or null.</param>
+internal sealed record WirePointer(float X, float Y, float Z, long Number, long Age, LevelView? View = null, StableId? Object = null, string? Note = null)
+{
+    public static WirePointer? Of(LevelPointer? pointer)
+    {
+        return pointer == null ? null : new WirePointer(pointer.Position.X, pointer.Position.Y, pointer.Position.Z, pointer.Number,
+            Math.Clamp(LevelWork.Now - pointer.Time, 0, Limits.OldestPointer), pointer.View, pointer.Object.IsNone ? null : pointer.Object,
+            pointer.Note.Length > 0 ? pointer.Note : null);
+    }
+
+    /// <param name="before">What was known of them. The same movement stays the same one, however long the message was on its way.</param>
+    public LevelPointer ToPointer(LevelPointer? before)
+    {
+        var place = new Vector3(X, Y, Z);
+        if (!LevelWork.IsPlace(place) || Age is < 0 or > Limits.OldestPointer || Note is { Length: > LevelWork.LongestNote }
+            || (View is { } view && !Enum.IsDefined(view)))
+        {
+            throw new InvalidDataException("A pointer that makes no sense.");
+        }
+
+        var pointer = new LevelPointer(place, LevelWork.Now - Age)
+        {
+            View = View, Object = Object ?? default, Number = Number, Note = OneLine.Of(Note, LevelWork.LongestNote)
+        };
+        return before != null && pointer with { Time = before.Time } == before ? before : pointer;
+    }
+}
+
+internal sealed record WirePresence(StableId[] Selected, LevelCamera Camera, string? View = null, WirePointer? Pointer = null)
 {
     public static WirePresence Of(LevelPresence presence)
     {
-        return new WirePresence([.. presence.Selected], presence.Camera, presence.View);
+        return new WirePresence([.. presence.Selected], presence.Camera, presence.View, WirePointer.Of(presence.Pointer));
     }
 
-    public LevelPresence ToPresence()
+    /// <param name="before">What was known of the same user.</param>
+    public LevelPresence ToPresence(LevelPresence? before)
     {
         if (Selected.Length > LevelPresence.MostSelected || View is { Length: > 20 } || (View != null && !View.AsSpan().ContainsOnlyLetters()))
         {
             throw new InvalidDataException("A selection or view that makes no sense.");
         }
 
-        return new LevelPresence([.. Selected], View, Camera with { View = LevelViews.TryParse(View, out var view) ? view : null });
+        return new LevelPresence([.. Selected], View, Camera with { View = LevelViews.TryParse(View, out var view) ? view : null })
+        {
+            Pointer = Pointer?.ToPointer(before?.Pointer)
+        };
     }
 }
 

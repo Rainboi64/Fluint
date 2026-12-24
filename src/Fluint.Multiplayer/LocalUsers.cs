@@ -18,9 +18,9 @@ internal static class LocalUsers
     /// <summary>What the person here, or their agent, is looking at.</summary>
     public static LevelPresence Presence(LevelDocument document, MapState map, bool isAgent)
     {
-        // The person at the screen before a console. Of several agents the one that joined last.
+        // The person at the screen before a console. Of several agents the one that did something last.
         var session = isAgent
-            ? document.Sessions.LastOrDefault(user => user.Kind == LevelUserKind.Agent)
+            ? document.Sessions.Where(user => user.Kind == LevelUserKind.Agent).MaxBy(user => user.Work.Seen)
             : document.Sessions.FirstOrDefault(user => user.Kind == LevelUserKind.Person)
               ?? document.Sessions.FirstOrDefault(user => user.Kind == LevelUserKind.Console);
         if (session == null)
@@ -33,7 +33,7 @@ internal static class LocalUsers
         var direction = camera.View ?? map.DirectionOf(map.ActiveView);
         var selected = session.Selection.Objects;
         return new LevelPresence(selected.Length > LevelPresence.MostSelected ? selected[..LevelPresence.MostSelected] : selected,
-            hasCamera ? direction.ToString().ToLowerInvariant() : null, hasCamera ? camera with { View = direction } : default);
+            hasCamera ? direction.ToString().ToLowerInvariant() : null, hasCamera ? camera with { View = direction } : default) { Pointer = session.Work.Pointer };
     }
 
     /// <summary>
