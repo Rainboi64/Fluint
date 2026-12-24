@@ -44,6 +44,9 @@ internal sealed class JointMarks
     // How far from a mark a click still counts, in points: quiet ones, and those that stand out and are larger.
     private const float Reach = 6, ClearReach = 11;
 
+    // How much larger and wider a mark is that stands out.
+    private const float ClearSize = 1.35f, ClearWeight = 1.25f;
+
     private (LevelDocument? Document, long Revision) _of;
 
     public IReadOnlyList<JointMark> All
@@ -146,10 +149,10 @@ internal sealed class JointMarks
     {
         if (isClear)
         {
-            Draw(motion, painter, mark, (CanvasColor)ThemeColor.Pane with { Opacity = 0.75f }, 1.6f, 1.7f, 3.5f);
+            Draw(motion, painter, mark, (CanvasColor)ThemeColor.Pane with { Opacity = 0.75f }, ClearSize, ClearWeight, 2.5f);
         }
 
-        Draw(motion, painter, mark, color, isClear ? 1.6f : 1, isClear ? 1.7f : 1, 0);
+        Draw(motion, painter, mark, color, isClear ? ClearSize : 1, isClear ? ClearWeight : 1, 0);
     }
 
     private static void Draw(LevelMotion motion, IMapPainter painter, JointMark mark, CanvasColor color, float size, float weight, float rim)

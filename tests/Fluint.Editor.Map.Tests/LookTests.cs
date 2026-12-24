@@ -496,6 +496,31 @@ public sealed class LookWindowTests : IDisposable
     }
 
     [Fact]
+    public void WhatAsksForItIsDrawnOverAFinishedPicture()
+    {
+        var overlay = new Counted();
+        IReadOnlyList<IMapOverlay> overlays = [overlay];
+        _lab.Map.Overlays = () => overlays;
+        _lab.Window.Looks.Choose("2", ViewLooks.Materials);
+        _lab.Frame(3);
+        overlay.Views.Clear();
+        _lab.Frame();
+        Assert.Contains("2", overlay.Views);
+    }
+
+    private sealed class Counted : IMapOverlay
+    {
+        public List<string> Views { get; } = [];
+
+        public bool IsForFinished => true;
+
+        public void Draw(IMapContext context, IMapPainter painter)
+        {
+            Views.Add(painter.View.Id);
+        }
+    }
+
+    [Fact]
     public void AnAgentSeesAndUsesTheMenu()
     {
         var panel = MapViews.PanelOf("2");

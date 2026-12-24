@@ -520,6 +520,7 @@ public sealed class CommandTests : IDisposable
         _host.Workspace.Map.IsOpen = true;
         var all = Do("map-look");
         Assert.Equal(["lines", "sketch", "lines", "lines"], all.GetProperty("views").EnumerateArray().Select(view => view.GetProperty("look").GetString()));
+        Assert.All(all.GetProperty("views").EnumerateArray(), view => Assert.False(view.GetProperty("is_finished").GetBoolean()));
         Assert.Contains("wireframe", all.GetProperty("looks").EnumerateArray().Select(look => look.GetProperty("name").GetString()));
 
         Do("map-look", new { view = "front", look = "Blueprint" });

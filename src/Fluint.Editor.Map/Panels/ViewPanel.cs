@@ -111,6 +111,7 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
         canvas.Image(window.Renderer.Draw(view, canvas.Scale, step, map.State.LookOf(id)), Vector2.Zero, canvas.Size);
         if (isFinished)
         {
+            map.Draw(new MapPainter(canvas, view));
             window.Looks.Draw(canvas, id, window.TitleOf(view.Direction));
             return;
         }
