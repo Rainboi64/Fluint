@@ -42,7 +42,7 @@ namespace Fluint.Layer.Work;
 public interface IWorkHandler : IModule
 {
     /// <summary>
-    ///     The job name it handles, for example <c>import-geometry</c>. It is stored with every job, so treat it
+    ///     The job name it handles, for example <c>bake-lights</c>. It is stored with every job, so treat it
     ///     as a saved format: jobs added under an old name wait forever once nothing handles it.
     /// </summary>
     string Name
