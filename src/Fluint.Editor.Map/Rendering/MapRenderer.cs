@@ -31,6 +31,9 @@ internal sealed class MapRenderer : IDisposable
     // How much of the rest of the level is left in Edit mode: of its lines, and in 3D of everything.
     private const float FadedLines = 0.22f, Veil = 0.78f;
 
+    // The same while the person is inside of a group. What is outside can still be clicked, so it fades less.
+    private const float OutsideLines = 0.35f, OutsideVeil = 0.55f;
+
     // Many lines close together become a grey spot. So from the first distance on, in metres, those that are short on the screen
     // fade, fully from the second one on. They are gone at the third number of points and whole at the last. Of a far house the
     // walls and doors stay, of a far tree the leaves lose their edges.
@@ -65,6 +68,8 @@ internal sealed class MapRenderer : IDisposable
     private float _gridStep;
     private int _highlightVersion;
     private bool _isEditing;
+    private StableId _inside;
+    private (int Scene, int Materials, int Palette, StableId Inside) _blockOf;
     private string _highlightsOf = "";
     private float _outlineDepth;
     private Palette _palette;
@@ -135,8 +140,9 @@ internal sealed class MapRenderer : IDisposable
     /// <param name="hovered">What a click would take.</param>
     /// <param name="edited">In Edit mode: the block that is edited, with what is picked and what a click would pick.</param>
     /// <param name="piece">The piece of something living that the person has picked.</param>
+    /// <param name="inside">The group that the person is inside of. Everything else fades.</param>
     public void Update(MapScene scene, Palette palette, IReadOnlyCollection<StableId> selected, IReadOnlyCollection<StableId> others, StableId hovered,
-        (SceneObject Block, LevelSelection Picked, IReadOnlyList<SolidElement> Hovered)? edited = null, (StableId Thing, PieceName Name)? piece = null)
+        (SceneObject Block, LevelSelection Picked, IReadOnlyList<SolidElement> Hovered)? edited = null, (StableId Thing, PieceName Name)? piece = null, StableId inside = default)
     {
         if (edited != null)
         {
@@ -145,7 +151,7 @@ internal sealed class MapRenderer : IDisposable
 
         _palette = palette;
         _geometry.Update(scene, palette);
-        var key = $"{palette.Version}|{scene.MaterialVersion}|{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}|{piece}{(edited is { } now ? $"|{now.Block.Id}:{string.Join(',', now.Picked.Picked)}|{now.Picked.Editing}|{string.Join(',', now.Hovered)}" : "")}";
+        var key = $"{palette.Version}|{scene.MaterialVersion}|{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}|{piece}|{inside}{(edited is { } now ? $"|{now.Block.Id}:{string.Join(',', now.Picked.Picked)}|{now.Picked.Editing}|{string.Join(',', now.Hovered)}" : "")}";
         if (scene.Version == _sceneVersion && key == _highlightsOf)
         {
             return;
@@ -157,7 +163,7 @@ internal sealed class MapRenderer : IDisposable
         _outlines.Clear();
         _boxes.Clear();
         _outlineDepth = 0;
-        _isEditing = edited != null;
+        (_isEditing, _inside) = (edited != null, inside);
         if (edited is { } edit)
         {
             _block.Clear();
@@ -165,7 +171,23 @@ internal sealed class MapRenderer : IDisposable
             _geometry.Add(_block, _blockSkins, scene, palette, edit.Block);
             _block.Upload();
             _blockSkins.Upload();
+            _blockOf = default;
             AddElements(edit.Block, edit.Picked.Picked.ToHashSet(), edit.Hovered);
+        }
+        else if (!inside.IsNone && _blockOf != (scene.Version, scene.MaterialVersion, palette.Version, inside))
+        {
+            // Not again for every other thing under the mouse: it can be a tree with thousands of pieces.
+            _blockOf = (scene.Version, scene.MaterialVersion, palette.Version, inside);
+            _block.Clear();
+            _blockSkins.Clear();
+            var group = new HashSet<StableId> { inside };
+            foreach (var item in scene.Objects.Where(item => item is { HasGeometry: true, IsHidden: false } && scene.IsIn(item, group)))
+            {
+                _geometry.Add(_block, _blockSkins, scene, palette, item);
+            }
+
+            _block.Upload();
+            _blockSkins.Upload();
         }
 
         var (mine, theirs) = (selected.ToHashSet(), others.ToHashSet());
@@ -431,12 +453,17 @@ internal sealed class MapRenderer : IDisposable
             Projection = view.ProjectionMatrix(),
             Screen = new Vector4(viewport.Width, viewport.Height, scale * 1.15f, view.IsFlat ? 0 : 0.055f)
         };
+        var isInside = !_isEditing && !_inside.IsNone;
         if (view.IsFlat)
         {
-            Lines("Map: level", _lines, _isEditing ? FadedLines : 0.85f, 0, _geometry.Batches);
-            if (_isEditing)
+            Lines("Map: level", _lines, _isEditing ? FadedLines : isInside ? OutsideLines : 0.85f, 0, _geometry.Batches);
+            if (_isEditing || isInside)
             {
                 Lines("Map: edited block", _lines, 1, 0, [_block]);
+            }
+
+            if (_isEditing)
+            {
                 Faces("Map: picked faces", _tint, [_highlights]);
             }
 
@@ -454,10 +481,10 @@ internal sealed class MapRenderer : IDisposable
         Skins("Map: images", _geometry.Skins);
         Lines("Map: ground", _spatialLines, 0.6f, 0, [_grid], _gridStep * 60);
         Lines("Map: edges", _spatialLines, 0.32f, Pull, _geometry.Batches, fadesShort: true);
-        if (_isEditing)
+        if (_isEditing || isInside)
         {
             // Over everything so far, and as if it were far away: the block is seen through whatever is in front of it.
-            DrawVeil(view);
+            DrawVeil(view, isInside ? OutsideVeil : Veil);
             Faces("Map: rest of the level", _veiled, [_veil]);
             Faces("Map: edited block", _faces, [_block]);
             Skins("Map: images of the block", [_blockSkins]);
@@ -541,11 +568,11 @@ internal sealed class MapRenderer : IDisposable
     }
 
     // A sheet in the colour of the background, as large as the view and close to the end of what can be seen.
-    private void DrawVeil(MapView view)
+    private void DrawVeil(MapView view, float opacity)
     {
         var (width, height) = (view.Size.X, view.Size.Y);
         Vector3[] corners = [Far(-1, -1), Far(width + 1, -1), Far(width + 1, height + 1), Far(-1, height + 1)];
-        var color = new Vector4(Palette.Rgb(Palette.Pane), Veil);
+        var color = new Vector4(Palette.Rgb(Palette.Pane), opacity);
         _veil.Clear();
         _veil.Triangle(corners[0], corners[1], corners[2], color);
         _veil.Triangle(corners[0], corners[2], corners[3], color);

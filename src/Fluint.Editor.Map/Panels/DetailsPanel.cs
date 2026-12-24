@@ -62,6 +62,12 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         // While something is dragged in a view, or follows the mouse, the level belongs to that.
         using (ui.Disabled(map.IsDragging))
         {
+            if (map.Inside.IsOn)
+            {
+                ui.Text(Text("inside.details", "Inside of {0}. {1} goes one step out.", string.Join(" > ", map.Inside.Path.Select(group => group.Name)),
+                    map.Keys.NameOf(MapKeys.SelectNothing)), ThemeColor.Muted);
+            }
+
             if (map.Edit.Block is { } block)
             {
                 DrawElements(ui, map, block);
@@ -301,7 +307,11 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             }
         }
 
-        if (single is { Kind: LevelObjectKind.Copy })
+        if (single is { Kind: LevelObjectKind.Group })
+        {
+            ui.Text(Text("details.group.inside", "A group. A double click on something in it goes inside and selects only that."), ThemeColor.Muted);
+        }
+        else if (single is { Kind: LevelObjectKind.Copy })
         {
             DrawCopy(ui, map, single);
         }
@@ -620,6 +630,8 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         Rows(
             (Text("help.draw", "Draw a block"), Text("help.draw.how", "{0}, then drag", keys.NameOf(MapKeys.ToolAction(BlockTool.ToolId)))),
             (Text("help.select", "Select"), Text("help.select.how", "{0}, then click", keys.NameOf(MapKeys.ToolAction(SelectTool.ToolId)))),
+            (Text("help.inside", "Go inside of a group"), Text("help.inside.how", "double click")),
+            (Text("help.outside", "Go out again"), keys.NameOf(MapKeys.SelectNothing)),
             (Text("help.zoom", "Zoom"), Text("help.zoom.how", "wheel")),
             (Text("help.pan", "Move the view"), Text("help.pan.how", "right drag")),
             (Text("help.fly", "Look and fly in 3D"), Text("help.fly.how", "right + {0}", fly)),

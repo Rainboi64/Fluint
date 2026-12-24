@@ -84,6 +84,7 @@ public sealed class MapController : IMapContext
         Scene = new MapScene(triangulator);
         Actions = new MapActions(this);
         Edit = new EditMode(this, texts);
+        Inside = new InsideGroup(this, texts);
         Transform = new KeyTransform(texts);
         Follows = new FollowActions(this, texts);
         View = new MapView(LevelView.Top, new LevelCamera(Vector3.Zero, Vector3.Zero, 0.02f), new Vector2(1, 1));
@@ -112,7 +113,13 @@ public sealed class MapController : IMapContext
         get;
     }
 
-    /// <summary>The piece of something living that was clicked with Alt, while that object is selected.</summary>
+    /// <summary>Working inside of a group.</summary>
+    public InsideGroup Inside
+    {
+        get;
+    }
+
+    /// <summary>The piece of something living that was clicked inside of it or with Alt, while that object is selected.</summary>
     public (StableId Thing, string Name)? Piece
     {
         get => field is { } piece && Session.Selection.Objects is [var only] && only == piece.Thing ? field : null;
@@ -424,6 +431,7 @@ public sealed class MapController : IMapContext
     public void Draw(IMapPainter painter)
     {
         Edit.Draw(painter);
+        Inside.Draw(painter);
         if (Transform.IsRunning)
         {
             Transform.Draw(this, painter);
@@ -478,6 +486,7 @@ public sealed class MapController : IMapContext
         if (!IsDragging)
         {
             Edit.Check();
+            Inside.Check();
         }
 
         ChooseTool();
@@ -544,6 +553,17 @@ public sealed class MapController : IMapContext
         {
             Transform.Update(this, frame);
             return;
+        }
+
+        // The path at the top of a view is over the level. A drag that ends there belongs to the tool.
+        var isClicked = input.IsMouseButtonJustPressed(MouseButton.Left);
+        if (HasPointer && (isClicked || (!isHeld && !JustReleased(input))) && Inside.StepAt(View.Kind, Pointer) is { } step)
+        {
+            frame.ConsumeMouse();
+            if (isClicked)
+            {
+                Inside.GoTo(step);
+            }
         }
 
         Ask(tool => { tool.Update(this, frame); return ""; });

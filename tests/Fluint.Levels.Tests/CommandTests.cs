@@ -419,6 +419,19 @@ public sealed class CommandTests : IDisposable
     }
 
     [Fact]
+    public void AnAgentSeesWhatThePersonIsInsideOf()
+    {
+        var person = Screen();
+        Assert.DoesNotContain("Inside of", Call("map").Message);
+        Do("level-edit", new { operations = """[{"op": "group", "name": "furniture", "objects": ["crate"]}, {"op": "group", "name": "house", "objects": ["furniture", "lamp"]}]""" });
+        person.Inside = person.Document.IdOf(person.Document.FindByName("furniture").Single());
+        Assert.Contains("Inside of house > furniture.", Call("map").Message);
+        Assert.Equal(["house", "furniture"], Do("map").GetProperty("inside").EnumerateArray().Select(name => name.GetString()));
+        Do("level-history", new { @do = "undo" });
+        Assert.Empty(person.PathInside()); // Its group is gone.
+    }
+
+    [Fact]
     public void AnAgentCanOpenPickMoveAndLeave_InThePersonsOwnSession()
     {
         var person = Screen();

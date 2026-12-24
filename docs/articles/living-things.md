@@ -24,10 +24,10 @@ The tree gets higher, loses a branch and then becomes another tree, still withou
 |---|---|
 | Plant one | drag a `.flow` file from the [Files panel](project-files.md#the-files-panel) into a view |
 | Change it | select it. Details has the seed with a "New seed" button, the settings of the flow, and how far it has grown |
-| Change one piece | Alt+click the piece, then "Change this piece" or "Remove" in Details. Details also says how many pieces grow on it |
+| Change one piece | double click it, or Alt+click, then "Change this piece" or "Remove" in Details. Details also says how many pieces grow on it |
 | Make it ordinary | "Make plain blocks", in Details and in the menu |
 
-A selected living thing shows its outline and its box, not the edges of every piece. A piece chosen with Alt+click lights up, and what grows on it lights up a little weaker.
+A selected living thing shows its outline and its box, not the edges of every piece. After a double click one is [inside of it](edit-mode.md#inside-of-a-group), and each click chooses another piece. The chosen piece lights up, and what grows on it lights up a little weaker.
 
 It grows in the background. The first time you see it coming; after a change the old form stays until the new one is ready. Growing is in nobody's undo list. Every change of the recipe or of a piece is one undo step.
 

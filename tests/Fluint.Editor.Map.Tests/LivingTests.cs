@@ -74,6 +74,44 @@ public class LivingTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void ADoubleClickGoesInsideOfTheTree_WhereEachClickPicksAPiece()
+    {
+        using var map = Planted("{\"levels\":1}");
+        var on = new Vector3(0, 0.5f, 0);
+        Quickly(on);
+        Assert.Equal(["oak"], map.Selected());
+        Assert.Equal(("oak", "trunk"), (map.Map.Inside.Current!.Name, map.Map.Piece!.Value.Name));
+
+        // Another piece with one click: any point where one is drawn and the trunk is not.
+        var item = map.Map.Scene.Find(map.Session.Inside)!;
+        var branch = item.Parts.First(part => part.Name.StartsWith("branch", StringComparison.Ordinal)).First;
+        map.Frame(60);
+        map.Click(LevelView.Front, (item.Points[branch + 6] + item.Points[branch + 7]) / 2);
+        Assert.StartsWith("branch", map.Map.Piece!.Value.Name);
+        Assert.Equal(["oak"], map.Selected());
+
+        // Out again, and what was picked is still picked. Then a click is the whole tree.
+        map.Press(Key.Escape);
+        Assert.False(map.Map.Inside.IsOn);
+        Assert.StartsWith("branch", map.Map.Piece!.Value.Name);
+        map.Frame(60);
+        map.Click(LevelView.Front, on);
+        Assert.Null(map.Map.Piece);
+
+        void Quickly(Vector3 at)
+        {
+            map.MoveTo(LevelView.Front, at);
+            for (var i = 0; i < 2; i++)
+            {
+                map.Input.Press(MouseButton.Left);
+                map.Frame(2);
+                map.Input.Release(MouseButton.Left);
+                map.Frame(2);
+            }
+        }
+    }
+
+    [Fact]
     public void AFlowDraggedFromTheFilesGrows_AndDetailsChangesIt()
     {
         using var lab = new WindowLab();

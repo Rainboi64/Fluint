@@ -111,12 +111,12 @@ public sealed partial class DetailsPanel
         }
     }
 
-    // The piece that was clicked with Alt, and those that are not what the flow says.
+    // The piece that was clicked inside of it or with Alt, and those that are not what the flow says.
     private void DrawChanges(IPanelUi ui, MapController map, SceneObject thing, Growth growth)
     {
         if (!DrawChosenPiece(ui, map))
         {
-            ui.Text(Text("details.pick_piece", "Alt and a click choose one piece of it."), ThemeColor.Muted);
+            ui.Text(Text("details.choose_piece", "Double click a piece to go inside and choose it. Alt and a click choose one without going inside."), ThemeColor.Muted);
         }
 
         if (map.Document.Growths.LostText(thing.Entity) is { } lost)

@@ -30,7 +30,7 @@ public abstract class MapCommand<TArguments>(LevelWorkspace? workspace) : LevelC
     }
 }
 
-[Command("map", "Shows what the person at the screen sees in the map editor: which views, their cameras, the tool, the grid, the selection and " +
+[Command("map", "Shows what the person at the screen sees in the map editor: which views, their cameras, the tool, the grid, the selection, the group they are inside of and " +
                 "the block that is being drawn. Your own selection and undo are separate.", Access = CommandAccess.Read)]
 public sealed class MapStatus(LevelWorkspace? workspace = null) : MapCommand<NoArguments>(workspace)
 {
@@ -38,6 +38,7 @@ public sealed class MapStatus(LevelWorkspace? workspace = null) : MapCommand<NoA
     {
         var (map, person) = (Map, Person);
         var selected = person.SelectedObjects().Select(Level.NameOf).ToList();
+        var inside = person.PathInside().Select(Level.NameOf).ToList();
         var views = map.Panes.Select(pane => new
         {
             View = pane.Key,
@@ -61,11 +62,12 @@ public sealed class MapStatus(LevelWorkspace? workspace = null) : MapCommand<NoA
                 map.PendingBlock,
                 person.Grid,
                 Selected = selected,
+                Inside = inside,
                 Views = views,
                 map.FrameTime
             },
             $"{map.User} uses the {tool} tool{pending}, grid {person.Grid.Size} m, " +
-            $"views: {(views.Count == 0 ? "none" : string.Join(", ", views.Select(view => view.View)))}, selected: {(selected.Count == 0 ? "nothing" : string.Join(", ", selected))}.{edit} " +
+            $"views: {(views.Count == 0 ? "none" : string.Join(", ", views.Select(view => view.View)))}, selected: {(selected.Count == 0 ? "nothing" : string.Join(", ", selected))}.{(inside.Count == 0 ? "" : $" Inside of {string.Join(" > ", inside)}.")}{edit} " +
             $"The editor needs {map.FrameTime:0.0} ms per frame.");
     }
 }

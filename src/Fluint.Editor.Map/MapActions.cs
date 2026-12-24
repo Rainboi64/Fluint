@@ -295,18 +295,18 @@ public sealed class MapActions(MapController map)
             return;
         }
 
-        map.Session.Selection = LevelSelection.Of(map.Scene.Objects.Where(item => item is { HasGeometry: true, IsHidden: false })
-            .Select(item => item.Root).Distinct());
+        map.Session.Selection = LevelSelection.Of(map.Inside.Choices(map.Inside.Own([.. map.Scene.Objects
+            .Where(item => item is { HasGeometry: true, IsHidden: false }).Select(item => new MapHit(item.Id, default, false))]), false));
     }
 
-    /// <summary>In Edit mode this is the way out, and the block stays selected.</summary>
+    /// <summary>In Edit mode and inside of a group this is the way out, one step at a time, and what is selected stays selected.</summary>
     public void SelectNothing()
     {
         if (map.Edit.IsOn)
         {
             map.Edit.Leave();
         }
-        else
+        else if (!map.Inside.GoOut())
         {
             map.Session.Selection = LevelSelection.Empty;
         }
