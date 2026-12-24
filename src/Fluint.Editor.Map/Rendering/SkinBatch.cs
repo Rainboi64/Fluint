@@ -16,6 +16,7 @@ using Fluint.Layer.Mathematics;
 namespace Fluint.Editor.Map.Rendering;
 
 /// <summary>Triangles that show an image, sorted by material, because the graphics card draws those with the same image in one go.</summary>
+/// <remarks>Looks also need to know where a face without an image looks to and what it belongs to. Those have no material here.</remarks>
 internal sealed class SkinBatch(IGraphicsFactory factory) : IDisposable
 {
     private readonly Dictionary<string, Part> _parts = new(StringComparer.Ordinal);
@@ -31,11 +32,28 @@ internal sealed class SkinBatch(IGraphicsFactory factory) : IDisposable
         }
     }
 
-    public void Add(SceneObject item, SceneFace face, MaterialImage image)
+    /// <param name="item">The block.</param>
+    /// <param name="face">One of its faces.</param>
+    /// <param name="image">Its image, or null.</param>
+    /// <param name="color">Its colour without an image, as one number.</param>
+    /// <param name="number">A number of the block that no other one has.</param>
+    public void Add(SceneObject item, SceneFace face, MaterialImage? image, uint color = 0, int number = 0)
     {
-        if (!_parts.TryGetValue(face.Material, out var part))
+        var material = image == null ? "" : face.Material;
+        if (!_parts.TryGetValue(material, out var part))
         {
-            _parts.Add(face.Material, part = new Part());
+            _parts.Add(material, part = new Part());
+        }
+
+        var facts = new Vector3(color, number, 0);
+        if (image == null)
+        {
+            foreach (var corner in face.Triangles)
+            {
+                part.Corners.Add(new Vertex(item.Points[face.Corners[corner]], Vector2.Zero, face.Normal, facts));
+            }
+
+            return;
         }
 
         var places = new (double U, double V)[face.Corners.Length];
@@ -51,7 +69,7 @@ internal sealed class SkinBatch(IGraphicsFactory factory) : IDisposable
         foreach (var corner in face.Triangles)
         {
             // Images have their first row at the top, and there v grows upwards.
-            part.Corners.Add(new Vertex(item.Points[face.Corners[corner]], new Vector2((float)(places[corner].U - left), (float)(bottom - places[corner].V)), face.Normal));
+            part.Corners.Add(new Vertex(item.Points[face.Corners[corner]], new Vector2((float)(places[corner].U - left), (float)(bottom - places[corner].V)), face.Normal, facts));
         }
     }
 
@@ -80,6 +98,15 @@ internal sealed class SkinBatch(IGraphicsFactory factory) : IDisposable
         }
     }
 
+    /// <summary>Everything in it, whatever the image.</summary>
+    public void DrawAll(ICommandList list)
+    {
+        foreach (var material in _parts.Keys)
+        {
+            Draw(list, material);
+        }
+    }
+
     public void Dispose()
     {
         foreach (var part in _parts.Values)
@@ -100,13 +127,13 @@ internal sealed class SkinBatch(IGraphicsFactory factory) : IDisposable
         } = [];
     }
 
-    /// <summary><see cref="VertexType.PositionTextureNormalTangent" />. The tangent is for images that say how rough a wall is; nothing uses it so far.</summary>
+    /// <summary><see cref="VertexType.PositionTextureNormalTangent" />. In place of the tangent are the colour and the number of the block, for looks.</summary>
     [StructLayout(LayoutKind.Sequential)]
-    public readonly struct Vertex(Vector3 position, Vector2 texture, Vector3 normal)
+    public readonly struct Vertex(Vector3 position, Vector2 texture, Vector3 normal, Vector3 facts)
     {
         public readonly Vector3 Position = position;
         public readonly Vector2 Texture = texture;
         public readonly Vector3 Normal = normal;
-        public readonly Vector3 Tangent;
+        public readonly Vector3 Facts = facts;
     }
 }
