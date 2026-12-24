@@ -41,6 +41,7 @@ public sealed class FilesPanelTests : IDisposable
         Map.Actions.MakePrefab("crate");
         Map.Session.Selection = LevelSelection.Empty;
         Map.Session.Cameras[MapView.NameOf(LevelView.Top)] = new LevelCamera(V3.Zero, V3.Zero, 0.04f);
+        Set("kind", "Folders");
         Until(() => Ids("file.").Contains("file.prefabs"));
     }
 
@@ -125,18 +126,14 @@ public sealed class FilesPanelTests : IDisposable
 
     private void GoTo(string folder)
     {
+        Set("kind", "Folders");
         Press("path.");
         var path = "";
         foreach (var part in folder.Split('/'))
         {
             path = path == "" ? part : $"{path}/{part}";
-            Until(() => IsThere($"folder.{path}"));
-            Press($"folder.{path}");
-            if (Control($"folder.{path}")?.IsExpanded == false)
-            {
-                Press($"folder.{path}", RowAction.Toggle);
-            }
-
+            Until(() => IsThere($"file.{path}"));
+            Press($"file.{path}", RowAction.Activate);
             Until(() => IsThere($"path.{path}"));
         }
 
@@ -187,8 +184,6 @@ public sealed class FilesPanelTests : IDisposable
     public void FoldersArePlacesToGo_AndTheWayBackIsAboveThem()
     {
         Assert.Equal(["file.prefabs", "file.textures", "file.notes.txt"], Ids("file."));
-        Assert.Equal(["folder.", "folder.prefabs", "folder.textures"], Ids("folder."));
-        Assert.Null(Control("folder.prefabs")!.IsExpanded); // Nothing below it to show.
 
         GoTo("textures/walls");
         Assert.Equal(["file.textures/walls/stone.png"], Ids("file."));
@@ -393,13 +388,14 @@ public sealed class FilesPanelTests : IDisposable
         Assert.Equal(CommandStatus.Success, _lab.Ask("panel-drop", new { panel = Files, control = "file.textures/notes.txt", to_control = "path." }).Status);
         Assert.True(File.Exists(Path.Combine(Folder, "notes.txt")));
         Assert.Contains("already", _lab.Ask("panel-drop", new { panel = Files, control = "file.textures/brick.png", to_control = "files" }).Message);
-        Assert.Contains("into itself", _lab.Ask("panel-drop", new { panel = Files, control = "folder.textures", to_control = "file.textures/walls" }).Message);
+        Assert.Contains("into itself", _lab.Ask("panel-drop", new { panel = Files, control = "file.textures/walls", to_control = "file.textures/walls" }).Message);
 
         // Whoever is in a folder that is moved goes with it.
+        Assert.Equal(CommandStatus.Success, _lab.Ask("file-move", new { from = "textures/walls", to = "walls" }).Status);
+        GoTo("textures");
         _lab.Project.CreateFolder("old");
-        Until(() => IsThere("folder.old"));
-        Assert.Equal(CommandStatus.Success, _lab.Ask("panel-drop", new { panel = Files, control = "folder.textures", to_control = "folder.old" }).Status);
-        Until(() => IsThere("file.old/textures/brick.png"));
+        _lab.Project.Move("textures", "old/textures");
+        Until(() => IsThere("file.old"));
         Assert.Equal(["path.", "path.old", "path.old/textures"], Ids("path."));
     }
 
@@ -407,13 +403,13 @@ public sealed class FilesPanelTests : IDisposable
     public void APrefabWithCopiesStaysWhereItIs_AndThePanelSaysWhy()
     {
         GoTo("prefabs");
-        _lab.Ask("panel-drop", new { panel = Files, control = "file.prefabs/crate.prefab", to_control = "folder.textures" });
+        _lab.Ask("panel-drop", new { panel = Files, control = "file.prefabs/crate.prefab", to_control = "path." });
         Assert.True(File.Exists(Path.Combine(Folder, "prefabs", "crate.prefab")));
         Assert.Contains("There are copies of \"prefabs/crate.prefab\"", Texts());
         Assert.Contains("cannot change the links", Texts());
         Assert.DoesNotContain("break_links", Texts());
         Assert.True(Map.Message.IsProblem);
-        Press("folder.textures");
+        Press("path.");
         Assert.DoesNotContain("There are copies", Texts());
     }
 
@@ -433,7 +429,7 @@ public sealed class FilesPanelTests : IDisposable
         Assert.True(Control("file.sounds")!.IsSelected);
 
         // Esc keeps the name.
-        Press("rename");
+        Press("menu.rename");
         _lab.Frame(6);
         ImGui.GetIO().AddInputCharactersUTF8("other");
         _lab.Frame(2);
@@ -447,18 +443,18 @@ public sealed class FilesPanelTests : IDisposable
     public void AFileKeepsItsEndingAndStaysInItsFolder()
     {
         Press("file.notes.txt");
-        Press("rename");
+        Press("menu.rename");
         Assert.Equal("notes", Control("name.notes.txt")!.Value);
         Set("name.notes.txt", "../out");
         Assert.Contains("/", Texts());
         Assert.True(File.Exists(Path.Combine(Folder, "notes.txt")));
-        Press("rename");
+        Press("menu.rename");
         Set("name.notes.txt", "ideas");
         Assert.True(File.Exists(Path.Combine(Folder, "ideas.txt")));
 
         // The rules of the project hold here too.
         Until(() => IsThere("file.ideas.txt"));
-        Press("rename");
+        Press("menu.rename");
         Set("name.ideas.txt", "what?");
         Assert.Contains("Windows", Texts());
     }
@@ -478,9 +474,29 @@ public sealed class FilesPanelTests : IDisposable
         Until(() => Ids("file.").Length == 0);
 
         // Going to a folder shows everything in it again.
-        Press("folder.textures");
+        Set("search", "brick");
+        Until(() => Ids("file.").Length == 0);
+        Set("kind", "All");
         Until(() => IsThere("file.textures/brick.png"));
-        Assert.Equal(("All", ""), (Control("kind")!.Value, Control("search")!.Value));
+        Press("file.textures/brick.png", RowAction.Menu);
+        Press("menu.show_in_folder");
+        Until(() => Ids("file.") is ["file.textures/walls", "file.textures/brick.png"]);
+        Assert.Equal(("Folders", ""), (Control("kind")!.Value, Control("search")!.Value));
+        Assert.True(Control("file.textures/brick.png")!.IsSelected);
+    }
+
+    [Fact]
+    public void ItBeginsWithEverythingTheProjectIsMadeOf_AndWithoutFolders()
+    {
+        Write("levels/old/barn.level", System.Text.Encoding.UTF8.GetBytes("{}"));
+        Write("materials/oak.material", System.Text.Encoding.UTF8.GetBytes("{}"));
+        using var other = new WindowLab();
+        using var _ = other.As(CommandCaller.Console);
+        Assert.Equal("All", other.Panels.Read(Files).Controls.Single(control => control.Id == "kind").Value);
+        Set("kind", "All");
+        Until(() => Ids("file.") is ["file.levels/old/barn.level", "file.prefabs/crate.prefab", "file.materials/oak.material"]);
+        Assert.Empty(Ids("path."));
+        Assert.Empty(Ids("new_folder"));
     }
 
     [Fact]
@@ -511,20 +527,17 @@ public sealed class FilesPanelTests : IDisposable
     [Fact]
     public void DeletingAsks_AndIsOnlyForThePerson()
     {
-        Assert.Null(Control("delete")); // Nothing is selected.
         Tile("notes.txt");
-        Assert.True(Control("delete")!.IsPersonOnly);
-        Assert.Contains("Only the person", _lab.Ask("panel-press", new { panel = Files, control = "delete" }).Message);
         Assert.Contains("Only the person", _lab.Ask("panel-press", new { panel = Files, control = "menu.delete" }).Message);
 
-        ClickTool(() => _lab.Window.IsAsking);
+        ClickMenu();
         Assert.True(File.Exists(Path.Combine(Folder, "notes.txt")));
         _lab.Press(Key.Escape, ImGuiKey.Escape);
         _lab.Frame(4);
         Assert.False(_lab.Window.IsAsking);
         Assert.True(File.Exists(Path.Combine(Folder, "notes.txt")));
 
-        ClickTool(() => _lab.Window.IsAsking);
+        ClickMenu();
         Yes();
         Assert.False(File.Exists(Path.Combine(Folder, "notes.txt")));
         Assert.Equal(1, _lab.Project.CountTrash());
@@ -538,11 +551,33 @@ public sealed class FilesPanelTests : IDisposable
         Until(() => !IsThere("empty_trash"));
         return;
 
+        // Rename and Delete are together; Delete is the one that asks.
+        void ClickMenu()
+        {
+            var tile = Tile("notes.txt");
+            for (var y = 0f; y < 220 && !_lab.Window.IsAsking; y += 12)
+            {
+                _lab.RightClick(tile);
+                _lab.Frame(4);
+                _lab.Click(new Vector2(tile.X + 20, 890 - y));
+                if (!_lab.Window.IsAsking)
+                {
+                    _lab.Press(Key.Escape, ImGuiKey.Escape);
+                    _lab.Press(Key.Escape, ImGuiKey.Escape);
+                }
+            }
+
+            Assert.True(_lab.Window.IsAsking);
+        }
+
         void ClickTool(Func<bool> isDone)
         {
-            for (var x = 1270f; x > 560 && !isDone(); x -= 20) // It is the last one.
+            for (var y = 670f; y < 720; y += 8)
             {
-                _lab.Click(new Vector2(x, 706));
+                for (var x = 1270f; x > 560 && !isDone(); x -= 20) // It is the last one.
+                {
+                    _lab.Click(new Vector2(x, y));
+                }
             }
 
             Assert.True(isDone());
@@ -597,11 +632,11 @@ public sealed class FilesPanelTests : IDisposable
         var answer = JsonSerializer.Serialize(_lab.Ask("panel-read", new { panel = Files }).Data);
         Assert.Contains("file.chats", answer);
         Assert.Contains("file notes.txt", answer);
-        _lab.Ask("panel-drop", new { panel = Files, control = "file.notes.txt", to_control = "folder.chats" });
+        _lab.Ask("panel-drop", new { panel = Files, control = "file.notes.txt", to_control = "file.chats" });
         Assert.Contains("Agents can read them", Texts());
         Assert.True(File.Exists(Path.Combine(Folder, "notes.txt")));
         _lab.Ask("panel-press", new { panel = Files, control = "file.chats" });
-        _lab.Ask("panel-press", new { panel = Files, control = "rename" });
+        _lab.Ask("panel-press", new { panel = Files, control = "menu.rename" });
         _lab.Ask("panel-set", new { panel = Files, control = "name.chats", value = "talks" });
         Assert.True(Directory.Exists(Path.Combine(Folder, "chats")));
     }
@@ -615,8 +650,8 @@ public sealed class FilesPanelTests : IDisposable
             File.WriteAllBytes(Path.Combine(many, $"{i:0000}.png"), Picture);
         }
 
-        Until(() => IsThere("folder.many"));
-        Press("folder.many");
+        Until(() => IsThere("file.many"));
+        Press("file.many", RowAction.Activate);
         Until(() => Ids("file.many/").Length == 5000);
         _lab.Frame(20);
         var before = GC.GetAllocatedBytesForCurrentThread();

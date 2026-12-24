@@ -116,7 +116,6 @@ public class LivingTests(ITestOutputHelper output)
     {
         using var lab = new WindowLab();
         lab.Project.Write("flows/tree.flow", Tree);
-        Until(() => Ask(lab, "panel-press", new { panel = "map.files", control = "folder.flows" }).Status == CommandStatus.Success);
         Until(() => Ask(lab, "panel-drop", new { panel = "map.files", control = "file.flows/tree.flow", to_panel = "map.top", to_control = "view" }).Status == CommandStatus.Success);
         var document = lab.Map.Document;
         var tree = Assert.Single(document.Objects(), entity => document.KindOf(entity) == LevelObjectKind.Living);
