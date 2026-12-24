@@ -14,15 +14,33 @@ open, and nothing else happens.
 | Click, Shift+click | pick, add or remove |
 | Drag in empty space | a box: to the right picks what is completely inside, to the left everything whose lines it touches |
 | Cmd/Ctrl+A | pick all |
-| G, then X, Y, Z or a number | move, exactly as with objects |
+| G, R, S, then X, Y, Z or a number | move, turn, scale, exactly as with objects |
+| E | extrude: the picked faces come out along their normal, with new sides |
+| I | inset: a smaller face inside of each picked one |
 | Drag something | move it: along the view, in 3D along the ground, or with an arrow along its axis |
 | Arrow keys | move by one grid step |
 
 A corner or a line can be dragged at once. The area of a face has to be picked first, because a drag that begins on it is
-otherwise a box. R and S do nothing yet, and say so. Deleting, duplicating, grouping and hiding are for whole objects and
-refused.
+otherwise a box. Deleting, duplicating, grouping and hiding are for whole objects and refused.
 
-Each move is one undo step. A bent face stays one face; only `triangulate_faces` cuts it.
+G, R, S, E and I are also in the tool bar and in the menu Edit. Each time is one undo step. A bent face stays one face; only `triangulate_faces` cuts it.
+
+## Extrude and inset
+
+After **E** the new faces are picked and follow the mouse until a click or Enter. Digits give the exact distance, `-` pushes in,
+Cmd/Ctrl switches snapping off. Where the view looks along the direction, as in the top view with the top of a block, up on the
+screen is out. **I** works the same way: the further the mouse goes, whichever way, the wider the rim.
+
+- **Esc or a right click takes back all of it.** So does a click before the mouse has moved: unlike in Blender, there are never
+  new faces of no depth on top of the old ones.
+- **Picked faces that touch come out as one piece**, with nothing between them, along their average normal. A large face counts
+  more than a small one. Faces that do not touch each go their own way, by the same distance.
+- **New faces have the material and texture settings of the face they grew from.** That face keeps its id. A bent face stays one
+  face.
+- **I insets each picked face on its own**, also when they touch.
+- E and I need faces. A block is closed, so a corner or an edge alone cannot come out of it, and the status bar says so.
+- Pushing in a whole side, or pulling out a face beside a wall, is refused: the new sides would lie on the old ones. G moves
+  the face instead. For a pit, press I first and then E with the inner face.
 
 ## What a click means
 
@@ -41,9 +59,14 @@ through it.
 
 ## What is refused
 
-`move_elements` refuses a move, and changes nothing, when the block would become flat or lose a face (`collapsed`), when a face
-would cross itself (`crosses_itself`), or when the block would be turned inside out (`inside_out`). What was wrong before does not
-count, so a broken block can still be repaired. While dragging, the block waits at the last place that was fine.
+An operation on corners, edges or faces is refused, and changes nothing, when the block would become flat or lose a face
+(`collapsed`), when a face would cross itself or the block would touch or go through itself (`crosses_itself`), or when the block
+would be turned inside out (`inside_out`). So a pit cannot come out at the bottom. What was wrong before does not count, so a
+broken block can still be repaired. While something follows the mouse, a place that is refused shows the block as it was at the
+start, and the next place may be fine.
+
+All of them share these checks, in `SolidChecks`. `extrude_faces` also refuses `folds_over` (the new sides would lie on old faces)
+and `no_direction` (touching faces that look to opposite sides), and `inset_faces` a rim that does not fit (`too_wide`).
 
 ## Where it is kept
 
@@ -65,13 +88,17 @@ deleted, by whomever, Edit mode ends with a message. What the block no longer ha
 ```
 map-edit crate --elements faces --pick up
 map-edit --by 0 0.5 0
+map-edit --inset 0.25
+map-edit --extrude -1
+map-edit --scale 0.5 1 0.5
+map-edit --rotate 45 --axis y
 map-edit --elements edges --pick 0-1 4-5 --add
 map-edit --leave
 ```
 
-`level-describe crate --geometry` gives the ids. The status bar says who did what, with a button to take it back, and a move is in the
+`level-describe crate --geometry` gives the ids. The status bar says who did what, with a button to take it back, and each change is one step in the
 undo history of the person. While the person is dragging, the command answers `busy`. To change a level without showing it,
-use `level-edit` with `move_elements`.
+use `level-edit` with `move_elements`, `rotate_elements`, `scale_elements`, `extrude_faces` or `inset_faces`.
 
 ## Adding a tool
 
@@ -120,5 +147,18 @@ public sealed class PushTool : IMapTool
 `IMapContext.BeginDrag` lets what is picked follow the mouse until the button is released, with axes, numbers, snapping, Esc and one
 undo step.
 
-R and S need no tool. They work as soon as a module has an operation named `rotate_elements` (`object`, `vertices`, `edges` or
-`faces`, `axis`, `degrees`, `pivot`) or `scale_elements` (`factor` instead of `axis` and `degrees`).
+`IMapContext.BeginAmount` does the same for any operation with one number, with no button held, as E and I do. The operation is
+run again from the beginning for every new number, whichever module it is from:
+
+```csharp
+context.BeginAmount(new MapAmount
+{
+    Label = "extrude faces",   // the undo step
+    Along = outwards,          // where the mouse makes the number larger; leave it out for "how far the mouse has gone"
+    Origin = middleOfTheFace,  // ends on the grid
+    Request = distance => new ExtrudeFacesRequest { Object = block, Faces = faces, Distance = distance }
+}, input.Pointer);
+```
+
+The keys, buttons and menu items for G, R, S, E and I are one list, `FollowActions`. A new operation that puts corners somewhere
+else derives from `ElementOperation` and only says where each one goes.

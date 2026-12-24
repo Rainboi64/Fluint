@@ -21,8 +21,8 @@ internal static class Dimensions
         if (view.IsFlat)
         {
             var (min, max) = BoxHandles.Rectangle(view, box);
-            painter.Label(new Vector2((min.X + max.X) * 0.5f, max.Y + 20), Snapping.Metres(size[(int)view.Across]), color);
-            painter.Label(new Vector2(max.X + 36, (min.Y + max.Y) * 0.5f), Snapping.Metres(size[(int)view.Along]), color);
+            Label(new Vector2((min.X + max.X) * 0.5f, max.Y + 20), size[(int)view.Across]);
+            Label(new Vector2(max.X + 36, (min.Y + max.Y) * 0.5f), size[(int)view.Along]);
             return;
         }
 
@@ -42,7 +42,18 @@ internal static class Dimensions
 
             if (view.TryToScreen(middle, out var screen))
             {
-                painter.Label(screen + new Vector2(axis == 1 ? 30 : 0, axis == 1 ? 0 : 16), Snapping.Metres(size[axis]), color);
+                Label(screen + new Vector2(axis == 1 ? 30 : 0, axis == 1 ? 0 : 16), size[axis]);
+            }
+        }
+
+        return;
+
+        // A face that is picked has no height, and nobody needs to read that.
+        void Label(Vector2 at, float length)
+        {
+            if (length > 0)
+            {
+                painter.Label(at, Snapping.Metres(length), color);
             }
         }
     }

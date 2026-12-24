@@ -452,6 +452,29 @@ public sealed class CommandTests : IDisposable
     }
 
     [Fact]
+    public void AnAgentCanInsetExtrudeTurnAndScaleInEditMode()
+    {
+        var person = Screen();
+        Do("map-edit", new { block = "crate", elements = "faces", pick = new[] { "up" } });
+        var face = person.Selection.Faces.Single();
+        Do("map-edit", new { inset = 0.25 });
+        Assert.Contains("ann inset 1 face of crate", _host.Workspace.Map.Note!.Text);
+        Do("map-edit", new { extrude = 1 });
+        Assert.Contains("ann extruded 1 face of crate", _host.Workspace.Map.Note!.Text);
+        Do("map-edit", new { scale = new[] { 0.5, 1, 0.5 } });
+        Do("map-edit", new { rotate = 10, axis = "y" });
+        Assert.Contains("ann turned 1 face of crate", _host.Workspace.Map.Note!.Text);
+        Assert.Equal([face], person.Selection.Faces.ToArray());
+        Assert.Equal(["inset_faces", "extrude_faces", "scale_elements", "rotate_elements"], person.History.Undo.Select(step => step.Label));
+
+        Assert.Contains("2 changes at once", Fail("map-edit", new { extrude = 1, inset = 0.1 }));
+        Assert.Contains("does not fit", Fail("map-edit", new { inset = 5 }));
+        Assert.Contains("Only faces", Fail("map-edit", new { elements = "corners", extrude = 1 }));
+        Assert.Equal(ElementKind.Faces, person.Selection.Editing);
+        Assert.Equal(4, person.History.Undo.Count);
+    }
+
+    [Fact]
     public void AnAgentsMoveThatIsRefusedChangesNothing()
     {
         var person = Screen();
