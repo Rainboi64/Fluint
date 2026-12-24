@@ -1,7 +1,7 @@
 # Views
 
 A view is a place of the window that shows the level. There can be as many as you like, each with its own **direction**, its own
-**camera** and its own look. Two 3D views, or two Front views with a different zoom, are nothing special. Fluint begins with four:
+**camera** and its own [look](view-looks.md). Two 3D views, or two Front views with a different zoom, are nothing special. Fluint begins with four:
 Top, 3D, Front and Left.
 
 | | |
@@ -17,7 +17,7 @@ Top, 3D, Front and Left.
 Selection, tool, grid and what you are making belong to all views together: a block that you draw in one is seen in all others while you
 draw. A 3D view stays a 3D view, also when it looks straight along an axis.
 
-Which views there are, their directions and where they look is part of your layout, and of a workspace that you save. A view remembers
+Which views there are, their directions, looks and cameras are part of your layout, and of a workspace that you save. A view remembers
 where it was in the last eight levels. Undo of the layout brings back a view that was closed or turned, but does not move cameras.
 
 A view costs time only when something in it changes. Otherwise its last picture is shown.
@@ -32,6 +32,7 @@ Every view has a number, which stays when it is turned. `map` lists them:
 | `map-camera <view>` | Write | moves the camera of one view |
 | `map-frame [objects] [--view <view>]` | Write | shows objects in one view or in all |
 | `map-screenshot [--view <view>]` | Write | a picture of what is on the screen |
+| `map-look [view] [look]` | Write | how a view draws the level; alone it lists all looks |
 | `map-layout <views>` | Write | one view alone for a while, or `all` |
 
 A view is named by its number (`5`) or its direction (`front`, `3d`). With two of the same direction, the direction means the one that

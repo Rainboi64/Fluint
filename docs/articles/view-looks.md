@@ -1,11 +1,13 @@
 # Looks: how a view draws the level
 
-Every view of the map editor has a **look**. The words in its corner say which view it is and which look it has. A click on them opens
-the list. The menu **View** has the same list for the view the mouse was in last, **L** goes to its next look (`map.look.next` in the
-settings for keys), and `map-look front blueprint` sets one from the console. `map-look` alone lists them all.
+Every view of the map editor has a **look**. The words in its corner say which one. A click on them opens the list. The menu **View** has
+the same list for the view the mouse was in last, **L** goes to its next look (`map.look.next` in the settings for keys), and
+`map-look front blueprint` or, by the number of the [view](views.md), `map-look 3 blueprint` sets one from the console. `map-look` alone
+lists them all.
 
-Four views can have four looks. What you choose is kept for you, not in the level, and nobody else in the same level sees it. A view in
-which nothing was chosen shows Materials in 3D and Lines from the top, the front and the side.
+As many views as you open, as many looks you can have, also of two views in the same direction. The look is a part of the view, so it is
+kept with your layout and your saved workspaces, and undoing the layout undoes it. It is not in the level, and nobody else in the same
+level sees it. A view in which nothing was chosen shows Materials in 3D and Lines in the flat directions.
 
 | | |
 |---|---|

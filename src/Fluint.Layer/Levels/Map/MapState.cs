@@ -122,7 +122,7 @@ public sealed class MapState
         }
 
         string? found = null;
-        var best = (-1, false);
+        var best = (-2, false); // Below one that was never used and is behind another tab.
         foreach (var (id, view) in Views)
         {
             if (view.Direction == direction && (_used.IndexOf(id), Panes.ContainsKey(id)) is var rank && rank.CompareTo(best) > 0)

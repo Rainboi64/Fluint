@@ -128,8 +128,8 @@ public sealed class CommandTests : IDisposable
         var map = _host.Workspace.Map;
         map.IsOpen = true;
         var person = map.SessionIn(level);
-        person.Cameras["top"] = new LevelCamera(new(1, 0, 2), new(1, 0, 2), 0.02f);
-        map.Panes[LevelView.Top] = new(new(0, 0), new(500, 400));
+        person.Cameras["1"] = new LevelCamera(new(1, 0, 2), new(1, 0, 2), 0.02f);
+        map.Panes["1"] = new(new(0, 0), new(500, 400));
         person.Work.PointAt(new(1.23441f, 0, 1), null, LevelView.Top, level.IdOf(level.FindByName("crate").Single()));
 
         var result = Call("level");
