@@ -107,7 +107,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
         void Add(Entity entity, int parent, Pose? around)
         {
             var kind = document.KindOf(entity);
-            if (!added.Add(entity) || kind is LevelObjectKind.Layer or LevelObjectKind.Material or LevelObjectKind.Other
+            if (!added.Add(entity) || kind is LevelObjectKind.Layer or LevelObjectKind.Joint or LevelObjectKind.Material or LevelObjectKind.Other
                                    || (!includeHidden && document.IsHidden(entity)))
             {
                 return;
