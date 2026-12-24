@@ -244,7 +244,7 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
     private LevelSession SessionIn(LevelDocument level)
     {
         return CommandContext.Current is { } context
-            ? LevelWorkspace.SessionFor(level, context.Caller.ToString(), context.Caller.Kind == CommandCallerKind.Agent ? LevelUserKind.Agent : LevelUserKind.Console)
+            ? workspace.SessionFor(level, context.Caller)
             : workspace.Map.SessionIn(level);
     }
 

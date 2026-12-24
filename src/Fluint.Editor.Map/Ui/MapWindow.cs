@@ -40,7 +40,7 @@ public sealed class MapWindow : IDisposable
     private const float MenuHeight = 30, BarHeight = 46, StatusHeight = 28;
 
     // What a person is called in messages about the theme and the layout.
-    private const string Person = "You";
+    internal const string Person = "You";
 
     private readonly ApprovalPrompt _approval;
     private readonly MapController _controller;
@@ -50,6 +50,8 @@ public sealed class MapWindow : IDisposable
     private readonly IGraphicsFactory _graphics;
     private readonly IPanelLayout _layout;
     private readonly IMaterials? _library;
+    private readonly MainMenu _menus;
+    private readonly IPanelOverlays? _overlays;
     private readonly IPanelHost _panels;
     private readonly MapRenderer _renderer;
     private readonly IInputScript? _script;
@@ -71,7 +73,7 @@ public sealed class MapWindow : IDisposable
         IPanelLayout layout, IPanelHost panels, IVirtualFileSystem? project = null, ILevelExport? export = null,
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
-        IMaterials? library = null, IMaterialImages? images = null)
+        IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -90,6 +92,8 @@ public sealed class MapWindow : IDisposable
         _dialogs = new Dialogs(_controller, _files, layout, _theme, texts);
         _controller.OpenFile = _files.Open;
         Menu = new MapMenu(_controller, texts, _dialogs.MakePrefab);
+        _overlays = overlays;
+        _menus = new MainMenu(_controller, _files, _dialogs, layout, panels, overlays, Menu, workspace, () => _entities.Value, Try, texts);
         var placers = packet.ViewInstances<IReadOnlyList<IFilePlacer>>(modules => [.. modules.OfType<IFilePlacer>()]);
         Placing = new FilePlacing(_controller, () => placers.Value, texts);
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
@@ -103,6 +107,9 @@ public sealed class MapWindow : IDisposable
     internal MapRenderer Renderer => _renderer;
 
     internal IGraphicsFactory Graphics => _graphics;
+
+    /// <summary>Everything in the menus at the top.</summary>
+    internal MainMenu Menus => _menus;
 
     /// <summary>What happens to a file that is dragged into a view.</summary>
     internal FilePlacing Placing
@@ -257,7 +264,8 @@ public sealed class MapWindow : IDisposable
 
         // Before the input is handed out, so that Cmd+S is not also "S".
         var io = ImGui.GetIO();
-        if (!io.WantTextInput && !IsAsking && !_controller.IsDragging)
+        FollowOverlays(window.InputManager);
+        if (!io.WantTextInput && !IsAsking && !_controller.IsDragging && !_controller.IsWaiting)
         {
             FileShortcuts(window.InputManager);
         }
@@ -275,6 +283,9 @@ public sealed class MapWindow : IDisposable
         ImGui.EndDisabled();
         ImGui.PopStyleVar();
         Panel("status", new Vector2(0, top + area.Y + 1), new Vector2(screen.Size.X, StatusHeight - 1), new Vector2(12, 6), DrawStatus);
+
+        _overlays?.Draw(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y - StatusHeight), IsAsking,
+            !_approval.IsWaiting);
 
         // Closing the window with unsaved changes first asks here.
         window.AsksBeforeClosing = _workspace.Documents.Any(document => document.IsModified);
@@ -297,6 +308,24 @@ public sealed class MapWindow : IDisposable
         ImGui.End();
         _hadPopup = ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
         ShowTitle(window);
+    }
+
+    // Also from inside a text field, which is where a person often is. Not while a button is down: the tool that is being used has it.
+    private void FollowOverlays(IInputManager input)
+    {
+        if (_overlays == null)
+        {
+            return;
+        }
+
+        var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right) || input.IsMouseButtonHeld(MouseButton.Middle);
+        if (!IsAsking && !isHeld && _controller.Keys.IsPressed(input, MapKeys.Commander))
+        {
+            _overlays.Toggle(IPanelOverlays.Commander);
+        }
+
+        // Also on the frame on which it closes, so that the click or the key that closed it does nothing else.
+        _controller.IsWaiting = _overlays.HasKeyboard;
     }
 
     private static void Panel(string id, Vector2 position, Vector2 size, Vector2 padding, Action content)
@@ -362,109 +391,10 @@ public sealed class MapWindow : IDisposable
     private void DrawMenu()
     {
         var map = _controller;
-        var (actions, keys) = (map.Actions, map.Keys);
-        MenuButton("File", () =>
+        foreach (var (title, entries) in _menus.All)
         {
-            Item("New", keys.NameOf(MapKeys.New), _files.New);
-            Item(Text("file.new_prefab", "New prefab"), keys.NameOf(MapKeys.NewPrefab), _files.NewPrefab);
-            Item("Open...", keys.NameOf(MapKeys.Open), _dialogs.Open);
-            if (_workspace.Documents.Count > 1 && ImGui.BeginMenu("Open levels"))
-            {
-                foreach (var document in _workspace.Documents.ToList())
-                {
-                    if (ImGui.MenuItem($"{_files.TitleOf(document)}{(document.IsModified ? " *" : "")}##{_workspace.Documents.IndexOf(document)}",
-                            "", document == map.Document))
-                    {
-                        _workspace.Current = document;
-                    }
-                }
-
-                ImGui.EndMenu();
-            }
-
-            if (_files.Previous is { } previous)
-            {
-                Item(Text("file.back", "Back to {0}", _files.TitleOf(previous)), keys.NameOf(MapKeys.Back), _files.GoBack);
-            }
-
-            ImGui.Separator();
-            Item("Save", keys.NameOf(MapKeys.Save), _dialogs.Save);
-            Item("Save as...", keys.NameOf(MapKeys.SaveAs), _dialogs.SaveAs);
-            Item(Text("file.save_as_prefab", "Save as prefab..."), keys.NameOf(MapKeys.SaveAsPrefab), _dialogs.SaveAsPrefab, !map.Document.IsPrefab);
-            ImGui.Separator();
-            Item("Export...", keys.NameOf(MapKeys.Export), _dialogs.Export, _files.Formats.Count > 0);
-        });
-        MenuButton("Edit", () =>
-        {
-            var history = map.Session.History;
-            Item(history.Undo.Count > 0 ? $"Undo {MapActions.Words(history.Undo[^1].Label)}" : "Undo", keys.NameOf(MapKeys.Undo), actions.Undo, actions.CanUndo);
-            Item(history.Redo.Count > 0 ? $"Redo {MapActions.Words(history.Redo[^1].Label)}" : "Redo", keys.NameOf(MapKeys.Redo), actions.Redo, actions.CanRedo);
-            ImGui.Separator();
-            Items(Menu.Edit);
-            foreach (var kind in Enum.GetValues<ElementKind>())
-            {
-                if (ImGui.MenuItem(_texts.NameOf(kind), keys.NameOf(MapKeys.KindAction(kind)), map.Edit.IsOn && map.Edit.Kind == kind, map.Edit.IsOn))
-                {
-                    map.Edit.Choose(kind);
-                }
-            }
-
-            ImGui.Separator();
-            foreach (var follow in map.Follows.All)
-            {
-                Item(follow.Title, keys.NameOf(follow.Key), follow.Begin, map.Edit.IsOn || (actions.HasSelection && !follow.IsForElements));
-            }
-        });
-        MenuButton("Object", () =>
-        {
-            Items(Menu.Object);
-            ImGui.Separator();
-            if (ImGui.BeginMenu("Add entity", !map.Edit.IsOn))
-            {
-                foreach (var name in _entities.Value)
-                {
-                    Item(name, "", () => actions.AddEntity(name));
-                }
-
-                ImGui.EndMenu();
-            }
-        });
-        MenuButton("View", () =>
-        {
-            Item("Show selection", keys.NameOf(MapKeys.Frame), actions.Frame);
-            ImGui.Separator();
-            Item("All views", keys.NameOf(MapKeys.Maximise), () => map.State.Maximised = null, map.State.Maximised != null);
-            foreach (var kind in Enum.GetValues<LevelView>())
-            {
-                if (ImGui.MenuItem(kind == LevelView.Perspective ? "Only 3D" : $"Only {kind.ToString().ToLowerInvariant()}", "", map.State.Maximised == kind))
-                {
-                    map.State.Maximised = kind;
-                }
-            }
-
-            ImGui.Separator();
-            if (ImGui.BeginMenu("Panels"))
-            {
-                foreach (var panel in _panels.Panels)
-                {
-                    var isOpen = _layout.IsOpen(panel.Id);
-                    if (ImGui.MenuItem($"{panel.Title}###{panel.Id}", "", isOpen))
-                    {
-                        Try(() => _ = isOpen ? _layout.Close(panel.Id, Person) : _layout.Open(panel.Id, Person));
-                    }
-                }
-
-                ImGui.EndMenu();
-            }
-
-            Item("Reset layout", "", () => Try(() => _layout.Reset(Person)));
-            Item("Save layout as...", "", _dialogs.SaveLayout);
-            Item("Undo layout change", "", () => Try(() => _layout.Undo(Person)), _layout.CanUndo);
-            if (!_layout.Workspace.IsBuiltIn)
-            {
-                Item($"Delete the workspace {_layout.Workspace.Title}", "", () => Try(() => _layout.Delete(_layout.Workspace.Id, Person)));
-            }
-        });
+            MenuButton(title, () => Items(entries()));
+        }
 
         _approval.DrawButton();
 
@@ -574,26 +504,49 @@ public sealed class MapWindow : IDisposable
 
     private void Items(IReadOnlyList<MapMenuEntry> entries)
     {
-        foreach (var (item, run) in entries)
+        for (var i = 0; i < entries.Count; i++)
         {
-            if (item.StartsGroup)
+            if (entries[i].Item.StartsGroup && i > 0)
             {
                 ImGui.Separator();
             }
 
-            Item(item.Label, item.Keys, run, item.IsEnabled);
+            if (entries[i].Submenu is not { } submenu)
+            {
+                Item(entries[i]);
+                continue;
+            }
+
+            var end = i;
+            while (end + 1 < entries.Count && entries[end + 1].Submenu == submenu)
+            {
+                end++;
+            }
+
+            if (ImGui.BeginMenu(submenu, entries[i].Item.IsEnabled || end > i))
+            {
+                foreach (var entry in entries.Skip(i).Take(end - i + 1))
+                {
+                    Item(entry);
+                }
+
+                ImGui.EndMenu();
+            }
+
+            i = end;
         }
     }
 
-    private void Item(string text, string shortcut, Action action, bool isEnabled = true)
+    private void Item(MapMenuEntry entry)
     {
+        var (item, run) = entry;
         // The window switches the fading of disabled things off, so the color has to show it.
-        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(isEnabled ? Palette.Text : Palette.Muted));
-        var isChosen = ImGui.MenuItem(text, shortcut, false, isEnabled);
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(item.IsEnabled ? Palette.Text : Palette.Muted));
+        var isChosen = ImGui.MenuItem($"{item.Label.Replace("##", "# #")}###{item.Id}", item.Keys, entry.IsChosen == true, item.IsEnabled);
         ImGui.PopStyleColor();
         if (isChosen)
         {
-            action();
+            run();
         }
     }
 

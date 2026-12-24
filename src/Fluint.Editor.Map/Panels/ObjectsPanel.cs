@@ -94,19 +94,11 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
     private RowAction DrawRow(IPanelUi ui, MapController map, int index, HashSet<StableId> selected, Dictionary<StableId, string> others, Func<SceneObject, RowButton> eye)
     {
         var (item, depth, hasMembers) = _rows[index];
-        var icon = item.Kind switch
-        {
-            LevelObjectKind.Group => Icons.Group,
-            LevelObjectKind.Layer => Icons.Layer,
-            LevelObjectKind.Copy => Icons.Copy,
-            LevelObjectKind.Living => Icons.Living,
-            _ => item.Class == null ? Icons.Block : Icons.Entity
-        };
         var mark = others.TryGetValue(item.Id, out var user) ? new RowMark(ThemeColor.Other, Text("objects.other", "Selected by {0}", user))
             : ProblemOf(map, item) is { } problem ? new RowMark(ThemeColor.Problem, problem) : null;
         bool? isOpen = hasMembers ? _expanded.Contains(item.Id) || _filter.Length > 0 : null;
         return ui.Row($"object.{item.Id}", item.Name, depth, selected.Contains(item.Id), isOpen,
-            look: new RowLook(icon, item.Class == null ? ThemeColor.Muted : ThemeColor.Entity, item.IsHidden, mark, eye(item)));
+            look: new RowLook(Icons.Of(item.Kind, item.Class), item.Class == null ? ThemeColor.Muted : ThemeColor.Entity, item.IsHidden, mark, eye(item)));
     }
 
     // Why a copy is a placeholder.

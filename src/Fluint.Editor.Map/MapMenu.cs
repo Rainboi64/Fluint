@@ -15,7 +15,22 @@ namespace Fluint.Editor.Map;
 /// <summary>One thing that a menu offers.</summary>
 /// <param name="Item">How it is shown.</param>
 /// <param name="Run">What it does.</param>
-public sealed record MapMenuEntry(PanelMenuItem Item, Action Run);
+public sealed record MapMenuEntry(PanelMenuItem Item, Action Run)
+{
+    /// <summary>Whether it is on now, or null for something that is just done.</summary>
+    public bool? IsChosen
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What the menu inside the menu is called that it stands in, or null.</summary>
+    public string? Submenu
+    {
+        get;
+        init;
+    }
+}
 
 /// <summary>What can be done with objects. The menus Edit and Object and the one for a right click all show these.</summary>
 /// <param name="map">The editor.</param>

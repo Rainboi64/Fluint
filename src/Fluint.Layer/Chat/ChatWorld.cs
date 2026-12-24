@@ -30,6 +30,9 @@ namespace Fluint.Layer.Chat;
 /// </remarks>
 public sealed class ChatWorld
 {
+    /// <summary>The reason in <see cref="Failed" /> of an answer that the person stopped. That is no problem to point out.</summary>
+    public const string Stopped = "Stopped.";
+
     /// <summary>How the answer of a command starts that failed.</summary>
     public const string FailedPrefix = "Failed: ";
 
@@ -74,6 +77,20 @@ public sealed class ChatWorld
         get;
         set;
     }
+
+    /// <summary>The chat that the person has chosen to see, or <see cref="StableId.None" /> for the newest. Whoever opens the chat panel for a chat writes it here.</summary>
+    public StableId Chosen
+    {
+        get;
+        set;
+    }
+
+    /// <summary>What the person has written and not sent yet.</summary>
+    public string Draft
+    {
+        get;
+        set;
+    } = "";
 
     /// <summary>Why the newest messages are not in a file, or null when they are.</summary>
     public string? NotSaved

@@ -25,7 +25,7 @@ internal static class History
         {
             if (!turn.Author.IsAgent)
             {
-                messages.Add(Person(turn.Text, turn.Attached));
+                messages.Add(Person(turn.Text, turn.Attached, turn.LookingAt));
                 continue;
             }
 
@@ -54,13 +54,24 @@ internal static class History
             }
         }
 
-        messages.Add(Person(answer.Question, answer.Attached));
+        messages.Add(Person(answer.Question, answer.Attached, answer.LookingAt));
         return messages;
     }
 
-    private static UserMessageParam Person(string text, IReadOnlyList<StableId> attached)
+    private static UserMessageParam Person(string text, IReadOnlyList<StableId> attached, LookingAt? looking)
     {
-        return new UserMessageParam { Content = attached.Count == 0 ? text : $"{text}\n\n(Selected objects: {string.Join(", ", attached)})" };
+        var known = new List<string>();
+        if (attached.Count > 0)
+        {
+            known.Add($"(Selected objects: {string.Join(", ", attached)})");
+        }
+
+        if (looking is { } seen)
+        {
+            known.Add($"({seen})");
+        }
+
+        return new UserMessageParam { Content = known.Count == 0 ? text : $"{text}\n\n{string.Join('\n', known)}" };
     }
 
     private static Dictionary<string, JsonElement> Input(string json)

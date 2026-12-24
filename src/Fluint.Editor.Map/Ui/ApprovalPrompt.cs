@@ -40,6 +40,9 @@ internal sealed class ApprovalPrompt(MapController map, Theme bar, IApprovalRequ
 
     public bool IsOpen => _shown != null;
 
+    /// <summary>Whether a question waits for the person, also when they have not opened it yet.</summary>
+    public bool IsWaiting => approvals?.Requests.Any(request => request.State == ApprovalState.Waiting) == true;
+
     private Palette Palette => _look.Palette;
 
     // Nothing here reacts to an agent, not even what looks harmless: it could put the question under the person's next click.

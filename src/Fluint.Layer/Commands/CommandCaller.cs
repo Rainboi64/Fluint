@@ -41,6 +41,23 @@ public sealed record CommandCaller(CommandCallerKind Kind, string Name, string S
         get;
     } = new(CommandCallerKind.Console, "console", null);
 
+    /// <summary>
+    ///     Whether it is the person at the screen of the editor. What they change is then a step in the undo list of the editor, beside
+    ///     what they do with the mouse, and not in one of its own as for the console.
+    /// </summary>
+    public bool IsAtScreen
+    {
+        get;
+        private init;
+    }
+
+    /// <summary>The person at the screen, who uses a command from the editor itself. Trusted, like the console.</summary>
+    /// <param name="name">What the audit log calls them.</param>
+    public static CommandCaller Person(string name)
+    {
+        return new CommandCaller(CommandCallerKind.Console, name, null) { IsAtScreen = true };
+    }
+
     /// <summary>The most characters of an agent's name.</summary>
     public const int LongestName = 40;
 

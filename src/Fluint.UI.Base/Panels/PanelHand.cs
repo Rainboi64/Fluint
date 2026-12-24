@@ -31,6 +31,12 @@ internal sealed class PanelHand
     private int _keptIn = -10;
     private DropAnswer? _shown;
 
+    // The field with the keyboard and when it said so; what had it before an overlay; and the field that gets it back.
+    private (string Panel, string Control, int Frame) _typing = ("", "", -10);
+    private (string? Canvas, (string, string)? Field) _lent;
+    private (string, string)? _returning;
+    private bool _isAsked;
+
     public PanelDrag? Item
     {
         get;
@@ -64,6 +70,53 @@ internal sealed class PanelHand
         }
     }
 
+    /// <summary>The person is typing into this field. Said on every frame while they do.</summary>
+    public void Type(string panel, string control)
+    {
+        _typing = (panel, control, ImGui.GetFrameCount());
+    }
+
+    /// <summary>Something else needs the keyboard for a while.</summary>
+    public void Lend()
+    {
+        _lent = (Keyboard, ImGui.GetFrameCount() - _typing.Frame <= 1 ? (_typing.Panel, _typing.Control) : null);
+    }
+
+    /// <summary>The keyboard goes back to the canvas or the field that had it.</summary>
+    public void GiveBack()
+    {
+        if (_lent.Canvas != null)
+        {
+            (_keyboard, _keptIn) = (_lent.Canvas, ImGui.GetFrameCount());
+        }
+
+        (_returning, _isAsked) = (_lent.Field, false);
+        _lent = default;
+    }
+
+    /// <summary>Asked by every field before it is drawn: whether it gets the keyboard back now.</summary>
+    public bool Returns(string panel, string control)
+    {
+        if (_returning != (panel, control))
+        {
+            return false;
+        }
+
+        if (!_isAsked)
+        {
+            _isAsked = true;
+            ImGui.SetKeyboardFocusHere();
+        }
+
+        return true;
+    }
+
+    /// <summary>The field has the keyboard again, or the person wants something else by now.</summary>
+    public void Returned()
+    {
+        _returning = null;
+    }
+
     private static bool IsClicked => ImGui.IsMouseClicked(ImGuiMouseButton.Left) || ImGui.IsMouseClicked(ImGuiMouseButton.Right)
                                                                                   || ImGui.IsMouseClicked(ImGuiMouseButton.Middle);
 
@@ -80,6 +133,7 @@ internal sealed class PanelHand
         if (IsClicked)
         {
             _keyboard = null; // The panel that was meant takes it again in this frame.
+            _returning = null;
         }
 
         if (!ImGui.IsMouseDown(ImGuiMouseButton.Left) && !ImGui.IsMouseReleased(ImGuiMouseButton.Left))

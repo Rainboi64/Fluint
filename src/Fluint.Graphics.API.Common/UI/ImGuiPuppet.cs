@@ -109,6 +109,9 @@ public class ImGuiPuppet : IPuppet
             builder.AddText(
                 "Α α Β β Γ γ Δ δ Ε ε Ζ ζ Η η Θ θ Ι ι Κ κ Λ λ Μ μ Ν ν Ξ ξ Ο ο Π π Ρ ρ Σ σ ς Τ τ Υ υ Φ φ Χ χ Ψ ψ Ω ω");
 
+            // The signs of running text: Fluint shortens with them, and the answers of an agent are full of them.
+            builder.AddText("… – — ‘ ’ “ ” • − ≤ ≥ ≠ ≈ € ™");
+
             builder.BuildRanges(out var ranges);
 
             foreach (var font in config.Fonts)

@@ -57,7 +57,7 @@ public class ArchitectureTests
         // Without one it would not be in the change stream, and whoever watches the world would miss it.
         var components = new[]
         {
-            typeof(ChildOf), typeof(Player), typeof(Agent), typeof(Model), typeof(StopRequested), typeof(Message), typeof(Author), typeof(Attached),
+            typeof(ChildOf), typeof(Player), typeof(Agent), typeof(Model), typeof(StopRequested), typeof(Message), typeof(Author), typeof(Attached), typeof(LookingAt),
             typeof(Answering), typeof(Cost), typeof(Failed), typeof(ToolCall), typeof(LevelChange), typeof(ChatFile)
         };
         Assert.All(components, type => Assert.StartsWith("chat.", type.GetCustomAttribute<Fluint.Layer.Ecs.ComponentAttribute>()!.Name));
