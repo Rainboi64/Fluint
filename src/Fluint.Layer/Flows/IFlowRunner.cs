@@ -410,6 +410,16 @@ public sealed record FlowWireStatus(string From, string To, long Last, long Tota
         get;
         init;
     }
+
+    /// <summary>
+    ///     The first few spaces that went through, to draw what the box before it does, or null when there were none. Only a flow that grows
+    ///     something keeps them. Which ones is left to chance when several cores send.
+    /// </summary>
+    public IReadOnlyList<SpaceForm>? Forms
+    {
+        get;
+        init;
+    }
 }
 
 /// <summary>A layer of a grid from above, made smaller.</summary>

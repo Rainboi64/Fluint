@@ -29,7 +29,15 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
 {
     private const float TitleText = 12;
     private const float RowText = 11;
-    private const float PortSize = 7;
+
+    // From the upper edge of a line of text to the middle of its letters.
+    private const float RowMiddle = 7;
+
+    // From the upper edge of a row to that of its text.
+    private const float TextTop = 0.5f;
+
+    private const float PortSize = 6;
+    private const float Rounding = 5;
     private const float LeastScale = 0.05f;
     private const float MostScale = 3;
 
@@ -43,8 +51,10 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
     private const int Shades = 5;
 
     private readonly Dictionary<string, Face> _faces = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SpacePicture?> _spaces = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
     private object? _facesOf;
+    private object? _spacesOf;
     private float _namesFor;
     private Vector2 _size;
     private (string Text, string[] Lines)? _tip;
@@ -202,17 +212,23 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
     public void Draw(ICanvas canvas)
     {
         var scale = Camera.Scale;
-        canvas.Fill(Vector2.Zero, canvas.Size, ThemeColor.Backdrop);
-        DrawGround(canvas);
+        canvas.Fill(Vector2.Zero, canvas.Size, ThemeColor.Panel);
         if (!ReferenceEquals(_facesOf, board.Shapes))
         {
             _faces.Clear();
             _names.Clear();
+            _spaces.Clear();
             _facesOf = board.Shapes;
         }
 
+        if (!ReferenceEquals(_spacesOf, player.Seen))
+        {
+            _spaces.Clear();
+            _spacesOf = player.Seen;
+        }
+
         var (low, high) = (ToPlace(Vector2.Zero), ToPlace(canvas.Size));
-        var width = Math.Clamp(1.6f * scale, 1, 2.5f);
+        var width = Math.Clamp(1.3f * scale, 1, 2);
         foreach (var strand in board.Strands)
         {
             var (min, max) = strand.Bounds;
@@ -223,7 +239,7 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
 
             var (isChosen, isHot) = (strand.Ends == board.Wire, ReferenceEquals(strand, Now.Hover.Wire));
             Strand.Draw(canvas, ToScreen(strand.Start), ToScreen(strand.End), strand.Low is { } bottom ? ToScreen(new Vector2(0, bottom)).Y : null, scale,
-                isChosen ? ThemeColor.Accent : ColorOf(strand.Kind), isChosen || isHot ? width + 1.2f : width);
+                isChosen ? ThemeColor.Accent : strand.Kind is FlowKind.Space or FlowKind.Any ? ThemeColor.Faint : ColorOf(strand.Kind), isChosen || isHot ? width + 1.2f : width);
         }
 
         foreach (var box in board.Drawing!.Flow.Boxes)
@@ -260,39 +276,17 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
         }
     }
 
-    private void DrawGround(ICanvas canvas)
-    {
-        var step = 50f;
-        while (step * Camera.Scale < 16)
-        {
-            step *= 4;
-        }
-
-        var (low, high) = (ToPlace(Vector2.Zero), ToPlace(canvas.Size));
-        for (var x = MathF.Ceiling(low.X / step) * step; x < high.X; x += step)
-        {
-            var at = ToScreen(new Vector2(x, 0)).X;
-            canvas.Line(new Vector2(at, 0), new Vector2(at, canvas.Size.Y), ThemeColor.GridMinor, 1);
-        }
-
-        for (var y = MathF.Ceiling(low.Y / step) * step; y < high.Y; y += step)
-        {
-            var at = ToScreen(new Vector2(0, y)).Y;
-            canvas.Line(new Vector2(0, at), new Vector2(canvas.Size.X, at), ThemeColor.GridMinor, 1);
-        }
-    }
-
     private void DrawBox(ICanvas canvas, FlowBox box, Vector2 at, float scale)
     {
         var shape = board.Shapes[box.Name];
         var end = at + shape.Size * scale;
-        var title = new Vector2(end.X, at.Y + FlowBoxShape.TitleHeight * scale);
-        canvas.Fill(at, end, ThemeColor.Panel);
-        canvas.Fill(at, title, ThemeColor.Raised);
         var isSelected = board.View.Selected.Contains(box.Name);
         var problem = board.Wrong.GetValueOrDefault(box.Name);
-        Outline(canvas, at, end, isSelected ? ThemeColor.Accent : problem is { IsError: true } ? ThemeColor.Problem : problem != null ? ThemeColor.Warning
-            : Now.Hover.Box == box.Name ? ThemeColor.Hovered : ThemeColor.Border, isSelected || problem != null ? 1.6f : 1);
+        var color = isSelected ? ThemeColor.Accent : problem is { IsError: true } ? ThemeColor.Problem : problem != null ? ThemeColor.Warning
+            : Now.Hover.Box == box.Name ? ThemeColor.Muted : ThemeColor.Pressed;
+        var (edge, rounding) = (new Vector2(isSelected || problem != null ? 1.6f : 1), Rounding * scale);
+        canvas.Fill(at - edge, end + edge, color, 1, rounding + edge.X);
+        canvas.Fill(at, end, ThemeColor.Field, 1, rounding);
 
         // Ports are where wires begin, so they are there however small the box is.
         var half = Math.Max(PortSize * scale, 3) / 2;
@@ -311,11 +305,11 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
             if (scale >= NameScale)
             {
                 DrawName(canvas, box.Name, at, scale, problem is { IsError: true } ? ThemeColor.Problem : ThemeColor.Text);
-                if (shape.Layer is { } small && player.IsLive)
+                if (shape.HasPicture && player.IsLive)
                 {
                     // There are no rows now, so the picture has their place.
-                    var top = Math.Max(FlowBoxShape.TitleHeight * scale, SmallestText + 3);
-                    DrawPicture(canvas, at + new Vector2(2, top), shape.Size * scale - new Vector2(4, top + 2), small);
+                    var top = Math.Max(FlowBoxShape.TitleHeight * scale, SmallestText + 4);
+                    DrawPicture(canvas, at + new Vector2(5, top), shape.Size * scale - new Vector2(10, top + 4), shape);
                 }
             }
 
@@ -327,21 +321,26 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
             _faces.Add(box.Name, face = FaceOf(canvas, shape));
         }
 
-        canvas.Text(at + new Vector2(8, 2.5f) * scale, face.Title, problem is { IsError: true } ? ThemeColor.Problem : ThemeColor.Text, TitleText * scale);
+        canvas.Text(at + new Vector2(8, 3) * scale, face.Title, problem is { IsError: true } ? ThemeColor.Problem : ThemeColor.Text, TitleText * scale);
         if (face.Node.Length > 0)
         {
-            canvas.Text(at + new Vector2(FlowBoxShape.Width - 8 - face.NodeWidth, 3) * scale, face.Node, ThemeColor.Faint, RowText * scale);
+            canvas.Text(at + new Vector2(FlowBoxShape.Width - 8 - face.NodeWidth, 3.5f) * scale, face.Node, ThemeColor.Muted, RowText * scale);
+        }
+
+        if (shape.HasPicture)
+        {
+            DrawPicture(canvas, at + new Vector2(12, FlowBoxShape.TitleHeight + 1) * scale, new Vector2(FlowBoxShape.Width - 24, shape.PortsHeight - 5) * scale, shape);
         }
 
         for (var i = 0; i < face.Inputs.Length; i++)
         {
-            canvas.Text(at + new Vector2(9, FlowBoxShape.TitleHeight + 4 + i * FlowBoxShape.RowHeight) * scale, face.Inputs[i], ThemeColor.Muted, RowText * scale);
+            canvas.Text(at + new Vector2(9, shape.InputAt(i).Y - RowMiddle) * scale, face.Inputs[i], ThemeColor.Muted, RowText * scale);
         }
 
         for (var i = 0; i < face.Outputs.Length; i++)
         {
             var (text, wide) = face.Outputs[i];
-            canvas.Text(at + new Vector2(FlowBoxShape.Width - 9 - wide, FlowBoxShape.TitleHeight + 4 + i * FlowBoxShape.RowHeight) * scale, text, ThemeColor.Muted, RowText * scale);
+            canvas.Text(at + new Vector2(FlowBoxShape.Width - 9 - wide, shape.OutputAt(i).Y - RowMiddle) * scale, text, ThemeColor.Muted, RowText * scale);
         }
 
         for (var i = 0; i < shape.Settings.Count; i++)
@@ -351,12 +350,7 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
 
         if (shape.Hidden > 0)
         {
-            canvas.Text(at + new Vector2(9, shape.SettingAt(shape.Settings.Count)) * scale, face.More, ThemeColor.Faint, RowText * scale);
-        }
-
-        if (shape.Layer is { } layer)
-        {
-            DrawPicture(canvas, at + new Vector2(6, shape.PictureAt + 2) * scale, new Vector2(FlowBoxShape.Width - 12, FlowBoxShape.PictureHeight - 2) * scale, layer);
+            canvas.Text(at + new Vector2(9, shape.SettingAt(shape.Settings.Count) + TextTop) * scale, face.More, ThemeColor.Muted, RowText * scale);
         }
     }
 
@@ -379,34 +373,31 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
     private void DrawRow(ICanvas canvas, Vector2 at, float scale, FlowBox box, FlowBoxShape shape, Face face, int index)
     {
         var (setting, top) = (shape.Settings[index], shape.SettingAt(index));
+        if (index == 0)
+        {
+            var line = at + new Vector2(0, top) * scale;
+            canvas.Line(line, line + new Vector2(FlowBoxShape.Width * scale, 0), ThemeColor.Hover, 1);
+        }
+
         if (Now.Hover == new Hit(box.Name, Row: index))
         {
-            canvas.Fill(at + new Vector2(1, top) * scale, at + new Vector2(FlowBoxShape.Width - 1, top + FlowBoxShape.RowHeight) * scale, ThemeColor.Hover);
+            canvas.Fill(at + new Vector2(1, top) * scale, at + new Vector2(FlowBoxShape.Width - 1, top + FlowBoxShape.RowHeight) * scale, ThemeColor.Accent, 0.1f);
         }
 
         // While it is dragged, the hand is ahead of the file.
         var row = face.Rows[index];
         var value = board.ValueOf(box.Name, setting.Name);
         var (text, wide) = value == row.Json ? (row.Value, row.Width) : Fitted(canvas, TextOf(setting, value), 70);
-        canvas.Text(at + new Vector2(9, top) * scale, row.Name, ThemeColor.Muted, RowText * scale);
-        canvas.Text(at + new Vector2(FlowBoxShape.Width - 9 - wide, top) * scale, text, value == null ? ThemeColor.Muted : value.StartsWith("\"$", StringComparison.Ordinal) ? ThemeColor.Information : ThemeColor.Text, RowText * scale);
+        canvas.Text(at + new Vector2(9, top + TextTop) * scale, row.Name, ThemeColor.Muted, RowText * scale);
+        canvas.Text(at + new Vector2(FlowBoxShape.Width - 9 - wide, top + TextTop) * scale, text, value == null ? ThemeColor.Muted : value.StartsWith("\"$", StringComparison.Ordinal) ? ThemeColor.Information : ThemeColor.AccentHover, RowText * scale);
     }
 
     private static void DrawPort(ICanvas canvas, Vector2 at, float half, FlowKind kind, bool isHot)
     {
         half += isHot ? 1.5f : 0;
         var corner = new Vector2(half, half);
-        canvas.Fill(at - corner - Vector2.One, at + corner + Vector2.One, ThemeColor.Backdrop);
-        canvas.Fill(at - corner, at + corner, ColorOf(kind));
-    }
-
-    private static void Outline(ICanvas canvas, Vector2 from, Vector2 to, ThemeColor color, float width)
-    {
-        var (right, bottom) = (new Vector2(to.X, from.Y), new Vector2(from.X, to.Y));
-        canvas.Line(from, right, color, width);
-        canvas.Line(right, to, color, width);
-        canvas.Line(to, bottom, color, width);
-        canvas.Line(bottom, from, color, width);
+        canvas.Fill(at - corner - Vector2.One, at + corner + Vector2.One, ThemeColor.Panel, 1, half + 1);
+        canvas.Fill(at - corner, at + corner, ColorOf(kind), 1, half);
     }
 
     private void DrawNumbers(ICanvas canvas, Strand strand, float scale)
@@ -433,13 +424,29 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
             return;
         }
 
-        canvas.Fill(at - half, at + half, ThemeColor.Backdrop, 0.85f);
+        canvas.Fill(at - half, at + half, ThemeColor.Panel, 0.85f, 3);
         canvas.Text(at - half + new Vector2(2, 0), text, status.Last > 0 ? ThemeColor.Text : ThemeColor.Muted, size);
     }
 
-    private void DrawPicture(ICanvas canvas, Vector2 at, Vector2 size, string layer)
+    /// <summary>What the box does: the layer of the grid it works with, or the spaces it has sent.</summary>
+    private void DrawPicture(ICanvas canvas, Vector2 at, Vector2 size, FlowBoxShape shape)
     {
-        canvas.Fill(at, at + size, ThemeColor.Backdrop);
+        if (shape.Layer is { } layer)
+        {
+            DrawLayer(canvas, at, size, layer);
+            return;
+        }
+
+        if (!_spaces.TryGetValue(shape.Box.Name, out var picture))
+        {
+            _spaces.Add(shape.Box.Name, picture = player.SpacesOf(shape.Box.Name) is { Count: > 0 } spaces ? new SpacePicture(spaces) : null);
+        }
+
+        picture?.Draw(canvas, at, size);
+    }
+
+    private void DrawLayer(ICanvas canvas, Vector2 at, Vector2 size, string layer)
+    {
         if (player.PictureOf(layer, PicturePoints) is not { } picture)
         {
             return;
@@ -491,8 +498,8 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
         var size = new Vector2(lines.Max(line => canvas.WidthOf(line, Size)) + 14, lines.Length * Line + 8);
         var at = pointer + new Vector2(14, 18);
         at = new Vector2(Math.Max(Math.Min(at.X, canvas.Size.X - size.X - 2), 2), at.Y + size.Y > canvas.Size.Y ? Math.Max(pointer.Y - size.Y - 8, 2) : at.Y);
-        canvas.Fill(at, at + size, ThemeColor.Raised);
-        Outline(canvas, at, at + size, tip.IsProblem ? ThemeColor.Problem : ThemeColor.Border, 1);
+        canvas.Fill(at - Vector2.One, at + size + Vector2.One, tip.IsProblem ? ThemeColor.Problem : ThemeColor.Pressed, 1, Rounding + 1);
+        canvas.Fill(at, at + size, ThemeColor.Raised, 1, Rounding);
         for (var i = 0; i < lines.Length; i++)
         {
             canvas.Text(at + new Vector2(7, 4 + i * Line), lines[i], tip.IsProblem ? ThemeColor.Problem : i == 0 ? ThemeColor.Text : ThemeColor.Muted, Size);
@@ -531,7 +538,6 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
             FlowKind.Place => ThemeColor.Success,
             FlowKind.Block => ThemeColor.Other,
             FlowKind.Cell => ThemeColor.Pending,
-            FlowKind.Space => ThemeColor.Text,
             _ => ThemeColor.Muted
         };
     }
@@ -549,9 +555,15 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
         var (node, nodeWidth) = box.Name.StartsWith(called, StringComparison.Ordinal) || FlowBoxShape.Width - 24 - wide < 24 ? ("", 0) : Fitted(canvas, called, FlowBoxShape.Width - 24 - wide);
         var both = shape.PortRows == 0 ? 0 : (FlowBoxShape.Width - 28) / 2;
         return new Face(title, node, nodeWidth,
-            [.. shape.Inputs.Select((port, i) => Fitted(canvas, port.Name, i < shape.Outputs.Count ? both : 2 * both).Text)],
-            [.. shape.Outputs.Select((port, i) => Fitted(canvas, port.Name, i < shape.Inputs.Count ? both : 2 * both))],
+            [.. shape.Inputs.Select((port, i) => Fitted(canvas, NameOf(port, shape.Inputs), i < shape.Outputs.Count ? both : 2 * both).Text)],
+            [.. shape.Outputs.Select((port, i) => Fitted(canvas, NameOf(port, shape.Outputs), i < shape.Inputs.Count ? both : 2 * both))],
             [.. shape.Settings.Select(Row)], texts.Text("more", "{0} more", shape.Hidden));
+
+        // Beside a picture there is room for a name only where one has to choose. Whoever points at a port is told its name.
+        string NameOf(FlowPort port, IReadOnlyList<FlowPort> ports)
+        {
+            return shape.HasPicture && ports.Count == 1 ? "" : port.Name;
+        }
 
         (string? Json, string Name, string Value, float Width) Row(ValueInfo setting)
         {
