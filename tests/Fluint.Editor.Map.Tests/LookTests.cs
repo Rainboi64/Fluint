@@ -1,0 +1,405 @@
+//
+// LookTests.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Fluint.Editor.Map.Panels;
+using Fluint.Editor.Map.Rendering;
+using Fluint.Editor.Map.Ui;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Looks;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI;
+using Fluint.Storage;
+using Xunit;
+
+namespace Fluint.Editor.Map.Tests;
+
+/// <summary>What the renderer does with looks, with a graphics card that draws nothing. That the pictures are right is checked by the tool Fluint.Editor.Map.Speed.</summary>
+public sealed class LookTests : IDisposable
+{
+    private const string Good = "out_color = vec4(1.0);";
+
+    private readonly List<(string Look, string Problem)> _failed = [];
+    private readonly MapDriver _map = new();
+    private readonly Palette _palette = new(new ThemeValues());
+    private readonly MapRenderer _renderer;
+    private List<ViewLookEntry> _looks;
+    private StableId _inside;
+    private int _shaders;
+
+    public LookTests()
+    {
+        _looks = [.. ViewLooks.Among(_map.Host.Packet.GetInstances()), new ViewLookEntry(new ViewLookAttribute(ViewLooks.Materials, "Materials", 0), new MaterialsLook())];
+        var graphics = Compiler.Around(new ThemeTests.FakeGraphics().Factory, text =>
+        {
+            _shaders++;
+            if (text.Contains("nonsense"))
+            {
+                throw new InvalidOperationException("line 1: nonsense is not known");
+            }
+        });
+        _renderer = new MapRenderer(graphics, _map.Host.Packet.GetSingleton<IMaterialPalette>(), _palette)
+        {
+            Looks = () => _looks, Failed = (look, exception) => _failed.Add((look.Name, exception.Message))
+        };
+    }
+
+    public void Dispose()
+    {
+        _renderer.Dispose();
+        _map.Dispose();
+    }
+
+    private void Update(params StableId[] selection)
+    {
+        _map.Frame();
+        _renderer.Update(_map.Map.Scene, _palette, selection, [], StableId.None, inside: _inside);
+    }
+
+    private int Draw(string look, LevelView view = LevelView.Perspective)
+    {
+        var before = _renderer.Work.Views;
+        Assert.NotNull(_renderer.Draw(_map.Map.ViewOf(view)!, new Vector2(1, 1), 1, look));
+        return _renderer.Work.Views - before;
+    }
+
+    private void Add(string name, Action<IViewFrame> draw)
+    {
+        _looks = [.. _looks, new ViewLookEntry(new ViewLookAttribute(name, name, 100), new TestLook(draw))];
+    }
+
+    [Fact]
+    public void AllLooksDrawEverythingThereCanBe()
+    {
+        Assert.Equal(["colours", "solid", "lines", "wireframe", "xray", "blueprint", "sketch", "materials"], _looks.Select(look => look.Name));
+        DrawAll(); // Nothing is in the level.
+        _map.Box("a", Vector3.Zero, Vector3.One);
+        _map.Box("b", new Vector3(1, 0, 0), new Vector3(2, 1, 1));
+        DrawAll();
+        var a = _map.Map.Scene.Objects.Single(item => item.Name == "a").Id;
+        DrawAll(a);
+        var group = _map.Host.Editor.ExecuteJson(_map.Session, """{"op":"group","objects":["a"],"name":"g"}""");
+        Assert.True(group.Ok, group.Error?.Message);
+        _inside = group.Created.Single(item => item.Kind == LevelObjectKind.Group).Id;
+        DrawAll(a);
+        Assert.Empty(_failed);
+        return;
+
+        void DrawAll(params StableId[] selection)
+        {
+            Update(selection);
+            foreach (var look in _looks)
+            {
+                foreach (var view in Enum.GetValues<LevelView>())
+                {
+                    Draw(look.Name, view);
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public void AViewThatDoesNotChangeIsNotDrawnAgain_AndItsShadersAreMadeOnce()
+    {
+        _map.Box("a", Vector3.Zero, Vector3.One);
+        foreach (var look in _looks)
+        {
+            Update();
+            Assert.Equal(1, Draw(look.Name));
+            var shaders = _shaders;
+            Update();
+            Assert.Equal(0, Draw(look.Name));
+            Draw(ViewLooks.Materials);
+            Draw(look.Name);
+            Assert.Equal(shaders, _shaders);
+        }
+    }
+
+    [Fact]
+    public void ALookThatAsksForTheTimeIsDrawnAlways()
+    {
+        Add("moving", frame => frame.DrawScreen(new ScreenPass { Name = "time", Shader = Good, Values = [new Vector4(frame.Time)] }));
+        Update();
+        Assert.Equal((1, 1), (Draw("moving"), Draw("moving")));
+    }
+
+    [Fact]
+    public void ALookThatFailsOrDoesNotCompile_ShowsTheMaterials_AndIsReportedOnce()
+    {
+        Add("failing", _ => throw new InvalidOperationException("no"));
+        Add("wrong", frame => frame.DrawFaces(new FacePass { Name = "faces", Shader = "nonsense" }));
+        _map.Box("a", Vector3.Zero, Vector3.One);
+        Update();
+        foreach (var name in (string[])["failing", "wrong"])
+        {
+            Assert.Equal(1, Draw(name));
+            Assert.Equal(0, Draw(name));
+            Assert.Equal(0, Draw(ViewLooks.Materials)); // It is that picture already.
+            Assert.True(_renderer.IsCovering(LevelView.Perspective));
+            Draw("wireframe");
+        }
+
+        Update();
+        Draw("failing");
+        Assert.Equal(["failing", "wrong"], _failed.Select(failed => failed.Look));
+        Assert.Contains("nonsense is not known", _failed[1].Problem);
+    }
+
+    [Fact]
+    public void ALookCanGoAwayWhileItIsShown_AndComeBack()
+    {
+        Update();
+        Assert.Equal(1, Draw("solid"));
+        var solid = _looks.Single(look => look.Name == "solid");
+        _looks = [.. _looks.Where(look => look != solid)];
+        Update();
+        Assert.Equal((1, 0), (Draw("solid"), Draw("solid")));
+        _looks = [.. _looks, solid];
+        Update();
+        Assert.Equal(1, Draw("solid"));
+        Assert.Empty(_failed);
+    }
+
+    [Fact]
+    public void ANewVersionOfABrokenLookIsTriedAgain_AndTheOldOneIsNotKept()
+    {
+        var old = AddBroken();
+        Update();
+        Draw("mine");
+        Assert.Single(_failed);
+
+        Repair();
+        Update();
+        Assert.Equal(1, Draw("mine"));
+        Assert.Single(_failed);
+        for (var i = 0; i < 10 && old.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(old.IsAlive);
+    }
+
+    // On its own, so that no hidden local variable of the test holds the look.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private WeakReference AddBroken()
+    {
+        Add("mine", _ => throw new InvalidOperationException("no"));
+        return new WeakReference(_looks[^1].Look);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void Repair()
+    {
+        _looks = [.. _looks.Where(look => look.Name != "mine")];
+        Add("mine", frame => frame.DrawFaces(new FacePass { Name = "faces", Shader = Good }));
+    }
+
+    [Fact]
+    public void EvenTheMaterialsCanBeReplacedByALookThatFails()
+    {
+        _looks = [.. _looks.SkipLast(1)];
+        Add(ViewLooks.Materials, _ => throw new InvalidOperationException("no"));
+        Update();
+        Assert.Equal((1, 0), (Draw(ViewLooks.Materials), Draw(ViewLooks.Materials)));
+        Assert.Single(_failed);
+    }
+
+    [Fact]
+    public void EveryViewHasItsOwnLook()
+    {
+        Update();
+        Assert.Equal((1, 1), (Draw("solid", LevelView.Top), Draw("wireframe", LevelView.Front)));
+        Assert.Equal((0, 0), (Draw("solid", LevelView.Top), Draw("wireframe", LevelView.Front)));
+        Assert.Equal((true, false), (_renderer.IsCovering(LevelView.Top), _renderer.IsCovering(LevelView.Front)));
+    }
+
+    [Fact]
+    public void AClickOnTheSameSpotSelectsWhatIsBehind()
+    {
+        _map.Box("front", new Vector3(0, 0, 2), new Vector3(2, 2, 3));
+        _map.Box("behind", new Vector3(0, 0, 0), new Vector3(2, 2, 1));
+        foreach (var look in (string[])["xray", "wireframe", "blueprint"])
+        {
+            _map.Map.State.Looks["front"] = look;
+            _map.Session.Selection = LevelSelection.Empty;
+            _map.Frame(40);
+            _map.Click(LevelView.Front, new Vector3(1.3f, 1.3f, 0));
+            Assert.Equal(["front"], _map.Selected());
+            _map.Frame(40);
+            _map.Click(LevelView.Front, new Vector3(1.3f, 1.3f, 0));
+            Assert.Equal(["behind"], _map.Selected());
+        }
+    }
+
+    [Fact]
+    public void WhatWasChosenIsThereAfterTheNextStart_AndTheRestHasItsDefault()
+    {
+        var folder = Directory.CreateTempSubdirectory("fluint-looks-").FullName;
+        using var storage = ApplicationDatabase.Open(Path.Combine(folder, "state.db"));
+        var first = new LookChoice(_map.Map, () => _looks, storage);
+        first.Load();
+        Assert.Equal(["lines", "lines", "lines", "materials"], Shown(first));
+        first.Choose(LevelView.Top, "sketch");
+        first.Next(LevelView.Perspective);
+        first.Follow();
+
+        using var other = new MapDriver();
+        var second = new LookChoice(other.Map, () => _looks, storage);
+        second.Load();
+        Assert.Equal("sketch", second.ShownIn(LevelView.Top));
+        Assert.Equal("lines", second.ShownIn(LevelView.Side));
+        Assert.Equal("colours", second.ShownIn(LevelView.Perspective));
+        Assert.Equal(2, other.Map.State.Looks.Count);
+
+        // Something that is not a list of looks does not keep the editor from opening.
+        storage.State.Set("editor.map", "looks", 3);
+        using var third = new MapDriver();
+        new LookChoice(third.Map, () => _looks, storage).Load();
+        Assert.Empty(third.Map.State.Looks);
+        return;
+
+        static string[] Shown(LookChoice looks)
+        {
+            return [.. new[] { LevelView.Top, LevelView.Front, LevelView.Side, LevelView.Perspective }.Select(looks.ShownIn)];
+        }
+    }
+
+    [Fact]
+    public void WithoutTheModuleOfTheLooks_AllViewsShowMaterials()
+    {
+        _looks = [_looks[^1]];
+        var choice = new LookChoice(_map.Map, () => _looks);
+        Assert.Equal(ViewLooks.Materials, choice.ShownIn(LevelView.Top));
+        choice.Next(LevelView.Top);
+        Update();
+        Assert.Equal(1, Draw("lines", LevelView.Top));
+        Assert.Empty(_failed);
+    }
+
+    [Fact]
+    public void AReportedLookIsNamedInTheState_UntilANewVersionComes()
+    {
+        Add("mine", _ => { });
+        var choice = new LookChoice(_map.Map, () => _looks);
+        choice.Choose(LevelView.Top, "mine");
+        choice.Report(_looks[^1], new InvalidOperationException("no"));
+        choice.Follow();
+        Assert.Equal((ViewLooks.Materials, "no"), (choice.ShownIn(LevelView.Top), _map.Map.State.LookProblems["mine"]));
+        Assert.Contains("no", _map.Map.Message.Text);
+        Assert.True(_map.Map.Message.IsProblem);
+
+        _looks = [.. _looks.SkipLast(1)];
+        Add("mine", _ => { });
+        choice.Follow();
+        Assert.Equal("mine", choice.ShownIn(LevelView.Top));
+        Assert.Empty(_map.Map.State.LookProblems);
+    }
+
+    private sealed class TestLook(Action<IViewFrame> draw) : IViewLook
+    {
+        public void Draw(IViewFrame frame)
+        {
+            draw(frame);
+        }
+    }
+
+    /// <summary>A graphics card that reads the shaders it is given.</summary>
+    public class Compiler : DispatchProxy
+    {
+        private IGraphicsFactory _inner = null!;
+        private Action<string> _read = null!;
+
+        public static IGraphicsFactory Around(IGraphicsFactory inner, Action<string> read)
+        {
+            var factory = Create<IGraphicsFactory, Compiler>();
+            ((Compiler)(object)factory)._inner = inner;
+            ((Compiler)(object)factory)._read = read;
+            return factory;
+        }
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            if (method!.Name == nameof(IGraphicsFactory.CreateShader))
+            {
+                _read(args!.OfType<string>().First());
+            }
+
+            return method.Invoke(_inner, args);
+        }
+    }
+}
+
+/// <summary>Choosing looks in the whole window.</summary>
+[Collection("ImGui")]
+public sealed class LookWindowTests : IDisposable
+{
+    private readonly WindowLab _lab = new();
+
+    public void Dispose()
+    {
+        _lab.Dispose();
+    }
+
+    private static System.Numerics.Vector2 Over(MapPane pane, float x, float y)
+    {
+        return new System.Numerics.Vector2(pane.Position.X + x, pane.Position.Y + y);
+    }
+
+    [Fact]
+    public void AClickOnTheWordsInTheCornerOpensTheMenu_AndDoesNothingElse()
+    {
+        Assert.True(_lab.Map.Editor.ExecuteJson(_lab.Map.Session, """{"op":"create_box","name":"crate","min":[0,0,0],"max":[1,1,1]}""").Ok);
+        _lab.Map.Session.Selection = LevelSelection.Of(_lab.Map.Document.FindByName("crate").Select(_lab.Map.Document.IdOf));
+        _lab.Frame(6);
+        var pane = _lab.Map.State.Panes[LevelView.Top];
+        _lab.Click(Over(pane, 20, 14));
+        Assert.Single(_lab.Map.Session.Selection.Objects); // A click into the empty view would have ended it.
+        Assert.Empty(_lab.Map.State.Looks);
+
+        // The first line of the menu is right below the mouse.
+        _lab.Click(Over(pane, 50, 32));
+        Assert.Equal(ViewLooks.Materials, _lab.Map.State.LookOf(LevelView.Top));
+        Assert.Equal(ViewLooks.Lines, _lab.Map.State.LookOf(LevelView.Front));
+        Assert.Single(_lab.Map.Session.Selection.Objects);
+    }
+
+    [Fact]
+    public void TheKeyGivesTheViewUnderTheMouseTheNextLook()
+    {
+        var names = ViewLooksOf();
+        var pane = _lab.Map.State.Panes[LevelView.Side];
+        _lab.Move(Over(pane, 100, 100));
+        for (var i = 1; i <= names.Length; i++)
+        {
+            _lab.Press(Layer.Input.Key.L, ImGuiNET.ImGuiKey.L);
+            Assert.Equal(names[(Array.IndexOf(names, ViewLooks.Lines) + i) % names.Length], _lab.Map.State.LookOf(LevelView.Side));
+        }
+
+        Assert.Equal(["side"], _lab.Map.State.Looks.Keys);
+    }
+
+    [Fact]
+    public void AnAgentSeesAndUsesTheMenu()
+    {
+        var panel = ViewPanel.IdOf(LevelView.Perspective);
+        Assert.Equal(true, _lab.Panels.Read(panel).Controls.Single(control => control.Id == "look.materials").Value);
+        Assert.Null(_lab.Panels.Read(panel).Controls.Single(control => control.Id == "look.xray").Value);
+        _lab.Panels.Press(panel, "look.xray");
+        Assert.Equal("xray", _lab.Map.State.LookOf(LevelView.Perspective));
+    }
+
+    private string[] ViewLooksOf()
+    {
+        return [.. _lab.Window.Looks.All.Select(look => look.Name)];
+    }
+}

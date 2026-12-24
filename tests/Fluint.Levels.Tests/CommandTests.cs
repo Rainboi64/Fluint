@@ -490,6 +490,27 @@ public sealed class CommandTests : IDisposable
     }
 
     [Fact]
+    public void MapLookListsAndChangesHowAViewDrawsTheLevel()
+    {
+        Do("level-new");
+        Assert.Contains("No map editor", Fail("map-look"));
+        _host.Workspace.Map.IsOpen = true;
+        var all = Do("map-look");
+        Assert.Equal(["lines", "lines", "lines", "materials"], all.GetProperty("views").EnumerateArray().Select(view => view.GetProperty("look").GetString()));
+        Assert.Contains("wireframe", all.GetProperty("looks").EnumerateArray().Select(look => look.GetProperty("name").GetString()));
+
+        Do("map-look", new { view = "front", look = "Blueprint" });
+        Assert.Equal("blueprint", _host.Workspace.Map.LookOf(LevelView.Front));
+        Assert.Equal("lines", _host.Workspace.Map.LookOf(LevelView.Top));
+        Do("map-look", new { look = "solid" }); // The view the mouse was in last.
+        Assert.Equal("solid", _host.Workspace.Map.LookOf(_host.Workspace.Map.ActiveView));
+        Assert.Contains("There are", Fail("map-look", new { look = "shiny" }));
+
+        _host.Workspace.Map.LookProblems["sketch"] = "it is broken";
+        Assert.Contains("it is broken", Do("map-look").GetRawText());
+    }
+
+    [Fact]
     public void CommandsSayWhatIsMissingWhenOtherModulesAreNotLoaded()
     {
         var command = _host.Packet.GetInstances<ICommand>().Single(item => item.Descriptor.Name == "level-new").GetType();

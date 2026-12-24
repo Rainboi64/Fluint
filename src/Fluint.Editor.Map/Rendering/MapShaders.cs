@@ -19,6 +19,12 @@ internal static class MapShaders
         VARYING(0) out vec4 v_color;
         VARYING(1) out float v_side;
         VARYING(2) out float v_half;
+        #ifdef LOOK
+        VARYING(3) out float v_depth;
+        VARYING(4) flat out vec2 v_across;
+        VARYING(5) flat out float v_whole;
+        float line_whole = 0.0;
+        #endif
 
         void draw_line(vec3 start, vec3 end, float width, float packed_color, int corner)
         {
@@ -33,6 +39,11 @@ internal static class MapShaders
             v_side = side * half_width;
             v_half = half_width;
             v_color = vec4(0.0);
+            #ifdef LOOK
+            v_depth = 0.0;
+            v_across = vec2(0.0);
+            v_whole = line_whole;
+            #endif
 
             if (u_screen.w > 0.0) {
                 // A point behind the viewer has no place on the screen, so that part of the line is cut off.
@@ -49,10 +60,16 @@ internal static class MapShaders
                 if (u_style.z > 0.0) {
                     fade = 1.0 - smoothstep(u_style.z * 0.25, u_style.z, length(mix(from.xyz, to.xyz, at_end)));
                 }
+                #ifdef LOOK
+                v_depth = -mix(from.z, to.z, at_end);
+                #endif
                 // A little closer to the viewer, on the same spot of the screen: a line on a face wins against it.
                 from.xyz *= 1.0 - u_style.y + u_style.w / length(from.xyz);
                 to.xyz *= 1.0 - u_style.y + u_style.w / length(to.xyz);
             } else {
+                #ifdef LOOK
+                v_depth = -mix(from.z, to.z, at_end);
+                #endif
                 from.z -= u_style.w;
                 to.z -= u_style.w;
             }
@@ -73,6 +90,9 @@ internal static class MapShaders
                 fade *= 1.0 - distant * (1.0 - smoothstep(u_short.z, u_short.w, pixels / u_screen.z));
             }
             along = pixels > 0.0001 ? along / pixels : vec2(1.0, 0.0);
+            #ifdef LOOK
+            v_across = vec2(-along.y, along.x * UP);
+            #endif
 
             // Half a pixel longer at both ends, so that the corners of a box have no gaps.
             vec2 offset = vec2(-along.y, along.x) * side * half_width + along * (at_end * 2.0 - 1.0) * 0.5;
@@ -167,11 +187,19 @@ internal static class MapShaders
 
         VARYING(0) out vec2 v_uv;
         VARYING(1) flat out vec4 v_color;
+        #ifdef LOOK
+        VARYING(2) flat out vec3 v_normal;
+        VARYING(3) out float v_depth;
+        VARYING(4) flat out vec2 v_numbers;
+        #endif
 
         const vec4 nothing = vec4(2.0, 2.0, 2.0, 1.0);
 
         bool has_color(int thing, float material)
         {
+            #ifdef ALL_FACES
+            return true;
+            #endif
             float mode = STRUCTURED_LOAD(u_things, thing + 3).y;
             float image = mode > 0.5 ? 0.0 : STRUCTURED_LOAD(u_looks, int(material)).w * material;
             return image == u_first.y;
@@ -185,6 +213,9 @@ internal static class MapShaders
                 return color;
             }
             vec3 own = u_first.y > 0.5 ? u_tint.rgb : mode > 0.5 ? color.rgb : STRUCTURED_LOAD(u_looks, int(material)).rgb;
+            #ifdef LOOK
+            return vec4(own, 1.0);
+            #endif
             float light = u_light.w + u_shade.x * dot(normal, u_light.xyz) + u_shade.y * normal.x;
             return vec4(own * clamp(light, u_shade.z, 1.0), 1.0);
         }
@@ -209,6 +240,11 @@ internal static class MapShaders
             gl_Position = nothing;
             v_uv = vec2(0.0);
             v_color = vec4(0.0);
+            #ifdef LOOK
+            v_normal = vec3(0.0);
+            v_depth = 0.0;
+            v_numbers = vec2(0.0);
+            #endif
             if (item >= int(block.z)) {
                 return;
             }
@@ -221,7 +257,8 @@ internal static class MapShaders
             }
 
             vec4 box_turn = STRUCTURED_LOAD(u_items, entry + 1);
-            vec3 size = STRUCTURED_LOAD(u_items, entry + 2).xyz;
+            vec4 size_and_part = STRUCTURED_LOAD(u_items, entry + 2);
+            vec3 size = size_and_part.xyz;
             vec4 place = STRUCTURED_LOAD(u_things, thing);
             vec4 thing_turn = STRUCTURED_LOAD(u_things, thing + 1);
 
@@ -251,6 +288,11 @@ internal static class MapShaders
                 v_uv = vec2(v_uv.x / u_first.z, -v_uv.y / u_first.w);
             }
             gl_Position = projection * view * vec4(turn(thing_turn, inside) + place.xyz, 1.0);
+            #ifdef LOOK
+            v_normal = turn(thing_turn, normal);
+            v_depth = -(view * vec4(turn(thing_turn, inside) + place.xyz, 1.0)).z;
+            v_numbers = vec2(size_and_part.w, block.y + 1.0);
+            #endif
         }
         """;
 
@@ -267,6 +309,11 @@ internal static class MapShaders
             gl_Position = nothing;
             v_uv = vec2(0.0);
             v_color = vec4(0.0);
+            #ifdef LOOK
+            v_normal = vec3(0.0);
+            v_depth = 0.0;
+            v_numbers = vec2(0.0);
+            #endif
             if (item >= int(block.z)) {
                 return;
             }
@@ -290,6 +337,11 @@ internal static class MapShaders
                 v_uv = vec2(v_uv.x / u_first.z, -v_uv.y / u_first.w);
             }
             gl_Position = projection * view * vec4(turn(thing_turn, at) + place.xyz, 1.0);
+            #ifdef LOOK
+            v_normal = turn(thing_turn, normal.xyz);
+            v_depth = -(view * vec4(turn(thing_turn, at) + place.xyz, 1.0)).z;
+            v_numbers = vec2(places.w, block.y + 1.0);
+            #endif
         }
         """;
 
@@ -353,6 +405,9 @@ internal static class MapShaders
             to[axis] = 1.0;
             from = turn(thing_turn, turn(box_turn, from * half_size) + middle) + place.xyz;
             to = turn(thing_turn, turn(box_turn, to * half_size) + middle) + place.xyz;
+            #ifdef LOOK
+            line_whole = block.y + 1.0;
+            #endif
             draw_line(from, to, STRUCTURED_LOAD(u_things, thing + 3).x, place.w, VERTEX_ID % 6);
         }
         """;
@@ -378,6 +433,9 @@ internal static class MapShaders
             vec4 thing_turn = STRUCTURED_LOAD(u_things, thing + 1);
             vec3 from = turn(thing_turn, STRUCTURED_LOAD(u_items, entry).xyz) + place.xyz;
             vec3 to = turn(thing_turn, STRUCTURED_LOAD(u_items, entry + 1).xyz) + place.xyz;
+            #ifdef LOOK
+            line_whole = block.y + 1.0;
+            #endif
             draw_line(from, to, STRUCTURED_LOAD(u_things, thing + 3).x, place.w, VERTEX_ID % 6);
         }
         """;

@@ -89,6 +89,18 @@ internal sealed class Palette(ThemeValues theme)
         return new Vector3((color >> 16) & 255, (color >> 8) & 255, color & 255) / 255f;
     }
 
+    /// <summary>The opposite of <see cref="Rgb" />.</summary>
+    public static uint Packed(Vector3 color)
+    {
+        return ((uint)MathF.Round(Math.Clamp(color.X, 0, 1) * 255) << 16) | ((uint)MathF.Round(Math.Clamp(color.Y, 0, 1) * 255) << 8) | (uint)MathF.Round(Math.Clamp(color.Z, 0, 1) * 255);
+    }
+
+    /// <summary>Any colour of the theme.</summary>
+    public uint Of(ThemeColor color)
+    {
+        return theme[color];
+    }
+
     /// <summary>Halfway between two colours.</summary>
     public static uint Between(uint a, uint b)
     {

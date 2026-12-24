@@ -127,4 +127,11 @@ public sealed record PanelMenuItem(string Id, string Label, string Keys = "", bo
         get;
         init;
     }
+
+    /// <summary>Whether it has a mark, because it is what is chosen now.</summary>
+    public bool IsChosen
+    {
+        get;
+        init;
+    }
 }

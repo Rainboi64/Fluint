@@ -17,6 +17,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
@@ -33,9 +34,10 @@ internal sealed class Lab : IDisposable
     private readonly GraphicsDeviceBase _device;
     private readonly IGraphicsFactory _factory;
     private readonly ITexture _small;
+    private readonly InstancedView<IReadOnlyList<ViewLookEntry>> _looks;
     private readonly NativeWindow _window;
 
-    public Lab(string backend)
+    public Lab(string backend, string? project = null)
     {
         _device = backend.ToUpperInvariant() switch
         {
@@ -57,7 +59,7 @@ internal sealed class Lab : IDisposable
         _small = _factory.CreateTextureFactory().CreateTexture(1, 1, Format.R8G8B8A8UNorm);
         _small.SetData(new byte[4]);
 
-        Workspace = new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-speed-").FullName);
+        Workspace = new LevelWorkspace(project ?? Directory.CreateTempSubdirectory("fluint-speed-").FullName);
         var modules = ModulesManager.LoadManifest(ModulesManager.GenerateManifest(Path.Combine(AppContext.BaseDirectory, "base")), configure: services =>
         {
             services.AddInstance<ILevelFileStore>(new LevelFileStore());
@@ -65,6 +67,7 @@ internal sealed class Lab : IDisposable
             services.AddInstance<IImageReader>(new ImageReader());
         });
         Packet = modules.GenerateModulePacket(null);
+        _looks = Packet.ViewInstances<IReadOnlyList<ViewLookEntry>>(ViewLooks.Among);
         Document = Get<ILevelDocuments>().Create();
         Session = Document.OpenSession("speed");
         Scene = new MapScene(Get<ISolidTriangulator>());
@@ -82,6 +85,11 @@ internal sealed class Lab : IDisposable
     public MapScene Scene { get; private set; }
 
     public MapRenderer Renderer { get; private set; }
+
+    /// <summary>What every view is drawn as. Without one, as it was before there were looks: the 3D view with materials, the flat ones with all edges.</summary>
+    public string? Look { get; set; }
+
+    public IReadOnlyList<ViewLookEntry> Looks => _looks.Value;
 
     public double GpuMilliseconds => _device.GpuMilliseconds;
 
@@ -132,7 +140,7 @@ internal sealed class Lab : IDisposable
     {
         Scene.Update(Document);
         Renderer.Update(Scene, new Palette(new ThemeValues()), selected ?? [], others ?? [], hovered, edited, piece);
-        return Renderer.Draw(view, new Vector2(scale, scale), 1);
+        return Renderer.Draw(view, new Vector2(scale, scale), 1, Look ?? (view.IsFlat ? "wireframe" : ViewLooks.Materials));
     }
 
     /// <summary>Waits until the graphics card has nothing to do any more.</summary>
@@ -158,6 +166,10 @@ internal sealed class Lab : IDisposable
 
     private MapRenderer NewRenderer()
     {
-        return new MapRenderer(_factory, Get<IMaterialPalette>(), new Palette(new ThemeValues()), Get<IMaterialImages>());
+        return new MapRenderer(_factory, Get<IMaterialPalette>(), new Palette(new ThemeValues()), Get<IMaterialImages>())
+        {
+            Looks = () => _looks.Value,
+            Failed = (look, exception) => throw new InvalidOperationException($"The look '{look.Name}' cannot be drawn: {exception.Message}", exception)
+        };
     }
 }

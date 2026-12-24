@@ -44,7 +44,8 @@ public sealed class MapStatus(LevelWorkspace? workspace = null) : MapCommand<NoA
             View = pane.Key,
             pane.Value.Position,
             pane.Value.Size,
-            Camera = ViewOf(pane.Key).Camera
+            Camera = ViewOf(pane.Key).Camera,
+            Look = map.LookOf(pane.Key)
         }).ToList();
         var pending = map.PendingBlock is { } block ? $", drawing a {map.Shape[(map.Shape.IndexOf('_') + 1)..]} of {block.Size}" : "";
         var isEditing = person.Selection.Editing != null;
@@ -67,7 +68,7 @@ public sealed class MapStatus(LevelWorkspace? workspace = null) : MapCommand<NoA
                 map.FrameTime
             },
             $"{map.User} uses the {tool} tool{pending}, grid {person.Grid.Size} m, " +
-            $"views: {(views.Count == 0 ? "none" : string.Join(", ", views.Select(view => view.View)))}, selected: {(selected.Count == 0 ? "nothing" : string.Join(", ", selected))}.{(inside.Count == 0 ? "" : $" Inside of {string.Join(" > ", inside)}.")}{edit} " +
+            $"views: {(views.Count == 0 ? "none" : string.Join(", ", views.Select(view => $"{view.View} ({view.Look})")))}, selected: {(selected.Count == 0 ? "nothing" : string.Join(", ", selected))}.{(inside.Count == 0 ? "" : $" Inside of {string.Join(" > ", inside)}.")}{edit} " +
             $"The editor needs {map.FrameTime:0.0} ms per frame.");
     }
 }
