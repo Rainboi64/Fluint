@@ -68,9 +68,7 @@ public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefa
 
     protected LevelSession SessionIn(LevelDocument level)
     {
-        var caller = Context.Caller;
-        return LevelWorkspace.SessionFor(level, caller.ToString(),
-            caller.Kind == CommandCallerKind.Agent ? LevelUserKind.Agent : LevelUserKind.Console);
+        return Workspace.SessionFor(level, Context.Caller);
     }
 
     /// <summary>

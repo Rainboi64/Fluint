@@ -202,6 +202,32 @@ public static class CommandBinder
         return Finish(descriptor, values);
     }
 
+    /// <summary>
+    ///     What is wrong with one value before the command runs, or null when it fits. For whoever asks a person for the values one by one.
+    /// </summary>
+    /// <param name="parameter">What the value is for.</param>
+    /// <param name="value">As it is written on the console; several words for an array.</param>
+    public static string ProblemOf(CommandParameter parameter, string value)
+    {
+        ArgumentNullException.ThrowIfNull(parameter);
+        value ??= "";
+        try
+        {
+            foreach (var word in parameter.IsArray ? value.Split(' ', StringSplitOptions.RemoveEmptyEntries) : [value])
+            {
+                ConvertWord(parameter, word);
+            }
+
+            return parameter.Required && value.Length == 0 ? "something is needed here" : null;
+        }
+        catch (CommandBindingException exception)
+        {
+            // Whoever asked for this value knows which one it is.
+            var start = $"parameter '{parameter.Name}': ";
+            return exception.Message.StartsWith(start, StringComparison.Ordinal) ? exception.Message[start.Length..] : exception.Message;
+        }
+    }
+
     /// <summary>The check both inputs share: nothing required is missing.</summary>
     private static CommandArguments Finish(CommandDescriptor descriptor, Dictionary<string, object> values)
     {

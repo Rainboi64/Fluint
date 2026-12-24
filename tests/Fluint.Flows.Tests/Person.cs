@@ -215,6 +215,16 @@ internal sealed class Person : IPanelUi
         return Take(id, ref text, typed => (string)typed!);
     }
 
+    public SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false)
+    {
+        return Take(id, ref text, typed => (string)typed!) ? SearchKey.Typed : SearchKey.None;
+    }
+
+    public bool Link(string id, string text, ThemeColor color = ThemeColor.Accent, string? hint = null)
+    {
+        return Show(id, text);
+    }
+
     public bool Secret(string id, out string value, string? label = null, string? placeholder = null)
     {
         value = "";

@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Reflection;
 
 namespace Fluint.Layer.Commands;
@@ -127,6 +128,15 @@ public sealed record CommandParameter
     {
         get;
         init;
+    }
+
+    /// <summary>
+    ///     The same with nothing of the module that declared it, for whoever keeps it longer than one call. Otherwise the module could not
+    ///     leave the memory when it is replaced.
+    /// </summary>
+    public CommandParameter Detached()
+    {
+        return this with { ValueType = ValueType?.IsPrimitive == true ? ValueType : null, Property = null, Default = Default is Array ? null : Convert.ToString(Default, CultureInfo.InvariantCulture) };
     }
 
     /// <summary>The C# type one bound value has.</summary>

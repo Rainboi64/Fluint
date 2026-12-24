@@ -35,7 +35,7 @@ public abstract class LayoutCommand<TArguments>(IPanelLayout layout, IPanelHost 
     /// </summary>
     protected string Panel(string name)
     {
-        var kinds = host.Panels;
+        var kinds = host.Panels.Where(panel => !panel.IsOverlay).ToList();
         var all = kinds.Select(panel => panel.Id).Union(PanelTree.PanelsOf(layout.Arrangement)).ToList();
         if (all.Contains(name) || host.FormerIds.ContainsKey(name) || (PanelId.Parse(name) is var id && kinds.Any(panel => panel.Id == id.Panel && (id.Number < 2 || panel.AllowsCopies))))
         {
@@ -101,7 +101,7 @@ public abstract class LayoutCommand<TArguments>(IPanelLayout layout, IPanelHost 
             data["alone"] = alone;
         }
 
-        data["closed"] = host.Panels.Where(panel => !open.Any(id => PanelId.PanelOf(id) == panel.Id)).Select(panel => panel.Id).ToList();
+        data["closed"] = host.Panels.Where(panel => !panel.IsOverlay && !open.Any(id => PanelId.PanelOf(id) == panel.Id)).Select(panel => panel.Id).ToList();
         return data;
     }
 

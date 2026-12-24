@@ -6,6 +6,7 @@
 
 using System.Reflection;
 using System.Text.Json;
+using Fluint.Commander;
 using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Ui;
 using Fluint.Graphics.API.Common;
@@ -48,7 +49,8 @@ internal sealed class WindowLab : IDisposable
     /// <param name="approvals">Questions to the person, or null for none.</param>
     /// <param name="states">What was stored when Fluint was open the last time, or null to keep nothing.</param>
     /// <param name="folder">The project, or null for a new one.</param>
-    public WindowLab(IApprovalRequests? approvals = null, IStateStore? states = null, string? folder = null)
+    /// <param name="commander">Whether the module with the Commander is there. The editor works without it.</param>
+    public WindowLab(IApprovalRequests? approvals = null, IStateStore? states = null, string? folder = null, bool commander = false)
     {
         _host = new TestHost(workspace: new LevelWorkspace(folder ?? Directory.CreateTempSubdirectory("fluint-map-").FullName));
         ImGui.SetCurrentContext(_context);
@@ -76,8 +78,9 @@ internal sealed class WindowLab : IDisposable
         }
 
         foreach (var type in typeof(MapWindow).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type))
-                     .Append(typeof(PanelHost)).Append(typeof(PanelLayout)).Append(typeof(ImageReader)).Append(typeof(DrawingOpener))
-                     .Concat(typeof(PanelLayout).Assembly.GetTypes().Where(type => !type.IsAbstract && type.Name.EndsWith("Command") && type.Namespace == typeof(PanelLayout).Namespace)))
+                     .Append(typeof(PanelHost)).Append(typeof(PanelLayout)).Append(typeof(ImageReader)).Append(typeof(PanelOverlays)).Append(typeof(DrawingOpener))
+                     .Concat(typeof(PanelLayout).Assembly.GetTypes().Where(type => !type.IsAbstract && type.Name.EndsWith("Command") && type.Namespace == typeof(PanelLayout).Namespace))
+                     .Concat(commander ? typeof(Finder).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type)) : []))
         {
             Assert.True(modules.AddModule(type));
         }
@@ -108,6 +111,8 @@ internal sealed class WindowLab : IDisposable
     public MapController Map => Window.Controller;
 
     public ScriptedInput Input => _input;
+
+    public ModulePacket Packet => _packet;
 
     public LevelWorkspace Workspace => _host.Workspace;
 

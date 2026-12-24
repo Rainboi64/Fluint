@@ -57,6 +57,34 @@ public sealed record RowLook(PanelIcon? Icon = null, ThemeColor IconColor = Them
         get;
         init;
     }
+
+    /// <summary>Behind the label and paler, for what tells two rows of the same name apart. It is the first to be cut off.</summary>
+    public string? Note
+    {
+        get;
+        init;
+    }
+
+    /// <summary>At the right end and paler, such as the keys that do the same.</summary>
+    public string? End
+    {
+        get;
+        init;
+    }
+
+    /// <summary>The letters of the label that are emphasised, by their number from 0 and in order: those that a search was about.</summary>
+    public IReadOnlyList<int> Marked
+    {
+        get;
+        init;
+    } = [];
+
+    /// <summary>With more space above and below, for a short list from which one thing is chosen.</summary>
+    public bool IsRoomy
+    {
+        get;
+        init;
+    }
 }
 
 /// <param name="Color">The colour of the dot.</param>

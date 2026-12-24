@@ -721,9 +721,10 @@ public sealed class PanelLayout : IPanelLayout, IDisposable
         return _host.Find(panel)?.AllowsCopies == true;
     }
 
+    // What lies over the others has no place among them.
     private bool IsKnown(string panel)
     {
-        return _host.Find(panel) != null;
+        return _host.Find(panel) is { IsOverlay: false };
     }
 
     private string Placed(PanelArrangement all, string panel)
@@ -827,7 +828,7 @@ public sealed class PanelLayout : IPanelLayout, IDisposable
 
     private PanelException Missing(string panel)
     {
-        return new PanelException($"There is no panel \"{panel}\". There are: {string.Join(", ", _host.Panels.Select(known => known.Id))}.");
+        return new PanelException($"There is no panel \"{panel}\". There are: {string.Join(", ", _host.Panels.Where(known => !known.IsOverlay).Select(known => known.Id))}.");
     }
 
     private static bool Same(string? one, string? other)

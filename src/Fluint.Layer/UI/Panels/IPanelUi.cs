@@ -141,6 +141,24 @@ public interface IPanelUi
     /// <returns>True when Enter was pressed. Clicking somewhere else sends nothing.</returns>
     bool Compose(string id, ref string text, string? placeholder = null);
 
+    /// <summary>
+    ///     A large field to search with, at the top of what it finds. The person never has to leave it: it says when a key was pressed that
+    ///     moves through the results.
+    /// </summary>
+    /// <remarks>For an agent, setting it is the same as typing. It chooses a result by pressing that.</remarks>
+    /// <param name="id">Unique in the panel.</param>
+    /// <param name="text">What is written so far, always up to date.</param>
+    /// <param name="placeholder">Shown while the field is empty.</param>
+    /// <param name="focus">True on the one frame on which the person should be able to type into it at once.</param>
+    SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false);
+
+    /// <summary>Words that can be clicked, without the look of a button.</summary>
+    /// <param name="id">Unique in the panel.</param>
+    /// <param name="text">What it says. It stays on one line.</param>
+    /// <param name="color">The colour of the words.</param>
+    /// <param name="hint">Shown when the mouse rests on it.</param>
+    bool Link(string id, string text, ThemeColor color = ThemeColor.Accent, string? hint = null);
+
     /// <summary>A field for something nobody may see, such as an API key. It shows dots and forgets what was typed.</summary>
     /// <remarks>Always for the person only: an agent sees that there is such a field, but never what is in it.</remarks>
     /// <param name="id">Unique in the panel.</param>
@@ -297,6 +315,30 @@ public interface IPanelUi
     ///     everything that reaches beyond the editor: files, the network, modules, the end of the program.
     /// </remarks>
     IDisposable PersonOnly();
+}
+
+/// <summary>What was done in a <see cref="IPanelUi.Search" />.</summary>
+public enum SearchKey
+{
+    None,
+
+    /// <summary>The text is another one.</summary>
+    Typed,
+
+    /// <summary>To the result above.</summary>
+    Up,
+
+    /// <summary>To the result below.</summary>
+    Down,
+
+    /// <summary>Take the chosen result.</summary>
+    Enter,
+
+    /// <summary>Enter with Ctrl or Cmd.</summary>
+    CommandEnter,
+
+    /// <summary>Backspace in an empty field: one step back.</summary>
+    Back
 }
 
 /// <summary>What was done to a row.</summary>

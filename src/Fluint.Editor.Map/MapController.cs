@@ -231,6 +231,16 @@ public sealed class MapController : IMapContext
         set;
     }
 
+    /// <summary>
+    ///     Whether something over the editor has the mouse and the keyboard. The tools hear nothing meanwhile, so what they are in the
+    ///     middle of is neither finished nor given up. Set by the window.
+    /// </summary>
+    public bool IsWaiting
+    {
+        get;
+        set;
+    }
+
     /// <summary>Opens a file of the project for the person, with the question about unsaved changes when there has to be one. Set by the window.</summary>
     public Action<string>? OpenFile
     {
@@ -549,6 +559,12 @@ public sealed class MapController : IMapContext
         if (Transform.IsRunning && !State.Panes.ContainsKey(Transform.View))
         {
             Transform.Cancel(this); // A command shows other views.
+        }
+
+        if (IsWaiting)
+        {
+            (_captured, HasPointer, Cursor, Hovered, HoveredElements, MenuView) = (null, false, null, StableId.None, [], null);
+            return;
         }
 
         var pointer = input.MouseLocation;

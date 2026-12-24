@@ -138,7 +138,7 @@ internal sealed class PlaceMenu(PanelLayout layout, IPanelHost host, ITheme them
     {
         var id = PanelId.PanelOf(panel);
         var state = layout.StateOf(panel);
-        var all = host.Panels;
+        var all = host.Panels.Where(one => !one.IsOverlay).ToList();
 
         // First whatever a view can show, because that is what people change most.
         foreach (var view in all.Where(one => one.Variants.Count > 0))

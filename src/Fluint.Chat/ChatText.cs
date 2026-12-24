@@ -16,6 +16,8 @@ using System.Text.Json.Nodes;
 using Fluint.Layer.Chat;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Mathematics;
 
 namespace Fluint.Chat;
 
@@ -66,6 +68,14 @@ internal static class ChatText
                 message["attached"] = Ids(attached.Objects);
             }
 
+            if (world.Get<LookingAt>(id) is { } looking)
+            {
+                message["looking_at"] = new JsonObject
+                {
+                    ["level"] = looking.Level, ["view"] = LevelViews.NameOf(looking.View), ["position"] = Point(looking.Position), ["target"] = Point(looking.Target)
+                };
+            }
+
             Line(message);
             if (world.Get<Message>(id)?.Text is { Length: > 0 } content)
             {
@@ -112,6 +122,12 @@ internal static class ChatText
             }
 
             text.Append(line.ToJsonString(Readable)).Append('\n');
+        }
+
+        static JsonArray Point(Vector3 point)
+        {
+            // Centimetres are enough to know what was meant.
+            return [.. Enumerable.Range(0, 3).Select(axis => JsonValue.Create(Math.Round((double)point[axis], 2)))];
         }
 
         static JsonArray Ids(ImmutableArray<StableId> ids)
@@ -184,7 +200,8 @@ internal static class ChatText
             {
                 var agent = Text(line, "agent");
                 message = new SavedMessage(Id(line, "message"), new Author(agent ?? Text(line, "player") ?? "", agent != null),
-                    line.TryGetProperty("attached", out _) ? Ids(line, "attached") : null);
+                    line.TryGetProperty("attached", out _) ? Ids(line, "attached") : null,
+                    line.TryGetProperty("looking_at", out var looking) ? Looking(looking) : null);
                 chat.Messages.Add(message);
             }
             else if (message == null)
@@ -216,6 +233,18 @@ internal static class ChatText
             return ids.Add(id) ? id : throw new FormatException();
         }
 
+        static LookingAt? Looking(JsonElement looking)
+        {
+            // A view that this version does not know is no reason to refuse the whole chat.
+            return LevelViews.TryParse(Text(looking, "view"), out var view)
+                ? new LookingAt(Text(looking, "level") ?? "", view, Point(looking.GetProperty("position")), Point(looking.GetProperty("target"))) : null;
+        }
+
+        static Vector3 Point(JsonElement point)
+        {
+            return point.GetArrayLength() == 3 ? new Vector3(point[0].GetSingle(), point[1].GetSingle(), point[2].GetSingle()) : throw new FormatException();
+        }
+
         static ImmutableArray<StableId> Ids(JsonElement line, string name)
         {
             return [.. line.GetProperty(name).EnumerateArray().Select(id => StableId.Parse(id.GetString()))];
@@ -243,7 +272,7 @@ internal sealed record SavedChat(StableId Id, string Player, string Agent, strin
     } = [];
 }
 
-internal sealed record SavedMessage(StableId Id, Author Author, ImmutableArray<StableId>? Attached)
+internal sealed record SavedMessage(StableId Id, Author Author, ImmutableArray<StableId>? Attached, LookingAt? LookingAt)
 {
     public List<string> Lines
     {

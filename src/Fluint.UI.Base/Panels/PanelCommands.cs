@@ -61,6 +61,8 @@ public abstract class PanelCommand<TArguments> : Command<TArguments> where TArgu
         Add("icon", control.Look?.Icon?.Name);
         Add("faded", control.Look?.IsFaded == true ? true : null);
         Add("mark", control.Look?.Mark?.Text);
+        Add("note", control.Look?.Note);
+        Add("end", control.Look?.End);
         Add("button", control.Look?.Button?.Label);
         Add("hint", control.Hint);
         Add("offers", control.Offers is { } item ? $"{item.Kind} {item.Value}" : null);

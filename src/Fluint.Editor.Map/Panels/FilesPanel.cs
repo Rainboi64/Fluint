@@ -379,11 +379,8 @@ public sealed class FilesPanel : MapPanel, IDisposable
 
     private RowLook LookOf(FileEntry file)
     {
-        var (icon, color) = file.IsFolder ? (Icons.Group, ThemeColor.Muted)
-            : LevelFiles.IsPrefab(file.Name) ? (Icons.Copy, ThemeColor.Text)
-            : LevelFiles.IsLevel(file.Name) || LevelFiles.IsOld(file.Name) ? (Icons.Block, ThemeColor.Text)
-            : (Icons.File, ThemeColor.Muted);
-        return new RowLook(icon, color, !file.IsFolder && LevelFiles.IsOld(file.Name))
+        var color = !file.IsFolder && MapFiles.CanOpen(file.Name) ? ThemeColor.Text : ThemeColor.Muted;
+        return new RowLook(Icons.Of(file), color, !file.IsFolder && LevelFiles.IsOld(file.Name))
         {
             Picture = file.IsFolder || IsForAgent ? null : _thumbnails?.Of(file, _project!)
         };
@@ -459,7 +456,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
 
     private bool CanOpen(FileEntry file)
     {
-        return OpenerOf(file) != null || file.IsFolder || LevelFiles.IsLevel(file.Name) || LevelFiles.IsPrefab(file.Name) || LevelFiles.IsOld(file.Name);
+        return OpenerOf(file) != null || file.IsFolder || MapFiles.CanOpen(file.Name);
     }
 
     private void Open(FileEntry file, MapWindow window)
