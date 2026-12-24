@@ -27,12 +27,16 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
     private readonly DockText _text = new();
     private readonly List<(string Id, string Name, bool IsView)> _windows = [];
     private PanelArrangement? _applied;
-    private (PanelArrangement Of, string? Alone, PanelArrangement Shown)? _alone;
+    private (PanelArrangement Of, string? Alone, PanelGlimpse Glimpse, PanelArrangement Shown)? _alone;
     private PanelArrangement? _before;
     private Vector2 _corner;
+    private bool _hasNewTab;
     private int _readIn;
     private int _sinceApplied;
     private Vector2 _size;
+
+    // The whole arrangement, when only a part of it was applied.
+    private PanelArrangement? _whole;
 
     public void Draw(PanelFrame frame)
     {
@@ -45,14 +49,14 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         ImGui.DockSpace(DockText.Space, size);
         if (_applied is { } applied)
         {
-            Follow(frame.Alone != null);
+            Follow(_whole != null);
             applied = _applied ?? applied;
             Draw(frame, applied);
         }
 
         // At the end, because ImGui prepares windows of their own for this only between two frames. Not in the middle of a drag.
         var wanted = WantedFor(frame.Alone);
-        if (_applied != null && ReferenceEquals(wanted, _applied) && !isResized)
+        if (_applied != null && ReferenceEquals(wanted, _applied) && !isResized && !_hasNewTab)
         {
             return;
         }
@@ -142,14 +146,14 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
     private PanelArrangement WantedFor(string? alone)
     {
         var all = layout.Arrangement;
-        if (alone == null)
+        if (alone == null && layout.Glimpse == PanelGlimpse.None)
         {
             return all;
         }
 
-        if (_alone is not { } known || !ReferenceEquals(known.Of, all) || known.Alone != alone)
+        if (_alone is not { } known || !ReferenceEquals(known.Of, all) || known.Alone != alone || known.Glimpse != layout.Glimpse)
         {
-            _alone = known = (all, alone, PanelTree.Alone(all, alone, layout.IsView));
+            _alone = known = (all, alone, layout.Glimpse, layout.Seen(alone == null ? all : PanelTree.Alone(all, alone, layout.IsView)));
         }
 
         return known.Shown;
@@ -157,12 +161,17 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
 
     private void Apply(PanelArrangement wanted)
     {
+        // ImGui prefers a tab that was on the screen to a new one, also when the new one is said to be in front. Once more, and neither is new.
+        var known = _applied == null ? [] : PanelTree.PanelsOf(_applied).ToHashSet();
+        _hasNewTab = !ReferenceEquals(wanted, _applied) && known.Count > 0
+                                                        && PanelTree.PanelsOf(wanted).Any(panel => !known.Contains(panel) && PanelTree.TabsOf(wanted, panel)!.Panels.Count > 1);
         ImGui.LoadIniSettingsFromMemory(_text.Write(Inside(wanted, out _), _corner, _size, theme.Current[ThemeSize.WindowBorderSize].X + 1));
         (_applied, _before, _readIn, _sinceApplied) = (wanted, null, 0, 0);
+        _whole = ReferenceEquals(wanted, layout.Arrangement) ? null : layout.Arrangement;
     }
 
     // The mouse button went down: this is how it was before. It came up: is it different now?
-    private void Follow(bool isAlone)
+    private void Follow(bool isPart)
     {
         if (++_sinceApplied <= Settling)
         {
@@ -172,7 +181,7 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
         {
             _before = Read(out _);
-            if (!isAlone && ReferenceEquals(_applied, layout.Arrangement) && PanelTree.IsAlike(_before, _applied!, true))
+            if (!isPart && ReferenceEquals(_applied, layout.Arrangement) && PanelTree.IsAlike(_before, _applied!, true))
             {
                 // Only sizes, because the window got another one.
                 Adopt(_before, false);
@@ -190,17 +199,21 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         }
 
         // The layout was changed by somebody else meanwhile. That one counts.
-        if (!isAlone && !ReferenceEquals(_applied, layout.Arrangement))
+        if (!isPart && !ReferenceEquals(_applied, layout.Arrangement))
         {
             return;
         }
 
         var now = Read(out var hasHole);
-        if (isAlone)
+        if (isPart)
         {
             if (!PanelTree.IsAlike(now, before, false))
             {
-                _applied = Outdated; // One view alone is for a moment, so nothing can be moved in it.
+                _applied = Outdated; // What is shown only for now cannot be rearranged.
+            }
+            else if (ReferenceEquals(_whole, layout.Arrangement) && PanelTree.Updated(_whole!, before, now) is var next && !ReferenceEquals(next, _whole))
+            {
+                layout.Adopt(next, true);
             }
 
             return;

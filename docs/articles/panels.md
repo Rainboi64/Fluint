@@ -290,6 +290,25 @@ The person switches at the right end of the tool bar. The menu View opens and cl
 under a name and takes the newest change back. The layout belongs to the person and not to a level, so it is stored in the
 application database (`IStateStore`). When what is stored there cannot be read, or its workspace is gone, the built-in one is shown.
 
+### Panels on keys
+
+| Keys | |
+|---|---|
+| Cmd+1 to Cmd+5 (Ctrl on Windows and Linux) | Objects, Details, Files, Flow, Chat |
+| Cmd+0 | only the views, and again for everything that was there |
+
+A tap opens a panel and keeps it, or closes the one that is there. Held down, the keys only show a panel, and it goes when they come up. They
+also work while a text is written. Like all keys they have names in the settings file for key bindings (`map.panel.objects`), and the menu
+View shows them.
+
+What the screen shows only for now is `IPanelLayout.Glimpse`. It is no change of the layout, so it is not saved and has no undo:
+
+```csharp
+layout.Glimpse = layout.Glimpse with { Tall = "sample.notes" }; // It gets the space of the panels above and below it.
+```
+
+Opening, closing or moving a panel ends `OnlyViews`, so that the person sees what an agent has opened for them.
+
 | Command | Access | |
 |---|---|---|
 | `workspaces` | Read | those there are, and which one is shown |
@@ -298,6 +317,7 @@ application database (`IStateStore`). When what is stored there cannot be read, 
 | `workspace-save <name>`, `workspace-delete <workspace>` | Write | keeps this layout as a workspace, or forgets one |
 | `panel-open <panel>`, `panel-close <panel>` | Write | a panel comes back to where it was |
 | `panel-move <panel> <side> [beside]` | Write | `details right 3d`, `details tab objects`, `details float` |
+| `layout-only-views [on]` | Write | hides all panels that are not views for now, or shows them again |
 | `layout-reset`, `layout-undo` | Write | back to the beginning, or one change back |
 
 The last part of an id is enough when it is clear: `details` for `map.details`. The status bar tells the person who changed the

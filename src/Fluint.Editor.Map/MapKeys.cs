@@ -43,6 +43,12 @@ public sealed class MapKeys
     /// <summary>Opens the box to search and run everything, or closes it.</summary>
     public const string Commander = "map.commander";
 
+    /// <summary>Opens a panel or closes it, and shows it as long as the keys are held. See <see cref="Ui.PanelKeys" />.</summary>
+    public const string Objects = "map.panel.objects", Details = "map.panel.details", Files = "map.panel.files", Flow = "map.panel.flow", Chat = "map.panel.chat";
+
+    /// <summary>Hides all panels that are not views, or brings them back.</summary>
+    public const string OnlyViews = "map.panel.only_views";
+
     public const string MakePrefab = "map.make_prefab", OpenPrefab = "map.open_prefab", DetachCopy = "map.detach_copy",
         MakePlain = "map.make_plain";
 
@@ -79,6 +85,8 @@ public sealed class MapKeys
         (New, [Key.LeftControl, Key.N], []), (Open, [Key.LeftControl, Key.O], []), (Save, [Key.LeftControl, Key.S], []),
         (SaveAs, [Key.LeftControl, Key.LeftShift, Key.S], []), (Export, [Key.LeftControl, Key.E], []),
         (Commander, [Key.LeftControl, Key.K], []),
+        (Objects, [Key.LeftControl, Key.D1], []), (Details, [Key.LeftControl, Key.D2], []), (Files, [Key.LeftControl, Key.D3], []),
+        (Flow, [Key.LeftControl, Key.D4], []), (Chat, [Key.LeftControl, Key.D5], []), (OnlyViews, [Key.LeftControl, Key.D0], []),
         // No keys, but a person can give them some.
         (NewPrefab, [], []), (SaveAsPrefab, [], []), (Back, [], []), (MakePrefab, [], []), (OpenPrefab, [], []), (DetachCopy, [], []),
         (MakePlain, [], []),
@@ -195,6 +203,12 @@ public sealed class MapKeys
         }
 
         return keys is { Length: > 0 } && ModifiersFit(input, keys, true);
+    }
+
+    /// <summary>Whether the keys of an action also work while text is typed: with Cmd or Ctrl they write nothing.</summary>
+    public bool WorksInText(string action)
+    {
+        return CombinationsOf(action).All(keys => keys.Any(IsCommand));
     }
 
     /// <summary>The first combination of an action as a person reads it, for example "Cmd+Z". Empty when it has none.</summary>

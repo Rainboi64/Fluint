@@ -58,7 +58,17 @@ public interface IPanelLayout : IModule
         get;
     }
 
+    /// <summary>What the screen shows differently from <see cref="Arrangement" /> for now.</summary>
+    PanelGlimpse Glimpse
+    {
+        get;
+        set;
+    }
+
     bool IsOpen(string panel);
+
+    /// <summary>Whether a panel is open, not behind another one, and not away for now.</summary>
+    bool IsInFront(string panel);
 
     /// <summary>Shows another workspace.</summary>
     /// <param name="workspace">Its id.</param>

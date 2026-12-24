@@ -126,6 +126,19 @@ public class LayoutTests
     }
 
     [Fact]
+    public void APanelThatOpensAsATabIsInFront()
+    {
+        using var lab = new DockLab();
+        lab.Layout.Switch("looking", "You");
+        lab.Layout.Close(Details, "You");
+        lab.Frames(6);
+        Assert.True(lab.Places.ContainsKey(List));
+        lab.Layout.Open(Details, "You");
+        lab.Frames(6);
+        Assert.Equal([Solid, Details], [.. lab.Places.Keys]);
+    }
+
+    [Fact]
     public void ATabInFrontIsKeptWithoutBeingAStep()
     {
         using var lab = new DockLab();

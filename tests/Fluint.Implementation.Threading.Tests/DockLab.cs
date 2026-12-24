@@ -142,7 +142,7 @@ public sealed class DockLab : IDisposable
                  {
                      typeof(PanelHost), typeof(PanelLayout), typeof(CommandRegistry), typeof(CommandRunner), typeof(CommandGateway),
                      typeof(CommandAccessPolicy), typeof(WorkspacesCommand), typeof(LayoutShowCommand), typeof(WorkspaceSwitchCommand),
-                     typeof(WorkspaceSaveCommand), typeof(WorkspaceDeleteCommand), typeof(LayoutResetCommand), typeof(LayoutUndoCommand),
+                     typeof(WorkspaceSaveCommand), typeof(WorkspaceDeleteCommand), typeof(LayoutResetCommand), typeof(LayoutUndoCommand), typeof(LayoutOnlyViewsCommand),
                      typeof(PanelOpenCommand), typeof(PanelCloseCommand), typeof(PanelMoveCommand), typeof(ListPanel), typeof(DetailsPanel),
                      typeof(TopPanel), typeof(SolidPanel), typeof(ExtraPanel), typeof(DrawingWorkspace), typeof(LookingWorkspace)
                  }.Except(without))

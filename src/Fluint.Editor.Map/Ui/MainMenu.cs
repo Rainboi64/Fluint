@@ -15,7 +15,7 @@ namespace Fluint.Editor.Map.Ui;
 
 /// <summary>What the menus at the top offer, as data: the window draws them, and the same things can be searched for.</summary>
 internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialogs, IPanelLayout layout, IPanelHost panels, IPanelOverlays? overlays,
-    MapMenu selection, LevelWorkspace workspace, Func<IReadOnlyList<string>> entities, Action<Action> attempt, ILocalizationManager? texts)
+    MapMenu selection, PanelKeys keys, LevelWorkspace workspace, Func<IReadOnlyList<string>> entities, Action<Action> attempt, ILocalizationManager? texts)
 {
     /// <summary>What the menu inside the menu is called that opens and closes panels.</summary>
     private const string Panels = "Panels";
@@ -114,13 +114,12 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
             }));
         all.AddRange(panels.Panels.Where(panel => !panel.IsOverlay).Select((panel, index) =>
         {
-            var isOpen = layout.IsOpen(panel.Id);
-            return Entry($"panel.{panel.Id}", panel.Title, "",
-                () => attempt(() => _ = isOpen ? layout.Close(panel.Id, MapWindow.Person) : layout.Open(panel.Id, MapWindow.Person)), startsGroup: index == 0) with
+            return Entry($"panel.{panel.Id}", panel.Title, PanelKeys.ActionOf(panel.Id), () => keys.Toggle(panel), startsGroup: index == 0) with
             {
-                Submenu = Panels, IsChosen = isOpen
+                Submenu = Panels, IsChosen = keys.IsThere(panel)
             };
         }));
+        all.Add(Entry("only_views", Text("menu.only_views", "Only the views"), MapKeys.OnlyViews, keys.ToggleOnlyViews) with { IsChosen = layout.Glimpse.OnlyViews });
         all.AddRange(
         [
             Entry("reset_layout", "Reset layout", "", () => attempt(() => layout.Reset(MapWindow.Person))),

@@ -22,7 +22,7 @@ namespace Fluint.UI.Base.Panels;
 ///     The arrangement here is what counts. <see cref="PanelDock" /> makes ImGui show it, and tells what the person did to it with
 ///     the mouse. So everything except a drag works without a screen.
 /// </remarks>
-public sealed class PanelLayout : IPanelLayout
+public sealed partial class PanelLayout : IPanelLayout
 {
     /// <summary>What a person is called in messages.</summary>
     public const string Person = "You";
@@ -142,17 +142,25 @@ public sealed class PanelLayout : IPanelLayout
         var title = TitleOf(panel);
         if (PanelTree.TabsOf(all, panel) is { } tabs)
         {
+            EndOnlyViews();
             return PanelTree.FrontOf(tabs) == panel ? null
                 : Keep(With(PanelTree.Front(all, panel)), $"{by} brought {title} to the front.", $"showing {title}");
         }
 
-        if (Placeable.All(known => known.Id != panel))
-        {
-            throw Missing(panel);
-        }
+        return CanOpen(panel) ? Keep(With(PanelTree.With(all, panel, SpotFor(panel))), $"{by} opened {title}.", $"opening {title}") : throw Missing(panel);
+    }
 
-        var spot = all.Closed.GetValueOrDefault(panel) ?? PanelTree.SpotOf(DefinitionOf(CurrentId), panel) ?? new PanelSpot(PanelSide.Right, null, ShareOfControls);
-        return Keep(With(PanelTree.With(all, panel, spot)), $"{by} opened {title}.", $"opening {title}");
+    private bool CanOpen(string panel)
+    {
+        return Placeable.Any(known => known.Id == panel);
+    }
+
+    // Where a panel that is closed comes back to.
+    private PanelSpot SpotFor(string panel)
+    {
+        var definition = DefinitionOf(CurrentId);
+        return Arrangement.Closed.GetValueOrDefault(panel) ?? PanelTree.SpotOf(definition, panel) ?? definition.Closed.GetValueOrDefault(panel)
+            ?? new PanelSpot(PanelSide.Right, null, ShareOfControls);
     }
 
     public LayoutChange? OpenBeside(string panel, string view, string by)
@@ -192,7 +200,13 @@ public sealed class PanelLayout : IPanelLayout
         }
 
         var without = all.Instead.ContainsKey(panel) ? PanelTree.WithoutBeside(all, panel) : PanelTree.Without(all, panel);
-        var closed = without.Closed.Where(other => other.Key != panel).Append(new KeyValuePair<string, PanelSpot>(panel, spot)).ToDictionary();
+        var closed = without.Closed.Where(other => other.Key != panel).ToDictionary();
+        // Beside the one view that was left for it is no place that somebody chose.
+        if (all.Instead.GetValueOrDefault(panel) is not { } instead || spot.Side != PanelSide.Left || spot.Beside?.Contains(instead.View) != true)
+        {
+            closed[panel] = spot;
+        }
+
         return Keep(With(without with { Closed = closed }), $"{by} closed {TitleOf(panel)}.", $"closing {TitleOf(panel)}");
     }
 
@@ -320,6 +334,7 @@ public sealed class PanelLayout : IPanelLayout
     {
         _state = next;
         Version++;
+        EndOnlyViews();
         _store.Write(next);
     }
 

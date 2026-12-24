@@ -289,6 +289,78 @@ internal static class PanelTree
             : area is PanelSplit split ? split with { First = Replace(split.First, old, next), Second = Replace(split.Second, old, next) } : area;
     }
 
+    public static PanelArrangement Only(PanelArrangement all, Func<string, bool> wanted)
+    {
+        return Change(all, area => Only(area, wanted));
+    }
+
+    /// <summary>With a panel that also has the space of those above and below it. A part with a view in it keeps its space.</summary>
+    public static PanelArrangement Tall(PanelArrangement all, string panel, Func<string, bool> isView)
+    {
+        return all.Main is { } main && PanelsOf(main).Contains(panel) ? all with { Main = Grown(main) } : all;
+
+        PanelArea Grown(PanelArea area)
+        {
+            if (area is not PanelSplit split)
+            {
+                return area;
+            }
+
+            var isFirst = PanelsOf(split.First).Contains(panel);
+            var (mine, other) = isFirst ? (Grown(split.First), split.Second) : (Grown(split.Second), split.First);
+            return split.Direction == PanelDirection.Down && !PanelsOf(other).Any(isView) ? mine
+                : isFirst ? split with { First = mine } : split with { Second = mine };
+        }
+    }
+
+    /// <summary>
+    ///     What the person changed while the screen showed only a part of an arrangement, in the whole of it: how large the parts are, and
+    ///     which tabs are in front.
+    /// </summary>
+    /// <param name="all">The whole arrangement.</param>
+    /// <param name="before">The part of it that was on the screen.</param>
+    /// <param name="now">The same part after the change.</param>
+    public static PanelArrangement Updated(PanelArrangement all, PanelArrangement before, PanelArrangement now)
+    {
+        var shown = PanelsOf(now).ToHashSet();
+        if (now.Main is { } main && before.Main is { } old)
+        {
+            Compare(old, main);
+        }
+
+        return all;
+
+        void Compare(PanelArea one, PanelArea other)
+        {
+            if (one is PanelTabs was && other is PanelTabs tabs && FrontOf(was) != FrontOf(tabs))
+            {
+                all = Front(all, FrontOf(tabs));
+            }
+            else if (one is PanelSplit a && other is PanelSplit b)
+            {
+                if (MathF.Abs(a.Share - b.Share) > 0.0005f && all.Main is { } area)
+                {
+                    all = all with { Main = Sized(area, b) };
+                }
+
+                Compare(a.First, b.First);
+                Compare(a.Second, b.Second);
+            }
+        }
+
+        PanelArea Sized(PanelArea area, PanelSplit wanted)
+        {
+            return area is not PanelSplit split ? area
+                : split.Direction == wanted.Direction && IsSame(split.First, wanted.First) && IsSame(split.Second, wanted.Second) ? split with { Share = wanted.Share }
+                : split with { First = Sized(split.First, wanted), Second = Sized(split.Second, wanted) };
+        }
+
+        bool IsSame(PanelArea area, PanelArea part)
+        {
+            return PanelsOf(area).Where(shown.Contains).ToHashSet().SetEquals(PanelsOf(part));
+        }
+    }
+
     private static PanelArea? Only(PanelArea area, Func<string, bool> wanted)
     {
         return Tabs(area, tabs => tabs.Panels.All(wanted) ? tabs : tabs.Panels.Where(wanted).ToArray() is { Length: > 0 } left ? new PanelTabs(left, tabs.Front) : null);

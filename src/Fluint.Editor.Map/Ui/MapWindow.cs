@@ -52,6 +52,7 @@ public sealed class MapWindow : IDisposable
     private readonly IMaterials? _library;
     private readonly MainMenu _menus;
     private readonly IPanelOverlays? _overlays;
+    private readonly PanelKeys _panelKeys;
     private readonly IPanelHost _panels;
     private readonly MapRenderer _renderer;
     private readonly IInputScript? _script;
@@ -93,7 +94,8 @@ public sealed class MapWindow : IDisposable
         _controller.OpenFile = _files.Open;
         Menu = new MapMenu(_controller, texts, _dialogs.MakePrefab);
         _overlays = overlays;
-        _menus = new MainMenu(_controller, _files, _dialogs, layout, panels, overlays, Menu, workspace, () => _entities.Value, Try, texts);
+        _panelKeys = new PanelKeys(_controller.Keys, layout, panels, Try);
+        _menus = new MainMenu(_controller, _files, _dialogs, layout, panels, overlays, Menu, _panelKeys, workspace, () => _entities.Value, Try, texts);
         var placers = packet.ViewInstances<IReadOnlyList<IFilePlacer>>(modules => [.. modules.OfType<IFilePlacer>()]);
         Placing = new FilePlacing(_controller, () => placers.Value, texts);
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
@@ -264,7 +266,7 @@ public sealed class MapWindow : IDisposable
 
         // Before the input is handed out, so that Cmd+S is not also "S".
         var io = ImGui.GetIO();
-        FollowOverlays(window.InputManager);
+        FollowKeys(window.InputManager, io);
         if (!io.WantTextInput && !IsAsking && !_controller.IsDragging && !_controller.IsWaiting)
         {
             FileShortcuts(window.InputManager);
@@ -311,14 +313,15 @@ public sealed class MapWindow : IDisposable
     }
 
     // Also from inside a text field, which is where a person often is. Not while a button is down: the tool that is being used has it.
-    private void FollowOverlays(IInputManager input)
+    private void FollowKeys(IInputManager input, ImGuiIOPtr io)
     {
+        var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right) || input.IsMouseButtonHeld(MouseButton.Middle);
+        _panelKeys.Update(input, io.DeltaTime, !IsAsking && !isHeld, io.WantTextInput);
         if (_overlays == null)
         {
             return;
         }
 
-        var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right) || input.IsMouseButtonHeld(MouseButton.Middle);
         if (!IsAsking && !isHeld && _controller.Keys.IsPressed(input, MapKeys.Commander))
         {
             _overlays.Toggle(IPanelOverlays.Commander);

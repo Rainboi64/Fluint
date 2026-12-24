@@ -4,6 +4,9 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System;
+using System.Collections.Generic;
+using System.Linq;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
 using Fluint.Layer.UI.Panels;
@@ -27,12 +30,18 @@ public sealed class MapWorkspace(ILocalizationManager texts) : IPanelWorkspace
             var below = new PanelSplit(PanelDirection.Across, 0.5f, View(LevelView.Front), View(LevelView.Side));
             var views = new PanelSplit(PanelDirection.Down, 0.5f, above, below);
             return new PanelArrangement(new PanelSplit(PanelDirection.Across, 0.8f,
-                WithFiles(new PanelSplit(PanelDirection.Across, 0.206f, new PanelTabs([ObjectsPanel.PanelId]), views)), new PanelTabs([DetailsPanel.PanelId, ChatPanelId], DetailsPanel.PanelId)));
+                WithFiles(new PanelSplit(PanelDirection.Across, 0.206f, new PanelTabs([ObjectsPanel.PanelId]), views)), new PanelTabs([DetailsPanel.PanelId, ChatPanelId], DetailsPanel.PanelId)))
+            {
+                Closed = new Dictionary<string, PanelSpot> { [FlowPanelId] = BesideViews }
+            };
         }
     }
 
-    // Of another module. Where that is missing, the tab is missing too.
-    internal const string ChatPanelId = "chat";
+    // Of other modules. Where one is missing, its place is missing too.
+    internal const string ChatPanelId = "chat", FlowPanelId = "flow";
+
+    /// <summary>A flow needs more space than a list, and one still sees in the views what it does.</summary>
+    internal static PanelSpot BesideViews => new(PanelSide.Left, [.. Enum.GetValues<LevelView>().Select(ViewPanel.IdOf)], 0.56f);
 
     // Not below the details, which are long and need the height.
     internal static PanelSplit WithFiles(PanelArea above)
@@ -63,9 +72,10 @@ public sealed class ModellingWorkspace(ILocalizationManager texts) : IPanelWorks
             return new PanelArrangement(new PanelSplit(PanelDirection.Across, 0.78f, MapWorkspace.WithFiles(MapWorkspace.View(LevelView.Perspective)),
                 new PanelSplit(PanelDirection.Down, 0.4f, new PanelTabs([ObjectsPanel.PanelId]), new PanelTabs([DetailsPanel.PanelId, MapWorkspace.ChatPanelId], DetailsPanel.PanelId))))
             {
-                Closed = new System.Collections.Generic.Dictionary<string, PanelSpot>
+                Closed = new Dictionary<string, PanelSpot>
                 {
-                    [ViewPanel.IdOf(LevelView.Top)] = behind, [ViewPanel.IdOf(LevelView.Front)] = behind, [ViewPanel.IdOf(LevelView.Side)] = behind
+                    [ViewPanel.IdOf(LevelView.Top)] = behind, [ViewPanel.IdOf(LevelView.Front)] = behind, [ViewPanel.IdOf(LevelView.Side)] = behind,
+                    [MapWorkspace.FlowPanelId] = MapWorkspace.BesideViews
                 }
             };
         }
