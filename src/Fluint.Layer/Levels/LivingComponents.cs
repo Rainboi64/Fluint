@@ -125,6 +125,9 @@ public readonly record struct GrownOn(ImmutableArray<StableId> Things)
 [Component("fluint.grown-on-gone")]
 public readonly record struct GrownOnGone(ImmutableArray<GoneThing> Things)
 {
+    /// <summary>For all things together. It is saved with the level and sent to everybody.</summary>
+    public const int MostPlaces = 2 * GoneThing.MostPlaces;
+
     public ImmutableArray<GoneThing> Things
     {
         get => field.IsDefault ? [] : field;

@@ -500,7 +500,7 @@ internal static class LevelParts
                 Require(on.Things.Length <= Limits.Corners && !on.Things.Any(id => id.IsNone), "Something grows on too many things.");
                 break;
             case GrownOnGone gone:
-                Require(gone.Things.Length <= Limits.Corners && gone.Things.Sum(thing => thing.Places.Length) <= 2 * GoneThing.MostPlaces, "Too much is kept of what something grew on.");
+                Require(gone.Things.Length <= Limits.Corners && gone.Things.Sum(thing => thing.Places.Length) <= GrownOnGone.MostPlaces, "Too much is kept of what something grew on.");
                 foreach (var thing in gone.Things)
                 {
                     Require(thing.Name.Length <= Limits.TextBytes, "A name is too long.");

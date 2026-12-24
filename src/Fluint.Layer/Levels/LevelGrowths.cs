@@ -126,9 +126,16 @@ public sealed class LevelGrowths
     public GoneThing Keep(Entity above, StableId id, string name)
     {
         _document.Registry.TryGet<GrownOn>(above, out var on);
+        _document.Registry.TryGet<GrownOnGone>(above, out var gone);
+        var most = Math.Min(GoneThing.MostPlaces, GrownOnGone.MostPlaces - gone.Things.Where(one => one.Id != id).Sum(one => one.Places.Length));
+        if (most <= 0)
+        {
+            return new GoneThing(id, name, []);
+        }
+
         var asked = _growths.GetValueOrDefault(_document.IdOf(above))?.Asked ?? [];
         // Every second, third ... when there are too many. The first one always, so that there is something.
-        var step = Math.Max(1, (asked.Length + GoneThing.MostPlaces - 1) / GoneThing.MostPlaces);
+        var step = Math.Max(1, (asked.Length + most - 1) / most);
         // Also what it did not answer. Otherwise it would answer that from now on.
         return new GoneThing(id, name, [.. asked.Where((_, i) => i % step == 0)
             .Select(one => one with { Answer = one.Answer is { } answer && answer.Thing == on.Things.IndexOf(id) ? answer with { Thing = 0 } : null })]);

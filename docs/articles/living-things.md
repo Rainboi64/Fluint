@@ -16,12 +16,13 @@ level-describe oak
 
 The tree gets higher, loses a branch and then becomes another tree, still without that branch.
 
-`samples/flows` has a tree and a snowflake of the same few boxes. Copy one and change it.
+`samples/flows` has more to copy and change: a snowflake of the same few boxes as the tree, ivy that creeps over walls, a fence that follows a line, and stones scattered in an area.
 
 ## In the map editor
 
 | | |
 |---|---|
+| Paint many | [the brush](brush.md), key `P` |
 | Plant one | drag a `.flow` file from the [Files panel](project-files.md#the-files-panel) into a view |
 | Change it | select it. Details has the seed with a "New seed" button, the settings of the flow, and how far it has grown |
 | Change one piece | Alt+click the piece, then "Change this piece" or "Remove" in Details. Details also says how many pieces grow on it |
@@ -35,11 +36,24 @@ It grows in the background. The first time you see it coming; after a change the
 
 | Operation | |
 |---|---|
-| `grow` | places a living thing, from one point or from an `outline` with a `height` |
-| `set_growth` | another `seed`, `settings`, `flow`, `outline` or `height`. `unset` puts settings back to the defaults of the flow |
+| `paint` | a stroke of [the brush](brush.md) |
+| `grow` | places one living thing, from a point, or from an `outline`, which is an area or, with `is_line`, a line. `on` names what it grows on |
+| `set_growth` | another `seed`, `settings`, `flow`, `outline`, `height` or `on`. `unset` puts settings back to the defaults of the flow |
 | `change_piece` | moves, turns, resizes or removes pieces, or gives them another material or a prefab |
 | `bring_back_piece` | lets pieces grow as before |
 | `make_plain` | turns it into ordinary blocks and copies of prefabs |
+
+## Growing on other things
+
+What one flow has made can be the ground for another, like a wire between two living things. A thing can grow on anything with a surface: blocks, copies of prefabs, groups, and other living things. The brush and `on` say what it is.
+
+- **What is below grows first.** When it gets another form, everything on it grows again, and nothing else does. Another colour is no other form.
+- **When what is below moves or turns, what is on it goes along**, in the same undo step and without growing again. A thing that stands on two only goes along when both move the same way, and grows again otherwise.
+- **Nothing can grow on itself**, also not by way of others. That is refused with the reason, also when it comes from a file or from somebody else in a shared level.
+
+**When something below is deleted, what was on it stays as it was**, and Fluint says that it is gone. Undo brings the link back. For this the level keeps every place that the flow had asked for, up to 2000 for each thing. So it looks the same after saving and opening, and when it grows again with another seed or setting, it goes on from the nearest place it knows. With more than 2000 places only a part of them is kept, and between those it can be a little different after opening.
+
+`make_plain` ends the link for the thing itself. Copies made together stand on each other's copies, and a prefab keeps what is in it linked and remembers what is not.
 
 ## Changed by hand
 
@@ -88,7 +102,11 @@ public sealed class Floors : FlowNode<Floors.Options>
 
 Everything else in [Writing a box in C#](flows.md#writing-a-box-in-c) counts here too. A box that makes pieces itself has `[Grows]` and calls `flow.Change.Grow`.
 
-A growing flow sees nothing of the level around it, only what it grows from, in the box `grown-from`. It is one calculation without a clock, so boxes that need the beat are refused. `wait` only puts things in order, which is how a tree comes round to its next branches.
+These boxes begin with what a person has drawn: `grown-from` sends one space for all of it, `along` walks along a line or around an area, and `scatter` fills an area. All three already stand on what the thing grows on. The box `on` puts any space onto the nearest place there, and can turn it to stand on it or to lie along it.
+
+In C#, `flow.On(point)` gives the nearest place with its direction, so it works on walls and ceilings too. `flow.On(point, up)` looks only straight above and below, and gives null past an edge. A flow does not know what kind of thing it is asking.
+
+Other than that, a growing flow sees nothing of the level around it. It is one calculation without a clock, so boxes that need the beat are refused. `wait` only puts things in order, which is how a tree comes round to its next branches.
 
 ## When something is wrong
 
@@ -117,6 +135,8 @@ All living things of a level together may have 100 000 pieces.
 | In `Fluint.Layer` | |
 |---|---|
 | `Grown`, `GrownFrom` | the recipe |
+| `GrownOn`, `GrownOnGone` | what it grows on, and what is kept of that when it was deleted |
+| `ISurfaces` | the outside of things, to stand on. A new kind of surface only has to be added there |
 | `ByHand`, `PieceMaterial` | a changed piece |
 | `IGrower` | grows in the background. Implemented in `Fluint.Growing` |
 | `LevelDocument.Growths` | what has grown: pieces, progress, problem, and what became of every change by hand (`ChangeState`). Plain data, so it stays when the grower is replaced while Fluint runs |
