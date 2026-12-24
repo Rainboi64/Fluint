@@ -5,6 +5,7 @@
 //
 
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using Fluint.Editor.Map.Rendering;
 using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Ecs;
@@ -250,6 +251,40 @@ public sealed class ThingTests : IDisposable
         {
             _scene.Update(Level);
             renderer.Update(_scene, new Palette(new ThemeValues()), selected, [], StableId.None);
+        }
+    }
+
+    [Fact]
+    public void AClosedLevelLeavesTheMemory()
+    {
+        using var renderer = Renderer();
+        var (shape, growth) = ShowAnother();
+        var next = new LevelDocument();
+        _scene.Update(next);
+        renderer.Update(_scene, new Palette(new ThemeValues()), [], [], StableId.None);
+        Assert.Equal((0, 0), (renderer.Geometry.Shapes.Count, renderer.Geometry.Shapes.Boxes.Pages));
+        for (var i = 0; i < 10 && (shape.IsAlive || growth.IsAlive); i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.False(shape.IsAlive || growth.IsAlive);
+
+        // In a method of its own, so that nothing here still holds it.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        (WeakReference, WeakReference) ShowAnother()
+        {
+            var level = new LevelDocument();
+            var form = Form(1, 50);
+            var entity = level.Registry.Create();
+            level.Registry.Set(entity, Pose.Identity);
+            level.Registry.Set(entity, new Grown("flows/x.flow", 0, PropertyMap.Empty));
+            level.Growths.Set(level.IdOf(entity), form);
+            _scene.Update(level);
+            renderer.Update(_scene, new Palette(new ThemeValues()), [level.IdOf(entity)], [], StableId.None);
+            Assert.Equal(1, renderer.Geometry.Shapes.Count);
+            return (new WeakReference(_scene.Objects[0].Shape), new WeakReference(form));
         }
     }
 

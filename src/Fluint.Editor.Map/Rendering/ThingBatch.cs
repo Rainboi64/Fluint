@@ -40,11 +40,15 @@ internal readonly record struct Thing(SceneShape Shape, Pose Pose, uint LineColo
 ///     <see cref="Look" /> makes lists of them, sorted by page, and each list is one call that draws its blocks, all with the same number
 ///     of corners. What a block has too few of comes out as nothing.
 /// </remarks>
-internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : IDisposable
+/// <param name="store">Where the shapes are.</param>
+/// <param name="factory">Makes the buffers.</param>
+/// <param name="isSeeThrough">Whether the colours of several things mix where they overlap. Then what was added first is drawn first, even if that takes longer.</param>
+internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory, bool isSeeThrough = false) : IDisposable
 {
     private const int NumbersPerThing = 4;
 
-    private readonly PageLists _faceBoxes = new(store.Boxes), _faceTriangles = new(store.Triangles), _lineBoxes = new(store.Boxes), _lineEdges = new(store.Edges);
+    private readonly PageLists _faceBoxes = new(store.Boxes, isSeeThrough), _faceTriangles = new(store.Triangles, isSeeThrough), _lineBoxes = new(store.Boxes, isSeeThrough),
+        _lineEdges = new(store.Edges, isSeeThrough);
     private readonly Stack<int> _free = [];
     private readonly SortedDictionary<int, (PageLists Boxes, PageLists Triangles)> _images = [];
     private bool _isChanged;
@@ -270,7 +274,7 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
 
                     if (!_images.TryGetValue(number, out var lists))
                     {
-                        _images.Add(number, lists = (new PageLists(store.Boxes), new PageLists(store.Triangles)));
+                        _images.Add(number, lists = (new PageLists(store.Boxes, isSeeThrough), new PageLists(store.Triangles, isSeeThrough)));
                     }
 
                     (faces == _faceBoxes ? lists.Boxes : lists.Triangles).Add(places[i], thing, count);
@@ -346,7 +350,7 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
     ///     All blocks of a draw call have the same number of corners. A small prefab fills only a part of its block, and with
     ///     thousands of copies the rest would be most of the work. So blocks that are at most half or a quarter full have their own calls.
     /// </remarks>
-    private sealed class PageLists(PageSet pages)
+    private sealed class PageLists(PageSet pages, bool keepsOrder)
     {
         private const int Fills = 3;
 
@@ -368,7 +372,7 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
                 _byPage.Add([]);
             }
 
-            _byPage[page * Fills + (count * 4 <= pages.Length ? 2 : count * 2 <= pages.Length ? 1 : 0)].Add(new Vector4(block * pages.Length, thing, count, 0));
+            _byPage[page * Fills + (keepsOrder ? 0 : count * 4 <= pages.Length ? 2 : count * 2 <= pages.Length ? 1 : 0)].Add(new Vector4(block * pages.Length, thing, count, 0));
         }
 
         public void Clear()

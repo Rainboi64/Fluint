@@ -83,8 +83,8 @@ internal sealed class MapRenderer : IDisposable
         _block = new LineBatch(factory);
         _blockSkins = new SkinBatch(factory);
         _veil = new LineBatch(factory);
-        _marks = new ThingBatch(_geometry.Shapes, factory);
-        _outlined = new ThingBatch(_geometry.Shapes, factory);
+        _marks = new ThingBatch(_geometry.Shapes, factory, true);
+        _outlined = new ThingBatch(_geometry.Shapes, factory, true);
         _boxes = new LineBatch(factory);
         _commands = factory.CreateCommandList();
         _faceConstants = Own(factory.CreateConstantBuffer(new ModelViewProjection()));
