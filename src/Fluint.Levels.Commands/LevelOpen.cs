@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Commands;
@@ -16,7 +17,7 @@ namespace Fluint.Levels.Commands;
 [Command("level-open", "Makes a level or a prefab the current one: a file of the project, or one that is already open, by its number.",
     Access = CommandAccess.Write)]
 public sealed class LevelOpen(LevelWorkspace? workspace = null, ILevelDocuments? documents = null, IVirtualFileSystem? project = null,
-    IPrefabs? prefabs = null, IMaterials? materials = null)
+    IPrefabs? prefabs = null, IMaterials? materials = null, IMaterialImages? images = null)
     : LevelCommand<LevelOpen.Arguments>(workspace)
 {
     protected override CommandResult Execute(Arguments arguments)
@@ -52,7 +53,7 @@ public sealed class LevelOpen(LevelWorkspace? workspace = null, ILevelDocuments?
         Workspace.Current = level;
         prefabs?.Update(level);
         var problems = level.PrefabProblems().Select(item => item.Problem).Distinct().ToList();
-        var materialProblems = materials?.ProblemsIn(level) ?? [];
+        List<string> materialProblems = [.. materials?.ProblemsIn(level) ?? [], .. images?.ProblemsIn(level) ?? []]; // Images that are still being read count as good.
         return Answer(new { Number = open.IndexOf(level) + 1, File = level.Path, Objects = level.Objects().Count, ChangedOnDisk = hasChanged, PrefabProblems = problems.Count > 0 ? problems : null,
                 MaterialProblems = materialProblems.Count > 0 ? materialProblems : null },
             $"The current level is {level.Path ?? "a level that was never saved"} with {level.Objects().Count} objects." +

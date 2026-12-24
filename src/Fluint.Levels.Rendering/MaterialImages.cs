@@ -123,8 +123,8 @@ public sealed class MaterialImages(LevelWorkspace workspace, IMaterials? materia
         ArgumentNullException.ThrowIfNull(document);
         return
         [
-            .. MaterialFiles.NamesIn(document).Select(name => waits ? Load(name) : Find(name)).Select(image => image?.Problem)
-                .OfType<string>().Distinct()
+            .. MaterialFiles.NamesIn(document).Where(name => materials?.Find(name) is { Surface.Image: { } path } material && !material.Problems.Any(problem => problem.Contains(path)))
+                .Select(name => (waits ? Load(name) : Find(name))?.Problem).OfType<string>().Distinct()
         ];
     }
 

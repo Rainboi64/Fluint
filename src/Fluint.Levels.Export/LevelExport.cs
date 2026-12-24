@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
@@ -24,7 +25,9 @@ namespace Fluint.Levels.Export;
 /// <param name="palette">Knows the colours of materials.</param>
 /// <param name="packet">Only for looking up the exporters at the moment they are used.</param>
 /// <param name="library">Has the parts of materials. Null when no loaded module reads them.</param>
-public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries queries, IMaterialPalette palette, ModulePacket packet, IMaterials? library = null)
+/// <param name="images">Has their images. Null when no loaded module reads them.</param>
+public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries queries, IMaterialPalette palette, ModulePacket packet, IMaterials? library = null,
+    IMaterialImages? images = null)
     : ILevelExport
 {
     public IReadOnlyList<LevelExportFormat> GetFormats()
@@ -48,7 +51,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             .Where(exporter => string.Equals(exporter.Format.Name, format, StringComparison.OrdinalIgnoreCase)).ToList();
         return matches.Count switch
         {
-            1 => WithPrefabProblems(matches[0].Export(BuildScene(document, options), options)),
+            1 => Finish(BuildScene(document, options)),
             0 => throw new LevelEditException("unknown_format", $"There is no exporter for \"{format}\".",
                 $"There are: {string.Join(", ", GetFormats().Select(known => known.Name))}."),
             _ => throw new LevelEditException("ambiguous_format",
@@ -56,10 +59,12 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
                 "Deactivate all but one of them in the module manifest.")
         };
 
-        LevelExportResult WithPrefabProblems(LevelExportResult result)
+        LevelExportResult Finish(ExportScene scene)
         {
+            var result = matches[0].Export(scene, options);
             var problems = document.PrefabProblems().Where(item => options.IncludeHidden || !document.IsHidden(item.Copy))
                 .GroupBy(item => item.Problem).Select(group => $"{group.Count()} {(group.Count() == 1 ? "copy is" : "copies are")} not complete in the file. {group.Key}").ToList();
+            problems.AddRange(scene.Materials.Where(name => !scene.Images.ContainsKey(name)).Select(name => images?.Load(name)?.Problem).OfType<string>().Distinct());
             return problems.Count > 0 ? result with { Warnings = [.. problems, .. result.Warnings] } : result;
         }
     }
@@ -72,6 +77,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
         var nodes = new List<ExportNode>();
         var added = new HashSet<Entity>();
         var shared = new Dictionary<Solid, (Pose Texture, ExportMesh Mesh)>(ReferenceEqualityComparer.Instance);
+        var skins = new Dictionary<string, (MaterialImage Image, MaterialImageFile File)?>();
 
         // Objects outside of any group first, and the members of a group right after it.
         var children = document.Objects().ToLookup(document.GroupOf);
@@ -88,9 +94,10 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
 
         var materials = nodes.Where(node => node.Mesh != null).SelectMany(node => node.Mesh!.Polygons)
             .Select(polygon => polygon.Material).Distinct().Order(StringComparer.Ordinal).ToList();
-        return new ExportScene(nodes, materials) 
+        return new ExportScene(nodes, materials)
         {
-            Colors = materials.ToDictionary(name => name, name => palette.ColorOf(document, name)),
+            Colors = materials.ToDictionary(name => name, name => SkinOf(name) == null ? palette.ColorOf(document, name) : palette.TintOf(document, name)),
+            Images = PicturesOf(materials.Where(name => SkinOf(name) != null).Select(name => (name, SkinOf(name)!.Value.File))),
             Parts = materials.Select(name => library?.Find(name)).OfType<Material>().Where(material => material.Parts.Count > 0)
                 .ToDictionary(material => material.Name, material => material.Parts)
         };
@@ -118,7 +125,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
                 Layer = document.LayerOf(entity) is { } layer ? document.NameOf(layer) : null,
                 EntityClass = isEntity ? data.ClassName : null,
                 Properties = isEntity ? data.Properties : PropertyMap.Empty,
-                Mesh = content == null && document.TryGetSolid(entity, out var solid) ? BuildMesh(solid, pose) : null
+                Mesh = content == null && document.TryGetSolid(entity, out var solid) ? BuildMesh(solid, pose, name => SkinOf(name)?.Image) : null
             });
 
             var index = nodes.Count - 1;
@@ -145,18 +152,55 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             }
         }
 
+        (MaterialImage Image, MaterialImageFile File)? SkinOf(string material)
+        {
+            if (!skins.TryGetValue(material, out var skin))
+            {
+                skin = images?.FileOf(material) is { } file && images.Load(material) is { } image ? (image, file) : null;
+                skins.Add(material, skin);
+            }
+
+            return skin;
+        }
+
         ExportMesh SharedMesh(Solid solid, Pose texture)
         {
             if (!shared.TryGetValue(solid, out var known) || known.Texture != texture)
             {
-                shared[solid] = known = (texture, BuildMesh(solid, texture));
+                shared[solid] = known = (texture, BuildMesh(solid, texture, name => SkinOf(name)?.Image));
             }
 
             return known.Mesh;
         }
     }
 
-    private ExportMesh BuildMesh(Solid solid, Pose pose)
+    // In the order of the materials, so that the names stay the same as long as the materials do.
+    private static Dictionary<string, ExportImage> PicturesOf(IEnumerable<(string Material, MaterialImageFile File)> files)
+    {
+        var (images, byContent, names) = (new Dictionary<string, ExportImage>(), new Dictionary<string, ExportImage>(), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        foreach (var (material, file) in files)
+        {
+            var hash = Convert.ToHexString(SHA256.HashData(file.Content));
+            if (!byContent.TryGetValue(hash, out var image))
+            {
+                // Some readers of OBJ and glTF stumble over spaces and letters with accents.
+                var name = string.Concat(file.Name.Select(letter => char.IsAsciiLetterOrDigit(letter) || letter is '-' or '_' ? letter : '_'));
+                var free = name;
+                for (var i = 2; !names.Add(free); i++)
+                {
+                    free = $"{name}-{i}";
+                }
+
+                byContent.Add(hash, image = new ExportImage(free + file.Ending, file.Content));
+            }
+
+            images.Add(material, image);
+        }
+
+        return images;
+    }
+
+    private ExportMesh BuildMesh(Solid solid, Pose pose, Func<string, MaterialImage?> imageOf)
     {
         var polygons = new List<ExportPolygon>();
         foreach (var face in solid.Faces)
@@ -169,11 +213,13 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             }
 
             var corners = solid.Corners(face);
+            var image = imageOf(face.Material);
             polygons.Add(new ExportPolygon(face.Material, normal.ToVector3(),
                 [
                     .. corners.Select(corner =>
                     {
-                        var (u, v) = face.Mapping.Project(corner, normal, pose);
+                        var texture = face.Mapping.Project(corner, normal, pose);
+                        var (u, v) = image?.CoordinateAt(texture) ?? texture;
                         return new ExportCorner(corner.ToVector3(), new Vector2((float)u, (float)v));
                     })
                 ],

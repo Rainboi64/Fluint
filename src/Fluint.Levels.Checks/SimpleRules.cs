@@ -227,24 +227,36 @@ public sealed class PrefabRule : ILevelRule
 }
 
 /// <param name="materials">Null when no loaded module reads them: then there is nothing to find.</param>
-public sealed class MaterialRule(IMaterials? materials = null) : ILevelRule
+/// <param name="images">The same for their images.</param>
+public sealed class MaterialRule(IMaterials? materials = null, IMaterialImages? images = null) : ILevelRule
 {
     public string Name => "material";
 
     public string Description =>
-        "Materials whose file is damaged, has a value that is not allowed, or names an image that is not there. Until it is corrected they look as their name suggests. " +
+        "Materials whose file is damaged, has a value that is not allowed, or whose image is not there or cannot be read. Until it is corrected they show their colour. " +
         "Not noticed: a material that has no file at all, because it does not need one.";
 
     public IReadOnlyList<LevelRuleSetting> Settings => [];
 
     public IEnumerable<LevelFinding> Check(LevelRuleContext context)
     {
-        foreach (var material in (materials?.All ?? []).Where(material => material.Problems.Count > 0))
+        foreach (var material in materials?.All ?? [])
         {
-            var users = context.Solids.Where(solid => solid.Solid.Faces.Any(face => face.Material == material.Name)).ToList();
-            if (users.Count > 0)
+            if (material.Problems.Count == 0 && material.Surface.Image == null)
             {
-                yield return new LevelFinding(string.Join(" ", material.Problems), [.. users.Select(solid => solid.Name).Distinct()], RuleHelpers.Rounded(users[0].Bounds.Center));
+                continue;
+            }
+
+            var users = context.Solids.Where(solid => solid.Solid.Faces.Any(face => face.Material == material.Name)).ToList();
+            var problems = users.Count == 0 ? [] : material.Problems.ToList();
+            if (users.Count > 0 && images?.Load(material.Name) is { Pixels: null, Problem: { } problem } image && !problems.Any(other => other.Contains(image.Name)))
+            {
+                problems.Add(problem);
+            }
+
+            if (problems.Count > 0)
+            {
+                yield return new LevelFinding(string.Join(" ", problems), [.. users.Select(solid => solid.Name).Distinct()], RuleHelpers.Rounded(users[0].Bounds.Center));
             }
         }
     }

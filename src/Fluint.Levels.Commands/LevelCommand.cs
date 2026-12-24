@@ -9,7 +9,9 @@ using System.IO;
 using System.Text.Json;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Levels.Commands;
@@ -60,6 +62,34 @@ public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefa
         var caller = Context.Caller;
         return LevelWorkspace.SessionFor(level, caller.ToString(),
             caller.Kind == CommandCallerKind.Agent ? LevelUserKind.Agent : LevelUserKind.Console);
+    }
+
+    /// <summary>
+    ///     For a command that needs the images of the level and runs on the caller's thread: waits for them here, so that the
+    ///     window goes on meanwhile, and does the rest on the main thread.
+    /// </summary>
+    protected CommandResult WithImages(IMaterialImages? images, IMainThreadDispatcher? dispatcher, Func<CommandResult> execute)
+    {
+        if (dispatcher == null || dispatcher.IsMainThread)
+        {
+            return execute();
+        }
+
+        if (images != null)
+        {
+            foreach (var name in dispatcher.Invoke(() => MaterialFiles.NamesIn(Level)))
+            {
+                images.Load(name);
+            }
+        }
+
+        return dispatcher.Invoke(() =>
+        {
+            using (CommandContext.Enter(Context))
+            {
+                return execute();
+            }
+        });
     }
 
     protected static T Need<T>(T? module) where T : class

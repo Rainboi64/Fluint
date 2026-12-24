@@ -40,7 +40,7 @@ public interface IMaterialImages : IModule
     /// <returns>Null when there is none, or it cannot be read; <see cref="Load" /> says why.</returns>
     MaterialImageFile? FileOf(string material);
 
-    /// <summary>What is wrong with the images that a level uses, in sentences.</summary>
+    /// <summary>What is wrong with the images that a level uses, in sentences, without what <see cref="IMaterials.ProblemsIn" /> says already.</summary>
     /// <param name="document">The level.</param>
     /// <param name="waits">Whether to wait for images that are not read yet. Otherwise they count as good.</param>
     IReadOnlyList<string> ProblemsIn(LevelDocument document, bool waits = false);

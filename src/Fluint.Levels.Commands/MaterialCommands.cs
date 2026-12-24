@@ -37,16 +37,16 @@ public abstract class MaterialCommand<TArguments>(LevelWorkspace? workspace, IMa
         })];
     }
 
-    protected CommandResult Changed(MaterialChange? change)
+    protected CommandResult Changed(MaterialChange? change, string? note = null)
     {
         return change == null
             ? Answer(new { Changed = false }, "Nothing changed: the material has these values already.")
-            : Answer(new { Changed = true, change.Materials, Notes = Notes(change) }, string.Join(' ', [change.Text, .. Notes(change) ?? []]));
+            : Answer(new { Changed = true, change.Materials, Notes = Notes(change, note) }, string.Join(' ', [change.Text, .. Notes(change, note) ?? []]));
     }
 
-    private IReadOnlyList<string>? Notes(MaterialChange change)
+    private IReadOnlyList<string>? Notes(MaterialChange change, string? note)
     {
-        return change.Materials.SelectMany(name => Materials.Find(name)?.Problems ?? []).Take(5).ToList() is { Count: > 0 } notes ? notes : null;
+        return change.Materials.SelectMany(name => Materials.Find(name)?.Problems ?? []).Take(5).Concat(note == null ? [] : [note]).ToList() is { Count: > 0 } notes ? notes : null;
     }
 
     protected static object Describe(ValueInfo value)
@@ -89,7 +89,8 @@ public sealed class MaterialList(LevelWorkspace? workspace = null, IMaterials? m
 }
 
 [Command("material", "Shows a material: every part with its values, what is wrong with it, and which levels and prefabs use it.", Access = CommandAccess.Read)]
-public sealed class MaterialShow(LevelWorkspace? workspace = null, IMaterials? materials = null, IMaterialPalette? palette = null, ILevelLinks? links = null)
+public sealed class MaterialShow(LevelWorkspace? workspace = null, IMaterials? materials = null, IMaterialPalette? palette = null, ILevelLinks? links = null,
+    IMaterialImages? images = null)
     : MaterialCommand<MaterialShow.Arguments>(workspace, materials)
 {
     protected override CommandResult Execute(Arguments arguments)
@@ -101,14 +102,27 @@ public sealed class MaterialShow(LevelWorkspace? workspace = null, IMaterials? m
         var parts = (material?.Parts ?? PropertyMap.Empty).Select(part => (part.Key, part.Value, IsKnown: known.ContainsKey(part.Key))).ToList();
         var lines = new List<string> { material == null ? $"{name} has no file, so its colour {color} comes from its name. material-make makes a file." : $"{material.Path}  {color}" };
         lines.AddRange(parts.Select(part => $"{part.Key}{(part.IsKnown ? "" : " (of a module that is not loaded; it stays in the file)")}: {part.Value.ReplaceLineEndings("").Replace("    ", " ").Replace("  }", " }")}"));
-        lines.AddRange(material?.Problems ?? []);
+        var problems = material?.Problems.ToList() ?? [];
+        if (images?.Find(name) is { } image)
+        {
+            if (image.Pixels == null && image.Problem == null)
+            {
+                lines.Add($"{image.Name} is being read.");
+            }
+            else if (image.Problem != null && !problems.Any(problem => problem.Contains(image.Name)))
+            {
+                problems.Add(image.Problem);
+            }
+        }
+
+        lines.AddRange(problems);
         lines.Add(users.Count == 0 ? "Nothing uses it." : $"Used in {string.Join(", ", users)}.");
         return Answer(new
             {
                 Name = name, File = material?.Path, Color = color, IsColorGuessed = material?.Surface.Color == null,
                 Parts = parts.ToDictionary(part => part.Key, part => Json(part.Value)),
                 PartsOfMissingModules = parts.Where(part => !part.IsKnown).Select(part => part.Key).ToList() is { Count: > 0 } unknown ? unknown : null,
-                Problems = material?.Problems.Count > 0 ? material.Problems : null, UsedIn = users
+                Problems = problems.Count > 0 ? problems : null, UsedIn = users
             },
             TextFor(lines[0], () => string.Join('\n', lines)));
     }
@@ -154,7 +168,7 @@ public sealed class MaterialPartList(LevelWorkspace? workspace = null, IMaterial
     }
 }
 
-[Command("material-make", "Makes a file for a material, which all levels then share. Without a colour it gets the one that its name has had so far, so nothing looks different. " +
+[Command("material-make", "Makes a file for a material, which all levels then share. Without a colour and an image it gets the colour that its name has had so far, so nothing looks different. " +
                           "The person at the screen is told; material-undo takes it back.", Access = CommandAccess.Write)]
 public sealed class MaterialMake(LevelWorkspace? workspace = null, IMaterials? materials = null, IMaterialPalette? palette = null)
     : MaterialCommand<MaterialMake.Arguments>(workspace, materials)
@@ -163,8 +177,9 @@ public sealed class MaterialMake(LevelWorkspace? workspace = null, IMaterials? m
     {
         const string color = $"{MaterialSurface.Name}.color";
         var values = Pairs(arguments.Values).ToList();
-        if (values.All(value => value.Key != color))
+        if (values.All(value => value.Key != color && (value.Key != $"{MaterialSurface.Name}.image" || value.Value == "")))
         {
+            // With an image, a colour would tint it.
             values.Insert(0, new KeyValuePair<string, string>(color, Need(palette).Guess(arguments.Name).ToString()));
         }
 
@@ -197,7 +212,16 @@ public sealed class MaterialSet(LevelWorkspace? workspace = null, IMaterials? ma
     {
         return arguments.Values.Length == 0
             ? throw new LevelEditException("invalid_value", "There is nothing to change.", "Give at least one part.value=text, for example surface.color=#7fa650.")
-            : Changed(Materials.Set(arguments.Name, Pairs(arguments.Values), Caller));
+            : Changed(Materials.Set(arguments.Name, Pairs(arguments.Values), Caller), TintNote(arguments));
+    }
+
+    // The colour was often there before the image, to stand in for it.
+    private string? TintNote(Arguments arguments)
+    {
+        return Pairs(arguments.Values).Any(value => value is { Key: $"{MaterialSurface.Name}.image", Value: not "" })
+               && Materials.Find(arguments.Name)?.Surface.Color is { } color && color != new MaterialColor(255, 255, 255)
+            ? $"Its colour {color} tints the image; {MaterialSurface.Name}.color= with nothing after it shows the image as it is."
+            : null;
     }
 
     public sealed class Arguments

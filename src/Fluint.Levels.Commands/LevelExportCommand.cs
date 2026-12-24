@@ -7,6 +7,8 @@
 using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Levels.Commands;
@@ -14,10 +16,17 @@ namespace Fluint.Levels.Commands;
 [Command("level-export", "Exports the current level for another engine, into the folder \"exports\" of the project. " +
                          "glb is the usual choice; it has everything in one file, and entities keep their properties as glTF extras.",
     Access = CommandAccess.Write)]
-public sealed class LevelExportCommand(LevelWorkspace? workspace = null, ILevelExport? export = null, IVirtualFileSystem? project = null, IPrefabs? prefabs = null)
+[CommandThread(CommandThread.Caller)]
+public sealed class LevelExportCommand(LevelWorkspace? workspace = null, ILevelExport? export = null, IVirtualFileSystem? project = null, IPrefabs? prefabs = null,
+    IMaterialImages? images = null, IMainThreadDispatcher? dispatcher = null)
     : LevelCommand<LevelExportCommand.Arguments>(workspace, prefabs)
 {
     protected override CommandResult Execute(Arguments arguments)
+    {
+        return WithImages(images, dispatcher, () => Export(arguments));
+    }
+
+    private CommandResult Export(Arguments arguments)
     {
         var result = Need(export).Export(Level, arguments.Format, new LevelExportOptions(arguments.Name, arguments.IncludeHidden, arguments.Triangulate));
 

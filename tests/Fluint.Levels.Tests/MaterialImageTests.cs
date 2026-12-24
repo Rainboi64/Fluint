@@ -10,6 +10,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
+using SharpGLTF.Schema2;
 using Xunit;
 
 namespace Fluint.Levels.Tests;
@@ -86,7 +87,8 @@ public sealed class MaterialImageTests : IDisposable
         var gone = WaitFor(() => Images.Find("wall") is { Problem: not null } image ? image : null);
         Assert.Null(gone.Pixels);
         Assert.Contains("no file \"textures/wall.png\"", gone.Problem);
-        Assert.Equal(gone.Problem, Assert.Single(Images.ProblemsIn(_level.Document)));
+        Assert.Empty(Images.ProblemsIn(_level.Document)); // The material says it already.
+        Assert.Contains("no file \"textures/wall.png\"", Assert.Single(Materials.ProblemsIn(_level.Document)));
 
         Write("wall", Plain(0, 255, 0));
         WaitFor(() => Images.Find("wall") is { Pixels: { } pixels, Problem: null } && pixels.Data[1] == 255 ? this : null);
@@ -118,6 +120,7 @@ public sealed class MaterialImageTests : IDisposable
         Assert.Null(Images.FileOf("wall"));
 
         Box("wall");
+        Assert.Equal(image.Problem, Assert.Single(Images.ProblemsIn(_level.Document)));
         var picture = Front();
         Assert.Contains(image.Problem, picture.Notes);
         Materials.Set("wall", [new("surface.image", "")], "tester");
@@ -312,6 +315,143 @@ public sealed class MaterialImageTests : IDisposable
         var image = Draw(new LevelViewOptions { CameraPosition = new(20, 20, 60), CameraTarget = new(20, 20, 0), Width = 200, Height = 200, Labels = LevelLabels.None });
         var shades = Enumerable.Range(0, 60 * 60).Select(i => image.Pixels[((70 + i / 60) * 200 + 70 + i % 60) * 4]).ToList();
         Assert.True(shades.Max() - shades.Min() < 12, $"{shades.Min()} to {shades.Max()}");
+    }
+
+    // ---- exports ----
+
+    [Theory]
+    [InlineData("glb")]
+    [InlineData("gltf")]
+    public void GltfHasEveryImageOnceAndShowsItInTheSamePlace(string format)
+    {
+        Rooms();
+        var result = _host.Export.Export(_level.Document, format, new LevelExportOptions("my level"));
+        Assert.Empty(result.Warnings);
+        Assert.Equal(format == "glb" ? ["my level.glb"] : ["my level.gltf", "my level.bin", "my level.floor.png", "my level.a_b.png"], result.Files.Select(file => file.Name));
+        var model = Save(result, folder => ModelRoot.Load(Path.Combine(folder, $"my level.{format}")));
+
+        // "wall" and "twin" have the same picture.
+        Assert.Equal(2, model.LogicalImages.Count);
+        Assert.Equal(2, model.LogicalTextures.Count);
+        var materials = model.LogicalMaterials.ToDictionary(material => material.Name);
+        Assert.Same(ImageOf("wall"), ImageOf("twin"));
+        Assert.Equal(Corners(), ImageOf("wall").Content.Content.ToArray());
+        Assert.Null(materials["paint"].FindChannel("BaseColor")!.Value.Texture);
+        Assert.Equal(new System.Numerics.Vector4(1), materials["wall"].FindChannel("BaseColor")!.Value.Color);
+        Assert.Equal(new System.Numerics.Vector4(1, 0, 0, 1), materials["twin"].FindChannel("BaseColor")!.Value.Color);
+        Assert.Equal(TextureWrapMode.REPEAT, materials["wall"].FindChannel("BaseColor")!.Value.Texture.Sampler.WrapS);
+
+        // What each corner shows, by its place in the world.
+        var seen = 0;
+        foreach (var node in model.LogicalNodes.Where(node => node.Mesh != null))
+        {
+            foreach (var primitive in node.Mesh.Primitives.Where(primitive => primitive.Material.Name == "wall"))
+            {
+                var (positions, normals, uvs) = (primitive.GetVertexAccessor("POSITION").AsVector3Array(), primitive.GetVertexAccessor("NORMAL").AsVector3Array(), primitive.GetVertexAccessor("TEXCOORD_0").AsVector2Array());
+                for (var i = 0; i < positions.Count; i++)
+                {
+                    var at = System.Numerics.Vector3.Transform(positions[i], node.WorldMatrix);
+                    if (System.Numerics.Vector3.TransformNormal(normals[i], node.WorldMatrix).Z > 0.9f && node.Name == "a")
+                    {
+                        Assert.Equal((at.X / 2, -at.Y / 0.5f), (uvs[i].X, uvs[i].Y)); // glTF counts from the top of the image down.
+                        seen++;
+                    }
+                }
+            }
+        }
+
+        Assert.Equal(4, seen);
+
+        Image ImageOf(string material)
+        {
+            return materials[material].FindChannel("BaseColor")!.Value.Texture.PrimaryImage;
+        }
+    }
+
+    [Fact]
+    public void ObjNamesTheImagesThatAreWrittenBesideIt()
+    {
+        Rooms();
+        var result = _host.Export.Export(_level.Document, "obj", new LevelExportOptions("house"));
+        Assert.Equal(["house.obj", "house.mtl", "house.floor.png", "house.a_b.png"], result.Files.Select(file => file.Name));
+        var library = System.Text.Encoding.UTF8.GetString(result.Files[1].Content);
+        Assert.Equal(["house.floor.png", "house.a_b.png", "house.a_b.png"], library.Split('\n').Where(line => line.StartsWith("map_Kd ")).Select(line => line[7..]));
+        Assert.Contains("newmtl wall\nKd 1 1 1\nillum 1\nmap_Kd", library);
+        Assert.Contains("newmtl twin\nKd 1 0 0\nillum 1\nmap_Kd", library);
+        Assert.Contains("newmtl paint\nKd 0.0667 0.1333 0.2\nillum 1\n", library);
+
+        // The south side of "a" is 4 x 2 m, and the image 2 x 0.5 m.
+        var lines = System.Text.Encoding.UTF8.GetString(result.Files[0].Content).Split('\n');
+        var positions = lines.Where(line => line.StartsWith("v ")).Select(Numbers).ToList();
+        var uvs = lines.Where(line => line.StartsWith("vt ")).Select(Numbers).ToList();
+        var normals = lines.Where(line => line.StartsWith("vn ")).Select(Numbers).ToList();
+        var south = lines.SkipWhile(line => line != "o a").TakeWhile(line => line != "o b").Where(line => line.StartsWith("f "))
+            .Select(line => line.Split(' ')[1..].Select(corner => corner.Split('/').Select(int.Parse).ToArray()).ToList()).Single(face => normals[face[0][2] - 1][2] > 0.9);
+        Assert.All(south, corner => Assert.Equal((positions[corner[0] - 1][0] / 2, positions[corner[0] - 1][1] / 0.5), (uvs[corner[1] - 1][0], uvs[corner[1] - 1][1])));
+
+        static double[] Numbers(string line)
+        {
+            return [.. line.Split(' ')[1..].Select(number => double.Parse(number, System.Globalization.CultureInfo.InvariantCulture))];
+        }
+    }
+
+    [Fact]
+    public void DifferentPicturesWithTheSameNameGetDifferentFiles()
+    {
+        Directory.CreateDirectory(Path.Combine(_folder, "textures/old"));
+        File.WriteAllBytes(Path.Combine(_folder, "textures/old/Wall.png"), Plain(1, 2, 3));
+        Make("wall", Corners());
+        Materials.Make(Values("other", ("surface.image", "textures/old/Wall.png")), "tester");
+        _level.Do("""[{"op": "create_box", "name": "a", "min": [0,0,0], "max": [1,1,1], "material": "wall"}, {"op": "create_box", "name": "b", "min": [2,0,0], "max": [3,1,1], "material": "other"}]""");
+        var files = _host.Export.Export(_level.Document, "obj").Files;
+        Assert.Equal(["level.Wall.png", "level.wall-2.png"], files.Skip(2).Select(file => file.Name));
+        Assert.Equal(Corners(), files[3].Content);
+    }
+
+    [Fact]
+    public void AnExportWithoutAnImageThatIsMissingSaysSoAndUsesTheColour()
+    {
+        Make("wall", "not a picture"u8.ToArray(), color: "#112233");
+        Box("wall");
+        foreach (var format in new[] { "glb", "gltf", "obj" })
+        {
+            var result = _host.Export.Export(_level.Document, format);
+            Assert.Contains("textures/wall.png", Assert.Single(result.Warnings));
+            Assert.DoesNotContain(result.Files, file => file.Name.EndsWith(".png"));
+        }
+
+        var scene = _host.Export.BuildScene(_level.Document);
+        Assert.Equal("#112233", scene.Colors["wall"].ToString());
+    }
+
+    // Four materials: two with the same picture, one with another and one with none.
+    private void Rooms()
+    {
+        Make("wall", Corners(), 2, 0.5f);
+        File.Move(Path.Combine(_folder, "textures/wall.png"), Path.Combine(_folder, "textures/a b.png"));
+        Materials.Set("wall", [new("surface.image", "textures/a b.png")], "tester");
+        Materials.Make(Values("twin", ("surface.image", "textures/a b.png"), ("surface.color", "#ff0000")), "tester");
+        Make("floor", Plain(10, 20, 30));
+        Materials.Make(Values("paint", ("surface.color", "#112233")), "tester");
+        _level.Do("""
+                  [{"op": "create_box", "name": "a", "min": [0,0,0], "max": [4,2,1], "material": "wall"},
+                   {"op": "set_material", "objects": ["a"], "faces": "up", "material": "floor"},
+                   {"op": "create_box", "name": "b", "min": [5,0,0], "max": [6,2,1], "material": "twin"},
+                   {"op": "set_material", "objects": ["b"], "faces": "up", "material": "paint"}]
+                  """);
+    }
+
+    private static T Save<T>(LevelExportResult result, Func<string, T> read)
+    {
+        var folder = Directory.CreateTempSubdirectory("fluint-export-").FullName;
+        foreach (var file in result.Files)
+        {
+            File.WriteAllBytes(Path.Combine(folder, file.Name), file.Content);
+        }
+
+        var read1 = read(folder);
+        Directory.Delete(folder, true);
+        return read1;
     }
 
     // ---- helpers ----

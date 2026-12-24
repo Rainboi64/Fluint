@@ -90,11 +90,15 @@ public sealed class ObjExporter : ILevelExporter
             }
         }
 
-        var library = new StringBuilder("# Fluint materials. The colours stand in for textures.\n");
+        var library = new StringBuilder(scene.Images.Count > 0 ? "# Fluint materials.\n" : "# Fluint materials. The colours stand in for textures.\n");
         foreach (var name in scene.Materials)
         {
             var color = scene.Colors.GetValueOrDefault(name);
             library.Append(CultureInfo.InvariantCulture, $"newmtl {materialNames[name]}\nKd {color.R / 255.0:0.####} {color.G / 255.0:0.####} {color.B / 255.0:0.####}\nillum 1\n");
+            if (scene.Images.TryGetValue(name, out var image))
+            {
+                library.Append("map_Kd ").Append(FileFor(image)).Append('\n');
+            }
         }
 
         var entities = scene.Nodes.Count(node => node.Kind == LevelObjectKind.Entity);
@@ -112,9 +116,15 @@ public sealed class ObjExporter : ILevelExporter
         return new LevelExportResult(
             [
                 new LevelExportFile(options.Name + ".obj", Encoding.UTF8.GetBytes(text.ToString())),
-                new LevelExportFile(options.Name + ".mtl", Encoding.UTF8.GetBytes(library.ToString()))
+                new LevelExportFile(options.Name + ".mtl", Encoding.UTF8.GetBytes(library.ToString())),
+                .. scene.Images.Values.Distinct().Select(image => new LevelExportFile(FileFor(image), image.Content))
             ],
             warnings);
+
+        string FileFor(ExportImage image)
+        {
+            return $"{Word(options.Name)}.{image.Name}";
+        }
     }
 
     private static void Line(StringBuilder text, string kind, Double3 value)
