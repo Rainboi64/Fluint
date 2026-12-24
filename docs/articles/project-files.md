@@ -5,9 +5,11 @@ A project is a normal folder, so Git works with it from the first day:
 ```
 house/
   .gitignore
+  .gitattributes
   levels/house.level
   prefabs/door.prefab
   textures/brick.png
+  chats/              what was said with agents, which they can read and not change
   exports/            made by level-export, ignored by Git
   pictures/           made by level-picture and map-screenshot, ignored by Git
   .trash/             deleted files, ignored by Git
@@ -58,9 +60,11 @@ A file has exactly one path, so paths can be compared as text.
 
 A file is first written beside its place and then moved over the old one, so nobody ever sees half a file.
 
-Deleting moves to `.trash/<date and time>/<path>`. To get something back, move it out by hand, or use `file-move` with the path that `file-delete` answered. The trash is never emptied by itself; delete the folder when you do not need it any more.
+Deleting moves to `.trash/<date and time>/<path>`. To get something back, move it out by hand, or use `file-move` with the path that `file-delete` answered. The trash is never emptied by itself. `trash-empty` or the button in the [Files panel](#the-files-panel) does it, and only for a person.
 
-The `.gitignore` is written together with the first folder of a project, if there is none. It is never changed afterwards. Fluint does not run Git.
+The `.gitignore` and the `.gitattributes` are written together with the first folder of a project, each if there is none. They are never changed afterwards. The second one keeps the line ends of `.level` and `.prefab` files the same on every system, so that Git on Windows does not show every line as changed. Fluint does not run Git.
+
+Agents cannot change anything in `chats`, however they try: every write, move and deletion that a command of an agent asks for is refused by `IVirtualFileSystem` itself. They can read it.
 
 ## Commands
 
@@ -71,8 +75,10 @@ The `.gitignore` is written together with the first folder of a project, if ther
 | `file-write <path> <text>` | writes `.level`, `.prefab`, `.json`, `.txt`, `.md` or `.csv` |
 | `file-move <from> <to>` | moves or renames, and brings back from the trash |
 | `file-delete <path>` | moves to the trash |
+| `folder-create <path>` | makes a folder, and those around it |
+| `trash-empty` | empties the trash for good; not for agents |
 
-Agents may use them all, so they are careful:
+Agents may use all of them but the last, so they are careful:
 
 - Only data can be written, no scripts or libraries, and a move cannot change the ending.
 - Nothing is replaced without `--overwrite`, and then the old file goes to the trash.

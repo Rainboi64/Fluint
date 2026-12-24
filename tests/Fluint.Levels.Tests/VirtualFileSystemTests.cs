@@ -262,6 +262,43 @@ public sealed class VirtualFileSystemTests : IDisposable
         Assert.Equal("invalid_path", Refused(() => Project.Move(".trash/../../x", "x")));
         Assert.Equal("invalid_path", Refused(() => Project.Move(".trash/.gitignore", "x")));
         Assert.Equal("invalid_path", Refused(() => Project.Move(".trash", "x")));
+        Assert.Equal(1, Project.CountTrash());
+    }
+
+    [Fact]
+    public void AnEmptyTrashIsEmptyAndLeavesEverythingElse()
+    {
+        Assert.Equal(0, Project.CountTrash());
+        Assert.Equal(0, Project.EmptyTrash());
+        Write("a.txt", "kept");
+        Write("b/c.txt");
+        Write("d.txt");
+        Project.Delete("b");
+        var last = Project.Delete("d.txt");
+        var outside = Directory.CreateDirectory(Path.Combine(_outside, "other")).FullName;
+        File.WriteAllText(Path.Combine(outside, "precious.txt"), "");
+        Directory.CreateSymbolicLink(Path.Combine(_folder, Path.GetDirectoryName(last)!, "link"), outside);
+
+        Assert.Equal(2, Project.CountTrash());
+        var before = Project.Revision;
+        Assert.Equal(2, Project.EmptyTrash());
+        Assert.True(Project.Revision > before);
+        Assert.Equal(0, Project.CountTrash());
+        Assert.Equal("file_not_found", Refused(() => Project.Move(last, "d.txt")));
+        Assert.Equal("kept", Read("a.txt"));
+        Assert.True(File.Exists(Path.Combine(outside, "precious.txt")));
+        Project.Delete("a.txt"); // It can be used again.
+        Assert.Equal(1, Project.CountTrash());
+    }
+
+    [Fact]
+    public void ATrashThatIsALinkIsNotTouched()
+    {
+        Write("a.txt");
+        Directory.CreateDirectory(Path.Combine(_outside, "other", "precious"));
+        Directory.CreateSymbolicLink(Path.Combine(_folder, ".trash"), Path.Combine(_outside, "other"));
+        Assert.Equal("invalid_path", Refused(() => Project.EmptyTrash()));
+        Assert.True(Directory.Exists(Path.Combine(_outside, "other", "precious")));
     }
 
     [Fact]
@@ -342,6 +379,7 @@ public sealed class VirtualFileSystemTests : IDisposable
         Assert.Contains("/exports/\n", text);
         Assert.Contains("/.trash/\n", text);
         Assert.DoesNotContain('\r', text);
+        Assert.Contains("\n*.level text eol=lf\n*.prefab text eol=lf\n", File.ReadAllText(Path.Combine(_folder, ".gitattributes")));
 
         File.WriteAllText(file, "mine");
         Write("prefabs/a.prefab");

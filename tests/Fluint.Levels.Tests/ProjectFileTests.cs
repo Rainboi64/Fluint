@@ -144,7 +144,7 @@ public sealed class ProjectFileTests : IDisposable
         Assert.Equal(Everything(level.Document), Everything(_host.Documents.Open("levels/new-house.level")));
 
         Assert.Equal(bytes, File.ReadAllBytes(file));
-        Assert.Equal([".gitignore", "levels", "new-house.fluint"], Directory.GetFileSystemEntries(_folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal([".gitattributes", ".gitignore", "levels", "new-house.fluint"], Directory.GetFileSystemEntries(_folder).Select(Path.GetFileName).Order(StringComparer.Ordinal));
 
         // A second time there is a newer text form, which must not be lost.
         var again = _host.Documents.Open("new-house.fluint");

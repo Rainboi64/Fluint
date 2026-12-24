@@ -18,6 +18,9 @@ internal static class ProjectPaths
     /// <summary>Where deleted files go. Only <c>Move</c> may name it, to bring something back.</summary>
     public const string Trash = ".trash";
 
+    /// <summary>What was said with agents. They must not be able to rewrite it.</summary>
+    public const string Chats = "chats";
+
     private const string Example = "Give one relative to the project, like \"textures/brick.png\".";
 
     // Windows gives these names to devices, with any ending: "aux.png" cannot be a file there.
