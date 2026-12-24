@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Fluint.Layer.Commands;
@@ -54,9 +55,17 @@ public sealed class LevelStatus(LevelWorkspace? workspace = null, IVirtualFileSy
             session.User,
             Kind = session.Kind.ToString().ToLowerInvariant(),
             Selected = session.SelectedObjects().Select(Level.NameOf).Take(20).ToList(),
-            Pointing = Pointing.Of(session),
+            Pointing = Pointing.Of(session.Work, Level),
             Looking = Looking.Of(session, Workspace.Map)
-        }).ToList();
+        }).Concat(FromElsewhere().Select(other => new
+        {
+            User = other.Person.NameOf(other.IsAgent),
+            Kind = other.IsAgent ? "agent" : "person",
+            Selected = other.Presence.Selected.Select(id => Level.Registry.TryGetEntity(id, out var entity) ? Level.NameOf(entity) : null)
+                .OfType<string>().Take(20).ToList(),
+            Pointing = Pointing.Of(Level.Sharing!.WorkOf(other.Person.Number, other.IsAgent), Level),
+            Looking = other.IsAgent ? null : Looking.Of(other.Presence)
+        })).ToList();
         foreach (var other in others)
         {
             text.Append($"\n{other.User} ({other.Kind}) also works here{(other.Selected.Count > 0 ? $" and has selected: {string.Join(", ", other.Selected)}" : "")}.{other.Pointing}{other.Looking}");
@@ -78,5 +87,17 @@ public sealed class LevelStatus(LevelWorkspace? workspace = null, IVirtualFileSy
             },
             Others = others
         }, text.ToString());
+    }
+
+    // The people of a shared level who sit at another program, and their agents that have done something.
+    private IEnumerable<(LevelPerson Person, bool IsAgent, LevelPresence Presence)> FromElsewhere()
+    {
+        return Level.Sharing is not { } sharing ? []
+            : from person in sharing.People
+              where person.Number != sharing.Me
+              from isAgent in (bool[])[false, true]
+              let presence = isAgent ? person.AgentPresence : person.Presence
+              where !isAgent || presence.Pointer != null
+              select (person, isAgent, presence);
     }
 }

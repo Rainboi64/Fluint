@@ -391,7 +391,7 @@ public sealed class MapWindow : IDisposable
             // Every view says where it is when it is drawn. One that is closed or behind another tab does not.
             HasSeveralViews = map.State.Panes.Count > 1;
             map.State.Panes.Clear();
-            var others = map.Others.All.Where(_ => !map.State.Others.AreHidden).Select(other => other.Session).SelectMany(session => session.Selection.Objects).ToList();
+            var others = map.Others.All.Where(_ => !map.State.Others.AreHidden).SelectMany(other => other.Selected).ToList();
             _renderer.Update(map.Scene, Palette, map.Session.Selection.Objects, others, map.IsDragging ? default : map.Hovered,
                 map.Edit.Block is { } block ? (block, map.Session.Selection, map.IsDragging ? [] : map.HoveredElements) : null, map.ChosenPiece, map.Session.Inside);
             return map.IsDragging;
@@ -428,7 +428,7 @@ public sealed class MapWindow : IDisposable
 
         var state = _controller.State.Others;
         var names = string.Join(", ", others.Select(other => other.Name));
-        var followed = others.FirstOrDefault(other => other.Session == state.Following);
+        var followed = others.FirstOrDefault(other => other.Work == state.Following);
         var text = followed != null ? Text("others.following", "Following {0}", followed.Name)
             : others.Count <= 2 ? names : Text("others.some", "{0} others", others.Count);
         var dots = others.Take(6).ToList();
@@ -455,11 +455,11 @@ public sealed class MapWindow : IDisposable
         ImGui.SetNextWindowPos(at + new Vector2(width + 8, 28), ImGuiCond.Always, new Vector2(1, 0)); // Under the names, which stay readable.
         if (ImGui.BeginPopup(popup, ImGuiWindowFlags.NoMove))
         {
-            foreach (var other in others.Where(other => other.Session.Kind == LevelUserKind.Agent))
+            foreach (var other in others.Where(other => other.IsAgent || other.IsElsewhere))
             {
                 if (ImGui.MenuItem($"{Text("others.follow", "Follow {0} in the 3D view", other.Name)}###{other.Name}", "", other == followed))
                 {
-                    state.Following = other == followed ? null : other.Session;
+                    state.Following = other == followed ? null : other.Work;
                     state.AreHidden = false;
                 }
             }
