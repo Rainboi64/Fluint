@@ -39,6 +39,17 @@ internal static class Texts
         };
     }
 
+    public static string NameOf(this ILocalizationManager? texts, LevelView view)
+    {
+        return view switch
+        {
+            LevelView.Top => texts.Text("view.top", "Top"),
+            LevelView.Front => texts.Text("view.front", "Front"),
+            LevelView.Side => texts.Text("view.side", "Side"),
+            _ => texts.Text("view.3d", "3D")
+        };
+    }
+
     /// <summary>"4 corners", with the right word for one.</summary>
     public static string Count(this ILocalizationManager? texts, ElementKind kind, int count)
     {

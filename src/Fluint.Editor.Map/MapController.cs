@@ -109,6 +109,13 @@ public sealed class MapController : IMapContext
         get;
     }
 
+    /// <summary>How the views draw the level. Set by the window; without one there is nothing to choose.</summary>
+    public LookChoice? Looks
+    {
+        get;
+        set;
+    }
+
     /// <summary>Working inside of one block.</summary>
     public EditMode Edit
     {
@@ -212,6 +219,13 @@ public sealed class MapController : IMapContext
 
     /// <summary>The view in which the menu of the selection opens in this frame, because of a right click, or null.</summary>
     public LevelView? MenuView
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>The view in which the menu with the looks opens in this frame, because of a click on the words in its corner, or null.</summary>
+    public LevelView? LookMenuView
     {
         get;
         private set;
@@ -575,7 +589,7 @@ public sealed class MapController : IMapContext
         GridStep = Session.Grid.Snap && !(keyboard && input.IsCommandHeld()) ? Session.Grid.Size : 0;
         Hovered = StableId.None;
         HoveredElements = [];
-        MenuView = null;
+        (MenuView, LookMenuView) = (null, null);
 
         // With Command, scrolling always zooms. While flying, the wheel sets the speed.
         var takesScroll = HasPointer && under == View.Kind && keyboard && !input.IsCommandHeld() && !_navigation.IsBusy
@@ -615,13 +629,19 @@ public sealed class MapController : IMapContext
 
         // The path at the top of a view is over the level. A drag that ends there belongs to the tool.
         var isClicked = input.IsMouseButtonJustPressed(MouseButton.Left);
-        if (HasPointer && (isClicked || (!isHeld && !JustReleased(input))) && Inside.StepAt(View.Kind, Pointer) is { } step)
+        var isFree = HasPointer && (isClicked || (!isHeld && !JustReleased(input)));
+        if (isFree && Inside.StepAt(View.Kind, Pointer) is { } step)
         {
             frame.ConsumeMouse();
             if (isClicked)
             {
                 Inside.GoTo(step);
             }
+        }
+        else if (isFree && Looks?.IsAt(View.Kind, Pointer) == true)
+        {
+            frame.ConsumeMouse();
+            LookMenuView = isClicked ? View.Kind : null;
         }
 
         Ask(tool => { tool.Update(this, frame); return ""; });

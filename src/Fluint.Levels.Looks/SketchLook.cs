@@ -80,7 +80,7 @@ public sealed class SketchLook : IViewLook
                          discard;
                      }
                      vec3 waves = waver(there);
-                     vec2 one_pixel = frame_scale / frame_size;
+                     vec2 one_pixel = frame_scale / frame_size * vec2(1.0, UP);
                      vec4 fill = texture(input1, place - waves.zx * 2.6 * one_pixel);
                      float first = texture(input2, place + waves.xy * 2.4 * one_pixel).a;
                      float second = texture(input2, place + waves.yz * 3.2 * one_pixel).a;

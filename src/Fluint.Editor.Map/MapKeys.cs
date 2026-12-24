@@ -50,6 +50,9 @@ public sealed class MapKeys
     public const string Frame = "map.show_selection", Maximise = "map.one_view", GridSmaller = "map.grid.smaller",
         GridLarger = "map.grid.larger", Snap = "map.grid.snap";
 
+    /// <summary>The view under the mouse gets the next look in the list.</summary>
+    public const string NextLook = "map.look.next";
+
     /// <summary>The selection follows the mouse until a click. See <see cref="KeyTransform" />.</summary>
     public const string Move = "map.move", Rotate = "map.rotate", Scale = "map.scale";
 
@@ -83,7 +86,7 @@ public sealed class MapKeys
         (SelectAll, [Key.LeftControl, Key.A], []), (SelectNothing, [Key.Escape], []),
         (Group, [Key.LeftControl, Key.G], []), (Ungroup, [Key.LeftControl, Key.LeftShift, Key.G], []),
         (Hide, [Key.H], []), (ShowAll, [Key.LeftAlt, Key.H], []),
-        (Frame, [Key.F], []), (Maximise, [Key.Space], []),
+        (Frame, [Key.F], []), (Maximise, [Key.Space], []), (NextLook, [Key.L], []),
         (GridSmaller, [Key.LeftBracket], []), (GridLarger, [Key.RightBracket], []), (Snap, [Key.LeftShift, Key.Tab], []),
         (Move, [Key.G], []), (Rotate, [Key.R], []), (Scale, [Key.S], []),
         (AxisX, [Key.X], []), (AxisY, [Key.Y], []), (AxisZ, [Key.Z], []),

@@ -54,7 +54,7 @@ public sealed class XrayLook : IViewLook
             // A face seen from the side is longer to look through.
             Shader = "out_color = vec4(mix(color, theme_text, 0.2) * light(normal), mix(0.3, 0.12, abs(dot(normal, normalize(u_forward.xyz)))));"
         });
-        frame.DrawLines(new LinePass { Test = LookDepth.Any, Opacity = 0.5f, Fading = frame.IsInside ? null : new LineFading(1, 5) });
+        frame.DrawLines(new LinePass { Test = LookDepth.Any, Opacity = 0.5f, Fading = frame.IsInside ? null : LineFading.Usual });
     }
 }
 
@@ -63,6 +63,6 @@ internal static class Edges
     /// <summary>The edges that can be seen, a little weaker than the faces they belong to.</summary>
     public static void DrawEdges(this IViewFrame frame)
     {
-        frame.DrawLines(new LinePass { Opacity = frame.IsInside ? 0.8f : 0.32f, Fading = frame.IsInside ? null : new LineFading(1, 5) });
+        frame.DrawLines(new LinePass { Opacity = frame.IsInside ? 0.8f : 0.32f, Fading = frame.IsInside ? null : LineFading.Usual });
     }
 }

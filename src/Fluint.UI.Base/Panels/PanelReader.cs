@@ -244,7 +244,7 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
             using (Disabled(!item.IsEnabled))
             using (item.IsPersonOnly ? PersonOnly() : null)
             {
-                chosen = IsPressed(Add(new PanelControl(PanelControlKind.MenuItem, name, item.Label))) ? item.Id : chosen;
+                chosen = IsPressed(Add(new PanelControl(PanelControlKind.MenuItem, name, item.Label) { Value = item.IsChosen ? true : null })) ? item.Id : chosen;
             }
         }
 

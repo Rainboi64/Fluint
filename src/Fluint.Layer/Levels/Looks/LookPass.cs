@@ -54,6 +54,7 @@ public enum LookDepth
 ///         <item><term><c>input0</c> to <c>input7</c></term><description>The <see cref="Inputs" />, for <c>texture(input0, place)</c> with a <c>place</c> from 0 to 1, or <c>texelFetch</c>.</description></item>
 ///         <item><term><c>vec2 place</c></term><description><c>pixel</c> as such a place.</description></item>
 ///         <item><term><c>values[0]</c> to <c>values[7]</c></term><description>The <see cref="Values" />.</description></item>
+///         <item><term><c>UP</c></term><description>1 where the first row of a picture is at the bottom, -1 where it is at the top. For something that moves up and down in <c>place</c> only.</description></item>
 ///         <item><term><c>frame_size, frame_scale, frame_time</c></term><description>Pixels of the view, pixels per point, seconds.</description></item>
 ///         <item><term><c>frame_flat</c></term><description>Whether it is a flat view.</description></item>
 ///         <item><term><c>frame_near, frame_far</c></term><description>The depths between which the level is.</description></item>

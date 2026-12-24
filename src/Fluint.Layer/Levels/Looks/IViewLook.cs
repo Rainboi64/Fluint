@@ -36,7 +36,7 @@ public interface IViewLook : IModule
 
 /// <summary>What a look is called. Every <see cref="IViewLook" /> needs one.</summary>
 /// <param name="name">For commands and settings: lowercase and unique.</param>
-/// <param name="title">For people, in English. Translations have the key <c>look.</c> and then the name.</param>
+/// <param name="title">For people, in English. Translations have the key <c>map.look.</c> and then the name.</param>
 /// <param name="order">Its place in the list, smallest first.</param>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class ViewLookAttribute(string name, string title, int order) : Attribute

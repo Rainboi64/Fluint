@@ -187,8 +187,8 @@ internal sealed class MapRenderer : IDisposable
         init;
     } = () => [];
 
-    /// <summary>Hears about a look that cannot be drawn, once: its name, and what is wrong with it.</summary>
-    public Action<string, Exception>? Failed
+    /// <summary>Hears about a look that cannot be drawn, once, and what is wrong with it.</summary>
+    public Action<ViewLookEntry, Exception>? Failed
     {
         get;
         init;
@@ -537,7 +537,7 @@ internal sealed class MapRenderer : IDisposable
             {
                 // Whatever is wrong with it, the person has to be able to go on. It gets another chance when its module is replaced.
                 _broken.Add(number);
-                Failed?.Invoke(entry.Name, exception);
+                Failed?.Invoke(entry, exception);
                 entry = Find(ViewLooks.Materials);
             }
         }

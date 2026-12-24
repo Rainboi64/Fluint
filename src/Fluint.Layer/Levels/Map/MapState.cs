@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Levels.Map;
@@ -101,6 +102,25 @@ public sealed class MapState
     {
         get;
         set;
+    }
+
+    /// <summary>What was chosen for how views draw the level: the name of an <see cref="IViewLook" /> by <see cref="MapView.NameOf" />. The others have their default.</summary>
+    /// <remarks>The editor keeps it for this person, not in the level.</remarks>
+    public Dictionary<string, string> Looks
+    {
+        get;
+    } = [];
+
+    /// <summary>What is wrong with looks that could not be drawn, by their name. Written by the editor.</summary>
+    public Dictionary<string, string> LookProblems
+    {
+        get;
+    } = [];
+
+    /// <summary>The name of the look that a view should have. A view shows the materials when there is no such look, or when it does not work.</summary>
+    public string LookOf(LevelView view)
+    {
+        return Looks.GetValueOrDefault(MapView.NameOf(view)) ?? ViewLooks.DefaultOf(view);
     }
 
     public MapGizmo Gizmo

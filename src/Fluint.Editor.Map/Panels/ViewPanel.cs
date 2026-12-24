@@ -24,6 +24,9 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
 {
     private const float LeastSpacing = 9;
 
+    // Over faces that hide the grid it is drawn once more, faintly.
+    private const float CoveredGrid = 0.35f;
+
     public override string Id => IdOf(kind);
 
     public override bool IsView => true;
@@ -44,6 +47,7 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
         }
 
         window.Menu.Show(ui, map.MenuView == kind);
+        window.Looks.Show(ui, kind, map.LookMenuView == kind);
     }
 
     private void Draw(ICanvas canvas, MapWindow window)
@@ -59,7 +63,12 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
             DrawGrid(canvas, view, step);
         }
 
-        canvas.Image(window.Renderer.Draw(view, canvas.Scale, step), Vector2.Zero, canvas.Size);
+        canvas.Image(window.Renderer.Draw(view, canvas.Scale, step, map.State.LookOf(kind)), Vector2.Zero, canvas.Size);
+        if (view.IsFlat && window.Renderer.IsCovering(kind))
+        {
+            DrawGrid(canvas, view, step, CoveredGrid);
+        }
+
         if (map.Document.IsPrefab)
         {
             DrawZero(canvas, view);
@@ -67,6 +76,7 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
 
         map.Draw(new MapPainter(canvas, view));
         DrawAxes(canvas, view);
+        window.Looks.Draw(canvas, kind, Title);
         // In Edit mode every view has a frame in the colour of what is picked, so that nobody has to wonder.
         if (map.Edit.IsOn || (map.State.ActiveView == kind && window.HasSeveralViews))
         {
@@ -83,7 +93,7 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
     // Grid
     // ---------------------------------------------------------------------------------------------------------
 
-    private static void DrawGrid(ICanvas canvas, MapView view, float size)
+    private static void DrawGrid(ICanvas canvas, MapView view, float size, float strength = 1)
     {
         var levels = GridSteps(size).Where(step => step / view.Camera.Zoom >= LeastSpacing).Take(3).ToList();
         ReadOnlySpan<ThemeColor> colors = [ThemeColor.GridMinor, ThemeColor.GridMajor, ThemeColor.GridCoarse];
@@ -135,7 +145,7 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
             var to = from + Math.Max(1, MathF.Floor(density)) / density;
             var (min, max) = (Vector2.Zero, canvas.Size);
             (min[direction], max[direction]) = (from, to);
-            canvas.Fill(min, max, color, opacity);
+            canvas.Fill(min, max, color, opacity * strength);
         }
     }
 
@@ -236,20 +246,20 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
 
 public sealed class TopPanel(ModulePacket packet, ILocalizationManager texts) : ViewPanel(LevelView.Top, packet, texts)
 {
-    public override string Title => Text("view.top", "Top");
+    public override string Title => Texts.NameOf(LevelView.Top);
 }
 
 public sealed class SpatialPanel(ModulePacket packet, ILocalizationManager texts) : ViewPanel(LevelView.Perspective, packet, texts)
 {
-    public override string Title => Text("view.3d", "3D");
+    public override string Title => Texts.NameOf(LevelView.Perspective);
 }
 
 public sealed class FrontPanel(ModulePacket packet, ILocalizationManager texts) : ViewPanel(LevelView.Front, packet, texts)
 {
-    public override string Title => Text("view.front", "Front");
+    public override string Title => Texts.NameOf(LevelView.Front);
 }
 
 public sealed class SidePanel(ModulePacket packet, ILocalizationManager texts) : ViewPanel(LevelView.Side, packet, texts)
 {
-    public override string Title => Text("view.side", "Side");
+    public override string Title => Texts.NameOf(LevelView.Side);
 }
