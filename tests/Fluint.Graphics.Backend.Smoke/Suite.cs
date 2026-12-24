@@ -79,6 +79,25 @@ internal sealed class Suite
         public Vector4 Style;
     }
 
+    // The same for its faces with an image.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SkinConstants
+    {
+        public ModelViewProjection Matrices;
+        public Vector4 Tint;
+        public Vector4 Light;
+        public Vector4 Shades;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct SkinVertex
+    {
+        public Vector3 Position;
+        public Vector2 Uv;
+        public Vector3 Normal;
+        public Vector3 Tangent;
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private struct PositionUv
     {
@@ -123,6 +142,7 @@ internal sealed class Suite
         Check("sampler overrides the texture's addressing", SamplerOverridesAddressing);
         Check("short texture data is rejected instead of read out of bounds", ShortTextureDataRejected);
         Check("line shaders: structured buffer, blending", LineShaders);
+        Check("shaders for faces with an image: place, repeat, tint and light", SkinShaders);
         Check("debug shaders: coloured line list", DebugShaders);
         Check("a constant buffer smaller than the shader block is reported", SmallConstantBufferReported);
         Check("a draw without its constant buffer is reported", MissingConstantBufferReported);
@@ -573,6 +593,57 @@ internal sealed class Suite
         if (!foundRim)
         {
             throw new Exception("no blended rim found above the line; the edge is not anti-aliased");
+        }
+    }
+
+    private void SkinShaders()
+    {
+        using var vertexShader = _factory.CreateShader(ShaderStage.Vertex, MapShaders.SkinVertex, VertexType.PositionTextureNormalTangent, []);
+        using var pixelShader = _factory.CreateShader(ShaderStage.Pixel, MapShaders.SkinPixel, VertexType.PositionTextureNormalTangent, []);
+        using var rasterizer = _factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, false, false, false);
+        using var pipeline = _factory.CreatePipeline(vertexShader, pixelShader, vertexShader.InputLayout, null, null,
+            rasterizer, _viewport, PrimitiveTopology.TriangleList);
+        using var repeating = _factory.CreateSampler(TextureAddressMode.Wrap, TextureAddressMode.Wrap, Filter.Nearest, ComparisonFunction.Never);
+        using var texture = _factory.CreateTextureFactory().CreateTexture(2, 2, Format.R8G8B8A8UNorm);
+        texture.SetData(new byte[] { 255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255 });
+
+        // Light only from everywhere: half of it. The tint takes a fifth of the red away.
+        var settings = new SkinConstants
+        {
+            Matrices = new ModelViewProjection(Matrix.Identity, Matrix.Identity, Matrix.Identity),
+            Tint = new Vector4(0.8f, 1, 1, 1), Light = new Vector4(0, 0, 1, 0.5f), Shades = new Vector4(0, 0, 0.1f, 0)
+        };
+        using var constants = _factory.CreateConstantBuffer(settings);
+
+        // As the map editor has it: v grows downwards, so the first row of the image is at the top. It is seen twice across.
+        using var vertices = _factory.CreateVertexBuffer(new[]
+        {
+            Corner(-1, -1), Corner(1, -1), Corner(1, 1), Corner(-1, -1), Corner(1, 1), Corner(-1, 1)
+        });
+
+        var list = BeginFrame(Blue);
+        list.Begin("Skins", pipeline);
+        list.SetConstantBuffer(constants, 0);
+        list.UpdateConstantBuffer(constants, settings);
+        list.SetTexture(texture.View, 0);
+        list.SetSampler(repeating, 0);
+        list.SetVertexBuffer(vertices);
+        list.Draw(6);
+        list.SetSampler(null, 0);
+        list.End();
+        list.Submit();
+
+        var pixels = ReadTarget();
+        Expect(pixels, 8, 16, 102, 0, 0, 255, "top left: the first texel");
+        Expect(pixels, 24, 16, 0, 128, 0, 255, "right of it: the second");
+        Expect(pixels, 40, 16, 102, 0, 0, 255, "the first again");
+        Expect(pixels, 8, 48, 0, 0, 128, 255, "below: the second row");
+        Expect(pixels, 24, 48, 102, 128, 128, 255, "white in the colour of the tint");
+        return;
+
+        static SkinVertex Corner(float x, float y)
+        {
+            return new SkinVertex { Position = new Vector3(x, y, 0), Uv = new Vector2(x + 1, (1 - y) / 2), Normal = new Vector3(0, 0, 1) };
         }
     }
 

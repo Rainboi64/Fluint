@@ -594,6 +594,47 @@ public sealed class MaterialImageTests : IDisposable
         return read1;
     }
 
+    // ---- the samples ----
+
+    [Fact]
+    public void TheSamplesWork_AndTheirImagesRepeatWithoutASeam()
+    {
+        var folder = AppContext.BaseDirectory;
+        while (!Directory.Exists(Path.Combine(folder, "samples/materials")))
+        {
+            folder = Path.GetDirectoryName(folder)!;
+        }
+
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(folder, "samples/materials"), "*", SearchOption.AllDirectories))
+        {
+            var copy = Path.Combine(_folder, Path.GetRelativePath(Path.Combine(folder, "samples/materials"), file));
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            File.Copy(file, copy, true);
+        }
+
+        foreach (var name in (string[])["brick", "planks", "grass"])
+        {
+            Assert.Empty(Materials.Find(name)!.Problems);
+            var image = Images.Load(name)!;
+            Assert.Null(image.Problem);
+            var pixels = image.Pixels!;
+            // From the last column to the first it changes no more than between two columns inside, and the same for rows.
+            Assert.True(Step(pixels.Width - 1, true) <= Enumerable.Range(0, pixels.Width - 1).Max(x => Step(x, true)) * 1.1);
+            Assert.True(Step(pixels.Height - 1, false) <= Enumerable.Range(0, pixels.Height - 1).Max(y => Step(y, false)) * 1.1);
+
+            double Step(int at, bool across)
+            {
+                return Enumerable.Range(0, across ? pixels.Height : pixels.Width).Average(other =>
+                    Math.Abs(across ? Red(at, other) - Red((at + 1) % pixels.Width, other) : Red(other, at) - Red(other, (at + 1) % pixels.Height)));
+            }
+
+            int Red(int x, int y)
+            {
+                return pixels.Data[(y * pixels.Width + x) * 4];
+            }
+        }
+    }
+
     // ---- helpers ----
 
     /// <summary>Red, green / blue, white.</summary>

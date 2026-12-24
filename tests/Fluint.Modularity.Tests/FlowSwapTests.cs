@@ -44,11 +44,11 @@ public class FlowSwapTests
     }
 
     /// <summary>The real module, but from the module store, so that it can leave again.</summary>
-    private static void Load(Lab lab, string module, string note = "1")
+    internal static void Load(Lab lab, string module, string note = "1")
     {
         var version = lab.Store.AddVersion(module, new Dictionary<string, byte[]>
         {
-            [$"{module}.dll"] = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "flows", $"{module}.dll")),
+            [$"{module}.dll"] = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "swapped", $"{module}.dll")),
             ["note.txt"] = Encoding.UTF8.GetBytes(note)
         });
         var report = lab.Swapper.Swap(module, version);
