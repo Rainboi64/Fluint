@@ -16,7 +16,7 @@
 {"name":"ease","box":"get:Catch","at":[14,424]}
 {"name":"fill","box":"set:Fuel","from":{"to":"is something"},"at":[340,560],"then":"start"}
 {"name":"fire","box":"get:Fire","at":[40,118]}
-{"name":"flame","box":"show-block","set":{"material":"fire","size":1.04},"at":[340,880]}
+{"name":"flame","box":"show-cell","set":{"material":"fire","size":1.04},"at":[340,880]}
 {"name":"fuel","box":"get:Fuel","at":[150,252]}
 {"name":"is something","box":"is-something-at","from":{"at":"at first.cell"},"at":[180,620]}
 {"name":"light","box":"set:Fire","set":{"to":true},"at":[588,226]}

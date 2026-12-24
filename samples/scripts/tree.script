@@ -2,17 +2,17 @@
 {"variable":"Length","type":"number","default":2,"setting":true,"min":0.01,"max":100,"about":"How long the trunk is, in metres."}
 {"variable":"Steps left","type":"whole","default":5,"setting":true,"min":0,"max":12,"about":"How often it branches."}
 {"function":"Branch","about":"A piece of wood with smaller ones on its top.","takes":[{"name":"Place","type":"place"},{"name":"Length","type":"number","default":2},{"name":"Steps left","type":"whole","default":5}]}
+{"name":"Branch","box":"call:Branch","from":{"Length":"first length","Place":"grow.place","Steps left":"first steps"},"at":[220,24]}
 {"name":"first length","box":"get:Length","at":[12,120]}
 {"name":"first steps","box":"get:Steps left","at":[12,170]}
-{"name":"grow","box":"grow-from-point","at":[12,24],"then":"trunk"}
-{"name":"trunk","box":"call:Branch","from":{"Length":"first length","Place":"grow.place","Steps left":"first steps"},"at":[220,24]}
-{"in":"Branch","name":"around","box":"times","from":{"a":"three.number"},"set":{"b":120},"at":[352,176]}
+{"name":"grow","box":"grow-from-point","at":[12,24],"then":"Branch"}
+{"in":"Branch","name":"Branch","box":"call:Branch","from":{"Length":"shorter","Place":"leaning","Steps left":"one less"},"at":[556,276]}
+{"in":"Branch","name":"around","box":"times","set":{"b":120},"from":{"a":"three.number"},"at":[352,176]}
 {"in":"Branch","name":"begin","box":"function","at":[12,24],"then":"wood"}
 {"in":"Branch","name":"go on","box":"if","from":{"is":"steps are left"},"at":[352,24],"then":{"yes":"three"}}
-{"in":"Branch","name":"leaning","box":"turn","from":{"around":"around","from":"wood.top"},"set":{"tilt":35},"at":[352,276]}
-{"in":"Branch","name":"next","box":"call:Branch","from":{"Length":"shorter","Place":"leaning","Steps left":"one less"},"at":[556,276]}
-{"in":"Branch","name":"one less","box":"minus","from":{"a":"begin.Steps left"},"set":{"b":1},"at":[178,376]}
-{"in":"Branch","name":"shorter","box":"times","from":{"a":"begin.Length"},"set":{"b":0.7},"at":[178,276]}
-{"in":"Branch","name":"steps are left","box":"more-than","from":{"a":"begin.Steps left"},"set":{"b":0},"at":[178,176]}
-{"in":"Branch","name":"three","box":"repeat","set":{"times":3},"at":[496,24],"then":{"each":"next"}}
-{"in":"Branch","name":"wood","box":"make-block","from":{"at":"begin.Place","long":"begin.Length"},"set":{"material":"wood","thick":0.2},"at":[178,24],"then":"go on"}
+{"in":"Branch","name":"leaning","box":"turn","set":{"tilt":35},"from":{"around":"around","from":"wood.top"},"at":[352,276]}
+{"in":"Branch","name":"one less","box":"minus","set":{"b":1},"from":{"a":"begin.Steps left"},"at":[178,376]}
+{"in":"Branch","name":"shorter","box":"times","set":{"b":0.7},"from":{"a":"begin.Length"},"at":[178,276]}
+{"in":"Branch","name":"steps are left","box":"more-than","set":{"b":0},"from":{"a":"begin.Steps left"},"at":[178,176]}
+{"in":"Branch","name":"three","box":"repeat","set":{"times":3},"at":[496,24],"then":{"each":"Branch"}}
+{"in":"Branch","name":"wood","box":"make-block","set":{"material":"wood","thick":0.2},"from":{"at":"begin.Place","long":"begin.Length"},"at":[178,24],"then":"go on"}
