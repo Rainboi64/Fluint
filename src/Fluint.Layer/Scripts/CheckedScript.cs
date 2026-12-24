@@ -302,7 +302,9 @@ public abstract record CheckedValue(ScriptType Type)
     public sealed record Converted(ScriptType Type, CheckedValue From) : CheckedValue(Type);
 
     /// <summary>The cell or the block that the event runs for.</summary>
-    public sealed record Own(ScriptType Type) : CheckedValue(Type);
+    /// <param name="Type">A cell or a block.</param>
+    /// <param name="OrNone">Whether it is none when the event does not run for one. Otherwise that is a mistake.</param>
+    public sealed record Own(ScriptType Type, bool OrNone = false) : CheckedValue(Type);
 
     /// <summary>One word of an enumeration in C#.</summary>
     public sealed record Choice(object Value) : CheckedValue(ScriptTypes.Text);

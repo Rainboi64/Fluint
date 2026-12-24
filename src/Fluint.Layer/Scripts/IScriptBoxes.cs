@@ -133,10 +133,11 @@ public readonly record struct ScriptClock(double? Last, double Now, double Beat)
     /// <summary>For something that happens one time.</summary>
     public double? Once => Last == null ? Now : null;
 
-    /// <summary>For something that happens now and then again after this time.</summary>
+    /// <summary>For something that happens again and again. The first time is this long after the start.</summary>
     public double? Every(double seconds)
     {
-        return Last == null ? Now : Last + seconds;
+        // One that is added later keeps to the same times as if it had been there from the start.
+        return Last + seconds ?? (Math.Floor(Now / seconds + 1e-9) + 1) * seconds;
     }
 }
 
@@ -272,6 +273,13 @@ public sealed record ScriptInput(string Name, string Type, string About)
 
     /// <summary>Whether the box does not work without it.</summary>
     public bool IsNeeded
+    {
+        get;
+        init;
+    }
+
+    /// <summary>For a cell or a block: whether it can be none when the event does not run for one.</summary>
+    public bool CanBeNone
     {
         get;
         init;

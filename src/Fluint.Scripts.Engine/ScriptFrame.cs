@@ -1,0 +1,416 @@
+//
+// ScriptFrame.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading;
+using Fluint.Layer.Flows;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
+
+namespace Fluint.Scripts.Engine;
+
+/// <summary>What one part of the work wants to change. The parts are put together in their order, whichever core was faster.</summary>
+internal sealed class ScriptPart
+{
+    private readonly Dictionary<(int Run, int Block, FlowRequestKind Kind, string What), int> _latest = [];
+
+    /// <summary>What was added to variables of the script.</summary>
+    public double[] Adds = [];
+
+    public List<FlowRequest> Requests
+    {
+        get;
+    } = [];
+
+    public List<(string Box, FlowShape Shape)> Shows
+    {
+        get;
+    } = [];
+
+    public List<GrownPiece> Pieces
+    {
+        get;
+    } = [];
+
+    /// <summary>What was set in other cells than the own one, by variable.</summary>
+    public Dictionary<int, FlowOutput> Cells
+    {
+        get;
+    } = [];
+
+    /// <summary>What was added to other cells.</summary>
+    public List<(int Variable, int Cell, double By)> CellAdds
+    {
+        get;
+    } = [];
+
+    /// <param name="variables">How many the script has now.</param>
+    public void Clear(int variables)
+    {
+        if (Adds.Length == variables)
+        {
+            Array.Clear(Adds);
+        }
+        else
+        {
+            Adds = new double[variables];
+            Cells.Clear();
+        }
+
+        Requests.Clear();
+        Shows.Clear();
+        Pieces.Clear();
+        CellAdds.Clear();
+        _latest.Clear();
+        foreach (var output in Cells.Values)
+        {
+            output.Clear();
+        }
+    }
+
+    /// <summary>Of two changes that one run makes to the same thing, the later one counts.</summary>
+    public void Ask(int run, in FlowRequest request)
+    {
+        var key = (run, request.Block, request.Kind, request.Kind == FlowRequestKind.Property ? request.Text : "");
+        if (_latest.TryGetValue(key, out var index))
+        {
+            Requests[index] = request;
+            return;
+        }
+
+        _latest.Add(key, Requests.Count);
+        Requests.Add(request);
+    }
+}
+
+/// <summary>What the code of a script works with. Every core has its own.</summary>
+/// <remarks>The fields are read and written by the code that <see cref="BodyCompiler" /> makes.</remarks>
+internal sealed class ScriptFrame : IScript, IScriptChanges
+{
+    /// <summary>The cells as they were before this moment, by variable.</summary>
+    public readonly Array?[] Cells;
+
+    public readonly Delegate[] Functions;
+
+    /// <summary>The cells as they will be, by variable.</summary>
+    public readonly Array?[] Next;
+
+    /// <summary>The variables of the script.</summary>
+    public readonly Slot?[] Slots;
+
+    /// <summary>For boxes that look at many cells.</summary>
+    public readonly object[] Views;
+
+    private readonly ScriptProgram _program;
+    private readonly ScriptSimulation _run;
+    private readonly int _steps;
+    private readonly int _calls;
+    private List<int>? _found;
+
+    /// <summary>The box that is running, as a number of <see cref="ScriptProgram.Labels" />. For messages.</summary>
+    public int Box;
+
+    /// <summary>How many functions are inside each other.</summary>
+    public int Depth;
+
+    /// <summary>The numbers of the blocks that an event runs for.</summary>
+    public int[] Ids = [];
+
+    /// <summary>How many steps this run of the event still has.</summary>
+    public int Left;
+
+    /// <summary>The cell or block that the event runs for, or -1.</summary>
+    public int Own;
+
+    /// <summary>For chance: another one for every event and moment.</summary>
+    public ulong Seed;
+
+    public ScriptPart Part = null!;
+
+    public ScriptFrame(ScriptSimulation run, ScriptProgram program, Slot?[] slots, Array?[] cells, Array?[] next)
+    {
+        _run = run;
+        _program = program;
+        _steps = run.Limits.StepsPerRun;
+        _calls = run.Limits.Calls;
+        Functions = program.Functions;
+        Slots = slots;
+        Cells = cells;
+        Next = next;
+        Views = [.. program.Views.Select(view => Activator.CreateInstance(view.Clr, run.Grid!, program.Script.Variables[view.Variable].Layer)!)];
+        Forgets = [.. Views.Select(view => view.GetType().GetMethod(nameof(ScriptCells<int>.Forget))!.CreateDelegate<Action>(view))];
+    }
+
+    /// <summary>Tells the views that cells have changed.</summary>
+    public Action[] Forgets
+    {
+        get;
+    }
+
+    /// <summary>Whether it is in the code of a script right now.</summary>
+    public volatile bool IsWorking;
+
+    public string Label => _program.Labels[Box];
+
+    public double Time => FlowTime.ToSeconds(_run.Now);
+
+    public double Beat => _program.Script.Beat;
+
+    public FlowGridInfo Grid => _run.Grid?.Info ?? throw Mistake("The script has no grid.", "Add one to its first line: \"grid\":{\"size\":[32,1,32],\"cell\":1}.");
+
+    public GrownFrom? GrownFrom => _run.GrownFrom;
+
+    public CancellationToken Stopping => _run.Stopping;
+
+    public IScriptChanges Change => this;
+
+    // ---------------------------------------------------------------------------------------------------------
+    // For the code
+    // ---------------------------------------------------------------------------------------------------------
+
+    /// <summary>Before every run of an event.</summary>
+    public void Begin(int own)
+    {
+        Own = own;
+        Left = _steps;
+        Depth = 0;
+    }
+
+    /// <summary>Before every round of a loop.</summary>
+    public void Step(int box)
+    {
+        Box = box;
+        if (--Left < 0 || (Left & 1023) == 0)
+        {
+            Look();
+        }
+    }
+
+    /// <summary>Before every call of a function.</summary>
+    public void Enter(int box)
+    {
+        Step(box);
+        if (++Depth > _calls || !RuntimeHelpers.TryEnsureSufficientExecutionStack())
+        {
+            throw Mistake($"{Math.Min(Depth, _calls)} functions are inside each other.", "Does a function call itself without end? Let it stop, for example with \"if\" and a number that gets smaller.");
+        }
+    }
+
+    public Pose PlaceOf(ScriptCell cell)
+    {
+        return cell.IsNone ? Pose.Identity : Pose.At(Grid.PoseOf(cell.Number).Position);
+    }
+
+    public Pose PlaceOf(ScriptBlock block)
+    {
+        return Find(block)?.Place ?? Pose.Identity;
+    }
+
+    /// <summary>Sets another cell than the own one, when everybody else has run.</summary>
+    public void Send(int variable, int cell, double value)
+    {
+        if (cell < 0)
+        {
+            return;
+        }
+
+        if (!Part.Cells.TryGetValue(variable, out var output))
+        {
+            Part.Cells.Add(variable, output = new FlowOutput(_program.Script.Variables[variable].Name, FlowKind.Cell, _run.Limits.ThingsPerWire));
+        }
+
+        output.Send(cell, value);
+    }
+
+    public void AddTo(int variable, int cell, double by)
+    {
+        if (cell >= 0)
+        {
+            CheckCount(Part.CellAdds.Count, _run.Limits.ThingsPerWire);
+            Part.CellAdds.Add((variable, cell, by));
+        }
+    }
+
+    private void Look()
+    {
+        if (Left < 0)
+        {
+            throw Mistake(string.Create(CultureInfo.InvariantCulture, $"It has gone on for {_steps} rounds and calls of functions in one run."), "Does it ever end? The limit is in the settings of flows.");
+        }
+
+        Stopping.ThrowIfCancellationRequested();
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // For boxes in C#
+    // ---------------------------------------------------------------------------------------------------------
+
+    public FlowObject? Find(ScriptBlock block)
+    {
+        return block.IsNone ? null : _run.World.Find(block.Number);
+    }
+
+    public ScriptList<ScriptBlock> BlocksIn(LevelBounds bounds, ScriptBlock except = default)
+    {
+        var found = _found ??= [];
+        found.Clear();
+        return _run.World.FindIn(bounds, except.Number, found) ? new ScriptList<ScriptBlock>([.. found.Select(number => new ScriptBlock(number))]) : ScriptList<ScriptBlock>.Empty;
+    }
+
+    public bool IsSomethingIn(LevelBounds bounds, ScriptBlock except = default)
+    {
+        return _run.World.FindIn(bounds, except.Number, null);
+    }
+
+    public SurfacePoint? On(Vector3 point, Vector3 along = default)
+    {
+        return IsFinite(point) && IsFinite(along) ? _run.On.Find(point, along) : throw Mistake("It looks for a place on something, and needs finite numbers for that.", null);
+    }
+
+    void IScriptChanges.Move(ScriptBlock block, Pose place, bool needsRoom)
+    {
+        CheckPlace(place);
+        Ask(block, number => new FlowRequest(FlowRequestKind.Move, Label, number, new FlowPose(place.Position, FlowPose.DirectionOf(place.Rotation)), needsRoom) { Turn = place.Rotation });
+    }
+
+    void IScriptChanges.Remove(ScriptBlock block)
+    {
+        Ask(block, number => new FlowRequest(FlowRequestKind.Remove, Label, number));
+    }
+
+    void IScriptChanges.SetMaterial(ScriptBlock block, string material)
+    {
+        Ask(block, number => new FlowRequest(FlowRequestKind.Material, Label, number, Text: material));
+    }
+
+    void IScriptChanges.SetClass(ScriptBlock block, string className)
+    {
+        Ask(block, number => new FlowRequest(FlowRequestKind.Class, Label, number, Text: className));
+    }
+
+    void IScriptChanges.SetProperty(ScriptBlock block, string property, double value)
+    {
+        if (string.IsNullOrWhiteSpace(property) || !double.IsFinite(value))
+        {
+            throw Mistake($"The property \"{property}\" cannot be {value.ToString(CultureInfo.InvariantCulture)}.", "It needs a name and a finite number.");
+        }
+
+        Ask(block, number => new FlowRequest(FlowRequestKind.Property, Label, number, Text: property, Number: value));
+    }
+
+    void IScriptChanges.Make(ScriptShape shape, PieceName name)
+    {
+        CheckShape(shape);
+        if (_run.GrownFrom == null)
+        {
+            CheckCount(Part.Requests.Count, _run.Limits.WaitingThings);
+            Part.Requests.Add(new FlowRequest(FlowRequestKind.Place, Label, Shape: ToFlow(shape)));
+            return;
+        }
+
+        if (name.Path.Length > PieceName.Longest)
+        {
+            throw Mistake("The name of a piece has become too long.", "Is it growing without end?");
+        }
+
+        if (Part.Pieces.Count >= _run.Limits.Pieces)
+        {
+            throw TooManyPieces(Label);
+        }
+
+        // The place of a piece is the middle of its underside.
+        var below = shape.Place.ToWorld(Pose.At(new Vector3(0, shape.Size.Y * -0.5f, 0)));
+        Part.Pieces.Add(new GrownPiece(Label, new SpaceForm(below, shape.Size, name.IsEmpty ? new PieceName("piece") : name), shape.Prefab, shape.Material));
+    }
+
+    void IScriptChanges.Show(ScriptShape shape)
+    {
+        CheckShape(shape);
+        if (_run.GrownFrom != null)
+        {
+            throw Mistake("It shows something for a while, but a living thing only consists of its own pieces.", "Use \"make-block\".");
+        }
+
+        CheckCount(Part.Shows.Count, _run.Limits.WaitingThings);
+        Part.Shows.Add((Label, ToFlow(shape)));
+    }
+
+    public FlowException TooManyPieces(string box)
+    {
+        return new FlowException(box, $"It would grow more than {_run.Limits.Pieces} pieces.", "Let it split less often or stop earlier. The limit is in the settings of flows.");
+    }
+
+    private void Ask(ScriptBlock block, Func<int, FlowRequest> request)
+    {
+        if (_run.GrownFrom != null)
+        {
+            throw Mistake("It wants to change the level, but a living thing only consists of its own pieces.", null);
+        }
+
+        // One that is gone already needs no change.
+        if (!block.IsNone && _run.World.Find(block.Number) != null)
+        {
+            CheckCount(Part.Requests.Count, _run.Limits.WaitingThings);
+            Part.Ask(Own, request(block.Number));
+        }
+    }
+
+    private static FlowShape ToFlow(in ScriptShape shape)
+    {
+        var turn = shape.Place.Rotation;
+        var direction = FlowPose.DirectionOf(turn);
+
+        // An upright block has no tilt to remember, and is the same as one that a flow makes.
+        return new FlowShape(new FlowPose(shape.Place.Position, direction), shape.Size, shape.Material, shape.Class, shape.NeedsRoom) { Turn = turn.X == 0 && turn.Z == 0 ? null : turn };
+    }
+
+    private void CheckCount(int count, int most)
+    {
+        if (count >= most)
+        {
+            throw Mistake($"It wants more than {most} things at once.", "The limit is in the settings of flows.");
+        }
+
+        if ((count & 255) == 255)
+        {
+            Stopping.ThrowIfCancellationRequested();
+        }
+    }
+
+    private void CheckPlace(Pose place)
+    {
+        var turn = place.Rotation;
+        if (!IsFinite(place.Position) || !float.IsFinite(turn.X + turn.Y + turn.Z + turn.W))
+        {
+            throw Mistake("A place needs finite numbers.", null);
+        }
+    }
+
+    private void CheckShape(in ScriptShape shape)
+    {
+        CheckPlace(shape.Place);
+        var size = shape.Size;
+        if (!IsFinite(size) || size.X < 0.001 || size.Y < 0.001 || size.Z < 0.001)
+        {
+            throw Mistake("A block is at least 1 mm large in every direction.", "Give it a size, or stop before it gets this small.");
+        }
+    }
+
+    private static bool IsFinite(Vector3 vector)
+    {
+        return float.IsFinite(vector.X) && float.IsFinite(vector.Y) && float.IsFinite(vector.Z);
+    }
+
+    private FlowException Mistake(string message, string? hint)
+    {
+        return new FlowException(Label, message, hint);
+    }
+}
