@@ -22,7 +22,7 @@ namespace Fluint.Growing;
 public sealed class Surfaces(ISolidTriangulator triangulator) : ISurfaces
 {
     // A quarter of a millimetre, and a turn that moves something 100 m away by a tenth of one.
-    private const double PlaceStep = 1.0 / 4096;
+    internal const double PlaceStep = 1.0 / 4096;
     private const double TurnStep = 1.0 / 1048576;
 
     private readonly ShapeCache _shapes = new(triangulator);

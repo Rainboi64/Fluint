@@ -225,4 +225,47 @@ public sealed class PaintTests : IDisposable
         Assert.Equal(plan.Select(one => (one.Pose, one.Seed)).ToArray(), Living().Select(one => (one.Pose, one.Seed)).ToArray());
         Assert.Equal(plan.Length, Level.MembersOf(Assert.Single(Level.FindByName("stroke"))).Count);
     }
+
+    [Fact]
+    public void TheSamplesGrowFromTheirKindOfStroke()
+    {
+        foreach (var name in new[] { "fence", "stones", "ivy" })
+        {
+            _host.Write($"flows/{name}.flow", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", $"{name}.flow")));
+            Assert.Empty(_host.Runner.Check($"flows/{name}.flow"));
+        }
+
+        Box("slope", "[-10,-1,-10]", "[10,0,10]");
+        _host.Do("""{"op":"rotate","objects":["slope"],"axis":"z","degrees":20,"pivot":[0,0,0]}""");
+        var rise = Math.Tan(20 * Math.PI / 180);
+        _host.Do($$"""{"op":"paint","flow":"fence","upright":true,"points":[{{On(-5, -5)}},{{On(5, -5)}},{{On(5, 3)}}]}""");
+        var posts = Pieces("fence-1").Where(piece => piece.Name.Path.StartsWith("post", StringComparison.Ordinal)).ToList();
+        Assert.Equal(10, posts.Count);
+        Assert.Equal(9 * 2, Pieces("fence-1").Count - posts.Count);
+        Assert.All(posts, post => Assert.Equal(post.Place.X * rise, post.Place.Y, 2));
+
+        _host.Do($$"""{"op":"paint","flow":"stones","points":[{{On(-4, -4)}},{{On(4, -4)}},{{On(4, 4)}},{{On(-4, 4)}}]}""");
+        Assert.InRange(Pieces("stones-1").Count, 60, 80);
+
+        Box("wall", "[20,0,0]", "[30,3,1]");
+        _host.Do("""{"op":"paint","flow":"ivy","points":[[25,0.3,1]]}""");
+        var shoots = Pieces("ivy-1").Where(piece => !piece.Name.Path.Contains("leaf")).ToList();
+        Assert.Equal(1 + 2 + 4 + 8 + 16 + 32 + 64, shoots.Count);
+        Assert.All(shoots, shoot => Assert.True(shoot.Place is { Z: > 0.99f and < 1.01f } || shoot.Place.Y > 2.99f || shoot.Place.Y < 0.01f, $"{shoot.Name.Path} is at {shoot.Place}"));
+        Assert.True(shoots.Max(shoot => shoot.Place.Y) > 2);
+
+        string On(double x, double z)
+        {
+            return FormattableString.Invariant($"[{x},{x * rise},{z}]");
+        }
+
+        List<(PieceName Name, Vector3 Place)> Pieces(string name)
+        {
+            _host.Packet.GetSingleton<IPrefabs>().Update(Level, TimeSpan.MaxValue);
+            var growth = Level.Growths.Of(Id(name));
+            Assert.Null(growth.Problem);
+            var pose = Level.PoseOf(Assert.Single(Level.FindByName(name)));
+            return [.. growth.Pieces.Select(piece => (piece.Name, pose.ToWorld(piece.Pose).Position))];
+        }
+    }
 }

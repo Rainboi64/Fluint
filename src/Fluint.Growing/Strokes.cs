@@ -104,7 +104,9 @@ public sealed class Strokes(ISurfaces surfaces, IFlowCalculator? flows = null) :
 
     private static Pose PoseAt(Double3 at, Double3 away, bool isUpright)
     {
-        var pose = Pose.At(at.ToVector3());
+        // In quarters of a millimetre, like Surfaces does. A place between two of those could fall on the other side when both are moved,
+        // and then the thing would grow again for nothing.
+        var pose = Pose.At(new Double3(Round(at.X), Round(at.Y), Round(at.Z)).ToVector3());
         if (isUpright)
         {
             return pose;
@@ -112,6 +114,11 @@ public sealed class Strokes(ISurfaces surfaces, IFlowCalculator? flows = null) :
 
         // On a wall, what was north points up. So the same thing looks the same all around a tower.
         return Math.Abs(away.Y) < Steep ? pose with { Rotation = Pose.RotationFromAxes(away, Double3.Cross(Up, away)) } : pose.Upright(away);
+
+        static double Round(double value)
+        {
+            return Math.Round(value / Surfaces.PlaceStep) * Surfaces.PlaceStep + 0.0;
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------
