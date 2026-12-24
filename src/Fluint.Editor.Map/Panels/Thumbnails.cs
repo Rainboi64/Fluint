@@ -18,7 +18,7 @@ namespace Fluint.Editor.Map.Panels;
 
 /// <summary>Small versions of the pictures in a project. Files are read on other threads, so a frame only gets what is ready.</summary>
 /// <remarks>For the main thread. Only what is asked for in a frame is read, so a folder with thousands of pictures costs what is seen of it.</remarks>
-internal sealed class Thumbnails(IImageReader reader) : IDisposable
+internal sealed class Thumbnails(IImageReader? reader) : IDisposable
 {
     /// <summary>The longer side of a small version, in pixels. Twice as much as a tile shows, for a sharp display.</summary>
     public const int Side = 128;
@@ -32,15 +32,18 @@ internal sealed class Thumbnails(IImageReader reader) : IDisposable
     private const long LargestFile = 100_000_000;
 
     private readonly ConcurrentQueue<(string Path, DateTime Changed, ImagePixels? Pixels)> _done = new();
-    private readonly Dictionary<string, Entry> _known = new(StringComparer.Ordinal);
+    // By the path of a file, or by pixels that somebody else has read.
+    private readonly Dictionary<object, Entry> _known = [];
     private readonly List<Task> _reading = [];
     private long _frame;
+    private IGraphicsFactory? _graphics;
     private volatile bool _isDisposed;
 
     /// <summary>Once per frame, before the first <see cref="Of" />.</summary>
     public void Begin(IGraphicsFactory graphics)
     {
         _frame++;
+        _graphics = graphics;
         _reading.RemoveAll(task => task.IsCompleted);
         for (var i = 0; i < Readers && _done.TryDequeue(out var done); i++)
         {
@@ -54,9 +57,7 @@ internal sealed class Thumbnails(IImageReader reader) : IDisposable
             entry.Texture = null;
             if (done.Pixels is { } pixels)
             {
-                using var textures = graphics.CreateTextureFactory();
-                entry.Texture = textures.CreateTexture(pixels.Width, pixels.Height);
-                entry.Texture.SetData(pixels.Data);
+                entry.Texture = Upload(graphics, pixels);
             }
         }
 
@@ -75,7 +76,7 @@ internal sealed class Thumbnails(IImageReader reader) : IDisposable
     /// <summary>The small version of a file, or null as long as there is none.</summary>
     public TextureView? Of(FileEntry file, IVirtualFileSystem project)
     {
-        if (!reader.CanRead(file.Name) || file.Size > LargestFile)
+        if (reader?.CanRead(file.Name) != true || file.Size > LargestFile)
         {
             return null;
         }
@@ -96,6 +97,23 @@ internal sealed class Thumbnails(IImageReader reader) : IDisposable
         return entry.Texture?.View;
     }
 
+    /// <summary>The same for pixels that are there already, such as the image of a material.</summary>
+    public TextureView? Of(ImagePixels pixels)
+    {
+        if (!_known.TryGetValue(pixels, out var entry))
+        {
+            if (_graphics == null)
+            {
+                return null;
+            }
+
+            _known[pixels] = entry = new Entry { Texture = Upload(_graphics, pixels) };
+        }
+
+        entry.Used = _frame;
+        return entry.Texture?.View;
+    }
+
     public void Dispose()
     {
         // What is read runs code of this module, which can only be unloaded once it has ended.
@@ -109,12 +127,20 @@ internal sealed class Thumbnails(IImageReader reader) : IDisposable
         _known.Clear();
     }
 
+    private static ITexture Upload(IGraphicsFactory graphics, ImagePixels pixels)
+    {
+        using var textures = graphics.CreateTextureFactory();
+        var texture = textures.CreateTexture(pixels.Width, pixels.Height);
+        texture.SetData(pixels.Data);
+        return texture;
+    }
+
     private void Read(IVirtualFileSystem project, FileEntry file)
     {
         ImagePixels? pixels = null;
         try
         {
-            pixels = _isDisposed ? null : reader.Read(project.Read(file.Path), Side);
+            pixels = _isDisposed ? null : reader!.Read(project.Read(file.Path), Side);
         }
         catch (Exception exception) when (exception is LevelEditException or InvalidDataException or OutOfMemoryException)
         {

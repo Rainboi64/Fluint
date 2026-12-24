@@ -51,7 +51,8 @@ public interface IPanelUi
     /// <summary>A small heading above a group of controls.</summary>
     /// <param name="text">What it says.</param>
     /// <param name="main">True for the name of what the whole panel shows, at the top of it.</param>
-    void Heading(string text, bool main = false);
+    /// <param name="note">A few quieter words behind it, such as where it belongs.</param>
+    void Heading(string text, bool main = false, string? note = null);
 
     /// <summary>Text that wraps at the edge. <see cref="ThemeColor.Muted" /> is for hints, <see cref="ThemeColor.Problem" /> for what is wrong.</summary>
     void Text(string text, ThemeColor color = ThemeColor.Text);

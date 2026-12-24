@@ -51,9 +51,9 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
 
     public bool HasKeyboard => false;
 
-    public void Heading(string text, bool main = false)
+    public void Heading(string text, bool main = false, string? note = null)
     {
-        _controls.Add(new PanelControl(PanelControlKind.Heading, null, text));
+        _controls.Add(new PanelControl(PanelControlKind.Heading, null, text) { Hint = note });
     }
 
     public void Text(string text, ThemeColor color = ThemeColor.Text)

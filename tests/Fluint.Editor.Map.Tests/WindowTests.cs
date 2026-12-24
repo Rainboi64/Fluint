@@ -642,7 +642,7 @@ public sealed class WindowTests : IDisposable
         _lab.Panels.Press("theme", "undo");
         Assert.Equal("#112233", Control("theme", "accent").Value);
         _lab.Panels.Press("theme", "reset_all");
-        Assert.Equal(0.0, Control("theme", "frame_rounding").Value);
+        Assert.Equal(5.0, Control("theme", "frame_rounding").Value);
         for (var i = 0; i < 4; i++)
         {
             _lab.Panels.Press("theme", "undo");

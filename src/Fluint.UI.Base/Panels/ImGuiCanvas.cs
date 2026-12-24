@@ -110,6 +110,24 @@ internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native 
         list.AddTriangleFilled(Place(a), Place(b), Place(c), Color(color));
     }
 
+    public void Area(ReadOnlySpan<Vector2> corners, CanvasColor color)
+    {
+        // ImGui smooths the edges only when the corners go around clockwise.
+        var twice = 0f;
+        for (var i = 0; i < corners.Length; i++)
+        {
+            var (a, b) = (corners[i], corners[(i + 1) % corners.Length]);
+            twice += a.X * b.Y - b.X * a.Y;
+        }
+
+        for (var i = 0; i < corners.Length; i++)
+        {
+            list.PathLineTo(Place(corners[twice >= 0 ? i : corners.Length - 1 - i]));
+        }
+
+        list.PathFillConvex(Color(color));
+    }
+
     public void Handle(Vector2 center, CanvasColor color, bool isHot, bool round = false)
     {
         var (at, radius) = (Place(center), isHot ? 6.5f : 4.5f);

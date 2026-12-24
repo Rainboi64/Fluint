@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Rendering;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
@@ -96,6 +97,19 @@ internal sealed class Theme(ThemeValues values)
         var pressed = ImGui.Button(text, new Vector2(width, 30));
         ImGui.PopStyleColor(4);
         return pressed;
+    }
+
+    /// <summary>A field with a list, which looks like that of a panel. It ends with <see cref="ImGui.EndCombo" /> when it is open.</summary>
+    public bool BeginCombo(string id, string shown)
+    {
+        var (at, width, height) = (ImGui.GetCursorScreenPos(), ImGui.CalcItemWidth(), ImGui.GetFrameHeight());
+        var isOpen = ImGui.BeginCombo(id, shown, ImGuiComboFlags.NoArrowButton);
+        if (!isOpen)
+        {
+            Icon(ImGui.GetWindowDrawList(), Icons.Open, at + new Vector2(width - height / 2, height / 2), Color(Palette.Muted), 16);
+        }
+
+        return isOpen;
     }
 
     /// <summary>What <see cref="IPanelUi" /> does with an icon, for the buttons of the tool bar.</summary>

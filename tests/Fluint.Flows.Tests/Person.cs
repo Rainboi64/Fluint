@@ -161,7 +161,7 @@ internal sealed class Person : IPanelUi
 
     public bool HasKeyboard => false;
 
-    public void Heading(string text, bool main = false)
+    public void Heading(string text, bool main = false, string? note = null)
     {
         Show(null, text);
     }

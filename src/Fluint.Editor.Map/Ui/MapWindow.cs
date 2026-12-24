@@ -614,7 +614,7 @@ public sealed class MapWindow : IDisposable
 
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 8));
         ImGui.SetNextItemWidth(96);
-        if (ImGui.BeginCombo("##grid", Snapping.Metres(grid.Size)))
+        if (Theme.BeginCombo("##grid", Snapping.Metres(grid.Size)))
         {
             for (var size = 1 / 32f; size <= 16; size *= 2)
             {
@@ -694,7 +694,7 @@ public sealed class MapWindow : IDisposable
         ImGui.SameLine(ImGui.GetWindowWidth() - width - 8);
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 8));
         ImGui.SetNextItemWidth(width);
-        if (ImGui.BeginCombo("##workspace", current.Title))
+        if (Theme.BeginCombo("##workspace", current.Title))
         {
             foreach (var workspace in _layout.Workspaces)
             {

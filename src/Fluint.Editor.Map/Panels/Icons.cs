@@ -33,6 +33,9 @@ internal static class Icons
 
     public static readonly PanelIcon Brush = new("brush", [Loop((8, -8), (0, 3), (-3, 0))]) { Areas = [Loop((-1, 4), (-4, 1), (-7, 4), (-8, 8), (-4, 7.5f))] };
 
+    /// <summary>What a field with a list has at its right end.</summary>
+    public static readonly PanelIcon Open = new("open", [Line((-5, -2.5f), (0, 2.5f), (5, -2.5f))]);
+
     public static readonly PanelIcon Back = new("back", [Line((7, 0), (-7, 0)), Line((-2, -5), (-7, 0), (-2, 5))]);
 
     public static readonly PanelIcon Move = new("move",

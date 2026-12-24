@@ -247,6 +247,7 @@ internal sealed class WindowLab : IDisposable
             switch (method!.Name)
             {
                 case "get_Current": return _values;
+                case "get_Presets": return Array.Empty<ThemePreset>();
                 case nameof(ITheme.Set): return Change((IEnumerable<KeyValuePair<string, string>>)args![0]!, (string)args[1]!);
                 case nameof(ITheme.Reset):
                     var names = (IReadOnlyCollection<string>)args![0]!;

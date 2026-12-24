@@ -12,6 +12,7 @@ using System.Text.Json;
 using Fluint.Editor.Map.Scene;
 using Fluint.Editor.Map.Tools;
 using Fluint.Editor.Map.Ui;
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Flows;
@@ -35,7 +36,9 @@ namespace Fluint.Editor.Map.Panels;
 /// <param name="texts">The translations.</param>
 /// <param name="flows">Knows the settings of flows. Null when no loaded module does.</param>
 /// <param name="project">To read the settings again only when a file changed.</param>
-public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManager texts, IFlowCalculator? flows = null, IVirtualFileSystem? project = null) : MapPanel(packet, texts)
+/// <param name="palette">The colours of materials without an image.</param>
+public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManager texts, IFlowCalculator? flows = null, IVirtualFileSystem? project = null,
+    IMaterialPalette? palette = null) : MapPanel(packet, texts), IDisposable
 {
     public const string PanelId = "map.details";
 
@@ -47,7 +50,9 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
     private readonly InstancedView<IReadOnlyList<string>> _classes = packet.ViewInstances<IReadOnlyList<string>>(modules =>
         [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Classes).Distinct(StringComparer.Ordinal)]);
 
+    private readonly MaterialColors _colors = new(palette);
     private readonly Dictionary<string, PanelIcon> _icons = [];
+    private readonly Thumbnails _pictures = new(null);
 
     // What was there when a drag began, and the undo step it has made so far.
     private (object? Start, LevelUndoStep? Step) _drag;
@@ -57,9 +62,19 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
 
     public override string Title => Text("details.title", "Details");
 
+    public void Dispose()
+    {
+        _pictures.Dispose();
+    }
+
     internal override void Draw(IPanelUi ui, MapWindow window)
     {
         var map = window.Controller;
+        if (CommandContext.Current == null)
+        {
+            _pictures.Begin(window.Graphics);
+        }
+
         // While something is dragged in a view, or follows the mouse, the level belongs to that.
         using (ui.Disabled(map.IsDragging))
         {
@@ -254,7 +269,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         plain.ShapeOptions[shape.Name] = shape.Parameters.Where(option => option is { Type: "integer", Required: true })
             .Aggregate(PropertyMap.Empty, (options, option) => options.WithNumber(option.Name, 5));
         var lines = ShapePreview.Of(map.Documents, map.Editor, Shapes.Request(plain, shape, box)).Lines
-            .Select(line => new[] { Flat(line.From), Flat(line.To) }).ToList();
+            .Select(line => new[] { ObjectDrawing.Flat(line.From), ObjectDrawing.Flat(line.To) }).ToList();
         if (lines.Count > 0)
         {
             var (min, max) = (lines.SelectMany(line => line).Aggregate(Vector2.Min), lines.SelectMany(line => line).Aggregate(Vector2.Max));
@@ -265,10 +280,6 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
 
         return _icons[shape.Name] = new PanelIcon(shape.Name, lines) { LineWidth = 1.2f };
 
-        static Vector2 Flat(Vector3 point)
-        {
-            return new Vector2((point.X - point.Z) * 0.87f, (point.X + point.Z) * 0.42f - point.Y);
-        }
     }
 
     private bool DrawOption(IPanelUi ui, MapController map, OperationInfo shape, OperationParameter option, LevelBounds box)
@@ -357,7 +368,14 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         var single = objects.Count == 1 ? objects[0] : null;
         // Every field belongs to this selection, so that half a word typed for one object cannot end up in the next.
         var key = single?.Id.ToString() ?? $"{objects[0].Id}+{objects.Count - 1}";
-        ui.Heading(single?.Name ?? Text("details.several", "{0} objects", objects.Count), true);
+        ui.Heading(single?.Name ?? Text("details.several", "{0} objects", objects.Count), true, single == null ? null : map.Scene.Find(single.Group)?.Name);
+        // Asked for first, because it brings the scene up to date in the middle of a drag.
+        var things = map.SelectionBounds == null ? null : ThingsOf(map);
+        if (things != null)
+        {
+            DrawPlace(ui, map, key, things);
+        }
+
         if (single != null)
         {
             var name = single.Name;
@@ -384,21 +402,11 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             DrawPiece(ui, map, key, single);
         }
 
-        if (map.SelectionBounds is { } box)
-        {
-            DrawBox(ui, map, key, box, !objects.Any(item => map.Document.Registry.TryGet<GrownFrom>(item.Entity, out var from) && from.Points.Length < 2));
-        }
-
         // What is in a copy belongs to its prefab, and what has grown to its flow.
-        var solids = Parts(map, objects).Where(item => item.Kind is not (LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece) && item.Class == null && item.HasGeometry).ToList();
+        var solids = (things?.Objects ?? []).Where(item => item.Kind is not (LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece) && item.Class == null && item.HasGeometry).ToList();
         if (solids.Count > 0)
         {
-            var used = solids.SelectMany(item => item.Materials).Distinct().Take(2).ToList();
-            var material = used.Count == 1 ? used[0] : "";
-            if (ui.Choice($"material.{key}", ref material, Materials(map), Text("details.material", "Material"), true, NoneOr(used.Count)))
-            {
-                Run(map, new { op = "set_material", objects = Selection, material = material.Trim() });
-            }
+            DrawMaterial(ui, map, key, solids.SelectMany(item => item.Materials).Distinct().Take(2).ToList());
         }
 
         DrawLayer(ui, map, key, objects);
@@ -419,21 +427,34 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         }
     }
 
-    private void DrawBox(IPanelUi ui, MapController map, string key, LevelBounds box, bool canStretch)
+    private void DrawMaterial(IPanelUi ui, MapController map, string key, List<string> used)
     {
-        var position = box.Min;
-        if (ui.Vector($"position.{key}", ref position, Text("details.position", "Position"), unit: "m",
-                hint: Text("details.position.hint", "The lowest x, y and z of the box around it.")))
+        var material = used.Count == 1 ? used[0] : "";
+        var picture = material.Length > 0 ? map.Images?.Find(material) : null;
+        ui.Heading(Text("details.material", "Material"));
+        using (ui.Columns(0.16f, 1))
         {
-            var from = Begin(ui, box);
-            Drag(ui, map, new { op = "translate", objects = Selection, by = position - from.Min });
+            ui.Canvas($"swatch.{key}", 28, canvas =>
+            {
+                var side = Math.Min(canvas.Size.X, canvas.Size.Y);
+                if (picture?.Pixels is { } pixels && _pictures.Of(pixels) is { } view)
+                {
+                    canvas.Image(view, Vector2.Zero, new Vector2(side, side));
+                }
+                else
+                {
+                    canvas.Fill(Vector2.Zero, new Vector2(side, side), used.Count == 1 && _colors.Of(map, material) is { } color ? CanvasColor.FromData(color) : ThemeColor.Field, 1, 3);
+                }
+            }, picture?.Name);
+            if (ui.Choice($"material.{key}", ref material, Materials(map), "", true, NoneOr(used.Count)))
+            {
+                Run(map, new { op = "set_material", objects = Selection, material = material.Trim() });
+            }
         }
 
-        var size = box.Size;
-        if (canStretch && size.Length() > 0 && ui.Vector($"size.{key}", ref size, Text("details.size", "Size"), Thinnest, unit: "m"))
+        if (picture != null)
         {
-            var from = Begin(ui, box);
-            Drag(ui, map, new { op = "resize", objects = Selection, min = from.Min, max = from.Min + size });
+            ui.Text(picture.Problem ?? Text("details.image", "{0}, every {1}", picture.Name, Snapping.Metres(picture.Width)), picture.Problem != null ? ThemeColor.Problem : ThemeColor.Muted);
         }
     }
 
@@ -749,12 +770,6 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
     private static void Run(MapController map, object request)
     {
         map.ExecuteJson(LevelJson.Serialize(request));
-    }
-
-    private static List<SceneObject> Parts(MapController map, List<SceneObject> objects)
-    {
-        var ids = objects.Select(item => item.Id).ToHashSet();
-        return map.Scene.Objects.Where(item => map.Scene.IsIn(item, ids)).ToList();
     }
 
     private static List<string> Materials(MapController map)
