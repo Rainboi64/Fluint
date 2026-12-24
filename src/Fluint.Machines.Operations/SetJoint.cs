@@ -7,6 +7,7 @@
 using System.ComponentModel;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
@@ -46,6 +47,13 @@ public sealed record SetJointRequest
 
     [Description("Another direction of the axis.")]
     public Vector3? Axis
+    {
+        get;
+        init;
+    }
+
+    [Description("For gears: the middle of the other gear. For a cable: the middle of the other wheel, or the point it is tied to.")]
+    public Vector3? OnAt
     {
         get;
         init;
@@ -135,6 +143,14 @@ public sealed class SetJoint : LevelOperation<SetJointRequest>
         }
 
         var pose = document.PoseOf(entity);
+        Vector3? other = registry.TryGet<GearPair>(entity, out var pair) ? pair.Other : registry.TryGet<Cable>(entity, out var line) ? line.Other : null;
+        if (other == null && request.OnAt != null)
+        {
+            throw Wrong(document, entity, "a pair of gears or a cable", "other end");
+        }
+
+        // The other end stays where it is in the world, whatever happens to this one.
+        Double3 end = request.OnAt ?? (other is { } offset ? ((Double3)pose.Position + pose.DirectionToWorld(offset)).ToVector3() : default);
         if (request.At is { } at)
         {
             pose = pose with { Position = at };
@@ -143,7 +159,22 @@ public sealed class SetJoint : LevelOperation<SetJointRequest>
 
         if (request.Axis is { } axis)
         {
-            context.Set(entity, JointParts.On(pose.Position, JointParts.Direction(axis)));
+            pose = JointParts.On(pose.Position, JointParts.Direction(axis));
+            context.Set(entity, pose);
+        }
+
+        if (other != null && (request.At != null || request.Axis != null || request.OnAt != null))
+        {
+            var from = pose.DirectionToLocal(end - pose.Position).ToVector3();
+            if (registry.Has<GearPair>(entity))
+            {
+                context.Set(entity, pair with { Other = from });
+            }
+            else
+            {
+                registry.TryGet<Cable>(entity, out var cable);
+                context.Set(entity, cable with { Other = from });
+            }
         }
 
         SetLimits(request, context, entity, joint.Kind);

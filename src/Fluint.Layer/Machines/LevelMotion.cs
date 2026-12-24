@@ -51,7 +51,7 @@ public readonly record struct JointState(double Value, double Around = 0, double
 ///     mark the level as changed. <see cref="LevelDocument.PoseOf" /> always tells where something is at rest, and
 ///     <see cref="PoseOf" /> where it is now.
 /// </summary>
-/// <remarks>It is plain data, so a machine goes on when the module that runs it is replaced. Only <see cref="IMachines" /> changes it.</remarks>
+/// <remarks>It is plain data, so a machine goes on when the module that runs it is replaced. Whoever runs the level changes it, everyone else only reads it. A part needs no joint to be in it.</remarks>
 public sealed class LevelMotion
 {
     /// <summary>The time from one step to the next in seconds. It never depends on the computer or on how fast pictures are drawn.</summary>

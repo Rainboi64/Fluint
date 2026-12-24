@@ -45,7 +45,7 @@ public interface IMachines : IModule
     JointReading Read(LevelDocument document, StableId joint);
 
     /// <summary>Lets time go on. Someone has to call <see cref="Follow" /> then.</summary>
-    /// <exception cref="LevelEditException">There is no motor, or the machine cannot move. The message says which joints are the reason.</exception>
+    /// <exception cref="LevelEditException">There is nothing that would move, or a machine cannot. The message says what the reason is.</exception>
     void Play(LevelDocument document);
 
     /// <summary>Lets time stand still. The parts stay where they are.</summary>

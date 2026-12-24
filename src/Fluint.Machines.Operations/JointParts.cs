@@ -99,7 +99,8 @@ internal static class JointParts
                 if (Double3.Cross(a.Axis, b.Axis).Length < 1e-3 && Double3.Cross(b.Center - a.Center, a.Axis).Length < SameAxis
                     && (Math.Abs(a.Radius - b.Radius) + (a.IsHole == b.IsHole ? 1 : 0)) is var misfit && misfit < least)
                 {
-                    (best, least) = (a, misfit);
+                    // The middle of a whole circle is known better than that of an arc.
+                    (best, least) = (a.IsWhole || !b.IsWhole ? a : b, misfit);
                 }
             }
         }
