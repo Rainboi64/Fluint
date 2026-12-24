@@ -7,6 +7,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Levels.Map;
@@ -53,4 +54,32 @@ public sealed record MapAmount
         get;
         init;
     }
+
+    /// <summary>The number never goes below this, however it is given. Null for no limit.</summary>
+    public float? Least
+    {
+        get;
+        init;
+    }
+
+    /// <summary>The number never goes above this. Null for no limit.</summary>
+    public float? Most
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What to write beside the mouse for a number, when that is more than its length in metres.</summary>
+    public Func<float, string>? Text
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Lines in the world that are shown meanwhile, such as the outline that is pulled up.</summary>
+    public IReadOnlyList<(Vector3 From, Vector3 To)> Lines
+    {
+        get;
+        init;
+    } = [];
 }

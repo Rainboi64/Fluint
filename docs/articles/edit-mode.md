@@ -129,7 +129,55 @@ map-edit --leave
 undo history of the person. While the person is dragging, the command answers `busy`. To change a level without showing it,
 use `level-edit` with `move_elements`, `rotate_elements`, `scale_elements`, `extrude_faces` or `inset_faces`.
 
+## Drawing blocks
+
+The block tool (**B**) builds with the mouse. It is not a part of Edit mode, but what it draws can be edited there.
+
+| You | |
+|---|---|
+| drag | a box, or the shape chosen in Details |
+| click, click, click | the corners of any other shape. A click on the first one, or Enter, closes it |
+| scroll while a line is drawn | bends the line, at most to a half circle. Shift: finer |
+| type digits | the line is exactly this long. Enter or a click sets the point |
+| Backspace, or Cmd/Ctrl+Z | one point back |
+| Esc or a right click | gives it up |
+| double click a face, in 3D | pulls that face out, or pushes it in |
+
+Points go to the grid, and to earlier points and corners of the face they are nearly in line with; a thin line then shows to which.
+Cmd/Ctrl switches both off. A shape that crosses itself or has no area stays open, and the status bar says why.
+
+**In 3D** one draws on what is under the mouse: the ground, the top of a block, a wall, a slope. The drawing stays in the plane where it began. Once it is closed it
+follows the mouse up without a button, and scrolling goes one grid step at a time. Pulled *into* the block, it cuts a hole of that shape,
+at the far side right through. A click or Enter finishes; it is one undo step.
+
+**In a flat view** the block is there at once, as deep as the last one. As long as it is the thing just made, scrolling in
+that view changes its depth. Enter ends that, and scrolling zooms again.
+
+Lines that are not closed yet are only in the tool: nobody else sees them, and there is nothing to undo. Other tools and agents get
+the same results from the operations `create_prism` and `subtract`, see [outlines](levels.md#outlines).
+
+## Scrolling while something is made
+
+Scrolling moves the view, except while something is being made that it can change. Then it goes in steps, and the mouse counts on from there:
+
+| What | One step | With Shift |
+|---|---|---|
+| Pulling up a shape, a face, a rim | a grid step | a quarter of it |
+| Bending a line | half a grid step | an eighth |
+| G, or dragging | a grid step the way it is going | a quarter; in a drag with the mouse Shift already means "one direction" |
+| R, or turning with the ring or the knob | 15°, up is counter-clockwise | 1° |
+| S | 0.1 | 0.01 |
+| A stroke of the [brush](brush.md) | a grid step wider, or further apart | Shift already means "straight" |
+
+Up, away from you, is always more, also with "natural" scrolling on macOS. Windows and Linux do not tell which way
+scrolling is set, so there it follows the setting. One notch of a wheel is one step. On a touchpad 22 points are one, and what glides on after the
+fingers are lifted does not count. The view can still be moved: right or middle drag, pinch, and Cmd/Ctrl with scrolling.
+
 ## Adding a tool
+
+A tool that makes something scrolling can change says so with `TakesScroll`, only while it is making it, and reads whole steps from
+`IMapContext.Scroll`. `GiveUp` is asked when the right button was clicked. For one number that follows the mouse there is `BeginAmount`, which
+does all of that by itself.
 
 A tool for Edit mode is an `IMapTool` with `IsForElements`. It is in the tool bar only there, and can be
 [swapped in](module-hot-swap.md) while Fluint runs. The editor draws the block and what is picked. This one moves a face

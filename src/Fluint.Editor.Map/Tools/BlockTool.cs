@@ -12,14 +12,21 @@ using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map.Tools;
 
-/// <summary>Draws new blocks: a rectangle in one flat view, and the block is there. Its handles then give it the rest of its shape.</summary>
+/// <summary>
+///     Draws new blocks. A drag makes a rectangle, clicks make the corners of any other outline. In a flat view the block is there at
+///     once; in 3D what was drawn is pulled up, or into the block it was drawn on, which cuts a hole.
+/// </summary>
 /// <remarks>
+///     <para>
+///         This file has the box and its handles, <c>BlockTool.Sketch.cs</c> the lines and the pulling.
+///     </para>
 ///     <para>
 ///         The block is built when the mouse is released. Until something ends that, the same block can still be adjusted, with
 ///         its handles and in the panel: every adjustment builds it again in place of the first time
@@ -30,7 +37,7 @@ namespace Fluint.Editor.Map.Tools;
 ///         for its shape.
 ///     </para>
 /// </remarks>
-public sealed class BlockTool : IMapTool, IShapeBuilder
+public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMapTool, IShapeBuilder
 {
     public const string ToolId = "block";
 
@@ -77,21 +84,40 @@ public sealed class BlockTool : IMapTool, IShapeBuilder
     {
         var shape = Shapes.TitleOf(context.State.Shape).ToLowerInvariant();
         var keys = MapKeys.Of(context);
-        return Adjusted(context) != null
-                ? $"Drag its handles in any view, or change it in the panel   {MapKeys.Command}: no snapping   {keys.NameOf(MapKeys.Build)}: done   {keys.NameOf(MapKeys.Undo)}: take it away"
+        return _sketch != null ? SketchHint(context)
+            : Adjusted(context) != null
+                ? $"{(CanScrollDepth(context) ? texts.Text("block.hint.depth", "Scroll: how deep it is") + "   " : "")}Drag its handles in any view, or change it in the panel   {MapKeys.Command}: no snapping   {keys.NameOf(MapKeys.Build)}: done   {keys.NameOf(MapKeys.Undo)}: take it away"
             : context.State.PendingBlock != null
                 ? $"Not built yet. Drag its handles or change it in the panel   {keys.NameOf(MapKeys.Cancel)}: throw it away"
-                : $"Drag a rectangle in the top, front or side view to build a {shape}";
+                : context.View.IsFlat ? texts.Text("block.hint.flat", "Drag: a {0}   Click the corners: any other shape", shape)
+                    : texts.Text("block.hint.3d", "Drag: a {0}   Click the corners: any other shape, on the ground or on a block   Double click a face: pull it", shape);
     }
 
     public void Update(IMapContext context, InputFrame input)
     {
+        _sinceClick += input.Time;
+        if (_pull != null)
+        {
+            AfterPull(context); // The tool gets no input until the pulling is over, so now it is.
+        }
+
         Watch(context);
         var state = context.State;
         var keys = MapKeys.Of(context);
+        if (_sketch != null)
+        {
+            UpdateSketch(context, input);
+            return;
+        }
+
         if (_drag == Drag.None)
         {
             Hover(context, input);
+            if (context.Scroll != 0 && CanScrollDepth(context))
+            {
+                Adjust(context, Deeper(context, BoxOf(context)!.Value, input));
+            }
+
             if (keys.IsPressed(input, MapKeys.Build, true))
             {
                 if (Adjusted(context) != null)
@@ -135,9 +161,32 @@ public sealed class BlockTool : IMapTool, IShapeBuilder
             return;
         }
 
+        // Until the hand has moved it may be a click, which sets the first point of a line.
+        _isClick &= Vector2.Distance(input.Pointer, _pressed) < SelectTool.DragThreshold;
         var step = context.GridStep;
-        if (_drag == Drag.Draw)
+        if (_isClick && _drag != Drag.Stretch)
         {
+            if (!input.Raw.IsMouseButtonHeld(MouseButton.Left))
+            {
+                _drag = Drag.None;
+                BeginSketch(context);
+            }
+
+            input.ConsumeMouse();
+            return;
+        }
+
+        if (_drag == Drag.Draw && _plane != null)
+        {
+            DrawOnPlane(context, input);
+        }
+        else if (_drag == Drag.Draw)
+        {
+            if (context.Scroll != 0)
+            {
+                state.LastBlock = Deeper(context, state.LastBlock, input);
+            }
+
             DrawRectangle(context, context.View.ToWorld(input.Pointer), step);
         }
         else if (PointAt(context, input.Pointer) is { } point)
@@ -159,7 +208,11 @@ public sealed class BlockTool : IMapTool, IShapeBuilder
         if (!input.Raw.IsMouseButtonHeld(MouseButton.Left))
         {
             _drag = Drag.None;
-            if (state.PendingBlock is { } box)
+            if (_plane != null)
+            {
+                PullRectangle(context, input.Pointer);
+            }
+            else if (state.PendingBlock is { } box)
             {
                 Adjust(context, box);
                 SayProblem(context);
@@ -171,6 +224,7 @@ public sealed class BlockTool : IMapTool, IShapeBuilder
 
     public void Draw(IMapContext context, IMapPainter painter)
     {
+        DrawSketch(context, painter);
         if (BoxOf(context) is not { } box)
         {
             return;
@@ -211,6 +265,7 @@ public sealed class BlockTool : IMapTool, IShapeBuilder
             PutBack(context);
         }
 
+        (_sketch, _pull) = (null, null);
         Finish(context);
     }
 
@@ -291,6 +346,18 @@ public sealed class BlockTool : IMapTool, IShapeBuilder
             return;
         }
 
+        Remember(context, box, before);
+        if (before == null)
+        {
+            context.Say($"Built {_built!.Name}. Adjust it, or draw the next one.");
+        }
+    }
+
+    /// <summary>What the newest undo step has built can now be adjusted.</summary>
+    /// <param name="before">What it was before, when it was built again.</param>
+    private void Remember(IMapContext context, LevelBounds box, Built? before)
+    {
+        var (session, state) = (context.Session, context.State);
         state.LastBlock = box;
         state.PendingBlock = null;
         var step = session.History.Undo[^1];
@@ -305,10 +372,6 @@ public sealed class BlockTool : IMapTool, IShapeBuilder
             .FirstOrDefault() ?? Shapes.TitleOf(state.Shape);
         _built = new Built(step, box, name, isSelected ? made : before!.Selection);
         _revision = context.Document.Revision;
-        if (before == null)
-        {
-            context.Say($"Built {name}. Adjust it, or drag again for the next one.");
-        }
     }
 
     private static EditResult? Amend(IMapContext context, string request)
@@ -373,7 +436,8 @@ public sealed class BlockTool : IMapTool, IShapeBuilder
         _drag = Drag.None;
         if (drag == Drag.Draw)
         {
-            context.State.PendingBlock = null;
+            (context.State.PendingBlock, context.State.LastBlock) = (null, _lastBlock);
+            (_plane, _rectangle) = (null, null);
         }
         else if (Current(context) != null)
         {
@@ -393,6 +457,7 @@ public sealed class BlockTool : IMapTool, IShapeBuilder
         _asked = "";
         _drag = Drag.None;
         (_handle, _part, _hotHandle, _hotPart) = (null, null, null, null);
+        (_outline, _towards, _drawnIn, _plane, _rectangle) = (null, null, null, null, null);
     }
 
     private void SayProblem(IMapContext context)
@@ -403,25 +468,37 @@ public sealed class BlockTool : IMapTool, IShapeBuilder
         }
     }
 
-    private static string? Request(IMapContext context, LevelBounds box)
+    private string? Request(IMapContext context, LevelBounds box)
     {
+        // Another shape from the panel takes the place of what was drawn with lines.
+        if (_outline is { } drawn && drawn.Shape == context.State.Shape)
+        {
+            return drawn.Request(context, box);
+        }
+
         var shape = Shapes.Of(context.Operations).FirstOrDefault(shape => shape.Name == context.State.Shape);
-        return shape == null ? null : Shapes.Request(context.State, shape, box);
+        return shape == null ? null : Shapes.Request(context.State, shape, box, _towards);
     }
 
     private void Hover(IMapContext context, InputFrame input)
     {
-        (_hotHandle, _hotPart) = (null, null);
+        (_hotHandle, _hotPart, _dot) = (null, null, null);
         if (context.HasPointer && BoxOf(context) is { } box && input.MouseAvailable)
         {
             _hotHandle = context.View.IsFlat ? BoxHandles.At(context.View, box, input.Pointer) : null;
             _hotPart = context.View.IsFlat ? null : SpatialGizmo.At(context.View, box, MapGizmo.Resize, input.Pointer);
+        }
+
+        if (context.HasPointer && input.MouseAvailable && _hotHandle == null && _hotPart == null && SketchPlane.Under(context, input.Pointer) is var plane)
+        {
+            _dot = FirstPoint(context, plane, input.Pointer) is { } first ? plane.ToWorld(first) : null;
         }
     }
 
     private void Press(IMapContext context, Vector2 pointer)
     {
         (_handle, _part) = (_hotHandle, _hotPart);
+        (_pressed, _isClick, _dot, _lastBlock) = (pointer, true, null, context.State.LastBlock);
         if (BoxOf(context) is { } box)
         {
             _startBounds = box;
@@ -434,14 +511,14 @@ public sealed class BlockTool : IMapTool, IShapeBuilder
             }
         }
 
+        _drag = Drag.Draw;
         if (context.View.IsFlat)
         {
             _startPoint = context.View.ToWorld(pointer);
-            _drag = Drag.Draw;
         }
-        else if (BoxOf(context) == null)
+        else
         {
-            context.Say("Draw blocks in the top, front or side view.");
+            _plane = SketchPlane.Under(context, pointer);
         }
     }
 
@@ -461,7 +538,7 @@ public sealed class BlockTool : IMapTool, IShapeBuilder
         min[depth] = context.State.LastBlock.Min[depth];
         max[depth] = context.State.LastBlock.Max[depth];
         context.State.PendingBlock = new LevelBounds(min, max);
-        (_built, _asked) = (null, "");
+        (_built, _asked, _outline, _towards, _drawnIn) = (null, "", null, null, context.View.Kind);
     }
 
     private Vector3? PointAt(IMapContext context, Vector2 pointer)

@@ -99,6 +99,28 @@ public class BrushTests
     }
 
     [Fact]
+    public void ScrollingInAStrokeChangesTheDistance_OrTheWidthWhenItHasOne()
+    {
+        using var map = Painting();
+        map.Session.Grid = new LevelGrid(0.5f, true);
+        var camera = map.Session.Cameras["top"];
+        map.Hold(map.On(LevelView.Top, new Vector3(-3, 0, 0)), map.On(LevelView.Top, new Vector3(3, 0, 0)));
+        map.Wheel(4);
+        Assert.Equal(3, map.Map.State.Brush.Spacing);
+        Assert.Contains("3 × post", map.Map.Hint);
+        map.Wheel(-20);
+        Assert.Equal(0.5f, map.Map.State.Brush.Spacing);
+        map.Map.State.Brush = map.Map.State.Brush with { Width = 1, Spacing = 1 };
+        map.Wheel(1);
+        Assert.Equal((1.5f, 1f), (map.Map.State.Brush.Width, map.Map.State.Brush.Spacing));
+        Assert.Equal(camera, map.Session.Cameras["top"]);
+        map.Input.Release(MouseButton.Left);
+        map.Frame();
+        map.Wheel(1);
+        Assert.NotEqual(camera, map.Session.Cameras["top"]);
+    }
+
+    [Fact]
     public void EscapeGivesUpTheStrokeAndTheSecondLeavesTheTool()
     {
         using var map = Painting();
