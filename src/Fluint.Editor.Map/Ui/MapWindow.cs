@@ -95,6 +95,9 @@ public sealed class MapWindow : IDisposable
         (_library, _materialChange) = (library, library?.LastChange);
         _dialogs = new Dialogs(_controller, _files, layout, _theme, texts);
         _controller.OpenFile = _files.Open;
+        var overlaid = packet.ViewInstances<IReadOnlyList<IMapOverlay>>(modules => [.. modules.OfType<IMapOverlay>()]);
+        _controller.Overlays = () => overlaid.Value;
+        _controller.Scene.HasImage = images == null ? null : material => material.Length > 0 && images.Find(material) != null;
         Menu = new MapMenu(_controller, texts, _dialogs.MakePrefab);
         _overlays = overlays;
         _menus = new MainMenu(_controller, _files, _dialogs, layout, panels, overlays, Menu, workspace, () => _entities.Value, Try, texts);

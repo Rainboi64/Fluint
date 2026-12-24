@@ -22,7 +22,7 @@ namespace Fluint.Editor.Map.Rendering;
 ///     in it is copied again. The colours are in there too, so a changed theme or material copies all of them. Images are not:
 ///     they come and go without that.
 ///     <para>
-///         Copies and living things are not in chunks. There can be very many of them, and many look the same, so they are in
+///         Copies, living things and the parts of machines that run are not in chunks. There can be very many of them, and many look the same, so they are in
 ///         <see cref="Things" />.
 ///     </para>
 /// </remarks>
@@ -44,10 +44,19 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
     private int _paletteVersion = -1;
     private ThingBatch? _things;
     private int _version = -1;
+    private int _motions = -1;
+    private LevelBounds? _still;
     private bool _hasPlain;
 
     /// <summary>How many chunks were copied in total. For measuring and tests.</summary>
     public int Uploads
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>How many times only the places of moving parts were sent.</summary>
+    public int Moves
     {
         get;
         private set;
@@ -128,8 +137,36 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         {
             Fill(scene, palette, isRecoloured);
         }
+        else if (scene.Motions != _motions)
+        {
+            Move(scene, palette);
+        }
 
         textures.Update(scene.Document, SkinMaterials, isRecoloured);
+    }
+
+    // A machine runs: nothing is sent but where its parts are.
+    private void Move(MapScene scene, Palette palette)
+    {
+        _motions = scene.Motions;
+        Bounds = _still;
+        foreach (var item in scene.Moving)
+        {
+            if (!_placed.TryGetValue(item, out var known))
+            {
+                continue; // Hidden, or nothing that can be seen.
+            }
+
+            Bounds = LevelBounds.Union(Bounds, item.DrawnBounds);
+            if (known.Version != item.Version)
+            {
+                Things.Set(known.Place, ThingOf(item, palette)!.Value);
+                _placed[item] = known with { Version = item.Version };
+            }
+        }
+
+        Things.Upload();
+        Moves++;
     }
 
     private void Fill(MapScene scene, Palette palette, bool isRecoloured)
@@ -140,7 +177,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
             _materialImages.Clear();
         }
 
-        (_version, _paletteVersion, _materialVersion) = (scene.Version, palette.Version, scene.MaterialVersion);
+        (_version, _paletteVersion, _materialVersion, _motions) = (scene.Version, palette.Version, scene.MaterialVersion, scene.Motions);
         Assign(scene);
         foreach (var chunk in _chunks)
         {
@@ -156,12 +193,14 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
             }
         }
 
-        Bounds = null;
+        (Bounds, _still) = (null, null);
+        var moving = scene.Moving.ToHashSet();
         foreach (var item in scene.Objects)
         {
             if (item is { HasGeometry: true, IsHidden: false })
             {
                 Bounds = LevelBounds.Union(Bounds, item.DrawnBounds);
+                _still = moving.Contains(item) ? _still : LevelBounds.Union(_still, item.DrawnBounds);
             }
         }
 
