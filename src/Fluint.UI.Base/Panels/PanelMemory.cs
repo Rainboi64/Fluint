@@ -65,6 +65,13 @@ internal sealed class PanelMemory
         set;
     }
 
+    /// <summary>The search field that had the keyboard in the last frame.</summary>
+    public string? Typing
+    {
+        get;
+        set;
+    }
+
     /// <summary>What was typed into the menu that is open.</summary>
     public string Search
     {

@@ -28,8 +28,7 @@ public abstract class FlowCommand<TArguments>(LevelWorkspace? workspace, IFlowRu
     protected LevelDocument Level => workspace?.Current ?? throw new LevelEditException("no_level", "No level is open.", "Use level-new or level-open first.");
 
     /// <summary>The caller's own session: the result of a flow becomes a step in their undo list.</summary>
-    protected LevelSession Session => LevelWorkspace.SessionFor(Level, Context.Caller.ToString(),
-        Context.Caller.Kind == CommandCallerKind.Agent ? LevelUserKind.Agent : LevelUserKind.Console);
+    protected LevelSession Session => workspace!.SessionFor(Level, Context.Caller);
 
     public sealed override CommandResult Run(TArguments arguments)
     {

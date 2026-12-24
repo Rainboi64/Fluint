@@ -13,7 +13,8 @@ namespace Fluint.Chat.Tests;
 /// <summary>A person who reads a panel and uses one control of it. The commands for panels cannot do that here: they are agents.</summary>
 /// <param name="use">The id of the control, or null to only look.</param>
 /// <param name="value">What is typed or chosen.</param>
-internal sealed class FakeUi(string? use = null, string? value = null) : IPanelUi
+/// <param name="key">What is pressed in a search field after the value is in it. None types only.</param>
+internal sealed class FakeUi(string? use = null, string? value = null, SearchKey key = SearchKey.None) : IPanelUi
 {
     private int _disabled;
     private int _personOnly;
@@ -63,6 +64,19 @@ internal sealed class FakeUi(string? use = null, string? value = null) : IPanelU
         var isUsed = Show(id, text);
         text = isUsed ? value! : text;
         return isUsed;
+    }
+
+    public SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false)
+    {
+        var isUsed = Show(id, text);
+        var isTyped = isUsed && value != null && value != text;
+        text = isTyped ? value! : text;
+        return isTyped ? SearchKey.Typed : isUsed ? key : SearchKey.None;
+    }
+
+    public bool Link(string id, string text, ThemeColor color = ThemeColor.Accent, string? hint = null)
+    {
+        return Show(id, text);
     }
 
     public bool Secret(string id, out string typed, string? label = null, string? placeholder = null)
@@ -156,7 +170,7 @@ internal sealed class FakeUi(string? use = null, string? value = null) : IPanelU
 
     public RowAction Row(string id, string label, int depth = 0, bool selected = false, bool? expanded = null, string? hint = null, RowLook? look = null)
     {
-        throw new NotSupportedException();
+        return Show(id, label) ? RowAction.Select : RowAction.None;
     }
 
     public string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items, string? search = null)

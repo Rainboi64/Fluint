@@ -32,7 +32,7 @@ public abstract class LayoutCommand<TArguments>(IPanelLayout layout, IPanelHost 
     /// <summary>The full id of a panel. People and agents say "details" for <c>map.details</c>.</summary>
     protected string Panel(string name)
     {
-        var all = host.Panels.Select(panel => panel.Id).Union(PanelTree.PanelsOf(layout.Arrangement)).ToList();
+        var all = host.Panels.Where(panel => !panel.IsOverlay).Select(panel => panel.Id).Union(PanelTree.PanelsOf(layout.Arrangement)).ToList();
         if (all.Contains(name))
         {
             return name;
@@ -40,7 +40,7 @@ public abstract class LayoutCommand<TArguments>(IPanelLayout layout, IPanelHost 
 
         var found = all.Where(id => id.EndsWith($".{name}", StringComparison.OrdinalIgnoreCase)).ToList();
         found = found.Count > 0 ? found
-            : host.Panels.Where(panel => panel.Title.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(panel => panel.Id).ToList();
+            : host.Panels.Where(panel => !panel.IsOverlay && panel.Title.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(panel => panel.Id).ToList();
         return found.Count == 1 ? found[0]
             : throw new PanelException(found.Count == 0 ? $"There is no panel \"{name}\". There are: {string.Join(", ", all)}."
                 : $"\"{name}\" can be {string.Join(" or ", found)}.");
@@ -64,7 +64,7 @@ public abstract class LayoutCommand<TArguments>(IPanelLayout layout, IPanelHost 
             }).ToList();
         }
 
-        data["closed"] = host.Panels.Select(panel => panel.Id).Where(panel => !open.Contains(panel)).ToList();
+        data["closed"] = host.Panels.Where(panel => !panel.IsOverlay).Select(panel => panel.Id).Where(panel => !open.Contains(panel)).ToList();
         return data;
     }
 

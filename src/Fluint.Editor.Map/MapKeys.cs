@@ -40,6 +40,9 @@ public sealed class MapKeys
     public const string New = "map.file.new", Open = "map.file.open", Save = "map.file.save", SaveAs = "map.file.save_as",
         Export = "map.file.export", NewPrefab = "map.file.new_prefab", SaveAsPrefab = "map.file.save_as_prefab", Back = "map.file.back";
 
+    /// <summary>Opens the box to search and run everything, or closes it.</summary>
+    public const string Commander = "map.commander";
+
     public const string MakePrefab = "map.make_prefab", OpenPrefab = "map.open_prefab", DetachCopy = "map.detach_copy",
         MakePlain = "map.make_plain";
 
@@ -78,6 +81,7 @@ public sealed class MapKeys
     [
         (New, [Key.LeftControl, Key.N], []), (Open, [Key.LeftControl, Key.O], []), (Save, [Key.LeftControl, Key.S], []),
         (SaveAs, [Key.LeftControl, Key.LeftShift, Key.S], []), (Export, [Key.LeftControl, Key.E], []),
+        (Commander, [Key.LeftControl, Key.K], []),
         // No keys, but a person can give them some.
         (NewPrefab, [], []), (SaveAsPrefab, [], []), (Back, [], []), (MakePrefab, [], []), (OpenPrefab, [], []), (DetachCopy, [], []),
         (MakePlain, [], []),

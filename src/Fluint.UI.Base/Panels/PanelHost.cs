@@ -48,10 +48,22 @@ public sealed class PanelHost : IPanelHost
 
     public string? Keyboard => _hand.Keyboard;
 
+    /// <summary>For the overlays, which borrow the keyboard and give it back.</summary>
+    internal PanelHand Hand => _hand;
+
     public void Draw(string panel, GestureSnapshot fingers = default)
+    {
+        Draw(panel, fingers, false);
+    }
+
+    /// <param name="panel">The id of the panel.</param>
+    /// <param name="fingers">What happens on the touchpad in this frame.</param>
+    /// <param name="isFree">Whether the window becomes as wide as what is in it, so that a line never has to break.</param>
+    internal void Draw(string panel, GestureSnapshot fingers, bool isFree)
     {
         _hand.Begin(_theme.Current);
         var ui = UiFor(panel, panel, fingers);
+        ui.IsFree = isFree;
         if (Find(panel) is not { } found)
         {
             // Its module was removed a moment ago. Whoever arranges the panels will notice on the next frame.
@@ -218,7 +230,7 @@ public sealed class PanelHost : IPanelHost
             StateOf(found).Problem ??= $"{exception.GetType().Name}: {exception.Message}";
         }
 
-        return new PanelInfo(found.Id, title ?? found.Id, ProblemOf(found), isView);
+        return new PanelInfo(found.Id, title ?? found.Id, ProblemOf(found), isView, found.Panels[0] is IPanelOverlay);
     }
 
     private Found? Find(string panel)

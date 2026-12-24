@@ -1,0 +1,78 @@
+//
+// PanelSource.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Fluint.Layer.Commands;
+using Fluint.Layer.Finding;
+using Fluint.Layer.Localization;
+using Fluint.Layer.UI.Panels;
+
+namespace Fluint.Commander;
+
+/// <summary>The panels of the editor. Choosing one opens it, or brings it to the front.</summary>
+public sealed class PanelSource(IPanelHost? host = null, IPanelLayout? layout = null, ILocalizationManager? texts = null) : IFindSource
+{
+    public const string SourceId = "commander.panels";
+
+    // Where most work begins. One whose module is not loaded is left out.
+    private static readonly string[] First = ["map.objects", "map.details", "map.files", "flow"];
+
+    private (IReadOnlyList<(string Id, string Title)> Panels, Func<FindRequest, IReadOnlyList<Found>> Look)? _seen;
+
+    public string Id => SourceId;
+
+    public string Title => texts.Text("panels", "Panels");
+
+    public int Order => 12;
+
+    /// <summary>What the box offers before anything is typed.</summary>
+    public IReadOnlyList<Found> Suggestions => [.. All().Where(panel => First.Contains(panel.Id)).OrderBy(panel => Array.IndexOf(First, panel.Id)).Select(panel => new Found(panel.Id, panel.Title) { Icon = Icon })];
+
+    private static PanelIcon Icon
+    {
+        get;
+    } = new("panel", [[new(0.1f, 0.15f), new(0.9f, 0.15f), new(0.9f, 0.85f), new(0.1f, 0.85f), new(0.1f, 0.15f)], [new(0.38f, 0.15f), new(0.38f, 0.85f)]]);
+
+    public Func<FindRequest, IReadOnlyList<Found>> Look()
+    {
+        var panels = All();
+        if (_seen is { } seen && seen.Panels.SequenceEqual(panels))
+        {
+            return seen.Look;
+        }
+
+        IReadOnlyList<Found> Find(FindRequest request)
+        {
+            return request.Best(panels, panel => panel.Id, panel => (panel.Title, panel.Id), (panel, match) => new Found(panel.Id, panel.Title, match.Score) { Marked = match.Marked, Icon = Icon });
+        }
+
+        _seen = (panels, Find);
+        return Find;
+    }
+
+    public Task<FoundOutcome> Choose(Found found, FoundChoice choice)
+    {
+        ArgumentNullException.ThrowIfNull(found);
+        ArgumentNullException.ThrowIfNull(choice);
+        try
+        {
+            layout?.Open(found.Id, choice.By.Kind == CommandCallerKind.Agent ? choice.By.Name : "You");
+            return FoundOutcome.Done;
+        }
+        catch (PanelException exception)
+        {
+            return Task.FromResult(new FoundOutcome(exception.Message, true));
+        }
+    }
+
+    private List<(string Id, string Title)> All()
+    {
+        return [.. (host?.Panels ?? []).Where(panel => !panel.IsOverlay).Select(panel => (panel.Id, panel.Title))];
+    }
+}
