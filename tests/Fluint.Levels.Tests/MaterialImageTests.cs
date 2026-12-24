@@ -317,6 +317,146 @@ public sealed class MaterialImageTests : IDisposable
         Assert.True(shades.Max() - shades.Min() < 12, $"{shades.Min()} to {shades.Max()}");
     }
 
+    // ---- changing the placement ----
+
+    [Fact]
+    public void AnImageIsMovedTurnedScaledAndFittedInOneStepEach()
+    {
+        Make("wall", Corners(), 2, 2);
+        _level.Do("""{"op": "create_box", "name": "box", "min": [0,0,0], "max": [4,4,1], "material": "wall"}""");
+        var state = _level.State();
+        Assert.Equal("red", At(0.5f, 1.5f));
+
+        Step("""{"op": "move_image", "objects": ["box"], "faces": "south", "by": [1, 0]}""");
+        Assert.Equal(("green", "red"), (At(0.5f, 1.5f), At(1.5f, 1.5f)));
+        Step("""{"op": "move_image", "objects": ["box"], "faces": "south", "by": [0, -1]}""");
+        Assert.Equal(("red", "blue"), (At(1.5f, 0.5f), At(1.5f, 1.5f)));
+        Step("""{"op": "set_uv", "objects": ["box"], "faces": "south", "offset": [0, 0]}""");
+
+        // Around the middle, (2, 2): where red was right above it, it is left of it.
+        Assert.Equal("blue", At(2.5f, 2.5f));
+        Step("""{"op": "turn_image", "objects": ["box"], "faces": "south", "degrees": 90}""");
+        Assert.Equal("blue", At(1.5f, 2.5f));
+        Step("""{"op": "turn_image", "objects": ["box"], "faces": "south", "degrees": -90}""");
+        Assert.Equal("blue", At(2.5f, 2.5f));
+
+        Step("""{"op": "scale_image", "objects": ["box"], "faces": "south", "factor": [2, 2]}""");
+        Assert.Equal(("blue", "blue"), (At(2.5f, 2.5f), At(3.5f, 3.5f)));
+        Step("""{"op": "scale_image", "objects": ["box"], "faces": "south", "factor": [-0.5, 0.5]}""");
+        Assert.Equal(("white", "blue"), (At(2.5f, 2.5f), At(1.5f, 2.5f)));
+
+        Step("""{"op": "fit_image", "objects": ["box"], "faces": "south"}""");
+        Step("""{"op": "scale_image", "objects": ["box"], "faces": "south", "factor": [-1, 1]}""");
+        Assert.Equal(("red", "green", "blue", "white"), (At(0.5f, 3.5f), At(3.5f, 3.5f), At(0.5f, 0.5f), At(3.5f, 0.5f)));
+        Step("""{"op": "fit_image", "objects": ["box"], "faces": "south", "across": 2}""");
+        Assert.Equal(("red", "green", "red"), (At(0.5f, 1.5f), At(1.5f, 1.5f), At(2.5f, 1.5f)));
+
+        // It moves with the block now.
+        Step("""{"op": "translate", "objects": ["box"], "by": [0.7, 0, 0]}""");
+        Assert.Equal(("red", "green"), (At(1.2f, 1.5f), At(2.2f, 1.5f)));
+
+        while (_level.Session.History.Undo.Count > 1)
+        {
+            _host.Editor.Undo(_level.Session);
+        }
+
+        Assert.Equal(state, _level.State());
+
+        string At(float x, float y)
+        {
+            return Seen(new(x, y, 5), new(x, y, 1));
+        }
+
+        void Step(string operation)
+        {
+            var before = _level.Session.History.Undo.Count;
+            _level.Do(operation);
+            Assert.Equal(before + 1, _level.Session.History.Undo.Count);
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"op": "fit_image", "objects": ["box"], "across": 0}""")]
+    [InlineData("""{"op": "scale_image", "objects": ["box"], "factor": [0, 1]}""")]
+    [InlineData("""{"op": "scale_image", "objects": ["box"], "factor": [1e30, 1]}""")]
+    public void AnImageCannotBecomeNothing(string operation)
+    {
+        Box("wall");
+        Assert.Equal("out_of_range", _level.Fail(operation).Code);
+    }
+
+    [Theory]
+    [InlineData("east", 25, 0)]
+    [InlineData("south", 0, 0)]
+    [InlineData("up", 40, 30)]
+    public void FixingTheImageToTheObjectLeavesItWhereItIs(string side, float turn, float rotation)
+    {
+        _level.Do($$"""
+                    [{"op": "create_box", "name": "box", "min": [1,2,3], "max": [4,4,5], "material": "wall"},
+                     {"op": "rotate", "objects": ["box"], "axis": "y", "degrees": {{turn}}},
+                     {"op": "set_uv", "objects": ["box"], "align": "face", "scale": [0.7, 1.3], "offset": [0.2, 0.3], "rotation": {{rotation}}}]
+                    """);
+        var face = _level.Info("box").Faces!.First(found => found.Side.ToString().Equals(side, StringComparison.OrdinalIgnoreCase)).Id;
+        var before = Coordinates(face);
+        _level.Do("""{"op": "set_uv", "objects": ["box"], "space": "object"}""");
+        Assert.All(Coordinates(face).Zip(before), pair => Assert.InRange(Math.Abs(pair.First.U - pair.Second.U) + Math.Abs(pair.First.V - pair.Second.V), 0, 1e-3));
+        _level.Do("""{"op": "rotate", "objects": ["box"], "axis": "y", "degrees": 33}""");
+        Assert.All(Coordinates(face).Zip(before), pair => Assert.InRange(Math.Abs(pair.First.U - pair.Second.U) + Math.Abs(pair.First.V - pair.Second.V), 0, 1e-3));
+        _level.Do("""{"op": "set_uv", "objects": ["box"], "space": "world"}""");
+        Assert.All(Coordinates(face).Zip(before), pair => Assert.InRange(Math.Abs(pair.First.U - pair.Second.U) + Math.Abs(pair.First.V - pair.Second.V), 0, 1e-3));
+    }
+
+    [Theory]
+    [InlineData("[2, 3, 0.5]")]
+    [InlineData("[-1, 1, 1]")]
+    [InlineData("[1, -2, 1]")]
+    public void AnImageThatIsFixedToAnObjectIsStretchedWithIt(string factor)
+    {
+        _level.Do("""
+                  [{"op": "create_box", "name": "box", "min": [0,0,0], "max": [4,2,1], "material": "wall"},
+                   {"op": "fit_image", "objects": ["box"]},
+                   {"op": "turn_image", "objects": ["box"], "faces": "south", "degrees": 90}]
+                  """);
+        var before = _level.Solid("box").Faces.ToDictionary(face => face.Id, face => Coordinates(face.Id));
+        _level.Do("""[{"op": "make_prefab", "objects": ["box"], "prefab": "box"}, {"op": "scale", "objects": ["box"], "factor": FACTOR}]""".Replace("FACTOR", factor));
+        var copy = Assert.Single(_level.Document.PiecesOf(_level.Document.FindByName("box")[0]));
+        Assert.All(copy.Solid!.Faces, face => Assert.All(before[face.Id].OrderBy(at => at.U).ThenBy(at => at.V).Zip(copy.Solid.Corners(face)
+            .Select(corner => face.Mapping.Project(corner, copy.Solid.Normal(face), copy.TexturePose)).OrderBy(at => Math.Round(at.U, 3)).ThenBy(at => at.V)), pair =>
+            Assert.InRange(Math.Abs(pair.First.U - pair.Second.U) + Math.Abs(pair.First.V - pair.Second.V), 0, 1e-3)));
+    }
+
+    [Fact]
+    public void ABentFaceShowsTheImageWithoutATear()
+    {
+        Make("wall", Corners(), 2, 2);
+        _level.Do("""{"op": "create_box", "name": "box", "min": [0,0,0], "max": [4,4,2], "material": "wall"}""");
+        var corner = _level.Info("box").Vertices!.First(pair => pair.Value == new Vector3(4, 4, 2)).Key;
+        _level.Do($$"""{"op": "move_elements", "object": "box", "vertices": [{{corner}}], "by": [0, 0, 1]}""");
+        Assert.False(_level.Check("box").IsPlanar);
+
+        // Seen from the south it is still laid out from the front, in both of its triangles.
+        foreach (var (x, y) in new[] { (0.5f, 1.5f), (2.5f, 3.5f), (2.5f, 1.5f) })
+        {
+            Assert.Equal("red", Seen(new(x, y, 50), new(x, y, 1)));
+        }
+    }
+
+    [Fact]
+    public void WhatEditModeMakesContinuesTheImage()
+    {
+        Make("wall", Corners(), 2, 2);
+        _level.Do("""{"op": "create_box", "name": "box", "min": [0,0,0], "max": [4,4,2], "material": "wall"}""");
+        _level.Do("""{"op": "inset_faces", "object": "box", "faces": "south", "distance": 1}""");
+        Assert.Equal(("red", "red"), (Seen(new(0.5f, 1.5f, 9), new(0.5f, 1.5f, 2)), Seen(new(2.5f, 1.5f, 9), new(2.5f, 1.5f, 2))));
+    }
+
+    private List<(double U, double V)> Coordinates(int face)
+    {
+        var solid = _level.Solid("box");
+        var pose = _level.Document.PoseOf(_level.Document.FindByName("box")[0]);
+        return [.. solid.Corners(solid.Face(face)).Select(corner => solid.Face(face).Mapping.Project(corner, solid.Normal(solid.Face(face)), pose))];
+    }
+
     // ---- exports ----
 
     [Theory]
