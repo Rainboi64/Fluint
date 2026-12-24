@@ -9,8 +9,7 @@ using Fluint.Layer.Mathematics;
 namespace Fluint.Layer.Editor.Tools;
 
 /// <summary>
-///     One viewport's input for one frame, handed down a fixed chain of consumers
-///     (see <see cref="IToolManager" /> for the order).
+///     One viewport's input for one frame, handed down a fixed chain of consumers.
 ///     <para>
 ///         Each consumer reads input through this object. A consumer that acts on the mouse or the keyboard calls
 ///         <see cref="ConsumeMouse" /> or <see cref="ConsumeKeyboard" />; from then on the queries below answer
@@ -20,13 +19,9 @@ namespace Fluint.Layer.Editor.Tools;
 /// </summary>
 public sealed class InputFrame
 {
-    private readonly IBindingsManager _bindings;
-
-    public InputFrame(IInputManager input, IBindingsManager bindings, Vector2 pointer, double time,
-        bool mouseAvailable, bool keyboardAvailable)
+    public InputFrame(IInputManager input, Vector2 pointer, double time, bool mouseAvailable, bool keyboardAvailable)
     {
         Raw = input;
-        _bindings = bindings;
         Pointer = pointer;
         Time = time;
         MouseAvailable = mouseAvailable;
@@ -110,16 +105,6 @@ public sealed class InputFrame
     public bool IsShortcutJustPressed(params Key[] keys)
     {
         return KeyboardAvailable && Chord.IsJustPressed(Raw, keys);
-    }
-
-    public bool IsBindingHeld(string bindName)
-    {
-        return KeyboardAvailable && _bindings is not null && _bindings.IsHeld(bindName);
-    }
-
-    public bool IsBindingJustPressed(string bindName)
-    {
-        return KeyboardAvailable && _bindings is not null && _bindings.IsJustPressed(bindName);
     }
 
     public bool IsMouseButtonHeld(MouseButton button)

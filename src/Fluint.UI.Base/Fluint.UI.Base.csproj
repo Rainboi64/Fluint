@@ -23,23 +23,10 @@
 
     <ItemGroup>
         <PackageReference Include="ImGui.NET" Version="1.91.6.1" />
-        <PackageReference Include="Microsoft.CodeAnalysis.Scripting" Version="5.13.0" />
     </ItemGroup>
 
     <ItemGroup>
         <None Update="fonts\Roboto.ttf">
-            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-        </None>
-        <None Update="fonts\Space-Grotesk\SpaceGrotesk-Bold.ttf">
-            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-        </None>
-        <None Update="fonts\Space-Grotesk\SpaceGrotesk-Light.ttf">
-            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-        </None>
-        <None Update="fonts\Space-Grotesk\SpaceGrotesk-Medium.ttf">
-            <CopyToOutputDirectory>Always</CopyToOutputDirectory>
-        </None>
-        <None Update="fonts\Space-Grotesk\SpaceGrotesk-SemiBold.ttf">
             <CopyToOutputDirectory>Always</CopyToOutputDirectory>
         </None>
         <None Update="fonts\SpaceGrotesk.ttf">

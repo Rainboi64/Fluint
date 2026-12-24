@@ -26,7 +26,8 @@ Both trees are higher now. The level was not changed by that: it has no new undo
 | Make one from objects | select them, then Object > Make prefab, or right-click them. They become the first copy, in one undo step |
 | Start from nothing | File > New prefab. Save asks for a name and puts it into `prefabs/` |
 | Make one of a whole level | File > Save as prefab. The level stays open and is not changed or saved. Its zero point is where copies are placed |
-| Change a prefab | double click a copy in a view or in Objects, or Open prefab in the menus and in Details. File > Open lists prefabs too |
+| Place a copy | drag the prefab from the [Files panel](project-files.md#the-files-panel) into a view. It follows the mouse on the grid, freely with Cmd or Ctrl, and stands on what is under it in the 3D view |
+| Change a prefab | double click it in Files, or double click a copy in a view or in Objects, or Open prefab in the menus and in Details. File > Open lists prefabs too |
 | Go back to the level | the button "Back to house" in the tool bar, or File > Back to house |
 | Make a copy independent | Detach copy, in the same places |
 

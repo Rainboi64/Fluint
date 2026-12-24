@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Fluint.Layer.Commands;
+using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
@@ -373,6 +374,71 @@ public sealed class FileDelete(LevelWorkspace? workspace = null, IVirtualFileSys
 
         [Parameter("Delete it although levels use it. Copies of a prefab then show a placeholder, and faces look as the name of their material suggests.")]
         public bool BreakLinks
+        {
+            get;
+            init;
+        }
+    }
+}
+
+[Command("folder-create", "Makes a folder in the project, and those around it. Nothing happens when it is there. Git does not keep empty ones.",
+    Access = CommandAccess.Write)]
+public sealed class FolderCreate(LevelWorkspace? workspace = null, IVirtualFileSystem? project = null)
+    : FileCommand<FolderCreate.Arguments>(workspace, project)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        Project.CreateFolder(arguments.Path);
+        return Answer(new { Folder = arguments.Path }, $"Made the folder {arguments.Path}.");
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The folder, such as \"textures/walls\".")]
+        public required string Path
+        {
+            get;
+            init;
+        }
+    }
+}
+
+// Dangerous, because it is the only file command after which nothing can be brought back.
+[Command("trash-empty", "Removes everything in the trash of the project for good.", Access = CommandAccess.Dangerous)]
+public sealed class TrashEmpty(LevelWorkspace? workspace = null, IVirtualFileSystem? project = null)
+    : FileCommand<NoArguments>(workspace, project)
+{
+    protected override CommandResult Execute(NoArguments arguments)
+    {
+        var count = Project.EmptyTrash();
+        return Answer(new { Removed = count }, count == 0 ? "The trash was empty." : $"Emptied the trash. {count} deletions can no longer be undone.");
+    }
+}
+
+[Command("file-place", "Places a file of the project in the current level, as when it is dragged into a view: a prefab becomes a linked copy. " +
+                       "It is one undo step.", Access = CommandAccess.Write)]
+public sealed class FilePlace(ModulePacket packet, LevelWorkspace? workspace = null, IVirtualFileSystem? project = null, ILevelEditor? editor = null)
+    : FileCommand<FilePlace.Arguments>(workspace, project)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        Existing(arguments.File);
+        var operation = packet.GetInstances().OfType<IFilePlacer>().ToList().Place(arguments.File, RequiredVector("position", arguments.Position));
+        var result = Need(editor).ExecuteJson(Session, operation.ToJsonString());
+        return result.Ok ? Answer(result.Brief(Level), result.Summary(Level)) : Failed(result.Error!, result, "Nothing was changed. ");
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The file, such as \"prefabs/door.prefab\".")]
+        public required string File
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Where it goes: x (east), y (up), z (south), in metres. It snaps to your grid.")]
+        public required float[] Position
         {
             get;
             init;

@@ -7,12 +7,9 @@
 using System;
 using System.IO;
 using System.Reflection;
-using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Serilog;
 using Serilog.Core.Enrichers;
-using Serilog.Events;
-using Serilog.Formatting.Display;
 using Serilog.Sinks.SystemConsole.Themes;
 using ILogger = Fluint.Layer.Diagnostics.ILogger;
 
@@ -20,14 +17,8 @@ namespace Fluint.Diagnostics.Base;
 
 public class SerilogLogger : ILogger
 {
-    private static readonly MessageTemplateTextFormatter MessageOnly = new("{Message:lj}");
-
-    private INotificationProvider _notificationsProvider;
-    private readonly ModulePacket _packet;
-    public SerilogLogger(ModulePacket packet)
+    public SerilogLogger()
     {
-        _packet = packet;
-        
         var exePath = Path.GetDirectoryName(
             Assembly.GetEntryAssembly()?.Location);
 
@@ -36,30 +27,7 @@ public class SerilogLogger : ILogger
             .Enrich.With(new PropertyEnricher("Caller", Assembly.GetCallingAssembly()))
             .WriteTo.Console(theme: AnsiConsoleTheme.Code)
             .WriteTo.File(exePath + "/logs/log-.log", rollingInterval: RollingInterval.Day)
-            .WriteTo.Conditional( (log) =>
-            {
-                var level = log.Level switch
-                {
-                    LogEventLevel.Error or LogEventLevel.Fatal => NotificationType.Error,
-                    LogEventLevel.Debug => NotificationType.Debug,
-                    LogEventLevel.Verbose or LogEventLevel.Information => NotificationType.Information,
-                    _ => NotificationType.Warning,
-                };
-                // Strings without the quotes that RenderMessage() puts around them.
-                var text = new StringWriter();
-                MessageOnly.Format(log, text);
-                GetProvider().AddNotification(level, "", text.ToString());
-                return true;
-            }, (config) =>
-            {
-                
-            })
             .CreateLogger();
-    }
-
-    private INotificationProvider GetProvider()
-    {
-        return _notificationsProvider ??= _packet.GetSingleton<INotificationProvider>() ?? new DummyProvider();
     }
 
     public void Information(string messageTemplate)

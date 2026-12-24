@@ -63,7 +63,7 @@ until you choose **Keep it**, and goes back to exactly what was there before.
   after you opened it, so that a click meant for something else does not count.
 * The question always has Fluint's default colours and sizes, because an agent may change the theme.
 * A change of more than 4000 lines cannot be allowed, because it cannot be shown in full.
-* Without the map editor's window (`Fluint.SDK`, `--editor classic`) the request is refused.
+* Without the map editor's window (for example in `Fluint.SDK`) the request is refused.
 * An agent sees `module-list`, `-create`, `-files`, `-read`, `-write`, `-build`, `-versions`, `-ask` and `-answer`. The
   others are `Dangerous`: they run code, or change which code runs, without asking. If you add one of those to
   `AllowedForAgents`, the agent may use it **without the question**.

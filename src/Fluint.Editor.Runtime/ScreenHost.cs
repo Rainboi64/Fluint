@@ -21,13 +21,13 @@ namespace Fluint.Runtime;
 /// </remarks>
 internal sealed class ScreenHost : IGuiComponent
 {
-    // The old editor is still there with --editor classic, until the new one can also import models.
     private const string Default = "map";
 
     // Weak, because a strong reference would keep the DLL of a replaced version in memory until the next frame.
     private readonly WeakReference<IEditorScreen> _open = new(null);
     private readonly InstancedView<IReadOnlyList<IEditorScreen>> _screens;
     private readonly IWindow _window;
+    private string _name;
 
     private ScreenHost(ModulePacket packet, IWindow window)
     {
@@ -36,25 +36,15 @@ internal sealed class ScreenHost : IGuiComponent
             [.. modules.OfType<IEditorScreen>().OrderBy(screen => screen.Name, StringComparer.Ordinal)]);
     }
 
-    public string Name
-    {
-        get;
-        private set;
-    }
-
     /// <param name="packet">Where the screens are registered.</param>
     /// <param name="commandLine"><c>--editor &lt;name&gt;</c> chooses one.</param>
     /// <param name="window">Where to show it.</param>
     public static void Show(ModulePacket packet, IReadOnlyList<string> commandLine, IWindow window)
     {
         var host = new ScreenHost(packet, window);
-        host.Name = host.Choose(commandLine);
+        host._name = host.Choose(commandLine);
         host.Screen();
         window.UILayer.Controls.Add("Screen", host);
-    }
-
-    public void Begin(string name)
-    {
     }
 
     public void Tick()
@@ -64,7 +54,7 @@ internal sealed class ScreenHost : IGuiComponent
 
     private IEditorScreen Screen()
     {
-        var screen = Find(Name);
+        var screen = Find(_name);
         if (screen != null && (!_open.TryGetTarget(out var open) || !ReferenceEquals(open, screen)))
         {
             _open.SetTarget(screen);

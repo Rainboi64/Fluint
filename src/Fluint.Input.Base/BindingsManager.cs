@@ -5,7 +5,6 @@
 //
 
 using System.Collections.Generic;
-using System.Linq;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Input;
@@ -14,13 +13,6 @@ namespace Fluint.Input.Base;
 
 public class BindingsManager : IBindingsManager
 {
-    public static readonly IEnumerable<Binding> Default = new[]
-    {
-        new Binding { Tag = "GRID_SIZE_INCREASE", MainCombination = [Key.KeyPadAdd, Key.LeftControl] },
-        new Binding { Tag = "SAVE_CONFIG", MainCombination = [Key.S, Key.LeftControl] },
-        new Binding { Tag = "MOVE_CAMERA", MainCombination = [Key.Space] }
-    };
-
     private readonly Dictionary<string, List<Binding>> _bindingsDictionary;
     private readonly IConfigurationManager _configurationManager;
 
@@ -38,7 +30,7 @@ public class BindingsManager : IBindingsManager
         {
             _bindingsDictionary = new Dictionary<string, List<Binding>>
             {
-                { "default", Default.ToList() }
+                { "default", [] }
             };
         }
     }

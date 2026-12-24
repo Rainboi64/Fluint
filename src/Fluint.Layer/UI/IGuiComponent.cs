@@ -8,11 +8,5 @@ namespace Fluint.Layer.UI;
 
 public interface IGuiComponent
 {
-    string Name
-    {
-        get;
-    }
-
-    void Begin(string name);
     void Tick();
 }

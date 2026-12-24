@@ -18,7 +18,8 @@ using Fluint.Layer.UI.Panels;
 namespace Fluint.UI.Base.Panels;
 
 /// <summary>What an agent wants to do to one control: give it a value, or press it when <paramref name="Value" /> is null.</summary>
-internal sealed record PanelInput(string Control, string? Value, RowAction Action = RowAction.Select);
+/// <param name="Drop">What the agent drops on the control instead, or null.</param>
+internal sealed record PanelInput(string Control, string? Value, RowAction Action = RowAction.Select, PanelDrop? Drop = null);
 
 /// <summary>
 ///     Draws a panel into a list instead of onto the screen. It uses no ImGui, so it works for a panel that is not visible and
@@ -33,6 +34,9 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
     private readonly List<PanelControl> _controls = [];
     private readonly string _panel = panel;
 
+    // Where the control that was shown last is among all of them. For a list that is not the end.
+    private int _last;
+
     public IReadOnlyList<PanelControl> Controls => _controls;
 
     /// <summary>Why the input was not used. Null when it was.</summary>
@@ -44,6 +48,8 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
 
     // An agent gives one value and does not drag.
     public bool IsContinuing => false;
+
+    public bool HasKeyboard => false;
 
     public void Heading(string text, bool main = false)
     {
@@ -58,7 +64,9 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
     public bool Button(string id, string label, bool primary = false, string? hint = null, PanelIcon? icon = null)
     {
         Claim(id);
-        return IsPressed(Add(new PanelControl(PanelControlKind.Button, id, label) { Hint = hint }));
+        var control = Add(new PanelControl(PanelControlKind.Button, id, label) { Hint = hint });
+        Last = control.Kind;
+        return IsPressed(control);
     }
 
     public bool Checkbox(string id, ref bool value, string? label = null, string? hint = null)
@@ -108,7 +116,7 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
     }
 
     public bool TextField(string id, ref string value, string? label = null, string? placeholder = null, bool whileTyping = false,
-        string? hint = null)
+        string? hint = null, bool focus = false)
     {
         Claim(id);
         var control = Add(new PanelControl(PanelControlKind.TextField, id, LabelOf(id, label)) { Value = value, Hint = hint ?? placeholder });
@@ -154,15 +162,20 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
             hint: string.Join("; ", choices.Where(choice => choice.Hint != null).Select(choice => $"{choice.Value}: {choice.Hint}")) is { Length: > 0 } hints ? hints : null);
     }
 
-    public bool List(string id, int count, Action<int> row, (int Row, string Reason)? reveal = null)
+    public bool List(string id, int count, Action<int> row, (int Row, string Reason)? reveal = null, float tile = 0)
     {
         Claim(id);
         var isPressed = IsPressed(Add(new PanelControl(PanelControlKind.List, id, LabelOf(id, null)) { Value = (double)count }));
-        for (var i = 0; i < count; i++)
+        var list = _last;
+        using (OutsideOfColumns())
         {
-            row(i);
+            for (var i = 0; i < count; i++)
+            {
+                row(i);
+            }
         }
 
+        (_last, Last) = (list, PanelControlKind.List);
         return isPressed;
     }
 
@@ -173,6 +186,7 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         {
             Depth = depth, IsSelected = selected, IsExpanded = expanded, Hint = hint, Look = look
         });
+        Last = control.Kind;
         if (!IsPressed(control))
         {
             return RowAction.None;
@@ -216,10 +230,38 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         Claim(id);
         Add(new PanelControl(PanelControlKind.Canvas, id, LabelOf(id, null)) { Value = description });
         // Not drawn: there is nobody to look at it. Its controls beside it say the same in words.
-        if (input?.Control == id)
+        if (input?.Control == id && input.Drop == null)
         {
             Refuse("It is a canvas, which only a person with a mouse can use.");
         }
+
+        Last = PanelControlKind.Canvas;
+    }
+
+    public void Offer(PanelDrag item)
+    {
+        CheckOffer(item);
+        _controls[_last] = _controls[_last] with { Offers = item };
+    }
+
+    public PanelDrop? Accept(Func<PanelDrop, DropAnswer?> ask)
+    {
+        CheckAccept(ask);
+        var control = _controls[_last] = _controls[_last] with { TakesDrops = true };
+        if (input?.Drop is not { } drop || input.Control != control.Id || !IsFree(control))
+        {
+            return null;
+        }
+
+        var answer = ask(drop);
+        if (answer is not { IsRefused: false })
+        {
+            Refuse(answer?.Text ?? $"It does not take \"{drop.Item.Label}\".");
+            return null;
+        }
+
+        Refusal = null;
+        return drop;
     }
 
     private bool Number<T>(PanelControlKind kind, string id, ref T value, T? min, T? max, string label, string? hint, string? unit)
@@ -255,6 +297,7 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
 
     private PanelControl Add(PanelControl control)
     {
+        _last = _controls.Count;
         _controls.Add(control = control with { IsEnabled = IsEnabled, IsPersonOnly = IsPersonOnly });
         return control;
     }
@@ -298,6 +341,12 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
             return false;
         }
 
+        // Accept comes after this, if the control takes anything.
+        return input!.Drop == null ? IsFree(control) : Refuse("Nothing can be dropped on it.");
+    }
+
+    private bool IsFree(PanelControl control)
+    {
         return control switch
         {
             { IsPersonOnly: true } => Refuse("Only the person at the screen can use it. Ask them."),

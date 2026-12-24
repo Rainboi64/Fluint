@@ -37,6 +37,31 @@ internal abstract class PanelRules(string panel, ILocalizationManager language)
         private set;
     }
 
+    /// <summary>Whether things stand side by side, each as wide as it needs.</summary>
+    protected bool IsLine
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>The kind of the control that was shown last, when it can take part in dragging.</summary>
+    protected PanelControlKind? Last
+    {
+        get;
+        set;
+    }
+
+    public virtual IDisposable Line()
+    {
+        if (ColumnCount > 0 || IsLine)
+        {
+            throw new PanelException("A line cannot be inside columns or another line.");
+        }
+
+        IsLine = true;
+        return new Scope(() => IsLine = false);
+    }
+
     public IDisposable Disabled(bool when = true)
     {
         var step = when ? 1 : 0;
@@ -58,9 +83,9 @@ internal abstract class PanelRules(string panel, ILocalizationManager language)
     public virtual IDisposable Columns(params ReadOnlySpan<float> parts)
     {
         var count = parts.Length;
-        if (count < 1 || ColumnCount > 0)
+        if (count < 1 || ColumnCount > 0 || IsLine)
         {
-            throw new PanelException(count < 1 ? $"Columns({count}): there must be at least one column." : "Columns cannot be inside other columns.");
+            throw new PanelException(count < 1 ? $"Columns({count}): there must be at least one column." : "Columns cannot be inside other columns or a line.");
         }
 
         foreach (var part in parts)
@@ -75,9 +100,36 @@ internal abstract class PanelRules(string panel, ILocalizationManager language)
         return new Scope(() => ColumnCount = 0);
     }
 
+    /// <summary>What is in a list has nothing to do with the columns that the list is in.</summary>
+    protected IDisposable OutsideOfColumns()
+    {
+        var count = ColumnCount;
+        ColumnCount = 0;
+        return new Scope(() => ColumnCount = count);
+    }
+
+    protected void CheckOffer(PanelDrag item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        if (Last is not (PanelControlKind.Row or PanelControlKind.Button))
+        {
+            throw new PanelException($"In the panel \"{panel}\", Offer does not follow a row or a button.");
+        }
+    }
+
+    protected void CheckAccept(Func<PanelDrop, DropAnswer?> ask)
+    {
+        ArgumentNullException.ThrowIfNull(ask);
+        if (Last == null)
+        {
+            throw new PanelException($"In the panel \"{panel}\", Accept does not follow a row, a button, a canvas or a list.");
+        }
+    }
+
     /// <summary>Every control passes here once.</summary>
     protected void Claim(string id)
     {
+        Last = null;
         if (string.IsNullOrWhiteSpace(id))
         {
             throw new PanelException($"A control in the panel \"{panel}\" has no id.");

@@ -65,7 +65,13 @@ public sealed class PanelLayout : IPanelLayout
     public PanelWorkspace Workspace => Workspaces is var all && all.FirstOrDefault(IsCurrent) is { } current ? current
         : all.FirstOrDefault() ?? new PanelWorkspace("", "", true);
 
-    public PanelArrangement Arrangement => ArrangementOf(Workspace);
+    public PanelArrangement Arrangement => ArrangementOf(CurrentId);
+
+    // Asked for on every frame, so without the list of all workspaces and their titles.
+    private string CurrentId => _workspaces.Value.FirstOrDefault(workspace => Same(workspace.Id, _state.Current))?.Id
+                                ?? _state.Saved.Keys.FirstOrDefault(name => Same(name, _state.Current))
+                                ?? _workspaces.Value.FirstOrDefault()?.Id
+                                ?? Workspace.Id;
 
     public int Version
     {
@@ -145,7 +151,7 @@ public sealed class PanelLayout : IPanelLayout
             throw Missing(panel);
         }
 
-        var spot = all.Closed.GetValueOrDefault(panel) ?? PanelTree.SpotOf(DefinitionOf(Workspace), panel) ?? new PanelSpot(PanelSide.Right, null, ShareOfControls);
+        var spot = all.Closed.GetValueOrDefault(panel) ?? PanelTree.SpotOf(DefinitionOf(CurrentId), panel) ?? new PanelSpot(PanelSide.Right, null, ShareOfControls);
         return Keep(With(PanelTree.With(all, panel, spot)), $"{by} opened {title}.", $"opening {title}");
     }
 
@@ -294,17 +300,17 @@ public sealed class PanelLayout : IPanelLayout
 
     private PanelLayoutState With(PanelArrangement arrangement)
     {
-        return _state with { Working = _state.Working.SetItem(Workspace.Id, arrangement) };
+        return _state with { Working = _state.Working.SetItem(CurrentId, arrangement) };
     }
 
-    private PanelArrangement ArrangementOf(PanelWorkspace workspace)
+    private PanelArrangement ArrangementOf(string workspace)
     {
-        return _state.Working.GetValueOrDefault(workspace.Id) ?? DefinitionOf(workspace);
+        return _state.Working.GetValueOrDefault(workspace) ?? DefinitionOf(workspace);
     }
 
-    private PanelArrangement DefinitionOf(PanelWorkspace workspace)
+    private PanelArrangement DefinitionOf(string workspace)
     {
-        if (_state.Saved.GetValueOrDefault(workspace.Id) is { } saved)
+        if (_state.Saved.GetValueOrDefault(workspace) is { } saved)
         {
             return saved;
         }
@@ -317,10 +323,10 @@ public sealed class PanelLayout : IPanelLayout
             _builtIn.Clear();
         }
 
-        if (!_builtIn.TryGetValue(workspace.Id, out var arrangement))
+        if (!_builtIn.TryGetValue(workspace, out var arrangement))
         {
-            arrangement = PanelTree.Repaired(all.FirstOrDefault(one => one.Id == workspace.Id)?.Arrangement) ?? new PanelArrangement(null);
-            _builtIn[workspace.Id] = arrangement;
+            arrangement = PanelTree.Repaired(all.FirstOrDefault(one => one.Id == workspace)?.Arrangement) ?? new PanelArrangement(null);
+            _builtIn[workspace] = arrangement;
         }
 
         return arrangement;

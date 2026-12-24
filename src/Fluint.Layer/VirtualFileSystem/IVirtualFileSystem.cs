@@ -24,6 +24,10 @@ namespace Fluint.Layer.VirtualFileSystem;
 ///         same goes for folders that Fluint loads code from.
 ///     </para>
 ///     <para>
+///         <b>Agents</b> can read the folder <c>chats</c> but not change anything in it: whatever a command of an agent asks for is
+///         refused, so that no agent rewrites what was said.
+///     </para>
+///     <para>
 ///         <b>Changes.</b> There is no event on purpose: a subscription would keep a replaced module in memory. Remember
 ///         <see cref="Revision" /> and compare it.
 ///     </para>
@@ -70,4 +74,11 @@ public interface IVirtualFileSystem : IModule
     /// <summary>Takes a file or folder out of the project and keeps it in the trash.</summary>
     /// <returns>Where it is now. <see cref="Move" /> accepts it as the first path; nothing else does.</returns>
     string Delete(string path);
+
+    /// <summary>How many times something was deleted that is still in the trash. It looks at the disk, so not on every frame.</summary>
+    int CountTrash();
+
+    /// <summary>Removes everything in the trash for good. Nothing brings it back.</summary>
+    /// <returns>What <see cref="CountTrash" /> said before.</returns>
+    int EmptyTrash();
 }

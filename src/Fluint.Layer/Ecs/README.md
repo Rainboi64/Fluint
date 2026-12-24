@@ -5,7 +5,6 @@ A sparse-set entity component system in the style of [EnTT](https://github.com/s
 It is plain code, not an `IModule`: create a world with `new Registry()`, as many as you need (one per open
 project, a preview world, a server world). Modules extend it by defining component structs and writing systems.
 
-It is not used by the editor yet. The older `Fluint.Layer.EntityComponentSystem` is separate and untouched.
 The example below is compiled and checked by `ReadmeExampleTests`.
 
 ## Example

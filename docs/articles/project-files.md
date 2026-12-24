@@ -5,10 +5,12 @@ A project is a normal folder, so Git works with it from the first day:
 ```
 house/
   .gitignore
+  .gitattributes
   levels/house.level
   flows/life.flow
   prefabs/door.prefab
   textures/brick.png
+  chats/              what was said with agents, which they can read and not change
   exports/            made by level-export, ignored by Git
   pictures/           made by level-picture and map-screenshot, ignored by Git
   .trash/             deleted files, ignored by Git
@@ -59,9 +61,29 @@ A file has exactly one path, so paths can be compared as text.
 
 A file is first written beside its place and then moved over the old one, so nobody ever sees half a file.
 
-Deleting moves to `.trash/<date and time>/<path>`. To get something back, move it out by hand, or use `file-move` with the path that `file-delete` answered. The trash is never emptied by itself; delete the folder when you do not need it any more.
+Deleting moves to `.trash/<date and time>/<path>`. To get something back, move it out by hand, or use `file-move` with the path that `file-delete` answered. The trash is never emptied by itself. `trash-empty` or the button in the [Files panel](#the-files-panel) does it, and only for a person.
 
-The `.gitignore` is written together with the first folder of a project, if there is none. It is never changed afterwards. Fluint does not run Git.
+The `.gitignore` and the `.gitattributes` are written together with the first folder of a project, each if there is none. They are never changed afterwards. The second one keeps the line ends of `.level` and `.prefab` files the same on every system, so that Git on Windows does not show every line as changed. Fluint does not run Git.
+
+Agents cannot change anything in `chats`, however they try: every write, move and deletion that a command of an agent asks for is refused by `IVirtualFileSystem` itself. They can read it.
+
+## The Files panel
+
+Files is along the bottom of both built-in workspaces. Somebody whose layout is already saved finds it under View > Panels. On the left are the folders, beside them what is in the chosen one, with small pictures for images.
+
+| To | |
+|---|---|
+| open a level or a prefab | double click it. A level with unsaved changes asks first, as with File > Open |
+| place a prefab | drag it into a view. It becomes a [linked copy](prefabs.md) where it is let go, in one undo step |
+| move something | drag it onto a folder, on the left, in the list or in the path above it |
+| go up | press a part of the path |
+| rename, delete, make a folder | the buttons above, or a click with the right button. The ending of a file stays as it is |
+| find something | type a part of its name. The whole project is searched |
+| get rid of deleted files | Empty trash. The button is there when there is something in the trash |
+
+Esc puts back what is being dragged. Levels of an older version (`.fluint`) are grey and marked as old; they can still be opened.
+
+The panel reads folders and pictures on other threads, so a folder with thousands of files does not hold up a frame. Changes made by Git or another program appear by themselves. Everything it does goes through the commands below, so the same rules hold, and an agent can use the panel as well, except for deleting and the trash.
 
 ## Commands
 
@@ -72,8 +94,11 @@ The `.gitignore` is written together with the first folder of a project, if ther
 | `file-write <path> <text>` | writes `.level`, `.flow`, `.prefab`, `.material`, `.json`, `.txt`, `.md` or `.csv` |
 | `file-move <from> <to>` | moves or renames, and brings back from the trash |
 | `file-delete <path>` | moves to the trash |
+| `folder-create <path>` | makes a folder, and those around it |
+| `file-place <file> <x> <y> <z>` | places a file in the current level, as when it is dragged into a view |
+| `trash-empty` | empties the trash for good; not for agents |
 
-Agents may use them all, so they are careful:
+Agents may use all of them except `trash-empty`, so they are careful:
 
 - Only data can be written, no scripts or libraries, and a move cannot change the ending.
 - Nothing is replaced without `--overwrite`, and then the old file goes to the trash.

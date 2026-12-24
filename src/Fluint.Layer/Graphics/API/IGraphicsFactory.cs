@@ -46,7 +46,7 @@ public interface IGraphicsFactory : IModule
 
     /// <summary>
     ///     Compiles one of the shaders that ship with the backend. <paramref name="shaderName" /> is a logical name
-    ///     such as "mesh.vert": the backend decides which directory, file extension and shading language that maps
+    ///     such as "debug.vert": the backend decides which directory, file extension and shading language that maps
     ///     to, so renderers never mention a path or a language.
     /// </summary>
     Shader CreateShaderFromFile(ShaderStage shaderStage, string shaderName, VertexType vertexType,

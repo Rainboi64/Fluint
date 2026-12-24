@@ -27,8 +27,10 @@ namespace Fluint.UI.Base.Panels;
 /// <param name="theme">The colours and sizes of this frame.</param>
 /// <param name="language">For labels that are not given.</param>
 /// <param name="memory">What this panel has to know from one frame to the next.</param>
+/// <param name="hand">What the person is dragging from one control to another.</param>
 /// <param name="isUpsideDown">Whether the graphics card keeps the first row of a picture at the bottom.</param>
-internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizationManager language, PanelMemory memory, Func<bool> isUpsideDown)
+internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizationManager language, PanelMemory memory, PanelHand hand,
+    Func<bool> isUpsideDown)
     : PanelRules(panel, language), IPanelUi
 {
     // The label stands left of its field and takes this part of the line, or more when one of them is longer.
@@ -38,14 +40,30 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
     // A field is never narrower than this because of its label. A label that needs more room stands above.
     private const float LeastField = 96;
 
+    // In a line of buttons, a field for a word or two needs no more than this.
+    private const float WidestField = 240;
+
     // A whole number changes by one step for this many points of a drag; one per point would be too fast.
     private const float PointsPerWhole = 8;
 
     private readonly string _panel = panel;
     private (float Left, float Width)[] _cells = [];
     private int _column;
+    private bool _isLineEmpty;
+
+    // Where the control that was shown last is, if it can be seen, and whether the mouse holds it.
+    private (Vector2 From, Vector2 To, bool IsHeld)? _last;
+
+    // How large each tile of the list is that is being shown, or null outside of one with tiles.
+    private Vector2? _tile;
 
     public bool IsContinuing
+    {
+        get;
+        private set;
+    }
+
+    public bool HasKeyboard
     {
         get;
         private set;
@@ -86,6 +104,12 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         return scope;
     }
 
+    public override IDisposable Line()
+    {
+        _isLineEmpty = true;
+        return base.Line();
+    }
+
     public void Heading(string text, bool main = false)
     {
         var width = Place();
@@ -100,7 +124,12 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
     public void Text(string text, ThemeColor color = ThemeColor.Text)
     {
-        var width = Place();
+        var width = Place(IsLine ? ImGui.CalcTextSize(text).X + 1 : null);
+        if (IsLine)
+        {
+            ImGui.AlignTextToFramePadding();
+        }
+
         ImGui.PushStyleColor(ImGuiCol.Text, ImGuiTheme.ColorOf(theme, color));
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
         ImGui.TextUnformatted(text);
@@ -111,7 +140,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
     public bool Button(string id, string label, bool primary = false, string? hint = null, PanelIcon? icon = null)
     {
         Claim(id);
-        var width = Place();
+        var width = Place(!IsLine ? null : icon != null ? ImGui.GetFrameHeight() : ImGui.CalcTextSize(label).X + theme[ThemeSize.FramePadding].X * 2);
         if (primary)
         {
             ImGui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.ColorOf(theme, ThemeColor.Accent));
@@ -122,8 +151,9 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
         ImGui.BeginDisabled(!IsEnabled);
         var (at, size) = (ImGui.GetCursorScreenPos(), new Vector2(icon != null && ColumnCount == 0 ? ImGui.GetFrameHeight() : width, 0));
-        var isPressed = ImGui.Button(Named(icon == null ? label : "", id), size);
+        var isPressed = ImGui.Button(Named(icon == null ? label : "", id), size) && !hand.IsBusy;
         ImGui.EndDisabled();
+        Remember(PanelControlKind.Button, ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
         if (icon != null)
         {
             var center = at + new Vector2(size.X, ImGui.GetFrameHeight()) / 2;
@@ -271,10 +301,15 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
     }
 
     public bool TextField(string id, ref string value, string? label = null, string? placeholder = null, bool whileTyping = false,
-        string? hint = null)
+        string? hint = null, bool focus = false)
     {
         Claim(id);
         Label(LabelOf(id, label));
+        if (focus && IsEnabled)
+        {
+            ImGui.SetKeyboardFocusHere();
+        }
+
         var text = value;
         var isDone = Input(id, ref text, placeholder ?? "", whileTyping);
         Hint(hint);
@@ -414,40 +449,56 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         return Take(ref value, chosen);
     }
 
-    public bool List(string id, int count, Action<int> row, (int Row, string Reason)? reveal = null)
+    public bool List(string id, int count, Action<int> row, (int Row, string Reason)? reveal = null, float tile = 0)
     {
         Claim(id);
-        Place();
-        var size = Vector2.Max(ImGui.GetContentRegionAvail(), Vector2.One);
-        var height = RowHeight;
+        var size = Vector2.Max(new Vector2(Place(), ImGui.GetContentRegionAvail().Y), Vector2.One);
+        var place = ImGui.GetCursorScreenPos();
+        // One line of the list has this many of them. Room for the scroll bar is always kept, or the tiles would jump when it comes.
+        var across = tile > 0 ? Math.Max((int)((size.X - theme[ThemeSize.ScrollbarSize].X) / tile), 1) : 1;
+        var height = tile > 0 ? MathF.Round(tile * TilePicture + ImGui.GetFontSize() * 1.6f) : RowHeight;
+        var lines = (count + across - 1) / across;
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(theme[ThemeSize.ItemSpacing].X, 0));
         ImGui.BeginChild(Named("", id), size, ImGuiChildFlags.None, ImGuiWindowFlags.NoNavFocus);
+        var isFreeClicked = false;
+        var inside = OutsideOfColumns();
         try
         {
             if (reveal is var (wanted, reason) && memory.IsNewReason(id, reason) && wanted >= 0 && wanted < count)
             {
-                Reveal(wanted * height, height, size.Y);
+                Reveal(wanted / across * height, height, size.Y);
             }
 
             // Only what can be seen: with thousands of objects the others would cost more than the level itself.
-            var first = Math.Clamp((int)(ImGui.GetScrollY() / height), 0, count);
-            var last = Math.Min(first + (int)(size.Y / height) + 2, count);
+            var first = Math.Clamp((int)(ImGui.GetScrollY() / height), 0, lines);
+            var last = Math.Min(first + (int)(size.Y / height) + 2, lines);
             Space(first);
-            for (var i = first; i < last; i++)
+            _tile = tile > 0 ? new Vector2(MathF.Floor((size.X - theme[ThemeSize.ScrollbarSize].X) / across), height) : null;
+            for (var i = first * across; i < Math.Min(last * across, count); i++)
             {
+                if (i % across > 0)
+                {
+                    ImGui.SameLine(0, 0);
+                }
+
                 row(i);
             }
 
-            Space(count - last);
-            return IsEnabled && ImGui.IsWindowHovered() && !ImGui.IsAnyItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Left)
-                   && ImGui.GetMousePos().Y > ImGui.GetWindowPos().Y - ImGui.GetScrollY() + count * height;
+            Space(lines - last);
+            isFreeClicked = IsEnabled && ImGui.IsWindowHovered() && !ImGui.IsAnyItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Left)
+                            && (tile > 0 || ImGui.GetMousePos().Y > ImGui.GetWindowPos().Y - ImGui.GetScrollY() + lines * height);
         }
         finally
         {
+            _tile = null;
+            inside.Dispose();
             ImGui.EndChild();
             ImGui.PopStyleVar(2);
         }
+
+        Remember(PanelControlKind.List, place, place + size);
+        return isFreeClicked;
 
         void Space(int rows)
         {
@@ -470,11 +521,18 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
     public RowAction Row(string id, string label, int depth = 0, bool selected = false, bool? expanded = null, string? hint = null, RowLook? look = null)
     {
         Claim(id);
-        var size = new Vector2(Place(), RowHeight);
+        Last = PanelControlKind.Row;
+        _last = null;
+        var size = _tile ?? new Vector2(Place(), RowHeight);
         if (!ImGui.IsRectVisible(size))
         {
             ImGui.Dummy(size);
             return RowAction.None;
+        }
+
+        if (_tile != null)
+        {
+            return Tile(id, label, size, selected, hint, look);
         }
 
         var at = ImGui.GetCursorScreenPos();
@@ -482,6 +540,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         ImGui.SetNextItemAllowOverlap();
         var isClicked = ImGui.InvisibleButton(Named("", id), size);
         var isHovered = ImGui.IsItemHovered();
+        Remember(PanelControlKind.Row, at, at + size);
         Hint(look?.Mark?.Text ?? hint);
 
         var isButtonPressed = false;
@@ -557,9 +616,14 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             return isButtonPressed ? RowAction.Button : RowAction.None;
         }
 
+        return ActionOf(isClicked, isHovered, expanded != null && ImGui.GetMousePos().X < x + arrow);
+    }
+
+    private RowAction ActionOf(bool isClicked, bool isHovered, bool isOnArrow)
+    {
         if (IsEnabled && isHovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
         {
-            return expanded != null && ImGui.GetMousePos().X < x + arrow ? RowAction.None : RowAction.Activate;
+            return isOnArrow ? RowAction.None : RowAction.Activate;
         }
 
         // When it is let go: pressing it closes a menu that is open.
@@ -568,16 +632,135 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             return RowAction.Menu;
         }
 
-        if (!isClicked)
+        if (!isClicked || hand.IsBusy)
         {
             return RowAction.None;
         }
 
         var io = ImGui.GetIO();
-        return expanded != null && ImGui.GetMousePos().X < x + arrow ? RowAction.Toggle
+        return isOnArrow ? RowAction.Toggle
             : io.KeyShift ? RowAction.Extend
             : io.KeyCtrl || io.KeySuper ? RowAction.Add
             : RowAction.Select;
+    }
+
+    // A row of a list of tiles: the picture, and the name below it.
+    private RowAction Tile(string id, string label, Vector2 size, bool selected, string? hint, RowLook? look)
+    {
+        (IsContinuing, HasKeyboard) = (false, false);
+        var at = ImGui.GetCursorScreenPos();
+        ImGui.BeginDisabled(!IsEnabled);
+        var isClicked = ImGui.InvisibleButton(Named("", id), size);
+        ImGui.EndDisabled();
+        var isHovered = ImGui.IsItemHovered();
+        var (from, to) = (at + new Vector2(2, 2), at + size - new Vector2(2, 2));
+        Remember(PanelControlKind.Row, from, to);
+
+        var list = ImGui.GetWindowDrawList();
+        if (selected || isHovered)
+        {
+            list.AddRectFilled(from, to, selected ? Color(ThemeColor.Accent, isHovered ? 0.24f : 0.18f) : Color(ThemeColor.Hover), theme[ThemeSize.FrameRounding].X);
+        }
+
+        var opacity = look?.IsFaded == true ? 0.45f : Opacity;
+        var space = size.X * TilePicture;
+        var middle = new Vector2(at.X + size.X / 2, at.Y + 4 + space / 2);
+        if (look?.Picture is { Width: > 0, Height: > 0 } picture)
+        {
+            var most = space - 8;
+            // Small ones are not blown up more than twice: an icon of 16 pixels says more when it looks like one.
+            var scale = MathF.Min(most / Math.Max(picture.Width, picture.Height), 2);
+            var half = new Vector2(MathF.Max(picture.Width * scale, 1), MathF.Max(picture.Height * scale, 1)) / 2;
+            list.AddImage(picture.Id, middle - half, middle + half, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, opacity)));
+        }
+        else if (look?.Icon is { } icon)
+        {
+            PanelDrawing.Icon(list, icon, middle, Color(selected ? ThemeColor.Accent : look.IconColor, opacity), space * 0.6f);
+        }
+
+        if (look?.Mark is { } mark)
+        {
+            list.AddCircleFilled(new Vector2(to.X - 8, from.Y + 8), 3.5f, Color(mark.Color));
+        }
+
+        var small = ImGui.GetFontSize() * RowText;
+        var name = Shorten(label, (size.X - 10) / RowText);
+        var width = ImGui.CalcTextSize(name).X * RowText;
+        list.AddText(ImGui.GetFont(), small, new Vector2(MathF.Round(at.X + (size.X - width) / 2), MathF.Round(to.Y - small - 5)),
+            Color(selected ? ThemeColor.Accent : ThemeColor.Text, opacity), name);
+        Hint(look?.Mark?.Text ?? hint ?? (name == label ? null : label));
+        return ActionOf(isClicked, isHovered, false);
+    }
+
+    // The end stays, because that is where files differ: "brick_wa...01.png".
+    private static string Shorten(string text, float room)
+    {
+        if (ImGui.CalcTextSize(text).X <= room)
+        {
+            return text;
+        }
+
+        var (low, high) = (0, text.Length - 1);
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            (low, high) = ImGui.CalcTextSize(Cut(middle)).X <= room ? (middle, high) : (low, middle - 1);
+        }
+
+        return Cut(low);
+
+        string Cut(int letters)
+        {
+            var end = Math.Min(letters / 2, 7);
+            return $"{text[..(letters - end)]}...{text[^end..]}";
+        }
+    }
+
+    public void Offer(PanelDrag item)
+    {
+        CheckOffer(item);
+        if (IsEnabled && _last is { IsHeld: true })
+        {
+            hand.Offer(item);
+        }
+    }
+
+    public PanelDrop? Accept(Func<PanelDrop, DropAnswer?> ask)
+    {
+        CheckAccept(ask);
+        if (hand.Item is not { } item || hand.IsAnswered || !IsEnabled || _last is not { } last || !ImGui.IsMouseHoveringRect(last.From, last.To)
+            || !ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.NoPopupHierarchy | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem))
+        {
+            return null;
+        }
+
+        var at = ImGui.GetMousePos() - last.From;
+        var drop = new PanelDrop(item, new Layer.Mathematics.Vector2(at.X, at.Y));
+        var kind = Last;
+        if (ask(drop) is not { } answer)
+        {
+            return null;
+        }
+
+        hand.Answer(answer);
+        if (answer.IsRefused)
+        {
+            return null;
+        }
+
+        // A canvas shows by itself what would happen in it.
+        if (kind != PanelControlKind.Canvas)
+        {
+            ImGui.GetWindowDrawList().AddRect(last.From, last.To - new Vector2(0, 1), Color(ThemeColor.Accent), theme[ThemeSize.FrameRounding].X);
+        }
+
+        if (!hand.IsLetGo)
+        {
+            return null;
+        }
+
+        hand.Take();
+        return drop;
     }
 
     public string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items)
@@ -630,6 +813,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         // All buttons, so that ImGui knows that a drag that began here is not for another control.
         ImGui.InvisibleButton(Named("", id), size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight | ImGuiButtonFlags.MouseButtonMiddle);
         ImGui.EndDisabled();
+        Remember(PanelControlKind.Canvas, at, at + size);
         if (ImGui.IsItemActivated())
         {
             ImGui.SetKeyboardFocusHere(-1); // Takes the keyboard away from a text field.
@@ -651,6 +835,9 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
     // A little smaller than other text: a list has many of them.
     private const float RowText = 0.85f;
+
+    // The picture of a tile is as high as this part of its width.
+    private const float TilePicture = 0.72f;
 
     // Whoever draws the panels sets the alpha to 1 when they are only off for a moment, so that they do not flicker.
     private float Opacity => IsEnabled ? 1 : MathF.Max(ImGui.GetStyle().DisabledAlpha, 0.5f);
@@ -744,10 +931,28 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         return Take(ref value, entered);
     }
 
-    // Goes to where the next thing belongs, and says how wide it is.
-    private float Place()
+    // For Offer and Accept, which come after it.
+    private void Remember(PanelControlKind kind, Vector2 from, Vector2 to)
     {
-        IsContinuing = false;
+        (Last, _last) = (kind, (from, to, ImGui.IsItemActive()));
+    }
+
+    // Goes to where the next thing belongs, and says how wide it is. In a line that is as wide as it needs, and null means the rest.
+    private float Place(float? needed = null)
+    {
+        (IsContinuing, HasKeyboard) = (false, false);
+        if (IsLine)
+        {
+            var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+            if (!_isLineEmpty && ImGui.GetItemRectMax().X + Gap + (needed ?? LeastField * 1.5f) <= right)
+            {
+                ImGui.SameLine(0, Gap);
+            }
+
+            _isLineEmpty = false;
+            return needed ?? Math.Clamp(ImGui.GetContentRegionAvail().X, 1, WidestField);
+        }
+
         if (ColumnCount == 0)
         {
             return MathF.Max(ImGui.GetContentRegionAvail().X, 1);
@@ -773,7 +978,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             var needed = ImGui.CalcTextSize(text).X + Gap;
             var part = MathF.Min(width * LabelPart, LongestLabel);
             var isAbove = false;
-            if (ColumnCount > 0)
+            if (ColumnCount > 0 || IsLine)
             {
                 part = MathF.Min(part, needed); // Side by side there is no room to give away.
             }
@@ -830,6 +1035,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         ImGui.BeginDisabled(!IsEnabled);
         var isChanged = ImGui.InputTextWithHint(Named("", id), placeholder, ref text, room);
         ImGui.EndDisabled();
+        HasKeyboard = ImGui.IsItemActive();
         if (!(whileTyping ? isChanged : ImGui.IsItemDeactivatedAfterEdit()) || text == before)
         {
             return false;
@@ -902,6 +1108,6 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
     private uint Color(ThemeColor role, float opacity = 1)
     {
-        return ImGui.ColorConvertFloat4ToU32(ImGuiTheme.ColorOf(theme, role, opacity));
+        return ImGuiTheme.PackedColorOf(theme[role], opacity);
     }
 }

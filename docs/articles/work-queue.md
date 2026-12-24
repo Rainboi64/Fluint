@@ -69,5 +69,5 @@ Or from the console: `work-add bake-lights {"lights":12} --attempts 3`. `help wo
 ## Queue settings
 
 A queue exists as soon as a job names it. To change its defaults (one job at a time, stored on disk), implement
-`IWorkQueueDefinition`; `ImportQueue` in `Fluint.IO.Base` is an example. A queue with `WorkPersistence.Memory`
+`IWorkQueueDefinition` in any module. A queue with `WorkPersistence.Memory`
 forgets its jobs when the program ends.

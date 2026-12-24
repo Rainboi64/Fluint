@@ -33,9 +33,9 @@ namespace Fluint.Layer.Work;
 ///     var queue = packet.GetSingleton&lt;IWorkQueue&gt;();
 ///     var added = queue.Add(new WorkRequest
 ///     {
-///         Name = "import-geometry",
-///         Queue = "import",
-///         Data = WorkJson.From(new { path = "castle.obj" }),
+///         Name = "bake-lights",
+///         Queue = "bake",
+///         Data = WorkJson.From(new { lights = 12 }),
 ///         Origin = new WorkOrigin(WorkOriginKind.Person, "yaman"),
 ///         Attempts = 3,
 ///         Backoff = WorkBackoff.Exponential(TimeSpan.FromSeconds(1))

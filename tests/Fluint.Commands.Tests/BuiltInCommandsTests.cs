@@ -36,7 +36,7 @@ public class BuiltInCommandsTests
     [Fact]
     public void EveryBuiltInCommand_HasADescription()
     {
-        Assert.True(BuiltIn.Count >= 35, $"Only {BuiltIn.Count} commands were found.");
+        Assert.True(BuiltIn.Count >= 25, $"Only {BuiltIn.Count} commands were found.");
         Assert.All(BuiltIn.Values, command => Assert.False(string.IsNullOrWhiteSpace(command.Description), command.Name));
         Assert.All(BuiltIn.Values.SelectMany(command => command.Parameters),
             parameter => Assert.False(string.IsNullOrWhiteSpace(parameter.Description), parameter.Name));
@@ -48,7 +48,6 @@ public class BuiltInCommandsTests
     [InlineData("write")]
     [InlineData("load")]
     [InlineData("rebuild")]
-    [InlineData("import-geometry")]
     [InlineData("async")]
     [InlineData("repeat")]
     [InlineData("sleep")]
@@ -75,11 +74,6 @@ public class BuiltInCommandsTests
     }
 
     [Theory]
-    [InlineData("mesh-color")]
-    [InlineData("shading-mode")]
-    [InlineData("selection-mode")]
-    [InlineData("render-surfaces")]
-    [InlineData("render-wireframe")]
     [InlineData("clear")]
     [InlineData("information")]
     [InlineData("theme-set")]
@@ -103,11 +97,11 @@ public class BuiltInCommandsTests
     public void CommandsThatWaitOrRunOtherCommands_RunOnTheCallersThread()
     {
         // On the main thread these would freeze the window, or wait for commands that are waiting for them.
-        foreach (var name in new[] { "sleep", "load", "repeat", "async", "write", "import-geometry" })
+        foreach (var name in new[] { "sleep", "load", "repeat", "async", "write" })
         {
             Assert.Equal(CommandThread.Caller, BuiltIn[name].Thread);
         }
 
-        Assert.Equal(CommandThread.Main, BuiltIn["mesh-color"].Thread);
+        Assert.Equal(CommandThread.Main, BuiltIn["clear"].Thread);
     }
 }

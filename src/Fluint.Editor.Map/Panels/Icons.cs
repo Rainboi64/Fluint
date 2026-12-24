@@ -55,6 +55,9 @@ internal static class Icons
 
     public static readonly PanelIcon Group = new("group", [Loop((-7, -5), (-2, -5), (0, -3), (7, -3), (7, 6), (-7, 6))]);
 
+    /// <summary>A sheet of paper with a folded corner.</summary>
+    public static readonly PanelIcon File = new("file", [Loop((-5, -8), (2, -8), (6, -4), (6, 8), (-5, 8)), Line((2, -8), (2, -4), (6, -4))]);
+
     public static readonly PanelIcon Entity = new("entity", [Loop((0, -7), (6, 0), (0, 7), (-6, 0))]) { Areas = [Arc(1.8f, 0, 330)] };
 
     public static readonly PanelIcon Layer = new("layer", [Loop((0, -6), (7, -2.5f), (0, 1), (-7, -2.5f)), Line((-7, 2), (0, 5.5f), (7, 2))]);

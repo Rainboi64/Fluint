@@ -20,7 +20,7 @@ namespace Fluint.Graphics.Backend.Smoke;
 ///     Drives a graphics backend through the graphics contracts without the editor: it creates a hidden window,
 ///     renders small scenes into an off-screen target and reads the pixels back.
 ///     <para>
-///         Usage: <c>dotnet run --project tests/Fluint.Graphics.Backend.Smoke -- [GL33|GL46|Metal|VK] [--verbose] [--scene picture.png [--frames n]]</c>.
+///         Usage: <c>dotnet run --project tests/Fluint.Graphics.Backend.Smoke -- [GL33|GL46|Metal|VK] [--verbose]</c>.
 ///         The exit code is 0 when every check passed, 1 when one failed, 3 when the machine cannot create the
 ///         context the backend needs.
 ///     </para>
@@ -103,17 +103,6 @@ internal static class Program
             }
 
             Console.WriteLine();
-
-            var scene = Array.IndexOf(args, "--scene");
-            if (scene >= 0)
-            {
-                var frames = Array.IndexOf(args, "--frames");
-                Scene.Save(device, createFactory(), logger, args[scene + 1],
-                    frames >= 0 ? Math.Max(int.Parse(args[frames + 1]), 6) : 6);
-                Console.WriteLine($"Saved {args[scene + 1]}");
-                device.Dispose();
-                return 0;
-            }
 
             var failed = new Suite(device, createFactory(), logger).Run();
 

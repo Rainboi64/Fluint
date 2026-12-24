@@ -106,11 +106,6 @@ internal sealed class StubWindow : IWindow
     {
     }
 
-    public void Enqueue(Action action)
-    {
-        action();
-    }
-
     public void SetProvider(in IWindowProvider provider)
     {
     }

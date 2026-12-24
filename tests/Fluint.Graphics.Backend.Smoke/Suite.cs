@@ -9,7 +9,7 @@ using System.Runtime.InteropServices;
 using Fluint.Graphics.API.Common;
 using Fluint.Graphics.API.Common.UI;
 using Fluint.Graphics.API.Common.Windowing;
-using Fluint.Graphics.Base.Renderers;
+using Fluint.Editor.Map.Rendering;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Graphics.Common;
@@ -69,16 +69,14 @@ internal sealed class Suite
         public Vector4 Offset;
     }
 
+    // The block of the map editor's line shader.
     [StructLayout(LayoutKind.Sequential)]
-    private struct MeshConstants
+    private struct LineConstants
     {
-        public Matrix Model;
         public Matrix View;
         public Matrix Projection;
-        public Vector4 LightDirAmbient;
-        public Vector4 LightColor;
-        public Vector4 BaseColor;
-        public Vector4 ViewPosPad;
+        public Vector4 Screen;
+        public Vector4 Style;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -124,7 +122,6 @@ internal sealed class Suite
         Check("a damaged picture file gives the checkerboard", DamagedPictureFile);
         Check("sampler overrides the texture's addressing", SamplerOverridesAddressing);
         Check("short texture data is rejected instead of read out of bounds", ShortTextureDataRejected);
-        Check("mesh shaders: two surfaces, one constant buffer, two colours", MeshShadersPerDrawColour);
         Check("line shaders: structured buffer, blending", LineShaders);
         Check("debug shaders: coloured line list", DebugShaders);
         Check("a constant buffer smaller than the shader block is reported", SmallConstantBufferReported);
@@ -181,7 +178,7 @@ internal sealed class Suite
 
     private void ImmediateUpdateReachesEveryDraw()
     {
-        // The behaviour MeshRenderer used to rely on by accident: UpdateBuffer happens now, the draws later, so
+        // UpdateBuffer happens now, the draws later, so
         // both draws see the last value. It is documented behaviour of the immediate call, checked here so the
         // difference to the recorded call stays visible.
         using var scene = new FlatScene(_factory, _viewport, null, null, null);
@@ -388,7 +385,7 @@ internal sealed class Suite
         list.SetVertexBuffer(near);
         list.Draw(6);
 
-        // Null: the depth buffer of the current target, the way GridRenderer uses it.
+        // Null: the depth buffer of the current target.
         list.ClearDepthStencil(null, 1f, 0);
 
         list.UpdateConstantBuffer(scene.Constants, Flat(1, 0, 0, 1));
@@ -529,73 +526,36 @@ internal sealed class Suite
         texture.SetData(new byte[8 * 8 * 4]);
     }
 
-    private void MeshShadersPerDrawColour()
-    {
-        using var vertexShader = _factory.CreateShaderFromFile(ShaderStage.Vertex, "mesh.vert",
-            VertexType.PositionNormal, []);
-        using var pixelShader = _factory.CreateShaderFromFile(ShaderStage.Pixel, "mesh.frag",
-            VertexType.PositionNormal, []);
-        using var rasterizer = _factory.CreateRasterizerState(CullMode.Back, FillMode.Solid, true, false, false,
-            false, true);
-        using var pipeline = _factory.CreatePipeline(vertexShader, pixelShader, vertexShader.InputLayout, null, null,
-            rasterizer, _viewport, PrimitiveTopology.TriangleList);
-        using var constants = _factory.CreateConstantBuffer(new MeshConstants());
-
-        var normal = new Vector3(0, 0, 1);
-        using var left = _factory.CreateVertexBuffer(Array.ConvertAll(Quad(-1, -1, 0, 1),
-            vertex => new PositionNormalVertex(vertex.Position, normal)));
-        using var right = _factory.CreateVertexBuffer(Array.ConvertAll(Quad(0, -1, 1, 1),
-            vertex => new PositionNormalVertex(vertex.Position, normal)));
-        using var indices = _factory.CreateIndexBuffer(new uint[] { 0, 1, 2, 3, 4, 5 });
-
-        var list = BeginFrame(new Color4(0f, 0f, 0f, 0f));
-        list.Begin("Mesh", pipeline);
-        list.SetConstantBuffer(constants, 0);
-
-        list.UpdateConstantBuffer(constants, Mesh(new Vector4(1, 0, 0, 1)));
-        list.SetVertexBuffer(left);
-        list.SetIndexBuffer(indices);
-        list.DrawIndexed(6, 0, 0);
-
-        list.UpdateConstantBuffer(constants, Mesh(new Vector4(0, 0, 1, 1)));
-        list.SetVertexBuffer(right);
-        list.SetIndexBuffer(indices);
-        list.DrawIndexed(6, 0, 0);
-        list.End();
-        list.Submit();
-
-        var pixels = ReadTarget();
-        var first = Pixel(pixels, 16, 32);
-        var second = Pixel(pixels, 48, 32);
-
-        // Lighting adds a highlight to every channel, so only the dominant channel is compared exactly.
-        if (first.R != 255 || first.B > 120 || first.A != 255)
-        {
-            throw new Exception($"first surface should be red, is {first}");
-        }
-
-        if (second.B != 255 || second.R > 120 || second.A != 255)
-        {
-            throw new Exception($"second surface should be blue, is {second}");
-        }
-    }
-
     private void LineShaders()
     {
-        using var lines = new SmokeLines(_factory)
+        using var vertexShader = _factory.CreateShader(ShaderStage.Vertex, MapShaders.LineVertex, VertexType.Unknown, []);
+        using var pixelShader = _factory.CreateShader(ShaderStage.Pixel, MapShaders.LinePixel, VertexType.Unknown, []);
+        using var blend = _factory.CreateBlendState(true, Blend.SourceAlpha, Blend.InverseSourceAlpha, BlendOperation.Add,
+            Blend.One, Blend.InverseSourceAlpha, BlendOperation.Add);
+        using var rasterizer = _factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, false, false, false);
+        using var pipeline = _factory.CreatePipeline(vertexShader, pixelShader, vertexShader.InputLayout, blend, null,
+            rasterizer, _viewport, PrimitiveTopology.TriangleList);
+
+        // Half a pixel above the middle, so that its rim covers half a pixel.
+        const float height = 1f / Size;
+
+        // One white line, 6 pixels wide, seen by a flat view that looks straight on.
+        var settings = new LineConstants
         {
-            Viewport = _viewport,
-            WorldView = new ModelViewProjection(Matrix.Identity, Matrix.Identity, Matrix.Identity)
+            View = Matrix.Identity, Projection = Matrix.Identity, Screen = new Vector4(Size, Size, 6f, 0f), Style = new Vector4(1f, 0f, 0f, 0f)
         };
+        using var constants = _factory.CreateConstantBuffer(settings);
+        using var line = _factory.CreateStructuredBuffer();
+        line.UpdateData(new[] { new Vector4(-0.5f, height, 0, 0xFFFFFF), new Vector4(0.5f, height, 0, 1f) }, 2);
 
-        lines.Start();
-        lines.Set(
-            new PositionWidthColorVertex(new Vector3(-0.5f, 0, 0), 6f, Vector4.One),
-            new PositionWidthColorVertex(new Vector3(0.5f, 0, 0), 6f, Vector4.One));
-
-        BeginFrame(Blue).Submit();
-        lines.PreRender();
-        lines.Render();
+        var list = BeginFrame(Blue);
+        list.Begin("Lines", pipeline);
+        list.SetConstantBuffer(constants, 0);
+        list.UpdateConstantBuffer(constants, settings);
+        list.SetStructuredBuffer(line, 0);
+        list.Draw(6);
+        list.End();
+        list.Submit();
 
         var pixels = ReadTarget();
         Expect(pixels, 32, 32, 255, 255, 255, 255, "on the line");
@@ -775,7 +735,7 @@ internal sealed class Suite
 
     private void UiRendererThenScene()
     {
-        // The viewport: half-transparent red over nothing, written the way MeshRenderer writes it.
+        // The viewport: half-transparent red over nothing.
         using var overwrite = _factory.CreateBlendState(true, Blend.SourceAlpha, Blend.Zero, BlendOperation.Add,
             Blend.One, Blend.Zero, BlendOperation.Add);
         using var everything = _factory.CreateVertexBuffer(Quad(-1, -1, 1, 1));
@@ -1070,7 +1030,7 @@ internal sealed class Suite
     }
 
     /// <summary>
-    ///     Records "draw into the off-screen target and clear it", the way ViewportRenderer starts a frame.
+    ///     Records "draw into the off-screen target and clear it".
     /// </summary>
     private ICommandList BeginFrame(Color4 clearColor)
     {
@@ -1178,20 +1138,6 @@ internal sealed class Suite
         };
     }
 
-    private static MeshConstants Mesh(Vector4 baseColor)
-    {
-        return new MeshConstants
-        {
-            Model = Matrix.Identity,
-            View = Matrix.Identity,
-            Projection = Matrix.Identity,
-            LightDirAmbient = new Vector4(0, 0, 1, 0.35f),
-            LightColor = Vector4.One,
-            BaseColor = baseColor,
-            ViewPosPad = new Vector4(0, 0, 5, 0)
-        };
-    }
-
     /// <summary>
     ///     A pipeline that paints one colour, with the state objects a check wants to exercise.
     /// </summary>
@@ -1281,22 +1227,6 @@ internal sealed class Suite
             Vertices.Dispose();
             _vertexShader.Dispose();
             _pixelShader.Dispose();
-        }
-    }
-
-    /// <summary>
-    ///     The real line renderer with hand-placed segments.
-    /// </summary>
-    private sealed class SmokeLines : LineRenderer
-    {
-        public SmokeLines(IGraphicsFactory factory) : base(factory, "Smoke Lines")
-        {
-        }
-
-        public void Set(params PositionWidthColorVertex[] vertices)
-        {
-            vertices.CopyTo(BufferObject.Vertex, 0);
-            VertexCount = vertices.Length;
         }
     }
 

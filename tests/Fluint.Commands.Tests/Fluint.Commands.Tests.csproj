@@ -20,8 +20,6 @@
         <ProjectReference Include="..\..\src\Fluint.SDK.Commands.Base\Fluint.SDK.Commands.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Mcp.Base\Fluint.Mcp.Base.csproj"/>
         <!-- The real geometry system and mesh, for the commands that describe the scene. -->
-        <ProjectReference Include="..\..\src\Fluint.Editor.Base\Fluint.Editor.Base.csproj"/>
-        <ProjectReference Include="..\..\src\Fluint.Graphics.Base\Fluint.Graphics.Base.csproj"/>
         <!-- Built and copied next to the tests, but not referenced: the tests load it at run time like a module. -->
         <ProjectReference Include="..\Fluint.Commands.Tests.ExternalModule\Fluint.Commands.Tests.ExternalModule.csproj"
                           ReferenceOutputAssembly="false"
