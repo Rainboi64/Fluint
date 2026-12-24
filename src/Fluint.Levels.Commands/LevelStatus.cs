@@ -15,8 +15,8 @@ namespace Fluint.Levels.Commands;
 [Command("level", "Shows which levels are open, which one is current, what you can undo, your grid, and the project files. " +
                   "Start here. All level commands work on the current level, in metres: x points east, y up and z south.",
     Access = CommandAccess.Read)]
-public sealed class LevelStatus(LevelWorkspace? workspace = null, IVirtualFileSystem? project = null, ILevelDocuments? documents = null)
-    : LevelCommand<NoArguments>(workspace)
+public sealed class LevelStatus(LevelWorkspace? workspace = null, IVirtualFileSystem? project = null, ILevelDocuments? documents = null, IPrefabs? prefabs = null)
+    : LevelCommand<NoArguments>(workspace, prefabs)
 {
     protected override CommandResult Execute(NoArguments arguments)
     {
@@ -24,6 +24,7 @@ public sealed class LevelStatus(LevelWorkspace? workspace = null, IVirtualFileSy
         {
             Number = index + 1,
             File = level.Path,
+            Prefab = level.IsPrefab ? true : (bool?)null,
             Objects = level.Objects().Count,
             Unsaved = level.IsModified,
             ChangedOnDisk = documents?.HasChangedOnDisk(level) ?? false,
@@ -31,17 +32,18 @@ public sealed class LevelStatus(LevelWorkspace? workspace = null, IVirtualFileSy
         }).ToList();
         var files = project == null ? [] : LevelFiles.In(project).Select(file => file.Path).ToList();
 
+        var prefabFiles = project == null ? [] : LevelFiles.Everywhere(project).Where(file => LevelFiles.IsPrefab(file.Name)).Select(file => file.Path).Take(100).ToList();
         var text = new StringBuilder();
         foreach (var level in open)
         {
-            text.AppendLine($"{(level.Current ? "*" : " ")} {level.Number}  {level.File ?? "(never saved)"}, {level.Objects} objects{(level.Unsaved ? ", unsaved changes" : "")}{(level.ChangedOnDisk ? ", changed on disk by something else" : "")}");
+            text.AppendLine($"{(level.Current ? "*" : " ")} {level.Number}  {level.File ?? (level.Prefab == true ? "(a prefab, never saved)" : "(never saved)")}, {level.Objects} objects{(level.Unsaved ? ", unsaved changes" : "")}{(level.ChangedOnDisk ? ", changed on disk by something else" : "")}");
         }
 
         text.Append(open.Count == 0 ? "No level is open; use level-new or level-open. " : "");
-        text.Append($"Project folder: {Workspace.ProjectFolder} ({files.Count} levels)");
+        text.Append($"Project folder: {Workspace.ProjectFolder} ({files.Count} levels, {prefabFiles.Count} prefabs)");
         if (Workspace.Current == null)
         {
-            return Answer(new { Open = open, Workspace.ProjectFolder, Files = files }, text.ToString());
+            return Answer(new { Open = open, Workspace.ProjectFolder, Files = files, Prefabs = prefabFiles }, text.ToString());
         }
 
         var history = Session.History;
@@ -62,6 +64,7 @@ public sealed class LevelStatus(LevelWorkspace? workspace = null, IVirtualFileSy
             Open = open,
             Workspace.ProjectFolder,
             Files = files,
+            Prefabs = prefabFiles,
             You = new
             {
                 Session.User,

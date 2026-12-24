@@ -42,7 +42,10 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         private set;
     } = input == null ? null : $"There is no control \"{input.Control}\" in the panel \"{panel}\" now. Read the panel again.";
 
-    public void Heading(string text)
+    // An agent gives one value and does not drag.
+    public bool IsContinuing => false;
+
+    public void Heading(string text, bool main = false)
     {
         _controls.Add(new PanelControl(PanelControlKind.Heading, null, text));
     }
@@ -52,7 +55,7 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         _controls.Add(new PanelControl(PanelControlKind.Text, null, text));
     }
 
-    public bool Button(string id, string label, bool primary = false, string? hint = null)
+    public bool Button(string id, string label, bool primary = false, string? hint = null, PanelIcon? icon = null)
     {
         Claim(id);
         return IsPressed(Add(new PanelControl(PanelControlKind.Button, id, label) { Hint = hint }));
@@ -75,15 +78,33 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         return Take(ref value, wanted);
     }
 
-    public bool Number<T>(string id, ref T value, T? min = null, T? max = null, string? label = null, string? hint = null)
-        where T : struct, INumber<T>
+    public bool Number<T>(string id, ref T value, T? min = null, T? max = null, string? label = null, string? hint = null, T? step = null,
+        string? unit = null) where T : struct, INumber<T>
     {
-        return Number(PanelControlKind.Number, id, ref value, min, max, label, hint);
+        return Number(PanelControlKind.Number, id, ref value, min, max, LabelOf(id, label), hint, unit);
+    }
+
+    public bool Vector(string id, ref Layer.Mathematics.Vector3 value, string? label = null, float? min = null, float step = 0.05f, string? unit = null,
+        string? hint = null)
+    {
+        Claim(id);
+        var (text, isUsed) = (LabelOf(id, label), false);
+        for (var axis = 0; axis < 3; axis++)
+        {
+            var part = value[axis];
+            if (Number(PanelControlKind.Number, PartOf(id, axis), ref part, min, null, $"{text} {"xyz"[axis]}".TrimStart(), hint, unit))
+            {
+                value[axis] = part;
+                isUsed = true;
+            }
+        }
+
+        return isUsed;
     }
 
     public bool Slider<T>(string id, ref T value, T min, T max, string? label = null, string? hint = null) where T : struct, INumber<T>
     {
-        return Number(PanelControlKind.Slider, id, ref value, min, max, label, hint);
+        return Number(PanelControlKind.Slider, id, ref value, min, max, LabelOf(id, label), hint, null);
     }
 
     public bool TextField(string id, ref string value, string? label = null, string? placeholder = null, bool whileTyping = false,
@@ -115,12 +136,30 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         return IsOneLine(text) && Take(ref value, text);
     }
 
-    public RowAction Row(string id, string label, int depth = 0, bool selected = false, bool? expanded = null, string? hint = null)
+    public bool Pictures(string id, ref string value, IReadOnlyList<PanelPicture> choices, string? label = null, int columns = 3)
+    {
+        return Choice(id, ref value, [.. choices.Select(choice => choice.Value)], label,
+            hint: string.Join("; ", choices.Where(choice => choice.Hint != null).Select(choice => $"{choice.Value}: {choice.Hint}")) is { Length: > 0 } hints ? hints : null);
+    }
+
+    public bool List(string id, int count, Action<int> row, (int Row, string Reason)? reveal = null)
+    {
+        Claim(id);
+        var isPressed = IsPressed(Add(new PanelControl(PanelControlKind.List, id, LabelOf(id, null)) { Value = (double)count }));
+        for (var i = 0; i < count; i++)
+        {
+            row(i);
+        }
+
+        return isPressed;
+    }
+
+    public RowAction Row(string id, string label, int depth = 0, bool selected = false, bool? expanded = null, string? hint = null, RowLook? look = null)
     {
         Claim(id);
         var control = Add(new PanelControl(PanelControlKind.Row, id, label)
         {
-            Depth = depth, IsSelected = selected, IsExpanded = expanded, Hint = hint
+            Depth = depth, IsSelected = selected, IsExpanded = expanded, Hint = hint, Look = look
         });
         if (!IsPressed(control))
         {
@@ -133,7 +172,31 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
             return RowAction.None;
         }
 
+        if (input.Action == RowAction.Button && look?.Button == null)
+        {
+            Refuse("It has no button.");
+            return RowAction.None;
+        }
+
         return input.Action;
+    }
+
+    public string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items)
+    {
+        Claim(id);
+        string? chosen = null;
+        foreach (var item in items())
+        {
+            var name = $"{id}.{item.Id}";
+            Claim(name);
+            using (Disabled(!item.IsEnabled))
+            using (item.IsPersonOnly ? PersonOnly() : null)
+            {
+                chosen = IsPressed(Add(new PanelControl(PanelControlKind.MenuItem, name, item.Label))) ? item.Id : chosen;
+            }
+        }
+
+        return chosen;
     }
 
     public void Canvas(string id, float height, Action<ICanvas> draw, string? description = null)
@@ -147,19 +210,20 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         }
     }
 
-    private bool Number<T>(PanelControlKind kind, string id, ref T value, T? min, T? max, string? label, string? hint) where T : struct, INumber<T>
+    private bool Number<T>(PanelControlKind kind, string id, ref T value, T? min, T? max, string label, string? hint, string? unit)
+        where T : struct, INumber<T>
     {
         Claim(id, min, max);
-        var control = Add(new PanelControl(kind, id, LabelOf(id, label))
+        var control = Add(new PanelControl(kind, id, label)
         {
-            Value = Data<T>(value), Min = Data(min), Max = Data(max), IsWholeNumber = IsWhole<T>(), Hint = hint
+            Value = Data<T>(value), Min = Data(min), Max = Data(max), IsWholeNumber = IsWhole<T>(), Hint = hint, Unit = unit
         });
         if (TextFor(control) is not { } text)
         {
             return false;
         }
 
-        if (!TryRead<T>(text, out var wanted))
+        if (!TryRead<T>(text, unit, out var wanted))
         {
             return Refuse($"\"{text}\" is not a {(control.IsWholeNumber ? "whole " : "")}number.");
         }

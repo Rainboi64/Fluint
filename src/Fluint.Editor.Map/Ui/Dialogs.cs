@@ -7,19 +7,26 @@
 using System;
 using System.IO;
 using System.Linq;
+using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Rendering;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Localization;
+using Fluint.Layer.UI.Panels;
 using ImGuiNET;
 using Vector2 = System.Numerics.Vector2;
 
 namespace Fluint.Editor.Map.Ui;
 
 /// <summary>The questions in the middle of the window: which level to open, under which name to save, what to do with changes.</summary>
-internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
+internal sealed class Dialogs(MapController map, MapFiles files, IPanelLayout layout, Theme theme, ILocalizationManager? texts)
 {
     private string _format = "glb";
     private string _name = "";
     private bool _isNew;
     private Kind _kind;
+
+    // What was wrong with a name, and with which. It is shown until the person types another one.
+    private (string Name, string Text)? _problem;
 
     // Set when saving under a name is the answer to "Save changes?".
     private bool _thenGoOn;
@@ -29,7 +36,10 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
         None,
         Open,
         SaveAs,
-        Export
+        Export,
+        SaveLayout,
+        MakePrefab,
+        SaveAsPrefab
     }
 
     private Theme Theme => theme;
@@ -45,7 +55,8 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
 
     public void Save()
     {
-        if (!files.Save() && map.Document.Path == null)
+        // Asking for a name does not help when the level is somebody else's.
+        if (!files.Save() && map.Document is { Path: null, Sharing: null or { MaySave: true } })
         {
             SaveAs();
         }
@@ -58,10 +69,32 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
         Show(Kind.SaveAs);
     }
 
+    /// <summary>Asks what the prefab of the selection is called.</summary>
+    public void MakePrefab()
+    {
+        if (map.Actions.HasSelection)
+        {
+            _name = files.FreePrefabName(map.Actions.PrefabName());
+            Show(Kind.MakePrefab);
+        }
+    }
+
+    public void SaveAsPrefab()
+    {
+        _name = map.Document.Path == null ? "" : files.FreePrefabName(MapFiles.NameOf(map.Document));
+        Show(Kind.SaveAsPrefab);
+    }
+
     public void Export()
     {
         _name = map.Document.Path == null ? "level" : MapFiles.NameOf(map.Document);
         Show(Kind.Export);
+    }
+
+    public void SaveLayout()
+    {
+        _name = layout.Workspace.IsBuiltIn ? "" : layout.Workspace.Title;
+        Show(Kind.SaveLayout);
     }
 
     public void Draw()
@@ -77,20 +110,29 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
         switch (_kind)
         {
             case Kind.Open:
-                Window("Open level", 460, DrawOpen, Close);
+                Window("Open", 460, DrawOpen, Close);
                 break;
             case Kind.SaveAs:
-                Window("Save level", 420, DrawSaveAs, Close);
+                Window(map.Document.IsPrefab ? Text("dialog.save_prefab", "Save prefab") : "Save level", 420, DrawSaveAs, Close);
                 break;
             case Kind.Export:
                 Window("Export level", 440, DrawExport, Close);
+                break;
+            case Kind.MakePrefab:
+                Window(Text("dialog.make_prefab", "Make prefab"), 440, DrawMakePrefab, Close);
+                break;
+            case Kind.SaveAsPrefab:
+                Window(Text("dialog.save_as_prefab", "Save as prefab"), 440, DrawSaveAsPrefab, Close);
+                break;
+            case Kind.SaveLayout:
+                Window("Save layout", 420, DrawSaveLayout, Close);
                 break;
         }
     }
 
     private void Show(Kind kind)
     {
-        (_kind, _isNew) = (kind, true);
+        (_kind, _isNew, _problem) = (kind, true, null);
     }
 
     private void Close()
@@ -107,7 +149,7 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
     {
         Wrapped($"{MapFiles.NameOf(files.Question!)} has changes that are not saved. They will be lost if you do not save them.");
         ImGui.Dummy(new Vector2(0, 8));
-        if (Inspector.Primary(theme, "Save", 110) || ImGui.IsKeyPressed(ImGuiKey.Enter, false))
+        if (theme.Primary("Save", 110) || ImGui.IsKeyPressed(ImGuiKey.Enter, false))
         {
             if (files.Question!.Path == null)
             {
@@ -161,7 +203,7 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
                 list.AddRectFilled(at, at + new Vector2(width, 30), Theme.Color(Palette.Hover), 4);
             }
 
-            Icons.Draw(list, Icon.Solid, at + new Vector2(16, 15), Theme.Color(path == map.Document.Path ? Palette.Accent : Palette.Muted), 15);
+            Theme.Icon(list, LevelFiles.IsPrefab(path) ? Icons.Copy : Icons.Block, at + new Vector2(16, 15), Theme.Color(path == map.Document.Path ? Palette.Accent : Palette.Muted), 15);
             Theme.Text(list, at + new Vector2(32, 7), name, Theme.Color(Palette.Text), 16);
             var when = changed.Date == DateTime.Today ? changed.ToString("HH:mm") : changed.ToString("d MMM yyyy");
             Theme.Text(list, at + new Vector2(width - Theme.Width(when, Theme.Small) - 10, 9), when, Theme.Color(Palette.Muted));
@@ -182,11 +224,11 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
         var exists = files.Exists(_name);
         if (exists)
         {
-            Problem($"{_name.Trim()} exists already and will be replaced.");
+            Problem(map.Document.IsPrefab ? ReplacesPrefab() : $"{_name.Trim()} exists already and will be replaced.");
         }
 
         ImGui.BeginDisabled(_name.Trim().Length == 0);
-        var save = Inspector.Primary(theme, exists ? "Replace" : "Save", 110);
+        var save = theme.Primary(exists ? "Replace" : "Save", 110);
         ImGui.EndDisabled();
 
         // Enter does the harmless thing only: replacing another level needs a click.
@@ -209,6 +251,83 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
         }
     }
 
+    private void DrawMakePrefab()
+    {
+        NameField(Text("dialog.prefab_example", "For example: door"));
+        Wrapped(Text("dialog.make_prefab.text", "What is selected becomes a prefab, and its first copy takes its place. Copies change whenever the prefab does."));
+        ImGui.Dummy(new Vector2(0, 4));
+        if (_problem is { } problem && problem.Name == _name)
+        {
+            Problem(problem.Text);
+        }
+
+        var isNamed = _name.Trim().Length > 0;
+        ImGui.BeginDisabled(!isNamed);
+        var make = theme.Primary(Text("dialog.make", "Make prefab"), 130);
+        ImGui.EndDisabled();
+        if (make || (isNamed && ImGui.IsKeyPressed(ImGuiKey.Enter, false)))
+        {
+            if (map.Actions.MakePrefab(_name) is not { } error)
+            {
+                Close();
+                return;
+            }
+
+            _problem = (_name, error.Code == "file_exists"
+                ? Text("dialog.prefab_exists", "There is a prefab called {0} already. Use another name.", _name.Trim())
+                : $"{error.Message} {error.Hint}".TrimEnd());
+            _isNew = true; // Back into the field, to type another one.
+        }
+
+        ImGui.SameLine();
+        CancelButton();
+    }
+
+    private void DrawSaveAsPrefab()
+    {
+        NameField(Text("dialog.prefab_example", "For example: door"));
+        Wrapped(Text("dialog.save_as_prefab.text", "The prefab gets everything that is in the level now. Its copies are placed by the zero point of the level."));
+        ImGui.Dummy(new Vector2(0, 2));
+        Wrapped(Text("dialog.save_as_prefab.level", "{0} stays open and is not changed or saved by this.", MapFiles.NameOf(map.Document)));
+        ImGui.Dummy(new Vector2(0, 4));
+        var exists = files.Exists(_name, true);
+        if (exists)
+        {
+            Problem(ReplacesPrefab());
+        }
+
+        var isNamed = _name.Trim().Length > 0;
+        ImGui.BeginDisabled(!isNamed);
+        var save = theme.Primary(exists ? Text("dialog.replace", "Replace") : Text("dialog.save", "Save"), 110);
+        ImGui.EndDisabled();
+        if ((save || (isNamed && !exists && ImGui.IsKeyPressed(ImGuiKey.Enter, false))) && files.SaveAsPrefab(_name))
+        {
+            Close();
+            return;
+        }
+
+        ImGui.SameLine();
+        CancelButton();
+    }
+
+    private void CancelButton()
+    {
+        if (ImGui.Button(Text("dialog.cancel", "Cancel"), new Vector2(100, 30)))
+        {
+            Close();
+        }
+    }
+
+    private string ReplacesPrefab()
+    {
+        return Text("dialog.prefab_replaced", "There is a prefab called {0} already. It will be replaced, and all its copies change.", _name.Trim());
+    }
+
+    private string Text(string name, string english, params ReadOnlySpan<object> values)
+    {
+        return texts.Text(name, english, values);
+    }
+
     private void DrawExport()
     {
         NameField();
@@ -229,7 +348,7 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
 
         ImGui.Dummy(new Vector2(0, 2));
         ImGui.BeginDisabled(_name.Trim().Length == 0 || files.Formats.All(format => format.Name != _format));
-        if (Inspector.Primary(theme, "Export", 110) && files.Export(_name.Trim(), _format) != null)
+        if (theme.Primary("Export", 110) && files.Export(_name.Trim(), _format) != null)
         {
             Close();
         }
@@ -243,7 +362,43 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
         }
     }
 
-    private void NameField()
+    private void DrawSaveLayout()
+    {
+        NameField("For example: lighting");
+        Wrapped("The panels as they are now become a workspace of your own, for all levels.");
+        ImGui.Dummy(new Vector2(0, 4));
+        var name = _name.Trim();
+        var exists = layout.Workspaces.Any(workspace => !workspace.IsBuiltIn && string.Equals(workspace.Title, name, StringComparison.OrdinalIgnoreCase));
+        if (exists)
+        {
+            Problem($"{name} exists already and will be replaced.");
+        }
+
+        ImGui.BeginDisabled(name.Length == 0);
+        var save = theme.Primary(exists ? "Replace" : "Save", 110);
+        ImGui.EndDisabled();
+        if (save || (!exists && name.Length > 0 && ImGui.IsKeyPressed(ImGuiKey.Enter, false)))
+        {
+            try
+            {
+                layout.Save(name, "You");
+                Close();
+                return;
+            }
+            catch (PanelException exception)
+            {
+                map.Say(exception.Message, true);
+            }
+        }
+
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel", new Vector2(100, 30)))
+        {
+            Close();
+        }
+    }
+
+    private void NameField(string example = "For example: harbour")
     {
         Theme.Heading("Name");
         if (_isNew)
@@ -253,7 +408,7 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
         }
 
         ImGui.SetNextItemWidth(-1);
-        ImGui.InputTextWithHint("##levelname", "For example: harbour", ref _name, 80, ImGuiInputTextFlags.AutoSelectAll);
+        ImGui.InputTextWithHint("##levelname", example, ref _name, 80, ImGuiInputTextFlags.AutoSelectAll);
     }
 
     private void Folder()
@@ -281,7 +436,7 @@ internal sealed class Dialogs(MapController map, MapFiles files, Theme theme)
         if (ImGui.BeginPopupModal(id, ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings))
         {
             content();
-            if (map.Message is { IsProblem: true, Age: < 6 } problem)
+            if (_problem == null && map.Message is { IsProblem: true, Age: < 6 } problem)
             {
                 Problem(problem.Text);
             }

@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Editor.Tools;
@@ -15,6 +16,8 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map.Tools;
 
@@ -28,12 +31,18 @@ public sealed class SelectTool : IMapTool
     public const string ToolId = "select";
 
     // Less movement than this between press and release, in points, is a shaky click and not a drag.
-    private const float DragThreshold = 4;
+    internal const float DragThreshold = 4;
 
     private const float AngleStep = 15;
 
+    // Two clicks within this many seconds are a double click.
+    private const double DoubleClick = 0.3;
+
     private static readonly string[] Selection = ["@selection"];
 
+    // What the last click was on, unless it was the second of two already.
+    private StableId _clicked;
+    private double _sinceClick = double.MaxValue;
     private Drag _drag;
     private Vector3 _grabPoint;
     private BoxHandle? _handle;
@@ -71,6 +80,8 @@ public sealed class SelectTool : IMapTool
 
     public string Title => "Select";
 
+    public PanelIcon Icon => Icons.Select;
+
     public Key Shortcut => Key.V;
 
     public int Order => 0;
@@ -86,6 +97,7 @@ public sealed class SelectTool : IMapTool
             Drag.Rotate => $"Steps of 15°   {MapKeys.Command}: any angle   {cancel}: put it back",
             Drag.Marquee => "To the right: what is completely inside   To the left: everything it touches",
             _ when context.Session.Selection.Objects.IsEmpty => "Click or drag a box to select   Shift: add or remove   Alt: one part of a group",
+            _ when context is MapController { Actions.SelectedPrefab: not null } => $"{ByKey()}   Double click: open the prefab, to change all copies",
             _ => context.View.IsFlat
                 ? $"{ByKey()}   Drag to move   Alt+drag: copy   Arrow keys: one grid step   Click again: what is underneath"
                 : $"{ByKey()}   Drag the selection along the ground   Click again: what is behind"
@@ -99,6 +111,7 @@ public sealed class SelectTool : IMapTool
 
     public void Update(IMapContext context, InputFrame input)
     {
+        _sinceClick += input.Time;
         if (_drag == Drag.None)
         {
             Hover(context, input);
@@ -153,7 +166,7 @@ public sealed class SelectTool : IMapTool
         {
             if (painter.View.Kind == _pressView)
             {
-                painter.Rectangle(_pressPoint, _marqueeEnd, MapColor.Accent, _marqueeEnd.X < _pressPoint.X);
+                painter.Rectangle(_pressPoint, _marqueeEnd, ThemeColor.Accent, _marqueeEnd.X < _pressPoint.X);
             }
 
             return;
@@ -168,17 +181,17 @@ public sealed class SelectTool : IMapTool
         if (painter.View.IsFlat)
         {
             var (min, max) = BoxHandles.Rectangle(painter.View, box);
-            painter.Rectangle(min, max, MapColor.Accent, true);
+            painter.Rectangle(min, max, ThemeColor.Accent, true);
             if (_drag is Drag.None or Drag.Pressed or Drag.Resize && HasSize(painter.View, box))
             {
-                BoxHandles.Draw(painter, box, isHere ? _handle ?? _hotHandle : null, MapColor.Accent);
+                BoxHandles.Draw(painter, box, isHere ? _handle ?? _hotHandle : null, ThemeColor.Accent);
             }
 
             if (_drag is Drag.None or Drag.Pressed or Drag.Rotate)
             {
                 var knob = Knob(painter.View, box);
-                painter.Line(new Vector2(knob.X, min.Y), knob, MapColor.Accent, 1);
-                painter.Handle(knob, MapColor.Accent, isHere && (_knob || _hotKnob), true);
+                painter.Line(new Vector2(knob.X, min.Y), knob, ThemeColor.Accent, 1);
+                painter.Handle(knob, ThemeColor.Accent, isHere && (_knob || _hotKnob), true);
             }
         }
         else if (_drag is Drag.None or Drag.Pressed || (_part != null && isHere))
@@ -188,14 +201,14 @@ public sealed class SelectTool : IMapTool
 
         if (_drag is Drag.Resize)
         {
-            Dimensions.Draw(painter, box, MapColor.Accent);
+            Dimensions.Draw(painter, box, ThemeColor.Accent);
         }
         else if (_drag is Drag.Move or Drag.Rotate && isHere && _progress.Length > 0)
         {
             var at = painter.View.IsFlat
                 ? BoxHandles.Rectangle(painter.View, box).Max + new Vector2(0, 20)
                 : painter.View.ToScreen(box.Center) + new Vector2(0, 110);
-            painter.Label(at, _progress, MapColor.Accent);
+            painter.Label(at, _progress, ThemeColor.Accent);
         }
     }
 
@@ -276,6 +289,17 @@ public sealed class SelectTool : IMapTool
 
         // A second click at the same place means "not that one, the one under it".
         var samePlace = Vector2.Distance(_lastClick, _pressPoint) < DragThreshold;
+        var isSecond = samePlace && !adds && _sinceClick <= DoubleClick;
+        _sinceClick = 0;
+        if (isSecond && context is MapController map && choices.Contains(_clicked) && map.Actions.PrefabOf(_clicked) != null)
+        {
+            session.Selection = LevelSelection.Of(_clicked);
+            (_clicked, _lastClick) = (StableId.None, new Vector2(float.NaN, float.NaN));
+            map.Actions.OpenPrefab();
+            return;
+        }
+
+        _clicked = isSecond || adds ? StableId.None : samePlace && selected.Length == 1 && choices.Contains(selected[0]) ? selected[0] : choice;
         if (samePlace && !adds && selected.Length == 1 && choices.IndexOf(selected[0]) is >= 0 and var current)
         {
             choice = choices[(current + 1) % choices.Count];
@@ -288,7 +312,7 @@ public sealed class SelectTool : IMapTool
     }
 
     /// <summary>What a click can select: the groups that the objects are in, or with Alt the objects themselves.</summary>
-    private static List<StableId> Choices(IMapContext context, IReadOnlyList<MapHit> hits, bool parts)
+    internal static List<StableId> Choices(IMapContext context, IReadOnlyList<MapHit> hits, bool parts)
     {
         return hits.Select(hit => parts ? hit.Id : context.RootOf(hit.Id)).Distinct().ToList();
     }
@@ -350,7 +374,10 @@ public sealed class SelectTool : IMapTool
             : _part is { Mode: MapGizmo.Move or MapGizmo.Resize } part ? AxisPoint(ray, box, part.Axis) ?? box.Center
             : _part is { Mode: MapGizmo.Rotate } ring ? SpatialGizmo.InPlane(ray, box.Center, Axis(ring.Axis)) ?? box.Center
             : _grabPoint;
-        context.Editor.Begin(context.Session, label);
+        if (!DragStart.Begin(context, label))
+        {
+            Stop();
+        }
     }
 
     private void Move(IMapContext context, InputFrame input)

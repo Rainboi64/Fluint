@@ -157,20 +157,29 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
             {
                 var item = Items[i];
                 _filled[i] = (item, item?.Version ?? 0);
-                if (item is null or { IsHidden: true })
+                if (item is { IsHidden: false })
                 {
-                    continue;
-                }
-
-                AddLines(batch, item, item.Class == null ? palette.Wire : palette.Entity, 1);
-                foreach (var face in item.Faces)
-                {
-                    var color = item.Class != null ? Palette.Rgb(palette.Entity) : colorOf(face.Material);
-                    AddFace(batch, item, face, new Vector4(Palette.Shade(color, face.Normal), 1));
+                    Add(batch, palette, colorOf, item);
                 }
             }
 
             batch.Upload();
+        }
+    }
+
+    /// <summary>One object with its usual colours.</summary>
+    public void Add(LineBatch batch, MapScene scene, Palette palette, SceneObject item)
+    {
+        Add(batch, palette, material => ColorOf(scene, palette, material), item);
+    }
+
+    private static void Add(LineBatch batch, Palette palette, Func<string, Vector3> colorOf, SceneObject item)
+    {
+        AddLines(batch, item, item.Class == null ? palette.Wire : palette.Entity, 1);
+        foreach (var face in item.Faces)
+        {
+            var color = item.Class != null || face.IsMarker ? Palette.Rgb(palette.Entity) : colorOf(face.Material);
+            AddFace(batch, item, face, new Vector4(Palette.Shade(color, face.Normal), 1));
         }
     }
 

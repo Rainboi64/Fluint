@@ -84,6 +84,19 @@ public sealed class Subtract(ISolidSubtractor subtractor) : LevelOperation<Subtr
             cut |= document.BoundsOf(entity)!.Value.Overlaps(around) && Cut(context, entity, sides, request.Material);
         }
 
+        // A door that stands where its doorway is cut is the usual case, so the copies in the way are only told about.
+        var copies = request.Objects != null ? [] : document.Objects().Where(entity => document.KindOf(entity) == LevelObjectKind.Copy
+            && !document.IsHidden(entity) && document.PiecesOf(entity).Any(piece => piece.Solid != null && piece.Bounds() is { } box && box.Overlaps(around))).ToList();
+        if (cut && copies.Count > 0)
+        {
+            context.Warn($"{string.Join(", ", copies.Take(5).Select(document.NameOf))}{(copies.Count > 5 ? $" and {copies.Count - 5} more" : "")} {(copies.Count == 1 ? "is" : "are")} in the way but not cut, because copies of prefabs are not changed here.");
+        }
+
+        if (!cut && copies.Count > 0)
+        {
+            throw LevelPrefabs.RefuseInside(document, copies[0]);
+        }
+
         if (!cut)
         {
             throw new LevelEditException("misses", "The box does not reach into any of these solids.",

@@ -1,0 +1,165 @@
+//
+// Icons.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI.Panels;
+
+namespace Fluint.Editor.Map.Panels;
+
+/// <summary>The icons of the map editor. The numbers go from -10 to 10, with the middle of the icon at 0.</summary>
+internal static class Icons
+{
+    public static readonly PanelIcon Select = new("select", []) { Areas = [Line((-5, -8), (-5, 6), (5, 2.5f)), Bar((-1, 2), (2.5f, 8), 2.6f)] };
+
+    /// <summary>A cube seen from above a corner.</summary>
+    public static readonly PanelIcon Block = new("block",
+        [Loop((0, -8), (7, -4), (7, 4), (0, 8), (-7, 4), (-7, -4)), Line((-7, -4), (0, 0), (7, -4)), Line((0, 0), (0, 8))]);
+
+    /// <summary>A block with a filled top: a copy of a prefab.</summary>
+    public static readonly PanelIcon Copy = new("copy of a prefab", Block.Lines) { Areas = [Line((0, -8), (7, -4), (0, 0), (-7, -4))] };
+
+    public static readonly PanelIcon Back = new("back", [Line((7, 0), (-7, 0)), Line((-2, -5), (-7, 0), (-2, 5))]);
+
+    public static readonly PanelIcon Move = new("move",
+    [
+        Line((-8, 0), (8, 0)), Line((0, -8), (0, 8)),
+        Line((5.5f, -2.5f), (8, 0), (5.5f, 2.5f)), Line((-5.5f, -2.5f), (-8, 0), (-5.5f, 2.5f)),
+        Line((-2.5f, 5.5f), (0, 8), (2.5f, 5.5f)), Line((-2.5f, -5.5f), (0, -8), (2.5f, -5.5f))
+    ]);
+
+    public static readonly PanelIcon Rotate = new("rotate", [Arc(6.5f, -50, 230)]) { Areas = [Line((0.5f, -8.5f), (7.5f, -7.5f), (4.5f, -1.5f))] };
+
+    public static readonly PanelIcon Resize = new("resize",
+        [Loop((-7, -1), (1, -1), (1, 7), (-7, 7)), Line((2.5f, -2.5f), (7.5f, -7.5f)), Line((3, -7.5f), (7.5f, -7.5f), (7.5f, -3))]);
+
+    public static readonly PanelIcon Magnet = new("magnet", [Arc(6, 180, 360), Line((-6, 0), (-6, 6)), Line((6, 0), (6, 6))])
+    {
+        Areas = [Bar((-6, 4), (-6, 7), 4), Bar((6, 4), (6, 7), 4)]
+    };
+
+    public static readonly PanelIcon Four = new("four views", [Square(-4, -4, 3), Square(4, -4, 3), Square(-4, 4, 3), Square(4, 4, 3)]);
+
+    public static readonly PanelIcon One = new("one view", [Square(0, 0, 7)]);
+
+    public static readonly PanelIcon Undo = new("undo", Turn(1));
+
+    public static readonly PanelIcon Redo = new("redo", Turn(-1));
+
+    public static readonly PanelIcon Group = new("group", [Loop((-7, -5), (-2, -5), (0, -3), (7, -3), (7, 6), (-7, 6))]);
+
+    public static readonly PanelIcon Entity = new("entity", [Loop((0, -7), (6, 0), (0, 7), (-6, 0))]) { Areas = [Arc(1.8f, 0, 330)] };
+
+    public static readonly PanelIcon Layer = new("layer", [Loop((0, -6), (7, -2.5f), (0, 1), (-7, -2.5f)), Line((-7, 2), (0, 5.5f), (7, 2))]);
+
+    public static readonly PanelIcon Shown = new("shown", [Eye()]) { Areas = [Arc(2.4f, 0, 330)] };
+
+    public static readonly PanelIcon Hidden = new("hidden", [Eye(), Line((-6, 6), (6, -6))]);
+
+    public static readonly PanelIcon Remove = new("remove", [Line((-4, -4), (4, 4)), Line((-4, 4), (4, -4))]);
+
+    public static readonly PanelIcon Frame = new("show", [Corner(-1, -1), Corner(1, -1), Corner(1, 1), Corner(-1, 1)]) { Areas = [Arc(2.4f, 0, 330)] };
+
+    /// <summary>A block with one corner pulled out.</summary>
+    public static readonly PanelIcon Edit = new("edit", [Loop((-7, -3), (3, -3), (3, 7), (-7, 7)), Line((-7, -3), (6, -6), (3, 7))]) { Areas = [Dot(6, -6)] };
+
+    public static readonly PanelIcon Corners = new("corners", [Square(0, 0, 6)]) { Areas = [Dot(-6, -6), Dot(6, -6), Dot(6, 6), Dot(-6, 6)] };
+
+    public static readonly PanelIcon Edges = new("edges", [Square(0, 0, 6)]) { Areas = [Bar((6, -7), (6, 7), 3.4f)] };
+
+    public static readonly PanelIcon Faces = new("faces", [Square(0, 0, 7)]) { Areas = [Line((-4.5f, -4.5f), (4.5f, -4.5f), (4.5f, 4.5f), (-4.5f, 4.5f))] };
+
+    public static PanelIcon Of(ElementKind kind)
+    {
+        return kind switch
+        {
+            ElementKind.Corners => Corners,
+            ElementKind.Edges => Edges,
+            _ => Faces
+        };
+    }
+
+    public static PanelIcon Of(MapGizmo gizmo)
+    {
+        return gizmo switch
+        {
+            MapGizmo.Move => Move,
+            MapGizmo.Rotate => Rotate,
+            _ => Resize
+        };
+    }
+
+    private static Vector2 At(float x, float y)
+    {
+        return new Vector2(x / 20 + 0.5f, y / 20 + 0.5f);
+    }
+
+    private static Vector2[] Line(params (float X, float Y)[] points)
+    {
+        return [.. points.Select(point => At(point.X, point.Y))];
+    }
+
+    private static Vector2[] Loop(params (float X, float Y)[] points)
+    {
+        return Line([.. points, points[0]]);
+    }
+
+    private static Vector2[] Square(float x, float y, float half)
+    {
+        return Loop((x - half, y - half), (x + half, y - half), (x + half, y + half), (x - half, y + half));
+    }
+
+    private static Vector2[] Dot(float x, float y)
+    {
+        const float half = 2.2f;
+        return Line((x - half, y - half), (x + half, y - half), (x + half, y + half), (x - half, y + half));
+    }
+
+    private static Vector2[] Corner(int x, int y)
+    {
+        return Line((x * 7, y * 3), (x * 7, y * 7), (x * 3, y * 7));
+    }
+
+    // A line that is thicker than the others.
+    private static Vector2[] Bar((float X, float Y) from, (float X, float Y) to, float width)
+    {
+        var (x, y) = (to.X - from.X, to.Y - from.Y);
+        var scale = width / 2 / MathF.Sqrt(x * x + y * y);
+        (x, y) = (x * scale, y * scale);
+        return Line((from.X - y, from.Y + x), (from.X + y, from.Y - x), (to.X + y, to.Y - x), (to.X - y, to.Y + x));
+    }
+
+    // In degrees, clockwise from the right. As an area it is closed by itself.
+    private static Vector2[] Arc(float radius, float from, float to)
+    {
+        var steps = Math.Max((int)((to - from) / 15), 11);
+        return [.. Enumerable.Range(0, steps + 1).Select(i => (from + (to - from) * i / steps) * MathF.PI / 180).Select(angle => At(MathF.Cos(angle) * radius, MathF.Sin(angle) * radius))];
+    }
+
+    private static IReadOnlyList<Vector2[]> Turn(int side)
+    {
+        return
+        [
+            Line((side * -2.5f, -7), (side * -6.5f, -3), (side * -2.5f, 1)),
+            Line((side * -6.5f, -3), (side * 2, -3), (side * 5.5f, -1), (side * 6.5f, 2), (side * 5.5f, 5), (side * 2, 7), (side * -2, 7))
+        ];
+    }
+
+    private static Vector2[] Eye()
+    {
+        return [.. Lid(-1), .. Lid(1).Skip(1)];
+
+        // -1 is the upper one, from left to right, and 1 the lower one back.
+        static IEnumerable<Vector2> Lid(int side)
+        {
+            return Enumerable.Range(0, 9).Select(i => i / 8f).Select(t => At(side * (7.5f - 15 * t), side * 16 * t * (1 - t)));
+        }
+    }
+}

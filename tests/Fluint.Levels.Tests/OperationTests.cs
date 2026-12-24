@@ -629,6 +629,20 @@ public class OperationTests
     }
 
     [Theory]
+    [InlineData("faces", "\"top\"", "[0, -1, 0]", "collapsed")] // Flat.
+    [InlineData("vertices", "[{0}]", "[-1, 0, 0]", "collapsed")] // Onto the corner beside it.
+    [InlineData("vertices", "[{0}]", "[-1.2, 0, -0.7]", "crosses_itself")] // Past the corner beside it, in the plane of the top.
+    public void MovingElementsCannotCollapseABlock(string kind, string which, string by, string code)
+    {
+        using var level = new Level();
+        level.Do("""{"op": "create_box", "name": "box", "min": [0,0,0], "max": [1,1,1]}""");
+        var corner = level.Info("box").Vertices!.Single(pair => pair.Value == new Vector3(1, 1, 1)).Key;
+        var error = level.Fail($$"""{"op": "move_elements", "object": "box", "{{kind}}": {{which.Replace("{0}", corner.ToString())}}, "by": {{by}}}""");
+        Assert.Equal(code, error.Code);
+        Assert.Contains("box", error.Message);
+    }
+
+    [Theory]
     [InlineData("""{"op": "move_elements", "object": "box", "faces": "top", "by": [0, -1.5, 0]}""")]
     [InlineData("""{"op": "merge_vertices", "object": "box", "vertices": [2, 3, 6, 7], "at": [0.5, -3, 0.5]}""")]
     public void ASideCannotComeOutThroughTheOppositeOne(string json)

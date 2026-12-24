@@ -47,7 +47,8 @@ public interface IPanelHost : IModule
 /// <param name="Id">The id of the panel.</param>
 /// <param name="Title">What the person sees on it.</param>
 /// <param name="Problem">Why it cannot be shown, or null.</param>
-public sealed record PanelInfo(string Id, string Title, string? Problem);
+/// <param name="IsView">See <see cref="IEditorPanel.IsView" />.</param>
+public sealed record PanelInfo(string Id, string Title, string? Problem, bool IsView = false);
 
 /// <param name="Panel">The panel.</param>
 /// <param name="Controls">Everything in it, from top to bottom.</param>
@@ -64,7 +65,13 @@ public enum PanelControlKind
     TextField,
     Choice,
     Row,
-    Canvas
+    Canvas,
+
+    /// <summary>The list that the rows after it are in. Pressing it means the free space below them.</summary>
+    List,
+
+    /// <summary>One line of a menu that a person opens with the right mouse button.</summary>
+    MenuItem
 }
 
 /// <summary>One thing in a panel, as data.</summary>
@@ -130,6 +137,20 @@ public sealed record PanelControl(PanelControlKind Kind, string? Id, string Labe
     }
 
     public string? Hint
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What a number is measured in.</summary>
+    public string? Unit
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What a row has besides its text.</summary>
+    public RowLook? Look
     {
         get;
         init;

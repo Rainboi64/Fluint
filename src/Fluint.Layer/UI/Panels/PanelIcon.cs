@@ -1,0 +1,66 @@
+//
+// PanelIcon.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+#nullable enable
+
+using System.Collections.Generic;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Layer.UI.Panels;
+
+/// <summary>A small picture made of lines, which is sharp on every display and takes the colour of whatever it is on.</summary>
+/// <param name="Name">What it shows, in a word. An agent gets this instead of the picture.</param>
+/// <param name="Lines">Lines through several points each. 0,0 is the upper left corner of the icon and 1,1 the lower right one.</param>
+public sealed record PanelIcon(string Name, IReadOnlyList<IReadOnlyList<Vector2>> Lines)
+{
+    /// <summary>Filled parts without hollows, drawn on top of the lines.</summary>
+    public IReadOnlyList<IReadOnlyList<Vector2>> Areas
+    {
+        get;
+        init;
+    } = [];
+
+    /// <summary>How thick the lines are, in points. Null for as thick as suits the size.</summary>
+    public float? LineWidth
+    {
+        get;
+        init;
+    }
+}
+
+/// <summary>One of several things to choose from by their picture.</summary>
+/// <param name="Value">What the control reports. Not shown, and never translated.</param>
+/// <param name="Label">What is written below the picture.</param>
+/// <param name="Icon">The picture.</param>
+/// <param name="Hint">Shown when the mouse rests on it.</param>
+public sealed record PanelPicture(string Value, string Label, PanelIcon Icon, string? Hint = null);
+
+/// <summary>What a row has besides its text.</summary>
+/// <param name="Icon">Before the text.</param>
+/// <param name="IconColor">The colour of the icon. A selected row has its own.</param>
+/// <param name="IsFaded">For something that is there but cannot be seen, or is switched off.</param>
+/// <param name="Mark">A dot at the right.</param>
+/// <param name="Button">A button at the right end.</param>
+public sealed record RowLook(PanelIcon? Icon = null, ThemeColor IconColor = ThemeColor.Muted, bool IsFaded = false, RowMark? Mark = null,
+    RowButton? Button = null);
+
+/// <param name="Color">The colour of the dot.</param>
+/// <param name="Text">What it means. Shown when the mouse rests on the row.</param>
+public sealed record RowMark(ThemeColor Color, string Text);
+
+/// <param name="Icon">What is on it.</param>
+/// <param name="Label">What it does, in a word or two. Shown when the mouse rests on it.</param>
+/// <param name="IsAlwaysShown">Otherwise only while the mouse is on the row.</param>
+public sealed record RowButton(PanelIcon Icon, string Label, bool IsAlwaysShown = false);
+
+/// <summary>One line of a menu.</summary>
+/// <param name="Id">What the menu reports. Unique in the menu, and never translated.</param>
+/// <param name="Label">What is written there.</param>
+/// <param name="Keys">The keys that do the same, as a person reads them, or empty.</param>
+/// <param name="IsEnabled">Whether it can be chosen now.</param>
+/// <param name="StartsGroup">Whether there is a line above it.</param>
+/// <param name="IsPersonOnly">Whether agents can only see it, see <see cref="IPanelUi.PersonOnly" />.</param>
+public sealed record PanelMenuItem(string Id, string Label, string Keys = "", bool IsEnabled = true, bool StartsGroup = false, bool IsPersonOnly = false);

@@ -43,16 +43,12 @@ public class BuiltInCommandsTests
     }
 
     [Theory]
-    // End the process, touch files or the network, block, run other commands, or reach into any module.
+    // End the process, touch files, block, run other commands, or reach into any module.
     [InlineData("exit")]
     [InlineData("write")]
     [InlineData("load")]
     [InlineData("rebuild")]
     [InlineData("import-geometry")]
-    [InlineData("listen")]
-    [InlineData("connect")]
-    [InlineData("disconnect")]
-    [InlineData("say")]
     [InlineData("async")]
     [InlineData("repeat")]
     [InlineData("sleep")]
@@ -71,7 +67,6 @@ public class BuiltInCommandsTests
     [InlineData("echo")]
     [InlineData("manifest")]
     [InlineData("dump")]
-    [InlineData("clients")]
     [InlineData("sql")]
     [InlineData("theme")]
     public void CommandsThatOnlyLook_AreRead(string name)
@@ -108,7 +103,7 @@ public class BuiltInCommandsTests
     public void CommandsThatWaitOrRunOtherCommands_RunOnTheCallersThread()
     {
         // On the main thread these would freeze the window, or wait for commands that are waiting for them.
-        foreach (var name in new[] { "sleep", "load", "repeat", "async", "write", "listen", "connect", "import-geometry" })
+        foreach (var name in new[] { "sleep", "load", "repeat", "async", "write", "import-geometry" })
         {
             Assert.Equal(CommandThread.Caller, BuiltIn[name].Thread);
         }

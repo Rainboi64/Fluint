@@ -1,0 +1,73 @@
+//
+// MapMenu.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Layer.Localization;
+using Fluint.Layer.UI.Panels;
+
+namespace Fluint.Editor.Map;
+
+/// <summary>One thing that a menu offers.</summary>
+/// <param name="Item">How it is shown.</param>
+/// <param name="Run">What it does.</param>
+public sealed record MapMenuEntry(PanelMenuItem Item, Action Run);
+
+/// <summary>What can be done with objects. The menus Edit and Object and the one for a right click all show these.</summary>
+/// <param name="map">The editor.</param>
+/// <param name="texts">Null for English.</param>
+/// <param name="makePrefab">Asks for the name of a new prefab.</param>
+public sealed class MapMenu(MapController map, ILocalizationManager? texts, Action makePrefab)
+{
+    /// <summary>For the menu Edit, below undo and redo.</summary>
+    public IReadOnlyList<MapMenuEntry> Edit =>
+    [
+        Entry("duplicate", "Duplicate", MapKeys.Duplicate, map.Actions.Duplicate, map.Actions.HasSelection),
+        Entry("delete", "Delete", MapKeys.Delete, map.Actions.Delete, map.Actions.HasSelection),
+        Entry("select_all", "Select all", MapKeys.SelectAll, map.Actions.SelectAll),
+        map.Edit.IsOn
+            ? Entry("leave_edit_mode", "Leave Edit mode", MapKeys.EditMode, map.Edit.Toggle, true, true)
+            : Entry("edit_mode", "Edit mode", MapKeys.EditMode, map.Edit.Toggle, map.Actions.HasSelection, true)
+    ];
+
+    /// <summary>For the menu Object, above the entities that can be added.</summary>
+    public IReadOnlyList<MapMenuEntry> Object =>
+    [
+        Entry("group", "Group", MapKeys.Group, map.Actions.Group, map.Actions.HasSelection),
+        Entry("ungroup", "Ungroup", MapKeys.Ungroup, map.Actions.Ungroup, map.Actions.HasSelection),
+        Entry("hide", "Hide", MapKeys.Hide, map.Actions.HideSelection, map.Actions.HasSelection),
+        Entry("show_all", "Show all", MapKeys.ShowAll, map.Actions.ShowAll),
+        // It writes a file and asks for a name, so it is not for agents. They have the operation make_prefab.
+        Entry("make_prefab", "Make prefab...", MapKeys.MakePrefab, makePrefab, map.Actions.HasSelection, true, true),
+        Entry("open_prefab", "Open prefab", MapKeys.OpenPrefab, map.Actions.OpenPrefab, map.Actions.SelectedPrefab != null),
+        Entry("detach_copy", "Detach copy", MapKeys.DetachCopy, map.Actions.DetachCopy, map.Actions.CanDetach)
+    ];
+
+    /// <summary>Shows the menu of the selection in a panel, and does what was chosen.</summary>
+    internal void Show(IPanelUi ui, bool open)
+    {
+        IReadOnlyList<MapMenuEntry> entries = [];
+        if (ui.Menu("menu", open, Items) is { } chosen)
+        {
+            entries.First(entry => entry.Item.Id == chosen).Run();
+        }
+
+        return;
+
+        IReadOnlyList<PanelMenuItem> Items()
+        {
+            var (first, second) = (Edit, Object);
+            entries = [.. first, .. second];
+            return [.. first.Select(entry => entry.Item), second[0].Item with { StartsGroup = true }, .. second.Skip(1).Select(entry => entry.Item)];
+        }
+    }
+
+    private MapMenuEntry Entry(string id, string english, string action, Action run, bool isEnabled = true, bool startsGroup = false, bool isPersonOnly = false)
+    {
+        return new MapMenuEntry(new PanelMenuItem(id, texts.Text($"menu.{id}", english), map.Keys.NameOf(action), isEnabled, startsGroup, isPersonOnly), run);
+    }
+}

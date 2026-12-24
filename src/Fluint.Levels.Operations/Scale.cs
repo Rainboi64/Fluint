@@ -18,7 +18,7 @@ public sealed class Scale : LevelOperation<ScaleRequest>
     public override string Name => "scale";
 
     public override string Description =>
-        "Makes objects larger or smaller by changing their vertices. Entities only move.";
+        "Makes objects larger or smaller by changing their vertices. Copies of prefabs keep their link and get another size. Entities only move.";
 
     protected override void Execute(ScaleRequest request, IEditContext context)
     {

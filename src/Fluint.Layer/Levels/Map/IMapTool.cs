@@ -11,6 +11,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Layer.Levels.Map;
 
@@ -34,8 +35,11 @@ namespace Fluint.Layer.Levels.Map;
 ///         the <see cref="LevelSession" />.
 ///     </para>
 ///     <para>
-///         <b>Edit mode</b>, working on the faces and corners of one solid, will be a tool like these: its selection is
-///         already in <see cref="LevelSelection" />, its operations exist, and the Tab key is kept free for it.
+///         <b>Edit mode</b>, working on the corners, edges and faces of one block, has tools of its own: those where
+///         <see cref="IsForElements" /> is true. There <see cref="LevelSelection.Picked" /> is what they work on,
+///         <see cref="IMapContext.PickElements" /> says what is under the mouse, and
+///         <see cref="IMapContext.SelectionBounds" /> is the box around what is picked. The editor draws the block and what
+///         is picked in it, whichever tool is active.
 ///     </para>
 /// </remarks>
 [Initialization(InitializationMethod.Instanced)]
@@ -53,6 +57,9 @@ public interface IMapTool : IModule
         get;
     }
 
+    /// <summary>For the tool bar. Without one, the first letter of the title stands for it.</summary>
+    PanelIcon? Icon => null;
+
     /// <summary>
     ///     The key that chooses it, until the person sets another one: the key binding is called <c>map.tool.</c> and then
     ///     <see cref="Id" />.
@@ -67,6 +74,12 @@ public interface IMapTool : IModule
     {
         get;
     }
+
+    /// <summary>
+    ///     Whether it belongs to Edit mode: it is in the tool bar, and its key works, only there. All others are there
+    ///     only outside of it.
+    /// </summary>
+    bool IsForElements => false;
 
     /// <summary>What can be done right now, for the status bar.</summary>
     string Hint(IMapContext context);
@@ -137,7 +150,7 @@ public interface IMapContext
         get;
     }
 
-    /// <summary>The box around the selected objects, or null.</summary>
+    /// <summary>The box around the selected objects, or in Edit mode around what is picked. Null when there is nothing.</summary>
     LevelBounds? SelectionBounds
     {
         get;
@@ -145,6 +158,13 @@ public interface IMapContext
 
     /// <summary>What a click would select, so that it can be shown brighter. The tool sets it on every update.</summary>
     StableId Hovered
+    {
+        get;
+        set;
+    }
+
+    /// <summary>In Edit mode: what a click would pick. The tool sets it on every update.</summary>
+    IReadOnlyList<SolidElement> HoveredElements
     {
         get;
         set;
@@ -166,6 +186,30 @@ public interface IMapContext
     IReadOnlyList<StableId> PickInside(Vector2 from, Vector2 to, bool whole);
 
     /// <summary>
+    ///     In Edit mode: what a click on a point of <see cref="View" /> can mean in the edited block, the most likely first.
+    ///     In 3D that is only what can be seen. In a flat view things lie on top of each other: first all corners or edges
+    ///     that are exactly there together, then each by itself, the one closest to the viewer first.
+    /// </summary>
+    IReadOnlyList<ElementHit> PickElements(Vector2 point, ElementKind kind);
+
+    /// <summary>In Edit mode: what is in a rectangle of <see cref="View" />. In 3D only what can be seen, in a flat view at any depth.</summary>
+    /// <param name="from">One corner.</param>
+    /// <param name="to">The opposite corner.</param>
+    /// <param name="kind">What to look for.</param>
+    /// <param name="whole">True: only what is completely inside. False: also what has a line that the rectangle touches.</param>
+    IReadOnlyList<SolidElement> PickElementsInside(Vector2 from, Vector2 to, ElementKind kind, bool whole);
+
+    /// <summary>
+    ///     Lets the selection, or what is picked in Edit mode, follow the mouse until the button is released. It is what the
+    ///     Move key does, with the same axis keys, typed numbers and snapping, and it is one undo step. Call it when a press
+    ///     has become a drag. The tool gets no input until it is over.
+    /// </summary>
+    /// <param name="from">Where the button went down, in the view.</param>
+    /// <param name="at">What was grabbed there. In 3D it moves along the ground at this height.</param>
+    /// <param name="axis">0, 1 or 2 to move only along x, y or z.</param>
+    void BeginDrag(Vector2 from, Vector3 at, int? axis = null);
+
+    /// <summary>
     ///     Runs a request for the person at the screen. The numbers are taken as they are, because the tool has snapped
     ///     them already. Null when it cannot be done; the reason is then shown in the status bar.
     /// </summary>
@@ -183,3 +227,9 @@ public interface IMapContext
 /// <param name="Point">Where, in the world. In a flat view its depth means nothing.</param>
 /// <param name="OnLine">Whether one of its lines is there, and not only the area between them.</param>
 public readonly record struct MapHit(StableId Id, Vector3 Point, bool OnLine);
+
+/// <summary>What one click can pick in Edit mode.</summary>
+/// <param name="Elements">Usually one. Several when they lie exactly on top of each other in a flat view.</param>
+/// <param name="Point">Where, in the world. In a flat view its depth means nothing.</param>
+/// <param name="OnLine">Whether it is a corner or a line there, and not the area of a face. Only then may a drag pick it by itself.</param>
+public readonly record struct ElementHit(IReadOnlyList<SolidElement> Elements, Vector3 Point, bool OnLine);

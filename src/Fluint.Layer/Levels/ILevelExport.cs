@@ -98,7 +98,10 @@ public interface ILevelExporter : IModule
 }
 
 /// <summary>A level ready for writing to a file. Axes and unit are those of <see cref="LevelDirection" />.</summary>
-/// <param name="Nodes">Every group, solid and entity; a group comes before its members.</param>
+/// <param name="Nodes">
+///     Every group, solid and entity; a group comes before its members. A copy of a prefab is a node like a group, with a pose
+///     of its own, and what is in the prefab follows as its members.
+/// </param>
 /// <param name="Materials">The names of all materials in use, sorted.</param>
 public sealed record ExportScene(IReadOnlyList<ExportNode> Nodes, IReadOnlyList<string> Materials)
 {
@@ -125,7 +128,7 @@ public sealed record ExportNode
         init;
     }
 
-    /// <summary>The position of the group in <see cref="ExportScene.Nodes" />, or -1.</summary>
+    /// <summary>The position of the group or copy it is in in <see cref="ExportScene.Nodes" />, or -1.</summary>
     public required int Parent
     {
         get;
@@ -140,6 +143,23 @@ public sealed record ExportNode
 
     /// <summary>Where it is, in world space. Groups have none: theirs is always the identity.</summary>
     public required Pose Pose
+    {
+        get;
+        init;
+    }
+
+    /// <summary>
+    ///     Where it is relative to the node it is in, when that is a copy of a prefab. Null for all others: the pose of a group
+    ///     is always the identity.
+    /// </summary>
+    public Pose? Local
+    {
+        get;
+        init;
+    }
+
+    /// <summary>For a copy: the file of the prefab.</summary>
+    public string? Prefab
     {
         get;
         init;
@@ -163,7 +183,10 @@ public sealed record ExportNode
         init;
     } = PropertyMap.Empty;
 
-    /// <summary>The surface of a solid, relative to <see cref="Pose" />. Null for other objects.</summary>
+    /// <summary>
+    ///     The surface of a solid, relative to <see cref="Pose" />. Null for other objects. Copies of a
+    ///     prefab in the same size have the same object here, so a format that can use a mesh several times has to write it only once.
+    /// </summary>
     public ExportMesh? Mesh
     {
         get;

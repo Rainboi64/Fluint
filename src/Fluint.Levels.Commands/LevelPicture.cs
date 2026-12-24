@@ -15,7 +15,7 @@ namespace Fluint.Levels.Commands;
                           "coordinates in metres and names; perspective is shaded 3D.",
     Access = CommandAccess.Write)]
 public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRenderer? renderer = null,
-    ILevelEditor? editor = null, IVirtualFileSystem? project = null) : LevelCommand<LevelPicture.Arguments>(workspace)
+    ILevelEditor? editor = null, IVirtualFileSystem? project = null, IPrefabs? prefabs = null) : LevelCommand<LevelPicture.Arguments>(workspace, prefabs)
 {
     protected override CommandResult Execute(Arguments arguments)
     {

@@ -50,12 +50,17 @@ public abstract class PanelCommand<TArguments> : Command<TArguments> where TArgu
         Add("value", control.Value);
         Add("min", control.Min);
         Add("max", control.Max);
+        Add("unit", control.Unit);
         Add("whole_number", control.IsWholeNumber ? true : null);
         Add("choices", control.Choices);
         Add("allows_other", control.AllowsOther ? true : null);
         Add("depth", control.Depth > 0 ? control.Depth : null);
         Add("selected", control.IsSelected ? true : null);
         Add("expanded", control.IsExpanded);
+        Add("icon", control.Look?.Icon?.Name);
+        Add("faded", control.Look?.IsFaded == true ? true : null);
+        Add("mark", control.Look?.Mark?.Text);
+        Add("button", control.Look?.Button?.Label);
         Add("hint", control.Hint);
         data["enabled"] = control.IsEnabled;
         Add("person_only", control.IsPersonOnly ? true : null);
@@ -183,7 +188,7 @@ public sealed class PanelSetCommand(IPanelHost host) : PanelCommand<PanelSetComm
     }
 }
 
-[Command("panel-press", "Presses a button in a panel or clicks a row of a list, as a person would. A control with person_only refuses.",
+[Command("panel-press", "Presses a button in a panel, clicks a row of a list, or chooses a menu item, as a person would. A control with person_only refuses.",
     Access = CommandAccess.Write)]
 public sealed class PanelPressCommand(IPanelHost host) : PanelCommand<PanelPressCommand.Arguments>
 {
@@ -201,14 +206,14 @@ public sealed class PanelPressCommand(IPanelHost host) : PanelCommand<PanelPress
             init;
         }
 
-        [Parameter("The id of the button or row, from panel-read.")]
+        [Parameter("The id of the button, row or menu item, from panel-read.")]
         public required string Control
         {
             get;
             init;
         }
 
-        [Parameter("Only for a row: select it, add it to the selection, extend the selection to it, activate it (a double click), or toggle what is below it.")]
+        [Parameter("Only for a row: select it, add it to the selection, extend the selection to it, activate it (a double click), toggle what is below it, press its button, or right-click it (menu), which selects it; the items of the menu are controls of their own.")]
         public RowAction Action
         {
             get;

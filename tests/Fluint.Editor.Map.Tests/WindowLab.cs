@@ -1,0 +1,233 @@
+//
+// WindowLab.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System.Reflection;
+using Fluint.Editor.Map.Panels;
+using Fluint.Editor.Map.Ui;
+using Fluint.Implementation.Geometry.Tests.Support;
+using Fluint.Layer;
+using Fluint.Layer.Approvals;
+using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Diagnostics;
+using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Input;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Localization;
+using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
+using Fluint.Layer.VirtualFileSystem;
+using Fluint.Layer.Windowing;
+using Fluint.Levels.Tests;
+using Fluint.UI.Base.Panels;
+using ImGuiNET;
+using Assert = Xunit.Assert;
+using Vector2 = System.Numerics.Vector2;
+
+namespace Fluint.Editor.Map.Tests;
+
+/// <summary>
+///     The whole editor window in real ImGui frames, with its real panels and docking, but without a window and a graphics card.
+///     The mouse and the keyboard go to ImGui and to the editor, like in the program.
+/// </summary>
+internal sealed class WindowLab : IDisposable
+{
+    private readonly IntPtr _context = ImGui.CreateContext();
+    private readonly TestHost _host = new(workspace: new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-map-").FullName));
+    private readonly ScriptedInput _input = new();
+    private readonly ModulePacket _packet;
+    private readonly MapEditorScreen _screen;
+
+    public WindowLab(IApprovalRequests? approvals = null)
+    {
+        ImGui.SetCurrentContext(_context);
+        var io = ImGui.GetIO();
+        io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;
+        io.ConfigWindowsMoveFromTitleBarOnly = true;
+        io.DisplaySize = new Vector2(1600, 900);
+        io.DeltaTime = 1 / 60f;
+        io.Fonts.AddFontDefault();
+        io.Fonts.GetTexDataAsRGBA32(out IntPtr _, out _, out _);
+
+        var modules = _host.Modules;
+        modules.AddInstance(new ThemeTests.FakeGraphics().Factory);
+        modules.AddInstance(ThemeTests.Idle.Of<IGraphicsDevice>(_ => null));
+        modules.AddInstance(DispatchProxy.Create<ITheme, DefaultTheme>());
+        modules.AddInstance(DispatchProxy.Create<ILocalizationManager, Translation>());
+        if (approvals != null)
+        {
+            modules.AddInstance(approvals);
+        }
+
+        foreach (var type in typeof(MapWindow).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type))
+                     .Append(typeof(PanelHost)).Append(typeof(PanelLayout)))
+        {
+            Assert.True(modules.AddModule(type));
+        }
+
+        if (modules.Registrations.All(registration => registration.Abstraction != typeof(ILogger)))
+        {
+            modules.AddInstance(ThemeTests.Idle.Of<ILogger>(_ => null));
+        }
+
+        _packet = modules.GenerateModulePacket(null);
+        Layout = _packet.GetSingleton<IPanelLayout>();
+        Panels = _packet.GetSingleton<IPanelHost>();
+        var ui = ThemeTests.Idle.Of<IUILayer>(_ => null);
+        var window = ThemeTests.Idle.Of<IWindow>(type => type == typeof(IInputManager) ? _input : type == typeof(IUILayer) ? ui : null);
+        _screen = _packet.GetInstances().OfType<MapEditorScreen>().Single();
+        _screen.Open(window);
+        Frame(6);
+        // A panel that fails shows its problem instead of ending the program, which would hide a mistake in a test.
+        Assert.All(Panels.Panels, panel => Assert.Null(panel.Problem));
+    }
+
+    public IPanelLayout Layout { get; }
+
+    public IPanelHost Panels { get; }
+
+    public MapWindow Window => _screen.Map!;
+
+    public MapController Map => Window.Controller;
+
+    public ScriptedInput Input => _input;
+
+    public LevelWorkspace Workspace => _host.Workspace;
+
+    public IVirtualFileSystem Project => _packet.GetSingleton<IVirtualFileSystem>();
+
+    public void Dispose()
+    {
+        _packet.Dispose();
+        ImGui.DestroyContext(_context);
+        _host.Dispose();
+    }
+
+    public void Frame(int count = 1)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            ImGui.NewFrame();
+            _screen.Draw();
+            ImGui.Render();
+            _input.NextFrame();
+        }
+    }
+
+    public void Move(Vector2 at)
+    {
+        ImGui.GetIO().AddMousePosEvent(at.X, at.Y);
+        _input.MouseLocation = new Layer.Mathematics.Vector2(at.X, at.Y);
+        Frame(2);
+    }
+
+    public void Down(MouseButton button = MouseButton.Left)
+    {
+        ImGui.GetIO().AddMouseButtonEvent(button == MouseButton.Right ? 1 : 0, true);
+        _input.Press(button);
+        Frame(2);
+    }
+
+    public void Up(MouseButton button = MouseButton.Left)
+    {
+        ImGui.GetIO().AddMouseButtonEvent(button == MouseButton.Right ? 1 : 0, false);
+        _input.Release(button);
+        Frame(6);
+    }
+
+    public void RightClick(Vector2 at)
+    {
+        Move(at);
+        Down(MouseButton.Right);
+        Up(MouseButton.Right);
+    }
+
+    public void DoubleClick(Vector2 at)
+    {
+        Move(at);
+        Down();
+        Up();
+        Down();
+        Up();
+        Frame(30);
+    }
+
+    public void Click(Vector2 at)
+    {
+        Move(at);
+        Down();
+        Up();
+        Frame(30); // So that the next one is not a double click.
+    }
+
+    public void Drag(Vector2 from, params Vector2[] stops)
+    {
+        Move(from);
+        Down();
+        foreach (var to in stops)
+        {
+            for (var i = 1; i <= 10; i++)
+            {
+                Move(Vector2.Lerp(from, to, i / 10f));
+            }
+
+            from = to;
+        }
+
+        Up();
+        Frame(20);
+    }
+
+    public void Press(Key key, ImGuiKey same)
+    {
+        ImGui.GetIO().AddKeyEvent(same, true);
+        _input.Press(key);
+        Frame();
+        ImGui.GetIO().AddKeyEvent(same, false);
+        _input.Release(key);
+        Frame(2);
+    }
+
+    /// <summary>A point of the world in a view, in window points.</summary>
+    public Vector2 On(LevelView view, Layer.Mathematics.Vector3 world)
+    {
+        var at = Map.State.Panes[view].Position + Map.ViewOf(view)!.ToScreen(world);
+        return new Vector2(at.X, at.Y);
+    }
+
+    /// <summary>Moves the mouse down a line until something is true, and says where that was.</summary>
+    public Vector2 Find(float x, float from, float to, Func<bool> isThere)
+    {
+        for (var y = from; y < to; y += 3)
+        {
+            Move(new Vector2(x, y));
+            if (isThere())
+            {
+                return new Vector2(x, y);
+            }
+        }
+
+        throw new InvalidOperationException($"Not found between {from} and {to}.");
+    }
+
+    public class DefaultTheme : DispatchProxy
+    {
+        private readonly ThemeValues _values = new();
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            return method!.Name == "get_Current" ? _values : null;
+        }
+    }
+
+    /// <summary>English in capitals, so that a text that nobody can translate stands out.</summary>
+    public class Translation : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            return method!.Name == "Fetch" ? args![^1] : null;
+        }
+    }
+}

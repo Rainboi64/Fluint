@@ -139,6 +139,34 @@ public sealed record LevelObjectInfo
         init;
     }
 
+    /// <summary>For a copy: the prefab it is linked to.</summary>
+    public string? Prefab
+    {
+        get;
+        init;
+    }
+
+    /// <summary>For a copy: how many times as large as the prefab it is, when it is not the same.</summary>
+    public Vector3? Size
+    {
+        get;
+        init;
+    }
+
+    /// <summary>For a copy: the names of what is in it, or the first of them. They cannot be edited here.</summary>
+    public IReadOnlyList<string>? Parts
+    {
+        get;
+        init;
+    }
+
+    /// <summary>For a copy: why its prefab cannot be shown, or not all of it.</summary>
+    public string? PrefabProblem
+    {
+        get;
+        init;
+    }
+
     public IReadOnlyList<string>? Materials
     {
         get;

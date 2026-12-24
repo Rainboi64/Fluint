@@ -60,6 +60,8 @@ A face stays the one face that was made, whatever its number of corners, also wh
 - `level-export obj --triangulate` cuts everything, for a program that wants triangles. The level stays as it is.
 - `{"op": "triangulate_faces", "object": "floor", "faces": "up"}` cuts faces in the level itself, all of them without `faces`. The first triangle keeps the id of the face, and all keep its material and texture settings. On a strongly bent face the texture can shift, because each triangle now looks in its own direction.
 
+`move_elements` refuses what would collapse a solid, let a face cross itself or turn the solid inside out. In the map editor a person does the same with the mouse; see [Edit mode](edit-mode.md).
+
 `SolidReport.IsPlanar` says whether all faces are flat, for calculations that need to know.
 
 ## Checking a level
@@ -75,8 +77,9 @@ A face stays the one face that was made, whatever its number of corners, also wh
 | `stairs` | flights of three or more equal steps that are too steep or have too little space above | `max_rise` 0.22 m, `min_run` 0.2 m, `min_headroom` 2 m | ramps; unequal steps; the step from the floor to the first one; where the stairs lead |
 | `entity` | entities inside a solid | `depth` 0.01 m | whether there is enough room around them; solids with a class, such as triggers, are allowed |
 | `geometry` | holes in the surface, faces that look inwards or cross themselves | none | faces of one solid that go through each other |
+| `prefab` | copies of [prefabs](prefabs.md) that cannot be shown | none | |
 
-The limits are what is comfortable for a person, not a building code. The door and stairs rules recognise shapes, so an unusual one can be missed. "Nothing found" means that these seven rules found nothing.
+The limits are what is comfortable for a person, not a building code. The door and stairs rules recognise shapes, so an unusual one can be missed. "Nothing found" means that these eight rules found nothing.
 
 ## Colours
 
@@ -100,6 +103,7 @@ context.Do("subtract", new { Objects = new[] { "house.south" }, Min = low, Max =
 |---|---|---|---|
 | `ILevelEditor` | singleton | `Fluint.Levels.Editor` | replace, to change how edits, transactions and undo work |
 | `ILevelDocuments` | singleton | `Fluint.Levels.Editor` | replace |
+| `IPrefabs` | singleton | `Fluint.Levels.Editor` | replace; see [Prefabs](prefabs.md) |
 | `ILevelOperation` | instanced | `Fluint.Levels.Operations` | **add your own**: a new operation appears in `level-edit` by itself |
 | | | `Fluint.Levels.Blocks` | doors, windows, roofs, railings, spiral stairs |
 | `ISolidSplitter`, `ISolidSubtractor` | singleton | `Fluint.Levels.Operations` | replace, for a better cutting algorithm |
@@ -142,6 +146,8 @@ A level is a text file, `levels/<name>.level`. The first line is about the file,
 - A damaged file is refused with the line and the reason, and so is one with an unresolved merge conflict. Nothing is guessed.
 
 `LevelDocuments` does this, in a module, with the text itself in `LevelText`.
+
+A copy of a [prefab](prefabs.md) is one line too, with the path of the prefab.
 
 **When the file changes while the level is open**, for example by a Git checkout, saving refuses. `level-save --overwrite` replaces the file, `level-open <name> --reload` reads it again and loses unsaved changes. In the map editor, "Save as" with the same name replaces it, and opening it again reads it. The content is compared and not the time, so going to another branch and back is no change.
 

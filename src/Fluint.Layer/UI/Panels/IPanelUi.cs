@@ -32,8 +32,20 @@ namespace Fluint.Layer.UI.Panels;
 /// </remarks>
 public interface IPanelUi
 {
+    /// <summary>
+    ///     Whether the control that was used last is being dragged and has reported another value of the same drag before. What
+    ///     follows from this one then belongs to the same undo step.
+    /// </summary>
+    /// <example><c>if (ui.Slider("height", ref height, 0, 10)) { Change(height, amend: ui.IsContinuing); }</c></example>
+    bool IsContinuing
+    {
+        get;
+    }
+
     /// <summary>A small heading above a group of controls.</summary>
-    void Heading(string text);
+    /// <param name="text">What it says.</param>
+    /// <param name="main">True for the name of what the whole panel shows, at the top of it.</param>
+    void Heading(string text, bool main = false);
 
     /// <summary>Text that wraps at the edge. <see cref="ThemeColor.Muted" /> is for hints, <see cref="ThemeColor.Problem" /> for what is wrong.</summary>
     void Text(string text, ThemeColor color = ThemeColor.Text);
@@ -42,17 +54,42 @@ public interface IPanelUi
     /// <param name="label">What is written on it.</param>
     /// <param name="primary">The one button of a panel that most people want.</param>
     /// <param name="hint">Shown when the mouse rests on it.</param>
-    bool Button(string id, string label, bool primary = false, string? hint = null);
+    /// <param name="icon">Shown instead of the label, which is then the hint.</param>
+    bool Button(string id, string label, bool primary = false, string? hint = null, PanelIcon? icon = null);
 
     bool Checkbox(string id, ref bool value, string? label = null, string? hint = null);
 
-    /// <summary>A field for a number. An integer type takes only whole numbers.</summary>
-    /// <returns>True once, when the person is done typing, so that one entry can be one undo step.</returns>
-    bool Number<T>(string id, ref T value, T? min = null, T? max = null, string? label = null, string? hint = null)
+    /// <summary>A field for a number. An integer type takes only whole numbers. With a step, dragging the label changes the value too.</summary>
+    /// <param name="id">Unique in the panel.</param>
+    /// <param name="value">The number.</param>
+    /// <param name="min">The lowest it can be.</param>
+    /// <param name="max">The highest it can be.</param>
+    /// <param name="label">What is written beside it.</param>
+    /// <param name="hint">Shown when the mouse rests on it.</param>
+    /// <param name="step">How much one point of a drag changes. Null when it can only be typed.</param>
+    /// <param name="unit">Such as "m". It can be typed after the number, and an agent is told.</param>
+    /// <returns>
+    ///     True once when the person is done typing, so that one entry can be one undo step. While they drag, true whenever the
+    ///     value is another one; see <see cref="IsContinuing" />.
+    /// </returns>
+    bool Number<T>(string id, ref T value, T? min = null, T? max = null, string? label = null, string? hint = null, T? step = null, string? unit = null)
         where T : struct, INumber<T>;
 
+    /// <summary>Three numbers in one line, with x, y and z in the colours of their axes. Each can be dragged by its letter.</summary>
+    /// <remarks>An agent sees three numbers with the ids <c>id.x</c>, <c>id.y</c> and <c>id.z</c>.</remarks>
+    /// <param name="id">Unique in the panel.</param>
+    /// <param name="value">The numbers.</param>
+    /// <param name="label">What is written above it.</param>
+    /// <param name="min">The lowest each can be.</param>
+    /// <param name="step">How much one point of a drag changes.</param>
+    /// <param name="unit">Such as "m".</param>
+    /// <param name="hint">Shown when the mouse rests on it.</param>
+    /// <returns>As <see cref="Number{T}" />.</returns>
+    bool Vector(string id, ref Mathematics.Vector3 value, string? label = null, float? min = null, float step = 0.05f, string? unit = null,
+        string? hint = null);
+
     /// <summary>A number between two limits. An integer type takes only whole numbers.</summary>
-    /// <returns>True on every frame in which it is moved.</returns>
+    /// <returns>True on every frame in which it is moved. See <see cref="IsContinuing" />.</returns>
     bool Slider<T>(string id, ref T value, T min, T max, string? label = null, string? hint = null)
         where T : struct, INumber<T>;
 
@@ -76,6 +113,29 @@ public interface IPanelUi
     bool Choice(string id, ref string value, IReadOnlyList<string> choices, string? label = null, bool allowOther = false,
         string? placeholder = null, string? hint = null);
 
+    /// <summary>One of several things that are easier to tell apart by a picture than by a word.</summary>
+    /// <remarks>An agent sees a choice between the values.</remarks>
+    /// <param name="id">Unique in the panel.</param>
+    /// <param name="value">The <see cref="PanelPicture.Value" /> of the chosen one.</param>
+    /// <param name="choices">What there is to choose from.</param>
+    /// <param name="label">What is written above it.</param>
+    /// <param name="columns">How many are side by side.</param>
+    bool Pictures(string id, ref string value, IReadOnlyList<PanelPicture> choices, string? label = null, int columns = 3);
+
+    /// <summary>
+    ///     A list that scrolls by itself and takes the rest of the panel. Only the rows that can be seen are asked for, so it is as
+    ///     fast with thousands of them. An agent gets all.
+    /// </summary>
+    /// <param name="id">Unique in the panel.</param>
+    /// <param name="count">How many rows there are.</param>
+    /// <param name="row">Shows one of them, by its number from 0, with exactly one call of <see cref="Row" />.</param>
+    /// <param name="reveal">
+    ///     A row to scroll to, and why: when the text is another one than on the last frame, the row is brought into sight. Null
+    ///     for none.
+    /// </param>
+    /// <returns>True when the free space below the rows was clicked, which usually means "select nothing".</returns>
+    bool List(string id, int count, Action<int> row, (int Row, string Reason)? reveal = null);
+
     /// <summary>One line of a list or a tree. Rows that are scrolled out of sight cost almost nothing.</summary>
     /// <param name="id">Unique in the panel.</param>
     /// <param name="label">What is written in it.</param>
@@ -83,14 +143,25 @@ public interface IPanelUi
     /// <param name="selected">Whether it is highlighted.</param>
     /// <param name="expanded">Whether what is below it is shown, or null when there is nothing below it. The panel leaves out the rows that are folded away.</param>
     /// <param name="hint">Shown when the mouse rests on it.</param>
-    RowAction Row(string id, string label, int depth = 0, bool selected = false, bool? expanded = null, string? hint = null);
+    /// <param name="look">An icon, a mark, and a button at the end.</param>
+    RowAction Row(string id, string label, int depth = 0, bool selected = false, bool? expanded = null, string? hint = null, RowLook? look = null);
+
+    /// <summary>A menu that opens where the mouse is, usually after a right click. It takes no space while it is closed.</summary>
+    /// <remarks>
+    ///     An agent does not open it: it sees every item as a control of its own with the id <c>id.item</c>, and presses that.
+    /// </remarks>
+    /// <param name="id">Unique in the panel.</param>
+    /// <param name="open">True on the frame on which it should open, for example when <see cref="Row" /> returned <see cref="RowAction.Menu" />.</param>
+    /// <param name="items">Asked for only while the menu is open or an agent reads the panel.</param>
+    /// <returns>The <see cref="PanelMenuItem.Id" /> of the item that was chosen, or null.</returns>
+    string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items);
 
     /// <summary>
     ///     A free area for what the other controls cannot show, such as a colour wheel or a graph. An agent sees only that it is
     ///     there and its description, so put what can be changed here into another control as well.
     /// </summary>
     /// <param name="id">Unique in the panel.</param>
-    /// <param name="height">In points. It is as wide as the panel, or as its column.</param>
+    /// <param name="height">In points, or 0 for the rest of the panel. It is as wide as the panel, or as its column.</param>
     /// <param name="draw">Called at once. The canvas cannot be used afterwards.</param>
     /// <param name="description">What it shows now, in words, for those who cannot see it.</param>
     void Canvas(string id, float height, Action<ICanvas> draw, string? description = null);
@@ -98,6 +169,9 @@ public interface IPanelUi
     /// <summary>Puts what follows side by side, all equally wide, until the result is disposed.</summary>
     /// <example><c>using (ui.Columns(2)) { ... }</c></example>
     IDisposable Columns(int count);
+
+    /// <summary>Puts what follows side by side, with these parts of the width: 3 and 1 for a wide one and a narrow one.</summary>
+    IDisposable Columns(params ReadOnlySpan<float> parts);
 
     /// <summary>What follows can be seen but not used, by nobody, until the result is disposed.</summary>
     IDisposable Disabled(bool when = true);
@@ -128,5 +202,11 @@ public enum RowAction
     Activate,
 
     /// <summary>A click on the arrow: show or fold away what is below it.</summary>
-    Toggle
+    Toggle,
+
+    /// <summary>A click on the <see cref="RowLook.Button" />.</summary>
+    Button,
+
+    /// <summary>A right click, which usually selects the row and opens a menu, see <see cref="IPanelUi.Menu" />.</summary>
+    Menu
 }

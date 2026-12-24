@@ -95,6 +95,15 @@ public readonly record struct Pose(Vector3 Position, Quaternion Rotation)
         return Rotate(Rotation, local) + Position;
     }
 
+    /// <summary>The place of something that is given relative to this object, in world space.</summary>
+    public Pose ToWorld(Pose local)
+    {
+        return new Pose(ToWorld(local.Position).ToVector3(),
+            Exact.Same(Rotation, Quaternion.Identity) ? local.Rotation
+            : Exact.Same(local.Rotation, Quaternion.Identity) ? Rotation
+            : Quaternion.Normalize(Rotation * local.Rotation));
+    }
+
     /// <summary>A world-space point, relative to this object.</summary>
     public Double3 ToLocal(Double3 world)
     {

@@ -19,8 +19,14 @@ namespace Fluint.Editor.Map;
 /// </remarks>
 public sealed class MapEditorScreen(ModulePacket packet) : IEditorScreen, IDisposable
 {
-    private MapWindow? _map;
     private IWindow? _window;
+
+    /// <summary>What is on the screen, for the panels. Null while this screen is not the one that is shown.</summary>
+    internal MapWindow? Map
+    {
+        get;
+        private set;
+    }
 
     public string Name => "map";
 
@@ -30,17 +36,17 @@ public sealed class MapEditorScreen(ModulePacket packet) : IEditorScreen, IDispo
     {
         _window = window;
         window.UILayer.Dockspace = false;
-        _map = packet.CreateInstance<MapWindow>();
+        Map = packet.CreateInstance<MapWindow>();
     }
 
     public void Draw()
     {
-        _map?.Draw(_window!);
+        Map?.Draw(_window!);
     }
 
     public void Dispose()
     {
-        _map?.Dispose();
-        _map = null;
+        Map?.Dispose();
+        Map = null;
     }
 }

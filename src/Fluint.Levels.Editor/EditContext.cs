@@ -71,6 +71,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
             1 => named[0],
             // Names first: "bed-1" is a sensible name and also a valid way to write an id.
             0 when StableId.TryParse(reference, out var id) && Registry.TryGetEntity(id, out var byId) => byId,
+            0 when CopyAround(reference) is { } copy => throw LevelPrefabs.RefuseInside(Document, copy, reference),
             0 => throw new LevelEditException("unknown_object", $"There is no object with the name or id \"{reference}\".",
                 KnownNames(reference)),
             _ => throw new LevelEditException("ambiguous_object",
@@ -119,7 +120,20 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
 
     public IReadOnlyList<Entity> FindSolids(IReadOnlyList<string> references)
     {
-        var solids = FindMembers(references).Where(Registry.Has<SolidShape>).ToList();
+        var members = FindMembers(references);
+        var solids = members.Where(entity => Document.KindOf(entity) == LevelObjectKind.Solid).ToList();
+        if (members.Where(Registry.Has<PrefabLink>).ToList() is { Count: > 0 } copies)
+        {
+            // One that was named is meant. One that happens to be in a group is not a reason to refuse the rest.
+            var named = FindAll(references);
+            if (solids.Count == 0 || copies.Exists(named.Contains))
+            {
+                throw LevelPrefabs.RefuseInside(Document, copies.Find(named.Contains) is { IsNull: false } first ? first : copies[0]);
+            }
+
+            Warn($"{string.Join(", ", copies.Take(5).Select(Document.NameOf))}{(copies.Count > 5 ? $" and {copies.Count - 5} more" : "")} stayed as they are, because they are copies of prefabs.");
+        }
+
         return solids.Count > 0
             ? solids
             : throw new LevelEditException("not_a_solid",
@@ -128,6 +142,11 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
 
     public IReadOnlyList<int> FindFaces(Entity solid, FaceSelector faces)
     {
+        if (Registry.Has<PrefabLink>(solid))
+        {
+            throw LevelPrefabs.RefuseInside(Document, solid);
+        }
+
         if (!Document.TryGetSolid(solid, out var shape))
         {
             throw new LevelEditException("not_a_solid", $"{Document.NameOf(solid)} is not a solid.");
@@ -397,6 +416,20 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
                 members.Add(entity);
                 break;
         }
+    }
+
+    /// <summary>The copy that "door-1/leaf" is about. Null when there is none, so the name is only wrong.</summary>
+    private Entity? CopyAround(string reference)
+    {
+        for (var slash = reference.LastIndexOf('/'); slash > 0; slash = reference.LastIndexOf('/', slash - 1))
+        {
+            if (Document.FindByName(reference[..slash]).FirstOrDefault(Registry.Has<PrefabLink>) is { IsNull: false } copy)
+            {
+                return copy;
+            }
+        }
+
+        return null;
     }
 
     private LevelEditException NoSuchFace(Entity entity, Solid shape, Pose pose, string item)

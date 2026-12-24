@@ -3,8 +3,8 @@
 A panel is a module that says **what** it shows. Fluint draws it, in the colours and sizes of the theme. Because Fluint
 knows every control, an AI agent can read a panel, change a value and press a button without the author doing anything for it.
 
-Panels are not on the screen yet: the map editor still draws its own, and will change to these with docking. Everything
-else on this page works.
+The map editor consists of them: Objects, Details, and the views Top, 3D, Front and Side. They can be dragged beside each
+other, behind each other's tabs or out into a window of their own, by a person and by an agent.
 
 ## An example
 
@@ -66,7 +66,9 @@ public sealed class LightsPanel(ILocalizationManager language) : IEditorPanel
 ```
 
 Put it into a module (`module-create My.Panels`, see [Replacing modules while Fluint runs](module-hot-swap.md)) and
-`module-update` it. It appears in `panels` at once, and disappears when the module is removed.
+`module-update` it. It appears in `panels` and in the menu View > Panels at once. It is not opened by itself, because the
+screen belongs to the person. When the module is replaced the panel stays where it is, and when the module is removed its
+place stays and says so, until the module is back or the person closes it.
 
 ## What an agent sees
 
@@ -92,7 +94,7 @@ Put it into a module (`module-create My.Panels`, see [Replacing modules while Fl
 | `panels` | Read | every panel, and the problem of one that failed |
 | `panel-read <panel> [find] [skip]` | Read | what it shows now, at most 100 things at once |
 | `panel-set <panel> <control> <value>` | Write | a new value, within the same limits as for a person |
-| `panel-press <panel> <control> [action]` | Write | presses a button or clicks a row |
+| `panel-press <panel> <control> [action]` | Write | presses a button, clicks a row or chooses a menu item |
 
 These commands draw the panel once into a list instead of onto the screen, so they work the same for a panel that is not
 visible, and never disturb what a person is typing. An agent's value goes to its control in the middle of that, where a
@@ -115,18 +117,106 @@ person's would arrive: `ui.Slider` returns true and the panel does what it alway
    translated under `panel id.control id`, for example `sample.lights.brightness`.
 6. **Colours come from `ThemeColor`.** `CanvasColor.FromData` is only for a colour that is itself the content.
 
-`Number`, `TextField` and `Choice` return true once, when the person is done, so one entry can be one undo step. `Slider` returns
-true on every frame while it is moved.
+`TextField` and `Choice` return true once, when the person is done, so one entry can be one undo step. `Slider`, and a `Number`
+or `Vector` while its label is dragged, return true on every change. `ui.IsContinuing` then says whether it is still the
+same drag. This is how a whole drag becomes one undo step of a level:
 
-A **canvas** is a free area for a graph or a colour wheel. An agent sees only its description, so put what can be changed there
-into a control beside it as well.
+```csharp
+if (ui.Vector("position", ref position, unit: "m"))
+{
+    // The first change is a step of its own, and every further one takes its place.
+    var result = ui.IsContinuing ? editor.Amend(session, Move(position)) : editor.ExecuteJson(session, Move(position));
+}
+```
+
+Everything is calculated from where the drag began, because `Amend` goes back to that first. `DetailsPanel` in
+`src/Fluint.Editor.Map` also handles a drag that ends where it began, which leaves no step.
+
+## Lists, pictures and drawings
+
+```csharp
+ui.List("objects", items.Count, i =>
+{
+    var item = items[i];
+    var eye = new RowButton(Icons.Eye, item.IsHidden ? "Show" : "Hide", item.IsHidden);
+    switch (ui.Row($"object.{item.Id}", item.Name, look: new RowLook(Icons.Block, IsFaded: item.IsHidden, Button: eye)))
+    {
+        case RowAction.Select: clicked = item; break;
+        case RowAction.Button: item.IsHidden = !item.IsHidden; break;
+    }
+});
+
+ui.Pictures("shape", ref shape, [new PanelPicture("box", "Box", Icons.Box), new PanelPicture("arch", "Arch", Icons.Arch)]);
+```
+
+A **list** scrolls by itself and only draws the rows that can be seen, so thousands are fine. An agent still gets them all, and
+presses the button of a row with `panel-press <panel> <row> button`. **Pictures** are a choice that is easier to see than to read; an
+agent sees an ordinary choice. A `PanelIcon` is a few lines in a square, so it takes the colours of the theme.
+
+A **menu** opens where the mouse is. `ui.Row` returns `RowAction.Menu` for a right click:
+
+```csharp
+if (ui.Menu("menu", open: clicked == RowAction.Menu, () => [new("rename", "Rename"), new("delete", "Delete", "Del", StartsGroup: true)]) is { } chosen)
+{
+    Do(chosen);
+}
+```
+
+An agent does not have to open it. It sees each item as a control (`menu.delete`) and presses that. Use `IsPersonOnly` for an item
+that rule 3 is about.
+
+A **canvas** is a free area for a graph, a colour wheel or an image from the graphics card (`ICanvas.Image`). `IMapPainter`, which
+the tools of the map editor draw with, is a canvas that also knows lines in 3D. An agent sees only its description, so put what can
+be changed there into a control beside it as well.
 
 ## When a panel fails
 
 The error is shown in its place with a button to try again, and is written to the log once. The other panels carry on. An agent
 sees the same text and button (`panel-press my.panel retry`). A new version of the module starts without the problem.
 
+## Workspaces
+
+A workspace is an arrangement of panels with a name. It is data, and a module can bring one:
+
+```csharp
+public sealed class LightingWorkspace(ILocalizationManager language) : IPanelWorkspace
+{
+    public string Id => "lighting";
+
+    public string Title => language.Fetch("sample.workspace.lighting", "Lighting");
+
+    public int Order => 20;
+
+    // The 3D view, and at its right a fifth of the space with two tabs.
+    public PanelArrangement Arrangement => new(new PanelSplit(PanelDirection.Across, 0.8f,
+        new PanelTabs(["map.3d"]), new PanelTabs(["sample.lights", "map.details"])));
+}
+```
+
+The person switches at the right end of the tool bar. The menu View opens and closes panels, puts the layout back, saves it
+under a name and takes the newest change back. The layout belongs to the person and not to a level, so it is stored in the
+application database (`IStateStore`). When what is stored there cannot be read, or its workspace is gone, the built-in one is shown.
+
+| Command | Access | |
+|---|---|---|
+| `workspaces` | Read | those there are, and which one is shown |
+| `layout` | Read | what is beside, below and behind what, and how much of the space it has |
+| `workspace-switch <workspace>` | Write | shows another one |
+| `workspace-save <name>`, `workspace-delete <workspace>` | Write | keeps this layout as a workspace, or forgets one |
+| `panel-open <panel>`, `panel-close <panel>` | Write | a panel comes back to where it was |
+| `panel-move <panel> <side> [beside]` | Write | `details right 3d`, `details tab objects`, `details float` |
+| `layout-reset`, `layout-undo` | Write | back to the beginning, or one change back |
+
+The last part of an id is enough when it is clear: `details` for `map.details`. The status bar tells the person who changed the
+layout, with an Undo beside it. That history is separate from the one of the level. An agent rearranges the screen only when
+the person asked for it, and never while something is dragged or a question is open: such a change waits until then.
+
+**The question for permission is not a panel.** No layout command can cover, move or close it, and `panel-press` cannot reach it.
+
 ## Showing a panel
 
-`IPanelHost.Draw("sample.lights")` draws a panel into the ImGui window that is open. `IPanelUi` does not know about panels,
+`IPanelLayout.Draw(frame)` shows the whole arrangement in a part of a window. `PanelFrame.Update` is called before the
+first panel is drawn and says which panel the mouse is on, so that a view only gets a mouse that is meant for it.
+
+`IPanelHost.Draw("sample.lights")` draws one panel into the ImGui window that is open. `IPanelUi` does not know about panels,
 so anything else that describes settings can use the same controls.

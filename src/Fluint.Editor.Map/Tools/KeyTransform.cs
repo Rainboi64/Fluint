@@ -11,8 +11,8 @@ using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
-using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI;
 
 namespace Fluint.Editor.Map.Tools;
 
@@ -33,8 +33,6 @@ public sealed class KeyTransform
 
     private const int LongestNumber = 12;
 
-    private static readonly string[] Selection = ["@selection"];
-
     private static readonly (Key Key, char Sign)[] NumberKeys =
     [
         .. Enumerable.Range(0, 10).SelectMany(digit => ((Key, char)[])[(Key.D0 + digit, (char)('0' + digit)), (Key.KeyPad0 + digit, (char)('0' + digit))]),
@@ -45,9 +43,12 @@ public sealed class KeyTransform
     private object? _applied;
     private int? _axis;
     private LevelBounds _box;
+    private Vector3? _grabbed;
     private Vector2 _last;
     private MapGizmo _mode;
     private string _progress = "";
+    private bool _isRefused;
+    private Vector3 _onGround;
     private long _revision;
     private Vector2 _start;
     private string _typed = "";
@@ -68,7 +69,9 @@ public sealed class KeyTransform
     public string Hint(IMapContext context)
     {
         var keys = MapKeys.Of(context);
-        return $"{keys.NameOf(MapKeys.AxisX)}, {keys.NameOf(MapKeys.AxisY)}, {keys.NameOf(MapKeys.AxisZ)}: one axis   Digits: exact amount   "
+        return _grabbed != null
+            ? $"{keys.NameOf(MapKeys.AxisX)}, {keys.NameOf(MapKeys.AxisY)}, {keys.NameOf(MapKeys.AxisZ)}: one axis   {MapKeys.Command}: no snapping   {keys.NameOf(MapKeys.Cancel)}: put it back"
+            : $"{keys.NameOf(MapKeys.AxisX)}, {keys.NameOf(MapKeys.AxisY)}, {keys.NameOf(MapKeys.AxisZ)}: one axis   Digits: exact amount   "
                + $"{MapKeys.Command}: no snapping   Click or {keys.NameOf(MapKeys.Build)}: done   Right click or {keys.NameOf(MapKeys.Cancel)}: put it back";
     }
 
@@ -76,7 +79,9 @@ public sealed class KeyTransform
     /// <param name="context">The editor.</param>
     /// <param name="mode">What to do; <see cref="MapGizmo.Resize" /> means to scale around the middle.</param>
     /// <param name="pointer">Where the mouse is in the view.</param>
-    public void Begin(IMapContext context, MapGizmo mode, Vector2 pointer)
+    /// <param name="grabbed">For a drag: what the mouse holds. It then ends when the button is released.</param>
+    /// <param name="axis">Only along or around this axis.</param>
+    public void Begin(IMapContext context, MapGizmo mode, Vector2 pointer, Vector3? grabbed = null, int? axis = null)
     {
         if (IsRunning || context.SelectionBounds is not { } box)
         {
@@ -89,10 +94,16 @@ public sealed class KeyTransform
             return;
         }
 
-        context.Editor.Begin(context.Session, mode switch { MapGizmo.Move => "move", MapGizmo.Rotate => "rotate", _ => "scale" });
+        var what = context.Session.Selection.Editing is { } kind ? $" {kind.ToString().ToLowerInvariant()}" : "";
+        if (!DragStart.Begin(context, mode switch { MapGizmo.Move => "move", MapGizmo.Rotate => "rotate", _ => "scale" } + what))
+        {
+            return;
+        }
+
         context.Say(""); // So that the status bar shows the keys.
         (IsRunning, View, _mode, _box) = (true, context.View.Kind, mode, box);
-        (_start, _last, _angle, _axis, _typed, _progress, _applied) = (pointer, pointer, 0, null, "", "", null);
+        (_start, _last, _angle, _axis, _typed, _progress, _applied) = (pointer, pointer, 0, axis, "", "", null);
+        (_grabbed, _onGround, _isRefused) = (grabbed, Vector3.Zero, false);
         _revision = context.Document.Revision;
     }
 
@@ -128,7 +139,8 @@ public sealed class KeyTransform
         }
 
         Apply(context, input.Pointer);
-        if (IsRunning && (keys.IsPressed(input, MapKeys.Build, true) || input.IsMouseButtonJustPressed(MouseButton.Left)))
+        if (IsRunning && (keys.IsPressed(input, MapKeys.Build, true)
+                          || (_grabbed == null ? input.IsMouseButtonJustPressed(MouseButton.Left) : !input.Raw.IsMouseButtonHeld(MouseButton.Left))))
         {
             IsRunning = false;
             context.Editor.Commit(context.Session);
@@ -144,15 +156,16 @@ public sealed class KeyTransform
             return;
         }
 
-        if (painter.View.IsFlat)
+        // In Edit mode what is picked is marked by itself.
+        if (painter.View.IsFlat && context.Session.Selection.Editing == null)
         {
             var (min, max) = BoxHandles.Rectangle(painter.View, box);
-            painter.Rectangle(min, max, MapColor.Accent, true);
+            painter.Rectangle(min, max, ThemeColor.Accent, true);
         }
 
         if (_mode == MapGizmo.Resize)
         {
-            Dimensions.Draw(painter, box, MapColor.Accent);
+            Dimensions.Draw(painter, box, ThemeColor.Accent);
         }
 
         if (painter.View.Kind == View)
@@ -160,7 +173,7 @@ public sealed class KeyTransform
             var at = painter.View.IsFlat
                 ? BoxHandles.Rectangle(painter.View, box).Max + new Vector2(0, 42)
                 : painter.View.ToScreen(box.Center) + new Vector2(0, 110);
-            painter.Label(at, _progress, _axis is { } axis ? SpatialGizmo.ColorOf(axis) : MapColor.Accent);
+            painter.Label(at, _progress, _axis is { } axis ? SpatialGizmo.ColorOf(axis) : ThemeColor.Accent);
         }
     }
 
@@ -234,7 +247,14 @@ public sealed class KeyTransform
 
             if (request != null)
             {
-                context.Execute(request); // When it is refused, the status bar says why, and the next position may be fine.
+                // When it is refused, the status bar says why, and the next position may be fine.
+                var isRefused = SelectionRequests.Run(context, request) == null;
+                if (_isRefused && !isRefused)
+                {
+                    context.Say("");
+                }
+
+                _isRefused = isRefused;
             }
         }
 
@@ -259,7 +279,7 @@ public sealed class KeyTransform
     // What the mouse or a number means. Each gives the request to run, or null for "as it was".
     // ---------------------------------------------------------------------------------------------------------
 
-    private TranslateRequest? Move(IMapContext context, Vector2 pointer, float? typed)
+    private object? Move(IMapContext context, Vector2 pointer, float? typed)
     {
         var view = context.View;
         var by = Vector3.Zero;
@@ -280,6 +300,12 @@ public sealed class KeyTransform
             {
                 by = view.ToWorld(pointer) - view.ToWorld(_start);
             }
+            else if (_grabbed is { } held)
+            {
+                // Like dragging an object. Above the horizon there is no ground, and it stays where it was.
+                _onGround = SpatialGizmo.InPlane(view.RayAt(pointer), held, Vector3.UnitY) is { } there ? (there - held) * new Vector3(1, 0, 1) : _onGround;
+                by = _onGround;
+            }
             else if (SpatialGizmo.InPlane(view.RayAt(pointer), _box.Center, view.Forward) is { } to
                      && SpatialGizmo.InPlane(view.RayAt(_start), _box.Center, view.Forward) is { } from)
             {
@@ -292,10 +318,10 @@ public sealed class KeyTransform
             _progress = _progress.Length > 0 ? _progress : Snapping.Metres(0);
         }
 
-        return by == Vector3.Zero ? null : new TranslateRequest { Objects = Selection, By = by };
+        return by == Vector3.Zero ? null : SelectionRequests.Move(context, by);
     }
 
-    private RotateRequest? Rotate(IMapContext context, float? typed)
+    private object? Rotate(IMapContext context, float? typed)
     {
         var view = context.View;
         var axis = AxisOfTurn(view);
@@ -314,10 +340,10 @@ public sealed class KeyTransform
         }
 
         _progress = $"{"xyz"[axis]} {(typed == null ? degrees.ToString("0.#", CultureInfo.InvariantCulture) : _typed)}°";
-        return degrees == 0 ? null : new RotateRequest { Objects = Selection, Axis = (LevelAxis)axis, Degrees = degrees, Pivot = _box.Center };
+        return degrees == 0 ? null : SelectionRequests.Rotate(context, (LevelAxis)axis, degrees, _box.Center);
     }
 
-    private ScaleRequest? Scale(IMapContext context, Vector2 pointer, float? typed)
+    private object? Scale(IMapContext context, Vector2 pointer, float? typed)
     {
         var view = context.View;
         float factor;
@@ -345,7 +371,7 @@ public sealed class KeyTransform
         _progress = $"{(_axis is { } only ? $"{"xyz"[only]} " : "")}× {(typed == null ? factor.ToString("0.###", CultureInfo.InvariantCulture) : _typed)}";
         var factors = _axis == null ? new Vector3(factor, factor, factor) : Vector3.One;
         factors[_axis ?? 0] = factor;
-        return factor == 1 ? null : new ScaleRequest { Objects = Selection, Factor = factors, Pivot = _box.Center };
+        return factor == 1 ? null : SelectionRequests.Scale(context, factors, _box.Center);
     }
 
     /// <summary>In a flat view the axis it looks along; in 3D the upright one, which is what a level is mostly turned around.</summary>

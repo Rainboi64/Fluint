@@ -15,6 +15,7 @@ using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map;
@@ -24,8 +25,8 @@ namespace Fluint.Editor.Map;
 ///     It draws nothing and knows no window, so tests drive it with a made-up mouse.
 /// </summary>
 /// <remarks>
-///     Input goes to one consumer: a move, turn or scale that was started with a key, then the borders between the views,
-///     then the cameras, then the active tool, then keyboard shortcuts. Whoever uses it marks it as used, and the ones after it see nothing.
+///     Input goes to one consumer: a move, turn or scale that was started with a key, then the cameras, then the active tool,
+///     then keyboard shortcuts. Whoever uses it marks it as used, and the ones after it see nothing.
 /// </remarks>
 public sealed class MapController : IMapContext
 {
@@ -35,8 +36,8 @@ public sealed class MapController : IMapContext
     // Fingers that rest for this many seconds have finished; what comes next may be for another view.
     private const double TouchPause = 0.25;
 
-    private readonly PaneLayout _layout;
     private readonly Navigation _navigation = new();
+    private readonly IPrefabs? _prefabs;
     private readonly Func<IEnumerable<IMapTool>> _tools;
     private readonly LevelWorkspace _workspace;
     private IMapTool? _activeTool;
@@ -45,9 +46,12 @@ public sealed class MapController : IMapContext
     private double _sinceTouch = double.MaxValue;
     private LevelDocument? _document;
     private long _frame;
+    private string? _prefabProblem;
     private IReadOnlyList<OperationInfo> _operations = [];
     private LevelBounds? _selectionBounds;
     private (int, LevelSelection?) _selectionBoundsOf;
+    private LevelSharing? _sharing;
+    private long _sharingVersion, _lastNotice;
 
     /// <param name="workspace">What is open.</param>
     /// <param name="editor">Makes the changes.</param>
@@ -55,17 +59,21 @@ public sealed class MapController : IMapContext
     /// <param name="triangulator">For the faces in the 3D view.</param>
     /// <param name="tools">Asked for on every frame, because tools can be added and replaced while the program runs.</param>
     /// <param name="keys">Which keys do what, or null for the defaults.</param>
+    /// <param name="prefabs">Notices when the files of prefabs change. Null when no loaded module does.</param>
+    /// <param name="texts">The translations, or null for English.</param>
     public MapController(LevelWorkspace workspace, ILevelEditor editor, ILevelDocuments documents,
-        ISolidTriangulator triangulator, Func<IEnumerable<IMapTool>> tools, MapKeys? keys = null)
+        ISolidTriangulator triangulator, Func<IEnumerable<IMapTool>> tools, MapKeys? keys = null, IPrefabs? prefabs = null,
+        ILocalizationManager? texts = null)
     {
         _workspace = workspace;
         _tools = tools;
+        _prefabs = prefabs;
         Keys = keys ?? new MapKeys();
         Editor = editor;
         Documents = documents;
         Scene = new MapScene(triangulator);
-        _layout = new PaneLayout(workspace.Map);
         Actions = new MapActions(this);
+        Edit = new EditMode(this, texts);
         View = new MapView(LevelView.Top, new LevelCamera(Vector3.Zero, Vector3.Zero, 0.02f), new Vector2(1, 1));
         EnsureLevel();
     }
@@ -80,13 +88,17 @@ public sealed class MapController : IMapContext
         get;
     }
 
+    /// <summary>Working inside of one block.</summary>
+    public EditMode Edit
+    {
+        get;
+    }
+
     /// <summary>What G, R and S do.</summary>
     public KeyTransform Transform
     {
         get;
     } = new();
-
-    public PaneLayout Layout => _layout;
 
     /// <summary>Which keys do what.</summary>
     public MapKeys Keys
@@ -142,6 +154,20 @@ public sealed class MapController : IMapContext
         }
     }
 
+    /// <summary>The view in which the menu of the selection opens in this frame, because of a right click, or null.</summary>
+    public LevelView? MenuView
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>Opens a file of the project for the person, with the question about unsaved changes when there has to be one. Set by the window.</summary>
+    public Action<string>? OpenFile
+    {
+        get;
+        set;
+    }
+
     public MapView View
     {
         get;
@@ -176,6 +202,12 @@ public sealed class MapController : IMapContext
         set;
     }
 
+    public IReadOnlyList<SolidElement> HoveredElements
+    {
+        get;
+        set;
+    } = [];
+
     public LevelBounds? SelectionBounds
     {
         get
@@ -186,14 +218,14 @@ public sealed class MapController : IMapContext
             if (!ReferenceEquals(now.Item2, _selectionBoundsOf.Item2) || now.Version != _selectionBoundsOf.Item1)
             {
                 _selectionBoundsOf = now;
-                _selectionBounds = Scene.BoundsOf(Session.Selection.Objects);
+                _selectionBounds = Edit.IsOn ? Edit.Bounds : Scene.BoundsOf(Session.Selection.Objects);
             }
 
             return _selectionBounds;
         }
     }
 
-    /// <summary>The tools there are, in the order of the tool bar.</summary>
+    /// <summary>The tools there are now, in the order of the tool bar. Edit mode has its own.</summary>
     public IReadOnlyList<IMapTool> Tools
     {
         get;
@@ -219,6 +251,36 @@ public sealed class MapController : IMapContext
         return ScenePicker.Inside(Scene, View, from, to, whole);
     }
 
+    public IReadOnlyList<ElementHit> PickElements(Vector2 point, ElementKind kind)
+    {
+        Scene.Update(Document);
+        return Edit.Pick(point, kind);
+    }
+
+    public IReadOnlyList<SolidElement> PickElementsInside(Vector2 from, Vector2 to, ElementKind kind, bool whole)
+    {
+        Scene.Update(Document);
+        return Edit.PickInside(from, to, kind, whole);
+    }
+
+    public void BeginDrag(Vector2 from, Vector3 at, int? axis = null)
+    {
+        Transform.Begin(this, MapGizmo.Move, from, at, axis);
+    }
+
+    /// <summary>Makes a tool the active one, from the next frame on.</summary>
+    public void Choose(IMapTool tool)
+    {
+        if (tool.IsForElements)
+        {
+            State.ElementTool = tool.Id;
+        }
+        else
+        {
+            State.Tool = tool.Id;
+        }
+    }
+
     public EditResult? Execute(object request)
     {
         return Run(() => Editor.Execute(Session, request));
@@ -231,7 +293,28 @@ public sealed class MapController : IMapContext
 
     public void Say(string message, bool isProblem = false)
     {
-        Message = (message, isProblem, 0);
+        Message = (message, isProblem, message.Length == 0 ? double.PositiveInfinity : 0);
+    }
+
+    // Somebody else removed or broke a file, so nothing the person just did explains the placeholders.
+    private void SayPrefabProblem()
+    {
+        var problems = Document.PrefabProblems().Select(item => item.Problem).Distinct().ToList();
+        if (problems.Count > 0)
+        {
+            Say(problems.Count == 1 ? problems[0] : $"{problems[0]} {problems.Count - 1} more prefabs cannot be shown.", true);
+            _prefabProblem = Message.Text;
+        }
+        else if (_prefabProblem != null)
+        {
+            // The files are back, so the message would be wrong now. Another message stays.
+            if (Message.Text == _prefabProblem)
+            {
+                Message = ("", false, double.PositiveInfinity);
+            }
+
+            _prefabProblem = null;
+        }
     }
 
     /// <summary>Runs something that may be refused, and shows the reason if it is.</summary>
@@ -271,6 +354,7 @@ public sealed class MapController : IMapContext
     /// <summary>Draws the marks of whoever has the input over one view.</summary>
     public void Draw(IMapPainter painter)
     {
+        Edit.Draw(painter);
         if (Transform.IsRunning)
         {
             Transform.Draw(this, painter);
@@ -287,21 +371,13 @@ public sealed class MapController : IMapContext
         return State.Panes.TryGetValue(kind, out var pane) ? ViewOf(kind, pane.Size) : null;
     }
 
-    /// <summary>Gives the views their places. Call it at the start of every frame.</summary>
-    /// <param name="position">The top-left corner of the space for the views, in window points.</param>
-    /// <param name="size">Its size.</param>
-    public void Arrange(Vector2 position, Vector2 size)
-    {
-        _layout.Arrange(position, size);
-    }
-
     /// <summary>One frame: takes over what others did to the level, then hands out the input.</summary>
     /// <param name="input">Mouse and keyboard; the mouse in window points.</param>
     /// <param name="time">Seconds since the last frame.</param>
-    /// <param name="mouse">False while the mouse is over a panel or a menu.</param>
+    /// <param name="over">The view the mouse is over, or null when it is over something else, such as a list or a menu.</param>
     /// <param name="keyboard">False while a text field has the keyboard.</param>
     /// <param name="fingers">What happened on the touchpad.</param>
-    public void Update(IInputManager input, double time, bool mouse, bool keyboard, GestureSnapshot fingers = default)
+    public void Update(IInputManager input, double time, LevelView? over, bool keyboard, GestureSnapshot fingers = default)
     {
         Message = Message with { Age = Message.Age + time };
         if (_frame++ % OperationsRefresh == 0)
@@ -310,7 +386,18 @@ public sealed class MapController : IMapContext
         }
 
         EnsureLevel();
+        FollowSharing();
+        if (_prefabs?.Update(Document) == true)
+        {
+            SayPrefabProblem();
+        }
+
         Scene.Update(Document);
+        if (!IsDragging)
+        {
+            Edit.Check();
+        }
+
         ChooseTool();
 
         if (Transform.IsRunning && !State.Panes.ContainsKey(Transform.View))
@@ -323,11 +410,10 @@ public sealed class MapController : IMapContext
                                                                || input.IsMouseButtonHeld(MouseButton.Middle);
         var isPressed = input.IsMouseButtonJustPressed(MouseButton.Left) || input.IsMouseButtonJustPressed(MouseButton.Right)
                                                                         || input.IsMouseButtonJustPressed(MouseButton.Middle);
-        var borders = _captured == null && _layout.Update(pointer, input.IsMouseButtonJustPressed(MouseButton.Left),
-            input.IsMouseButtonHeld(MouseButton.Left), mouse && !Transform.IsRunning);
 
         // A drag belongs to the view where the button went down, even when the mouse leaves it.
-        var under = mouse && !borders ? _layout.At(pointer) : null;
+        // The tab above a view belongs to the panel but not to the view.
+        var under = over is { } view && State.Panes.TryGetValue(view, out var place) && place.Contains(pointer) ? over : null;
         if (!isHeld && !JustReleased(input))
         {
             _captured = null;
@@ -337,7 +423,7 @@ public sealed class MapController : IMapContext
             _captured = under;
         }
 
-        // Pressed somewhere else, on a panel or a border: the views do not react until all buttons are up.
+        // Pressed somewhere else, on a list or a border: the views do not react until all buttons are up.
         // What follows the mouse without a button stays in the view where it began.
         var kind = Transform.IsRunning ? Transform.View : _captured ?? (isHeld ? null : under);
         HasPointer = kind != null && State.Panes.ContainsKey(kind.Value);
@@ -345,9 +431,9 @@ public sealed class MapController : IMapContext
         {
             State.ActiveView = kind!.Value;
         }
-        else if (!State.Panes.ContainsKey(State.ActiveView))
+        else if (State.Panes.Count > 0 && !State.Panes.ContainsKey(State.ActiveView))
         {
-            State.ActiveView = State.Panes.Keys.FirstOrDefault(LevelView.Top);
+            State.ActiveView = State.Panes.Keys.First();
         }
 
         var pane = State.Panes.GetValueOrDefault(State.ActiveView, new MapPane(Vector2.Zero, new Vector2(800, 600)));
@@ -356,12 +442,19 @@ public sealed class MapController : IMapContext
         var frame = new InputFrame(input, null, Pointer, time, HasPointer, keyboard);
         GridStep = Session.Grid.Snap && !(keyboard && input.IsCommandHeld()) ? Session.Grid.Size : 0;
         Hovered = StableId.None;
+        HoveredElements = [];
+        MenuView = null;
 
         if (!IsDragging)
         {
             _navigation.Update(State, Session, View, HasPointer, SelectionBounds?.Center ?? View.Camera.Target, frame, Keys, fingers.IsTouchpadScroll);
             Follow(fingers, input, time, under, pointer, isHeld);
             View = ViewOf(State.ActiveView, pane.Size);
+            if (_navigation.WasClicked && HasPointer)
+            {
+                MenuView = View.Kind;
+                Actions.SelectForMenu(SelectTool.Choices(this, Pick(Pointer), input.IsAltHeld()).FirstOrDefault());
+            }
         }
 
         Cursor = HasPointer && View.IsFlat ? View.ToWorld(frame.Pointer) : null;
@@ -464,13 +557,37 @@ public sealed class MapController : IMapContext
         }
     }
 
+    // In a shared level a change can be refused a moment after it was made. It then disappears, so say why.
+    private void FollowSharing()
+    {
+        if (!ReferenceEquals(Document.Sharing, _sharing))
+        {
+            (_sharing, _sharingVersion, _lastNotice) = (Document.Sharing, -1, 0);
+        }
+
+        if (_sharing == null || _sharing.Version == _sharingVersion)
+        {
+            return;
+        }
+
+        _sharingVersion = _sharing.Version;
+        foreach (var notice in _sharing.Notices.Where(notice => notice.Number > _lastNotice))
+        {
+            _lastNotice = notice.Number;
+            if (notice.Session == null || notice.Session == Session)
+            {
+                Say(notice.Text, true);
+            }
+        }
+    }
+
     // Looked up by name on every frame: a command may have chosen another one, or a module may have replaced it.
     private void ChooseTool()
     {
-        Tools = [.. _tools().OrderBy(tool => tool.Order).ThenBy(tool => tool.Id, StringComparer.Ordinal)];
+        Tools = [.. _tools().Where(tool => tool.IsForElements == Edit.IsOn).OrderBy(tool => tool.Order).ThenBy(tool => tool.Id, StringComparer.Ordinal)];
         Keys.DefineTools(Tools);
-        var wanted = Tools.FirstOrDefault(tool => tool.Id == State.Tool)
-                     ?? Tools.FirstOrDefault(tool => tool.Id == SelectTool.ToolId) ?? Tools.FirstOrDefault();
+        var (chosen, usual) = Edit.IsOn ? (State.ElementTool, ElementTool.ToolId) : (State.Tool, SelectTool.ToolId);
+        var wanted = Tools.FirstOrDefault(tool => tool.Id == chosen) ?? Tools.FirstOrDefault(tool => tool.Id == usual) ?? Tools.FirstOrDefault();
         if (ReferenceEquals(wanted, _activeTool))
         {
             return;
@@ -478,10 +595,13 @@ public sealed class MapController : IMapContext
 
         StopTool();
         _activeTool = wanted;
-        State.Tool = wanted?.Id ?? State.Tool;
+        if (wanted != null)
+        {
+            Choose(wanted);
+        }
     }
 
-    // A tool of another module may fail. That ends the tool and not the editor. Our own select tool has nothing to fall back to.
+    // A tool of another module may fail. That ends the tool and not the editor. Our own two have nothing to fall back to.
     private string? Ask(Func<IMapTool, string> use)
     {
         if (_activeTool is not { } tool)
@@ -493,11 +613,11 @@ public sealed class MapController : IMapContext
         {
             return use(tool);
         }
-        catch (Exception exception) when (tool.Id != SelectTool.ToolId)
+        catch (Exception exception) when (tool is not (SelectTool or ElementTool))
         {
             StopTool();
             _activeTool = null;
-            State.Tool = SelectTool.ToolId;
+            (State.Tool, State.ElementTool) = tool.IsForElements ? (State.Tool, ElementTool.ToolId) : (SelectTool.ToolId, State.ElementTool);
             Say($"The tool \"{tool.Id}\" failed: {exception.Message}", true);
             return null;
         }

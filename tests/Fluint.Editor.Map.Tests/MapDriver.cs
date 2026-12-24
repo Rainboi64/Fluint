@@ -26,8 +26,8 @@ internal sealed class MapDriver : IDisposable
     public MapDriver(TestHost? host = null, IReadOnlyList<IMapTool>? tools = null)
     {
         Host = host ?? new TestHost(workspace: new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-map-").FullName));
-        tools ??= [new SelectTool(), new BlockTool()];
-        Map = new MapController(Host.Workspace, Host.Editor, Host.Documents, Host.Packet.GetSingleton<ISolidTriangulator>(), () => tools);
+        tools ??= [new SelectTool(), new BlockTool(), new ElementTool()];
+        Map = new MapController(Host.Workspace, Host.Editor, Host.Documents, Host.Packet.GetSingleton<ISolidTriangulator>(), () => tools, prefabs: Host.Packet.GetSingleton<IPrefabs>());
 
         // Four views of 398 x 298 points. The flat ones show 1 metre as 40 points, with the origin in the middle.
         foreach (var view in new[] { LevelView.Top, LevelView.Front, LevelView.Side })
@@ -57,12 +57,32 @@ internal sealed class MapDriver : IDisposable
         Host.Dispose();
     }
 
+    /// <summary>The view under the mouse, as the panels would report it.</summary>
+    public LevelView? Over => Map.State.Panes.Where(pane => pane.Value.Contains(Input.MouseLocation)).Select(pane => (LevelView?)pane.Key).FirstOrDefault();
+
+    // Where the workspace "Map" has the views, in a space of 800 x 600 points.
+    private void Arrange()
+    {
+        Map.State.Panes.Clear();
+        foreach (var (view, at) in ((LevelView, Vector2)[])
+                 [
+                     (LevelView.Top, Vector2.Zero), (LevelView.Perspective, new Vector2(402, 0)), (LevelView.Front, new Vector2(0, 302)),
+                     (LevelView.Side, new Vector2(402, 302))
+                 ])
+        {
+            if (Map.State.Maximised is null || Map.State.Maximised == view)
+            {
+                Map.State.Panes[view] = Map.State.Maximised == null ? new MapPane(at, new Vector2(398, 298)) : new MapPane(Vector2.Zero, new Vector2(800, 600));
+            }
+        }
+    }
+
     public void Frame(int count = 1)
     {
         for (var i = 0; i < count; i++)
         {
-            Map.Arrange(Vector2.Zero, new Vector2(800, 600));
-            Map.Update(Input, 1 / 60.0, true, true, Fingers);
+            Arrange();
+            Map.Update(Input, 1 / 60.0, Over, true, Fingers);
             Fingers = default;
             Input.NextFrame();
             Input.MouseScrollDelta = Vector2.Zero;

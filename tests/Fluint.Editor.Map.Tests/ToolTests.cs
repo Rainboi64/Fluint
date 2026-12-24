@@ -479,8 +479,7 @@ public class ToolTests
 
         var next = new MapController(map.Host.Workspace, map.Host.Editor, map.Host.Documents,
             map.Host.Packet.GetSingleton<Layer.Levels.Geometry.ISolidTriangulator>(), () => [new SelectTool(), new BlockTool()]);
-        next.Arrange(Vector2.Zero, new Vector2(800, 600));
-        next.Update(map.Input, 0.01, true, true);
+        next.Update(map.Input, 0.01, map.Over, true);
         Assert.Equal("block", next.ActiveTool!.Id);
         Assert.Equal(pending, next.State.PendingBlock);
         Assert.Null(next.Session.History.Transaction);
