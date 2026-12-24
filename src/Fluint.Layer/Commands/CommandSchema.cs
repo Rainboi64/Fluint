@@ -22,7 +22,9 @@ public static class CommandSchema
     /// <summary>
     ///     The schema of the JSON object a caller passes as arguments: one property per parameter, with its
     ///     type, description, allowed values, range and default; the required ones listed; nothing else
-    ///     allowed. It describes exactly what <see cref="CommandBinder.FromJson" /> accepts.
+    ///     allowed. It describes exactly what <see cref="CommandBinder.FromJson" /> accepts. The one that takes
+    ///     all the rest is last: an agent writes its arguments in this order, so the short ones, such as a
+    ///     label, are known before a long list begins.
     /// </summary>
     public static JsonElement ForArguments(CommandDescriptor descriptor)
     {
@@ -34,7 +36,7 @@ public static class CommandSchema
         {
             var properties = new JsonObject();
 
-            foreach (var parameter in descriptor.Parameters)
+            foreach (var parameter in descriptor.Parameters.OrderBy(parameter => parameter.Rest))
             {
                 properties[parameter.Name] = ForParameter(parameter);
             }
