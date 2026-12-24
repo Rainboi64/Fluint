@@ -102,7 +102,7 @@ public class LivingTests(ITestOutputHelper output)
         Press("change_piece");
         lab.Frame(2);
         var changed = Assert.Single(lab.Map.Session.SelectedObjects());
-        Assert.Contains("trunk/branch 1", document.NameOf(changed));
+        Assert.Contains("trunk.branch 1", document.NameOf(changed));
         Assert.Contains("changed by hand", Read());
         Press("bring_back");
         Assert.Empty(document.MembersOf(tree));

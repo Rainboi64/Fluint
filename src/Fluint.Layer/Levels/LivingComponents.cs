@@ -58,6 +58,9 @@ public enum StrokeKind
 [Component("fluint.grown-from")]
 public readonly record struct GrownFrom(ImmutableArray<Vector3> Points, float Height, bool IsLine = false)
 {
+    /// <summary>It is what a person draws, and it goes to everybody in a shared level.</summary>
+    public const int MostPoints = 256;
+
     // Files had this name before there were lines.
     [JsonPropertyName("outline")]
     public ImmutableArray<Vector3> Points

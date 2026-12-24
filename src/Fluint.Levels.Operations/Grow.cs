@@ -113,7 +113,7 @@ public sealed class Grow(IFlowCalculator? flows = null) : LevelOperation<GrowReq
 
         var path = FlowFiles.PathFor(request.Flow);
         var settings = flows.Need().With(path, PropertyMap.Empty, request.Settings);
-        var seed = request.Seed ?? Living.NextSeed(context.Document, path);
+        var seed = request.Seed ?? context.Document.Growths.NextSeed(path);
         var entity = context.Create(request.Name, FlowFiles.NameOf(path));
         context.Set(entity, new Pose(context.Snap(request.Position), Pose.RotationFromDegrees(request.Rotation)));
         context.Set(entity, new Grown(path, seed, settings));

@@ -20,9 +20,6 @@ namespace Fluint.Levels.Operations;
 /// <summary>What the operations on living objects share.</summary>
 internal static class Living
 {
-    // An outline is what a person draws. It also goes to everybody in a shared level.
-    public const int MostPoints = 256;
-
     /// <exception cref="LevelEditException">No loaded module has it.</exception>
     public static IFlowCalculator Need(this IFlowCalculator? flows)
     {
@@ -50,10 +47,10 @@ internal static class Living
 
     public static GrownFrom From(IReadOnlyList<Vector3>? outline, float height, bool isLine = false)
     {
-        if (outline is { Count: 0 or > MostPoints } || !float.IsFinite(height) || height < 0 || height > LevelPrefabs.LargestFactor)
+        if (outline is { Count: 0 or > GrownFrom.MostPoints } || !float.IsFinite(height) || height < 0 || height > LevelPrefabs.LargestFactor)
         {
             throw new LevelEditException("out_of_range", string.Create(CultureInfo.InvariantCulture, $"The outline has {outline?.Count ?? 1} points and the height is {height} m."),
-                string.Create(CultureInfo.InvariantCulture, $"Use 1 to {MostPoints} points and a height of 0 to {LevelPrefabs.LargestFactor} m."));
+                string.Create(CultureInfo.InvariantCulture, $"Use 1 to {GrownFrom.MostPoints} points and a height of 0 to {LevelPrefabs.LargestFactor} m."));
         }
 
         return outline == null ? GrownFrom.Point with { Height = height } : new GrownFrom([.. outline], height, isLine);
@@ -108,18 +105,6 @@ internal static class Living
         {
             context.Set(copy, new GrownOn([.. on.Things.Select(id => ids.TryGetValue(id, out var other) ? other : id).Distinct()]));
         }
-    }
-
-    /// <summary>A seed that nothing with this flow has. Not by chance: an operation has to do the same when it is asked again.</summary>
-    public static int NextSeed(LevelDocument document, string path)
-    {
-        var last = 0;
-        foreach (var row in document.Registry.View<Grown>())
-        {
-            last = row.Item1.Flow == path && row.Item1.Seed < int.MaxValue ? Math.Max(last, row.Item1.Seed) : last;
-        }
-
-        return last + 1;
     }
 
     /// <exception cref="LevelEditException">It is not alive.</exception>

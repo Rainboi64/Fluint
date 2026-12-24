@@ -57,6 +57,18 @@ public sealed class LevelGrowths
         }
     }
 
+    /// <summary>A seed that nothing with this flow has. Not by chance: an operation has to do the same when it is asked again.</summary>
+    public int NextSeed(string flow)
+    {
+        var last = 0;
+        foreach (var row in _document.Registry.View<Grown>())
+        {
+            last = row.Item1.Flow == flow && row.Item1.Seed < int.MaxValue ? Math.Max(last, row.Item1.Seed) : last;
+        }
+
+        return last + 1;
+    }
+
     /// <summary>The names of those that are not grown yet.</summary>
     public IReadOnlyList<string> Unfinished => [.. _growths.Where(pair => pair.Value.IsGrowing && _document.Registry.TryGetEntity(pair.Key, out _))
         .Select(pair => _document.Registry.TryGetEntity(pair.Key, out var entity) ? _document.NameOf(entity) : "")];
