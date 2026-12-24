@@ -62,6 +62,12 @@ public sealed class LevelWorkspace
         get;
     } = new();
 
+    /// <summary>What the scripts among those materials were compiled to. Read it through <see cref="IMaterialScripts" />.</summary>
+    public MaterialScriptLibrary MaterialScripts
+    {
+        get;
+    } = new();
+
     /// <summary>The chats with AI agents. Change them through <see cref="IChats" />.</summary>
     public ChatWorld Chats
     {
