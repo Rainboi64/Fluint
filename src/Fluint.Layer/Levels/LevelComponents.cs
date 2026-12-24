@@ -129,5 +129,8 @@ public enum LevelObjectKind
     Living,
 
     /// <summary>A piece of a living object that somebody has changed by hand. See <see cref="ByHand" />.</summary>
-    Piece
+    Piece,
+
+    /// <summary>Joins two parts of a machine. See <see cref="Machines.Joint" />.</summary>
+    Joint
 }

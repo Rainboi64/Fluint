@@ -20,10 +20,13 @@ public sealed class Translate : LevelOperation<TranslateRequest>
     {
         var by = context.Snap(request.By);
         var objects = context.FindMembers(request.Objects);
+        var ends = new JointEnds(context, objects, point => point + by);
         foreach (var entity in objects)
         {
             var pose = context.Document.PoseOf(entity);
             context.Place(entity, pose with { Position = pose.Position + by }, objects);
         }
+
+        ends.Keep();
     }
 }

@@ -7,12 +7,13 @@ Top, 3D, Front and Left.
 | | |
 |---|---|
 | Turn a view | click its name in the corner and choose **Top**, **Bottom**, **Front**, **Back**, **Left**, **Right** or **3D**. It goes on showing the same place |
-| Put something else there | any panel, in the same menu. A panel has this menu too, on its tab |
+| Put something else there | **Another panel**, in the same menu. A panel has this menu too: on its tab, or on the short line that appears at its top while the mouse is there |
+| Change its look | **Look**, in the same menu |
 | Another view | **Split right** or **Split below**. The new half begins with what the old one shows |
-| Close it | **Close**, or the cross. One place always stays |
-| One for a moment | **Space**, or the button in the corner. The same again brings all back |
+| Close it | **Close**. One place always stays |
+| One for a moment | **Space**, or **Fill the space of the views** in the menu. The same again brings all back |
 | As in the beginning | **Back to four views**. Panels outside of the views stay where they are |
-| Sizes and places | drag the line between two, or a tab |
+| Sizes and places | drag the line between two, a tab, or the short line at the top of a place |
 
 Selection, tool, grid and what you are making belong to all views together: a block that you draw in one is seen in all others while you
 draw. A 3D view stays a 3D view, also when it looks straight along an axis.

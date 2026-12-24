@@ -101,6 +101,9 @@ public sealed class MapWindow : IDisposable
         (_layout, _panels, _layoutChange) = (layout, panels, layout.LastChange);
         (_library, _materialChange) = (library, library?.LastChange);
         _dialogs = new Dialogs(_controller, _files, layout, _theme, texts);
+        var overlaid = packet.ViewInstances<IReadOnlyList<IMapOverlay>>(modules => [.. modules.OfType<IMapOverlay>()]);
+        _controller.Overlays = () => overlaid.Value;
+        _controller.Scene.HasImage = images == null ? null : material => material.Length > 0 && images.Find(material) != null;
         (_controller.OpenFile, _controller.Fill) = (_files.Open, Fill);
         _views = new OpenViews(_controller, layout);
         _controller.Remembered = _views.CameraOf;

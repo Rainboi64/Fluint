@@ -54,6 +54,9 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
     private readonly Dictionary<string, PanelIcon> _icons = [];
     private readonly Thumbnails _pictures = new(null);
 
+    // What modules know about components of their own.
+    private readonly InstancedView<IReadOnlyList<IObjectDetails>> _more = packet.ViewInstances<IReadOnlyList<IObjectDetails>>(modules => [.. modules.OfType<IObjectDetails>()]);
+
     // What was there when a drag began, and the undo step it has made so far.
     private (object? Start, LevelUndoStep? Step) _drag;
     private IReadOnlyList<OperationInfo>? _iconsOf;
@@ -368,6 +371,11 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         else if (single is { Kind: LevelObjectKind.Piece })
         {
             DrawPiece(ui, map, key, single);
+        }
+
+        foreach (var details in single == null ? [] : _more.Value.Where(details => details.Knows(map.Document, single.Entity)))
+        {
+            details.Draw(ui, map, single.Entity);
         }
 
         // What is in a copy belongs to its prefab, and what has grown to its flow.

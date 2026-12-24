@@ -6,10 +6,12 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Operations;
@@ -93,7 +95,7 @@ internal static class OperationHelpers
     public static Vector3 MiddleOf(this IEditContext context, IEnumerable<Entity> objects)
     {
         LevelBounds? all = null;
-        foreach (var entity in objects)
+        foreach (var entity in objects.Where(entity => context.Document.KindOf(entity) != LevelObjectKind.Joint))
         {
             all = LevelBounds.Union(all, context.Document.BoundsOf(entity));
         }
@@ -173,6 +175,36 @@ internal static class OperationHelpers
         {
             var volume = solid.SignedVolume();
             return solid.Topology.IsClosed && Math.Abs(volume) > 1e-9 && volume > 0 != (solid.Orientation == SolidOrientation.Outward);
+        }
+    }
+
+    /// <summary>Deletes the joints that would hold on to nothing when something goes, and says so.</summary>
+    /// <param name="gone">All that goes.</param>
+    /// <param name="isExpected">Which joints nobody has to be told about.</param>
+    public static void DeleteJointsOf(this IEditContext context, IEnumerable<Entity> gone, Func<Entity, Joint, bool>? isExpected = null)
+    {
+        var document = context.Document;
+        var joints = document.Objects().Where(document.Registry.Has<Joint>).ToList();
+        if (joints.Count == 0)
+        {
+            return;
+        }
+
+        var ids = gone.Select(document.IdOf).ToHashSet();
+        foreach (var entity in joints)
+        {
+            document.Registry.TryGet<Joint>(entity, out var joint);
+            if (!ids.Contains(joint.Part) && !ids.Contains(joint.On))
+            {
+                continue;
+            }
+
+            if (isExpected?.Invoke(entity, joint) != true)
+            {
+                context.Warn($"The joint {document.NameOf(entity)} was deleted too, because something that it joined is gone.");
+            }
+
+            context.Delete(entity);
         }
     }
 }

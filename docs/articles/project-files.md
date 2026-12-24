@@ -61,7 +61,7 @@ A file has exactly one path, so paths can be compared as text.
 
 A file is first written beside its place and then moved over the old one, so nobody ever sees half a file.
 
-Deleting moves to `.trash/<date and time>/<path>`. To get something back, move it out by hand, or use `file-move` with the path that `file-delete` answered. The trash is never emptied by itself. `trash-empty` or the button in the [Files panel](#the-files-panel) does it, and only for a person.
+Deleting moves to `.trash/<date and time>/<path>`. To get something back, move it out by hand, or use `file-move` with the path that `file-delete` answered. The trash is never emptied by itself. `trash-empty` or the menu in the [Files panel](#the-files-panel) does it, and only for a person.
 
 The `.gitignore` and the `.gitattributes` are written together with the first folder of a project, each if there is none. They are never changed afterwards. The second one keeps the line ends of `.level` and `.prefab` files the same on every system, so that Git on Windows does not show every line as changed. Fluint does not run Git.
 
@@ -69,18 +69,18 @@ Agents cannot change anything in `chats`, however they try: every write, move an
 
 ## The Files panel
 
-Files is along the bottom of both built-in workspaces. Somebody whose layout is already saved finds it under View > Panels. On the left are the folders, beside them what is in the chosen one as pictures: an image or a material as it looks, a level or a prefab as a small drawing. Larger levels (over 1 MB) only have an icon, because reading them would hold up a frame.
+Cmd+3 (Ctrl+3 on Windows and Linux) opens Files along the bottom. It shows what the project is made of as pictures: a level or a prefab as a small drawing, a flow as its boxes and wires, a material as it looks. Which folder they are in does not matter. Files over 1 MB only have an icon, because reading them would hold up a frame.
 
 | To | |
 |---|---|
 | open a level or a prefab | double click it. A level with unsaved changes asks first, as with File > Open |
 | place a prefab | drag it into a view. It becomes a [linked copy](prefabs.md) where it is let go, in one undo step |
-| move something | drag it onto a folder, on the left, in the list or in the path above it |
-| go up | press a part of the path |
-| rename, delete, make a folder | the buttons above, of which two are there while something is selected, or a click with the right button. The ending of a file stays as it is |
-| see all of one kind | Levels, Flows, Prefabs or Materials at the top show those of the whole project. All goes back to the folder |
-| find something | type a part of its name. The whole project is searched |
-| get rid of deleted files | Empty trash. The button is there when there is something in the trash |
+| see one kind | Levels, Flows, Prefabs or Materials at the top. All shows them together |
+| see the folders | Folders at the top shows one folder at a time, with every file in it and the path above |
+| move something | in Folders, drag it onto a folder or onto a part of the path |
+| rename, delete, make a folder, find the folder of a file | a click with the right button. The ending of a file stays as it is |
+| find something | type a part of its name. The whole project is searched, files of other kinds too |
+| get rid of deleted files | Empty trash, in Folders. It is there when there is something in the trash |
 
 Esc puts back what is being dragged. Levels of an older version (`.fluint`) are grey and marked as old; they can still be opened.
 

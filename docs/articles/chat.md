@@ -46,6 +46,21 @@ An agent belongs to a player and never has more rights than they have, in a [sha
 
 **Files.** Each chat is a text file in the folder `chats/` of the project, which Git can show line by line. It is saved twice a second while an answer is written, so a crash loses half a second at most. Everybody who has the project can read all chats, so do not write anything into one that is not for them. The name in a chat is the user name of the computer. Undo of an answer is not possible any more after Fluint was closed, because the history of a level is not saved.
 
+## Answer with the Claude Code on this computer
+
+If you use Claude Code, Fluint can run it for you: you write in the chat, and there is no terminal and no key. It is off until you switch it on.
+
+1. Sign in to Claude Code once, by running `claude` in a terminal.
+2. Start Fluint with `--mcp`, and type `chat-claude-code on` in its console.
+3. Choose **Installed Claude Code** under **Answers**, or press **New** and write: as long as Claude has no key, a new chat uses it by itself.
+
+- **Tools.** It gets the commands of Fluint that agents may use, and nothing else: no shell, no files, no web, no other MCP servers and none of your own settings, hooks or plugins. A rule that your organisation has set for Claude Code still holds.
+- **Sign-in.** Fluint runs the program as you installed it. It never sees, asks for or keeps your sign-in. What you use counts for your own account, so Fluint shows no cost.
+- **Access.** For each answer Fluint makes a token of its own, which is worth nothing any more when the answer is over or stopped.
+- **Programs.** It is looked for on the `PATH` and in the usual folders. Another place goes into `Program` in `configs/Chat/ClaudeCodeConfiguration.json`.
+
+This is meant for your own use on your own computer. Before you give others a Fluint with this switched on, read [what Anthropic allows](https://code.claude.com/docs/en/legal-and-compliance). Fluint is not made by Anthropic.
+
 ## Answer with an agent of your own
 
 An agent that you already run, and that is connected to Fluint over MCP, can answer in the chat. It needs no key in Fluint: Fluint starts no program, signs in nowhere and changes no settings of the agent. The module is `Fluint.Chat.Connected`.
@@ -124,6 +139,7 @@ public sealed class TowerAgent : IChatAgent
 | | |
 |---|---|
 | `Question`, `Attached` | the message, and the objects that were selected |
+| `Caller` | in whose name your commands run, for a program that you invite with `ICommandServer.Invite` |
 | `Before` | the earlier messages, with the commands that were run for them |
 | `Model` | what the person chose of your `Models` |
 | `Commands` | the commands you may run, with the JSON Schema of their arguments |

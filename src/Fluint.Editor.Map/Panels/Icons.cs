@@ -102,6 +102,9 @@ internal static class Icons
     /// <summary>A face inside of a face.</summary>
     public static readonly PanelIcon Inset = new("inset", [Square(0, 0, 7), Square(0, 0, 3), Line((-7, -7), (-3, -3)), Line((7, -7), (3, -3)), Line((7, 7), (3, 3)), Line((-7, 7), (-3, 3))]);
 
+    /// <summary>Two bars on one pin.</summary>
+    public static readonly PanelIcon Joint = new("joint", [Line((-8, 5), (-2, 1)), Line((2, 2), (7, 7)), Line((8, -7), (2, -2)), Arc(2.8f, 0, 360)]);
+
     public static PanelIcon Of(ElementKind kind)
     {
         return kind switch
@@ -120,6 +123,7 @@ internal static class Icons
             LevelObjectKind.Layer => Layer,
             LevelObjectKind.Copy => Copy,
             LevelObjectKind.Living => Living,
+            LevelObjectKind.Joint => Joint,
             _ => entity == null ? Block : Entity
         };
     }

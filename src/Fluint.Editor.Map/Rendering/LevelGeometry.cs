@@ -22,7 +22,7 @@ namespace Fluint.Editor.Map.Rendering;
 ///     in it is copied again. The colours are in there too, so a changed theme or material copies all of them. Images are not:
 ///     they come and go without that.
 ///     <para>
-///         Copies and living things are not in chunks. There can be very many of them, and many look the same, so they are in
+///         Copies, living things and the parts of machines that run are not in chunks. There can be very many of them, and many look the same, so they are in
 ///         <see cref="Things" />.
 ///     </para>
 /// </remarks>
@@ -44,6 +44,9 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
     private int _paletteVersion = -1;
     private ThingBatch? _things;
     private int _version = -1;
+    private int _motions = -1;
+    // Around everything that no machine moves: all of it, and what is solid.
+    private (LevelBounds? All, LevelBounds? Solid) _still;
 
     /// <summary>How many chunks were copied in total. For measuring and tests.</summary>
     public int Uploads
@@ -51,6 +54,16 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         get;
         private set;
     }
+
+    /// <summary>How many times only the places of moving parts were sent.</summary>
+    public int Moves
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>Goes up whenever something that is drawn was sent, for whatever reason.</summary>
+    public int Changes => Uploads + Moves;
 
     public IEnumerable<LineBatch> Batches => _chunks.Select(chunk => chunk.Batch);
 
@@ -128,8 +141,42 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         {
             Fill(scene, palette, isRecoloured);
         }
+        else if (scene.Motions != _motions)
+        {
+            Move(scene, palette);
+        }
 
         textures.Update(scene.Document, SkinMaterials, isRecoloured);
+    }
+
+    // A machine runs: nothing is sent but where its parts are.
+    private void Move(MapScene scene, Palette palette)
+    {
+        _motions = scene.Motions;
+        (Bounds, SolidBounds) = _still;
+        foreach (var item in scene.Moving)
+        {
+            if (!_placed.TryGetValue(item, out var known))
+            {
+                continue; // Hidden, or nothing that can be seen.
+            }
+
+            Include(item);
+            if (known.Version != item.Version)
+            {
+                Things.Set(known.Place, ThingOf(item, palette)!.Value);
+                _placed[item] = known with { Version = item.Version };
+            }
+        }
+
+        Things.Upload();
+        Moves++;
+    }
+
+    private void Include(SceneObject item)
+    {
+        Bounds = LevelBounds.Union(Bounds, item.DrawnBounds);
+        SolidBounds = item.Kind == LevelObjectKind.Entity ? SolidBounds : LevelBounds.Union(SolidBounds, item.DrawnBounds);
     }
 
     private void Fill(MapScene scene, Palette palette, bool isRecoloured)
@@ -140,7 +187,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
             _materialImages.Clear();
         }
 
-        (_version, _paletteVersion, _materialVersion) = (scene.Version, palette.Version, scene.MaterialVersion);
+        (_version, _paletteVersion, _materialVersion, _motions) = (scene.Version, palette.Version, scene.MaterialVersion, scene.Motions);
         Assign(scene);
         foreach (var chunk in _chunks)
         {
@@ -152,13 +199,17 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         }
 
         (Bounds, SolidBounds) = (null, null);
-        foreach (var item in scene.Objects)
+        var moving = scene.Moving.ToHashSet();
+        // First what stands still, and then what moves, so that only the second has to be done again.
+        foreach (var item in scene.Objects.Where(item => item is { HasGeometry: true, IsHidden: false } && !moving.Contains(item)))
         {
-            if (item is { HasGeometry: true, IsHidden: false })
-            {
-                Bounds = LevelBounds.Union(Bounds, item.DrawnBounds);
-                SolidBounds = item.Kind == LevelObjectKind.Entity ? SolidBounds : LevelBounds.Union(SolidBounds, item.DrawnBounds);
-            }
+            Include(item);
+        }
+
+        _still = (Bounds, SolidBounds);
+        foreach (var item in moving.Where(item => item is { HasGeometry: true, IsHidden: false }))
+        {
+            Include(item);
         }
 
         Place(scene, palette, isRecoloured);

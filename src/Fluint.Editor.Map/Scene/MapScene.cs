@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map.Scene;
@@ -32,11 +33,17 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     private readonly ConditionalWeakTable<PrefabContent, Task<SceneShape>> _shapes = [];
     // Large things that grow are cut into triangles on another thread. Until then they look as they did.
     private readonly List<Task> _waiting = [];
+    // What the machines of the level move while they run, and where it is at rest.
+    private readonly List<(SceneObject Item, MovingPart Part, Pose AtRest)> _moving = [];
+    // The blocks among them. Two that look the same share a shape, however many machines there are.
+    private Dictionary<(Solid? Solid, Pose Images), SceneShape> _movingShapes = [];
     private Dictionary<StableId, MaterialLook> _looks = [];
     private LevelDocument? _document;
     private List<SceneObject> _ordered = [];
     private long _prefabs = -1;
     private long _revision = -1;
+    private long _parts = -1;
+    private long _motion = -1;
 
     /// <summary>Everything in the level, oldest first, including groups and layers.</summary>
     public IReadOnlyList<SceneObject> Objects => _ordered;
@@ -46,6 +53,26 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     {
         get;
         private set;
+    }
+
+    /// <summary>Goes up when a machine has moved some of <see cref="Moving" /> and nothing else happened.</summary>
+    public int Motions
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>Goes up whenever something is somewhere else or looks different, for whatever reason.</summary>
+    public int Changes => Version + Motions;
+
+    /// <summary>The objects that machines move while they run.</summary>
+    public IEnumerable<SceneObject> Moving => _moving.Select(one => one.Item);
+
+    /// <summary>Says whether a material is drawn with an image. Set by whoever draws; without it, nothing is.</summary>
+    public Func<string, bool>? HasImage
+    {
+        get;
+        set;
     }
 
     /// <summary>What a class of entities has, see <see cref="MapController.FormOf" />.</summary>
@@ -72,6 +99,10 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     public void NoticeMaterials()
     {
         MaterialVersion++;
+        if (_moving.Count > 0)
+        {
+            (_movingShapes, _revision) = ([], -1); // One with an image is another shape.
+        }
     }
 
     public SceneObject? Find(StableId id)
@@ -90,16 +121,21 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             _document = document;
             _revision = -1;
             _looks = [];
+            _movingShapes = [];
             MaterialVersion++;
         }
 
         // The content of a prefab can change without a change in the level.
-        if (document.ContentRevision == _revision && !_waiting.Exists(task => task.IsCompleted))
+        var motion = document.Motion;
+        if (document.ContentRevision == _revision && motion.PartsVersion == _parts && !_waiting.Exists(task => task.IsCompleted))
         {
-            return false;
+            return Follow(motion);
         }
 
         _waiting.Clear();
+        _moving.Clear();
+        _movingShapes = motion.State == MotionState.Stopped ? [] : _movingShapes;
+        (_parts, _motion) = (motion.PartsVersion, motion.Version);
         _revision = document.ContentRevision;
         if (document.Prefabs.Version != _prefabs)
         {
@@ -134,6 +170,13 @@ public sealed class MapScene(ISolidTriangulator triangulator)
                 membership = true;
             }
 
+            var (pose, part) = (document.PoseOf(entity), motion.PartOf(entity));
+            if (part != null)
+            {
+                _moving.Add((item, part, pose));
+            }
+
+            var now = part?.Motion.Moved(pose) ?? pose;
             item.Class = registry.TryGet<EntityClass>(entity, out var role) ? role.ClassName : null;
             if (document.ContentOf(entity) is { } content)
             {
@@ -144,17 +187,24 @@ public sealed class MapScene(ISolidTriangulator triangulator)
                     _waiting.Add(shape);
                 }
 
-                item.UpdateCopy(shape.IsCompleted ? shape.Result : null, document.PoseOf(entity), kind);
+                item.UpdateCopy(shape.IsCompleted ? shape.Result : null, now, kind);
             }
             else
             {
                 var solid = registry.TryGet<SolidShape>(entity, out var shape) ? shape.Solid : null;
-                item.Update(document.KindOf(entity), solid, document.PoseOf(entity), triangulator, item.Class != null && (FormOf(item.Class)?.HasDirection ?? false));
+                if (part != null)
+                {
+                    item.UpdateMoving(ShapeOf(solid, pose), solid, now, document.KindOf(entity));
+                }
+                else
+                {
+                    item.Update(document.KindOf(entity), solid, pose, triangulator, item.Class != null && (FormOf(item.Class)?.HasDirection ?? false));
+                }
             }
 
             item.Name = document.NameOf(entity);
             item.Piece = registry.TryGet<ByHand>(entity, out var by) ? by.Piece : default;
-            item.Group = registry.TryGet<GroupMember>(entity, out var member) ? member.Group : StableId.None;
+            item.Group = registry.TryGet<GroupMember>(entity, out var member) ? member.Group : registry.TryGet<Joint>(entity, out var joint) ? joint.Part : StableId.None;
             item.Layer = registry.TryGet<OnLayer>(entity, out var layer) ? layer.Layer : StableId.None;
             item.IsMarkedHidden = registry.Has<HiddenMarker>(entity);
         }
@@ -186,6 +236,36 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         }
 
         return true;
+    }
+
+    private bool Follow(LevelMotion motion)
+    {
+        if (motion.Version == _motion)
+        {
+            return false;
+        }
+
+        _motion = motion.Version;
+        Motions++;
+        foreach (var (item, part, atRest) in _moving)
+        {
+            item.MoveTo(part.Motion.Moved(atRest));
+        }
+
+        return true;
+    }
+
+    // An image lies on a block as it does where the block is at rest, so that nothing jumps when the machine starts.
+    private SceneShape ShapeOf(Solid? solid, Pose atRest)
+    {
+        var images = solid != null && HasImage != null && solid.Faces.Select(face => face.Material).Distinct().Any(HasImage) ? atRest : Pose.Identity;
+        if (!_movingShapes.TryGetValue((solid, images), out var shape))
+        {
+            var role = solid == null ? new EntityClass("", PropertyMap.Empty) : (EntityClass?)null;
+            _movingShapes.Add((solid, images), shape = SceneShape.Of([new LevelPiece(StableId.None, "", solid, Pose.Identity, images) { Role = role }], triangulator));
+        }
+
+        return shape;
     }
 
     private Task<SceneShape> ShapeOf(PrefabContent content, LevelObjectKind kind)

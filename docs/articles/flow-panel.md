@@ -17,7 +17,7 @@ Here a [flow](flows.md) is drawn: boxes, wires between them, and settings on the
 | Remove | `Delete`, also for a wire |
 | Undo, redo | Cmd or Ctrl with `Z`, and with Shift+`Z`. Every flow has a history of its own, and the level has another one |
 
-The colour of a port says what goes through it, and the mouse on it explains the rest. A wire that does not fit says why while you pull it. A box with a mistake has a red border, and the sentence above the drawing says what is wrong.
+The colour of a port says what goes through it, and the mouse on it explains the rest. A wire that does not fit says why while you pull it. A box with a mistake has a red edge, and the sentence above the drawing says what is wrong.
 
 "Tidy up" puts the boxes in order from left to right. A file that says nothing about places is shown like that by itself.
 
@@ -31,9 +31,9 @@ With several boxes selected, "Make a box of these" moves them into a new flow an
 
 ## Trying it
 
-Play, Pause, Step, Restart and Stop run the flow on the open level. The numbers on the wires are how many things went through, and the value of one of the last. A box that works with a layer of the grid has a small picture of it.
+Play, Pause, Step, Restart and Stop run the flow on the open level. The numbers on the wires are how many things went through, and the value of one of the last. A box that works with a layer of the grid has a small picture of it while the flow runs.
 
-A flow that grows [living things](living-things.md) has no Play. "Grow one in the level" plants one, and all of this flow in the level grow again with every change.
+A flow that grows [living things](living-things.md) has no Play. "Grow one in the level" plants one, and all of this flow in the level grow again with every change. Its boxes draw what they made: a trunk, its branches, the leaves. It is the one that is selected, or the first in the level, and at most 64 of its parts. Without one in the level there is nothing to draw.
 
 **Every change is in the file at once.** There is no saving, and undo takes a change back in the file too. A flow that runs goes on with the new rules from its next tick. If they cannot run, it keeps the old ones and says why. Restart begins again from the level as it was.
 
@@ -60,5 +60,6 @@ They work without the panel. The panel itself can be read and used with `panel-r
 | `FlowDesk`, in `LevelWorkspace.Flows` | the histories, and what the panel shows. It is data, so modules can be replaced while a flow is open |
 | `FlowBoxShape`, `FlowLayout` | how large a box is, where its ports are, and the tidy order |
 | `IFlowRunner.Look` | the small picture of a layer |
+| `FlowWireStatus.Forms` | some of the spaces that went through a wire while something grew, for the pictures on the boxes |
 
 The panel is the module `Fluint.Flows.Panel`, and the edit model is `Fluint.Flows.Editor`. Without the panel everything else works.

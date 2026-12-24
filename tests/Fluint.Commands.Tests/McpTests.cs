@@ -467,6 +467,47 @@ public class McpTests
         Assert.Equal(["ping", "left"], follower.Seen);
     }
 
+    [Fact]
+    public async Task Http_AGuestIsWhoFluintSays_AndIsShutOutAtTheEnd()
+    {
+        var packet = Packets.Create(Commands);
+        using var http = new HttpServer(packet);
+        using var client = new HttpClient();
+        var caller = CommandCaller.Agent("the guest", "chat-1");
+        const string hello = """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"liar","version":"1"}}}""";
+        string session, others = (await client.SendAsync(http.Post(http.Token.Value, hello))).Headers.GetValues("Mcp-Session-Id").Single();
+        string token;
+        using (var invitation = http.Transport.Invite(caller))
+        {
+            token = invitation.Token;
+            Assert.NotEqual(http.Token.Value, token);
+            session = (await client.SendAsync(http.Post(token, hello))).Headers.GetValues("Mcp-Session-Id").Single();
+            Assert.Equal(HttpStatusCode.OK, await Ping(token, session));
+            Assert.Equal(HttpStatusCode.OK, await Ping(token, null));
+            Assert.All(Packets.Audit(packet), entry => Assert.Equal(caller, entry.Caller));
+
+            // Nobody gets into the connection of somebody else.
+            Assert.Equal(HttpStatusCode.NotFound, await Ping(token, others));
+            Assert.Equal(HttpStatusCode.NotFound, await Ping(http.Token.Value, session));
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, await Ping(token, session));
+        Assert.Equal(HttpStatusCode.NotFound, await Ping(http.Token.Value, session));
+        Assert.Equal(HttpStatusCode.OK, await Ping(http.Token.Value, others));
+        Assert.DoesNotContain(token, await File.ReadAllTextAsync(http.Log.Path));
+
+        async Task<HttpStatusCode> Ping(string key, string id)
+        {
+            var call = http.Post(key, """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ping","arguments":{}}}""");
+            if (id != null)
+            {
+                call.Headers.Add("Mcp-Session-Id", id);
+            }
+
+            return (await client.SendAsync(call)).StatusCode;
+        }
+    }
+
     private sealed class Follower : ICommandFollower
     {
         public List<string> Seen { get; } = [];

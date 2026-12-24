@@ -266,9 +266,21 @@ shows a panel in the place of all views but one, and closing it brings them back
 
 ## Every place can show anything
 
-The name in the corner of a place, or on its tab, opens a menu: what a view can show, all panels, **Split right**, **Split below**,
-**Close** and **Back to four views**. A small button beside it lets the place fill the space of the views; Space does the same for
-what is under the mouse, and brings everything back.
+A panel that is alone in its place has no tab and no frame. While the mouse is near its top, a short line is there: dragging it moves
+the panel, and a click opens the menu of the place. Panels that share a place have tabs, which do the same.
+
+That menu is one for everything: what a view can show, its look, **Another panel**, **Fill the space of the views**, **Split right**,
+**Split below**, **Close** and **Back to four views**. Space does the same as filling the space for what is under the mouse, and brings
+everything back; so does the button in the corner of a place that is alone.
+
+A panel can open the same menu from something it draws itself, with lines of its own on top. A view does so from its name:
+
+```csharp
+if (ui.PlaceMenu("look", "Look", open: isPressed, () => looks) is { } chosen)
+{
+    Use(chosen);
+}
+```
 
 A panel is open once: choosing it in that menu moves it there. One that has something of its own to show in every place can be open as
 often as the person likes. It says so, and Fluint does the rest:
