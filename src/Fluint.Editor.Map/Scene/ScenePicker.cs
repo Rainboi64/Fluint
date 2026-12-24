@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
 
@@ -17,6 +18,10 @@ namespace Fluint.Editor.Map.Scene;
 /// <remarks>
 ///     Everything is measured on the screen, in points: "close enough to a line" is a matter of the hand, so it must not
 ///     depend on the zoom.
+///     <para>
+///         Of a copy and of something living, first the box around the whole is looked at, then those around its blocks, and only then
+///         the parts, see <see cref="SceneShape" />. The answer is the same as when every corner is looked at.
+///     </para>
 /// </remarks>
 public static class ScenePicker
 {
@@ -36,6 +41,16 @@ public static class ScenePicker
         var points = new Vector2[8];
         foreach (var item in Visible(scene))
         {
+            if (item.Shape is { } shape)
+            {
+                if (IsInside(shape, item.Pose, view, min, max, whole))
+                {
+                    found.Add(item.Id);
+                }
+
+                continue;
+            }
+
             if (points.Length < item.Points.Length)
             {
                 points = new Vector2[item.Points.Length];
@@ -76,6 +91,18 @@ public static class ScenePicker
                 continue;
             }
 
+            var height = Math.Max(box.Max[depth] * towardsViewer, box.Min[depth] * towardsViewer);
+            var area = box.Size[across] * box.Size[along];
+            if (item.Shape is { } shape)
+            {
+                if (FindFlat(shape, item.Pose, across, along, at, reach) is var (part, onLine))
+                {
+                    hits.Add((new MapHit(item.Id, world, onLine) { Piece = item.PieceAt(part) }, onLine ? -height : area));
+                }
+
+                continue;
+            }
+
             Vector2 Flat(int index)
             {
                 var corner = item.Points[index];
@@ -86,8 +113,7 @@ public static class ScenePicker
             if (line >= 0)
             {
                 // Lines first; of several, the one the viewer is nearest to.
-                var height = Math.Max(box.Max[depth] * towardsViewer, box.Min[depth] * towardsViewer);
-                hits.Add((new MapHit(item.Id, world, true) { Piece = item.PieceAt(item.Edges[line].From) }, -height));
+                hits.Add((new MapHit(item.Id, world, true), -height));
                 continue;
             }
 
@@ -107,7 +133,7 @@ public static class ScenePicker
             if (inside >= 0)
             {
                 // Then areas, smallest first: a crate stands on a floor that reaches everywhere.
-                hits.Add((new MapHit(item.Id, world, false) { Piece = item.PieceAt(item.Faces[inside].Corners[0]) }, box.Size[across] * box.Size[along]));
+                hits.Add((new MapHit(item.Id, world, false), area));
             }
         }
 
@@ -120,13 +146,22 @@ public static class ScenePicker
         var hits = new List<(MapHit Hit, float Distance)>();
         foreach (var item in Visible(scene))
         {
-            if (!MeetsBox(ray, item))
+            if (!MeetsBox(ray, item.DrawnBounds.Min, item.DrawnBounds.Max))
             {
                 continue;
             }
 
+            if (item.Shape is { } shape)
+            {
+                if (FindSpatial(shape, item.Pose, ray) is var (part, distance))
+                {
+                    hits.Add((new MapHit(item.Id, ray.At(distance), false) { Piece = item.PieceAt(part) }, distance));
+                }
+
+                continue;
+            }
+
             var nearest = float.PositiveInfinity;
-            var corner = 0;
             foreach (var face in item.Faces)
             {
                 // The back of a face is not drawn, so it cannot be clicked: one looks through it.
@@ -137,22 +172,339 @@ public static class ScenePicker
 
                 for (var i = 0; i < face.Triangles.Length; i += 3)
                 {
-                    var distance = Distance(ray, item.Points[face.Corners[face.Triangles[i]]],
-                        item.Points[face.Corners[face.Triangles[i + 1]]], item.Points[face.Corners[face.Triangles[i + 2]]]);
-                    if (distance < nearest)
-                    {
-                        (nearest, corner) = (distance, face.Corners[0]);
-                    }
+                    nearest = Math.Min(nearest, Distance(ray, item.Points[face.Corners[face.Triangles[i]]],
+                        item.Points[face.Corners[face.Triangles[i + 1]]], item.Points[face.Corners[face.Triangles[i + 2]]]));
                 }
             }
 
             if (float.IsFinite(nearest))
             {
-                hits.Add((new MapHit(item.Id, ray.At(nearest), false) { Piece = item.PieceAt(corner) }, nearest));
+                hits.Add((new MapHit(item.Id, ray.At(nearest), false), nearest));
             }
         }
 
         return hits.OrderBy(hit => hit.Distance).Select(hit => hit.Hit).ToList();
+    }
+
+    // The first part with a line close by, or else the first one with a face there.
+    private static (int Part, bool OnLine)? FindFlat(SceneShape shape, Pose pose, int across, int along, Vector2 at, float reach)
+    {
+        var (line, inside) = (int.MaxValue, int.MaxValue);
+        Span<Vector2> corners = stackalloc Vector2[8];
+        for (var i = 0; i < shape.BoxBlocks.Length; i++)
+        {
+            if (!IsNear(shape.BoxBlocks[i]))
+            {
+                continue;
+            }
+
+            foreach (ref readonly var box in BlockOf(shape.Boxes, i, SceneShape.BoxesInBlock))
+            {
+                box.At(pose, out var center, out var x, out var y, out var z);
+                var middle = Flat(center);
+                var (a, b, c) = (Flat(x), Flat(y), Flat(z));
+                var size = new Vector2(Math.Abs(a.X) + Math.Abs(b.X) + Math.Abs(c.X), Math.Abs(a.Y) + Math.Abs(b.Y) + Math.Abs(c.Y));
+                if (Math.Abs(at.X - middle.X) > size.X + reach || Math.Abs(at.Y - middle.Y) > size.Y + reach)
+                {
+                    continue;
+                }
+
+                for (var corner = 0; corner < 8; corner++)
+                {
+                    corners[corner] = middle + a * Sign(corner, 1) + b * Sign(corner, 2) + c * Sign(corner, 4);
+                }
+
+                if (box.Part < line && TouchesBox(corners, at, reach))
+                {
+                    line = (int)box.Part;
+                }
+
+                if (box.Part < inside && IsInBox(corners, at))
+                {
+                    inside = (int)box.Part;
+                }
+            }
+        }
+
+        foreach (var mesh in shape.Meshes)
+        {
+            if (mesh.Part < line && Array.Exists(mesh.Edges, edge => Distance(at, World(mesh.Points[edge.From]), World(mesh.Points[edge.To])) <= reach))
+            {
+                line = mesh.Part;
+            }
+
+            if (mesh.Part < inside && Array.Exists(mesh.Faces, face => IsInFace(mesh, face)))
+            {
+                inside = mesh.Part;
+            }
+        }
+
+        return line < int.MaxValue ? (line, true) : inside < int.MaxValue ? (inside, false) : null;
+
+        Vector2 Flat(Vector3 point)
+        {
+            return new Vector2(point[across], point[along]);
+        }
+
+        Vector2 World(Vector3 point)
+        {
+            return Flat(pose.ToWorld(point).ToVector3());
+        }
+
+        bool IsNear(in SceneBlock block)
+        {
+            var half = (block.Max - block.Min) * 0.5f;
+            var middle = Flat(pose.Position + Turned.By(pose.Rotation, block.Min + half));
+            var (a, b, c) = (Flat(Turned.By(pose.Rotation, new Vector3(half.X, 0, 0))), Flat(Turned.By(pose.Rotation, new Vector3(0, half.Y, 0))), Flat(Turned.By(pose.Rotation, new Vector3(0, 0, half.Z))));
+            return Math.Abs(at.X - middle.X) <= Math.Abs(a.X) + Math.Abs(b.X) + Math.Abs(c.X) + reach + 1e-3f
+                   && Math.Abs(at.Y - middle.Y) <= Math.Abs(a.Y) + Math.Abs(b.Y) + Math.Abs(c.Y) + reach + 1e-3f;
+        }
+
+        bool IsInFace(SceneMesh mesh, SceneFace face)
+        {
+            for (var i = 0; i < face.Triangles.Length; i += 3)
+            {
+                if (Contains(World(mesh.Points[face.Corners[face.Triangles[i]]]), World(mesh.Points[face.Corners[face.Triangles[i + 1]]]),
+                        World(mesh.Points[face.Corners[face.Triangles[i + 2]]]), at))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    // Everything relative to the shape, so that only the ray has to be turned.
+    private static (int Part, float Distance)? FindSpatial(SceneShape shape, Pose pose, MapRay ray)
+    {
+        ray = new MapRay(Turned.Back(pose.Rotation, ray.Origin - pose.Position), Turned.Back(pose.Rotation, ray.Direction));
+        var (nearest, part) = (float.PositiveInfinity, -1);
+        for (var i = 0; i < shape.BoxBlocks.Length; i++)
+        {
+            if (!MeetsBox(ray, shape.BoxBlocks[i].Min, shape.BoxBlocks[i].Max))
+            {
+                continue;
+            }
+
+            foreach (ref readonly var box in BlockOf(shape.Boxes, i, SceneShape.BoxesInBlock))
+            {
+                Take(DistanceToBox(ray, box), (int)box.Part);
+            }
+        }
+
+        foreach (var mesh in shape.Meshes)
+        {
+            foreach (var face in mesh.Faces)
+            {
+                // The back of a face is not drawn, so it cannot be clicked: one looks through it.
+                if (Vector3.Dot(face.Normal, ray.Direction) >= 0)
+                {
+                    continue;
+                }
+
+                for (var i = 0; i < face.Triangles.Length; i += 3)
+                {
+                    Take(Distance(ray, mesh.Points[face.Corners[face.Triangles[i]]], mesh.Points[face.Corners[face.Triangles[i + 1]]],
+                        mesh.Points[face.Corners[face.Triangles[i + 2]]]), mesh.Part);
+                }
+            }
+        }
+
+        return part < 0 ? null : (part, nearest);
+
+        void Take(float distance, int of)
+        {
+            if (distance < nearest || (distance == nearest && of < part))
+            {
+                (nearest, part) = (distance, of);
+            }
+        }
+    }
+
+    // Where a ray enters a box. From inside one looks through its sides.
+    private static float DistanceToBox(MapRay ray, in SceneBox box)
+    {
+        var origin = Turned.Back(box.Rotation, ray.Origin - box.Center);
+        var direction = Turned.Back(box.Rotation, ray.Direction);
+        var (enter, leave) = (float.NegativeInfinity, float.PositiveInfinity);
+        for (var axis = 0; axis < 3; axis++)
+        {
+            var half = box.Size[axis] * 0.5f;
+            if (Math.Abs(direction[axis]) < 1e-12f)
+            {
+                if (Math.Abs(origin[axis]) > half)
+                {
+                    return float.PositiveInfinity;
+                }
+
+                continue;
+            }
+
+            var (a, b) = ((-half - origin[axis]) / direction[axis], (half - origin[axis]) / direction[axis]);
+            (enter, leave) = (Math.Max(enter, Math.Min(a, b)), Math.Min(leave, Math.Max(a, b)));
+        }
+
+        return enter <= leave && enter >= 0 ? enter : float.PositiveInfinity;
+    }
+
+    private static bool IsInside(SceneShape shape, Pose pose, MapView view, Vector2 min, Vector2 max, bool whole)
+    {
+        Span<Vector2> corners = stackalloc Vector2[8];
+        switch (Look(shape.Bounds.Min, shape.Bounds.Max, corners))
+        {
+            case Place.Outside: return false;
+            case Place.Inside: return true;
+        }
+
+        var touches = false;
+        for (var i = 0; i < shape.BoxBlocks.Length; i++)
+        {
+            var block = Look(shape.BoxBlocks[i].Min, shape.BoxBlocks[i].Max, corners);
+            if (block == Place.Inside)
+            {
+                touches = true;
+                continue;
+            }
+
+            if (block == Place.Outside)
+            {
+                if (whole)
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            foreach (ref readonly var box in BlockOf(shape.Boxes, i, SceneShape.BoxesInBlock))
+            {
+                box.At(pose, out var center, out var x, out var y, out var z);
+                for (var corner = 0; corner < 8; corner++)
+                {
+                    if (!view.TryToScreen(center + x * Sign(corner, 1) + y * Sign(corner, 2) + z * Sign(corner, 4), out corners[corner]))
+                    {
+                        return false;
+                    }
+                }
+
+                if (whole && !AllInside(corners, min, max))
+                {
+                    return false;
+                }
+
+                touches = touches || (!whole && CrossesBox(corners, min, max));
+            }
+        }
+
+        foreach (var mesh in shape.Meshes)
+        {
+            var points = new Vector2[mesh.Points.Length];
+            for (var i = 0; i < points.Length; i++)
+            {
+                if (!view.TryToScreen(pose.ToWorld(mesh.Points[i]).ToVector3(), out points[i]))
+                {
+                    return false;
+                }
+            }
+
+            if (whole && !AllInside(points, min, max))
+            {
+                return false;
+            }
+
+            touches = touches || (!whole && Array.Exists(mesh.Edges, edge => Crosses(points[edge.From], points[edge.To], min, max)));
+        }
+
+        return whole || touches;
+
+        // What is in a box is on the screen between its corners. That says nothing when a part of the box is behind the viewer.
+        Place Look(Vector3 low, Vector3 high, Span<Vector2> at)
+        {
+            var (left, right) = (new Vector2(float.PositiveInfinity), new Vector2(float.NegativeInfinity));
+            for (var corner = 0; corner < 8; corner++)
+            {
+                var point = new Vector3((corner & 1) == 0 ? low.X : high.X, (corner & 2) == 0 ? low.Y : high.Y, (corner & 4) == 0 ? low.Z : high.Z);
+                if (!view.TryToScreen(pose.Position + Turned.By(pose.Rotation, point), out at[corner]))
+                {
+                    return Place.Unknown;
+                }
+
+                (left, right) = (Vector2.Min(left, at[corner]), Vector2.Max(right, at[corner]));
+            }
+
+            return left.X >= min.X && left.Y >= min.Y && right.X <= max.X && right.Y <= max.Y ? Place.Inside
+                : left.X > max.X || left.Y > max.Y || right.X < min.X || right.Y < min.Y ? Place.Outside
+                : Place.Unknown;
+        }
+    }
+
+    private enum Place
+    {
+        Unknown,
+        Inside,
+        Outside
+    }
+
+    private static ReadOnlySpan<T> BlockOf<T>(T[] items, int block, int length)
+    {
+        return items.AsSpan(block * length, Math.Min(length, items.Length - block * length));
+    }
+
+    private static float Sign(int corner, int axis)
+    {
+        return (corner & axis) == 0 ? -1 : 1;
+    }
+
+    // Corners are numbered by their sides, so a line leads from each to those that differ in one bit.
+    private static bool TouchesBox(ReadOnlySpan<Vector2> corners, Vector2 at, float reach)
+    {
+        for (var axis = 1; axis < 8; axis <<= 1)
+        {
+            for (var corner = 0; corner < 8; corner++)
+            {
+                if ((corner & axis) == 0 && Distance(at, corners[corner], corners[corner | axis]) <= reach)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool CrossesBox(ReadOnlySpan<Vector2> corners, Vector2 min, Vector2 max)
+    {
+        for (var axis = 1; axis < 8; axis <<= 1)
+        {
+            for (var corner = 0; corner < 8; corner++)
+            {
+                if ((corner & axis) == 0 && Crosses(corners[corner], corners[corner | axis], min, max))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsInBox(ReadOnlySpan<Vector2> corners, Vector2 at)
+    {
+        for (var axis = 1; axis < 8; axis <<= 1)
+        {
+            var (across, along) = (axis == 1 ? 2 : 1, axis == 4 ? 2 : 4);
+            foreach (var side in (ReadOnlySpan<int>)[0, axis])
+            {
+                if (Contains(corners[side], corners[side | across], corners[side | across | along], at)
+                    || Contains(corners[side], corners[side | across | along], corners[side | along], at))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     private static IEnumerable<SceneObject> Visible(MapScene scene)
@@ -228,13 +580,13 @@ public static class ScenePicker
         }
     }
 
-    private static bool MeetsBox(MapRay ray, SceneObject item)
+    private static bool MeetsBox(MapRay ray, Vector3 min, Vector3 max)
     {
         float start = 0, end = float.PositiveInfinity;
         for (var axis = 0; axis < 3; axis++)
         {
             var direction = ray.Direction[axis];
-            var (low, high) = (item.DrawnBounds.Min[axis] - ray.Origin[axis], item.DrawnBounds.Max[axis] - ray.Origin[axis]);
+            var (low, high) = (min[axis] - ray.Origin[axis], max[axis] - ray.Origin[axis]);
             if (Math.Abs(direction) < 1e-9f)
             {
                 if (low > 0 || high < 0)

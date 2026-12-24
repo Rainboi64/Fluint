@@ -320,10 +320,10 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         }
 
         // What is in a copy belongs to its prefab, and what has grown to its flow.
-        var solids = Parts(map, objects).Where(item => item.Kind is not (LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece) && item.Class == null && item.Faces.Length > 0).ToList();
+        var solids = Parts(map, objects).Where(item => item.Kind is not (LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece) && item.Class == null && item.HasGeometry).ToList();
         if (solids.Count > 0)
         {
-            var used = solids.SelectMany(item => item.Faces).Select(face => face.Material).Distinct().Take(2).ToList();
+            var used = solids.SelectMany(item => item.Materials).Distinct().Take(2).ToList();
             var material = used.Count == 1 ? used[0] : "";
             if (ui.Choice($"material.{key}", ref material, Materials(map), Text("details.material", "Material"), true, NoneOr(used.Count)))
             {
@@ -686,7 +686,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
 
     private static List<string> Materials(MapController map)
     {
-        return map.Scene.Objects.Where(item => item.Class == null).SelectMany(item => item.Faces).Select(face => face.Material)
+        return map.Scene.Objects.Where(item => item.Class == null).SelectMany(item => item.Materials)
             .Concat(map.Materials?.All.Select(material => material.Name) ?? []).Append("").Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
 

@@ -183,8 +183,9 @@ public sealed class MapScene(ISolidTriangulator triangulator)
 
     private Task<SceneShape> ShapeOf(PrefabContent content, LevelObjectKind kind)
     {
+        // Boxes are quick. What has other shapes in it takes much longer.
         const int many = 200;
-        return kind is LevelObjectKind.Living or LevelObjectKind.Piece && content.Pieces.Length > many ? Task.Run(() => SceneShape.Of(content, triangulator)) : Task.FromResult(SceneShape.Of(content, triangulator));
+        return kind is LevelObjectKind.Living or LevelObjectKind.Piece && content.Pieces.Length > many && content.Pieces.Any(piece => piece.Box == null) ? Task.Run(() => SceneShape.Of(content, triangulator)) : Task.FromResult(SceneShape.Of(content, triangulator));
     }
 
     /// <summary>The box around objects; a group stands for what is in it.</summary>
