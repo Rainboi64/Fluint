@@ -259,6 +259,13 @@ internal sealed class World
         return Dice.Mix(Mix(print, pose.Position), pose.Direction);
     }
 
+    public static ulong AddTo(ulong print, SpaceForm form)
+    {
+        var turn = form.Pose.Rotation;
+        print = Dice.Mix(Dice.Mix(Dice.Mix(Dice.Mix(Mix(print, form.Pose.Position), turn.X), turn.Y), turn.Z), turn.W);
+        return Dice.Mix(Mix(print, form.Size), form.Name.Path);
+    }
+
     private static ulong Mix(ulong print, Vector3 vector)
     {
         return Dice.Mix(Dice.Mix(Dice.Mix(print, vector.X), vector.Y), vector.Z);

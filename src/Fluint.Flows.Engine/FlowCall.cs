@@ -40,6 +40,11 @@ internal sealed class PartResult
         get;
     } = [];
 
+    public List<GrownPiece> Pieces
+    {
+        get;
+    } = [];
+
     public List<(PlanNode Node, long After)> Wakes
     {
         get;
@@ -58,12 +63,15 @@ internal sealed class PartResult
         }
 
         Requests.Clear();
+        Pieces.Clear();
         Later.Clear();
         Wakes.Clear();
     }
 }
 
-internal readonly record struct LaterThing(int Port, long After, FlowKind Kind, int Id, double Value, FlowPose Pose);
+internal readonly record struct LaterThing(int Port, long After, FlowKind Kind, int Id, double Value, FlowPose Pose, SpaceForm? Form);
+
+internal readonly record struct GrownPiece(PlanNode Node, SpaceForm Form, string Prefab, string Material);
 
 /// <summary>A box in use: its view of the run, and its outputs. Each core has its own for every box.</summary>
 internal sealed class FlowCall : IFlow, IFlowChanges, IFlowGrid
@@ -100,9 +108,11 @@ internal sealed class FlowCall : IFlow, IFlowChanges, IFlowGrid
 
     public CancellationToken Stopping => _run.Stopping;
 
+    public GrownFrom? GrownFrom => _run.GrownFrom;
+
     public IFlowGrid Grid => _run.Grid == null ? throw Mistake("The flow has no grid.", "Add one to its first line.") : this;
 
-    public IFlowChanges Change => _node.Type.ChangesLevel
+    public IFlowChanges Change => _node.Type.ChangesLevel || _node.Type.Grows
         ? this
         : throw Mistake("It wants to change the level but does not say so.", "Its class needs [ChangesLevel].");
 
@@ -143,7 +153,7 @@ internal sealed class FlowCall : IFlow, IFlowChanges, IFlowGrid
             : throw Mistake($"What goes out through \"{port}\" has to be sent with flow.After.", "This is a mistake in the box.");
     }
 
-    public void SendLater(string port, double seconds, FlowKind kind, int id, double value, in FlowPose pose)
+    public void SendLater(string port, double seconds, FlowKind kind, int id, double value, in FlowPose pose, SpaceForm? form = null)
     {
         var index = Find(_node.Type.Outputs, port);
         if (!_node.Type.Outputs[index].Later)
@@ -152,13 +162,14 @@ internal sealed class FlowCall : IFlow, IFlowChanges, IFlowGrid
         }
 
         var target = _node.Outputs[index];
-        if (kind != target.Kind && target.Kind is not (FlowKind.Number or FlowKind.Place))
+        if ((kind != target.Kind && target.Kind is not (FlowKind.Number or FlowKind.Place)) || (target.Kind == FlowKind.Space && form == null))
         {
             throw Mistake($"{target.Label} sends {target.Kind} and not {kind}.", "This is a mistake in the box.");
         }
 
         CheckCount(_result.Later.Count);
-        _result.Later.Add(new LaterThing(target.Index, After(seconds), target.Kind, id, value, target.Kind is FlowKind.Block or FlowKind.Place ? pose : default));
+        _result.Later.Add(new LaterThing(target.Index, After(seconds), target.Kind, id, value, target.Kind is FlowKind.Block or FlowKind.Place ? pose : default,
+            target.Kind == FlowKind.Space ? form : null));
     }
 
     public void WakeAfter(double seconds)
@@ -282,6 +293,35 @@ internal sealed class FlowCall : IFlow, IFlowChanges, IFlowGrid
         Ask(new Request(RequestKind.Show, _node, Shapes: [.. shapes]));
     }
 
+    void IFlowChanges.Grow(in Space space, string material, string prefab)
+    {
+        ArgumentNullException.ThrowIfNull(material);
+        ArgumentNullException.ThrowIfNull(prefab);
+        if (!_node.Type.Grows || _run.GrownFrom == null)
+        {
+            throw Mistake("It wants to grow a piece of a living object, but the flow runs on a level.", _node.Type.Grows ? "Use grow of level-edit." : "Its class needs [Grows].");
+        }
+
+        var (place, size) = (space.Place, space.Size);
+        if (!IsFinite(place.Position) || !float.IsFinite(place.Rotation.X + place.Rotation.Y + place.Rotation.Z + place.Rotation.W) || !IsFinite(size))
+        {
+            throw Mistake($"The piece \"{space.Name}\" needs finite numbers.", null);
+        }
+
+        if (size.X < 0.001 || size.Y < 0.001 || size.Z < 0.001)
+        {
+            throw Mistake($"The piece \"{space.Name}\" would be less than 1 mm large.", "Give the space a size first, or stop before it gets this small.");
+        }
+
+        if (space.Name.Path.Length > PieceName.Longest)
+        {
+            throw Mistake("The name of a piece has become too long.", "Is it growing without end?");
+        }
+
+        CheckCount(_result.Pieces.Count);
+        _result.Pieces.Add(new GrownPiece(_node, space.Form, prefab, material));
+    }
+
     private static bool IsFinite(Vector3 vector)
     {
         return float.IsFinite(vector.X) && float.IsFinite(vector.Y) && float.IsFinite(vector.Z);
@@ -323,6 +363,11 @@ internal sealed class FlowCall : IFlow, IFlowChanges, IFlowGrid
 
     private void Ask(in Request request)
     {
+        if (_run.GrownFrom != null)
+        {
+            throw Mistake("It wants to change the level, but the flow grows a living object, which only consists of its own pieces.", null);
+        }
+
         CheckCount(_result.Requests.Count);
         _result.Requests.Add(request);
     }

@@ -35,6 +35,7 @@ internal sealed class NodeType
         Outputs = [.. ports.OfType<IFlowOutAttribute>().Select(port => DescribePort((FlowPortAttribute)port) with { Later = port.Later })];
         Reach = type.GetCustomAttribute<ReachAttribute>(false);
         ChangesLevel = type.IsDefined(typeof(ChangesLevelAttribute), false);
+        Grows = type.IsDefined(typeof(GrowsAttribute), false);
         RunsOnce = type.IsDefined(typeof(RunsOnceAttribute), false);
         Settings = _settings == null ? [] : [.. Properties().Select(property => Describe(property, Activator.CreateInstance(_settings)!))];
         Info = new FlowNodeInfo(attribute.Name, attribute.Description, Inputs, Outputs, Settings, Reach != null, ChangesLevel, false);
@@ -76,6 +77,11 @@ internal sealed class NodeType
     }
 
     public bool ChangesLevel
+    {
+        get;
+    }
+
+    public bool Grows
     {
         get;
     }

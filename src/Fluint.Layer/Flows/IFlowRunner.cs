@@ -202,6 +202,27 @@ public sealed class FlowLimits : IConfiguration
         set;
     } = 16;
 
+    /// <summary>Pieces of one living object.</summary>
+    public int Pieces
+    {
+        get;
+        set;
+    } = 20_000;
+
+    /// <summary>How long one living object may take to grow, on this computer.</summary>
+    public double SecondsToGrow
+    {
+        get;
+        set;
+    } = 30;
+
+    /// <summary>In how many steps it may grow. This is what ends a flow that goes around in a circle.</summary>
+    public int StepsToGrow
+    {
+        get;
+        set;
+    } = 10_000;
+
     /// <summary>Boxes, those inside of boxes included.</summary>
     public int Boxes
     {

@@ -28,7 +28,10 @@ public enum FlowKind
     Block,
 
     /// <summary>A cell of the grid.</summary>
-    Cell
+    Cell,
+
+    /// <summary>A room that something can grow in: a place with a tilt, a size and a name.</summary>
+    Space
 }
 
 /// <summary>Where a thing is and where it looks.</summary>
@@ -78,6 +81,12 @@ public interface IFlowThing<TSelf> where TSelf : struct, IFlowThing<TSelf>
 
     static abstract TSelf Create(IFlow flow, FlowKind kind, int id, double value, in FlowPose pose);
 
+    /// <summary>The same with what only a <see cref="Space" /> has.</summary>
+    static virtual TSelf Create(IFlow flow, FlowKind kind, int id, double value, in FlowPose pose, SpaceForm? form)
+    {
+        return TSelf.Create(flow, kind, id, value, pose);
+    }
+
     FlowKind Kind
     {
         get;
@@ -99,10 +108,13 @@ public interface IFlowThing<TSelf> where TSelf : struct, IFlowThing<TSelf>
     {
         get;
     }
+
+    /// <summary>Null for everything but a <see cref="Space" />.</summary>
+    SpaceForm? Form => null;
 }
 
 /// <summary>A thing of any kind, for boxes that only look at the value or the place.</summary>
-public readonly struct Thing(IFlow flow, FlowKind kind, int id, double value, FlowPose pose) : IFlowThing<Thing>
+public readonly struct Thing(IFlow flow, FlowKind kind, int id, double value, FlowPose pose, SpaceForm? form = null) : IFlowThing<Thing>
 {
     public static FlowKind PortKind => FlowKind.Any;
 
@@ -112,14 +124,21 @@ public readonly struct Thing(IFlow flow, FlowKind kind, int id, double value, Fl
 
     public double Value { get; } = value;
 
-    public FlowPose Pose => Kind == FlowKind.Cell ? flow.Grid.Info.PoseOf(Id) : pose;
+    public FlowPose Pose => Kind == FlowKind.Cell ? flow.Grid.Info.PoseOf(Id) : form == null ? pose : new FlowPose(form.Pose.Position, 0);
+
+    public SpaceForm? Form => form;
 
     /// <summary>The cell it is in, or -1 outside of the grid.</summary>
-    public int CellId => Kind == FlowKind.Cell ? Id : flow.Grid.Info.CellAt(pose.Position);
+    public int CellId => Kind == FlowKind.Cell ? Id : flow.Grid.Info.CellAt(Pose.Position);
 
     public static Thing Create(IFlow flow, FlowKind kind, int id, double value, in FlowPose pose)
     {
         return new Thing(flow, kind, id, value, pose);
+    }
+
+    public static Thing Create(IFlow flow, FlowKind kind, int id, double value, in FlowPose pose, SpaceForm? form)
+    {
+        return new Thing(flow, kind, id, value, pose, form);
     }
 }
 

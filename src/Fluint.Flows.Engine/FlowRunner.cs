@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using Fluint.Layer;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
@@ -30,43 +31,41 @@ namespace Fluint.Flows.Engine;
 /// </remarks>
 public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
 {
-    private readonly IConfigurationManager? _configuration;
+    // For looking whether a living object would grow at all.
+    private const double SecondsToTry = 3;
+
     private readonly IMainThreadDispatcher? _dispatcher;
     private readonly ILevelEditor? _editor;
-    private readonly IFlowFormat _format;
+    private readonly IFlowCalculator? _calculator;
+    private readonly FlowFinder _flows;
     private readonly IFlowGridFactory _grids;
     private readonly ILocalizationManager? _language;
-    private readonly IVirtualFileSystem? _project;
-
     // The run belongs to the level: when nobody has the level any more, both go.
     private readonly ConditionalWeakTable<LevelDocument, FlowRun> _runs = [];
     private readonly IFlowScheduler _scheduler;
-    private readonly InstancedView<Dictionary<string, NodeType>> _types;
 
     public FlowRunner(ModulePacket packet, IFlowFormat format, IFlowGridFactory grids, IFlowScheduler scheduler, ILevelEditor? editor = null,
         IVirtualFileSystem? project = null, IMainThreadDispatcher? dispatcher = null, ILocalizationManager? language = null,
-        IConfigurationManager? configuration = null)
+        IConfigurationManager? configuration = null, IFlowCalculator? calculator = null)
     {
-        _types = packet.ViewInstances(NodeType.Find);
-        _format = format;
+        _flows = new FlowFinder(packet, format, project, configuration);
+        _calculator = calculator;
         _grids = grids;
         _scheduler = scheduler;
         _editor = editor;
-        _project = project;
         _dispatcher = dispatcher;
         _language = language;
-        _configuration = configuration;
     }
 
     public IReadOnlyList<FlowNodeInfo> GetNodes()
     {
-        var types = _types.Value;
+        var types = _flows.Types;
         var nodes = types.Values.Select(type => type.Info).ToList();
-        foreach (var file in _project == null ? [] : FlowFiles.In(_project))
+        foreach (var file in _flows.Files())
         {
             try
             {
-                nodes.Add(FlowCompiler.Describe(file.Path, Load(file.Path), types));
+                nodes.Add(FlowCompiler.Describe(file.Path, _flows.Load(file.Path), types));
             }
             catch (LevelEditException exception)
             {
@@ -79,15 +78,13 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
 
     public IReadOnlyList<FlowProblem> Check(string path)
     {
-        Compile(path, Load(path), LimitsOf(null), out _, out var problems);
-        return problems;
+        return Check(path, _flows.Load(path));
     }
 
     public IReadOnlyList<FlowProblem> Check(FlowDocument flow)
     {
         ArgumentNullException.ThrowIfNull(flow);
-        Compile(null, flow, LimitsOf(null), out _, out var problems);
-        return problems;
+        return Check(null, flow);
     }
 
     public FlowStatus Start(LevelSession session, FlowStart start)
@@ -99,9 +96,11 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
             throw new LevelEditException("flow_running", $"The flow \"{running.StartedWith.Path}\" is running on this level.", "Stop it first with flow-stop.");
         }
 
-        var limits = LimitsOf(start.Limits);
-        var plan = Compile(start.Path, start.Flow ?? Load(start.Path), limits, out var inside, out var problems) ?? throw Invalid(start.Path, problems);
-        return Begin(session, start, plan, inside, limits);
+        var limits = _flows.LimitsOf(start.Limits);
+        var plan = _flows.Compile(start.Path, start.Flow ?? _flows.Load(start.Path), limits, out var inside, out var problems) ?? throw FlowFinder.Invalid(start.Path, problems);
+        return plan.Grows == null
+            ? Begin(session, start, plan, inside, limits)
+            : throw new LevelEditException("flow_grows", $"\"{start.Path}\" grows a living object, because it has the box \"{plan.Grows.Name}\". It does not run on a level.", "Put one into the level with the operation grow of level-edit.");
     }
 
     public FlowStatus Step(LevelDocument level, int ticks)
@@ -164,14 +163,14 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
             }
         }
 
-        var limits = LimitsOf(run.StartedWith.Limits);
+        var limits = _flows.LimitsOf(run.StartedWith.Limits);
         var rejected = run.Status().Rejected;
         var flow = run.Flow;
         if (before.HasEnded && !run.IsUnsaved && run.StartedWith.Flow == null)
         {
             try
             {
-                flow = Load(run.StartedWith.Path);
+                flow = _flows.Load(run.StartedWith.Path);
             }
             catch (LevelEditException exception)
             {
@@ -179,14 +178,14 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
             }
         }
 
-        var plan = Compile(run.StartedWith.Path, flow, limits, out var inside, out var problems);
+        var plan = _flows.Compile(run.StartedWith.Path, flow, limits, out var inside, out var problems);
         if (plan == null)
         {
             // Its file is wrong now. What it ran with was right once, and is still here.
             rejected = problems;
             inside = run.Inside;
-            plan = new FlowCompiler(_types.Value, path => run.Inside.GetValueOrDefault(path) ?? Load(path), limits).Compile(run.StartedWith.Path, run.Flow, out problems)
-                   ?? throw Invalid(run.StartedWith.Path, problems);
+            plan = new FlowCompiler(_flows.Types, path => run.Inside.GetValueOrDefault(path) ?? _flows.Load(path), limits).Compile(run.StartedWith.Path, run.Flow, out problems)
+                   ?? throw FlowFinder.Invalid(run.StartedWith.Path, problems);
         }
 
         var start = run.StartedWith with { Speed = before.Speed, Ticks = before.State == FlowState.Paused ? 0 : run.StartedWith.Ticks };
@@ -251,15 +250,36 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
         _runs.Clear();
     }
 
-    private ILevelEditor Editor => _editor ?? throw new LevelEditException("not_loaded", $"This needs {nameof(ILevelEditor)}, which no loaded module provides.");
-
-    private static LevelEditException Invalid(string path, IReadOnlyList<FlowProblem> problems)
+    /// <summary>What can be seen without running it. Whether pieces have names shows only when they grow, so that is tried.</summary>
+    private IReadOnlyList<FlowProblem> Check(string? path, FlowDocument flow)
     {
-        var errors = problems.Where(problem => problem.IsError).ToList();
-        var first = errors[0];
-        return new LevelEditException("invalid_flow", $"\"{path}\" cannot run. {(first.Box.Length > 0 ? $"{first.Box}: " : "")}{first.Message}{(errors.Count > 1 ? $" There are {errors.Count - 1} more errors; flow-check shows them." : "")}",
-            first.Hint);
+        var limits = _flows.LimitsOf(null);
+        var plan = _flows.Compile(path, flow, limits, out _, out var problems);
+        if (plan?.Grows == null || _calculator == null)
+        {
+            return problems;
+        }
+
+        limits.SecondsToGrow = Math.Min(limits.SecondsToGrow, SecondsToTry);
+        try
+        {
+            return [.. problems, .. _calculator.Grow(new FlowGrowth(path ?? "", 1, PropertyMap.Empty, GrownFrom.Point) { Flow = flow, Limits = limits }, null, CancellationToken.None).Warnings];
+        }
+        catch (FlowException exception)
+        {
+            return [new FlowProblem(exception.Box, exception.Message, exception.Hint), .. problems];
+        }
+        catch (LevelEditException exception)
+        {
+            return [new FlowProblem("", exception.Message, exception.Hint), .. problems];
+        }
+        catch (OperationCanceledException)
+        {
+            return problems;
+        }
     }
+
+    private ILevelEditor Editor => _editor ?? throw new LevelEditException("not_loaded", $"This needs {nameof(ILevelEditor)}, which no loaded module provides.");
 
     private FlowStatus Begin(LevelSession session, FlowStart start, FlowPlan plan, IReadOnlyDictionary<string, FlowDocument> inside, FlowLimits limits)
     {
@@ -279,7 +299,7 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
         IReadOnlyList<FlowProblem> problems;
         try
         {
-            plan = Compile(run.StartedWith.Path, flow ?? Load(run.StartedWith.Path), LimitsOf(run.StartedWith.Limits), out inside, out problems);
+            plan = _flows.Compile(run.StartedWith.Path, flow ?? _flows.Load(run.StartedWith.Path), _flows.LimitsOf(run.StartedWith.Limits), out inside, out problems);
         }
         catch (LevelEditException exception)
         {
@@ -306,57 +326,10 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
         foreach (var run in runs)
         {
             // From what was read before: whether a file was changed meanwhile has nothing to do with the module.
-            var plan = new FlowCompiler(_types.Value, path => run.Inside.GetValueOrDefault(path) ?? Load(path), LimitsOf(run.StartedWith.Limits))
+            var plan = new FlowCompiler(_flows.Types, path => run.Inside.GetValueOrDefault(path) ?? _flows.Load(path), _flows.LimitsOf(run.StartedWith.Limits))
                 .Compile(run.StartedWith.Path, run.Flow, out var problems);
             run.GoOn(plan, [.. problems.Where(problem => problem.IsError)]);
         }
-    }
-
-    private FlowPlan? Compile(string? path, FlowDocument flow, FlowLimits limits, out IReadOnlyDictionary<string, FlowDocument> inside, out IReadOnlyList<FlowProblem> problems)
-    {
-        var read = new Dictionary<string, FlowDocument>(StringComparer.Ordinal);
-        inside = read;
-        return new FlowCompiler(_types.Value, LoadOnce, limits).Compile(path, flow, out problems);
-
-        FlowDocument LoadOnce(string other)
-        {
-            if (!read.TryGetValue(other, out var document))
-            {
-                read.Add(other, document = Load(other));
-            }
-
-            return document;
-        }
-    }
-
-    private FlowDocument Load(string path)
-    {
-        var project = _project ?? throw new LevelEditException("not_loaded", $"This needs {nameof(IVirtualFileSystem)}, which no loaded module provides.");
-        if (!FlowFiles.IsFlow(path))
-        {
-            throw new LevelEditException("invalid_path", $"\"{path}\" does not end in {FlowFiles.Extension}.", "A flow is a file like \"flows/life.flow\".");
-        }
-
-        if (project.Find(path) is not { IsFolder: false })
-        {
-            var known = FlowFiles.In(project).Select(file => file.Path).ToList();
-            throw new LevelEditException("no_file", $"There is no flow \"{path}\".", known.Count == 0 ? "The project has no flows yet. Write one with file-write." : $"There are {string.Join(", ", known)}.");
-        }
-
-        return _format.Read(path, project.Read(path));
-    }
-
-    private FlowLimits LimitsOf(FlowLimits? own)
-    {
-        var limits = own ?? _configuration?.Get<FlowLimits>() ?? new FlowLimits();
-
-        // A person can write anything into the file. With 0 or less no flow would run at all.
-        return new FlowLimits
-        {
-            Cores = limits.Cores, Boxes = Math.Max(1, limits.Boxes), Cells = Math.Max(1, limits.Cells), Depth = Math.Max(1, limits.Depth),
-            MadeObjects = Math.Max(0, limits.MadeObjects), SecondsPerTick = limits.SecondsPerTick > 0 ? limits.SecondsPerTick : 10,
-            ThingsPerWire = Math.Max(1, limits.ThingsPerWire), WaitingThings = Math.Max(1, limits.WaitingThings)
-        };
     }
 
     private FlowRun? Find(LevelDocument level)

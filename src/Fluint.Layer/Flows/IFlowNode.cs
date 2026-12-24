@@ -130,6 +130,13 @@ public sealed class ReachAttribute : Attribute
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class ChangesLevelAttribute : Attribute;
 
+/// <summary>
+///     The box makes pieces of living objects with <see cref="IFlowChanges.Grow" />. A flow with such a box does not run on a level: it
+///     is what an object with <see cref="Levels.Grown" /> grows by.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class GrowsAttribute : Attribute;
+
 /// <summary>For a box without inputs: call it only at the start, and when it asks with <see cref="IFlow.WakeAfter" />, not on every beat.</summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class RunsOnceAttribute : Attribute;

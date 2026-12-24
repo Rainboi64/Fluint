@@ -27,10 +27,19 @@ internal sealed class Waiting
 
     public long? Next => _times.TryPeek(out var time, out _) ? time : null;
 
-    public void Add(long time, PlanPort port, int id, double value, in FlowPose pose)
+    public void Add(long time, PlanPort port, int id, double value, in FlowPose pose, SpaceForm? form)
     {
         ref var output = ref At(time).PortOf(port.Index);
-        (output ??= new FlowOutput(port.Label, port.Kind, int.MaxValue)).Send(id, value, pose);
+        output ??= new FlowOutput(port.Label, port.Kind, int.MaxValue);
+        if (form != null)
+        {
+            output.Send(form, value);
+        }
+        else
+        {
+            output.Send(id, value, pose);
+        }
+
         Count++;
     }
 
@@ -84,7 +93,8 @@ internal sealed class Waiting
                     var things = output.Look();
                     for (var thing = 0; thing < things.Count; thing++)
                     {
-                        moved.Add(time, port, things.IdOf(thing), things.Values[thing], things.Poses.IsEmpty ? default : things.Poses[thing]);
+                        moved.Add(time, port, things.IdOf(thing), things.Values[thing], things.Poses.IsEmpty ? default : things.Poses[thing],
+                            port.Kind != FlowKind.Space ? null : things.Forms[thing]);
                     }
                 }
             }
@@ -99,6 +109,22 @@ internal sealed class Waiting
         }
 
         return moved;
+    }
+
+    /// <summary>The port for which the most is waiting. When something does not end, it is most likely because of this one.</summary>
+    public string? Fullest(FlowPlan plan)
+    {
+        var counts = new long[plan.Ports.Length];
+        foreach (var moment in _moments.Values)
+        {
+            for (var i = 0; i < moment.Ports.Length; i++)
+            {
+                counts[i] += moment.Ports[i]?.Count ?? 0;
+            }
+        }
+
+        var most = counts.DefaultIfEmpty().Max();
+        return most > 0 ? plan.Ports[Array.IndexOf(counts, most)].Node.Name : _moments.Values.SelectMany(moment => moment.Wakes).Select(wake => plan.Nodes[wake].Name).FirstOrDefault();
     }
 
     public ulong AddTo(ulong print)
@@ -123,6 +149,7 @@ internal sealed class Waiting
                 {
                     print = Dice.Mix(Dice.Mix(print, (ulong)things.IdOf(thing)), BitConverter.DoubleToUInt64Bits(things.Values[thing]));
                     print = things.Poses.IsEmpty ? print : World.AddTo(print, things.Poses[thing]);
+                    print = things.Forms.IsEmpty ? print : World.AddTo(print, things.Forms[thing]);
                 }
             }
         }

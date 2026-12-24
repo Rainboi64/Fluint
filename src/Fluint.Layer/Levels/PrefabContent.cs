@@ -98,6 +98,18 @@ public sealed class PrefabContent
         _pieces = [new LevelPiece(StableId.None, "placeholder", Placeholder(), Pose.Identity, Pose.Identity) { IsPlaceholder = true }];
     }
 
+    /// <summary>What a living object has grown into. There is no file and no level behind it.</summary>
+    internal PrefabContent(ImmutableArray<LevelPiece> pieces, IReadOnlyList<string> problems)
+    {
+        (Path, Fingerprint, Links, Weight, _pieces, _problems) = ("", "", [], pieces.Length, pieces, problems);
+    }
+
+    /// <summary>What there is where somebody has removed a piece of a living object.</summary>
+    internal static PrefabContent Nothing
+    {
+        get;
+    } = new([], []);
+
     private PrefabContent(PrefabContent original, Vector3 factor) : this(original.Path, original.Fingerprint, original.Source!, original.Links, original.Weight)
     {
         (_original, _factor) = (original, factor);
@@ -123,6 +135,16 @@ public sealed class PrefabContent
     public LevelDocument? Source
     {
         get;
+    }
+
+    /// <summary>Whether something in it, or in a prefab in it, is alive.</summary>
+    public bool HasLiving => Source is { } source && (source.Growths.HasAny || Links.Any(link => source.Prefabs.Contents.GetValueOrDefault(link)?.HasLiving == true));
+
+    /// <summary>The version of what lives in it when this was put together. With another one it looks different.</summary>
+    public long GrowthVersion
+    {
+        get;
+        init;
     }
 
     /// <summary>Why the prefab cannot be shown, as a sentence, or null.</summary>
@@ -210,8 +232,13 @@ public sealed class PrefabContent
     // A cube of a metre that stands where the prefab would. Its material has a colour that nobody overlooks.
     private static Solid Placeholder()
     {
-        var builder = new SolidBuilder { Material = PlaceholderMaterial };
-        var c = new LevelBounds(new Vector3(-0.5f, 0, -0.5f), new Vector3(0.5f, 1, 0.5f)).Corners().Select(corner => builder.AddVertex(corner)).ToArray();
+        return Box(new LevelBounds(new Vector3(-0.5f, 0, -0.5f), new Vector3(0.5f, 1, 0.5f)), PlaceholderMaterial);
+    }
+
+    internal static Solid Box(LevelBounds box, string material)
+    {
+        var builder = new SolidBuilder { Material = material };
+        var c = box.Corners().Select(corner => builder.AddVertex(corner)).ToArray();
         foreach (var side in (int[][])[[0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5], [0, 2, 3, 1], [4, 5, 7, 6]])
         {
             builder.AddFace(side.Select(corner => c[corner]).ToArray());
