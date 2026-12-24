@@ -282,7 +282,8 @@ public sealed class MapWindow : IDisposable
         ImGui.PopStyleVar();
         Panel("status", new Vector2(0, top + area.Y + 1), new Vector2(screen.Size.X, StatusHeight - 1), new Vector2(12, 6), DrawStatus);
 
-        _overlays?.Draw(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y - StatusHeight), IsAsking);
+        _overlays?.Draw(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y - StatusHeight), IsAsking,
+            !_approval.IsWaiting);
 
         // Closing the window with unsaved changes first asks here.
         window.AsksBeforeClosing = _workspace.Documents.Any(document => document.IsModified);

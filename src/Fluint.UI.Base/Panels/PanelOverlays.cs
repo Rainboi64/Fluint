@@ -72,13 +72,13 @@ public sealed class PanelOverlays : IPanelOverlays
         return true;
     }
 
-    public void Draw(Layer.Mathematics.Vector2 position, Layer.Mathematics.Vector2 size, bool isHeld = false)
+    public void Draw(Layer.Mathematics.Vector2 position, Layer.Mathematics.Vector2 size, bool isHeld = false, bool fades = true)
     {
         var (corner, space) = (new Vector2(position.X, position.Y), new Vector2(size.X, size.Y));
         var open = _overlays.Value.Where(IsOpen).Select(overlay => (Overlay: overlay, Place: PlaceOf(overlay))).ToList();
         foreach (var (overlay, place) in open.Where(entry => !entry.Place.TakesKeyboard))
         {
-            DrawLine(overlay, place, corner, space, isHeld);
+            DrawLine(overlay, place, corner, space, isHeld, fades);
         }
 
         foreach (var id in _news.Keys.Except(open.Select(entry => entry.Overlay.Id)).ToList())
@@ -163,7 +163,7 @@ public sealed class PanelOverlays : IPanelOverlays
         Hand?.GiveBack();
     }
 
-    private void DrawLine(IPanelOverlay overlay, OverlayPlace place, Vector2 corner, Vector2 size, bool isHeld)
+    private void DrawLine(IPanelOverlay overlay, OverlayPlace place, Vector2 corner, Vector2 size, bool isHeld, bool fades)
     {
         var (news, age) = _news.GetValueOrDefault(overlay.Id, (place.News, 0));
         age = news == place.News ? age : 0;
@@ -216,7 +216,7 @@ public sealed class PanelOverlays : IPanelOverlays
         }
 
         ImGui.EndDisabled();
-        var isWatched = isHeld || ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem);
+        var isWatched = isHeld || !fades || ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem);
         ImGui.End();
         ImGui.PopStyleVar();
         _news[overlay.Id] = (place.News, isWatched ? 0 : age + ImGui.GetIO().DeltaTime);

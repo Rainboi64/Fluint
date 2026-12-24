@@ -39,5 +39,9 @@ public interface IPanelOverlays : IModule
     /// <param name="position">The upper left corner of the window.</param>
     /// <param name="size">How large it is.</param>
     /// <param name="isHeld">True while a dialog has the person's attention: nothing can be used, and nothing fades.</param>
-    void Draw(Vector2 position, Vector2 size, bool isHeld = false);
+    /// <param name="fades">
+    ///     False while something waits for the person, such as the question whether code may run. The window says so, because no panel
+    ///     may know these questions: it could answer one.
+    /// </param>
+    void Draw(Vector2 position, Vector2 size, bool isHeld = false, bool fades = true);
 }

@@ -8,7 +8,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using Fluint.Layer.Approvals;
 using Fluint.Layer.Chat;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
@@ -30,7 +29,6 @@ public sealed class CommanderLine : IPanelOverlay
     // The part of an answer that is searched for its first sentence, on each change while it is written.
     private const int Beginning = 600;
 
-    private readonly IApprovalRequests? _approvals;
     private readonly InstancedView<IReadOnlyList<CommanderBox>> _box;
     private readonly IChats? _chats;
     private readonly ILocalizationManager? _texts;
@@ -44,10 +42,10 @@ public sealed class CommanderLine : IPanelOverlay
     private (long Version, StableId Answer) _shownFor;
     private FoundOutcome? _told;
 
-    public CommanderLine(ModulePacket packet, LevelWorkspace workspace, IChats? chats = null, IApprovalRequests? approvals = null, IPanelLayout? layout = null,
+    public CommanderLine(ModulePacket packet, LevelWorkspace workspace, IChats? chats = null, IPanelLayout? layout = null,
         ILocalizationManager? texts = null)
     {
-        (_workspace, _chats, _approvals, Layout, _texts) = (workspace, chats, approvals, layout, texts);
+        (_workspace, _chats, Layout, _texts) = (workspace, chats, layout, texts);
         _box = packet.ViewInstances<IReadOnlyList<CommanderBox>>(modules => [.. modules.OfType<CommanderBox>()]);
     }
 
@@ -57,8 +55,6 @@ public sealed class CommanderLine : IPanelOverlay
     }
 
     private ChatWorld World => _workspace.Chats;
-
-    private bool IsWaitingForPerson => _approvals?.Requests.Any(request => request.State == ApprovalState.Waiting) == true;
 
     public string Id => "commander.line";
 
@@ -78,7 +74,7 @@ public sealed class CommanderLine : IPanelOverlay
         get
         {
             Look();
-            var stays = _told == null && (_running != null || _shown is { IsWorking: true } or { IsQuestion: true } || (_shown != null && IsWaitingForPerson));
+            var stays = _told == null && (_running != null || _shown is { IsWorking: true } or { IsQuestion: true });
             var mark = _told is { } told ? told.IsProblem ? ThemeColor.Problem : ThemeColor.Pending
                 : _shown is { Failure: not null, IsStopped: false } ? ThemeColor.Problem
                 : _running != null || _shown is { IsWorking: true } ? ThemeColor.Accent : ThemeColor.Pending;
@@ -158,9 +154,7 @@ public sealed class CommanderLine : IPanelOverlay
     private void DrawAnswer(IPanelUi ui, Shown shown)
     {
         var hint = _texts.Text("line.open", "Opens the whole chat");
-        var isAsked = shown.IsWorking && IsWaitingForPerson;
-        var text = isAsked ? _texts.Text("line.question", "The agent waits for your answer to a question")
-            : shown.Failure ?? (shown.Text.Length > 0 ? shown.Text : _texts.Text("line.done", "Done"));
+        var text = shown.Failure ?? (shown.Text.Length > 0 ? shown.Text : _texts.Text("line.done", "Done"));
         if (ui.Link("open", text, shown is { Failure: not null, IsStopped: false } ? ThemeColor.Problem : ThemeColor.Text, hint))
         {
             new Conversation(_workspace, _chats, null, _texts).Show(_chat, Layout);

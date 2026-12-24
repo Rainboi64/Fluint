@@ -6,6 +6,7 @@
 
 using System.Diagnostics;
 using System.Text.Json;
+using Fluint.Layer.Approvals;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Finding;
 using Fluint.Layer.Input;
@@ -21,9 +22,16 @@ namespace Fluint.Editor.Map.Tests;
 
 /// <summary>The Commander in the whole window: who has the keyboard, and what choosing does to the editor.</summary>
 [Collection("ImGui")]
-public sealed class CommanderTests(ITestOutputHelper output) : IDisposable
+public sealed class CommanderTests : IDisposable
 {
-    private readonly WindowLab _lab = new(commander: true);
+    private readonly WindowLab _lab;
+    private readonly ITestOutputHelper _output;
+    private readonly ApprovalPromptTests.Questions _questions = new();
+
+    public CommanderTests(ITestOutputHelper output)
+    {
+        (_output, _lab) = (output, new WindowLab(_questions, true));
+    }
 
     private MapController Map => _lab.Map;
 
@@ -187,10 +195,18 @@ public sealed class CommanderTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(0.5f, Map.Session.Grid.Size);
 
         // At the bottom in the middle, above the status bar.
-        _lab.Move(new Vector2(800, 855));
+        _lab.Move(new Vector2(800, 840));
         _lab.Frame(60 * 12);
         Assert.True(Line.IsOpen);
         _lab.Move(new Vector2(800, 300));
+        _lab.Frame(60 * 4);
+        Assert.True(Line.IsOpen);
+
+        // While a question waits for the person it stays, and has its whole time again after that.
+        var question = _questions.Ask(new ApprovalQuestion { Kind = "code", Subject = "x", AskedBy = "claude", Facts = "", Warning = "" }, () => null!);
+        _lab.Frame(60 * 12);
+        Assert.True(Line.IsOpen);
+        _questions.Refuse(question.Id);
         _lab.Frame(60 * 4);
         Assert.True(Line.IsOpen);
         _lab.Frame(60 * 5);
@@ -275,7 +291,7 @@ public sealed class CommanderTests(ITestOutputHelper output) : IDisposable
             list.Sort();
         }
 
-        output.WriteLine($"{count} objects, 5000 files. First letter {first:0.0} ms. All results after {whole[whole.Count / 2]:0.0} ms (worst {whole[^1]:0.0}). "
+        _output.WriteLine($"{count} objects, 5000 files. First letter {first:0.0} ms. All results after {whole[whole.Count / 2]:0.0} ms (worst {whole[^1]:0.0}). "
                          + $"Of the main thread {thread[thread.Count / 2]:0.00} ms (worst {thread[^1]:0.00}). Frame without the box {plain[30]:0.0} ms, with it {open[open.Count / 2]:0.0} ms (worst {open[^1]:0.0}).");
         Assert.True(whole[^1] < 1000);
         Assert.True(thread[^1] < 50);

@@ -4,7 +4,6 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using Fluint.Layer.Approvals;
 using Fluint.Layer.Chat;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Ecs;
@@ -264,7 +263,7 @@ public sealed class BoxTests : IDisposable
     }
 
     [Fact]
-    public async Task WhileAQuestionIsOpenTheLineStays()
+    public async Task AnAnswerThatEndsWithAQuestionStays()
     {
         _program.Script.Answer = (answer, _) =>
         {
@@ -276,16 +275,6 @@ public sealed class BoxTests : IDisposable
         Assert.Null(Line.Place.Fades);
         UseLine("close");
         Assert.False(Line.IsOpen);
-
-        _program.Script.Answer = (_, stop) => Task.Delay(Timeout.Infinite, stop);
-        Ask("run something");
-        var approvals = _program.Packet.GetSingleton<IApprovalRequests>();
-        using var asks = approvals.ShowQuestions();
-        _program.Dispatcher.Invoke(() => approvals.Ask(new ApprovalQuestion { Kind = "code", Subject = "x", AskedBy = "Fake", Facts = "", Warning = "" }, () => null!));
-        Assert.Contains("waits for your answer", LineNow().All);
-        Assert.Null(Line.Place.Fades);
-        UseLine("stop");
-        await Answered();
     }
 
     [Fact]
