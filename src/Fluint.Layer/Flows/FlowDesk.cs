@@ -110,6 +110,13 @@ public sealed class FlowView
         get;
     } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>The boxes that were copied, with the wires between them. They can be pasted into another flow.</summary>
+    public IReadOnlyList<FlowBox> Copied
+    {
+        get;
+        set;
+    } = [];
+
     /// <summary>The path of the flow that is shown, or null.</summary>
     public string? Path => Trail.Count == 0 ? null : Trail[^1].Path;
 

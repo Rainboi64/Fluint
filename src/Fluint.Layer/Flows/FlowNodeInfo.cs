@@ -29,6 +29,13 @@ public sealed record FlowNodeInfo(string Name, string Description, IReadOnlyList
         get;
         init;
     }
+
+    /// <summary>Whether it makes pieces of living objects, by itself or in a box inside of it. A flow with such a box does not run on a level.</summary>
+    public bool Grows
+    {
+        get;
+        init;
+    }
 }
 
 /// <summary>A port of a box.</summary>

@@ -70,10 +70,12 @@ public interface IFlowRunner : IModule
     FlowStatus Change(LevelDocument level, FlowDocument? flow = null);
 
     /// <summary>
-    ///     Puts the level back to how it was before the run and starts again with the same seed and the rules of now. A run that
+    ///     Puts the level back to how it was before the run and starts again with the rules of now. A run that
     ///     has ended can be restarted as long as its undo step is the newest one of whoever started it.
     /// </summary>
-    FlowStatus Restart(LevelDocument level);
+    /// <param name="level">Which run.</param>
+    /// <param name="seed">Another seed, or null for the same one.</param>
+    FlowStatus Restart(LevelDocument level, long? seed = null);
 
     /// <summary>The run on this level, or the last one, or null.</summary>
     FlowStatus? GetStatus(LevelDocument level);
@@ -83,6 +85,16 @@ public interface IFlowRunner : IModule
 
     /// <summary>A copy of a layer of the grid of a run that is paused or ended: a value for each cell, in the order of <see cref="FlowGridInfo" />.</summary>
     double[] ReadGrid(LevelDocument level, string layer);
+
+    /// <summary>
+    ///     A small picture of a layer of the grid, to look at while the flow plays. It holds nothing up: while a tick is being calculated it is
+    ///     the one before, and with many cells it shows only some of them.
+    /// </summary>
+    /// <param name="level">Which run.</param>
+    /// <param name="layer">The name of the layer.</param>
+    /// <param name="most">How many points it has at most in each direction.</param>
+    /// <returns>Null when there is none yet, no run, no grid or no such layer. Ask again on the next frame.</returns>
+    FlowPicture? Look(LevelDocument level, string layer, int most = 48);
 }
 
 /// <summary>What to run and how.</summary>
@@ -390,7 +402,22 @@ public sealed record FlowStatus
 /// <param name="To">For example <c>three.in</c>.</param>
 /// <param name="Last">In the last tick.</param>
 /// <param name="Total">Since the start.</param>
-public sealed record FlowWireStatus(string From, string To, long Last, long Total);
+public sealed record FlowWireStatus(string From, string To, long Last, long Total)
+{
+    /// <summary>The number that one of the last things carried, or null when they had none. Which one is left to chance: this is only to look at.</summary>
+    public double? Value
+    {
+        get;
+        init;
+    }
+}
+
+/// <summary>A layer of a grid from above, made smaller.</summary>
+/// <param name="Width">Points from west to east.</param>
+/// <param name="Height">Points from north to south.</param>
+/// <param name="Values">Row by row, the largest that was found under each point.</param>
+/// <param name="Ticks">After how many ticks it was made.</param>
+public sealed record FlowPicture(int Width, int Height, double[] Values, long Ticks);
 
 /// <summary>What a box has cost.</summary>
 /// <param name="Box">Its name.</param>

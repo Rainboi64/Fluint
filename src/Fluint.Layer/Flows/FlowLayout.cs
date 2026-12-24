@@ -24,16 +24,32 @@ namespace Fluint.Layer.Flows;
 /// <param name="Hidden">How many settings it has that are not among them.</param>
 public sealed record FlowBoxShape(FlowBox Box, FlowNodeInfo? Info, IReadOnlyList<FlowPort> Inputs, IReadOnlyList<FlowPort> Outputs, IReadOnlyList<ValueInfo> Settings, int Hidden)
 {
+    /// <summary>What a setting has as <see cref="ValueAttribute.ChoicesFrom" /> when it is the name of a layer of the grid.</summary>
+    public const string LayerChoices = "layer";
+
     public const float Width = 150;
     public const float TitleHeight = 18;
     public const float RowHeight = 14;
     public const int MostSettings = 4;
 
+    /// <summary>How high the picture of a layer is that a box shows which works with the grid.</summary>
+    public const float PictureHeight = 40;
+
     private const float Margin = 4;
+
+    /// <summary>The layer of the grid that the box works with, or null. While the flow runs, the box shows a small picture of it below its rows.</summary>
+    public string? Layer
+    {
+        get;
+        init;
+    }
 
     public int PortRows => Math.Max(Inputs.Count, Outputs.Count);
 
-    public Vector2 Size => new(Width, TitleHeight + Margin + (PortRows + Settings.Count + (Hidden > 0 ? 1 : 0)) * RowHeight + Margin);
+    /// <summary>The upper edge of what is below the rows of the settings.</summary>
+    public float PictureAt => SettingAt(Settings.Count + (Hidden > 0 ? 1 : 0));
+
+    public Vector2 Size => new(Width, PictureAt + (Layer == null ? 0 : PictureHeight) + Margin);
 
     /// <summary>The middle of an input, on the left edge.</summary>
     public Vector2 InputAt(int index)
@@ -66,8 +82,19 @@ public sealed record FlowBoxShape(FlowBox Box, FlowNodeInfo? Info, IReadOnlyList
             var shown = all.Where(setting => box.Settings[setting.Name] != null).Concat(all.Where(setting => box.Settings[setting.Name] == null))
                 .Take(all.Count == MostSettings + 1 ? MostSettings + 1 : MostSettings).Select(setting => setting.Name).ToHashSet(); // A row that says "1 more" is no shorter.
             return new FlowBoxShape(box, info, Ports(info?.Inputs, entering[box.Name]), Ports(info?.Outputs, box.Wires.Select(wire => wire.Port)),
-                [.. all.Where(setting => shown.Contains(setting.Name))], all.Count - shown.Count);
+                [.. all.Where(setting => shown.Contains(setting.Name))], all.Count - shown.Count) { Layer = flow.Grid == null ? null : LayerOf(flow, box, all) };
         }, StringComparer.Ordinal);
+
+        static string? LayerOf(FlowDocument flow, FlowBox box, IReadOnlyList<ValueInfo> settings)
+        {
+            if (settings.FirstOrDefault(setting => setting.ChoicesFrom == LayerChoices) is not { } setting || (box.Settings[setting.Name] ?? setting.Default)?.Trim('"') is not { } name)
+            {
+                return null;
+            }
+
+            name = name.StartsWith('$') ? flow.Settings[name[1..]]?.Trim('"') ?? "" : name;
+            return flow.Grid!.Layers.Any(layer => layer.Name == name) ? name : null;
+        }
 
         static IReadOnlyList<FlowPort> Ports(IReadOnlyList<FlowPort>? known, IEnumerable<string> used)
         {

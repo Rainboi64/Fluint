@@ -42,7 +42,7 @@ internal sealed class NodeType
         Grows = type.IsDefined(typeof(GrowsAttribute), false);
         RunsOnce = type.IsDefined(typeof(RunsOnceAttribute), false);
         Settings = _values?.Values ?? [];
-        Info = new FlowNodeInfo(attribute.Name, attribute.Description, Inputs, Outputs, Settings, Reach != null, ChangesLevel, false) { Module = type.Assembly.GetName().Name };
+        Info = new FlowNodeInfo(attribute.Name, attribute.Description, Inputs, Outputs, Settings, Reach != null, ChangesLevel, false) { Module = type.Assembly.GetName().Name, Grows = Grows };
 
         static FlowPort DescribePort(FlowPortAttribute port)
         {

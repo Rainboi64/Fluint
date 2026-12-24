@@ -61,4 +61,12 @@ public sealed record FlowGrowth(string Path, int Seed, PropertyMap Settings, Gro
 
 /// <param name="Pieces">All of them, each with a name of its own.</param>
 /// <param name="Warnings">Boxes that gave several pieces the same name. Those were numbered, and the numbers can change with every setting.</param>
-public sealed record FlowGrown(ImmutableArray<Piece> Pieces, IReadOnlyList<FlowProblem> Warnings);
+public sealed record FlowGrown(ImmutableArray<Piece> Pieces, IReadOnlyList<FlowProblem> Warnings)
+{
+    /// <summary>How many things went through every wire, to look at.</summary>
+    public IReadOnlyList<FlowWireStatus> Wires
+    {
+        get;
+        init;
+    } = [];
+}

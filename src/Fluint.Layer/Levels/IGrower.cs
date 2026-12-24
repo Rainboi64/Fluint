@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using Fluint.Layer.Flows;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
 
@@ -78,6 +79,13 @@ public sealed record Growth
 
     /// <summary>What was changed by hand and does not grow any more.</summary>
     public IReadOnlyList<PieceName> Lost
+    {
+        get;
+        init;
+    } = [];
+
+    /// <summary>How many things went through every wire of the flow while it grew, to look at.</summary>
+    public IReadOnlyList<FlowWireStatus> Wires
     {
         get;
         init;

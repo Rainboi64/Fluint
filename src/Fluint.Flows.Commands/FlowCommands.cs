@@ -151,12 +151,18 @@ public sealed class FlowChangeCommand(LevelWorkspace? workspace = null, IFlowRun
     }
 }
 
-[Command("flow-restart", "Puts the level back to how it was before the flow and starts again, with the same seed and the file as it is now.", Access = CommandAccess.Write)]
-public sealed class FlowRestart(LevelWorkspace? workspace = null, IFlowRunner? runner = null) : FlowCommand<NoArguments>(workspace, runner)
+[Command("flow-restart", "Puts the level back to how it was before the flow and starts again with the file as it is now.", Access = CommandAccess.Write)]
+public sealed class FlowRestart(LevelWorkspace? workspace = null, IFlowRunner? runner = null) : FlowCommand<FlowRestart.Arguments>(workspace, runner)
 {
-    protected override CommandResult Execute(NoArguments arguments)
+    protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(Runner.Restart(Level), true);
+        return Answer(Runner.Restart(Level, arguments.Seed), true);
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Another seed. Left out, it stays the same one.")]
+        public long? Seed { get; init; }
     }
 }
 

@@ -243,7 +243,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
     {
         var old = document.Growths.Of(id);
         // The old one when nothing is different, so that nobody draws it again.
-        document.Growths.Set(id, (old.Pieces.AsSpan().SequenceEqual(grown.Pieces.AsSpan()) ? old : grown) with { Recipe = recipe, Progress = 1, Problem = null });
+        document.Growths.Set(id, (old.Pieces.AsSpan().SequenceEqual(grown.Pieces.AsSpan()) ? old : grown) with { Wires = grown.Wires, Recipe = recipe, Progress = 1, Problem = null });
     }
 
     private static void Fail(LevelDocument document, StableId id, string problem)
@@ -401,7 +401,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
             try
             {
                 var grown = flows.Grow(start, Show, _cancel.Token);
-                Result = new Growth { Pieces = grown.Pieces }.Prepare();
+                Result = new Growth { Pieces = grown.Pieces, Wires = grown.Wires }.Prepare();
             }
             catch (FlowException exception)
             {

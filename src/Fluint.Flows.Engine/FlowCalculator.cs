@@ -271,7 +271,7 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
                 var pieces = Name(simulation.Pieces, same);
                 _grown = new FlowGrown(pieces, [.. same.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new FlowProblem(pair.Key,
                     $"{pair.Value} of its pieces have the same name as another one. They get numbers, and what is changed by hand can jump to another piece when a setting changes.",
-                    "Let the box that sends several spaces give each one a name, for example with Named(\"floor\", 3).", false))]);
+                    "Let the box that sends several spaces give each one a name, for example with Named(\"floor\", 3).", false))]) { Wires = simulation.Wires() };
             }
             catch (Exception exception)
             {
