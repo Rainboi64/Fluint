@@ -32,7 +32,7 @@ Currently these modules include :
 - [`Fluint.Input.Base`](.) is a module that implements mouse, and keyboard input into Fluint.
 - [`Fluint.IO.Base`](.) is a module that opens model files with Assimp. Nothing uses it yet; importing models into a level will.
 - [`Fluint.Localization.Base`](.) is a module that implements a localization/globalization system into fluint, with expandability in mind.
-- [`Fluint.Flows.*`](articles/flows.md) are the modules for automata and simulations: an engine, general boxes to build them of, and commands.
+- [`Fluint.Flows.*`](articles/flows.md) are the modules for automata and simulations: an engine, general boxes to build them of, commands, and the [panel](articles/flow-panel.md) to draw them in.
 - [`Fluint.Growing`](articles/living-things.md) grows objects such as trees from a flow and keeps them alive.
 - [`Fluint.Chat`](articles/chat.md) is a module that lets a person write to an AI agent that builds in the level. `Fluint.Chat.Claude` is the agent for Claude, and `Fluint.Chat.Panel` the panel.
 - [`Fluint.Secrets`](articles/chat.md#keys) is a module that keeps API keys in the keychain of the system.

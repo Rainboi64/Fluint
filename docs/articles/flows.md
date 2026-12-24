@@ -11,6 +11,8 @@ flow-status                     how it is doing, and what went through every wir
 flow-step, flow-pause, flow-play, flow-change, flow-restart, flow-stop
 ```
 
+A person draws flows in the [flow panel](flow-panel.md), and `flow-edit` changes one box by box without writing the file anew.
+
 `samples/flows` has Conway's Game of Life, and ants that walk each at their own speed and leave trails. The tree and the snowflake there are for growing an object that stays alive; see [Living things](living-things.md).
 
 ## A flow is a text file
@@ -49,11 +51,11 @@ The same flow on the same level with the same seed gives the same result to the 
 
 ## Changing a flow while it runs
 
-`flow-change` reads the file again. The new rules count from the next tick, never in the middle of one. The grid, the objects, the time and what waits stay. A new box starts fresh. What was waiting for a box that is gone goes with it. If the file has a mistake, the run goes on with the last rules that worked, and the answer and `flow-status` say what is wrong.
+A change in the [flow panel](flow-panel.md) or with `flow-edit` counts by itself. After the file was changed in another way, `flow-change` reads it again. The new rules count from the next tick, never in the middle of one. The grid, the objects, the time and what waits stay. A new box starts fresh. What was waiting for a box that is gone goes with it. If the file has a mistake, the run goes on with the last rules that worked, and the answer and `flow-status` say what is wrong.
 
 The size, the place and the edge of the grid cannot change this way, because the cells would lose their places. Layers can be added and removed.
 
-`flow-restart` puts the level back to how it was before the run and starts again with the rules of now and the same seed.
+`flow-restart` puts the level back to how it was before the run and starts again with the rules of now, and with the same seed unless another one is given.
 
 ## The level
 
@@ -124,5 +126,6 @@ A person changes them in the settings of `Flows`. A run that reaches one ends wi
 | `IFlowFormat` | reads and writes `.flow` files |
 | `IFlowGridFactory`, `IFlowGridStore` | the cells |
 | `IFlowScheduler` | shares work between cores |
+| `IFlowEditor` | changes flows step by step, with undo; see [The flow panel](flow-panel.md) |
 
-A drawing of flows needs `IFlowRunner.GetNodes` for the boxes with their ports and settings, `FlowDocument` for what to draw, and `FlowStatus.Wires` for the numbers.
+`FlowStatus.Wires` has how many things went through every wire and a value to look at, and `IFlowRunner.Look` a small picture of a layer while the flow plays.

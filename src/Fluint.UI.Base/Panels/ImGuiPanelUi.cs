@@ -975,15 +975,20 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
     {
         ClaimScroll(id);
         var space = ImGui.GetContentRegionAvail() - new Vector2(_inset, 0);
-        // The main part keeps more than half, however narrow the panel is.
-        width = MathF.Min(width, MathF.Floor(space.X * 0.45f));
+        // In a panel too narrow for both side by side, one below the other: a drawing half as wide is of no use.
+        var isBelow = space.X < 3 * width;
+        var high = MathF.Floor(space.Y * 0.4f);
         var inset = _inset;
         _inset = 0;
         try
         {
-            Part("main", MathF.Max(space.X - width - Gap, 1), ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse, main);
-            ImGui.SameLine(0, Gap);
-            Part("side", MathF.Max(width, 1), ImGuiWindowFlags.None, side);
+            Part("main", isBelow ? new Vector2(space.X, space.Y - high - Gap) : new Vector2(space.X - width - Gap, space.Y), ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse, main);
+            if (!isBelow)
+            {
+                ImGui.SameLine(0, Gap);
+            }
+
+            Part("side", isBelow ? new Vector2(space.X, high) : new Vector2(width, space.Y), ImGuiWindowFlags.None, side);
         }
         finally
         {
@@ -992,10 +997,10 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
         return;
 
-        void Part(string name, float wide, ImGuiWindowFlags flags, Action content)
+        void Part(string name, Vector2 size, ImGuiWindowFlags flags, Action content)
         {
             ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-            ImGui.BeginChild(Named("", $"{id}/{name}"), new Vector2(wide, MathF.Max(space.Y, 1)), ImGuiChildFlags.None, flags | ImGuiWindowFlags.NoNavFocus);
+            ImGui.BeginChild(Named("", $"{id}/{name}"), Vector2.Max(size, Vector2.One), ImGuiChildFlags.None, flags | ImGuiWindowFlags.NoNavFocus);
             ImGui.PopStyleVar();
             try
             {

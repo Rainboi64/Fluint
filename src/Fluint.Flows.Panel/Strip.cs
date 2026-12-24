@@ -62,7 +62,11 @@ internal sealed class Strip(Board board, Hand hand, Player player, ILocalization
     {
         var shape = board.Shapes[box.Name];
         ui.Heading(box.Name, true);
-        ui.Text(shape.Info?.Description ?? texts.Text("missing", "Nobody knows this box now. Its module or its file is missing."), shape.Info == null ? ThemeColor.Problem : ThemeColor.Muted);
+        if (shape.Info?.Description is not "")
+        {
+            ui.Text(shape.Info?.Description ?? texts.Text("missing", "Nobody knows this box now. Its module or its file is missing."), shape.Info == null ? ThemeColor.Problem : ThemeColor.Muted);
+        }
+
         foreach (var problem in board.Drawing!.Problems.Where(problem => problem.Box.Split('/')[0] == box.Name))
         {
             ui.Text($"{problem.Message} {problem.Hint}".TrimEnd(), problem.IsError ? ThemeColor.Problem : ThemeColor.Warning);

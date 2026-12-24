@@ -15,6 +15,23 @@ public class LayoutTests
     private const string List = "lab.list", Details = "lab.details", Top = "lab.top", Solid = "lab.3d", Extra = "lab.extra";
 
     [Fact]
+    public void TheCrossOnATabClosesThePanel()
+    {
+        using var lab = new DockLab();
+        lab.Frames(6);
+        var (min, size) = lab.Places[Details];
+        var at = new Vector2(min.X + size.X - 24, min.Y - 18);
+        for (var x = 0; x < 20 && lab.Layout.IsOpen(Details); x += 4)
+        {
+            lab.Drag(at + new Vector2(x, 0), at + new Vector2(x, 0)); // How wide the border is does not matter here.
+            lab.Frames(6);
+        }
+
+        Assert.False(lab.Layout.IsOpen(Details));
+        Assert.True(lab.Layout.IsOpen(List));
+    }
+
+    [Fact]
     public void TheFirstWorkspaceIsShownAsItWasWritten()
     {
         using var lab = new DockLab();

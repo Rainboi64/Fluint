@@ -35,7 +35,7 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
 
     // Below this nobody can read the rows, so a box has only its name, in letters that stay as large as they are.
     private const float ReadableScale = 0.65f;
-    private const float NameScale = 0.28f;
+    private const float NameScale = 0.2f;
     private const float SmallestText = 9;
 
     // How many points a picture has across. More cannot be told apart on a box.
@@ -106,7 +106,7 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
 
     private FlowCamera Fit()
     {
-        const float Margin = 30;
+        const float Margin = 14;
         if (board.Drawing is not { Flow.Boxes.Length: > 0 } drawing || _size.X <= 0)
         {
             return new FlowCamera(-_size / 2, 1);
@@ -311,6 +311,12 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
             if (scale >= NameScale)
             {
                 DrawName(canvas, box.Name, at, scale, problem is { IsError: true } ? ThemeColor.Problem : ThemeColor.Text);
+                if (shape.Layer is { } small && player.IsLive)
+                {
+                    // There are no rows now, so the picture has their place.
+                    var top = Math.Max(FlowBoxShape.TitleHeight * scale, SmallestText + 3);
+                    DrawPicture(canvas, at + new Vector2(2, top), shape.Size * scale - new Vector2(4, top + 2), small);
+                }
             }
 
             return;
@@ -364,10 +370,10 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
 
         if (!_names.TryGetValue(name, out var text))
         {
-            _names.Add(name, text = Fitted(canvas, name, FlowBoxShape.Width * scale - 8, SmallestText).Text);
+            _names.Add(name, text = Fitted(canvas, name, FlowBoxShape.Width * scale - 5, SmallestText).Text);
         }
 
-        canvas.Text(at + new Vector2(4, Math.Max((FlowBoxShape.TitleHeight * scale - SmallestText) / 2 - 1, 0)), text, color, SmallestText);
+        canvas.Text(at + new Vector2(3, Math.Max((FlowBoxShape.TitleHeight * scale - SmallestText) / 2 - 1, 0)), text, color, SmallestText);
     }
 
     private void DrawRow(ICanvas canvas, Vector2 at, float scale, FlowBox box, FlowBoxShape shape, Face face, int index)
@@ -415,6 +421,12 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
         var size = isWide ? 10 * scale : SmallestText;
         var text = isWide && status.Value is { } value ? $"{Texts.Short(status.Total)} · {Texts.Short(value)}" : Texts.Short(status.Total);
         var half = new Vector2(canvas.WidthOf(text, size) / 2 + 2, size * 0.65f);
+        // Between two boxes that are close, it would hide their names.
+        if (!isWide && (strand.End - strand.Start).Length() * scale < half.X * 2 + 4)
+        {
+            return;
+        }
+
         var at = ToScreen(strand.Middle);
         if (at.X + half.X < 0 || at.Y + half.Y < 0 || at.X - half.X > canvas.Size.X || at.Y - half.Y > canvas.Size.Y)
         {
@@ -573,10 +585,10 @@ internal sealed class Sheet(Board board, Player player, ILocalizationManager? te
         while (tooLong - fits > 1)
         {
             var half = (fits + tooLong) / 2;
-            (fits, tooLong) = canvas.WidthOf(text[..half] + "…", size) <= room ? (half, tooLong) : (fits, half);
+            (fits, tooLong) = canvas.WidthOf(text[..half] + "..", size) <= room ? (half, tooLong) : (fits, half);
         }
 
-        text = text[..fits] + "…";
+        text = text[..fits] + "..";
         return (text, canvas.WidthOf(text, size));
     }
 

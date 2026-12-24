@@ -32,7 +32,7 @@ public static class PanelValues
         ArgumentNullException.ThrowIfNull(ui);
         ArgumentNullException.ThrowIfNull(info);
         label ??= info.Title;
-        var hint = info.Description;
+        var hint = info.Description.Length > 0 ? info.Description : null;
         var now = json ?? info.Default;
         var text = now is null or "null" ? "" : TextOf(now);
         switch (info.Kind)

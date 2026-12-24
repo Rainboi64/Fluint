@@ -75,16 +75,19 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         }
 
         // Twice: what the mouse is on has to be known before the first panel is drawn. To ImGui the second time costs almost nothing.
+        // ImGui says only the first time that the person has clicked the cross on a tab.
         string? pointed = null;
+        string? closed = null;
         foreach (var (id, name, isView) in _windows)
         {
             // A menu of the panel is a child of it for ImGui, but what is clicked there is not meant for what lies below.
-            if (Window(name, isView, out _) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.NoPopupHierarchy
+            if (Window(name, isView, out var isOpen) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.NoPopupHierarchy
                                                                                                     | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem))
             {
                 pointed = id;
             }
 
+            closed = isOpen ? closed : id;
             ImGui.End();
         }
 
@@ -105,7 +108,7 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
             }
 
             ImGui.End();
-            if (!isOpen && !frame.IsHeld)
+            if ((!isOpen || id == closed) && !frame.IsHeld)
             {
                 layout.Close(id, PanelLayout.Person);
             }

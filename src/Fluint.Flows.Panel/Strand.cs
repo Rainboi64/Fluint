@@ -20,6 +20,7 @@ internal sealed class Strand
 {
     private const int Parts = 14;
     private const float LeastBend = 30;
+    private const float LeastBack = 80;
 
     private Strand(string from, int output, string to, int input, FlowKind kind, (string From, string To) ends)
     {
@@ -125,7 +126,10 @@ internal sealed class Strand
             strand.Start = placeOf(strand.FromBox) + shapes[strand.FromBox].OutputAt(strand.Output);
             strand.End = placeOf(strand.ToBox) + shapes[strand.ToBox].InputAt(strand.Input);
             strand.Low = null;
-            if (strand.End.X > strand.Start.X - 10)
+            var (fromTop, toTop) = (placeOf(strand.FromBox).Y, placeOf(strand.ToBox).Y);
+            var isApart = toTop > fromTop + shapes[strand.FromBox].Size.Y + 10 || fromTop > toTop + shapes[strand.ToBox].Size.Y + 10;
+            // A little to the left is no way back when one box is below the other: the wire fits between them.
+            if (strand.End.X > strand.Start.X - (isApart ? LeastBack : 10))
             {
                 continue;
             }

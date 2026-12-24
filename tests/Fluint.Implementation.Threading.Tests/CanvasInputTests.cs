@@ -117,16 +117,18 @@ public class CanvasInputTests
         Assert.Null(lab.Host.Keyboard);
     }
 
-    [Fact]
-    public void TwoPartsStandSideBySideAndAnAgentSeesBoth()
+    [Theory]
+    [InlineData(80, 80, 190, 200)]
+    [InlineData(100, 284, 284, 284)] // The panel is narrower than three times that, so one is below the other.
+    public void TwoPartsStandSideBySideOrOneBelowTheOtherAndAnAgentSeesBoth(float width, float expected, float least, float most)
     {
         var (main, side) = (0f, 0f);
-        using var lab = new PanelLab(ui => ui.Side("parts", 100, () => ui.Canvas("graph", 0, canvas => main = canvas.Size.X),
+        using var lab = new PanelLab(ui => ui.Side("parts", width, () => ui.Canvas("graph", 0, canvas => main = canvas.Size.X),
             () => ui.Canvas("rest", 50, canvas => side = canvas.Size.X)));
         lab.Frame("test.first");
         lab.Frame("test.first");
-        Assert.Equal(100, side);
-        Assert.InRange(main, 170, 180);
+        Assert.Equal(expected, side);
+        Assert.InRange(main, least, most);
         Assert.Equal(["graph", "rest"], lab.Host.Read("test.first").Controls.Select(control => control.Id));
     }
 

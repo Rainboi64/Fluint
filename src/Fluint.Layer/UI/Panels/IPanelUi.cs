@@ -209,10 +209,10 @@ public interface IPanelUi
 
     /// <summary>
     ///     Two parts side by side that take the rest of the panel: one for the thing itself, such as a <see cref="Canvas" />, and a
-    ///     narrow one at the right for what belongs to it, which scrolls by itself.
+    ///     narrow one at the right for what belongs to it, which scrolls by itself. In a narrow panel that one is below.
     /// </summary>
     /// <param name="id">Unique in the panel.</param>
-    /// <param name="width">How wide the narrow part is, in points. In a narrow panel it is less.</param>
+    /// <param name="width">How wide the narrow part is, in points.</param>
     /// <param name="main">Shows the main part.</param>
     /// <param name="side">Shows the narrow part.</param>
     void Side(string id, float width, Action main, Action side);
