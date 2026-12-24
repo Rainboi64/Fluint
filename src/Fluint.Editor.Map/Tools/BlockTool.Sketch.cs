@@ -402,7 +402,7 @@ public sealed partial class BlockTool
         IReadOnlyList<Vector3> corners = [.. solid.Loops(face)[0].Select(id => pose.ToWorld(solid.Position(id)).ToVector3())];
         var depth = DepthBelow(context, plane, corners);
         var name = plane.Block.ToString();
-        context.Session.Selection = LevelSelection.Empty;
+        context.Session.Selection = LevelSelection.Of(plane.Block); // Then nobody else can take it meanwhile.
         var pull = _pull = new Pull(context.Session.History.Undo.LastOrDefault(), plane.Block, _ => null);
         context.BeginAmount(new MapAmount
         {
