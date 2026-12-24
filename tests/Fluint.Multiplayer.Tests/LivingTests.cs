@@ -7,6 +7,7 @@
 using System.Text;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Mathematics;
 using Xunit;
 
 namespace Fluint.Multiplayer.Tests;
@@ -93,8 +94,8 @@ public sealed class LivingTests : IDisposable
         _world.Must(_world.HostSession, """{"op":"grow","flow":"big","position":[5,0,0],"name":"big","seed":4,"settings":{"levels":2}}""");
         _world.Settle();
         Grown(_annModules, _ann.Level);
-        Must("""{"op":"change_piece","object":"big","pieces":["branch 1"],"removed":true}""");
-        Must("""{"op":"change_piece","object":"big","pieces":["branch 2"],"position":[9,4,0]}""");
+        Must("""{"op":"change_piece","object":"big","pieces":["trunk/branch 1"],"removed":true}""");
+        Must("""{"op":"change_piece","object":"big","pieces":["trunk/branch 2"],"position":[9,4,0]}""");
         Assert.Equal(4, _world.Level.Objects().Count);
         Grown(_world.Modules, _world.Level);
         var shown = Shown(_world.Level);
@@ -105,6 +106,78 @@ public sealed class LivingTests : IDisposable
         {
             return [.. level.Objects().SelectMany(entity => level.PiecesOf(entity)).Where(piece => piece.Name.StartsWith("big", StringComparison.Ordinal))
                 .Select(piece => $"{piece.Name} {piece.Bounds()}").Order(StringComparer.Ordinal)];
+        }
+    }
+
+    [Fact]
+    public void AGuestPaintsOnAThing_AndItFollowsForEverybody()
+    {
+        const string standing = """
+            {"fluint_flow":1,"settings":{"height":1}}
+            {"name":"seed","box":"grown-from","to":{"out":["size.in"]}}
+            {"name":"size","box":"size","set":{"width":0.31,"height":"$height","depth":0.31},"to":{"out":["on.in"]}}
+            {"name":"on","box":"on","set":{"turn":"away"},"to":{"out":["piece.in"]}}
+            {"name":"piece","box":"piece"}
+            """;
+        Write("ann");
+        foreach (var who in (string[])["hana", "ann"])
+        {
+            File.WriteAllText(Path.Combine(_folder, who, "flows", "low.flow"), standing);
+            File.WriteAllText(Path.Combine(_folder, who, "flows", "high.flow"), standing);
+        }
+
+        _world.Must(_world.HostSession, """[{"op":"create_box","name":"rock","min":[-10,-1,-10],"max":[10,0,10]},{"op":"rotate","objects":["rock"],"axis":"z","degrees":13,"pivot":[0,0,0]}]""");
+        _world.Settle();
+        Must("""{"op":"paint","flow":"low","points":[[-3,0,1],[3,0,1]],"on":["rock"],"spacing":3,"width":3}""");
+        Same("low-1");
+        Must("""{"op":"grow","flow":"high","position":[0,1,1],"on":["low-1"],"name":"top"}""");
+        Same("top");
+
+        // The host moves the lowest, and the guest gives the middle another form.
+        var top = PlaceOf(_ann.Level, "top");
+        _world.Must(_world.HostSession, """{"op":"translate","objects":["rock"],"by":[1,2,0]}""");
+        _world.Settle();
+        _world.AssertSame();
+        Assert.Equal(top + new Vector3(1, 2, 0), PlaceOf(_ann.Level, "top"));
+        Must("""{"op":"set_growth","objects":["low-1"],"settings":{"height":2.5}}""");
+        Same("low-1");
+        Same("top");
+
+        // Deleted by one while the other changes it. Both have the same afterwards, and undo brings the link back.
+        Must("""{"op":"delete","objects":["low-1"]}""");
+        Same("top");
+        Assert.Contains("low-1", _world.Level.Growths.GoneText(Assert.Single(_world.Level.FindByName("top"))));
+        Assert.True(_annModules.Editor.Undo(_ann.Session).Ok);
+        _world.Settle();
+        _world.AssertSame();
+        Assert.Null(_world.Level.Growths.GoneText(Assert.Single(_world.Level.FindByName("top"))));
+
+        // Each alone is fine, and together they would be a circle.
+        Must("""[{"op":"grow","flow":"low","position":[20,0,0],"name":"a"},{"op":"grow","flow":"low","position":[21,0,0],"name":"b"}]""");
+        _world.Must(_world.HostSession, """{"op":"set_growth","objects":["a"],"on":["b"]}""");
+        Assert.True(_annModules.Editor.ExecuteJson(_ann.Session, """{"op":"set_growth","objects":["b"],"on":["a"]}""").Ok);
+        _world.Settle();
+        _world.AssertSame();
+        Assert.False(_world.Level.Registry.Has<GrownOn>(_world.Level.FindByName("b")[0]));
+        Assert.Contains(_ann.Notices, notice => notice.Contains("would grow on itself"));
+
+        static Vector3 PlaceOf(LevelDocument level, string name)
+        {
+            return level.PoseOf(level.FindByName(name)[0]).Position;
+        }
+
+        void Same(string name)
+        {
+            var (here, there) = (Of(_world.Modules, _world.Level), Of(_annModules, _ann.Level));
+            Assert.Null(here.Problem);
+            Assert.NotEmpty(here.Pieces);
+            Assert.Equal(here.Pieces.ToList(), there.Pieces.ToList()); // To the last bit.
+
+            Growth Of(TestHost modules, LevelDocument level)
+            {
+                modules.Prefabs.Update(level, TimeSpan.MaxValue);
+                return level.Growths.Of(level.IdOf(Assert.Single(level.FindByName(name))));
+            }
         }
     }
 

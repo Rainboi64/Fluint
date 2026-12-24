@@ -166,6 +166,7 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
             }
         }
 
+        KeepWhatIsOutside();
         foreach (var material in objects.Select(entity => document.TryGetSolid(entity, out var solid) ? solid : null).OfType<Solid>()
                      .SelectMany(solid => solid.Faces).Select(face => face.Material).Distinct().Order(StringComparer.Ordinal))
         {
@@ -178,6 +179,22 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
         }
 
         return prefab;
+
+        // In the prefab the rest of the level is not there, so it is the same as if that had been deleted.
+        void KeepWhatIsOutside()
+        {
+            foreach (var entity in objects)
+            {
+                if (document.Registry.TryGet<GrownOn>(entity, out var on) && on.Things.Any(id => !ids.Contains(id) && document.Registry.TryGetEntity(id, out _))
+                    && prefab.Registry.TryGetEntity(document.IdOf(entity), out var copy))
+                {
+                    document.Registry.TryGet<GrownOnGone>(entity, out var gone);
+                    prefab.Registry.Set(copy, new GrownOnGone([.. gone.Things.Where(one => !document.Registry.TryGetEntity(one.Id, out _)),
+                        .. on.Things.Where(id => !ids.Contains(id)).Select(id => document.Registry.TryGetEntity(id, out var below) ? document.Growths.Keep(entity, id, document.NameOf(below)) : null)
+                            .OfType<GoneThing>()]));
+                }
+            }
+        }
 
         object? Changed(Entity entity, object component)
         {

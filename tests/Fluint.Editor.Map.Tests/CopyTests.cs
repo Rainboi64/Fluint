@@ -138,12 +138,14 @@ public class CopyTests(ITestOutputHelper output)
         Quickly(map, LevelView.Top, on, 2);
         Assert.Equal((2, "gate"), (opened.Count, map.Selected()[0]));
 
-        // In a group it is the group that is clicked.
+        // In a group it is the group that is clicked, so the first time goes inside of that, and the next opens the prefab.
         Do(map, """{"op": "group", "name": "pair", "objects": ["gate", "second"]}""");
         map.Frame();
         Quickly(map, LevelView.Top, on, 2);
-        Assert.Equal(["floor"], map.Selected());
-        Assert.Equal(2, opened.Count);
+        Assert.Equal((2, "gate"), (opened.Count, map.Selected()[0]));
+        Assert.Equal("pair", map.Map.Inside.Current!.Name);
+        Quickly(map, LevelView.Top, on, 2);
+        Assert.Equal((3, "gate"), (opened.Count, map.Selected()[0]));
 
         // Two blocks on top of each other take turns, however fast.
         map.Box("low", new(3.5f, 0, -3), new(4.5f, 1, -2));

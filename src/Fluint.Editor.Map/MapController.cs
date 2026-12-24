@@ -51,6 +51,7 @@ public sealed class MapController : IMapContext
     private long _frame;
     private string? _materialProblem;
     private LevelDocument? _materialDocument;
+    private (LevelDocument? Document, long Revision, IReadOnlyList<string> Texts) _goneOf = (null, -1, []);
     private long _imageVersion;
     private long _materialVersion;
     private string? _prefabProblem;
@@ -84,6 +85,7 @@ public sealed class MapController : IMapContext
         Scene = new MapScene(triangulator);
         Actions = new MapActions(this);
         Edit = new EditMode(this, texts);
+        Inside = new InsideGroup(this, texts);
         Transform = new KeyTransform(texts);
         Follows = new FollowActions(this, texts);
         View = new MapView(LevelView.Top, new LevelCamera(Vector3.Zero, Vector3.Zero, 0.02f), new Vector2(1, 1));
@@ -112,7 +114,13 @@ public sealed class MapController : IMapContext
         get;
     }
 
-    /// <summary>The piece of something living that was clicked with Alt, while that object is selected.</summary>
+    /// <summary>Working inside of a group.</summary>
+    public InsideGroup Inside
+    {
+        get;
+    }
+
+    /// <summary>The piece of something living that was clicked inside of it or with Alt, while that object is selected.</summary>
     public (StableId Thing, string Name)? Piece
     {
         get => field is { } piece && Session.Selection.Objects is [var only] && only == piece.Thing ? field : null;
@@ -292,6 +300,12 @@ public sealed class MapController : IMapContext
         return ScenePicker.At(Scene, View, point);
     }
 
+    public MapHit PickSurface(Vector2 point, Func<StableId, bool>? counts = null)
+    {
+        Scene.Update(Document);
+        return ScenePicker.Surface(Scene, View, point, counts);
+    }
+
     public IReadOnlyList<StableId> PickInside(Vector2 from, Vector2 to, bool whole)
     {
         Scene.Update(Document);
@@ -364,6 +378,31 @@ public sealed class MapController : IMapContext
         _materialProblem = problem;
     }
 
+    // Whoever deletes something that others grow on should hear about it at once, and not find it out later.
+    private void SayWhatIsGone()
+    {
+        if (ReferenceEquals(_goneOf.Document, Document) && _goneOf.Revision == Document.Revision)
+        {
+            return;
+        }
+
+        var texts = new List<string>();
+        foreach (var row in Document.Registry.View<GrownOnGone>())
+        {
+            if (Document.Growths.GoneText(row.Entity) is { } text)
+            {
+                texts.Add(text);
+            }
+        }
+
+        if (ReferenceEquals(_goneOf.Document, Document) && texts.Except(_goneOf.Texts).ToList() is { Count: > 0 } added)
+        {
+            Say(added.Count == 1 ? added[0] : $"{added[0]} {added.Count - 1} more like this.", true);
+        }
+
+        _goneOf = (Document, Document.Revision, texts);
+    }
+
     // Somebody else removed or broke a file, so nothing the person just did explains the placeholders.
     private void SayPrefabProblem()
     {
@@ -432,6 +471,8 @@ public sealed class MapController : IMapContext
         {
             Ask(tool => { tool.Draw(this, painter); return ""; });
         }
+
+        Inside.Draw(painter); // Last, so that no arrow or handle covers it.
     }
 
     /// <summary>One view as it is now, or null when it is not shown.</summary>
@@ -478,6 +519,8 @@ public sealed class MapController : IMapContext
         if (!IsDragging)
         {
             Edit.Check();
+            Inside.Check();
+            SayWhatIsGone();
         }
 
         ChooseTool();
@@ -544,6 +587,17 @@ public sealed class MapController : IMapContext
         {
             Transform.Update(this, frame);
             return;
+        }
+
+        // The path at the top of a view is over the level. A drag that ends there belongs to the tool.
+        var isClicked = input.IsMouseButtonJustPressed(MouseButton.Left);
+        if (HasPointer && (isClicked || (!isHeld && !JustReleased(input))) && Inside.StepAt(View.Kind, Pointer) is { } step)
+        {
+            frame.ConsumeMouse();
+            if (isClicked)
+            {
+                Inside.GoTo(step);
+            }
         }
 
         Ask(tool => { tool.Update(this, frame); return ""; });

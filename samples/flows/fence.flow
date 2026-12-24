@@ -1,0 +1,7 @@
+{"fluint_flow":1,"about":"A fence along a line: a post at every step and at every corner, and rails between them that follow a slope.","settings":{"every":2,"height":1.1,"rails":2,"wood":"wood"},"takes":["line","area"]}
+{"name":"line","box":"along","set":{"every":"$every","name":"post"},"at":[0,100],"to":{"between":["rail height.in"],"out":["post size.in"]}}
+{"name":"post","box":"piece","set":{"material":"$wood"},"at":[400,0]}
+{"name":"post size","box":"size","set":{"depth":0.12,"height":"$height","width":0.12},"at":[200,0],"to":{"out":["post.in"]}}
+{"name":"rail","box":"piece","set":{"material":"$wood"},"at":[600,200]}
+{"name":"rail height","box":"size","set":{"depth":0.04,"height":"$height"},"at":[200,200],"to":{"out":["rails.in"]}}
+{"name":"rails","box":"split","set":{"around":0,"count":"$rails","from":0.35,"lean":0,"length":0.1,"name":"rail","thickness":1,"to":0.8},"at":[400,200],"to":{"out":["rail.in"]}}

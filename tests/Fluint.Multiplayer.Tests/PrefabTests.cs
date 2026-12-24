@@ -254,7 +254,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void AGuestCannotHideTheHostsCopiesBehindTooMany()
     {
-        // Heavy enough that a few copies are over the limit of 100 000 objects.
+        // Heavy enough that 67 copies are over the limit of 1 000 000 objects.
         var level = new LevelDocument();
         for (var i = 0; i < 15_000; i++)
         {
@@ -265,16 +265,16 @@ public sealed class PrefabTests : IDisposable
 
         _world.Modules.Packet.GetSingleton<ILevelDocuments>().Save(level, "prefabs/heavy.prefab");
         var answers = new List<Message?>();
-        for (var i = 1; i <= 8; i++)
+        for (var i = 1; i <= 68; i++)
         {
             Send(Create(i, """{"path":"prefabs/heavy.prefab"}"""));
             answers.Add(Answer());
         }
 
-        Assert.All(answers.Take(6), answer => Assert.IsType<Accepted>(answer));
-        Assert.All(answers.Skip(6), answer => Assert.Equal("The copies in this level would have too many objects.", Assert.IsType<Refused>(answer).Reason));
+        Assert.All(answers.Take(66), answer => Assert.IsType<Accepted>(answer));
+        Assert.All(answers.Skip(66), answer => Assert.Equal("The copies in this level would have too many objects.", Assert.IsType<Refused>(answer).Reason));
         Assert.Empty(_world.Level.Prefabs.Excess);
-        Assert.Equal(7, _world.Level.Objects().Count(entity => _world.Level.Registry.Has<PrefabLink>(entity)));
+        Assert.Equal(67, _world.Level.Objects().Count(entity => _world.Level.Registry.Has<PrefabLink>(entity)));
     }
 
     [Fact]

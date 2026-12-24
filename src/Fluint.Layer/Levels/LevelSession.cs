@@ -131,6 +131,16 @@ public sealed class LevelSession
         set;
     } = LevelSelection.Empty;
 
+    /// <summary>
+    ///     The group, or the thing that has grown, that the user works inside of: a click selects what is directly in it. Or
+    ///     <see cref="StableId.None" />. It may be gone by now, so ask <see cref="PathInside" />.
+    /// </summary>
+    public StableId Inside
+    {
+        get;
+        set;
+    }
+
     /// <summary>The layer new objects are put on, or <see cref="StableId.None" />.</summary>
     public StableId ActiveLayer
     {
@@ -148,6 +158,18 @@ public sealed class LevelSession
     {
         get;
     } = new();
+
+    /// <summary>What the user is inside of: the outermost group first, <see cref="Inside" /> last. Empty when that is nothing.</summary>
+    public IReadOnlyList<Entity> PathInside()
+    {
+        var path = new List<Entity>();
+        for (Entity? at = Document.Registry.TryGetEntity(Inside, out var found) ? found : null; at is { } group && !path.Contains(group); at = Document.GroupOf(group))
+        {
+            path.Insert(0, group);
+        }
+
+        return path;
+    }
 
     /// <summary>The selected objects that still exist.</summary>
     public IReadOnlyList<Entity> SelectedObjects()

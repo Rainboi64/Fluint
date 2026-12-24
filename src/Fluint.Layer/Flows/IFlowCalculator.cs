@@ -27,6 +27,10 @@ public interface IFlowCalculator : IModule
     /// <exception cref="LevelEditException">The file is missing or damaged.</exception>
     PropertyMap SettingsOf(string path);
 
+    /// <summary>What a flow grows from. <see cref="StrokeKind.Point" /> for one that does not say.</summary>
+    /// <exception cref="LevelEditException">The file is missing or damaged.</exception>
+    ImmutableArray<StrokeKind> TakesOf(string path);
+
     /// <param name="start">What to calculate.</param>
     /// <param name="show">Called now and then from another thread with what there is so far and a guess from 0 to 1 of how far it is.</param>
     /// <param name="stopping">Gives it up.</param>
@@ -40,6 +44,13 @@ public sealed record FlowGrowth(string Path, int Seed, PropertyMap Settings, Gro
 {
     /// <summary>The flow itself, when it is not saved.</summary>
     public FlowDocument? Flow
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What it grows on, relative to it. Null when it grows on nothing.</summary>
+    public ISurface? On
     {
         get;
         init;
@@ -61,4 +72,12 @@ public sealed record FlowGrowth(string Path, int Seed, PropertyMap Settings, Gro
 
 /// <param name="Pieces">All of them, each with a name of its own.</param>
 /// <param name="Warnings">Boxes that gave several pieces the same name. Those were numbered, and the numbers can change with every setting.</param>
-public sealed record FlowGrown(ImmutableArray<Piece> Pieces, IReadOnlyList<FlowProblem> Warnings);
+public sealed record FlowGrown(ImmutableArray<Piece> Pieces, IReadOnlyList<FlowProblem> Warnings)
+{
+    /// <summary>See <see cref="Growth.Asked" />.</summary>
+    public ImmutableArray<SurfaceQuestion> Asked
+    {
+        get;
+        init;
+    } = [];
+}

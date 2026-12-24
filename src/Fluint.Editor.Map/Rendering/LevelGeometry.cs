@@ -134,6 +134,14 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
             .Concat(_shownMaterials.Where(number => _hasImage[number]).Select(number => _shapes.Materials[number]!)), StringComparer.Ordinal);
     }
 
+    /// <summary>A copy or something living with its usual colours, or null for a block.</summary>
+    public static Thing? ThingOf(SceneObject item, Palette palette)
+    {
+        var hasClass = item.Class != null;
+        return item.Shape is not { } shape ? null
+            : new Thing(shape, item.Pose, hasClass ? palette.Entity : palette.Wire, 1, hasClass ? ThingLook.Shaded : ThingLook.Materials, new Vector4(Palette.Rgb(palette.Entity), 1));
+    }
+
     // Only what is new, gone, moved or looks different.
     private void Place(MapScene scene, Palette palette, bool isRecoloured)
     {
@@ -141,7 +149,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         _present.Clear();
         foreach (var item in scene.Objects)
         {
-            if (item is not { HasGeometry: true, IsHidden: false, Shape: { } shape })
+            if (item is not { HasGeometry: true, IsHidden: false, Shape: not null })
             {
                 continue;
             }
@@ -153,8 +161,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
                 continue;
             }
 
-            var hasClass = item.Class != null;
-            var thing = new Thing(shape, item.Pose, hasClass ? palette.Entity : palette.Wire, 1, hasClass ? ThingLook.Shaded : ThingLook.Materials, new Vector4(Palette.Rgb(palette.Entity), 1));
+            var thing = ThingOf(item, palette)!.Value;
             if (isPlaced)
             {
                 Things.Set(known.Place, thing);

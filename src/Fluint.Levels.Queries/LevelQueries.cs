@@ -259,7 +259,12 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
             {
                 Living = new LivingInfo(grown.Flow, grown.Seed, grown.Settings, from, growth.Pieces.Length, growth.IsGrowing ? Math.Round(growth.Progress, 2) : null,
                     growth.Lost.Count > 0 ? [.. growth.Lost.Select(name => name.Path)] : null)
+                {
+                    On = document.Registry.TryGet<GrownOn>(entity, out var on) && on.Things.Any(id => document.Registry.TryGetEntity(id, out _))
+                        ? [.. on.Things.Where(id => document.Registry.TryGetEntity(id, out _)).Select(id => document.Registry.TryGetEntity(id, out var below) ? document.NameOf(below) : "")] : null
+                }
             };
+            problems = document.Growths.GoneText(entity) is { } gone ? [.. problems, gone] : problems;
             problems = document.Growths.LostText(entity) is { } lost ? [.. problems, lost] : problems;
         }
         else if (document.Registry.TryGet<ByHand>(entity, out var by))

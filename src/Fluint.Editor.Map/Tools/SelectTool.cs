@@ -35,14 +35,18 @@ public sealed class SelectTool : IMapTool
 
     private const float AngleStep = 15;
 
-    // Two clicks within this many seconds are a double click.
-    private const double DoubleClick = 0.3;
+    // A press this many seconds after a click, and no more than this many points away, is the second half of a double click.
+    private const double DoubleClick = 0.4;
+    private const float DoubleClickReach = 8;
 
     private static readonly string[] Selection = ["@selection"];
 
     // What the last click was on, unless it was the second of two already.
     private StableId _clicked;
     private double _sinceClick = double.MaxValue;
+    private bool _isSecondPress;
+    // Whether that click went inside of a group. Another quick one is then the first of the next two.
+    private bool _hasEntered;
     private Drag _drag;
     private Vector3 _grabPoint;
     private BoxHandle? _handle;
@@ -96,8 +100,14 @@ public sealed class SelectTool : IMapTool
             Drag.Resize => $"{MapKeys.Command}: no snapping   {cancel}: put it back",
             Drag.Rotate => $"Steps of 15°   {MapKeys.Command}: any angle   {cancel}: put it back",
             Drag.Marquee => "To the right: what is completely inside   To the left: everything it touches",
-            _ when context.Session.Selection.Objects.IsEmpty => "Click or drag a box to select   Shift: add or remove   Alt: one part of a group",
+            _ when Inside(context) is { } inside && context.Session.Selection.Objects.IsEmpty =>
+                $"Inside of {inside.Name}   Click or drag a box to select in it   {keys.NameOf(MapKeys.SelectNothing)} or a click beside it: one step out",
+            _ when context.Session.Selection.Objects.IsEmpty => "Click or drag a box to select   Shift: add or remove   Double click: go inside of a group",
             _ when context is MapController { Actions.SelectedPrefab: not null } => $"{ByKey()}   Double click: open the prefab, to change all copies",
+            _ when Selected(context) is { Kind: LevelObjectKind.Group } => $"{ByKey()}   Double click: go inside, to select one item   Alt+click: only that one",
+            _ when Inside(context) is { Kind: LevelObjectKind.Living } thing => $"Inside of {thing.Name}   Click: choose a piece   {keys.NameOf(MapKeys.SelectNothing)} or a click beside it: out",
+            _ when Selected(context) is { Kind: LevelObjectKind.Living } => $"{ByKey()}   Double click: go inside, to choose one piece",
+            _ when Inside(context) is { } inside => $"{ByKey()}   {keys.NameOf(MapKeys.SelectNothing)} or a click beside it: out of {inside.Name}",
             _ => context.View.IsFlat
                 ? $"{ByKey()}   Drag to move   Alt+drag: copy   Arrow keys: one grid step   Click again: what is underneath"
                 : $"{ByKey()}   Drag the selection along the ground   Click again: what is behind"
@@ -106,6 +116,16 @@ public sealed class SelectTool : IMapTool
         string ByKey()
         {
             return $"{keys.NameOf(MapKeys.Move)} move, {keys.NameOf(MapKeys.Rotate)} rotate, {keys.NameOf(MapKeys.Scale)} scale";
+        }
+
+        static SceneObject? Inside(IMapContext context)
+        {
+            return (context as MapController)?.Inside.Current;
+        }
+
+        static SceneObject? Selected(IMapContext context)
+        {
+            return context is MapController map && map.Session.Selection.Objects is [var only] ? map.Scene.Find(only) : null;
         }
     }
 
@@ -131,7 +151,8 @@ public sealed class SelectTool : IMapTool
             return;
         }
 
-        if (_drag == Drag.Pressed && Vector2.Distance(input.Pointer, _pressPoint) >= DragThreshold)
+        // The hand shakes more in a double click, and that must not move anything.
+        if (_drag == Drag.Pressed && Vector2.Distance(input.Pointer, _pressPoint) >= (_isSecondPress ? DoubleClickReach : DragThreshold))
         {
             StartDrag(context, input);
         }
@@ -264,19 +285,25 @@ public sealed class SelectTool : IMapTool
     {
         _drag = Drag.Pressed;
         _pressPoint = _marqueeEnd = pointer;
+        if (_pressView != context.View.Kind)
+        {
+            _lastClick = new Vector2(float.NaN, float.NaN); // The same place in another view is another place.
+        }
+
         _pressView = context.View.Kind;
+        _isSecondPress = _sinceClick <= DoubleClick && Vector2.Distance(_lastClick, pointer) <= DoubleClickReach;
         _pressHits = [.. context.Pick(pointer)];
         (_handle, _knob, _part) = (_hotHandle, _hotKnob, _hotPart);
     }
 
     private void Click(IMapContext context, InputFrame input)
     {
-        var session = context.Session;
+        var (session, map) = (context.Session, context as MapController);
         var choices = Choices(context, _pressHits, input.Raw.IsAltHeld());
         var adds = input.Raw.IsShiftHeld() || input.Raw.IsCommandHeld();
         if (choices.Count == 0)
         {
-            if (!adds && _handle == null && _part == null)
+            if (!adds && _handle == null && _part == null && map?.Inside.GoOut() != true)
             {
                 session.Selection = LevelSelection.Empty;
             }
@@ -288,15 +315,24 @@ public sealed class SelectTool : IMapTool
         var choice = choices[0];
 
         // A second click at the same place means "not that one, the one under it".
-        var samePlace = Vector2.Distance(_lastClick, _pressPoint) < DragThreshold;
-        var isSecond = samePlace && !adds && _sinceClick <= DoubleClick;
-        _sinceClick = 0;
-        if (isSecond && context is MapController map && choices.Contains(_clicked) && map.Actions.PrefabOf(_clicked) != null)
+        var samePlace = Vector2.Distance(_lastClick, _pressPoint) < DragThreshold && !(_hasEntered && _isSecondPress);
+        var isSecond = _isSecondPress && !adds && !_hasEntered;
+        (_sinceClick, _hasEntered) = (0, false);
+        if (isSecond && map != null && choices.Contains(_clicked))
         {
-            session.Selection = LevelSelection.Of(_clicked);
-            (_clicked, _lastClick) = (StableId.None, new Vector2(float.NaN, float.NaN));
-            map.Actions.OpenPrefab();
-            return;
+            if (map.Actions.PrefabOf(_clicked) != null)
+            {
+                session.Selection = LevelSelection.Of(_clicked);
+                (_clicked, _lastClick) = (StableId.None, new Vector2(float.NaN, float.NaN));
+                map.Actions.OpenPrefab();
+                return;
+            }
+
+            if (map.Inside.Enter(_clicked, _pressHits))
+            {
+                (_clicked, _lastClick, _hasEntered) = (StableId.None, _pressPoint, true);
+                return;
+            }
         }
 
         _clicked = isSecond || adds ? StableId.None : samePlace && selected.Length == 1 && choices.Contains(selected[0]) ? selected[0] : choice;
@@ -306,10 +342,10 @@ public sealed class SelectTool : IMapTool
         }
 
         _lastClick = _pressPoint;
-        if (context is MapController editor)
+        if (map != null)
         {
             // A piece is no object that could be selected, so Details offers what can be done with it.
-            editor.Piece = !adds && input.Raw.IsAltHeld() && _pressHits.Find(hit => hit.Id == choice) is { Piece: { } piece } ? (choice, piece) : null;
+            map.Piece = !adds && (input.Raw.IsAltHeld() || map.Inside.Current?.Kind == LevelObjectKind.Living) && _pressHits.Find(hit => hit.Id == choice) is { Piece: { } piece } ? (choice, piece) : null;
         }
 
         session.Selection = !adds ? LevelSelection.Of(choice)
@@ -317,10 +353,11 @@ public sealed class SelectTool : IMapTool
             : LevelSelection.Of([.. selected, choice]);
     }
 
-    /// <summary>What a click can select: the groups that the objects are in, or with Alt the objects themselves.</summary>
+    /// <summary>What a click can select: the groups that the objects are in, inside of a group what is directly in it, or with Alt the objects themselves.</summary>
     internal static List<StableId> Choices(IMapContext context, IReadOnlyList<MapHit> hits, bool parts)
     {
-        return hits.Select(hit => parts ? hit.Id : context.RootOf(hit.Id)).Distinct().ToList();
+        return context is MapController map ? map.Inside.Choices(hits, parts)
+            : hits.Select(hit => parts ? hit.Id : context.RootOf(hit.Id)).Distinct().ToList();
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -331,6 +368,7 @@ public sealed class SelectTool : IMapTool
     {
         var session = context.Session;
         var bounds = context.SelectionBounds;
+        (_lastClick, _sinceClick, _hasEntered) = (new Vector2(float.NaN, float.NaN), double.MaxValue, false);
         if (bounds is { } box && (_handle != null || _part is { Mode: MapGizmo.Resize }))
         {
             Begin(context, Drag.Resize, "resize", box);
@@ -352,11 +390,13 @@ public sealed class SelectTool : IMapTool
         // On something selected: move it. On the line of something else in a flat view: select that and move it.
         var selected = session.Selection.Objects;
         var parts = input.Raw.IsAltHeld();
-        var grabbed = _pressHits.FirstOrDefault(hit => selected.Contains(hit.Id) || selected.Contains(context.RootOf(hit.Id)));
-        if (grabbed == default && _pressHits is [{ OnLine: true } first, ..] && !input.Raw.IsShiftHeld())
+        var inside = (context as MapController)?.Inside;
+        var hits = inside?.Own(_pressHits) ?? _pressHits;
+        var grabbed = hits.FirstOrDefault(hit => selected.Contains(hit.Id) || selected.Contains(context.RootOf(hit.Id)) || selected.Intersect(inside?.Around(hit.Id) ?? []).Any());
+        if (grabbed == default && hits is [{ OnLine: true } first, ..] && !input.Raw.IsShiftHeld())
         {
             grabbed = first;
-            session.Selection = LevelSelection.Of(context.RootOf(first.Id));
+            session.Selection = LevelSelection.Of(Choices(context, [first], false));
         }
 
         if (grabbed != default && context.SelectionBounds is { } moved)
@@ -495,8 +535,8 @@ public sealed class SelectTool : IMapTool
     private void SelectInside(IMapContext context, InputFrame input)
     {
         var whole = input.Pointer.X >= _pressPoint.X;
-        var found = Choices(context, context.PickInside(_pressPoint, input.Pointer, whole)
-            .Select(id => new MapHit(id, default, false)).ToList(), input.Raw.IsAltHeld());
+        var hits = context.PickInside(_pressPoint, input.Pointer, whole).Select(id => new MapHit(id, default, false)).ToList();
+        var found = Choices(context, (context as MapController)?.Inside.Own(hits) ?? hits, input.Raw.IsAltHeld());
         context.Session.Selection = input.Raw.IsShiftHeld()
             ? LevelSelection.Of(context.Session.Selection.Objects.Union(found))
             : LevelSelection.Of(found);

@@ -287,7 +287,7 @@ public sealed class LivingRule : ILevelRule
     public string Name => "living";
 
     public string Description =>
-        "Living objects that could not grow, because their flow is missing, damaged, never ends or grows too much, and changes made by hand to pieces that do not grow any more. " +
+        "Living objects that could not grow, because their flow is missing, damaged, never ends or grows too much, and changes made by hand to pieces that do not grow any more, and what grew on something that was deleted. " +
         "Nothing is lost: both come back when the flow or the setting does. Not noticed: whether it has grown into what was meant.";
 
     public IReadOnlyList<LevelRuleSetting> Settings => [];
@@ -303,7 +303,7 @@ public sealed class LivingRule : ILevelRule
 
         foreach (var entity in document.Objects().Where(document.Registry.Has<Grown>))
         {
-            if (document.Growths.LostText(entity) is { } text)
+            foreach (var text in new[] { document.Growths.LostText(entity), document.Growths.GoneText(entity) }.OfType<string>())
             {
                 yield return new LevelFinding(text, [document.NameOf(entity)], RuleHelpers.Rounded(document.PoseOf(entity).Position));
             }

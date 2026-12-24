@@ -24,9 +24,6 @@ namespace Fluint.Editor.Map;
 /// <param name="texts">The translations, or null for English.</param>
 public sealed class FilePlacing(MapController map, Func<IReadOnlyList<IFilePlacer>> placers, ILocalizationManager? texts)
 {
-    // Far away the ground is only a line, and one point of the mouse would be a kilometre.
-    private const float Farthest = 1000;
-
     private DropAnswer? _answer;
     private bool _isAsked;
     private EditResult? _result;
@@ -157,13 +154,11 @@ public sealed class FilePlacing(MapController map, Func<IReadOnlyList<IFilePlace
         }
     }
 
-    // A flat view says nothing about the depth. As for everything that is added, that is the ground, or the middle of what is looked at.
     private Vector3 PositionIn(MapView view, Vector2 point)
     {
         if (view.IsFlat)
         {
-            var world = view.ToWorld(point);
-            return Snapping.Snap(view.Kind == LevelView.Top ? new Vector3(world.X, 0, world.Z) : world, map.GridStep);
+            return Snapping.Snap(ScenePicker.Ground(view, point), map.GridStep);
         }
 
         map.Scene.Update(map.Document);
@@ -175,10 +170,7 @@ public sealed class FilePlacing(MapController map, Func<IReadOnlyList<IFilePlace
             return map.Scene.Find(hit.Id)?.DrawnBounds.Max.Y is { } top && MathF.Abs(top - hit.Point.Y) < 0.01f ? new Vector3(on.X, top, on.Z) : on;
         }
 
-        var ray = view.RayAt(point);
-        var distance = ray.Direction.Y == 0 ? float.NaN : -ray.Origin.Y / ray.Direction.Y;
-        var ground = distance is > 0 and < Farthest ? ray.At(distance) : view.ToWorld(point);
-        return Snapping.Snap(new Vector3(ground.X, 0, ground.Z), map.GridStep);
+        return Snapping.Snap(ScenePicker.Ground(view, point), map.GridStep);
     }
 
     private void Forget()

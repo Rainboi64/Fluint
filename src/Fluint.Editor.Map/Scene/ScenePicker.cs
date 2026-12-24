@@ -28,9 +28,45 @@ public static class ScenePicker
     /// <summary>How far from a line a click may be, in points.</summary>
     public const float Reach = 5;
 
+    // Far away the ground is only a line, and one point of the mouse would be a kilometre.
+    private const float Farthest = 1000;
+
     public static List<MapHit> At(MapScene scene, MapView view, Vector2 point)
     {
-        return view.IsFlat ? AtFlat(scene, view, point) : AtSpatial(scene, view, point);
+        return view.IsFlat ? AtFlat(scene, view, point) : AtSpatial(Visible(scene), view.RayAt(point));
+    }
+
+    /// <summary>What is seen under a point and has a surface. See <see cref="IMapContext.PickSurface" />.</summary>
+    public static MapHit Surface(MapScene scene, MapView view, Vector2 point, Func<StableId, bool>? counts)
+    {
+        var objects = Visible(scene).ToList();
+        var ray = view.RayAt(point);
+        if (view.IsFlat)
+        {
+            // From just in front of everything. From as far away as a flat view really looks, a float would be out by centimetres.
+            var depth = (int)view.Depth;
+            var nearest = objects.Count == 0 ? 0 : view.Forward[depth] < 0 ? objects.Max(item => item.DrawnBounds.Max[depth]) : objects.Min(item => item.DrawnBounds.Min[depth]);
+            var from = ray.Origin;
+            from[depth] = nearest - view.Forward[depth];
+            ray = new MapRay(from, view.Forward);
+        }
+
+        return AtSpatial(objects, ray, counts) is [var first, ..] ? first : new MapHit(StableId.None, Ground(view, point), false) { Direction = view.IsFlat ? -view.Forward : Vector3.UnitY };
+    }
+
+    /// <summary>Where something goes that is put on nothing: on the ground, or in the front and side view as deep as the middle of what is looked at.</summary>
+    public static Vector3 Ground(MapView view, Vector2 point)
+    {
+        var world = view.ToWorld(point);
+        if (view.IsFlat)
+        {
+            return view.Kind == LevelView.Top ? new Vector3(world.X, 0, world.Z) : world;
+        }
+
+        var ray = view.RayAt(point);
+        var distance = ray.Direction.Y == 0 ? float.NaN : -ray.Origin.Y / ray.Direction.Y;
+        var ground = distance is > 0 and < Farthest ? ray.At(distance) : world;
+        return new Vector3(ground.X, 0, ground.Z);
     }
 
     /// <summary>The objects in a rectangle. See <see cref="IMapContext.PickInside" />.</summary>
@@ -140,28 +176,28 @@ public static class ScenePicker
         return hits.OrderBy(hit => hit.Hit.OnLine ? 0 : 1).ThenBy(hit => hit.Order).Select(hit => hit.Hit).ToList();
     }
 
-    private static List<MapHit> AtSpatial(MapScene scene, MapView view, Vector2 point)
+    private static List<MapHit> AtSpatial(IEnumerable<SceneObject> objects, MapRay ray, Func<StableId, bool>? counts = null)
     {
-        var ray = view.RayAt(point);
         var hits = new List<(MapHit Hit, float Distance)>();
-        foreach (var item in Visible(scene))
+        foreach (var item in objects)
         {
-            if (!MeetsBox(ray, item.DrawnBounds.Min, item.DrawnBounds.Max))
+            if (!MeetsBox(ray, item.DrawnBounds.Min, item.DrawnBounds.Max) || counts?.Invoke(item.Id) == false)
             {
                 continue;
             }
 
             if (item.Shape is { } shape)
             {
-                if (FindSpatial(shape, item.Pose, ray) is var (part, distance))
+                if (FindSpatial(shape, item.Pose, ray) is var (part, distance, normal))
                 {
-                    hits.Add((new MapHit(item.Id, ray.At(distance), false) { Piece = item.PieceAt(part) }, distance));
+                    hits.Add((new MapHit(item.Id, ray.At(distance), false) { Piece = item.PieceAt(part), Direction = normal }, distance));
                 }
 
                 continue;
             }
 
             var nearest = float.PositiveInfinity;
+            var direction = Vector3.Zero;
             foreach (var face in item.Faces)
             {
                 // The back of a face is not drawn, so it cannot be clicked: one looks through it.
@@ -172,14 +208,18 @@ public static class ScenePicker
 
                 for (var i = 0; i < face.Triangles.Length; i += 3)
                 {
-                    nearest = Math.Min(nearest, Distance(ray, item.Points[face.Corners[face.Triangles[i]]],
-                        item.Points[face.Corners[face.Triangles[i + 1]]], item.Points[face.Corners[face.Triangles[i + 2]]]));
+                    var distance = Distance(ray, item.Points[face.Corners[face.Triangles[i]]],
+                        item.Points[face.Corners[face.Triangles[i + 1]]], item.Points[face.Corners[face.Triangles[i + 2]]]);
+                    if (distance < nearest)
+                    {
+                        (nearest, direction) = (distance, face.Normal);
+                    }
                 }
             }
 
             if (float.IsFinite(nearest))
             {
-                hits.Add((new MapHit(item.Id, ray.At(nearest), false), nearest));
+                hits.Add((new MapHit(item.Id, ray.At(nearest), false) { Direction = direction }, nearest));
             }
         }
 
@@ -276,10 +316,10 @@ public static class ScenePicker
     }
 
     // Everything relative to the shape, so that only the ray has to be turned.
-    private static (int Part, float Distance)? FindSpatial(SceneShape shape, Pose pose, MapRay ray)
+    private static (int Part, float Distance, Vector3 Normal)? FindSpatial(SceneShape shape, Pose pose, MapRay ray)
     {
         ray = new MapRay(Turned.Back(pose.Rotation, ray.Origin - pose.Position), Turned.Back(pose.Rotation, ray.Direction));
-        var (nearest, part) = (float.PositiveInfinity, -1);
+        var (nearest, part, normal) = (float.PositiveInfinity, -1, Vector3.Zero);
         for (var i = 0; i < shape.BoxBlocks.Length; i++)
         {
             if (!MeetsBox(ray, shape.BoxBlocks[i].Min, shape.BoxBlocks[i].Max))
@@ -289,7 +329,7 @@ public static class ScenePicker
 
             foreach (ref readonly var box in BlockOf(shape.Boxes, i, SceneShape.BoxesInBlock))
             {
-                Take(DistanceToBox(ray, box), (int)box.Part);
+                Take(DistanceToBox(ray, box, out var side), (int)box.Part, side);
             }
         }
 
@@ -306,25 +346,26 @@ public static class ScenePicker
                 for (var i = 0; i < face.Triangles.Length; i += 3)
                 {
                     Take(Distance(ray, mesh.Points[face.Corners[face.Triangles[i]]], mesh.Points[face.Corners[face.Triangles[i + 1]]],
-                        mesh.Points[face.Corners[face.Triangles[i + 2]]]), mesh.Part);
+                        mesh.Points[face.Corners[face.Triangles[i + 2]]]), mesh.Part, face.Normal);
                 }
             }
         }
 
-        return part < 0 ? null : (part, nearest);
+        return part < 0 ? null : (part, nearest, Turned.By(pose.Rotation, normal));
 
-        void Take(float distance, int of)
+        void Take(float distance, int of, Vector3 side)
         {
             if (distance < nearest || (distance == nearest && of < part))
             {
-                (nearest, part) = (distance, of);
+                (nearest, part, normal) = (distance, of, side);
             }
         }
     }
 
     // Where a ray enters a box. From inside one looks through its sides.
-    private static float DistanceToBox(MapRay ray, in SceneBox box)
+    private static float DistanceToBox(MapRay ray, in SceneBox box, out Vector3 side)
     {
+        side = default;
         var origin = Turned.Back(box.Rotation, ray.Origin - box.Center);
         var direction = Turned.Back(box.Rotation, ray.Direction);
         var (enter, leave) = (float.NegativeInfinity, float.PositiveInfinity);
@@ -342,9 +383,16 @@ public static class ScenePicker
             }
 
             var (a, b) = ((-half - origin[axis]) / direction[axis], (half - origin[axis]) / direction[axis]);
-            (enter, leave) = (Math.Max(enter, Math.Min(a, b)), Math.Min(leave, Math.Max(a, b)));
+            leave = Math.Min(leave, Math.Max(a, b));
+            if (Math.Min(a, b) > enter)
+            {
+                enter = Math.Min(a, b);
+                side = default;
+                side[axis] = direction[axis] > 0 ? -1 : 1;
+            }
         }
 
+        side = Turned.By(box.Rotation, side);
         return enter <= leave && enter >= 0 ? enter : float.PositiveInfinity;
     }
 

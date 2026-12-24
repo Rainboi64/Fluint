@@ -21,6 +21,7 @@ using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
+using Fluint.Layer.Values;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Editor.Map.Panels;
@@ -62,6 +63,12 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         // While something is dragged in a view, or follows the mouse, the level belongs to that.
         using (ui.Disabled(map.IsDragging))
         {
+            if (map.Inside.IsOn)
+            {
+                ui.Text(Text("inside.details", "Inside of {0}. {1} goes one step out.", string.Join(" > ", map.Inside.Path.Select(group => group.Name)),
+                    map.Keys.NameOf(MapKeys.SelectNothing)), ThemeColor.Muted);
+            }
+
             if (map.Edit.Block is { } block)
             {
                 DrawElements(ui, map, block);
@@ -69,6 +76,10 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             else if (map.ActiveTool is IShapeBuilder builder)
             {
                 DrawShape(ui, map, builder);
+            }
+            else if (map.ActiveTool is IToolSettings settings)
+            {
+                DrawTool(ui, map, settings);
             }
             else if (map.Actions.HasSelection)
             {
@@ -160,6 +171,61 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         if (ui.Button("discard", Text("details.discard", "Discard"), hint: map.Keys.NameOf(MapKeys.Cancel)))
         {
             map.ActiveTool?.Cancel(map);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // A tool that can be set up
+    // ---------------------------------------------------------------------------------------------------------
+
+    private void DrawTool(IPanelUi ui, MapController map, IToolSettings tool)
+    {
+        var name = map.ActiveTool!.Id;
+        ui.Heading(Text($"tool.{name}", map.ActiveTool.Title), true);
+        foreach (var (info, value) in tool.SettingsOf(map))
+        {
+            var (id, label, hint) = ($"tool.{name}.{info.Name}", Text($"tool.{name}.{info.Name}", info.Title), Text($"tool.{name}.{info.Name}.hint", info.Description));
+            var json = value ?? "null";
+            switch (info.Kind)
+            {
+                case ValueKind.Number or ValueKind.WholeNumber:
+                    var number = float.TryParse(json, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
+                    if (ui.Number(id, ref number, (float?)info.Min, (float?)info.Max, label, hint, (float?)info.Step, info.Unit))
+                    {
+                        Set(Math.Round(number, info.Kind == ValueKind.WholeNumber ? 0 : 4));
+                    }
+
+                    break;
+                case ValueKind.Truth:
+                    var isOn = json == "true";
+                    if (ui.Checkbox(id, ref isOn, label, hint))
+                    {
+                        Set(isOn);
+                    }
+
+                    break;
+                default:
+                    var word = json.StartsWith('"') ? JsonSerializer.Deserialize<string>(json)! : "";
+                    if (info.Choices is { } choices ? ui.Choice(id, ref word, choices, label, placeholder: Text("details.none", "None"), hint: hint) : ui.TextField(id, ref word, label, hint: hint))
+                    {
+                        Set(word);
+                    }
+
+                    break;
+            }
+
+            void Set(object to)
+            {
+                if (tool.Set(map, info.Name, JsonSerializer.Serialize(to)) is { } problem)
+                {
+                    map.Say(problem, true);
+                }
+            }
+        }
+
+        if (tool.ProblemOf(map) is { } reason)
+        {
+            ui.Text(reason, ThemeColor.Problem);
         }
     }
 
@@ -301,7 +367,11 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             }
         }
 
-        if (single is { Kind: LevelObjectKind.Copy })
+        if (single is { Kind: LevelObjectKind.Group })
+        {
+            ui.Text(Text("details.group.inside", "A group. A double click on something in it goes inside and selects only that."), ThemeColor.Muted);
+        }
+        else if (single is { Kind: LevelObjectKind.Copy })
         {
             DrawCopy(ui, map, single);
         }
@@ -316,7 +386,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
 
         if (map.SelectionBounds is { } box)
         {
-            DrawBox(ui, map, key, box, !objects.Any(item => map.Document.Registry.TryGet<GrownFrom>(item.Entity, out var from) && from.Outline.Length < 2));
+            DrawBox(ui, map, key, box, !objects.Any(item => map.Document.Registry.TryGet<GrownFrom>(item.Entity, out var from) && from.Points.Length < 2));
         }
 
         // What is in a copy belongs to its prefab, and what has grown to its flow.
@@ -619,7 +689,10 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         ui.Heading(Text("help.title", "Getting around"));
         Rows(
             (Text("help.draw", "Draw a block"), Text("help.draw.how", "{0}, then drag", keys.NameOf(MapKeys.ToolAction(BlockTool.ToolId)))),
+            (Text("help.brush", "Paint with a flow"), Text("help.draw.how", "{0}, then drag", keys.NameOf(MapKeys.ToolAction(BrushTool.ToolId)))),
             (Text("help.select", "Select"), Text("help.select.how", "{0}, then click", keys.NameOf(MapKeys.ToolAction(SelectTool.ToolId)))),
+            (Text("help.inside", "Go inside of a group"), Text("help.inside.how", "double click")),
+            (Text("help.outside", "Go out again"), keys.NameOf(MapKeys.SelectNothing)),
             (Text("help.zoom", "Zoom"), Text("help.zoom.how", "wheel")),
             (Text("help.pan", "Move the view"), Text("help.pan.how", "right drag")),
             (Text("help.fly", "Look and fly in 3D"), Text("help.fly.how", "right + {0}", fly)),

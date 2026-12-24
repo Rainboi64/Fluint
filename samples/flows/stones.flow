@@ -1,0 +1,6 @@
+{"fluint_flow":1,"about":"Stones that lie scattered in an area, a little sunk into whatever is there.","settings":{"every":1,"size":0.5,"stone":"stone"},"takes":["area"]}
+{"name":"lie","box":"on","set":{"lift":-0.08,"turn":"away"},"at":[400,100],"to":{"out":["shape.in"]}}
+{"name":"places","box":"scatter","set":{"every":"$every"},"at":[0,100],"to":{"out":["size.in"]}}
+{"name":"shape","box":"split","set":{"count":1,"from":0,"lean":0,"lean_by_chance":18,"length":0.7,"length_by_chance":0.6,"name":"stone","thickness":1,"turn_by_chance":180},"at":[600,100],"to":{"out":["stone.in"]}}
+{"name":"size","box":"size","set":{"depth":"$size","height":"$size","width":"$size"},"at":[200,100],"to":{"out":["lie.in"]}}
+{"name":"stone","box":"piece","set":{"material":"$stone"},"at":[800,100]}

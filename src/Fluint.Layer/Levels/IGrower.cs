@@ -90,6 +90,13 @@ public sealed record Growth
         init;
     }
 
+    /// <summary>What the flow asked about the things it grows on, in a fixed order. Kept for the moment when one of them is deleted.</summary>
+    public ImmutableArray<SurfaceQuestion> Asked
+    {
+        get;
+        init;
+    } = [];
+
     public bool IsGrowing => Progress < 1 && Problem == null;
 
     // Worked out once for every list of pieces. An array is the same one when it is at the same place in memory.

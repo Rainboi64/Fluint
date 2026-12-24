@@ -62,6 +62,18 @@ public sealed class LevelGrowths
         }
     }
 
+    /// <summary>A seed that nothing with this flow has. Not by chance: an operation has to do the same when it is asked again.</summary>
+    public int NextSeed(string flow)
+    {
+        var last = 0;
+        foreach (var row in _document.Registry.View<Grown>())
+        {
+            last = row.Item1.Flow == flow && row.Item1.Seed < int.MaxValue ? Math.Max(last, row.Item1.Seed) : last;
+        }
+
+        return last + 1;
+    }
+
     /// <summary>The names of those that are not grown yet.</summary>
     public IReadOnlyList<string> Unfinished => [.. _growths.Where(pair => pair.Value.IsGrowing && _document.Registry.TryGetEntity(pair.Key, out _))
         .Select(pair => _document.Registry.TryGetEntity(pair.Key, out var entity) ? _document.NameOf(entity) : "")];
@@ -91,6 +103,43 @@ public sealed class LevelGrowths
             : $"{_document.NameOf(thing)}: {string.Join(", ", lost.Take(most).Select(name => $"\"{name}\""))}{(lost.Count > most ? $" and {lost.Count - most} more" : "")} "
               + (lost.Count == 1 ? "was changed by hand and does not grow any more. The change is kept and comes back when the piece does."
                   : "were changed by hand and do not grow any more. The changes are kept and come back when the pieces do.");
+    }
+
+    /// <summary>What to tell people when something that it grew on was deleted, or null.</summary>
+    public string? GoneText(Entity thing)
+    {
+        if (!_document.Registry.TryGet<GrownOn>(thing, out var on))
+        {
+            return null;
+        }
+
+        _document.Registry.TryGet<GrownOnGone>(thing, out var gone);
+        var names = on.Things.Where(id => !_document.Registry.TryGetEntity(id, out _))
+            .Select(id => gone.Things.FirstOrDefault(one => one.Id == id) is { Name.Length: > 0 } known ? known.Name : "something").ToList();
+        return names.Count == 0 ? null
+            : $"{_document.NameOf(thing)} grew on {string.Join(" and ", names)}, which was deleted. It keeps its form, and no longer follows anything there.";
+    }
+
+    /// <summary>What is kept of a thing for an object that grows on it, when it is deleted now.</summary>
+    /// <param name="above">What grows on it.</param>
+    /// <param name="id">The thing.</param>
+    /// <param name="name">What it is called.</param>
+    public GoneThing Keep(Entity above, StableId id, string name)
+    {
+        _document.Registry.TryGet<GrownOn>(above, out var on);
+        _document.Registry.TryGet<GrownOnGone>(above, out var gone);
+        var most = Math.Min(GoneThing.MostPlaces, GrownOnGone.MostPlaces - gone.Things.Where(one => one.Id != id).Sum(one => one.Places.Length));
+        if (most <= 0)
+        {
+            return new GoneThing(id, name, []);
+        }
+
+        var asked = _growths.GetValueOrDefault(_document.IdOf(above))?.Asked ?? [];
+        // Every second, third ... when there are too many. The first one always, so that there is something.
+        var step = Math.Max(1, (asked.Length + most - 1) / most);
+        // Also what it did not answer. Otherwise it would answer that from now on.
+        return new GoneThing(id, name, [.. asked.Where((_, i) => i % step == 0)
+            .Select(one => one with { Answer = one.Answer is { } answer && answer.Thing == on.Things.IndexOf(id) ? answer with { Thing = 0 } : null })]);
     }
 
     /// <summary>For the grower.</summary>
@@ -474,7 +523,7 @@ public sealed class LevelGrowths
     // Where it will grow: the ground it covers, or a cube of a metre.
     private static LevelPiece Placeholder(GrownFrom from, bool isProblem)
     {
-        var box = from.Outline.Length > 1 ? from.Bounds : new LevelBounds(new Vector3(-0.5f, 0, -0.5f), new Vector3(0.5f, 1, 0.5f));
+        var box = from.Points.Length > 1 ? from.Bounds : new LevelBounds(new Vector3(-0.5f, 0, -0.5f), new Vector3(0.5f, 1, 0.5f));
         box = new LevelBounds(box.Min, Vector3.Max(box.Max, box.Min + new Vector3(0.1f, 0.1f, 0.1f)));
         return new LevelPiece(StableId.None, "placeholder", PrefabContent.Box(box, isProblem ? PrefabContent.PlaceholderMaterial : ""), Pose.Identity, Pose.Identity) { IsPlaceholder = true };
     }

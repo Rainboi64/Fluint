@@ -84,10 +84,10 @@ internal static class ObjectMapping
             return;
         }
 
-        context.Document.Registry.TryGet<GrownFrom>(entity, out var from);
-        if (from.Outline.Length > 1)
+        context.Document.Registry.TryGet<GrownFrom>(entity, out var stroke);
+        if (stroke.Points.Length > 1)
         {
-            context.Set(entity, new GrownFrom([.. from.Outline.Select(point => point * factor)], from.Height * Math.Abs(factor.Y)));
+            context.Set(entity, stroke with { Points = [.. stroke.Points.Select(point => point * factor)], Height = stroke.Height * Math.Abs(factor.Y) });
             return;
         }
 

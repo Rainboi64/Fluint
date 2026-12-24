@@ -7,6 +7,6 @@
 {"name":"leaves","box":"split","set":{"count":2,"from":0.55,"lean":30,"lean_by_chance":30,"length":0.9,"length_by_chance":0.3,"name":"leaves","thickness":11,"turn_by_chance":60},"at":[1400,300],"to":{"out":["leaf.in"]}}
 {"name":"next","box":"wait","set":{"seconds":0.001},"at":[1000,500],"to":{"out":["branches.in"]}}
 {"name":"one further","box":"calculate","at":[1000,300],"to":{"out":["go on.in"]}}
-{"name":"trunk","box":"piece","set":{"material":"$bark","name":"trunk"},"at":[800,0]}
-{"name":"trunk size","box":"size","set":{"depth":0.05,"height":0.34,"times":true,"width":0.05},"at":[400,200],"to":{"out":["branches.in","trunk.in"]}}
+{"name":"trunk","box":"piece","set":{"material":"$bark"},"at":[800,0]}
+{"name":"trunk size","box":"size","set":{"depth":0.05,"height":0.34,"name":"trunk","times":true,"width":0.05},"at":[400,200],"to":{"out":["branches.in","trunk.in"]}}
 {"name":"whole height","box":"size","set":{"depth":"$height","height":"$height","width":"$height"},"at":[200,200],"to":{"out":["trunk size.in"]}}

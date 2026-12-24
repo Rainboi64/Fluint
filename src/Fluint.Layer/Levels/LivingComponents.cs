@@ -38,32 +38,145 @@ public readonly record struct Grown(string Flow, int Seed, PropertyMap Settings)
     } = Settings;
 }
 
-/// <summary>What it grows from, relative to its <see cref="Pose" />, so that moving it does not grow it again.</summary>
-/// <param name="Outline">One point for something like a tree, several for the ground it covers.</param>
-/// <param name="Height">How high it may become, in metres. 0 leaves that to the flow.</param>
-[Component("fluint.grown-from")]
-public readonly record struct GrownFrom(ImmutableArray<Vector3> Outline, float Height)
+/// <summary>What a person can give a flow to grow from.</summary>
+public enum StrokeKind
 {
-    public ImmutableArray<Vector3> Outline
+    Point,
+    Line,
+
+    /// <summary>An outline.</summary>
+    Area,
+
+    /// <summary>An outline with a height.</summary>
+    Volume
+}
+
+/// <summary>What it grows from, relative to its <see cref="Pose" />, so that moving it does not grow it again.</summary>
+/// <param name="Points">One point, the points of a line from its beginning to its end, or the corners of an area.</param>
+/// <param name="Height">How high it may become, in metres. 0 leaves that to the flow.</param>
+/// <param name="IsLine">The points are a line and do not go around an area.</param>
+[Component("fluint.grown-from")]
+public readonly record struct GrownFrom(ImmutableArray<Vector3> Points, float Height, bool IsLine = false)
+{
+    /// <summary>It is what a person draws, and it goes to everybody in a shared level.</summary>
+    public const int MostPoints = 256;
+
+    // Files had this name before there were lines.
+    [JsonPropertyName("outline")]
+    public ImmutableArray<Vector3> Points
     {
         get => field.IsDefault ? [] : field;
         init;
-    } = Outline;
+    } = Points;
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsLine
+    {
+        get;
+        init;
+    } = IsLine;
 
     public static GrownFrom Point => new([Vector3.Zero], 0);
 
     [JsonIgnore]
-    public LevelBounds Bounds => LevelBounds.Around(Outline) is not { } flat ? default : new LevelBounds(flat.Min, flat.Max + new Vector3(0, Height, 0));
+    public StrokeKind Kind => Points.Length < 2 ? StrokeKind.Point : IsLine ? StrokeKind.Line : Height > 0 ? StrokeKind.Volume : StrokeKind.Area;
+
+    [JsonIgnore]
+    public LevelBounds Bounds => LevelBounds.Around(Points) is not { } flat ? default : new LevelBounds(flat.Min, flat.Max + new Vector3(0, Height, 0));
 
     // An array compares by where it is in memory, and undo needs "exactly the value I left".
     public bool Equals(GrownFrom other)
     {
-        return Height.Equals(other.Height) && Outline.Length == other.Outline.Length && Outline.Zip(other.Outline).All(pair => Exact.Same(pair.First, pair.Second));
+        return Height.Equals(other.Height) && IsLine == other.IsLine && Points.Length == other.Points.Length && Points.Zip(other.Points).All(pair => Exact.Same(pair.First, pair.Second));
     }
 
     public override int GetHashCode()
     {
-        return Outline.Aggregate(Height.GetHashCode(), (hash, point) => HashCode.Combine(hash, Exact.Hash(point)));
+        return Points.Aggregate(HashCode.Combine(Height, IsLine), (hash, point) => HashCode.Combine(hash, Exact.Hash(point)));
+    }
+}
+
+/// <summary>What it grows on. When one of them gets another form or place, it grows again.</summary>
+/// <param name="Things">
+///     Any objects: other living ones, blocks, copies, groups. One that was deleted stays in the list, so that undo brings the link
+///     back; until then <see cref="GrownOnGone" /> stands for it.
+/// </param>
+[Component("fluint.grown-on")]
+public readonly record struct GrownOn(ImmutableArray<StableId> Things)
+{
+    public ImmutableArray<StableId> Things
+    {
+        get => field.IsDefault ? [] : field;
+        init;
+    } = Things;
+
+    public bool Equals(GrownOn other)
+    {
+        return Things.AsSpan().SequenceEqual(other.Things.AsSpan());
+    }
+
+    public override int GetHashCode()
+    {
+        return Things.Aggregate(0, HashCode.Combine);
+    }
+}
+
+/// <summary>What is left of things that it grew on and that were deleted. Only used as long as they are not there.</summary>
+[Component("fluint.grown-on-gone")]
+public readonly record struct GrownOnGone(ImmutableArray<GoneThing> Things)
+{
+    /// <summary>For all things together. It is saved with the level and sent to everybody.</summary>
+    public const int MostPlaces = 2 * GoneThing.MostPlaces;
+
+    public ImmutableArray<GoneThing> Things
+    {
+        get => field.IsDefault ? [] : field;
+        init;
+    } = Things;
+
+    public bool Equals(GrownOnGone other)
+    {
+        return Things.AsSpan().SequenceEqual(other.Things.AsSpan());
+    }
+
+    public override int GetHashCode()
+    {
+        return Things.Aggregate(0, HashCode.Combine);
+    }
+}
+
+/// <summary>
+///     All that a flow had asked about a thing before it was deleted. With the same answers it grows into the same form, also after
+///     the level was saved and opened. A new question gets the answer of the nearest old one.
+/// </summary>
+/// <param name="Id">The thing in <see cref="GrownOn" />.</param>
+/// <param name="Name">What it was called.</param>
+/// <param name="Places">Relative to the object that grows. At most <see cref="MostPlaces" />.</param>
+public sealed record GoneThing(StableId Id, string Name, ImmutableArray<SurfaceQuestion> Places)
+{
+    // It is saved, and sent to everybody in a shared level.
+    public const int MostPlaces = 2000;
+
+    public string Name
+    {
+        get;
+        init;
+    } = Name ?? "";
+
+    public ImmutableArray<SurfaceQuestion> Places
+    {
+        get => field.IsDefault ? [] : field;
+        init;
+    } = Places;
+
+    public bool Equals(GoneThing? other)
+    {
+        return other is not null && Id == other.Id && Name == other.Name && Places.AsSpan().SequenceEqual(other.Places.AsSpan());
+    }
+
+    public override int GetHashCode()
+    {
+        return HashCode.Combine(Id, Name, Places.Length);
     }
 }
 

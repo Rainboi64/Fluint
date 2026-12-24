@@ -97,6 +97,7 @@ public sealed class ThingTests : IDisposable
                 var expected = _scene.Objects.Select(item => Slow(item, view, at)).Where(hit => hit.Found).OrderBy(hit => hit.OnLine ? 0 : 1).ToList();
                 var found = ScenePicker.At(_scene, view, at);
                 Assert.Equal(expected.Select(hit => (hit.Id, hit.OnLine, hit.Piece)).Order(), found.Select(hit => (hit.Id, hit.OnLine, hit.Piece)).Order());
+                Assert.All(found, hit => Assert.True(Vector3.Distance(hit.Direction, expected.Single(other => other.Id == hit.Id).Direction) < 1e-3f));
                 clicked += found.Count;
 
                 var other = at + new Vector2(random.Next(150), random.Next(150));
@@ -114,7 +115,7 @@ public sealed class ThingTests : IDisposable
     }
 
     // As it was done before: with all corners in the world, one after the other.
-    private static (StableId Id, bool Found, bool OnLine, string? Piece) Slow(SceneObject item, MapView view, Vector2 at)
+    private static (StableId Id, bool Found, bool OnLine, string? Piece, Vector3 Direction) Slow(SceneObject item, MapView view, Vector2 at)
     {
         string? PieceAt(int point)
         {
@@ -133,7 +134,7 @@ public sealed class ThingTests : IDisposable
             {
                 if (ScenePicker.Distance(Flat(world), Flat(item.Points[from]), Flat(item.Points[to])) <= ScenePicker.Reach * view.Camera.Zoom)
                 {
-                    return (item.Id, true, true, PieceAt(from));
+                    return (item.Id, true, true, PieceAt(from), Vector3.Zero);
                 }
             }
 
@@ -141,7 +142,7 @@ public sealed class ThingTests : IDisposable
             {
                 if (ScenePicker.Contains(Flat(a), Flat(b), Flat(c), Flat(world)))
                 {
-                    return (item.Id, true, false, PieceAt(face.Corners[0]));
+                    return (item.Id, true, false, PieceAt(face.Corners[0]), Vector3.Zero);
                 }
             }
 
@@ -149,16 +150,16 @@ public sealed class ThingTests : IDisposable
         }
 
         var ray = view.RayAt(at);
-        var (nearest, corner) = (float.PositiveInfinity, 0);
+        var (nearest, corner, direction) = (float.PositiveInfinity, 0, Vector3.Zero);
         foreach (var (face, a, b, c) in Triangles(item))
         {
             if (Vector3.Dot(face.Normal, ray.Direction) < 0 && ScenePicker.Distance(ray, a, b, c) is var distance && distance < nearest)
             {
-                (nearest, corner) = (distance, face.Corners[0]);
+                (nearest, corner, direction) = (distance, face.Corners[0], face.Normal);
             }
         }
 
-        return float.IsFinite(nearest) ? (item.Id, true, false, PieceAt(corner)) : default;
+        return float.IsFinite(nearest) ? (item.Id, true, false, PieceAt(corner), direction) : default;
     }
 
     private static IEnumerable<(SceneFace, Vector3, Vector3, Vector3)> Triangles(SceneObject item)

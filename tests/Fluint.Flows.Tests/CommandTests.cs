@@ -100,9 +100,9 @@ public sealed class CommandTests : IDisposable
         Do("level-edit", new { operations = JsonSerializer.Serialize(new object[] { new { op = "grow", flow = "tree", position = new[] { 0, 0, 0 }, name = "oak" } }) });
         Assert.Contains("oak (living from flows/tree.flow)", Call("level-describe", new { kind = "living" }).Message + Text());
         Assert.NotNull(Call("level-picture", new { file = "oak.png" }).Image);
-        Do("level-edit", new { operations = JsonSerializer.Serialize(new object[] { new { op = "change_piece", @object = "oak", pieces = new[] { "branch 3" }, removed = true } }) });
+        Do("level-edit", new { operations = JsonSerializer.Serialize(new object[] { new { op = "change_piece", @object = "oak", pieces = new[] { "trunk/branch 3" }, removed = true } }) });
         Do("level-edit", new { operations = JsonSerializer.Serialize(new object[] { new { op = "set_growth", objects = new[] { "oak" }, settings = new { branches = 2 } } }) });
-        Assert.Contains("\"branch 3\" was changed by hand", Do("level-describe").GetRawText().Replace("\\u0022", "\"").Replace("\\\"", "\""));
+        Assert.Contains("\"trunk/branch 3\" was changed by hand", Do("level-describe").GetRawText().Replace("\\u0022", "\"").Replace("\\\"", "\""));
         Assert.Contains("branch 3", Do("level-check", new { rules = new[] { "living" } }).GetRawText());
         foreach (var name in (string[])["grow", "set_growth", "change_piece", "bring_back_piece", "make_plain"])
         {

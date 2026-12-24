@@ -20,9 +20,6 @@ namespace Fluint.Levels.Operations;
 /// <summary>What the operations on living objects share.</summary>
 internal static class Living
 {
-    // An outline is what a person draws. It also goes to everybody in a shared level.
-    public const int MostPoints = 256;
-
     /// <exception cref="LevelEditException">No loaded module has it.</exception>
     public static IFlowCalculator Need(this IFlowCalculator? flows)
     {
@@ -48,15 +45,66 @@ internal static class Living
         return settings;
     }
 
-    public static GrownFrom From(IReadOnlyList<Vector3>? outline, float height)
+    public static GrownFrom From(IReadOnlyList<Vector3>? outline, float height, bool isLine = false)
     {
-        if (outline is { Count: 0 or > MostPoints } || !float.IsFinite(height) || height < 0 || height > LevelPrefabs.LargestFactor)
+        if (outline is { Count: 0 or > GrownFrom.MostPoints } || !float.IsFinite(height) || height < 0 || height > LevelPrefabs.LargestFactor)
         {
             throw new LevelEditException("out_of_range", string.Create(CultureInfo.InvariantCulture, $"The outline has {outline?.Count ?? 1} points and the height is {height} m."),
-                string.Create(CultureInfo.InvariantCulture, $"Use 1 to {MostPoints} points and a height of 0 to {LevelPrefabs.LargestFactor} m."));
+                string.Create(CultureInfo.InvariantCulture, $"Use 1 to {GrownFrom.MostPoints} points and a height of 0 to {LevelPrefabs.LargestFactor} m."));
         }
 
-        return outline == null ? GrownFrom.Point with { Height = height } : new GrownFrom([.. outline], height);
+        return outline == null ? GrownFrom.Point with { Height = height } : new GrownFrom([.. outline], height, isLine);
+    }
+
+    /// <summary>The things that somebody named for something to grow on, as they are kept.</summary>
+    /// <exception cref="LevelEditException">One of them has no form.</exception>
+    public static GrownOn FindOn(this IEditContext context, IReadOnlyList<string> references)
+    {
+        var document = context.Document;
+        return references.Count == 0 ? default : new GrownOn([.. context.FindAll(references).Select(entity =>
+        {
+            // A piece that was changed by hand comes and goes with the object it is in.
+            entity = document.Registry.Has<ByHand>(entity) && document.GroupOf(entity) is { } whole ? whole : entity;
+            return document.KindOf(entity) is LevelObjectKind.Layer or LevelObjectKind.Entity or LevelObjectKind.Material or LevelObjectKind.Other
+                ? throw new LevelEditException("nothing_to_grow_on", $"{document.NameOf(entity)} has no surface that something could grow on.", "Name a block, a copy, a group or something living.")
+                : document.IdOf(entity);
+        }).Distinct()]);
+    }
+
+    /// <summary>Says what an object grows on from now on.</summary>
+    public static void SetOn(this IEditContext context, Entity entity, GrownOn on)
+    {
+        var registry = context.Document.Registry;
+        if (on.Things.Length == 0)
+        {
+            context.Remove<GrownOn>(entity);
+        }
+        else
+        {
+            context.Set(entity, on);
+        }
+
+        if (registry.TryGet<GrownOnGone>(entity, out var gone))
+        {
+            var still = gone.Things.Where(one => on.Things.Contains(one.Id)).ToArray();
+            if (still.Length == 0)
+            {
+                context.Remove<GrownOnGone>(entity);
+            }
+            else
+            {
+                context.Set(entity, new GrownOnGone([.. still]));
+            }
+        }
+    }
+
+    /// <summary>After objects were copied: a copy grows on the copies of what the original grows on, and on the same as before where there is none.</summary>
+    public static void MapOn(this IEditContext context, Entity copy, IReadOnlyDictionary<StableId, StableId> ids)
+    {
+        if (context.Document.Registry.TryGet<GrownOn>(copy, out var on) && on.Things.Any(ids.ContainsKey))
+        {
+            context.Set(copy, new GrownOn([.. on.Things.Select(id => ids.TryGetValue(id, out var other) ? other : id).Distinct()]));
+        }
     }
 
     /// <exception cref="LevelEditException">It is not alive.</exception>
