@@ -1,0 +1,117 @@
+//
+// SketchPlane.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Editor.Map.Tools;
+
+/// <summary>The flat surface that something is drawn on. What is drawn stays in it, whatever the mouse is over later.</summary>
+/// <param name="Origin">
+///     Where its own coordinates begin. On a plane that is straight in the world they are the coordinates of the world, so the grid is
+///     the same; on a slope they begin at the lowest corner of the face.
+/// </param>
+/// <param name="Right">The first of its two directions, always level.</param>
+/// <param name="Up">The second one.</param>
+/// <param name="Normal">Away from what it is on.</param>
+/// <param name="Block">The block it is a face of, or <see cref="StableId.None" />.</param>
+/// <param name="Face">Which face of it.</param>
+/// <param name="Corners">Corners of that face in its own coordinates. Something can be drawn exactly to them.</param>
+internal sealed record SketchPlane(Vector3 Origin, Vector3 Right, Vector3 Up, Vector3 Normal, StableId Block, int? Face, IReadOnlyList<Vector2> Corners)
+{
+    // Near the horizon one point of the mouse would be a kilometre.
+    private const float Farthest = 1000;
+
+    /// <summary>The axis of the world it looks along, or null for a slope.</summary>
+    public int? Axis => AxisOf(Normal);
+
+    /// <summary>What is under the mouse: the ground, a face of a block, or in a flat view the plane where the last block began.</summary>
+    public static SketchPlane Under(IMapContext context, Vector2 pointer)
+    {
+        var view = context.View;
+        if (view.IsFlat)
+        {
+            return Through(view.Depth.ToVector() * context.State.LastBlock.Min[(int)view.Depth], -view.Forward);
+        }
+
+        var hit = context.PickSurface(pointer);
+        if (hit.Face is not { } face || !context.Document.Registry.TryGetEntity(hit.Id, out var entity) || !context.Document.TryGetSolid(entity, out var solid)
+            || !solid.TryGetFace(face, out var side))
+        {
+            // On something that is no block, such as a tree, one can draw but not cut. The mouse is out by a little.
+            var normal = hit.Id == StableId.None ? Vector3.UnitY : Vector3.Normalize(hit.Direction);
+            return Through(new Vector3(MathF.Round(hit.Point.X, 3), MathF.Round(hit.Point.Y, 3), MathF.Round(hit.Point.Z, 3)), normal);
+        }
+
+        var pose = context.Document.PoseOf(entity);
+        var corners = solid.Corners(side).Select(corner => pose.ToWorld(corner).ToVector3()).ToList();
+        var away = pose.DirectionToWorld(solid.Normal(side)).ToVector3();
+        var lowest = corners.OrderBy(corner => MathF.Round(corner.Y, 3)).ThenBy(corner => corner.X).ThenBy(corner => corner.Z).First();
+        // A face can be bent, and then only the place under the mouse is right.
+        var isFlat = corners.All(corner => Math.Abs(Vector3.Dot(corner - lowest, away)) < 2e-3f);
+        var plane = Through(isFlat ? lowest : hit.Point, away) with { Block = hit.Id, Face = face };
+        return plane with { Corners = [.. corners.Select(plane.ToPlane).Distinct()] };
+    }
+
+    public static SketchPlane Through(Vector3 point, Vector3 normal)
+    {
+        if (AxisOf(normal) is { } axis)
+        {
+            var straight = Vector3.Zero;
+            straight[axis] = MathF.Sign(normal[axis]);
+            normal = straight;
+            point *= ((LevelAxis)axis).ToVector();
+        }
+
+        var right = Math.Abs(normal.Y) > 0.99999f ? Vector3.UnitX : Vector3.Normalize(Vector3.Cross(Vector3.UnitY, normal));
+        return new SketchPlane(point, right, Vector3.Cross(normal, right), normal, StableId.None, null, []);
+    }
+
+    public Vector2 ToPlane(Vector3 world)
+    {
+        return new Vector2(Vector3.Dot(world - Origin, Right), Vector3.Dot(world - Origin, Up));
+    }
+
+    public Vector3 ToWorld(Vector2 point)
+    {
+        return Origin + Right * point.X + Up * point.Y;
+    }
+
+    /// <summary>Where the mouse points in it, or null when it points past it.</summary>
+    public Vector2? At(MapView view, Vector2 pointer)
+    {
+        if (view.IsFlat)
+        {
+            return ToPlane(view.ToWorld(pointer));
+        }
+
+        return SpatialGizmo.InPlane(view.RayAt(pointer), Origin, Normal) is { } point && Vector3.Distance(point, view.Camera.Position) < Farthest ? ToPlane(point) : null;
+    }
+
+    public static Vector2 Snap(Vector2 point, float step)
+    {
+        return new Vector2(Snapping.Snap(point.X, step), Snapping.Snap(point.Y, step));
+    }
+
+    private static int? AxisOf(Vector3 normal)
+    {
+        for (var axis = 0; axis < 3; axis++)
+        {
+            if (Math.Abs(normal[axis]) > 1 - 1e-6f)
+            {
+                return axis;
+            }
+        }
+
+        return null;
+    }
+}

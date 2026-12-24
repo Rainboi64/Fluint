@@ -139,11 +139,12 @@ internal static class Snapping
     public static string Metres(Vector3 size)
     {
         return $"{Number(size.X)} × {Number(size.Y)} × {Number(size.Z)} m";
+    }
 
-        static string Number(float value)
-        {
-            // -0 is a leftover of rounding and looks like a mistake.
-            return (MathF.Round(value, 3) + 0f).ToString("0.###", CultureInfo.InvariantCulture);
-        }
+    /// <summary>A length without the unit.</summary>
+    public static string Number(float value)
+    {
+        // -0 is a leftover of rounding and looks like a mistake.
+        return (MathF.Round(value, 3) + 0f).ToString("0.###", CultureInfo.InvariantCulture);
     }
 }
