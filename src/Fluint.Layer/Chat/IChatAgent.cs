@@ -26,6 +26,9 @@ public interface IChatAgent : IModule
         get;
     }
 
+    /// <summary>False while the person has not switched it on: then nobody sees it. For one that does not suit everybody.</summary>
+    bool IsOffered => true;
+
     /// <summary>The models to offer, the usual one first. Empty when there is nothing to choose.</summary>
     IReadOnlyList<string> Models => [];
 

@@ -49,6 +49,13 @@ public sealed class McpCommandServer : ICommandServer, IDisposable
     /// <summary>The address clients connect to, or null while the server is not running.</summary>
     public string Url => _transport?.Url;
 
+    public bool CanInvite => _transport is not null;
+
+    public CommandInvitation Invite(CommandCaller caller)
+    {
+        return _transport?.Invite(caller);
+    }
+
     public void Dispose()
     {
         _transport?.Dispose();
