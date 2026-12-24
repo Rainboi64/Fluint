@@ -61,6 +61,14 @@ public interface IAnswer
     void Write(string text);
 
     /// <summary>
+    ///     Says that a call is being written, so that the person sees what it is about before it is complete. Whoever knows the command shows
+    ///     what it would do. It is only news: <see cref="Run" /> or <see cref="Include" /> takes the place of it when the call comes.
+    /// </summary>
+    /// <param name="command">Its name, for example <c>level-edit</c>.</param>
+    /// <returns>Takes the arguments as they are written. Dispose it when it is known that the call will not come; otherwise the end of the answer does that.</returns>
+    ICallDraft Draft(string command);
+
+    /// <summary>
     ///     Runs a command, one at a time. This is the only way to see or change the level, with the same rights as an agent
     ///     that is connected over MCP.
     /// </summary>
@@ -83,6 +91,13 @@ public interface IAnswer
 
     /// <summary>Adds to what this answer cost. Call it as soon as something is known to be paid, also before the end.</summary>
     void Spent(decimal dollars);
+}
+
+/// <summary>A call that an agent is writing. Any thread may use it.</summary>
+public interface ICallDraft : IDisposable
+{
+    /// <summary>Adds what comes next of the arguments, as JSON and wherever it was cut. Does nothing any more once the call has come.</summary>
+    void Write(string more);
 }
 
 /// <summary>An earlier message.</summary>
