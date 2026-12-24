@@ -7,6 +7,7 @@
 #nullable enable
 
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Fluint.Layer.UI.Panels;
@@ -62,6 +63,33 @@ public sealed record PanelArrangement(PanelArea? Main)
         get;
         init;
     } = new Dictionary<string, PanelInstead>();
+
+    /// <summary>What was chosen for a copy of a panel, by its id: which direction a view has, for example. The panel knows what it means.</summary>
+    public IReadOnlyDictionary<string, JsonElement> States
+    {
+        get;
+        init;
+    } = new Dictionary<string, JsonElement>();
+
+    /// <summary>
+    ///     What copies had noted when this was saved, by id, such as where a camera was. While the arrangement is on the screen,
+    ///     <see cref="IPanelLayout.NoteOf" /> has the newest.
+    /// </summary>
+    public IReadOnlyDictionary<string, JsonElement> Notes
+    {
+        get;
+        init;
+    } = new Dictionary<string, JsonElement>();
+
+    /// <summary>
+    ///     Panels that are not views but have a place among them, because somebody chose to see them there. The part of the window that
+    ///     belongs to the views includes them.
+    /// </summary>
+    public IReadOnlyList<string> AmongViews
+    {
+        get;
+        init;
+    } = [];
 }
 
 /// <summary>The part of an arrangement whose place a panel took for a while.</summary>

@@ -30,11 +30,12 @@ namespace Fluint.UI.Base.Panels;
 /// <param name="language">For labels that are not given.</param>
 /// <param name="memory">What this panel has to know from one frame to the next.</param>
 /// <param name="hand">What the person is dragging from one control to another.</param>
+/// <param name="layout">Where its state and note are kept.</param>
 /// <param name="isUpsideDown">Whether the graphics card keeps the first row of a picture at the bottom.</param>
 /// <param name="fingers">What happens on the touchpad in this frame.</param>
 internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizationManager language, PanelMemory memory, PanelHand hand,
-    Func<bool> isUpsideDown, GestureSnapshot fingers = default)
-    : PanelRules(panel, language), IPanelUi
+    Func<IPanelLayout?> layout, Func<bool> isUpsideDown, GestureSnapshot fingers = default)
+    : PanelRules(panel, language, layout), IPanelUi
 {
     // The label stands left of its field and takes this part of the line, or more when one of them is longer.
     private const float LabelPart = 0.4f;

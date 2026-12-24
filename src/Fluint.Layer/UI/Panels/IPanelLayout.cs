@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using Fluint.Layer.Input;
 using Fluint.Layer.Mathematics;
 
@@ -58,7 +59,29 @@ public interface IPanelLayout : IModule
         get;
     }
 
+    /// <summary>The panel that fills the space of all views for a while, or null when everything is where the workspace has it.</summary>
+    string? Alone
+    {
+        get;
+    }
+
+    /// <param name="panel">
+    ///     The id of a copy, or a variant such as <c>map.view:front</c>, which is any copy that shows it. All methods here take both. Of
+    ///     several copies a variant means the one that the mouse was in last.
+    /// </param>
     bool IsOpen(string panel);
+
+    /// <summary>The id of the copy that a name means, or null when none is open. A variant and a former id are names too.</summary>
+    string? Find(string panel);
+
+    /// <inheritdoc cref="PanelArrangement.States" />
+    JsonElement? StateOf(string panel);
+
+    /// <summary>What a copy has noted last. See <see cref="IPanelUi.Note" />.</summary>
+    JsonElement? NoteOf(string panel);
+
+    /// <summary>Keeps a note of a copy. It is no change of the layout, and written to the database a moment later.</summary>
+    void Note(string panel, JsonElement? note);
 
     /// <summary>Shows another workspace.</summary>
     /// <param name="workspace">Its id.</param>
@@ -74,6 +97,13 @@ public interface IPanelLayout : IModule
     /// <summary>Keeps the panels as they are now as a workspace of the person, and shows that one. A saved one with this name is replaced.</summary>
     /// <inheritdoc cref="Switch" />
     LayoutChange? Save(string name, string by);
+
+    /// <summary>
+    ///     Puts back only the views, as many as this workspace has at the beginning. A panel that stands among them goes back to its own
+    ///     place, and all others stay where they are.
+    /// </summary>
+    /// <inheritdoc cref="Switch" />
+    LayoutChange? ResetViews(string by);
 
     /// <summary>Forgets a workspace that was saved.</summary>
     /// <inheritdoc cref="Switch" />
@@ -94,6 +124,42 @@ public interface IPanelLayout : IModule
     /// <inheritdoc cref="Switch" />
     LayoutChange? OpenBeside(string panel, string view, string by);
 
+    /// <summary>
+    ///     Changes what one place shows. A panel that can only be open once moves there. What was there before is closed, and other tabs of
+    ///     the place stay.
+    /// </summary>
+    /// <param name="place">The id of the panel that is there now.</param>
+    /// <param name="panel">What it shows from now on. Another variant of the same panel keeps the copy, and so its id and its notes.</param>
+    /// <param name="by">Who does it, for the message.</param>
+    /// <inheritdoc cref="Switch" />
+    LayoutChange? Show(string place, string panel, string by);
+
+    /// <summary>Changes the state of an open copy.</summary>
+    /// <param name="panel">The id of the copy.</param>
+    /// <param name="state">All of its new state.</param>
+    /// <param name="by">Who does it, for the message.</param>
+    /// <inheritdoc cref="Switch" />
+    LayoutChange? Change(string panel, JsonElement state, string by);
+
+    /// <summary>Divides a place in two halves.</summary>
+    /// <param name="place">The id of the panel that is there now. It stays in one half.</param>
+    /// <param name="side">On which side of it the new half is.</param>
+    /// <param name="panel">
+    ///     What the new half shows. When it is null, the same as the old one; and beside a panel that can only be open once, the view that
+    ///     was used last.
+    /// </param>
+    /// <param name="by">Who does it, for the message.</param>
+    /// <inheritdoc cref="Switch" />
+    LayoutChange? Split(string place, PanelSide side, string? panel, string by);
+
+    /// <summary>
+    ///     Lets one panel fill the space of all views, or brings everything back with null. This is for a moment: it is not saved, and
+    ///     ends when anything is moved, opened or closed.
+    /// </summary>
+    /// <exception cref="PanelException">The panel is not open.</exception>
+    void ShowAlone(string? panel);
+
+    /// <summary>Closes a panel. The last one that is not in a window of its own cannot be closed.</summary>
     /// <inheritdoc cref="Switch" />
     LayoutChange? Close(string panel, string by);
 
@@ -127,13 +193,6 @@ public sealed record LayoutChange(string Text, bool IsUndo);
 /// <param name="Size">Its size.</param>
 public sealed record PanelFrame(Vector2 Position, Vector2 Size)
 {
-    /// <summary>One view that takes the place of all other views for a while. The layout itself stays as it is.</summary>
-    public string? Alone
-    {
-        get;
-        init;
-    }
-
     /// <summary>
     ///     Whether something has to stay in front, such as a question to the person. Until it is gone, no panel is opened, moved or
     ///     brought to the front, whoever wants it.

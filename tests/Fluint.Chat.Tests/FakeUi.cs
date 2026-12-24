@@ -5,6 +5,7 @@
 //
 
 using System.Numerics;
+using System.Text.Json;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 
@@ -23,6 +24,12 @@ internal sealed class FakeUi(string? use = null, string? value = null) : IPanelU
     public bool IsUsed { get; private set; }
 
     public string All => string.Join('\n', Seen.Select(control => control.Text));
+
+    public string Panel => "";
+
+    public JsonElement? State => null;
+
+    public JsonElement? Note { get; set; }
 
     public bool IsContinuing => false;
 
