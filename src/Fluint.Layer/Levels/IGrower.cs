@@ -93,11 +93,10 @@ public sealed record Growth
     public bool IsGrowing => Progress < 1 && Problem == null;
 
     // Worked out once for every list of pieces. An array is the same one when it is at the same place in memory.
-    private (ImmutableArray<Piece> Of, Solid?[] Boxes, Dictionary<string, int> Places, IReadOnlyList<string> Files) _prepared;
+    private (ImmutableArray<Piece> Of, PieceBox?[] Boxes, Dictionary<string, int> Places, IReadOnlyList<string> Files) _prepared;
 
     /// <summary>
-    ///     Makes the shapes of all boxes. That takes longer than anything else about showing them, so the grower does it in the
-    ///     background before anybody asks.
+    ///     Finds out which boxes are alike and where each piece is. The grower does it in the background before anybody asks.
     /// </summary>
     public Growth Prepare()
     {
@@ -158,16 +157,16 @@ public sealed record Growth
 
     internal IReadOnlyList<string> Files => Prepare()._prepared.Files;
 
-    internal Solid?[] Boxes()
+    internal PieceBox?[] Boxes()
     {
         return Prepare()._prepared.Boxes;
     }
 
     /// <summary>By place in the list: the shape of a box, or null for a prefab. Those of the same size and material are one object.</summary>
-    internal static Solid?[] BoxesOf(ImmutableArray<Piece> pieces)
+    internal static PieceBox?[] BoxesOf(ImmutableArray<Piece> pieces)
     {
-        var known = new Dictionary<(float, float, float, string), Solid>();
-        var boxes = new Solid?[pieces.Length];
+        var known = new Dictionary<(float, float, float, string), PieceBox>();
+        var boxes = new PieceBox?[pieces.Length];
         for (var i = 0; i < boxes.Length; i++)
         {
             var piece = pieces[i];
@@ -179,7 +178,7 @@ public sealed record Growth
             var key = (piece.Size.X, piece.Size.Y, piece.Size.Z, piece.Material);
             if (!known.TryGetValue(key, out var box))
             {
-                known.Add(key, box = BoxOf(piece));
+                known.Add(key, box = new PieceBox(piece.Size, piece.Material));
             }
 
             boxes[i] = box;
@@ -191,7 +190,6 @@ public sealed record Growth
     /// <summary>The block that a piece without a prefab is.</summary>
     public static Solid BoxOf(in Piece piece)
     {
-        var size = piece.Size;
-        return PrefabContent.Box(new LevelBounds(new Vector3(-size.X / 2, 0, -size.Z / 2), new Vector3(size.X / 2, size.Y, size.Z / 2)), piece.Material);
+        return new PieceBox(piece.Size, piece.Material).Solid;
     }
 }

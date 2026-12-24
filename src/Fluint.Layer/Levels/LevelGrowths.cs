@@ -10,6 +10,8 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
@@ -28,8 +30,11 @@ public sealed class LevelGrowths
     private readonly Dictionary<StableId, Arrangement> _arranged = [];
     private readonly Dictionary<StableId, Growth> _growths = [];
     private readonly Dictionary<StableId, Shown> _shown = [];
+    // Things with the same list of pieces look the same, so they get the same object. Forgotten together with the list.
+    private readonly ConditionalWeakTable<Piece[], Shown> _whole = [];
     private Dictionary<StableId, Dictionary<string, Entity>> _byHand = [];
     private long _byHandRevision = -1;
+    private IReadOnlyCollection<string>? _prefabs;
 
     internal LevelGrowths(LevelDocument document)
     {
@@ -62,11 +67,7 @@ public sealed class LevelGrowths
         .Select(pair => _document.Registry.TryGetEntity(pair.Key, out var entity) ? _document.NameOf(entity) : "")];
 
     /// <summary>The files of the prefabs that pieces are copies of.</summary>
-    public IReadOnlyCollection<string> Prefabs
-    {
-        get;
-        private set;
-    } = [];
+    public IReadOnlyCollection<string> Prefabs => _prefabs ??= [.. _growths.Values.SelectMany(each => each.Files).Distinct().Order(StringComparer.Ordinal)];
 
     /// <summary>How far a living object is. One that nobody has looked at yet has no pieces.</summary>
     public Growth Of(StableId thing)
@@ -110,7 +111,7 @@ public sealed class LevelGrowths
         if (old?.Pieces != growth?.Pieces || old?.Problem != growth?.Problem || old?.Recipe != growth?.Recipe)
         {
             Version++;
-            Prefabs = [.. _growths.Values.SelectMany(each => each.Files).Distinct().Order(StringComparer.Ordinal)];
+            _prefabs = null;
         }
     }
 
@@ -375,10 +376,25 @@ public sealed class LevelGrowths
             return shown.Content;
         }
 
-        var made = isShown && growth.Pieces.Length > 0 ? Make(arranged?.Rest ?? new Part(growth.Pieces, growth.Boxes()), problem)
+        var made = isShown && growth.Pieces.Length > 0 ? arranged != null || problem != null
+                ? Make(arranged?.Rest ?? new Part(growth.Pieces, growth.Boxes()), problem) : WholeOf(growth)
             : isShown && growth.Recipe != null && problem == null ? PrefabContent.Nothing
             : new PrefabContent([Placeholder(from, problem != null)], problem == null ? [] : [problem]);
         _shown[id] = new Shown(contents, made) { Pieces = growth.Pieces, Problem = problem, IsShown = isShown, From = from, Arranged = arranged };
+        return made;
+    }
+
+    private PrefabContent WholeOf(Growth growth)
+    {
+        var contents = _document.Prefabs.Contents;
+        var pieces = ImmutableCollectionsMarshal.AsArray(growth.Pieces)!;
+        if (_whole.TryGetValue(pieces, out var known) && (growth.Files.Count == 0 || known.Contents == contents))
+        {
+            return known.Content;
+        }
+
+        var made = Make(new Part(growth.Pieces, growth.Boxes()));
+        _whole.AddOrUpdate(pieces, new Shown(contents, made));
         return made;
     }
 
@@ -398,7 +414,7 @@ public sealed class LevelGrowths
             var piece = pieces[i];
             if (boxes[i] is { } box)
             {
-                made.Add(new LevelPiece(StableId.None, piece.Name.Path, box, piece.Pose, Pose.Identity));
+                made.Add(new LevelPiece(StableId.None, piece.Name.Path, null, piece.Pose, Pose.Identity) { Box = box });
                 continue;
             }
 
@@ -477,14 +493,14 @@ public sealed class LevelGrowths
     }
 
     /// <summary>Some of the pieces, relative to what they belong to, with the shapes of those that are boxes.</summary>
-    private sealed record Part(ImmutableArray<Piece> Pieces, Solid?[] Boxes);
+    private sealed record Part(ImmutableArray<Piece> Pieces, PieceBox?[] Boxes);
 
     private sealed class PartBuilder(Pose around)
     {
-        private readonly List<Solid?> _boxes = [];
+        private readonly List<PieceBox?> _boxes = [];
         private readonly ImmutableArray<Piece>.Builder _pieces = ImmutableArray.CreateBuilder<Piece>();
 
-        public void Add(in Piece piece, Solid? box)
+        public void Add(in Piece piece, PieceBox? box)
         {
             _pieces.Add(around == Pose.Identity ? piece : piece with { Pose = around.ToLocal(piece.Pose) });
             _boxes.Add(box);
