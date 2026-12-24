@@ -399,6 +399,34 @@ public sealed class PanelTests(ITestOutputHelper output) : IDisposable
         Assert.True(person.Seen.Single(control => control.Id == "box.code").IsPersonOnly);
     }
 
+    [Fact]
+    public void TheCodeOfABoxIsFoundInTheSourceOfItsModule()
+    {
+        // Not opened here: that would start the code editor of whoever runs the tests.
+        var type = AppDomain.CurrentDomain.GetAssemblies().Last(assembly => assembly.GetName().Name == "Fluint.Flows.Panel").GetType("Fluint.Flows.Panel.Source")!;
+        var source = Activator.CreateInstance(type, System.Reflection.DispatchProxy.Create<Fluint.Layer.Modularity.IModuleWorkshop, Shelf>(), null);
+        var find = type.GetMethod("FileOf", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        Assert.Equal(Path.Combine("modules", "My.Boxes", "Boxes/Second.cs"), find.Invoke(source, ["second", "My.Boxes"]));
+        Assert.Null(find.Invoke(source, ["third", "My.Boxes"]));
+        Assert.Null(find.Invoke(source, ["second", "Fluint.Flows.Boxes"]));
+    }
+
+    /// <summary>A workshop with the source of one module.</summary>
+    public class Shelf : System.Reflection.DispatchProxy
+    {
+        protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args)
+        {
+            return method!.Name switch
+            {
+                "get_SourceFolder" => "modules",
+                "get_SourceModules" => new[] { "My.Boxes" },
+                "ListFiles" => new[] { "First.cs", "Boxes/Second.cs", "notes.txt" },
+                "ReadFile" => args![1] is "First.cs" ? "[FlowNode(\"first\", \"Not \\\"second\\\".\")]" : "[Reach(0)]\n[FlowNode(\"second\", \"This one.\")]",
+                _ => null
+            };
+        }
+    }
+
     // ---------------------------------------------------------------------------------------------------------
     // Running
     // ---------------------------------------------------------------------------------------------------------

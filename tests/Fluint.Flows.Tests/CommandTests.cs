@@ -44,7 +44,7 @@ public sealed class CommandTests : IDisposable
     public void AgentsAreOfferedEveryFlowCommand()
     {
         var offered = _gateway.List(Ann).Where(command => command.Descriptor.Name.StartsWith("flow", StringComparison.Ordinal)).Select(command => command.Descriptor).ToList();
-        Assert.Equal(["flow-boxes", "flow-change", "flow-check", "flow-edit", "flow-gather", "flow-new", "flow-pause", "flow-play", "flow-redo", "flow-restart", "flow-show", "flow-start", "flow-status", "flow-step", "flow-stop", "flow-undo"],
+        Assert.Equal(["flow-boxes", "flow-change", "flow-check", "flow-edit", "flow-gather", "flow-new", "flow-open", "flow-pause", "flow-play", "flow-redo", "flow-restart", "flow-show", "flow-start", "flow-status", "flow-step", "flow-stop", "flow-undo"],
             offered.Select(command => command.Name).Order(StringComparer.Ordinal));
         Assert.Equal(["flow-boxes", "flow-check", "flow-show", "flow-status"], offered.Where(command => command.Access == CommandAccess.Read).Select(command => command.Name).Order(StringComparer.Ordinal));
         Assert.All(offered, command => Assert.NotEqual(CommandAccess.Dangerous, command.Access));

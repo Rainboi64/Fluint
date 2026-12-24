@@ -516,11 +516,9 @@ public sealed class LivingTests : IDisposable
         Broken("tree.flow");
         _host.Project.Delete("flows/tree.flow");
         Broken("tree.flow");
-        _host.Write("flows/tree.flow", good.Replace("\"is\":\"less\"", "\"is\":\"more\"").Replace("\"levels\":4", "\"levels\":-1"));
-        _host.Do("""{"op":"set_growth","objects":["oak"],"unset":["levels"]}""");
+        _host.Write("flows/tree.flow", good.Replace("\"is\":\"less\"", "\"is\":\"more\"").Replace("\"than\":\"$levels\"", "\"than\":-1")); // In one step: a form in between that can grow would be taken over.
         Broken("pieces", "waiting", "limit", "end");
         _host.Write("flows/tree.flow", good);
-        _host.Do("""{"op":"set_growth","objects":["oak"],"settings":{"levels":2}}""");
         Grown();
         Assert.Null(Of().Problem);
         Assert.Equal(pieces.ToList(), Of().Pieces.ToList());
