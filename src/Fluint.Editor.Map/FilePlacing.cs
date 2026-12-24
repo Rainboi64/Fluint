@@ -71,7 +71,7 @@ public sealed class FilePlacing(MapController map, Func<IReadOnlyList<IFilePlace
         }
 
         _tried = tried;
-        return _answer = Show(path, tried.Item2, drop.Item.Label);
+        return _answer = Show(path, tried.Item2);
     }
 
     /// <summary>It was let go where <see cref="Ask" /> allowed it.</summary>
@@ -111,7 +111,7 @@ public sealed class FilePlacing(MapController map, Func<IReadOnlyList<IFilePlace
         Forget();
     }
 
-    private DropAnswer Show(string path, Vector3 at, string label)
+    private DropAnswer Show(string path, Vector3 at)
     {
         try
         {
@@ -131,7 +131,7 @@ public sealed class FilePlacing(MapController map, Func<IReadOnlyList<IFilePlace
             if (result.Ok)
             {
                 _result = result;
-                return new DropAnswer(texts.Text("drop.place", "Place it here: {0}", label));
+                return new DropAnswer(texts.Text("drop.place", "Place it here"));
             }
 
             return new DropAnswer(result.Error!.Message, true);
