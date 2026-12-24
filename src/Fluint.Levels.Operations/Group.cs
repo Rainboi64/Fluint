@@ -49,6 +49,7 @@ public sealed class Group : LevelOperation<GroupRequest>
             throw new LevelEditException("not_groupable", $"{document.NameOf(layer)} is a layer and cannot be in a group.");
         }
 
+        context.RefusePieces(members);
         var group = context.Create(request.Name, "group");
         context.Set(group, new GroupMarker());
 

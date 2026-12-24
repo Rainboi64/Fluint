@@ -19,7 +19,7 @@ namespace Fluint.Flows.Tests;
 /// <summary>The rules that keep every part of the flows replaceable. The map editor and the levels have the same ones.</summary>
 public class ArchitectureTests
 {
-    private static readonly string[] Modules = ["Fluint.Flows.Engine", "Fluint.Flows.Boxes", "Fluint.Flows.Commands"];
+    private static readonly string[] Modules = ["Fluint.Flows.Engine", "Fluint.Flows.Boxes", "Fluint.Flows.Commands", "Fluint.Growing"];
 
     public static TheoryData<string> Names => new(Modules);
 

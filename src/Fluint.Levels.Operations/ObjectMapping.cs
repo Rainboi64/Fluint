@@ -6,10 +6,12 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Mathematics;
 using Fluint.Levels.Operations.Geometry;
 
 namespace Fluint.Levels.Operations;
@@ -22,7 +24,19 @@ internal static class ObjectMapping
     {
         foreach (var entity in objects)
         {
+            var registry = context.Document.Registry;
+            if (registry.Has<ByHand>(entity) && !context.Materialise(entity) && !registry.Has<Pose>(entity))
+            {
+                continue; // It has no form and no place that could change.
+            }
+
             var pose = context.Document.PoseOf(entity);
+            if (registry.TryGet<Grown>(entity, out _))
+            {
+                MapLiving(context, entity, pose, map);
+                continue;
+            }
+
             if (context.Document.Registry.TryGet<PrefabLink>(entity, out var link))
             {
                 if (!CopyMapping.TryMap(pose, link.Factor, map, out var place, out var factor))
@@ -52,5 +66,31 @@ internal static class ObjectMapping
                 context.Set(entity, pose with { Position = map(pose.Position).ToVector3() });
             }
         }
+    }
+
+    // Its pieces follow from the recipe, so only what it grows from can become larger.
+    private static void MapLiving(IEditContext context, Entity entity, Pose pose, Func<Double3, Double3> map)
+    {
+        var name = context.Document.NameOf(entity);
+        if (!CopyMapping.TryMap(pose, Vector3.One, map, out var place, out var factor))
+        {
+            throw new LevelEditException("cannot_skew", $"{name} has grown and is turned, so stretching it this way would make it crooked.",
+                "Use the same factor for all axes, turn it back first, or use make_plain to turn it into normal objects.");
+        }
+
+        context.Set(entity, place);
+        if ((factor - Vector3.One).Length() < 1e-5f)
+        {
+            return;
+        }
+
+        context.Document.Registry.TryGet<GrownFrom>(entity, out var from);
+        if (from.Outline.Length > 1)
+        {
+            context.Set(entity, new GrownFrom([.. from.Outline.Select(point => point * factor)], from.Height * Math.Abs(factor.Y)));
+            return;
+        }
+
+        context.Warn($"{name} has grown from a flow, so only its place has changed. How large it is, is one of its settings (set_growth).");
     }
 }

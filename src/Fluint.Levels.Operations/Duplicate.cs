@@ -55,6 +55,7 @@ public sealed class Duplicate : LevelOperation<DuplicateRequest>
 
         // An object that is inside a chosen group is copied with it.
         var inside = chosen.SelectMany(document.AllMembersOf).ToHashSet();
+        context.RefusePieces(chosen.Where(entity => !inside.Contains(entity)));
         foreach (var original in chosen.Where(entity => !inside.Contains(entity)))
         {
             for (var i = 1; i <= request.Count; i++)

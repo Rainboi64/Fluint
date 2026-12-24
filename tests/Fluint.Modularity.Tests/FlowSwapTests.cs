@@ -12,8 +12,11 @@ using System.Text;
 using System.Threading;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Mathematics;
+using Fluint.Layer.VirtualFileSystem;
 using Fluint.Levels.Editor;
 using Fluint.Levels.Queries;
+using Fluint.VirtualFileSystem.Base;
 using Xunit;
 
 namespace Fluint.Modularity.Tests;
@@ -23,6 +26,8 @@ public class FlowSwapTests
 {
     private const string Engine = "Fluint.Flows.Engine";
 
+    private const string Growing = "Fluint.Growing";
+
     private const string Flow = """
         {"fluint_flow":1,"beat":0.1,"grid":{"size":[128,1,128],"layers":{"a":"number"}}}
         {"name":"all","box":"cells","to":{"out":["own.in"]}}
@@ -30,10 +35,16 @@ public class FlowSwapTests
         {"name":"write","box":"write-cells","set":{"layer":"a","own":true}}
         """;
 
-    private static Lab CreateLab()
+    private static Lab CreateLab(LevelWorkspace? workspace = null)
     {
         var lab = new Lab(services =>
         {
+            if (workspace != null)
+            {
+                services.AddInstance(workspace);
+                services.AddModule(typeof(FolderFileSystem));
+            }
+
             services.AddModule(typeof(LevelEditor));
             services.AddModule(typeof(LevelQueries));
             services.AddModule(typeof(SolidTriangulator));
@@ -138,6 +149,75 @@ public class FlowSwapTests
         Until(() => Cell(runner, level) == 3);
         runner.Stop(level);
         Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
+    }
+
+    [Fact]
+    public void WhatHasGrownStays_AndGrowsAgainWithTheNewBox()
+    {
+        using var lab = CreateLab(new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-growing-").FullName));
+        lab.Swap(Sized(1));
+        Load(lab, Growing);
+        var level = new LevelDocument();
+        lab.Packet.GetSingleton<ILevelEditor>().Edit(level.OpenSession("a", LevelUserKind.Agent), "Grow", context =>
+        {
+            var thing = context.Create("thing", "thing");
+            context.Set(thing, Pose.Identity);
+            context.Set(thing, new Grown("flows/thing.flow", 1, PropertyMap.Empty));
+        });
+        lab.Packet.GetSingleton<IVirtualFileSystem>().Write("flows/thing.flow", """
+            {"fluint_flow":1}
+            {"name":"seed","box":"grown-from","to":{"out":["own.in"]}}
+            {"name":"own","box":"test-size","to":{"out":["piece.in"]}}
+            {"name":"piece","box":"piece"}
+            """u8.ToArray());
+        Assert.Equal(1, Width());
+
+        lab.Swap(Sized(2));
+        Assert.Equal(2, Width());
+
+        Load(lab, Growing, "2"); // This checks that the old grower is gone, with its threads.
+        Assert.Equal(2, Assert.Single(level.Growths.Of(level.IdOf(level.Objects()[0])).Pieces).Size.X); // The form does not wait for the new one.
+        Assert.Equal(2, Width());
+        lab.Swap(Sized(3));
+        Assert.Equal(3, Width());
+        Load(lab, Engine, "2");
+        Assert.Equal(3, Width());
+        Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
+
+        float Width()
+        {
+            var grower = lab.Packet.GetSingleton<IGrower>();
+            do
+            {
+                grower.Update(level);
+                Assert.True(grower.Wait(level, TimeSpan.FromSeconds(10)));
+            } while (grower.Update(level));
+
+            var growth = level.Growths.Of(level.IdOf(level.Objects()[0]));
+            Assert.Null(growth.Problem);
+            Assert.False(growth.IsGrowing);
+            return Assert.Single(growth.Pieces).Size.X;
+        }
+    }
+
+    private static string Sized(int size)
+    {
+        return $$"""
+                 [Fluint.Layer.Flows.FlowNode("test-size", "Gives a size of {{size}}.")]
+                 [Fluint.Layer.Flows.Reach(0)]
+                 [Fluint.Layer.Flows.In<Fluint.Layer.Flows.Space>("in")]
+                 [Fluint.Layer.Flows.Out<Fluint.Layer.Flows.Space>("out")]
+                 public sealed class Own : Fluint.Layer.Flows.IFlowNode
+                 {
+                     public void Run(Fluint.Layer.Flows.IFlow flow)
+                     {
+                         foreach (var space in Fluint.Layer.Flows.FlowExtensions.Read<Fluint.Layer.Flows.Space>(flow, "in"))
+                         {
+                             Fluint.Layer.Flows.FlowExtensions.Send(flow, "out", space.Sized(new Fluint.Layer.Mathematics.Vector3({{size}}, 1, 1)));
+                         }
+                     }
+                 }
+                 """;
     }
 
     private static double Cell(IFlowRunner runner, LevelDocument level)
