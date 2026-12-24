@@ -60,8 +60,22 @@ public sealed record GrowRequest
         init;
     }
 
+    [Description("The points of outline are a line from the first to the last and not the corners of an area.")]
+    public bool IsLine
+    {
+        get;
+        init;
+    }
+
     [Description("How high it may become, in metres, for a flow that asks for it.")]
     public float Height
+    {
+        get;
+        init;
+    }
+
+    [Description("Names or ids of what it grows on: blocks, copies, groups or other living objects. When one of them changes its form, it grows again; when one is moved, it goes along. Leave it out for something that stands by itself.")]
+    public IReadOnlyList<string>? On
     {
         get;
         init;
@@ -99,13 +113,12 @@ public sealed class Grow(IFlowCalculator? flows = null) : LevelOperation<GrowReq
 
         var path = FlowFiles.PathFor(request.Flow);
         var settings = flows.Need().With(path, PropertyMap.Empty, request.Settings);
-        // Not by chance: an operation has to do the same when it is asked again.
-        var seed = request.Seed ?? context.Document.Objects().Select(entity => context.Document.Registry.TryGet<Grown>(entity, out var other) && other.Flow == path ? other.Seed : 0)
-            .Where(other => other < int.MaxValue).DefaultIfEmpty().Max() + 1;
+        var seed = request.Seed ?? context.Document.Growths.NextSeed(path);
         var entity = context.Create(request.Name, FlowFiles.NameOf(path));
         context.Set(entity, new Pose(context.Snap(request.Position), Pose.RotationFromDegrees(request.Rotation)));
         context.Set(entity, new Grown(path, seed, settings));
-        context.Set(entity, Living.From(request.Outline, request.Height));
+        context.Set(entity, Living.From(request.Outline, request.Height, request.IsLine));
+        context.SetOn(entity, context.FindOn(request.On ?? []));
         context.PutInGroup(entity, request.Group);
     }
 }
@@ -155,8 +168,22 @@ public sealed record SetGrowthRequest
         init;
     }
 
+    [Description("Names or ids of what they grow on from now on. An empty list lets them stand by themselves.")]
+    public IReadOnlyList<string>? On
+    {
+        get;
+        init;
+    }
+
     [Description("Other corner points, relative to the position of the object.")]
     public IReadOnlyList<Vector3>? Outline
+    {
+        get;
+        init;
+    }
+
+    [Description("Whether the points are a line and not the corners of an area.")]
+    public bool? IsLine
     {
         get;
         init;
@@ -175,7 +202,7 @@ public sealed class SetGrowth(IFlowCalculator? flows = null) : LevelOperation<Se
     public override string Name => "set_growth";
 
     public override string Description =>
-        "Changes the seed, the settings or the flow of living objects, which then grow again. Pieces that were changed by hand stay changed.";
+        "Changes the seed, the settings or the flow of living objects, or what they grow on, which then grow again. Pieces that were changed by hand stay changed.";
 
     protected override void Execute(SetGrowthRequest request, IEditContext context)
     {
@@ -197,11 +224,16 @@ public sealed class SetGrowth(IFlowCalculator? flows = null) : LevelOperation<Se
                 settings = flows.Need().With(path, settings, request.Settings);
             }
 
+            if (request.On != null)
+            {
+                context.SetOn(entity, context.FindOn(request.On));
+            }
+
             var seed = request.Seed ?? (request.NewSeed ? unchecked(grown.Seed * 31 + 17) & 0xFFFFFF : grown.Seed);
             context.Set(entity, new Grown(path, seed, settings));
-            if (request.Outline != null || request.Height != null)
+            if (request.Outline != null || request.Height != null || request.IsLine != null)
             {
-                context.Set(entity, Living.From(request.Outline ?? from.Outline, request.Height ?? from.Height));
+                context.Set(entity, Living.From(request.Outline ?? from.Points, request.Height ?? from.Height, request.IsLine ?? from.IsLine));
             }
         }
     }

@@ -263,11 +263,11 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
 
         limits.SecondsToGrow = Math.Min(limits.SecondsToGrow, SecondsToTry);
 
-        // On some ground, because a flow for towers cannot grow from a point, but one for trees does not mind.
-        var ground = new GrownFrom([new Vector3(-5, 0, -5), new Vector3(5, 0, -5), new Vector3(5, 0, 5), new Vector3(-5, 0, 5)], 10);
         try
         {
-            return [.. problems, .. _calculator.Grow(new FlowGrowth(path ?? "", 1, PropertyMap.Empty, ground) { Flow = flow, Limits = limits }, null, CancellationToken.None).Warnings];
+            // From everything it says it takes. One that does not say gets a volume, which has all that a flow can ask for.
+            return [.. problems, .. (flow.Takes.Length > 0 ? flow.Takes : [StrokeKind.Volume]).SelectMany(kind =>
+                _calculator.Grow(new FlowGrowth(path ?? "", 1, PropertyMap.Empty, Example(kind)) { Flow = flow, Limits = limits }, null, CancellationToken.None).Warnings).Distinct()];
         }
         catch (FlowException exception)
         {
@@ -281,6 +281,16 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
         {
             return problems;
         }
+    }
+
+    private static GrownFrom Example(StrokeKind kind)
+    {
+        return kind switch
+        {
+            StrokeKind.Point => GrownFrom.Point,
+            StrokeKind.Line => new GrownFrom([new Vector3(-5, 0, 0), new Vector3(2, 0, 0), new Vector3(5, 0, 5)], 0, true),
+            _ => new GrownFrom([new Vector3(-5, 0, -5), new Vector3(5, 0, -5), new Vector3(5, 0, 5), new Vector3(-5, 0, 5)], kind == StrokeKind.Volume ? 10 : 0)
+        };
     }
 
     private ILevelEditor Editor => _editor ?? throw new LevelEditException("not_loaded", $"This needs {nameof(ILevelEditor)}, which no loaded module provides.");

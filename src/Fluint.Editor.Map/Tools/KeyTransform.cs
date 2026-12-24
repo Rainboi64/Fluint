@@ -179,7 +179,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
 
     public void Draw(IMapContext context, IMapPainter painter)
     {
-        if (context.SelectionBounds is not { } box)
+        if ((context.SelectionBounds ?? (_amount == null ? null : _box)) is not { } box)
         {
             return;
         }
@@ -243,7 +243,8 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
                 return;
             }
 
-            if (context.SelectionBounds is not { } box)
+            // An amount can be of something that is not there before.
+            if ((context.SelectionBounds ?? (_amount == null ? null : _box)) is not { } box)
             {
                 Cancel(context);
                 context.Say("Stopped, because somebody else deleted what was selected.", true);

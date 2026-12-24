@@ -30,6 +30,8 @@ internal static class Icons
     public static readonly PanelIcon Living = new("living",
         [Line((0, 8), (0, -1)), Loop((0, 1), (-1, -4), (-7, -6), (-6, -1)), Loop((0, -1), (1, -6), (7, -8), (6, -3))]);
 
+    public static readonly PanelIcon Brush = new("brush", [Loop((8, -8), (0, 3), (-3, 0))]) { Areas = [Loop((-1, 4), (-4, 1), (-7, 4), (-8, 8), (-4, 7.5f))] };
+
     public static readonly PanelIcon Back = new("back", [Line((7, 0), (-7, 0)), Line((-2, -5), (-7, 0), (-2, 5))]);
 
     public static readonly PanelIcon Move = new("move",

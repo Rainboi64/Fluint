@@ -150,6 +150,13 @@ public sealed class MapState
         set;
     } = new(Vector3.Zero, Vector3.One);
 
+    /// <summary>What the next stroke of the brush is painted with.</summary>
+    public Brush Brush
+    {
+        get;
+        set;
+    } = new();
+
     /// <summary>How long the map editor's own part of a frame takes on average, in milliseconds.</summary>
     public double FrameTime
     {

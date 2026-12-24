@@ -396,4 +396,12 @@ public sealed record EditResult
 /// <param name="Pieces">How many there are now.</param>
 /// <param name="Growing">How far it is, from 0 to 1, or null when it is grown.</param>
 /// <param name="Lost">What was changed by hand and does not grow any more.</param>
-public sealed record LivingInfo(string Flow, int Seed, PropertyMap Settings, GrownFrom From, int Pieces, double? Growing, IReadOnlyList<string>? Lost);
+public sealed record LivingInfo(string Flow, int Seed, PropertyMap Settings, GrownFrom From, int Pieces, double? Growing, IReadOnlyList<string>? Lost)
+{
+    /// <summary>The names of what it grows on, or null when it stands by itself.</summary>
+    public IReadOnlyList<string>? On
+    {
+        get;
+        init;
+    }
+}

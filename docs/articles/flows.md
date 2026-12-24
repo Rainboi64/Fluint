@@ -11,7 +11,7 @@ flow-status                     how it is doing, and what went through every wir
 flow-step, flow-pause, flow-play, flow-change, flow-restart, flow-stop
 ```
 
-`samples/flows` has Conway's Game of Life, and ants that walk each at their own speed and leave trails. The tree and the snowflake there are for growing an object that stays alive; see [Living things](living-things.md).
+`samples/flows` has Conway's Game of Life, and ants that walk each at their own speed and leave trails. The others are for growing an object that stays alive; see [Living things](living-things.md) and [The brush](brush.md).
 
 ## A flow is a text file
 
@@ -31,7 +31,8 @@ The first line is about the flow, then there is one line per box, sorted by name
 | `grid.at`, `grid.cell` | the corner in the level, and the size of a cell in metres |
 | `grid.edge` | `empty`, or `wrap`: what leaves on one side comes in on the other |
 | `grid.layers` | names, each `small` (0 to 255), `whole` or `number` |
-| `settings` | for a flow that is used as a box: its settings and their defaults, used inside as `"$name"` |
+| `settings` | for a flow that is used as a box or grows something: its settings and their defaults, used inside as `"$name"` |
+| `takes` | for a flow that grows something: what it can grow from, of `point`, `line`, `area` and `volume`. Without it, a point |
 
 **A box holds C# or more boxes.** Another flow is used by its path, `"box":"flows/spread.flow"`. Its `input` and `output` boxes are its ports. From the outside there is no difference.
 

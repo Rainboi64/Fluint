@@ -489,10 +489,28 @@ internal static class LevelParts
                 Require(grown.Settings.Count <= Limits.Properties && text.Length <= Limits.TextBytes, "A living object has too many settings.");
                 break;
             case GrownFrom from:
-                Require(from.Outline.Length is > 0 and <= Limits.Corners && from.Height is >= 0 and <= Limits.Farthest, "What a living object grows from is empty or too large.");
-                foreach (var point in from.Outline)
+                Require(from.Points.Length is > 0 and <= Limits.Corners && from.Height is >= 0 and <= Limits.Farthest, "What a living object grows from is empty or too large.");
+                foreach (var point in from.Points)
                 {
                     RequireNear(point);
+                }
+
+                break;
+            case GrownOn on:
+                Require(on.Things.Length <= Limits.Corners && !on.Things.Any(id => id.IsNone), "Something grows on too many things.");
+                break;
+            case GrownOnGone gone:
+                Require(gone.Things.Length <= Limits.Corners && gone.Things.Sum(thing => thing.Places.Length) <= GrownOnGone.MostPlaces, "Too much is kept of what something grew on.");
+                foreach (var thing in gone.Things)
+                {
+                    Require(thing.Name.Length <= Limits.TextBytes, "A name is too long.");
+                    foreach (var place in thing.Places)
+                    {
+                        RequireNear(place.Point);
+                        RequireNear(place.Along);
+                        RequireNear(place.Answer?.Position ?? Vector3.Zero);
+                        RequireNear(place.Answer?.Direction ?? Vector3.Zero);
+                    }
                 }
 
                 break;

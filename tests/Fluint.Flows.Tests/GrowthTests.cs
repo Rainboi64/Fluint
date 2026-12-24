@@ -56,7 +56,7 @@ public class GrowthTests
         Assert.Equal(1 + 3 + 9 + 27 + 81 + 162, tree.Pieces.Length);
         Assert.Equal(tree.Pieces.Length, tree.Pieces.Select(piece => piece.Name).Distinct().Count());
         Assert.Contains(tree.Pieces, piece => piece.Name.Path == "trunk" && piece.Material == "wood");
-        Assert.Contains(tree.Pieces, piece => piece.Name.Path == "branch 3/branch 1/branch 2/branch 1/leaves 2" && piece.Material == "leaves");
+        Assert.Contains(tree.Pieces, piece => piece.Name.Path == "trunk/branch 3/branch 1/branch 2/branch 1/leaves 2" && piece.Material == "leaves");
         Assert.Empty(host.Runner.Check("flows/tree.flow"));
         var top = tree.Pieces.Max(piece => piece.Pose.ToWorld(new Vector3(0, piece.Size.Y, 0)).Y);
         Assert.InRange(top, 3, 9);
@@ -90,7 +90,7 @@ public class GrowthTests
         Assert.All(three.Keys, name => Assert.Contains(name, four.Keys));
 
         // How long a branch is is left to chance, and it stays what it was with one more beside it.
-        Assert.Equal(three[new PieceName("branch 2/branch 3")].Size, four[new PieceName("branch 2/branch 3")].Size);
+        Assert.Equal(three[new PieceName("trunk/branch 2/branch 3")].Size, four[new PieceName("trunk/branch 2/branch 3")].Size);
     }
 
     [Fact]

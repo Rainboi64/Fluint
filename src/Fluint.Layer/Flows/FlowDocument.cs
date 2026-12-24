@@ -29,6 +29,16 @@ public sealed record FlowDocument
         init;
     } = "";
 
+    /// <summary>
+    ///     What it grows from, for a flow that makes a living object. Empty when it does not say so; then it is offered for points,
+    ///     and nothing else is refused.
+    /// </summary>
+    public ImmutableArray<StrokeKind> Takes
+    {
+        get;
+        init => field = value.IsDefault ? [] : [.. value.Distinct().Order()];
+    } = [];
+
     /// <summary>The time between two beats of the clock that boxes share, in seconds.</summary>
     public double Beat
     {

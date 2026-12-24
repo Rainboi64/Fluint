@@ -135,12 +135,12 @@ public class LivingTests(ITestOutputHelper output)
         Until(() => document.Growths.Of(id) is { Progress: 1 } growth && growth.Pieces.Length == 1 + 2 + 4 + 8 + 16 + 32 && growth.Pieces.Any(piece => piece.Material == "gold"));
         Assert.Equal(["grow", "set_growth", "set_growth", "set_growth"], lab.Map.Session.History.Undo.Select(step => step.Label));
 
-        lab.Map.Piece = (id, "branch 1");
+        lab.Map.Piece = (id, "trunk/branch 1");
         lab.Frame(2);
         Press("change_piece");
         lab.Frame(2);
         var changed = Assert.Single(lab.Map.Session.SelectedObjects());
-        Assert.Contains("branch 1", document.NameOf(changed));
+        Assert.Contains("trunk.branch 1", document.NameOf(changed));
         Assert.Contains("changed by hand", Read());
         Press("bring_back");
         Assert.Empty(document.MembersOf(tree));
@@ -196,18 +196,18 @@ public class LivingTests(ITestOutputHelper output)
     public void AltOnAChangedBranchChoosesAPieceOnIt()
     {
         using var map = Planted("{\"levels\":2}");
-        Do("""{"op":"change_piece","object":"oak","pieces":["branch 1"]}""");
-        var branch = map.Document.FindByName("oak.branch 1")[0];
+        Do("""{"op":"change_piece","object":"oak","pieces":["trunk/branch 1"]}""");
+        var branch = map.Document.FindByName("oak.trunk.branch 1")[0];
         var (id, tree) = (map.Document.IdOf(branch), map.Document.IdOf(map.Document.FindByName("oak")[0]));
         map.Session.Selection = LevelSelection.Of(id);
-        map.Map.Piece = (id, "branch 1/leaves 1");
+        map.Map.Piece = (id, "trunk/branch 1/leaves 1");
         Assert.Null(map.Map.ChosenPiece); // No such piece with two levels: leaves are on the second. It is on the branch itself.
-        map.Map.Piece = (id, "branch 1/branch 2");
-        Assert.Equal((tree, new PieceName("branch 1/branch 2")), map.Map.ChosenPiece);
+        map.Map.Piece = (id, "trunk/branch 1/branch 2");
+        Assert.Equal((tree, new PieceName("trunk/branch 1/branch 2")), map.Map.ChosenPiece);
         var item = map.Map.Scene.Find(id)!;
-        Assert.Equal(new PieceName("branch 1"), item.Piece);
+        Assert.Equal(new PieceName("trunk/branch 1"), item.Piece);
         Assert.Equal(1 + 3 + 6, item.Parts.Count);
-        Assert.Equal("branch 1/branch 2", item.PieceAt(item.Parts.First(part => part.Name == "branch 1/branch 2").First));
+        Assert.Equal("trunk/branch 1/branch 2", item.PieceAt(item.Parts.First(part => part.Name == "trunk/branch 1/branch 2").First));
 
         void Do(string json)
         {
@@ -226,13 +226,13 @@ public class LivingTests(ITestOutputHelper output)
         Assert.Equal((0, 0), Lit([], null));
         Assert.Equal((12, 0), Lit([box], null)); // A block is tinted as before.
         Assert.Equal((0, 0), Lit([tree], null));
-        Assert.Equal((12, 12 * 9), Lit([tree], (tree, new PieceName("branch 1")))); // Itself, and three branches with two leaves each.
-        Assert.Equal((12, 0), Lit([tree], (tree, new PieceName("branch 1/branch 1/leaves 1"))));
+        Assert.Equal((12, 12 * 9), Lit([tree], (tree, new PieceName("trunk/branch 1")))); // Itself, and three branches with two leaves each.
+        Assert.Equal((12, 0), Lit([tree], (tree, new PieceName("trunk/branch 1/branch 1/leaves 1"))));
 
         // The same when it is an object of its own.
-        Assert.True(map.Host.Editor.ExecuteJson(map.Session, """{"op":"change_piece","object":"oak","pieces":["branch 1","branch 1/branch 2"],"material":"gold"}""").Ok);
+        Assert.True(map.Host.Editor.ExecuteJson(map.Session, """{"op":"change_piece","object":"oak","pieces":["trunk/branch 1","trunk/branch 1/branch 2"],"material":"gold"}""").Ok);
         map.Frame();
-        Assert.Equal((12, 12 * 9), Lit([map.Document.IdOf(map.Document.FindByName("oak.branch 1")[0])], null));
+        Assert.Equal((12, 12 * 9), Lit([map.Document.IdOf(map.Document.FindByName("oak.trunk.branch 1")[0])], null));
         Assert.Equal((0, 0), Lit([tree], null));
 
         // Triangles in the strong and in the weak tint of the selection.

@@ -10,6 +10,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
@@ -197,6 +198,73 @@ public class FlowSwapTests
             Assert.Null(growth.Problem);
             Assert.False(growth.IsGrowing);
             return Assert.Single(growth.Pieces).Size.X;
+        }
+    }
+
+    [Fact]
+    public void ABoxAndTheSurfacesAreReplacedWhileSomethingGrowsOnABlock()
+    {
+        using var lab = CreateLab(new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-growing-").FullName));
+        lab.Swap(Sized(1));
+        Load(lab, Growing);
+        var level = new LevelDocument();
+        var rock = StableId.None;
+        lab.Packet.GetSingleton<ILevelEditor>().Edit(level.OpenSession("a", LevelUserKind.Agent), "Grow", context =>
+        {
+            var block = context.Create("rock", "rock");
+            context.Set(block, new Pose(new Vector3(0, -1, 0), Quaternion.Identity));
+            context.Set(block, new SolidShape(Growth.BoxOf(new Piece(new PieceName("rock"), Pose.Identity, new Vector3(100, 3, 100), "", ""))));
+            rock = context.Document.IdOf(block);
+        });
+        lab.Packet.GetSingleton<IVirtualFileSystem>().Write("flows/thing.flow", """
+            {"fluint_flow":1}
+            {"name":"seed","box":"grown-from","to":{"out":["own.in"]}}
+            {"name":"own","box":"test-size","to":{"out":["on.in"]}}
+            {"name":"on","box":"on","to":{"out":["piece.in"]}}
+            {"name":"piece","box":"piece"}
+            """u8.ToArray());
+        Paint(40);
+        lab.Packet.GetSingleton<IGrower>().Update(level); // It has begun, and nobody waits for it.
+        lab.Swap(Sized(2));
+        Check(40, 2);
+        lab.Packet.GetSingleton<ISurfaces>(); // So that somebody has used the ones that go now.
+        Paint(3);
+        lab.Packet.GetSingleton<IGrower>().Update(level);
+        Load(lab, Growing, "2");
+        Check(43, 2);
+        Paint(2);
+        Check(45, 2);
+        Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
+
+        void Paint(int count)
+        {
+            var plan = lab.Packet.GetSingleton<IStrokes>().Plan(level, new Stroke(new Brush("flows/thing.flow", StrokeKind.Point, 1), [new Vector3(0, 2, 0), new Vector3(count - 1, 2, 0)]) { On = [rock] });
+            Assert.Equal(count, plan.Length);
+            lab.Packet.GetSingleton<ILevelEditor>().Edit(level.OpenSession("b", LevelUserKind.Agent), "Paint", context =>
+            {
+                foreach (var one in plan)
+                {
+                    var thing = context.Create(null, "thing");
+                    context.Set(thing, one.Pose with { Position = one.Pose.Position + new Vector3(0, 0.25f, 0) });
+                    context.Set(thing, new Grown("flows/thing.flow", one.Seed, PropertyMap.Empty));
+                    context.Set(thing, one.On);
+                }
+            });
+        }
+
+        void Check(int count, float width)
+        {
+            var grower = lab.Packet.GetSingleton<IGrower>();
+            do
+            {
+                grower.Update(level);
+                Assert.True(grower.Wait(level, TimeSpan.FromSeconds(10)));
+            } while (grower.Update(level));
+
+            var things = level.Objects().Where(level.Registry.Has<Grown>).Select(entity => level.Growths.Of(level.IdOf(entity))).ToList();
+            Assert.Equal(count, things.Count);
+            Assert.All(things, growth => Assert.Null(growth.Problem));
+            Assert.All(things, growth => Assert.Equal((width, -0.25f), (Assert.Single(growth.Pieces).Size.X, growth.Pieces[0].Pose.Position.Y)));
         }
     }
 

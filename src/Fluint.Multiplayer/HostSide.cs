@@ -497,11 +497,11 @@ internal sealed class HostSide
                 LevelParts.Apply(Registry, edit);
             }
 
-            var problem = hasCopies ? ProblemWithCopies(hidden, prefabs) : null;
+            var problem = ProblemWithCircles(edits) ?? (hasCopies ? ProblemWithCopies(hidden, prefabs) : null);
             if (problem != null)
             {
                 TakeBack();
-                _prefabs!.Update(Document);
+                _prefabs?.Update(Document);
             }
 
             return problem;
@@ -521,6 +521,13 @@ internal sealed class HostSide
                 Registry.Apply(change.Invert());
             }
         }
+    }
+
+    // Two people can each let their thing grow on that of the other at the same moment. The second one is refused.
+    private string? ProblemWithCircles(IReadOnlyList<ObjectEdit> edits)
+    {
+        var links = new GrowthLinks(Document);
+        return edits.Where(edit => edit.Parts.Any(part => part.Value is GrownOn or GroupMember)).Select(edit => links.CircleThrough(edit.Id)).FirstOrDefault(circle => circle != null);
     }
 
     // Here and not in the editor, which a guest need not have. Which copies are too many is decided by their ids, so without

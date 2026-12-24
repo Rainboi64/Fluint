@@ -29,7 +29,9 @@ namespace Fluint.Growing;
 /// <param name="packet">To notice when boxes were replaced.</param>
 /// <param name="flows">Null when no loaded module has it.</param>
 /// <param name="project">Where the flows are.</param>
-public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, IVirtualFileSystem? project = null) : IGrower, IDisposable
+/// <param name="surfaces">For what grows on other things. Null when no loaded module has it.</param>
+public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, IVirtualFileSystem? project = null,
+    ISurfaces? surfaces = null) : IGrower, IDisposable
 {
     // Each one already uses all cores. With two, a small object does not have to wait for a large one.
     private const int MostThreads = 2;
@@ -39,7 +41,9 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
 
     private readonly Lock _gate = new();
     private readonly ConditionalWeakTable<LevelDocument, Garden> _gardens = [];
-    private readonly List<(string Recipe, Growth Growth)> _kept = [];
+    private readonly Dictionary<string, Growth> _kept = new(StringComparer.Ordinal);
+    private readonly Queue<string> _keptOrder = [];
+    private long _keptPieces;
     private readonly LinkedList<Job> _queue = [];
     private readonly List<Thread> _threads = [];
     private bool _isDisposed;
@@ -50,7 +54,8 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
         var garden = _gardens.GetOrCreateValue(document);
         var before = document.Growths.Version;
         var mustLook = garden.Jobs.Count > 0 && Collect(document, garden);
-        var now = (document.Revision, project?.Revision ?? 0, packet.Version);
+        // The content of a prefab counts too, because something can grow on a copy of it.
+        var now = (document.Revision, project?.Revision ?? 0, packet.Version, document.Prefabs.Version);
         if (mustLook || garden.Seen != now)
         {
             Look(document, garden);
@@ -108,7 +113,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
     }
 
     /// <summary>Takes over what threads have done.</summary>
-    /// <returns>Whether something has to be started again.</returns>
+    /// <returns>Whether something can or has to be started now.</returns>
     private bool Collect(LevelDocument document, Garden garden)
     {
         var again = false;
@@ -128,6 +133,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
             }
 
             garden.Jobs.Remove(id);
+            again |= garden.HasLinks; // Something may have waited for this.
             if (job.Result is { } result)
             {
                 Keep(job.Recipe, result);
@@ -150,65 +156,128 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
     private void Look(LevelDocument document, Garden garden)
     {
         var fingerprints = new Dictionary<string, (string? Fingerprint, string? Problem)>(StringComparer.Ordinal);
-        var alive = new HashSet<StableId>();
+        var links = new GrowthLinks(document);
+        var isDone = new Dictionary<Entity, bool>();
+        var stack = new Stack<Entity>();
+        garden.HasLinks = false;
         foreach (var row in document.Registry.View<Grown>())
         {
-            var (id, grown) = (document.IdOf(row.Entity), row.Item1);
-            alive.Add(id);
-            if (!fingerprints.TryGetValue(grown.Flow, out var flow))
+            if (isDone.TryAdd(row.Entity, false))
             {
-                fingerprints.Add(grown.Flow, flow = FingerprintOf(document, grown.Flow));
+                stack.Push(row.Entity);
             }
 
-            if (flow.Fingerprint == null)
+            // What is below comes first, however deep. Not by calling itself, because a file can be deeper than the stack.
+            while (stack.TryPeek(out var top))
             {
-                garden.Drop(id);
-                Fail(document, id, flow.Problem!);
-                continue;
-            }
-
-            var from = document.Registry.TryGet<GrownFrom>(row.Entity, out var own) ? own : GrownFrom.Point;
-            var recipe = garden.RecipeOf(id, flow.Fingerprint, grown, from);
-            var growth = document.Growths.Of(id);
-            if (garden.Jobs.TryGetValue(id, out var job))
-            {
-                if (job.Recipe == recipe)
+                var next = Below(top).FirstOrDefault(entity => !isDone.GetValueOrDefault(entity));
+                if (!next.IsNull && isDone.TryAdd(next, false))
                 {
+                    stack.Push(next);
                     continue;
                 }
 
-                garden.Drop(id);
-            }
-
-            if (growth.Recipe == recipe)
-            {
-                if (growth.Problem != null || growth.Progress < 1)
-                {
-                    document.Growths.Set(id, growth with { Problem = null, Progress = 1 }); // Somebody took a change back.
-                }
-            }
-            else if (Known(recipe) is { } grownBefore)
-            {
-                Finish(document, id, recipe, grownBefore);
-            }
-            else if (garden.Failed.TryGetValue(id, out var failed) && failed.Recipe == recipe)
-            {
-                Fail(document, id, failed.Problem);
-            }
-            else
-            {
-                document.Growths.Set(id, growth with { Progress = 0, Problem = null });
-                garden.Jobs.Add(id, job = new Job(recipe, new FlowGrowth(grown.Flow, grown.Seed, grown.Settings, from)));
-                Start(job);
+                // When the next one is not done and waits in the stack already, it goes in a circle.
+                Settle(top, next.IsNull ? null : links.CircleThrough(document.IdOf(top)) ?? "It would grow on itself.");
+                isDone[top] = true;
+                stack.Pop();
             }
         }
 
-        foreach (var id in garden.Recipes.Keys.Where(id => !alive.Contains(id)).ToList())
+        foreach (var id in garden.Recipes.Keys.Where(id => !document.Registry.TryGetEntity(id, out var entity) || !isDone.ContainsKey(entity)).ToList())
         {
             garden.Drop(id);
             garden.Recipes.Remove(id);
             garden.Failed.Remove(id);
             document.Growths.Set(id, null);
+        }
+
+        // The living objects under it. Everything else has its form already.
+        IEnumerable<Entity> Below(Entity entity)
+        {
+            return document.Registry.TryGet<GrownOn>(entity, out var on) ? on.Things.SelectMany(links.Open).Where(document.Registry.Has<Grown>) : [];
+        }
+
+        void Settle(Entity entity, string? problem)
+        {
+            var id = document.IdOf(entity);
+            document.Registry.TryGet<Grown>(entity, out var grown);
+            if (!fingerprints.TryGetValue(grown.Flow, out var flow))
+            {
+                fingerprints.Add(grown.Flow, flow = FingerprintOf(document, grown.Flow));
+            }
+
+            var isWaiting = false;
+            var isOn = document.Registry.TryGet<GrownOn>(entity, out var on) && on.Things.Length > 0;
+            garden.HasLinks |= isOn;
+            problem ??= flow.Problem ?? (isOn && surfaces == null ? "It grows on something, and the module that knows the outside of things is not loaded." : null);
+            foreach (var lower in problem == null ? Below(entity) : [])
+            {
+                var growth = document.Growths.Of(document.IdOf(lower));
+                if (growth.Problem != null || document.Prefabs.Excess.ContainsKey(document.IdOf(lower)))
+                {
+                    problem = $"{document.NameOf(entity)} waits for {document.NameOf(lower)}, which it grows on and which could not grow.";
+                    break;
+                }
+
+                isWaiting |= growth.Progress < 1;
+            }
+
+            if (problem == null && !isWaiting)
+            {
+                document.Registry.TryGet<GrownOnGone>(entity, out var gone);
+                Grow(document, garden, entity, id, grown, flow.Fingerprint!, isOn ? surfaces!.Of(document, on.Things, document.PoseOf(entity), gone, links) : null);
+                return;
+            }
+
+            garden.Drop(id);
+            garden.Recipes.TryAdd(id, default); // So that it is noticed when it is deleted.
+            if (problem != null)
+            {
+                Fail(document, id, problem);
+            }
+            else if (document.Growths.Of(id) is var old && (old.Problem != null || old.Progress != 0 || old.Recipe == null))
+            {
+                document.Growths.Set(id, old with { Progress = 0, Problem = null });
+            }
+        }
+    }
+
+    private void Grow(LevelDocument document, Garden garden, Entity entity, StableId id, Grown grown, string flow, PlacedSurface? on)
+    {
+        var from = document.Registry.TryGet<GrownFrom>(entity, out var own) ? own : GrownFrom.Point;
+        var recipe = garden.RecipeOf(id, flow, grown, from, on?.Fingerprint);
+        var growth = document.Growths.Of(id);
+        if (garden.Jobs.TryGetValue(id, out var job))
+        {
+            if (job.Recipe == recipe)
+            {
+                return;
+            }
+
+            garden.Drop(id);
+        }
+
+        if (growth.Recipe == recipe)
+        {
+            if (growth.Problem != null || growth.Progress < 1)
+            {
+                document.Growths.Set(id, growth with { Problem = null, Progress = 1 }); // Somebody took a change back.
+            }
+        }
+        else if (_kept.TryGetValue(recipe, out var grownBefore))
+        {
+            Finish(document, id, recipe, grownBefore);
+        }
+        else if (garden.Failed.TryGetValue(id, out var failed) && failed.Recipe == recipe)
+        {
+            Fail(document, id, failed.Problem);
+        }
+        else
+        {
+            document.Growths.Set(id, growth with { Progress = 0, Problem = null });
+            garden.Jobs.Add(id, job = new Job(recipe, new FlowGrowth(grown.Flow, grown.Seed, grown.Settings, from) { On = on?.Surface }));
+            Start(job);
         }
     }
 
@@ -243,7 +312,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
     {
         var old = document.Growths.Of(id);
         // The old one when nothing is different, so that nobody draws it again.
-        document.Growths.Set(id, (old.Pieces.AsSpan().SequenceEqual(grown.Pieces.AsSpan()) ? old : grown) with { Recipe = recipe, Progress = 1, Problem = null });
+        document.Growths.Set(id, (old.Pieces.AsSpan().SequenceEqual(grown.Pieces.AsSpan()) ? old : grown) with { Recipe = recipe, Progress = 1, Problem = null, Asked = grown.Asked });
     }
 
     private static void Fail(LevelDocument document, StableId id, string problem)
@@ -258,17 +327,17 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
 
     private void Keep(string recipe, Growth growth)
     {
-        _kept.RemoveAll(known => known.Recipe == recipe);
-        _kept.Add((recipe, growth));
-        while (_kept.Count > 1 && _kept.Sum(known => (long)known.Growth.Pieces.Length) > MostKept)
+        if (!_kept.TryAdd(recipe, growth))
         {
-            _kept.RemoveAt(0);
+            return; // The same recipe gives the same form.
         }
-    }
 
-    private Growth? Known(string recipe)
-    {
-        return _kept.Find(known => known.Recipe == recipe).Growth;
+        _keptOrder.Enqueue(recipe);
+        _keptPieces += growth.Pieces.Length;
+        while (_kept.Count > 1 && _keptPieces > MostKept && _keptOrder.TryDequeue(out var oldest) && _kept.Remove(oldest, out var old))
+        {
+            _keptPieces -= old.Pieces.Length;
+        }
     }
 
     private void Start(Job job)
@@ -308,6 +377,8 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
                 _queue.RemoveFirst();
             }
 
+            // While something is dragged, most of them are out of date before it is their turn.
+
             job.Run(flows!);
         }
     }
@@ -315,7 +386,10 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
     /// <summary>What is known about the living objects of one level.</summary>
     private sealed class Garden
     {
-        public (long Level, long Project, int Modules) Seen = (-1, -1, -1);
+        public (long Level, long Project, int Modules, long Prefabs) Seen = (-1, -1, -1, -1);
+
+        /// <summary>Whether anything grows on something else.</summary>
+        public bool HasLinks;
 
         public Dictionary<StableId, Job> Jobs
         {
@@ -328,7 +402,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
             get;
         } = [];
 
-        public Dictionary<StableId, (string Flow, Grown Grown, GrownFrom From, string Recipe)> Recipes
+        public Dictionary<StableId, (string Flow, Grown Grown, GrownFrom From, string? On, string Recipe)> Recipes
         {
             get;
         } = [];
@@ -342,16 +416,16 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
         }
 
         /// <summary>Everything that decides the form, as a short text. Something is dragged on every frame, so it is only worked out when it is needed.</summary>
-        public string RecipeOf(StableId id, string flow, in Grown grown, in GrownFrom from)
+        public string RecipeOf(StableId id, string flow, in Grown grown, in GrownFrom from, string? on)
         {
-            if (Recipes.TryGetValue(id, out var known) && known.Flow == flow && known.Grown == grown && known.From == from)
+            if (Recipes.TryGetValue(id, out var known) && known.Flow == flow && known.Grown == grown && known.From == from && known.On == on)
             {
                 return known.Recipe;
             }
 
-            var text = $"{flow} {LevelJson.Serialize(grown)} {LevelJson.Serialize(from)}";
+            var text = $"{flow} {LevelJson.Serialize(grown)} {LevelJson.Serialize(from)}{(on == null ? "" : $" {on}")}";
             var recipe = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-            Recipes[id] = (flow, grown, from, recipe);
+            Recipes[id] = (flow, grown, from, on, recipe);
             return recipe;
         }
     }
@@ -400,8 +474,9 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
         {
             try
             {
+                _cancel.Token.ThrowIfCancellationRequested();
                 var grown = flows.Grow(start, Show, _cancel.Token);
-                Result = new Growth { Pieces = grown.Pieces }.Prepare();
+                Result = new Growth { Pieces = grown.Pieces, Asked = grown.Asked }.Prepare();
             }
             catch (FlowException exception)
             {

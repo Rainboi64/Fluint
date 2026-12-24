@@ -4,22 +4,25 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Linq;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Flows.Boxes;
 
-[FlowNode("grown-from", "Sends the space that a living object grows from, once.")]
+[FlowNode("grown-from", "Sends the space that a living object grows from, once. It stands on what the object grows on.")]
 [RunsOnce]
 [Out<Space>("out", "The ground it covers, as high as it may become. Something that grows from one point has no width yet: give it one with size.")]
 public sealed class GrownFromBox : IFlowNode
 {
     public void Run(IFlow flow)
     {
-        var from = flow.GrownFrom ?? throw new FlowException("", "This flow grows a living object, and here it runs on a level.", "Use grow of level-edit.");
+        var from = Stroke.Of(flow);
         var (min, max) = (from.Bounds.Min, from.Bounds.Max);
-        flow.Send("out", new Space(Pose.At(new Vector3((min.X + max.X) / 2, min.Y, (min.Z + max.Z) / 2)), max - min, default));
+        // As low as the lowest corner is on what it grows on, so that nothing hangs in the air on a slope.
+        var low = from.Points.Select(point => flow.On(point, new Vector3(0, 1, 0))?.Position.Y ?? point.Y).DefaultIfEmpty(min.Y).Min();
+        flow.Send("out", new Space(Pose.At(new Vector3((min.X + max.X) / 2, low, (min.Z + max.Z) / 2)), max - min, default));
     }
 }
 
@@ -35,7 +38,7 @@ public sealed class Size : FlowNode<Size.Options>
         foreach (var space in flow.Read<Space>("in"))
         {
             var size = space.Size;
-            output.Send(space.Sized(new Vector3(Of(size.X, settings.Width), Of(size.Y, settings.Height), Of(size.Z, settings.Depth))));
+            output.Send((settings.Name.Length == 0 ? space : space.Named(settings.Name)).Sized(new Vector3(Of(size.X, settings.Width), Of(size.Y, settings.Height), Of(size.Z, settings.Depth))));
         }
 
         float Of(float old, double wanted)
@@ -54,6 +57,9 @@ public sealed class Size : FlowNode<Size.Options>
 
         [Setting("In metres. 0 leaves it as it is.", Minimum = 0)]
         public double Depth { get; init; }
+
+        [Setting("One more step in the name, or empty. What sprouts from it is then on it, and goes along when a person moves or removes its piece.")]
+        public string Name { get; init; } = "";
 
         [Setting("The numbers are not metres but how many times as large as before.")]
         public bool Times { get; init; }

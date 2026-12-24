@@ -48,6 +48,17 @@ public interface IFlow
         get;
     }
 
+    /// <summary>
+    ///     The nearest place on what the object grows on. It works the same for the top of something, its sides and its underside.
+    ///     When it grows on nothing, that is the point itself, and up.
+    /// </summary>
+    /// <param name="point">Relative to the object, like the place of a <see cref="Space" />.</param>
+    SurfacePoint On(Vector3 point);
+
+    /// <summary>The same, but only straight ahead or behind: with up, the place above or below that can be stood on.</summary>
+    /// <returns>Null when nothing is there. When it grows on nothing, the point itself.</returns>
+    SurfacePoint? On(Vector3 point, Vector3 along);
+
     /// <summary>Set when the run is stopped. Only a box that calculates for long in one call has to look.</summary>
     CancellationToken Stopping
     {
