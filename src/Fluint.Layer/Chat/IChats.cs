@@ -40,6 +40,9 @@ public interface IChats : IModule
     /// <summary>The models an agent offers. Empty when there is no such agent.</summary>
     IReadOnlyList<string> ModelsOf(string agent);
 
+    /// <summary>The key an agent needs from the person, or null.</summary>
+    ChatKey? KeyOf(string agent);
+
     /// <summary>
     ///     Brings <see cref="LevelWorkspace.Chats" /> up to date with the files. Cheap when nothing changed: call it before
     ///     every look.

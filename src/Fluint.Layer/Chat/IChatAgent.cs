@@ -29,6 +29,9 @@ public interface IChatAgent : IModule
     /// <summary>The models to offer, the usual one first. Empty when there is nothing to choose.</summary>
     IReadOnlyList<string> Models => [];
 
+    /// <summary>What the person has to type in before this can answer, or null. The chat asks for it.</summary>
+    ChatKey? Key => null;
+
     /// <summary>Answers one message. The answer is complete when the task is.</summary>
     /// <param name="answer">What was asked, and where the answer goes.</param>
     /// <param name="stop">
@@ -38,3 +41,8 @@ public interface IChatAgent : IModule
     /// <exception cref="ChatException">Tells the person what is wrong. Of any other exception they see the message as well.</exception>
     Task Answer(IAnswer answer, CancellationToken stop);
 }
+
+/// <param name="Name">The name in <see cref="Secrets.ISecrets" />, where the module reads it.</param>
+/// <param name="Label">What it is, for example <c>API key</c>.</param>
+/// <param name="Help">Where to get one, in a sentence.</param>
+public sealed record ChatKey(string Name, string Label, string Help);

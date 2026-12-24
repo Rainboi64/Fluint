@@ -19,6 +19,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Modularity;
+using Fluint.Layer.Secrets;
 using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -49,11 +50,12 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
     private readonly Lock _levels = new();
     private readonly ModulePacket _packet;
     private readonly Dictionary<RunningAnswer, IChatAgent> _running = [];
+    private readonly ISecrets? _secrets;
     private readonly LevelWorkspace _workspace;
     private bool _isDisposed;
 
     public Chats(LevelWorkspace workspace, IVirtualFileSystem files, ICommandGateway gateway, IMainThreadDispatcher dispatcher,
-        ModulePacket packet, ILevelEditor? editor = null, IInputScript? inputScript = null)
+        ModulePacket packet, ILevelEditor? editor = null, IInputScript? inputScript = null, ISecrets? secrets = null)
     {
         _workspace = workspace;
         _gateway = gateway;
@@ -61,6 +63,7 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
         _packet = packet;
         _editor = editor;
         _inputScript = inputScript;
+        _secrets = secrets;
         _files = new ChatFiles(workspace, files, dispatcher);
     }
 
@@ -71,6 +74,11 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
     public IReadOnlyList<string> ModelsOf(string agent)
     {
         return Find(agent)?.Models ?? [];
+    }
+
+    public ChatKey? KeyOf(string agent)
+    {
+        return Find(agent)?.Key;
     }
 
     public void Refresh()
@@ -130,6 +138,11 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
         if (string.IsNullOrWhiteSpace(text))
         {
             throw new LevelEditException("no_text", "The message is empty.");
+        }
+
+        if (Hide(text) != text)
+        {
+            throw new LevelEditException("secret_in_text", "This message has a key in it, and chats are saved in the project. Nothing was sent.", "Take it out.");
         }
 
         Refresh();
@@ -275,7 +288,7 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
         }
 
         var descriptor = _gateway.List(answer.Caller).FirstOrDefault(offered => offered.Descriptor.Name == command)?.Descriptor;
-        var (call, before) = await OnMain(() => BeginCall(answer, new ToolCall(command, input, "", ToolCallState.Running))).WaitAsync(stop).ConfigureAwait(false);
+        var (call, before) = await OnMain(() => BeginCall(answer, new ToolCall(command, Hide(input), "", ToolCallState.Running))).WaitAsync(stop).ConfigureAwait(false);
         CommandResult result;
         if (mistake != null)
         {
@@ -459,7 +472,7 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
         // Whatever a module says after it was told to stop is only a consequence of that.
         if ((answer.StopReason ?? failed) is { } reason)
         {
-            World.Set(answer.Id, new Failed(reason));
+            World.Set(answer.Id, new Failed(Hide(reason)));
         }
 
         World.Remove<Answering>(answer.Id);
@@ -470,6 +483,7 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
     private void Copy(RunningAnswer answer)
     {
         var (text, spent) = answer.Take();
+        text = Hide(text);
         if (World.Get<Message>(answer.Id)?.Text != text)
         {
             World.Set(answer.Id, new Message(text));
@@ -612,7 +626,7 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
         return result.Warnings.Select(warning => warning.Replace(" after you.", " since."));
     }
 
-    private static string TextOf(CommandResult result)
+    private string TextOf(CommandResult result)
     {
         var parts = new List<string>();
         if (!string.IsNullOrEmpty(result.Message))
@@ -638,7 +652,13 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
         }
 
         var text = parts.Count == 0 ? "Done." : string.Join('\n', parts);
-        return result.Status == CommandStatus.Failure ? ChatWorld.FailedPrefix + text : text;
+        return Hide(result.Status == CommandStatus.Failure ? ChatWorld.FailedPrefix + text : text);
+    }
+
+    // Everything that gets into the world goes through this, and so everything that is shown or saved.
+    private string Hide(string text)
+    {
+        return _secrets?.Hide(text) ?? text;
     }
 
     // ---------------------------------------------------------------------------------------------------------
