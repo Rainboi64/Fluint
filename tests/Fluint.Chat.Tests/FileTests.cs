@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Text.Json;
 using Fluint.Layer.Chat;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
@@ -65,6 +66,39 @@ public sealed class FileTests : IDisposable
         }, next.ChatOf(id));
         next.Close();
         Assert.Equal(lines, (await File.ReadAllLinesAsync(file)).Take(lines.Length));
+    }
+
+    [Fact]
+    public async Task WhereThePersonLookedGoesAlong_AndIsKept()
+    {
+        LookingAt? seen;
+        StableId id;
+        using (var program = new Program(folder: _folder))
+        {
+            // Without a window there is no view, and nothing is made up.
+            await program.Ask("Before");
+            Assert.True(program.Script.Answers.TryDequeue(out var none));
+            Assert.Null(none.LookingAt);
+
+            program.Do(() => program.Workspace.Map.IsOpen = true);
+            id = await program.Ask("Build it here");
+            Assert.True(program.Script.Answers.TryDequeue(out var answer));
+            seen = answer.LookingAt;
+            Assert.NotNull(seen);
+            Assert.StartsWith("Looking at a new level in the ", seen.ToString());
+            Assert.Contains("Looking at a new level", JsonSerializer.Serialize(program.Command("chat-read", new { chat = program.ChatOf(id).ToString() }).Data));
+        }
+
+        using var next = new Program(folder: _folder);
+        next.Do(() =>
+        {
+            next.Chats.Refresh();
+            return true;
+        });
+        await next.Ask("And now?", chat: next.ChatOf(id));
+        Assert.True(next.Script.Answers.TryDequeue(out var later));
+        Assert.Contains(later.Before, turn => turn.LookingAt == seen);
+        Assert.Null(later.LookingAt);
     }
 
     [Theory]

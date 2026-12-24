@@ -114,7 +114,7 @@ public sealed class CommanderTests(ITestOutputHelper output) : IDisposable
 
         // Refused in words, and still in the middle of it.
         Assert.True(Map.Transform.IsRunning);
-        Assert.Contains(Line.IsOpen ? Texts("commander.line") : "", text => text.ToString().Length > 0);
+        Assert.Contains("Finish what you are drawing", string.Join(" ", Texts("commander.line")));
         OpenBox();
         Tap(Key.Escape, ImGuiKey.Escape);
         Assert.True(Map.Transform.IsRunning);
@@ -175,6 +175,29 @@ public sealed class CommanderTests(ITestOutputHelper output) : IDisposable
     }
 
     [Fact]
+    public void TheLineFadesByItself_ButNotUnderTheMouse()
+    {
+        OpenBox();
+        Type("level-grid --size 0.5");
+        Wait("level-grid");
+        Tap(Key.Enter, ImGuiKey.Enter);
+        _lab.Frame(5);
+        Assert.True(Line.IsOpen);
+        Assert.Contains("0.5 m", string.Join(" ", Texts("commander.line")));
+        Assert.Equal(0.5f, Map.Session.Grid.Size);
+
+        // At the bottom in the middle, above the status bar.
+        _lab.Move(new Vector2(800, 855));
+        _lab.Frame(60 * 12);
+        Assert.True(Line.IsOpen);
+        _lab.Move(new Vector2(800, 300));
+        _lab.Frame(60 * 4);
+        Assert.True(Line.IsOpen);
+        _lab.Frame(60 * 5);
+        Assert.False(Line.IsOpen);
+    }
+
+    [Fact]
     public void AnAgentReadsAndUsesItThroughThePanelCommands_ButCannotAsk()
     {
         Box("crate", new V3(0, 0, 0), new V3(1, 1, 1));
@@ -198,7 +221,7 @@ public sealed class CommanderTests(ITestOutputHelper output) : IDisposable
         OpenBox();
         _lab.Frame(5);
         var controls = _lab.Panels.Read(IPanelOverlays.Commander).Controls.Where(control => control.Kind == PanelControlKind.Row).Select(control => control.Id);
-        Assert.Equal(["commander.panels/map.objects", "commander.panels/map.details", "commander.panels/map.files"], controls);
+        Assert.Equal(["commander.panels/map.objects", "commander.panels/map.details", "commander.panels/map.files", "commander.panels/flow"], controls);
     }
 
     [Fact]
@@ -294,9 +317,9 @@ public sealed class CommanderTests(ITestOutputHelper output) : IDisposable
         return new Vector2(pane.Position.X + pane.Size.X / 2, pane.Position.Y + pane.Size.Y / 2);
     }
 
-    private object[] Texts(string panel)
+    private string[] Texts(string panel)
     {
-        return [.. _lab.Panels.Read(panel).Controls.Select(control => (object)control.Label)];
+        return [.. _lab.Panels.Read(panel).Controls.Select(control => control.Label)];
     }
 
     private void Tap(Key key, ImGuiKey same)
