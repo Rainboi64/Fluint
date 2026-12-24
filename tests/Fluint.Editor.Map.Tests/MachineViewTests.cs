@@ -1,0 +1,262 @@
+//
+// MachineViewTests.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using Fluint.Editor.Map.Rendering;
+using Fluint.Editor.Map.Tools;
+using Fluint.Layer.Input;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Machines;
+using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI;
+using Fluint.Machines.Editor;
+using Xunit;
+
+namespace Fluint.Editor.Map.Tests;
+
+/// <summary>A person joins parts with the mouse and lets them run.</summary>
+public sealed class MachineViewTests : IDisposable
+{
+    private const LevelView Front = LevelView.Front;
+
+    private readonly MapDriver _map;
+    private readonly IMachines _machines;
+
+    // A wheel of 1 m around the origin, which lies on a slab, and a small one beside it. All axes point at the viewer.
+    public MachineViewTests()
+    {
+        var host = new Levels.Tests.TestHost(workspace: new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-map-").FullName));
+        _machines = host.Packet.GetSingleton<IMachines>();
+        var edges = host.Packet.GetSingleton<IRoundEdges>();
+        _map = new MapDriver(host, [new SelectTool(), new JointTool(_machines, edges)]);
+        IReadOnlyList<IMapOverlay> overlays = [new MachineOverlay(_machines)];
+        _map.Map.Overlays = () => overlays;
+        _map.Session.Grid = new LevelGrid(0.25f, false);
+        _map.Box("slab", new(-4, -3, -1), new(4, 3, 0));
+        Do("""{"op": "create_cylinder", "name": "wheel", "min": [-1, -1, 0], "max": [1, 1, 0.5], "axis": "z", "sides": 32}""");
+        Do("""{"op": "create_cylinder", "name": "small", "min": [1.9, -0.5, 0], "max": [2.9, 0.5, 0.5], "axis": "z", "sides": 32}""");
+        _map.Session.Selection = LevelSelection.Empty;
+    }
+
+    private LevelMotion Motion => _map.Document.Motion;
+
+    public void Dispose()
+    {
+        _map.Dispose();
+    }
+
+    private void Do(string json)
+    {
+        var result = _map.Host.Editor.ExecuteJson(_map.Session, json);
+        Assert.True(result.Ok, result.Error?.Message);
+        _map.Frame();
+    }
+
+    private Joint JointOf(string name, out Pose pose)
+    {
+        var entity = Assert.Single(_map.Document.FindByName(name));
+        Assert.True(_map.Document.Registry.TryGet<Joint>(entity, out var joint));
+        pose = _map.Document.PoseOf(entity);
+        return joint;
+    }
+
+    private StableId Id(string name)
+    {
+        return _map.Document.IdOf(Assert.Single(_map.Document.FindByName(name)));
+    }
+
+    // The wheel on the slab, with a motor.
+    private void Hinge(string more = "")
+    {
+        Do($$"""{"op": "create_joint", "kind": "hinge", "name": "turn", "part": "wheel", "on": "slab", "at": [0, 0, 0], "axis": [0, 0, 1]{{more}}}""");
+        _map.Session.Selection = LevelSelection.Empty;
+    }
+
+    [Fact]
+    public void TwoClicksJoinTwoParts()
+    {
+        _map.Press(Key.J);
+        Assert.Contains("round edge", _map.Map.Hint);
+        _map.Click(Front, new(1, 0, 0.5f)); // The edge of the wheel.
+        Assert.Contains("wheel on", _map.Map.Hint);
+        Assert.Empty(_map.Document.Objects().Where(entity => _map.Document.KindOf(entity) == LevelObjectKind.Joint));
+        _map.Click(Front, new(-3, 2, 0)); // The slab.
+        var joint = JointOf("hinge-1", out var pose);
+        Assert.Equal((JointKind.Hinge, Id("wheel"), Id("slab")), (joint.Kind, joint.Part, joint.On));
+        MapDriver.Near(new Vector3(0, 0, pose.Position.Z), pose.Position);
+        MapDriver.Near(new Vector3(0, 0, 1), pose.DirectionToWorld(new(0, 1, 0)).ToVector3());
+        Assert.Equal(["hinge-1"], _map.Selected());
+        Assert.True(_map.Host.Editor.Undo(_map.Session).Ok);
+        Assert.Empty(_map.Document.FindByName("hinge-1"));
+    }
+
+    [Fact]
+    public void EmptySpaceIsTheLevel_AndEscGivesUp()
+    {
+        _map.Press(Key.J);
+        _map.Click(Front, new(1, 0, 0.5f));
+        _map.Press(Key.Escape);
+        Assert.Contains("round edge", _map.Map.Hint);
+        _map.Click(Front, new(1, 0, 0.5f));
+        _map.Click(Front, new(4.6f, 3.4f, 0));
+        var joint = JointOf("hinge-1", out _);
+        Assert.Equal((Id("wheel"), StableId.None), (joint.Part, joint.On));
+        _map.Press(Key.Escape);
+        Assert.Equal("select", _map.Map.State.Tool);
+    }
+
+    [Fact]
+    public void TheSettingsSayWhichJointAndHowFast()
+    {
+        _map.Press(Key.J);
+        var settings = Assert.IsAssignableFrom<IToolSettings>(_map.Map.ActiveTool);
+        Assert.Equal(["kind", "motor"], settings.SettingsOf(_map.Map).Select(setting => setting.Info.Name));
+        Assert.Null(settings.Set(_map.Map, "motor", "30"));
+        Assert.NotNull(settings.Set(_map.Map, "kind", "\"screw\""));
+        _map.Click(Front, new(1, 0, 0.5f));
+        _map.Click(Front, new(-3, 2, 0));
+        Assert.True(_map.Document.Registry.TryGet<Motor>(_map.Document.FindByName("hinge-1").Single(), out var motor));
+        Assert.Equal(30, motor.Speed);
+
+        // A cable from the upper side of one wheel to the upper side of the other. The small one has to turn on something first.
+        Do("""{"op": "create_joint", "kind": "hinge", "name": "other", "part": "small", "on": "slab", "at": [2.4, 0, 0], "axis": [0, 0, 1]}""");
+        Assert.Null(settings.Set(_map.Map, "kind", "\"cable\""));
+        Assert.Equal(["kind"], settings.SettingsOf(_map.Map).Select(setting => setting.Info.Name));
+        _map.Click(Front, new(0, 1, 0.5f));
+        _map.Click(Front, new(2.4f, 0.5f, 0.5f));
+        Assert.True(_map.Document.Registry.TryGet<Cable>(_map.Document.FindByName("cable-1").Single(), out var cable), _map.Map.Message.Text);
+        Assert.Equal((1, 0.5), (Math.Abs(cable.Radius), Math.Abs(cable.OnRadius)), new PairComparer());
+        Assert.Equal(Math.Sign(cable.Radius), Math.Sign(cable.OnRadius));
+        Assert.True(_machines.Drive(_map.Document, Id("hinge-1"), 90).Arrived);
+        Assert.Equal(180, _machines.Read(_map.Document, Id("other")).Value!.Value, 2);
+    }
+
+    [Fact]
+    public void APartIsMovedByHand_AndStopPutsItBack()
+    {
+        Hinge();
+        var revision = _map.Document.Revision;
+        var steps = _map.Session.History.Undo.Count;
+        _map.Press(Key.J);
+        _map.Drag(Front, new(0.6f, 0, 0.5f), new(0, 0.6f, 0.5f));
+        Assert.Equal(MotionState.Paused, Motion.State);
+        Assert.Equal(90, _machines.Read(_map.Document, Id("turn")).Value!.Value, 0);
+        Assert.Contains("by hand", _map.Map.Hint);
+        Assert.Equal((revision, steps), (_map.Document.Revision, _map.Session.History.Undo.Count));
+
+        // It is taken where it is now, not where it is in the level.
+        _map.Drag(Front, new(0, 0.6f, 0.5f), new(-0.6f, 0, 0.5f));
+        Assert.Equal(180, _machines.Read(_map.Document, Id("turn")).Value!.Value, 0);
+        _machines.Stop(_map.Document);
+        _map.Frame();
+        Assert.Contains("round edge", _map.Map.Hint);
+    }
+
+    [Fact]
+    public void TheButtonsAreInTheViewOnlyWhenThereIsAJoint()
+    {
+        var bar = _map.Map.State.Panes[LevelView.Perspective].Position + new Vector2(199, 20);
+        void ClickBar(float x)
+        {
+            _map.Input.MouseLocation = bar + new Vector2(x, 0);
+            _map.Frame();
+            _map.Input.Press(MouseButton.Left);
+            _map.Frame();
+            _map.Input.Release(MouseButton.Left);
+            _map.Frame();
+        }
+
+        ClickBar(0);
+        Assert.Equal(MotionState.Stopped, Motion.State);
+        Assert.Empty(Drawn(LevelView.Perspective).Fills);
+
+        Hinge(", \"speed\": 60");
+        Assert.NotEmpty(Drawn(LevelView.Perspective).Fills);
+        Assert.Empty(Drawn(Front).Fills);
+        ClickBar(0);
+        Assert.Equal(MotionState.Playing, Motion.State);
+        for (var i = 0; i < 6; i++)
+        {
+            Thread.Sleep(20);
+            _map.Frame();
+        }
+
+        Assert.True(Motion.Time > 0.03, $"{Motion.Time}");
+        Assert.Contains(Drawn(LevelView.Perspective).Texts, text => text.EndsWith(" s", StringComparison.Ordinal));
+        ClickBar(-44); // Now it is wider, and pause is on the left.
+        Assert.Equal(MotionState.Paused, Motion.State);
+        ClickBar(-18);
+        Assert.Equal(MotionState.Stopped, Motion.State);
+    }
+
+    [Fact]
+    public void AClickOnAMarkSelectsTheJoint()
+    {
+        Hinge();
+        _map.Click(Front, new(0, 0, 0));
+        Assert.Equal(["turn"], _map.Selected());
+        _map.Click(Front, new(0.5f, 0.3f, 0));
+        Assert.Equal(["wheel"], _map.Selected());
+    }
+
+    [Fact]
+    public void AMachineThatRunsSendsOnlyWhereItsPartsAre()
+    {
+        Hinge(", \"speed\": 15");
+        var scene = _map.Map.Scene;
+        using var renderer = new MapRenderer(new ThemeTests.FakeGraphics().Factory, _map.Host.Packet.GetSingleton<IMaterialPalette>(), new Palette(new ThemeValues()));
+        var palette = new Palette(new ThemeValues());
+        var wheel = scene.Find(Id("wheel"))!;
+        void Show()
+        {
+            scene.Update(_map.Document);
+            renderer.Update(scene, palette, [], [], StableId.None);
+        }
+
+        Show();
+        var atRest = wheel.Bounds;
+        _machines.RunTo(_map.Document, 1 / 60.0);
+        Show();
+        var (uploads, shapes, moves) = (renderer.Geometry.Uploads, renderer.Geometry.Shapes.Boxes.Uploads, renderer.Geometry.Moves);
+        for (var i = 2; i <= 30; i++)
+        {
+            _machines.RunTo(_map.Document, i / 60.0);
+            Show();
+        }
+
+        Assert.Equal((uploads, shapes, moves + 29), (renderer.Geometry.Uploads, renderer.Geometry.Shapes.Boxes.Uploads, renderer.Geometry.Moves));
+        Assert.Equal(45, 2 * 180 / Math.PI * Math.Atan2(wheel.Pose.Rotation.Z, wheel.Pose.Rotation.W), 3);
+
+        // A click hits it where it is now, and the box around it is exact.
+        Assert.InRange(wheel.Bounds.Max.X, 0.99f, 1.001f);
+        _machines.Stop(_map.Document);
+        Show();
+        MapDriver.Near(atRest, wheel.Bounds);
+        Assert.Equal(0, renderer.Geometry.Things.Count);
+    }
+
+    private OthersTests.Paper Drawn(LevelView view)
+    {
+        var paper = new OthersTests.Paper(_map.Map.ViewOf(view)!);
+        _map.Map.Draw(paper);
+        return paper;
+    }
+
+    private sealed class PairComparer : IEqualityComparer<(double, double)>
+    {
+        public bool Equals((double, double) x, (double, double) y)
+        {
+            return Math.Abs(x.Item1 - y.Item1) < 1e-3 && Math.Abs(x.Item2 - y.Item2) < 1e-3;
+        }
+
+        public int GetHashCode((double, double) pair)
+        {
+            return 0;
+        }
+    }
+}

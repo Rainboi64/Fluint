@@ -283,7 +283,7 @@ public sealed class OthersTests : IDisposable
     }
 
     /// <summary>Counts what is drawn.</summary>
-    private sealed class Paper(MapView view) : IMapPainter
+    internal sealed class Paper(MapView view) : IMapPainter
     {
         public int Lines { get; private set; }
 
