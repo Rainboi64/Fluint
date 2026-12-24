@@ -122,7 +122,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
 
             if (document.ContentOf(entity) is { } content)
             {
-                item.UpdateCopy(_shapes.GetValue(content, inside => SceneShape.Of(inside, triangulator)), document.PoseOf(entity));
+                item.UpdateCopy(_shapes.GetValue(content, inside => SceneShape.Of(inside, triangulator)), document.PoseOf(entity), document.KindOf(entity));
             }
             else
             {

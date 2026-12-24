@@ -25,6 +25,7 @@ public readonly record struct PieceName(string Path)
     public string Path
     {
         get => field ?? "";
+        init;
     } = Path;
 
     [JsonIgnore]

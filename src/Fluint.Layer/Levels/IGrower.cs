@@ -27,8 +27,8 @@ public interface IGrower : IModule
     /// <returns>Whether something has another form now.</returns>
     bool Update(LevelDocument document);
 
-    /// <summary>Waits until <see cref="Update" /> has something to do or everything is grown, but not longer than this.</summary>
-    /// <returns>Whether something is still growing.</returns>
+    /// <summary>Waits until everything that <see cref="Update" /> has started is grown, but not longer than this.</summary>
+    /// <returns>Whether nothing grows any more. The next <see cref="Update" /> then shows it.</returns>
     bool Wait(LevelDocument document, TimeSpan patience);
 }
 
@@ -38,7 +38,19 @@ public interface IGrower : IModule
 /// <param name="Size">In metres. For a prefab: how many times as large as the prefab.</param>
 /// <param name="Prefab">The file of the prefab, or empty for a box.</param>
 /// <param name="Material">The material of a box, or empty.</param>
-public readonly record struct Piece(PieceName Name, Pose Pose, Vector3 Size, string Prefab, string Material);
+public readonly record struct Piece(PieceName Name, Pose Pose, Vector3 Size, string Prefab, string Material)
+{
+    // Vector3.Equals treats nearly equal numbers as equal.
+    public bool Equals(Piece other)
+    {
+        return Name == other.Name && Pose.Equals(other.Pose) && Exact.Same(Size, other.Size) && Prefab == other.Prefab && Material == other.Material;
+    }
+
+    public override int GetHashCode()
+    {
+        return HashCode.Combine(Name, Pose, Exact.Hash(Size), Prefab, Material);
+    }
+}
 
 /// <summary>How far a living object is.</summary>
 public sealed record Growth

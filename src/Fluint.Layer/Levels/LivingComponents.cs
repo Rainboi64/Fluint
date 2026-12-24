@@ -22,7 +22,21 @@ namespace Fluint.Layer.Levels;
 /// <param name="Seed">Decides everything that is left to chance.</param>
 /// <param name="Settings">Those of the flow that are not left at their defaults.</param>
 [Component("fluint.grown")]
-public readonly record struct Grown(string Flow, int Seed, PropertyMap Settings);
+public readonly record struct Grown(string Flow, int Seed, PropertyMap Settings)
+{
+    // A file can leave out what a type says is always there.
+    public string Flow
+    {
+        get => field ?? "";
+        init;
+    } = Flow;
+
+    public PropertyMap Settings
+    {
+        get => field ?? PropertyMap.Empty;
+        init;
+    } = Settings;
+}
 
 /// <summary>What it grows from, relative to its <see cref="Pose" />, so that moving it does not grow it again.</summary>
 /// <param name="Outline">One point for something like a tree, several for the ground it covers.</param>
@@ -33,6 +47,7 @@ public readonly record struct GrownFrom(ImmutableArray<Vector3> Outline, float H
     public ImmutableArray<Vector3> Outline
     {
         get => field.IsDefault ? [] : field;
+        init;
     } = Outline;
 
     public static GrownFrom Point => new([Vector3.Zero], 0);
@@ -64,4 +79,11 @@ public readonly record struct ByHand(PieceName Piece, bool IsRemoved = false);
 
 /// <summary>What a piece is made of instead. Only together with <see cref="ByHand" />.</summary>
 [Component("fluint.piece-material")]
-public readonly record struct PieceMaterial(string Material);
+public readonly record struct PieceMaterial(string Material)
+{
+    public string Material
+    {
+        get => field ?? "";
+        init;
+    } = Material;
+}

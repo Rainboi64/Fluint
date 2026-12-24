@@ -56,6 +56,10 @@ public sealed class LevelGrowths
         }
     }
 
+    /// <summary>The names of those that are not grown yet.</summary>
+    public IReadOnlyList<string> Unfinished => [.. _growths.Where(pair => pair.Value.IsGrowing && _document.Registry.TryGetEntity(pair.Key, out _))
+        .Select(pair => _document.Registry.TryGetEntity(pair.Key, out var entity) ? _document.NameOf(entity) : "")];
+
     /// <summary>The files of the prefabs that pieces are copies of.</summary>
     public IReadOnlyCollection<string> Prefabs
     {
@@ -76,6 +80,17 @@ public sealed class LevelGrowths
             : growth with { Lost = [.. changed.Keys.Where(name => !growth.Has(name)).Order(StringComparer.Ordinal).Select(name => new PieceName(name))] };
     }
 
+    /// <summary>What to tell people about changes by hand whose piece does not grow any more, or null when there are none.</summary>
+    public string? LostText(Entity thing)
+    {
+        const int most = 5;
+        var lost = Of(_document.IdOf(thing)).Lost;
+        return lost.Count == 0 ? null
+            : $"{_document.NameOf(thing)}: {string.Join(", ", lost.Take(most).Select(name => $"\"{name}\""))}{(lost.Count > most ? $" and {lost.Count - most} more" : "")} "
+              + (lost.Count == 1 ? "was changed by hand and does not grow any more. The change is kept and comes back when the piece does."
+                  : "were changed by hand and do not grow any more. The changes are kept and come back when the pieces do.");
+    }
+
     /// <summary>For the grower.</summary>
     public void Set(StableId thing, Growth? growth)
     {
@@ -87,7 +102,7 @@ public sealed class LevelGrowths
         }
         else
         {
-            _growths[thing] = growth;
+            _growths[thing] = growth with { Lost = [] }; // Worked out when somebody asks.
         }
 
         if (old?.Pieces != growth?.Pieces || old?.Problem != growth?.Problem || old?.Recipe != growth?.Recipe)
@@ -146,7 +161,7 @@ public sealed class LevelGrowths
 
         if (registry.TryGet<PieceMaterial>(entity, out var other))
         {
-            piece = piece with { Material = other.Material ?? "" };
+            piece = piece with { Material = other.Material };
         }
 
         piece = piece with { Pose = Pose.Identity };

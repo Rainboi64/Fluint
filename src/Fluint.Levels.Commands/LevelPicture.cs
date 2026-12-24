@@ -4,6 +4,8 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Collections.Generic;
+using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
 using Fluint.Layer.VirtualFileSystem;
@@ -42,8 +44,9 @@ public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRen
         // Pictures are for looking at once, so the previous one of the same name is replaced without asking.
         var png = Need(renderer).ToPng(image);
         project!.Write(path, png);
-        return Answer(new { File = path, FullPath = FullPath(path), image.Width, image.Height, image.Notes },
-            string.Join('\n', [$"Drew {FullPath(path)}.", .. image.Notes]), new CommandImage(png));
+        List<string> notes = [.. image.Notes, .. Level.Growths.Unfinished.Select(name => $"{name} is still growing, so the picture shows an older form of it, or a part. Ask again in a moment.")];
+        return Answer(new { File = path, FullPath = FullPath(path), image.Width, image.Height, Notes = notes },
+            string.Join('\n', [$"Drew {FullPath(path)}.", .. notes]), new CommandImage(png));
     }
 
     public sealed class Arguments

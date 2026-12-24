@@ -180,17 +180,18 @@ public sealed class SceneObject
         return true;
     }
 
-    /// <summary>The same for a copy of a prefab.</summary>
+    /// <summary>The same for a copy of a prefab, and for something that has grown.</summary>
     /// <param name="shape">What is in the prefab. The same object means the same content.</param>
     /// <param name="pose">Where the copy is.</param>
-    internal bool UpdateCopy(SceneShape shape, Pose pose)
+    /// <param name="kind">Which of them it is.</param>
+    internal bool UpdateCopy(SceneShape shape, Pose pose, LevelObjectKind kind)
     {
-        if (ReferenceEquals(shape, _copied) && pose == _pose)
+        if (ReferenceEquals(shape, _copied) && pose == _pose && kind == Kind)
         {
             return false;
         }
 
-        (Kind, _pose, _copied, _solid) = (LevelObjectKind.Copy, pose, shape, null);
+        (Kind, _pose, _copied, _solid) = (kind, pose, shape, null);
         Version++;
         Points = Array.ConvertAll(shape.Points, point => pose.ToWorld(point).ToVector3());
         // Which corners belong together is the same in all copies, and those lists are shared.

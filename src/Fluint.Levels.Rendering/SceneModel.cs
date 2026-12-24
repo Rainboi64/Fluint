@@ -60,7 +60,7 @@ internal sealed class SceneModel
         foreach (var entity in document.Objects())
         {
             var kind = document.KindOf(entity);
-            if (kind is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy) || document.IsHidden(entity))
+            if (kind is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece) || document.IsHidden(entity))
             {
                 continue;
             }
