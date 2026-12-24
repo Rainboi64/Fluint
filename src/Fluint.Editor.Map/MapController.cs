@@ -51,6 +51,7 @@ public sealed class MapController : IMapContext
     private long _frame;
     private string? _materialProblem;
     private LevelDocument? _materialDocument;
+    private (LevelDocument? Document, long Revision, IReadOnlyList<string> Texts) _goneOf = (null, -1, []);
     private long _imageVersion;
     private long _materialVersion;
     private string? _prefabProblem;
@@ -292,6 +293,12 @@ public sealed class MapController : IMapContext
         return ScenePicker.At(Scene, View, point);
     }
 
+    public MapHit PickSurface(Vector2 point, Func<StableId, bool>? counts = null)
+    {
+        Scene.Update(Document);
+        return ScenePicker.Surface(Scene, View, point, counts);
+    }
+
     public IReadOnlyList<StableId> PickInside(Vector2 from, Vector2 to, bool whole)
     {
         Scene.Update(Document);
@@ -362,6 +369,31 @@ public sealed class MapController : IMapContext
         }
 
         _materialProblem = problem;
+    }
+
+    // Whoever deletes something that others grow on should hear about it at once, and not find it out later.
+    private void SayWhatIsGone()
+    {
+        if (ReferenceEquals(_goneOf.Document, Document) && _goneOf.Revision == Document.Revision)
+        {
+            return;
+        }
+
+        var texts = new List<string>();
+        foreach (var row in Document.Registry.View<GrownOnGone>())
+        {
+            if (Document.Growths.GoneText(row.Entity) is { } text)
+            {
+                texts.Add(text);
+            }
+        }
+
+        if (ReferenceEquals(_goneOf.Document, Document) && texts.Except(_goneOf.Texts).ToList() is { Count: > 0 } added)
+        {
+            Say(added.Count == 1 ? added[0] : $"{added[0]} {added.Count - 1} more like this.", true);
+        }
+
+        _goneOf = (Document, Document.Revision, texts);
     }
 
     // Somebody else removed or broke a file, so nothing the person just did explains the placeholders.
@@ -478,6 +510,7 @@ public sealed class MapController : IMapContext
         if (!IsDragging)
         {
             Edit.Check();
+            SayWhatIsGone();
         }
 
         ChooseTool();

@@ -6,6 +6,7 @@
 
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Editor.Tools;
@@ -179,6 +180,15 @@ public interface IMapContext
     /// </summary>
     IReadOnlyList<MapHit> Pick(Vector2 point);
 
+    /// <summary>
+    ///     The surface that somebody looks at under a point of <see cref="View" />, for putting something on it. Also a flat view
+    ///     then has a depth. Where there is nothing, it is the ground, and in the front and side view the plane through the middle of
+    ///     what is looked at; <see cref="MapHit.Id" /> is then <see cref="StableId.None" />.
+    /// </summary>
+    /// <param name="point">In the view.</param>
+    /// <param name="counts">Which objects count. One looks through all others.</param>
+    MapHit PickSurface(Vector2 point, Func<StableId, bool>? counts = null);
+
     /// <summary>The visible objects in a rectangle of <see cref="View" />.</summary>
     /// <param name="from">One corner.</param>
     /// <param name="to">The opposite corner.</param>
@@ -239,6 +249,13 @@ public readonly record struct MapHit(StableId Id, Vector3 Point, bool OnLine)
 {
     /// <summary>For something that has grown: the name of the <see cref="Levels.Piece" /> there. Null for everything else.</summary>
     public string? Piece
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Away from the surface there, with length 1. Only known in 3D and from <see cref="IMapContext.PickSurface" />.</summary>
+    public Vector3 Direction
     {
         get;
         init;

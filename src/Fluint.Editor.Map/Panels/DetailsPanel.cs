@@ -21,6 +21,7 @@ using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
+using Fluint.Layer.Values;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Editor.Map.Panels;
@@ -69,6 +70,10 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             else if (map.ActiveTool is IShapeBuilder builder)
             {
                 DrawShape(ui, map, builder);
+            }
+            else if (map.ActiveTool is IToolSettings settings)
+            {
+                DrawTool(ui, map, settings);
             }
             else if (map.Actions.HasSelection)
             {
@@ -160,6 +165,61 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         if (ui.Button("discard", Text("details.discard", "Discard"), hint: map.Keys.NameOf(MapKeys.Cancel)))
         {
             map.ActiveTool?.Cancel(map);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // A tool that can be set up
+    // ---------------------------------------------------------------------------------------------------------
+
+    private void DrawTool(IPanelUi ui, MapController map, IToolSettings tool)
+    {
+        var name = map.ActiveTool!.Id;
+        ui.Heading(Text($"tool.{name}", map.ActiveTool.Title), true);
+        foreach (var (info, value) in tool.SettingsOf(map))
+        {
+            var (id, label, hint) = ($"tool.{name}.{info.Name}", Text($"tool.{name}.{info.Name}", info.Title), Text($"tool.{name}.{info.Name}.hint", info.Description));
+            var json = value ?? "null";
+            switch (info.Kind)
+            {
+                case ValueKind.Number or ValueKind.WholeNumber:
+                    var number = float.TryParse(json, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
+                    if (ui.Number(id, ref number, (float?)info.Min, (float?)info.Max, label, hint, (float?)info.Step, info.Unit))
+                    {
+                        Set(Math.Round(number, info.Kind == ValueKind.WholeNumber ? 0 : 4));
+                    }
+
+                    break;
+                case ValueKind.Truth:
+                    var isOn = json == "true";
+                    if (ui.Checkbox(id, ref isOn, label, hint))
+                    {
+                        Set(isOn);
+                    }
+
+                    break;
+                default:
+                    var word = json.StartsWith('"') ? JsonSerializer.Deserialize<string>(json)! : "";
+                    if (info.Choices is { } choices ? ui.Choice(id, ref word, choices, label, placeholder: Text("details.none", "None"), hint: hint) : ui.TextField(id, ref word, label, hint: hint))
+                    {
+                        Set(word);
+                    }
+
+                    break;
+            }
+
+            void Set(object to)
+            {
+                if (tool.Set(map, info.Name, JsonSerializer.Serialize(to)) is { } problem)
+                {
+                    map.Say(problem, true);
+                }
+            }
+        }
+
+        if (tool.ProblemOf(map) is { } reason)
+        {
+            ui.Text(reason, ThemeColor.Problem);
         }
     }
 
@@ -619,6 +679,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         ui.Heading(Text("help.title", "Getting around"));
         Rows(
             (Text("help.draw", "Draw a block"), Text("help.draw.how", "{0}, then drag", keys.NameOf(MapKeys.ToolAction(BlockTool.ToolId)))),
+            (Text("help.brush", "Paint with a flow"), Text("help.draw.how", "{0}, then drag", keys.NameOf(MapKeys.ToolAction(BrushTool.ToolId)))),
             (Text("help.select", "Select"), Text("help.select.how", "{0}, then click", keys.NameOf(MapKeys.ToolAction(SelectTool.ToolId)))),
             (Text("help.zoom", "Zoom"), Text("help.zoom.how", "wheel")),
             (Text("help.pan", "Move the view"), Text("help.pan.how", "right drag")),

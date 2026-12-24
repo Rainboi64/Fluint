@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
 
@@ -23,9 +24,45 @@ public static class ScenePicker
     /// <summary>How far from a line a click may be, in points.</summary>
     public const float Reach = 5;
 
+    // Far away the ground is only a line, and one point of the mouse would be a kilometre.
+    private const float Farthest = 1000;
+
     public static List<MapHit> At(MapScene scene, MapView view, Vector2 point)
     {
-        return view.IsFlat ? AtFlat(scene, view, point) : AtSpatial(scene, view, point);
+        return view.IsFlat ? AtFlat(scene, view, point) : AtSpatial(Visible(scene), view.RayAt(point));
+    }
+
+    /// <summary>What is seen under a point and has a surface. See <see cref="IMapContext.PickSurface" />.</summary>
+    public static MapHit Surface(MapScene scene, MapView view, Vector2 point, Func<StableId, bool>? counts)
+    {
+        var objects = Visible(scene).ToList();
+        var ray = view.RayAt(point);
+        if (view.IsFlat)
+        {
+            // From just in front of everything. From as far away as a flat view really looks, a float would be out by centimetres.
+            var depth = (int)view.Depth;
+            var nearest = objects.Count == 0 ? 0 : view.Forward[depth] < 0 ? objects.Max(item => item.DrawnBounds.Max[depth]) : objects.Min(item => item.DrawnBounds.Min[depth]);
+            var from = ray.Origin;
+            from[depth] = nearest - view.Forward[depth];
+            ray = new MapRay(from, view.Forward);
+        }
+
+        return AtSpatial(objects, ray, counts) is [var first, ..] ? first : new MapHit(StableId.None, Ground(view, point), false) { Direction = view.IsFlat ? -view.Forward : Vector3.UnitY };
+    }
+
+    /// <summary>Where something goes that is put on nothing: on the ground, or in the front and side view as deep as the middle of what is looked at.</summary>
+    public static Vector3 Ground(MapView view, Vector2 point)
+    {
+        var world = view.ToWorld(point);
+        if (view.IsFlat)
+        {
+            return view.Kind == LevelView.Top ? new Vector3(world.X, 0, world.Z) : world;
+        }
+
+        var ray = view.RayAt(point);
+        var distance = ray.Direction.Y == 0 ? float.NaN : -ray.Origin.Y / ray.Direction.Y;
+        var ground = distance is > 0 and < Farthest ? ray.At(distance) : world;
+        return new Vector3(ground.X, 0, ground.Z);
     }
 
     /// <summary>The objects in a rectangle. See <see cref="IMapContext.PickInside" />.</summary>
@@ -114,19 +151,18 @@ public static class ScenePicker
         return hits.OrderBy(hit => hit.Hit.OnLine ? 0 : 1).ThenBy(hit => hit.Order).Select(hit => hit.Hit).ToList();
     }
 
-    private static List<MapHit> AtSpatial(MapScene scene, MapView view, Vector2 point)
+    private static List<MapHit> AtSpatial(IEnumerable<SceneObject> objects, MapRay ray, Func<StableId, bool>? counts = null)
     {
-        var ray = view.RayAt(point);
         var hits = new List<(MapHit Hit, float Distance)>();
-        foreach (var item in Visible(scene))
+        foreach (var item in objects)
         {
-            if (!MeetsBox(ray, item))
+            if (!MeetsBox(ray, item) || counts?.Invoke(item.Id) == false)
             {
                 continue;
             }
 
             var nearest = float.PositiveInfinity;
-            var corner = 0;
+            var (corner, direction) = (0, Vector3.Zero);
             foreach (var face in item.Faces)
             {
                 // The back of a face is not drawn, so it cannot be clicked: one looks through it.
@@ -141,14 +177,14 @@ public static class ScenePicker
                         item.Points[face.Corners[face.Triangles[i + 1]]], item.Points[face.Corners[face.Triangles[i + 2]]]);
                     if (distance < nearest)
                     {
-                        (nearest, corner) = (distance, face.Corners[0]);
+                        (nearest, corner, direction) = (distance, face.Corners[0], face.Normal);
                     }
                 }
             }
 
             if (float.IsFinite(nearest))
             {
-                hits.Add((new MapHit(item.Id, ray.At(nearest), false) { Piece = item.PieceAt(corner) }, nearest));
+                hits.Add((new MapHit(item.Id, ray.At(nearest), false) { Piece = item.PieceAt(corner), Direction = direction }, nearest));
             }
         }
 

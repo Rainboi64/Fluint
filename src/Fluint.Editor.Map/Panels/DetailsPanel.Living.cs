@@ -10,6 +10,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using Fluint.Editor.Map.Scene;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
@@ -37,6 +38,7 @@ public sealed partial class DetailsPanel
             ui.Text(problem, ThemeColor.Problem);
         }
 
+        DrawGrownOn(ui, map, thing.Entity);
         var seed = grown.Seed;
         if (ui.Number($"seed.{key}", ref seed, label: Text("details.seed", "Seed"), hint: Text("details.seed.hint", "Decides everything that is left to chance. The same number grows the same thing."), step: 1))
         {
@@ -60,6 +62,27 @@ public sealed partial class DetailsPanel
         }
 
         DrawChanges(ui, map, thing, growth);
+    }
+
+    // Nothing to choose here: it is what it was painted on, and the operation set_growth changes it.
+    private void DrawGrownOn(IPanelUi ui, MapController map, Entity thing)
+    {
+        var document = map.Document;
+        if (!document.Registry.TryGet<GrownOn>(thing, out var on))
+        {
+            return;
+        }
+
+        var names = on.Things.Select(id => document.Registry.TryGetEntity(id, out var below) ? document.NameOf(below) : null).OfType<string>().ToList();
+        if (names.Count > 0)
+        {
+            ui.Text(Text("details.grown_on", "Grows on {0}", string.Join(", ", names)), ThemeColor.Muted);
+        }
+
+        if (document.Growths.GoneText(thing) is { } gone)
+        {
+            ui.Text(gone, ThemeColor.Problem);
+        }
     }
 
     private void DrawSetting(IPanelUi ui, MapController map, string key, string name, string usual, string? own)
