@@ -1,0 +1,115 @@
+# Loose things
+
+What is marked as **loose** falls when the level runs. It collides, stacks, topples and slides, and [machines](machines.md) push it. Everything else stands still and is what it falls on. Stop puts everything back. Running never changes the level.
+
+![A wall of bricks, a weight on a pendulum and dominoes on a table, at rest](images/loose-rest.png)
+
+![The same level while it runs](images/loose-running.png)
+
+## With the mouse
+
+| | |
+|---|---|
+| Mark something | select it and tick "Loose" in Details |
+| A group | is one piece. Tick "Falls apart" too, and each object in it falls for itself, like the bricks of a wall |
+| Play, Pause, Stop | the same ones as for machines, at the top of the 3D view and in the panel "Machine" |
+| Throw something | while the level plays, drag a loose thing with the Select tool. Let go while the mouse moves, and it flies on |
+| Keep it like this | the button next to Stop. Everything loose stays where it lies now, as one undo step |
+
+"Keep it like this" is also a way to build: let a heap of stones fall once, and keep it. What joints move is not kept.
+
+The nearest mark counts. A loose cup in a loose cupboard is a thing of its own. What a joint moves goes where its joint says, even if it is marked, and `machine-status` mentions it.
+
+The mark is part of the level: it is saved, copied, undone and shared, and a [prefab](prefabs.md) can have it. When a loose group is taken apart, its objects take the mark over.
+
+## How heavy, how smooth, how bouncy
+
+These are values of the [material](materials.md), in its part `matter`:
+
+| Value | Limits | When nothing is said | |
+|---|---|---|---|
+| `density` | 1 to 30000 kg/m³ | 1000, like water | a thing weighs its volume times this |
+| `friction` | 0 to 2 | 0.6 | a block begins to slide on a slope that rises more than this for each metre. Between two materials it is the root of their product |
+| `bounciness` | 0 to 1 | 0 | how much of its speed is left after a hit. The bouncier of the two counts |
+
+`material-set wood matter.density=650` sets one. The files in `samples/materials` have them. As with metal, a name alone says nothing: `steel` without a file is as heavy as everything else.
+
+A block with several materials has the values of the one that covers most of it. In a group each block has its own weight, and the heaviest one says how the whole slides and bounces.
+
+## While it runs
+
+- Time goes in steps of 1/120 s, the same as for machines. **The same run gives the same result**, to the last bit, on the same computer. On a slow computer everything gets slower, not less exact.
+- What lies still costs nothing until something touches it.
+- When you change something that stands still, the run goes on with it. When you change a loose thing or a mark, the run stops, everything goes back, and your change stays.
+- What overlaps at the start does not fly apart. Such things ignore each other until they are free of each other.
+- A block that is hollow, bent or full of holes is divided into simple pieces, so a ball rolls through an arch. When that is not possible, a simpler shape is used, and `machine-status` says so.
+- A block with an open side has no volume and stays where it is. `level-check` names it (rule `loose`).
+- Hidden things and triggers are not there for loose things.
+- What falls out of the level stops 1000 m below it.
+- In a [shared level](multiplayer.md) everyone runs it for themselves.
+
+## For agents
+
+```json
+[
+    {"op": "create_box", "name": "crate", "min": [0, 3, 0], "max": [1, 4, 1], "material": "wood"},
+    {"op": "set_loose", "objects": ["crate"]},
+    {"op": "set_loose", "objects": ["wall"], "apart": true},
+    {"op": "set_loose", "objects": ["lamp"], "loose": false}
+]
+```
+
+| Command | |
+|---|---|
+| `machine-status` | how many things are loose, how many still move, and what is wrong |
+| `machine-run --to 5` | to an exact time, as fast as the computer can |
+| `machine-read --object crate` | where it is now, how it is turned and how fast it moves |
+| `machine-keep` | writes where the loose things lie into the level and ends the run. With names, only those |
+| `machine-stop` | everything goes back |
+
+`level-picture` shows the things where they are now. `samples/loose/bricks-and-dominoes.json` is the level above as operations for `level-edit`.
+
+## For code
+
+```csharp
+runner.RunTo(level, 2);                                  // Machines and loose things together.
+var place = level.Motion.PoseOf(crate, level.PoseOf(crate));
+loose.Hold(level, crate, corner, corner + up);           // As with a hand. LetGo throws it.
+runner.Stop(level);
+```
+
+| Contract | Implemented in | |
+|---|---|---|
+| `ILevelRunner` | `Fluint.Machines.Runner` | the one clock with Play, Pause and Stop |
+| `IMachines` | `Fluint.Machines.Engine` | moves what has joints |
+| `ILooseThings` | `Fluint.Machines.Bodies` | moves what is loose |
+| `Loose`, `MaterialMatter` | `Fluint.Layer` | the mark, and the values of a material |
+
+In each step the runner first asks the machines and then the loose things, so a crank knows nothing about the box that it pushes. Both write into `LevelMotion`, and everyone who draws reads only that.
+
+All three modules can be [replaced](module-hot-swap.md) in the middle of a run. Places and speeds are in `LevelMotion`, and a new version makes its world from them.
+
+## How it is calculated
+
+[BepuPhysics](https://github.com/bepu/bepuphysics2) 2.4 does the collisions. Only `Fluint.Machines.Bodies` refers to it, and nothing of it can be seen in a contract. [Machines](machines.md#why-not-a-physics-library) keep their exact joints.
+
+It uses one thread, because its result depends on the number of threads. Each step is divided into four, which keeps a stack of ten standing. Bouncing is added after each step, because the library only has springs.
+
+What has stayed within 2 mm and half a degree for a second may fall asleep even while it trembles.
+
+How close it is to the formulas, from the tests:
+
+| | Formula | Measured |
+|---|---|---|
+| Falls for 1 s | 4.905 m | 0.21 % off |
+| Slides for 2 s down 20° with friction 0.30 | 1.179 m | 1.181 m |
+| Slope 20°, friction 0.38 | stays | stays |
+| Bounces with 0.5, from 2 m | 0.500 m | 0.486 m |
+| Stack of ten after 60 s | stands | 1 mm to the side, 4 mm lower |
+
+## What it does not do yet
+
+- Loose things do not push machines back. A motor goes on however heavy the thing in its way is, and what is caught between a machine and a wall can be pressed into the wall.
+- A joint on a loose thing does not hold it.
+- A thing made of several blocks slides about 11 % too easily once it moves. At rest it holds as it should.
+- When very many things fall onto each other at once, time goes slower than the clock.
