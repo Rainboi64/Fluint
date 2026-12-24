@@ -194,7 +194,7 @@ public sealed class CommanderBox : IPanelOverlay
             using (ui.PersonOnly())
             {
                 asks |= Pressed(ui.Row(AskId, _texts.Text("ask", "Ask the agent: {0}", words.Short(70)), selected: chosen == AskId,
-                    look: new RowLook(AskIcon, ThemeColor.Accent) { IsRoomy = true, End = chosen == AskId ? "↩" : AskKeys }));
+                    look: new RowLook(AskIcon, ThemeColor.Accent) { IsRoomy = true, End = chosen == AskId ? "Enter" : AskKeys }));
             }
         }
 
@@ -209,7 +209,7 @@ public sealed class CommanderBox : IPanelOverlay
         }
     }
 
-    private static string AskKeys => OperatingSystem.IsMacOS() ? "⌘↩" : "Ctrl+Enter";
+    private static string AskKeys => OperatingSystem.IsMacOS() ? "Cmd+Enter" : "Ctrl+Enter";
 
     private IReadOnlyList<FoundGroup> GroupsFor(string words, FindResults results)
     {
@@ -380,7 +380,7 @@ public sealed class CommanderBox : IPanelOverlay
         if (choices.Count == 0)
         {
             var isRun = asking.At == asking.Asked.Count - 1 && item.Warning == null;
-            next = Pressed(ui.Row("next", isRun ? _texts.Text("run", "Run {0}", item.Title) : _texts.Text("next", "Next"), selected: true, look: new RowLook { IsRoomy = true, End = "↩" }))
+            next = Pressed(ui.Row("next", isRun ? _texts.Text("run", "Run {0}", item.Title) : _texts.Text("next", "Next"), selected: true, look: new RowLook { IsRoomy = true, End = "Enter" }))
                 ? typed
                 : next;
         }
@@ -416,7 +416,7 @@ public sealed class CommanderBox : IPanelOverlay
         {
             GoBack(page, asking);
         }
-        else if (Pressed(ui.Row("run", _texts.Text("run", "Run {0}", asking.Found.Item.Title), selected: true, look: new RowLook { IsRoomy = true, End = "↩" })) || key == SearchKey.Enter)
+        else if (Pressed(ui.Row("run", _texts.Text("run", "Run {0}", asking.Found.Item.Title), selected: true, look: new RowLook { IsRoomy = true, End = "Enter" })) || key == SearchKey.Enter)
         {
             Run(page, asking.Found, asking.Given, by);
         }
@@ -487,7 +487,7 @@ public sealed class CommanderBox : IPanelOverlay
             }
 
             var sends = words.Length > 0 && Pressed(ui.Row(AskId, _texts.Text("reply.send", "Reply: {0}", words.Short(70)), selected: true,
-                look: new RowLook(AskIcon, ThemeColor.Accent) { IsRoomy = true, End = "↩" }));
+                look: new RowLook(AskIcon, ThemeColor.Accent) { IsRoomy = true, End = "Enter" }));
             DrawNotice(ui, page);
             if (words.Length > 0 && (sends || key is SearchKey.Enter or SearchKey.CommandEnter))
             {

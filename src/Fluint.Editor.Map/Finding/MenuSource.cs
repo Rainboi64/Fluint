@@ -20,6 +20,8 @@ namespace Fluint.Editor.Map.Finding;
 /// <remarks>For the person only, like the menus themselves: agents have commands for what they may do.</remarks>
 public sealed class MenuSource(ModulePacket packet, ILocalizationManager texts) : MapFindSource(packet, texts)
 {
+    private static readonly PanelIcon Icon = new("action", [[new(0.2f, 0.28f), new(0.8f, 0.28f)], [new(0.2f, 0.5f), new(0.8f, 0.5f)], [new(0.2f, 0.72f), new(0.8f, 0.72f)]]);
+
     private (IReadOnlyList<Line> Lines, Func<FindRequest, IReadOnlyList<Found>> Look)? _seen;
 
     public override string Id => "map.menu";
@@ -44,7 +46,7 @@ public sealed class MenuSource(ModulePacket packet, ILocalizationManager texts) 
         {
             return request.Best(lines, line => line.Id, line => (line.Label, line.Menu), (line, match) => new Found(line.Id, line.Label, line.IsEnabled ? match.Score : match.Score / 2)
             {
-                Marked = match.Marked, Note = line.Menu, Keys = line.Keys, Problem = line.IsEnabled ? null : problem, IsPersonOnly = true
+                Marked = match.Marked, Icon = Icon, Note = line.Menu, Keys = line.Keys, Problem = line.IsEnabled ? null : problem, IsPersonOnly = true
             });
         }
 
