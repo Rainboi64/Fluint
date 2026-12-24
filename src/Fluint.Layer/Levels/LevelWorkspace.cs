@@ -9,7 +9,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 
@@ -70,7 +69,16 @@ public sealed class LevelWorkspace
     /// <summary>The session of a user in a document, opened when there is none yet.</summary>
     public static LevelSession SessionFor(LevelDocument document, string user, LevelUserKind kind)
     {
-        return document.Sessions.FirstOrDefault(session => session.User == user && session.Kind == kind)
-               ?? document.OpenSession(user, kind);
+        // The editor asks for the person's session dozens of times in every frame, so this leaves nothing behind.
+        var sessions = document.Sessions;
+        for (var i = 0; i < sessions.Count; i++)
+        {
+            if (sessions[i].Kind == kind && sessions[i].User == user)
+            {
+                return sessions[i];
+            }
+        }
+
+        return document.OpenSession(user, kind);
     }
 }

@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.UI.Panels;
 
@@ -42,6 +43,22 @@ public interface IPanelHost : IModule
     /// <summary>Presses a button or clicks a row.</summary>
     /// <inheritdoc cref="Set" />
     PanelContent Press(string panel, string control, RowAction action = RowAction.Select);
+
+    /// <summary>What the person has at the mouse now, or null. Until it is let go, Esc puts it back and means nothing else.</summary>
+    PanelDrag? Dragged
+    {
+        get;
+    }
+
+    /// <summary>Takes what one control offers to another one that accepts it, as if a person had dragged it there.</summary>
+    /// <param name="fromPanel">The panel with the control that offers something.</param>
+    /// <param name="fromControl">The id of that control.</param>
+    /// <param name="toPanel">The panel it is taken to. It can be the same one.</param>
+    /// <param name="toControl">The id of the control that accepts it.</param>
+    /// <param name="position">Where on that control, in points from its corner, or null.</param>
+    /// <returns>What the second panel shows afterwards.</returns>
+    /// <exception cref="PanelException">It was refused, and the message says why; or the panel failed while it did this.</exception>
+    PanelContent Drop(string fromPanel, string fromControl, string toPanel, string toControl, Vector2? position = null);
 }
 
 /// <param name="Id">The id of the panel.</param>
@@ -164,6 +181,20 @@ public sealed record PanelControl(PanelControlKind Kind, string? Id, string Labe
         get;
         init;
     } = true;
+
+    /// <summary>What can be picked up here and dropped on another control, or null.</summary>
+    public PanelDrag? Offers
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Whether things can be dropped on it. What it takes, it says when something is dropped.</summary>
+    public bool TakesDrops
+    {
+        get;
+        init;
+    }
 
     /// <summary>Whether only a person can use it.</summary>
     public bool IsPersonOnly

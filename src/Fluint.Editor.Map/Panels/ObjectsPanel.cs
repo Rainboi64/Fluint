@@ -57,6 +57,8 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
         ShowSelection(map);
         var others = Others(map);
         var selected = map.Session.Selection.Objects.ToHashSet();
+        // The eye is only shown where it says something: on what is hidden, and under the mouse.
+        var eyes = (Hide: new RowButton(Icons.Shown, Text("objects.hide", "Hide")), Show: new RowButton(Icons.Hidden, Text("objects.show", "Show"), true));
         var done = RowAction.None;
         var row = -1;
         // While something is dragged in a view, or follows the mouse, the level belongs to that.
@@ -66,7 +68,7 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
             var reveal = map.Session.Selection.Objects is [var first, ..] ? _rows.FindIndex(entry => entry.Item.Id == first) : -1;
             var isFree = ui.List("list", _rows.Count, i =>
             {
-                if (DrawRow(ui, map, i, selected, others) is not RowAction.None and var action)
+                if (DrawRow(ui, map, i, selected, others, item => item.IsMarkedHidden ? eyes.Show : eyes.Hide) is not RowAction.None and var action)
                 {
                     (done, row) = (action, i);
                 }
@@ -89,7 +91,7 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
         }
     }
 
-    private RowAction DrawRow(IPanelUi ui, MapController map, int index, HashSet<StableId> selected, Dictionary<StableId, string> others)
+    private RowAction DrawRow(IPanelUi ui, MapController map, int index, HashSet<StableId> selected, Dictionary<StableId, string> others, Func<SceneObject, RowButton> eye)
     {
         var (item, depth, hasMembers) = _rows[index];
         var icon = item.Kind switch
@@ -99,13 +101,11 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
             LevelObjectKind.Copy => Icons.Copy,
             _ => item.Class == null ? Icons.Block : Icons.Entity
         };
-        // The eye is only shown where it says something: on what is hidden, and under the mouse.
-        var eye = item.IsMarkedHidden ? new RowButton(Icons.Hidden, Text("objects.show", "Show"), true) : new RowButton(Icons.Shown, Text("objects.hide", "Hide"));
         var mark = others.TryGetValue(item.Id, out var user) ? new RowMark(ThemeColor.Other, Text("objects.other", "Selected by {0}", user))
             : ProblemOf(map, item) is { } problem ? new RowMark(ThemeColor.Problem, problem) : null;
         bool? isOpen = hasMembers ? _expanded.Contains(item.Id) || _filter.Length > 0 : null;
         return ui.Row($"object.{item.Id}", item.Name, depth, selected.Contains(item.Id), isOpen,
-            look: new RowLook(icon, item.Class == null ? ThemeColor.Muted : ThemeColor.Entity, item.IsHidden, mark, eye));
+            look: new RowLook(icon, item.Class == null ? ThemeColor.Muted : ThemeColor.Entity, item.IsHidden, mark, eye(item)));
     }
 
     // Why a copy is a placeholder.
@@ -243,8 +243,13 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
 
     private static Dictionary<StableId, string> Others(MapController map)
     {
-        var names = MapWindow.NamesOf(map.Document.Sessions);
         var found = new Dictionary<StableId, string>();
+        if (map.Document.Sessions.Count < 2)
+        {
+            return found;
+        }
+
+        var names = MapWindow.NamesOf(map.Document.Sessions);
         foreach (var session in map.Document.Sessions.Where(session => session != map.Session))
         {
             foreach (var id in session.Selection.Objects)

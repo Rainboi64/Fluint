@@ -25,6 +25,7 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
     private const float Smallest = 16;
 
     private readonly DockText _text = new();
+    private readonly List<(string Id, string Name, bool IsView)> _windows = [];
     private PanelArrangement? _applied;
     private (PanelArrangement Of, string? Alone, PanelArrangement Shown)? _alone;
     private PanelArrangement? _before;
@@ -37,7 +38,6 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
     {
         ImGuiFile.TurnOff();
         var (corner, size) = (new Vector2(frame.Position.X, frame.Position.Y), new Vector2(frame.Size.X, frame.Size.Y));
-        var panels = host.Panels.ToDictionary(panel => panel.Id);
         var isResized = size != _size && _applied?.Floating.Count > 0;
         (_corner, _size) = (corner, size);
 
@@ -47,7 +47,7 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         {
             Follow(frame.Alone != null);
             applied = _applied ?? applied;
-            Draw(frame, applied, panels);
+            Draw(frame, applied);
         }
 
         // At the end, because ImGui prepares windows of their own for this only between two frames. Not in the middle of a drag.
@@ -63,16 +63,24 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         }
     }
 
-    private void Draw(PanelFrame frame, PanelArrangement applied, Dictionary<string, PanelInfo> panels)
+    private void Draw(PanelFrame frame, PanelArrangement applied)
     {
-        // Twice: what the mouse is on has to be known before the first panel is drawn.
+        // Asked once per frame: every title is looked up in the language of the person.
+        var known = host.Panels;
+        _windows.Clear();
+        foreach (var id in PanelTree.PanelsOf(applied))
+        {
+            var panel = known.FirstOrDefault(panel => panel.Id == id);
+            _windows.Add((id, DockText.WindowOf(id, layout.TitleOf(id, panel)), panel?.IsView == true));
+        }
+
+        // Twice: what the mouse is on has to be known before the first panel is drawn. To ImGui the second time costs almost nothing.
         string? pointed = null;
-        var ids = PanelTree.PanelsOf(applied).ToList();
-        foreach (var id in ids)
+        foreach (var (id, name, isView) in _windows)
         {
             // A menu of the panel is a child of it for ImGui, but what is clicked there is not meant for what lies below.
-            if (Window(id, out _) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.NoPopupHierarchy
-                                                                                          | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem))
+            if (Window(name, isView, out _) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.NoPopupHierarchy
+                                                                                                    | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem))
             {
                 pointed = id;
             }
@@ -81,13 +89,13 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         }
 
         var isBlocked = frame.Update?.Invoke(pointed) ?? false;
-        foreach (var id in ids)
+        foreach (var (id, name, isView) in _windows)
         {
-            var isVisible = Window(id, out var isOpen);
+            var isVisible = Window(name, isView, out var isOpen);
             // A new window has no size yet in its first frame, and a view would fit the level into nothing.
             if (isVisible && ImGui.GetContentRegionAvail() is { X: > Smallest, Y: > Smallest })
             {
-                var isDisabled = isBlocked && !IsView(id);
+                var isDisabled = isBlocked && !isView;
                 // Only for a moment, so it does not turn pale.
                 ImGui.PushStyleVar(ImGuiStyleVar.DisabledAlpha, isDisabled ? 1 : ImGui.GetStyle().DisabledAlpha);
                 ImGui.BeginDisabled(isDisabled);
@@ -105,17 +113,10 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
 
         return;
 
-        bool IsView(string id)
-        {
-            return panels.TryGetValue(id, out var panel) && panel.IsView;
-        }
-
-        bool Window(string id, out bool isOpen)
+        bool Window(string name, bool isView, out bool isOpen)
         {
             isOpen = true;
-            var isView = IsView(id);
             var flags = ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNavFocus;
-            var name = DockText.WindowOf(id, layout.TitleOf(id, panels.GetValueOrDefault(id)));
             ImGui.SetNextWindowSizeConstraints(new Vector2(120, 80), new Vector2(float.MaxValue, float.MaxValue));
             if (isView)
             {

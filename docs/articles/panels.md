@@ -3,7 +3,7 @@
 A panel is a module that says **what** it shows. Fluint draws it, in the colours and sizes of the theme. Because Fluint
 knows every control, an AI agent can read a panel, change a value and press a button without the author doing anything for it.
 
-The map editor consists of them: Objects, Details, and the views Top, 3D, Front and Side. They can be dragged beside each
+The map editor consists of them: Objects, Details, [Files](project-files.md#the-files-panel), and the views Top, 3D, Front and Side. They can be dragged beside each
 other, behind each other's tabs or out into a window of their own, by a person and by an agent.
 
 ## An example
@@ -95,6 +95,7 @@ place stays and says so, until the module is back or the person closes it.
 | `panel-read <panel> [find] [skip]` | Read | what it shows now, at most 100 things at once |
 | `panel-set <panel> <control> <value>` | Write | a new value, within the same limits as for a person |
 | `panel-press <panel> <control> [action]` | Write | presses a button, clicks a row or chooses a menu item |
+| `panel-drop <panel> <control> <to-control> [to-panel] [x] [y]` | Write | drags what one control offers to another one |
 
 These commands draw the panel once into a list instead of onto the screen, so they work the same for a panel that is not
 visible, and never disturb what a person is typing. An agent's value goes to its control in the middle of that, where a
@@ -171,6 +172,56 @@ that rule 3 is about.
 A **canvas** is a free area for a graph, a colour wheel or an image from the graphics card (`ICanvas.Image`). `IMapPainter`, which
 the tools of the map editor draw with, is a canvas that also knows lines in 3D. An agent sees only its description, so put what can
 be changed there into a control beside it as well.
+
+With `tile: 96` the same rows of a list stand side by side as **tiles**, with a large picture (`RowLook.Picture`, or the icon) and the name
+below it. `using (ui.Line())` puts buttons, texts and fields side by side, each as wide as it needs, and goes on in the next line.
+
+## Dragging something to another control
+
+A row or a button can offer something, and a row, button, list or canvas can take it, also in another panel:
+
+```csharp
+// Where it comes from.
+ui.Row($"file.{file.Path}", file.Name);
+ui.Offer(new PanelDrag(PanelDrag.File, file.Path, file.Name));
+
+// Where it goes.
+ui.Row($"folder.{folder}", folder);
+if (ui.Accept(drop => drop.Item.Kind != PanelDrag.File ? null
+        : IsIn(folder, drop.Item.Value) ? new DropAnswer("It is there already", IsRefused: true)
+        : new DropAnswer($"Move to {folder}")) is { } dropped)
+{
+    Move(dropped.Item.Value, folder);
+}
+```
+
+The question is asked on every frame while something is held over the control. `null` means "not for me", and then what is around
+the control is asked: a row before its list. The answer is what the person reads at the mouse, and why it was refused is what an
+agent gets. It is also the moment to show what would happen: a view places the prefab for the time being. Fluint draws what is at the
+mouse, a press that became a drag is no click any more, and Esc puts it back.
+
+An agent sees `"offers":"file textures/brick.png"` and `"takes_drops":true`, and uses `panel-drop`. `PanelDrop.Position` is null when
+it gave no place.
+
+### Files that can be placed in a level
+
+The views take files. What can be done with one is up to the modules: `IFilePlacer` in `Fluint.Layer.Levels` says which files it
+is for and which operation of the level places one.
+
+```csharp
+public sealed class PrefabPlacer : IFilePlacer
+{
+    public bool CanPlace(string path) => LevelFiles.IsPrefab(path);
+
+    public JsonObject Place(string path, Vector3 position)
+    {
+        return new JsonObject { ["op"] = "place_copy", ["prefab"] = path, ["position"] = new JsonArray(position.X, position.Y, position.Z) };
+    }
+}
+```
+
+This one is there, so a prefab can be dragged from the Files panel into a view: it follows the mouse on the grid, or freely with Cmd or
+Ctrl, and is one undo step. Nothing places images yet, and a view says so. `file-place <file> <x> <y> <z>` does the same as a command.
 
 ## When a panel fails
 

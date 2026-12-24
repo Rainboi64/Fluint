@@ -57,6 +57,7 @@ public sealed class FileCommandTests : IDisposable
         var access = _gateway.List(Ann).ToDictionary(command => command.Descriptor.Name, command => command.Descriptor.Access);
         Assert.Equal((CommandAccess.Read, CommandAccess.Read), (access["files"], access["file-read"]));
         Assert.Equal((CommandAccess.Write, CommandAccess.Write, CommandAccess.Write), (access["file-write"], access["file-move"], access["file-delete"]));
+        Assert.Equal(CommandAccess.Write, access["folder-create"]);
     }
 
     [Fact]
@@ -158,6 +159,54 @@ public sealed class FileCommandTests : IDisposable
         Fail("file-write", new { path, content = "x", overwrite = true });
         Fail("file-move", new { from = "ok.txt", to = path });
         Assert.Equal(["ok.txt"], Directory.GetFileSystemEntries(_folder).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void AgentsReadTheChatsButDoNotChangeThem()
+    {
+        _host.Project.Write("chats/ann.md", "hello"u8.ToArray());
+        _host.Project.Write("chats/old/bob.md", "hi"u8.ToArray());
+        Do("file-write", new { path = "notes/a.md", content = "x" });
+        Assert.Equal("hello\n", Do("file-read", new { path = "chats/ann.md" }).GetProperty("text").GetString());
+        Assert.Equal(["chats/ann.md  5 B", "chats/old/"], Names(Do("files", new { folder = "chats" })));
+
+        foreach (var path in new[] { "chats/ann.md", "chats/new.md", "Chats/new.md", "chats/old/bob.md", "chats/new/deep.md" })
+        {
+            Assert.Contains("chats", Fail("file-write", new { path, content = "x", overwrite = true }));
+        }
+
+        Fail("file-delete", new { path = "chats" });
+        Fail("file-delete", new { path = "chats/old" });
+        Fail("file-move", new { from = "chats", to = "talks" });
+        Fail("file-move", new { from = "chats", to = "Chats" });
+        Fail("file-move", new { from = "chats/ann.md", to = "ann.md" });
+        Fail("file-move", new { from = "notes/a.md", to = "chats/a.md" });
+        Fail("folder-create", new { path = "chats/new" });
+        Fail("folder-create", new { path = "CHATS" });
+        Assert.Equal("hello", File.ReadAllText(Path.Combine(_folder, "chats", "ann.md")));
+        Assert.Equal("hi", File.ReadAllText(Path.Combine(_folder, "chats", "old", "bob.md")));
+        Assert.Equal(["chats", "notes"], _host.Project.List("").Select(entry => entry.Path));
+
+        // Only this folder: another one with that name, or a name that begins like it, is a folder like any other.
+        Do("file-write", new { path = "notes/chats/a.md", content = "x" });
+        Do("file-write", new { path = "chats2/a.md", content = "x" });
+        _host.Project.Delete("chats/ann.md"); // The program itself, which keeps them.
+    }
+
+    [Fact]
+    public void AFolderIsMadeAndTheTrashIsOnlyEmptiedByAPerson()
+    {
+        Do("folder-create", new { path = "textures/walls" });
+        Do("folder-create", new { path = "textures/walls" });
+        Assert.True(_host.Project.Find("textures/walls")!.IsFolder);
+        Assert.Contains("not inside", Fail("folder-create", new { path = "../out" }));
+
+        Do("file-delete", new { path = "textures" });
+        var refused = _gateway.Invoke(Ann, "trash-empty", JsonSerializer.SerializeToElement(new { }));
+        Assert.NotEqual(CommandStatus.Success, refused.Status);
+        Assert.Equal(1, _host.Project.CountTrash());
+        Assert.Equal(CommandStatus.Success, _gateway.Invoke(CommandCaller.Console, "trash-empty", JsonSerializer.SerializeToElement(new { })).Status);
+        Assert.Equal(0, _host.Project.CountTrash());
     }
 
     [Fact]

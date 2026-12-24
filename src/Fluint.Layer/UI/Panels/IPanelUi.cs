@@ -42,6 +42,12 @@ public interface IPanelUi
         get;
     }
 
+    /// <summary>Whether the person is typing in the control that was shown last. Never for an agent.</summary>
+    bool HasKeyboard
+    {
+        get;
+    }
+
     /// <summary>A small heading above a group of controls.</summary>
     /// <param name="text">What it says.</param>
     /// <param name="main">True for the name of what the whole panel shows, at the top of it.</param>
@@ -100,7 +106,9 @@ public interface IPanelUi
     /// <param name="placeholder">Shown while the field is empty.</param>
     /// <param name="whileTyping">True to report every letter, for a search field. Otherwise it reports once, when the person is done.</param>
     /// <param name="hint">Shown when the mouse rests on it.</param>
-    bool TextField(string id, ref string value, string? label = null, string? placeholder = null, bool whileTyping = false, string? hint = null);
+    /// <param name="focus">True on the one frame on which the person should be able to type into it at once.</param>
+    bool TextField(string id, ref string value, string? label = null, string? placeholder = null, bool whileTyping = false, string? hint = null,
+        bool focus = false);
 
     /// <summary>One of several words.</summary>
     /// <param name="id">Unique in the panel.</param>
@@ -142,8 +150,11 @@ public interface IPanelUi
     ///     A row to scroll to, and why: when the text is another one than on the last frame, the row is brought into sight. Null
     ///     for none.
     /// </param>
+    /// <param name="tile">
+    ///     How wide a tile is, in points, to show the rows side by side as tiles with a large picture and the label below it. 0 for rows.
+    /// </param>
     /// <returns>True when the free space below the rows was clicked, which usually means "select nothing".</returns>
-    bool List(string id, int count, Action<int> row, (int Row, string Reason)? reveal = null);
+    bool List(string id, int count, Action<int> row, (int Row, string Reason)? reveal = null, float tile = 0);
 
     /// <summary>One line of a list or a tree. Rows that are scrolled out of sight cost almost nothing.</summary>
     /// <param name="id">Unique in the panel.</param>
@@ -165,6 +176,28 @@ public interface IPanelUi
     /// <returns>The <see cref="PanelMenuItem.Id" /> of the item that was chosen, or null.</returns>
     string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items);
 
+    /// <summary>The person can pick up the control that was shown last, and take it to another one, also in another panel.</summary>
+    /// <remarks>
+    ///     <para>
+    ///         For a <see cref="Row" /> or a <see cref="Button" />. A press that became a drag is no click any more. Fluint draws what is at
+    ///         the mouse, and Esc puts it back.
+    ///     </para>
+    ///     <para>An agent sees what a control offers, and takes it to another one with <c>panel-drop</c>.</para>
+    /// </remarks>
+    /// <example><c>ui.Row(id, name); ui.Offer(new PanelDrag(PanelDrag.File, path, name));</c></example>
+    void Offer(PanelDrag item);
+
+    /// <summary>The control that was shown last takes what is dropped on it: a <see cref="Row" />, <see cref="Button" />, <see cref="Canvas" /> or <see cref="List" />.</summary>
+    /// <remarks>
+    ///     When a row and the list around it both take something, the row is asked first, and the list only when the row did not want it.
+    /// </remarks>
+    /// <param name="ask">
+    ///     Asked on every frame while something is held over the control, and once more before it is dropped. Null when it is
+    ///     nothing for this control. This is also the place to show what would happen.
+    /// </param>
+    /// <returns>What was dropped, on the one frame on which it was. Never something that <paramref name="ask" /> refused.</returns>
+    PanelDrop? Accept(Func<PanelDrop, DropAnswer?> ask);
+
     /// <summary>
     ///     A free area for what the other controls cannot show, such as a colour wheel or a graph. An agent sees only that it is
     ///     there and its description, so put what can be changed here into another control as well.
@@ -181,6 +214,12 @@ public interface IPanelUi
 
     /// <summary>Puts what follows side by side, with these parts of the width: 3 and 1 for a wide one and a narrow one.</summary>
     IDisposable Columns(params ReadOnlySpan<float> parts);
+
+    /// <summary>
+    ///     Puts what follows side by side, each as wide as it needs, until the result is disposed. What does not fit goes to the next
+    ///     line. A field takes the rest of its line. For buttons, texts and fields.
+    /// </summary>
+    IDisposable Line();
 
     /// <summary>What follows can be seen but not used, by nobody, until the result is disposed.</summary>
     IDisposable Disabled(bool when = true);

@@ -5,11 +5,14 @@
 //
 
 using System.Reflection;
+using System.Text.Json;
 using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Ui;
+using Fluint.Graphics.API.Common;
 using Fluint.Implementation.Geometry.Tests.Support;
 using Fluint.Layer;
 using Fluint.Layer.Approvals;
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
@@ -62,7 +65,8 @@ internal sealed class WindowLab : IDisposable
         }
 
         foreach (var type in typeof(MapWindow).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type))
-                     .Append(typeof(PanelHost)).Append(typeof(PanelLayout)))
+                     .Append(typeof(PanelHost)).Append(typeof(PanelLayout)).Append(typeof(ImageReader))
+                     .Append(typeof(PanelReadCommand)).Append(typeof(PanelSetCommand)).Append(typeof(PanelPressCommand)).Append(typeof(PanelDropCommand)))
         {
             Assert.True(modules.AddModule(type));
         }
@@ -97,6 +101,20 @@ internal sealed class WindowLab : IDisposable
     public LevelWorkspace Workspace => _host.Workspace;
 
     public IVirtualFileSystem Project => _packet.GetSingleton<IVirtualFileSystem>();
+
+    /// <summary>What an agent gets when it calls a command.</summary>
+    public CommandResult Ask(string command, object arguments)
+    {
+        return _packet.GetSingleton<ICommandGateway>().Invoke(CommandCaller.Agent("claude", "1"), command, JsonSerializer.SerializeToElement(arguments));
+    }
+
+    /// <summary>Until it is disposed, everything runs as if a command of this caller did it.</summary>
+    public IDisposable As(CommandCaller caller)
+    {
+        var gateway = _packet.GetSingleton<ICommandGateway>();
+        return CommandContext.Enter(new CommandContext(caller, (name, tokens) => gateway.Invoke(caller, name, tokens),
+            (name, arguments) => gateway.Invoke(caller, name, arguments)));
+    }
 
     public void Dispose()
     {

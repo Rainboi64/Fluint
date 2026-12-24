@@ -14,6 +14,7 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Runtime;
@@ -40,6 +41,17 @@ public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket pack
         /pictures/
         /.trash/
         .fluint-*.tmp
+
+        """;
+
+    // Git on Windows would otherwise write other line ends, and then every line of a level looks changed.
+    private const string GitAttributes =
+        """
+        # Written once by Fluint. Change it as you like.
+        *.level text eol=lf
+        *.prefab text eol=lf
+        *.material text eol=lf
+        *.flow text eol=lf
 
         """;
 
@@ -191,6 +203,11 @@ public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket pack
             }
 
             Move(found, target);
+            if (ProjectPaths.IsHidden(from))
+            {
+                RemoveEmpty(Path.GetDirectoryName(source)!);
+            }
+
             return target;
         });
     }
@@ -200,12 +217,7 @@ public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket pack
         return Change(path, "deleted", () =>
         {
             var found = Locate(path, isWhole: true).Found ?? throw Missing(path);
-            var trash = new DirectoryInfo(Path.Combine(Root(), ProjectPaths.Trash));
-            if (trash.LinkTarget != null)
-            {
-                throw new LevelEditException("invalid_path", $"The folder {ProjectPaths.Trash} of the project is a link, so nothing is put there.");
-            }
-
+            var trash = Trash();
             trash.Create();
             CreateIfMissing(Path.Combine(trash.FullName, ".gitignore"), "*\n"); // For a project whose own .gitignore does not know the trash.
 
@@ -221,6 +233,25 @@ public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket pack
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             Move(found, target);
             return $"{ProjectPaths.Trash}/{name}/{path}";
+        });
+    }
+
+    public int CountTrash()
+    {
+        return Guard(ProjectPaths.Trash, "counted", () => InTrash().Count);
+    }
+
+    public int EmptyTrash()
+    {
+        return Change(ProjectPaths.Trash, "emptied", () =>
+        {
+            var found = InTrash();
+            foreach (var folder in found)
+            {
+                folder.Delete(true); // Links in it are removed, not followed.
+            }
+
+            return found.Count;
         });
     }
 
@@ -246,6 +277,12 @@ public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket pack
     private (string Full, FileSystemInfo? Found) Locate(string path, bool isNew = false, bool isWhole = false, bool mayBeInTrash = false)
     {
         var parts = ProjectPaths.Split(path, mayBeInTrash);
+        if ((isNew || isWhole) && parts[0].Equals(ProjectPaths.Chats, StringComparison.OrdinalIgnoreCase)
+                               && CommandContext.Current?.Caller.Kind == CommandCallerKind.Agent)
+        {
+            throw new LevelEditException("invalid_path", $"\"{path}\" belongs to the chats of the project. Agents can read them but not change them.");
+        }
+
         var full = Root();
         FileSystemInfo? found = new DirectoryInfo(full);
         for (var i = 0; i < parts.Length; i++)
@@ -385,10 +422,34 @@ public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket pack
             {
                 Directory.CreateDirectory(root);
                 CreateIfMissing(Path.Combine(root, ".gitignore"), GitIgnore);
+                CreateIfMissing(Path.Combine(root, ".gitattributes"), GitAttributes);
             }
         }
 
         Directory.CreateDirectory(full);
+    }
+
+    private DirectoryInfo Trash()
+    {
+        var trash = new DirectoryInfo(Path.Combine(Root(), ProjectPaths.Trash));
+        return trash.LinkTarget == null
+            ? trash
+            : throw new LevelEditException("invalid_path", $"The folder {ProjectPaths.Trash} of the project is a link, so Fluint does not use it.");
+    }
+
+    // What is left in the trash of something that came back, so that it is not counted any more.
+    private void RemoveEmpty(string folder)
+    {
+        for (var trash = Trash().FullName; folder != trash && !Directory.EnumerateFileSystemEntries(folder).Any(); folder = Path.GetDirectoryName(folder)!)
+        {
+            Directory.Delete(folder);
+        }
+    }
+
+    // One folder for each time something was deleted.
+    private List<DirectoryInfo> InTrash()
+    {
+        return Trash() is { Exists: true } trash ? [.. trash.EnumerateDirectories()] : [];
     }
 
     private static void CreateIfMissing(string path, string text)
