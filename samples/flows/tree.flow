@@ -1,4 +1,4 @@
-{"fluint_flow":1,"about":"A tree: a trunk, branches that split and get thinner, and leaves on the last ones. Copy it and change what you like.","settings":{"bark":"wood","branches":3,"height":6,"leaf":"leaves","levels":4,"lean":38}}
+{"fluint_flow":1,"about":"A tree: a trunk, branches that split and get thinner, and leaves on the last ones. Copy it and change what you like.","beat":1,"settings":{"bark":"wood","branches":3,"height":6,"leaf":"leaves","lean":38,"levels":4}}
 {"name":"bark","box":"piece","set":{"material":"$bark"},"at":[1000,0]}
 {"name":"branches","box":"split","set":{"around":412,"count":"$branches","from":0.7,"lean":"$lean","lean_by_chance":12,"length":0.78,"length_by_chance":0.2,"name":"branch","thickness":0.62,"turn_by_chance":25},"at":[800,200],"to":{"out":["bark.in","one further.in"]}}
 {"name":"foot","box":"grown-from","at":[0,200],"to":{"out":["whole height.in"]}}

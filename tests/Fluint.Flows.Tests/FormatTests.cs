@@ -22,6 +22,8 @@ public sealed class FormatTests : IDisposable
     }
 
     [Theory]
+    [InlineData("tree.flow")]
+    [InlineData("snowflake.flow")]
     [InlineData("life.flow")]
     [InlineData("ants.flow")]
     public void TheSamplesAreWrittenAsTheyAre_AndCanRun(string name)

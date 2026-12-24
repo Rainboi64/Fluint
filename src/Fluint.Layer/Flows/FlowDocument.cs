@@ -99,6 +99,15 @@ public static class FlowFiles
     /// <summary>The same for things that go out.</summary>
     public const string OutputNode = "output";
 
+    /// <summary>
+    ///     Whether a box can have this name. A dot separates the box from the port, a stroke a box from what is inside, and
+    ///     neither may be in a name.
+    /// </summary>
+    public static bool IsBoxName(string name)
+    {
+        return name.Length is > 0 and <= 100 && name.All(letter => char.IsLetterOrDigit(letter) || letter is '-' or '_' or ' ');
+    }
+
     public static bool IsFlow(string path)
     {
         return path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);

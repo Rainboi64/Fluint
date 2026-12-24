@@ -438,11 +438,10 @@ internal sealed class FlowCompiler(IReadOnlyDictionary<string, NodeType> types, 
                 Error(wire.To.Name, $"Its input \"{input.Name}\" gets {kind} from {label} and {wanted} from another box.",
                     "A box that takes every kind can only take one at a time. Use two boxes.");
             }
-            else if (!Fits(kind, wanted))
+            else if (!FlowKinds.Fits(kind, wanted))
             {
                 Error(wire.To.Name, $"Its input \"{input.Name}\" needs {wanted}, but {label} sends {kind}.",
-                    kind == FlowKind.Cell && wanted == FlowKind.Block ? "\"cells-to-blocks\" makes blocks of cells."
-                    : kind == FlowKind.Space ? "A space is a part of a living object and not a place in a level." : null);
+                    FlowKinds.HintFor(kind, wanted));
             }
         }
 
@@ -452,11 +451,6 @@ internal sealed class FlowCompiler(IReadOnlyDictionary<string, NodeType> types, 
         }
 
         return kinds;
-    }
-
-    private static bool Fits(FlowKind kind, FlowKind wanted)
-    {
-        return kind == wanted || wanted is FlowKind.Any or FlowKind.Number || (wanted == FlowKind.Place && kind is FlowKind.Block or FlowKind.Cell);
     }
 
     private void Warn(List<PlanNode> nodes, PlanWire[] wires)

@@ -41,7 +41,10 @@ public interface IFlowRunner : IModule
     IReadOnlyList<FlowProblem> Check(string path);
 
     /// <summary>The same for one that is not saved.</summary>
-    IReadOnlyList<FlowProblem> Check(FlowDocument flow);
+    /// <param name="flow">The flow.</param>
+    /// <param name="path">Where it will be, or null. Only to notice when it is inside of itself.</param>
+    /// <param name="grow">Whether to try out one that grows living things, which can take seconds. Without it only the drawing is checked.</param>
+    IReadOnlyList<FlowProblem> Check(FlowDocument flow, string? path = null, bool grow = true);
 
     /// <exception cref="LevelEditException">The flow has errors, or one is running on this level already.</exception>
     FlowStatus Start(LevelSession session, FlowStart start);

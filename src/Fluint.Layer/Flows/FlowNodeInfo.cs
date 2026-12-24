@@ -21,7 +21,15 @@ namespace Fluint.Layer.Flows;
 /// <param name="ChangesLevel">Whether it changes the level or the grid.</param>
 /// <param name="IsFlow">Whether it holds other boxes.</param>
 public sealed record FlowNodeInfo(string Name, string Description, IReadOnlyList<FlowPort> Inputs, IReadOnlyList<FlowPort> Outputs,
-    IReadOnlyList<ValueInfo> Settings, bool AllCores, bool ChangesLevel, bool IsFlow);
+    IReadOnlyList<ValueInfo> Settings, bool AllCores, bool ChangesLevel, bool IsFlow)
+{
+    /// <summary>The name of the module whose C# is in the box, or null for a flow. Its source may be known to <see cref="Modularity.IModuleWorkshop" />.</summary>
+    public string? Module
+    {
+        get;
+        init;
+    }
+}
 
 /// <summary>A port of a box.</summary>
 /// <param name="Name">Unique among the inputs, or the outputs, of the box.</param>

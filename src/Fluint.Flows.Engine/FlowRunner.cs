@@ -82,10 +82,10 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
         return Check(path, _flows.Load(path));
     }
 
-    public IReadOnlyList<FlowProblem> Check(FlowDocument flow)
+    public IReadOnlyList<FlowProblem> Check(FlowDocument flow, string? path = null, bool grow = true)
     {
         ArgumentNullException.ThrowIfNull(flow);
-        return Check(null, flow);
+        return Check(path, flow, grow);
     }
 
     public FlowStatus Start(LevelSession session, FlowStart start)
@@ -252,11 +252,11 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
     }
 
     /// <summary>What can be seen without running it. Whether pieces have names shows only when they grow, so that is tried.</summary>
-    private IReadOnlyList<FlowProblem> Check(string? path, FlowDocument flow)
+    private IReadOnlyList<FlowProblem> Check(string? path, FlowDocument flow, bool grow = true)
     {
         var limits = _flows.LimitsOf(null);
         var plan = _flows.Compile(path, flow, limits, out _, out var problems);
-        if (plan?.Grows == null || _calculator == null)
+        if (!grow || plan?.Grows == null || _calculator == null)
         {
             return problems;
         }
