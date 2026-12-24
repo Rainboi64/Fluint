@@ -436,7 +436,7 @@ public sealed class MapController : IMapContext
         var pane = State.Panes.GetValueOrDefault(State.ActiveView, new MapPane(Vector2.Zero, new Vector2(800, 600)));
         View = ViewOf(State.ActiveView, pane.Size);
         Pointer = pointer - pane.Position;
-        var frame = new InputFrame(input, null, Pointer, time, HasPointer, keyboard);
+        var frame = new InputFrame(input, Pointer, time, HasPointer, keyboard);
         GridStep = Session.Grid.Snap && !(keyboard && input.IsCommandHeld()) ? Session.Grid.Size : 0;
         Hovered = StableId.None;
         HoveredElements = [];
