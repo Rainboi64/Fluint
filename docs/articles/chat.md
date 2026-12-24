@@ -46,6 +46,31 @@ An agent belongs to a player and never has more rights than they have, in a [sha
 
 **Files.** Each chat is a text file in the folder `chats/` of the project, which Git can show line by line. It is saved twice a second while an answer is written, so a crash loses half a second at most. Everybody who has the project can read all chats, so do not write anything into one that is not for them. The name in a chat is the user name of the computer. Undo of an answer is not possible any more after Fluint was closed, because the history of a level is not saved.
 
+## Answer with an agent of your own
+
+An agent that you already run, and that is connected to Fluint over MCP, can answer in the chat. It needs no key in Fluint: Fluint starts no program, signs in nowhere and changes no settings of the agent. The module is `Fluint.Chat.Connected`.
+
+1. Start Fluint with `--mcp`, and connect your agent once with `tools/fluint-mcp.py`.
+2. Start the agent in a terminal and tell it to answer the chat. For Claude Code, for example:
+
+   ```
+   claude "answer the chat in Fluint"
+   ```
+
+   It asks you before it uses a tool of Fluint for the first time. For an agent that needs more words:
+
+   > Answer the chat in Fluint until I tell you to stop. Call chat-wait for the next message, do what it asks with the tools of Fluint, say briefly what you did with chat-answer, and call chat-wait again.
+3. Write in the panel or in the [Commander](commander.md). As long as Claude has no key, an agent that waits is chosen by itself. Otherwise choose **Connected agent** under **Answers**.
+
+The panel shows the name of the agent that waits, or the line to start one. What the agent changes while it answers has the same cards with **Show** and **Undo**. After **Stop**, its next command is refused and tells it why. When several agents wait, the one that has waited longest gets the message. When the agent is closed, or does nothing for five minutes, the answer ends and says so. Fluint does not know what such an agent costs.
+
+| Command | Does | For agents |
+|---|---|---|
+| `chat-wait` | waits up to two minutes for a message, and returns it with the selection, the open level and where you look and point | only |
+| `chat-answer` | adds a piece to the answer, or ends it with `done` | only |
+
+An agent only gets messages that a person wrote. It cannot send one, and an agent that answers inside the chat, such as Claude with a key, cannot use these commands.
+
 ## Keys
 
 `ISecrets` keeps them, in the keychain on macOS. On other systems it says that this is not possible yet. A module reads a key with `Read` when it needs it. A person types it into `ui.Secret`, and there is no command that sets or shows one. Agents are refused everything.
@@ -104,6 +129,7 @@ public sealed class TowerAgent : IChatAgent
 | `Commands` | the commands you may run, with the JSON Schema of their arguments |
 | `Write(text)` | adds to the answer |
 | `Run(command, input)` | runs a command and returns its result as text. The only way to see or change the level |
+| `Include(caller, command, input, run)` | runs a command that somebody else asked for as a part of this answer |
 | `Spent(dollars)` | adds to the cost. Call it as soon as something is paid |
 
 Rules:
@@ -111,4 +137,5 @@ Rules:
 1. **Pass `stop` on** to everything that waits. It is cancelled when the person presses Stop and when your module is replaced. After two seconds the chat goes on without you, and what you write then is ignored.
 2. **Throw `ChatException`** with a sentence for the person when you cannot answer. Any other exception is shown as "… failed" with its message.
 3. **Never put a key into a text**, also not into an exception. If you need one, return a `ChatKey` from `Key`: the panel asks for it, and you read it with `ISecrets.Read`.
-4. **Keep nothing between two answers.** What you need is in `Before`. See also the [rules for a module that can be swapped](module-hot-swap.md#rules-for-a-swappable-module).
+4. **Say in `State`** whether somebody is there, if your agent is not always. The chat then sends nothing into the void.
+5. **Keep nothing between two answers.** What you need is in `Before`. See also the [rules for a module that can be swapped](module-hot-swap.md#rules-for-a-swappable-module).

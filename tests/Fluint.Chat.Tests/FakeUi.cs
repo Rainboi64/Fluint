@@ -150,7 +150,9 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
     public bool TextField(string id, ref string text, string? label = null, string? placeholder = null, bool whileTyping = false, string? hint = null,
         bool focus = false)
     {
-        throw new NotSupportedException();
+        var isUsed = Show(id, text);
+        text = isUsed ? value! : text;
+        return isUsed;
     }
 
     public bool Color(string id, ref uint color, string? label = null, string? hint = null)

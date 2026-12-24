@@ -37,7 +37,7 @@ internal sealed class GuestSide(Line line, MapState map)
     private Dictionary<StableId, SortedDictionary<string, object>>? _arriving;
     private WireHold[] _holds = [];
     private long _lastRequest;
-    private Look? _look;
+    private (LevelPresence Person, LevelPresence Agent)? _look;
     private long _lookSent;
     private long _sequence;
 
@@ -303,14 +303,14 @@ internal sealed class GuestSide(Line line, MapState map)
 
         var person = LocalUsers.Presence(Document!, map, false);
         var agent = LocalUsers.Presence(Document!, map, true);
-        if (_look != null && _look.Person.ToPresence().Equals(person) && _look.Agent.ToPresence().Equals(agent))
+        if (_look == (person, agent))
         {
             return;
         }
 
-        _look = new Look(WirePresence.Of(person), WirePresence.Of(agent));
+        _look = (person, agent);
         _lookSent = now;
-        line.Send(_look);
+        line.Send(new Look(WirePresence.Of(person), WirePresence.Of(agent)));
     }
 
     // Whoever closed their session cannot let go themselves.
@@ -359,6 +359,7 @@ internal sealed class GuestSide(Line line, MapState map)
             case Edited edited:
                 Expect(edited.Sequence);
                 Confirm(edited.Edits);
+                Sharing.WorkOf(edited.Person, edited.Agent)?.Change(edited.Edits.Where(edit => !edit.Deleted).Select(edit => edit.Id), null);
                 var name = Sharing.Find(edited.Person)?.NameOf(edited.Agent);
                 foreach (var edit in edited.Edits)
                 {
@@ -395,7 +396,8 @@ internal sealed class GuestSide(Line line, MapState map)
                         Number = person.Number, Name = PersonNames.Clean(person.Name) ?? "somebody",
                         Color = MaterialColor.TryParse(person.Color, out var color) ? color.ToString() : "#cfd8dc",
                         Access = person.Access, AgentAccess = person.AgentAccess,
-                        Presence = person.Presence.ToPresence(), AgentPresence = person.AgentPresence.ToPresence()
+                        Presence = person.Presence.ToPresence(Sharing.Find(person.Number)?.Presence),
+                        AgentPresence = person.AgentPresence.ToPresence(Sharing.Find(person.Number)?.AgentPresence)
                     })
                 ], everybody.Copies);
                 break;

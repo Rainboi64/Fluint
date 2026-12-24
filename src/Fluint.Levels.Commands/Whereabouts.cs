@@ -6,6 +6,7 @@
 
 using System;
 using System.Globalization;
+using System.Linq;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
@@ -18,14 +19,14 @@ namespace Fluint.Levels.Commands;
 /// <param name="Unknown">In a flat view: the axis nobody can tell, because the view looks along it. The number for it means nothing.</param>
 internal sealed record Pointing(Vector3 At, string? Object, LevelView? View, LevelAxis? Unknown, string? Note, double SecondsAgo)
 {
-    public static Pointing? Of(LevelSession session)
+    public static Pointing? Of(LevelWork? work, LevelDocument level)
     {
-        if (session.Work.Pointer is not { } pointer)
+        if (work?.Pointer is not { } pointer)
         {
             return null;
         }
 
-        var there = session.Document.Registry.TryGetEntity(pointer.Object, out var entity) ? session.Document.NameOf(entity) : null;
+        var there = level.Registry.TryGetEntity(pointer.Object, out var entity) ? level.NameOf(entity) : null;
         return new Pointing(Whereabouts.Round(pointer.Position), there, pointer.View, pointer.View switch
         {
             LevelView.Top => LevelAxis.Y,
@@ -58,11 +59,22 @@ internal sealed record Looking(LevelView View, Vector3? From, Vector3 At, float?
             return null;
         }
 
+        return Of(map.ActiveView, camera, map.Panes.TryGetValue(map.ActiveView, out var pane) ? pane.Size.X : null);
+    }
+
+    /// <summary>What somebody in another program sees. How large their view is, nobody here knows.</summary>
+    public static Looking? Of(LevelPresence presence)
+    {
+        var view = Enum.GetValues<LevelView>().Cast<LevelView?>().FirstOrDefault(view => MapView.NameOf(view!.Value) == presence.View);
+        return view is { } known ? Of(known, presence.Camera, null) : null;
+    }
+
+    private static Looking Of(LevelView view, LevelCamera camera, float? size)
+    {
         var target = Whereabouts.Round(camera.Target);
-        return map.ActiveView == LevelView.Perspective
-            ? new Looking(map.ActiveView, Whereabouts.Round(camera.Position), target, null)
-            : new Looking(map.ActiveView, null, target,
-                map.Panes.TryGetValue(map.ActiveView, out var pane) ? MathF.Round(pane.Size.X * camera.Zoom, 2) : null);
+        return view == LevelView.Perspective
+            ? new Looking(view, Whereabouts.Round(camera.Position), target, null)
+            : new Looking(view, null, target, size is { } points ? MathF.Round(points * camera.Zoom, 2) : null);
     }
 
     public override string ToString()

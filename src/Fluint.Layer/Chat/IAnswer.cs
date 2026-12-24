@@ -64,6 +64,17 @@ public interface IAnswer
     /// <exception cref="OperationCanceledException">The answer was stopped.</exception>
     Task<string> Run(string command, string input);
 
+    /// <summary>
+    ///     Runs a command that somebody else asked for as a part of this answer: it is noted and can be taken back like those of
+    ///     <see cref="Run" />. For an agent that uses Fluint by itself, over MCP. One at a time; it blocks until the command is done.
+    /// </summary>
+    /// <param name="caller">Who asked, and in whose name the command changes the level.</param>
+    /// <param name="command">What they asked for.</param>
+    /// <param name="input">The arguments as JSON.</param>
+    /// <param name="run">Runs it, with their rights. Not called when the answer was stopped before.</param>
+    /// <exception cref="OperationCanceledException">The answer was stopped.</exception>
+    CommandResult Include(CommandCaller caller, CommandDescriptor command, string input, Func<CommandResult> run);
+
     /// <summary>Adds to what this answer cost. Call it as soon as something is known to be paid, also before the end.</summary>
     void Spent(decimal dollars);
 }
