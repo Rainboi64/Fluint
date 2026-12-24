@@ -32,7 +32,7 @@ public sealed class LevelLinks(LevelWorkspace workspace, IVirtualFileSystem? pro
         var isFolder = project?.Find(path) is { IsFolder: true };
         var materials = isFolder ? MaterialFiles.In(project!, path).Select(file => MaterialFiles.NameOf(file.Path)!).ToHashSet()
             : MaterialFiles.NameOf(path) is { } name ? [name] : [];
-        if (!isFolder && !LevelFiles.IsPrefab(path) && !FlowFiles.IsFlow(path) && materials.Count == 0)
+        if (!isFolder && !LevelFiles.IsPrefab(path) && !FlowFiles.CanGrow(path) && materials.Count == 0)
         {
             return [];
         }

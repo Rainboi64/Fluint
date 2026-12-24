@@ -484,7 +484,7 @@ internal static class LevelParts
                 Require(LevelPrefabs.IsUsable(link.Factor), "A copy has a size that cannot be shown.");
                 break;
             case Grown grown:
-                Require(grown.Flow.Length <= LevelFiles.LongestPrefabPath && FlowFiles.IsFlow(grown.Flow), "A living object names something that is not a flow.");
+                Require(grown.Flow.Length <= LevelFiles.LongestPrefabPath && FlowFiles.CanGrow(grown.Flow), "A living object names something that is not a flow.");
                 ProjectPaths.Split(grown.Flow);
                 Require(grown.Settings.Count <= Limits.Properties && text.Length <= Limits.TextBytes, "A living object has too many settings.");
                 break;
