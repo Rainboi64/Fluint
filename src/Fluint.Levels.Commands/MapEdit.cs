@@ -19,8 +19,8 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Commands;
 
-[Command("map-edit", "Edit mode of the person at the screen: opens the corners, edges and faces of one block, picks some and moves them. They see it, " +
-                     "and can take it back. level-describe with geometry gives the ids. To change a level without showing it, use level-edit with move_elements.",
+[Command("map-edit", "Edit mode of the person at the screen: opens the corners, edges and faces of one block, picks some and moves, turns, scales, extrudes or insets them. They see it, " +
+                     "and can take it back. level-describe with geometry gives the ids. To change a level without showing it, use level-edit with move_elements, extrude_faces and the like.",
     Access = CommandAccess.Write)]
 public sealed class MapEdit(LevelWorkspace? workspace = null, ILevelEditor? editor = null, ILocalizationManager? texts = null)
     : MapCommand<MapEdit.Arguments>(workspace)
@@ -40,7 +40,7 @@ public sealed class MapEdit(LevelWorkspace? workspace = null, ILevelEditor? edit
             return Answer(new { Editing = (string?)null }, "Not in Edit mode.");
         }
 
-        var by = Vector("by", arguments.By);
+        var change = ChangeOf(arguments);
         var selection = Enter(arguments, before);
         if (!Level.TryGetEdited(selection, out var block, out var solid))
         {
@@ -53,27 +53,27 @@ public sealed class MapEdit(LevelWorkspace? workspace = null, ILevelEditor? edit
             selection = selection.Picking(arguments.Add ? selection.Picked.Concat(found) : found);
         }
 
-        if (by is { } way)
+        if (change != null)
         {
-            Move(person, selection, way);
+            Run(person, selection, change);
         }
 
-        // Only now, so that a move that is refused changes nothing at all.
+        // Only now, so that a change that is refused changes nothing at all.
         person.Selection = selection;
         Map.ElementKind = selection.Editing!.Value;
         Level.TryGetEdited(selection, out block, out solid);
         var name = Level.NameOf(block);
         var count = selection.Picked.Count();
-        if (by != null)
+        if (change != null)
         {
-            Note(null, "moved {0} of {1}", "edit.did.moved", Count(selection), name);
+            Note(null, $"{change.Did} {{0}} of {{1}}", $"edit.did.{change.Did}", Count(selection), name);
         }
         else
         {
             Note(before, count == 0 ? "opened {1} in Edit mode" : "picked {0} of {1}", count == 0 ? "edit.did.opened" : "edit.did.picked", Count(selection), name);
         }
 
-        return Answer(Describe(Level, selection)!, $"Edit mode in {name}, {(count == 0 ? "nothing" : Count(selection))} picked{(by == null ? "" : " and moved")}.");
+        return Answer(Describe(Level, selection)!, $"Edit mode in {name}, {(count == 0 ? "nothing" : Count(selection))} picked{(change == null ? "" : $" and {change.Did}")}.");
     }
 
     /// <summary>What the person has open in Edit mode, or null.</summary>
@@ -154,23 +154,65 @@ public sealed class MapEdit(LevelWorkspace? workspace = null, ILevelEditor? edit
         }
     }
 
+    // One change per call, so that it is clear what a refusal is about and what one undo takes back.
+    private static Change? ChangeOf(Arguments arguments)
+    {
+        var changes = new List<Change>();
+        if (Vector("by", arguments.By) is { } by)
+        {
+            changes.Add(new Change("moved", selection => new MoveElementsRequest { Object = Block(selection), By = by }.Picking(selection)));
+        }
+
+        if (arguments.Rotate is { } degrees)
+        {
+            changes.Add(new Change("turned", selection => new RotateElementsRequest { Object = Block(selection), Degrees = degrees, Axis = arguments.Axis }.Picking(selection)));
+        }
+
+        if (Vector("scale", arguments.Scale) is { } factor)
+        {
+            changes.Add(new Change("scaled", selection => new ScaleElementsRequest { Object = Block(selection), Factor = factor }.Picking(selection)));
+        }
+
+        if (arguments.Extrude is { } distance)
+        {
+            changes.Add(new Change("extruded", selection => new ExtrudeFacesRequest { Object = Block(selection), Faces = Faces(selection), Distance = distance }));
+        }
+
+        if (arguments.Inset is { } width)
+        {
+            changes.Add(new Change("inset", selection => new InsetFacesRequest { Object = Block(selection), Faces = Faces(selection), Distance = width }));
+        }
+
+        return changes.Count <= 1 ? changes.FirstOrDefault()
+            : throw new LevelEditException("several_changes", $"These are {changes.Count} changes at once: {string.Join(", ", changes.Select(change => change.Did))}.",
+                "Give one of by, rotate, scale, extrude and inset, and call again for the next. What is picked stays picked.");
+
+        static string Block(LevelSelection selection)
+        {
+            return selection.Objects[0].ToString();
+        }
+
+        static FaceSelector Faces(LevelSelection selection)
+        {
+            return selection.Editing == ElementKind.Faces ? FaceSelector.Of(selection.Faces.AsSpan())
+                : throw new LevelEditException("only_faces", "Only faces can be extruded or inset: a block is closed, so a corner or an edge alone cannot be pulled out of it.",
+                    "Say elements faces, and what to pick.");
+        }
+    }
+
     // In the person's own history, so that their undo takes it back.
-    private void Move(LevelSession person, LevelSelection selection, Vector3 by)
+    private void Run(LevelSession person, LevelSelection selection, Change change)
     {
         if (!selection.Picked.Any())
         {
-            throw new LevelEditException("nothing_picked", "Nothing is picked, so there is nothing to move.", "Say what with pick, for example pick up for the top face.");
+            throw new LevelEditException("nothing_picked", "Nothing is picked, so there is nothing to change.", "Say what with pick, for example pick up for the top face.");
         }
 
         var grid = person.Grid;
         person.Grid = grid with { Snap = false }; // These numbers were typed, and are meant.
         try
         {
-            Need(editor).Execute(person, new MoveElementsRequest
-            {
-                Object = selection.Objects[0].ToString(), By = by, Vertices = selection.Vertices, Edges = selection.Edges,
-                Faces = selection.Faces.IsEmpty ? null : FaceSelector.Of(selection.Faces.AsSpan())
-            });
+            Need(editor).Execute(person, change.Request(selection));
         }
         finally
         {
@@ -193,6 +235,10 @@ public sealed class MapEdit(LevelWorkspace? workspace = null, ILevelEditor? edit
 
         Map.Note = new MapNote(Person, $"{Context.Caller.Name} {text}", before);
     }
+
+    /// <param name="Did">For "ann moved 1 face of crate".</param>
+    /// <param name="Request">The operation for what is picked.</param>
+    private sealed record Change(string Did, Func<LevelSelection, object> Request);
 
     public sealed class Arguments
     {
@@ -226,6 +272,41 @@ public sealed class MapEdit(LevelWorkspace? workspace = null, ILevelEditor? edit
 
         [Parameter("Move what is picked by this much: x (east), y (up), z (south), in metres.")]
         public float[]? By
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Turn what is picked around its middle by this many degrees.")]
+        public float? Rotate
+        {
+            get;
+            init;
+        }
+
+        [Parameter("The axis to turn around, with rotate. Positive is counter-clockwise seen from its positive end.")]
+        public LevelAxis Axis
+        {
+            get;
+            init;
+        } = LevelAxis.Y;
+
+        [Parameter("Scale what is picked around its middle, per axis: 0.5 1 0.5 on the top of a box makes a tapered tower.")]
+        public float[]? Scale
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Pull the picked faces out by this many metres, with new sides. Negative pushes in. They stay picked.")]
+        public float? Extrude
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Put a smaller face inside of each picked face, with a rim this many metres wide. The inner faces are picked then.")]
+        public float? Inset
         {
             get;
             init;
