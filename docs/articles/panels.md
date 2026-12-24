@@ -136,6 +136,11 @@ Everything is calculated from where the drag began, because `Amend` goes back to
 `ui.Color("accent", ref color)` is a colour, 0xRRGGBB: a square that opens a picker, and a field for `#RRGGBB`, which is also how an
 agent reads and sets it. `ThemePanel` in the same folder uses it with `ITheme.Set(..., amend: ui.IsContinuing)`.
 
+`ui.Compose("message", ref text)` is a field for messages: true when Enter was pressed, while `text` always has what is written so
+far. `ui.Secret("key", out var value)` is a field for a key. It shows dots, gives the value once, and no agent can see or set it.
+`ui.Scroll("messages", content, below)` scrolls content of any height and keeps what is below in sight, and `using (ui.Card())`
+puts a thin line around what belongs together. The [chat](chat.md) uses all four.
+
 ## Lists, pictures and drawings
 
 ```csharp

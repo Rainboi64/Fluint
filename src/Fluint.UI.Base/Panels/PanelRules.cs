@@ -150,6 +150,15 @@ internal abstract class PanelRules(string panel, ILocalizationManager language)
         }
     }
 
+    protected void ClaimScroll(string id)
+    {
+        Claim(id);
+        if (ColumnCount > 0 || IsLine)
+        {
+            throw new PanelException($"The scrolling part \"{id}\" cannot be in columns or a line.");
+        }
+    }
+
     /// <summary>The numbers of a vector are three controls, for a person and for an agent.</summary>
     protected static string PartOf(string id, int axis)
     {
@@ -218,7 +227,7 @@ internal abstract class PanelRules(string panel, ILocalizationManager language)
         return words.Length == 0 ? id : char.ToUpperInvariant(words[0]) + words[1..];
     }
 
-    private sealed class Scope(Action end) : IDisposable
+    protected sealed class Scope(Action end) : IDisposable
     {
         private Action? _end = end;
 

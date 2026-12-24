@@ -9,6 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Fluint.Layer.Chat;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 
@@ -49,6 +50,12 @@ public sealed class LevelWorkspace
 
     /// <summary>The materials of the project. Read them through <see cref="IMaterials" />, which follows the files.</summary>
     public MaterialLibrary Materials
+    {
+        get;
+    } = new();
+
+    /// <summary>The chats with AI agents. Change them through <see cref="IChats" />.</summary>
+    public ChatWorld Chats
     {
         get;
     } = new();

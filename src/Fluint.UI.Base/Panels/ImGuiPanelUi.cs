@@ -51,6 +51,9 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
     private int _column;
     private bool _isLineEmpty;
 
+    // What is kept free at the right, for the cards that are open.
+    private float _inset;
+
     // Where the control that was shown last is, if it can be seen, and whether the mouse holds it.
     private (Vector2 From, Vector2 To, bool IsHeld)? _last;
 
@@ -88,7 +91,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         _column = 0;
         _cells = new (float, float)[parts.Length];
         var left = ImGui.GetCursorPosX();
-        var (space, sum) = (MathF.Max(ImGui.GetContentRegionAvail().X - Gap * (parts.Length - 1), 1), 0f);
+        var (space, sum) = (MathF.Max(ImGui.GetContentRegionAvail().X - _inset - Gap * (parts.Length - 1), 1), 0f);
         foreach (var part in parts)
         {
             sum += part;
@@ -316,6 +319,38 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         return isDone && Take(ref value, text);
     }
 
+    public bool Compose(string id, ref string text, string? placeholder = null)
+    {
+        Claim(id);
+        var width = Place();
+        if (memory.Refocus == id)
+        {
+            memory.Refocus = null;
+            ImGui.SetKeyboardFocusHere();
+        }
+
+        ImGui.SetNextItemWidth(width);
+        var isSent = Entry(id, ref text, placeholder, ImGuiInputTextFlags.None);
+        memory.Refocus = isSent ? id : memory.Refocus;
+        return isSent;
+    }
+
+    public bool Secret(string id, out string value, string? label = null, string? placeholder = null)
+    {
+        Claim(id);
+        Label(LabelOf(id, label));
+
+        // Empty on every frame: ImGui keeps what is typed while the field has the keyboard, and nobody keeps it after that.
+        value = "";
+        if (Entry(id, ref value, placeholder, ImGuiInputTextFlags.Password))
+        {
+            return value.Length > 0;
+        }
+
+        value = "";
+        return false;
+    }
+
     public bool Choice(string id, ref string value, IReadOnlyList<string> choices, string? label = null, bool allowOther = false,
         string? placeholder = null, string? hint = null)
     {
@@ -516,6 +551,57 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
                 ImGui.SetScrollY(MathF.Max(top - space / 2, 0));
             }
         }
+    }
+
+    public void Scroll(string id, Action content, Action below, string? end = null)
+    {
+        ClaimScroll(id);
+        var spacing = theme[ThemeSize.ItemSpacing].Y;
+        var height = ImGui.GetContentRegionAvail().Y - memory.HeightBelow.GetValueOrDefault(id) - spacing;
+
+        // In a very low panel the whole panel scrolls instead.
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        ImGui.BeginChild(Named("", id), new Vector2(Place(), MathF.Max(height, RowHeight * 3)), ImGuiChildFlags.None, ImGuiWindowFlags.NoNavFocus);
+        var (left, inset) = (ImGui.GetScrollMaxY() - ImGui.GetScrollY(), _inset);
+        var isAtEnd = left < 1;
+        isAtEnd |= end != null && memory.IsNewReason(id, end);
+        _inset = 0;
+        try
+        {
+            content();
+            if (isAtEnd)
+            {
+                ImGui.SetScrollHereY(1);
+            }
+        }
+        finally
+        {
+            _inset = inset;
+            ImGui.EndChild();
+            ImGui.PopStyleVar();
+        }
+
+        var top = ImGui.GetCursorPosY();
+        below();
+        memory.HeightBelow[id] = MathF.Max(ImGui.GetCursorPosY() - top - spacing, 0);
+    }
+
+    public IDisposable Card()
+    {
+        var padding = theme[ThemeSize.FramePadding].X;
+        var from = ImGui.GetCursorScreenPos();
+        var width = MathF.Max(ImGui.GetContentRegionAvail().X - _inset, 1);
+        ImGui.Dummy(new Vector2(1, 0));
+        ImGui.Indent(padding);
+        _inset += padding;
+        return new Scope(() =>
+        {
+            _inset -= padding;
+            ImGui.Unindent(padding);
+            ImGui.Dummy(new Vector2(1, 0));
+            var bottom = ImGui.GetItemRectMax().Y;
+            ImGui.GetWindowDrawList().AddRect(from, new Vector2(from.X + width, bottom), Color(ThemeColor.Border), theme[ThemeSize.FrameRounding].X);
+        });
     }
 
     public RowAction Row(string id, string label, int depth = 0, bool selected = false, bool? expanded = null, string? hint = null, RowLook? look = null)
@@ -943,19 +1029,19 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         (IsContinuing, HasKeyboard) = (false, false);
         if (IsLine)
         {
-            var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
+            var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X - _inset;
             if (!_isLineEmpty && ImGui.GetItemRectMax().X + Gap + (needed ?? LeastField * 1.5f) <= right)
             {
                 ImGui.SameLine(0, Gap);
             }
 
             _isLineEmpty = false;
-            return needed ?? Math.Clamp(ImGui.GetContentRegionAvail().X, 1, WidestField);
+            return needed ?? Math.Clamp(ImGui.GetContentRegionAvail().X - _inset, 1, WidestField);
         }
 
         if (ColumnCount == 0)
         {
-            return MathF.Max(ImGui.GetContentRegionAvail().X, 1);
+            return MathF.Max(ImGui.GetContentRegionAvail().X - _inset, 1);
         }
 
         var column = _column++ % ColumnCount;
@@ -1043,6 +1129,18 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
         text = text.Length > LongestText ? text[..LongestText] : text;
         return true;
+    }
+
+    // A field that reports with Enter and not when it loses the keyboard.
+    private bool Entry(string id, ref string text, string? placeholder, ImGuiInputTextFlags flags)
+    {
+        ImGui.BeginDisabled(!IsEnabled);
+        var room = (uint)Math.Max(LongestText * 4, Encoding.UTF8.GetByteCount(text) + 1);
+        var isEntered = ImGui.InputTextWithHint(Named("", id), placeholder ?? "", ref text, room, flags | ImGuiInputTextFlags.EnterReturnsTrue);
+        ImGui.EndDisabled();
+        HasKeyboard = ImGui.IsItemActive();
+        text = text.Length > LongestText ? text[..LongestText] : text;
+        return isEntered;
     }
 
     private static string Pick(IReadOnlyList<string> choices, string value, string? placeholder)

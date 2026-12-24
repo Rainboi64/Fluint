@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="xunit" Version="2.9.3"/>
+        <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0"/>
+        <!-- What Fluint.Chat.Claude needs. In the program these are in the folder of the modules. -->
+        <PackageReference Include="Anthropic" Version="13.25.0"/>
+        <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="11.1.0"/>
+    </ItemGroup>
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Storage\Fluint.Storage.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Secrets\Fluint.Secrets.csproj"/>
+        <!-- Built but not referenced: found in a folder and reached through contracts, exactly like in the program. -->
+        <ProjectReference Include="..\..\src\Fluint.Chat*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
+        <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Jobs.Base\Fluint.Jobs.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
+        <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
+    </ItemGroup>
+    <Target Name="CopyModules" AfterTargets="Build">
+        <Copy SourceFiles="@(TestedModule)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
+    </Target>
+</Project>

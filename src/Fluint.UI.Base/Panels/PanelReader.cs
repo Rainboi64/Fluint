@@ -123,6 +123,32 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         return TextFor(control) is { } text && IsOneLine(text) && Take(ref value, text);
     }
 
+    public bool Compose(string id, ref string text, string? placeholder = null)
+    {
+        Claim(id);
+        var control = Add(new PanelControl(PanelControlKind.TextField, id, LabelOf(id, null)) { Value = text, Hint = placeholder });
+        if (TextFor(control) is not { } wanted || !IsOneLine(wanted))
+        {
+            return false;
+        }
+
+        Take(ref text, wanted);
+        return true;
+    }
+
+    public bool Secret(string id, out string value, string? label = null, string? placeholder = null)
+    {
+        Claim(id);
+        value = "";
+        using (PersonOnly())
+        {
+            // For the refusal: this never returns a text here.
+            TextFor(Add(new PanelControl(PanelControlKind.TextField, id, LabelOf(id, label)) { Hint = placeholder }));
+        }
+
+        return false;
+    }
+
     public bool Choice(string id, ref string value, IReadOnlyList<string> choices, string? label = null, bool allowOther = false,
         string? placeholder = null, string? hint = null)
     {
@@ -236,6 +262,18 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         }
 
         Last = PanelControlKind.Canvas;
+    }
+
+    public void Scroll(string id, Action content, Action below, string? end = null)
+    {
+        ClaimScroll(id);
+        content();
+        below();
+    }
+
+    public IDisposable Card()
+    {
+        return new Scope(() => { });
     }
 
     public void Offer(PanelDrag item)

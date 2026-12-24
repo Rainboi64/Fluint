@@ -33,6 +33,8 @@ Currently these modules include :
 - [`Fluint.IO.Base`](.) is a module that opens model files with Assimp. Nothing uses it yet; importing models into a level will.
 - [`Fluint.Localization.Base`](.) is a module that implements a localization/globalization system into fluint, with expandability in mind.
 - [`Fluint.Flows.*`](articles/flows.md) are the modules for automata and simulations: an engine, general boxes to build them of, and commands.
+- [`Fluint.Chat`](articles/chat.md) is a module that lets a person write to an AI agent that builds in the level. `Fluint.Chat.Claude` is the agent for Claude, and `Fluint.Chat.Panel` the panel.
+- [`Fluint.Secrets`](articles/chat.md#keys) is a module that keeps API keys in the keychain of the system.
 - [`Fluint.Multiplayer`](articles/multiplayer.md) is a module that lets people build a level together, for now between programs on one computer.
 - [`Fluint.Networking.Loopback`](articles/networking.md) is a module that carries messages between programs on one computer.
 - [`Fluint.SDK.Base`](.) is a module that provides a toolset to make the debugging and module creation process for developers and third-parties easier.

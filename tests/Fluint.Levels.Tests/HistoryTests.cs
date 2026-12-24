@@ -57,6 +57,26 @@ public class HistoryTests
     }
 
     [Fact]
+    public void AStepInTheMiddleCanBeUndoneAlone()
+    {
+        using var level = new Level();
+        var history = level.Session.History;
+        level.Do(TwoBoxes);
+        level.Do("""{"op": "translate", "objects": ["a", "b"], "by": [0, 5, 0]}""");
+        var step = history.Undo[^1];
+        level.Do("""{"op": "translate", "objects": ["a"], "by": [0, 1, 0]}""");
+
+        var result = level.Host.Editor.Undo(level.Session, step);
+
+        Assert.Single(result.Warnings); // a was moved again later.
+        Assert.Equal((6f, 0f), (level.Info("a").Bounds!.Value.Min.Y, level.Info("b").Bounds!.Value.Min.Y));
+        Assert.Equal(2, history.Undo.Count);
+        Assert.Equal("nothing_to_undo", Assert.Throws<LevelEditException>(() => level.Host.Editor.Undo(level.Session, step)).Code);
+        level.Host.Editor.Redo(level.Session);
+        Assert.Equal(5f, level.Info("b").Bounds!.Value.Min.Y);
+    }
+
+    [Fact]
     public void ANewEditEndsTheRedoList()
     {
         using var level = new Level();
