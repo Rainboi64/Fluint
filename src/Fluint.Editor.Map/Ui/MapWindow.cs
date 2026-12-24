@@ -90,6 +90,8 @@ public sealed class MapWindow : IDisposable
         _entities = packet.ViewInstances<IReadOnlyList<string>>(modules =>
             [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Classes).Distinct(StringComparer.Ordinal)]);
         _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings), prefabs, texts, library, images);
+        var forms = packet.ViewInstances<IReadOnlyList<EntityForm>>(modules => [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms)]);
+        _controller.FormOf = name => forms.Value.FirstOrDefault(form => form.ClassName == name);
         _controller.Others.Theme = _theme.Values;
         _files = new MapFiles(workspace, documents, project, export, _controller.Say, texts);
         (_layout, _panels, _layoutChange) = (layout, panels, layout.LastChange);

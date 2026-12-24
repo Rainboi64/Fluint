@@ -84,7 +84,7 @@ public sealed class MapController : IMapContext
         Keys = keys ?? new MapKeys();
         Editor = editor;
         Documents = documents;
-        Scene = new MapScene(triangulator);
+        Scene = new MapScene(triangulator) { FormOf = name => FormOf(name) };
         Actions = new MapActions(this);
         Edit = new EditMode(this, texts);
         Inside = new InsideGroup(this, texts);
@@ -248,6 +248,13 @@ public sealed class MapController : IMapContext
         get;
         set;
     }
+
+    /// <summary>What a class of entities has, or null when nobody has described it.</summary>
+    public Func<string, EntityForm?> FormOf
+    {
+        get;
+        internal set;
+    } = _ => null;
 
     /// <summary>Opens a file of the project for the person, with the question about unsaved changes when there has to be one. Set by the window.</summary>
     public Action<string>? OpenFile

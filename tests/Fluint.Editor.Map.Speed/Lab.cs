@@ -71,7 +71,7 @@ internal sealed class Lab : IDisposable
         _looks = Packet.ViewInstances<IReadOnlyList<ViewLookEntry>>(ViewLooks.Among);
         Document = Get<ILevelDocuments>().Create();
         Session = Document.OpenSession("speed");
-        Scene = new MapScene(Get<ISolidTriangulator>());
+        Scene = NewScene();
         Renderer = NewRenderer();
     }
 
@@ -119,7 +119,7 @@ internal sealed class Lab : IDisposable
             (Document, Session) = (document, document.OpenSession("speed"));
         }
 
-        (Scene, Renderer) = (new MapScene(Get<ISolidTriangulator>()), NewRenderer());
+        (Scene, Renderer) = (NewScene(), NewRenderer());
     }
 
     public void Do(string edits)
@@ -163,6 +163,12 @@ internal sealed class Lab : IDisposable
         }
 
         return pixels;
+    }
+
+    private MapScene NewScene()
+    {
+        var forms = Packet.ViewInstances<IReadOnlyList<EntityForm>>(modules => [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms)]);
+        return new MapScene(Get<ISolidTriangulator>()) { FormOf = name => forms.Value.FirstOrDefault(form => form.ClassName == name) };
     }
 
     private MapRenderer NewRenderer()

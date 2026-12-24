@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Globalization;
 using System.Runtime.InteropServices;
 using Fluint.Editor.Map.Panels;
 using Fluint.Layer.Approvals;
@@ -489,6 +490,34 @@ public sealed class WindowTests : IDisposable
         Assert.False(Map.Edit.IsOn);
         Assert.Contains(_lab.Panels.Read("map.details").Controls, control => control.Id?.StartsWith("size", StringComparison.Ordinal) == true);
         Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));
+    }
+
+    [Fact]
+    public void ASunIsAddedLikeAnything_AndTurnedInDetails()
+    {
+        Box("crate", new V3(0, 0, 0), new V3(2, 2, 2));
+        Map.Actions.AddEntity("sun");
+        _lab.Frame(4);
+        var sun = Assert.Single(Session.SelectedObjects());
+        Assert.True(Session.Document.PoseOf(sun).Position.Y > 2); // Above all that is there, so that it is easy to find.
+        Assert.Equal(325, ValueOf("compass."), 1);
+        Assert.Equal(-50, ValueOf("slope."), 1);
+
+        var steps = Session.History.Undo.Count;
+        _lab.Panels.Set("map.details", Control("map.details", "compass.").Id!, "90");
+        _lab.Frame(4);
+        Assert.Equal(steps + 1, Session.History.Undo.Count);
+        Assert.Equal(90, ValueOf("compass."), 1);
+        Assert.Equal(-50, ValueOf("slope."), 1);
+
+        _lab.Panels.Set("map.details", _lab.Panels.Read("map.details").Controls.First(control => control.Label == "Strength").Id!, "2");
+        _lab.Frame(4);
+        Assert.Equal("2", Session.Document.Registry.Get<EntityClass>(sun).Properties["intensity"]);
+
+        double ValueOf(string start)
+        {
+            return Convert.ToDouble(Control("map.details", start).Value, CultureInfo.InvariantCulture);
+        }
     }
 
     [Fact]

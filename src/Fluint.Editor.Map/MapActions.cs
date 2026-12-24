@@ -276,8 +276,14 @@ public sealed class MapActions(MapController map)
         var position = map.Session.Grid.SnapPoint(map.View.Kind is LevelView.Top or LevelView.Perspective
             ? new Vector3(target.X, 0, target.Z)
             : target);
+        var form = map.FormOf(className);
+        if (form?.StartsAbove == true && map.Scene.VisibleBounds() is { } level)
+        {
+            position.Y = MathF.Ceiling(level.Max.Y) + 1;
+        }
+
         if (map.ExecuteJson(LevelJson.Serialize(new Dictionary<string, object>
-                { ["op"] = "create_entity", ["class"] = className, ["position"] = position })) is { } result)
+                { ["op"] = "create_entity", ["class"] = className, ["position"] = position, ["rotation"] = form?.FirstRotation ?? Vector3.Zero })) is { } result)
         {
             map.Session.Selection = SelectTool.Outermost(map, result);
         }
