@@ -11,6 +11,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Levels.Operations.Geometry;
 
@@ -55,6 +56,10 @@ internal static class ObjectMapping
                 context.Place(entity, place, objects);
                 context.Set(entity, link.WithFactor(factor));
             }
+            else if (registry.Has<Joint>(entity))
+            {
+                MapJoint(context, entity, pose, map, mirrors);
+            }
             else if (context.Document.TryGetSolid(entity, out var solid))
             {
                 var (shape, moved) = solid.Map(pose, map, mirrors);
@@ -65,6 +70,49 @@ internal static class ObjectMapping
             {
                 context.Place(entity, pose with { Position = map(pose.Position).ToVector3() }, objects);
             }
+        }
+    }
+
+    // The axis turns with the part, and what is measured across it grows with the part.
+    private static void MapJoint(IEditContext context, Entity entity, Pose pose, Func<Double3, Double3> map, bool mirrors)
+    {
+        var registry = context.Document.Registry;
+        var middle = map(pose.Position);
+        var (along, across) = (Side(new Double3(0, 1, 0)), Side(new Double3(1, 0, 0)));
+
+        // In a mirror everything turns the other way, and an axis that is turned around says exactly that.
+        var place = new Pose(middle.ToVector3(), Pose.RotationFromAxes(mirrors ? -along : along, across));
+        context.Set(entity, place);
+        if (registry.TryGet<GearPair>(entity, out var gears))
+        {
+            context.Set(entity, gears with { Other = Offset(gears.Other) });
+        }
+
+        if (registry.TryGet<Cable>(entity, out var cable))
+        {
+            var factor = (float)across.Length;
+            context.Set(entity, cable with { Other = Offset(cable.Other), Radius = cable.Radius * factor, OnRadius = cable.OnRadius * factor });
+        }
+
+        if (registry.TryGet<Joint>(entity, out var joint) && joint.Kind == JointKind.Slider)
+        {
+            var factor = (float)along.Length;
+            if (registry.TryGet<JointLimits>(entity, out var limits))
+            {
+                context.Set(entity, new JointLimits(limits.Least * factor, limits.Most * factor));
+            }
+        }
+
+        return;
+
+        Double3 Side(Double3 own)
+        {
+            return map(pose.Position + pose.DirectionToWorld(own)) - middle;
+        }
+
+        Vector3 Offset(Vector3 own)
+        {
+            return place.DirectionToLocal(map(pose.Position + pose.DirectionToWorld(own)) - middle).ToVector3();
         }
     }
 

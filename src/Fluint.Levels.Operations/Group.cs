@@ -101,7 +101,7 @@ public sealed class Ungroup : LevelOperation<UngroupRequest>
             }
 
             var outer = document.GroupOf(group);
-            foreach (var member in document.MembersOf(group))
+            foreach (var member in document.MembersOf(group).Where(member => document.KindOf(member) != LevelObjectKind.Joint))
             {
                 if (outer is { } around)
                 {

@@ -85,7 +85,7 @@ public sealed class DetachCopy : LevelOperation<DetachCopyRequest>
 
         foreach (var part in parts)
         {
-            if (source.GroupOf(part) is { } group)
+            if (source.KindOf(part) != LevelObjectKind.Joint && source.GroupOf(part) is { } group)
             {
                 context.Set(ids[source.IdOf(part)], new GroupMember(document.IdOf(ids[source.IdOf(group)])));
             }
