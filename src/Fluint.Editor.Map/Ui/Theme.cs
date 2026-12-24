@@ -30,6 +30,9 @@ internal sealed class Theme(ThemeValues values)
         private set;
     } = new(values);
 
+    /// <summary>For colours that say themselves what they are in the theme.</summary>
+    public ThemeValues Values => _values;
+
     /// <summary>Between two things next to each other.</summary>
     public float Space => _values[ThemeSize.ItemSpacing].X;
 

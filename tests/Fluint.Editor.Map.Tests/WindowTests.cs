@@ -47,6 +47,29 @@ public sealed class WindowTests : IDisposable
         _lab.Dispose();
     }
 
+    [Fact]
+    public void AClickOnWhoIsHereFollowsThemOrHidesThem()
+    {
+        var place = new Vector2(1600 - 30, 15);
+        Assert.Equal("Points at 1 2 3: stairs here?.", _lab.Ask("level-point", new { at = (float[])[1, 2, 3], note = "stairs here?" }).Message);
+        _lab.Frame(3);
+        Assert.Equal("claude", Assert.Single(Map.Others.All).Name);
+
+        _lab.Click(place);
+        _lab.Find(place.X - 20, 30, 80, () => ImGui.IsAnyItemHovered());
+        _lab.Down();
+        _lab.Up();
+        Assert.Same(Map.Others.All[0].Session, Map.State.Others.Following);
+
+        _lab.Click(place);
+        var first = _lab.Find(place.X - 20, 30, 80, () => ImGui.IsAnyItemHovered());
+        _lab.Move(first + new Vector2(0, 26));
+        _lab.Down();
+        _lab.Up();
+        Assert.True(Map.State.Others.AreHidden);
+        Assert.Null(Map.State.Others.Following);
+    }
+
     private void Box(string name, V3 min, V3 max)
     {
         var result = Map.Editor.ExecuteJson(Session, LevelJson.Serialize(new { op = "create_box", name, min, max }));

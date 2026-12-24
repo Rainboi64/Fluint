@@ -39,6 +39,7 @@ Currently these modules include :
 - [`Fluint.Commander`](articles/commander.md) is a module with the box that finds everything, runs every command and asks the AI agent.
 - [`Fluint.Secrets`](articles/chat.md#keys) is a module that keeps API keys in the keychain of the system.
 - [`Fluint.Multiplayer`](articles/multiplayer.md) is a module that lets people build a level together, for now between programs on one computer.
+- [Cursors of others](articles/cursors.md): where agents work in the level, and how they see where you point.
 - [`Fluint.Networking.Loopback`](articles/networking.md) is a module that carries messages between programs on one computer.
 - [`Fluint.SDK.Base`](.) is a module that provides a toolset to make the debugging and module creation process for developers and third-parties easier.
 - [`Fluint.Tasks.Base`](.) is a module for creating scheduled tasks that run at Fluint's runtime.
