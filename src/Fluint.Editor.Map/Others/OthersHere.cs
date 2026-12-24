@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Ecs;
@@ -20,7 +21,7 @@ namespace Fluint.Editor.Map.Others;
 
 /// <summary>Who else works in the level: what to call them, their colours, where their cursors are now and what glows because of them.</summary>
 /// <remarks>
-///     It reads <see cref="LevelSession.Work" /> of everybody and keeps only what is about the screen, so nothing is lost when
+///     It reads the <see cref="LevelWork" /> of everybody and keeps only what is about the screen, so nothing is lost when
 ///     the module is replaced. It draws over the finished pictures of the views, which are not drawn again for it. While nobody
 ///     else is here it does nothing.
 /// </remarks>
@@ -41,6 +42,7 @@ public sealed class OthersHere(MapController map, ILocalizationManager? texts)
     private readonly List<Somebody> _all = [];
     private readonly KeepInSight _camera = new(map, texts);
     private readonly Marks _marks = new(map);
+    private readonly Held _held = new(map);
     private readonly List<(Vector2 From, Vector2 To)> _tags = [];
     private long _now, _pointedAt;
     private (LevelView, Vector2, LevelCamera) _pointed;
@@ -60,21 +62,14 @@ public sealed class OthersHere(MapController map, ILocalizationManager? texts)
             }
 
             field = value;
-            var taken = new List<uint>();
-            foreach (var other in _all)
+            var done = new List<Somebody>();
+            foreach (var other in _all.OrderBy(other => !other.IsElsewhere))
             {
-                other.Rgb = Colors.Choose(value, taken);
-                other.Ink = Colors.InkOn(other.Rgb, value);
-                taken.Add(other.Rgb);
+                Colour(other, done);
+                done.Add(other);
             }
         }
     } = new();
-
-    /// <summary>What to call somebody. Two agents with the same name differ by a number.</summary>
-    public string NameOf(LevelSession session)
-    {
-        return _all.Find(other => other.Session == session)?.Name ?? ShortNameOf(session);
-    }
 
     /// <summary>Once per frame.</summary>
     /// <param name="now">See <see cref="LevelWork.Now" />.</param>
@@ -83,13 +78,13 @@ public sealed class OthersHere(MapController map, ILocalizationManager? texts)
     {
         _now = now;
         ShowOwnPointer();
-        FollowSessions();
+        FollowPeople();
         foreach (var other in _all)
         {
-            if (other.Session.Work.Version != other.Version)
+            if (other.Work.Version != other.Version)
             {
-                other.Version = other.Session.Work.Version;
-                if (other.Session.Work.Pointer is { } pointer && !ReferenceEquals(pointer, other.Pointer))
+                other.Version = other.Work.Version;
+                if (other.Work.Pointer is { } pointer && !ReferenceEquals(pointer, other.Pointer))
                 {
                     // From wherever it is at this moment, so a hundred quick edits make one movement and not a queue of them.
                     (other.From, other.Pointer, other.Since) = (other.PlaceAt(now) ?? pointer.Position, pointer, now);
@@ -100,10 +95,11 @@ public sealed class OthersHere(MapController map, ILocalizationManager? texts)
         }
 
         _marks.Update(now);
+        _held.Update(_all);
         _camera.Update(seconds);
     }
 
-    /// <summary>Draws the cursors and what glows over one view.</summary>
+    /// <summary>Draws the cursors, what glows and what is held over one view.</summary>
     public void Draw(IMapPainter painter)
     {
         if (_all.Count == 0 || map.State.Others.AreHidden)
@@ -112,11 +108,14 @@ public sealed class OthersHere(MapController map, ILocalizationManager? texts)
         }
 
         _marks.Draw(painter, _now);
+        _held.Draw(painter);
         _tags.Clear();
         var own = map.HasPointer && map.View.Kind == painter.View.Kind ? map.Pointer : (Vector2?)null;
         foreach (var other in _all)
         {
-            if (other.PlaceAt(_now) is { } place && other.OpacityAt(_now) is > 0 and var opacity)
+            // Who points in a flat view says nothing about the depth, so only the views of that direction can show it.
+            var isShown = other.Pointer?.View is null or LevelView.Perspective || other.Pointer.View == painter.View.Kind;
+            if (isShown && other.PlaceAt(_now) is { } place && other.OpacityAt(_now) is > 0 and var opacity)
             {
                 Cursor.Draw(painter, place, other, opacity, own, _tags);
             }
@@ -144,29 +143,77 @@ public sealed class OthersHere(MapController map, ILocalizationManager? texts)
         map.Session.Work.PointAt(place, null, view.Kind, there);
     }
 
-    private void FollowSessions()
+    // The other users of this program, and in a shared level everybody at the other ones.
+    private void FollowPeople()
     {
-        var sessions = map.Document.Sessions;
-        _all.RemoveAll(other => !sessions.Contains(other.Session) || !IsHere(other.Session));
-        if (sessions.Count == _all.Count + 1)
+        var (sessions, people) = (map.Document.Sessions, map.Document.Sharing?.People ?? []);
+        if (_all.Count == 0 && sessions.Count < 2 && people.Length < 2)
         {
             return;
         }
 
-        foreach (var session in sessions)
+        var here = new List<Somebody>();
+        foreach (var session in sessions.Where(session => session != map.Session && IsHere(session)))
         {
-            if (session == map.Session || !IsHere(session) || _all.Exists(other => other.Session == session))
+            Add(session.Work, session.Kind == LevelUserKind.Agent, null, ShortNameOf(session), session.Selection.Objects);
+        }
+
+        foreach (var person in people)
+        {
+            // An agent is here once it has done something. The person comes first, and their agent has the same colour.
+            if (map.Document.Sharing!.WorkOf(person.Number, false) is { } work)
             {
-                continue;
+                Add(work, false, person, person.Name, person.Presence.Selected);
             }
 
-            // The lowest number and a colour that nobody has. So those who are here keep theirs when somebody comes or goes.
-            var name = ShortNameOf(session);
-            var number = Enumerable.Range(1, _all.Count + 1).First(free =>
-                !_all.Exists(other => string.Equals(other.Name, Numbered(name, free), StringComparison.OrdinalIgnoreCase)));
-            var color = Colors.Choose(Theme, [.. _all.Select(other => other.Rgb)]);
-            _all.Add(new Somebody(session, Numbered(name, number)) { Rgb = color, Ink = Colors.InkOn(color, Theme) });
+            if (map.Document.Sharing.WorkOf(person.Number, true) is { Pointer: not null } agent && _now - agent.Seen < Gone)
+            {
+                Add(agent, true, person, person.NameOf(true), person.AgentPresence.Selected);
+            }
         }
+
+        _all.Clear();
+        _all.AddRange(here);
+        return;
+
+        void Add(LevelWork work, bool isAgent, LevelPerson? person, string name, IReadOnlyList<StableId> selected)
+        {
+            var known = _all.Find(other => other.Work == work);
+            if (known == null)
+            {
+                // The lowest number and a colour that nobody has. So those who are here keep theirs when somebody comes or goes.
+                var others = _all.Union(here).ToList();
+                var number = Enumerable.Range(1, others.Count + 1).First(free =>
+                    !others.Exists(other => string.Equals(other.Name, Numbered(name, free), StringComparison.OrdinalIgnoreCase)));
+                known = new Somebody(work, Numbered(name, number), isAgent, person);
+                if (person == null)
+                {
+                    Colour(known, others);
+                }
+                else
+                {
+                    // Everybody in a shared level should see the same colours, so an agent that nobody else sees like this makes room.
+                    var elsewhere = others.Where(other => other.IsElsewhere).ToList();
+                    Colour(known, elsewhere);
+                    foreach (var agent in others.Where(other => !other.IsElsewhere && Colors.Between(other.Rgb, known.Rgb) < Colors.FromOthers))
+                    {
+                        Colour(agent, [known, .. others.Where(other => other != agent)]);
+                    }
+                }
+            }
+
+            known.Selected = selected;
+            here.Add(known);
+        }
+    }
+
+    private void Colour(Somebody one, IReadOnlyCollection<Somebody> others)
+    {
+        var family = one.Person == null ? null : others.FirstOrDefault(other => other.Person?.Number == one.Person.Number);
+        var wanted = one.Person != null && uint.TryParse(one.Person.Color.AsSpan().TrimStart('#'), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var rgb)
+            ? rgb : (uint?)null;
+        one.Rgb = family?.Rgb ?? Colors.Choose(Theme, [.. others.Select(other => other.Rgb)], wanted);
+        one.Ink = Colors.InkOn(one.Rgb, Theme);
     }
 
     private bool IsHere(LevelSession session)
@@ -188,13 +235,25 @@ public sealed class OthersHere(MapController map, ILocalizationManager? texts)
 }
 
 /// <summary>Somebody else in the level, as the views show them.</summary>
-public sealed class Somebody(LevelSession session, string name)
+public sealed class Somebody(LevelWork work, string name, bool isAgent, LevelPerson? person)
 {
-    public LevelSession Session => session;
+    /// <summary>What they do. It is also what tells them apart from everybody else.</summary>
+    public LevelWork Work => work;
+
+    /// <summary>Whether they sit at another program, or work for somebody who does.</summary>
+    public bool IsElsewhere => person != null;
+
+    internal LevelPerson? Person => person;
+
+    public IReadOnlyList<StableId> Selected
+    {
+        get;
+        internal set;
+    } = [];
 
     public string Name => name;
 
-    public bool IsAgent => session.Kind == LevelUserKind.Agent;
+    public bool IsAgent => isAgent;
 
     public CanvasColor Color => CanvasColor.FromData(Rgb);
 

@@ -34,7 +34,7 @@ Currently these modules include :
 - [`Fluint.Localization.Base`](.) is a module that implements a localization/globalization system into fluint, with expandability in mind.
 - [`Fluint.Flows.*`](articles/flows.md) are the modules for automata and simulations: an engine, general boxes to build them of, commands, and the [panel](articles/flow-panel.md) to draw them in.
 - [`Fluint.Growing`](articles/living-things.md) grows objects such as trees from a flow and keeps them alive. [The brush](articles/brush.md) paints with them.
-- [`Fluint.Chat`](articles/chat.md) is a module that lets a person write to an AI agent that builds in the level. `Fluint.Chat.Claude` is the agent for Claude, and `Fluint.Chat.Panel` the panel.
+- [`Fluint.Chat`](articles/chat.md) is a module that lets a person write to an AI agent that builds in the level. `Fluint.Chat.Claude` is the agent for Claude, `Fluint.Chat.Connected` lets an agent answer that you run yourself, and `Fluint.Chat.Panel` the panel.
 - [`Fluint.Levels.Looks`](articles/view-looks.md) is a module with the ways a view can draw a level: lines, X-ray, blueprint, sketch and more.
 - [`Fluint.Commander`](articles/commander.md) is a module with the box that finds everything, runs every command and asks the AI agent.
 - [`Fluint.Secrets`](articles/chat.md#keys) is a module that keeps API keys in the keychain of the system.

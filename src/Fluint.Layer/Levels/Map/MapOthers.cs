@@ -19,10 +19,10 @@ public sealed class MapOthers
     }
 
     /// <summary>
-    ///     Whose place the 3D view keeps in sight, or null. The person chooses it and it ends when they move the camera. No
+    ///     The <see cref="LevelSession.Work" /> of whoever's place the 3D view keeps in sight, or null. The person chooses it and it ends when they move the camera. No
     ///     command sets it, because an agent has no business moving a person's camera this way.
     /// </summary>
-    public LevelSession? Following
+    public LevelWork? Following
     {
         get;
         set;

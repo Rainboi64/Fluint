@@ -267,16 +267,11 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
     private static Dictionary<StableId, string> Others(MapController map)
     {
         var found = new Dictionary<StableId, string>();
-        if (map.Document.Sessions.Count < 2)
+        foreach (var other in map.Others.All)
         {
-            return found;
-        }
-
-        foreach (var session in map.Document.Sessions.Where(session => session != map.Session))
-        {
-            foreach (var id in session.Selection.Objects)
+            foreach (var id in other.Selected)
             {
-                found.TryAdd(id, map.Others.NameOf(session));
+                found.TryAdd(id, other.Name);
             }
         }
 

@@ -32,6 +32,11 @@ public interface IChatAgent : IModule
     /// <summary>What the person has to type in before this can answer, or null. The chat asks for it.</summary>
     ChatKey? Key => null;
 
+    /// <summary>
+    ///     For an agent that is not always there: whether it could answer now. Null when that is no question. Asked on every frame.
+    /// </summary>
+    ChatAgentState? State => null;
+
     /// <summary>Answers one message. The answer is complete when the task is.</summary>
     /// <param name="answer">What was asked, and where the answer goes.</param>
     /// <param name="stop">
@@ -41,6 +46,11 @@ public interface IChatAgent : IModule
     /// <exception cref="ChatException">Tells the person what is wrong. Of any other exception they see the message as well.</exception>
     Task Answer(IAnswer answer, CancellationToken stop);
 }
+
+/// <param name="IsReady">False when a message would find nobody. The chat does not send it then.</param>
+/// <param name="Text">Who is there or what is missing, in a sentence for the person.</param>
+/// <param name="Start">A line the person can copy into a terminal to change that, or null.</param>
+public sealed record ChatAgentState(bool IsReady, string Text, string? Start = null);
 
 /// <param name="Name">The name in <see cref="Secrets.ISecrets" />, where the module reads it.</param>
 /// <param name="Label">What it is, for example <c>API key</c>.</param>

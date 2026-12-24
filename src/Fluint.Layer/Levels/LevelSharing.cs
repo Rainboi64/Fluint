@@ -50,15 +50,22 @@ public sealed record LevelPresence(ImmutableArray<StableId> Selected, string? Vi
         get;
     } = new([], null, default);
 
+    /// <summary>Where they point, or null. For everybody but the people of this program it comes from outside.</summary>
+    public LevelPointer? Pointer
+    {
+        get;
+        init;
+    }
+
     public bool Equals(LevelPresence? other)
     {
-        return other is not null && View == other.View && Camera == other.Camera
+        return other is not null && View == other.View && Camera == other.Camera && Pointer == other.Pointer
                && Selected.AsSpan().SequenceEqual(other.Selected.AsSpan());
     }
 
     public override int GetHashCode()
     {
-        return HashCode.Combine(View, Camera, Selected.Length);
+        return HashCode.Combine(View, Camera, Selected.Length, Pointer);
     }
 }
 
@@ -224,6 +231,7 @@ public sealed class LevelSharing
 
     private readonly Dictionary<StableId, LevelHold> _holds = [];
     private readonly List<LevelNotice> _notices = [];
+    private readonly Dictionary<(int Person, bool IsAgent), LevelWork> _works = [];
     private long _lastDrag;
     private long _lastNotice;
 
@@ -308,6 +316,15 @@ public sealed class LevelSharing
     public LevelPerson? Find(int number)
     {
         return People.FirstOrDefault(person => person.Number == number);
+    }
+
+    /// <summary>
+    ///     What somebody in another program does at this moment. It is the same one for as long as they are here. Null for the
+    ///     users of this program, who have a <see cref="LevelSession.Work" />, and for whoever is gone.
+    /// </summary>
+    public LevelWork? WorkOf(int person, bool isAgent)
+    {
+        return _works.GetValueOrDefault((person, isAgent));
     }
 
     public string NameOf(LevelHold hold)
@@ -447,6 +464,26 @@ public sealed class LevelSharing
         People = people;
         AllowsCopies = allowsCopies;
         Version++;
+        foreach (var key in _works.Keys.Where(key => Find(key.Person) == null).ToList())
+        {
+            _works.Remove(key);
+        }
+
+        foreach (var person in people.Where(person => person.Number != Me))
+        {
+            Show(person, false);
+            Show(person, true);
+        }
+
+        void Show(LevelPerson person, bool isAgent)
+        {
+            if (!_works.TryGetValue((person.Number, isAgent), out var work))
+            {
+                _works[(person.Number, isAgent)] = work = new LevelWork();
+            }
+
+            work.Show((isAgent ? person.AgentPresence : person.Presence).Pointer);
+        }
     }
 
     public void Tell(string text, LevelSession? session = null)
@@ -472,6 +509,7 @@ public sealed class LevelSharing
         EndReason = reason;
         People = [.. People.Where(person => person.Number == Me)];
         _holds.Clear();
+        _works.Clear();
         Outbox.Clear();
         Unconfirmed = 0;
         Tell(reason);
