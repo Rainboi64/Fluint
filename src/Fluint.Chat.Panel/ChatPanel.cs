@@ -31,9 +31,6 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
     /// <summary>Between two looks for chats that came from outside, for example with Git.</summary>
     private const long LookEvery = 5000;
 
-    // The chat that was chosen here. None for the newest one, unless the person asked for a new one.
-    private StableId _chosen;
-    private string _draft = "";
     private bool _isNew;
     private bool _changesKey;
     private bool _leavesOut;
@@ -97,12 +94,12 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
         {
             if (ui.Choice("chat", ref name, [.. names.Keys], "", placeholder: Text("new_chat", "New chat")) && names.TryGetValue(name, out var chosen))
             {
-                (_chosen, _isNew, _notice) = (chosen, false, null);
+                (World.Chosen, _isNew, _notice) = (chosen, false, null);
             }
 
             if (ui.Button("new", Text("new", "New"), hint: Text("new.hint", "Begins an empty chat. The others stay.")))
             {
-                (_chosen, _isNew, _notice) = (StableId.None, true, null);
+                (World.Chosen, _isNew, _notice) = (StableId.None, true, null);
             }
         }
     }
@@ -269,8 +266,10 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
         }
 
         var isAnswering = shown is { IsAnswering: true };
-        var isSent = ui.Compose("message", ref _draft, isAnswering ? Text("write_next", "The next message") : Text("write", "Write to {0}, Enter sends", agent));
-        if (isSent && !isAnswering && !needsKey && _draft.Trim().Length > 0)
+        var draft = World.Draft;
+        var isSent = ui.Compose("message", ref draft, isAnswering ? Text("write_next", "The next message") : Text("write", "Write to {0}, Enter sends", agent));
+        World.Draft = draft;
+        if (isSent && !isAnswering && !needsKey && draft.Trim().Length > 0)
         {
             Send(chat);
         }
@@ -358,8 +357,8 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
         var attached = _leavesOut || workspace.Current is not { } level ? [] : workspace.Map.SessionIn(level).Selection.Objects;
         Try(() =>
         {
-            chats!.Send(Need(chat), _draft, attached);
-            (_draft, _leavesOut) = ("", false);
+            chats!.Send(Need(chat), World.Draft, attached);
+            (World.Draft, _leavesOut) = ("", false);
         });
     }
 
@@ -432,9 +431,9 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
     {
         lock (World.Gate)
         {
-            if (World.Has<Agent>(_chosen))
+            if (World.Has<Agent>(World.Chosen))
             {
-                return _chosen;
+                return World.Chosen;
             }
 
             return _isNew
@@ -452,7 +451,7 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
             chat = chats!.Start(agent, model.Length == 0 ? null : model);
         }
 
-        (_chosen, _isNew) = (chat, false);
+        (World.Chosen, _isNew) = (chat, false);
         return chat;
     }
 

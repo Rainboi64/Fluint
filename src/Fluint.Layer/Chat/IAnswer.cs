@@ -30,6 +30,9 @@ public interface IAnswer
         get;
     }
 
+    /// <summary>What the person was looking at, or null when that is not known.</summary>
+    LookingAt? LookingAt => null;
+
     /// <summary>The earlier messages of this chat, oldest first.</summary>
     IReadOnlyList<ChatTurn> Before
     {
@@ -70,7 +73,8 @@ public interface IAnswer
 /// <param name="Text">Empty when an agent only ran commands, or failed at once.</param>
 /// <param name="Attached">The objects that were sent along.</param>
 /// <param name="Calls">The commands the agent ran for it. Long answers of commands are cut.</param>
-public sealed record ChatTurn(Author Author, string Text, ImmutableArray<StableId> Attached, ImmutableArray<ToolCall> Calls);
+/// <param name="LookingAt">What the person was looking at, or null.</param>
+public sealed record ChatTurn(Author Author, string Text, ImmutableArray<StableId> Attached, ImmutableArray<ToolCall> Calls, LookingAt? LookingAt = null);
 
 /// <summary>An agent cannot answer, for a reason the person can do something about. The message is shown to them as it is.</summary>
 /// <remarks>Never put a key or anything else that is secret in it: it is saved with the chat.</remarks>

@@ -1,0 +1,281 @@
+//
+// PanelOverlays.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Diagnostics;
+using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
+using ImGuiNET;
+
+namespace Fluint.UI.Base.Panels;
+
+/// <inheritdoc cref="IPanelOverlays" />
+/// <remarks>
+///     The one with the keyboard is a popup of ImGui: that already closes with a click outside, and nothing below it can be hovered. The
+///     others are windows that never take the keyboard.
+/// </remarks>
+public sealed class PanelOverlays : IPanelOverlays
+{
+    // How long the last part of fading away takes, in seconds.
+    private const float FadeTime = 0.5f;
+
+    private readonly IPanelHost _host;
+    private readonly ILogger _logger;
+    private readonly Dictionary<string, (string News, double Age)> _news = new(StringComparer.Ordinal);
+    private readonly InstancedView<IReadOnlyList<IPanelOverlay>> _overlays;
+    private readonly ITheme _theme;
+    private string? _box;
+
+    public PanelOverlays(ModulePacket packet, IPanelHost host, ITheme theme, ILogger logger)
+    {
+        (_host, _theme, _logger) = (host, theme, logger);
+        _overlays = packet.ViewInstances<IReadOnlyList<IPanelOverlay>>(modules => [.. modules.OfType<IPanelOverlay>()]);
+    }
+
+    public bool HasKeyboard => _box != null || _overlays.Value.Any(overlay => IsOpen(overlay) && PlaceOf(overlay).TakesKeyboard);
+
+    private PanelHand? Hand => (_host as PanelHost)?.Hand;
+
+    public bool Has(string overlay)
+    {
+        return _overlays.Value.Any(known => known.Id == overlay);
+    }
+
+    public bool Toggle(string overlay)
+    {
+        if (_overlays.Value.FirstOrDefault(known => known.Id == overlay) is not { } found)
+        {
+            return false;
+        }
+
+        Try(found, () =>
+        {
+            if (found.IsOpen)
+            {
+                found.Close();
+            }
+            else
+            {
+                found.Open();
+            }
+        });
+        return true;
+    }
+
+    public void Draw(Layer.Mathematics.Vector2 position, Layer.Mathematics.Vector2 size, bool isHeld = false)
+    {
+        var (corner, space) = (new Vector2(position.X, position.Y), new Vector2(size.X, size.Y));
+        var open = _overlays.Value.Where(IsOpen).Select(overlay => (Overlay: overlay, Place: PlaceOf(overlay))).ToList();
+        foreach (var (overlay, place) in open.Where(entry => !entry.Place.TakesKeyboard))
+        {
+            DrawLine(overlay, place, corner, space, isHeld);
+        }
+
+        foreach (var id in _news.Keys.Except(open.Select(entry => entry.Overlay.Id)).ToList())
+        {
+            _news.Remove(id);
+        }
+
+        // Only one can have the keyboard. The one that has it keeps it.
+        var boxes = open.Where(entry => entry.Place.TakesKeyboard).ToList();
+        var (box, where) = boxes.FirstOrDefault(entry => entry.Overlay.Id == _box) is { Overlay: not null } same ? same : boxes.FirstOrDefault();
+        foreach (var (other, _) in boxes.Where(entry => entry.Overlay != box))
+        {
+            Try(other, other.Close);
+        }
+
+        if (_box != null && _box != box?.Id)
+        {
+            Shut();
+        }
+
+        if (box != null)
+        {
+            DrawBox(box, where, corner, space, isHeld);
+        }
+    }
+
+    private void DrawBox(IPanelOverlay overlay, OverlayPlace place, Vector2 corner, Vector2 size, bool isHeld)
+    {
+        var name = NameOf(overlay.Id);
+        if (_box == null)
+        {
+            _box = overlay.Id;
+            Hand?.Lend();
+            ImGui.OpenPopup(name);
+        }
+        else if (isHeld || !ImGui.IsPopupOpen(name))
+        {
+            // The person clicked somewhere else, or something more important came up.
+            Try(overlay, overlay.Close);
+            Shut();
+            return;
+        }
+
+        var width = MathF.Min(place.Width, size.X - 32);
+        SetPlace(place, corner, size);
+        ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0), new Vector2(width, MathF.Max(size.Y - place.Distance - 32, 80)));
+        if (!ImGui.BeginPopup(name, ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings))
+        {
+            return;
+        }
+
+        _host.Draw(overlay.Id);
+        if (ImGui.IsKeyPressed(ImGuiKey.Escape, false))
+        {
+            Try(overlay, overlay.Close);
+        }
+
+        if (!IsOpen(overlay))
+        {
+            ImGui.CloseCurrentPopup();
+            GiveBack();
+        }
+
+        ImGui.EndPopup();
+    }
+
+    // Closed with its key, or its module is gone. Only from inside can a popup be closed.
+    private void Shut()
+    {
+        if (ImGui.BeginPopup(NameOf(_box!)))
+        {
+            ImGui.CloseCurrentPopup();
+            ImGui.EndPopup();
+        }
+
+        GiveBack();
+    }
+
+    private void GiveBack()
+    {
+        _box = null;
+        Hand?.GiveBack();
+    }
+
+    private void DrawLine(IPanelOverlay overlay, OverlayPlace place, Vector2 corner, Vector2 size, bool isHeld)
+    {
+        var (news, age) = _news.GetValueOrDefault(overlay.Id, (place.News, 0));
+        age = news == place.News ? age : 0;
+        var left = place.Fades is { } time ? (float)(time.TotalSeconds - age) : float.MaxValue;
+        if (left <= 0)
+        {
+            _news.Remove(overlay.Id);
+            Try(overlay, overlay.Close);
+            return;
+        }
+
+        SetPlace(place, corner, size);
+        if (place.Width > 0)
+        {
+            var width = MathF.Min(place.Width, size.X - 32);
+            ImGui.SetNextWindowSizeConstraints(new Vector2(width, 0), new Vector2(width, size.Y / 2));
+        }
+
+        var theme = _theme.Current;
+        ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(left / FadeTime, 0.02f, 1));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12, 7));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, theme[ThemeSize.PopupRounding].X);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, theme[ThemeSize.PopupBorderSize].X);
+        ImGui.PushStyleColor(ImGuiCol.WindowBg, ImGui.GetStyle().Colors[(int)ImGuiCol.PopupBg]);
+        ImGui.Begin(NameOf(overlay.Id), ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoSavedSettings
+                                        | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.AlwaysAutoResize);
+        ImGui.PopStyleColor();
+        ImGui.PopStyleVar(3);
+        if (!ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup))
+        {
+            // A panel that was clicked comes to the front. A menu that is open stays above.
+            Native.BringToFront(Native.CurrentWindow());
+        }
+
+        if (place.Mark is { } mark)
+        {
+            var at = ImGui.GetCursorScreenPos();
+            ImGui.GetWindowDrawList().AddCircleFilled(at + new Vector2(4, ImGui.GetFrameHeight() / 2), 3.5f, ImGuiTheme.PackedColorOf(theme[mark], ImGui.GetStyle().Alpha));
+            ImGui.Indent(18);
+        }
+
+        ImGui.BeginDisabled(isHeld);
+        if (_host is PanelHost host)
+        {
+            host.Draw(overlay.Id, default, place.Width <= 0);
+        }
+        else
+        {
+            _host.Draw(overlay.Id);
+        }
+
+        ImGui.EndDisabled();
+        var isWatched = isHeld || ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem);
+        ImGui.End();
+        ImGui.PopStyleVar();
+        _news[overlay.Id] = (place.News, isWatched ? 0 : age + ImGui.GetIO().DeltaTime);
+    }
+
+    private static void SetPlace(OverlayPlace place, Vector2 corner, Vector2 size)
+    {
+        var isTop = place.Edge == OverlayEdge.Top;
+        ImGui.SetNextWindowPos(corner + new Vector2(MathF.Round(size.X / 2), isTop ? place.Distance : size.Y - place.Distance), ImGuiCond.Always,
+            new Vector2(0.5f, isTop ? 0 : 1));
+    }
+
+    private static string NameOf(string overlay)
+    {
+        return $"###overlay/{overlay}";
+    }
+
+    private bool IsOpen(IPanelOverlay overlay)
+    {
+        var isOpen = false;
+        Try(overlay, () => isOpen = overlay.IsOpen);
+        return isOpen;
+    }
+
+    private OverlayPlace PlaceOf(IPanelOverlay overlay)
+    {
+        var place = new OverlayPlace(OverlayEdge.Top, 84, 500);
+        Try(overlay, () => place = overlay.Place);
+        return place;
+    }
+
+    // Code of a module: what goes wrong there must not take the window with it.
+    private void Try(IPanelOverlay overlay, Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception exception)
+        {
+            _logger.Error("The overlay {0} failed: {1}", overlay.GetType().Name, exception.ToString());
+        }
+    }
+
+    // Not in the public part of ImGui: which window is in front can only be changed there together with the keyboard.
+    private static class Native
+    {
+        public static readonly WindowFunction CurrentWindow = Find<WindowFunction>("igGetCurrentWindow");
+        public static readonly FrontFunction BringToFront = Find<FrontFunction>("igBringWindowToDisplayFront");
+
+        private static T Find<T>(string name) where T : Delegate
+        {
+            return Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(NativeLibrary.Load("cimgui", typeof(ImGui).Assembly, null), name));
+        }
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate IntPtr WindowFunction();
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate void FrontFunction(IntPtr window);
+    }
+}

@@ -170,13 +170,19 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
                 World.Set(question, new Attached([.. attached]));
             }
 
+            var looking = LookingAt.Now(_workspace);
+            if (looking is { } seen)
+            {
+                World.Set(question, seen);
+            }
+
             var id = World.Add(chat, new Message(""));
             World.Set(id, new Author(module.Name, true));
             World.Set(id, new Answering());
             World.Remove<StopRequested>(chat);
             _files.Save(chat);
 
-            var answer = new RunningAnswer(this, chat, id, CommandCaller.Agent(module.Name, chat.ToString()), text, [.. attached], before,
+            var answer = new RunningAnswer(this, chat, id, CommandCaller.Agent(module.Name, chat.ToString()), text, [.. attached], looking, before,
                 World.Get<Model>(chat)?.Name ?? "");
             Begin(answer, module);
             return id;
@@ -743,6 +749,6 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
     {
         return World.ChildrenOf(chat).Select(id => new ChatTurn(World.Get<Author>(id) ?? default, World.Get<Message>(id)?.Text ?? "",
             World.Get<Attached>(id)?.Objects ?? [],
-            [.. World.ChildrenOf(id).Select(child => World.Get<ToolCall>(child)).OfType<ToolCall>()])).ToList();
+            [.. World.ChildrenOf(id).Select(child => World.Get<ToolCall>(child)).OfType<ToolCall>()], World.Get<LookingAt>(id))).ToList();
     }
 }

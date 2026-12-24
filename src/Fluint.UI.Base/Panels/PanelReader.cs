@@ -136,6 +136,18 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
         return true;
     }
 
+    public SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false)
+    {
+        Claim(id);
+        var control = Add(new PanelControl(PanelControlKind.TextField, id, LabelOf(id, null)) { Value = text, Hint = placeholder });
+        return TextFor(control) is { } wanted && IsOneLine(wanted) && Take(ref text, wanted) ? SearchKey.Typed : SearchKey.None;
+    }
+
+    public bool Link(string id, string text, ThemeColor color = ThemeColor.Accent, string? hint = null)
+    {
+        return Button(id, text, hint: hint);
+    }
+
     public bool Secret(string id, out string value, string? label = null, string? placeholder = null)
     {
         Claim(id);

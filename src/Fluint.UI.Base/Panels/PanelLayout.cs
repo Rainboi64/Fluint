@@ -146,7 +146,7 @@ public sealed class PanelLayout : IPanelLayout
                 : Keep(With(PanelTree.Front(all, panel)), $"{by} brought {title} to the front.", $"showing {title}");
         }
 
-        if (_host.Panels.All(known => known.Id != panel))
+        if (Placeable.All(known => known.Id != panel))
         {
             throw Missing(panel);
         }
@@ -163,7 +163,7 @@ public sealed class PanelLayout : IPanelLayout
             return Open(panel, by);
         }
 
-        if (_host.Panels.All(known => known.Id != panel))
+        if (Placeable.All(known => known.Id != panel))
         {
             throw Missing(panel);
         }
@@ -174,7 +174,7 @@ public sealed class PanelLayout : IPanelLayout
             return Open(panel, by);
         }
 
-        if (!all.Has(view) && _host.Panels.All(known => known.Id != view))
+        if (!all.Has(view) && Placeable.All(known => known.Id != view))
         {
             throw Missing(view);
         }
@@ -188,7 +188,7 @@ public sealed class PanelLayout : IPanelLayout
         var all = Arrangement;
         if (PanelTree.SpotOf(all, panel) is not { } spot)
         {
-            return _host.Panels.Any(known => known.Id == panel) ? null : throw Missing(panel);
+            return Placeable.Any(known => known.Id == panel) ? null : throw Missing(panel);
         }
 
         var without = all.Instead.ContainsKey(panel) ? PanelTree.WithoutBeside(all, panel) : PanelTree.Without(all, panel);
@@ -199,7 +199,7 @@ public sealed class PanelLayout : IPanelLayout
     public LayoutChange? Move(string panel, PanelSide side, string? beside, string by)
     {
         var all = Arrangement;
-        if (!all.Has(panel) && _host.Panels.All(known => known.Id != panel))
+        if (!all.Has(panel) && Placeable.All(known => known.Id != panel))
         {
             throw Missing(panel);
         }
@@ -255,10 +255,13 @@ public sealed class PanelLayout : IPanelLayout
         _dock.Draw(frame);
     }
 
+    // What lies over the others has no place among them.
+    private IEnumerable<PanelInfo> Placeable => _host.Panels.Where(panel => !panel.IsOverlay);
+
     /// <summary>What a panel is called, also when its module is gone.</summary>
     internal string TitleOf(string panel)
     {
-        return TitleOf(panel, _host.Panels.FirstOrDefault(known => known.Id == panel));
+        return TitleOf(panel, Placeable.FirstOrDefault(known => known.Id == panel));
     }
 
     internal string TitleOf(string panel, PanelInfo? found)
@@ -268,7 +271,7 @@ public sealed class PanelLayout : IPanelLayout
 
     internal bool IsView(string panel)
     {
-        return _host.Panels.Any(known => known.Id == panel && known.IsView);
+        return Placeable.Any(known => known.Id == panel && known.IsView);
     }
 
     /// <summary>The person did something with the mouse, and it is on the screen already.</summary>
@@ -374,7 +377,7 @@ public sealed class PanelLayout : IPanelLayout
 
     private PanelException Missing(string panel)
     {
-        return new PanelException($"There is no panel \"{panel}\". There are: {string.Join(", ", _host.Panels.Select(known => known.Id))}.");
+        return new PanelException($"There is no panel \"{panel}\". There are: {string.Join(", ", Placeable.Select(known => known.Id))}.");
     }
 
     private static bool Same(string? one, string? other)
