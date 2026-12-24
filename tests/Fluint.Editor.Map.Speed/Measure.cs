@@ -201,18 +201,9 @@ internal static class Measure
     public static void Looks(string backend, string? project, string? level, int pieces, int frames, string? only)
     {
         using var lab = new Lab(backend, project);
-        if (level != null)
-        {
-            lab.Restart(lab.Get<ILevelDocuments>().Open(level));
-            lab.Get<IPrefabs>().Update(lab.Document, TimeSpan.MaxValue);
-        }
-        else
-        {
-            Scenes.Forest(lab.Document, pieces, 1000, 8);
-        }
-
+        LookPictures.Open(lab, level ?? "forest", pieces);
         var bounds = lab.Document.Bounds()!.Value;
-        Console.WriteLine($"{backend}, {level ?? $"forest of {pieces:#,0} pieces"}, {Size.X * Scale}x{Size.Y * Scale}, processor / graphics card in ms");
+        Console.WriteLine($"{backend}, {(level is null or "forest" ? $"forest of {pieces:#,0} pieces" : Path.GetFileName(level))}, {Size.X * Scale}x{Size.Y * Scale}, processor / graphics card in ms, where it does not say that: processor and both together");
         Console.WriteLine($"  {"",-12}{"3D",18}{"top",18}{"front",18}{"four views",18}{"standing still",18}");
         foreach (var look in lab.Looks.Select(entry => entry.Name).Prepend(ViewLooks.Materials).Where(name => only == null || only.Split(',').Contains(name)))
         {
@@ -251,7 +242,7 @@ internal static class Measure
 
         string Time(Action<int> frame)
         {
-            var (cpu, gpu) = (new List<double>(), new List<double>());
+            var (cpu, gpu, all) = (new List<double>(), new List<double>(), new List<double>());
             for (var i = 0; i < frames; i++)
             {
                 lab.Finish();
@@ -259,10 +250,11 @@ internal static class Measure
                 frame(i + 1);
                 cpu.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
                 lab.Finish();
+                all.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
                 gpu.Add(lab.GpuMilliseconds - before);
             }
 
-            return $"{Middle(cpu):0.0} / {Middle(gpu):0.0}";
+            return Middle(gpu) is > 0 and var card ? $"{Middle(cpu):0.0} / {card:0.0}" : $"{Middle(cpu):0.0} ({Middle(all):0.0})";
         }
     }
 
