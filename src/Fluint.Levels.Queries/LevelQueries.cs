@@ -211,19 +211,31 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         }
     }
 
+    public double SharedVolume(Solid first, Pose firstPose, Solid second, Pose secondPose)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        return first.Topology.IsClosed && second.Topology.IsClosed && SharedVolume(Triangles(first, firstPose), Triangles(second, secondPose)) is { } volume ? Math.Round(volume, 6) : 0;
+    }
+
+    private static double? SharedVolume(IReadOnlyList<Triangle> a, IReadOnlyList<Triangle> b)
+    {
+        var shared = SolidComparison.SharedVolume(a, b);
+
+        // Walls that touch can overlap by a rounding error. Spread over their whole surface that is a volume, so
+        // compare with the volume of a layer as thin as the tolerance.
+        var smaller = Math.Min(a.Sum(t => t.AreaVector.Length), b.Sum(t => t.AreaVector.Length));
+        return shared > smaller / 2 * Solid.Tolerance ? shared : null;
+    }
+
     private static SolidRelationInfo Compare(Surface a, Surface b, Func<LevelBounds?> common)
     {
         double? shared = null;
         if (a.Closed && b.Closed)
         {
-            shared = SolidComparison.SharedVolume(a.Triangles, b.Triangles);
-
-            // Walls that touch can overlap by a rounding error. Spread over their whole surface that is a volume, so
-            // compare with the volume of a layer as thin as the tolerance.
-            var smaller = Math.Min(a.Triangles.Sum(t => t.AreaVector.Length), b.Triangles.Sum(t => t.AreaVector.Length));
-            if (shared > smaller / 2 * Solid.Tolerance)
+            if (SharedVolume(a.Triangles, b.Triangles) is { } volume)
             {
-                return new SolidRelationInfo(SolidRelation.Overlapping, 0, null, null, Math.Round(shared.Value, 6),
+                return new SolidRelationInfo(SolidRelation.Overlapping, 0, null, null, Math.Round(volume, 6),
                     Rounded(common()));
             }
 
