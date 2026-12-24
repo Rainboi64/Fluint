@@ -34,12 +34,13 @@ internal static class Colors
     ];
 
     /// <summary>The first colour that fits, or the one that comes closest to it.</summary>
-    public static uint Choose(ThemeValues theme, IReadOnlyCollection<uint> taken)
+    /// <param name="wanted">What the host of a shared level gave them, so that they look the same to everybody whose theme allows it.</param>
+    public static uint Choose(ThemeValues theme, IReadOnlyCollection<uint> taken, uint? wanted = null)
     {
         var own = Own.Select(role => InOklab(theme[role])).ToList();
         var ground = InOklab(theme[ThemeColor.Pane]);
         var others = taken.Select(InOklab).ToList();
-        uint[] all = [theme[ThemeColor.Other], .. More];
+        uint[] all = wanted is { } first ? [first, theme[ThemeColor.Other], .. More] : [theme[ThemeColor.Other], .. More];
 
         // 1 and more fits. MaxBy takes the first of those that are equally good, so the order of the list counts.
         return all.MaxBy(color =>

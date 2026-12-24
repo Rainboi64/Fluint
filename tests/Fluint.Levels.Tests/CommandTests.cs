@@ -144,6 +144,26 @@ public sealed class CommandTests : IDisposable
     }
 
     [Fact]
+    public void AnAgentCanReadWhereThePeopleOfASharedLevelPoint()
+    {
+        Do("level-new");
+        Do("level-edit", new { operations = """{"op":"create_box","name":"crate","min":[0,0,0],"max":[2,2,2]}""" });
+        var level = _host.Workspace.Current!;
+        var crate = level.IdOf(level.FindByName("crate").Single());
+        level.Sharing = new LevelSharing(LevelSharingState.Hosting, LevelSharing.HostNumber);
+        var presence = new LevelPresence([crate], "perspective", new LevelCamera(new(9, 9, 9), new(1, 1, 1), 1));
+        level.Sharing.SetPeople([new LevelPerson { Number = 1, Name = "Hana", Color = "#ffffff" }, new LevelPerson
+        {
+            Number = 2, Name = "Ben", Color = "#ffffff", Presence = presence with { Pointer = new LevelPointer(new(1, 2, 1), LevelWork.Now) { Object = crate, View = LevelView.Perspective } }
+        }], false);
+
+        var answer = Call("level").Message;
+        Assert.Contains("Ben (person) also works here and has selected: crate. Pointed at crate, 1 2 1 in the 3D view 0 s ago. Looks at 1 1 1 from 9 9 9 in the 3D view.", answer);
+        Assert.DoesNotContain("Hana", answer);
+        Assert.DoesNotContain("Ben's agent", answer);
+    }
+
+    [Fact]
     public void AgentsAreOfferedAllLevelCommandsWithASchema()
     {
         var offered = _gateway.List(Ann).Where(command => command.Descriptor.Name.StartsWith("level", StringComparison.Ordinal)).ToList();

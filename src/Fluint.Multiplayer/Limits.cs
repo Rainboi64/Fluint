@@ -57,7 +57,11 @@ internal static class Limits
     /// <summary>In milliseconds per frame, for everything that guests ask for.</summary>
     public const int TimePerFrame = 4;
 
+    /// <summary>Cameras, selections and pointers go out at most this often, however often they change or arrive.</summary>
     public const int PresenceMilliseconds = 100;
+
+    /// <summary>In milliseconds. Nobody needs to know more exactly how long ago somebody pointed somewhere.</summary>
+    public const long OldestPointer = 3_600_000;
 
     public const int NameLength = 100;
     public const int PersonLength = 30;
