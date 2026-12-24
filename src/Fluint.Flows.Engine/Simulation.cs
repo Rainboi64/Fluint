@@ -32,8 +32,8 @@ internal sealed class Simulation
     private const int CellsPerPart = 4096;
     private const int BlocksPerPart = 256;
 
-    // Waking another core takes some millionths of a second. Below this it is faster to do it alone.
-    private const double WorthSharing = 100_000;
+    // Nanoseconds. Waking another core takes some millionths of a second, and longer on a busy computer. Below this it is faster to do it alone.
+    private const double WorthSharing = 250_000;
 
     private readonly int _cores;
     private readonly List<PartResult> _results = [];

@@ -31,6 +31,9 @@ internal sealed class FlowRun
     // How long a box may take to notice that it should stop. After that the run ends without it.
     private static readonly TimeSpan StopPatience = TimeSpan.FromMilliseconds(400);
 
+    // It may be the main thread that waits, so less than a frame.
+    private static readonly TimeSpan PausePatience = TimeSpan.FromMilliseconds(10);
+
     private readonly CancellationTokenSource _cancel = new();
     private readonly IMainThreadDispatcher? _dispatcher;
     private readonly HashSet<int> _ever = [];
@@ -157,6 +160,13 @@ internal sealed class FlowRun
             _isStepping = false;
             _ticksLeft = null;
             Wake();
+
+            // Most ticks are over in a moment, and then the answer can already say that it is paused.
+            var until = _clock.Elapsed + PausePatience;
+            while (!IsPaused && IsRunning && _clock.Elapsed < until)
+            {
+                Monitor.Wait(_gate, 2);
+            }
         }
     }
 

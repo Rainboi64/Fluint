@@ -343,7 +343,7 @@ public class RunTests
         Assert.InRange(slow.Ticks, 1, 2);
         host.Runner.Play(host.Level, 0);
         Thread.Sleep(100);
-        host.Runner.Pause(host.Level);
+        Assert.Equal(FlowState.Paused, host.Runner.Pause(host.Level).State);
         Assert.True(host.Wait().Ticks > 20);
     }
 

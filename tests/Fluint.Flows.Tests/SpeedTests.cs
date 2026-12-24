@@ -75,7 +75,7 @@ public class SpeedTests(ITestOutputHelper output)
             var status = host.Runner.Stop(host.Level);
             Assert.Null(status.Problem);
             output.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"{blocks} blocks, {(cores == 0 ? "all cores" : "1 core")}: start {start:0} ms, a tick {tick:0.0} ms, writing {status.Changed} changes into the level {clock.Elapsed.TotalMilliseconds:0} ms"));
+                $"{blocks} blocks, {(cores == 0 ? "all cores" : "1 core")}: start {start:0} ms, a tick {tick:0.0} ms, writing {status.Changed} changes into the level {clock.Elapsed.TotalMilliseconds:0} ms; in boxes {string.Join(", ", status.Boxes.Select(box => $"{box.Box} {box.Milliseconds / 25:0.0}"))} ms a tick"));
         }
     }
 
