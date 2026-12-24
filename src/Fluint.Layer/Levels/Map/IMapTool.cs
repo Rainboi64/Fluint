@@ -93,7 +93,7 @@ public interface IMapTool : IModule
     /// <summary>Reacts to one frame of input.</summary>
     void Update(IMapContext context, InputFrame input);
 
-    /// <summary>Draws over one view. Called for every visible view; <see cref="IMapPainter.View" /> says which.</summary>
+    /// <summary>Draws over one view. Called for every visible view that is no finished picture; <see cref="IMapPainter.View" /> says which.</summary>
     void Draw(IMapContext context, IMapPainter painter);
 
     /// <summary>Stops what it is doing, because another tool was chosen or another level is shown.</summary>
@@ -161,6 +161,13 @@ public interface IMapContext
     {
         get;
     }
+
+    /// <summary>
+    ///     Whether a view shows a finished picture, see <see cref="Looks.ViewLookAttribute.IsFinished" />. Nothing is drawn over it and nothing in it
+    ///     can be clicked or dragged. The editor asks this before it calls a tool, so only somebody who draws into other views than the one with
+    ///     the mouse has to ask as well.
+    /// </summary>
+    bool IsFinished(string view);
 
     /// <summary>The distance between two places the mouse can put something, in metres; 0 while snapping is off.</summary>
     float GridStep

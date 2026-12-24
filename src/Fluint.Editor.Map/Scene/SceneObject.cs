@@ -110,6 +110,16 @@ public sealed class SceneObject
         internal set;
     }
 
+    /// <summary>Whether it is only a mark for whoever works on the level: a light or another point, or an area that only the game knows about.</summary>
+    public bool IsMark => Kind == LevelObjectKind.Entity || IsUnseen;
+
+    /// <summary>See <see cref="EntityForm.IsUnseen" />.</summary>
+    internal bool IsUnseen
+    {
+        get;
+        set;
+    }
+
     /// <summary>The group it is directly in, or <see cref="StableId.None" />.</summary>
     public StableId Group
     {

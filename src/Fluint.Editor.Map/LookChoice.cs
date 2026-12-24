@@ -33,6 +33,9 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
 {
     private const float Left = 4, Top = 4, Height = 21, Gap = 6;
 
+    // How close to the words the mouse has to be before a finished picture shows them, in points.
+    private const float Near = 60;
+
     // By the look itself and not its name: the same look from a new version of its module has not failed yet. And weak, because
     // a look that is kept would keep its whole old module in memory.
     private readonly ConditionalWeakTable<IViewLook, string> _problems = [];
@@ -61,19 +64,44 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
         }
     }
 
-    /// <summary>A look could not be drawn. The view shows the materials instead, and the person hears why.</summary>
+    /// <summary>A look could not be drawn. The view shows <see cref="ViewLooks.Plain" /> instead, and the person hears why.</summary>
     public void Report(ViewLookEntry look, Exception exception)
     {
         _problems.AddOrUpdate(look.Look, exception.Message);
         _checked = null;
-        map.Say(texts.Text("look.failed", "The look {0} does not work, so the view shows {1}. {2}", TitleOf(look), TitleOf(ViewLooks.Materials), exception.Message), true);
+        map.Say(texts.Text("look.failed", "The look {0} does not work, so the view shows the materials with lines. {1}", TitleOf(look), exception.Message), true);
     }
 
-    /// <summary>The name of the look that a view really shows: what was chosen, or the materials when that is not there or does not work.</summary>
+    /// <summary>The name of the look that a view really shows: what was chosen, or <see cref="ViewLooks.Plain" /> when that is not there or does not work.</summary>
     public string ShownIn(string view)
     {
+        return Shown(view)?.Name ?? ViewLooks.Plain;
+    }
+
+    /// <summary>Whether a view shows a finished picture. See <see cref="IMapContext.IsFinished" />.</summary>
+    public bool IsFinished(string view)
+    {
+        return Shown(view)?.About.IsFinished == true;
+    }
+
+    /// <summary>For somebody who tries to work in a finished picture: that this cannot be, and how to come to a view where it can.</summary>
+    internal string OnlyShows(string view)
+    {
+        var (title, key) = (TitleOf(ShownIn(view)), map.Keys.NameOf(MapKeys.NextLook));
+        return key.Length > 0 && After(view) is { About.IsFinished: false } next ? texts.Text("look.only_shows", "{0} only shows. {1} goes to {2}.", title, key, TitleOf(next))
+            : texts.Text("look.only_shows.choose", "{0} only shows. Choose another look in the corner of the view.", title);
+    }
+
+    private ViewLookEntry? Shown(string view)
+    {
         var name = map.State.LookOf(view);
-        return All.Any(look => look.Name == name && !_problems.TryGetValue(look.Look, out _)) ? name : ViewLooks.Materials;
+        return All.FirstOrDefault(look => look.Name == name && !_problems.TryGetValue(look.Look, out _));
+    }
+
+    private ViewLookEntry? After(string view)
+    {
+        var looks = All.Where(look => !_problems.TryGetValue(look.Look, out _)).ToList();
+        return looks.Count == 0 ? null : looks[(looks.FindIndex(look => look.Name == ShownIn(view)) + 1) % looks.Count];
     }
 
     public void Choose(string view, string look)
@@ -89,10 +117,9 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
     /// <summary>The next one in the list, and after the last the first.</summary>
     public void Next(string view)
     {
-        var names = All.Where(look => !_problems.TryGetValue(look.Look, out _)).Select(look => look.Name).ToList();
-        if (names.Count > 0)
+        if (After(view) is { } next)
         {
-            Choose(view, names[(names.IndexOf(ShownIn(view)) + 1) % names.Count]);
+            Choose(view, next.Name);
         }
     }
 
@@ -103,20 +130,25 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
 
     private string TitleOf(string name)
     {
-        return All.FirstOrDefault(look => look.Name == name) is { } entry ? TitleOf(entry) : texts.Text("look.materials", "Materials");
+        return All.FirstOrDefault(look => look.Name == name) is { } entry ? TitleOf(entry) : texts.Text("look.plain", "Plain");
     }
 
     // ---------------------------------------------------------------------------------------------------------
     // In the views
     // ---------------------------------------------------------------------------------------------------------
 
-    /// <summary>The name of the view and of its look, in the corner.</summary>
+    /// <summary>The name of the view and of its look, in the corner. In a finished picture only while the mouse is near, because the menu is there.</summary>
     internal void Draw(ICanvas canvas, string view, string title)
     {
         var look = TitleOf(ShownIn(view));
         var (first, second) = (canvas.WidthOf(title), canvas.WidthOf(look));
         var end = _words[view] = Left + 7 + first + Gap + second + 7;
-        var isHot = map.HasPointer && map.View.Id == view && IsAt(view, map.Pointer);
+        var isHot = map.PointedView == view && IsAt(view, map.Pointer);
+        if (IsFinished(view) && !(map.PointedView == view && map.Pointer.X < end + Near && map.Pointer.Y < Top + Height + Near))
+        {
+            return;
+        }
+
         // The plate makes the words readable over a bright wall as well.
         canvas.Fill(new Vector2(Left, Top), new Vector2(end, Top + Height), isHot ? ThemeColor.Hover : ThemeColor.Backdrop, isHot ? 0.95f : 0.6f, 1);
         var isWrong = map.State.LookOf(view) != ShownIn(view) && map.State.Views.GetValueOrDefault(view)?.Look != null;

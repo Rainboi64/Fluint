@@ -9,9 +9,9 @@ using Fluint.Layer.Levels.Looks;
 
 namespace Fluint.Editor.Map.Rendering;
 
-/// <summary>What a level looks like: its materials in its own light. It is here and not with the other looks because a view shows it when its own look is missing or broken.</summary>
+/// <summary>What a level looks like: its materials in its own light. It is here and not with the other looks so that there always is one.</summary>
 /// <remarks>Fluint adds no colour. Without a sun in the level there is a white one, and everything around is grey.</remarks>
-[ViewLook(ViewLooks.Materials, "Materials", 10, Description = "What the materials look like in the light of the level: metal mirrors, glass lets through, the sun throws shadows.")]
+[ViewLook(ViewLooks.Materials, "Render", 10, IsFinished = true, Description = "The finished picture: the materials in the light of the level, without grid, marks and handles. It only shows; work on the level in another view.")]
 public sealed class MaterialsLook : IViewLook
 {
     private const string Reflect = "vec3 base = to_light(color); Reflected seen = reflect_light(base, roughness, metalness, point, bent_normal, sunlight(point, normal));";
@@ -35,6 +35,15 @@ public sealed class MaterialsLook : IViewLook
     ];
 
     public void Draw(IViewFrame frame)
+    {
+        frame.DrawFaces(new FacePass());
+    }
+}
+
+/// <summary>What <see cref="ViewLooks.Plain" /> is. The scan for modules does not find it, because it is no look that somebody could choose.</summary>
+internal static class PlainLook
+{
+    public static void Draw(IViewFrame frame)
     {
         frame.DrawFaces(new FacePass());
         frame.DrawGround();

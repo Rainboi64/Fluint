@@ -16,7 +16,7 @@ namespace Fluint.Levels.Looks;
 ///     waves always have about the same length on the screen: from far away they are longer ones in the level, and between two lengths one goes
 ///     over into the other.
 /// </remarks>
-[ViewLook("sketch", "Sketch", 80, Description = "Drawn by hand: lines that waver and flat colours, without light and shadow.")]
+[ViewLook(ViewLooks.Spatial, "Sketch", 15, Description = "Drawn by hand: lines that waver and flat colours, without light and shadow.")]
 public sealed class SketchLook : IViewLook
 {
     private const string Hand =

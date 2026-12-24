@@ -29,7 +29,8 @@ namespace Fluint.Editor.Map.Rendering;
 ///     should stay cool meanwhile.
 ///     <para>
 ///         What the level itself looks like is decided by an <see cref="IViewLook" />, another one for every view if somebody wants that.
-///         Everything that is over it, such as the selection, is drawn here and the same way for all of them.
+///         Everything that is over it, such as the selection, is drawn here and the same way for all of them. In a finished picture there is
+///         nothing over it: see <see cref="ViewLookAttribute.IsFinished" />.
 ///     </para>
 /// </remarks>
 internal sealed class MapRenderer : IDisposable
@@ -52,13 +53,10 @@ internal sealed class MapRenderer : IDisposable
     private readonly ICommandList _commands;
     private readonly IConstantBuffer _faceConstants;
     private readonly IGraphicsFactory _factory;
-    private readonly LineBatch _block;
-    private readonly SkinBatch _blockSkins;
-    private readonly SkinBatch _blockPlain;
+    private readonly BlockBatch _block;
     private readonly ConditionalWeakTable<IViewLook, LookNumber> _numbers = [];
     private readonly HashSet<int> _broken = [];
     private readonly LevelLight _light;
-    private readonly MaterialsLook _fallback = new();
     private readonly IConstantBuffer _frameConstants;
     private readonly IConstantBuffer _handConstants;
     private readonly LookPipelines _lookPipelines;
@@ -100,9 +98,7 @@ internal sealed class MapRenderer : IDisposable
         _textures = Own(new MaterialTextures(factory, materials, images));
         _geometry = new LevelGeometry(factory, materials, _textures, library);
         _highlights = new LineBatch(factory);
-        _block = new LineBatch(factory);
-        _blockSkins = new SkinBatch(factory);
-        _blockPlain = new SkinBatch(factory);
+        _block = new BlockBatch(factory);
         _insideThings = new ThingBatch(_geometry.Shapes, factory);
         _marks = new ThingBatch(_geometry.Shapes, factory, true);
         _outlined = new ThingBatch(_geometry.Shapes, factory, true);
@@ -171,7 +167,7 @@ internal sealed class MapRenderer : IDisposable
     /// <summary>What of them is drawn once more because it is selected or pointed at. For tests.</summary>
     internal ThingBatch Marks => _marks;
 
-    /// <summary>All looks that a view can have. The one with the materials is always there, even without them.</summary>
+    /// <summary>All looks that a view can have. Without any, all views show <see cref="ViewLooks.Plain" />.</summary>
     public Func<IReadOnlyList<ViewLookEntry>> Looks
     {
         get;
@@ -244,12 +240,8 @@ internal sealed class MapRenderer : IDisposable
         if (edited is { } edit)
         {
             _block.Clear();
-            _blockSkins.Clear();
-            _blockPlain.Clear();
-            _geometry.Add(_block, _blockSkins, _blockPlain, scene, palette, edit.Block, 1);
+            _geometry.Add(_block, scene, palette, edit.Block, 1);
             _block.Upload();
-            _blockSkins.Upload();
-            _blockPlain.Upload();
             AddElements(edit.Block, edit.Picked.Picked.ToHashSet(), edit.Hovered);
         }
         else if (!inside.IsNone && _blockOf != (scene.Version, scene.MaterialVersion, palette.Version, inside))
@@ -257,8 +249,6 @@ internal sealed class MapRenderer : IDisposable
             // Not again for every other thing under the mouse: it can be a tree with thousands of pieces.
             _blockOf = (scene.Version, scene.MaterialVersion, palette.Version, inside);
             _block.Clear();
-            _blockSkins.Clear();
-            _blockPlain.Clear();
             _insideThings.Clear();
             var number = 0;
             var group = new HashSet<StableId> { inside };
@@ -270,12 +260,10 @@ internal sealed class MapRenderer : IDisposable
                     continue;
                 }
 
-                _geometry.Add(_block, _blockSkins, _blockPlain, scene, palette, item, ++number);
+                _geometry.Add(_block, scene, palette, item, ++number);
             }
 
             _block.Upload();
-            _blockSkins.Upload();
-            _blockPlain.Upload();
         }
 
         var (mine, theirs) = (selected.ToHashSet(), others.ToHashSet());
@@ -495,8 +483,8 @@ internal sealed class MapRenderer : IDisposable
     /// <param name="view">Which part of the level.</param>
     /// <param name="scale">Pixels per point.</param>
     /// <param name="gridSize">For the ground in the 3D view.</param>
-    /// <param name="look">The name of an <see cref="IViewLook" />. One that is not there or does not work is replaced by <see cref="ViewLooks.Materials" />.</param>
-    public TextureView Draw(MapView view, Vector2 scale, float gridSize, string look = ViewLooks.Materials)
+    /// <param name="look">The name of an <see cref="IViewLook" />. One that is not there or does not work is replaced by <see cref="ViewLooks.Plain" />.</param>
+    public TextureView Draw(MapView view, Vector2 scale, float gridSize, string look = ViewLooks.Plain)
     {
         var width = Math.Max((int)MathF.Round(view.Size.X * scale.X), 1);
         var height = Math.Max((int)MathF.Round(view.Size.Y * scale.Y), 1);
@@ -514,12 +502,14 @@ internal sealed class MapRenderer : IDisposable
             target.DropLooks();
         }
 
-        var entry = Find(look) ?? Find(ViewLooks.Materials);
+        var entry = Find(look);
         while (true)
         {
-            var number = NumberOf(entry?.Look ?? _fallback);
+            var number = entry == null ? 0 : NumberOf(entry.Look);
+            var isFinished = entry?.About.IsFinished == true;
             // Colours and images of materials come from files, so they can change while the level stays the same.
-            var shows = (view.Camera, view.Size, _sceneVersion, _highlightVersion, Palette.Version, _geometry.Uploads, _textures.Version, gridSize, number);
+            // What is selected and how large the grid is cannot be seen in a finished picture.
+            var shows = (view.Camera, view.Size, _sceneVersion, isFinished ? 0 : _highlightVersion, Palette.Version, _geometry.Uploads, _textures.Version, isFinished ? 0 : gridSize, number);
             if (target.Shows == shows && !target.IsMoving)
             {
                 return target.Picture.TextureView;
@@ -527,7 +517,7 @@ internal sealed class MapRenderer : IDisposable
 
             try
             {
-                Draw(view, target, scale.Y, gridSize, entry?.Look ?? _fallback);
+                Draw(view, target, scale.Y, gridSize, entry);
                 target.Shows = shows;
                 return target.Picture.TextureView;
             }
@@ -536,7 +526,7 @@ internal sealed class MapRenderer : IDisposable
                 // Whatever is wrong with it, the person has to be able to go on. It gets another chance when its module is replaced.
                 _broken.Add(number);
                 Failed?.Invoke(entry, exception);
-                entry = Find(ViewLooks.Materials); // Somebody may have replaced even that one. Then it is our own.
+                entry = null;
             }
         }
     }
@@ -547,18 +537,19 @@ internal sealed class MapRenderer : IDisposable
         return _targets.TryGetValue(view, out var target) && target.IsCovering;
     }
 
-    private void Draw(MapView view, Target target, float scale, float gridSize, IViewLook look)
+    private void Draw(MapView view, Target target, float scale, float gridSize, ViewLookEntry? look)
     {
+        var isFinished = look?.About.IsFinished == true;
         var (width, height) = target.Size;
         var size = new Vector2(width, height);
         var time = (float)(Stopwatch.GetElapsedTime(_start).TotalSeconds % 3600);
-        var frame = new ViewFrame(view, size, scale, false, time, Palette);
-        look.Draw(frame);
+        var frame = new ViewFrame(view, size, scale, false, time, Palette, isFinished);
+        Ask(frame);
         ViewFrame? closer = null;
-        if (_isEditing || !_inside.IsNone)
+        if (!isFinished && (_isEditing || !_inside.IsNone))
         {
             closer = new ViewFrame(view, size, scale, true, time, Palette);
-            look.Draw(closer);
+            Ask(closer);
         }
 
         // First everything that can fail because of the look. Until here nothing has been drawn.
@@ -567,7 +558,7 @@ internal sealed class MapRenderer : IDisposable
         {
             if (step.Pass is { Shader: not null } pass)
             {
-                _lookPipelines.Of(pass);
+                _lookPipelines.Of(pass, isFinished);
             }
         }
 
@@ -582,13 +573,26 @@ internal sealed class MapRenderer : IDisposable
         // Their pictures come first and on their own: the lists of what is seen are one for all.
         LightInView? shadows = all.Any(step => step.Pass is { WithLight: true }) ? _light.DrawShadows(_commands, target.NearShadows, view) : null;
         _commands.Clear();
-        Record(view, target, new Viewport(0, 0, width, height), scale, frame, closer, shadows);
+        Record(view, target, new Viewport(0, 0, width, height), scale, frame, closer, shadows, isFinished);
         _commands.Begin("Map: back to the window", null);
         _commands.SetRenderTarget(null, null);
         _commands.End();
         _commands.Submit();
         target.Picture.Present();
         target.DropUnused(all);
+        return;
+
+        void Ask(ViewFrame wanted)
+        {
+            if (look == null)
+            {
+                PlainLook.Draw(wanted);
+            }
+            else
+            {
+                look.Look.Draw(wanted);
+            }
+        }
     }
 
     private readonly long _start = Stopwatch.GetTimestamp();
@@ -632,8 +636,6 @@ internal sealed class MapRenderer : IDisposable
         _outlined.Dispose();
         _geometry.Dispose();
         _block.Dispose();
-        _blockSkins.Dispose();
-        _blockPlain.Dispose();
         _boxes.Dispose();
         _highlights.Dispose();
         foreach (var resource in Enumerable.Reverse(_owned))
@@ -642,7 +644,7 @@ internal sealed class MapRenderer : IDisposable
         }
     }
 
-    private void Record(MapView view, Target target, Viewport viewport, float scale, ViewFrame frame, ViewFrame? closer, LightInView? light)
+    private void Record(MapView view, Target target, Viewport viewport, float scale, ViewFrame frame, ViewFrame? closer, LightInView? light, bool isFinished)
     {
         var picture = target.Picture;
         var background = view.IsFlat ? new Color4(0, 0, 0, 0) : new Color4(Palette.Rgb(Palette.Pane), 1);
@@ -665,17 +667,26 @@ internal sealed class MapRenderer : IDisposable
         var cut = new ViewCut(view, new Vector4(FarAway.X, FarAway.Y, shortest * 1.15f, 0));
         var needsAll = steps.Any(step => step.Pass is FacePass { WithImages: false });
         _geometry.Things.Look(cut, _geometry.HasImage, steps.Any(step => step.Pass is FacePass { WithImages: true }), shortest > 0, needsAll,
-            linePasses.Count > 0);
-        _insideThings.Look(cut, _geometry.HasImage, closer != null, false, closer != null);
-        _marks.Look(cut, _geometry.HasImage, true, false);
-        _outlined.Look(cut, _geometry.HasImage, view.IsFlat, false);
+            linePasses.Count > 0, isFinished);
+        if (!isFinished)
+        {
+            _insideThings.Look(cut, _geometry.HasImage, closer != null, false, closer != null);
+            _marks.Look(cut, _geometry.HasImage, true, false);
+            _outlined.Look(cut, _geometry.HasImage, view.IsFlat, false);
+        }
+
         var cleared = new HashSet<LookTarget>();
-        var hasDepth = Run(steps, new Part(_geometry.BatchesIn(cut).ToList(), _geometry.SkinsIn(cut).ToList(), _geometry.PlainIn(cut).ToList(), _geometry.Things));
+        var hasDepth = Run(steps, new Part(_geometry.BlocksIn(cut, isFinished).ToList(), _geometry.Things));
+        if (isFinished)
+        {
+            return;
+        }
+
         if (closer != null)
         {
             Weaken(_isEditing);
             cleared.Clear();
-            hasDepth = Run(closer.Steps, new Part([_block], [_blockSkins], [_blockPlain], _insideThings));
+            hasDepth = Run(closer.Steps, new Part([_block], _insideThings));
         }
 
         if (view.IsFlat)
@@ -741,7 +752,7 @@ internal sealed class MapRenderer : IDisposable
                     case { Pass: LinePass { Shader: null } pass }:
                         var set = pass.Test switch { LookDepth.Any => _lines, LookDepth.Behind => _hiddenLines, _ => _spatialLines };
                         var pull = pass.Test == LookDepth.Any || view.IsFlat ? 0 : Pull;
-                        Lines("Map: edges", set, pass.Opacity, pull, part.Batches, part.Things, push: view.IsFlat && pass.Test != LookDepth.Any ? -2 * view.Camera.Zoom : 0,
+                        Lines("Map: edges", set, pass.Opacity, pull, part.Blocks.Select(blocks => blocks.Lines), part.Things, push: view.IsFlat && pass.Test != LookDepth.Any ? -2 * view.Camera.Zoom : 0,
                             fading: pass.Fading, width: pass.Width);
                         break;
                     case { Pass: LinePass pass }:
@@ -759,7 +770,7 @@ internal sealed class MapRenderer : IDisposable
                 }
             }
 
-            if (!hasGround && ReferenceEquals(wanted, steps))
+            if (!hasGround && !isFinished && ReferenceEquals(wanted, steps))
             {
                 Ground();
             }
@@ -844,32 +855,32 @@ internal sealed class MapRenderer : IDisposable
         void Screen(ScreenPass pass)
         {
             // The same depth buffer as before, where that is possible, lets a graphics card go on without writing the picture to memory.
-            Prepare(pass, pass.Into.Count == 0 || pass.Into[0].Name.Length == 0 ? LookTarget.Picture : null)(_lookPipelines.Of(pass).Hand);
+            Prepare(pass, pass.Into.Count == 0 || pass.Into[0].Name.Length == 0 ? LookTarget.Picture : null)(_lookPipelines.Of(pass, isFinished).Hand);
             _commands.Draw(3);
             _commands.End();
         }
 
         void OwnFaces(FacePass pass, Part part)
         {
-            var set = _lookPipelines.Of(pass);
+            var set = _lookPipelines.Of(pass, isFinished);
             var begin = Prepare(pass, (LookTarget?)pass.Depth ?? LookTarget.Picture);
             var of = ConstantsOf(default);
             var hand = new HandConstants { Matrices = new ModelViewProjection(Matrix.Identity, constants.View, constants.Projection) };
             if (!pass.WithImages)
             {
-                Hand(null, batch => batch.DrawAll(_commands), part.Plain.Concat(part.Skins));
+                Hand(null, batch => batch.DrawAll(_commands), part.Blocks.SelectMany(blocks => (SkinBatch[])[blocks.Plain, blocks.Skins]));
                 part.Things.DrawAllFaces(_commands, () => Things(set.Boxes, of), () => Things(set.Others, of));
                 return;
             }
 
             var none = _textures.Of("");
-            Hand(none, batch => batch.DrawAll(_commands), part.Plain);
+            Hand(none, batch => batch.DrawAll(_commands), part.Blocks.Select(blocks => blocks.Plain));
             part.Things.DrawFaces(_commands, () => Things(set.Boxes, of, none), () => Things(set.Others, of, none));
             foreach (var material in _geometry.SkinMaterials)
             {
                 var texture = _textures.Of(material);
                 hand.Tint = texture.Tint with { W = 1 };
-                Hand(texture, batch => batch.Draw(_commands, material), part.Skins);
+                Hand(texture, batch => batch.Draw(_commands, material), part.Blocks.Select(blocks => blocks.Skins));
                 if (_geometry.ImageFor(material) is (> 0 and var number, { } image))
                 {
                     var own = ConstantsOf(texture.Tint);
@@ -918,7 +929,7 @@ internal sealed class MapRenderer : IDisposable
 
         void OwnLines(LinePass pass, Part part)
         {
-            var set = _lookPipelines.Of(pass);
+            var set = _lookPipelines.Of(pass, isFinished);
             var begin = Prepare(pass, LookTarget.Picture);
             var own = constants;
             own.Screen.Z *= pass.Width;
@@ -928,9 +939,9 @@ internal sealed class MapRenderer : IDisposable
             begin(set.Hand);
             _commands.SetConstantBuffer(_lineConstants, 0);
             _commands.UpdateConstantBuffer(_lineConstants, in own);
-            foreach (var batch in part.Batches)
+            foreach (var blocks in part.Blocks)
             {
-                batch.DrawLines(_commands);
+                blocks.Lines.DrawLines(_commands);
             }
 
             _commands.End();
@@ -1169,7 +1180,7 @@ internal sealed class MapRenderer : IDisposable
     }
 
     /// <summary>What a look draws: the level, or what the person is inside of.</summary>
-    private readonly record struct Part(IReadOnlyList<LineBatch> Batches, IReadOnlyList<SkinBatch> Skins, IReadOnlyList<SkinBatch> Plain, ThingBatch Things);
+    private readonly record struct Part(IReadOnlyList<BlockBatch> Blocks, ThingBatch Things);
 
     private sealed record LookNumber(int Value);
 

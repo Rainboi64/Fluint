@@ -22,6 +22,11 @@ namespace Fluint.Editor.Map.Rendering;
 ///     in it is copied again. The colours are in there too, so a changed theme or material copies all of them. Images are not:
 ///     they come and go without that.
 ///     <para>
+///         Some things look different in a finished picture: a block that means something to the game has its own material there instead of
+///         the colour of the editor, and the marks of lights and other points are not there at all. So a chunk has three parts: what is the
+///         same in both, what is only there while somebody works, and what is only in a finished picture.
+///     </para>
+///     <para>
 ///         Copies and living things are not in chunks. There can be very many of them, and many look the same, so they are in
 ///         <see cref="Things" />.
 ///     </para>
@@ -52,12 +57,13 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         private set;
     }
 
-    public IEnumerable<LineBatch> Batches => _chunks.Select(chunk => chunk.Batch);
-
-    /// <summary>The same, but only those that a view may see something of.</summary>
-    public IEnumerable<LineBatch> BatchesIn(ViewCut cut)
+    /// <summary>The blocks by hand that a view may see something of.</summary>
+    /// <param name="cut">The view.</param>
+    /// <param name="isFinished">Whether for a finished picture. Shadows are always those of one.</param>
+    public IEnumerable<BlockBatch> BlocksIn(ViewCut cut, bool isFinished)
     {
-        return _chunks.Where(chunk => chunk.Bounds is { } box && cut.Sees(box.Min, box.Max)).Select(chunk => chunk.Batch);
+        return _chunks.Where(chunk => chunk.Bounds is { } box && cut.Sees(box.Min, box.Max))
+            .SelectMany(chunk => (BlockBatch[])[chunk.Always, isFinished ? chunk.Finished : chunk.Working]);
     }
 
     /// <summary>The copies and living things.</summary>
@@ -78,21 +84,6 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         return (Math.Max(_shapes.Materials.IndexOf(material), 0), ImageOf(material));
     }
 
-    /// <summary>The faces that show an image.</summary>
-    public IEnumerable<SkinBatch> Skins => _chunks.Select(chunk => chunk.Skins);
-
-    /// <summary>Like <see cref="BatchesIn" />.</summary>
-    public IEnumerable<SkinBatch> SkinsIn(ViewCut cut)
-    {
-        return _chunks.Where(chunk => chunk.Bounds is { } box && cut.Sees(box.Min, box.Max)).Select(chunk => chunk.Skins);
-    }
-
-    /// <summary>The faces without an image.</summary>
-    public IEnumerable<SkinBatch> PlainIn(ViewCut cut)
-    {
-        return _chunks.Where(chunk => chunk.Bounds is { } box && cut.Sees(box.Min, box.Max)).Select(chunk => chunk.Plain);
-    }
-
     /// <summary>Around everything that is drawn, or null when that is nothing.</summary>
     public LevelBounds? Bounds
     {
@@ -100,7 +91,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         private set;
     }
 
-    /// <summary>The same for what is solid and could throw a shadow: without the marks of lights and other points.</summary>
+    /// <summary>The same for what is solid and could throw a shadow: without the marks of lights and other points, and without areas that only the game knows about.</summary>
     public LevelBounds? SolidBounds
     {
         get;
@@ -157,7 +148,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
             if (item is { HasGeometry: true, IsHidden: false })
             {
                 Bounds = LevelBounds.Union(Bounds, item.DrawnBounds);
-                SolidBounds = item.Kind == LevelObjectKind.Entity ? SolidBounds : LevelBounds.Union(SolidBounds, item.DrawnBounds);
+                SolidBounds = item.IsMark ? SolidBounds : LevelBounds.Union(SolidBounds, item.DrawnBounds);
             }
         }
 
@@ -167,7 +158,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         UpdateLooks(scene, palette, isRecoloured);
         _shownMaterials.Clear();
         Things.AddMaterials(_shownMaterials);
-        SkinMaterials = new SortedSet<string>(Skins.SelectMany(skins => skins.Materials)
+        SkinMaterials = new SortedSet<string>(_chunks.SelectMany(chunk => chunk.Always.Skins.Materials.Concat(chunk.Finished.Skins.Materials))
             .Concat(_shownMaterials.Where(number => _hasImage[number]).Select(number => _shapes.Materials[number]!)), StringComparer.Ordinal);
     }
 
@@ -277,9 +268,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
     {
         foreach (var chunk in _chunks)
         {
-            chunk.Batch.Dispose();
-            chunk.Skins.Dispose();
-            chunk.Plain.Dispose();
+            chunk.Dispose();
         }
 
         _things?.Dispose();
@@ -314,7 +303,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
 
             if (free == _chunks.Count * ChunkSize)
             {
-                _chunks.Add(new Chunk(_chunks.Count * ChunkSize, new LineBatch(factory), new SkinBatch(factory), new SkinBatch(factory)));
+                _chunks.Add(new Chunk(_chunks.Count * ChunkSize, factory));
             }
 
             _chunks[free / ChunkSize].Items[free % ChunkSize] = item;
@@ -322,11 +311,24 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         }
     }
 
-    private sealed class Chunk(int first, LineBatch batch, SkinBatch skins, SkinBatch plain)
+    private sealed class Chunk(int first, IGraphicsFactory factory) : IDisposable
     {
         private readonly (SceneObject? Item, int Version)[] _filled = new (SceneObject?, int)[ChunkSize];
 
-        public LineBatch Batch => batch;
+        public BlockBatch Always
+        {
+            get;
+        } = new(factory);
+
+        public BlockBatch Working
+        {
+            get;
+        } = new(factory);
+
+        public BlockBatch Finished
+        {
+            get;
+        } = new(factory);
 
         /// <summary>Around everything in it that is not hidden.</summary>
         public LevelBounds? Bounds
@@ -334,10 +336,6 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
             get;
             private set;
         }
-
-        public SkinBatch Skins => skins;
-
-        public SkinBatch Plain => plain;
 
         public SceneObject?[] Items
         {
@@ -359,9 +357,9 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
 
         public void Fill(Palette palette, Func<string, Vector3> colorOf, Func<string, MaterialImage?> imageOf, Func<string, int> numberOf)
         {
-            batch.Clear();
-            skins.Clear();
-            plain.Clear();
+            Always.Clear();
+            Working.Clear();
+            Finished.Clear();
             Bounds = null;
             for (var i = 0; i < ChunkSize; i++)
             {
@@ -369,38 +367,51 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
                 _filled[i] = (item, item?.Version ?? 0);
                 if (item is { IsHidden: false })
                 {
-                    Add(batch, skins, plain, palette, colorOf, imageOf, numberOf, item, first + i + 1);
+                    LevelGeometry.Add(item.Class == null && item.Kind != LevelObjectKind.Entity ? Always : Working, palette, colorOf, imageOf, numberOf, item, first + i + 1, false);
+                    if (item is { Class: not null, IsMark: false })
+                    {
+                        LevelGeometry.Add(Finished, palette, colorOf, imageOf, numberOf, item, first + i + 1, true);
+                    }
+
                     Bounds = LevelBounds.Union(Bounds, item.DrawnBounds);
                 }
             }
 
-            batch.Upload();
-            skins.Upload();
-            plain.Upload();
+            Always.Upload();
+            Working.Upload();
+            Finished.Upload();
+        }
+
+        public void Dispose()
+        {
+            Always.Dispose();
+            Working.Dispose();
+            Finished.Dispose();
         }
     }
 
-    /// <summary>One object with its usual colours.</summary>
-    public void Add(LineBatch batch, SkinBatch skins, SkinBatch plain, MapScene scene, Palette palette, SceneObject item, int number)
+    /// <summary>One object with the colours it has while somebody works.</summary>
+    public void Add(BlockBatch batch, MapScene scene, Palette palette, SceneObject item, int number)
     {
-        Add(batch, skins, plain, palette, material => ColorOf(scene, palette, material), ImageOf, _shapes.NumberOf, item, number);
+        Add(batch, palette, material => ColorOf(scene, palette, material), ImageOf, _shapes.NumberOf, item, number, false);
     }
 
-    private static void Add(LineBatch batch, SkinBatch skins, SkinBatch plain, Palette palette, Func<string, Vector3> colorOf, Func<string, MaterialImage?> imageOf, Func<string, int> numberOf,
-        SceneObject item, int number)
+    private static void Add(BlockBatch batch, Palette palette, Func<string, Vector3> colorOf, Func<string, MaterialImage?> imageOf, Func<string, int> numberOf, SceneObject item, int number,
+        bool isFinished)
     {
-        AddLines(batch, item, item.Class == null ? palette.Wire : palette.Entity, 1);
+        var isColoured = item.Class != null && !isFinished;
+        AddLines(batch.Lines, item, isColoured ? palette.Entity : palette.Wire, 1);
         foreach (var face in item.Faces)
         {
-            if (item.Class != null || face.IsMarker)
+            if (isColoured || face.IsMarker)
             {
                 // A door has the colour of entities and not that of its material, so it does not reflect like it either.
-                plain.Add(item, face, null, palette.Entity, number, face.IsMarker ? 0 : numberOf(""));
+                batch.Plain.Add(item, face, null, palette.Entity, number, face.IsMarker ? 0 : numberOf(""));
                 continue;
             }
 
             var image = imageOf(face.Material);
-            (image == null ? plain : skins).Add(item, face, image, Palette.Packed(colorOf(face.Material)), number, numberOf(face.Material));
+            (image == null ? batch.Plain : batch.Skins).Add(item, face, image, Palette.Packed(colorOf(face.Material)), number, numberOf(face.Material));
         }
     }
 

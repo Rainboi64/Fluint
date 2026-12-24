@@ -33,7 +33,7 @@ internal sealed class LevelLight : IDisposable
     // Half the width of the finer picture in metres, how far before the camera its middle is, and the steps in which it moves.
     private const float NearHalf = 24, NearAway = 14, NearStep = 4;
 
-    private static readonly FacePass Pass = new() { Name = "shadows", Which = LookPipelines.Shading, Shader = "out_color = vec4(depth, 0.0, 0.0, 1.0);" };
+    private static readonly FacePass Pass = new() { Name = "shadows", Which = LookFaces.Solid, Shader = "out_color = vec4(depth, 0.0, 0.0, 1.0);" };
 
     private readonly ShadowPicture _all = new();
     private readonly IGraphicsFactory _factory;
@@ -173,8 +173,8 @@ internal sealed class LevelLight : IDisposable
         picture.Shows = (_geometry.Uploads, axes, form);
         Drawn++;
         var cut = new ViewCut(axes.Right, axes.Up, axes.Forward, form.Middle, form.Half);
-        _geometry.Things.Look(cut, _geometry.HasImage, false, false, true, false);
-        var set = _pipelines.Of(Pass);
+        _geometry.Things.Look(cut, _geometry.HasImage, false, false, true, false, true);
+        var set = _pipelines.Of(Pass, true);
         var eye = axes.Right * form.Middle.X + axes.Up * form.Middle.Y + axes.Forward * axes.From;
         var (viewMatrix, projection) = (Matrix.LookAtRH(eye, eye + axes.Forward, axes.Up), Matrix.OrthoOffCenterRH(-form.Half, form.Half, -form.Half, form.Half, 0, axes.Range));
         var hand = new HandConstants { Matrices = new ModelViewProjection(Matrix.Identity, viewMatrix, projection) };
@@ -189,9 +189,10 @@ internal sealed class LevelLight : IDisposable
         Begin(set.Hand);
         commands.SetConstantBuffer(_handConstants, 0);
         commands.UpdateConstantBuffer(_handConstants, in hand);
-        foreach (var batch in _geometry.PlainIn(cut).Concat(_geometry.SkinsIn(cut)))
+        foreach (var blocks in _geometry.BlocksIn(cut, true))
         {
-            batch.DrawAll(commands);
+            blocks.Plain.DrawAll(commands);
+            blocks.Skins.DrawAll(commands);
         }
 
         commands.End();

@@ -62,6 +62,7 @@ public sealed class MapController : IMapContext
     private (int, LevelSelection?) _selectionBoundsOf;
     private LevelSharing? _sharing;
     private long _sharingVersion, _lastNotice;
+    private string? _toldThatItOnlyShows;
 
     /// <param name="workspace">What is open.</param>
     /// <param name="editor">Makes the changes.</param>
@@ -291,9 +292,16 @@ public sealed class MapController : IMapContext
     }
 
     /// <summary>What can be done right now, for the status bar.</summary>
-    public string Hint => Transform.IsRunning ? Transform.Hint(this) : Ask(tool => tool.Hint(this)) ?? "";
+    public string Hint => Transform.IsRunning ? Transform.Hint(this) : PointedView is { } view && IsFinished(view) ? "" : Ask(tool => tool.Hint(this)) ?? "";
 
     public bool HasPointer
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>The view the mouse is in, or null. Also when it is a finished picture, where tools do not have it.</summary>
+    public string? PointedView
     {
         get;
         private set;
@@ -519,9 +527,31 @@ public sealed class MapController : IMapContext
         }
     }
 
-    /// <summary>Draws the marks of whoever has the input over one view.</summary>
+    public bool IsFinished(string view)
+    {
+        return Looks?.IsFinished(view) == true;
+    }
+
+    /// <summary>Whether somebody can work in the view that was used last. If not, the person is told, because they have just tried it.</summary>
+    internal bool CanWork()
+    {
+        if (!IsFinished(State.ActiveView))
+        {
+            return true;
+        }
+
+        Say(Looks!.OnlyShows(State.ActiveView));
+        return false;
+    }
+
+    /// <summary>Draws the marks of whoever has the input over one view. There are none over a finished picture.</summary>
     public void Draw(IMapPainter painter)
     {
+        if (IsFinished(painter.View.Id))
+        {
+            return;
+        }
+
         Others.Draw(painter); // First, so that it is behind everything the person can grab.
         Edit.Draw(painter);
         if (Transform.IsRunning)
@@ -594,7 +624,7 @@ public sealed class MapController : IMapContext
 
         if (IsWaiting)
         {
-            (_captured, HasPointer, Cursor, Hovered, HoveredElements, MenuView) = (null, false, null, StableId.None, [], null);
+            (_captured, PointedView, HasPointer, Cursor, Hovered, HoveredElements, MenuView) = (null, null, false, null, StableId.None, [], null);
             return;
         }
 
@@ -619,10 +649,13 @@ public sealed class MapController : IMapContext
         // Pressed somewhere else, on a list or a border: the views do not react until all buttons are up.
         // What follows the mouse without a button stays in the view where it began.
         var kind = Transform.IsRunning ? Transform.View : _captured ?? (isHeld ? null : under);
-        HasPointer = kind != null && State.Panes.ContainsKey(kind);
-        if (HasPointer)
+        PointedView = kind != null && State.Panes.ContainsKey(kind) ? kind : null;
+        // What follows the mouse goes on, also when its view becomes a finished picture meanwhile.
+        var isFinished = PointedView != null && !Transform.IsRunning && IsFinished(PointedView);
+        HasPointer = PointedView != null && !isFinished;
+        if (PointedView != null)
         {
-            State.ActiveView = kind!;
+            State.ActiveView = PointedView;
         }
         else if (State.Panes.Count > 0 && !State.Panes.ContainsKey(State.ActiveView))
         {
@@ -632,7 +665,7 @@ public sealed class MapController : IMapContext
         var pane = State.Panes.GetValueOrDefault(State.ActiveView, new MapPane(Vector2.Zero, new Vector2(800, 600)));
         View = ViewOf(State.ActiveView, pane.Size);
         Pointer = pointer - pane.Position;
-        var frame = new InputFrame(input, Pointer, time, HasPointer, keyboard);
+        var frame = new InputFrame(input, Pointer, time, PointedView != null, keyboard);
         GridStep = Session.Grid.Snap && !(keyboard && input.IsCommandHeld()) ? Session.Grid.Size : 0;
         Hovered = StableId.None;
         HoveredElements = [];
@@ -651,7 +684,7 @@ public sealed class MapController : IMapContext
         // What follows the mouse with no button held leaves the buttons to the view.
         if (!IsDragging || (Transform.IsRunning && Transform.LeavesView))
         {
-            var isIn = HasPointer && (!Transform.IsRunning || under == View.Id);
+            var isIn = PointedView != null && (!Transform.IsRunning || under == View.Id);
             _navigation.Update(State, Session, View, isIn, SelectionBounds?.Center ?? View.Camera.Target, frame, Keys, fingers.IsTouchpadScroll);
             Follow(fingers, input, time, under, pointer, isHeld);
             View = ViewOf(State.ActiveView, pane.Size);
@@ -676,8 +709,8 @@ public sealed class MapController : IMapContext
 
         // The path at the top of a view is over the level. A drag that ends there belongs to the tool.
         var isClicked = input.IsMouseButtonJustPressed(MouseButton.Left);
-        var isFree = HasPointer && (isClicked || (!isHeld && !JustReleased(input)));
-        if (isFree && Inside.StepAt(View.Id, Pointer) is { } step)
+        var isFree = PointedView != null && (isClicked || (!isHeld && !JustReleased(input)));
+        if (isFree && !isFinished && Inside.StepAt(View.Id, Pointer) is { } step)
         {
             frame.ConsumeMouse();
             if (isClicked)
@@ -689,6 +722,19 @@ public sealed class MapController : IMapContext
         {
             frame.ConsumeMouse();
             LookMenuView = isClicked ? View.Id : null;
+        }
+        else if (isFinished)
+        {
+            frame.ConsumeMouse();
+            if (isClicked && _toldThatItOnlyShows != View.Id)
+            {
+                _toldThatItOnlyShows = View.Id;
+                Say(Looks!.OnlyShows(View.Id));
+            }
+        }
+        else if (HasPointer)
+        {
+            _toldThatItOnlyShows = null; // Whoever has worked since then may have forgotten it.
         }
 
         Ask(tool => { tool.Update(this, frame); return ""; });

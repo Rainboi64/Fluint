@@ -102,12 +102,19 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
         var view = map.ViewOf(id)!;
         var step = map.Session.Grid.Size;
         canvas.Fill(Vector2.Zero, canvas.Size, ThemeColor.Pane);
-        if (view.IsFlat)
+        var isFinished = map.IsFinished(id);
+        if (view.IsFlat && !isFinished)
         {
             DrawGrid(canvas, view, step);
         }
 
         canvas.Image(window.Renderer.Draw(view, canvas.Scale, step, map.State.LookOf(id)), Vector2.Zero, canvas.Size);
+        if (isFinished)
+        {
+            window.Looks.Draw(canvas, id, window.TitleOf(view.Direction));
+            return;
+        }
+
         if (view.IsFlat && window.Renderer.IsCovering(id))
         {
             DrawGrid(canvas, view, step, CoveredGrid);

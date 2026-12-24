@@ -83,7 +83,7 @@ public interface IViewFrame
     /// <summary>Calculates every pixel of a target.</summary>
     void DrawScreen(ScreenPass pass);
 
-    /// <summary>Draws the grid on the ground of the 3D view now. Otherwise it comes when the look is done. Nothing happens in a flat view.</summary>
+    /// <summary>Draws the grid on the ground of the 3D view now. Otherwise it comes when the look is done. Nothing happens in a flat view and in a finished picture.</summary>
     void DrawGround();
 }
 

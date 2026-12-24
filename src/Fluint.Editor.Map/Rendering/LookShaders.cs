@@ -312,21 +312,25 @@ internal static class LookShaders
         """;
 
     /// <summary>The vertex shader for lines and things needs this in front of it.</summary>
-    public const string LookVertex = "#define LOOK\n" + Up;
+    /// <param name="isFinished">Whether it is for a finished picture, see <see cref="ViewLookAttribute.IsFinished" />.</param>
+    public static string LookVertex(bool isFinished)
+    {
+        return "#define LOOK\n" + (isFinished ? "#define FINISHED\n" : "") + Up;
+    }
 
     /// <summary>What shaders for faces need in front of them.</summary>
     /// <param name="which">See <see cref="FacePass.Which" />.</param>
     /// <param name="withImages">See <see cref="FacePass.WithImages" />.</param>
-    public static string FaceVertex(LookFaces which, bool withImages)
+    /// <param name="isFinished">See <see cref="LookVertex" />.</param>
+    public static string FaceVertex(LookFaces which, bool withImages, bool isFinished)
     {
         var wanted = which switch
         {
             LookFaces.Solid => "transparency <= 0.0",
             LookFaces.SeeThrough => "transparency > 0.0",
-            LookPipelines.Shading => "material > 0.5 && transparency <= 0.0",
             _ => "true"
         };
-        return $"{LookVertex}{(withImages ? "" : "#define ALL_FACES\n")}bool is_wanted(float material, float transparency)\n{{\nreturn {wanted};\n}}\n";
+        return $"{LookVertex(isFinished)}{(withImages ? "" : "#define ALL_FACES\n")}bool is_wanted(float material, float transparency)\n{{\nreturn {(isFinished ? "material > 0.5 && " : "")}{wanted};\n}}\n";
     }
 
     /// <summary>A triangle that is larger than the target, so that it covers all of it.</summary>
