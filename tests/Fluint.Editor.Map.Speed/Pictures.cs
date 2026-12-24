@@ -51,15 +51,15 @@ internal static class Pictures
         Shoot("trees-far", eye * 6, at);
         Shoot("trees-selected", eye, at, [lab.Id("oak"), lab.Id("leaning")], hovered: lab.Id("same"));
         Shoot("trees-of-others", eye, at, [lab.Id("block")], [lab.Id("same")]);
-        Shoot("trees-piece", eye, at, [lab.Id("leaning")], piece: (lab.Id("leaning"), new PieceName("branch 1")));
+        Shoot("trees-piece", eye, at, [lab.Id("leaning")], piece: (lab.Id("leaning"), new PieceName("trunk/branch 1")));
         lab.Do("""
-               [{"op":"change_piece","object":"oak","pieces":["branch 1"],"material":"brick"},
-                {"op":"change_piece","object":"oak","pieces":["branch 2/branch 1"],"removed":true},
-                {"op":"change_piece","object":"same","pieces":["branch 3"],"position":[8,5,2],"rotation":[0,40,0]}]
+               [{"op":"change_piece","object":"oak","pieces":["trunk/branch 1"],"material":"brick"},
+                {"op":"change_piece","object":"oak","pieces":["trunk/branch 2/branch 1"],"removed":true},
+                {"op":"change_piece","object":"same","pieces":["trunk/branch 3"],"position":[8,5,2],"rotation":[0,40,0]}]
                """);
         Grow();
         Shoot("trees-changed", eye, at);
-        Shoot("trees-changed-selected", eye, at, [lab.Id("oak.branch 1"), lab.Id("same")]);
+        Shoot("trees-changed-selected", eye, at, [lab.Id("oak.trunk.branch 1"), lab.Id("same")]);
         lab.Get<ILevelEditor>().Undo(lab.Session);
         Grow();
         Shoot("trees-undone", eye, at);
