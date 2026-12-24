@@ -523,8 +523,11 @@ public sealed class LivingTests : IDisposable
         Assert.Null(Of().Problem);
         Assert.Equal(pieces.ToList(), Of().Pieces.ToList());
 
-        // One that has never grown has a block in its place.
-        _host.Do("""{"op":"grow","flow":"tree","position":[0,0,0],"name":"young"}""");
+        // One that has never grown has a block in its place. The gate keeps it from being done before its file is gone.
+        _host.Write("flows/slow.flow", Slow);
+        Gate.Open.Reset();
+        _host.Do("""{"op":"grow","flow":"slow","position":[0,0,0],"name":"young"}""");
+        _host.Project.Delete("flows/slow.flow");
         _host.Project.Delete("flows/tree.flow");
         Grown("young");
         Assert.True(Assert.Single(Level.PiecesOf(Find("young"))).IsPlaceholder);

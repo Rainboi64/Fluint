@@ -66,7 +66,7 @@ internal sealed class WindowLab : IDisposable
 
         foreach (var type in typeof(MapWindow).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type))
                      .Append(typeof(PanelHost)).Append(typeof(PanelLayout)).Append(typeof(ImageReader))
-                     .Append(typeof(PanelReadCommand)).Append(typeof(PanelSetCommand)).Append(typeof(PanelPressCommand)).Append(typeof(PanelDropCommand)))
+                     .Append(typeof(PanelReadCommand)).Append(typeof(PanelSetCommand)).Append(typeof(PanelPressCommand)).Append(typeof(PanelDropCommand)).Append(typeof(DrawingOpener)))
         {
             Assert.True(modules.AddModule(type));
         }
@@ -270,5 +270,24 @@ internal sealed class WindowLab : IDisposable
         {
             return method!.Name == "Fetch" ? args![^1] : null;
         }
+    }
+}
+
+/// <summary>Opens the drawings of a module that the map editor knows nothing about.</summary>
+public sealed class DrawingOpener(IVirtualFileSystem project) : IFileOpener
+{
+    public bool CanOpen(string path)
+    {
+        return path.EndsWith(".drawing", StringComparison.Ordinal);
+    }
+
+    public void Open(string path, string by)
+    {
+        if (path.Contains("broken"))
+        {
+            throw new LevelEditException("broken", "This drawing is broken.");
+        }
+
+        project.Write("opened.txt", System.Text.Encoding.UTF8.GetBytes($"{by} opened {path}"));
     }
 }

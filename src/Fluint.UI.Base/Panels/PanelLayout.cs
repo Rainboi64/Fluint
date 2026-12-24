@@ -155,6 +155,34 @@ public sealed class PanelLayout : IPanelLayout
         return Keep(With(PanelTree.With(all, panel, spot)), $"{by} opened {title}.", $"opening {title}");
     }
 
+    public LayoutChange? OpenBeside(string panel, string view, string by)
+    {
+        var all = Arrangement;
+        if (all.Has(panel) || panel == view)
+        {
+            return Open(panel, by);
+        }
+
+        if (_host.Panels.All(known => known.Id != panel))
+        {
+            throw Missing(panel);
+        }
+
+        // Somewhere else than where this method puts it, so that is where the person wants it.
+        if (all.Closed.GetValueOrDefault(panel) is { } spot && !(spot.Side == PanelSide.Left && spot.Beside?.Contains(view) == true))
+        {
+            return Open(panel, by);
+        }
+
+        if (!all.Has(view) && _host.Panels.All(known => known.Id != view))
+        {
+            throw Missing(view);
+        }
+
+        var title = TitleOf(panel);
+        return Keep(With(PanelTree.WithBeside(all, panel, view, IsView, PanelTree.SpotOf(DefinitionOf(CurrentId), view))), $"{by} opened {title}.", $"opening {title}");
+    }
+
     public LayoutChange? Close(string panel, string by)
     {
         var all = Arrangement;
@@ -163,7 +191,7 @@ public sealed class PanelLayout : IPanelLayout
             return _host.Panels.Any(known => known.Id == panel) ? null : throw Missing(panel);
         }
 
-        var without = PanelTree.Without(all, panel);
+        var without = all.Instead.ContainsKey(panel) ? PanelTree.WithoutBeside(all, panel) : PanelTree.Without(all, panel);
         var closed = without.Closed.Where(other => other.Key != panel).Append(new KeyValuePair<string, PanelSpot>(panel, spot)).ToDictionary();
         return Keep(With(without with { Closed = closed }), $"{by} closed {TitleOf(panel)}.", $"closing {TitleOf(panel)}");
     }

@@ -196,6 +196,12 @@ public class LiveChangeTests
         Assert.Equal(before, host.State());
         Assert.Equal(first, host.Step(10).Fingerprint);
 
+        // With another seed it is another run.
+        Assert.Equal(8, host.Runner.Restart(host.Level, 8).Seed);
+        Assert.NotEqual(first, host.Step(10).Fingerprint);
+        Assert.Equal(9, host.Runner.Restart(host.Level, 9).Seed);
+        Assert.Equal(first, host.Step(10).Fingerprint);
+
         // After the end as well, as long as nothing else was done.
         Assert.Equal(FlowState.Stopped, host.Runner.Stop(host.Level).State);
         Assert.NotEqual(before, host.State());

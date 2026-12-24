@@ -7,6 +7,7 @@
 using System;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Values;
 
 namespace Fluint.Flows.Boxes;
 
@@ -38,19 +39,19 @@ public sealed class Find : FlowNode<Find.Options>
 
     public sealed class Options
     {
-        [Setting("The class, such as \"light\". A * at the end stands for any rest, here and below.")]
+        [Value("The class, such as \"light\". A * at the end stands for any rest, here and below.")]
         public string Class { get; init; } = "";
 
-        [Setting("The material.")]
+        [Value("The material.")]
         public string Material { get; init; } = "";
 
-        [Setting("The name.")]
+        [Value("The name.")]
         public string Name { get; init; } = "";
 
-        [Setting("The group it is in.")]
+        [Value("The group it is in.")]
         public string Group { get; init; } = "";
 
-        [Setting("The property whose number becomes the value.")]
+        [Value("The property whose number becomes the value.")]
         public string Property { get; init; } = "";
     }
 }
@@ -82,10 +83,10 @@ public sealed class Neighbours : FlowNode<Neighbours.Options>
 
     public sealed class Options
     {
-        [Setting("How far from the block, in metres.", Minimum = 0.001)]
+        [Value("How far from the block, in metres.", Min = 0.001)]
         public double Distance { get; init; } = 1;
 
-        [Setting("Only those with this material.")]
+        [Value("Only those with this material.")]
         public string Material { get; init; } = "";
     }
 }
@@ -106,10 +107,10 @@ public sealed class ReadProperty : FlowNode<ReadProperty.Options>
 
     public sealed class Options
     {
-        [Setting("The name of the property.")]
+        [Value("The name of the property.")]
         public string Name { get; init; } = "";
 
-        [Setting("The value for objects that do not have it.")]
+        [Value("The value for objects that do not have it.")]
         public double Otherwise { get; init; }
     }
 }
@@ -132,10 +133,10 @@ public sealed class Turn : FlowNode<Turn.Options>
 
     public sealed class Options
     {
-        [Setting("How far: 90 is a quarter turn to the left, -90 to the right.")]
+        [Value("How far: 90 is a quarter turn to the left, -90 to the right.")]
         public double Degrees { get; init; } = 90;
 
-        [Setting("Up to this much more or less, by chance.", Minimum = 0)]
+        [Value("Up to this much more or less, by chance.", Min = 0)]
         public double Spread { get; init; }
     }
 }
@@ -157,10 +158,10 @@ public sealed class Forward : FlowNode<Forward.Options>
 
     public sealed class Options
     {
-        [Setting("How far, in metres. Less than 0 is backwards.")]
+        [Value("How far, in metres. Less than 0 is backwards.")]
         public double Distance { get; init; } = 1;
 
-        [Setting("And how far up, in metres.")]
+        [Value("And how far up, in metres.")]
         public double Up { get; init; }
     }
 }
@@ -181,7 +182,7 @@ public sealed class Move : FlowNode<Move.Options>
 
     public sealed class Options
     {
-        [Setting("Only if nothing is there. Of several that want the same place, the seed picks one.")]
+        [Value("Only if nothing is there. Of several that want the same place, the seed picks one.")]
         public bool NeedsRoom { get; init; }
     }
 }
@@ -230,13 +231,13 @@ public sealed class Change : FlowNode<Change.Options>
 
     public sealed class Options
     {
-        [Setting("The new material.")]
+        [Value("The new material.")]
         public string Material { get; init; } = "";
 
-        [Setting("The new class.")]
+        [Value("The new class.")]
         public string Class { get; init; } = "";
 
-        [Setting("The property that gets the value of the block.")]
+        [Value("The property that gets the value of the block.")]
         public string Property { get; init; } = "";
     }
 }
@@ -259,28 +260,28 @@ public sealed class PlaceBlock : FlowNode<PlaceBlock.Options>
 
     public sealed class Options
     {
-        [Setting("The size from west to east, in metres.", Minimum = 0.001)]
+        [Value("The size from west to east, in metres.", Min = 0.001)]
         public double Width { get; init; } = 1;
 
-        [Setting("The size from bottom to top, in metres.", Minimum = 0.001)]
+        [Value("The size from bottom to top, in metres.", Min = 0.001)]
         public double Height { get; init; } = 1;
 
-        [Setting("The size from north to south, in metres.", Minimum = 0.001)]
+        [Value("The size from north to south, in metres.", Min = 0.001)]
         public double Depth { get; init; } = 1;
 
-        [Setting("How far above the place its middle is, in metres.")]
+        [Value("How far above the place its middle is, in metres.")]
         public double Up { get; init; }
 
-        [Setting("The material.")]
+        [Value("The material.")]
         public string Material { get; init; } = "";
 
-        [Setting("A class, such as \"light\", or empty.")]
+        [Value("A class, such as \"light\", or empty.")]
         public string Class { get; init; } = "";
 
-        [Setting("Makes an entity without a shape. It needs a class.")]
+        [Value("Makes an entity without a shape. It needs a class.")]
         public bool Point { get; init; }
 
-        [Setting("Only if nothing is there. Of several that want the same place, the seed picks one.")]
+        [Value("Only if nothing is there. Of several that want the same place, the seed picks one.")]
         public bool NeedsRoom { get; init; } = true;
     }
 }

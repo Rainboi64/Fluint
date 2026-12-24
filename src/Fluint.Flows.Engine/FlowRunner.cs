@@ -62,11 +62,14 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
     {
         var types = _flows.Types;
         var nodes = types.Values.Select(type => type.Info).ToList();
+        var inside = new Dictionary<string, FlowDocument>(StringComparer.Ordinal);
         foreach (var file in _flows.Files())
         {
             try
             {
-                nodes.Add(FlowCompiler.Describe(file.Path, _flows.Load(file.Path), types));
+                var flow = _flows.Load(file.Path);
+                nodes.Add(FlowCompiler.Describe(file.Path, flow, types));
+                inside.Add(file.Path, flow);
             }
             catch (LevelEditException exception)
             {
@@ -74,7 +77,18 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
             }
         }
 
-        return [.. nodes.OrderBy(node => node.IsFlow).ThenBy(node => node.Name, StringComparer.Ordinal)];
+        // Whoever holds a box that grows something does so too, however deep it is.
+        var growing = types.Values.Where(type => type.Grows).Select(type => type.Info.Name).ToHashSet(StringComparer.Ordinal);
+        while (inside.Where(flow => !growing.Contains(flow.Key) && flow.Value.Boxes.Any(box => growing.Contains(box.Node))).Select(flow => flow.Key).ToList() is { Count: > 0 } more)
+        {
+            growing.UnionWith(more);
+        }
+
+        // Arrays, because others keep this while the engine is replaced: the compiler gives [..] a type of the module it is in.
+        return nodes.Select(node => node with
+        {
+            Inputs = node.Inputs.ToArray(), Outputs = node.Outputs.ToArray(), Settings = node.Settings.ToArray(), Grows = node.Grows || (node.IsFlow && growing.Contains(node.Name))
+        }).OrderBy(node => node.IsFlow).ThenBy(node => node.Name, StringComparer.Ordinal).ToArray();
     }
 
     public IReadOnlyList<FlowProblem> Check(string path)
@@ -82,10 +96,10 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
         return Check(path, _flows.Load(path));
     }
 
-    public IReadOnlyList<FlowProblem> Check(FlowDocument flow)
+    public IReadOnlyList<FlowProblem> Check(FlowDocument flow, string? path = null, bool grow = true)
     {
         ArgumentNullException.ThrowIfNull(flow);
-        return Check(null, flow);
+        return Check(path, flow, grow);
     }
 
     public FlowStatus Start(LevelSession session, FlowStart start)
@@ -136,7 +150,7 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
         return Do(level, run => Change(run, flow));
     }
 
-    public FlowStatus Restart(LevelDocument level)
+    public FlowStatus Restart(LevelDocument level, long? seed = null)
     {
         var run = Need(level);
         var before = Settled(run);
@@ -189,7 +203,7 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
                    ?? throw FlowFinder.Invalid(run.StartedWith.Path, problems);
         }
 
-        var start = run.StartedWith with { Speed = before.Speed, Ticks = before.State == FlowState.Paused ? 0 : run.StartedWith.Ticks };
+        var start = run.StartedWith with { Seed = seed ?? run.StartedWith.Seed, Speed = before.Speed, Ticks = before.State == FlowState.Paused ? 0 : run.StartedWith.Ticks };
         Begin(run.Link.Starter, start, plan, inside, limits);
         var next = Need(level);
         if (rejected.Count > 0)
@@ -219,6 +233,12 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
     {
         ArgumentNullException.ThrowIfNull(layer);
         return Need(level).ReadGrid(layer);
+    }
+
+    public FlowPicture? Look(LevelDocument level, string layer, int most = 48)
+    {
+        ArgumentNullException.ThrowIfNull(layer);
+        return Find(level)?.Look(layer, Math.Clamp(most, 1, 512));
     }
 
     /// <inheritdoc />
@@ -252,11 +272,11 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
     }
 
     /// <summary>What can be seen without running it. Whether pieces have names shows only when they grow, so that is tried.</summary>
-    private IReadOnlyList<FlowProblem> Check(string? path, FlowDocument flow)
+    private IReadOnlyList<FlowProblem> Check(string? path, FlowDocument flow, bool grow = true)
     {
         var limits = _flows.LimitsOf(null);
         var plan = _flows.Compile(path, flow, limits, out _, out var problems);
-        if (plan?.Grows == null || _calculator == null)
+        if (!grow || plan?.Grows == null || _calculator == null)
         {
             return problems;
         }

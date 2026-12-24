@@ -11,6 +11,8 @@ flow-status                     how it is doing, and what went through every wir
 flow-step, flow-pause, flow-play, flow-change, flow-restart, flow-stop
 ```
 
+A person draws flows in the [flow panel](flow-panel.md), and `flow-edit` changes one box by box without writing the file anew.
+
 `samples/flows` has Conway's Game of Life, and ants that walk each at their own speed and leave trails. The others are for growing an object that stays alive; see [Living things](living-things.md) and [The brush](brush.md).
 
 ## A flow is a text file
@@ -50,11 +52,11 @@ The same flow on the same level with the same seed gives the same result to the 
 
 ## Changing a flow while it runs
 
-`flow-change` reads the file again. The new rules count from the next tick, never in the middle of one. The grid, the objects, the time and what waits stay. A new box starts fresh. What was waiting for a box that is gone goes with it. If the file has a mistake, the run goes on with the last rules that worked, and the answer and `flow-status` say what is wrong.
+A change in the [flow panel](flow-panel.md) or with `flow-edit` counts by itself. After the file was changed in another way, `flow-change` reads it again. The new rules count from the next tick, never in the middle of one. The grid, the objects, the time and what waits stay. A new box starts fresh. What was waiting for a box that is gone goes with it. If the file has a mistake, the run goes on with the last rules that worked, and the answer and `flow-status` say what is wrong.
 
 The size, the place and the edge of the grid cannot change this way, because the cells would lose their places. Layers can be added and removed.
 
-`flow-restart` puts the level back to how it was before the run and starts again with the rules of now and the same seed.
+`flow-restart` puts the level back to how it was before the run and starts again with the rules of now, and with the same seed unless another one is given.
 
 ## The level
 
@@ -93,7 +95,7 @@ The rules:
 2. **Keep nothing in fields.** One object serves every flow and every core. What has to be remembered belongs into the grid, into a property of an object, or into a wire that leads through `wait`.
 3. **Chance is `flow.Random(thing.Id)`**, time is `flow.Time`. `Random`, `DateTime` and `Guid.NewGuid` give something else every time.
 4. **Say how far it looks.** `[Reach(1)]` is one metre, or one cell for a box that gets cells, and 0 is only the thing itself. Such a box is called for a part of the things at a time, on several cores at once, so it must not count or compare *across* what arrives. A box that has to, leaves `[Reach]` out and gets everything in one call on one core. Looking further than it says ends the run.
-5. **Settings** are a class with a `[Setting]` on each property, given to `FlowNode<TSettings>`.
+5. **Settings** are a class with a `[Value]` on each property ([what it can say](materials.md)), given to `FlowNode<TSettings>`. `ChoicesFrom = "layer"` makes a text the name of a layer of the grid, which is checked before the flow starts.
 6. A box that calculates for long in one call without reading or sending looks at `flow.Stopping`.
 
 Every loop over `flow.Read<Cell>` is fine for a million cells. A box that only passes on or calculates can be faster with whole ranges: `flow.Output("out").SendAll(flow.Input("in"))` gives the values as a `Span<double>`.
@@ -125,5 +127,6 @@ A person changes them in the settings of `Flows`. A run that reaches one ends wi
 | `IFlowFormat` | reads and writes `.flow` files |
 | `IFlowGridFactory`, `IFlowGridStore` | the cells |
 | `IFlowScheduler` | shares work between cores |
+| `IFlowEditor` | changes flows step by step, with undo; see [The flow panel](flow-panel.md) |
 
-A drawing of flows needs `IFlowRunner.GetNodes` for the boxes with their ports and settings, `FlowDocument` for what to draw, and `FlowStatus.Wires` for the numbers.
+`FlowStatus.Wires` has how many things went through every wire and a value to look at, and `IFlowRunner.Look` a small picture of a layer while the flow plays.

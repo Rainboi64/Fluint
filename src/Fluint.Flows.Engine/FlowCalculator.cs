@@ -302,6 +302,7 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
                     $"{pair.Value} of its pieces have the same name as another one. They get numbers, and what is changed by hand can jump to another piece when a setting changes.",
                     "Let the box that sends several spaces give each one a name, for example with Named(\"floor\", 3).", false))])
                 {
+                    Wires = simulation.Wires(),
                     // Sorted, because threads ask in any order.
                     Asked = [.. simulation.Asked.OrderBy(pair => pair.Key).Select(pair => pair.Value)]
                 };

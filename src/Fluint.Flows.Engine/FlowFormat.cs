@@ -197,10 +197,9 @@ public sealed class FlowFormat : IFlowFormat
         return new FlowBox(name, node, fields.Map("set"), new Vector2((float)at[0], (float)at[1]), wires.ToImmutable());
     }
 
-    // A dot separates the box from the port, a stroke a box from what is inside, and neither may be in a name.
     private static void CheckName(string name)
     {
-        if (name.Length is 0 or > 100 || !name.All(letter => char.IsLetterOrDigit(letter) || letter is '-' or '_' or ' '))
+        if (!FlowFiles.IsBoxName(name))
         {
             throw new FormatException($"\"{name}\" is no name for a box; it may have letters, digits, spaces, - and _");
         }

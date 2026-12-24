@@ -75,16 +75,19 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         }
 
         // Twice: what the mouse is on has to be known before the first panel is drawn. To ImGui the second time costs almost nothing.
+        // ImGui says only the first time that the person has clicked the cross on a tab.
         string? pointed = null;
+        string? closed = null;
         foreach (var (id, name, isView) in _windows)
         {
             // A menu of the panel is a child of it for ImGui, but what is clicked there is not meant for what lies below.
-            if (Window(name, isView, out _) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.NoPopupHierarchy
+            if (Window(name, isView, out var isOpen) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.NoPopupHierarchy
                                                                                                     | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem))
             {
                 pointed = id;
             }
 
+            closed = isOpen ? closed : id;
             ImGui.End();
         }
 
@@ -99,13 +102,13 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
                 // Only for a moment, so it does not turn pale.
                 ImGui.PushStyleVar(ImGuiStyleVar.DisabledAlpha, isDisabled ? 1 : ImGui.GetStyle().DisabledAlpha);
                 ImGui.BeginDisabled(isDisabled);
-                host.Draw(id);
+                host.Draw(id, frame.Fingers);
                 ImGui.EndDisabled();
                 ImGui.PopStyleVar();
             }
 
             ImGui.End();
-            if (!isOpen && !frame.IsHeld)
+            if ((!isOpen || id == closed) && !frame.IsHeld)
             {
                 layout.Close(id, PanelLayout.Person);
             }
@@ -206,14 +209,14 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         if (!PanelTree.IsAlike(now, before, false))
         {
             now = Inside(now, out var isOutside);
-            layout.Follow(now with { Closed = _applied!.Closed }, MovedIn(before, now));
+            layout.Follow(now with { Closed = _applied!.Closed, Instead = _applied.Instead }, MovedIn(before, now));
             // A hole that a panel left behind closes when the layout is applied once more.
             _applied = hasHole || isOutside ? Outdated : layout.Arrangement;
         }
         else if (IsResized(before, now))
         {
             now = Inside(now, out var isOutside);
-            layout.Follow(now with { Closed = _applied!.Closed }, null);
+            layout.Follow(now with { Closed = _applied!.Closed, Instead = _applied.Instead }, null);
             _applied = isOutside ? Outdated : layout.Arrangement;
         }
         else if (!PanelTree.IsAlike(now, before, true))
@@ -227,7 +230,7 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
 
     private void Adopt(PanelArrangement now, bool save)
     {
-        layout.Adopt(now with { Closed = _applied!.Closed }, save);
+        layout.Adopt(now with { Closed = _applied!.Closed, Instead = _applied.Instead }, save);
         _applied = layout.Arrangement;
     }
 

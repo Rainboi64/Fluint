@@ -8,6 +8,7 @@
 
 using System;
 using System.Runtime.CompilerServices;
+using Fluint.Layer.Values;
 
 namespace Fluint.Layer.Flows;
 
@@ -56,8 +57,8 @@ public interface IFlowNode : IModule
 
 /// <summary>The base class of a box with settings.</summary>
 /// <typeparam name="TSettings">
-///     A class with one property per setting, each marked with <see cref="SettingAttribute" />. Its type is <c>double</c>,
-///     <c>int</c>, <c>bool</c>, <c>string</c> or an enumeration, and its initial value is the default.
+///     A class with one property per setting, each marked with <see cref="ValueAttribute" />. Its initial value is the
+///     default. A text with <c>ChoicesFrom = "layer"</c> is the name of a layer of the grid; it is checked before the flow starts.
 /// </typeparam>
 public abstract class FlowNode<TSettings> : IFlowNode where TSettings : class, new()
 {
@@ -220,40 +221,5 @@ public interface IFlowOutAttribute
     bool Later
     {
         get;
-    }
-}
-
-/// <summary>A setting of a box. Files and commands write its name in <c>snake_case</c>.</summary>
-[AttributeUsage(AttributeTargets.Property)]
-public sealed class SettingAttribute(string description, [CallerLineNumber] int line = 0) : Attribute
-{
-    public string Description
-    {
-        get;
-    } = description;
-
-    public int Line
-    {
-        get;
-    } = line;
-
-    /// <summary>The smallest number allowed; NaN for none.</summary>
-    public double Minimum
-    {
-        get;
-        set;
-    } = double.NaN;
-
-    public double Maximum
-    {
-        get;
-        set;
-    } = double.NaN;
-
-    /// <summary>The text is the name of a layer of the grid. It is checked before the flow starts.</summary>
-    public bool Layer
-    {
-        get;
-        set;
     }
 }

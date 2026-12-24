@@ -75,4 +75,12 @@ public sealed record RowButton(PanelIcon Icon, string Label, bool IsAlwaysShown 
 /// <param name="IsEnabled">Whether it can be chosen now.</param>
 /// <param name="StartsGroup">Whether there is a line above it.</param>
 /// <param name="IsPersonOnly">Whether agents can only see it, see <see cref="IPanelUi.PersonOnly" />.</param>
-public sealed record PanelMenuItem(string Id, string Label, string Keys = "", bool IsEnabled = true, bool StartsGroup = false, bool IsPersonOnly = false);
+public sealed record PanelMenuItem(string Id, string Label, string Keys = "", bool IsEnabled = true, bool StartsGroup = false, bool IsPersonOnly = false)
+{
+    /// <summary>Shown when the mouse rests on it, and found by the search of a long menu.</summary>
+    public string? Hint
+    {
+        get;
+        init;
+    }
+}

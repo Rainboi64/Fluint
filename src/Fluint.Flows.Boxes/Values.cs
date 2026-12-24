@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using Fluint.Layer.Flows;
+using Fluint.Layer.Values;
 
 namespace Fluint.Flows.Boxes;
 
@@ -111,10 +112,10 @@ public sealed class If : FlowNode<If.Options>
 
     public sealed class Options
     {
-        [Setting("How to compare the value.")]
+        [Value("How to compare the value.")]
         public Comparison Is { get; init; } = Comparison.More;
 
-        [Setting("What to compare it with.")]
+        [Value("What to compare it with.")]
         public double Than { get; init; }
     }
 }
@@ -150,10 +151,10 @@ public sealed class Calculate : FlowNode<Calculate.Options>
 
     public sealed class Options
     {
-        [Setting("What to do.")]
+        [Value("What to do.")]
         public Calculation Do { get; init; } = Calculation.Add;
 
-        [Setting("The second number.")]
+        [Value("The second number.")]
         public double By { get; init; } = 1;
     }
 }
@@ -184,7 +185,7 @@ public sealed class Combine : FlowNode<Combine.Options>
 
     public sealed class Options
     {
-        [Setting("What to do with the two.")]
+        [Value("What to do with the two.")]
         public Calculation Do { get; init; } = Calculation.Add;
     }
 }
@@ -227,7 +228,7 @@ public sealed class Count : FlowNode<Count.Options>
 
     public sealed class Options
     {
-        [Setting("What to find out.")]
+        [Value("What to find out.")]
         public Summary What { get; init; } = Summary.Count;
     }
 }
@@ -250,7 +251,7 @@ public sealed class Chance : FlowNode<Chance.Options>
 
     public sealed class Options
     {
-        [Setting("How likely it is: 0 is never, 1 always.", Minimum = 0, Maximum = 1)]
+        [Value("How likely it is: 0 is never, 1 always.", Min = 0, Max = 1)]
         public double Of { get; init; } = 0.5;
     }
 }
@@ -274,13 +275,13 @@ public sealed class RandomValue : FlowNode<RandomValue.Options>
 
     public sealed class Options
     {
-        [Setting("The smallest value.")]
+        [Value("The smallest value.")]
         public double From { get; init; }
 
-        [Setting("The largest value.")]
+        [Value("The largest value.")]
         public double To { get; init; } = 1;
 
-        [Setting("Only whole numbers, the largest one included.")]
+        [Value("Only whole numbers, the largest one included.")]
         public bool Whole { get; init; }
     }
 }
