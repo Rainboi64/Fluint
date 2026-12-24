@@ -202,7 +202,7 @@ public sealed class SetGrowth(IFlowCalculator? flows = null) : LevelOperation<Se
     public override string Name => "set_growth";
 
     public override string Description =>
-        "Changes the seed, the settings or the flow of living objects, or what they grow on,, which then grow again. Pieces that were changed by hand stay changed.";
+        "Changes the seed, the settings or the flow of living objects, or what they grow on, which then grow again. Pieces that were changed by hand stay changed.";
 
     protected override void Execute(SetGrowthRequest request, IEditContext context)
     {

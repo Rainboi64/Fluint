@@ -9,7 +9,7 @@ Copy `samples/flows/tree.flow` into the folder `flows` of a project. Then, with 
 ```
 level-edit {"op": "grow", "flow": "tree", "position": [4,0,2], "seed": 3, "name": "oak"}
 level-edit {"op": "set_growth", "objects": ["oak"], "settings": {"height": 9, "branches": 4}}
-level-edit {"op": "change_piece", "object": "oak", "pieces": ["branch 1/branch 2"], "removed": true}
+level-edit {"op": "change_piece", "object": "oak", "pieces": ["trunk/branch 1/branch 2"], "removed": true}
 level-edit {"op": "set_growth", "objects": ["oak"], "new_seed": true}
 level-describe oak
 ```
@@ -43,9 +43,9 @@ It grows in the background. The first time you see it coming; after a change the
 
 ## Changed by hand
 
-A changed piece is an object of its own inside the living thing. It remembers the **name** of the piece, for example `branch 3/branch 1`, and only what was changed. So it stays changed when the thing grows again.
+A changed piece is an object of its own inside the living thing. It remembers the **name** of the piece, for example `trunk/branch 3/branch 1`, and only what was changed. So it stays changed when the thing grows again.
 
-What grows on a piece goes along with it when it is moved, turned or removed. That goes by the name: `branch 3/branch 1` is on `branch 3`. In the sample tree the branches are not named after the trunk, so removing only the `trunk` leaves them standing.
+What grows on a piece goes along with it when it is moved, turned or removed. That goes by the name: `trunk/branch 3/branch 1` is on `trunk/branch 3`, and that is on the `trunk`.
 
 - A piece further out that was moved by hand goes along too. A piece that was removed with its branch comes back with it.
 - Resizing a piece resizes only that piece.

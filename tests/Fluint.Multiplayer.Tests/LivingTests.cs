@@ -93,8 +93,8 @@ public sealed class LivingTests : IDisposable
         _world.Must(_world.HostSession, """{"op":"grow","flow":"big","position":[5,0,0],"name":"big","seed":4,"settings":{"levels":2}}""");
         _world.Settle();
         Grown(_annModules, _ann.Level);
-        Must("""{"op":"change_piece","object":"big","pieces":["branch 1"],"removed":true}""");
-        Must("""{"op":"change_piece","object":"big","pieces":["branch 2"],"position":[9,4,0]}""");
+        Must("""{"op":"change_piece","object":"big","pieces":["trunk/branch 1"],"removed":true}""");
+        Must("""{"op":"change_piece","object":"big","pieces":["trunk/branch 2"],"position":[9,4,0]}""");
         Assert.Equal(4, _world.Level.Objects().Count);
         Grown(_world.Modules, _world.Level);
         var shown = Shown(_world.Level);

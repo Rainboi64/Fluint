@@ -38,7 +38,7 @@ public sealed class Size : FlowNode<Size.Options>
         foreach (var space in flow.Read<Space>("in"))
         {
             var size = space.Size;
-            output.Send(space.Sized(new Vector3(Of(size.X, settings.Width), Of(size.Y, settings.Height), Of(size.Z, settings.Depth))));
+            output.Send((settings.Name.Length == 0 ? space : space.Named(settings.Name)).Sized(new Vector3(Of(size.X, settings.Width), Of(size.Y, settings.Height), Of(size.Z, settings.Depth))));
         }
 
         float Of(float old, double wanted)
@@ -57,6 +57,9 @@ public sealed class Size : FlowNode<Size.Options>
 
         [Setting("In metres. 0 leaves it as it is.", Minimum = 0)]
         public double Depth { get; init; }
+
+        [Setting("One more step in the name, or empty. What sprouts from it is then on it, and goes along when a person moves or removes its piece.")]
+        public string Name { get; init; } = "";
 
         [Setting("The numbers are not metres but how many times as large as before.")]
         public bool Times { get; init; }
