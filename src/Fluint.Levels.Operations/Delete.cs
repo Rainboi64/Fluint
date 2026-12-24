@@ -7,10 +7,8 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
-using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Operations;
-using Fluint.Layer.Machines;
 
 namespace Fluint.Levels.Operations;
 
@@ -36,7 +34,9 @@ public sealed class Delete : LevelOperation<DeleteRequest>
     {
         var document = context.Document;
         var chosen = context.FindAll(request.Objects);
-        DeleteJointsOn(context, chosen);
+        var gone = chosen.Where(entity => document.KindOf(entity) is not (LevelObjectKind.Layer or LevelObjectKind.Piece))
+            .SelectMany(entity => document.AllMembersOf(entity).Prepend(entity)).ToHashSet();
+        context.DeleteJointsOf(gone, (joint, _) => gone.Contains(joint));
         foreach (var entity in chosen)
         {
             if (document.KindOf(entity) == LevelObjectKind.Layer)
@@ -47,7 +47,7 @@ public sealed class Delete : LevelOperation<DeleteRequest>
                 }
             }
 
-            // The living object that it is in can be gone already.
+            // The living object that it is in can be gone already, and so can a joint.
             if (!document.Registry.IsAlive(entity))
             {
                 continue;
@@ -67,29 +67,6 @@ public sealed class Delete : LevelOperation<DeleteRequest>
             }
 
             context.Delete(entity);
-        }
-    }
-
-    // A joint goes with its part by itself. One on which another part moves would hold on to nothing.
-    private static void DeleteJointsOn(IEditContext context, IReadOnlyList<Entity> chosen)
-    {
-        var document = context.Document;
-        var joints = document.Objects().Where(document.Registry.Has<Joint>).ToList();
-        if (joints.Count == 0)
-        {
-            return;
-        }
-
-        var gone = chosen.Where(entity => document.KindOf(entity) is not (LevelObjectKind.Layer or LevelObjectKind.Piece))
-            .SelectMany(entity => document.AllMembersOf(entity).Prepend(entity)).Select(document.IdOf).ToHashSet();
-        foreach (var entity in joints)
-        {
-            document.Registry.TryGet<Joint>(entity, out var joint);
-            if (gone.Contains(joint.On) && !gone.Contains(joint.Part) && !chosen.Contains(entity))
-            {
-                context.Warn($"The joint {document.NameOf(entity)} was deleted too, because it was on something that is gone.");
-                context.Delete(entity);
-            }
         }
     }
 }

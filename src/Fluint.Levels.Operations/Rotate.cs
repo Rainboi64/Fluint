@@ -29,11 +29,14 @@ public sealed class Rotate : LevelOperation<RotateRequest>
         var objects = context.FindMembers(request.Objects);
         Double3 pivot = request.Pivot ?? context.MiddleOf(objects);
         var turn = Pose.About(request.Axis, request.Degrees);
+        var ends = new JointEnds(context, objects, point => Pose.Rotate(turn, point - pivot) + pivot);
         foreach (var entity in objects)
         {
             var pose = context.Document.PoseOf(entity);
             context.Place(entity, new Pose((Pose.Rotate(turn, pose.Position - pivot) + pivot).ToVector3(),
                 Quaternion.Normalize(turn * pose.Rotation)), objects);
         }
+
+        ends.Keep();
     }
 }

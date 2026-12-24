@@ -100,8 +100,9 @@ public sealed class Ungroup : LevelOperation<UngroupRequest>
                 throw new LevelEditException("not_a_group", $"{document.NameOf(group)} is not a group.");
             }
 
+            context.DeleteJointsOf([group]);
             var outer = document.GroupOf(group);
-            foreach (var member in document.MembersOf(group).Where(member => document.KindOf(member) != LevelObjectKind.Joint))
+            foreach (var member in document.MembersOf(group))
             {
                 if (outer is { } around)
                 {

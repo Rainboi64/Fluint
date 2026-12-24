@@ -32,11 +32,12 @@ public sealed class Resize : LevelOperation<ResizeRequest>
                     "Use scale, or bring the prefab back first.");
             }
 
-            bounds = LevelBounds.Union(bounds, context.Document.BoundsOf(entity));
+            // A joint in it goes along, but it takes no room.
+            bounds = context.Document.KindOf(entity) == LevelObjectKind.Joint ? bounds : LevelBounds.Union(bounds, context.Document.BoundsOf(entity));
         }
 
         var to = context.SnapBox(request.Min, request.Max);
-        var from = bounds!.Value;
+        var from = bounds ?? default;
         if (Math.Min(from.Size.X, Math.Min(from.Size.Y, from.Size.Z)) < 1e-4f)
         {
             throw new LevelEditException("invalid_size", "The objects are flat, so they cannot be stretched.",

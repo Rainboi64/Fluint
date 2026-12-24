@@ -23,6 +23,7 @@ internal static class ObjectMapping
     public static void MapObjects(this IEditContext context, IReadOnlyCollection<Entity> objects, Func<Double3, Double3> map,
         bool mirrors)
     {
+        var ends = new JointEnds(context, objects, map);
         foreach (var entity in objects)
         {
             var registry = context.Document.Registry;
@@ -71,6 +72,8 @@ internal static class ObjectMapping
                 context.Place(entity, pose with { Position = map(pose.Position).ToVector3() }, objects);
             }
         }
+
+        ends.Keep();
     }
 
     // The axis turns with the part, and what is measured across it grows with the part.
@@ -80,8 +83,9 @@ internal static class ObjectMapping
         var middle = map(pose.Position);
         var (along, across) = (Side(new Double3(0, 1, 0)), Side(new Double3(1, 0, 0)));
 
-        // In a mirror everything turns the other way, and an axis that is turned around says exactly that.
-        var place = new Pose(middle.ToVector3(), Pose.RotationFromAxes(mirrors ? -along : along, across));
+        // In a mirror everything turns the other way, and an axis that is turned around says exactly that. What slides goes where the mirror shows it.
+        var turns = !registry.TryGet<Joint>(entity, out var joint) || joint.Kind != JointKind.Slider;
+        var place = new Pose(middle.ToVector3(), Pose.RotationFromAxes(mirrors && turns ? -along : along, across));
         context.Set(entity, place);
         if (registry.TryGet<GearPair>(entity, out var gears))
         {
@@ -94,7 +98,7 @@ internal static class ObjectMapping
             context.Set(entity, cable with { Other = Offset(cable.Other), Radius = cable.Radius * factor, OnRadius = cable.OnRadius * factor });
         }
 
-        if (registry.TryGet<Joint>(entity, out var joint) && joint.Kind == JointKind.Slider)
+        if (!turns)
         {
             var factor = (float)along.Length;
             if (registry.TryGet<JointLimits>(entity, out var limits))
