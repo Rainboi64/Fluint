@@ -63,23 +63,18 @@ public sealed class Navigation
 
         if (fingers.RotationDelta != 0 && !view.IsFlat)
         {
-            camera = At(camera).Orbited(pivot, new Vector2(fingers.RotationDelta * 180 / MathF.PI, 0));
+            camera = view.With(camera).Orbited(pivot, new Vector2(fingers.RotationDelta * 180 / MathF.PI, 0));
         }
 
         if (zoom != 0)
         {
             // Opening the fingers and closing them again ends where it began.
-            camera = At(camera).ZoomedAt(pointer, MathF.Exp(-Math.Clamp(zoom, -1, 1)));
+            camera = view.With(camera).ZoomedAt(pointer, MathF.Exp(-Math.Clamp(zoom, -1, 1)));
         }
 
         if (camera != view.Camera)
         {
-            session.Cameras[MapView.NameOf(view.Kind)] = camera;
-        }
-
-        MapView At(LevelCamera moved)
-        {
-            return new MapView(view.Kind, moved, view.Size);
+            session.Cameras[view.Id] = camera;
         }
     }
 
@@ -132,7 +127,7 @@ public sealed class Navigation
             case Mode.Fly:
                 camera = view.Looked(turned);
                 var looked = camera;
-                camera = Fly(new MapView(view.Kind, camera, view.Size), state.FlySpeed * (raw.IsShiftHeld() ? 4 : 1), input, keys);
+                camera = Fly(view.With(camera), state.FlySpeed * (raw.IsShiftHeld() ? 4 : 1), input, keys);
                 _isClick &= camera == looked;
                 break;
         }
@@ -146,12 +141,12 @@ public sealed class Navigation
         else if (wheel != 0 && !isTouchpad)
         {
             // Some mice send many small steps and others few large ones; the power makes both feel the same.
-            camera = new MapView(view.Kind, camera, view.Size).ZoomedAt(input.Pointer, MathF.Pow(0.88f, Math.Clamp(wheel, -5, 5)));
+            camera = view.With(camera).ZoomedAt(input.Pointer, MathF.Pow(0.88f, Math.Clamp(wheel, -5, 5)));
         }
 
         if (camera != view.Camera)
         {
-            session.Cameras[MapView.NameOf(view.Kind)] = camera;
+            session.Cameras[view.Id] = camera;
         }
 
         if (IsBusy)

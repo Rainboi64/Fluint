@@ -77,15 +77,33 @@ internal static class Measure
             registry.Set(thing, pose with { Position = pose.Position + new Vector3(i % 20 * 0.1f, 0, 0) });
             lab.Draw(Inside(0), Scale, [id]);
         });
-        Time("the same, four views", i =>
+        foreach (var count in (int[])[1, 4, 6, 9])
         {
-            registry.Set(thing, pose with { Position = pose.Position + new Vector3(i % 20 * 0.1f, 0, 0) });
-            lab.Draw(Inside(0), Scale / 2, [id]);
-            foreach (var view in (LevelView[])[LevelView.Top, LevelView.Front, LevelView.Side])
+            // As in a window that is divided: each has a part of the pixels, its own direction and its own place.
+            var some = Scale / MathF.Sqrt(count);
+            for (var i = 0; i < 3; i++)
             {
-                lab.Draw(Flat(view, 0), Scale / 2, [id]);
+                All(0, []);
             }
-        });
+
+            Time($"{count} views, nothing happens", _ => All(0, []));
+            Time($"{count} views, one camera moves", i => All(i + 1, []));
+            Time($"{count} views, one is dragged", i =>
+            {
+                registry.Set(thing, pose with { Position = pose.Position + new Vector3(i % 20 * 0.1f, 0, 0) });
+                All(0, [id]);
+            });
+            registry.Set(thing, pose);
+
+            void All(int step, StableId[] selected)
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    lab.Draw(Several(i, i == 0 ? step : 0), some, selected);
+                }
+            }
+        }
+
         registry.Set(thing, pose);
         if (scene == "forest")
         {
@@ -142,6 +160,14 @@ internal static class Measure
         {
             var at = new Vector3(3.5f + step * 0.1f, 1.7f, 3.5f + step * 0.05f);
             return new MapView(LevelView.Perspective, new LevelCamera(at, at + new Vector3(1, 0.1f, 0.6f), 60), Size);
+        }
+
+        // Every second one is 3D, somewhere else in the level. The others are flat.
+        MapView Several(int number, int step)
+        {
+            var directions = (LevelView[])[LevelView.Top, LevelView.Front, LevelView.Left, LevelView.Back];
+            var view = number % 2 == 0 ? number % 4 == 0 ? Overview(number * 40 + step) : Inside(number * 40 + step) : Flat(directions[number / 2 % 4], number * 10 + step);
+            return new MapView(view.Direction, view.Camera, Size, $"several-{number}");
         }
 
         MapView Flat(LevelView kind, int step)

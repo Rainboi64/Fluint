@@ -142,6 +142,14 @@ public class BinderTests
     }
 
     [Fact]
+    public void EnumWords_CanHaveOtherNames_WhichAreNotOffered()
+    {
+        Assert.Equal(Shape.Sphere, Tokens("crate", "1", "--shape", "Ball").Shape);
+        Assert.Equal(Shape.Sphere, Json("""{"name":"a","count":1,"shape":"3d-ball"}""").Shape);
+        Assert.DoesNotContain("ball", TokenError(Descriptor, "crate", "1", "--shape", "cone"));
+    }
+
+    [Fact]
     public void Json_AcceptsNumbersAndBooleansWrittenAsStrings()
     {
         var arguments = Json("""{"name":"a","count":"3","scale":"0.5","visible":"on","ids":["1",2]}""");

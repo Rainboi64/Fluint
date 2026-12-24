@@ -5,6 +5,7 @@
 //
 
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.UI.Panels;
 
@@ -23,8 +24,8 @@ public sealed class MapWorkspace(ILocalizationManager texts) : IPanelWorkspace
     {
         get
         {
-            var above = new PanelSplit(PanelDirection.Across, 0.5f, View(LevelView.Top), View(LevelView.Perspective));
-            var below = new PanelSplit(PanelDirection.Across, 0.5f, View(LevelView.Front), View(LevelView.Side));
+            var above = new PanelSplit(PanelDirection.Across, 0.5f, View(1, LevelView.Top), View(2, LevelView.Perspective));
+            var below = new PanelSplit(PanelDirection.Across, 0.5f, View(3, LevelView.Front), View(4, LevelView.Left));
             var views = new PanelSplit(PanelDirection.Down, 0.5f, above, below);
             return new PanelArrangement(new PanelSplit(PanelDirection.Across, 0.8f,
                 WithFiles(new PanelSplit(PanelDirection.Across, 0.206f, new PanelTabs([ObjectsPanel.PanelId]), views)), new PanelTabs([DetailsPanel.PanelId, ChatPanelId], DetailsPanel.PanelId)));
@@ -40,9 +41,15 @@ public sealed class MapWorkspace(ILocalizationManager texts) : IPanelWorkspace
         return new PanelSplit(PanelDirection.Down, 0.74f, above, new PanelTabs([FilesPanel.PanelId]));
     }
 
-    internal static PanelTabs View(LevelView kind)
+    // The same direction has the same number in all workspaces, so changing the workspace does not move the camera.
+    internal static string IdOf(int number, LevelView direction)
     {
-        return new PanelTabs([ViewPanel.IdOf(kind)]);
+        return new PanelId(MapViews.Panel, number, LevelViews.NameOf(direction)).ToString();
+    }
+
+    internal static PanelTabs View(int number, LevelView direction)
+    {
+        return new PanelTabs([IdOf(number, direction)]);
     }
 }
 
@@ -59,13 +66,13 @@ public sealed class ModellingWorkspace(ILocalizationManager texts) : IPanelWorks
     {
         get
         {
-            var behind = new PanelSpot(PanelSide.Tab, [ViewPanel.IdOf(LevelView.Perspective)]);
-            return new PanelArrangement(new PanelSplit(PanelDirection.Across, 0.78f, MapWorkspace.WithFiles(MapWorkspace.View(LevelView.Perspective)),
+            var behind = new PanelSpot(PanelSide.Tab, [MapWorkspace.IdOf(2, LevelView.Perspective)]);
+            return new PanelArrangement(new PanelSplit(PanelDirection.Across, 0.78f, MapWorkspace.WithFiles(MapWorkspace.View(2, LevelView.Perspective)),
                 new PanelSplit(PanelDirection.Down, 0.4f, new PanelTabs([ObjectsPanel.PanelId]), new PanelTabs([DetailsPanel.PanelId, MapWorkspace.ChatPanelId], DetailsPanel.PanelId))))
             {
                 Closed = new System.Collections.Generic.Dictionary<string, PanelSpot>
                 {
-                    [ViewPanel.IdOf(LevelView.Top)] = behind, [ViewPanel.IdOf(LevelView.Front)] = behind, [ViewPanel.IdOf(LevelView.Side)] = behind
+                    [MapWorkspace.IdOf(1, LevelView.Top)] = behind, [MapWorkspace.IdOf(3, LevelView.Front)] = behind, [MapWorkspace.IdOf(4, LevelView.Left)] = behind
                 }
             };
         }

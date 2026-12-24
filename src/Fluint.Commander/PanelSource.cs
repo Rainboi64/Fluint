@@ -71,8 +71,13 @@ public sealed class PanelSource(IPanelHost? host = null, IPanelLayout? layout = 
         }
     }
 
+    // One that can be open several times is looked for by what it shows: "front", not "view".
     private List<(string Id, string Title)> All()
     {
-        return [.. (host?.Panels ?? []).Where(panel => !panel.IsOverlay).Select(panel => (panel.Id, panel.Title))];
+        return
+        [
+            .. (host?.Panels ?? []).Where(panel => !panel.IsOverlay).SelectMany(panel => panel.Variants.Count == 0 ? [(panel.Id, panel.Title)]
+                : panel.Variants.Select(variant => (new PanelId(panel.Id, 0, variant.Id).ToString(), variant.Title)))
+        ];
     }
 }

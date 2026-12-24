@@ -122,6 +122,14 @@ public sealed class MaterialTests : IDisposable
     // ---- the file ----
 
     [Fact]
+    public void AMaterialThatSaysNothingIsRoughPlaster()
+    {
+        var surface = DescribedValues.Of(typeof(MaterialSurface)).CreateDefault();
+        Assert.Equal(new MaterialSurface(null), surface);
+        Assert.Equal((1f, 0f, 0f, 0f), (new MaterialSurface(null).Roughness, new MaterialSurface(null).Metalness, new MaterialSurface(null).Glow, new MaterialSurface(null).Transparency));
+    }
+
+    [Fact]
     public void AFileHasAVersionOneValueInEachLineAndAFixedOrder()
     {
         Do("material-make", new { name = "wood", values = new[] { "fire", "surface.color=#A9774A" } });
@@ -131,7 +139,11 @@ public sealed class MaterialTests : IDisposable
                        "surface": {
                          "color": "#a9774a",
                          "width": 1,
-                         "height": 1
+                         "height": 1,
+                         "roughness": 1,
+                         "metalness": 0,
+                         "glow": 0,
+                         "transparency": 0
                        },
                        "fire": {
                          "burns": 0,
@@ -267,7 +279,7 @@ public sealed class MaterialTests : IDisposable
     {
         var parts = Materials.Parts;
         Assert.Equal(["surface", "fire"], parts.Select(part => part.Name));
-        Assert.Equal(["image", "color", "width", "height"], parts[0].Values.Select(value => value.Name));
+        Assert.Equal(["image", "color", "width", "height", "normal", "roughness", "metalness", "glow", "transparency"], parts[0].Values.Select(value => value.Name));
         var fire = parts[1];
         Assert.Equal(("Fire", "How it behaves in a fire.", "Fluint.Levels.Tests.Extension", null), (fire.Title, fire.Description, fire.Module, fire.Problem));
         Assert.Equal((ValueKind.WholeNumber, "3", 1, "s"), (fire.Values[1].Kind, fire.Values[1].Default, fire.Values[1].Min, fire.Values[1].Unit));

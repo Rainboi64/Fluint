@@ -53,7 +53,7 @@ public class BlockAdjustTests
         Assert.Null(map.Session.History.Transaction);
         map.Drag(LevelView.Front, V(1, 1, 0), V(1, 2, 0));
         Assert.Null(map.Session.History.Transaction);
-        map.Drag(LevelView.Side, V(0, 1, 2), V(0, 1, 3));
+        map.Drag(LevelView.Left, V(0, 1, 2), V(0, 1, 3));
         Assert.Null(map.Session.History.Transaction);
         map.Hold(map.On(LevelView.Top, V(2, 0, 1.5f)), map.On(LevelView.Top, V(3, 0, 1.5f)));
         Assert.Null(map.Session.History.Transaction); // Not even while the button is down.
@@ -73,7 +73,7 @@ public class BlockAdjustTests
     public void TheGizmoIn3DAdjustsItToo()
     {
         using var map = Drawn(out _);
-        var outside = map.Map.ViewOf(LevelView.Perspective)!.MetresPerPoint(V(1, 1, 1)) * 14;
+        var outside = map.Map.ViewOf(LevelView.Perspective.Id())!.MetresPerPoint(V(1, 1, 1)) * 14;
         map.Drag(LevelView.Perspective, V(1, 1 + outside, 1), V(1, 2 + outside, 1));
         Near(new LevelBounds(V(0, 0, 0), V(2, 2, 2)), map.Bounds("box-1"));
         Assert.Single(map.Session.History.Undo);

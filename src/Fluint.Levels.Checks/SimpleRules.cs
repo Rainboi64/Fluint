@@ -327,16 +327,19 @@ public sealed class MaterialRule(IMaterials? materials = null, IMaterialImages? 
     {
         foreach (var material in materials?.All ?? [])
         {
-            if (material.Problems.Count == 0 && material.Surface.Image == null)
+            if (material is { Problems.Count: 0, Surface: { Image: null, Normal: null } })
             {
                 continue;
             }
 
             var users = context.Solids.Where(solid => solid.Solid.Faces.Any(face => face.Material == material.Name)).ToList();
             var problems = users.Count == 0 ? [] : material.Problems.ToList();
-            if (users.Count > 0 && images?.Load(material.Name) is { Pixels: null, Problem: { } problem } image && !problems.Any(other => other.Contains(image.Name)))
+            foreach (var kind in users.Count > 0 ? Enum.GetValues<MaterialImageKind>() : [])
             {
-                problems.Add(problem);
+                if (images?.Load(material.Name, kind) is { Pixels: null, Problem: { } problem } image && !problems.Any(other => other.Contains(image.Name)))
+                {
+                    problems.Add(problem);
+                }
             }
 
             if (problems.Count > 0)

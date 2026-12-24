@@ -35,7 +35,7 @@ public class BrushTests
         return System.Text.Encoding.UTF8.GetBytes(takes == null ? Post : Post.Replace("\"settings\"", $"\"takes\":[{takes}],\"settings\""));
     }
 
-    private static MapDriver Painting(StrokeKind kind = StrokeKind.Point, float spacing = 1)
+    internal static MapDriver Painting(StrokeKind kind = StrokeKind.Point, float spacing = 1)
     {
         var host = new TestHost(workspace: new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-map-").FullName));
         host.Project.Write("flows/post.flow", Flow());
@@ -103,7 +103,7 @@ public class BrushTests
     {
         using var map = Painting();
         map.Session.Grid = new LevelGrid(0.5f, true);
-        var camera = map.Session.Cameras["top"];
+        var camera = map.Session.Cameras["1"];
         map.Hold(map.On(LevelView.Top, new Vector3(-3, 0, 0)), map.On(LevelView.Top, new Vector3(3, 0, 0)));
         map.Wheel(4);
         Assert.Equal(3, map.Map.State.Brush.Spacing);
@@ -113,11 +113,11 @@ public class BrushTests
         map.Map.State.Brush = map.Map.State.Brush with { Width = 1, Spacing = 1 };
         map.Wheel(1);
         Assert.Equal((1.5f, 1f), (map.Map.State.Brush.Width, map.Map.State.Brush.Spacing));
-        Assert.Equal(camera, map.Session.Cameras["top"]);
+        Assert.Equal(camera, map.Session.Cameras["1"]);
         map.Input.Release(MouseButton.Left);
         map.Frame();
         map.Wheel(1);
-        Assert.NotEqual(camera, map.Session.Cameras["top"]);
+        Assert.NotEqual(camera, map.Session.Cameras["1"]);
     }
 
     [Fact]

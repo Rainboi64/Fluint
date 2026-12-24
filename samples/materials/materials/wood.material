@@ -1,0 +1,9 @@
+{
+  "fluint_material": 1,
+  "surface": {
+    "image": "textures/planks.png",
+    "width": 1.2,
+    "height": 0.8,
+    "roughness": 0.7
+  }
+}

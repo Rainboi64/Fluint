@@ -30,7 +30,7 @@ internal sealed class ShapeStore(IGraphicsFactory factory) : IDisposable
 
     public PageSet Edges { get; } = new(factory, SceneShape.EdgesInBlock, 2);
 
-    /// <summary>Every material that a shape had, by number. Number 0 is no material but the diamonds of entities.</summary>
+    /// <summary>Every material that a shape or a block had, by number. Number 0 is no material but the diamonds of entities.</summary>
     public List<string?> Materials { get; } = [null];
 
     /// <summary>How many different shapes there are. For tests.</summary>
@@ -90,7 +90,8 @@ internal sealed class ShapeStore(IGraphicsFactory factory) : IDisposable
         Edges.Dispose();
     }
 
-    private int NumberOf(string material)
+    /// <summary>The place of a material in <see cref="Materials" />. It gets one when it has none.</summary>
+    public int NumberOf(string material)
     {
         if (!_materials.TryGetValue(material, out var number))
         {

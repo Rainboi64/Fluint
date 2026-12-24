@@ -59,8 +59,8 @@ internal sealed class SceneModel
         SolidPlane? section = options.Section is { } at
             ? SolidPlane.FromPointNormal(options.View switch
             {
-                LevelView.Front => new Double3(0, 0, at),
-                LevelView.Side => new Double3(at, 0, 0),
+                LevelView.Front or LevelView.Back => new Double3(0, 0, at),
+                LevelView.Left or LevelView.Right => new Double3(at, 0, 0),
                 _ => new Double3(0, at, 0)
             }, -Camera.Axes(options.View == LevelView.Perspective ? LevelView.Top : options.View).Forward)
             : null;

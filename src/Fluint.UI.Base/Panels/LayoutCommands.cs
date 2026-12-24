@@ -29,21 +29,46 @@ public abstract class LayoutCommand<TArguments>(IPanelLayout layout, IPanelHost 
             : CommandResult.Text("Nothing changed: it is like that already.");
     }
 
-    /// <summary>The full id of a panel. People and agents say "details" for <c>map.details</c>.</summary>
+    /// <summary>
+    ///     The full id of a panel. People and agents say "details" for <c>map.details</c>, and "front" or "2" for a view: the one with that
+    ///     direction that was used last, or the second copy.
+    /// </summary>
     protected string Panel(string name)
     {
-        var all = host.Panels.Where(panel => !panel.IsOverlay).Select(panel => panel.Id).Union(PanelTree.PanelsOf(layout.Arrangement)).ToList();
-        if (all.Contains(name))
+        var kinds = host.Panels.Where(panel => !panel.IsOverlay).ToList();
+        var all = kinds.Select(panel => panel.Id).Union(PanelTree.PanelsOf(layout.Arrangement)).ToList();
+        if (all.Contains(name) || host.FormerIds.ContainsKey(name) || (PanelId.Parse(name) is var id && kinds.Any(panel => panel.Id == id.Panel && (id.Number < 2 || panel.AllowsCopies))))
         {
             return name;
         }
 
+        if (kinds.Where(panel => panel.IsView && panel.AllowsCopies).ToList() is [var view] && int.TryParse(name, out var number) && number > 0)
+        {
+            return new PanelId(view.Id, number).Copy;
+        }
+
+        var variants = kinds.SelectMany(panel => panel.Variants.Where(variant => Same(variant.Id) || Same(variant.Title)).Select(variant => new PanelId(panel.Id, 0, variant.Id).ToString())).ToList();
+        if (variants is [var shown])
+        {
+            return shown;
+        }
+
+        if (host.FormerIds.Keys.FirstOrDefault(former => former.EndsWith($".{name}", StringComparison.OrdinalIgnoreCase)) is { } old)
+        {
+            return old;
+        }
+
         var found = all.Where(id => id.EndsWith($".{name}", StringComparison.OrdinalIgnoreCase)).ToList();
         found = found.Count > 0 ? found
-            : host.Panels.Where(panel => !panel.IsOverlay && panel.Title.Equals(name, StringComparison.OrdinalIgnoreCase)).Select(panel => panel.Id).ToList();
+            : kinds.Where(panel => Same(panel.Title)).Select(panel => panel.Id).ToList();
         return found.Count == 1 ? found[0]
             : throw new PanelException(found.Count == 0 ? $"There is no panel \"{name}\". There are: {string.Join(", ", all)}."
                 : $"\"{name}\" can be {string.Join(" or ", found)}.");
+
+        bool Same(string other)
+        {
+            return other.Equals(name, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     protected object Describe()
@@ -64,8 +89,25 @@ public abstract class LayoutCommand<TArguments>(IPanelLayout layout, IPanelHost 
             }).ToList();
         }
 
-        data["closed"] = host.Panels.Where(panel => !panel.IsOverlay).Select(panel => panel.Id).Where(panel => !open.Contains(panel)).ToList();
+        // What the copies show, because their ids do not say it.
+        var shows = open.Where(all.States.ContainsKey).Order(StringComparer.Ordinal).ToDictionary(panel => panel, panel => host.Find(panel)?.Title ?? panel);
+        if (shows.Count > 0)
+        {
+            data["shows"] = shows;
+        }
+
+        if (layout.Alone is { } alone)
+        {
+            data["alone"] = alone;
+        }
+
+        data["closed"] = host.Panels.Where(panel => !panel.IsOverlay && !open.Any(id => PanelId.PanelOf(id) == panel.Id)).Select(panel => panel.Id).ToList();
         return data;
+    }
+
+    protected string Title(string panel)
+    {
+        return host.Find(panel)?.Title ?? panel;
     }
 
     private static object Describe(PanelArea area)
@@ -86,7 +128,7 @@ public abstract class LayoutCommand<TArguments>(IPanelLayout layout, IPanelHost 
 /// <summary>A panel, by name.</summary>
 public sealed class PanelNameArguments
 {
-    [Parameter("The id of the panel, or its last part when that is clear: details.")]
+    [Parameter("The id of the panel, or its last part when that is clear: details. For a view also its direction or its number: front, 2.")]
     public required string Panel
     {
         get;
@@ -166,13 +208,29 @@ public sealed class WorkspaceDeleteCommand(IPanelLayout layout, IPanelHost host)
     }
 }
 
-[Command("layout-reset", "Puts the panels of this workspace back to where they were at the beginning, or when it was saved." + OnlyWhenAsked,
-    Access = CommandAccess.Write)]
-public sealed class LayoutResetCommand(IPanelLayout layout, IPanelHost host) : LayoutCommand<NoArguments>(layout, host)
+[Command("layout-reset", "Puts the panels of this workspace back to where they were at the beginning, or when it was saved. With only=views it puts back " +
+                         "the views and leaves all other panels where they are." + OnlyWhenAsked, Access = CommandAccess.Write)]
+public sealed class LayoutResetCommand(IPanelLayout layout, IPanelHost host) : LayoutCommand<LayoutResetCommand.Arguments>(layout, host)
 {
-    protected override CommandResult Answer(NoArguments arguments)
+    public enum Part
     {
-        return Change(Layout.Reset);
+        All,
+        Views
+    }
+
+    protected override CommandResult Answer(Arguments arguments)
+    {
+        return Change(arguments.Only == Part.Views ? Layout.ResetViews : Layout.Reset);
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("What to put back: all, or only the views.")]
+        public Part Only
+        {
+            get;
+            init;
+        }
     }
 }
 
@@ -196,6 +254,88 @@ public sealed class PanelOpenCommand(IPanelLayout layout, IPanelHost host) : Lay
     }
 }
 
+[Command("panel-show", "Changes what one place on the screen shows, for example panel-show 2 front, or panel-show map.view#3 flow. A view keeps its id when " +
+                       "only its direction changes. A panel that can be open once moves there, and what was there is closed." + OnlyWhenAsked, Access = CommandAccess.Write)]
+public sealed class PanelShowCommand(IPanelLayout layout, IPanelHost host) : LayoutCommand<PanelShowCommand.Arguments>(layout, host)
+{
+    protected override CommandResult Answer(Arguments arguments)
+    {
+        return Change(by => Layout.Show(Panel(arguments.Place), Panel(arguments.Panel), by));
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The panel that is there now: its id from the command layout, or the number of a view.")]
+        public required string Place
+        {
+            get;
+            init;
+        }
+
+        [Parameter("What it shows from now on: a direction such as front or 3d, or the id of a panel.")]
+        public required string Panel
+        {
+            get;
+            init;
+        }
+    }
+}
+
+[Command("panel-split", "Divides one place on the screen in two halves, for example panel-split 1 right 3d. Without a panel the new half shows the same as the old " +
+                        "one, with a camera of its own when it is a view. panel-close takes a place away again." + OnlyWhenAsked, Access = CommandAccess.Write)]
+public sealed class PanelSplitCommand(IPanelLayout layout, IPanelHost host) : LayoutCommand<PanelSplitCommand.Arguments>(layout, host)
+{
+    protected override CommandResult Answer(Arguments arguments)
+    {
+        return Change(by => Layout.Split(Panel(arguments.Place), arguments.Side, arguments.Panel is { Length: > 0 } panel ? Panel(panel) : null, by));
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The panel that is there now: its id from the command layout, or the number of a view.")]
+        public required string Place
+        {
+            get;
+            init;
+        }
+
+        [Parameter("Where the new half is: left, right, above or below.")]
+        public PanelSide Side
+        {
+            get;
+            init;
+        } = PanelSide.Right;
+
+        [Parameter("What the new half shows: a direction such as front or 3d, or the id of a panel.")]
+        public string? Panel
+        {
+            get;
+            init;
+        }
+    }
+}
+
+[Command("panel-alone", "Lets one panel fill the space of all views for a while. Without a panel everything comes back. Nothing is moved, so there is nothing to undo." +
+                        OnlyWhenAsked, Access = CommandAccess.Write)]
+public sealed class PanelAloneCommand(IPanelLayout layout, IPanelHost host) : LayoutCommand<PanelAloneCommand.Arguments>(layout, host)
+{
+    protected override CommandResult Answer(Arguments arguments)
+    {
+        Layout.ShowAlone(arguments.Panel is { Length: > 0 } panel ? Panel(panel) : null);
+        return CommandResult.Ok(Describe(), Layout.Alone is { } alone ? $"{Title(alone)} fills the space of the views." : "Everything is where the workspace has it.");
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The id of the panel, or the number of a view. Everything comes back when left out.")]
+        public string? Panel
+        {
+            get;
+            init;
+        }
+    }
+}
+
 [Command("panel-close", "Closes a panel. panel-open brings it back to the same place." + OnlyWhenAsked, Access = CommandAccess.Write)]
 public sealed class PanelCloseCommand(IPanelLayout layout, IPanelHost host) : LayoutCommand<PanelNameArguments>(layout, host)
 {
@@ -216,7 +356,7 @@ public sealed class PanelMoveCommand(IPanelLayout layout, IPanelHost host) : Lay
 
     public sealed class Arguments
     {
-        [Parameter("The id of the panel, or its last part when that is clear: details.")]
+        [Parameter("The id of the panel, or its last part when that is clear: details. For a view also its direction or its number: front, 2.")]
         public required string Panel
         {
             get;
