@@ -43,8 +43,10 @@ public enum TextureAlign
 /// </summary>
 /// <remarks>
 ///     The texture coordinate u grows to the right and v upwards, as seen from the front of the face; on floors
-///     and ceilings "upwards" is north. One texture covers <see cref="Scale" /> metres. This is OpenGL's direction
-///     for v; glTF's v grows downwards and its exporter converts.
+///     and ceilings "upwards" is north. It is measured in metres of the texture at its own size; the image of a material says how
+///     many of those it covers, see <see cref="Materials.MaterialImage.CoordinateAt" />. Without a size it is one metre, and the
+///     coordinate counts repeats. So nothing here changes when the material gets another image. This is OpenGL's direction for v;
+///     glTF's v grows downwards and its exporter converts.
 /// </remarks>
 public sealed record TextureMapping
 {
@@ -65,14 +67,17 @@ public sealed record TextureMapping
         init;
     }
 
-    /// <summary>How many metres one repeat of the texture covers, across and up. A negative number mirrors it.</summary>
+    /// <summary>
+    ///     Makes the texture larger, across and up: 2 is twice its own size. For a texture of one metre it is the metres of one
+    ///     repeat. A negative number mirrors it.
+    /// </summary>
     public Vector2 Scale
     {
         get;
         init;
     } = new(1, 1);
 
-    /// <summary>Moves the texture, in repeats: 0.5 is half a texture.</summary>
+    /// <summary>Moves the texture left and down, in metres of its own size: for one of a metre, 0.5 is half a repeat.</summary>
     public Vector2 Offset
     {
         get;

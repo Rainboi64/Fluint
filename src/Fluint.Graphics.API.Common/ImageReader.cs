@@ -31,10 +31,9 @@ public sealed class ImageReader : IImageReader
         ArgumentOutOfRangeException.ThrowIfLessThan(most, 1);
         try
         {
-            using var stream = new MemoryStream(file);
-            if (ImageInfo.FromStream(stream) is { } info && (long)info.Width * info.Height > MostPixels)
+            if (Measure(file) is var (width, height) && (long)width * height > MostPixels)
             {
-                throw new InvalidDataException($"The picture has {info.Width} x {info.Height} pixels, which is too large.");
+                throw new InvalidDataException($"The picture has {width} x {height} pixels, which is too large.");
             }
 
             var image = ImageResult.FromMemory(file, ColorComponents.RedGreenBlueAlpha);
@@ -44,6 +43,20 @@ public sealed class ImageReader : IImageReader
         {
             // A damaged or unknown file is any exception here.
             throw new InvalidDataException(exception.Message, exception);
+        }
+    }
+
+    public (int Width, int Height)? Measure(byte[] file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        try
+        {
+            using var stream = new MemoryStream(file);
+            return ImageInfo.FromStream(stream) is { } info ? (info.Width, info.Height) : null;
+        }
+        catch (Exception)
+        {
+            return null; // The same as for a damaged file in Read: any exception.
         }
     }
 
