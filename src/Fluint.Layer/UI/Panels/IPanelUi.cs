@@ -168,8 +168,9 @@ public interface IPanelUi
     /// <param name="allowOther">True for a text field with suggestions, such as a material that may also be new.</param>
     /// <param name="placeholder">Shown for the empty word: "None", or "Several" when the selected things differ.</param>
     /// <param name="hint">Shown when the mouse rests on it.</param>
+    /// <param name="open">True for a few short words that all stand beside each other, instead of a list that opens.</param>
     bool Choice(string id, ref string value, IReadOnlyList<string> choices, string? label = null, bool allowOther = false,
-        string? placeholder = null, string? hint = null);
+        string? placeholder = null, string? hint = null, bool open = false);
 
     /// <summary>A colour: a square that opens a picker, and a field to type or paste #RRGGBB into.</summary>
     /// <remarks>An agent sees its value as #RRGGBB and sets it the same way.</remarks>

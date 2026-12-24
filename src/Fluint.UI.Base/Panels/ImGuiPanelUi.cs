@@ -505,9 +505,14 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
     }
 
     public bool Choice(string id, ref string value, IReadOnlyList<string> choices, string? label = null, bool allowOther = false,
-        string? placeholder = null, string? hint = null)
+        string? placeholder = null, string? hint = null, bool open = false)
     {
         Claim(id);
+        if (open && !allowOther)
+        {
+            return Beside(id, ref value, choices, hint);
+        }
+
         Label(LabelOf(id, label));
         var chosen = value;
         if (!allowOther)
@@ -561,6 +566,45 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         }
 
         return isDone && Take(ref value, chosen);
+    }
+
+    // Words beside each other, of which one has a plate.
+    private bool Beside(string id, ref string value, IReadOnlyList<string> choices, string? hint)
+    {
+        var (padding, height) = (theme[ThemeSize.FramePadding].X, ImGui.GetFrameHeight());
+        var widths = choices.Select(choice => MathF.Round(ImGui.CalcTextSize(choice).X + padding * 2)).ToList();
+        Place(widths.Sum());
+        var (from, chosen) = (ImGui.GetCursorScreenPos(), value);
+        var at = from;
+        var list = ImGui.GetWindowDrawList();
+        ImGui.BeginDisabled(!IsEnabled);
+        for (var i = 0; i < choices.Count; i++)
+        {
+            ImGui.SetCursorScreenPos(at);
+            var size = new Vector2(MathF.Max(widths[i], 1), height);
+            if (ImGui.InvisibleButton(Named("", $"{id}/{i}"), size) && !hand.IsBusy)
+            {
+                chosen = choices[i];
+            }
+
+            var (isChosen, isHovered) = (choices[i] == value, ImGui.IsItemHovered());
+            if (isChosen || isHovered)
+            {
+                list.AddRectFilled(at + new Vector2(0, 1), at + size - new Vector2(0, 1), isChosen ? Color(ThemeColor.Accent, 0.18f) : Color(ThemeColor.Hover),
+                    theme[ThemeSize.FrameRounding].X);
+            }
+
+            list.AddText(at + new Vector2(padding, theme[ThemeSize.FramePadding].Y), Color(isChosen || isHovered ? ThemeColor.Text : ThemeColor.Muted, Opacity), choices[i]);
+            at.X += size.X;
+        }
+
+        ImGui.EndDisabled();
+        // One thing for whatever comes next to it.
+        ImGui.SetCursorScreenPos(from);
+        ImGui.Dummy(new Vector2(MathF.Max(at.X - from.X, 1), height));
+        Remember(PanelControlKind.Choice, from, at + new Vector2(0, height));
+        Hint(hint);
+        return Take(ref value, chosen);
     }
 
     public bool Color(string id, ref uint value, string? label = null, string? hint = null)
@@ -957,37 +1001,63 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         var list = ImGui.GetWindowDrawList();
         if (selected || isHovered)
         {
-            list.AddRectFilled(from, to, selected ? Color(ThemeColor.Accent, isHovered ? 0.2f : 0.14f) : Color(ThemeColor.Hover), theme[ThemeSize.FrameRounding].X);
+            list.AddRectFilled(from, to, selected ? Color(ThemeColor.Accent, isHovered ? 0.24f : 0.18f) : Color(ThemeColor.Hover), theme[ThemeSize.FrameRounding].X);
         }
 
         var opacity = look?.IsFaded == true ? 0.45f : Opacity;
-        var space = size.X * TilePicture;
-        var middle = new Vector2(at.X + size.X / 2, at.Y + 4 + space / 2);
-        if (look?.Picture is { Width: > 0, Height: > 0 } picture)
-        {
-            var most = space - 8;
-            // Small ones are not blown up more than twice: an icon of 16 pixels says more when it looks like one.
-            var scale = MathF.Min(most / Math.Max(picture.Width, picture.Height), 2);
-            var half = new Vector2(MathF.Max(picture.Width * scale, 1), MathF.Max(picture.Height * scale, 1)) / 2;
-            list.AddImage(picture.Id, middle - half, middle + half, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, opacity)));
-        }
-        else if (look?.Icon is { } icon)
-        {
-            PanelDrawing.Icon(list, icon, middle, Color(selected ? ThemeColor.Accent : look.IconColor, opacity), space * 0.6f);
-        }
+        Plate(list, at + new Vector2(6, 6), at + new Vector2(size.X - 6, size.X * TilePicture), look, opacity);
 
         if (look?.Mark is { } mark)
         {
-            list.AddCircleFilled(new Vector2(to.X - 8, from.Y + 8), 3.5f, Color(mark.Color));
+            list.AddCircleFilled(new Vector2(to.X - 11, from.Y + 11), 3.5f, Color(mark.Color));
         }
 
         var small = ImGui.GetFontSize() * RowText;
         var name = Shorten(label, (size.X - 10) / RowText);
         var width = ImGui.CalcTextSize(name).X * RowText;
-        list.AddText(ImGui.GetFont(), small, new Vector2(MathF.Round(at.X + (size.X - width) / 2), MathF.Round(to.Y - small - 5)),
+        list.AddText(ImGui.GetFont(), small, new Vector2(MathF.Round(at.X + (size.X - width) / 2), MathF.Round(to.Y - small - 3)),
             Color(selected ? ThemeColor.AccentHover : ThemeColor.Text, opacity), name);
         Hint(look?.Mark?.Text ?? hint ?? (name == label ? null : label));
         return ActionOf(isClicked, isHovered, false);
+    }
+
+    // What a tile shows of the thing: a drawing, a picture, a colour or an icon, on a plate of always the same size.
+    private void Plate(ImDrawListPtr list, Vector2 from, Vector2 to, RowLook? look, float opacity)
+    {
+        var (size, middle, rounding) = (to - from, (from + to) / 2, theme[ThemeSize.FrameRounding].X);
+        list.AddRectFilled(from, to, look is { Picture: null, Drawing: null, Swatch: { } color } ? ImGuiTheme.PackedColorOf(color, opacity) : Color(ThemeColor.Field, opacity), rounding);
+        if (look?.Drawing is { } draw)
+        {
+            list.PushClipRect(from, to, true);
+            try
+            {
+                draw(new ImGuiCanvas(list, theme, from, size, null, false, isUpsideDown));
+            }
+            finally
+            {
+                list.PopClipRect();
+            }
+        }
+        else if (look?.Picture is { Width: > 0, Height: > 0 } picture)
+        {
+            var (width, height) = ((float)picture.Width, (float)picture.Height);
+            var white = ImGui.GetColorU32(new Vector4(1, 1, 1, opacity));
+            if (width >= size.X && height >= size.Y && width / height is > 0.5f and < 2.5f)
+            {
+                var part = size / (new Vector2(width, height) * MathF.Max(size.X / width, size.Y / height));
+                list.AddImageRounded(picture.Id, from, to, (Vector2.One - part) / 2, (Vector2.One + part) / 2, white, rounding);
+                return;
+            }
+
+            // Small ones are not blown up more than twice: an icon of 16 pixels says more when it looks like one.
+            var scale = MathF.Min(MathF.Min((size.X - 6) / width, (size.Y - 6) / height), 2);
+            var half = new Vector2(MathF.Max(width * scale, 1), MathF.Max(height * scale, 1)) / 2;
+            list.AddImage(picture.Id, middle - half, middle + half, Vector2.Zero, Vector2.One, white);
+        }
+        else if (look is { Icon: { } icon, Swatch: null })
+        {
+            PanelDrawing.Icon(list, icon, middle, Color(look.IconColor, opacity), size.Y * 0.42f);
+        }
     }
 
     // The end stays, because that is where files differ: "brick_wa...01.png".

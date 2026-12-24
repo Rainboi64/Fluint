@@ -6,6 +6,7 @@
 
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Mathematics;
@@ -50,9 +51,17 @@ public sealed record RowLook(PanelIcon? Icon = null, ThemeColor IconColor = Them
 {
     /// <summary>
     ///     A picture from the graphics card instead of the icon, for a list of tiles. Its first row of pixels was given to the card
-    ///     first, as with <see cref="ITextureFactory.CreateTexture(int, int)" />. It keeps its shape.
+    ///     first, as with <see cref="ITextureFactory.CreateTexture(int, int)" />. It keeps its shape: a large one covers the whole
+    ///     tile and is cut off at its edges, and a small or very long one can be seen as a whole.
     /// </summary>
     public TextureView? Picture
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Draws a small picture instead of the icon, for a list of tiles. On every frame, so it only draws what was prepared before.</summary>
+    public Action<ICanvas>? Drawing
     {
         get;
         init;
@@ -72,7 +81,7 @@ public sealed record RowLook(PanelIcon? Icon = null, ThemeColor IconColor = Them
         init;
     }
 
-    /// <summary>A small square in this colour at the right end, such as that of a material: 0xRRGGBB.</summary>
+    /// <summary>A small square in this colour at the right end, such as that of a material: 0xRRGGBB. A tile without a picture is filled with it.</summary>
     public uint? Swatch
     {
         get;

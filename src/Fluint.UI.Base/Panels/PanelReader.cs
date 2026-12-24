@@ -193,7 +193,7 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, P
     }
 
     public bool Choice(string id, ref string value, IReadOnlyList<string> choices, string? label = null, bool allowOther = false,
-        string? placeholder = null, string? hint = null)
+        string? placeholder = null, string? hint = null, bool open = false)
     {
         Claim(id);
         var control = Add(new PanelControl(PanelControlKind.Choice, id, LabelOf(id, label))

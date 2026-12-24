@@ -24,7 +24,7 @@ namespace Fluint.Editor.Map.Panels;
 internal sealed class ObjectDrawing
 {
     // Enough to recognise a tree by, and few enough to draw them again on every frame.
-    private const int MostParts = 300, MostSides = 1200;
+    private const int MostParts = 300, SidesPerPart = 4;
 
     // How long the dashes of a line behind the object are, in points.
     private const float Dash = 3;
@@ -35,9 +35,11 @@ internal sealed class ObjectDrawing
     private readonly LevelBounds _box;
     private readonly List<Side> _sides = [];
 
-    private ObjectDrawing(LevelBounds box)
+    private readonly int _most;
+
+    private ObjectDrawing(LevelBounds box, int most)
     {
-        _box = box;
+        (_box, _most) = (box, most);
     }
 
     /// <summary>Where a place in the world is on the drawing, before it is made to fit.</summary>
@@ -48,10 +50,11 @@ internal sealed class ObjectDrawing
 
     /// <param name="objects">What is on it. Those without a form are left out.</param>
     /// <param name="box">What the sizes are measured on.</param>
-    public static ObjectDrawing Of(IReadOnlyList<SceneObject> objects, LevelBounds box)
+    /// <param name="most">How many parts it has at most.</param>
+    public static ObjectDrawing Of(IReadOnlyList<SceneObject> objects, LevelBounds box, int most = MostParts)
     {
-        var drawing = new ObjectDrawing(box);
-        foreach (var item in objects.Count <= MostParts ? objects : [.. Largest(objects)])
+        var drawing = new ObjectDrawing(box, most);
+        foreach (var item in objects.Count <= most ? objects : [.. Largest(objects, most)])
         {
             drawing.Add(item);
         }
@@ -101,14 +104,14 @@ internal sealed class ObjectDrawing
         }
     }
 
-    private static IEnumerable<SceneObject> Largest(IReadOnlyList<SceneObject> objects)
+    private static IEnumerable<SceneObject> Largest(IReadOnlyList<SceneObject> objects, int most)
     {
         // A short list of the largest ones and not a sorted list of all, because a group can have fifty thousand.
         var kept = new PriorityQueue<SceneObject, float>();
         foreach (var item in objects)
         {
             var size = item.Bounds.Size.LengthSquared();
-            if (kept.Count < MostParts)
+            if (kept.Count < most)
             {
                 kept.Enqueue(item, size);
             }
@@ -129,13 +132,13 @@ internal sealed class ObjectDrawing
             return;
         }
 
-        foreach (var box in shape.BoxLines.Take(MostParts))
+        foreach (var box in shape.BoxLines.Take(_most))
         {
             box.At(item.Pose, out var center, out var x, out var y, out var z);
             AddBox(center, x, y, z);
         }
 
-        foreach (var mesh in shape.Meshes.Take(MostParts))
+        foreach (var mesh in shape.Meshes.Take(_most))
         {
             var points = Array.ConvertAll(mesh.Points, point => item.Pose.ToWorld(point).ToVector3());
             AddFaces(points, Array.ConvertAll(mesh.Faces, face => face with { Normal = item.Pose.DirectionToWorld(face.Normal).ToVector3() }), LevelBounds.Around(points) ?? item.Bounds);
@@ -145,7 +148,7 @@ internal sealed class ObjectDrawing
     // What has very many sides is only a box here when there is much already.
     private void AddFaces(Vector3[] points, IReadOnlyList<SceneFace> faces, LevelBounds box)
     {
-        if (_sides.Count + faces.Count > MostSides)
+        if (_sides.Count + faces.Count > _most * SidesPerPart)
         {
             var half = box.Size * 0.5f;
             AddBox(box.Center, new Vector3(half.X, 0, 0), new Vector3(0, half.Y, 0), new Vector3(0, 0, half.Z));

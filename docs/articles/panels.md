@@ -181,6 +181,8 @@ ui.Pictures("shape", ref shape, [new PanelPicture("box", "Box", Icons.Box), new 
 A **list** scrolls by itself and only draws the rows that can be seen, so thousands are fine. An agent still gets them all, and
 presses the button of a row with `panel-press <panel> <row> button`. **Pictures** are a choice that is easier to see than to read; an
 agent sees an ordinary choice. A `PanelIcon` is a few lines in a square, so it takes the colours of the theme.
+With `open: true` the words of a **choice** stand beside each other instead of in a list that opens; for a few short ones.
+
 `RowLook.Swatch` is a small square of colour at the end of a row, for what a thing is made of.
 
 A **menu** opens where the mouse is. `ui.Row` returns `RowAction.Menu` for a right click:
@@ -207,7 +209,7 @@ never asks for it leaves the keyboard alone.
 field to search in with `ui.Menu(..., search: "Find a box")`. `ui.Value(id, info, ref json)` shows the control that suits a value
 described with [`[Value]`](materials.md).
 
-With `tile: 96` the same rows of a list stand side by side as **tiles**, with a large picture (`RowLook.Picture`, or the icon) and the name
+With `tile: 96` the same rows of a list stand side by side as **tiles**, with a large picture (`RowLook.Picture`, a `RowLook.Drawing` on a small canvas, the `Swatch` as a whole surface, or the icon) and the name
 below it. `using (ui.Line())` puts buttons, texts and fields side by side, each as wide as it needs, and goes on in the next line.
 
 ## Dragging something to another control

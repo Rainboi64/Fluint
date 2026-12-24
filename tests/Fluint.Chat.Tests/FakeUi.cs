@@ -52,7 +52,7 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
     }
 
     public bool Choice(string id, ref string chosen, IReadOnlyList<string> choices, string? label = null, bool allowOther = false, string? placeholder = null,
-        string? hint = null)
+        string? hint = null, bool open = false)
     {
         var isUsed = Show(id, chosen);
         chosen = isUsed ? choices.Single(choice => choice == value) : chosen;

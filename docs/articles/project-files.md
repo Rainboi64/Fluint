@@ -69,7 +69,7 @@ Agents cannot change anything in `chats`, however they try: every write, move an
 
 ## The Files panel
 
-Files is along the bottom of both built-in workspaces. Somebody whose layout is already saved finds it under View > Panels. On the left are the folders, beside them what is in the chosen one, with small pictures for images.
+Files is along the bottom of both built-in workspaces. Somebody whose layout is already saved finds it under View > Panels. On the left are the folders, beside them what is in the chosen one as pictures: an image or a material as it looks, a level or a prefab as a small drawing. Larger levels (over 1 MB) only have an icon, because reading them would hold up a frame.
 
 | To | |
 |---|---|
@@ -77,7 +77,8 @@ Files is along the bottom of both built-in workspaces. Somebody whose layout is 
 | place a prefab | drag it into a view. It becomes a [linked copy](prefabs.md) where it is let go, in one undo step |
 | move something | drag it onto a folder, on the left, in the list or in the path above it |
 | go up | press a part of the path |
-| rename, delete, make a folder | the buttons above, or a click with the right button. The ending of a file stays as it is |
+| rename, delete, make a folder | the buttons above, of which two are there while something is selected, or a click with the right button. The ending of a file stays as it is |
+| see all of one kind | Levels, Flows, Prefabs or Materials at the top show those of the whole project. All goes back to the folder |
 | find something | type a part of its name. The whole project is searched |
 | get rid of deleted files | Empty trash. The button is there when there is something in the trash |
 

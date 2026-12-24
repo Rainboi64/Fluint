@@ -234,7 +234,7 @@ internal sealed class Person : IPanelUi
         return Show(id, id);
     }
 
-    public bool Choice(string id, ref string value, IReadOnlyList<string> choices, string? label = null, bool allowOther = false, string? placeholder = null, string? hint = null)
+    public bool Choice(string id, ref string value, IReadOnlyList<string> choices, string? label = null, bool allowOther = false, string? placeholder = null, string? hint = null, bool open = false)
     {
         return Take(id, ref value, text => choices.Contains(text) || allowOther ? (string)text! : throw new InvalidOperationException($"\"{text}\" is no choice of {id}."));
     }

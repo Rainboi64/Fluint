@@ -6,6 +6,7 @@
 
 using System.Diagnostics;
 using System.Text.Json;
+using Fluint.Editor.Map.Panels;
 using Fluint.Graphics.API.Common;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Input;
@@ -463,15 +464,60 @@ public sealed class FilesPanelTests : IDisposable
     }
 
     [Fact]
+    public void OneKindOfFileIsShownFromTheWholeProject()
+    {
+        Write("levels/old/barn.level", System.Text.Encoding.UTF8.GetBytes("{}"));
+        Write("materials/oak.material", System.Text.Encoding.UTF8.GetBytes("{}"));
+        Set("kind", "Prefabs");
+        Until(() => Ids("file.") is ["file.prefabs/crate.prefab"]);
+        Assert.Equal("crate", Control("file.prefabs/crate.prefab")!.Label);
+        Set("kind", "Levels");
+        Until(() => Ids("file.") is ["file.levels/old/barn.level"]);
+        Assert.Equal("levels/old/barn.level", Control("file.levels/old/barn.level")!.Hint);
+        Set("search", "house");
+        Until(() => Ids("file.").Length == 0);
+
+        // Going to a folder shows everything in it again.
+        Press("folder.textures");
+        Until(() => IsThere("file.textures/brick.png"));
+        Assert.Equal(("All", ""), (Control("kind")!.Value, Control("search")!.Value));
+    }
+
+    [Fact]
+    public void ALevelAndAPrefabAreDrawnSmall_AndABrokenOneIsNot()
+    {
+        Write("levels/broken.level", "no level"u8);
+        var services = _lab.Packet;
+        var pictures = new LevelPictures(services.GetSingleton<ILevelDocuments>(), services.GetSingleton<IPrefabs>(), services.GetSingleton<Fluint.Layer.Levels.Geometry.ISolidTriangulator>());
+        ObjectDrawing? Drawn(string path)
+        {
+            var file = _lab.Project.Find(path)!;
+            for (var i = 0; i < 5; i++)
+            {
+                pictures.Begin();
+                pictures.Of(file);
+            }
+
+            return pictures.Of(file);
+        }
+
+        var first = Drawn("prefabs/crate.prefab");
+        Assert.NotNull(first);
+        Assert.Same(first, Drawn("prefabs/crate.prefab")); // Not again while the file is the same.
+        Assert.Null(Drawn("levels/broken.level"));
+        Assert.Null(Drawn("notes.txt"));
+    }
+
+    [Fact]
     public void DeletingAsks_AndIsOnlyForThePerson()
     {
-        Assert.False(Control("delete")!.IsEnabled);
+        Assert.Null(Control("delete")); // Nothing is selected.
         Tile("notes.txt");
         Assert.True(Control("delete")!.IsPersonOnly);
         Assert.Contains("Only the person", _lab.Ask("panel-press", new { panel = Files, control = "delete" }).Message);
         Assert.Contains("Only the person", _lab.Ask("panel-press", new { panel = Files, control = "menu.delete" }).Message);
 
-        ClickTool(() => _lab.Window.IsAsking); // Rename comes first; its field does no harm.
+        ClickTool(() => _lab.Window.IsAsking);
         Assert.True(File.Exists(Path.Combine(Folder, "notes.txt")));
         _lab.Press(Key.Escape, ImGuiKey.Escape);
         _lab.Frame(4);
@@ -494,7 +540,7 @@ public sealed class FilesPanelTests : IDisposable
 
         void ClickTool(Func<bool> isDone)
         {
-            for (var x = 120f; x < 420 && !isDone(); x += 20)
+            for (var x = 1270f; x > 560 && !isDone(); x -= 20) // It is the last one.
             {
                 _lab.Click(new Vector2(x, 706));
             }
