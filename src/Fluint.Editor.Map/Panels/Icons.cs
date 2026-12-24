@@ -76,6 +76,13 @@ internal static class Icons
 
     public static readonly PanelIcon Faces = new("faces", [Square(0, 0, 7)]) { Areas = [Line((-4.5f, -4.5f), (4.5f, -4.5f), (4.5f, 4.5f), (-4.5f, 4.5f))] };
 
+    /// <summary>A block that grows out of another one.</summary>
+    public static readonly PanelIcon Extrude = new("extrude",
+        [Loop((-7, 1), (7, 1), (7, 7), (-7, 7)), Line((-3.5f, 1), (-3.5f, -3), (3.5f, -3), (3.5f, 1)), Line((0, -3), (0, -9)), Line((-2.5f, -6.5f), (0, -9), (2.5f, -6.5f))]);
+
+    /// <summary>A face inside of a face.</summary>
+    public static readonly PanelIcon Inset = new("inset", [Square(0, 0, 7), Square(0, 0, 3), Line((-7, -7), (-3, -3)), Line((7, -7), (3, -3)), Line((7, 7), (3, 3)), Line((-7, 7), (-3, 3))]);
+
     public static PanelIcon Of(ElementKind kind)
     {
         return kind switch

@@ -1,0 +1,56 @@
+//
+// MapAmount.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+#nullable enable
+
+using System;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Layer.Levels.Map;
+
+/// <summary>
+///     An operation with one number that follows the mouse, such as how far a face is pulled out or how wide a rim is.
+///     Give it to <see cref="IMapContext.BeginAmount" />.
+/// </summary>
+public sealed record MapAmount
+{
+    /// <summary>What to call the undo step, for example <c>extrude faces</c>.</summary>
+    public required string Label
+    {
+        get;
+        init;
+    }
+
+    /// <summary>
+    ///     The operation for a number in metres: a typed request, or its JSON as a string. It always starts from the level as
+    ///     it was at the beginning. It is not asked for 0, which means "as it was".
+    /// </summary>
+    public required Func<float, object> Request
+    {
+        get;
+        init;
+    }
+
+    /// <summary>
+    ///     The direction, of length 1, in which the mouse makes the number larger; against it the number is negative. Null when
+    ///     there is none: then it is how far the mouse has gone, whichever way.
+    /// </summary>
+    public Vector3? Along
+    {
+        get;
+        init;
+    }
+
+    /// <summary>
+    ///     Where the thing is. It says how long a metre is on the screen, and when <see cref="Along" /> is one of the axes, this
+    ///     point moved by the number is on the grid.
+    /// </summary>
+    public required Vector3 Origin
+    {
+        get;
+        init;
+    }
+}

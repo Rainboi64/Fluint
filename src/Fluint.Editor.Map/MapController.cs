@@ -81,6 +81,8 @@ public sealed class MapController : IMapContext
         Scene = new MapScene(triangulator);
         Actions = new MapActions(this);
         Edit = new EditMode(this, texts);
+        Transform = new KeyTransform(texts);
+        Follows = new FollowActions(this, texts);
         View = new MapView(LevelView.Top, new LevelCamera(Vector3.Zero, Vector3.Zero, 0.02f), new Vector2(1, 1));
         EnsureLevel();
     }
@@ -101,11 +103,17 @@ public sealed class MapController : IMapContext
         get;
     }
 
-    /// <summary>What G, R and S do.</summary>
+    /// <summary>What follows the mouse after G, R, S and the like.</summary>
     public KeyTransform Transform
     {
         get;
-    } = new();
+    }
+
+    /// <summary>What can be made to follow the mouse, for keys, menu and tool bar.</summary>
+    public FollowActions Follows
+    {
+        get;
+    }
 
     /// <summary>Which keys do what.</summary>
     public MapKeys Keys
@@ -275,6 +283,11 @@ public sealed class MapController : IMapContext
         Transform.Begin(this, MapGizmo.Move, from, at, axis);
     }
 
+    public void BeginAmount(MapAmount amount, Vector2 from)
+    {
+        Transform.Begin(this, amount, from);
+    }
+
     /// <summary>Makes a tool the active one, from the next frame on.</summary>
     public void Choose(IMapTool tool)
     {
@@ -370,7 +383,7 @@ public sealed class MapController : IMapContext
 
         void Refuse(LevelError error)
         {
-            Say(error.Hint == null ? error.Message : $"{error.Message} {error.Hint}", true);
+            Say(Edit.Explain(error) ?? (error.Hint == null ? error.Message : $"{error.Message} {error.Hint}"), true);
         }
     }
 

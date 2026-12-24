@@ -19,8 +19,14 @@ internal static class SolidEdits
 {
     public static Solid MoveVertices(Solid solid, IReadOnlySet<int> vertices, Double3 offset)
     {
+        return MapVertices(solid, vertices, position => position + offset);
+    }
+
+    /// <summary>Puts vertices where a function says; the others stay.</summary>
+    public static Solid MapVertices(Solid solid, IReadOnlySet<int> vertices, Func<Double3, Double3> map)
+    {
         return Rebridge(solid.WithPositions(vertex => vertices.Contains(vertex.Id)
-            ? (vertex.Position + offset).ToVector3()
+            ? map(vertex.Position).ToVector3()
             : vertex.Position));
     }
 
@@ -54,7 +60,7 @@ internal static class SolidEdits
 
     /// <summary>
     ///     Moves faces along their normal and puts new faces between where they were and where they are.
-    ///     Neighbouring faces move as one piece, along their average normal.
+    ///     Neighbouring faces move as one piece, along their average normal, in which a large face counts more than a small one.
     /// </summary>
     public static Solid Extrude(Solid solid, IReadOnlyList<int> faces, double distance)
     {

@@ -121,12 +121,15 @@ public sealed class EditMode(MapController map, ILocalizationManager? texts)
         return IsOn;
     }
 
-    /// <summary>Whether what is picked can be moved, turned or scaled. If not, it says why. Always true outside of Edit mode.</summary>
-    internal bool CanTransform(MapGizmo mode)
+    /// <summary>Whether an operation can be used on what is picked. If not, it says why. Always true outside of Edit mode.</summary>
+    /// <param name="operation">Its name.</param>
+    /// <param name="onlyFaces">For one that only works on faces: what to say when something else is picked.</param>
+    internal bool CanUse(string operation, string? onlyFaces = null)
     {
         var problem = !IsOn ? null
             : map.SelectionBounds == null ? texts.Text("edit.nothing_picked", "Nothing is picked. Click a corner, an edge or a face first.")
-            : !SelectionRequests.Has(map, mode) ? texts.Text("edit.only_move", "In Edit mode things can only be moved so far. {0} leaves it.", map.Keys.NameOf(MapKeys.EditMode))
+            : onlyFaces != null && Kind != ElementKind.Faces ? onlyFaces
+            : map.Operations.All(known => known.Name != operation) ? texts.Text("edit.no_operation", "This needs the operation {0}, and no loaded module has it.", operation)
             : null;
         if (problem != null)
         {
@@ -134,6 +137,21 @@ public sealed class EditMode(MapController map, ILocalizationManager? texts)
         }
 
         return problem == null;
+    }
+
+    /// <summary>Why an operation was refused, for a person with keys and a mouse. Null when its own words are fine for that.</summary>
+    internal string? Explain(LevelError error)
+    {
+        return !IsOn ? null : error.Code switch
+        {
+            "folds_over" => texts.Text("edit.refused.folds_over",
+                "The new sides would lie on faces that are there already. {0} moves the face itself. For a pit, press {1} first, then {2} with the inner face.",
+                map.Keys.NameOf(MapKeys.Move), map.Keys.NameOf(MapKeys.Inset), map.Keys.NameOf(MapKeys.Extrude)),
+            "no_direction" => texts.Text("edit.refused.no_direction",
+                "These faces look to opposite sides, so together they have no way out. Extrude them one after the other."),
+            "too_wide" => texts.Text("edit.refused.too_wide", "The rim is too wide for this face. {0}", error.Hint ?? ""),
+            _ => null
+        };
     }
 
     // ---------------------------------------------------------------------------------------------------------

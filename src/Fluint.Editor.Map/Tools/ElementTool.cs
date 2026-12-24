@@ -57,11 +57,13 @@ public sealed class ElementTool(ILocalizationManager? texts = null) : IMapTool
     {
         var keys = MapKeys.Of(context);
         var leave = keys.NameOf(MapKeys.EditMode);
+        var faces = context.Session.Selection.Faces.IsEmpty ? ""
+            : texts.Text("edit.hint.faces", "{0}: extrude   {1}: inset", keys.NameOf(MapKeys.Extrude), keys.NameOf(MapKeys.Inset)) + "   ";
         return _press == Press.Marquee
             ? texts.Text("edit.hint.box", "To the right: what is completely inside   To the left: everything it touches")
             : context.Session.Selection.Picked.Any()
-                ? texts.Text("edit.hint.picked", "{0} or drag: move   Shift: add or remove   Click again: only one of those on top of each other   {1}: leave Edit mode",
-                    keys.NameOf(MapKeys.Move), leave)
+                ? texts.Text("edit.hint.picked", "{0} or drag: move   {1}: turn   {2}: scale   {3}Shift: add or remove   Click again: the next one there   {4}: leave Edit mode",
+                    keys.NameOf(MapKeys.Move), keys.NameOf(MapKeys.Rotate), keys.NameOf(MapKeys.Scale), faces, leave)
                 : texts.Text("edit.hint.none", "Click or drag a box to pick   {0}, {1}, {2}: corners, edges, faces   {3}: leave Edit mode",
                     keys.NameOf(MapKeys.Corners), keys.NameOf(MapKeys.Edges), keys.NameOf(MapKeys.Faces), leave);
     }

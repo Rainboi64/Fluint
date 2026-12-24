@@ -103,7 +103,7 @@ public class RandomEditTests
         var name = names[random.Next(names.Count)];
         var solid = level.Solid(name);
         var face = solid.Faces[random.Next(solid.Faces.Length)].Id;
-        return random.Next(15) switch
+        return random.Next(17) switch
         {
             0 => $$"""{"op": "translate", "objects": ["{{name}}"], "by": {{Point(-3, 3)}}}""",
             1 => $$"""{"op": "rotate", "objects": ["{{name}}"], "axis": "{{"xyz"[random.Next(3)]}}", "degrees": {{(random.Next(2) == 0 ? 90 * random.Next(-3, 4) : random.Next(-180, 180))}}}""",
@@ -117,6 +117,8 @@ public class RandomEditTests
             11 => $$"""{"op": "move_elements", "object": "{{name}}", "faces": {{face}}, "by": {{Point(-0.2, 0.2)}}}""",
             12 => $$"""{"op": "flip", "objects": ["{{name}}"]}""",
             13 => $$"""{"op": "triangulate_faces", "object": "{{name}}", "faces": {{(random.Next(2) == 0 ? "\"all\"" : face)}}}""",
+            14 => $$"""{"op": "rotate_elements", "object": "{{name}}", "faces": {{face}}, "axis": "{{"xyz"[random.Next(3)]}}", "degrees": {{Number(-40, 40)}}}""",
+            15 => $$"""{"op": "scale_elements", "object": "{{name}}", "faces": {{face}}, "factor": [{{Number(-1, 2)}}, {{Number(0, 2)}}, {{Number(0.5, 2)}}]}""",
             _ => $$"""{"op": "set_material", "objects": ["{{name}}"], "faces": {{face}}, "material": "m{{random.Next(5)}}"}"""
         };
 

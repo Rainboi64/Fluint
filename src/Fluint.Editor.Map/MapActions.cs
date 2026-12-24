@@ -379,19 +379,10 @@ public sealed class MapActions(MapController map)
         }
 
         // Last, so that a key a person had given to something else keeps doing that.
-        yield return (MapKeys.Move, () => Transform(MapGizmo.Move));
-        yield return (MapKeys.Rotate, () => Transform(MapGizmo.Rotate));
-        yield return (MapKeys.Scale, () => Transform(MapGizmo.Resize));
-    }
-
-    private void Transform(MapGizmo mode)
-    {
-        if (!map.Edit.CanTransform(mode))
+        foreach (var follow in map.Follows.All.Where(follow => !follow.IsForElements || map.Edit.IsOn))
         {
-            return;
+            yield return (follow.Key, follow.Begin);
         }
-
-        map.Transform.Begin(map, mode, map.Pointer);
     }
 
     // Arrow keys move the way they point on the screen. In the 3D view that is the nearest direction along the ground.

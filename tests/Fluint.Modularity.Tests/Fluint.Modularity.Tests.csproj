@@ -28,7 +28,15 @@
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Work.Base\Fluint.Work.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.UI.Base\Fluint.UI.Base.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Levels.Editor\Fluint.Levels.Editor.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Levels.Queries\Fluint.Levels.Queries.csproj"/>
+        <!-- Put into a folder instead of referenced: the tests load them from the module store, so that they can leave again. -->
+        <ProjectReference Include="..\..\src\Fluint.Flows.Engine\Fluint.Flows.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="FlowModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Flows.Boxes\Fluint.Flows.Boxes.csproj" ReferenceOutputAssembly="false" OutputItemType="FlowModule"/>
         <!-- The program that tries new versions. It has to be next to the tests, as it is next to the editor. -->
         <ProjectReference Include="..\..\src\Fluint.SDK\Fluint.SDK.csproj"/>
     </ItemGroup>
+    <Target Name="CopyFlowModules" AfterTargets="Build">
+        <Copy SourceFiles="@(FlowModule)" DestinationFolder="$(OutDir)flows" SkipUnchangedFiles="true"/>
+    </Target>
 </Project>
