@@ -51,6 +51,19 @@ internal sealed class PanelMemory
         private set;
     }
 
+    /// <summary>How high the part below a scrolling part was in the last frame, by the id of the scrolling part.</summary>
+    public Dictionary<string, float> HeightBelow
+    {
+        get;
+    } = new(StringComparer.Ordinal);
+
+    /// <summary>The field that gets the keyboard back on the next frame.</summary>
+    public string? Refocus
+    {
+        get;
+        set;
+    }
+
     public void BeginDrag(string control, double value)
     {
         (Drag, DragStart, HasReported) = (control, value, false);

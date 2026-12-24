@@ -110,6 +110,23 @@ public interface IPanelUi
     bool TextField(string id, ref string value, string? label = null, string? placeholder = null, bool whileTyping = false, string? hint = null,
         bool focus = false);
 
+    /// <summary>A field for a message, such as in a chat. Enter sends it, and the person can go on writing at once.</summary>
+    /// <remarks>For an agent, setting it is the same as writing it and pressing Enter.</remarks>
+    /// <param name="id">Unique in the panel.</param>
+    /// <param name="text">What is written so far, always up to date. Empty it when the message was sent.</param>
+    /// <param name="placeholder">Shown while the field is empty.</param>
+    /// <returns>True when Enter was pressed. Clicking somewhere else sends nothing.</returns>
+    bool Compose(string id, ref string text, string? placeholder = null);
+
+    /// <summary>A field for something nobody may see, such as an API key. It shows dots and forgets what was typed.</summary>
+    /// <remarks>Always for the person only: an agent sees that there is such a field, but never what is in it.</remarks>
+    /// <param name="id">Unique in the panel.</param>
+    /// <param name="value">What was typed, once. Hand it to <see cref="Secrets.ISecrets" /> at once and keep it nowhere.</param>
+    /// <param name="label">What is written beside it.</param>
+    /// <param name="placeholder">Shown while the field is empty. Say that Enter ends it.</param>
+    /// <returns>True when Enter was pressed.</returns>
+    bool Secret(string id, out string value, string? label = null, string? placeholder = null);
+
     /// <summary>One of several words.</summary>
     /// <param name="id">Unique in the panel.</param>
     /// <param name="value">The chosen word. It does not have to be one of the choices, for example when nothing is chosen.</param>
@@ -176,6 +193,16 @@ public interface IPanelUi
     /// <returns>The <see cref="PanelMenuItem.Id" /> of the item that was chosen, or null.</returns>
     string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items);
 
+    /// <summary>
+    ///     Controls and texts of any height that scroll, with others below that always stay in sight. Takes the rest of the panel, so
+    ///     it comes last. While the person is at the end, it stays at the end when more is added.
+    /// </summary>
+    /// <param name="id">Unique in the panel.</param>
+    /// <param name="content">Shows what scrolls. All of it is shown on every frame, so for many equal things use <see cref="List" />.</param>
+    /// <param name="below">Shows what stays below.</param>
+    /// <param name="end">When this is another text than on the last frame, it scrolls to the end.</param>
+    void Scroll(string id, Action content, Action below, string? end = null);
+
     /// <summary>The person can pick up the control that was shown last, and take it to another one, also in another panel.</summary>
     /// <remarks>
     ///     <para>
@@ -214,6 +241,9 @@ public interface IPanelUi
 
     /// <summary>Puts what follows side by side, with these parts of the width: 3 and 1 for a wide one and a narrow one.</summary>
     IDisposable Columns(params ReadOnlySpan<float> parts);
+
+    /// <summary>What is shown until it is disposed belongs together, and has a thin line around it.</summary>
+    IDisposable Card();
 
     /// <summary>
     ///     Puts what follows side by side, each as wide as it needs, until the result is disposed. What does not fit goes to the next

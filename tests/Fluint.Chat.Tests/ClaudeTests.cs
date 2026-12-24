@@ -11,7 +11,6 @@ using Fluint.Layer.Configuration;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Secrets;
-using Fluint.Secrets;
 using Xunit;
 
 namespace Fluint.Chat.Tests;
@@ -332,31 +331,6 @@ public sealed class ClaudeTests : IDisposable
         public bool Contains<T>() where T : IConfiguration
         {
             return typeof(T) == typeof(ClaudeConfiguration);
-        }
-    }
-
-    private sealed class KeyStore : IKeyStore
-    {
-        private readonly Dictionary<string, string> _entries = [];
-
-        public bool Has(string name)
-        {
-            return _entries.ContainsKey(name);
-        }
-
-        public string? Read(string name)
-        {
-            return _entries.GetValueOrDefault(name);
-        }
-
-        public void Write(string name, string value)
-        {
-            _entries[name] = value;
-        }
-
-        public void Remove(string name)
-        {
-            _entries.Remove(name);
         }
     }
 }

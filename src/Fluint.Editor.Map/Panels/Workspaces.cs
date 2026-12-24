@@ -27,9 +27,12 @@ public sealed class MapWorkspace(ILocalizationManager texts) : IPanelWorkspace
             var below = new PanelSplit(PanelDirection.Across, 0.5f, View(LevelView.Front), View(LevelView.Side));
             var views = new PanelSplit(PanelDirection.Down, 0.5f, above, below);
             return new PanelArrangement(new PanelSplit(PanelDirection.Across, 0.8f,
-                WithFiles(new PanelSplit(PanelDirection.Across, 0.206f, new PanelTabs([ObjectsPanel.PanelId]), views)), new PanelTabs([DetailsPanel.PanelId])));
+                WithFiles(new PanelSplit(PanelDirection.Across, 0.206f, new PanelTabs([ObjectsPanel.PanelId]), views)), new PanelTabs([DetailsPanel.PanelId, ChatPanelId], DetailsPanel.PanelId)));
         }
     }
+
+    // Of another module. Where that is missing, the tab is missing too.
+    internal const string ChatPanelId = "chat";
 
     // Not below the details, which are long and need the height.
     internal static PanelSplit WithFiles(PanelArea above)
@@ -58,7 +61,7 @@ public sealed class ModellingWorkspace(ILocalizationManager texts) : IPanelWorks
         {
             var behind = new PanelSpot(PanelSide.Tab, [ViewPanel.IdOf(LevelView.Perspective)]);
             return new PanelArrangement(new PanelSplit(PanelDirection.Across, 0.78f, MapWorkspace.WithFiles(MapWorkspace.View(LevelView.Perspective)),
-                new PanelSplit(PanelDirection.Down, 0.4f, new PanelTabs([ObjectsPanel.PanelId]), new PanelTabs([DetailsPanel.PanelId]))))
+                new PanelSplit(PanelDirection.Down, 0.4f, new PanelTabs([ObjectsPanel.PanelId]), new PanelTabs([DetailsPanel.PanelId, MapWorkspace.ChatPanelId], DetailsPanel.PanelId))))
             {
                 Closed = new System.Collections.Generic.Dictionary<string, PanelSpot>
                 {
