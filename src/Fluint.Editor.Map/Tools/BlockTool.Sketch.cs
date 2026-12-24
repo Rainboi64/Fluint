@@ -663,6 +663,11 @@ public sealed partial class BlockTool
         if (pull.Built(pull.Amount) is var (box, outline))
         {
             (_outline, _towards) = (outline, towards);
+            if (pull.Amount < 0)
+            {
+                _behind = ((int)LevelAxis.Y, box.Max.Y); // Only the ground can be gone below. The next block begins there too, not at the bottom.
+            }
+
             _asked = Request(context, box) ?? "";
             Remember(context, box, null);
         }

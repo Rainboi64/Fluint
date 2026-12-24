@@ -433,6 +433,12 @@ public class CutTests
         Assert.Contains("0.5 m down", Labels(map, Space));
         Done(map);
         Near(new LevelBounds(V(0, -0.5f, 0), V(1, 0, 1)), map.Bounds(Assert.Single(Names(map))));
+
+        // The top view knows where the ground is, although the last block began below it.
+        map.Press(Key.Enter);
+        map.Drag(LevelView.Top, V(-2, 0, -2), V(-1, 0, -1));
+        Type(map, "2");
+        Near(new LevelBounds(V(-2, 0, -2), V(-1, 2, -1)), map.Bounds(Assert.Single(map.Selected())));
     }
 
     [Theory]
