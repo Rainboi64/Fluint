@@ -33,14 +33,16 @@ using Vector2 = System.Numerics.Vector2;
 
 namespace Fluint.Editor.Map.Ui;
 
-/// <summary>The whole map editor on the screen: menu, tool bar, status bar and dialogs. Between them is the space for the panels.</summary>
+/// <summary>The whole map editor on the screen: one thin line at the top, dialogs, and the space for the panels.</summary>
 /// <remarks>
 ///     It only draws and passes on. What clicks and keys mean is in <see cref="MapController" /> and the tools, which work
-///     without a window.
+///     without a window. There are no buttons for tools: those have keys, and are in the menu and in the Commander. What there is to
+///     say appears at the bottom and goes again, see <see cref="LinePanel" />.
 /// </remarks>
 public sealed class MapWindow : IDisposable
 {
-    private const float MenuHeight = 30, BarHeight = 46, StatusHeight = 28;
+    private const float LineHeight = 30, TextSize = 14;
+    private const int LongestName = 32;
 
     // What a person is called in messages about the theme and the layout.
     internal const string Person = "You";
@@ -98,7 +100,7 @@ public sealed class MapWindow : IDisposable
         _controller.OpenFile = _files.Open;
         Menu = new MapMenu(_controller, texts, _dialogs.MakePrefab);
         _overlays = overlays;
-        _panelKeys = new PanelKeys(_controller.Keys, layout, panels, Try);
+        _panelKeys = new PanelKeys(_controller.Keys, layout, panels, Quietly);
         _menus = new MainMenu(_controller, _files, _dialogs, layout, panels, overlays, Menu, _panelKeys, workspace, () => _entities.Value, Try, texts);
         var placers = packet.ViewInstances<IReadOnlyList<IFilePlacer>>(modules => [.. modules.OfType<IFilePlacer>()]);
         Placing = new FilePlacing(_controller, () => placers.Value, texts);
@@ -117,7 +119,18 @@ public sealed class MapWindow : IDisposable
 
     internal IGraphicsFactory Graphics => _graphics;
 
-    /// <summary>Everything in the menus at the top.</summary>
+    /// <summary>Whether the person can take back what the last message is about.</summary>
+    internal bool CanTakeBack => _controller.Message.Text.Length > 0 && _controller.Message.Text == _undoable?.Text && !_controller.Transform.IsRunning;
+
+    internal void TakeBack()
+    {
+        if (CanTakeBack)
+        {
+            Try(_undoable!.Value.Undo);
+        }
+    }
+
+    /// <summary>Everything in the menu.</summary>
     internal MainMenu Menus => _menus;
 
     /// <summary>What happens to a file that is dragged into a view.</summary>
@@ -266,6 +279,13 @@ public sealed class MapWindow : IDisposable
         }
     }
 
+    // What the person does to the panels with a key is on the screen, so nobody has to say it.
+    private void Quietly(Action action)
+    {
+        Try(action);
+        _layoutChange = _layout.LastChange;
+    }
+
     private void DrawFrame(IWindow window)
     {
         var screen = ImGui.GetMainViewport();
@@ -286,21 +306,19 @@ public sealed class MapWindow : IDisposable
             FileShortcuts(window.InputManager);
         }
 
-        var top = MenuHeight + BarHeight + 1;
-        var area = new Vector2(screen.Size.X, Math.Max(screen.Size.Y - top - StatusHeight, 100));
+        const float top = LineHeight + 1;
+        var area = new Vector2(screen.Size.X, Math.Max(screen.Size.Y - top, 100));
         DrawPanels(window, screen.Pos + new Vector2(0, top), area, io);
 
         // While the selection follows the mouse without a button, a click anywhere means "there". It must not also press what
         // happens to be under it.
         ImGui.PushStyleVar(ImGuiStyleVar.DisabledAlpha, 1);
         ImGui.BeginDisabled(_controller.Transform.IsRunning);
-        Panel("menu", Vector2.Zero, new Vector2(screen.Size.X, MenuHeight), new Vector2(8, 4), DrawMenu);
-        Panel("bar", new Vector2(0, MenuHeight), new Vector2(screen.Size.X, BarHeight), new Vector2(8, 6), DrawBar);
+        Panel("line", Vector2.Zero, new Vector2(screen.Size.X, LineHeight), new Vector2(8, 4), DrawLine);
         ImGui.EndDisabled();
         ImGui.PopStyleVar();
-        Panel("status", new Vector2(0, top + area.Y + 1), new Vector2(screen.Size.X, StatusHeight - 1), new Vector2(12, 6), DrawStatus);
 
-        _overlays?.Draw(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y - StatusHeight), IsAsking,
+        _overlays?.Draw(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y), IsAsking,
             !_approval.IsWaiting);
 
         // Closing the window with unsaved changes first asks here.
@@ -402,31 +420,201 @@ public sealed class MapWindow : IDisposable
     }
 
     // ---------------------------------------------------------------------------------------------------------
-    // Menu
+    // The line at the top
     // ---------------------------------------------------------------------------------------------------------
 
+    // The menu, what is edited, and what is in use. At the right what is selected and who else is here.
+    private void DrawLine()
+    {
+        var at = ImGui.GetCursorScreenPos();
+        var right = at.X + ImGui.GetContentRegionAvail().X;
+        DrawMenu();
+        DrawName();
+        DrawTool();
+        _approval.DrawButton();
+        ImGui.SameLine(0, 0);
+        var left = ImGui.GetCursorScreenPos().X + 24;
+        right = DrawOthers(right);
+        DrawPath(left, right, at.Y);
+    }
+
+    // All menus behind one quiet button.
     private void DrawMenu()
     {
-        var map = _controller;
-        foreach (var (title, entries) in _menus.All)
+        const string popup = "##menu";
+        const float width = 28;
+        var at = ImGui.GetCursorScreenPos();
+        if (ImGui.InvisibleButton("menu", new Vector2(width, 22)))
         {
-            MenuButton(title, () => Items(entries()));
+            ImGui.OpenPopup(popup);
         }
 
-        _approval.DrawButton();
+        var isHot = ImGui.IsItemHovered() || ImGui.IsPopupOpen(popup);
+        var keys = _overlays?.Has(IPanelOverlays.Commander) == true ? _controller.Keys.NameOf(MapKeys.Commander) : "";
+        Theme.Tooltip(keys.Length > 0 ? Text("line.menu.keys", "Menu. {0} finds everything in it", keys) : Text("line.menu", "Menu"));
+        var list = ImGui.GetWindowDrawList();
+        if (isHot)
+        {
+            list.AddRectFilled(at, at + new Vector2(width, 22), Theme.Color(Palette.Hover), Theme.Rounding);
+        }
 
-        DrawOthers();
+        Theme.Icon(list, Icons.Menu, at + new Vector2(width / 2, 11), Theme.Color(isHot ? Palette.Text : Palette.Muted), 16);
+        ImGui.SetNextWindowPos(at + new Vector2(0, 26));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 8));
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(12, 8));
+        if (ImGui.BeginPopup(popup, ImGuiWindowFlags.NoMove))
+        {
+            foreach (var (title, entries) in _menus.All)
+            {
+                if (ImGui.BeginMenu(title))
+                {
+                    Items(entries());
+                    ImGui.EndMenu();
+                }
+            }
+
+            CloseWithEsc();
+            ImGui.EndPopup();
+        }
+
+        ImGui.PopStyleVar(2);
+        ImGui.SameLine(0, 8);
+    }
+
+    // The level, or a prefab with the way back to the level it was opened from.
+    private void DrawName()
+    {
+        var document = _controller.Document;
+        if (document.IsPrefab && _files.Previous is { } previous)
+        {
+            if (Word("back", Short(MapFiles.NameOf(previous)), Palette.Muted,
+                    _controller.Keys.Describe(Text("bar.back", "Back to {0}. The prefab stays open", _files.TitleOf(previous)), MapKeys.Back)))
+            {
+                _files.GoBack();
+                return; // The rest is about what was open until now.
+            }
+
+            Word("back arrow", ">", Palette.Muted);
+        }
+
+        Word("name", Short(MapFiles.NameOf(document)), Palette.Text);
+        if (document.IsModified)
+        {
+            var at = ImGui.GetCursorScreenPos();
+            ImGui.Dummy(new Vector2(10, 22));
+            Theme.Tooltip(_controller.Keys.Describe(Text("line.unsaved", "Not saved yet"), MapKeys.Save));
+            ImGui.GetWindowDrawList().AddCircleFilled(at + new Vector2(3, 11.5f), 3, Theme.Color(Palette.Muted));
+            ImGui.SameLine(0, 0);
+        }
+
+        if (document.IsPrefab)
+        {
+            Word("prefab", Text("line.prefab", "Prefab"), Palette.Muted, Text("bar.prefab.hint",
+                "A prefab is edited here. Its copies change in all levels when it is saved. The ring in the views is where a copy is placed."));
+        }
+    }
+
+    // Nobody has to be told that nothing special is going on.
+    private void DrawTool()
+    {
+        var map = _controller;
+        var edit = map.Edit;
+        if (edit.IsOn)
+        {
+            if (Word("edit", Text("line.edit", "Edit {0}", _texts.NameOf(edit.Kind).ToLowerInvariant()), Palette.Accent, Text("line.leave", "Click to leave it ({0})", map.Keys.NameOf(MapKeys.EditMode)), 14))
+            {
+                edit.Toggle();
+            }
+        }
+        else if (map.ActiveTool is { } tool && map.Tools is [var usual, ..] && tool != usual)
+        {
+            if (Word("tool", tool.Title, Palette.Accent, Text("line.leave", "Click to leave it ({0})", map.Keys.NameOf(MapKeys.Cancel)), 14))
+            {
+                map.Choose(usual);
+            }
+        }
+    }
+
+    // What is selected and the groups around it. A click on one of them selects it.
+    private void DrawPath(float left, float right, float top)
+    {
+        var map = _controller;
+        var selected = map.Session.Selection.Objects;
+        if (selected.Count() > 1)
+        {
+            Last(Text("line.selected", "{0} objects", selected.Count()));
+            return;
+        }
+
+        var path = map.Inside.PathOf(selected.FirstOrDefault());
+        for (var i = path.Count - 1; i >= 0; i--)
+        {
+            var step = path[i];
+            var name = Short(step.Name);
+            var width = Theme.Width(name, TextSize);
+            if (right - width < left)
+            {
+                return; // The outermost groups go first when there is no space.
+            }
+
+            right -= width;
+            ImGui.SetCursorScreenPos(new Vector2(right - 3, top));
+            ImGui.BeginDisabled(map.Edit.IsOn);
+            if (ImGui.InvisibleButton($"path {step.Id}", new Vector2(width + 6, 22)))
+            {
+                map.Session.Selection = LevelSelection.Of(step.Id);
+            }
+
+            ImGui.EndDisabled();
+            var isLast = i == path.Count - 1;
+            Theme.Text(ImGui.GetWindowDrawList(), new Vector2(right, top + 4), name, Theme.Color(isLast || ImGui.IsItemHovered() ? Palette.Text : Palette.Muted), TextSize);
+            if (i > 0)
+            {
+                Last(" > ");
+            }
+        }
+
+        return;
+
+        void Last(string text)
+        {
+            right -= Theme.Width(text, TextSize);
+            Theme.Text(ImGui.GetWindowDrawList(), new Vector2(right, top + 4), text, Theme.Color(Palette.Muted), TextSize);
+        }
+    }
+
+    // A word in the line, which can be one to click on.
+    private bool Word(string id, string text, uint color, string? hint = null, float before = 0)
+    {
+        ImGui.SameLine(0, before);
+        var at = ImGui.GetCursorScreenPos();
+        var width = Theme.Width(text, TextSize);
+        var isPressed = ImGui.InvisibleButton(id, new Vector2(width + 6, 22));
+        if (hint != null)
+        {
+            Theme.Tooltip(hint);
+        }
+
+        var isHot = hint != null && ImGui.IsItemHovered();
+        Theme.Text(ImGui.GetWindowDrawList(), at + new Vector2(0, 4), text, Theme.Color(!isHot ? color : color == Palette.Accent ? Palette.AccentHover : Palette.Text), TextSize);
+        ImGui.SameLine(0, 0);
+        return isPressed;
+    }
+
+    private static string Short(string name)
+    {
+        return name.Length > LongestName ? name[..(LongestName - 3)] + "..." : name;
     }
 
     // Who else works here, with the colours of their cursors. A click opens what the person can do about it.
-    private void DrawOthers()
+    private float DrawOthers(float right)
     {
         const string popup = "##others";
-        const float radius = 4, step = radius * 2 + 3, size = 14;
+        const float radius = 4, step = radius * 2 + 3, size = TextSize;
         var others = _controller.Others.All;
         if (others.Count == 0)
         {
-            return;
+            return right - 4;
         }
 
         var state = _controller.State.Others;
@@ -478,36 +666,7 @@ public sealed class MapWindow : IDisposable
         }
 
         ImGui.PopStyleVar(2);
-    }
-
-    private void MenuButton(string name, Action items)
-    {
-        // Buttons with popups instead of ImGui's menu bar: that one always lies at the edge of a real window.
-        var at = ImGui.GetCursorScreenPos();
-        var id = $"##menu{name}";
-        ImGui.PushStyleColor(ImGuiCol.Button, ImGui.IsPopupOpen(id) ? Theme.Vector(Palette.Hover) : Theme.Vector(Palette.Panel));
-        var isPressed = ImGui.Button(name);
-        ImGui.PopStyleColor();
-        // With one menu open, moving the mouse along opens the next.
-        var isMoving = ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenBlockedByPopup) && ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopupId)
-                                                                                      && !ImGui.IsPopupOpen(id);
-        if (isPressed || isMoving)
-        {
-            ImGui.OpenPopup(id);
-        }
-
-        ImGui.SetNextWindowPos(at + new Vector2(0, ImGui.GetFrameHeight() + 2));
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 8));
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(12, 8));
-        if (ImGui.BeginPopup(id, ImGuiWindowFlags.NoMove))
-        {
-            items();
-            CloseWithEsc();
-            ImGui.EndPopup();
-        }
-
-        ImGui.PopStyleVar(2);
-        ImGui.SameLine(0, 2);
+        return at.X - 24;
     }
 
     // ImGui itself only does this when its keyboard navigation is on, which would also take keys from the views.
@@ -591,276 +750,9 @@ public sealed class MapWindow : IDisposable
         }
     }
 
-    // ---------------------------------------------------------------------------------------------------------
-    // Tool bar
-    // ---------------------------------------------------------------------------------------------------------
-
-    private void DrawBar()
-    {
-        var map = _controller;
-        var state = map.State;
-        foreach (var tool in map.Tools)
-        {
-            if (Tool(tool.Id, tool.Icon, tool.Title, map.ActiveTool == tool, map.Keys.Describe(tool.Title, MapKeys.ToolAction(tool.Id))))
-            {
-                map.Choose(tool);
-            }
-        }
-
-        Gap();
-        var edit = map.Edit;
-        var title = _texts.Text("edit.button", "Edit");
-        if (Tool("edit", Icons.Edit, title, edit.IsOn, map.Keys.Describe(_texts.Text("edit.button.hint", "Edit the corners, edges and faces of the selected block"), MapKeys.EditMode)))
-        {
-            edit.Toggle();
-        }
-
-        foreach (var kind in edit.IsOn ? Enum.GetValues<ElementKind>() : [])
-        {
-            if (Tool(kind.ToString(), Icons.Of(kind), "", edit.Kind == kind, map.Keys.Describe(_texts.NameOf(kind), MapKeys.KindAction(kind))))
-            {
-                edit.Choose(kind);
-            }
-        }
-
-        Gap();
-        // What is picked in Edit mode always has the arrows, so there is nothing to choose, only something to do.
-        foreach (var follow in edit.IsOn ? map.Follows.All : [])
-        {
-            if (Tool(follow.Key, follow.Icon, "", false, map.Keys.Describe(follow.Title, follow.Key)))
-            {
-                follow.Begin();
-            }
-        }
-
-        foreach (var gizmo in edit.IsOn ? [] : Enum.GetValues<MapGizmo>())
-        {
-            if (Tool(gizmo.ToString(), Icons.Of(gizmo), "", state.Gizmo == gizmo, $"{gizmo} in the 3D view"))
-            {
-                state.Gizmo = gizmo;
-            }
-        }
-
-        Gap();
-        if (Tool("undo", Icons.Undo, "", false, map.Keys.Describe("Undo", MapKeys.Undo), map.Actions.CanUndo))
-        {
-            map.Actions.Undo();
-        }
-
-        if (Tool("redo", Icons.Redo, "", false, map.Keys.Describe("Redo", MapKeys.Redo), map.Actions.CanRedo))
-        {
-            map.Actions.Redo();
-        }
-
-        Gap();
-        var grid = map.Session.Grid;
-        if (Tool("snap", Icons.Magnet, "", grid.Snap, $"{map.Keys.Describe("Snap to the grid", MapKeys.Snap)}. Hold {MapKeys.Command} while dragging to place freely"))
-        {
-            map.Actions.ToggleSnap();
-        }
-
-        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 8));
-        ImGui.SetNextItemWidth(96);
-        if (Theme.BeginCombo("##grid", Snapping.Metres(grid.Size)))
-        {
-            for (var size = 1 / 32f; size <= 16; size *= 2)
-            {
-                if (ImGui.Selectable(Snapping.Metres(size), size == grid.Size))
-                {
-                    map.Actions.SetGrid(size);
-                }
-            }
-
-            CloseWithEsc();
-            ImGui.EndCombo();
-        }
-
-        ImGui.PopStyleVar();
-        Theme.Tooltip($"Grid size ({map.Keys.NameOf(MapKeys.GridSmaller)} and {map.Keys.NameOf(MapKeys.GridLarger)})");
-        ImGui.SameLine();
-        Gap();
-        if (Tool("frame", Icons.Frame, "", false, map.Keys.Describe("Show the selection, or the whole level", MapKeys.Frame)))
-        {
-            map.Actions.Frame();
-        }
-
-        if (Tool("layout", state.Maximised == null ? Icons.Four : Icons.One, "", false, map.Keys.Describe("One view or all of them", MapKeys.Maximise)))
-        {
-            map.Actions.ToggleMaximised(state.ActiveView);
-        }
-
-        DrawPrefab();
-        DrawWorkspaces();
-    }
-
-    // Only while a prefab is edited: that it is one, because saving it changes all its copies, and the way back.
-    private void DrawPrefab()
-    {
-        var document = _controller.Document;
-        if (!document.IsPrefab)
-        {
-            return;
-        }
-
-        Gap();
-        if (_files.Previous is { } previous)
-        {
-            var back = Text("file.back", "Back to {0}", Short(MapFiles.NameOf(previous)));
-            if (Tool("back", Icons.Back, back, false, _controller.Keys.Describe(Text("bar.back", "Back to {0}. The prefab stays open", _files.TitleOf(previous)), MapKeys.Back)))
-            {
-                _files.GoBack();
-            }
-        }
-
-        var text = Text("bar.prefab", "Prefab: {0}", Short(MapFiles.NameOf(document)));
-        var at = ImGui.GetCursorScreenPos();
-        var list = ImGui.GetWindowDrawList();
-        var size = new Vector2(38 + ImGui.CalcTextSize(text).X, 26);
-        ImGui.Dummy(new Vector2(size.X, 34));
-        Theme.Tooltip(Text("bar.prefab.hint", "A prefab is edited here. Its copies change in all levels when it is saved. The ring in the views is where a copy is placed."));
-        list.AddRectFilled(at + new Vector2(0, 4), at + new Vector2(0, 4) + size, Theme.Color(Palette.Hover), Theme.Rounding);
-        Theme.Icon(list, Icons.Copy, at + new Vector2(16, 17), Theme.Color(Palette.Text), 15);
-        Theme.Text(list, at + new Vector2(29, 9), text, Theme.Color(Palette.Text), 16);
-        ImGui.SameLine();
-
-        static string Short(string name)
-        {
-            return name.Length > 24 ? name[..22] + "..." : name;
-        }
-    }
-
     private string Text(string name, string english, params ReadOnlySpan<object> values)
     {
         return _texts.Text(name, english, values);
-    }
-
-    private void DrawWorkspaces()
-    {
-        const float width = 150;
-        var current = _layout.Workspace;
-        ImGui.SameLine(ImGui.GetWindowWidth() - width - 8);
-        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, 8));
-        ImGui.SetNextItemWidth(width);
-        if (Theme.BeginCombo("##workspace", current.Title))
-        {
-            foreach (var workspace in _layout.Workspaces)
-            {
-                if (ImGui.Selectable($"{workspace.Title}###{workspace.Id}", workspace.Id == current.Id))
-                {
-                    Try(() => _layout.Switch(workspace.Id, Person));
-                }
-            }
-
-            CloseWithEsc();
-            ImGui.EndCombo();
-        }
-
-        ImGui.PopStyleVar();
-        Theme.Tooltip("Workspace: where the panels are. The menu View has more");
-    }
-
-    private void Gap()
-    {
-        var at = ImGui.GetCursorScreenPos();
-        ImGui.GetWindowDrawList().AddLine(at + new Vector2(4, 6), at + new Vector2(4, 28), Theme.Color(Palette.Pressed, 0.7f));
-        ImGui.Dummy(new Vector2(8, 34));
-        ImGui.SameLine();
-    }
-
-    private bool Tool(string id, PanelIcon? icon, string title, bool isActive, string tooltip, bool isEnabled = true)
-    {
-        const float height = 34;
-        var width = title.Length == 0 ? 36 : 38 + ImGui.CalcTextSize(title).X + 10;
-        var at = ImGui.GetCursorScreenPos();
-        ImGui.BeginDisabled(!isEnabled);
-        var isPressed = ImGui.InvisibleButton(id, new Vector2(width, height));
-        ImGui.EndDisabled();
-        var isHovered = isEnabled && ImGui.IsItemHovered();
-        Theme.Tooltip(tooltip);
-        var list = ImGui.GetWindowDrawList();
-        if (isActive || isHovered)
-        {
-            list.AddRectFilled(at, at + new Vector2(width, height),
-                isActive ? Theme.Color(Palette.Accent, isHovered ? 0.24f : 0.17f) : Theme.Color(Palette.Hover), Theme.Rounding);
-        }
-
-        var color = Theme.Color(isActive ? Palette.Accent : Palette.Text, isEnabled ? 1 : 0.3f);
-        if (icon is { } known)
-        {
-            Theme.Icon(list, known, at + new Vector2(18, height / 2), color);
-        }
-        else
-        {
-            // A tool of another module has no icon here; the first letter stands for it.
-            list.AddCircle(at + new Vector2(18, height / 2), 9, color, 20, 1.4f);
-            var letter = title.Length == 0 ? "?" : title[..1];
-            Theme.Text(list, at + new Vector2(18 - Theme.Width(letter, 13) / 2, height / 2 - 7), letter, color);
-        }
-
-        if (title.Length > 0)
-        {
-            Theme.Text(list, at + new Vector2(36, 9), title, color, 16);
-        }
-
-        ImGui.SameLine(0, 2);
-        return isPressed;
-    }
-
-    // ---------------------------------------------------------------------------------------------------------
-    // Status bar
-    // ---------------------------------------------------------------------------------------------------------
-
-    private void DrawStatus()
-    {
-        var map = _controller;
-        var list = ImGui.GetWindowDrawList();
-        var at = ImGui.GetCursorScreenPos();
-        var right = at.X + ImGui.GetContentRegionAvail().X;
-        var step = map.Session.Grid;
-        Part(step.Snap ? $"Grid {Snapping.Metres(step.Size)}" : $"Grid {Snapping.Metres(step.Size)}, not snapping", 0);
-        if (map.SelectionBounds is { } box && box.Size.LengthSquared() > 0)
-        {
-            Part($"Selection {Snapping.Metres(box.Size)}", 0);
-        }
-
-        if (map.Cursor is { } cursor)
-        {
-            // The coordinate the view looks along is not known from the mouse.
-            var parts = Enumerable.Range(0, 3).Where(axis => axis != (int)map.View.Depth).Select(axis => $"{"xyz"[axis]} {cursor[axis]:0.00}");
-            Part(string.Join("  ", parts), 104);
-        }
-
-        var message = map.Message;
-        var canUndo = message.Text.Length > 0 && message.Text == _undoable?.Text && !map.Transform.IsRunning;
-        var limit = message.IsProblem || canUndo ? 10 : 4;
-        var isMessage = message.Age < limit && message.Text.Length > 0;
-        list.PushClipRect(at - new Vector2(0, 4), new Vector2(right - 12, at.Y + 22), true);
-        Theme.Text(list, at, isMessage ? message.Text : map.Hint,
-            Theme.Color(!isMessage ? Palette.Muted : message.IsProblem ? Palette.Problem : Palette.Text), 14);
-        if (isMessage && canUndo)
-        {
-            const string undo = "Undo";
-            var place = at + new Vector2(Theme.Width(message.Text, 14) + 12, 0);
-            ImGui.SetCursorScreenPos(place - new Vector2(4, 4));
-            if (ImGui.InvisibleButton("undo change", new Vector2(Theme.Width(undo, 14) + 8, 22)))
-            {
-                Try(_undoable!.Value.Undo);
-            }
-
-            Theme.Text(list, place, undo, Theme.Color(ImGui.IsItemHovered() ? Palette.AccentHover : Palette.Accent), 14);
-        }
-
-        list.PopClipRect();
-        return;
-
-        void Part(string text, float least)
-        {
-            var width = Math.Max(Theme.Width(text, 14), least);
-            right -= width;
-            Theme.Text(list, new Vector2(right, at.Y), text, Theme.Color(Palette.Muted), 14);
-            right -= 22;
-            list.AddLine(new Vector2(right + 11, at.Y + 1), new Vector2(right + 11, at.Y + 15), Theme.Color(Palette.Border));
-        }
     }
 
     private void ShowTitle(IWindow window)

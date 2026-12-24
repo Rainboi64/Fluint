@@ -158,9 +158,10 @@ public sealed partial class PanelLayout : IPanelLayout
     // Where a panel that is closed comes back to.
     private PanelSpot SpotFor(string panel)
     {
-        var definition = DefinitionOf(CurrentId);
-        return Arrangement.Closed.GetValueOrDefault(panel) ?? PanelTree.SpotOf(definition, panel) ?? definition.Closed.GetValueOrDefault(panel)
-            ?? new PanelSpot(PanelSide.Right, null, ShareOfControls);
+        var (all, definition) = (Arrangement, DefinitionOf(CurrentId));
+        // A place beside panels that are all closed is none, so then the next best counts.
+        return ((PanelSpot?[])[all.Closed.GetValueOrDefault(panel), PanelTree.SpotOf(definition, panel), definition.Closed.GetValueOrDefault(panel)])
+            .FirstOrDefault(spot => spot != null && (spot.Beside == null || spot.Beside.Any(all.Has))) ?? new PanelSpot(PanelSide.Right, null, ShareOfControls);
     }
 
     public LayoutChange? OpenBeside(string panel, string view, string by)

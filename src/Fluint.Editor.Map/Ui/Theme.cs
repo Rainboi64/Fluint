@@ -17,7 +17,7 @@ using Vector4 = System.Numerics.Vector4;
 
 namespace Fluint.Editor.Map.Ui;
 
-/// <summary>The theme of Fluint, and small helpers, for the parts that still draw with ImGui: menu, tool bar, status bar and dialogs.</summary>
+/// <summary>The theme of Fluint, and small helpers, for the parts that still draw with ImGui: the line at the top and dialogs.</summary>
 /// <remarks>ImGui's own style is set from the same theme for the whole program, so only what is drawn by hand is here.</remarks>
 internal sealed class Theme(ThemeValues values)
 {
@@ -115,7 +115,7 @@ internal sealed class Theme(ThemeValues values)
         return isOpen;
     }
 
-    /// <summary>What <see cref="IPanelUi" /> does with an icon, for the buttons of the tool bar.</summary>
+    /// <summary>What <see cref="IPanelUi" /> does with an icon, for the line at the top.</summary>
     public static void Icon(ImDrawListPtr list, PanelIcon icon, Vector2 center, uint color, float size = 18)
     {
         foreach (var line in icon.Lines)

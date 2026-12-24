@@ -86,6 +86,7 @@ public sealed class MapController : IMapContext
         Documents = documents;
         Scene = new MapScene(triangulator);
         Actions = new MapActions(this);
+        Texts = texts;
         Edit = new EditMode(this, texts);
         Inside = new InsideGroup(this, texts);
         Transform = new KeyTransform(texts);
@@ -165,8 +166,14 @@ public sealed class MapController : IMapContext
         get;
     }
 
-    /// <summary>What can be made to follow the mouse, for keys, menu and tool bar.</summary>
+    /// <summary>What can be made to follow the mouse, for keys and menu.</summary>
     public FollowActions Follows
+    {
+        get;
+    }
+
+    /// <summary>The translations, or null for English.</summary>
+    internal ILocalizationManager? Texts
     {
         get;
     }
@@ -269,7 +276,7 @@ public sealed class MapController : IMapContext
         private set;
     }
 
-    /// <summary>What can be done right now, for the status bar.</summary>
+    /// <summary>What can be done right now, for the line at the bottom.</summary>
     public string Hint => Transform.IsRunning ? Transform.Hint(this) : Ask(tool => tool.Hint(this)) ?? "";
 
     public bool HasPointer
@@ -319,7 +326,7 @@ public sealed class MapController : IMapContext
         }
     }
 
-    /// <summary>The tools there are now, in the order of the tool bar. Edit mode has its own.</summary>
+    /// <summary>The tools there are now, in the order of the menu. Edit mode has its own.</summary>
     public IReadOnlyList<IMapTool> Tools
     {
         get;
@@ -399,6 +406,12 @@ public sealed class MapController : IMapContext
     public void Say(string message, bool isProblem = false)
     {
         Message = (message, isProblem, message.Length == 0 ? double.PositiveInfinity : 0);
+    }
+
+    /// <summary>The person has seen the message, so it goes.</summary>
+    public void Dismiss()
+    {
+        Message = Message with { Age = double.PositiveInfinity };
     }
 
     private void SayMaterialProblem(IMaterials materials)

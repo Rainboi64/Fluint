@@ -6,6 +6,7 @@
 
 using System;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 
 namespace Fluint.Editor.Map;
@@ -47,6 +48,17 @@ internal static class Texts
             LevelView.Front => texts.Text("view.front", "Front"),
             LevelView.Side => texts.Text("view.side", "Side"),
             _ => texts.Text("view.3d", "3D")
+        };
+    }
+
+    /// <summary>What the arrows around the selection in the 3D view do.</summary>
+    public static string ArrowsOf(this ILocalizationManager? texts, MapGizmo gizmo)
+    {
+        return gizmo switch
+        {
+            MapGizmo.Move => texts.Text("arrows.move", "Arrows that move"),
+            MapGizmo.Rotate => texts.Text("arrows.rotate", "Rings that rotate"),
+            _ => texts.Text("arrows.resize", "Handles that resize")
         };
     }
 

@@ -49,6 +49,9 @@ public sealed class MapKeys
     /// <summary>Hides all panels that are not views, or brings them back.</summary>
     public const string OnlyViews = "map.panel.only_views";
 
+    /// <summary>The next arrangement of the panels, and after the last the first.</summary>
+    public const string NextWorkspace = "map.panel.next_workspace";
+
     public const string MakePrefab = "map.make_prefab", OpenPrefab = "map.open_prefab", DetachCopy = "map.detach_copy",
         MakePlain = "map.make_plain";
 
@@ -64,6 +67,9 @@ public sealed class MapKeys
 
     /// <summary>The selection follows the mouse until a click. See <see cref="KeyTransform" />.</summary>
     public const string Move = "map.move", Rotate = "map.rotate", Scale = "map.scale";
+
+    /// <summary>What the arrows around the selection in the 3D view do.</summary>
+    public const string ArrowsMove = "map.arrows.move", ArrowsRotate = "map.arrows.rotate", ArrowsResize = "map.arrows.resize";
 
     /// <summary>While the selection follows the mouse: along or around this axis only.</summary>
     public const string AxisX = "map.axis.x", AxisY = "map.axis.y", AxisZ = "map.axis.z";
@@ -90,6 +96,7 @@ public sealed class MapKeys
         (Commander, [Key.LeftControl, Key.K], []),
         (Objects, [Key.LeftControl, Key.D1], []), (Details, [Key.LeftControl, Key.D2], []), (Files, [Key.LeftControl, Key.D3], []),
         (Flow, [Key.LeftControl, Key.D4], []), (Chat, [Key.LeftControl, Key.D5], []), (OnlyViews, [Key.LeftControl, Key.D0], []),
+        (NextWorkspace, [Key.LeftControl, Key.D9], []),
         // No keys, but a person can give them some.
         (NewPrefab, [], []), (SaveAsPrefab, [], []), (Back, [], []), (MakePrefab, [], []), (OpenPrefab, [], []), (DetachCopy, [], []),
         (MakePlain, [], []),
@@ -101,6 +108,7 @@ public sealed class MapKeys
         (Frame, [Key.F], []), (Maximise, [Key.Space], []), (NextLook, [Key.L], []),
         (GridSmaller, [Key.LeftBracket], []), (GridLarger, [Key.RightBracket], []), (Snap, [Key.LeftShift, Key.Tab], []),
         (Move, [Key.G], []), (Rotate, [Key.R], []), (Scale, [Key.S], []),
+        (ArrowsMove, [Key.LeftShift, Key.G], []), (ArrowsRotate, [Key.LeftShift, Key.R], []), (ArrowsResize, [Key.LeftShift, Key.S], []),
         (AxisX, [Key.X], []), (AxisY, [Key.Y], []), (AxisZ, [Key.Z], []),
         (NudgeLeft, [Key.Left], []), (NudgeRight, [Key.Right], []), (NudgeUp, [Key.Up], []), (NudgeDown, [Key.Down], []),
         (NudgeCloser, [Key.PageUp], []), (NudgeAway, [Key.PageDown], []),
@@ -245,6 +253,17 @@ public sealed class MapKeys
             ElementKind.Corners => Corners,
             ElementKind.Edges => Edges,
             _ => Faces
+        };
+    }
+
+    /// <summary>The action that chooses what the arrows in the 3D view do.</summary>
+    public static string ArrowsAction(MapGizmo gizmo)
+    {
+        return gizmo switch
+        {
+            MapGizmo.Move => ArrowsMove,
+            MapGizmo.Rotate => ArrowsRotate,
+            _ => ArrowsResize
         };
     }
 

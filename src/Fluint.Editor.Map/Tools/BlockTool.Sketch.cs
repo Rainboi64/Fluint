@@ -150,7 +150,7 @@ public sealed partial class BlockTool
         _sinceClick = 0;
         _length.Clear();
         context.Session.Selection = LevelSelection.Empty; // Its marks would lie on top of the lines.
-        context.Say(""); // So that the status bar shows the keys.
+        context.Say(""); // So that the line at the bottom shows the keys.
     }
 
     private void UpdateSketch(IMapContext context, InputFrame input)

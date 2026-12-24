@@ -333,7 +333,7 @@ public class ToolTests
         map.Drag(LevelView.Perspective, V(0, 1 + length * 0.8f, 0), V(0, 1 + length * 0.8f + 1.1f, 0));
         Near(new LevelBounds(V(-1, 1, -1), V(1, 3, 1)), map.Bounds("a"));
 
-        map.Map.State.Gizmo = MapGizmo.Resize; // The button in the tool bar.
+        map.Map.State.Gizmo = MapGizmo.Resize; // The button in the menu Tools.
         map.Frame();
         var outside = map.Map.ViewOf(LevelView.Perspective)!.MetresPerPoint(V(0, 2, 0)) * 14;
         map.Drag(LevelView.Perspective, V(1 + outside, 2, 0), V(2 + outside, 2, 0));
@@ -498,7 +498,7 @@ public class ToolTests
         using var map = new MapDriver(tools: tools);
         map.Box("a", V(0, 0, 0), V(1, 1, 1));
 
-        // It wants to be the first in the tool bar and breaks when it has to stop.
+        // It wants to be the first in the menu Tools and breaks when it has to stop.
         var guest = new GuestTool();
         tools.Add(guest);
         map.Map.State.Tool = "guest";

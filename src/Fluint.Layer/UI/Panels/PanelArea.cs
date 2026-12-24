@@ -39,7 +39,7 @@ public enum PanelDirection
 }
 
 /// <summary>Where all panels are. This is data: it can be saved, compared, written by hand and read by an agent.</summary>
-/// <param name="Main">The space between tool bar and status bar. Null when no panel is there.</param>
+/// <param name="Main">The space below the line at the top. Null when no panel is there.</param>
 public sealed record PanelArrangement(PanelArea? Main)
 {
     /// <summary>Panels in windows of their own above the others.</summary>

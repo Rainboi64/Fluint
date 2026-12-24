@@ -91,7 +91,7 @@ Rules:
   always is.
 - While the person is inside of a group or block, `Draw` is called a second time with `IsInside`, for what is inside.
 
-When a look throws or its shader does not compile, the view shows Materials and the status bar says what is wrong; `map-look` keeps
+When a look throws or its shader does not compile, the view shows Materials and the line at the bottom says what is wrong; `map-look` keeps
 saying it. The look is tried again as soon as its module is replaced. Without the module `Fluint.Levels.Looks`, only Materials is left.
 
 ## How the lines are drawn

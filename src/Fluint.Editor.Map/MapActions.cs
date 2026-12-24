@@ -27,6 +27,21 @@ public sealed class MapActions(MapController map)
 {
     private const float SmallestGrid = 1 / 32f, LargestGrid = 16;
 
+    /// <summary>The sizes of the grid to choose from, the smallest first.</summary>
+    public static IReadOnlyList<float> GridSizes
+    {
+        get
+        {
+            List<float> sizes = [];
+            for (var size = SmallestGrid; size <= LargestGrid; size *= 2)
+            {
+                sizes.Add(size);
+            }
+
+            return sizes;
+        }
+    }
+
     private static readonly string[] Selection = ["@selection"];
 
     /// <summary>Whether whole objects are selected. In Edit mode none are, even though one is being edited.</summary>
@@ -318,6 +333,13 @@ public sealed class MapActions(MapController map)
         map.Say($"Grid {Snapping.Metres(map.Session.Grid.Size)}");
     }
 
+    /// <summary>Chooses what the arrows around the selection in the 3D view do.</summary>
+    public void SetArrows(MapGizmo gizmo)
+    {
+        map.State.Gizmo = gizmo;
+        map.Say(map.Texts.ArrowsOf(gizmo));
+    }
+
     public void ToggleSnap()
     {
         var grid = map.Session.Grid;
@@ -395,6 +417,12 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.GridLarger, () => SetGrid(map.Session.Grid.Size * 2));
         yield return (MapKeys.Snap, ToggleSnap);
         yield return (MapKeys.EditMode, map.Edit.Toggle);
+        // What is picked in Edit mode always has the same arrows.
+        foreach (var gizmo in map.Edit.IsOn ? [] : Enum.GetValues<MapGizmo>())
+        {
+            yield return (MapKeys.ArrowsAction(gizmo), () => SetArrows(gizmo));
+        }
+
         foreach (var kind in map.Edit.IsOn ? Enum.GetValues<ElementKind>() : [])
         {
             yield return (MapKeys.KindAction(kind), () => map.Edit.Choose(kind));

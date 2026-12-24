@@ -36,6 +36,8 @@ internal static class Icons
     /// <summary>What a field with a list has at its right end.</summary>
     public static readonly PanelIcon Open = new("open", [Line((-5, -2.5f), (0, 2.5f), (5, -2.5f))]);
 
+    public static readonly PanelIcon Menu = new("menu", [Line((-6, -4), (6, -4)), Line((-6, 0), (6, 0)), Line((-6, 4), (6, 4))]);
+
     public static readonly PanelIcon Back = new("back", [Line((7, 0), (-7, 0)), Line((-2, -5), (-7, 0), (-2, 5))]);
 
     public static readonly PanelIcon Move = new("move",

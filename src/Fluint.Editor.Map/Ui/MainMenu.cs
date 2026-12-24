@@ -7,7 +7,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.UI.Panels;
 
@@ -20,16 +22,22 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
     /// <summary>What the menu inside the menu is called that opens and closes panels.</summary>
     private const string Panels = "Panels";
 
+    // What the ids of the tools begin with.
+    private const string Tool = "tool.";
+
     /// <summary>The menus from left to right.</summary>
     public IReadOnlyList<(string Title, Func<IReadOnlyList<MapMenuEntry>> Entries)> All =>
     [
-        ("File", File), ("Edit", Edit), ("Object", Object), ("View", View)
+        ("File", File), ("Edit", Edit), ("Object", Object), (Text("menu.tools", "Tools"), Tools), ("View", View)
     ];
 
-    /// <summary>Every single thing that can be done, with the menu it is in. Without what only shows other things: the search itself and the panels.</summary>
+    /// <summary>
+    ///     Every single thing that can be done, with the menu it is in. Without what a search finds in other places already: itself, the
+    ///     panels and the tools.
+    /// </summary>
     public IEnumerable<(string Menu, MapMenuEntry Entry)> Actions =>
         All.SelectMany(menu => menu.Entries().Select(entry => (menu.Title, entry)))
-            .Where(action => action.entry.Submenu != Panels && action.entry.Item.Id != "search");
+            .Where(action => action.entry.Submenu != Panels && action.entry.Item.Id != "search" && !action.entry.Item.Id.StartsWith(Tool, StringComparison.Ordinal));
 
     private IReadOnlyList<MapMenuEntry> File()
     {
@@ -99,6 +107,27 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
         ];
     }
 
+    private IReadOnlyList<MapMenuEntry> Tools()
+    {
+        var grid = map.Session.Grid;
+        return
+        [
+            .. map.Tools.Select(tool => Entry($"{Tool}{tool.Id}", tool.Title, MapKeys.ToolAction(tool.Id), () => map.Choose(tool)) with { IsChosen = map.ActiveTool == tool }),
+            .. Enum.GetValues<MapGizmo>().Select((gizmo, index) =>
+                Entry($"arrows.{gizmo.ToString().ToLowerInvariant()}", texts.ArrowsOf(gizmo), MapKeys.ArrowsAction(gizmo), () => map.Actions.SetArrows(gizmo), !map.Edit.IsOn, index == 0) with
+                {
+                    IsChosen = !map.Edit.IsOn && map.State.Gizmo == gizmo
+                }),
+            Entry("snap", Text("menu.snap", "Snap to the grid"), MapKeys.Snap, map.Actions.ToggleSnap, startsGroup: true) with { IsChosen = grid.Snap },
+            Entry("grid_smaller", Text("menu.grid_smaller", "Smaller grid"), MapKeys.GridSmaller, () => map.Actions.SetGrid(grid.Size / 2)),
+            Entry("grid_larger", Text("menu.grid_larger", "Larger grid"), MapKeys.GridLarger, () => map.Actions.SetGrid(grid.Size * 2)),
+            .. MapActions.GridSizes.Select(size => Entry($"grid.{size}", Text("menu.grid", "Grid {0}", Snapping.Metres(size)), "", () => map.Actions.SetGrid(size)) with
+            {
+                Submenu = Text("menu.grid_size", "Grid size"), IsChosen = size == grid.Size
+            })
+        ];
+    }
+
     private IReadOnlyList<MapMenuEntry> View()
     {
         var all = new List<MapMenuEntry>
@@ -132,6 +161,13 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
             };
         }));
         all.Add(Entry("only_views", Text("menu.only_views", "Only the views"), MapKeys.OnlyViews, keys.ToggleOnlyViews) with { IsChosen = layout.Glimpse.OnlyViews });
+        var current = layout.Workspace.Id;
+        all.AddRange(layout.Workspaces.Select((workspace, index) =>
+            Entry($"workspace.{workspace.Id}", workspace.Title, "", () => attempt(() => layout.Switch(workspace.Id, MapWindow.Person)), startsGroup: index == 0) with
+            {
+                Submenu = Text("menu.workspace", "Workspace"), IsChosen = workspace.Id == current
+            }));
+        all.Add(Entry("next_workspace", Text("menu.next_workspace", "Next workspace"), MapKeys.NextWorkspace, keys.NextWorkspace, layout.Workspaces.Count > 1));
         all.AddRange(
         [
             Entry("reset_layout", "Reset layout", "", () => attempt(() => layout.Reset(MapWindow.Person))),

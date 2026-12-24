@@ -13,12 +13,35 @@ using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map.Panels;
 
+/// <summary>Only the four views. Every panel has its place around them, for when somebody calls it.</summary>
+public sealed class ViewsWorkspace(ILocalizationManager texts) : IPanelWorkspace
+{
+    public string Id => "views";
+
+    public string Title => texts.Fetch("map.workspace.views", "Views");
+
+    public int Order => -10;
+
+    public PanelArrangement Arrangement => new(MapWorkspace.FourViews)
+    {
+        Closed = new Dictionary<string, PanelSpot>
+        {
+            [ObjectsPanel.PanelId] = new(PanelSide.Left, null, 0.165f),
+            // Details and Chat share the right side, and whichever is alone has all of it.
+            [DetailsPanel.PanelId] = new(PanelSide.Above, [MapWorkspace.ChatPanelId], 0.62f),
+            [MapWorkspace.ChatPanelId] = new(PanelSide.Below, [DetailsPanel.PanelId], 0.38f),
+            [FilesPanel.PanelId] = new(PanelSide.Below, MapWorkspace.Views, 0.26f),
+            [MapWorkspace.FlowPanelId] = MapWorkspace.BesideViews
+        }
+    };
+}
+
 /// <summary>Four views between the list of objects and the details, and the files of the project below, for building a level.</summary>
 public sealed class MapWorkspace(ILocalizationManager texts) : IPanelWorkspace
 {
     public string Id => "map";
 
-    public string Title => texts.Fetch("map.workspace.map", "Map");
+    public string Title => texts.Fetch("map.workspace.map", "Views and panels");
 
     public int Order => 0;
 
@@ -26,11 +49,8 @@ public sealed class MapWorkspace(ILocalizationManager texts) : IPanelWorkspace
     {
         get
         {
-            var above = new PanelSplit(PanelDirection.Across, 0.5f, View(LevelView.Top), View(LevelView.Perspective));
-            var below = new PanelSplit(PanelDirection.Across, 0.5f, View(LevelView.Front), View(LevelView.Side));
-            var views = new PanelSplit(PanelDirection.Down, 0.5f, above, below);
             return new PanelArrangement(new PanelSplit(PanelDirection.Across, 0.8f,
-                WithFiles(new PanelSplit(PanelDirection.Across, 0.206f, new PanelTabs([ObjectsPanel.PanelId]), views)), new PanelTabs([DetailsPanel.PanelId, ChatPanelId], DetailsPanel.PanelId)))
+                WithFiles(new PanelSplit(PanelDirection.Across, 0.206f, new PanelTabs([ObjectsPanel.PanelId]), FourViews)), new PanelTabs([DetailsPanel.PanelId, ChatPanelId], DetailsPanel.PanelId)))
             {
                 Closed = new Dictionary<string, PanelSpot> { [FlowPanelId] = BesideViews }
             };
@@ -40,8 +60,14 @@ public sealed class MapWorkspace(ILocalizationManager texts) : IPanelWorkspace
     // Of other modules. Where one is missing, its place is missing too.
     internal const string ChatPanelId = "chat", FlowPanelId = "flow";
 
+    internal static IReadOnlyList<string> Views => [.. Enum.GetValues<LevelView>().Select(ViewPanel.IdOf)];
+
+    internal static PanelSplit FourViews => new(PanelDirection.Down, 0.5f,
+        new PanelSplit(PanelDirection.Across, 0.5f, View(LevelView.Top), View(LevelView.Perspective)),
+        new PanelSplit(PanelDirection.Across, 0.5f, View(LevelView.Front), View(LevelView.Side)));
+
     /// <summary>A flow needs more space than a list, and one still sees in the views what it does.</summary>
-    internal static PanelSpot BesideViews => new(PanelSide.Left, [.. Enum.GetValues<LevelView>().Select(ViewPanel.IdOf)], 0.56f);
+    internal static PanelSpot BesideViews => new(PanelSide.Left, Views, 0.56f);
 
     // Not below the details, which are long and need the height.
     internal static PanelSplit WithFiles(PanelArea above)

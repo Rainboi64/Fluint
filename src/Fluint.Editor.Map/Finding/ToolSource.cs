@@ -16,7 +16,7 @@ using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map.Finding;
 
-/// <summary>The tools of the tool bar.</summary>
+/// <summary>The tools.</summary>
 public sealed class ToolSource(ModulePacket packet, ILocalizationManager texts) : MapFindSource(packet, texts)
 {
     private (IReadOnlyList<Line> Lines, Func<FindRequest, IReadOnlyList<Found>> Look)? _seen;

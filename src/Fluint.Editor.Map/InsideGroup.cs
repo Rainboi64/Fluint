@@ -40,7 +40,13 @@ public sealed class InsideGroup(MapController map, ILocalizationManager? texts)
     public SceneObject? Current => IsOn ? map.Scene.Find(map.Session.Inside) : null;
 
     /// <summary>The same with the groups around it, the outermost first.</summary>
-    public IReadOnlyList<SceneObject> Path => [.. Around(map.Session.Inside).Reverse().Select(map.Scene.Find).OfType<SceneObject>()];
+    public IReadOnlyList<SceneObject> Path => PathOf(map.Session.Inside);
+
+    /// <summary>An object with the groups around it, the outermost first.</summary>
+    public IReadOnlyList<SceneObject> PathOf(StableId id)
+    {
+        return [.. Around(id).Reverse().Select(map.Scene.Find).OfType<SceneObject>()];
+    }
 
     // ---------------------------------------------------------------------------------------------------------
     // In and out
@@ -67,7 +73,7 @@ public sealed class InsideGroup(MapController map, ILocalizationManager? texts)
         map.Session.Inside = id;
         map.Session.Selection = LevelSelection.Of(StepTo(hit.Id, id));
         map.Piece = isLiving && hit.Piece is { } piece ? (hit.Id, piece) : null;
-        map.Say(""); // So that the status bar shows the way out.
+        map.Say(""); // So that the line at the bottom shows the way out.
         return true;
     }
 

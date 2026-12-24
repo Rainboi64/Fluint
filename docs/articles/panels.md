@@ -288,9 +288,22 @@ public sealed class LightingWorkspace(ILocalizationManager language) : IPanelWor
 }
 ```
 
-The person switches at the right end of the tool bar. The menu View opens and closes panels, puts the layout back, saves it
+The person switches in the menu View or with Cmd+9. The menu View also opens and closes panels, puts the layout back, saves it
 under a name and takes the newest change back. The layout belongs to the person and not to a level, so it is stored in the
 application database (`IStateStore`). When what is stored there cannot be read, or its workspace is gone, the built-in one is shown.
+
+### What the window starts with
+
+The workspace `views` has only the four views. Objects, Details, Files, Flow and Chat have their places around them in
+`PanelArrangement.Closed`, for when somebody calls them; the workspace `map` has them all open. A place beside panels that are all closed
+is none: then the place that the workspace has for the panel counts, and without one the right side.
+
+There is one line above the panels: the menu, the level, the tool in use when it is not Select, a question that waits, what is selected
+and who else is here. There is no tool bar. Tools and settings have keys, and are in the menu and in the Commander.
+
+What there is to say comes up at the bottom and goes again: messages with their Undo, what the tool in use can do, sizes. It is the
+panel `map.line`, so agents read it and press its Undo like everything else. An overlay of a module (`IPanelOverlay`) at the same edge
+stands above it. One that is only there to be read sets `OverlayPlace.LetsThrough`, and the mouse reaches what is below.
 
 ### Panels on keys
 
@@ -298,6 +311,7 @@ application database (`IStateStore`). When what is stored there cannot be read, 
 |---|---|
 | Cmd+1 to Cmd+5 (Ctrl on Windows and Linux) | Objects, Details, Files, Flow, Chat |
 | Cmd+0 | only the views, and again for everything that was there |
+| Cmd+9 | the next workspace |
 
 A tap opens a panel and keeps it, or closes the one that is there. Held down, the keys only show a panel, and it goes when they come up. They
 also work while a text is written. Like all keys they have names in the settings file for key bindings (`map.panel.objects`), and the menu
@@ -322,7 +336,7 @@ Opening, closing or moving a panel ends `OnlyViews`, so that the person sees wha
 | `layout-only-views [on]` | Write | hides all panels that are not views for now, or shows them again |
 | `layout-reset`, `layout-undo` | Write | back to the beginning, or one change back |
 
-The last part of an id is enough when it is clear: `details` for `map.details`. The status bar tells the person who changed the
+The last part of an id is enough when it is clear: `details` for `map.details`. The line at the bottom tells the person who changed the
 layout, with an Undo beside it. That history is separate from the one of the level. An agent rearranges the screen only when
 the person asked for it, and never while something is dragged or a question is open: such a change waits until then.
 

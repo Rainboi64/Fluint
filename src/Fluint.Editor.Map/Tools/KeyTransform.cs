@@ -147,7 +147,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
             return false;
         }
 
-        context.Say(""); // So that the status bar shows the keys.
+        context.Say(""); // So that the line at the bottom shows the keys.
         (IsRunning, View, _mode, _box) = (true, context.View.Kind, MapGizmo.Move, box);
         (_start, _last, _angle, _axis, _progress, _applied) = (pointer, pointer, 0, null, "", null);
         (_now, _way, _outwards, _camera) = ((Vector3.Zero, 0), Vector3.Zero, Vector2.Zero, context.View.Camera);
@@ -378,7 +378,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
 
             if (request != null)
             {
-                // When it is refused, the status bar says why, and the next position may be fine.
+                // When it is refused, the line at the bottom says why, and the next position may be fine.
                 var isRefused = SelectionRequests.Run(context, request) == null;
                 if (_isRefused && !isRefused)
                 {

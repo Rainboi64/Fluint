@@ -23,7 +23,7 @@ public enum ThemeColor
     [ThemeRole("#1A1A1C", "The background of the views.")]
     Pane,
 
-    [ThemeRole("#1C1C1E", "Tool bar, lists and status bar.")]
+    [ThemeRole("#1C1C1E", "Lines, lists and panels.")]
     Panel,
 
     [ThemeRole("#2A2A2E", "Buttons and menus.")]

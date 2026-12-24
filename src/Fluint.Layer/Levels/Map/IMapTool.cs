@@ -18,7 +18,7 @@ namespace Fluint.Layer.Levels.Map;
 
 /// <summary>
 ///     Something the mouse does in the views of the map editor: select, draw a block. Every class that implements this is
-///     found by the module scan and gets a button in the tool bar.
+///     found by the module scan and gets a place in the menu Tools.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -57,13 +57,13 @@ public interface IMapTool : IModule
         get;
     }
 
-    /// <summary>For the tool bar.</summary>
+    /// <summary>For the menu.</summary>
     string Title
     {
         get;
     }
 
-    /// <summary>For the tool bar. Without one, the first letter of the title stands for it.</summary>
+    /// <summary>For the menu. Without one, the first letter of the title stands for it.</summary>
     PanelIcon? Icon => null;
 
     /// <summary>
@@ -75,19 +75,19 @@ public interface IMapTool : IModule
         get;
     }
 
-    /// <summary>Its place in the tool bar, smallest first.</summary>
+    /// <summary>Its place in the menu Tools, smallest first.</summary>
     int Order
     {
         get;
     }
 
     /// <summary>
-    ///     Whether it belongs to Edit mode: it is in the tool bar, and its key works, only there. All others are there
+    ///     Whether it belongs to Edit mode: it is in the menu Tools, and its key works, only there. All others are there
     ///     only outside of it.
     /// </summary>
     bool IsForElements => false;
 
-    /// <summary>What can be done right now, for the status bar.</summary>
+    /// <summary>What can be done right now, for the line at the bottom.</summary>
     string Hint(IMapContext context);
 
     /// <summary>Reacts to one frame of input.</summary>
@@ -257,14 +257,14 @@ public interface IMapContext
 
     /// <summary>
     ///     Runs a request for the person at the screen. The numbers are taken as they are, because the tool has snapped
-    ///     them already. Null when it cannot be done; the reason is then shown in the status bar.
+    ///     them already. Null when it cannot be done; the reason is then shown in the line at the bottom.
     /// </summary>
     EditResult? Execute(object request);
 
     /// <summary>Like <see cref="Execute" />, for operations written as JSON.</summary>
     EditResult? ExecuteJson(string json);
 
-    /// <summary>Shows a sentence in the status bar for a few seconds.</summary>
+    /// <summary>Shows a sentence in the line at the bottom for a few seconds.</summary>
     void Say(string message, bool isProblem = false);
 }
 

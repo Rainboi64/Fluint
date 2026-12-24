@@ -28,10 +28,10 @@ Both trees are higher now. The level was not changed by that: it has no new undo
 | Make one of a whole level | File > Save as prefab. The level stays open and is not changed or saved. Its zero point is where copies are placed |
 | Place a copy | drag the prefab from the [Files panel](project-files.md#the-files-panel) into a view. It follows the mouse on the grid, freely with Cmd or Ctrl, and stands on what is under it in the 3D view |
 | Change a prefab | double click it in Files, or double click a copy in a view or in Objects, or Open prefab in the menus and in Details. File > Open lists prefabs too |
-| Go back to the level | the button "Back to house" in the tool bar, or File > Back to house |
+| Go back to the level | a click on "house" in the line at the top, or File > Back to house |
 | Make a copy independent | Detach copy, in the same places |
 
-A prefab opens beside the level, so nothing has to be saved first and both keep their undo steps. While one is edited, the title and the tool bar say so, and a ring in the views marks the zero point, where a copy is placed. In Objects, copies have an icon with a filled top; a red dot means a placeholder, and Details says why.
+A prefab opens beside the level, so nothing has to be saved first and both keep their undo steps. While one is edited, the title and the line at the top say so, and a ring in the views marks the zero point, where a copy is placed. In Objects, copies have an icon with a filled top; a red dot means a placeholder, and Details says why.
 
 A click with the right button opens the menu in every view and in Objects; a drag with it moves the camera as before. The actions `map.make_prefab`, `map.open_prefab`, `map.detach_copy`, `map.file.new_prefab`, `map.file.save_as_prefab` and `map.file.back` have no keys until you give them some in the settings for key bindings.
 

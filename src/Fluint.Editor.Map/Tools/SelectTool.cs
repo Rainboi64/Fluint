@@ -610,7 +610,7 @@ public sealed class SelectTool : IMapTool
         return true;
     }
 
-    // Somebody else may have deleted what is being dragged. Then the drag is over, with the reason in the status bar.
+    // Somebody else may have deleted what is being dragged. Then the drag is over, with the reason in the line at the bottom.
     private EditResult? Check(IMapContext context, EditResult? result)
     {
         if (result == null)

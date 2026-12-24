@@ -46,7 +46,8 @@ internal sealed class WindowLab : IDisposable
 
     /// <param name="approvals">Where questions wait for the person.</param>
     /// <param name="commander">Whether the module with the Commander is there. The editor works without it.</param>
-    public WindowLab(IApprovalRequests? approvals = null, bool commander = false)
+    /// <param name="workspace">Where the panels are. The one a new person starts with has only the views.</param>
+    public WindowLab(IApprovalRequests? approvals = null, bool commander = false, string workspace = "map")
     {
         ImGui.SetCurrentContext(_context);
         var io = ImGui.GetIO();
@@ -83,6 +84,7 @@ internal sealed class WindowLab : IDisposable
         _packet = modules.GenerateModulePacket(null);
         Layout = _packet.GetSingleton<IPanelLayout>();
         Panels = _packet.GetSingleton<IPanelHost>();
+        Layout.Switch(workspace, "You");
         var ui = ThemeTests.Idle.Of<IUILayer>(_ => null);
         var window = ThemeTests.Idle.Of<IWindow>(type => type == typeof(IInputManager) ? _input : type == typeof(IUILayer) ? ui : null);
         _screen = _packet.GetInstances().OfType<MapEditorScreen>().Single();

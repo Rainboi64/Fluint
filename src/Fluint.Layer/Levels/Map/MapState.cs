@@ -33,7 +33,7 @@ public readonly record struct MapPane(Vector2 Position, Vector2 Size)
 
 /// <summary>Something that was done on the side of the person at the screen by somebody else, such as an agent.</summary>
 /// <param name="Session">The person's session in the level it was done in.</param>
-/// <param name="Text">For the status bar, with who did it.</param>
+/// <param name="Text">For the line at the bottom, with who did it.</param>
 /// <param name="Before">The selection to go back to, or null when the newest undo step is what there is to take back.</param>
 public sealed record MapNote(LevelSession Session, string Text, LevelSelection? Before);
 
@@ -97,7 +97,7 @@ public sealed class MapState
         set;
     }
 
-    /// <summary>The last thing a command did for the person. The status bar shows each new one, with a button to take it back.</summary>
+    /// <summary>The last thing a command did for the person. The line at the bottom shows each new one, with a button to take it back.</summary>
     public MapNote? Note
     {
         get;

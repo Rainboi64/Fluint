@@ -20,14 +20,14 @@ namespace Fluint.Editor.Map.Tools;
 
 /// <summary>Something that begins with one key and then follows the mouse.</summary>
 /// <param name="Key">Its name in <see cref="MapKeys" />.</param>
-/// <param name="Title">For the menu and the tool bar.</param>
-/// <param name="Icon">For the tool bar.</param>
+/// <param name="Title">For the menu.</param>
+/// <param name="Icon">For the menu.</param>
 /// <param name="IsForElements">Whether it only exists in Edit mode.</param>
 /// <param name="Begin">Starts it, or says why it cannot.</param>
 public sealed record FollowAction(string Key, string Title, PanelIcon Icon, bool IsForElements, Action Begin);
 
 /// <summary>
-///     Move, turn, scale, and in Edit mode extrude and inset. The keys, the menu and the tool bar all take them from here.
+///     Move, turn, scale, and in Edit mode extrude and inset. The keys, the menu all take them from here.
 /// </summary>
 public sealed class FollowActions(MapController map, ILocalizationManager? texts)
 {

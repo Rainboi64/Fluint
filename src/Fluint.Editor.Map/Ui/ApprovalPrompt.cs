@@ -19,7 +19,7 @@ namespace Fluint.Editor.Map.Ui;
 /// <summary>Shows what a program asks permission for, and takes the person's answer.</summary>
 /// <remarks>
 ///     A question never opens by itself, because it would take a click or a key that was meant for the view. It is a button
-///     in the menu bar until the person clicks it. An open question does not change into another one either.
+///     in the line at the top until the person clicks it. An open question does not change into another one either.
 ///     The dialog always has the default look, because an agent may change the theme. Only the button follows it.
 /// </remarks>
 internal sealed class ApprovalPrompt(MapController map, Theme bar, IApprovalRequests? approvals, ILocalizationManager? texts) : IDisposable
@@ -53,7 +53,7 @@ internal sealed class ApprovalPrompt(MapController map, Theme bar, IApprovalRequ
         _showing?.Dispose();
     }
 
-    /// <summary>The button in the menu bar, while there is something to answer or to read.</summary>
+    /// <summary>The button in the line at the top, while there is something to answer or to read.</summary>
     public void DrawButton()
     {
         // What waits for the person comes first, in the order it was asked. Then the newest result.
@@ -228,7 +228,7 @@ internal sealed class ApprovalPrompt(MapController map, Theme bar, IApprovalRequ
         ImGui.EndDisabled();
         ImGui.SameLine();
         ImGui.AlignTextToFramePadding();
-        Wrapped(Text("approval.try", "Close this to try it. Undo stays in the menu bar until you keep it."), Palette.Muted);
+        Wrapped(Text("approval.try", "Close this to try it. Undo stays in the line at the top until you keep it."), Palette.Muted);
     }
 
     private void Leave(ApprovalRequest request)
@@ -238,7 +238,7 @@ internal sealed class ApprovalPrompt(MapController map, Theme bar, IApprovalRequ
             return; // An agent holds the mouse.
         }
 
-        // One that is still running, or can be undone, stays in the menu bar.
+        // One that is still running, or can be undone, stays in the line at the top.
         if (request.State == ApprovalState.Running || request.CanUndo)
         {
             _shown = null;
@@ -339,7 +339,7 @@ internal sealed class ApprovalPrompt(MapController map, Theme bar, IApprovalRequ
             return _look.Primary(text, width);
         }
 
-        // Without a width it is the one in the menu bar, as high as the menus.
+        // Without a width it is the one in the line at the top.
         ImGui.PushStyleColor(ImGuiCol.Text, Theme.Vector(isPrimary ? palette.Accent : palette.Text));
         // One step lighter than the dialog, which has the colour that buttons usually have.
         ImGui.PushStyleColor(ImGuiCol.Button, isPrimary ? Theme.Vector(palette.Accent, 0.16f) : Theme.Vector(width > 0 ? palette.Hover : palette.Raised));

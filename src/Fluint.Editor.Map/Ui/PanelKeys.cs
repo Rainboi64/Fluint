@@ -50,6 +50,15 @@ internal sealed class PanelKeys(MapKeys keys, IPanelLayout layout, IPanelHost pa
         layout.Glimpse = layout.Glimpse with { OnlyViews = !layout.Glimpse.OnlyViews };
     }
 
+    /// <summary>The next arrangement of the panels, and after the last the first.</summary>
+    public void NextWorkspace()
+    {
+        var all = layout.Workspaces;
+        var current = layout.Workspace.Id;
+        var next = all.SkipWhile(workspace => workspace.Id != current).Skip(1).FirstOrDefault() ?? all[0];
+        attempt(() => layout.Switch(next.Id, MapWindow.Person));
+    }
+
     /// <param name="input">The keyboard.</param>
     /// <param name="seconds">How long the last frame took.</param>
     /// <param name="isFree">False while something else has the keyboard and the mouse, such as a question or a tool in use.</param>
@@ -71,6 +80,12 @@ internal sealed class PanelKeys(MapKeys keys, IPanelLayout layout, IPanelHost pa
         if (IsPressed(MapKeys.OnlyViews))
         {
             ToggleOnlyViews();
+            return;
+        }
+
+        if (IsPressed(MapKeys.NextWorkspace))
+        {
+            NextWorkspace();
             return;
         }
 
