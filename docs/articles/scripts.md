@@ -127,7 +127,7 @@ An input that has neither `set` nor `from` has its default. **Every setting of a
 | Event | |
 |---|---|
 | `start` | once |
-| `beat` | on every beat, or with `every` after that many seconds |
+| `beat` | on every beat, or with `every` after that many seconds. The first one is one beat after the start |
 | `every-cell-at-start`, `every-cell` | the same for every cell of the grid |
 | `every-block-at-start`, `every-block` | the same for every object of the level |
 | `grow-from-point`, `-line`, `-area`, `-volume` | for [living things](living-things.md) |
