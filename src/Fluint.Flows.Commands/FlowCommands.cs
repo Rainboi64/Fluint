@@ -143,7 +143,7 @@ public sealed class FlowPlay(LevelWorkspace? workspace = null, IFlowRunner? runn
 
 [Command("flow-change", "Reads the file of the running flow again. The new rules count from the next tick, and everything else stays: the grid, the objects, the time. " +
                         "If the file has errors, the flow goes on with the old rules and the answer says what is wrong.", Access = CommandAccess.Write)]
-public sealed class FlowChange(LevelWorkspace? workspace = null, IFlowRunner? runner = null) : FlowCommand<NoArguments>(workspace, runner)
+public sealed class FlowChangeCommand(LevelWorkspace? workspace = null, IFlowRunner? runner = null) : FlowCommand<NoArguments>(workspace, runner)
 {
     protected override CommandResult Execute(NoArguments arguments)
     {

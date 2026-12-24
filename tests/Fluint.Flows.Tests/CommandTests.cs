@@ -44,10 +44,44 @@ public sealed class CommandTests : IDisposable
     public void AgentsAreOfferedEveryFlowCommand()
     {
         var offered = _gateway.List(Ann).Where(command => command.Descriptor.Name.StartsWith("flow", StringComparison.Ordinal)).Select(command => command.Descriptor).ToList();
-        Assert.Equal(["flow-boxes", "flow-change", "flow-check", "flow-pause", "flow-play", "flow-restart", "flow-start", "flow-status", "flow-step", "flow-stop"],
+        Assert.Equal(["flow-boxes", "flow-change", "flow-check", "flow-edit", "flow-gather", "flow-new", "flow-pause", "flow-play", "flow-redo", "flow-restart", "flow-show", "flow-start", "flow-status", "flow-step", "flow-stop", "flow-undo"],
             offered.Select(command => command.Name).Order(StringComparer.Ordinal));
-        Assert.Equal(["flow-boxes", "flow-check", "flow-status"], offered.Where(command => command.Access == CommandAccess.Read).Select(command => command.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["flow-boxes", "flow-check", "flow-show", "flow-status"], offered.Where(command => command.Access == CommandAccess.Read).Select(command => command.Name).Order(StringComparer.Ordinal));
         Assert.All(offered, command => Assert.NotEqual(CommandAccess.Dangerous, command.Access));
+    }
+
+    [Fact]
+    public void AnAgentDrawsAFlowBoxByBox()
+    {
+        Do("flow-new", new { flow = "small" });
+        var made = Do("flow-edit", new
+        {
+            flow = "small", changes = """
+                [{"op":"add_box","box":"clock","settings":{"seconds":0.5}},{"name":"three","op":"add_box","box":"if","at":[200,0]},{"op":"connect","from":"clock.out","to":"three.in"},
+                 {"op":"set","name":"three","settings":{"is":"equal","than":3}},{"op":"set_flow","about":"Counts.","beat":0.5,"settings":{"much":2}}]
+                """
+        });
+        Assert.True(made.GetProperty("can_run").GetBoolean());
+        var shown = Do("flow-show", new { flow = "small" });
+        Assert.Equal(2, shown.GetProperty("boxes").GetArrayLength());
+        Assert.Equal("three.in", shown.GetProperty("boxes")[0].GetProperty("wires")[0].GetProperty("to").GetString());
+        Assert.Equal("ann (1)", shown.GetProperty("undo")[0].GetProperty("by").GetString());
+
+        Assert.Contains("no output \"nothing\"", Call("flow-edit", new { flow = "small", changes = """{"op":"connect","from":"clock.nothing","to":"three.in"}""" }).Message);
+        Assert.Contains("cannot be read", Call("flow-edit", new { flow = "small", changes = """{"op":"explode"}""" }).Message);
+        Assert.Contains("cannot be read", Call("flow-edit", new { flow = "small", changes = """{"op":"connect","from":"clock.out"}""" }).Message);
+        Assert.Contains("none is open", Call("flow-show").Message);
+
+        _host.Workspace.Flows.View.Trail.Add(new Fluint.Layer.Flows.FlowPlace("flows/small.flow"));
+        _host.Workspace.Flows.View.Selected.Add("three");
+        Assert.Equal("three", Do("flow-show").GetProperty("panel").GetProperty("selected")[0].GetString());
+        Do("flow-gather", new { into = "inner", boxes = new[] { "three" } });
+        Assert.Equal("flows/inner.flow", Do("flow-show").GetProperty("boxes").EnumerateArray().Single(box => box.GetProperty("name").GetString() == "inner").GetProperty("box").GetString());
+        Do("flow-undo");
+        Do("flow-undo");
+        Assert.Equal(0, Do("flow-show").GetProperty("boxes").GetArrayLength());
+        Do("flow-redo");
+        Assert.Equal(2, Do("flow-show").GetProperty("boxes").GetArrayLength());
     }
 
     [Fact]
