@@ -80,7 +80,7 @@ public sealed class GltfExporter : ILevelExporter
             files.Add(new LevelExportFile(binaryName, binary));
         }
 
-        files.AddRange(scene.Images.Values.Distinct().Select(image => new LevelExportFile(FileFor(image), image.Content)));
+        files.AddRange(scene.Images.Values.Concat(scene.Normals.Values).Distinct().Select(image => new LevelExportFile(FileFor(image), image.Content)));
         return new LevelExportResult(files, []);
 
         string FileFor(ExportImage image)
@@ -101,6 +101,7 @@ internal static class GltfWriter
     private const int VertexData = 34962;
     private const int IndexData = 34963;
 
+    private const string GlowExtension = "KHR_materials_emissive_strength";
     private const int Linear = 9729;
     private const int LinearMipmapLinear = 9987;
     private const int Repeat = 10497;
@@ -110,7 +111,7 @@ internal static class GltfWriter
     /// <param name="imageUri">The same for each image.</param>
     public static (JsonObject Json, byte[] Binary) Write(ExportScene scene, string? binaryUri, Func<ExportImage, string>? imageUri)
     {
-        var images = scene.Images.Values.Distinct().ToList();
+        var images = scene.Images.Values.Concat(scene.Normals.Values).Distinct().ToList();
         var positions = new NumberBuffer();
         var normals = new NumberBuffer();
         var uvs = new NumberBuffer();
@@ -206,9 +207,10 @@ internal static class GltfWriter
         };
 
         // The format does not allow empty lists.
+        AddIfAny("extensionsUsed", scene.Materials.Any(name => scene.Surfaces.TryGetValue(name, out var surface) && surface.Glow > 1) ? [GlowExtension] : []);
         AddIfAny("nodes", nodes);
-        AddIfAny("materials", new JsonArray(scene.Materials.Select(name => WriteMaterial(name, scene.Colors.GetValueOrDefault(name), scene.Parts.GetValueOrDefault(name),
-            scene.Images.TryGetValue(name, out var image) ? images.IndexOf(image) : null)).ToArray<JsonNode?>()));
+        AddIfAny("materials", new JsonArray(scene.Materials.Select(name => WriteMaterial(name, scene.Colors.GetValueOrDefault(name), scene.Surfaces.TryGetValue(name, out var surface) ? surface : new MaterialSurface(null),
+            scene.Parts.GetValueOrDefault(name), PlaceOf(scene.Images.GetValueOrDefault(name)), PlaceOf(scene.Normals.GetValueOrDefault(name)))).ToArray<JsonNode?>()));
         AddIfAny("meshes", meshes);
         AddIfAny("accessors", accessors);
         AddIfAny("bufferViews", views);
@@ -230,6 +232,11 @@ internal static class GltfWriter
         }
 
         return (json, binary.ToArray());
+
+        int? PlaceOf(ExportImage? image)
+        {
+            return image == null ? null : images.IndexOf(image);
+        }
 
         void AddIfAny(string name, JsonArray items)
         {
@@ -305,20 +312,43 @@ internal static class GltfWriter
         return roots.Length == 0 ? [] : new JsonObject { ["nodes"] = new JsonArray(roots.Select(i => (JsonNode)i).ToArray()) };
     }
 
-    private static JsonNode WriteMaterial(string name, MaterialColor color, PropertyMap? parts, int? texture)
+    private static JsonNode WriteMaterial(string name, MaterialColor color, MaterialSurface surface, PropertyMap? parts, int? texture, int? bumps)
     {
         var (r, g, b) = color.ToLinear();
-        var material = new JsonObject
+        var looks = new JsonObject
         {
-            ["name"] = name.Length > 0 ? name : "default",
-            ["pbrMetallicRoughness"] = new JsonObject
-            {
-                ["baseColorFactor"] = new JsonArray(r, g, b, 1), ["metallicFactor"] = 0, ["roughnessFactor"] = 1
-            }
+            ["baseColorFactor"] = new JsonArray(r, g, b, 1 - surface.Transparency), ["metallicFactor"] = surface.Metalness, ["roughnessFactor"] = surface.Roughness
         };
+        var material = new JsonObject { ["name"] = name.Length > 0 ? name : "default", ["pbrMetallicRoughness"] = looks };
         if (texture is { } index)
         {
-            material["pbrMetallicRoughness"]!["baseColorTexture"] = new JsonObject { ["index"] = index };
+            looks["baseColorTexture"] = new JsonObject { ["index"] = index };
+        }
+
+        if (bumps is { } normal)
+        {
+            material["normalTexture"] = new JsonObject { ["index"] = normal };
+        }
+
+        if (surface.Transparency > 0)
+        {
+            material["alphaMode"] = "BLEND";
+        }
+
+        if (surface.Glow > 0)
+        {
+            // The format itself allows no more than 1.
+            var factor = Math.Min(surface.Glow, 1);
+            material["emissiveFactor"] = new JsonArray(r * factor, g * factor, b * factor);
+            if (texture is { } image)
+            {
+                material["emissiveTexture"] = new JsonObject { ["index"] = image };
+            }
+
+            if (surface.Glow > 1)
+            {
+                material["extensions"] = new JsonObject { [GlowExtension] = new JsonObject { ["emissiveStrength"] = surface.Glow } };
+            }
         }
 
         if (parts != null)
