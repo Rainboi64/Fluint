@@ -5,7 +5,7 @@ namespace Fluint.Commands.Tests;
 public enum Shape
 {
     Cube,
-    Sphere,
+    [AlsoNamed("ball", "3d-ball")] Sphere,
     RoundedCube
 }
 

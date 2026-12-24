@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Text.Json.Serialization;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
@@ -87,6 +88,8 @@ public readonly record struct LevelCamera(Vector3 Position, Vector3 Target, floa
     ///     The direction that <see cref="Zoom" /> and <see cref="Position" /> are meant for, or null when that is the one of the view that
     ///     has the camera. With it a view that is turned from 3D to the front goes on showing the same place.
     /// </summary>
+    /// <remarks>Whoever sends or stores a camera writes this down by name: the numbers of the directions can change.</remarks>
+    [JsonIgnore]
     public LevelView? View
     {
         get;

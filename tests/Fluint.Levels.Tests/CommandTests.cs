@@ -103,6 +103,9 @@ public sealed class CommandTests : IDisposable
         Assert.True(File.Exists(Path.Combine(_folder, "pictures", "top.png")));
 
         Assert.EndsWith("perspective.png", Do("level-picture").GetProperty("file").GetString());
+        Assert.EndsWith("left.png", Do("level-picture", new { view = "side" }).GetProperty("file").GetString()); // As it was called before.
+        Assert.EndsWith("back.png", Do("level-picture", new { view = "back" }).GetProperty("file").GetString());
+        Assert.EndsWith("perspective.png", Do("level-picture", new { view = "3d" }).GetProperty("file").GetString());
 
         Do("level-save", new { file = "house" });
         Do("level-export");

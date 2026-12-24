@@ -30,10 +30,10 @@ internal static class LocalUsers
 
         // The number of a view means nothing to somebody else, whose views are others. The direction does.
         var hasCamera = session.Cameras.TryGetValue(map.ActiveView, out var camera);
-        var view = LevelViews.NameOf(camera.View ?? map.DirectionOf(map.ActiveView));
+        var direction = camera.View ?? map.DirectionOf(map.ActiveView);
         var selected = session.Selection.Objects;
         return new LevelPresence(selected.Length > LevelPresence.MostSelected ? selected[..LevelPresence.MostSelected] : selected,
-            hasCamera ? view : null, camera);
+            hasCamera ? direction.ToString().ToLowerInvariant() : null, hasCamera ? camera with { View = direction } : default);
     }
 
     /// <summary>
