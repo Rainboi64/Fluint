@@ -1,0 +1,14 @@
+[
+  {"op": "create_box", "name": "floor", "min": [-1, -0.2, -1], "max": [9, 0, 6], "material": "concrete"},
+  {"op": "create_box", "name": "touching 1", "min": [0, 0, 0], "max": [1.5, 2, 1], "material": "plaster"},
+  {"op": "create_box", "name": "touching 2, flat with 1", "min": [1.5, 0, 0], "max": [3, 2, 1], "material": "plaster"},
+  {"op": "create_box", "name": "touching 3, another material", "min": [3, 0, 0], "max": [4.5, 2, 1], "material": "brick"},
+  {"op": "create_box", "name": "cut 1", "min": [5.5, 0, 0], "max": [7.5, 1.5, 1.5], "material": "wood"},
+  {"op": "create_box", "name": "cut 2", "min": [6.5, 0.6, 0.7], "max": [8.3, 2.2, 2.2], "material": "metal"},
+  {"op": "create_box", "name": "sheet of 1 cm", "min": [0, 0, 3], "max": [2, 1.8, 3.01], "material": "metal"},
+  {"op": "create_box", "name": "rod of 2 cm", "min": [2.5, 0, 3], "max": [2.52, 2, 3.02], "material": "metal"},
+  {"op": "create_box", "name": "rod of 5 cm", "min": [2.8, 0, 3], "max": [2.85, 2, 3.05], "material": "metal"},
+  {"op": "create_box", "name": "glass", "min": [3.5, 0, 3], "max": [5.5, 1.8, 3.1], "material": "glass"},
+  {"op": "create_box", "name": "behind the glass", "min": [4, 0, 2], "max": [4.8, 1, 2.6], "material": "wood"},
+  {"op": "create_cylinder", "name": "round", "min": [6.5, 0, 3.5], "max": [8, 1.6, 5], "material": "plaster"}
+]

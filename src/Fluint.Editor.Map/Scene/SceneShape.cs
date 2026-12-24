@@ -202,7 +202,7 @@ internal sealed class SceneShape
                 {
                     var (a, b, c) = (face.Triangles[i], face.Triangles[i + 1], face.Triangles[i + 2]);
                     triangles.Add(new SceneTriangle(mesh.Points[face.Corners[a]], mesh.Points[face.Corners[b]], mesh.Points[face.Corners[c]], face.Normal, look,
-                        Place(face, a), Place(face, b), Place(face, c)));
+                        Place(face, a), Place(face, b), Place(face, c), mesh.Part));
                 }
             }
         }
@@ -447,9 +447,9 @@ internal readonly struct SceneBox(Vector3 center, float look, Quaternion rotatio
 
 /// <summary>A triangle of a part that is no box, as the graphics card gets it. The place in the image is in metres.</summary>
 [StructLayout(LayoutKind.Sequential)]
-internal readonly struct SceneTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, float look, Vector2 placeA, Vector2 placeB, Vector2 placeC) : ISceneItem
+internal readonly struct SceneTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, float look, Vector2 placeA, Vector2 placeB, Vector2 placeC, float part) : ISceneItem
 {
-    public readonly Vector4 A = new(a, look), B = new(b, placeA.X), C = new(c, placeA.Y), Normal = new(normal, placeB.X), Places = new(placeB.Y, placeC.X, placeC.Y, 0);
+    public readonly Vector4 A = new(a, look), B = new(b, placeA.X), C = new(c, placeA.Y), Normal = new(normal, placeB.X), Places = new(placeB.Y, placeC.X, placeC.Y, part);
 
     public int Material => (int)MathF.Floor(A.W / SceneBox.Flags);
 

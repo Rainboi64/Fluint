@@ -27,7 +27,20 @@ internal static class Program
             return 0;
         }
 
-        Measure.Run(backend, Text("--scene") ?? "forest", Number("--pieces", 100_000), Number("--each", 1000), Number("--forms", 8), Number("--frames", 40), Text("--save"));
+        if (Text("--looks") is { } looks)
+        {
+            using var lab = new Lab(backend, Text("--project"));
+            LookPictures.Take(lab, looks, Text("--level"), Text("--look"));
+            return 0;
+        }
+
+        if (args.Contains("--times"))
+        {
+            Measure.Looks(backend, Text("--project"), Text("--level"), Number("--pieces", 100_000), Number("--frames", 40), Text("--look"));
+            return 0;
+        }
+
+        Measure.Run(backend, Text("--scene") ?? "forest", Number("--pieces", 100_000), Number("--each", 1000), Number("--forms", 8), Number("--frames", 40), Text("--save"), Text("--look"));
         return 0;
 
         string? Text(string name)

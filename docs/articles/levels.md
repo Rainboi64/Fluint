@@ -149,6 +149,7 @@ context.Do("subtract", new { Objects = new[] { "house.south" }, Min = low, Max =
 | `ILevelEditor` | singleton | `Fluint.Levels.Editor` | replace, to change how edits, transactions and undo work |
 | `ILevelDocuments` | singleton | `Fluint.Levels.Editor` | replace |
 | `IGrower`, `ISurfaces`, `IStrokes` | singleton | `Fluint.Growing` | replace; see [Living things](living-things.md) and [The brush](brush.md) |
+| `IViewLook` | instanced | `Fluint.Levels.Looks`, and Materials in `Fluint.Editor.Map` | **add your own**: a new [look](view-looks.md) for the views |
 | `IPrefabs` | singleton | `Fluint.Levels.Editor` | replace; see [Prefabs](prefabs.md) |
 | `IMaterials` | singleton | `Fluint.Levels.Editor` | replace; see [Materials](materials.md) |
 | `ILevelLinks` | singleton | `Fluint.Levels.Editor` | replace |

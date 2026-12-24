@@ -8,6 +8,7 @@ using System.Diagnostics;
 using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
 
@@ -20,9 +21,9 @@ internal static class Measure
     private const float Scale = 2;
     private static readonly Vector2 Size = new(1600, 900);
 
-    public static void Run(string backend, string scene, int pieces, int each, int forms, int frames, string? save)
+    public static void Run(string backend, string scene, int pieces, int each, int forms, int frames, string? save, string? look)
     {
-        using var lab = new Lab(backend);
+        using var lab = new Lab(backend) { Look = look };
         var (managed, card) = Memory(lab);
         switch (scene)
         {
@@ -33,7 +34,7 @@ internal static class Measure
         }
 
         var (managedLevel, _) = Memory(lab);
-        Console.WriteLine($"{backend}, {scene}, {pieces:#,0} pieces, {(scene == "blocks" ? "" : $"{forms} forms, ")}{Size.X * Scale}x{Size.Y * Scale}"
+        Console.WriteLine($"{backend}, {scene}, {pieces:#,0} pieces, {(scene == "blocks" ? "" : $"{forms} forms, ")}{(look == null ? "" : $"look {look}, ")}{Size.X * Scale}x{Size.Y * Scale}"
 #if DEBUG
                           + ", debug build"
 #endif
@@ -53,8 +54,10 @@ internal static class Measure
         Console.WriteLine($"  until the first whole picture {clock.Elapsed.TotalMilliseconds,9:0.0} ms");
         if (save != null)
         {
-            Pictures.Save(lab, lab.Draw(Overview(0), Scale), save + "-overview.png");
-            Pictures.Save(lab, lab.Draw(Inside(0), Scale), save + "-inside.png");
+            LookPictures.Save(lab, lab.Draw(Overview(0), Scale), save + "-overview.png");
+            LookPictures.Save(lab, lab.Draw(Inside(0), Scale), save + "-inside.png");
+            LookPictures.Save(lab, lab.Draw(Flat(LevelView.Top, 0), Scale), save + "-top.png");
+            LookPictures.Save(lab, lab.Draw(Flat(LevelView.Front, 0), Scale), save + "-front.png");
         }
 
         var (managedAll, cardAll) = Memory(lab);
@@ -165,6 +168,75 @@ internal static class Measure
             }
 
             Console.WriteLine($"  {what,-30}{Middle(cpu),9:0.00} ms" + (isDrawn ? $"   graphics card {Middle(gpu),8:0.00} ms   both {Middle(all),8:0.00} ms" : ""));
+        }
+    }
+
+    /// <summary>One table with all looks: how long a picture takes that has to be drawn again.</summary>
+    public static void Looks(string backend, string? project, string? level, int pieces, int frames, string? only)
+    {
+        using var lab = new Lab(backend, project);
+        if (level != null)
+        {
+            lab.Restart(lab.Get<ILevelDocuments>().Open(level));
+            lab.Get<IPrefabs>().Update(lab.Document, TimeSpan.MaxValue);
+        }
+        else
+        {
+            Scenes.Forest(lab.Document, pieces, 1000, 8);
+        }
+
+        var bounds = lab.Document.Bounds()!.Value;
+        Console.WriteLine($"{backend}, {level ?? $"forest of {pieces:#,0} pieces"}, {Size.X * Scale}x{Size.Y * Scale}, processor / graphics card in ms");
+        Console.WriteLine($"  {"",-12}{"3D",18}{"top",18}{"front",18}{"four views",18}{"standing still",18}");
+        foreach (var look in lab.Looks.Select(entry => entry.Name).Prepend(ViewLooks.Materials).Where(name => only == null || only.Split(',').Contains(name)))
+        {
+            lab.Look = look;
+            for (var i = 0; i < 40; i++)
+            {
+                All(0); // Shaders, images and shapes.
+                Thread.Sleep(3);
+            }
+
+            Console.WriteLine($"  {look,-12}{Time(i => lab.Draw(View(LevelView.Perspective, i, Size), Scale)),18}{Time(i => lab.Draw(View(LevelView.Top, i, Size), Scale)),18}"
+                              + $"{Time(i => lab.Draw(View(LevelView.Front, i, Size), Scale)),18}{Time(All),18}{Time(_ => lab.Draw(View(LevelView.Perspective, 0, Size), Scale)),18}");
+        }
+
+        return;
+
+        // As in a window: each has a quarter of the space.
+        void All(int step)
+        {
+            foreach (var kind in Enum.GetValues<LevelView>())
+            {
+                lab.Draw(View(kind, step, Size / 2), Scale);
+            }
+        }
+
+        MapView View(LevelView kind, int step, Vector2 size)
+        {
+            var (sin, cos) = MathF.SinCos(step * 0.02f + 0.6f);
+            var first = kind == LevelView.Perspective
+                ? new LevelCamera(bounds.Center + new Vector3(sin, 0.5f, cos) * bounds.Size.Length(), bounds.Center, 60)
+                : new LevelCamera(bounds.Center, bounds.Center, 1);
+            var view = new MapView(kind, new MapView(kind, first, size).Framing(bounds), size);
+            view = kind == LevelView.Perspective ? new MapView(kind, view.ZoomedAt(size / 2, 0.62f), size) : view;
+            return new MapView(kind, view.Panned(new Vector2(step, 0)), size);
+        }
+
+        string Time(Action<int> frame)
+        {
+            var (cpu, gpu) = (new List<double>(), new List<double>());
+            for (var i = 0; i < frames; i++)
+            {
+                lab.Finish();
+                var (before, start) = (lab.GpuMilliseconds, Stopwatch.GetTimestamp());
+                frame(i + 1);
+                cpu.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                lab.Finish();
+                gpu.Add(lab.GpuMilliseconds - before);
+            }
+
+            return $"{Middle(cpu):0.0} / {Middle(gpu):0.0}";
         }
     }
 

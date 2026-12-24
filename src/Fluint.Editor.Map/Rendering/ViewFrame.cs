@@ -1,0 +1,137 @@
+//
+// ViewFrame.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Levels.Looks;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI;
+
+namespace Fluint.Editor.Map.Rendering;
+
+/// <summary>Something for <see cref="MapRenderer" /> to do, in the order in which a look has asked for it.</summary>
+/// <param name="Pass">A pass, or null.</param>
+/// <param name="Cleared">A target to be emptied, or null. With neither, the ground is drawn.</param>
+internal readonly record struct LookStep(LookPass? Pass, LookTarget? Cleared);
+
+/// <summary>A target by its name and form. The picture has no form.</summary>
+internal sealed record LookTarget(string Name, Format? Format, float Part) : ILookTarget
+{
+    public static readonly LookTarget Picture = new("", null, 1);
+
+    /// <summary>Whether only its depth is used.</summary>
+    public bool IsDepth => Format is Fluint.Layer.Graphics.API.Format.D24UnormS8UInt;
+}
+
+/// <summary>Writes down what a look wants.</summary>
+internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool isInside, float time, Palette palette) : IViewFrame
+{
+    private readonly List<LookStep> _steps = [];
+
+    public IReadOnlyList<LookStep> Steps => _steps;
+
+    /// <summary>Whether the picture is another one a moment later.</summary>
+    public bool IsMoving
+    {
+        get;
+        private set;
+    }
+
+    public MapView View => view;
+
+    public Vector2 Size => size;
+
+    public float Scale => scale;
+
+    public bool IsInside => isInside;
+
+    public float Time
+    {
+        get
+        {
+            IsMoving = true;
+            return time;
+        }
+    }
+
+    public ILookTarget Picture => LookTarget.Picture;
+
+    public Vector4 ColorOf(ThemeColor color)
+    {
+        return new Vector4(Palette.Rgb(palette.Of(color)), 1);
+    }
+
+    public ILookTarget Target(string name, Format format = Format.R8G8B8A8UNorm, float part = 1)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        if (part is not (> 0 and <= 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(part), part, "A target is at most as large as the view.");
+        }
+
+        return new LookTarget(name, format, part);
+    }
+
+    public ILookTarget DepthTarget(string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        return new LookTarget(name, Format.D24UnormS8UInt, 1);
+    }
+
+    public void Clear(ILookTarget target)
+    {
+        _steps.Add(new LookStep(null, (LookTarget)target));
+    }
+
+    public void DrawFaces(FacePass pass)
+    {
+        Add(pass);
+    }
+
+    public void DrawLines(LinePass pass)
+    {
+        Add(pass);
+    }
+
+    public void DrawScreen(ScreenPass pass)
+    {
+        if (pass.Shader == null)
+        {
+            throw new ArgumentException($"The pass '{pass.Name}' has no shader.");
+        }
+
+        Add(pass);
+    }
+
+    public void DrawGround()
+    {
+        _steps.Add(default);
+    }
+
+    private void Add(LookPass pass)
+    {
+        // Said here, where the look can still be found in the message, and not by a graphics card.
+        if (pass.Inputs.FirstOrDefault(input => input.Name.Length == 0 || pass.Into.Contains(input)) is { } wrong)
+        {
+            throw new ArgumentException($"The pass '{pass.Name}' reads {(wrong.Name.Length == 0 ? "the picture" : $"'{wrong.Name}'")}, which cannot be read here.");
+        }
+
+        if (pass.Into.Cast<LookTarget>().Any(target => target.IsDepth) || pass.Into.Cast<LookTarget>().Select(target => (target.Part, target.Name.Length == 0)).Distinct().Count() > 1)
+        {
+            throw new ArgumentException($"The pass '{pass.Name}' draws into targets that do not go together.");
+        }
+
+        if (pass is not ScreenPass && pass.Into.Cast<LookTarget>().Any(target => target.Part < 1))
+        {
+            throw new ArgumentException($"The pass '{pass.Name}' draws the level into a target that is smaller than the view. Only {nameof(ScreenPass)} can.");
+        }
+
+        _steps.Add(new LookStep(pass, null));
+    }
+}

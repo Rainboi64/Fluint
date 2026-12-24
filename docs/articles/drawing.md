@@ -17,6 +17,12 @@ Only the three sides of a box that look towards the viewer are sent. Lines that 
 
 What a selection adds, a tint, an outline or a lit piece, is drawn from the same shapes with the same shader. It has to be: only then it lands on exactly the same depth.
 
+## Looks
+
+What a view shows of all this is up to its [look](view-looks.md), which can come from any module. `ViewFrame` writes down the passes that a look asks for, `LookPipelines` compiles their shaders, each once, and `MapRenderer.Record` carries them out: with the same blocks, the same culling and the same draw calls for every look. Then it draws the selection on top.
+
+Faces are drawn in two ways. Materials sorts them by image. A look with a shader of its own gets all of them at once, with the number of the block in every corner.
+
 ## Rules
 
 - A thing or a kind of thing is never known here. Whatever `document.ContentOf` answers is drawn.
@@ -28,7 +34,6 @@ What a selection adds, a tint, an outline or a lit piece, is drawn from the same
 None of this exists yet.
 
 - **Far things as a few large boxes** in their average colours: a second, small list of boxes in `SceneShape`, chosen in `ThingBatch.Look` where faded lines are left out now.
-- **Another look for a view**, such as a blueprint or a sketch: `MapRenderer.Record` is the list of passes. A module that brings its own passes needs the depth and the direction of the surfaces; the face shaders in `MapShaders` have the direction and can write it to a second target.
 - **Smooth surfaces as pieces**: one more list in `SceneShape`, with its own page set and vertex shader, next to boxes and triangles.
 
 ## Measuring

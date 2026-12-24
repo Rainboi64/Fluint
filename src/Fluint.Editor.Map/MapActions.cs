@@ -390,6 +390,7 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.ShowAll, ShowAll);
         yield return (MapKeys.Frame, Frame);
         yield return (MapKeys.Maximise, () => ToggleMaximised(map.State.ActiveView));
+        yield return (MapKeys.NextLook, () => map.Looks?.Next(map.State.ActiveView));
         yield return (MapKeys.GridSmaller, () => SetGrid(map.Session.Grid.Size / 2));
         yield return (MapKeys.GridLarger, () => SetGrid(map.Session.Grid.Size * 2));
         yield return (MapKeys.Snap, ToggleSnap);

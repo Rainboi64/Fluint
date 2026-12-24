@@ -20,8 +20,8 @@ using Fluint.Layer.UI.Panels;
 namespace Fluint.Editor.Map.Tools;
 
 /// <summary>
-///     Draws new blocks. A drag makes a rectangle, clicks make the corners of any other outline. In a flat view the block is there at
-///     once; in 3D what was drawn is pulled up, or into the block it was drawn on, which cuts a hole.
+///     Draws new blocks. A drag makes a rectangle, clicks make the corners of any other outline. What was drawn is then pulled up, or
+///     into the block it was drawn on, which cuts a hole. Only beside everything in a flat view the new block is there at once.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -85,8 +85,11 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         var shape = Shapes.TitleOf(context.State.Shape).ToLowerInvariant();
         var keys = MapKeys.Of(context);
         return _sketch != null ? SketchHint(context)
+            : _isOverBlock && context.HasPointer
+                ? texts.Text("block.hint.on", "Drag, or click the corners: draw on this block. Then scroll down or type a minus to cut into it, up to build on it")
+                  + (context.View.IsFlat ? "" : "   " + texts.Text("block.hint.face", "Double click: pull the face"))
             : Adjusted(context) != null
-                ? $"{(CanScrollDepth(context) ? texts.Text("block.hint.depth", "Scroll: how deep it is") + "   " : "")}Drag its handles in any view, or change it in the panel   {MapKeys.Command}: no snapping   {keys.NameOf(MapKeys.Build)}: done   {keys.NameOf(MapKeys.Undo)}: take it away"
+                ? $"{(CanScrollDepth(context) ? texts.Text("block.hint.depth", "Scroll or digits: how deep it is, - for the other way") + "   " : "")}Drag its handles in any view, or change it in the panel   {MapKeys.Command}: no snapping   {keys.NameOf(MapKeys.Build)}: done   {keys.NameOf(MapKeys.Undo)}: take it away"
             : context.State.PendingBlock != null
                 ? $"Not built yet. Drag its handles or change it in the panel   {keys.NameOf(MapKeys.Cancel)}: throw it away"
                 : context.View.IsFlat ? texts.Text("block.hint.flat", "Drag: a {0}   Click the corners: any other shape", shape)
@@ -113,9 +116,9 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         if (_drag == Drag.None)
         {
             Hover(context, input);
-            if (context.Scroll != 0 && CanScrollDepth(context))
+            if (CanScrollDepth(context))
             {
-                Adjust(context, Deeper(context, BoxOf(context)!.Value, input));
+                ChangeDepth(context, input);
             }
 
             if (keys.IsPressed(input, MapKeys.Build, true))
@@ -164,23 +167,24 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         // Until the hand has moved it may be a click, which sets the first point of a line.
         _isClick &= Vector2.Distance(input.Pointer, _pressed) < SelectTool.DragThreshold;
         var step = context.GridStep;
-        if (_isClick && _drag != Drag.Stretch)
+        if (_isClick)
         {
             if (!input.Raw.IsMouseButtonHeld(MouseButton.Left))
             {
-                _drag = Drag.None;
-                BeginSketch(context);
+                (_drag, _handle, _part) = (Drag.None, null, null);
+                BeginSketch(context); // Also on a handle: a corner of the block is a good place to begin at.
             }
 
             input.ConsumeMouse();
             return;
         }
 
-        if (_drag == Drag.Draw && _plane != null)
+        if (_drag == Drag.Draw)
         {
             DrawOnPlane(context, input);
         }
-        else if (_drag == Drag.Draw)
+
+        if (_drag == Drag.Draw && !IsPulled(context))
         {
             if (context.Scroll != 0)
             {
@@ -189,7 +193,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
 
             DrawRectangle(context, context.View.ToWorld(input.Pointer), step);
         }
-        else if (PointAt(context, input.Pointer) is { } point)
+        else if (_drag != Drag.Draw && PointAt(context, input.Pointer) is { } point)
         {
             var by = point - _startPoint;
             var box = _drag == Drag.Move ? Moved(_startBounds, Snapping.SnapMove(_startBounds, by, step))
@@ -207,12 +211,17 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
 
         if (!input.Raw.IsMouseButtonHeld(MouseButton.Left))
         {
+            var isPulled = _drag == Drag.Draw && IsPulled(context);
             _drag = Drag.None;
-            if (_plane != null)
+            if (isPulled)
             {
                 PullRectangle(context, input.Pointer);
+                input.ConsumeMouse();
+                return;
             }
-            else if (state.PendingBlock is { } box)
+
+            (_plane, _rectangle) = (null, null);
+            if (state.PendingBlock is { } box)
             {
                 Adjust(context, box);
                 SayProblem(context);
@@ -256,6 +265,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         }
 
         Dimensions.Draw(painter, box, color);
+        DrawDepth(context, painter, box);
     }
 
     public void Cancel(IMapContext context)
@@ -458,6 +468,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         _drag = Drag.None;
         (_handle, _part, _hotHandle, _hotPart) = (null, null, null, null);
         (_outline, _towards, _drawnIn, _plane, _rectangle) = (null, null, null, null, null);
+        _length.Clear();
     }
 
     private void SayProblem(IMapContext context)
@@ -482,7 +493,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
 
     private void Hover(IMapContext context, InputFrame input)
     {
-        (_hotHandle, _hotPart, _dot) = (null, null, null);
+        (_hotHandle, _hotPart, _dot, _isOverBlock) = (null, null, null, false);
         if (context.HasPointer && BoxOf(context) is { } box && input.MouseAvailable)
         {
             _hotHandle = context.View.IsFlat ? BoxHandles.At(context.View, box, input.Pointer) : null;
@@ -492,6 +503,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         if (context.HasPointer && input.MouseAvailable && _hotHandle == null && _hotPart == null && SketchPlane.Under(context, input.Pointer) is var plane)
         {
             _dot = FirstPoint(context, plane, input.Pointer) is { } first ? plane.ToWorld(first) : null;
+            _isOverBlock = plane.Block != StableId.None;
         }
     }
 
@@ -502,7 +514,8 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         if (BoxOf(context) is { } box)
         {
             _startBounds = box;
-            var isInside = context.View.IsFlat && BoxHandles.IsInside(context.View, box, pointer);
+            // On what is built one can draw. What is not built yet has no surface, so there is nothing to do with it but move it.
+            var isInside = context.View.IsFlat && context.State.PendingBlock != null && BoxHandles.IsInside(context.View, box, pointer);
             if ((_handle != null || _part != null || isInside) && PointAt(context, pointer) is { } grabbed)
             {
                 _startPoint = grabbed;
@@ -512,14 +525,8 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         }
 
         _drag = Drag.Draw;
-        if (context.View.IsFlat)
-        {
-            _startPoint = context.View.ToWorld(pointer);
-        }
-        else
-        {
-            _plane = SketchPlane.Under(context, pointer);
-        }
+        _startPoint = context.View.ToWorld(pointer);
+        _plane = SketchPlane.Under(context, pointer);
     }
 
     private void DrawRectangle(IMapContext context, Vector3 corner, float step)

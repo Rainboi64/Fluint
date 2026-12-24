@@ -1013,7 +1013,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
                     ImGui.Separator();
                 }
 
-                chosen = ImGui.MenuItem(Named(item.Label, item.Id), item.Keys, false, item.IsEnabled && IsEnabled) ? item.Id : chosen;
+                chosen = ImGui.MenuItem(Named(item.Label, item.Id), item.Keys, item.IsChosen, item.IsEnabled && IsEnabled) ? item.Id : chosen;
                 Hint(item.Hint);
             }
 

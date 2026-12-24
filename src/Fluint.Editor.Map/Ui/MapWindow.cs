@@ -14,13 +14,16 @@ using Fluint.Editor.Map.Rendering;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Approvals;
 using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Storage;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.VirtualFileSystem;
@@ -73,7 +76,8 @@ public sealed class MapWindow : IDisposable
         IPanelLayout layout, IPanelHost panels, IVirtualFileSystem? project = null, ILevelExport? export = null,
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
-        IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null)
+        IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, IApplicationStorage? storage = null,
+        ILogger? logger = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -97,7 +101,10 @@ public sealed class MapWindow : IDisposable
         var placers = packet.ViewInstances<IReadOnlyList<IFilePlacer>>(modules => [.. modules.OfType<IFilePlacer>()]);
         Placing = new FilePlacing(_controller, () => placers.Value, texts);
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
-        _renderer = new MapRenderer(factory, materials, _theme.Palette, images);
+        var looks = packet.ViewInstances<IReadOnlyList<ViewLookEntry>>(ViewLooks.Among);
+        _controller.Looks = Looks = new LookChoice(_controller, () => looks.Value, storage, texts, logger);
+        Looks.Load();
+        _renderer = new MapRenderer(factory, materials, _theme.Palette, images) { Looks = () => looks.Value, Failed = Looks.Report };
         workspace.Map.IsOpen = true;
         _note = workspace.Map.Note;
     }
@@ -119,6 +126,12 @@ public sealed class MapWindow : IDisposable
 
     /// <summary>What the project is called: the name of its folder.</summary>
     internal string ProjectName => Path.GetFileName(Path.TrimEndingDirectorySeparator(_files.Folder)) is { Length: > 0 } name ? name : _files.Folder;
+
+    /// <summary>How every view draws the level.</summary>
+    internal LookChoice Looks
+    {
+        get;
+    }
 
     /// <summary>What can be done with the selection, for a right click in a panel.</summary>
     internal MapMenu Menu
@@ -153,6 +166,7 @@ public sealed class MapWindow : IDisposable
         FollowLayout();
         FollowNote();
         FollowMaterials();
+        Looks.Follow();
         DrawFrame(window);
 
         var state = _workspace.Map;
