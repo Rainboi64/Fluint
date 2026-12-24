@@ -184,42 +184,10 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         ui.Heading(Text($"tool.{name}", map.ActiveTool.Title), true);
         foreach (var (info, value) in tool.SettingsOf(map))
         {
-            var (id, label, hint) = ($"tool.{name}.{info.Name}", Text($"tool.{name}.{info.Name}", info.Title), Text($"tool.{name}.{info.Name}.hint", info.Description));
-            var json = value ?? "null";
-            switch (info.Kind)
+            var id = $"tool.{name}.{info.Name}";
+            if (DrawValue(ui, id, id, info, value) is { } to && tool.Set(map, info.Name, JsonSerializer.Serialize(to)) is { } problem)
             {
-                case ValueKind.Number or ValueKind.WholeNumber:
-                    var number = float.TryParse(json, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
-                    if (ui.Number(id, ref number, (float?)info.Min, (float?)info.Max, label, hint, (float?)info.Step, info.Unit))
-                    {
-                        Set(Math.Round(number, info.Kind == ValueKind.WholeNumber ? 0 : 4));
-                    }
-
-                    break;
-                case ValueKind.Truth:
-                    var isOn = json == "true";
-                    if (ui.Checkbox(id, ref isOn, label, hint))
-                    {
-                        Set(isOn);
-                    }
-
-                    break;
-                default:
-                    var word = json.StartsWith('"') ? JsonSerializer.Deserialize<string>(json)! : "";
-                    if (info.Choices is { } choices ? ui.Choice(id, ref word, choices, label, placeholder: Text("details.none", "None"), hint: hint) : ui.TextField(id, ref word, label, hint: hint))
-                    {
-                        Set(word);
-                    }
-
-                    break;
-            }
-
-            void Set(object to)
-            {
-                if (tool.Set(map, info.Name, JsonSerializer.Serialize(to)) is { } problem)
-                {
-                    map.Say(problem, true);
-                }
+                map.Say(problem, true);
             }
         }
 
@@ -551,9 +519,10 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         }
 
         ui.Heading(Text("details.properties", "Properties"));
+        var known = DrawForm(ui, map, key, item, entity);
         using (ui.Columns(1, 0.14f))
         {
-            foreach (var (property, json) in entity.Properties.ToList())
+            foreach (var (property, json) in entity.Properties.Where(own => !known.Contains(own.Key)).ToList())
             {
                 var text = json.StartsWith('"') ? JsonSerializer.Deserialize<string>(json)! : json;
                 if (ui.TextField($"property.{key}.{property}", ref text, property))

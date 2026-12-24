@@ -305,10 +305,10 @@ public class InsideTests
 
         System.Numerics.Vector2 Step(StableId group)
         {
-            var pane = lab.Map.State.Panes[LevelView.Top];
+            var pane = lab.Map.State.Panes[LevelView.Top.Id()];
             for (var x = 0; x < pane.Size.X; x += 2)
             {
-                if (lab.Map.Inside.StepAt(LevelView.Top, new Vector2(x, 20)) == group)
+                if (lab.Map.Inside.StepAt(LevelView.Top.Id(), new Vector2(x, 20)) == group)
                 {
                     return new System.Numerics.Vector2(pane.Position.X + x + 6, pane.Position.Y + 20);
                 }

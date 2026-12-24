@@ -55,10 +55,10 @@ internal static class BoxHandles
     /// <summary>The box after dragging one of its handles by a distance in the world.</summary>
     public static LevelBounds Drag(MapView view, LevelBounds box, BoxHandle handle, Vector3 by, float step)
     {
-        // Down on the screen is where z grows in the top view, and where y gets smaller in the other two.
+        // To the right on the screen the coordinate gets smaller in some views, and down on the screen it grows in some.
         var (across, along) = ((int)view.Across, (int)view.Along);
-        var down = view.Along == LevelAxis.Z ? handle.Y : -handle.Y;
-        return Snapping.MoveSide(Snapping.MoveSide(box, across, handle.X, by[across], step), along, down, by[along], step);
+        var (right, down) = (handle.X * MathF.Sign(view.Right[across]), -handle.Y * MathF.Sign(view.Up[along]));
+        return Snapping.MoveSide(Snapping.MoveSide(box, across, right, by[across], step), along, down, by[along], step);
     }
 
     public static void Draw(IMapPainter painter, LevelBounds box, BoxHandle? hot, ThemeColor color)

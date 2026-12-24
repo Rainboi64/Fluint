@@ -11,6 +11,7 @@ using System.Linq;
 using System.Text;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Materials;
 
 namespace Fluint.Levels.Export;
 
@@ -99,6 +100,16 @@ public sealed class ObjExporter : ILevelExporter
             {
                 library.Append("map_Kd ").Append(FileFor(image)).Append('\n');
             }
+
+            if (scene.Normals.TryGetValue(name, out var bumps))
+            {
+                library.Append("norm ").Append(FileFor(bumps)).Append('\n');
+            }
+
+            if (scene.Surfaces.TryGetValue(name, out var surface))
+            {
+                WriteSurface(library, surface, color);
+            }
         }
 
         var entities = scene.Nodes.Count(node => node.Kind == LevelObjectKind.Entity);
@@ -117,13 +128,32 @@ public sealed class ObjExporter : ILevelExporter
             [
                 new LevelExportFile(options.Name + ".obj", Encoding.UTF8.GetBytes(text.ToString())),
                 new LevelExportFile(options.Name + ".mtl", Encoding.UTF8.GetBytes(library.ToString())),
-                .. scene.Images.Values.Distinct().Select(image => new LevelExportFile(FileFor(image), image.Content))
+                .. scene.Images.Values.Concat(scene.Normals.Values).Distinct().Select(image => new LevelExportFile(FileFor(image), image.Content))
             ],
             warnings);
 
         string FileFor(ExportImage image)
         {
             return $"{Word(options.Name)}.{image.Name}";
+        }
+    }
+
+    // Only what is not the default. The names are those that Blender and others have added to the format.
+    private static void WriteSurface(StringBuilder library, MaterialSurface surface, MaterialColor color)
+    {
+        if (surface.Roughness < 1 || surface.Metalness > 0)
+        {
+            library.Append(CultureInfo.InvariantCulture, $"Pr {surface.Roughness:0.####}\nPm {surface.Metalness:0.####}\n");
+        }
+
+        if (surface.Transparency > 0)
+        {
+            library.Append(CultureInfo.InvariantCulture, $"d {1 - surface.Transparency:0.####}\n");
+        }
+
+        if (surface.Glow > 0)
+        {
+            library.Append(CultureInfo.InvariantCulture, $"Ke {color.R / 255.0 * surface.Glow:0.####} {color.G / 255.0 * surface.Glow:0.####} {color.B / 255.0 * surface.Glow:0.####}\n");
         }
     }
 

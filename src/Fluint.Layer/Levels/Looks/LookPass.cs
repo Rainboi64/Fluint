@@ -24,7 +24,10 @@ public enum LookBlend
     Most,
 
     /// <summary>They are added.</summary>
-    Add
+    Add,
+
+    /// <summary>They are added to what is left when it is weakened as much as their alpha says. For glass: it can mirror and be looked through at once.</summary>
+    Over
 }
 
 /// <summary>What the depth buffer does with a pass.</summary>
@@ -41,6 +44,18 @@ public enum LookDepth
 
     /// <summary>Everything is drawn.</summary>
     Any
+}
+
+/// <summary>Which faces of the level a pass draws.</summary>
+public enum LookFaces
+{
+    All,
+
+    /// <summary>Those that cannot be looked through.</summary>
+    Solid,
+
+    /// <summary>Those whose material has a transparency. Nothing is done when the level has none. They come in no particular order.</summary>
+    SeeThrough
 }
 
 /// <summary>What all passes of a look have in common.</summary>
@@ -65,6 +80,15 @@ public enum LookDepth
 ///         <item><term><c>float depth_of(vec3 point)</c></term><description>How far away a point is.</description></item>
 ///         <item><term><c>Surface surface_at(input0, ivec2 pixel)</c></term><description>What <c>surface()</c> of a face pass has written: <c>depth, normal, part, whole</c> and <c>point</c>, the point of the level. Where nothing is the depth is <c>nothing</c>.</description></item>
 ///         <item><term><c>float noise(vec3 at)</c></term><description>Soft noise from -1 to 1 that changes over a distance of about 1.</description></item>
+///     </list>
+///     <para>And when <see cref="WithLight" /> is set, the light of the level itself. All of it counts in amounts of light, not in the numbers of a screen:</para>
+///     <list type="table">
+///         <item><term><c>vec3 to_light(vec3 color)</c></term><description>A colour of the screen as an amount of light.</description></item>
+///         <item><term><c>vec3 to_screen(vec3 light)</c></term><description>The way back. What is brighter than the screen becomes softly white-hot: only the brightness is pressed, the hue stays.</description></item>
+///         <item><term><c>vec3 to_sun, sun_color</c></term><description>The direction to the sun, and its light.</description></item>
+///         <item><term><c>float sunlight(vec3 point, vec3 normal)</c></term><description>How much of the sun arrives at a face, from 0 in the shadow to 1. Only shadows, not the slant.</description></item>
+///         <item><term><c>vec3 surroundings(vec3 direction, float softness)</c></term><description>The grey light from all around, 0 as in a mirror, 1 as on plaster.</description></item>
+///         <item><term><c>Reflected reflect_light(vec3 color, float roughness, float metalness, vec3 point, vec3 normal, float sun)</c></term><description>What a material makes of all this light, the lamps included: <c>scattered</c>, <c>mirrored</c>, and <c>share</c>, how much of the light is mirrored.</description></item>
 ///     </list>
 /// </remarks>
 public abstract record LookPass
@@ -116,23 +140,39 @@ public abstract record LookPass
         get;
         init;
     }
+
+    /// <summary>Whether the shader calculates with the sun, its shadows and the lamps of the level. Shadows are only drawn when some pass of the view wants them.</summary>
+    public bool WithLight
+    {
+        get;
+        init;
+    }
 }
 
 /// <summary>Draws all faces of the level that look towards the viewer.</summary>
 /// <remarks>
-///     Without a <see cref="LookPass.Shader" /> they come into the picture with their images and in the light, whatever else is set here.
+///     Without a <see cref="LookPass.Shader" /> they come into the picture as in the look <see cref="ViewLooks.Materials" />, whatever else is set here.
 ///     The shader can also use:
 ///     <list type="table">
 ///         <item><term><c>vec3 color</c></term><description>That of the material, with <see cref="WithImages" /> that of its image, without light.</description></item>
 ///         <item><term><c>vec3 normal</c></term><description>Where the face looks to.</description></item>
 ///         <item><term><c>float depth</c></term><description>How far away this point is, in metres along the direction of the view.</description></item>
 ///         <item><term><c>float part, whole</c></term><description>Numbers of the block, and of the copy or living thing that it is in. Together they are different for any two blocks.</description></item>
+///         <item><term><c>vec3 point</c></term><description>The same as a point of the level.</description></item>
+///         <item><term><c>float roughness, metalness, glow, transparency</c></term><description>Of the material, see <see cref="Materials.MaterialSurface" />.</description></item>
+///         <item><term><c>vec3 bent_normal</c></term><description><c>normal</c>, with <see cref="WithImages" /> as the bumps of the material have it.</description></item>
 ///         <item><term><c>vec4 surface()</c></term><description>All of these except the colour, for a target with the format <c>R32G32B32A32Float</c>.</description></item>
 ///     </list>
 /// </remarks>
 public sealed record FacePass : LookPass
 {
-    /// <summary>Whether <c>color</c> comes from the images. It takes a pass per image.</summary>
+    public LookFaces Which
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Whether <c>color</c> and <c>bent_normal</c> come from the images. It takes a pass per image.</summary>
     public bool WithImages
     {
         get;

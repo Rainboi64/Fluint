@@ -30,7 +30,7 @@ public sealed class CommanderTests : IDisposable
 
     public CommanderTests(ITestOutputHelper output)
     {
-        (_output, _lab) = (output, new WindowLab(_questions, true));
+        (_output, _lab) = (output, new WindowLab(_questions, commander: true));
     }
 
     private MapController Map => _lab.Map;
@@ -329,7 +329,7 @@ public sealed class CommanderTests : IDisposable
 
     private Vector2 Middle(LevelView view)
     {
-        var pane = Map.State.Panes[view];
+        var pane = Map.State.Panes[view.Id()];
         return new Vector2(pane.Position.X + pane.Size.X / 2, pane.Position.Y + pane.Size.Y / 2);
     }
 

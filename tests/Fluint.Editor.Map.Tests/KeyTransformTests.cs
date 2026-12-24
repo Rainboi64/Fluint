@@ -50,7 +50,7 @@ public class KeyTransformTests
     [Theory]
     [InlineData(LevelView.Top, 1, 0, 2)]
     [InlineData(LevelView.Front, 1, 2, 0)]
-    [InlineData(LevelView.Side, 0, 1, 2)]
+    [InlineData(LevelView.Left, 0, 1, 2)]
     public void GMovesInEveryFlatView(LevelView view, float x, float y, float z)
     {
         using var map = Selected(V(1, 1, 1));
@@ -174,14 +174,14 @@ public class KeyTransformTests
     [Theory]
     [InlineData(LevelView.Top)]
     [InlineData(LevelView.Front)]
-    [InlineData(LevelView.Side)]
+    [InlineData(LevelView.Left)]
     public void RTurnsWithTheMouseAroundTheAxisTheViewLooksAlong(LevelView view)
     {
         using var map = new MapDriver();
         map.Box("a", V(-1, -1, -1), V(1, 1, 1));
         map.Press(Key.LeftSuper, Key.A);
-        var flat = map.Map.ViewOf(view)!;
-        var center = map.Map.State.Panes[view].Position + flat.Size * 0.5f;
+        var flat = map.Map.ViewOf(view.Id())!;
+        var center = map.Map.State.Panes[view.Id()].Position + flat.Size * 0.5f;
         map.Input.MouseLocation = center + new Vector2(0, -60);
         map.Frame();
         map.Press(Key.R);
@@ -278,13 +278,13 @@ public class KeyTransformTests
     {
         using var map = Selected(V(1, 1, 1));
         map.MoveTo(LevelView.Perspective, V(0, 0, 0));
-        var camera = map.Map.ViewOf(LevelView.Perspective)!.Camera;
+        var camera = map.Map.ViewOf(LevelView.Perspective.Id())!.Camera;
         map.Input.Press(MouseButton.Right);
         map.Frame();
         map.Input.Press(Key.S);
         map.Frame(5);
         Assert.False(map.Map.Transform.IsRunning);
-        Assert.NotEqual(camera, map.Map.ViewOf(LevelView.Perspective)!.Camera);
+        Assert.NotEqual(camera, map.Map.ViewOf(LevelView.Perspective.Id())!.Camera);
         map.Input.Release(MouseButton.Right); // S is still down.
         map.Frame(3);
         Assert.False(map.Map.Transform.IsRunning);

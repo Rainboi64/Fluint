@@ -39,7 +39,11 @@ The [looks](../../docs/articles/view-looks.md): a picture of every look from all
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --looks pictures --project folder --level levels/house.level
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --looks pictures --level tests/Fluint.Editor.Map.Speed/levels/edges.json
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --times --project folder --level levels/house.level
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --white
 ```
+
+`--white` looks at a white block in the look Materials and says whether red, green and blue are the same on every side: Fluint's own light
+has no colour.
 
 | | |
 |---|---|

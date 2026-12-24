@@ -64,12 +64,7 @@ internal sealed class Camera
     /// <summary>The directions of an orthographic view: right, up and away from the viewer.</summary>
     public static (Double3 Right, Double3 Up, Double3 Forward) Axes(LevelView view)
     {
-        return view switch
-        {
-            LevelView.Top => (new Double3(1, 0, 0), new Double3(0, 0, -1), new Double3(0, -1, 0)),
-            LevelView.Front => (new Double3(1, 0, 0), new Double3(0, 1, 0), new Double3(0, 0, -1)),
-            _ => (new Double3(0, 0, 1), new Double3(0, 1, 0), new Double3(1, 0, 0))
-        };
+        return LevelViews.Axes(view);
     }
 
     public Double3 ToView(Double3 world)

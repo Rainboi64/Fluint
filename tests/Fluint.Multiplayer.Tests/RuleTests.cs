@@ -6,6 +6,7 @@
 
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
 using Xunit;
 
 namespace Fluint.Multiplayer.Tests;
@@ -258,7 +259,7 @@ public sealed class RuleTests
         var second = world.Join("Ann");
         var version = second.Level.Sharing!.Version;
         ann.Session.Selection = LevelSelection.Of(World.Id(ann.Level, "crate"));
-        ann.Session.Cameras["top"] = new LevelCamera(new(1, 2, 3), new(0, 0, 0), 2);
+        ann.Session.Cameras["1"] = new LevelCamera(new(1, 2, 3), new(0, 0, 0), 2);
         world.Settle();
 
         var seen = second.Level.Sharing.Find(ann.Number)!;
@@ -268,6 +269,20 @@ public sealed class RuleTests
         Assert.Equal(["Hana", "Ann", "Ann 2"], second.Level.Sharing.People.Select(person => person.Name));
         Assert.Equal(3, second.Level.Sharing.People.Select(person => person.Color).Distinct().Count());
         Assert.Equal("Ann's agent", seen.NameOf(true));
+
+        // They see the direction of the view that was used last, whatever number it has over there.
+        var map = ann.Map;
+        map.Views["7"] = new MapViewInfo(LevelView.Perspective);
+        map.ActiveView = "7";
+        ann.Session.Cameras["7"] = new LevelCamera(new(4, 5, 6), new(0, 1, 0), 60) { View = LevelView.Perspective };
+        world.Settle();
+        seen = second.Level.Sharing.Find(ann.Number)!;
+        Assert.Equal(("perspective", ann.Session.Cameras["7"]), (seen.Presence.View, seen.Presence.Camera));
+        map.Views["9"] = new MapViewInfo(LevelView.Back);
+        map.ActiveView = "9";
+        ann.Session.Cameras["9"] = new LevelCamera(new(4, 5, 6), new(4, 5, 6), 0.5f);
+        world.Settle();
+        Assert.Equal("back", second.Level.Sharing.Find(ann.Number)!.Presence.View);
 
         version = second.Level.Sharing.Version;
         world.Settle();

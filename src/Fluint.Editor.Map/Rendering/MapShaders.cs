@@ -6,7 +6,7 @@
 
 namespace Fluint.Editor.Map.Rendering;
 
-/// <summary>The shaders for lines, for faces with an image, and for things that there are many of. Other faces use the shaders for coloured triangles that come with every backend.</summary>
+/// <summary>The shaders for lines and for things that there are many of. The faces of blocks have theirs in <see cref="LookShaders" />, and what the editor lays over them uses the shaders for coloured triangles that come with every backend.</summary>
 /// <remarks>
 ///     A graphics card draws lines exactly one pixel wide and with jagged edges. So every line is a thin rectangle here:
 ///     six corners that the first shader calculates from the two ends, and the second one fades its long sides.
@@ -183,7 +183,7 @@ internal static class MapShaders
     // The colour of a face, for things that have one. It gives a face that this draw call is not about no size at all.
     private const string ThingFace =
         """
-        STRUCTURED_BUFFER(3, u_looks); // per material: colour, 1 when it has an image
+        STRUCTURED_BUFFER(3, u_looks); // two per material: colour, 1 when it has an image; roughness, metalness, glow, transparency
 
         VARYING(0) out vec2 v_uv;
         VARYING(1) flat out vec4 v_color;
@@ -191,17 +191,24 @@ internal static class MapShaders
         VARYING(2) flat out vec3 v_normal;
         VARYING(3) out float v_depth;
         VARYING(4) flat out vec2 v_numbers;
+        VARYING(5) flat out vec4 v_values;
         #endif
 
         const vec4 nothing = vec4(2.0, 2.0, 2.0, 1.0);
 
         bool has_color(int thing, float material)
         {
+            float mode = STRUCTURED_LOAD(u_things, thing + 3).y;
+            #ifdef LOOK
+            v_values = mode > 0.5 ? vec4(1.0, 0.0, 0.0, 0.0) : STRUCTURED_LOAD(u_looks, int(material) * 2 + 1);
+            if (!is_wanted(material, v_values.w)) {
+                return false;
+            }
+            #endif
             #ifdef ALL_FACES
             return true;
             #endif
-            float mode = STRUCTURED_LOAD(u_things, thing + 3).y;
-            float image = mode > 0.5 ? 0.0 : STRUCTURED_LOAD(u_looks, int(material)).w * material;
+            float image = mode > 0.5 ? 0.0 : STRUCTURED_LOAD(u_looks, int(material) * 2).w * material;
             return image == u_first.y;
         }
 
@@ -212,7 +219,7 @@ internal static class MapShaders
             if (mode > 1.5) {
                 return color;
             }
-            vec3 own = u_first.y > 0.5 ? u_tint.rgb : mode > 0.5 ? color.rgb : STRUCTURED_LOAD(u_looks, int(material)).rgb;
+            vec3 own = u_first.y > 0.5 ? u_tint.rgb : mode > 0.5 ? color.rgb : STRUCTURED_LOAD(u_looks, int(material) * 2).rgb;
             #ifdef LOOK
             return vec4(own, 1.0);
             #endif
@@ -244,6 +251,7 @@ internal static class MapShaders
             v_normal = vec3(0.0);
             v_depth = 0.0;
             v_numbers = vec2(0.0);
+            v_values = vec4(0.0);
             #endif
             if (item >= int(block.z)) {
                 return;
@@ -313,6 +321,7 @@ internal static class MapShaders
             v_normal = vec3(0.0);
             v_depth = 0.0;
             v_numbers = vec2(0.0);
+            v_values = vec4(0.0);
             #endif
             if (item >= int(block.z)) {
                 return;
@@ -355,21 +364,6 @@ internal static class MapShaders
         void main()
         {
             out_color = v_color;
-        }
-        """;
-
-    public const string ThingImagePixel =
-        """
-        TEXTURE_2D(4, u_image);
-
-        VARYING(0) in vec2 v_uv;
-        VARYING(1) flat in vec4 v_color;
-
-        layout(location = 0) out vec4 out_color;
-
-        void main()
-        {
-            out_color = vec4(texture(u_image, v_uv).rgb * v_color.rgb, 1.0);
         }
         """;
 
@@ -437,52 +431,6 @@ internal static class MapShaders
             line_whole = block.y + 1.0;
             #endif
             draw_line(from, to, STRUCTURED_LOAD(u_things, thing + 3).x, place.w, VERTEX_ID % 6);
-        }
-        """;
-
-    /// <summary>
-    ///     A face with an image. The place is calculated exactly as for faces without one, because the tint of the selection is
-    ///     drawn over both and must land on the same depth. The light is that of <see cref="Palette.Shade" />.
-    /// </summary>
-    public const string SkinVertex =
-        """
-        layout(location = 0) in vec3 i_position;
-        layout(location = 1) in vec2 i_uv;
-        layout(location = 2) in vec3 i_normal;
-
-        UNIFORM_BLOCK(0, SkinConstants) {
-            mat4 model;
-            mat4 view;
-            mat4 projection;
-            vec4 u_tint;
-            vec4 u_light; // direction, and the light that is everywhere
-            vec4 u_shade; // how much the direction counts, how much east does, the darkest
-        };
-
-        VARYING(0) out vec2 v_uv;
-        VARYING(1) out vec3 v_color;
-
-        void main()
-        {
-            float light = u_light.w + u_shade.x * dot(i_normal, u_light.xyz) + u_shade.y * i_normal.x;
-            v_uv = i_uv;
-            v_color = u_tint.rgb * clamp(light, u_shade.z, 1.0);
-            gl_Position = projection * view * model * vec4(i_position, 1.0);
-        }
-        """;
-
-    public const string SkinPixel =
-        """
-        TEXTURE_2D(0, u_image);
-
-        VARYING(0) in vec2 v_uv;
-        VARYING(1) in vec3 v_color;
-
-        layout(location = 0) out vec4 out_color;
-
-        void main()
-        {
-            out_color = vec4(texture(u_image, v_uv).rgb * v_color, 1.0);
         }
         """;
 }

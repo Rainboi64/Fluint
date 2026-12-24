@@ -431,6 +431,17 @@ public static class CommandBinder
             return parsed;
         }
 
+        foreach (var value in type is null ? Array.Empty<object>() : Enum.GetValues(type))
+        {
+            foreach (var name in AlsoNamedAttribute.Of((Enum)value))
+            {
+                if (CommandNaming.Normalize(name) == wanted)
+                {
+                    return value;
+                }
+            }
+        }
+
         throw Invalid(parameter, $"'{word}' is not one of: {string.Join(", ", parameter.EnumValues)}");
     }
 

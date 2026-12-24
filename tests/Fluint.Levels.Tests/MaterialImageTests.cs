@@ -581,6 +581,49 @@ public sealed class MaterialImageTests : IDisposable
                   """);
     }
 
+    [Fact]
+    public void GltfAndObjSayHowAMaterialReflectsAndGlows()
+    {
+        Write("bumps", Png(2, 2, (_, _) => (128, 128, 255, 255)));
+        Materials.Make(Values("lamp", ("surface.color", "#ff0000"), ("surface.roughness", "0.25"), ("surface.metalness", "1"), ("surface.glow", "4"), ("surface.transparency", "0.5"),
+            ("surface.normal", "textures/bumps.png"), ("surface.width", "2"), ("surface.height", "0.5")), "tester");
+        _level.Do("""{"op": "create_box", "name": "lamp", "min": [0,0,0], "max": [2,2,2], "material": "lamp"}""");
+        _level.Do("""{"op": "create_box", "name": "plain", "min": [4,0,0], "max": [6,2,2], "material": "paint"}""");
+
+        var result = _host.Export.Export(_level.Document, "gltf", new LevelExportOptions("level"));
+        Assert.Empty(result.Warnings);
+        Assert.Equal(["level.gltf", "level.bin", "level.bumps.png"], result.Files.Select(file => file.Name));
+        var materials = Save(result, folder => ModelRoot.Load(Path.Combine(folder, "level.gltf"))).LogicalMaterials.ToDictionary(material => material.Name);
+        var lamp = materials["lamp"];
+        Assert.Equal((1f, 0.25f), ((float)lamp.FindChannel("MetallicRoughness")!.Value.Parameters[0].Value, (float)lamp.FindChannel("MetallicRoughness")!.Value.Parameters[1].Value));
+        Assert.Equal((AlphaMode.BLEND, 0.5f), (lamp.Alpha, lamp.FindChannel("BaseColor")!.Value.Color.W));
+        Assert.NotNull(lamp.FindChannel("Normal")!.Value.Texture);
+        Assert.Null(lamp.FindChannel("BaseColor")!.Value.Texture);
+        var json = System.Text.Encoding.UTF8.GetString(result.Files[0].Content);
+        Assert.Contains("\"emissiveStrength\"", json);
+
+        // As before for everything that says nothing.
+        var paint = materials["paint"];
+        Assert.Equal((0f, 1f), ((float)paint.FindChannel("MetallicRoughness")!.Value.Parameters[0].Value, (float)paint.FindChannel("MetallicRoughness")!.Value.Parameters[1].Value));
+        Assert.Equal(AlphaMode.OPAQUE, paint.Alpha);
+
+        var library = System.Text.Encoding.UTF8.GetString(_host.Export.Export(_level.Document, "obj").Files[1].Content);
+        Assert.Contains("norm level.bumps.png\nPr 0.25\nPm 1\nd 0.5\nKe 4 0 0\n", library);
+        Assert.Single(library.Split('\n'), line => line.StartsWith("Pr "));
+    }
+
+    [Fact]
+    public void AnImageOfBumpsIsReadLikeOneOfColours()
+    {
+        Write("bumps", Png(2, 2, (_, _) => (128, 128, 255, 255)));
+        Materials.Make(Values("wall", ("surface.normal", "textures/bumps.png")), "tester");
+        Assert.Null(Images.Load("wall"));
+        Assert.Equal((2, 2), (Images.Load("wall", MaterialImageKind.Normal)!.Pixels!.Width, Images.Load("wall", MaterialImageKind.Normal)!.Pixels!.Height));
+
+        File.Delete(Path.Combine(_folder, "textures/bumps.png"));
+        Assert.Contains("textures/bumps.png", WaitFor(() => Images.Find("wall", MaterialImageKind.Normal) is { Problem: not null } image ? image : null).Problem);
+    }
+
     private static T Save<T>(LevelExportResult result, Func<string, T> read)
     {
         var folder = Directory.CreateTempSubdirectory("fluint-export-").FullName;

@@ -32,15 +32,18 @@ public class RenderingTests
     [Theory]
     [InlineData(LevelView.Top, 40, 60)] // x to the right, z down: the box is at the upper left
     [InlineData(LevelView.Front, 40, 200)] // x to the right, y up: lower left
-    [InlineData(LevelView.Side, 40, 200)] // z to the right, y up: lower left
+    [InlineData(LevelView.Left, 40, 200)] // z to the right, y up: lower left
+    [InlineData(LevelView.Bottom, 40, 200)] // from below, x to the right, z up: lower left
+    [InlineData(LevelView.Back, 200, 200)] // from behind, x to the left, y up: lower right
+    [InlineData(LevelView.Right, 200, 200)] // z to the left, y up: lower right
     public void ViewsAreTheRightWayRound(LevelView view, int x, int y)
     {
         using var level = new Level();
         level.Do("""{"op": "create_box", "name": "box", "min": [0,0,0], "max": [4,4,4], "material": "red"}""");
         var image = Draw(level, new LevelViewOptions { View = view, Width = 240, Height = 240, Focus = new LevelBounds(Vector3.Zero, new Vector3(10, 10, 10)) });
         Assert.True(IsColored(image, x, y));
-        Assert.False(IsColored(image, 200, 240 - y));
-        Assert.False(IsColored(image, 200, y));
+        Assert.False(IsColored(image, 240 - x, 240 - y));
+        Assert.False(IsColored(image, 240 - x, y));
         Assert.False(IsColored(image, x, 240 - y));
     }
 
@@ -115,7 +118,7 @@ public class RenderingTests
     [Theory]
     [InlineData(LevelView.Top)]
     [InlineData(LevelView.Front)]
-    [InlineData(LevelView.Side)]
+    [InlineData(LevelView.Left)]
     [InlineData(LevelView.Perspective)]
     public void AnEmptyLevelAndTinyPicturesWork(LevelView view)
     {

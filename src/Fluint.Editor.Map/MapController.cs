@@ -46,8 +46,8 @@ public sealed class MapController : IMapContext
     private readonly Func<IEnumerable<IMapTool>> _tools;
     private readonly LevelWorkspace _workspace;
     private IMapTool? _activeTool;
-    private LevelView? _captured;
-    private LevelView? _touched;
+    private string? _captured;
+    private string? _touched;
     private double _sinceTouch = double.MaxValue;
     private LevelDocument? _document;
     private long _frame;
@@ -84,7 +84,7 @@ public sealed class MapController : IMapContext
         Keys = keys ?? new MapKeys();
         Editor = editor;
         Documents = documents;
-        Scene = new MapScene(triangulator);
+        Scene = new MapScene(triangulator) { FormOf = name => FormOf(name) };
         Actions = new MapActions(this);
         Edit = new EditMode(this, texts);
         Inside = new InsideGroup(this, texts);
@@ -226,14 +226,28 @@ public sealed class MapController : IMapContext
     }
 
     /// <summary>The view in which the menu of the selection opens in this frame, because of a right click, or null.</summary>
-    public LevelView? MenuView
+    public string? MenuView
     {
         get;
         private set;
     }
 
+    /// <summary>Lets what is under the mouse fill the space of all views, or brings them all back. Set by the window, which knows what is there.</summary>
+    public Action? Fill
+    {
+        get;
+        set;
+    }
+
+    /// <summary>Where the camera of a view was when this person had the level open the last time, or null. Asked for once per level. Set by the window.</summary>
+    public Func<string, LevelCamera?>? Remembered
+    {
+        get;
+        set;
+    }
+
     /// <summary>The view in which the menu with the looks opens in this frame, because of a click on the words in its corner, or null.</summary>
-    public LevelView? LookMenuView
+    public string? LookMenuView
     {
         get;
         private set;
@@ -248,6 +262,13 @@ public sealed class MapController : IMapContext
         get;
         set;
     }
+
+    /// <summary>What a class of entities has, or null when nobody has described it.</summary>
+    public Func<string, EntityForm?> FormOf
+    {
+        get;
+        internal set;
+    } = _ => null;
 
     /// <summary>Opens a file of the project for the person, with the question about unsaved changes when there has to be one. Set by the window.</summary>
     public Action<string>? OpenFile
@@ -516,9 +537,9 @@ public sealed class MapController : IMapContext
     }
 
     /// <summary>One view as it is now, or null when it is not shown.</summary>
-    public MapView? ViewOf(LevelView kind)
+    public MapView? ViewOf(string id)
     {
-        return State.Panes.TryGetValue(kind, out var pane) ? ViewOf(kind, pane.Size) : null;
+        return State.Panes.TryGetValue(id, out var pane) ? ViewOf(id, pane.Size) : null;
     }
 
     /// <summary>One frame: takes over what others did to the level, then hands out the input.</summary>
@@ -527,7 +548,7 @@ public sealed class MapController : IMapContext
     /// <param name="over">The view the mouse is over, or null when it is over something else, such as a list or a menu.</param>
     /// <param name="keyboard">False while a text field has the keyboard.</param>
     /// <param name="fingers">What happened on the touchpad.</param>
-    public void Update(IInputManager input, double time, LevelView? over, bool keyboard, GestureSnapshot fingers = default)
+    public void Update(IInputManager input, double time, string? over, bool keyboard, GestureSnapshot fingers = default)
     {
         Message = Message with { Age = Message.Age + time };
         if (_frame++ % OperationsRefresh == 0)
@@ -598,10 +619,10 @@ public sealed class MapController : IMapContext
         // Pressed somewhere else, on a list or a border: the views do not react until all buttons are up.
         // What follows the mouse without a button stays in the view where it began.
         var kind = Transform.IsRunning ? Transform.View : _captured ?? (isHeld ? null : under);
-        HasPointer = kind != null && State.Panes.ContainsKey(kind.Value);
+        HasPointer = kind != null && State.Panes.ContainsKey(kind);
         if (HasPointer)
         {
-            State.ActiveView = kind!.Value;
+            State.ActiveView = kind!;
         }
         else if (State.Panes.Count > 0 && !State.Panes.ContainsKey(State.ActiveView))
         {
@@ -618,7 +639,7 @@ public sealed class MapController : IMapContext
         (MenuView, LookMenuView) = (null, null);
 
         // With Command, scrolling always zooms. While flying, the wheel sets the speed.
-        var takesScroll = HasPointer && under == View.Kind && keyboard && !input.IsCommandHeld() && !_navigation.IsBusy
+        var takesScroll = HasPointer && under == View.Id && keyboard && !input.IsCommandHeld() && !_navigation.IsBusy
                           && (Transform.IsRunning || Ask(tool => tool.TakesScroll(this) ? "yes" : "") == "yes");
         Scroll = _scroll.Update(takesScroll, frame, fingers);
         if (_scroll.IsTaken)
@@ -630,7 +651,7 @@ public sealed class MapController : IMapContext
         // What follows the mouse with no button held leaves the buttons to the view.
         if (!IsDragging || (Transform.IsRunning && Transform.LeavesView))
         {
-            var isIn = HasPointer && (!Transform.IsRunning || under == View.Kind);
+            var isIn = HasPointer && (!Transform.IsRunning || under == View.Id);
             _navigation.Update(State, Session, View, isIn, SelectionBounds?.Center ?? View.Camera.Target, frame, Keys, fingers.IsTouchpadScroll);
             Follow(fingers, input, time, under, pointer, isHeld);
             View = ViewOf(State.ActiveView, pane.Size);
@@ -641,7 +662,7 @@ public sealed class MapController : IMapContext
             }
             else if (_navigation.WasClicked && HasPointer && Ask(tool => tool.GiveUp(this) ? "yes" : "") != "yes")
             {
-                MenuView = View.Kind;
+                MenuView = View.Id;
                 Actions.SelectForMenu(SelectTool.Choices(this, Pick(Pointer), input.IsAltHeld()).FirstOrDefault());
             }
         }
@@ -656,7 +677,7 @@ public sealed class MapController : IMapContext
         // The path at the top of a view is over the level. A drag that ends there belongs to the tool.
         var isClicked = input.IsMouseButtonJustPressed(MouseButton.Left);
         var isFree = HasPointer && (isClicked || (!isHeld && !JustReleased(input)));
-        if (isFree && Inside.StepAt(View.Kind, Pointer) is { } step)
+        if (isFree && Inside.StepAt(View.Id, Pointer) is { } step)
         {
             frame.ConsumeMouse();
             if (isClicked)
@@ -664,10 +685,10 @@ public sealed class MapController : IMapContext
                 Inside.GoTo(step);
             }
         }
-        else if (isFree && Looks?.IsAt(View.Kind, Pointer) == true)
+        else if (isFree && Looks?.IsAt(View.Id, Pointer) == true)
         {
             frame.ConsumeMouse();
-            LookMenuView = isClicked ? View.Kind : null;
+            LookMenuView = isClicked ? View.Id : null;
         }
 
         Ask(tool => { tool.Update(this, frame); return ""; });
@@ -688,7 +709,7 @@ public sealed class MapController : IMapContext
 
     // Like a drag, a gesture belongs to the view where it began. That matters most for the inertia after a swipe, during
     // which the mouse is often on its way to somewhere else.
-    private void Follow(GestureSnapshot fingers, IInputManager input, double time, LevelView? under, Vector2 pointer, bool isHeld)
+    private void Follow(GestureSnapshot fingers, IInputManager input, double time, string? under, Vector2 pointer, bool isHeld)
     {
         _sinceTouch += time;
         if (isHeld)
@@ -726,11 +747,16 @@ public sealed class MapController : IMapContext
                                                                  || input.IsMouseButtonJustReleased(MouseButton.Middle);
     }
 
-    private MapView ViewOf(LevelView kind, Vector2 size)
+    private MapView ViewOf(string id, Vector2 size)
     {
-        var view = MapView.Of(Session, kind, size);
+        if (!Session.Cameras.ContainsKey(id) && Remembered?.Invoke(id) is { } before)
+        {
+            Session.Cameras[id] = before;
+        }
+
+        var view = MapView.Of(Session, id, State.DirectionOf(id), size);
         // Kept, so that a new level does not zoom out by itself with every block that is added.
-        Session.Cameras.TryAdd(MapView.NameOf(kind), view.Camera);
+        Session.Cameras[id] = view.Camera;
         return view;
     }
 

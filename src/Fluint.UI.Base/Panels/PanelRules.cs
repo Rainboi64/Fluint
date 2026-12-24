@@ -11,20 +11,36 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Text.Json;
 using Fluint.Layer.Localization;
 using Fluint.Layer.UI.Panels;
 
 namespace Fluint.UI.Base.Panels;
 
 /// <summary>What is the same whether a panel is drawn or read: ids, labels, limits, and who may use what.</summary>
-internal abstract class PanelRules(string panel, ILocalizationManager language)
+/// <param name="panel">The id of the copy that is shown.</param>
+/// <param name="language">For labels that are not given.</param>
+/// <param name="layout">Asked when the panel wants to know its state or note. It is null in a program that arranges no panels.</param>
+internal abstract class PanelRules(string panel, ILocalizationManager language, Func<IPanelLayout?> layout)
 {
     /// <summary>The longest text a field takes.</summary>
     protected const int LongestText = 1000;
 
     private readonly HashSet<string> _ids = new(StringComparer.Ordinal);
+    // All copies of a panel say the same, so there is one translation.
+    private readonly string _texts = PanelId.PanelOf(panel);
     private int _disabled;
     private int _personOnly;
+
+    public string Panel => panel;
+
+    public JsonElement? State => layout()?.StateOf(panel);
+
+    public JsonElement? Note
+    {
+        get => layout()?.NoteOf(panel);
+        set => layout()?.Note(panel, value);
+    }
 
     protected bool IsEnabled => _disabled == 0;
 
@@ -167,7 +183,7 @@ internal abstract class PanelRules(string panel, ILocalizationManager language)
 
     protected string LabelOf(string id, string? label)
     {
-        return label ?? language.Fetch($"{panel}.{id}", Words(id));
+        return label ?? language.Fetch($"{_texts}.{id}", Words(id));
     }
 
     protected static bool IsWhole<T>() where T : struct, INumber<T>
