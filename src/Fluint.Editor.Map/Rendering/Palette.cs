@@ -84,6 +84,12 @@ internal sealed class Palette(ThemeValues theme)
         return new Vector3((color >> 16) & 255, (color >> 8) & 255, color & 255) / 255f;
     }
 
+    /// <summary>Halfway between two colours.</summary>
+    public static uint Between(uint a, uint b)
+    {
+        return (((a ^ b) & 0xFEFEFE) >> 1) + (a & b);
+    }
+
     /// <summary>A colour in the light of the 3D view, which only depends on the direction, so that edges can be told apart.</summary>
     public static Vector3 Shade(Vector3 color, Vector3 normal)
     {

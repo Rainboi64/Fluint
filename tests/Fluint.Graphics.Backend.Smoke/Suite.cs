@@ -77,6 +77,7 @@ internal sealed class Suite
         public Matrix Projection;
         public Vector4 Screen;
         public Vector4 Style;
+        public Vector4 Short;
     }
 
     // The same for its faces with an image.

@@ -175,13 +175,23 @@ public sealed class SceneObject
         private set;
     }
 
+    /// <summary>For a piece of something living that was changed by hand: which one. Empty for everything else.</summary>
+    public PieceName Piece
+    {
+        get;
+        internal set;
+    }
+
+    /// <summary>The names of the pieces it consists of, each with the first of its <see cref="Points" />. Empty for a block.</summary>
+    internal IReadOnlyList<(int First, string Name)> Parts => _copied?.Parts ?? [];
+
     /// <summary>Whether it can be seen and hit, unlike a group or a layer.</summary>
     public bool HasGeometry => Points.Length > 0;
 
     /// <summary>For something that has grown: the name of the piece that one of its <see cref="Points" /> belongs to.</summary>
     internal string? PieceAt(int point)
     {
-        if (Kind != LevelObjectKind.Living || _copied is not { Parts.Length: > 0 } shape)
+        if (Kind is not (LevelObjectKind.Living or LevelObjectKind.Piece) || _copied is not { Parts.Length: > 0 } shape)
         {
             return null;
         }
