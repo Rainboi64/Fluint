@@ -1,0 +1,220 @@
+//
+// DetailsPanel.Living.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.Json;
+using Fluint.Editor.Map.Scene;
+using Fluint.Layer.Levels;
+using Fluint.Layer.UI;
+using Fluint.Layer.UI.Panels;
+
+namespace Fluint.Editor.Map.Panels;
+
+// What has grown from a flow, and one piece of it.
+public sealed partial class DetailsPanel
+{
+    private (string Flow, long Project, PropertyMap Settings) _settingsOf = ("", -1, PropertyMap.Empty);
+
+    private void DrawLiving(IPanelUi ui, MapController map, string key, SceneObject thing)
+    {
+        if (!map.Document.Registry.TryGet<Grown>(thing.Entity, out var grown))
+        {
+            return;
+        }
+
+        var growth = map.Document.Growths.Of(thing.Id);
+        ui.Text(Text("details.living", "Has grown from {0}", grown.Flow), ThemeColor.Muted);
+        ui.Text(growth.IsGrowing ? Text("details.growing", "Growing, {0}", growth.Progress.ToString("0%", CultureInfo.InvariantCulture))
+            : Text("details.pieces", "{0} pieces", growth.Pieces.Length), ThemeColor.Muted);
+        foreach (var problem in map.Document.ContentOf(thing.Entity)?.Problems ?? [])
+        {
+            ui.Text(problem, ThemeColor.Problem);
+        }
+
+        var seed = grown.Seed;
+        if (ui.Number($"seed.{key}", ref seed, label: Text("details.seed", "Seed"), hint: Text("details.seed.hint", "Decides everything that is left to chance. The same number grows the same thing."), step: 1))
+        {
+            Drag(ui, map, new { op = "set_growth", objects = Selection, seed });
+        }
+
+        if (ui.Button("new_seed", Text("details.new_seed", "New seed"), hint: Text("details.new_seed.hint", "Grows it differently. What was changed by hand stays.")))
+        {
+            Run(map, new { op = "set_growth", objects = Selection, new_seed = true });
+        }
+
+        var settings = SettingsOf(grown.Flow);
+        if (settings.Count > 0)
+        {
+            ui.Heading(Text("details.settings", "Settings"));
+        }
+
+        foreach (var (name, usual) in settings)
+        {
+            DrawSetting(ui, map, key, name, usual, grown.Settings[name]);
+        }
+
+        DrawChanges(ui, map, thing, growth);
+    }
+
+    private void DrawSetting(IPanelUi ui, MapController map, string key, string name, string usual, string? own)
+    {
+        var (id, label) = ($"setting.{key}.{name}", Words(name));
+        using var parsed = JsonDocument.Parse(usual);
+        var kind = parsed.RootElement.ValueKind;
+        var json = own ?? usual;
+        switch (kind)
+        {
+            case JsonValueKind.Number when double.TryParse(json, CultureInfo.InvariantCulture, out var number):
+                var value = (float)number;
+                // A whole number as the default says nothing about whether half of it makes sense, so the arrows go by one but a person can type 0.5.
+                if (ui.Number(id, ref value, label: label, step: usual.Contains('.') ? 0.01f : 0.1f))
+                {
+                    Set(Math.Round(value, 4), true);
+                }
+
+                break;
+            case JsonValueKind.True or JsonValueKind.False:
+                var isOn = json == "true";
+                if (ui.Checkbox(id, ref isOn, label))
+                {
+                    Set(isOn, false);
+                }
+
+                break;
+            case JsonValueKind.String:
+                var text = json.StartsWith('"') ? JsonSerializer.Deserialize<string>(json)! : json;
+                if (ui.TextField(id, ref text, label))
+                {
+                    Set(text, false);
+                }
+
+                break;
+        }
+
+        void Set(object value, bool isDragged)
+        {
+            var request = new { op = "set_growth", objects = Selection, settings = new Dictionary<string, object> { [name] = value } };
+            if (isDragged)
+            {
+                Drag(ui, map, request);
+            }
+            else
+            {
+                Run(map, request);
+            }
+        }
+    }
+
+    // The piece that was clicked with Alt, and those that are not what the flow says.
+    private void DrawChanges(IPanelUi ui, MapController map, SceneObject thing, Growth growth)
+    {
+        if (map.Piece is { } piece)
+        {
+            // A piece that is a copy of a prefab consists of several parts, named after it.
+            var name = piece.Name;
+            while (!growth.TryFind(name, out _) && name.LastIndexOf('/') is > 0 and var slash)
+            {
+                name = name[..slash];
+            }
+
+            ui.Heading(name);
+            using (ui.Columns(2))
+            {
+                if (ui.Button("change_piece", Text("details.change_piece", "Change this piece"), hint: Text("details.change_piece.hint", "Makes it an object of its own in the tree of objects, which stays as you make it when the rest grows again.")))
+                {
+                    if (Change(new { op = "change_piece", @object = thing.Id.ToString(), pieces = new[] { name } }) && map.Document.Growths.ChangeOf(thing.Id, new PieceName(name)) is { } changed)
+                    {
+                        map.Session.Selection = LevelSelection.Of(map.Document.IdOf(changed));
+                    }
+                }
+
+                if (ui.Button("remove_piece", Text("details.remove_piece", "Remove this piece")))
+                {
+                    Change(new { op = "change_piece", @object = thing.Id.ToString(), pieces = new[] { name }, removed = true });
+                    map.Piece = null;
+                }
+            }
+        }
+        else
+        {
+            ui.Text(Text("details.pick_piece", "Alt and a click choose one piece of it."), ThemeColor.Muted);
+        }
+
+        if (map.Document.Growths.LostText(thing.Entity) is { } lost)
+        {
+            ui.Text(lost, ThemeColor.Problem);
+            if (ui.Button("forget_lost", Text("details.forget_lost", "Forget these changes")))
+            {
+                Change(new { op = "bring_back_piece", @object = thing.Id.ToString(), pieces = growth.Lost.Select(name => name.Path) });
+            }
+        }
+
+        var changes = map.Document.MembersOf(thing.Entity).Count;
+        if (changes > 0 && ui.Button("bring_back_all", Text("details.bring_back_all", "Undo all changes by hand ({0})", changes), hint: Text("details.bring_back_all.hint", "All pieces grow as the flow says again, also those that were removed.")))
+        {
+            Change(new { op = "bring_back_piece", @object = thing.Id.ToString() });
+        }
+
+        bool Change(object request)
+        {
+            return map.ExecuteJson(LevelJson.Serialize(request)) != null;
+        }
+    }
+
+    private void DrawPiece(IPanelUi ui, MapController map, string key, SceneObject item)
+    {
+        if (!map.Document.Registry.TryGet<ByHand>(item.Entity, out var by) || map.Document.GroupOf(item.Entity) is not { } thing)
+        {
+            return;
+        }
+
+        var (name, id) = (map.Document.NameOf(thing), map.Document.IdOf(thing).ToString());
+        ui.Text(Text("details.piece", "The piece \"{0}\" of {1}, changed by hand", by.Piece.Path, name), ThemeColor.Muted);
+        if (!map.Document.Growths.TryGetPiece(item.Entity, out _, out _))
+        {
+            ui.Text(Text("details.piece.lost", "It does not grow any more. The change is kept and comes back when the piece does."), ThemeColor.Problem);
+        }
+        else if (by.IsRemoved)
+        {
+            ui.Text(Text("details.piece.removed", "It is removed."), ThemeColor.Muted);
+        }
+        else if (item.Faces.Length > 0 && !map.Document.Registry.Has<PrefabLink>(item.Entity))
+        {
+            var material = item.Faces[0].Material;
+            if (ui.Choice($"piece_material.{key}", ref material, Materials(map), Text("details.material", "Material"), true, NoneOr(1)))
+            {
+                Run(map, new { op = "change_piece", @object = id, pieces = new[] { by.Piece.Path }, material = material.Trim() });
+            }
+        }
+
+        if (ui.Button("bring_back", Text("details.bring_back", "Let it grow again"), hint: Text("details.bring_back.hint", "Takes back what was changed by hand.")))
+        {
+            Run(map, new { op = "bring_back_piece", @object = id, pieces = new[] { by.Piece.Path } });
+        }
+    }
+
+    // Asked for on every frame, and it reads a file.
+    private PropertyMap SettingsOf(string flow)
+    {
+        var revision = project?.Revision ?? 0;
+        if (_settingsOf.Flow != flow || _settingsOf.Project != revision)
+        {
+            try
+            {
+                _settingsOf = (flow, revision, flows?.SettingsOf(flow) ?? PropertyMap.Empty);
+            }
+            catch (LevelEditException)
+            {
+                _settingsOf = (flow, revision, PropertyMap.Empty); // Said already by the object itself.
+            }
+        }
+
+        return _settingsOf.Settings;
+    }
+}

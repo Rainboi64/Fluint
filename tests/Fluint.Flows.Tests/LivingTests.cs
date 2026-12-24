@@ -105,7 +105,7 @@ public sealed class LivingTests : IDisposable
 
         var again = documents.Open("levels/garden.level");
         Prefabs.Update(again, TimeSpan.MaxValue);
-        Assert.Equal(Of().Pieces, again.Growths.Of(Level.IdOf(oak)).Pieces);
+        Assert.Equal(Of().Pieces.ToList(), again.Growths.Of(Level.IdOf(oak)).Pieces.ToList());
     }
 
     [Fact]
@@ -145,7 +145,7 @@ public sealed class LivingTests : IDisposable
         var last = Of();
         _host.Do($$"""{"op":"grow","flow":"tree","position":[0,0,0],"seed":3,"settings":{"levels":5,"height":{{4 + 59 % 20}} },"name":"same"}""");
         Grown("same");
-        Assert.Equal(last.Pieces, Of("same").Pieces);
+        Assert.Equal(last.Pieces.ToList(), Of("same").Pieces.ToList());
         Assert.Equal(1, last.Progress);
     }
 
@@ -298,7 +298,7 @@ public sealed class LivingTests : IDisposable
         _host.Do("""{"op":"set_growth","objects":["oak"],"settings":{"levels":2}}""");
         Grown();
         Assert.Null(Of().Problem);
-        Assert.Equal(pieces, Of().Pieces);
+        Assert.Equal(pieces.ToList(), Of().Pieces.ToList());
 
         // One that has never grown has a block in its place.
         _host.Do("""{"op":"grow","flow":"tree","position":[0,0,0],"name":"young"}""");
@@ -311,7 +311,7 @@ public sealed class LivingTests : IDisposable
         {
             Grown();
             Assert.Contains(words, word => Of().Problem!.Contains(word, StringComparison.OrdinalIgnoreCase));
-            Assert.Equal(pieces, Of().Pieces);
+            Assert.Equal(pieces.ToList(), Of().Pieces.ToList());
             var finding = Assert.Single(_host.Packet.GetSingleton<ILevelChecker>().Check(Level, ["living"]).Findings);
             Assert.Equal(["oak"], finding.Objects);
             Assert.Contains(Level.PrefabProblems(), problem => problem.Copy == oak);
@@ -412,7 +412,7 @@ public sealed class LivingTests : IDisposable
         _host.Do(placer.Place("flows/tree.flow", new Vector3(1, 0, 2)).ToJsonString());
         _host.Do(placer.Place("flows/tree.flow", new Vector3(4, 0, 2)).ToJsonString());
         Grown("tree-1");
-        Assert.NotEqual(Of("tree-1").Pieces, Of("tree-2").Pieces); // Each has another seed.
+        Assert.NotEqual(Of("tree-1").Pieces.ToList(), Of("tree-2").Pieces.ToList()); // Each has another seed.
     }
 
     [Fact]

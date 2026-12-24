@@ -103,6 +103,13 @@ public sealed class MapController : IMapContext
         get;
     }
 
+    /// <summary>The piece of something living that was clicked with Alt, while that object is selected.</summary>
+    public (StableId Thing, string Name)? Piece
+    {
+        get => field is { } piece && Session.Selection.Objects is [var only] && only == piece.Thing ? field : null;
+        set;
+    }
+
     /// <summary>What follows the mouse after G, R, S and the like.</summary>
     public KeyTransform Transform
     {
@@ -335,10 +342,11 @@ public sealed class MapController : IMapContext
     // Somebody else removed or broke a file, so nothing the person just did explains the placeholders.
     private void SayPrefabProblem()
     {
-        var problems = Document.PrefabProblems().Select(item => item.Problem).Distinct().ToList();
+        var problems = Document.PrefabProblems().Select(item => item.Problem)
+            .Concat(Document.Objects().Where(Document.Registry.Has<Grown>).Select(Document.Growths.LostText).OfType<string>()).Distinct().ToList();
         if (problems.Count > 0)
         {
-            Say(problems.Count == 1 ? problems[0] : $"{problems[0]} {problems.Count - 1} more prefabs cannot be shown.", true);
+            Say(problems.Count == 1 ? problems[0] : $"{problems[0]} {problems.Count - 1} more problems like this.", true);
             _prefabProblem = Message.Text;
         }
         else if (_prefabProblem != null)

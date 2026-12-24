@@ -28,6 +28,7 @@
         <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\Fluint.Levels.Tests.Extension\Fluint.Levels.Tests.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionModule"/>
+        <Content Include="..\..\samples\flows\tree.flow" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
         <Compile Include="..\Fluint.Levels.Tests\TestHost.cs" Link="TestHost.cs"/>
         <Compile Include="..\Fluint.Levels.Tests\OldLevelFile.cs" Link="OldLevelFile.cs"/>
         <Compile Include="..\..\src\Fluint.Graphics.API.Common\ImageReader.cs" Link="ImageReader.cs"/>

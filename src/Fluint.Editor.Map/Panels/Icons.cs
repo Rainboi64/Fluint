@@ -26,6 +26,10 @@ internal static class Icons
     /// <summary>A block with a filled top: a copy of a prefab.</summary>
     public static readonly PanelIcon Copy = new("copy of a prefab", Block.Lines) { Areas = [Line((0, -8), (7, -4), (0, 0), (-7, -4))] };
 
+    /// <summary>A stem with two leaves: something that has grown.</summary>
+    public static readonly PanelIcon Living = new("living",
+        [Line((0, 8), (0, -1)), Loop((0, 1), (-1, -4), (-7, -6), (-6, -1)), Loop((0, -1), (1, -6), (7, -8), (6, -3))]);
+
     public static readonly PanelIcon Back = new("back", [Line((7, 0), (-7, 0)), Line((-2, -5), (-7, 0), (-2, 5))]);
 
     public static readonly PanelIcon Move = new("move",

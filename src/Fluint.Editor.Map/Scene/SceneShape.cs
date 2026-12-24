@@ -18,17 +18,22 @@ namespace Fluint.Editor.Map.Scene;
 /// <param name="Core">The same without the diamonds, for which there is only the middle. The size of the prefab goes by these.</param>
 /// <param name="Edges">Positions in <paramref name="Points" />.</param>
 /// <param name="Faces">With corners that are positions in <paramref name="Points" />.</param>
-internal sealed record SceneShape(Vector3[] Points, Vector3[] Core, (int From, int To)[] Edges, SceneFace[] Faces)
+/// <param name="Parts">The names of what it consists of, each with the first of its <paramref name="Points" />, in the order of these.</param>
+internal sealed record SceneShape(Vector3[] Points, Vector3[] Core, (int From, int To)[] Edges, SceneFace[] Faces, (int First, string Name)[] Parts)
 {
+    public static readonly SceneShape Nothing = new([], [], [], [], []);
+
     public static SceneShape Of(PrefabContent content, ISolidTriangulator triangulator)
     {
         var (points, core, edges, faces) = (new List<Vector3>(), new List<Vector3>(), new List<(int, int)>(), new List<SceneFace>());
+        var parts = new List<(int, string)>();
         var hasMarkers = false;
         foreach (var piece in content.Pieces.Where(piece => !piece.IsHidden))
         {
             var part = new SceneObject { Id = piece.Id, Entity = default };
             part.Update(piece.Solid != null ? LevelObjectKind.Solid : LevelObjectKind.Entity, piece.Solid, piece.Pose, triangulator);
             var first = points.Count;
+            parts.Add((first, piece.Name));
             var isMarker = piece.Role != null;
             hasMarkers |= piece.Solid == null;
             points.AddRange(part.Points);
@@ -38,6 +43,6 @@ internal sealed record SceneShape(Vector3[] Points, Vector3[] Core, (int From, i
         }
 
         var all = points.ToArray();
-        return new SceneShape(all, hasMarkers ? [.. core] : all, [.. edges], [.. faces]);
+        return new SceneShape(all, hasMarkers ? [.. core] : all, [.. edges], [.. faces], [.. parts]);
     }
 }

@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
@@ -28,7 +29,9 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     private readonly Dictionary<StableId, SceneObject> _objects = [];
     private readonly HashSet<StableId> _seen = [];
     // Calculated once for all copies. Forgotten together with the content, so nobody has to clean up.
-    private readonly ConditionalWeakTable<PrefabContent, SceneShape> _shapes = [];
+    private readonly ConditionalWeakTable<PrefabContent, Task<SceneShape>> _shapes = [];
+    // Large things that grow are cut into triangles on another thread. Until then they look as they did.
+    private readonly List<Task> _waiting = [];
     private Dictionary<StableId, MaterialLook> _looks = [];
     private LevelDocument? _document;
     private List<SceneObject> _ordered = [];
@@ -81,11 +84,12 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         }
 
         // The content of a prefab can change without a change in the level.
-        if (document.ContentRevision == _revision)
+        if (document.ContentRevision == _revision && !_waiting.Exists(task => task.IsCompleted))
         {
             return false;
         }
 
+        _waiting.Clear();
         _revision = document.ContentRevision;
         if (document.Prefabs.Version != _prefabs)
         {
@@ -122,7 +126,14 @@ public sealed class MapScene(ISolidTriangulator triangulator)
 
             if (document.ContentOf(entity) is { } content)
             {
-                item.UpdateCopy(_shapes.GetValue(content, inside => SceneShape.Of(inside, triangulator)), document.PoseOf(entity), document.KindOf(entity));
+                var kind = document.KindOf(entity);
+                var shape = _shapes.GetValue(content, inside => ShapeOf(inside, kind));
+                if (!shape.IsCompleted)
+                {
+                    _waiting.Add(shape);
+                }
+
+                item.UpdateCopy(shape.IsCompleted ? shape.Result : null, document.PoseOf(entity), kind);
             }
             else
             {
@@ -164,6 +175,12 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         }
 
         return true;
+    }
+
+    private Task<SceneShape> ShapeOf(PrefabContent content, LevelObjectKind kind)
+    {
+        const int many = 200;
+        return kind == LevelObjectKind.Living && content.Pieces.Length > many ? Task.Run(() => SceneShape.Of(content, triangulator)) : Task.FromResult(SceneShape.Of(content, triangulator));
     }
 
     /// <summary>The box around objects; a group stands for what is in it.</summary>

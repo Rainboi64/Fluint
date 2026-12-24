@@ -44,7 +44,8 @@ public sealed class MapMenu(MapController map, ILocalizationManager? texts, Acti
         // It writes a file and asks for a name, so it is not for agents. They have the operation make_prefab.
         Entry("make_prefab", "Make prefab...", MapKeys.MakePrefab, makePrefab, map.Actions.HasSelection, true, true),
         Entry("open_prefab", "Open prefab", MapKeys.OpenPrefab, map.Actions.OpenPrefab, map.Actions.SelectedPrefab != null),
-        Entry("detach_copy", "Detach copy", MapKeys.DetachCopy, map.Actions.DetachCopy, map.Actions.CanDetach)
+        Entry("detach_copy", "Detach copy", MapKeys.DetachCopy, map.Actions.DetachCopy, map.Actions.CanDetach),
+        Entry("make_plain", "Make plain blocks", MapKeys.MakePlain, map.Actions.MakePlain, map.Actions.CanMakePlain)
     ];
 
     /// <summary>Shows the menu of the selection in a panel, and does what was chosen.</summary>
