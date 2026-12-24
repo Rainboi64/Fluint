@@ -272,12 +272,11 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
             return found;
         }
 
-        var names = MapWindow.NamesOf(map.Document.Sessions);
         foreach (var session in map.Document.Sessions.Where(session => session != map.Session))
         {
             foreach (var id in session.Selection.Objects)
             {
-                found.TryAdd(id, names[session]);
+                found.TryAdd(id, map.Others.NameOf(session));
             }
         }
 

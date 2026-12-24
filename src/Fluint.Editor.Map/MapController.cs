@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Fluint.Editor.Map.Others;
 using Fluint.Editor.Map.Scene;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Ecs;
@@ -88,6 +89,7 @@ public sealed class MapController : IMapContext
         Edit = new EditMode(this, texts);
         Inside = new InsideGroup(this, texts);
         Transform = new KeyTransform(texts);
+        Others = new OthersHere(this, texts);
         Follows = new FollowActions(this, texts);
         View = new MapView(LevelView.Top, new LevelCamera(Vector3.Zero, Vector3.Zero, 0.02f), new Vector2(1, 1));
         EnsureLevel();
@@ -146,6 +148,12 @@ public sealed class MapController : IMapContext
 
     /// <summary>What follows the mouse after G, R, S and the like.</summary>
     public KeyTransform Transform
+    {
+        get;
+    }
+
+    /// <summary>Who else works in the level, and how the views show that.</summary>
+    public OthersHere Others
     {
         get;
     }
@@ -479,6 +487,7 @@ public sealed class MapController : IMapContext
     /// <summary>Draws the marks of whoever has the input over one view.</summary>
     public void Draw(IMapPainter painter)
     {
+        Others.Draw(painter); // First, so that it is behind everything the person can grab.
         Edit.Draw(painter);
         if (Transform.IsRunning)
         {
@@ -533,6 +542,7 @@ public sealed class MapController : IMapContext
         }
 
         Scene.Update(Document);
+        Others.Update(LevelWork.Now, time);
         if (!IsDragging)
         {
             Edit.Check();

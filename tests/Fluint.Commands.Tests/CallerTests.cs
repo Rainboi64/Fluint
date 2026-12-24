@@ -239,4 +239,28 @@ public class CallerTests
 
         Assert.Equal("called by test-agent (session-1)", allowed.Message);
     }
+
+    // ---- names are texts from outside ----
+
+    [Theory]
+    [InlineData("claude-code", "claude-code")]
+    [InlineData(null, "unknown")]
+    [InlineData(" \t\u0000\u200b ", "unknown")]
+    [InlineData("a\r\nb\u001b[31m", "a b[31m")]
+    [InlineData("abc\u202edef", "abcdef")]
+    [InlineData("claude (session-1)", "claude session-1")] // Otherwise it could pass for another agent's session.
+    public void AnAgentsName_IsOneLine_WithoutInvisibleCharacters(string given, string shown)
+    {
+        Assert.Equal(shown, CommandCaller.Agent(given, null).Name);
+    }
+
+    [Fact]
+    public void AnAgentsName_IsCut_AndNeverInTheMiddleOfACharacter()
+    {
+        Assert.Equal(new string('x', CommandCaller.LongestName - 3) + "...", CommandCaller.Agent(new string('x', 100_000), null).Name);
+
+        var name = CommandCaller.Agent("x" + string.Concat(Enumerable.Repeat("\U0001F600", 50)), null).Name;
+        Assert.InRange(name.Length, 1, CommandCaller.LongestName);
+        Assert.DoesNotContain("\uFFFD", string.Concat(name.EnumerateRunes()));
+    }
 }

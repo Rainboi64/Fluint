@@ -218,6 +218,6 @@ internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native 
 
     private uint Color(CanvasColor color, float opacity = 1)
     {
-        return ImGuiTheme.PackedColorOf(color.In(theme), opacity);
+        return ImGuiTheme.PackedColorOf(color.In(theme), opacity * color.Opacity);
     }
 }

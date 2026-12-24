@@ -282,7 +282,7 @@ public sealed class McpHttpTransport : IDisposable
         {
             // The handshake of the older protocol versions: it opens a connection that lasts, named by an id
             // the client repeats on every later request.
-            session = OpenSession();
+            session = OpenSession(ProgramOf(request));
             sessionId = session.Id;
             exchange.Session = sessionId;
             response.Headers["Mcp-Session-Id"] = sessionId;
@@ -291,7 +291,7 @@ public sealed class McpHttpTransport : IDisposable
         {
             // The newer protocol (2026-07-28) has no handshake and no connection: every request stands by
             // itself and carries what the server needs to know. Served by a core that lives for this request.
-            session = CreateSession(null, false);
+            session = CreateSession(null, false, ProgramOf(request));
             lasting = false;
         }
 
@@ -351,7 +351,13 @@ public sealed class McpHttpTransport : IDisposable
         return null;
     }
 
-    private Session OpenSession()
+    /// <summary>The name of the program in its User-Agent header: "Claude" of "Claude/2.1 (macOS)".</summary>
+    private static string ProgramOf(HttpListenerRequest request)
+    {
+        return request.UserAgent?.Trim().Split('/', ' ')[0];
+    }
+
+    private Session OpenSession(string name)
     {
         // Tidy up first: connections nobody used for a long time, then the oldest if there are too many.
         foreach (var (id, candidate) in _sessions)
@@ -368,18 +374,18 @@ public sealed class McpHttpTransport : IDisposable
         }
 
         // The id names the connection, so it is random and unguessable like the token.
-        var session = CreateSession(Guid.NewGuid().ToString("N"), true);
+        var session = CreateSession(Guid.NewGuid().ToString("N"), true, name);
         _sessions[session.Id] = session;
         return session;
     }
 
-    private Session CreateSession(string id, bool lasting)
+    private Session CreateSession(string id, bool lasting, string name)
     {
         var transport = lasting
             ? new StreamableHttpServerTransport { SessionId = id }
             : new StreamableHttpServerTransport { Stateless = true };
 
-        var server = _core.Connect(transport, id, lasting);
+        var server = _core.Connect(transport, id, lasting, name);
         var stop = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
 
         // The server's own loop: it reads what the transport receives and answers through it.

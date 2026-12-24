@@ -146,12 +146,29 @@ The block tool (**B**) builds with the mouse. It is not a part of Edit mode, but
 Points go to the grid, and to earlier points and corners of the face they are nearly in line with; a thin line then shows to which.
 Cmd/Ctrl switches both off. A shape that crosses itself or has no area stays open, and the status bar says why.
 
-**In 3D** one draws on what is under the mouse: the ground, the top of a block, a wall, a slope. The drawing stays in the plane where it began. Once it is closed it
-follows the mouse up without a button, and scrolling goes one grid step at a time. Pulled *into* the block, it cuts a hole of that shape,
-at the far side right through. A click or Enter finishes; it is one undo step.
+**On a block**, in every view, the shape lies on the surface under the mouse: the top, a wall, a slope. In a flat view that is the nearest
+surface facing you, and what counts is what the shape begins over. Then it is pulled, without a button:
 
-**In a flat view** the block is there at once, as deep as the last one. As long as it is the thing just made, scrolling in
-that view changes its depth. Enter ends that, and scrolling zooms again.
+- **up**, out of the surface, it becomes a new block;
+- **down**, into the block, it cuts a hole of that shape, and at the far side it goes right through.
+
+Move the mouse, scroll one grid step at a time, or type a number, with a minus for down (`-0.5`). The number beside the mouse says which
+way it goes: `0.5 m`, `0.5 m deep`, `right through`. A click or Enter finishes, Esc leaves nothing; it is one undo step.
+
+A flat view cannot show the depth, so there the mouse does not change it, only scrolling and digits do. It begins with an inset of one grid
+step, in a thin block with half of its thickness, and after that like the last time. A shape that reaches over the edge of the block cuts what
+there is of it.
+
+Some things cannot be cut: copies of prefabs, what has grown, and nothing can be cut in a shape such as stairs. Then the status bar says why,
+and nothing is built instead.
+
+**On the ground in 3D** the shape is pulled up, or below the ground: `0.5 m down`.
+
+**Beside everything in a flat view** the block is there at once, as deep as the last one. As long as it is the thing just made, scrolling in
+that view or typing a number changes its depth, and past zero, or with a minus, it goes on at the other side of the plane: `0.5 m down` in the top view,
+`0.5 m to the back` in the others. Enter ends that, and scrolling zooms again.
+
+What was just drawn can be changed with its handles. A drag or a click inside it draws on it; **G** moves it.
 
 Lines that are not closed yet are only in the tool: nobody else sees them, and there is nothing to undo. Other tools and agents get
 the same results from the operations `create_prism` and `subtract`, see [outlines](levels.md#outlines).
@@ -177,7 +194,7 @@ fingers are lifted does not count. The view can still be moved: right or middle 
 
 A tool that makes something scrolling can change says so with `TakesScroll`, only while it is making it, and reads whole steps from
 `IMapContext.Scroll`. `GiveUp` is asked when the right button was clicked. For one number that follows the mouse there is `BeginAmount`, which
-does all of that by itself.
+does all of that by itself. Give it a `Start` when it should show something in a view that looks along the direction, and a `Hint` that says what more and less mean.
 
 A tool for Edit mode is an `IMapTool` with `IsForElements`. It is in the tool bar only there, and can be
 [swapped in](module-hot-swap.md) while Fluint runs. The editor draws the block and what is picked. This one moves a face

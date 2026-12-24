@@ -31,35 +31,83 @@ internal sealed record SketchPlane(Vector3 Origin, Vector3 Right, Vector3 Up, Ve
     // Near the horizon one point of the mouse would be a kilometre.
     private const float Farthest = 1000;
 
+    // This far inside of an outline, in points of the screen, it is certain on which side of an edge of a block one is.
+    private const float Inside = 3;
+
+    /// <summary>What it is on: <see cref="Block" />, or something that cannot be cut, such as a copy of a prefab or a tree.</summary>
+    public StableId Thing
+    {
+        get;
+        init;
+    }
+
+    /// <summary>In a flat view the face can be a slope. This is how far it rises above the plane, towards the viewer.</summary>
+    public float Above
+    {
+        get;
+        init;
+    }
+
     /// <summary>The axis of the world it looks along, or null for a slope.</summary>
     public int? Axis => AxisOf(Normal);
 
-    /// <summary>What is under the mouse: the ground, a face of a block, or in a flat view the plane where the last block began.</summary>
+    /// <summary>
+    ///     What is under the mouse: a face of a block, the ground, or in a flat view, where there is nothing, the plane where the last
+    ///     block began. In a flat view it always faces the viewer.
+    /// </summary>
     public static SketchPlane Under(IMapContext context, Vector2 pointer)
     {
         var view = context.View;
-        if (view.IsFlat)
+        var hit = context.PickSurface(pointer);
+        if (view.IsFlat && hit.Id == StableId.None)
         {
             return Through(view.Depth.ToVector() * context.State.LastBlock.Min[(int)view.Depth], -view.Forward);
         }
 
-        var hit = context.PickSurface(pointer);
+        // The mouse is out by a little.
+        var there = new Vector3(MathF.Round(hit.Point.X, 3), MathF.Round(hit.Point.Y, 3), MathF.Round(hit.Point.Z, 3));
         if (hit.Face is not { } face || !context.Document.Registry.TryGetEntity(hit.Id, out var entity) || !context.Document.TryGetSolid(entity, out var solid)
             || !solid.TryGetFace(face, out var side))
         {
-            // On something that is no block, such as a tree, one can draw but not cut. The mouse is out by a little.
-            var normal = hit.Id == StableId.None ? Vector3.UnitY : Vector3.Normalize(hit.Direction);
-            return Through(new Vector3(MathF.Round(hit.Point.X, 3), MathF.Round(hit.Point.Y, 3), MathF.Round(hit.Point.Z, 3)), normal);
+            // On something that is no block, such as a tree, one can draw but not cut.
+            var normal = hit.Id == StableId.None ? Vector3.UnitY : view.IsFlat ? -view.Forward : Vector3.Normalize(hit.Direction);
+            return Through(there, normal) with { Thing = hit.Id };
         }
 
         var pose = context.Document.PoseOf(entity);
         var corners = solid.Corners(side).Select(corner => pose.ToWorld(corner).ToVector3()).ToList();
         var away = pose.DirectionToWorld(solid.Normal(side)).ToVector3();
+        if (view.IsFlat && Vector3.Dot(away, -view.Forward) < 1 - 1e-6f)
+        {
+            var level = Through(there, -view.Forward);
+            return level with
+            {
+                Block = hit.Id, Thing = hit.Id, Face = face, Corners = [.. corners.Select(level.ToPlane).Distinct()],
+                Above = Math.Max(corners.Max(corner => Vector3.Dot(corner - level.Origin, level.Normal)), 0)
+            };
+        }
+
         var lowest = corners.OrderBy(corner => MathF.Round(corner.Y, 3)).ThenBy(corner => corner.X).ThenBy(corner => corner.Z).First();
         // A face can be bent, and then only the place under the mouse is right.
         var isFlat = corners.All(corner => Math.Abs(Vector3.Dot(corner - lowest, away)) < 2e-3f);
-        var plane = Through(isFlat ? lowest : hit.Point, away) with { Block = hit.Id, Face = face };
+        var plane = Through(isFlat ? lowest : hit.Point, away) with { Block = hit.Id, Thing = hit.Id, Face = face };
         return plane with { Corners = [.. corners.Select(plane.ToPlane).Distinct()] };
+    }
+
+    /// <summary>
+    ///     What a shape in a flat view lies on: what is seen just inside of its first corner. The corner itself is often exactly on the
+    ///     edge of a block, where it would be a matter of luck.
+    /// </summary>
+    /// <param name="outline">In the coordinates of this plane, which are also those of the result.</param>
+    public SketchPlane Below(IMapContext context, IReadOnlyList<Vector2> outline)
+    {
+        var (corner, before, after) = (outline[0], outline[^1] - outline[0], outline[1] - outline[0]);
+        var way = Vector2.Normalize(before) + Vector2.Normalize(after);
+        way = way.Length() < 1e-2f ? Vector2.Normalize(new Vector2(-after.Y, after.X)) : Vector2.Normalize(way);
+        way *= Math.Min(context.View.MetresPerPoint(ToWorld(corner)) * Inside, Math.Min(before.Length(), after.Length()) / 4);
+        Double2[] corners = [.. outline.Select(point => new Double2(point.X, point.Y))];
+        var inside = ((Vector2[])[corner + way, corner - way]).Where(point => PolygonMath.Contains(corners, new Double2(point.X, point.Y))).Append(corner).First();
+        return Under(context, context.View.ToScreen(ToWorld(inside)));
     }
 
     public static SketchPlane Through(Vector3 point, Vector3 normal)

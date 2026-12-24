@@ -32,11 +32,19 @@ public sealed partial class BlockTool
     // A hole that goes right through ends this far behind the block, so that no thin skin is left by rounding.
     private const float Behind = 0.01f;
 
+    // A length of a line, or the depth of a block that was just drawn in a flat view.
     private readonly TypedNumber _length = new();
+
+    // The block goes away from the viewer from this plane, not towards them.
+    private (int Axis, float At)? _behind;
     private Vector3? _dot;
     private LevelView? _drawnIn;
     private bool _isClick;
+    private bool _isOverBlock;
     private LevelBounds _lastBlock;
+
+    // How far something was last pulled in a flat view. The next one begins like that. Negative: into a block, infinitely: right through.
+    private float? _lastPull;
     private Outline? _outline;
     private SketchPlane? _plane;
     private Vector2 _pointer;
@@ -76,7 +84,8 @@ public sealed partial class BlockTool
     /// <param name="Before">The newest undo step then. When it still is afterwards, nothing has come of it.</param>
     /// <param name="Block">The block it is drawn on.</param>
     /// <param name="Built">For a height: the box and the outline of what is built. Null when only <paramref name="Block" /> is changed.</param>
-    private sealed record Pull(LevelUndoStep? Before, StableId Block, Func<float, (LevelBounds Box, Outline? Outline)?> Built)
+    /// <param name="Through">In a flat view: this deep it is right through the block. Null when the view shows the depth.</param>
+    private sealed record Pull(LevelUndoStep? Before, StableId Block, Func<float, (LevelBounds Box, Outline? Outline)?> Built, float? Through = null)
     {
         public float Amount
         {
@@ -87,7 +96,7 @@ public sealed partial class BlockTool
 
     public bool TakesScroll(IMapContext context)
     {
-        return _sketch != null ? context.View.Kind == _sketch.View : _drag == Drag.Draw ? _plane == null : _drag == Drag.None && CanScrollDepth(context);
+        return _sketch != null ? context.View.Kind == _sketch.View : _drag == Drag.Draw ? !IsPulled(context) : _drag == Drag.None && CanScrollDepth(context);
     }
 
     public bool GiveUp(IMapContext context)
@@ -242,9 +251,10 @@ public sealed partial class BlockTool
         }
 
         _sketch = null;
-        if (!context.View.IsFlat)
+        var plane = context.View.IsFlat ? sketch.Plane.Below(context, sketch.Outline(bends)) : sketch.Plane;
+        if (IsPulled(context, plane))
         {
-            PullOutline(context, sketch.Plane, points, pointer);
+            PullOutline(context, plane, [.. sketch.Outline(bends).Select(plane.ToWorld)], pointer);
             return;
         }
 
@@ -266,21 +276,78 @@ public sealed partial class BlockTool
         return context.HasPointer && context.View.IsFlat && context.View.Kind == _drawnIn && BoxOf(context) != null;
     }
 
-    // The side that looks at the viewer moves.
-    private static LevelBounds Deeper(IMapContext context, LevelBounds box, InputFrame input)
+    /// <summary>Scrolling goes step by step, digits say it exactly. Past the plane it was drawn on it goes on at the other side.</summary>
+    private void ChangeDepth(IMapContext context, InputFrame input)
     {
-        var depth = (int)context.View.Depth;
-        var sign = -MathF.Sign(context.View.Forward[depth]);
+        var box = BoxOf(context)!.Value;
+        if (context.Scroll != 0)
+        {
+            _length.Clear();
+            Adjust(context, Deeper(context, box, input));
+        }
+        else if (_length.Take(input))
+        {
+            input.ConsumeKeyboard();
+            if (_length.Value is { } typed && Math.Abs(typed) > 1e-4f) // "-" and "0." are on the way to a number.
+            {
+                Adjust(context, WithDepth(context, box, typed));
+            }
+        }
+    }
+
+    private LevelBounds Deeper(IMapContext context, LevelBounds box, InputFrame input)
+    {
         var step = Snapping.ScrollStep(context, input.Raw.IsShiftHeld());
-        var side = sign > 0 ? box.Max[depth] : -box.Min[depth];
-        return Snapping.MoveSide(box, depth, sign, sign * (Snapping.Next(side, 0, step, context.Scroll) - side), 0) is var moved && moved.Size[depth] >= step - 1e-4f
-            ? moved
-            : Snapping.MoveSide(box, depth, sign, sign * (step - box.Size[depth]), 0);
+        var (from, depth) = DepthOf(context, box);
+        var to = Snapping.Next(from + depth, 0, step, context.Scroll) - from;
+        return WithDepth(context, box, Math.Abs(to) < 1e-4f ? MathF.Sign(context.Scroll) * step : to);
+    }
+
+    /// <summary>Where the plane is that a box was drawn on, and how far the box goes from there. Both count towards the viewer.</summary>
+    private (float From, float Depth) DepthOf(IMapContext context, LevelBounds box)
+    {
+        var axis = (int)context.View.Depth;
+        var (near, far) = context.View.Forward[axis] < 0 ? (box.Max[axis], box.Min[axis]) : (-box.Min[axis], -box.Max[axis]);
+        return _behind is var (behind, at) && behind == axis && Math.Abs(at - near) < 1e-4f ? (near, far - near) : (far, near - far);
+    }
+
+    private LevelBounds WithDepth(IMapContext context, LevelBounds box, float depth)
+    {
+        var axis = (int)context.View.Depth;
+        var from = DepthOf(context, box).From;
+        _behind = depth < 0 ? (axis, from) : null;
+        var (low, high) = (Math.Min(from, from + depth), Math.Max(from, from + depth));
+        var (min, max) = (box.Min, box.Max);
+        (min[axis], max[axis]) = context.View.Forward[axis] < 0 ? (low, high) : (0 - high, 0 - low);
+        return new LevelBounds(min, max);
+    }
+
+    private void DrawDepth(IMapContext context, IMapPainter painter, LevelBounds box)
+    {
+        if (painter.View.Kind == context.View.Kind && (CanScrollDepth(context) || (_drag == Drag.Draw && context.View.IsFlat)))
+        {
+            var depth = DepthOf(context, box).Depth;
+            var length = Snapping.Metres(Math.Abs(depth));
+            painter.Label(BoxHandles.Rectangle(painter.View, box).Max + new Vector2(0, 42), painter.View.Kind == LevelView.Top
+                ? depth < 0 ? Down(length) : texts.Text("block.up", "{0} up", length)
+                : depth < 0 ? texts.Text("block.back", "{0} to the back", length) : texts.Text("block.front", "{0} to the front", length), ThemeColor.Accent);
+        }
+    }
+
+    private string Down(string length)
+    {
+        return texts.Text("block.down", "{0} down", length);
     }
 
     // ---------------------------------------------------------------------------------------------------------
-    // Pulling, in 3D
+    // Pulling
     // ---------------------------------------------------------------------------------------------------------
+
+    /// <summary>Whether what is drawn is pulled out of the plane or into it. Beside everything in a flat view it is there at once.</summary>
+    private bool IsPulled(IMapContext context, SketchPlane? plane = null)
+    {
+        return !context.View.IsFlat || (plane ?? _plane) is { } on && on.Thing != StableId.None;
+    }
 
     private void DrawOnPlane(IMapContext context, InputFrame input)
     {
@@ -293,6 +360,20 @@ public sealed partial class BlockTool
         var least = context.GridStep > 0 ? context.GridStep * 0.5f : 0.01f;
         _pointer = input.Pointer;
         _rectangle = Math.Abs(to.X - from.X) < least || Math.Abs(to.Y - from.Y) < least ? null : (from, to);
+        if (!context.View.IsFlat || _rectangle == null)
+        {
+            return;
+        }
+
+        _plane = _plane!.Below(context, [from, new Vector2(to.X, from.Y), to, new Vector2(from.X, to.Y)]);
+        if (IsPulled(context))
+        {
+            context.State.PendingBlock = null;
+        }
+        else
+        {
+            _rectangle = null; // The box is shown instead.
+        }
     }
 
     private void PullRectangle(IMapContext context, Vector2 pointer)
@@ -333,10 +414,7 @@ public sealed partial class BlockTool
         }
 
         Begin(context, plane, corners, hole, height => Request(context, Around(height))!, height => (Around(height), null), pointer);
-        if (hole == null && plane.Block != StableId.None)
-        {
-            context.Say(texts.Text("block.no_hole", "A {0} can be built here, but no hole has that shape.", Shapes.TitleOf(state.Shape).ToLowerInvariant()));
-        }
+        return;
 
         LevelBounds Around(float height)
         {
@@ -365,24 +443,75 @@ public sealed partial class BlockTool
         Func<float, string> build, Func<float, (LevelBounds, Outline?)?> built, Vector2 pointer)
     {
         var (session, block) = (context.Session, plane.Block);
-        var depth = hole == null ? (Breaks: 0, Through: 0, Most: 0) : DepthBelow(context, plane, hole);
-        var isInto = block != StableId.None && context.Document.Registry.TryGetEntity(block, out _);
+        var refusal = WhyNoHole(context, plane, hole);
+        var isInto = refusal == null && block != StableId.None && context.Document.Registry.TryGetEntity(block, out _);
+        var depth = isInto ? DepthBelow(context, plane, hole!) : default;
+        var isFlat = context.View.IsFlat;
         session.Selection = LevelSelection.Empty; // It has nothing to do with it, and would be held for as long as this takes.
-        var pull = _pull = new Pull(session.History.Undo.LastOrDefault(), block, height => height < 0 && isInto ? null : built(height));
+        var pull = _pull = new Pull(session.History.Undo.LastOrDefault(), block, height => height < 0 && isInto ? null : built(height), isFlat ? depth.Through : null);
         context.BeginAmount(new MapAmount
         {
             Label = "sketch",
             Along = plane.Normal,
             Origin = drawn.Aggregate(Vector3.Zero, (sum, point) => sum + point) / drawn.Count,
-            Least = isInto ? -depth.Most : null,
+            Start = isFlat ? FirstAmount(context, isInto, depth.Through, depth.Most) : null,
+            Least = isInto ? -depth.Most : refusal != null ? -Snapping.ScrollStep(context, false) : null,
             Lines = [.. drawn.Select((point, i) => (point, drawn[(i + 1) % drawn.Count]))],
-            Text = height => height < 0 && isInto ? Deep(-height, depth.Through) : Snapping.Metres(height),
+            Text = height => height >= 0 ? Snapping.Metres(height)
+                : isInto ? Deep(-height, depth.Through)
+                : refusal != null ? texts.Text("block.no_cut", "cannot be cut")
+                : Down(Snapping.Metres(-height)),
+            Hint = refusal != null ? texts.Text("block.hint.refused", "Up, or a number: build on it. It cannot be cut")
+                : isInto ? isFlat ? texts.Text("block.hint.into.flat", "Scroll down or type a minus: cut into the block   Scroll up: build on it")
+                    : texts.Text("block.hint.into", "Down, or type a minus: cut into the block   Up: build on it   Scroll: in steps")
+                : texts.Text("block.hint.ground", "Up: how high   Down, or type a minus: below the ground   Scroll: in steps"),
             Request = height =>
             {
                 pull.Amount = height;
-                return height < 0 && isInto ? Hole(block, hole!, plane.Normal, -height, depth.Through) : build(height);
+                if (height >= 0 || refusal == null)
+                {
+                    return height < 0 && isInto ? Hole(plane, hole!, -height, depth.Through) : build(height);
+                }
+
+                // Never a block that nobody asked for instead.
+                context.Say(refusal, true);
+                return null;
             }
         }, pointer);
+    }
+
+    /// <summary>Why nothing can be cut out of what a plane is on, or null when it can, or when there is nothing.</summary>
+    private string? WhyNoHole(IMapContext context, SketchPlane plane, IReadOnlyList<Vector3>? hole)
+    {
+        var document = context.Document;
+        if (!document.Registry.TryGetEntity(plane.Thing, out var entity))
+        {
+            return null;
+        }
+
+        if (plane.Block != StableId.None)
+        {
+            return hole != null ? null : texts.Text("block.no_hole", "No hole can have the shape \"{0}\". Choose a box, or draw the hole with lines.", Shapes.TitleOf(context.State.Shape));
+        }
+
+        return document.Registry.TryGet<PrefabLink>(entity, out var link)
+            ? texts.Text("block.no_hole.copy", "{0} is a copy of the prefab \"{1}\", so nothing can be cut out of it here. Open the prefab to cut all copies of it.", document.NameOf(entity), link.Path)
+            : texts.Text("block.no_hole.living", "{0} has grown and is no block, so nothing can be cut out of it. Turn it into normal objects first.", document.NameOf(entity));
+    }
+
+    /// <summary>
+    ///     Where a flat view begins, which cannot show the depth: like the last time, and the first time one step into the block, but never
+    ///     right through it unasked.
+    /// </summary>
+    private float FirstAmount(IMapContext context, bool isInto, float through, float most)
+    {
+        if (!isInto || most < through || _lastPull > 0)
+        {
+            return _lastPull is > 0 and var up ? up : context.State.LastBlock.Size[(int)context.View.Depth];
+        }
+
+        var deep = -_lastPull ?? Snapping.ScrollStep(context, false);
+        return float.IsInfinity(deep) ? -most : deep < through ? -deep : -through / 2;
     }
 
     /// <summary>Pulls a face of a block out, or pushes it in.</summary>
@@ -412,12 +541,13 @@ public sealed partial class BlockTool
             Least = -depth.Most,
             Lines = [.. corners.Select((point, i) => (point, corners[(i + 1) % corners.Count]))],
             Text = by => by < 0 ? Deep(-by, depth.Through) : Snapping.Metres(by),
+            Hint = texts.Text("block.hint.push", "Down, or type a minus: push it into the block   Up: pull it out   Scroll: in steps"),
             Request = by =>
             {
                 pull.Amount = by;
                 return isStraight && -by < depth.Breaks ? new MoveElementsRequest { Object = name, Faces = FaceSelector.Of(face.Id), By = plane.Normal * by }
                     : by > 0 ? new ExtrudeFacesRequest { Object = name, Faces = FaceSelector.Of(face.Id), Distance = by }
-                    : Hole(plane.Block, corners, plane.Normal, -by, depth.Through);
+                    : Hole(plane, corners, -by, depth.Through);
             }
         }, pointer);
     }
@@ -427,9 +557,12 @@ public sealed partial class BlockTool
         return depth >= through ? texts.Text("block.through", "right through") : texts.Text("block.deep", "{0} deep", Snapping.Metres(depth));
     }
 
-    private static string Hole(StableId block, IReadOnlyList<Vector3> points, Vector3 normal, float depth, float through)
+    private static string Hole(SketchPlane plane, IReadOnlyList<Vector3> outline, float depth, float through)
     {
-        return LevelJson.Serialize(new { op = "subtract", objects = (string[])[block.ToString()], points, by = -normal * (depth >= through ? depth + Behind : depth) });
+        // Seen from the front, nothing of a slope may stay in the way.
+        var points = plane.Above > 0 ? [.. outline.Select(point => point + plane.Normal * plane.Above)] : outline;
+        var by = -plane.Normal * (plane.Above + (depth >= through ? depth + Behind : depth));
+        return LevelJson.Serialize(new { op = "subtract", objects = (string[])[plane.Block.ToString()], points, by });
     }
 
     /// <summary>How deep the block is under an outline on it.</summary>
@@ -449,7 +582,7 @@ public sealed partial class BlockTool
         // On whole millimetres, like the number that follows the mouse.
         var all = MathF.Ceiling(points.Max(point => Vector3.Dot(plane.Origin - point, plane.Normal)) * 1000 - 0.1f) / 1000;
         var flat = outline.Select(plane.ToPlane).ToArray();
-        var takesAll = points.All(point => IsInside(flat, plane.ToPlane(point)) && Vector3.Dot(point - plane.Origin, plane.Normal) < 1e-3f);
+        var takesAll = points.All(point => IsInside(flat, plane.ToPlane(point)) && Vector3.Dot(point - plane.Origin, plane.Normal) < plane.Above + 1e-3f);
         if (!takesAll)
         {
             var (breaks, through) = Exit(context, plane, flat, all);
@@ -522,9 +655,19 @@ public sealed partial class BlockTool
             return;
         }
 
+        if (pull.Through is { } through)
+        {
+            _lastPull = pull.Amount < 0 && pull.Amount <= -through ? float.NegativeInfinity : pull.Amount;
+        }
+
         if (pull.Built(pull.Amount) is var (box, outline))
         {
             (_outline, _towards) = (outline, towards);
+            if (pull.Amount < 0)
+            {
+                _behind = ((int)LevelAxis.Y, box.Max.Y); // Only the ground can be gone below. The next block begins there too, not at the bottom.
+            }
+
             _asked = Request(context, box) ?? "";
             Remember(context, box, null);
         }

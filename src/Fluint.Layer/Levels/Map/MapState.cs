@@ -178,6 +178,12 @@ public sealed class MapState
         get;
     } = [];
 
+    /// <summary>How the others who work in the level are shown.</summary>
+    public MapOthers Others
+    {
+        get;
+    } = new();
+
     /// <summary>The session of the person at the screen in a level.</summary>
     public LevelSession SessionIn(LevelDocument document)
     {

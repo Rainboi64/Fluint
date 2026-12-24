@@ -112,6 +112,7 @@ public readonly record struct CanvasColor
 {
     private readonly ThemeColor _role;
     private readonly uint? _data;
+    private readonly float _missing; // This way round, so that a colour nobody said anything about is a whole one.
 
     private CanvasColor(ThemeColor role, uint? data)
     {
@@ -123,6 +124,13 @@ public readonly record struct CanvasColor
     public static CanvasColor FromData(uint rgb)
     {
         return new CanvasColor(default, rgb & 0xFFFFFF);
+    }
+
+    /// <summary>From 0, which cannot be seen, to 1. It is on top of the opacity that a method of <see cref="ICanvas" /> has itself.</summary>
+    public float Opacity
+    {
+        get => 1 - _missing;
+        init => _missing = 1 - Math.Clamp(value, 0, 1);
     }
 
     /// <summary>The colour as 0xRRGGBB.</summary>
