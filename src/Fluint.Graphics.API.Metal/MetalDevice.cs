@@ -59,6 +59,7 @@ public sealed class MetalDevice : ExplicitDevice
     private bool _hasDepth;
     private CAMetalLayer _layer;
     private MTLCommandQueue _queue;
+    private double _gpuMilliseconds;
     private NativeWindow _window;
     private int _layerHeight;
     private int _layerWidth;
@@ -68,6 +69,10 @@ public sealed class MetalDevice : ExplicitDevice
     }
 
     public override string BackendName => "Metal";
+
+    public override double GpuMilliseconds => _gpuMilliseconds;
+
+    public override long GpuMemory => Native.NativePtr == 0 ? 0 : (long)Native.CurrentAllocatedSize;
 
     internal MTLDevice Native
     {
@@ -207,6 +212,7 @@ public sealed class MetalDevice : ExplicitDevice
 
         using var pool = ObjC.Pool();
         commands.WaitUntilCompleted();
+        _gpuMilliseconds += ObjC.GpuSeconds(commands.NativePtr) * 1000;
 
         if (commands.Status == MTLCommandBufferStatus.Error)
         {
@@ -544,9 +550,9 @@ public sealed class MetalDevice : ExplicitDevice
         return native;
     }
 
-    protected override void Draw(PrimitiveTopology topology, int vertexCount)
+    protected override void Draw(PrimitiveTopology topology, int vertexCount, int instanceCount)
     {
-        _encoder.DrawPrimitives(topology.ToMetal(), 0, (ulong)vertexCount);
+        _encoder.DrawPrimitives(topology.ToMetal(), 0, (ulong)vertexCount, (ulong)instanceCount);
     }
 
     protected override void DrawIndexed(PrimitiveTopology topology, BackingBuffer indices, bool is16Bit,

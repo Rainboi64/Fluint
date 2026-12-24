@@ -65,6 +65,9 @@ public sealed class SceneObject
         [[0, 2, 4], [2, 1, 4], [1, 3, 4], [3, 0, 4], [2, 0, 5], [1, 2, 5], [3, 1, 5], [0, 3, 5]];
 
     private SceneShape? _copied;
+    private (int From, int To)[] _edges = [];
+    private SceneFace[]? _faces = [];
+    private Vector3[]? _points = [];
     private Pose _pose;
     private Solid? _solid;
 
@@ -143,23 +146,23 @@ public sealed class SceneObject
         internal set;
     }
 
-    public Vector3[] Points
-    {
-        get;
-        private set;
-    } = [];
+    /// <summary>Its corners. Those of a copy or of something living are calculated when somebody asks, which can take a while; see <see cref="Shape" />.</summary>
+    public Vector3[] Points => _points ??= Array.ConvertAll(_copied!.Details.Points, point => _pose.ToWorld(point).ToVector3());
 
-    public (int From, int To)[] Edges
-    {
-        get;
-        private set;
-    } = [];
+    // Which corners belong together is the same in all copies, and those lists are shared.
+    public (int From, int To)[] Edges => _copied?.Details.Edges ?? _edges;
 
-    public SceneFace[] Faces
-    {
-        get;
-        private set;
-    } = [];
+    public SceneFace[] Faces => _faces ??= _pose.Rotation == Quaternion.Identity ? _copied!.Details.Faces
+        : Array.ConvertAll(_copied!.Details.Faces, face => face with { Normal = _pose.DirectionToWorld(face.Normal).ToVector3() });
+
+    /// <summary>What it is made of when it is a copy or living, or null. All that look the same have the same object.</summary>
+    internal SceneShape? Shape => _copied;
+
+    /// <summary>Where <see cref="Shape" /> is.</summary>
+    internal Pose Pose => _pose;
+
+    /// <summary>The materials of its faces, each once.</summary>
+    public IReadOnlyList<string> Materials => _copied?.Materials ?? [.. Faces.Select(face => face.Material).Distinct()];
 
     /// <summary>Around what is drawn. For a marker that is more than the point the entity is at.</summary>
     public LevelBounds DrawnBounds
@@ -183,21 +186,15 @@ public sealed class SceneObject
     }
 
     /// <summary>The names of the pieces it consists of, each with the first of its <see cref="Points" />. Empty for a block.</summary>
-    internal IReadOnlyList<(int First, string Name)> Parts => _copied?.Parts ?? [];
+    internal IReadOnlyList<(int First, string Name)> Parts => _copied?.Details.Parts ?? [];
 
     /// <summary>Whether it can be seen and hit, unlike a group or a layer.</summary>
-    public bool HasGeometry => Points.Length > 0;
+    public bool HasGeometry => _copied?.Parts > 0 || (_copied == null && _points!.Length > 0);
 
-    /// <summary>For something that has grown: the name of the piece that one of its <see cref="Points" /> belongs to.</summary>
-    internal string? PieceAt(int point)
+    /// <summary>For something that has grown: the name of a part of its <see cref="Shape" />, which is a piece or something in one.</summary>
+    internal string? PieceAt(int part)
     {
-        if (Kind is not (LevelObjectKind.Living or LevelObjectKind.Piece) || _copied is not { Parts.Length: > 0 } shape)
-        {
-            return null;
-        }
-
-        var place = Array.BinarySearch(shape.Parts, (point, ""), Comparer<(int First, string)>.Create((a, b) => a.First.CompareTo(b.First)));
-        return shape.Parts[place >= 0 ? place : ~place - 1].Name;
+        return Kind is LevelObjectKind.Living or LevelObjectKind.Piece ? _copied?.NameOf(part) : null;
     }
 
     /// <summary>Takes over the object's shape and place. Does nothing when both are the same as before.</summary>
@@ -209,9 +206,10 @@ public sealed class SceneObject
             return false;
         }
 
-        var sameShape = Version > 0 && ReferenceEquals(solid, _solid) && kind == Kind;
+        var sameShape = Version > 0 && _copied == null && ReferenceEquals(solid, _solid) && kind == Kind;
         (Kind, _pose) = (kind, pose);
         Version++;
+        _copied = null;
         if (solid != null)
         {
             Place(solid, pose, sameShape, triangulator);
@@ -222,10 +220,10 @@ public sealed class SceneObject
         }
         else
         {
-            (Points, Edges, Faces) = ([], [], []);
+            (_points, _edges, _faces) = ([], [], []);
         }
 
-        (_solid, _copied) = (solid, null);
+        _solid = solid;
         return true;
     }
 
@@ -243,29 +241,24 @@ public sealed class SceneObject
 
         (Kind, _pose, _copied, _solid) = (kind, pose, shape, null);
         Version++;
-        Points = Array.ConvertAll(shape.Points, point => pose.ToWorld(point).ToVector3());
-        // Which corners belong together is the same in all copies, and those lists are shared.
-        Edges = shape.Edges;
-        Faces = pose.Rotation == Quaternion.Identity ? shape.Faces : Array.ConvertAll(shape.Faces, face => face with { Normal = pose.DirectionToWorld(face.Normal).ToVector3() });
-        DrawnBounds = LevelBounds.Around(Points) ?? new LevelBounds(pose.Position, pose.Position);
-        Bounds = shape.Core == shape.Points ? DrawnBounds
-            : LevelBounds.Around(shape.Core.Select(point => pose.ToWorld(point).ToVector3())) ?? DrawnBounds;
+        (_points, _faces) = (null, null);
+        (DrawnBounds, Bounds) = shape.BoundsAt(pose);
         return true;
     }
 
     private void Place(Solid solid, Pose pose, bool sameShape, ISolidTriangulator triangulator)
     {
-        Points = new Vector3[solid.Vertices.Length];
-        for (var i = 0; i < Points.Length; i++)
+        var points = _points = new Vector3[solid.Vertices.Length];
+        for (var i = 0; i < points.Length; i++)
         {
-            Points[i] = pose.ToWorld(solid.Vertices[i].Position).ToVector3();
+            points[i] = pose.ToWorld(solid.Vertices[i].Position).ToVector3();
         }
 
-        Bounds = DrawnBounds = LevelBounds.Around(Points) ?? new LevelBounds(pose.Position, pose.Position);
+        Bounds = DrawnBounds = LevelBounds.Around(points) ?? new LevelBounds(pose.Position, pose.Position);
         if (sameShape)
         {
             // Only moved or turned: which corners belong together stays, and that is the expensive part.
-            Faces = Faces.Select((face, i) => face with { Normal = Normal(solid, i, pose), Skin = new SceneSkin(solid, i, pose) }).ToArray();
+            _faces = Faces.Select((face, i) => face with { Normal = Normal(solid, i, pose), Skin = new SceneSkin(solid, i, pose) }).ToArray();
             return;
         }
 
@@ -275,8 +268,8 @@ public sealed class SceneObject
             index.Add(solid.Vertices[i].Id, i);
         }
 
-        Edges = solid.Topology.Edges.Select(edge => (index[edge.A], index[edge.B])).ToArray();
-        Faces = solid.Faces.Select((face, i) => new SceneFace(Normal(solid, i, pose),
+        _edges = solid.Topology.Edges.Select(edge => (index[edge.A], index[edge.B])).ToArray();
+        _faces = solid.Faces.Select((face, i) => new SceneFace(Normal(solid, i, pose),
             face.Vertices.Select(id => index[id]).ToArray(), triangulator.Triangulate(solid, face), face.Material) { Skin = new SceneSkin(solid, i, pose) }).ToArray();
     }
 
@@ -287,16 +280,16 @@ public sealed class SceneObject
 
     private void PlaceMarker(Vector3 center)
     {
-        Points = new Vector3[6];
+        var points = _points = new Vector3[6];
         for (var i = 0; i < 6; i++)
         {
-            Points[i] = center + ((LevelAxis)(i / 2)).ToVector() * (i % 2 == 0 ? MarkerRadius : -MarkerRadius);
+            points[i] = center + ((LevelAxis)(i / 2)).ToVector() * (i % 2 == 0 ? MarkerRadius : -MarkerRadius);
         }
 
-        Edges = MarkerEdges;
-        Faces = MarkerFaces.Select(corners => new SceneFace(Vector3.Normalize(Vector3.Cross(
-            Points[corners[1]] - Points[corners[0]], Points[corners[2]] - Points[corners[0]])), corners, [0, 1, 2], "")).ToArray();
+        _edges = MarkerEdges;
+        _faces = MarkerFaces.Select(corners => new SceneFace(Vector3.Normalize(Vector3.Cross(
+            points[corners[1]] - points[corners[0]], points[corners[2]] - points[corners[0]])), corners, [0, 1, 2], "")).ToArray();
         Bounds = new LevelBounds(center, center);
-        DrawnBounds = LevelBounds.Around(Points)!.Value;
+        DrawnBounds = LevelBounds.Around(points)!.Value;
     }
 }

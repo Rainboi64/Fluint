@@ -119,7 +119,7 @@ The last whole form stays when a flow is damaged, missing, or does not come to a
 | time | 30 seconds |
 | moments in the flow | 10 000 |
 
-All living things of a level together may have 100 000 pieces.
+All living things of a level together may have 1 000 000 pieces. Things with the same flow, seed, settings and ground grow once and share their pieces, so a forest of eight kinds of trees needs hardly more memory than eight trees.
 
 `file-move` and `file-delete` refuse to break a flow that a level grows something with. They do not know what is named *inside* of a flow, such as a material or a prefab.
 

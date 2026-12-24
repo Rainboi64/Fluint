@@ -527,16 +527,16 @@ public sealed class PrefabTests : IDisposable
         var level = new Level(_host);
         level.Do("""{"op": "place_copy", "prefab": "p3", "position": [0,0,0]}""");
         var before = level.State();
-        Assert.Equal("too_many_objects", level.Fail("""{"op": "duplicate", "objects": ["p3-1"], "count": 30}""").Code);
+        Assert.Equal("too_many_objects", level.Fail("""{"op": "duplicate", "objects": ["p3-1"], "count": 170}""").Code);
         Assert.Equal(before, level.State());
         Assert.Empty(level.Document.PrefabProblems());
 
         // A level from outside opens, with placeholders for what is too much.
-        level.Do("""{"op": "duplicate", "objects": ["p3-1"], "count": 4}""");
+        level.Do("""{"op": "duplicate", "objects": ["p3-1"], "count": 60}""");
         _host.Documents.Save(level.Document, "levels/large.level");
         Write("p2", [.. Enumerable.Repeat("p1", 300)]);
         var large = OpenLevel("levels/large.level");
-        Assert.Contains("p3-5", large.Document.PrefabProblems().Select(item => large.Document.NameOf(item.Copy)));
+        Assert.Contains("p3-61", large.Document.PrefabProblems().Select(item => large.Document.NameOf(item.Copy)));
     }
 
     [Fact]

@@ -207,7 +207,7 @@ public class LivingTests(ITestOutputHelper output)
         var item = map.Map.Scene.Find(id)!;
         Assert.Equal(new PieceName("trunk/branch 1"), item.Piece);
         Assert.Equal(1 + 3 + 6, item.Parts.Count);
-        Assert.Equal("trunk/branch 1/branch 2", item.PieceAt(item.Parts.First(part => part.Name == "trunk/branch 1/branch 2").First));
+        Assert.Equal("trunk/branch 1/branch 2", item.PieceAt(item.Parts.ToList().FindIndex(part => part.Name == "trunk/branch 1/branch 2")));
 
         void Do(string json)
         {
@@ -241,7 +241,8 @@ public class LivingTests(ITestOutputHelper output)
             var graphics = new ThemeTests.FakeGraphics();
             using var renderer = new MapRenderer(graphics.Factory, map.Host.Packet.GetSingleton<IMaterialPalette>(), new Palette(new ThemeValues()));
             renderer.Update(map.Map.Scene, new Palette(new ThemeValues()), selected, [], StableId.None, null, piece);
-            var tinted = graphics.Faces().Where(color => color.W is > 0 and < 1).ToList();
+            var tinted = graphics.Faces().Concat(renderer.Marks.All.SelectMany(thing => Enumerable.Repeat(thing.Color, (thing.Shape.Boxes.Length * 12 + thing.Shape.Triangles.Length) * 3)))
+                .Where(color => color.W is > 0 and < 1).ToList();
             var weak = tinted.Count(color => color.W < 0.12f);
             return ((tinted.Count - weak) / 3, weak / 3);
         }

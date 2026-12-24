@@ -27,6 +27,26 @@ namespace Fluint.Layer.Levels;
 /// </param>
 public sealed record LevelPiece(StableId Id, string Name, Solid? Solid, Pose Pose, Pose TexturePose)
 {
+    private readonly PieceBox? _box;
+    private readonly Solid? _solid = Solid;
+
+    /// <summary>The shape, or null for a point. That of a <see cref="Box" /> is made when somebody asks for it.</summary>
+    public Solid? Solid
+    {
+        get => _solid ?? _box?.Solid;
+        init => (_solid, _box) = (value, null);
+    }
+
+    /// <summary>The shape when it is known to be nothing but a box, which needs much less memory. Ask this first when there can be very many.</summary>
+    public PieceBox? Box
+    {
+        get => _box;
+        init => (_box, _solid) = (value, null);
+    }
+
+    /// <summary>Whether it is a point and not a block. Does not make a shape to find out.</summary>
+    public bool IsPoint => _solid == null && _box == null;
+
     /// <summary>What it means to the game, or null.</summary>
     public EntityClass? Role
     {
@@ -50,15 +70,30 @@ public sealed record LevelPiece(StableId Id, string Name, Solid? Solid, Pose Pos
     /// <summary>The box around it, in the space of <see cref="Pose" />.</summary>
     public LevelBounds? Bounds()
     {
-        return Solid == null
-            ? new LevelBounds(Pose.Position, Pose.Position)
-            : LevelBounds.Around(Solid.Vertices.Select(vertex => Pose.ToWorld(vertex.Position).ToVector3()));
+        return IsPoint ? new LevelBounds(Pose.Position, Pose.Position)
+            : _box != null ? LevelBounds.Around(_box.Bounds.Corners().Select(corner => Pose.ToWorld(corner).ToVector3()))
+            : LevelBounds.Around(Solid!.Vertices.Select(vertex => Pose.ToWorld(vertex.Position).ToVector3()));
     }
 
     internal LevelPiece In(string copy, Pose pose)
     {
         return this with { Name = $"{copy}/{Name}", Pose = pose.ToWorld(Pose) };
     }
+}
+
+/// <summary>A box that stands with the middle of its underside on the origin.</summary>
+/// <remarks>A tree has a thousand of them, hardly two alike. So this is only its size, and the corners and sides come when they are needed.</remarks>
+public sealed class PieceBox(Vector3 size, string material)
+{
+    private Solid? _solid;
+
+    public Vector3 Size => size;
+
+    public string Material => material;
+
+    public LevelBounds Bounds => new(new Vector3(-size.X / 2, 0, -size.Z / 2), new Vector3(size.X / 2, size.Y, size.Z / 2));
+
+    public Solid Solid => _solid ??= PrefabContent.Box(Bounds, material);
 }
 
 /// <summary>

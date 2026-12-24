@@ -62,6 +62,26 @@ internal sealed class Suite
         void main() { o_color = texture(u_texture, fs_uv); }
         """;
 
+    // A square of half the target's size, for each one the lower left corner and the colour.
+    private const string InstancedVertex =
+        """
+        STRUCTURED_BUFFER(0, u_places);
+        VARYING(0) flat out vec4 fs_color;
+        void main()
+        {
+            vec2 corner = vec2(VERTEX_ID == 1 || VERTEX_ID == 2 || VERTEX_ID == 4, VERTEX_ID == 2 || VERTEX_ID == 4 || VERTEX_ID == 5);
+            fs_color = STRUCTURED_LOAD(u_places, INSTANCE_ID * 2 + 1);
+            gl_Position = vec4(STRUCTURED_LOAD(u_places, INSTANCE_ID * 2).xy + corner, 0.0, 1.0);
+        }
+        """;
+
+    private const string InstancedPixel =
+        """
+        VARYING(0) flat in vec4 fs_color;
+        layout(location = 0) out vec4 o_color;
+        void main() { o_color = fs_color; }
+        """;
+
     [StructLayout(LayoutKind.Sequential)]
     private struct FlatConstants
     {
@@ -129,6 +149,7 @@ internal sealed class Suite
         Check("an immediate constant update reaches every recorded draw", ImmediateUpdateReachesEveryDraw);
         Check("indexed draw: 16-bit indices, index offset, vertex offset", () => IndexedDraw(false));
         Check("indexed draw: 32-bit indices, index offset, vertex offset", () => IndexedDraw(true));
+        Check("instanced draw: each one reads its own place and colour", InstancedDraw);
         Check("viewport rectangle is measured from the top left", ViewportIsTopLeft);
         Check("scissor clips draws and is measured from the top left", ScissorClipsDraws);
         Check("clears ignore the scissor rectangle", ClearIgnoresScissor);
@@ -260,6 +281,37 @@ internal sealed class Suite
         var pixels = ReadTarget();
         Expect(pixels, 16, 32, 0, 0, 255, 255, "left half untouched");
         Expect(pixels, 48, 32, 255, 255, 0, 255, "right half drawn");
+    }
+
+    private void InstancedDraw()
+    {
+        using var vertexShader = _factory.CreateShader(ShaderStage.Vertex, InstancedVertex, VertexType.Unknown, []);
+        using var pixelShader = _factory.CreateShader(ShaderStage.Pixel, InstancedPixel, VertexType.Unknown, []);
+        using var pipeline = _factory.CreatePipeline(vertexShader, pixelShader, vertexShader.InputLayout, null, null,
+            null, _viewport, PrimitiveTopology.TriangleList);
+        using var places = _factory.CreateStructuredBuffer();
+        var data = new Vector4[]
+        {
+            new(-1, -1, 0, 0), new(1, 0, 0, 1),
+            new(0, 0, 0, 0), new(0, 1, 0, 1),
+            new(-1, 0, 0, 0), new(1, 1, 0, 1)
+        };
+        places.UpdateData(data, data.Length);
+
+        // Only the first two of three.
+        var list = BeginFrame(Blue);
+        list.Begin("Instanced", pipeline);
+        list.SetStructuredBuffer(places, 0);
+        list.DrawInstanced(6, 0);
+        list.DrawInstanced(6, 2);
+        list.End();
+        list.Submit();
+
+        var pixels = ReadTarget();
+        Expect(pixels, 16, 48, 255, 0, 0, 255, "the first, bottom left");
+        Expect(pixels, 48, 16, 0, 255, 0, 255, "the second, top right");
+        Expect(pixels, 16, 16, 0, 0, 255, 255, "the third was not asked for");
+        Expect(pixels, 48, 48, 0, 0, 255, 255, "nothing there");
     }
 
     private void ViewportIsTopLeft()

@@ -93,7 +93,7 @@ public sealed class Subtract(ISolidSubtractor subtractor, ISolidTriangulator tri
 
         // A door that stands where its doorway is cut is the usual case, so the copies in the way are only told about.
         var copies = request.Objects != null ? [] : document.Objects().Where(entity => document.KindOf(entity) is LevelObjectKind.Copy or LevelObjectKind.Living
-            && !document.IsHidden(entity) && document.PiecesOf(entity).Any(piece => piece.Solid != null && piece.Bounds() is { } box && box.Overlaps(around))).ToList();
+            && !document.IsHidden(entity) && document.PiecesOf(entity).Any(piece => !piece.IsPoint && piece.Bounds() is { } box && box.Overlaps(around))).ToList();
         if (cut && copies.Count > 0)
         {
             context.Warn($"{string.Join(", ", copies.Take(5).Select(document.NameOf))}{(copies.Count > 5 ? $" and {copies.Count - 5} more" : "")} {(copies.Count == 1 ? "is" : "are")} in the way but not cut, because copies of prefabs and what has grown are not changed here.");

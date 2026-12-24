@@ -22,6 +22,7 @@ namespace Fluint.Graphics.API.Common;
 ///         TEXTURE_2D(1, u_albedo);                               // texture in slot 1
 ///         VARYING(0) out vec3 fs_normal;                         // passed from vertex to pixel stage
 ///         VERTEX_ID                                              // number of the vertex being shaded
+///         INSTANCE_ID                                            // which time DrawInstanced is drawing it
 ///     </code>
 /// </summary>
 public static partial class ShaderText
@@ -38,6 +39,7 @@ public static partial class ShaderText
         #define TEXTURE_2D(slot, name) uniform sampler2D name
         #define VARYING(location_)
         #define VERTEX_ID gl_VertexID
+        #define INSTANCE_ID gl_InstanceID
 
         """;
 

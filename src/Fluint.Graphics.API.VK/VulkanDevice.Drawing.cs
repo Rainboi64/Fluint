@@ -510,9 +510,9 @@ public sealed unsafe partial class VulkanDevice
         return pool;
     }
 
-    protected override void Draw(PrimitiveTopology topology, int vertexCount)
+    protected override void Draw(PrimitiveTopology topology, int vertexCount, int instanceCount)
     {
-        _vk.CmdDraw(Commands(), (uint)vertexCount, 1, 0, 0);
+        _vk.CmdDraw(Commands(), (uint)vertexCount, (uint)instanceCount, 0, 0);
     }
 
     protected override void DrawIndexed(PrimitiveTopology topology, BackingBuffer indices, bool is16Bit,

@@ -115,9 +115,9 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
 
             foreach (var piece in document.PiecesOf(entity))
             {
-                if (piece.Solid != null && Meets(origin, along, maxDistance, piece.Bounds()!.Value))
+                if (!piece.IsPoint && Meets(origin, along, maxDistance, piece.Bounds()!.Value))
                 {
-                    Hit(entity, piece, piece.Solid);
+                    Hit(entity, piece, piece.Solid!);
                 }
             }
         }
@@ -179,8 +179,8 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
             }
 
             // The boxes overlap; a slanted or hollow solid may still miss.
-            return piece.Solid == null ? box.Contains(bounds)
-                : !piece.Solid.Topology.IsClosed || SolidComparison.SharedVolume(Triangles(piece.Solid, piece.Pose), boxSurface) > 1e-6;
+            return piece.IsPoint ? box.Contains(bounds)
+                : !piece.Solid!.Topology.IsClosed || SolidComparison.SharedVolume(Triangles(piece.Solid, piece.Pose), boxSurface) > 1e-6;
         }
     }
 

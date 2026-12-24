@@ -28,7 +28,7 @@ public sealed class Prefabs(IVirtualFileSystem? project = null, IGrower? grower 
     private const int MostFiles = 1000;
     private const long LargestFile = 20_000_000;
     private const long MostInPrefab = 20_000;
-    private const long MostInLevel = 100_000;
+    private const long MostInLevel = 1_000_000;
 
     public bool Update(LevelDocument document, TimeSpan patience = default)
     {

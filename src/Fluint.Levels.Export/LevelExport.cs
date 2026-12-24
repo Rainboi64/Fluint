@@ -149,7 +149,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
                     Id = part.Id,
                     Name = $"{document.NameOf(entity)}/{part.Name}",
                     Parent = index,
-                    Kind = part.Solid != null ? LevelObjectKind.Solid : LevelObjectKind.Entity,
+                    Kind = !part.IsPoint ? LevelObjectKind.Solid : LevelObjectKind.Entity,
                     Pose = pose.ToWorld(part.Pose),
                     Local = part.Pose,
                     Layer = nodes[index].Layer,

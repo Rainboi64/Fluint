@@ -1,0 +1,44 @@
+//
+// Program.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System.Globalization;
+
+namespace Fluint.Editor.Map.Speed;
+
+/// <summary>Measures the views of the map editor, or takes pictures of them to compare. README.md says how to use it.</summary>
+internal static class Program
+{
+    private static int Main(string[] args)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        if (args is ["compare", var before, var after, ..])
+        {
+            return Pictures.Compare(before, after);
+        }
+
+        var backend = args.Length > 0 && !args[0].StartsWith('-') ? args[0] : "Metal";
+        if (Text("--pictures") is { } folder)
+        {
+            using var lab = new Lab(backend);
+            Pictures.Take(lab, folder);
+            return 0;
+        }
+
+        Measure.Run(backend, Text("--scene") ?? "forest", Number("--pieces", 100_000), Number("--each", 1000), Number("--forms", 8), Number("--frames", 40), Text("--save"));
+        return 0;
+
+        string? Text(string name)
+        {
+            var at = Array.IndexOf(args, name);
+            return at >= 0 && at + 1 < args.Length ? args[at + 1] : null;
+        }
+
+        int Number(string name, int otherwise)
+        {
+            return Text(name) is { } text ? int.Parse(text.Replace("_", "")) : otherwise;
+        }
+    }
+}
