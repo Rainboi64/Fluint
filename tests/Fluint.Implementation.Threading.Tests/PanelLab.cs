@@ -176,7 +176,7 @@ public sealed class PanelLab : IDisposable
 
         public ThemeChange? LastChange => null;
 
-        public ThemeChange? Set(IEnumerable<KeyValuePair<string, string>> values, string by)
+        public ThemeChange? Set(IEnumerable<KeyValuePair<string, string>> values, string by, bool amend = false)
         {
             throw new NotSupportedException();
         }

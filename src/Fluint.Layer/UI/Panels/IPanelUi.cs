@@ -113,6 +113,15 @@ public interface IPanelUi
     bool Choice(string id, ref string value, IReadOnlyList<string> choices, string? label = null, bool allowOther = false,
         string? placeholder = null, string? hint = null);
 
+    /// <summary>A colour: a square that opens a picker, and a field to type or paste #RRGGBB into.</summary>
+    /// <remarks>An agent sees its value as #RRGGBB and sets it the same way.</remarks>
+    /// <param name="id">Unique in the panel.</param>
+    /// <param name="value">Red, green and blue, one byte each: 0xRRGGBB.</param>
+    /// <param name="label">What is written beside it.</param>
+    /// <param name="hint">Shown when the mouse rests on it.</param>
+    /// <returns>True once for a typed colour, and on every change while the picker is dragged; see <see cref="IsContinuing" />.</returns>
+    bool Color(string id, ref uint value, string? label = null, string? hint = null);
+
     /// <summary>One of several things that are easier to tell apart by a picture than by a word.</summary>
     /// <remarks>An agent sees a choice between the values.</remarks>
     /// <param name="id">Unique in the panel.</param>

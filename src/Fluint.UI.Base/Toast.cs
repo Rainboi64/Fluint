@@ -33,7 +33,6 @@ public class Toast : IToast
     private const float ScreenMargin = 16;
     private const float Spacing = 8;
     private const float AccentWidth = 4;
-    private const float Rounding = 4;
     private const float LineSpacing = 4;
     private const float FadeSeconds = 0.4f;
 
@@ -114,10 +113,11 @@ public class Toast : IToast
         var height = 2 * Padding.Y + headingSize.Y + LineSpacing + textSize.Y;
 
         var start = corner - new Vector2(Width, height);
+        var rounding = theme[ThemeSize.PopupRounding].X;
         var canvas = ImGui.GetForegroundDrawList(ImGui.GetMainViewport());
-        canvas.AddRectFilled(start, corner, Colour(ImGuiTheme.ColorOf(theme, ThemeColor.Backdrop, 0.96f)), Rounding);
-        canvas.AddRect(start, corner, Colour(ImGuiTheme.ColorOf(theme, ThemeColor.Text, 0.10f)), Rounding);
-        canvas.AddRectFilled(start, new Vector2(start.X + AccentWidth, corner.Y), Colour(accent), Rounding,
+        canvas.AddRectFilled(start, corner, Colour(ImGuiTheme.ColorOf(theme, ThemeColor.Backdrop, 0.96f)), rounding);
+        canvas.AddRect(start, corner, Colour(ImGuiTheme.ColorOf(theme, ThemeColor.Text, 0.10f)), rounding);
+        canvas.AddRectFilled(start, new Vector2(start.X + AccentWidth, corner.Y), Colour(accent), rounding,
             ImDrawFlags.RoundCornersLeft);
 
         var font = ImGui.GetFont();

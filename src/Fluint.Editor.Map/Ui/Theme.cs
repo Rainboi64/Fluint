@@ -36,6 +36,9 @@ internal sealed class Theme(ThemeValues values)
     /// <summary>Between the edge of a panel and what is in it.</summary>
     public float Padding => _values[ThemeSize.WindowPadding].X;
 
+    /// <summary>The corners of everything that is pressed: a button, a row in a list.</summary>
+    public float Rounding => _values[ThemeSize.FrameRounding].X;
+
     /// <summary>The space inside a panel that wants a little more or less of it than the theme says.</summary>
     public Vector2 Inside(float x, float y)
     {

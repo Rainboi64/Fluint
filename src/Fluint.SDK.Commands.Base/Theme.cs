@@ -69,21 +69,21 @@ public sealed class ThemeSet(ITheme theme = null) : ThemeCommand<ThemeSet.Argume
             var parts = entry.Split('=', 2);
             if (parts.Length < 2)
             {
-                return CommandResult.Error($"\"{entry}\" is not name=value, for example accent=#F2B155.");
+                return CommandResult.Error($"\"{entry}\" is not name=value, for example accent=#ED6AFF.");
             }
 
             values.Add(new(parts[0], parts[1]));
         }
 
         return values.Count == 0
-            ? CommandResult.Error("Give at least one name=value, for example accent=#F2B155.")
+            ? CommandResult.Error("Give at least one name=value, for example accent=#ED6AFF.")
             : Change((all, by) => all.Set(values, by));
     }
 
     public sealed class Arguments
     {
         [Parameter("One or more name=value: a colour as #RRGGBB, a size as one number or as two for across and down. " +
-                   "For example accent=#F2B155 frame_rounding=4 window_padding=12,12.")]
+                   "For example accent=#ED6AFF frame_rounding=0 window_padding=12,12.")]
         public required string[] Values
         {
             get;

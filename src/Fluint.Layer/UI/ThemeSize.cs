@@ -12,19 +12,19 @@ public enum ThemeSize
     [ThemeRole("12 12", "Space between the edge of a window and what is in it.", Maximum = 60)]
     WindowPadding,
 
-    [ThemeRole("6", "Corners of windows.", Maximum = 30)]
+    [ThemeRole("0", "Corners of windows.", Maximum = 30)]
     WindowRounding,
 
     [ThemeRole("0", "Corners of parts of a window.", Maximum = 30)]
     ChildRounding,
 
-    [ThemeRole("6", "Corners of menus.", Maximum = 30)]
+    [ThemeRole("0", "Corners of menus.", Maximum = 30)]
     PopupRounding,
 
     [ThemeRole("8 4", "Space around the text of buttons and fields.", Maximum = 30)]
     FramePadding,
 
-    [ThemeRole("4", "Corners of buttons and fields.", Maximum = 30)]
+    [ThemeRole("0", "Corners of buttons and fields.", Maximum = 30)]
     FrameRounding,
 
     [ThemeRole("8 6", "Space between two things.", Maximum = 40)]
@@ -39,7 +39,7 @@ public enum ThemeSize
     [ThemeRole("10", "Width of scroll bars.", Minimum = 4, Maximum = 40)]
     ScrollbarSize,
 
-    [ThemeRole("6", "Corners of scroll bars.", Maximum = 30)]
+    [ThemeRole("0", "Corners of scroll bars.", Maximum = 30)]
     ScrollbarRounding,
 
     [ThemeRole("12", "Shortest handle of a slider or scroll bar.", Minimum = 4, Maximum = 60)]

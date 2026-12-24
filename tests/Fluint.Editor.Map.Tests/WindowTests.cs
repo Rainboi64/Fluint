@@ -11,6 +11,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
+using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using ImGuiNET;
 using Xunit;
@@ -522,5 +523,44 @@ public sealed class WindowTests : IDisposable
         var data = ImGui.GetDrawData();
         var last = data.CmdLists[data.CmdListsCount - 1];
         return Marshal.PtrToStringUTF8((IntPtr)last.NativePtr->_OwnerName)?.Contains("approval") == true;
+    }
+
+    [Fact]
+    public void TheThemePanelIsClosedAtFirstAndChangesEverythingInTheTheme()
+    {
+        Assert.False(_lab.Layout.IsOpen("theme"));
+        _lab.Layout.Open("theme", "You");
+        _lab.Frame(6);
+        Assert.Null(_lab.Panels.Panels.Single(panel => panel.Id == "theme").Problem);
+
+        var controls = _lab.Panels.Read("theme").Controls;
+        Assert.Equal(ThemeRole.All.Count(role => role.IsColor), controls.Count(control => control.Kind == PanelControlKind.Color));
+        Assert.Equal(ThemeRole.All.Sum(role => role.IsColor ? 0 : role.IsPair ? 2 : 1), controls.Count(control => control.Kind == PanelControlKind.Slider));
+        Assert.DoesNotContain(controls, control => control.Id?.StartsWith("reset.", StringComparison.Ordinal) == true);
+        Assert.False(Control("theme", "reset_all").IsEnabled);
+
+        _lab.Panels.Set("theme", "accent", "#112233");
+        _lab.Panels.Set("theme", "window_padding.down", "7");
+        _lab.Panels.Set("theme", "frame_rounding", "5");
+        Assert.Equal("#112233", Control("theme", "accent").Value);
+        Assert.Equal((12.0, 7.0), (Control("theme", "window_padding.across").Value, Control("theme", "window_padding.down").Value));
+        Assert.Throws<PanelException>(() => _lab.Panels.Set("theme", "frame_rounding", "31"));
+
+        _lab.Panels.Press("theme", "reset.accent");
+        Assert.Equal("#ED6AFF", Control("theme", "accent").Value);
+        _lab.Panels.Press("theme", "undo");
+        Assert.Equal("#112233", Control("theme", "accent").Value);
+        _lab.Panels.Press("theme", "reset_all");
+        Assert.Equal(0.0, Control("theme", "frame_rounding").Value);
+        for (var i = 0; i < 4; i++)
+        {
+            _lab.Panels.Press("theme", "undo");
+        }
+
+        // What the theme refuses is said in the panel, which stays usable.
+        _lab.Panels.Press("theme", "undo");
+        Assert.Contains(_lab.Panels.Read("theme").Controls, control => control.Label == "There is nothing to take back.");
+        _lab.Panels.Set("theme", "search", "axis");
+        Assert.Equal(3, _lab.Panels.Read("theme").Controls.Count(control => control.Kind == PanelControlKind.Color));
     }
 }

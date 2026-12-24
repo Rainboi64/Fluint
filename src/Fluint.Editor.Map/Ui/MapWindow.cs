@@ -434,7 +434,7 @@ public sealed class MapWindow : IDisposable
 
         _approval.DrawButton();
 
-        // Who else works here. Their selections are violet in the views.
+        // Who else works here. Their selections have the colour of the dot in the views.
         var names = NamesOf(map.Document.Sessions);
         var others = map.Document.Sessions.Where(session => session != map.Session).Select(session => names[session]).ToList();
         if (others.Count == 0)
@@ -447,7 +447,7 @@ public sealed class MapWindow : IDisposable
         ImGui.SameLine(ImGui.GetWindowWidth() - width - 30);
         var at = ImGui.GetCursorScreenPos();
         ImGui.Dummy(new Vector2(width + 18, 20));
-        Theme.Tooltip($"Also working in this level: {string.Join(", ", others)}. What they have selected is violet.");
+        Theme.Tooltip($"Also working in this level: {string.Join(", ", others)}. What they have selected has the colour of this dot.");
         ImGui.GetWindowDrawList().AddCircleFilled(at + new Vector2(5, 11), 4, Theme.Color(Palette.Other));
         Theme.Text(ImGui.GetWindowDrawList(), at + new Vector2(15, 4), text, Theme.Color(Palette.Muted), 14);
     }
@@ -678,7 +678,7 @@ public sealed class MapWindow : IDisposable
         var size = new Vector2(38 + ImGui.CalcTextSize(text).X, 26);
         ImGui.Dummy(new Vector2(size.X, 34));
         Theme.Tooltip(Text("bar.prefab.hint", "A prefab is edited here. Its copies change in all levels when it is saved. The ring in the views is where a copy is placed."));
-        list.AddRectFilled(at + new Vector2(0, 4), at + new Vector2(0, 4) + size, Theme.Color(Palette.Hover), 5);
+        list.AddRectFilled(at + new Vector2(0, 4), at + new Vector2(0, 4) + size, Theme.Color(Palette.Hover), Theme.Rounding);
         Theme.Icon(list, Icons.Copy, at + new Vector2(16, 17), Theme.Color(Palette.Text), 15);
         Theme.Text(list, at + new Vector2(29, 9), text, Theme.Color(Palette.Text), 16);
         ImGui.SameLine();
@@ -741,7 +741,7 @@ public sealed class MapWindow : IDisposable
         if (isActive || isHovered)
         {
             list.AddRectFilled(at, at + new Vector2(width, height),
-                isActive ? Theme.Color(Palette.Accent, isHovered ? 0.24f : 0.17f) : Theme.Color(Palette.Hover), 5);
+                isActive ? Theme.Color(Palette.Accent, isHovered ? 0.24f : 0.17f) : Theme.Color(Palette.Hover), Theme.Rounding);
         }
 
         var color = Theme.Color(isActive ? Palette.Accent : Palette.Text, isEnabled ? 1 : 0.3f);

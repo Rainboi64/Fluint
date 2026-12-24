@@ -66,12 +66,11 @@ public abstract class ViewPanel(LevelView kind, ModulePacket packet, ILocalizati
         if (map.Edit.IsOn || (map.State.ActiveView == kind && window.HasSeveralViews))
         {
             var color = map.Edit.IsOn ? ThemeColor.Accent : ThemeColor.Faint;
-            var (right, bottom) = (canvas.Size.X - 0.5f, canvas.Size.Y - 0.5f);
-            Vector2[] corners = [new(0.5f, 0.5f), new(right, 0.5f), new(right, bottom), new(0.5f, bottom)];
-            for (var i = 0; i < 4; i++)
-            {
-                canvas.Line(corners[i], corners[(i + 1) % 4], color, 1);
-            }
+            var (across, down) = (new Vector2(canvas.Size.X, 1), new Vector2(1, canvas.Size.Y));
+            canvas.Fill(Vector2.Zero, across, color);
+            canvas.Fill(Vector2.Zero, down, color);
+            canvas.Fill(canvas.Size - across, canvas.Size, color);
+            canvas.Fill(canvas.Size - down, canvas.Size, color);
         }
     }
 

@@ -64,6 +64,9 @@ public enum PanelControlKind
     Slider,
     TextField,
     Choice,
+
+    /// <summary>Its value is written as #RRGGBB.</summary>
+    Color,
     Row,
     Canvas,
 

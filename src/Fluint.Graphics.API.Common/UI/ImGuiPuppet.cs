@@ -126,6 +126,36 @@ public class ImGuiPuppet : IPuppet
         }
     }
 
+    /// <summary>
+    ///     ImGui draws its lines with a small picture of a line, one row for each width with one pixel per point. Stretched to a
+    ///     Retina display, the edges of every border are smeared over the pixels next to it. So the picture gets as many pixels
+    ///     as the display has.
+    /// </summary>
+    private unsafe void SharpenLines(ImFontAtlasPtr fonts, byte* pixels, int width, int height)
+    {
+        var scale = (int)MathF.Ceiling(_fontScale - 0.01f);
+        var widest = fonts.TexUvLines.Count - 1;
+        if (scale < 2)
+        {
+            return;
+        }
+
+        // The widest line fills its row, with one empty pixel on each side.
+        var left = (int)MathF.Round(fonts.TexUvLines[widest].X * width);
+        for (var line = 1; (line + 2) * scale <= widest + 2; line++)
+        {
+            ref var place = ref fonts.TexUvLines[line];
+            var row = pixels + ((int)(place.Y * height) * width + left) * 4;
+            for (var x = 0; x < widest + 2; x++)
+            {
+                row[x * 4] = row[x * 4 + 1] = row[x * 4 + 2] = 255;
+                row[x * 4 + 3] = (byte)(x >= scale && x < (line + 1) * scale ? 255 : 0);
+            }
+
+            (place.X, place.Z) = ((float)left / width, (float)(left + (line + 2) * scale) / width);
+        }
+    }
+
     // The scale is not known before the window is shown, and it changes when the window moves to another display.
     private void MatchFontsToDisplay()
     {
@@ -333,6 +363,7 @@ public class ImGuiPuppet : IPuppet
     {
         var io = ImGui.GetIO();
         io.Fonts.GetTexDataAsRGBA32(out byte* pixels, out var width, out var height, out _);
+        SharpenLines(io.Fonts, pixels, width, height);
 
         _fontTexture = _device.CreateTexture(new TextureDescription(width, height, Format.R8G8B8A8UNorm,
             Filter.Linear, TextureAddressMode.Clamp, false, TextureViewType.ShaderResource));

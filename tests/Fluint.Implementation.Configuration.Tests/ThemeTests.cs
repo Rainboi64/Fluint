@@ -77,22 +77,152 @@ public class ThemeTests : IDisposable
         Assert.Equal(new Vector2(5, 6.5f), theme[ThemeSize.ItemSpacing]);
         Assert.Empty(_log.Lines);
 
-        // What was not there has its default, and is in the file now.
-        Assert.Equal(0xDDE1E8u, theme[ThemeColor.Text]);
-        Assert.Equal("#DDE1E8", InFile("Colors", "Text"));
+        // What was not there has its default, and stays out of the file, so that it follows when the default changes.
+        Assert.Equal(0xCCCCCCu, theme[ThemeColor.Text]);
+        Assert.Null(InFile("Colors", "Text"));
         Assert.Equal("#112233", InFile("Colors", "Accent"));
     }
 
     [Fact]
-    public void WithoutAFileOneWithAllDefaultsIsWritten()
+    public void WithoutAFileOneWithoutValuesIsWritten()
     {
         var theme = Start().Current;
-        var json = JObject.Parse(File.ReadAllText(FilePath));
-        foreach (var role in ThemeRole.All)
+        Assert.All(ThemeRole.All, role => Assert.Equal(role.Default, theme[role]));
+        Assert.True(JToken.DeepEquals(JObject.Parse("""{ "Version": 2, "Colors": {}, "Sizes": {} }"""), JObject.Parse(File.ReadAllText(FilePath))));
+    }
+
+    [Fact]
+    public void TheDefaultsAreGreyWithPurpleAndSquare()
+    {
+        var theme = new ThemeValues();
+        Assert.Equal(0xED6AFFu, theme[ThemeColor.Accent]);
+        Assert.Equal(0xF2B155u, theme[ThemeColor.Other]);
+        Assert.All(ThemeRole.All.Where(role => role.Name.EndsWith("Rounding")), role => Assert.Equal("0", role.Default));
+        foreach (var color in Enum.GetValues<ThemeColor>().Where(color => color <= ThemeColor.Faint))
         {
-            Assert.Equal(role.Default, theme[role]);
-            Assert.Equal(role.Default, (string)json[role.IsColor ? "Colors" : "Sizes"]![role.Name]);
+            var rgb = theme[color];
+            Assert.True((rgb & 255) == ((rgb >> 8) & 255) && (rgb & 255) == rgb >> 16, $"{color} is not grey.");
         }
+    }
+
+    [Theory]
+    [InlineData(ThemeColor.Text)]
+    [InlineData(ThemeColor.Muted)]
+    [InlineData(ThemeColor.Accent)]
+    [InlineData(ThemeColor.Problem)]
+    public void TheDefaultsCanBeRead(ThemeColor text)
+    {
+        // 4.5 is what the web asks for. The question whether code may run is drawn with these too.
+        var theme = new ThemeValues();
+        foreach (var behind in new[] { ThemeColor.Backdrop, ThemeColor.Panel, ThemeColor.Raised })
+        {
+            var contrast = (Light(theme[text]) + 0.05) / (Light(theme[behind]) + 0.05);
+            Assert.True(contrast >= 4.5, $"{text} on {behind}: {contrast:0.0}");
+        }
+
+        return;
+
+        static double Light(uint rgb)
+        {
+            return 0.2126 * Part(rgb >> 16) + 0.7152 * Part(rgb >> 8) + 0.0722 * Part(rgb);
+        }
+
+        static double Part(uint color)
+        {
+            var part = (color & 255) / 255.0;
+            return part <= 0.04045 ? part / 12.92 : Math.Pow((part + 0.055) / 1.055, 2.4);
+        }
+    }
+
+    // As the version before this one wrote it: every value, also those that nobody changed.
+    private const string Complete = """
+        {
+          "Colors": {
+            "Backdrop": "#101216", "Pane": "#16191E", "Panel": "#1C1F25", "Raised": "#262A32", "Hover": "#313742", "Pressed": "#3B4250",
+            "Border": "#2A2F38", "Text": "#DDE1E8", "Muted": "#8D95A3", "Faint": "#5E6673", "Accent": "#F2B155", "AccentHover": "#FFC673",
+            "AccentPressed": "#D99A42", "Pending": "#6FD6B4", "Problem": "#F07A72", "Other": "#AE8CFF", "AxisX": "#E5626B", "AxisY": "#7DC25F",
+            "AxisZ": "#5A9CF0", "Wire": "#8C98AB", "Entity": "#5CC4D6", "Hovered": "#F7F9FC", "Surface": "#999EA8", "GridMinor": "#1D2127",
+            "GridMajor": "#272C34", "GridCoarse": "#343B46", "GroundMinor": "#3A414C", "GroundMajor": "#59626F", "Success": "#8AC726",
+            "Warning": "#FFB333", "Information": "#66B8F2", "Debug": "#FFCC38"
+          },
+          "Sizes": {
+            "WindowPadding": "12 12", "WindowRounding": 6, "ChildRounding": 0, "PopupRounding": 6, "FramePadding": "8 4", "FrameRounding": 4,
+            "ItemSpacing": "8 6", "ItemInnerSpacing": "6 4", "IndentSpacing": 16, "ScrollbarSize": 10, "ScrollbarRounding": 6, "GrabMinSize": 12,
+            "GrabRounding": 0, "TabRounding": 0, "WindowBorderSize": 0, "PopupBorderSize": 1
+          }
+        }
+        """;
+
+    [Fact]
+    public void ValuesNobodyChangedFollowTheNewDefaults()
+    {
+        var theme = Start(Complete).Current;
+        Assert.All(ThemeRole.All, role => Assert.Equal(role.Default, theme[role]));
+        Assert.True(JToken.DeepEquals(JObject.Parse("""{ "Version": 2, "Colors": {}, "Sizes": {} }"""), JObject.Parse(File.ReadAllText(FilePath))));
+        Assert.Empty(_log.Lines);
+    }
+
+    [Fact]
+    public void ValuesAPersonChangedStay()
+    {
+        var theme = Start(Complete.Replace("\"Text\": \"#DDE1E8\"", "\"Text\": \"#112233\"").Replace("\"AxisX\": \"#E5626B\"", "\"AxisX\": \"#FF0000\"")
+            .Replace("\"FrameRounding\": 4", "\"FrameRounding\": 6").Replace("\"Other\": \"#AE8CFF\"", "\"Other\": \"#ED6AFF\"")
+            .Replace("\"8 6\"", "[3, 4]").Replace("\"8 4\"", "\"8,4\"")).Current;
+        Assert.Equal("#112233", theme[ThemeRole.Find("text")!]);
+        Assert.Equal("6", theme[ThemeRole.Find("frame_rounding")!]);
+        Assert.Equal("3 4", theme[ThemeRole.Find("item_spacing")!]);
+        Assert.Equal(0xED6AFFu, theme[ThemeColor.Accent]);
+        Assert.True(JToken.DeepEquals(JObject.Parse("""
+            { "Version": 2, "Colors": { "Text": "#112233", "Other": "#ED6AFF", "AxisX": "#FF0000" }, "Sizes": { "FrameRounding": 6, "ItemSpacing": [3, 4] } }
+            """), JObject.Parse(File.ReadAllText(FilePath))), File.ReadAllText(FilePath));
+    }
+
+    [Fact]
+    public void AFormerDefaultIsOnlyReplacedOnce()
+    {
+        // Whoever wants orange back gets it, and keeps it.
+        Set(Start(Complete), "accent", "#F2B155", "frame_rounding", "4");
+        var file = File.ReadAllText(FilePath);
+        for (var i = 0; i < 2; i++)
+        {
+            var theme = Start().Current;
+            Assert.Equal(0xF2B155u, theme[ThemeColor.Accent]);
+            Assert.Equal(4, theme[ThemeSize.FrameRounding].X);
+            Assert.Equal(file, File.ReadAllText(FilePath));
+        }
+    }
+
+    [Fact]
+    public void AnOlderFileThatArrivesWhileTheProgramRunsCountsTheSame()
+    {
+        var theme = Start();
+        File.WriteAllText(FilePath, Complete.Replace("#DDE1E8", "#112233"));
+        Set(theme, "muted", "#445566");
+        Assert.Equal((0x112233u, 0xED6AFFu), (theme.Current[ThemeColor.Text], theme.Current[ThemeColor.Accent]));
+        Assert.Equal(["Text", "Muted"], ((JObject)JObject.Parse(File.ReadAllText(FilePath))["Colors"])!.Properties().Select(entry => entry.Name));
+    }
+
+    [Theory]
+    [InlineData("""{ "Warning": { "X": 0.54, "Y": 0.78, "Z": 0.15, "W": 1.0 }, "Information": { "X": 0.09, "Y": 0.5, "Z": 0.76, "W": 1.0 } }""")]
+    [InlineData("""{ "Warning": { "X": 1.0, "Y": 0.7, "Z": 0.2, "W": 1.0 }, "Information": { "X": 0.4, "Y": 0.72, "Z": 0.95, "W": 1.0 } }""")]
+    // What the version before this one made of the first.
+    [InlineData("""{ "Colors": { "Warning": "#8AC726", "Information": "#1780C2" }, "Sizes": {} }""")]
+    public void TheFirstColoursOfMessagesAreNobodysChoice(string json)
+    {
+        var theme = Start(json).Current;
+        Assert.Equal((0xFFB333u, 0x66B8F2u), (theme[ThemeColor.Warning], theme[ThemeColor.Information]));
+        Assert.Null(InFile("Colors", "Warning"));
+        Assert.Null(InFile("Colors", "Information"));
+    }
+
+    [Fact]
+    public void AnOldSizeThatIsTheFormerDefaultWasStillChosen()
+    {
+        // The default was 0 then, so somebody wrote this 4.
+        var theme = Start("""{ "FrameRounding": 4.0, "WindowRounding": 0.0, "Map": { "Accent": "#F2B155" } }""").Current;
+        Assert.Equal(4, theme[ThemeSize.FrameRounding].X);
+        Assert.Equal(0xED6AFFu, theme[ThemeColor.Accent]);
+        Assert.Equal(4, Start().Current[ThemeSize.FrameRounding].X);
     }
 
     [Fact]
@@ -121,7 +251,7 @@ public class ThemeTests : IDisposable
             Assert.Equal(ThemeRole.Find(name)!.Default, theme[ThemeRole.Find(name)!]);
         }
 
-        Assert.Equal(["Colors", "Sizes"], JObject.Parse(File.ReadAllText(FilePath)).Properties().Select(property => property.Name));
+        Assert.Equal(["Version", "Colors", "Sizes"], JObject.Parse(File.ReadAllText(FilePath)).Properties().Select(property => property.Name));
         Assert.Contains("BorderShadow", File.ReadAllText(Path.ChangeExtension(FilePath, ".old.json")));
 
         // The second start finds a new file and has nothing to say.
@@ -134,18 +264,18 @@ public class ThemeTests : IDisposable
     public void AWrongValueInTheFileOnlyAffectsItself()
     {
         var theme = Start("""{ "Colors": { "Accent": "purple", "Text": "#112233", "Acent": "#112233" }, "Sizes": { "FrameRounding": 400 } }""");
-        Assert.Equal(0xF2B155u, theme.Current[ThemeColor.Accent]);
-        Assert.Equal(4, theme.Current[ThemeSize.FrameRounding].X);
+        Assert.Equal(0xED6AFFu, theme.Current[ThemeColor.Accent]);
+        Assert.Equal(0, theme.Current[ThemeSize.FrameRounding].X);
         Assert.Equal(0x112233u, theme.Current[ThemeColor.Text]);
         Assert.Contains(_log.Lines, line => line.Contains("Accent: \"purple\""));
         Assert.Contains(_log.Lines, line => line.Contains("\"400\" is outside of 0 to 30"));
         Assert.Contains(_log.Lines, line => line.Contains("no \"Acent\""));
 
-        // Saving something else leaves the person's text alone; setting that role replaces it.
+        // Saving something else leaves the person's text alone; a reset of that role takes it out.
         Set(theme, "text", "#445566");
         Assert.Equal("purple", InFile("Colors", "Accent"));
         Assert.Null(theme.Reset(["accent"], "tester"));
-        Assert.Equal("#F2B155", InFile("Colors", "Accent"));
+        Assert.Null(InFile("Colors", "Accent"));
     }
 
     [Fact]
@@ -153,7 +283,7 @@ public class ThemeTests : IDisposable
     {
         const string broken = """{ "Colors": { "Accent": "#112233" """;
         var theme = Start(broken);
-        Assert.Equal(0xF2B155u, theme.Current[ThemeColor.Accent]);
+        Assert.Equal(0xED6AFFu, theme.Current[ThemeColor.Accent]);
         Assert.Contains("cannot be read", Assert.Throws<ThemeException>(() => Set(theme, "accent", "#800080")).Message);
         Assert.Equal(broken, File.ReadAllText(FilePath));
 
@@ -166,28 +296,28 @@ public class ThemeTests : IDisposable
     [Fact]
     public void AnEditedFileShowsWithoutARestart()
     {
-        var theme = Start();
+        var theme = Start("""{ "Version": 2, "Colors": { "Accent": "#445566" } }""");
         var version = theme.Current.Version;
         Assert.Equal(version, theme.Current.Version);
 
-        File.WriteAllText(FilePath, File.ReadAllText(FilePath).Replace("#F2B155", "#80008"));
+        File.WriteAllText(FilePath, File.ReadAllText(FilePath).Replace("#445566", "#80008"));
         Assert.True(SpinWait.SpinUntil(() => theme.Current.Version == version && _log.Lines.Count > 0, 5000));
         Assert.Contains("\"#80008\" is not a colour", _log.Lines[0]);
-        Assert.Equal(0xF2B155u, theme.Current[ThemeColor.Accent]);
+        Assert.Equal(0x445566u, theme.Current[ThemeColor.Accent]);
 
         File.WriteAllText(FilePath, File.ReadAllText(FilePath).Replace("#80008", "#800080"));
         Assert.True(SpinWait.SpinUntil(() => theme.Current[ThemeColor.Accent] == 0x800080, 5000));
         Assert.True(theme.Current.Version > version);
-        Assert.Equal("The theme file changed Accent, #F2B155 to #800080.", theme.LastChange!.Text);
+        Assert.Equal("The theme file changed Accent, #445566 to #800080.", theme.LastChange!.Text);
         theme.Undo("tester");
-        Assert.Equal("#F2B155", InFile("Colors", "Accent"));
+        Assert.Equal("#445566", InFile("Colors", "Accent"));
     }
 
     [Fact]
     public void AnEditAMomentAgoIsNotLostByAChange()
     {
         var theme = new Theme(_root, _logger, int.MaxValue);
-        File.WriteAllText(FilePath, File.ReadAllText(FilePath).Replace("#DDE1E8", "#112233"));
+        File.WriteAllText(FilePath, File.ReadAllText(FilePath).Replace("\"Colors\": {}", "\"Colors\": { \"Text\": \"#112233\" }"));
         Set(theme, "accent", "#800080");
         Assert.Equal("#112233", InFile("Colors", "Text"));
         Assert.Equal(0x112233u, theme.Current[ThemeColor.Text]);
@@ -206,7 +336,7 @@ public class ThemeTests : IDisposable
         Assert.Equal("tester changed Accent, WindowPadding, FrameRounding.", change.Text);
         Assert.Same(change, theme.LastChange);
         Assert.True(theme.Current.Version > before.Version);
-        Assert.Equal(0xF2B155u, before[ThemeColor.Accent]); // Whoever holds the old values keeps them.
+        Assert.Equal(0xED6AFFu, before[ThemeColor.Accent]); // Whoever holds the old values keeps them.
         Assert.Equal("10 8.5", InFile("Sizes", "WindowPadding"));
         Assert.Equal(new Vector2(10, 8.5f), new Theme(_root, _logger, 0).Current[ThemeSize.WindowPadding]);
 
@@ -223,8 +353,69 @@ public class ThemeTests : IDisposable
         theme.Undo("tester");
         Assert.True(theme.Current.Version > version);
         Assert.All(ThemeRole.All, role => Assert.Equal(before[role], theme.Current[role]));
-        Assert.Equal("#F2B155", InFile("Colors", "Accent"));
+        Assert.Null(InFile("Colors", "Accent"));
         Assert.Throws<ThemeException>(() => theme.Undo("tester"));
+    }
+
+    [Fact]
+    public void ADragIsOneUndoStepAndIsSavedWhenItIsOver()
+    {
+        var theme = Start();
+        Set(theme, "text", "#112233");
+        _log.Told.Clear();
+        Drag("#100000", false);
+        for (var i = 2; i <= 9; i++)
+        {
+            Assert.NotNull(Drag($"#{i}00000", true));
+        }
+
+        Assert.Null(Drag("#900000", true));
+        Assert.Equal("tester changed Accent, #ED6AFF to #900000.", theme.LastChange!.Text);
+        Assert.Equal(0x900000u, theme.Current[ThemeColor.Accent]);
+        Assert.Equal("#100000", InFile("Colors", "Accent"));
+        Assert.True(SpinWait.SpinUntil(() => theme.Current != null && InFile("Colors", "Accent") == "#900000", 5000));
+        Assert.Equal(0x900000u, theme.Current[ThemeColor.Accent]);
+        Assert.Equal(2, _log.Told.Count); // Where it began and where it ended.
+
+        theme.Undo("tester");
+        Assert.Equal(0xED6AFFu, theme.Current[ThemeColor.Accent]);
+        Assert.Equal(0x112233u, theme.Current[ThemeColor.Text]);
+
+        // What does not go on with the newest change is one of its own.
+        Drag("#200000", true);
+        Set(theme, "text", "#445566");
+        Drag("#300000", true);
+        theme.Undo("tester");
+        Assert.Equal(0x200000u, theme.Current[ThemeColor.Accent]);
+        return;
+
+        ThemeChange Drag(string color, bool amend)
+        {
+            return theme.Set([KeyValuePair.Create("accent", color)], "tester", amend);
+        }
+    }
+
+    [Fact]
+    public void ADragIsNotLostByWhatComesRightAfterIt()
+    {
+        var theme = Start();
+        Drag("#100000", "#200000");
+        // Somebody writes into the file while the drag is not saved yet.
+        File.WriteAllText(FilePath, File.ReadAllText(FilePath).Replace("\"Sizes\": {}", "\"Sizes\": { \"FrameRounding\": 7 }"));
+        Set(theme, "text", "#112233");
+        Assert.Equal((0x200000u, 7f), (theme.Current[ThemeColor.Accent], theme.Current[ThemeSize.FrameRounding].X));
+        Assert.Equal("#200000", InFile("Colors", "Accent"));
+
+        Drag("#300000", "#400000");
+        theme.Dispose(); // The program ends.
+        Assert.Equal("#400000", InFile("Colors", "Accent"));
+        return;
+
+        void Drag(string first, string second)
+        {
+            theme.Set([KeyValuePair.Create("accent", first)], "tester");
+            theme.Set([KeyValuePair.Create("accent", second)], "tester", true);
+        }
     }
 
     [Theory]
@@ -271,8 +462,15 @@ public class ThemeTests : IDisposable
     {
         public List<string> Lines { get; } = [];
 
+        public List<string> Told { get; } = [];
+
         protected override object Invoke(MethodInfo method, object[] args)
         {
+            if (method!.Name == nameof(ILogger.Information))
+            {
+                Told.Add(string.Join(' ', args));
+            }
+
             if (method!.Name == nameof(ILogger.Warning))
             {
                 Lines.Add(string.Join(' ', args));

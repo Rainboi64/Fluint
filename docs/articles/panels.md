@@ -117,8 +117,8 @@ person's would arrive: `ui.Slider` returns true and the panel does what it alway
    translated under `panel id.control id`, for example `sample.lights.brightness`.
 6. **Colours come from `ThemeColor`.** `CanvasColor.FromData` is only for a colour that is itself the content.
 
-`TextField` and `Choice` return true once, when the person is done, so one entry can be one undo step. `Slider`, and a `Number`
-or `Vector` while its label is dragged, return true on every change. `ui.IsContinuing` then says whether it is still the
+`TextField` and `Choice` return true once, when the person is done, so one entry can be one undo step. `Slider`, a `Color` in
+its picker, and a `Number` or `Vector` while its label is dragged, return true on every change. `ui.IsContinuing` then says whether it is still the
 same drag. This is how a whole drag becomes one undo step of a level:
 
 ```csharp
@@ -131,6 +131,9 @@ if (ui.Vector("position", ref position, unit: "m"))
 
 Everything is calculated from where the drag began, because `Amend` goes back to that first. `DetailsPanel` in
 `src/Fluint.Editor.Map` also handles a drag that ends where it began, which leaves no step.
+
+`ui.Color("accent", ref color)` is a colour, 0xRRGGBB: a square that opens a picker, and a field for `#RRGGBB`, which is also how an
+agent reads and sets it. `ThemePanel` in the same folder uses it with `ITheme.Set(..., amend: ui.IsContinuing)`.
 
 ## Lists, pictures and drawings
 

@@ -17,14 +17,33 @@ using Newtonsoft.Json.Linq;
 
 namespace Fluint.Configuration.Base;
 
-/// <summary>The theme as JSON: <c>{ "Colors": { "Accent": "#F2B155" }, "Sizes": { "FrameRounding": 4, "FramePadding": "8 4" } }</c>.</summary>
+/// <summary>The theme as JSON: <c>{ "Version": 2, "Colors": { "Accent": "#ED6AFF" }, "Sizes": { "FrameRounding": 4, "FramePadding": "8 4" } }</c>.</summary>
 /// <remarks>
+///     It only has what differs from the defaults, so that everything else follows when a default changes. Before version 2 it
+///     listed every value, also those nobody had touched.
+///
 ///     It is changed value by value and not written from an object, so that whatever a person wrote into it stays, also a
 ///     value that cannot be read. Only comments are lost, which Newtonsoft does not keep.
 /// </remarks>
 internal sealed class ThemeFile(string path)
 {
-    private const string Colors = "Colors", Sizes = "Sizes";
+    private const string Colors = "Colors", Sizes = "Sizes", Version = "Version";
+    private const int Newest = 2;
+
+    /// <summary>
+    ///     What a file without a version says about a role that nobody touched, where that is not the default of today. The last
+    ///     ones of Warning and Information are from the oldest form, which came through as if a person had chosen them.
+    /// </summary>
+    private static readonly Dictionary<string, string[]> Untouched = new()
+    {
+        ["Backdrop"] = ["#101216"], ["Pane"] = ["#16191E"], ["Panel"] = ["#1C1F25"], ["Raised"] = ["#262A32"], ["Hover"] = ["#313742"],
+        ["Pressed"] = ["#3B4250"], ["Border"] = ["#2A2F38"], ["Text"] = ["#DDE1E8"], ["Muted"] = ["#8D95A3"], ["Faint"] = ["#5E6673"],
+        ["Accent"] = ["#F2B155"], ["AccentHover"] = ["#FFC673"], ["AccentPressed"] = ["#D99A42"], ["Other"] = ["#AE8CFF"],
+        ["Wire"] = ["#8C98AB"], ["Hovered"] = ["#F7F9FC"], ["Surface"] = ["#999EA8"], ["GridMinor"] = ["#1D2127"], ["GridMajor"] = ["#272C34"],
+        ["GridCoarse"] = ["#343B46"], ["GroundMinor"] = ["#3A414C"], ["GroundMajor"] = ["#59626F"],
+        ["Warning"] = ["#FFB333", "#8AC726"], ["Information"] = ["#66B8F2", "#1780C2"],
+        ["WindowRounding"] = ["6"], ["PopupRounding"] = ["6"], ["FrameRounding"] = ["4"], ["ScrollbarRounding"] = ["6"]
+    };
 
     /// <summary>
     ///     What the file held before there were roles: a colour for each part of ImGui, sizes beside them, and the colours of the
@@ -50,6 +69,9 @@ internal sealed class ThemeFile(string path)
         ("ScrollbarRounding", "ScrollbarRounding", [0]), ("GrabMinSize", "GrabMinSize", [12]), ("GrabRounding", "GrabRounding", [0])
     ];
 
+    // The first defaults of the same form, where they were others.
+    private static readonly (string Name, float[] Default)[] Older = [("Warning", [0.54f, 0.78f, 0.15f]), ("Information", [0.09f, 0.50f, 0.76f])];
+
     /// <summary>Another value when the file was changed. Null when there is no file.</summary>
     public object? Stamp()
     {
@@ -58,8 +80,8 @@ internal sealed class ThemeFile(string path)
     }
 
     /// <summary>
-    ///     Reads the file at the start of the program, and writes it when it is missing, in the old form or without a role
-    ///     that was added since. An old file is kept beside the new one.
+    ///     Reads the file at the start of the program, and writes it when it is missing or older than this form. One with a
+    ///     colour for each part of ImGui is kept beside the new one.
     /// </summary>
     /// <exception cref="ThemeException">It cannot be read.</exception>
     public ThemeValues Start(ThemeValues defaults, int version, Action<string> warn)
@@ -74,7 +96,7 @@ internal sealed class ThemeFile(string path)
                 warn($"The theme file has a new form. What was changed in it is kept as far as it has a place there; the old one is {Path.ChangeExtension(path, ".old.json")}.");
             }
 
-            if (json == null || IsOld(json) || ThemeRole.All.Any(role => Find(json[SectionOf(role)], role.Name) == null))
+            if (json == null || !IsNew(json))
             {
                 Write(values, []);
             }
@@ -97,21 +119,28 @@ internal sealed class ThemeFile(string path)
         return Load() is { } json ? Read(json, fallback, version, warn) : fallback;
     }
 
-    /// <summary>Puts the values of some roles into the file, and of all that are missing there.</summary>
+    /// <summary>Puts the values of some roles into the file. One that has its default again is taken out.</summary>
     /// <exception cref="ThemeException">It cannot be written. The old file is still there.</exception>
     public void Write(ThemeValues values, IReadOnlyCollection<ThemeRole> roles)
     {
-        var json = Load() is { } existing && !IsOld(existing) ? existing : [];
-        foreach (var role in ThemeRole.All)
+        var json = Renew(Load() ?? []);
+        foreach (var section in new[] { Colors, Sizes })
         {
-            var section = SectionOf(role);
-            if (json[section] is not JObject entries)
+            if (json[section] is not JObject)
             {
-                json[section] = entries = [];
+                json[section] = new JObject();
             }
+        }
 
+        foreach (var role in roles)
+        {
+            var entries = (JObject)json[SectionOf(role)]!;
             var known = Find(entries, role.Name);
-            if (known == null || roles.Contains(role))
+            if (values[role] == role.Default)
+            {
+                known?.Remove();
+            }
+            else
             {
                 entries[known?.Name ?? role.Name] = ToToken(role, values[role]);
             }
@@ -141,12 +170,8 @@ internal sealed class ThemeFile(string path)
 
     private static ThemeValues Read(JObject json, ThemeValues fallback, int version, Action<string> warn)
     {
+        json = Renew(json);
         var texts = new Dictionary<ThemeRole, string>();
-        if (IsOld(json))
-        {
-            ReadOld(json, texts);
-        }
-
         foreach (var section in new[] { Colors, Sizes })
         {
             if (json[section] is { } token and not JObject)
@@ -185,6 +210,72 @@ internal sealed class ThemeFile(string path)
         return result;
     }
 
+    /// <summary>
+    ///     The same in the newest form. An older one lost track of what a person chose, so a value that the program would have
+    ///     written by itself counts as untouched and is left out. The version in the file makes that happen only once.
+    /// </summary>
+    private static JObject Renew(JObject json)
+    {
+        if (IsNew(json))
+        {
+            return json;
+        }
+
+        var result = IsOld(json) ? FromOld(json) : WithoutUntouched(json);
+        result.Remove(Version);
+        result.AddFirst(new JProperty(Version, Newest));
+        return result;
+    }
+
+    private static bool IsNew(JObject json)
+    {
+        return json[Version] is JValue { Type: JTokenType.Integer } version && version.Value<long>() >= Newest;
+    }
+
+    private static bool IsUntouched(ThemeRole role, string text)
+    {
+        try
+        {
+            // Read and written again, because "8,4" and "8 4" are the same.
+            var value = new ThemeValues().With([new(role, text)], 0)[role];
+            return Untouched.TryGetValue(role.Name, out var values) ? values.Contains(value) : value == role.Default;
+        }
+        catch (ThemeException)
+        {
+            return false;
+        }
+    }
+
+    private static JObject WithoutUntouched(JObject json)
+    {
+        var result = (JObject)json.DeepClone();
+        foreach (var role in ThemeRole.All)
+        {
+            if (Find(result[SectionOf(role)], role.Name) is { } entry && IsUntouched(role, TextOf(entry.Value)))
+            {
+                entry.Remove();
+            }
+        }
+
+        return result;
+    }
+
+    private static JObject FromOld(JObject json)
+    {
+        var texts = new Dictionary<ThemeRole, string>();
+        ReadOld(json, texts);
+        var result = new JObject { [Colors] = json[Colors] is JObject ? json[Colors]!.DeepClone() : new JObject(), [Sizes] = json[Sizes] is JObject ? json[Sizes]!.DeepClone() : new JObject() };
+        foreach (var (role, text) in texts)
+        {
+            if (Find(result[SectionOf(role)], role.Name) == null)
+            {
+                result[SectionOf(role)]![role.Name] = ToToken(role, text);
+            }
+        }
+
+        return result;
+    }
+
     private static bool IsOld(JObject json)
     {
         return json["Map"] is JObject || Old.Any(old => json[old.Name] != null);
@@ -195,7 +286,7 @@ internal sealed class ThemeFile(string path)
         foreach (var entry in (json["Map"] as JObject)?.Properties() ?? [])
         {
             // A value the program wrote by itself says nothing; the classic colours below may.
-            if (ThemeRole.Find(entry.Name) is { IsColor: true } role && !TextOf(entry.Value).Equals(role.Default, StringComparison.OrdinalIgnoreCase))
+            if (ThemeRole.Find(entry.Name) is { IsColor: true } role && !IsUntouched(role, TextOf(entry.Value)))
             {
                 texts[role] = TextOf(entry.Value);
             }
@@ -211,7 +302,8 @@ internal sealed class ThemeFile(string path)
                 _ => []
             };
             var isTransparent = role.IsColor && numbers is [_, _, _, 0];
-            if (numbers.Length < usual.Length || isTransparent || usual.Zip(numbers).All(pair => Math.Abs(pair.First - pair.Second) < 0.002f))
+            if (numbers.Length < usual.Length || isTransparent || IsUsual(usual)
+                || Older.Any(older => older.Name == name && IsUsual(older.Default)))
             {
                 continue;
             }
@@ -219,6 +311,12 @@ internal sealed class ThemeFile(string path)
             texts.TryAdd(role, role.IsColor
                 ? "#" + string.Concat(numbers.Take(3).Select(number => ((int)MathF.Round(Math.Clamp(number, 0, 1) * 255)).ToString("X2")))
                 : string.Join(' ', numbers.Take(usual.Length).Select(number => number.ToString(CultureInfo.InvariantCulture))));
+            continue;
+
+            bool IsUsual(float[] values)
+            {
+                return values.Zip(numbers).All(pair => Math.Abs(pair.First - pair.Second) < 0.002f);
+            }
         }
     }
 

@@ -8,49 +8,49 @@ namespace Fluint.Layer.UI;
 
 /// <summary>What a colour is for. Everything on the screen asks for one of these and never brings a colour of its own.</summary>
 /// <remarks>
-///     The surfaces are quiet greys with a little blue, so that colour always means something: amber is the selection and
-///     what can be grabbed, mint is not built yet, violet belongs to somebody else, and red, green and blue are the axes and
-///     nothing else.
+///     The surfaces are neutral greys, so that colour always means something: purple is the selection and what can be
+///     grabbed, orange belongs to somebody else, mint is not built yet, and red, green and blue are the axes and nothing
+///     else.
 /// </remarks>
 public enum ThemeColor
 {
-    [ThemeRole("#101216", "Behind everything, and inside text fields.")]
+    [ThemeRole("#1A1A1A", "Behind everything, and inside text fields.")]
     Backdrop,
 
-    [ThemeRole("#16191E", "The background of the views.")]
+    [ThemeRole("#1F1F1F", "The background of the views.")]
     Pane,
 
-    [ThemeRole("#1C1F25", "Tool bar, lists and status bar.")]
+    [ThemeRole("#242424", "Tool bar, lists and status bar.")]
     Panel,
 
-    [ThemeRole("#262A32", "Buttons and menus.")]
+    [ThemeRole("#333333", "Buttons and menus.")]
     Raised,
 
-    [ThemeRole("#313742", "A button under the mouse.")]
+    [ThemeRole("#424242", "A button under the mouse.")]
     Hover,
 
-    [ThemeRole("#3B4250", "A button that is held down.")]
+    [ThemeRole("#525252", "A button that is held down.")]
     Pressed,
 
-    [ThemeRole("#2A2F38", "Lines between parts.")]
+    [ThemeRole("#3B3B3B", "Lines between parts.")]
     Border,
 
-    [ThemeRole("#DDE1E8", "Text.")]
+    [ThemeRole("#CCCCCC", "Text.")]
     Text,
 
-    [ThemeRole("#8D95A3", "Labels and hints.")]
+    [ThemeRole("#9E9E9E", "Labels and hints.")]
     Muted,
 
-    [ThemeRole("#5E6673", "Barely there: the frame of the active view.")]
+    [ThemeRole("#666666", "Barely there: the frame of the active view.")]
     Faint,
 
-    [ThemeRole("#F2B155", "The selection, and what can be grabbed.")]
+    [ThemeRole("#ED6AFF", "The selection, and what can be grabbed.")]
     Accent,
 
-    [ThemeRole("#FFC673", "The main button under the mouse.")]
+    [ThemeRole("#F392FF", "The main button under the mouse.")]
     AccentHover,
 
-    [ThemeRole("#D99A42", "The main button while it is held down.")]
+    [ThemeRole("#C94FDB", "The main button while it is held down.")]
     AccentPressed,
 
     [ThemeRole("#6FD6B4", "Something that is not built yet.")]
@@ -59,7 +59,7 @@ public enum ThemeColor
     [ThemeRole("#F07A72", "Something that cannot be done.")]
     Problem,
 
-    [ThemeRole("#AE8CFF", "What somebody else has selected.")]
+    [ThemeRole("#F2B155", "What somebody else has selected.")]
     Other,
 
     [ThemeRole("#E5626B", "The x axis (east).")]
@@ -71,31 +71,31 @@ public enum ThemeColor
     [ThemeRole("#5A9CF0", "The z axis (south).")]
     AxisZ,
 
-    [ThemeRole("#8C98AB", "The lines of objects.")]
+    [ThemeRole("#9A9A9A", "The lines of objects.")]
     Wire,
 
     [ThemeRole("#5CC4D6", "Lights, spawn points and the like.")]
     Entity,
 
-    [ThemeRole("#F7F9FC", "The object a click would select.")]
+    [ThemeRole("#FAFAFA", "The object a click would select.")]
     Hovered,
 
-    [ThemeRole("#999EA8", "Faces without a material, in the 3D view.")]
+    [ThemeRole("#A0A0A0", "Faces without a material, in the 3D view.")]
     Surface,
 
-    [ThemeRole("#1D2127", "The finest of the three grids of the flat views.")]
+    [ThemeRole("#262626", "The finest of the three grids of the flat views.")]
     GridMinor,
 
-    [ThemeRole("#272C34", "The middle grid of the flat views.")]
+    [ThemeRole("#303030", "The middle grid of the flat views.")]
     GridMajor,
 
-    [ThemeRole("#343B46", "The coarsest grid of the flat views.")]
+    [ThemeRole("#3D3D3D", "The coarsest grid of the flat views.")]
     GridCoarse,
 
-    [ThemeRole("#3A414C", "The grid on the ground of the 3D view.")]
+    [ThemeRole("#424242", "The grid on the ground of the 3D view.")]
     GroundMinor,
 
-    [ThemeRole("#59626F", "Every eighth line of the grid on the ground.")]
+    [ThemeRole("#5E5E5E", "Every eighth line of the grid on the ground.")]
     GroundMajor,
 
     [ThemeRole("#8AC726", "Messages: something worked.")]

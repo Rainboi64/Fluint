@@ -205,6 +205,40 @@ public sealed class PanelControlTests
     }
 
     [Fact]
+    public void AColourIsTypedOrPicked_AndAnAgentWritesItTheSameWay()
+    {
+        var (color, steps, changes) = (0xED6AFFu, 0, 0);
+        using var lab = new PanelLab(ui =>
+        {
+            if (ui.Color("accent", ref color, ""))
+            {
+                changes++;
+                steps += ui.IsContinuing ? 0 : 1;
+            }
+        });
+        lab.Type(PanelLab.Origin + new Vector2(150, 8), "102030");
+        Assert.Equal((0x102030u, 1), (color, changes));
+        lab.Type(PanelLab.Origin + new Vector2(150, 8), "pink");
+        Assert.Equal((0x102030u, 1), (color, changes));
+
+        // The square opens the picker, right below the mouse. One drag in it is one step.
+        lab.Click(PanelLab.Origin + new Vector2(8, 8));
+        Assert.True(ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup));
+        Drag(lab, PanelLab.Origin + new Vector2(60, 80), 40);
+        Assert.Equal(2, steps);
+        Assert.True(changes > 6, $"{changes}");
+        Assert.NotEqual(0x102030u, color);
+        Drag(lab, PanelLab.Origin + new Vector2(60, 80), 20);
+        Assert.Equal(3, steps);
+
+        Assert.Equal(CommandStatus.Success, lab.Ask("panel-set", new { panel = "test.first", control = "accent", value = "#ed6aff" }).Status);
+        Assert.Equal(0xED6AFFu, color);
+        Assert.Contains("""{"kind":"color","id":"accent","label":"","value":"#ED6AFF","enabled":true}""",
+            PanelLab.Json(lab.Ask("panel-read", new { panel = "test.first" })));
+        Assert.Contains("#RRGGBB", lab.Ask("panel-set", new { panel = "test.first", control = "accent", value = "pink" }).Message);
+    }
+
+    [Fact]
     public void AVectorIsThreeNumbers()
     {
         var size = new World(1, 2, 3);
