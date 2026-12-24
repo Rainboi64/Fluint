@@ -41,8 +41,8 @@ internal sealed class ShapeStore(IGraphicsFactory factory) : IDisposable
         if (!_shapes.TryGetValue(shape, out var stored))
         {
             var materials = Array.ConvertAll(shape.Materials, NumberOf);
-            _shapes.Add(shape, stored = new StoredShape(shape,
-                Boxes.Add(shape.Boxes, (Span<Vector4> item) => item[0].W = Look(item[0].W)),
+            var boxes = Boxes.Add(shape.Boxes, (Span<Vector4> item) => item[0].W = Look(item[0].W));
+            _shapes.Add(shape, stored = new StoredShape(shape, boxes, shape.BoxLines == shape.Boxes ? boxes : Boxes.Add(shape.BoxLines, null),
                 Triangles.Add(shape.Triangles, (Span<Vector4> item) => item[0].W = Look(item[0].W)),
                 Edges.Add(shape.Edges, null), materials));
 
@@ -66,6 +66,11 @@ internal sealed class ShapeStore(IGraphicsFactory factory) : IDisposable
 
         _shapes.Remove(stored.Shape);
         Boxes.Remove(stored.Boxes);
+        if (stored.BoxLines != stored.Boxes)
+        {
+            Boxes.Remove(stored.BoxLines);
+        }
+
         Triangles.Remove(stored.Triangles);
         Edges.Remove(stored.Edges);
     }
@@ -99,7 +104,7 @@ internal sealed class ShapeStore(IGraphicsFactory factory) : IDisposable
 
 /// <summary>A shape and the places of its blocks in the pages.</summary>
 /// <param name="Materials">The numbers of its materials, in its own order.</param>
-internal sealed record StoredShape(SceneShape Shape, int[] Boxes, int[] Triangles, int[] Edges, int[] Materials)
+internal sealed record StoredShape(SceneShape Shape, int[] Boxes, int[] BoxLines, int[] Triangles, int[] Edges, int[] Materials)
 {
     public int Users;
 }

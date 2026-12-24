@@ -64,6 +64,11 @@ internal static class MapShaders
             vec2 along = pixel_to - pixel_from;
             float pixels = length(along);
             if (u_short.y > 0.0) {
+                // Drawing what has faded completely costs as much as drawing what can be seen.
+                if (pixels / u_screen.z <= u_short.z && min(length(from.xyz), length(to.xyz)) >= u_short.y) {
+                    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                    return;
+                }
                 float distant = smoothstep(u_short.x, u_short.y, length(mix(from.xyz, to.xyz, at_end)));
                 fade *= 1.0 - distant * (1.0 - smoothstep(u_short.z, u_short.w, pixels / u_screen.z));
             }

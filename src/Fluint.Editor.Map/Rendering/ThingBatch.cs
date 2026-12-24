@@ -188,10 +188,17 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
                 }
             }
 
-            var isFaded = fades && own.HasFaded(shape.Bounds.Min, shape.Bounds.Max, shape.Longest);
-            Add(shape.BoxBlocks, item.Stored.Boxes, shape.Boxes.Length, item.Stored, i, in own, withFaces ? _faceBoxes : null, isFaded ? null : _lineBoxes, sees > 0, fades, withImage, hasImage, true);
-            Add(shape.TriangleBlocks, item.Stored.Triangles, shape.Triangles.Length, item.Stored, i, in own, withFaces ? _faceTriangles : null, null, sees > 0, fades, withImage, hasImage, false);
-            Add(shape.EdgeBlocks, item.Stored.Edges, shape.Edges.Length, item.Stored, i, in own, null, isFaded ? null : _lineEdges, sees > 0, fades, 0, hasImage, false);
+            if (withFaces)
+            {
+                AddFaces(shape.BoxBlocks, item.Stored.Boxes, shape.Boxes.Length, item.Stored, i, in own, _faceBoxes, sees > 0, withImage, hasImage);
+                AddFaces(shape.TriangleBlocks, item.Stored.Triangles, shape.Triangles.Length, item.Stored, i, in own, _faceTriangles, sees > 0, withImage, hasImage);
+            }
+
+            if (!fades || !own.HasFaded(shape.Bounds.Min, shape.Bounds.Max, shape.Longest))
+            {
+                AddLines(shape.BoxLineBlocks, item.Stored.BoxLines, shape.Boxes.Length, i, in own, _lineBoxes, sees > 0, fades);
+                AddLines(shape.EdgeBlocks, item.Stored.Edges, shape.Edges.Length, i, in own, _lineEdges, sees > 0, fades);
+            }
         }
 
         var count = 0;
@@ -212,15 +219,21 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
         }
     }
 
-    private void Add(SceneBlock[] blocks, int[] places, int items, StoredShape stored, int thing, in ViewCut own, PageLists? faces, PageLists? lines, bool isWhole, bool fades, ulong withImage,
-        IReadOnlyList<bool> hasImage, bool areBoxes)
+    private void AddLines(SceneBlock[] blocks, int[] places, int items, int thing, in ViewCut own, PageLists lines, bool isWhole, bool fades)
     {
-        if (faces == null && lines == null)
+        for (var i = 0; i < blocks.Length; i++)
         {
-            return;
+            ref readonly var block = ref blocks[i];
+            if ((isWhole || own.Sees(block.Min, block.Max)) && !(fades && own.HasFaded(block.Min, block.Max, block.Longest)))
+            {
+                Seen++;
+                lines.Add(places[i], thing, Math.Min(lines.Pages.Length, items - i * lines.Pages.Length));
+            }
         }
+    }
 
-        var length = (areBoxes ? store.Boxes : faces != null ? store.Triangles : store.Edges).Length;
+    private void AddFaces(SceneBlock[] blocks, int[] places, int items, StoredShape stored, int thing, in ViewCut own, PageLists faces, bool isWhole, ulong withImage, IReadOnlyList<bool> hasImage)
+    {
         for (var i = 0; i < blocks.Length; i++)
         {
             ref readonly var block = ref blocks[i];
@@ -230,17 +243,7 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
             }
 
             Seen++;
-            var count = Math.Min(length, items - i * length);
-            if (lines != null && !(fades && own.HasFaded(block.Min, block.Max, block.Longest)))
-            {
-                lines.Add(places[i], thing, count);
-            }
-
-            if (faces == null)
-            {
-                continue;
-            }
-
+            var count = Math.Min(faces.Pages.Length, items - i * faces.Pages.Length);
             if ((block.Materials & ~(withImage & ~SceneBlock.LastBit)) != 0)
             {
                 faces.Add(places[i], thing, count);
@@ -263,7 +266,7 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory) : I
                         _images.Add(number, lists = (new PageLists(store.Boxes), new PageLists(store.Triangles)));
                     }
 
-                    (areBoxes ? lists.Boxes : lists.Triangles).Add(places[i], thing, count);
+                    (faces == _faceBoxes ? lists.Boxes : lists.Triangles).Add(places[i], thing, count);
                 }
             }
         }

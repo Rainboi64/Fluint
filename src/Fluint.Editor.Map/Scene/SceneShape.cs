@@ -42,6 +42,8 @@ internal sealed class SceneShape
         (_pieces, _triangulator, Boxes, Meshes, Materials) = (pieces, triangulator, boxes, meshes, materials);
         (Triangles, Edges) = Cut(meshes, materials);
         BoxBlocks = BlocksOf(boxes, BoxesInBlock);
+        BoxLines = boxes.Length <= BoxesInBlock ? boxes : [.. boxes.OrderByDescending(box => box.SizeClass)];
+        BoxLineBlocks = BoxLines == boxes ? BoxBlocks : BlocksOf(BoxLines, BoxesInBlock);
         TriangleBlocks = BlocksOf(Triangles, TrianglesInBlock);
         EdgeBlocks = BlocksOf(Edges, EdgesInBlock);
         LevelBounds? all = null;
@@ -57,6 +59,12 @@ internal sealed class SceneShape
     /// <summary>The parts that are boxes, in the order of the parts.</summary>
     public SceneBox[] Boxes { get; }
 
+    /// <summary>
+    ///     The same boxes for drawing their lines, large ones first. Far away only the long lines can be seen, and with all sizes mixed
+    ///     nearly every block has one.
+    /// </summary>
+    public SceneBox[] BoxLines { get; }
+
     /// <summary>All other parts, in the order of the parts.</summary>
     public SceneMesh[] Meshes { get; }
 
@@ -67,6 +75,8 @@ internal sealed class SceneShape
     public SceneEdge[] Edges { get; }
 
     public SceneBlock[] BoxBlocks { get; }
+
+    public SceneBlock[] BoxLineBlocks { get; }
 
     public SceneBlock[] TriangleBlocks { get; }
 
@@ -273,6 +283,9 @@ internal readonly struct SceneBox(Vector3 center, float look, Quaternion rotatio
     public readonly Quaternion Rotation = rotation;
     public readonly Vector3 Size = size;
     public readonly float Part = part;
+
+    /// <summary>A number for its longest side; the next one is for half as much again.</summary>
+    public int SizeClass => (int)MathF.Floor(MathF.Log(Math.Max(Size.X, Math.Max(Size.Y, Size.Z)), 1.5f));
 
     /// <summary>Whether a piece is a plain box: no diamond, nothing cut off, the same material on all sides, and no image that somebody has moved.</summary>
     public static bool TryOf(LevelPiece piece, int part, Func<string, int> placeOf, out SceneBox box)
