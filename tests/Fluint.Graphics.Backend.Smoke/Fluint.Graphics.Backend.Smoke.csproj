@@ -18,13 +18,12 @@
         <ProjectReference Include="..\..\src\Fluint.Graphics.API.GL46\Fluint.Graphics.API.GL46.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Graphics.API.Metal\Fluint.Graphics.API.Metal.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Graphics.API.VK\Fluint.Graphics.API.VK.csproj"/>
-        <ProjectReference Include="..\..\src\Fluint.Graphics.Base\Fluint.Graphics.Base.csproj"/>
-        <ProjectReference Include="..\..\src\Fluint.Editor.Base\Fluint.Editor.Base.csproj"/>
     </ItemGroup>
 
     <ItemGroup>
-        <!-- The file itself, because the class is internal to its module. -->
+        <!-- The files themselves, because the classes are internal to their modules. -->
         <Compile Include="..\..\src\Fluint.Levels.Rendering\PngWriter.cs" Link="PngWriter.cs"/>
+        <Compile Include="..\..\src\Fluint.Editor.Map\Rendering\MapShaders.cs" Link="MapShaders.cs"/>
     </ItemGroup>
 
 </Project>
