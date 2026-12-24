@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Machines;
 
 namespace Fluint.Layer.Levels;
 
@@ -115,6 +116,15 @@ public sealed class LevelDocument
     /// </summary>
     public long ContentRevision => Revision + Prefabs.Version + Growths.Version;
 
+    /// <summary>
+    ///     Where the parts of machines are while they run. Not part of the level either, and also not of <see cref="ContentRevision" />, because
+    ///     it changes all the time and only where things are.
+    /// </summary>
+    public LevelMotion Motion
+    {
+        get;
+    } = new();
+
     /// <summary>The <see cref="Revision" /> that is in the project file.</summary>
     public long SavedRevision
     {
@@ -199,6 +209,7 @@ public sealed class LevelDocument
             : Registry.Has<SolidShape>(entity) ? LevelObjectKind.Solid
             : Registry.Has<GroupMarker>(entity) ? LevelObjectKind.Group
             : Registry.Has<LayerMarker>(entity) ? LevelObjectKind.Layer
+            : Registry.Has<Joint>(entity) ? LevelObjectKind.Joint
             : Registry.Has<EntityClass>(entity) ? LevelObjectKind.Entity
             : Registry.Has<MaterialLook>(entity) ? LevelObjectKind.Material
             : LevelObjectKind.Other;
@@ -300,9 +311,14 @@ public sealed class LevelDocument
         return Objects().Where(entity => Registry.TryGet<ObjectName>(entity, out var own) && own.Value == name).ToList();
     }
 
-    /// <summary>The group the object is in, or null.</summary>
+    /// <summary>The group the object is in, or null. A joint is in the part it moves, whatever that is.</summary>
     public Entity? GroupOf(Entity entity)
     {
+        if (Registry.TryGet<Joint>(entity, out var joint))
+        {
+            return Registry.TryGetEntity(joint.Part, out var part) && part != entity ? part : null;
+        }
+
         return Registry.TryGet<GroupMember>(entity, out var member)
                && Registry.TryGetEntity(member.Group, out var group) && group != entity
             ? group
@@ -389,7 +405,7 @@ public sealed class LevelDocument
 
         if (Registry.Has<GroupMarker>(entity))
         {
-            return AllMembersOf(entity).Where(member => !Registry.Has<GroupMarker>(member))
+            return AllMembersOf(entity).Where(member => !Registry.Has<GroupMarker>(member) && !Registry.Has<Joint>(member))
                 .Select(BoundsOf).Aggregate((LevelBounds?)null, LevelBounds.Union);
         }
 
@@ -401,7 +417,7 @@ public sealed class LevelDocument
     /// <summary>The box around the whole level, or null when it is empty.</summary>
     public LevelBounds? Bounds()
     {
-        return Objects().Where(entity => !Registry.Has<GroupMarker>(entity)).Select(BoundsOf)
+        return Objects().Where(entity => !Registry.Has<GroupMarker>(entity) && !Registry.Has<Joint>(entity)).Select(BoundsOf)
             .Aggregate((LevelBounds?)null, LevelBounds.Union);
     }
 }
