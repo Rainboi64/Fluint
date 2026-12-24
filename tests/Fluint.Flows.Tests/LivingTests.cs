@@ -133,6 +133,35 @@ public sealed class LivingTests : IDisposable
     }
 
     [Fact]
+    public void ThingsWithTheSameRecipeGrowOnceAndShareWhatHasGrown()
+    {
+        _host.Write("flows/slow.flow", Slow);
+        Gate.Open.Reset();
+        Gate.Runs = 0;
+        foreach (var name in new[] { "a", "b", "c" })
+        {
+            _host.Do($$"""{"op":"grow","flow":"slow","position":[0,0,0],"seed":1,"name":"{{name}}"}""");
+        }
+
+        Prefabs.Update(Level);
+        _host.Do("""{"op":"delete","objects":["a"]}"""); // It was the first to ask for it, and the others still wait for it.
+        Prefabs.Update(Level);
+        Gate.Open.Set();
+        Grown("b");
+        Assert.Equal(1, Gate.Runs);
+        Assert.Single(Of("b").Pieces);
+        Assert.Same(Level.ContentOf(Find("b")), Level.ContentOf(Find("c")));
+
+        // One that is added later gets it too, and one that is different has its own.
+        _host.Do("""{"op":"grow","flow":"slow","position":[5,0,0],"seed":1,"name":"d"}""");
+        _host.Do("""{"op":"set_growth","objects":["c"],"settings":{"width":2}}""");
+        Grown("d");
+        Assert.Equal(2, Gate.Runs);
+        Assert.Same(Level.ContentOf(Find("b")), Level.ContentOf(Find("d")));
+        Assert.NotSame(Level.ContentOf(Find("b")), Level.ContentOf(Find("c")));
+    }
+
+    [Fact]
     public void ManyQuickChangesEndWithTheLastOne()
     {
         Plant();
@@ -669,8 +698,11 @@ public sealed class LivingTests : IDisposable
     {
         public static readonly ManualResetEventSlim Open = new(true);
 
+        public static int Runs;
+
         public void Run(IFlow flow)
         {
+            Interlocked.Increment(ref Runs);
             Open.Wait(TimeSpan.FromSeconds(1.5));
             foreach (var space in flow.Read<Space>("in"))
             {
