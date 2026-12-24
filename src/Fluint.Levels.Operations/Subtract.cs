@@ -13,21 +13,36 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Mathematics;
+using Fluint.Levels.Operations.Geometry;
 
 namespace Fluint.Levels.Operations;
 
-/// <summary>Cuts a box-shaped hole, such as a doorway or window. The solid keeps its name and the ids of its faces.</summary>
+/// <summary>Cuts a hole: a box, such as a doorway or window, or any outline. The solid keeps its name and the ids of its faces.</summary>
 public sealed record SubtractRequest
 {
-    [Description("One corner of the hole, in metres. Let it stick out of the wall a little on both sides.")]
-    public required Vector3 Min
+    [Description("One corner of a box-shaped hole, in metres. Let it stick out of the wall a little on both sides. Needs max too.")]
+    public Vector3? Min
     {
         get;
         init;
     }
 
     [Description("The opposite corner, in metres.")]
-    public required Vector3 Max
+    public Vector3? Max
+    {
+        get;
+        init;
+    }
+
+    [Description("Instead of min and max, for a hole of any shape: the corners of its outline in order, all in one plane, for example on the surface to cut into. Taken as they are, without the grid. Needs by too.")]
+    public IReadOnlyList<Vector3>? Points
+    {
+        get;
+        init;
+    }
+
+    [Description("With points: how far and where to the outline is pulled through the solid, in metres. [0, -2, 0] goes 2 m down.")]
+    public Vector3? By
     {
         get;
         init;
@@ -40,7 +55,7 @@ public sealed record SubtractRequest
         init;
     }
 
-    [Description("Turns the hole about a vertical line through its middle, counter-clockwise seen from above. For walls that are not along an axis.")]
+    [Description("For min and max: turns the hole about a vertical line through its middle, counter-clockwise seen from above. For walls that are not along an axis.")]
     public float Degrees
     {
         get;
@@ -55,38 +70,30 @@ public sealed record SubtractRequest
     }
 }
 
-public sealed class Subtract(ISolidSubtractor subtractor) : LevelOperation<SubtractRequest>
+public sealed class Subtract(ISolidSubtractor subtractor, ISolidTriangulator triangulator) : LevelOperation<SubtractRequest>
 {
     public override string Name => "subtract";
 
     public override string Description =>
-        "Cuts a box-shaped hole, such as a doorway or window, through everything it touches or through the solids named. A wall stays one object with a hole in it, however often it is cut.";
+        "Cuts a hole, a box from min to max or any outline from points and by, through everything it touches or through the solids named. A wall stays one object with a hole in it, however often it is cut.";
 
     protected override void Execute(SubtractRequest request, IEditContext context)
     {
         var document = context.Document;
-        var hole = context.SnapBox(request.Min, request.Max);
         var targets = request.Objects != null
             ? context.FindSolids(request.Objects)
             : document.Objects().Where(entity => document.KindOf(entity) == LevelObjectKind.Solid && !document.IsHidden(entity)).ToList();
 
-        // A plane for every side, facing out of the hole.
-        var turn = Pose.About(LevelAxis.Y, request.Degrees);
-        Double3 middle = hole.Center;
-        var sides = Enum.GetValues<LevelDirection>().Select(side => SolidPlane.FromPointNormal(
-            Turned(side is LevelDirection.East or LevelDirection.Up or LevelDirection.South ? hole.Max : hole.Min),
-            request.Degrees == 0 ? side.ToVector() : Pose.Rotate(turn, side.ToVector()))).ToList();
-        var around = LevelBounds.Around(hole.Corners().Select(corner => Turned(corner).ToVector3()))!.Value;
-
+        var (parts, around) = HoleOf(request, context);
         var cut = false;
         foreach (var entity in targets)
         {
-            cut |= document.BoundsOf(entity)!.Value.Overlaps(around) && Cut(context, entity, sides, request.Material);
+            cut |= document.BoundsOf(entity)!.Value.Overlaps(around) && Cut(context, entity, parts, request.Material);
         }
 
         // A door that stands where its doorway is cut is the usual case, so the copies in the way are only told about.
         var copies = request.Objects != null ? [] : document.Objects().Where(entity => document.KindOf(entity) is LevelObjectKind.Copy or LevelObjectKind.Living
-            && !document.IsHidden(entity) && document.PiecesOf(entity).Any(piece => piece.Solid != null && piece.Bounds() is { } box && box.Overlaps(around))).ToList();
+            && !document.IsHidden(entity) && document.PiecesOf(entity).Any(piece => !piece.IsPoint && piece.Bounds() is { } box && box.Overlaps(around))).ToList();
         if (cut && copies.Count > 0)
         {
             context.Warn($"{string.Join(", ", copies.Take(5).Select(document.NameOf))}{(copies.Count > 5 ? $" and {copies.Count - 5} more" : "")} {(copies.Count == 1 ? "is" : "are")} in the way but not cut, because copies of prefabs and what has grown are not changed here.");
@@ -99,9 +106,34 @@ public sealed class Subtract(ISolidSubtractor subtractor) : LevelOperation<Subtr
 
         if (!cut)
         {
-            throw new LevelEditException("misses", "The box does not reach into any of these solids.",
-                "Check min and max with the description or a rendered view.");
+            throw new LevelEditException("misses", "The hole does not reach into any of these solids.",
+                "Check where it is with the description or a rendered view.");
         }
+    }
+
+    /// <summary>What to take away, as convex parts in the world, and the box around it.</summary>
+    private (IReadOnlyList<IReadOnlyList<SolidPlane>> Parts, LevelBounds Around) HoleOf(SubtractRequest request, IEditContext context)
+    {
+        if (request is { Points: { } points, By: { } by, Min: null, Max: null, Degrees: 0 })
+        {
+            var outline = PulledOutline.Of(points, by);
+            return (outline.ToConvexParts(triangulator), outline.Bounds());
+        }
+
+        if (request is not { Min: { } min, Max: { } max, Points: null, By: null })
+        {
+            throw new LevelEditException("missing_parameter", "It is not clear what to cut out.",
+                "Give either min and max, for a box, or points and by, for any other outline. degrees only goes with min and max.");
+        }
+
+        // A plane for every side, facing out of the hole.
+        var hole = context.SnapBox(min, max);
+        var turn = Pose.About(LevelAxis.Y, request.Degrees);
+        Double3 middle = hole.Center;
+        var sides = Enum.GetValues<LevelDirection>().Select(side => SolidPlane.FromPointNormal(
+            Turned(side is LevelDirection.East or LevelDirection.Up or LevelDirection.South ? hole.Max : hole.Min),
+            request.Degrees == 0 ? side.ToVector() : Pose.Rotate(turn, side.ToVector()))).ToList();
+        return ([sides], LevelBounds.Around(hole.Corners().Select(corner => Turned(corner).ToVector3()))!.Value);
 
         Double3 Turned(Vector3 corner)
         {
@@ -109,18 +141,18 @@ public sealed class Subtract(ISolidSubtractor subtractor) : LevelOperation<Subtr
         }
     }
 
-    private bool Cut(IEditContext context, Entity entity, List<SolidPlane> worldSides, string? material)
+    private bool Cut(IEditContext context, Entity entity, IReadOnlyList<IReadOnlyList<SolidPlane>> worldParts, string? material)
     {
         var document = context.Document;
         var name = document.NameOf(entity);
         var pose = document.PoseOf(entity);
         var before = context.SolidOf(entity);
-        var sides = worldSides.ConvertAll(side =>
-            SolidPlane.FromPointNormal(pose.ToLocal(side.Normal * side.Distance), pose.DirectionToLocal(side.Normal)));
+        IReadOnlyList<IReadOnlyList<SolidPlane>> parts = [.. worldParts.Select(IReadOnlyList<SolidPlane> (sides) => [.. sides.Select(side =>
+            SolidPlane.FromPointNormal(pose.ToLocal(side.Normal * side.Distance), pose.DirectionToLocal(side.Normal)))])];
         SolidDifference left;
         try
         {
-            left = subtractor.Subtract(before, sides, material);
+            left = subtractor.Subtract(before, parts, material);
         }
         catch (LevelEditException e)
         {

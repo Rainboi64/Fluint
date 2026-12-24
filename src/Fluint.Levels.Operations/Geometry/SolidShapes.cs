@@ -118,15 +118,24 @@ internal static class SolidShapes
             };
         }
 
+        return Between([.. outline.Select(p => Place(p, false))], [.. outline.Select(p => Place(p, true))], material);
+    }
+
+    /// <summary>What lies between an outline and the same one somewhere else.</summary>
+    /// <param name="near">Counter-clockwise seen from <paramref name="far" />.</param>
+    /// <param name="far">As many corners, in the same order.</param>
+    /// <param name="material">For all faces.</param>
+    public static Solid Between(IReadOnlyList<Double3> near, IReadOnlyList<Double3> far, string material)
+    {
         var builder = new SolidBuilder { Material = material };
-        var near = outline.Select(p => builder.AddVertex(Place(p, false))).ToArray();
-        var far = outline.Select(p => builder.AddVertex(Place(p, true))).ToArray();
-        builder.AddFace(near.Reverse().ToArray());
-        builder.AddFace(far);
-        for (var i = 0; i < outline.Length; i++)
+        var from = near.Select(builder.AddVertex).ToArray();
+        var to = far.Select(builder.AddVertex).ToArray();
+        builder.AddFace(from.Reverse().ToArray());
+        builder.AddFace(to);
+        for (var i = 0; i < from.Length; i++)
         {
-            var next = (i + 1) % outline.Length;
-            builder.AddFace(near[i], near[next], far[next], far[i]);
+            var next = (i + 1) % from.Length;
+            builder.AddFace(from[i], from[next], to[next], to[i]);
         }
 
         return builder.Build();

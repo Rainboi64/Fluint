@@ -81,6 +81,7 @@ public static unsafe class ShaderCompiler
          #define TEXTURE_2D(slot, name) layout(set = 0, binding = {ShaderBinding.TextureOffset} + slot) uniform sampler2D name
          #define VARYING(location_) layout(location = location_)
          #define VERTEX_ID gl_VertexIndex
+         #define INSTANCE_ID gl_InstanceIndex
 
          """;
 

@@ -46,6 +46,17 @@ public abstract class GraphicsDeviceBase : IGraphicsDevice
 
     public int LiveResourceCount => _resources.Count;
 
+    /// <summary>
+    ///     How long the graphics card has worked in total on what it has finished, in milliseconds, or 0 when the
+    ///     backend cannot say. For measuring: compare it before and after.
+    /// </summary>
+    public virtual double GpuMilliseconds => 0;
+
+    /// <summary>
+    ///     Memory of the graphics card that is in use, in bytes, or 0 when the backend cannot say. For measuring.
+    /// </summary>
+    public virtual long GpuMemory => 0;
+
     public bool IsDisposed
     {
         get;

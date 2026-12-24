@@ -51,6 +51,20 @@ How it works, in `SolidSubtractor`:
 
 It refuses with `cannot_cut`, and changes nothing, when parts would hang together only by a line or a point, when the solid goes through itself, when a face is strongly bent, or when the check in step 5 fails. For a bent face, `triangulate_faces` first helps. Nothing is cut a little wrong.
 
+## Outlines
+
+`create_prism` makes a block from an outline of any shape, and `subtract` takes the same outline for a hole:
+
+```json
+{"op": "create_prism", "points": [[0,0,0], [4,0,0], [4,0,2], [2,0,2], [2,0,4], [0,0,4]], "by": [0,3,0]}
+{"op": "subtract", "objects": ["wall"], "points": [[1,1,0], [2,1,0], [2,2,0], [1,2,0]], "by": [0,0,-0.5]}
+```
+
+`points` are the corners in order, in one plane that may be a wall or a slope, and `by` is how far and where to it is pulled. They are taken as they are, without the
+grid. A curve is many short lines. Both refuse an outline that crosses itself, has no area or does not lie in one plane.
+
+For a hole the outline is cut into convex parts, because step 1 above needs planes that bound one. The parts leave no trace: the hole has one wall for each line and one floor.
+
 ## Bent faces
 
 A face stays the one face that was made, whatever its number of corners, also when a corner is moved out of its plane. That is not a problem and nothing reports it as one. A bent face is drawn with a crease: `ISolidTriangulator` decides where, and drawing, measuring and exporting all ask it, so the crease is in the same place everywhere.

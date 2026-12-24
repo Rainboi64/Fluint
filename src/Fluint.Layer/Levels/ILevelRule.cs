@@ -77,9 +77,9 @@ public sealed class LevelRuleContext
         Document = document;
         var pieces = document.Objects().Where(entity => !document.IsHidden(entity))
             .SelectMany(entity => document.PiecesOf(entity).Where(piece => !piece.IsPlaceholder).Select(piece => (Entity: entity, Piece: piece))).ToList();
-        Solids = pieces.Where(item => item.Piece.Solid != null).Select(item => new LevelRuleSolid(item.Entity, item.Piece.Name, item.Piece.Solid!, item.Piece.Pose,
+        Solids = pieces.Where(item => !item.Piece.IsPoint).Select(item => new LevelRuleSolid(item.Entity, item.Piece.Name, item.Piece.Solid!, item.Piece.Pose,
             item.Piece.Bounds()!.Value) { Role = item.Piece.Role, Prefab = PrefabOf(item.Entity), Whole = WholeOf(item.Entity) }).ToList();
-        Points = pieces.Where(item => item.Piece.Solid == null)
+        Points = pieces.Where(item => item.Piece.IsPoint)
             .Select(item => new LevelRulePoint(item.Entity, item.Piece.Name, item.Piece.Role?.ClassName ?? "", item.Piece.Pose.Position)).ToList();
 
         string? PrefabOf(Entity entity)

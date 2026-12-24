@@ -160,6 +160,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
         var isDone = new Dictionary<Entity, bool>();
         var stack = new Stack<Entity>();
         garden.HasLinks = false;
+        garden.FindShared(document);
         foreach (var row in document.Registry.View<Grown>())
         {
             if (isDone.TryAdd(row.Entity, false))
@@ -265,9 +266,10 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
                 document.Growths.Set(id, growth with { Problem = null, Progress = 1 }); // Somebody took a change back.
             }
         }
-        else if (_kept.TryGetValue(recipe, out var grownBefore))
+        else if ((garden.Shared.GetValueOrDefault(recipe) ?? _kept.GetValueOrDefault(recipe)) is { } grownBefore)
         {
             Finish(document, id, recipe, grownBefore);
+            garden.Shared.TryAdd(recipe, document.Growths.Of(id));
         }
         else if (garden.Failed.TryGetValue(id, out var failed) && failed.Recipe == recipe)
         {
@@ -276,8 +278,13 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
         else
         {
             document.Growths.Set(id, growth with { Progress = 0, Problem = null });
-            garden.Jobs.Add(id, job = new Job(recipe, new FlowGrowth(grown.Flow, grown.Seed, grown.Settings, from) { On = on?.Surface }));
-            Start(job);
+            if (!garden.Growing.TryGetValue(recipe, out job) || job.IsCancelled)
+            {
+                garden.Growing[recipe] = job = new Job(recipe, new FlowGrowth(grown.Flow, grown.Seed, grown.Settings, from) { On = on?.Surface });
+                Start(job);
+            }
+
+            garden.Jobs.Add(id, job);
         }
     }
 
@@ -312,7 +319,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
     {
         var old = document.Growths.Of(id);
         // The old one when nothing is different, so that nobody draws it again.
-        document.Growths.Set(id, (old.Pieces.AsSpan().SequenceEqual(grown.Pieces.AsSpan()) ? old : grown) with { Wires = grown.Wires, Recipe = recipe, Progress = 1, Problem = null, Asked = grown.Asked });
+        document.Growths.Set(id, (old.Pieces == grown.Pieces || old.Pieces.AsSpan().SequenceEqual(grown.Pieces.AsSpan()) ? old : grown) with { Wires = grown.Wires, Recipe = recipe, Progress = 1, Problem = null, Asked = grown.Asked });
     }
 
     private static void Fail(LevelDocument document, StableId id, string problem)
@@ -407,9 +414,39 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
             get;
         } = [];
 
+        /// <summary>By recipe: what one of them has grown already. Things with the same recipe share it, and grow only once.</summary>
+        public Dictionary<string, Growth> Shared
+        {
+            get;
+        } = new(StringComparer.Ordinal);
+
+        /// <summary>By recipe: what grows at the moment.</summary>
+        public Dictionary<string, Job> Growing
+        {
+            get;
+        } = new(StringComparer.Ordinal);
+
+        public void FindShared(LevelDocument document)
+        {
+            Shared.Clear();
+            Growing.Clear();
+            foreach (var job in Jobs.Values)
+            {
+                Growing.TryAdd(job.Recipe, job);
+            }
+
+            foreach (var id in Recipes.Keys)
+            {
+                if (document.Growths.Of(id) is { Recipe: { } recipe, Progress: 1, Problem: null } whole)
+                {
+                    Shared.TryAdd(recipe, whole);
+                }
+            }
+        }
+
         public void Drop(StableId id)
         {
-            if (Jobs.Remove(id, out var job))
+            if (Jobs.Remove(id, out var job) && !Jobs.ContainsValue(job))
             {
                 job.Cancel();
             }
@@ -439,6 +476,8 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
         private double _progress = 0.01;
 
         public string Recipe => recipe;
+
+        public bool IsCancelled => _cancel.IsCancellationRequested;
 
         public ManualResetEventSlim HasEnded
         {

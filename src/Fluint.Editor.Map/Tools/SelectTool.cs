@@ -70,6 +70,10 @@ public sealed class SelectTool : IMapTool
     private object? _applied;
     private string _progress = "";
 
+    // How far it had gone when the mouse began to count from _startPoint again, because somebody scrolled.
+    private Vector3 _moved, _way;
+    private float _turned;
+
     private enum Drag
     {
         None,
@@ -96,9 +100,9 @@ public sealed class SelectTool : IMapTool
         var cancel = keys.NameOf(MapKeys.Cancel);
         return _drag switch
         {
-            Drag.Move => $"Shift: one direction only   Alt: leave a copy   {MapKeys.Command}: no snapping   {cancel}: put it back",
+            Drag.Move => $"Scroll: step by step   Shift: one direction only   Alt: leave a copy   {MapKeys.Command}: no snapping   {cancel}: put it back",
             Drag.Resize => $"{MapKeys.Command}: no snapping   {cancel}: put it back",
-            Drag.Rotate => $"Steps of 15°   {MapKeys.Command}: any angle   {cancel}: put it back",
+            Drag.Rotate => $"Scroll: step by step, with Shift by 1°   Steps of 15°   {MapKeys.Command}: any angle   {cancel}: put it back",
             Drag.Marquee => "To the right: what is completely inside   To the left: everything it touches",
             _ when Inside(context) is { } inside && context.Session.Selection.Objects.IsEmpty =>
                 $"Inside of {inside.Name}   Click or drag a box to select in it   {keys.NameOf(MapKeys.SelectNothing)} or a click beside it: one step out",
@@ -231,6 +235,11 @@ public sealed class SelectTool : IMapTool
                 : painter.View.ToScreen(box.Center) + new Vector2(0, 110);
             painter.Label(at, _progress, ThemeColor.Accent);
         }
+    }
+
+    public bool TakesScroll(IMapContext context)
+    {
+        return _drag is Drag.Move or Drag.Rotate;
     }
 
     public void Cancel(IMapContext context)
@@ -415,6 +424,7 @@ public sealed class SelectTool : IMapTool
         _startBounds = box;
         _startSelection = context.Session.Selection;
         _applied = null;
+        (_moved, _way, _turned) = (Vector3.Zero, Vector3.Zero, 0);
         var ray = context.View.RayAt(_pressPoint);
         _startPoint = context.View.IsFlat ? context.View.ToWorld(_pressPoint)
             : _part is { Mode: MapGizmo.Move or MapGizmo.Resize } part ? AxisPoint(ray, box, part.Axis) ?? box.Center
@@ -433,14 +443,27 @@ public sealed class SelectTool : IMapTool
             return;
         }
 
+        var since = _moved;
         if (_part == null && input.Raw.IsShiftHeld())
         {
             // Along the longer of the two directions only.
-            var largest = Enumerable.Range(0, 3).MaxBy(axis => Math.Abs(by[axis]));
-            by = Axis(largest) * by[largest];
+            var all = since + by;
+            var largest = Enumerable.Range(0, 3).MaxBy(axis => Math.Abs(all[axis]));
+            (by, since) = (Axis(largest) * by[largest], Axis(largest) * since[largest]);
         }
 
-        by = Snapping.SnapMove(_startBounds, by, context.GridStep);
+        var further = Snapping.SnapMove(new LevelBounds(_startBounds.Min + since, _startBounds.Max + since), by, context.GridStep);
+        by = since + further;
+        _way = further != Vector3.Zero && by != Vector3.Zero ? Vector3.Normalize(by) : _way;
+        if (context.Scroll != 0)
+        {
+            // Shift already means "one direction only" here, so there are no finer steps.
+            _way = _way != Vector3.Zero ? _way : _part is { } arrow ? Axis(arrow.Axis) : context.View.IsFlat ? context.View.Across.ToVector() : Vector3.UnitX;
+            by = Snapping.ScrollMove(_startBounds, by, _way, Snapping.ScrollStep(context, false), context.Scroll);
+            _startPoint += DragVector(context, input.Pointer) ?? Vector3.Zero;
+            _moved = by;
+        }
+
         var copies = input.Raw.IsAltHeld();
         if (!Again(context, (by, copies)))
         {
@@ -498,7 +521,16 @@ public sealed class SelectTool : IMapTool
         var (from, to) = (_startPoint - pivot, point - pivot);
         from[axis] = to[axis] = 0;
         var degrees = SpatialGizmo.Angle(from, to, Axis(axis));
-        degrees = MathF.Round(context.GridStep > 0 ? MathF.Round(degrees / AngleStep) * AngleStep : degrees, 1);
+        degrees = _turned + MathF.Round(context.GridStep > 0 ? MathF.Round(degrees / AngleStep) * AngleStep : degrees, 1);
+        if (context.Scroll != 0)
+        {
+            // Up is counter-clockwise on the screen, whichever way the axis points.
+            var toViewer = context.View.IsFlat ? -context.View.Forward : context.View.Camera.Position - pivot;
+            var steps = toViewer[axis] >= 0 ? context.Scroll : -context.Scroll;
+            _turned = degrees = Snapping.Next(degrees, 0, input.Raw.IsShiftHeld() ? 1 : AngleStep, steps);
+            _startPoint = point;
+        }
+
         if (!Again(context, degrees))
         {
             return;

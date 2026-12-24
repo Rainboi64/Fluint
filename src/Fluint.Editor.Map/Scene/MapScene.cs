@@ -51,6 +51,9 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     /// <summary>The level this is a copy of, or null before the first <see cref="Update" />.</summary>
     public LevelDocument? Document => _document;
 
+    /// <summary>Whether something is still prepared in the background and looks as it did before.</summary>
+    public bool IsWaiting => _waiting.Count > 0;
+
     /// <summary>Goes up when somebody set the colour of a material, and with another level.</summary>
     public int MaterialVersion
     {
@@ -180,8 +183,9 @@ public sealed class MapScene(ISolidTriangulator triangulator)
 
     private Task<SceneShape> ShapeOf(PrefabContent content, LevelObjectKind kind)
     {
+        // Boxes are quick. What has other shapes in it takes much longer.
         const int many = 200;
-        return kind is LevelObjectKind.Living or LevelObjectKind.Piece && content.Pieces.Length > many ? Task.Run(() => SceneShape.Of(content, triangulator)) : Task.FromResult(SceneShape.Of(content, triangulator));
+        return kind is LevelObjectKind.Living or LevelObjectKind.Piece && content.Pieces.Length > many && content.Pieces.Any(piece => piece.Box == null) ? Task.Run(() => SceneShape.Of(content, triangulator)) : Task.FromResult(SceneShape.Of(content, triangulator));
     }
 
     /// <summary>The box around objects; a group stands for what is in it.</summary>

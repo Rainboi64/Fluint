@@ -191,13 +191,13 @@ public sealed class MaterialViewTests : IDisposable
         var plain = Picture();
         Material("bark");
         DrawUntil(1);
-        Assert.Equal(36, _graphics.Skins().Length);
+        Assert.Equal(36, CornersWithImage());
         Assert.NotEqual(plain, Picture()); // Bark is brown by its name, and the image is white.
 
         // One that was changed by hand, and that leans.
         Do("""{"op":"change_piece","object":"post","pieces":["arm 1"],"material":"bark"}""");
         Draw(3);
-        Assert.Equal(72, _graphics.Skins().Length);
+        Assert.Equal(72, CornersWithImage());
 
         // The pattern goes along with each piece, two metres wide and half a metre high, however it leans.
         var arm = Assert.Single(_map.Document.PiecesOf(_map.Document.FindByName("post.arm 1")[0]));
@@ -212,6 +212,13 @@ public sealed class MaterialViewTests : IDisposable
         {
             return _map.Host.Renderer.Render(_map.Document, new LevelViewOptions { View = LevelView.Front, Width = 100, Height = 100, Labels = LevelLabels.None }).Pixels;
         }
+    }
+
+    // Blocks by hand, and the boxes of everything else.
+    private int CornersWithImage()
+    {
+        return _graphics.Skins().Length + _renderer.Geometry.Things.All.SelectMany(thing => thing.Shape.Boxes.Select(box => thing.Shape.Materials[box.Material]))
+            .Count(material => _images.Find(material) != null) * 36;
     }
 
     private List<(float, float)> Places()

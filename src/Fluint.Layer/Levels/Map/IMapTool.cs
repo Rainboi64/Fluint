@@ -31,6 +31,11 @@ namespace Fluint.Layer.Levels.Map;
 ///         <see cref="ILevelEditor.Commit" /> at the end.
 ///     </para>
 ///     <para>
+///         <b>Scrolling.</b> The wheel and two fingers on the touchpad move the view, unless the tool says with
+///         <see cref="TakesScroll" /> that it is in the middle of something they can change. Then it reads
+///         <see cref="IMapContext.Scroll" />. Dragging the view with the other mouse buttons and pinching always work.
+///     </para>
+///     <para>
 ///         <b>State.</b> A tool may remember a drag in fields: when its module is replaced in the middle of one, the open
 ///         transaction is rolled back and the drag is over. What should outlive that belongs in <see cref="MapState" /> or
 ///         the <see cref="LevelSession" />.
@@ -93,6 +98,18 @@ public interface IMapTool : IModule
 
     /// <summary>Stops what it is doing, because another tool was chosen or another level is shown.</summary>
     void Cancel(IMapContext context);
+
+    /// <summary>
+    ///     Whether scrolling changes what the tool is making right now, and so does not move the view. Asked on every frame before
+    ///     <see cref="Update" />. A tool that is only waiting should say no, or nobody can zoom.
+    /// </summary>
+    bool TakesScroll(IMapContext context) => false;
+
+    /// <summary>
+    ///     The right mouse button was clicked in the view: gives up what the tool is making. False when there is nothing to
+    ///     give up; the menu of the selection then opens.
+    /// </summary>
+    bool GiveUp(IMapContext context) => false;
 }
 
 /// <summary>What a tool works with.</summary>
@@ -147,6 +164,16 @@ public interface IMapContext
 
     /// <summary>The distance between two places the mouse can put something, in metres; 0 while snapping is off.</summary>
     float GridStep
+    {
+        get;
+    }
+
+    /// <summary>
+    ///     How many steps were scrolled in this frame for the tool that asked for it with <see cref="IMapTool.TakesScroll" />;
+    ///     0 for all others. Positive is more: the wheel or the fingers went away from the hand. One notch of a wheel is one step, and
+    ///     small movements on a touchpad are collected until they are one.
+    /// </summary>
+    int Scroll
     {
         get;
     }
@@ -221,7 +248,7 @@ public interface IMapContext
 
     /// <summary>
     ///     Lets one number of an operation follow the mouse, with no button held, until a click or Enter: how far a face is
-    ///     pulled out, how wide a rim is. Numbers can be typed, it snaps to the grid, Esc or a right click takes all of it back,
+    ///     pulled out, how wide a rim is. Numbers can be typed, scrolling goes one grid step at a time, it snaps to the grid, Esc or a right click takes all of it back,
     ///     and it is one undo step. When the number is 0 in the end, nothing has happened. The tool gets no input until it is over.
     /// </summary>
     /// <param name="amount">The operation, and how the mouse counts.</param>
@@ -256,6 +283,13 @@ public readonly record struct MapHit(StableId Id, Vector3 Point, bool OnLine)
 
     /// <summary>Away from the surface there, with length 1. Only known in 3D and from <see cref="IMapContext.PickSurface" />.</summary>
     public Vector3 Direction
+    {
+        get;
+        init;
+    }
+
+    /// <summary>The id of the face there in the block's <see cref="Geometry.Solid" />. Only known where <see cref="Direction" /> is, and only for blocks.</summary>
+    public int? Face
     {
         get;
         init;
