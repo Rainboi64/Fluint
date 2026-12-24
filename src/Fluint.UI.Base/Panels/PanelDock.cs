@@ -231,7 +231,7 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
             ImGui.SetWindowFocus(null);
         }
 
-        ImGui.LoadIniSettingsFromMemory(_text.Write(Inside(wanted, out _), _corner, _size, theme.Current[ThemeSize.WindowBorderSize].X + 1));
+        ImGui.LoadIniSettingsFromMemory(_text.Write(Inside(wanted, out _), _corner, _size, ImGuiTheme.SeparatorOf(theme.Current)));
         // A tab that ImGui has not drawn before comes behind those it knows, even if the text says that it is in front. The next frame it knows all.
         _appliesAgain = _applied != null && !_appliesAgain && PanelTree.PanelsOf(wanted).Except(PanelTree.PanelsOf(_applied)).Any();
         (_applied, _before, _readIn, _sinceApplied) = (wanted, null, 0, 0);

@@ -51,6 +51,7 @@ internal static class ImGuiTheme
         style.WindowPadding = theme[ThemeSize.WindowPadding];
         style.WindowRounding = theme[ThemeSize.WindowRounding].X;
         style.WindowBorderSize = theme[ThemeSize.WindowBorderSize].X;
+        style.DockingSeparatorSize = SeparatorOf(theme);
         style.ChildRounding = theme[ThemeSize.ChildRounding].X;
         style.PopupRounding = theme[ThemeSize.PopupRounding].X;
         style.PopupBorderSize = theme[ThemeSize.PopupBorderSize].X;
@@ -66,6 +67,12 @@ internal static class ImGuiTheme
         style.TabRounding = theme[ThemeSize.TabRounding].X;
         style.TabBarOverlineSize = 0; // The tab in front is lighter, and a line does not go with round corners.
         style.WindowMenuButtonPosition = ImGuiDir.None; // It would hide the tab, and there is a menu for that.
+    }
+
+    /// <summary>How wide the line between two docked panels is. At least one point, because it is what the mouse takes hold of.</summary>
+    public static float SeparatorOf(ThemeValues theme)
+    {
+        return float.Max(theme[ThemeSize.WindowBorderSize].X, 1);
     }
 
     /// <summary>The same as the number that a draw list takes. Asked for with every line and letter, so it stays out of native code.</summary>

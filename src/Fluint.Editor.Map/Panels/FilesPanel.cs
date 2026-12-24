@@ -11,6 +11,7 @@ using System.Text.Json;
 using Fluint.Editor.Map.Ui;
 using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Flows;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
@@ -45,19 +46,21 @@ public sealed class FilesPanel : MapPanel, IDisposable
     private FileEntry? _renaming;
     private FileKind _kind;
     private readonly LevelPictures? _levels;
+    private readonly FlowPictures? _flows;
     private readonly MaterialColors _colors;
     private string _search = "";
     private string? _selected;
 
     public FilesPanel(ModulePacket packet, ILocalizationManager texts, IVirtualFileSystem? project = null, ICommandRunner? commands = null,
         IImageReader? images = null, ILevelDocuments? documents = null, IPrefabs? prefabs = null, ISolidTriangulator? triangulator = null,
-        IMaterialPalette? palette = null) : base(packet, texts)
+        IMaterialPalette? palette = null, IFlowFormat? flows = null) : base(packet, texts)
     {
         (_project, _commands) = (project, commands);
         _openers = packet.ViewInstances<IReadOnlyList<IFileOpener>>(modules => [.. modules.OfType<IFileOpener>()]);
         _files = project == null ? null : new FilesLookup(project);
         _thumbnails = new Thumbnails(images);
         _levels = documents == null || triangulator == null ? null : new LevelPictures(documents, prefabs, triangulator);
+        _flows = project == null || flows == null ? null : new FlowPictures(flows, project);
         _colors = new MaterialColors(palette);
     }
 
@@ -86,6 +89,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
         {
             _thumbnails.Begin(window.Graphics);
             _levels?.Begin();
+            _flows?.Begin();
         }
 
         Follow();
@@ -353,6 +357,11 @@ public sealed class FilesPanel : MapPanel, IDisposable
         if (MaterialFiles.NameOf(file.Path) is { } material)
         {
             return look with { Picture = map.Images?.Find(material)?.Pixels is { } pixels ? _thumbnails.Of(pixels) : null, Swatch = _colors.Of(map, material) };
+        }
+
+        if (_flows?.Of(file) is { } flow)
+        {
+            return look with { Drawing = canvas => flow.Draw(canvas, new Vector2(8, 7), canvas.Size - new Vector2(8, 7)) };
         }
 
         return _levels?.Of(file) is { } drawing
