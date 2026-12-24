@@ -13,7 +13,11 @@ namespace Fluint.Editor.Map.Rendering;
 /// <summary>The colours of the map editor as numbers, read from the theme of Fluint.</summary>
 internal sealed class Palette(ThemeValues theme)
 {
-    private static readonly Vector3 Light = Vector3.Normalize(new Vector3(0.45f, 1, 0.65f));
+    /// <summary>Direction, and the light that is everywhere.</summary>
+    public static readonly Vector4 Light = new(Vector3.Normalize(new Vector3(0.45f, 1, 0.65f)), 0.5f);
+
+    /// <summary>How much the direction counts, how much brighter the east is than the west, and the darkest there is.</summary>
+    public static readonly Vector4 Shades = new(0.36f, 0.06f, 0.16f, 0);
 
     /// <summary>Another number when the theme changed. What was drawn or copied with the old colours has to be made again.</summary>
     public int Version => theme.Version;
@@ -83,7 +87,7 @@ internal sealed class Palette(ThemeValues theme)
     /// <summary>A colour in the light of the 3D view, which only depends on the direction, so that edges can be told apart.</summary>
     public static Vector3 Shade(Vector3 color, Vector3 normal)
     {
-        var light = 0.5f + 0.36f * Vector3.Dot(normal, Light) + 0.06f * normal.X;
-        return color * Math.Clamp(light, 0.16f, 1);
+        var light = Light.W + Shades.X * Vector3.Dot(normal, new Vector3(Light.X, Light.Y, Light.Z)) + Shades.Y * normal.X;
+        return color * Math.Clamp(light, Shades.Z, 1);
     }
 }

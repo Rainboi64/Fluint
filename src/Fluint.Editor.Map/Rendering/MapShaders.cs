@@ -6,7 +6,7 @@
 
 namespace Fluint.Editor.Map.Rendering;
 
-/// <summary>The shaders for lines. Faces use the shaders for coloured triangles that come with every backend.</summary>
+/// <summary>The shaders for lines, and for faces with an image. Other faces use the shaders for coloured triangles that come with every backend.</summary>
 /// <remarks>
 ///     A graphics card draws lines exactly one pixel wide and with jagged edges. So every line is a thin rectangle here:
 ///     six corners that the first shader calculates from the two ends, and the second one fades its long sides.
@@ -101,6 +101,52 @@ internal static class MapShaders
         {
             float edge = clamp(v_half - 0.5 - abs(v_side), 0.0, 1.0);
             out_color = vec4(v_color.rgb, v_color.a * edge);
+        }
+        """;
+
+    /// <summary>
+    ///     A face with an image. The place is calculated exactly as for faces without one, because the tint of the selection is
+    ///     drawn over both and must land on the same depth. The light is that of <see cref="Palette.Shade" />.
+    /// </summary>
+    public const string SkinVertex =
+        """
+        layout(location = 0) in vec3 i_position;
+        layout(location = 1) in vec2 i_uv;
+        layout(location = 2) in vec3 i_normal;
+
+        UNIFORM_BLOCK(0, SkinConstants) {
+            mat4 model;
+            mat4 view;
+            mat4 projection;
+            vec4 u_tint;
+            vec4 u_light; // direction, and the light that is everywhere
+            vec4 u_shade; // how much the direction counts, how much east does, the darkest
+        };
+
+        VARYING(0) out vec2 v_uv;
+        VARYING(1) out vec3 v_color;
+
+        void main()
+        {
+            float light = u_light.w + u_shade.x * dot(i_normal, u_light.xyz) + u_shade.y * i_normal.x;
+            v_uv = i_uv;
+            v_color = u_tint.rgb * clamp(light, u_shade.z, 1.0);
+            gl_Position = projection * view * model * vec4(i_position, 1.0);
+        }
+        """;
+
+    public const string SkinPixel =
+        """
+        TEXTURE_2D(0, u_image);
+
+        VARYING(0) in vec2 v_uv;
+        VARYING(1) in vec3 v_color;
+
+        layout(location = 0) out vec4 out_color;
+
+        void main()
+        {
+            out_color = vec4(texture(u_image, v_uv).rgb * v_color, 1.0);
         }
         """;
 }

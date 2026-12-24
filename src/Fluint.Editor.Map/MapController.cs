@@ -38,6 +38,7 @@ public sealed class MapController : IMapContext
     private const double TouchPause = 0.25;
 
     private readonly Navigation _navigation = new();
+    private readonly IMaterialImages? _images;
     private readonly IMaterials? _materials;
     private readonly IPrefabs? _prefabs;
     private readonly Func<IEnumerable<IMapTool>> _tools;
@@ -50,6 +51,7 @@ public sealed class MapController : IMapContext
     private long _frame;
     private string? _materialProblem;
     private LevelDocument? _materialDocument;
+    private long _imageVersion;
     private long _materialVersion;
     private string? _prefabProblem;
     private IReadOnlyList<OperationInfo> _operations = [];
@@ -69,12 +71,13 @@ public sealed class MapController : IMapContext
     /// <param name="materials">Notices when the files of materials change. Null when no loaded module does.</param>
     public MapController(LevelWorkspace workspace, ILevelEditor editor, ILevelDocuments documents,
         ISolidTriangulator triangulator, Func<IEnumerable<IMapTool>> tools, MapKeys? keys = null, IPrefabs? prefabs = null,
-        ILocalizationManager? texts = null, IMaterials? materials = null)
+        ILocalizationManager? texts = null, IMaterials? materials = null, IMaterialImages? images = null)
     {
         _workspace = workspace;
         _tools = tools;
         _prefabs = prefabs;
         _materials = materials;
+        _images = images;
         Keys = keys ?? new MapKeys();
         Editor = editor;
         Documents = documents;
@@ -318,7 +321,7 @@ public sealed class MapController : IMapContext
 
     private void SayMaterialProblem(IMaterials materials)
     {
-        var problems = materials.ProblemsIn(Document);
+        List<string> problems = [.. materials.ProblemsIn(Document), .. _images?.ProblemsIn(Document) ?? []];
         var problem = problems.Count == 0 ? null : problems[0] + (problems.Count > 1 ? $" ({problems.Count - 1} more like this: level-check lists them.)" : "");
         if (problem != null && problem != _materialProblem)
         {
@@ -432,6 +435,12 @@ public sealed class MapController : IMapContext
         {
             (_materialVersion, _materialDocument) = (_materials.Version, Document);
             Scene.NoticeMaterials();
+            _imageVersion = -1;
+        }
+
+        if (_materials != null && (_images?.Version ?? 0) is var images && images != _imageVersion)
+        {
+            _imageVersion = images;
             SayMaterialProblem(_materials);
         }
 
