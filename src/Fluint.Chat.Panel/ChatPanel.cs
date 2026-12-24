@@ -202,6 +202,11 @@ public sealed class ChatPanel(LevelWorkspace workspace, IChats? chats = null, IS
         }
         else if (message.IsAnswering)
         {
+            foreach (var writing in message.Writing)
+            {
+                ui.Text(writing.Count > 0 ? Text("writing_count", "{0}, {1} so far", writing.What, writing.Count) : Text("writing", "{0}…", writing.What), ThemeColor.Muted);
+            }
+
             ui.Text(chat.IsStopping ? Text("stopping", "Stopping…") : Text("answering", "Answering…"), ThemeColor.Muted);
         }
     }
