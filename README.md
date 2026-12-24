@@ -43,7 +43,7 @@ Currently these modules include :
 * [``Fluint.SDK.Commands.Base``](.) is a module that contains the built-in console commands (the ones typed at the ``λ`` prompt).
 * [``Fluint.Mcp.Base``](.) is an optional module that offers the commands to AI agents as tools, through a Model Context Protocol server on this computer only. It is off unless started with ``--mcp``.
 * [``Fluint.Levels.*``](docs/articles/levels.md) are the modules of the level core: editing, operations, queries, export, pictures and commands for levels. [Prefabs](docs/articles/prefabs.md) and [materials](docs/articles/materials.md) are part of it, and so are the [looks](docs/articles/view-looks.md) of the views.
-* [``Fluint.Chat``](docs/articles/chat.md) lets a person write to an AI agent that builds in the level. ``Fluint.Chat.Claude`` is the agent for Claude, ``Fluint.Chat.Connected`` lets an agent answer that you run yourself, and ``Fluint.Chat.Panel`` the panel.
+* [``Fluint.Chat``](docs/articles/chat.md) lets a person write to an AI agent that builds in the level. ``Fluint.Chat.Claude`` is the agent for Claude, ``Fluint.Chat.Connected`` lets an agent answer that you run yourself, ``Fluint.Chat.ClaudeCode`` runs the Claude Code that you have installed, and ``Fluint.Chat.Panel`` the panel.
 * [``Fluint.Commander``](docs/articles/commander.md) is the box that finds everything, runs every command and asks the AI agent.
 * [``Fluint.Secrets``](docs/articles/chat.md#keys) keeps API keys in the keychain of the system.
 * [``Fluint.Multiplayer``](docs/articles/multiplayer.md) lets people build a level together, for now between programs on one computer.

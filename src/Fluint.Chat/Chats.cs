@@ -731,7 +731,7 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
 
     private IEnumerable<IChatAgent> Modules()
     {
-        return _packet.GetInstances<IChatAgent>().Where(module => !_leaving.Contains(module));
+        return _packet.GetInstances<IChatAgent>().Where(module => !_leaving.Contains(module) && module.IsOffered);
     }
 
     // Not asked on every frame, because that is a question to the system.

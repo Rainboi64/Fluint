@@ -14,6 +14,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Fluint.Layer.Commands;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -69,6 +70,9 @@ public sealed class McpHttpTransport : IDisposable
     private readonly CancellationTokenSource _stopping = new();
     private readonly ConcurrentDictionary<string, Session> _sessions = new(StringComparer.Ordinal);
     private readonly McpAccessToken _token;
+
+    // Programs that may connect for a while, by their own token.
+    private readonly ConcurrentDictionary<McpAccessToken, CommandCaller> _guests = new();
 
     private HttpListener _listener;
 
@@ -127,6 +131,25 @@ public sealed class McpHttpTransport : IDisposable
         _listener.Start();
 
         _ = Task.Run(AcceptLoopAsync);
+    }
+
+    /// <summary>Lets a program in with a token of its own. All it does is done by <paramref name="caller" />, whatever it calls itself.</summary>
+    public CommandInvitation Invite(CommandCaller caller)
+    {
+        ArgumentNullException.ThrowIfNull(caller);
+        var token = McpAccessToken.Create();
+        _guests[token] = caller;
+        return new CommandInvitation(Url, token.Value, () =>
+        {
+            _guests.TryRemove(token, out _);
+            foreach (var (id, session) in _sessions)
+            {
+                if (ReferenceEquals(session.Guest, token))
+                {
+                    _ = CloseSessionAsync(id);
+                }
+            }
+        });
     }
 
     private async Task AcceptLoopAsync()
@@ -194,7 +217,8 @@ public sealed class McpHttpTransport : IDisposable
             ? authorization[scheme.Length..].Trim()
             : null;
 
-        if (!_token.Matches(presented))
+        var guest = _token.Matches(presented) ? null : _guests.Keys.FirstOrDefault(token => token.Matches(presented));
+        if (guest is null && !_token.Matches(presented))
         {
             response.Headers["WWW-Authenticate"] = "Bearer realm=\"fluint-mcp\"";
             TryRespond(exchange, HttpStatusCode.Unauthorized, "A valid bearer token is required.");
@@ -204,12 +228,16 @@ public sealed class McpHttpTransport : IDisposable
         switch (request.HttpMethod)
         {
             case "POST":
-                await HandlePostAsync(request, exchange);
+                await HandlePostAsync(request, exchange, guest);
                 break;
 
             case "DELETE" when request.Headers["Mcp-Session-Id"] is { } sessionId:
-                // An older client saying goodbye.
-                await CloseSessionAsync(sessionId);
+                // An older client saying goodbye. Nobody can do that for somebody else.
+                if (_sessions.TryGetValue(sessionId, out var own) && ReferenceEquals(own.Guest, guest))
+                {
+                    await CloseSessionAsync(sessionId);
+                }
+
                 TryRespond(exchange, HttpStatusCode.OK, null);
                 break;
 
@@ -222,7 +250,7 @@ public sealed class McpHttpTransport : IDisposable
         }
     }
 
-    private async Task HandlePostAsync(HttpListenerRequest request, McpExchange exchange)
+    private async Task HandlePostAsync(HttpListenerRequest request, McpExchange exchange, McpAccessToken guest)
     {
         var response = exchange.Response;
 
@@ -272,7 +300,7 @@ public sealed class McpHttpTransport : IDisposable
         if (sessionId is not null)
         {
             // A message inside a connection an older client opened earlier.
-            if (!_sessions.TryGetValue(sessionId, out session))
+            if (!_sessions.TryGetValue(sessionId, out session) || !ReferenceEquals(session.Guest, guest))
             {
                 TryRespond(exchange, HttpStatusCode.NotFound, "Unknown session. Start again with 'initialize'.");
                 return;
@@ -282,7 +310,7 @@ public sealed class McpHttpTransport : IDisposable
         {
             // The handshake of the older protocol versions: it opens a connection that lasts, named by an id
             // the client repeats on every later request.
-            session = OpenSession(ProgramOf(request));
+            session = OpenSession(ProgramOf(request), guest);
             sessionId = session.Id;
             exchange.Session = sessionId;
             response.Headers["Mcp-Session-Id"] = sessionId;
@@ -291,7 +319,7 @@ public sealed class McpHttpTransport : IDisposable
         {
             // The newer protocol (2026-07-28) has no handshake and no connection: every request stands by
             // itself and carries what the server needs to know. Served by a core that lives for this request.
-            session = CreateSession(null, false, ProgramOf(request));
+            session = CreateSession(null, false, ProgramOf(request), guest);
             lasting = false;
         }
 
@@ -357,7 +385,7 @@ public sealed class McpHttpTransport : IDisposable
         return request.UserAgent?.Trim().Split('/', ' ')[0];
     }
 
-    private Session OpenSession(string name)
+    private Session OpenSession(string name, McpAccessToken guest)
     {
         // Tidy up first: connections nobody used for a long time, then the oldest if there are too many.
         foreach (var (id, candidate) in _sessions)
@@ -374,24 +402,24 @@ public sealed class McpHttpTransport : IDisposable
         }
 
         // The id names the connection, so it is random and unguessable like the token.
-        var session = CreateSession(Guid.NewGuid().ToString("N"), true, name);
+        var session = CreateSession(Guid.NewGuid().ToString("N"), true, name, guest);
         _sessions[session.Id] = session;
         return session;
     }
 
-    private Session CreateSession(string id, bool lasting, string name)
+    private Session CreateSession(string id, bool lasting, string name, McpAccessToken guest)
     {
         var transport = lasting
             ? new StreamableHttpServerTransport { SessionId = id }
             : new StreamableHttpServerTransport { Stateless = true };
 
-        var server = _core.Connect(transport, id, lasting, name);
+        var server = _core.Connect(transport, id, lasting, name, guest is null ? null : _guests.GetValueOrDefault(guest));
         var stop = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
 
         // The server's own loop: it reads what the transport receives and answers through it.
         _ = server.RunAsync(stop.Token);
 
-        return new Session(id, transport, server, stop) { LastUsed = DateTime.UtcNow };
+        return new Session(id, transport, server, stop, guest) { LastUsed = DateTime.UtcNow };
     }
 
     private async Task CloseSessionAsync(string id)
@@ -472,7 +500,7 @@ public sealed class McpHttpTransport : IDisposable
 
     /// <summary>One protocol core attached to one stream of messages, and what is needed to end it.</summary>
     private sealed record Session(string Id, StreamableHttpServerTransport Transport, McpServer Server,
-        CancellationTokenSource Stop)
+        CancellationTokenSource Stop, McpAccessToken Guest)
     {
         public DateTime LastUsed
         {
