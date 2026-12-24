@@ -31,7 +31,9 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
     private PanelArrangement? _applied;
     private (PanelArrangement Of, string? Alone, PanelArrangement Shown)? _alone;
     private PanelArrangement? _before;
+    private bool _appliesAgain;
     private Vector2 _corner;
+    private string? _focused;
     private int _readIn;
     private int _sinceApplied;
     private Vector2 _size;
@@ -54,7 +56,7 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
 
         // At the end, because ImGui prepares windows of their own for this only between two frames. Not in the middle of a drag.
         var wanted = WantedFor(layout.Alone);
-        if (_applied != null && PanelTree.HasSamePlaces(wanted, _applied) && !isResized)
+        if (_applied != null && PanelTree.HasSamePlaces(wanted, _applied) && !isResized && !_appliesAgain)
         {
             return;
         }
@@ -79,6 +81,7 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         // ImGui says only the first time that the person has clicked the cross on a tab.
         string? pointed = null;
         string? closed = null;
+        _focused = null;
         _menu.Begin();
         foreach (var (id, name, isView) in _windows)
         {
@@ -91,6 +94,7 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
                 pointed = id;
             }
 
+            _focused = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows) ? id : _focused;
             closed = isOpen ? closed : id;
             ImGui.End();
         }
@@ -168,7 +172,15 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
 
     private void Apply(PanelArrangement wanted)
     {
+        // ImGui brings the tab with the focus to the front, whatever the text says.
+        if (_focused != null && PanelTree.TabsOf(wanted, _focused) is { } tabs && PanelTree.FrontOf(tabs) != _focused)
+        {
+            ImGui.SetWindowFocus(null);
+        }
+
         ImGui.LoadIniSettingsFromMemory(_text.Write(Inside(wanted, out _), _corner, _size, theme.Current[ThemeSize.WindowBorderSize].X + 1));
+        // A tab that ImGui has not drawn before comes behind those it knows, even if the text says that it is in front. The next frame it knows all.
+        _appliesAgain = _applied != null && !_appliesAgain && PanelTree.PanelsOf(wanted).Except(PanelTree.PanelsOf(_applied)).Any();
         (_applied, _before, _readIn, _sinceApplied) = (wanted, null, 0, 0);
     }
 

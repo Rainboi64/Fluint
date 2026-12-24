@@ -224,6 +224,13 @@ public sealed class MapController : IMapContext
         set;
     }
 
+    /// <summary>Where the camera of a view was when this person had the level open the last time, or null. Asked for once per level. Set by the window.</summary>
+    public Func<string, LevelCamera?>? Remembered
+    {
+        get;
+        set;
+    }
+
     /// <summary>Opens a file of the project for the person, with the question about unsaved changes when there has to be one. Set by the window.</summary>
     public Action<string>? OpenFile
     {
@@ -689,6 +696,11 @@ public sealed class MapController : IMapContext
 
     private MapView ViewOf(string id, Vector2 size)
     {
+        if (!Session.Cameras.ContainsKey(id) && Remembered?.Invoke(id) is { } before)
+        {
+            Session.Cameras[id] = before;
+        }
+
         var view = MapView.Of(Session, id, State.DirectionOf(id), size);
         // Kept, so that a new level does not zoom out by itself with every block that is added.
         Session.Cameras[id] = view.Camera;

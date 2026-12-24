@@ -91,6 +91,7 @@ public sealed class MapWindow : IDisposable
         _dialogs = new Dialogs(_controller, _files, layout, _theme, texts);
         (_controller.OpenFile, _controller.Fill) = (_files.Open, Fill);
         _views = new OpenViews(_controller, layout);
+        _controller.Remembered = _views.CameraOf;
         Menu = new MapMenu(_controller, texts, _dialogs.MakePrefab);
         var placers = packet.ViewInstances<IReadOnlyList<IFilePlacer>>(modules => [.. modules.OfType<IFilePlacer>()]);
         Placing = new FilePlacing(_controller, () => placers.Value, texts);

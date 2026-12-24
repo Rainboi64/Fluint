@@ -36,7 +36,7 @@ public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRen
             focus = LevelBounds.Union(focus, Level.BoundsOf(entity));
         }
 
-        var name = string.IsNullOrEmpty(arguments.File) ? $"{LevelViews.NameOf(arguments.View)}.png" : arguments.File;
+        var name = string.IsNullOrEmpty(arguments.File) ? $"{arguments.View.ToString().ToLowerInvariant()}.png" : arguments.File;
         var path = "pictures/" + WithEnding(name, ".png", "plan.png");
         Need(project).Find(path); // Refuses a bad name before the work is done.
         var image = Need(renderer).Render(Level, new LevelViewOptions

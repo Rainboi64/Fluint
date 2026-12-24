@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
@@ -18,13 +19,20 @@ namespace Fluint.Editor.Map.Ui;
 /// <summary>Keeps the views of the editor and the layout of the person the same: which there are comes from the layout, and where their cameras are goes into it.</summary>
 /// <remarks>
 ///     A camera belongs to a level, and <see cref="LevelSession.Cameras" /> has it. But the person wants to find it again tomorrow, and in a
-///     workspace they have saved, so every copy also notes it, with the level that it was in. A note is used when it is there before the
-///     editor has written it: after the start, in another workspace, and in the second half of a view that was divided.
+///     workspace they have saved, so every copy also notes it, for the levels it was in last. A note is used when it is not the one the
+///     editor has written: after the start, in another workspace, and in the second half of a view that was divided.
 /// </remarks>
 internal sealed class OpenViews(MapController map, IPanelLayout layout)
 {
+    // For so many levels a view knows where it was.
+    private const int MostLevels = 8;
+
+    private const string Unsaved = "new:";
+
+    private static string ThisTime => $":{Environment.ProcessId}";
+
     // What was noted last for every view, and what that says.
-    private readonly Dictionary<string, (JsonElement? Note, LevelDocument Document, LevelCamera? Camera)> _noted = [];
+    private readonly Dictionary<string, (JsonElement? Note, LevelDocument Document, string? Path, LevelCamera? Camera)> _noted = [];
     private int _version = -1;
 
     /// <summary>Call it once per frame, before anything asks for a view.</summary>
@@ -55,61 +63,72 @@ internal sealed class OpenViews(MapController map, IPanelLayout layout)
         }
     }
 
+    /// <summary>Where a view was in the level that is open now, as far as its note knows.</summary>
+    public LevelCamera? CameraOf(string id)
+    {
+        return CameraIn(Read(layout.NoteOf(MapViews.PanelOf(id))));
+    }
+
     private void Follow(string id)
     {
         var panel = MapViews.PanelOf(id);
         var (cameras, note) = (map.Session.Cameras, layout.NoteOf(panel));
         var isKnown = _noted.TryGetValue(id, out var last);
-        if (note is { } now && (!isKnown || last.Note is not { } before || !JsonElement.DeepEquals(now, before)))
+        var isWritten = isKnown && (note, last.Note) is ({ } now, { } before) && JsonElement.DeepEquals(now, before);
+        if (note != null && !isWritten && CameraIn(Read(note)) is { } camera)
         {
-            if (Read(now) is { } camera)
-            {
-                cameras[id] = camera;
-                _noted[id] = (now, map.Document, camera);
-                return;
-            }
+            cameras[id] = camera;
         }
 
-        var current = cameras.TryGetValue(id, out var there) ? there : (LevelCamera?)null;
-        if (isKnown && ReferenceEquals(last.Document, map.Document) && last.Camera == current && (note != null || current == null))
+        LevelCamera? current = cameras.TryGetValue(id, out var there) ? there : null;
+        if (isWritten && ReferenceEquals(last.Document, map.Document) && last.Path == map.Document.Path && last.Camera == current)
         {
             return;
         }
 
-        var written = current is { } moved ? Write(moved) : note;
-        if (current != null)
+        if (current is { } moved)
         {
-            layout.Note(panel, written);
+            layout.Note(panel, With(Read(note), moved));
+            note = layout.NoteOf(panel);
         }
 
-        _noted[id] = (written, map.Document, current);
+        _noted[id] = (note, map.Document, map.Document.Path, current);
     }
 
-    private JsonElement Write(LevelCamera camera)
+    // The newest level first. Those without a file are gone when the program ends.
+    private JsonElement With(IEnumerable<Noted> known, LevelCamera camera)
     {
-        return JsonSerializer.SerializeToElement(new Noted(NameOf(map.Document), camera.View is { } view ? LevelViews.NameOf(view) : null,
-            [camera.Position.X, camera.Position.Y, camera.Position.Z, camera.Target.X, camera.Target.Y, camera.Target.Z, camera.Zoom]));
+        var level = NameOf(map.Document);
+        return JsonSerializer.SerializeToElement(known.Where(noted => noted.Level != level && (!noted.Level.StartsWith(Unsaved) || noted.Level.EndsWith(ThisTime)))
+            .Prepend(new Noted(level, camera.View is { } view ? LevelViews.NameOf(view) : null,
+                [camera.Position.X, camera.Position.Y, camera.Position.Z, camera.Target.X, camera.Target.Y, camera.Target.Z, camera.Zoom])).Take(MostLevels));
     }
 
-    // Null when it is about another level, or not to be understood.
-    private LevelCamera? Read(JsonElement note)
+    private LevelCamera? CameraIn(IEnumerable<Noted> known)
+    {
+        var level = NameOf(map.Document);
+        return known.FirstOrDefault(noted => noted.Level == level) is { Camera: [var x, var y, var z, var a, var b, var c, > 0 and var zoom] } found
+            ? new LevelCamera(new Vector3(x, y, z), new Vector3(a, b, c), zoom) { View = LevelViews.TryParse(found.View, out var view) ? view : null }
+            : null;
+    }
+
+    // Whatever is not to be understood is as good as nothing.
+    private static IEnumerable<Noted> Read(JsonElement? note)
     {
         try
         {
-            return note.Deserialize<Noted>() is { Camera: [var x, var y, var z, var a, var b, var c, var zoom] } noted && noted.Level == NameOf(map.Document) && zoom > 0
-                ? new LevelCamera(new Vector3(x, y, z), new Vector3(a, b, c), zoom) { View = LevelViews.TryParse(noted.View, out var view) ? view : null }
-                : null;
+            return note?.Deserialize<Noted[]>()?.Where(noted => noted is { Level: not null, Camera: not null }).ToArray() ?? [];
         }
         catch (JsonException)
         {
-            return null;
+            return [];
         }
     }
 
     // A level without a file is another one every time.
     private static string NameOf(LevelDocument document)
     {
-        return document.Path ?? $"new {System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(document)} of {Environment.ProcessId}";
+        return document.Path ?? $"{Unsaved}{RuntimeHelpers.GetHashCode(document)}{ThisTime}";
     }
 
     private static IEnumerable<string> OpenIn(PanelArrangement arrangement)
