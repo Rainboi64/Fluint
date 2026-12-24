@@ -12,6 +12,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Fluint.Layer.Ecs;
+using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
@@ -439,6 +440,7 @@ internal static class LevelParts
             GroupMember member => !member.Group.IsNone,
             OnLayer link => !link.Layer.IsNone,
             PrefabLink link => link.Path != null,
+            ByHand by => !by.Piece.IsEmpty,
             _ => true
         };
         if (!isComplete)
@@ -480,6 +482,25 @@ internal static class LevelParts
                 Require(link.Path.Length <= LevelFiles.LongestPrefabPath && LevelFiles.IsPrefab(link.Path), "A copy names something that is not a prefab.");
                 ProjectPaths.Split(link.Path);
                 Require(LevelPrefabs.IsUsable(link.Factor), "A copy has a size that cannot be shown.");
+                break;
+            case Grown grown:
+                Require(grown.Flow.Length <= LevelFiles.LongestPrefabPath && FlowFiles.IsFlow(grown.Flow), "A living object names something that is not a flow.");
+                ProjectPaths.Split(grown.Flow);
+                Require(grown.Settings.Count <= Limits.Properties && text.Length <= Limits.TextBytes, "A living object has too many settings.");
+                break;
+            case GrownFrom from:
+                Require(from.Outline.Length is > 0 and <= Limits.Corners && from.Height is >= 0 and <= Limits.Farthest, "What a living object grows from is empty or too large.");
+                foreach (var point in from.Outline)
+                {
+                    RequireNear(point);
+                }
+
+                break;
+            case ByHand by:
+                Require(by.Piece.Path.Length <= PieceName.Longest && !by.Piece.Path.Any(char.IsControl), "The name of a piece is too long or has characters that are not allowed.");
+                break;
+            case PieceMaterial material:
+                RequireText(material.Material, "The material");
                 break;
         }
     }

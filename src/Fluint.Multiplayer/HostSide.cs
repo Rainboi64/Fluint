@@ -483,7 +483,7 @@ internal sealed class HostSide
     private string? Apply(IReadOnlyList<ObjectEdit> edits)
     {
         using var recorder = new ChangeRecorder(Registry);
-        var hasCopies = _prefabs != null && edits.Any(edit => edit.Parts.Any(part => part.Value is PrefabLink));
+        var hasCopies = _prefabs != null && edits.Any(edit => edit.Parts.Any(part => part.Value is PrefabLink or Grown));
         if (hasCopies)
         {
             _prefabs!.Update(Document);
