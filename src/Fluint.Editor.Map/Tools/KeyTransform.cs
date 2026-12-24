@@ -49,6 +49,9 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
     private MapGizmo _mode;
     private string _progress = "";
     private bool _isRefused;
+
+    // The mouse cannot show the amount in this view, see MapAmount.Start.
+    private bool _isUnseen;
     private Vector3 _onGround;
 
     // What the last frame made of the mouse or the number.
@@ -82,7 +85,10 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
     public string Hint(IMapContext context)
     {
         var keys = MapKeys.Of(context);
-        return _amount != null
+        return _amount?.Hint is { } hint
+            ? $"{hint}   " + texts.Text("follow.hint.keys", "Shift: finer   {0}: no snapping   Click or {1}: done   Right click or {2}: take it back",
+                MapKeys.Command, keys.NameOf(MapKeys.Build), keys.NameOf(MapKeys.Cancel))
+            : _amount != null
             ? texts.Text("follow.hint.amount", "Scroll: more or less, with Shift finer   Digits: exact amount, - for the other way   {0}: no snapping   Click or {1}: done   Right click or {2}: take it back",
                 MapKeys.Command, keys.NameOf(MapKeys.Build), keys.NameOf(MapKeys.Cancel))
             : _grabbed != null
@@ -127,6 +133,10 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         if (!IsRunning && Start(context, amount.Label, context.SelectionBounds ?? new LevelBounds(amount.Origin, amount.Origin), pointer))
         {
             _amount = amount;
+            if (amount is { Start: { } start, Along: { } along } && Along(context.View, amount.Origin, along, Vector2.Zero) == null)
+            {
+                (_isUnseen, _now.Number, _since.Number) = (true, Limited(amount, start), Limited(amount, start));
+            }
         }
     }
 
@@ -144,6 +154,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         _since = _now;
         _typed.Clear();
         (_amount, _grabbed, _onGround, _isRefused) = (null, null, Vector3.Zero, false);
+        _isUnseen = false;
         _revision = context.Document.Revision;
         return true;
     }
@@ -203,7 +214,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         }
 
         // In Edit mode what is picked is marked by itself.
-        if (painter.View.IsFlat && context.Session.Selection.Editing == null)
+        if (painter.View.IsFlat && context.SelectionBounds != null && context.Session.Selection.Editing == null)
         {
             var (min, max) = BoxHandles.Rectangle(painter.View, box);
             painter.Rectangle(min, max, ThemeColor.Accent, true);
@@ -346,6 +357,16 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
             _ => Scale(context, pointer, typed)
         };
 
+        if (request == null && _amount != null)
+        {
+            if (_isRefused && _now.Number == 0)
+            {
+                context.Say("");
+            }
+
+            _isRefused = _now.Number != 0; // It has said why.
+        }
+
         var position = (request, _axis);
         if (!position.Equals(_applied))
         {
@@ -438,8 +459,8 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
 
     private object? Amount(IMapContext context, Vector2 pointer, float? typed, MapAmount of)
     {
-        var amount = typed ?? 0;
-        if (typed == null)
+        var amount = typed ?? _since.Number;
+        if (typed == null && !_isUnseen)
         {
             var (view, moved) = (context.View, pointer - _start);
             var perPoint = view.MetresPerPoint(of.Origin);

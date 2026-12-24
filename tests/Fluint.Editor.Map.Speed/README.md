@@ -15,7 +15,8 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --scene f
 | `--each N` | pieces in one living thing, 1000 unless said |
 | `--forms N` | how many different living things or prefabs, 8 unless said. As many as there are things: nothing can be shared |
 | `--frames N` | how many frames per line, 40 unless said |
-| `--save path` | also two pictures, `path-overview.png` and `path-inside.png` |
+| `--save path` | also four pictures: `path-overview.png`, `path-inside.png`, `path-top.png` and `path-front.png` |
+| `--look name` | what all views are drawn as. Otherwise 3D has the materials and the flat views all edges |
 
 Every line is the middle value of its frames at 3200 x 1800 pixels: the time of the processor, the time of the graphics card (only
 Metal says it) and both together, from the start until the card is done. In the editor they overlap, so a frame takes about as long
@@ -31,3 +32,19 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- compare before 
 
 They show the sample house, trees, copies (also mirrored ones), images on turned and stretched pieces, selections and single pieces
 from all four views.
+
+The [looks](../../docs/articles/view-looks.md): a picture of every look from all four views, and a table of how long each takes.
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --looks pictures --project folder --level levels/house.level
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --looks pictures --level tests/Fluint.Editor.Map.Speed/levels/edges.json
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --times --project folder --level levels/house.level
+```
+
+| | |
+|---|---|
+| `--project`, `--level` | a level in the folder of a project. A file ending in `.json` has operations instead, as for `level-edit`. Without a level: the sample house, and for `--times` a forest of `--pieces` |
+| `--look a,b` | only these |
+
+`levels/edges.json` has what is hard for lines: blocks that touch and are flat with each other, blocks that cut each other, a thin sheet
+and rods, glass and something round. Run it on two backends and `compare` the folders.

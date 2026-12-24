@@ -6,13 +6,16 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Graphics.Common;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
@@ -23,6 +26,10 @@ namespace Fluint.Editor.Map.Rendering;
 /// <remarks>
 ///     A view is only drawn again when something in it changed. An editor waits for its user most of the time, and a laptop
 ///     should stay cool meanwhile.
+///     <para>
+///         What the level itself looks like is decided by an <see cref="IViewLook" />, another one for every view if somebody wants that.
+///         Everything that is over it, such as the selection, is drawn here and the same way for all of them.
+///     </para>
 /// </remarks>
 internal sealed class MapRenderer : IDisposable
 {
@@ -31,16 +38,15 @@ internal sealed class MapRenderer : IDisposable
     // A view that was not drawn for so many frames is closed or behind another tab, and its pictures take a lot of memory.
     private const int Forgotten = 600;
 
-    // How much of the rest of the level is left in Edit mode: of its lines, and in 3D of everything.
-    private const float FadedLines = 0.22f, Veil = 0.78f;
+    // How much of the rest of the level is left in Edit mode in a flat view, and what is laid over it in 3D.
+    private const float Faded = 0.26f, Veil = 0.78f;
 
     // The same while the person is inside of a group. What is outside can still be clicked, so it fades less.
-    private const float OutsideLines = 0.35f, OutsideVeil = 0.55f;
+    private const float OutsideFaded = 0.41f, OutsideVeil = 0.55f;
 
     // Many lines close together become a grey spot. So from the first distance on, in metres, those that are short on the screen
-    // fade, fully from the second one on. They are gone at the third number of points and whole at the last. Of a far house the
-    // walls and doors stay, of a far tree the leaves lose their edges.
-    private static readonly Vector4 ShortLines = new(20, 60, 5, 40);
+    // fade, fully from the second one on. See LineFading for what is short.
+    private static readonly Vector2 FarAway = new(20, 60);
 
     private readonly ICommandList _commands;
     private readonly IConstantBuffer _faceConstants;
@@ -48,6 +54,14 @@ internal sealed class MapRenderer : IDisposable
     private readonly IGraphicsFactory _factory;
     private readonly LineBatch _block;
     private readonly SkinBatch _blockSkins;
+    private readonly SkinBatch _blockPlain;
+    private readonly ConditionalWeakTable<IViewLook, LookNumber> _numbers = [];
+    private readonly HashSet<int> _broken = [];
+    private readonly MaterialsLook _fallback = new();
+    private readonly IConstantBuffer _frameConstants;
+    private readonly IConstantBuffer _handConstants;
+    private readonly LookPipelines _lookPipelines;
+    private readonly ISampler _clamped;
     private readonly LevelGeometry _geometry;
     private readonly LineBatch _highlights;
     private readonly PipelineSet _hiddenLines;
@@ -75,6 +89,9 @@ internal sealed class MapRenderer : IDisposable
     private string _highlightsOf = "";
     private float _outlineDepth;
     private Palette _palette;
+    private MapScene? _scene;
+    private int _lastNumber;
+    private IReadOnlyList<ViewLookEntry>? _knownLooks;
     private int _sceneVersion = -1;
 
     public MapRenderer(IGraphicsFactory factory, IMaterialPalette materials, Palette palette, IMaterialImages? images = null)
@@ -86,6 +103,7 @@ internal sealed class MapRenderer : IDisposable
         _highlights = new LineBatch(factory);
         _block = new LineBatch(factory);
         _blockSkins = new SkinBatch(factory);
+        _blockPlain = new SkinBatch(factory);
         _insideThings = new ThingBatch(_geometry.Shapes, factory);
         _marks = new ThingBatch(_geometry.Shapes, factory, true);
         _outlined = new ThingBatch(_geometry.Shapes, factory, true);
@@ -94,6 +112,10 @@ internal sealed class MapRenderer : IDisposable
         _faceConstants = Own(factory.CreateConstantBuffer(new ModelViewProjection()));
         _lineConstants = Own(factory.CreateConstantBuffer(new LineConstants()));
         _skinConstants = Own(factory.CreateConstantBuffer(new SkinConstants()));
+        _frameConstants = Own(factory.CreateConstantBuffer(new FrameConstants()));
+        _handConstants = Own(factory.CreateConstantBuffer(new HandConstants()));
+        _lookPipelines = Own(new LookPipelines(factory));
+        _clamped = Own(factory.CreateSampler(TextureAddressMode.Clamp, TextureAddressMode.Clamp, Filter.Linear, ComparisonFunction.Never));
         _thingConstants = Own(factory.CreateConstantBuffer(new ThingConstants()));
         _repeating = Own(factory.CreateSampler(TextureAddressMode.Wrap, TextureAddressMode.Wrap, Filter.Anisotropic, ComparisonFunction.Never));
 
@@ -155,6 +177,23 @@ internal sealed class MapRenderer : IDisposable
     /// <summary>What of them is drawn once more because it is selected or pointed at. For tests.</summary>
     internal ThingBatch Marks => _marks;
 
+    /// <summary>All looks that a view can have. The one with the materials is always there, even without them.</summary>
+    public Func<IReadOnlyList<ViewLookEntry>> Looks
+    {
+        get;
+        init;
+    } = () => [];
+
+    /// <summary>Hears about a look that cannot be drawn, once, and what is wrong with it.</summary>
+    public Action<ViewLookEntry, Exception>? Failed
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What the passes of looks are drawn with. For tests.</summary>
+    internal LookPipelines LookPipelines => _lookPipelines;
+
     /// <summary>The images on the graphics card. For tests.</summary>
     internal MaterialTextures Textures => _textures;
 
@@ -184,7 +223,8 @@ internal sealed class MapRenderer : IDisposable
             selected = [];
         }
 
-        _palette = palette;
+        (_palette, _scene) = (palette, scene);
+        FollowLooks();
         _geometry.Update(scene, palette);
         var key = $"{palette.Version}|{scene.MaterialVersion}|{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}|{piece}|{inside}{(edited is { } now ? $"|{now.Block.Id}:{string.Join(',', now.Picked.Picked)}|{now.Picked.Editing}|{string.Join(',', now.Hovered)}" : "")}";
         if (scene.Version == _sceneVersion && key == _highlightsOf)
@@ -210,9 +250,11 @@ internal sealed class MapRenderer : IDisposable
         {
             _block.Clear();
             _blockSkins.Clear();
-            _geometry.Add(_block, _blockSkins, scene, palette, edit.Block);
+            _blockPlain.Clear();
+            _geometry.Add(_block, _blockSkins, _blockPlain, scene, palette, edit.Block, 1);
             _block.Upload();
             _blockSkins.Upload();
+            _blockPlain.Upload();
             AddElements(edit.Block, edit.Picked.Picked.ToHashSet(), edit.Hovered);
         }
         else if (!inside.IsNone && _blockOf != (scene.Version, scene.MaterialVersion, palette.Version, inside))
@@ -221,7 +263,9 @@ internal sealed class MapRenderer : IDisposable
             _blockOf = (scene.Version, scene.MaterialVersion, palette.Version, inside);
             _block.Clear();
             _blockSkins.Clear();
+            _blockPlain.Clear();
             _insideThings.Clear();
+            var number = 0;
             var group = new HashSet<StableId> { inside };
             foreach (var item in scene.Objects.Where(item => item is { HasGeometry: true, IsHidden: false } && scene.IsIn(item, group)))
             {
@@ -231,11 +275,12 @@ internal sealed class MapRenderer : IDisposable
                     continue;
                 }
 
-                _geometry.Add(_block, _blockSkins, scene, palette, item);
+                _geometry.Add(_block, _blockSkins, _blockPlain, scene, palette, item, ++number);
             }
 
             _block.Upload();
             _blockSkins.Upload();
+            _blockPlain.Upload();
         }
 
         var (mine, theirs) = (selected.ToHashSet(), others.ToHashSet());
@@ -455,7 +500,8 @@ internal sealed class MapRenderer : IDisposable
     /// <param name="view">Which part of the level.</param>
     /// <param name="scale">Pixels per point.</param>
     /// <param name="gridSize">For the ground in the 3D view.</param>
-    public TextureView Draw(MapView view, Vector2 scale, float gridSize)
+    /// <param name="look">The name of an <see cref="IViewLook" />. One that is not there or does not work is replaced by <see cref="ViewLooks.Materials" />.</param>
+    public TextureView Draw(MapView view, Vector2 scale, float gridSize, string look = ViewLooks.Materials)
     {
         var width = Math.Max((int)MathF.Round(view.Size.X * scale.X), 1);
         var height = Math.Max((int)MathF.Round(view.Size.Y * scale.Y), 1);
@@ -470,30 +516,116 @@ internal sealed class MapRenderer : IDisposable
             target.Picture.Modify(Describe(width, height));
             target.Size = (width, height);
             target.Shows = default;
+            target.DropLooks();
         }
 
-        // Colours and images of materials come from files, so they can change while the level stays the same.
-        var shows = (view.Camera, view.Size, _sceneVersion, _highlightVersion, Palette.Version, _geometry.Uploads, _textures.Version, gridSize);
-        if (target.Shows == shows)
+        var entry = Find(look) ?? Find(ViewLooks.Materials);
+        while (true)
         {
-            return target.Picture.TextureView;
+            var number = NumberOf(entry?.Look ?? _fallback);
+            // Colours and images of materials come from files, so they can change while the level stays the same.
+            var shows = (view.Camera, view.Size, _sceneVersion, _highlightVersion, Palette.Version, _geometry.Uploads, _textures.Version, gridSize, number);
+            if (target.Shows == shows && !target.IsMoving)
+            {
+                return target.Picture.TextureView;
+            }
+
+            try
+            {
+                Draw(view, target, scale.Y, gridSize, entry?.Look ?? _fallback);
+                target.Shows = shows;
+                return target.Picture.TextureView;
+            }
+            catch (Exception exception) when (entry != null)
+            {
+                // Whatever is wrong with it, the person has to be able to go on. It gets another chance when its module is replaced.
+                _broken.Add(number);
+                Failed?.Invoke(entry, exception);
+                entry = Find(ViewLooks.Materials); // Somebody may have replaced even that one. Then it is our own.
+            }
+        }
+    }
+
+    /// <summary>Whether the last picture of a view has faces that hide what is behind it.</summary>
+    public bool IsCovering(string view)
+    {
+        return _targets.TryGetValue(view, out var target) && target.IsCovering;
+    }
+
+    private void Draw(MapView view, Target target, float scale, float gridSize, IViewLook look)
+    {
+        var (width, height) = target.Size;
+        var size = new Vector2(width, height);
+        var time = (float)(Stopwatch.GetElapsedTime(_start).TotalSeconds % 3600);
+        var frame = new ViewFrame(view, size, scale, false, time, Palette);
+        look.Draw(frame);
+        ViewFrame? closer = null;
+        if (_isEditing || !_inside.IsNone)
+        {
+            closer = new ViewFrame(view, size, scale, true, time, Palette);
+            look.Draw(closer);
         }
 
-        target.Shows = shows;
+        // First everything that can fail because of the look. Until here nothing has been drawn.
+        var all = frame.Steps.Concat(closer?.Steps ?? []).ToList();
+        foreach (var step in all)
+        {
+            if (step.Pass is { Shader: not null } pass)
+            {
+                _lookPipelines.Of(pass);
+            }
+        }
+
+        target.IsMoving = frame.IsMoving || closer?.IsMoving == true;
+        target.IsCovering = all.Any(step => step.Pass is FacePass { Shader: null } or FacePass { Into.Count: 0, Blend: LookBlend.Replace });
         _drawn++;
         if (!view.IsFlat)
         {
             UpdateGround(target, view, gridSize);
         }
 
+        if (all.Any(step => step.Pass is FacePass { Shader: not null }))
+        {
+            _geometry.NeedPlain(_scene!, Palette);
+        }
+
         _commands.Clear();
-        Record(view, target, new Viewport(0, 0, width, height), scale.Y);
+        Record(view, target, new Viewport(0, 0, width, height), scale, frame, closer);
         _commands.Begin("Map: back to the window", null);
         _commands.SetRenderTarget(null, null);
         _commands.End();
         _commands.Submit();
         target.Picture.Present();
-        return target.Picture.TextureView;
+        target.DropUnused(all);
+    }
+
+    private readonly long _start = Stopwatch.GetTimestamp();
+
+    private ViewLookEntry? Find(string name)
+    {
+        return Looks().FirstOrDefault(entry => entry.Name == name && !_broken.Contains(NumberOf(entry.Look)));
+    }
+
+    // A number and not the look itself is remembered, because a look that is kept would keep its whole old module in memory.
+    private int NumberOf(IViewLook look)
+    {
+        return _numbers.GetValue(look, _ => new LookNumber(++_lastNumber)).Value;
+    }
+
+    private void FollowLooks()
+    {
+        var looks = Looks();
+        if (_knownLooks != null && _knownLooks.Count == looks.Count && _knownLooks.Zip(looks).All(pair => ReferenceEquals(pair.First.Look, pair.Second.Look)))
+        {
+            return;
+        }
+
+        if (_knownLooks != null)
+        {
+            _lookPipelines.Clear();
+        }
+
+        _knownLooks = looks;
     }
 
     public void Dispose()
@@ -509,6 +641,7 @@ internal sealed class MapRenderer : IDisposable
         _geometry.Dispose();
         _block.Dispose();
         _blockSkins.Dispose();
+        _blockPlain.Dispose();
         _boxes.Dispose();
         _highlights.Dispose();
         foreach (var resource in Enumerable.Reverse(_owned))
@@ -517,7 +650,7 @@ internal sealed class MapRenderer : IDisposable
         }
     }
 
-    private void Record(MapView view, Target target, Viewport viewport, float scale)
+    private void Record(MapView view, Target target, Viewport viewport, float scale, ViewFrame frame, ViewFrame? closer)
     {
         var picture = target.Picture;
         var background = view.IsFlat ? new Color4(0, 0, 0, 0) : new Color4(Palette.Rgb(Palette.Pane), 1);
@@ -527,30 +660,41 @@ internal sealed class MapRenderer : IDisposable
         _commands.ClearDepthStencil(picture.DepthStencilView, 1, 0);
         _commands.End();
 
+        var (viewMatrix, projection, nearest, farthest) = Matrices(view);
         var constants = new LineConstants
         {
-            View = view.ViewMatrix(),
-            Projection = view.ProjectionMatrix(),
+            View = viewMatrix,
+            Projection = projection,
             Screen = new Vector4(viewport.Width, viewport.Height, scale * 1.15f, view.IsFlat ? 0 : 0.055f)
         };
-        var isInside = !_isEditing && !_inside.IsNone;
-        var cut = new ViewCut(view, ShortLines with { Z = ShortLines.Z * 1.15f });
-        _geometry.Things.Look(cut, _geometry.HasImage, !view.IsFlat, !view.IsFlat);
-        _insideThings.Look(cut, _geometry.HasImage, !view.IsFlat, false);
+        var steps = frame.Steps;
+        var linePasses = steps.Select(step => step.Pass).OfType<LinePass>().ToList();
+        var shortest = linePasses.All(pass => pass.Fading != null) ? linePasses.Select(pass => ShortFor(pass.Fading, pass.Width).Z * pass.Width).DefaultIfEmpty().Min() : 0;
+        var cut = new ViewCut(view, new Vector4(FarAway.X, FarAway.Y, shortest * 1.15f, 0));
+        var needsAll = steps.Any(step => step.Pass is FacePass { Shader: not null, WithImages: false });
+        _geometry.Things.Look(cut, _geometry.HasImage, steps.Any(step => step.Pass is FacePass { Shader: null } or FacePass { WithImages: true }), shortest > 0, needsAll,
+            linePasses.Count > 0);
+        _insideThings.Look(cut, _geometry.HasImage, closer != null, false, closer != null);
         _marks.Look(cut, _geometry.HasImage, true, false);
         _outlined.Look(cut, _geometry.HasImage, view.IsFlat, false);
-        var level = _geometry.BatchesIn(cut).ToList();
+        var cleared = new HashSet<LookTarget>();
+        var hasDepth = Run(steps, new Part(_geometry.BatchesIn(cut).ToList(), _geometry.SkinsIn(cut).ToList(), _geometry.PlainIn(cut).ToList(), _geometry.Things));
+        if (closer != null)
+        {
+            Weaken(_isEditing);
+            cleared.Clear();
+            hasDepth = Run(closer.Steps, new Part([_block], [_blockSkins], [_blockPlain], _insideThings));
+        }
+
         if (view.IsFlat)
         {
-            Lines("Map: level", _lines, _isEditing ? FadedLines : isInside ? OutsideLines : 0.85f, 0, level, _geometry.Things);
-            if (_isEditing || isInside)
-            {
-                Lines("Map: edited block", _lines, 1, 0, [_block], _insideThings);
-            }
-
             if (_isEditing)
             {
                 Faces("Map: picked faces", _tint, [_highlights]);
+            }
+            else if (hasDepth)
+            {
+                Faces("Map: selected faces", _tint, [_highlights], _marks);
             }
 
             if (_outlined.Count > 0)
@@ -563,20 +707,6 @@ internal sealed class MapRenderer : IDisposable
             return;
         }
 
-        Faces("Map: faces", _faces, level, _geometry.Things);
-        Skins("Map: images", _geometry.SkinsIn(cut), _geometry.Things);
-        Lines("Map: ground", _spatialLines, 0.6f, 0, [target.Ground], fade: target.GroundStep * 60);
-        Lines("Map: edges", _spatialLines, 0.32f, Pull, level, _geometry.Things, fadesShort: true);
-        if (_isEditing || isInside)
-        {
-            // Over everything so far, and as if it were far away: the block is seen through whatever is in front of it.
-            DrawVeil(target.Veil, view, isInside ? OutsideVeil : Veil);
-            Faces("Map: rest of the level", _veiled, [target.Veil]);
-            Faces("Map: edited block", _faces, [_block], _insideThings);
-            Skins("Map: images of the block", [_blockSkins], _insideThings);
-            Lines("Map: edges of the block", _spatialLines, 0.8f, Pull, [_block], _insideThings);
-        }
-
         Lines("Map: outlines", _spatialLines, 1, 0, [], _outlined, push: _outlineDepth);
         Lines("Map: boxes", _spatialLines, 0.8f, 0, [_boxes]);
         Lines("Map: hidden boxes", _hiddenLines, 0.22f, 0, [_boxes]);
@@ -585,10 +715,290 @@ internal sealed class MapRenderer : IDisposable
         Lines("Map: highlights", _spatialLines, 1, Pull * 1.5f, [_highlights], _marks);
         return;
 
-        void Lines(string name, PipelineSet pipelines, float opacity, float pull, IEnumerable<LineBatch> batches, ThingBatch? things = null, float fade = 0, float push = 0, bool fadesShort = false)
+        // What the group or block is drawn over that the person is inside of: as if it were far away, so that it is seen through whatever is in front of it.
+        void Weaken(bool isEditing)
+        {
+            if (!view.IsFlat)
+            {
+                DrawVeil(target.Veil, view, isEditing ? Veil : OutsideVeil);
+                Faces("Map: rest of the level", _veiled, [target.Veil]);
+                return;
+            }
+
+            Screen(new ScreenPass { Name = "rest of the level", Shader = "out_color = vec4(0.0, 0.0, 0.0, values[0].x);", Blend = LookPipelines.Weaken, Values = [new Vector4(isEditing ? Faded : OutsideFaded)] });
+            _commands.Begin("Map: nothing in front of it", null);
+            _commands.SetRenderTarget(picture.TextureView, picture.DepthStencilView);
+            _commands.ClearDepthStencil(picture.DepthStencilView, 1, 0);
+            _commands.End();
+        }
+
+        // True when the depth buffer knows afterwards what is in front.
+        bool Run(IReadOnlyList<LookStep> wanted, Part part)
+        {
+            var (hasGround, isSolid) = (false, false);
+            foreach (var step in wanted)
+            {
+                switch (step)
+                {
+                    case { Cleared: { } empty }:
+                        Clear(empty);
+                        break;
+                    case { Pass: null }:
+                        Ground();
+                        break;
+                    case { Pass: FacePass { Shader: null } }:
+                        Faces("Map: faces", _faces, part.Batches, part.Things);
+                        Skins("Map: images", part.Skins, part.Things);
+                        isSolid = true;
+                        break;
+                    case { Pass: LinePass { Shader: null } pass }:
+                        var set = pass.Test switch { LookDepth.Any => _lines, LookDepth.Behind => _hiddenLines, _ => _spatialLines };
+                        var pull = pass.Test == LookDepth.Any || view.IsFlat ? 0 : Pull;
+                        Lines("Map: edges", set, pass.Opacity, pull, part.Batches, part.Things, push: view.IsFlat && pass.Test != LookDepth.Any ? -2 * view.Camera.Zoom : 0,
+                            fading: pass.Fading, width: pass.Width);
+                        break;
+                    case { Pass: LinePass pass }:
+                        OwnLines(pass, part);
+                        break;
+                    case { Pass: FacePass pass }:
+                        OwnFaces(pass, part);
+                        isSolid |= pass is { Depth: null, Test: LookDepth.Solid };
+                        break;
+                    case { Pass: ScreenPass pass }:
+                        Screen(pass);
+                        break;
+                }
+            }
+
+            if (!hasGround && ReferenceEquals(wanted, steps))
+            {
+                Ground();
+            }
+
+            return isSolid;
+
+            void Ground()
+            {
+                hasGround = true;
+                if (!view.IsFlat && ReferenceEquals(wanted, steps))
+                {
+                    Lines("Map: ground", _spatialLines, 0.6f, 0, [target.Ground], fade: target.GroundStep * 60);
+                }
+            }
+        }
+
+        // -----------------------------------------------------------------------------------------------------
+        // Passes of looks
+        // -----------------------------------------------------------------------------------------------------
+
+        void Clear(LookTarget which)
+        {
+            cleared.Add(which);
+            var (color, depth) = target.Of(_factory, which);
+            _commands.Begin($"Look: clear {which.Name}", null);
+            if (which.Format == null)
+            {
+                _commands.SetRenderTarget(color, depth);
+                _commands.ClearRenderTarget(color, background);
+                _commands.ClearDepthStencil(depth, 1, 0);
+            }
+            else if (which.IsDepth)
+            {
+                _commands.ClearDepthStencil(depth, 1, 0);
+            }
+            else
+            {
+                _commands.ClearRenderTarget(color, new Color4(0, 0, 0, 0));
+            }
+
+            _commands.End();
+        }
+
+        TextureView Use(LookTarget which)
+        {
+            if (which.Format != null && !cleared.Contains(which))
+            {
+                Clear(which);
+            }
+
+            return which.IsDepth ? target.Of(_factory, which).Depth! : target.Of(_factory, which).Color!;
+        }
+
+        // Selects the targets, the numbers and the inputs of a pass. What it gives back does the same for the next pipeline.
+        Action<IPipeline> Prepare(LookPass pass, LookTarget? depth)
+        {
+            var into = pass.Into.Count == 0 ? [LookTarget.Picture] : pass.Into.Cast<LookTarget>().ToArray();
+            var colors = into.Select(Use).ToArray();
+            var inputs = pass.Inputs.Select(input => Use((LookTarget)input)).ToArray();
+            var behind = depth == null ? null : depth.IsDepth ? Use(depth) : picture.DepthStencilView;
+            var numbers = FrameOf(pass, colors[0].Width, colors[0].Height);
+            return pipeline =>
+            {
+                _commands.Begin($"Look: {pass.Name}", pipeline);
+                _commands.SetRenderTargets(colors, behind!);
+                _commands.SetViewport(new Viewport(0, 0, colors[0].Width, colors[0].Height));
+                _commands.SetConstantBuffer(_frameConstants, 1);
+                _commands.UpdateConstantBuffer(_frameConstants, in numbers);
+                for (var i = 0; i < inputs.Length; i++)
+                {
+                    _commands.SetSampler(_clamped, LookShaders.FirstInput + i);
+                    _commands.SetTexture(inputs[i], LookShaders.FirstInput + i);
+                }
+            };
+        }
+
+        void Screen(ScreenPass pass)
+        {
+            // The same depth buffer as before, where that is possible, lets a graphics card go on without writing the picture to memory.
+            Prepare(pass, pass.Into.Count == 0 || pass.Into[0].Name.Length == 0 ? LookTarget.Picture : null)(_lookPipelines.Of(pass).Hand);
+            _commands.Draw(3);
+            _commands.End();
+        }
+
+        void OwnFaces(FacePass pass, Part part)
+        {
+            var set = _lookPipelines.Of(pass);
+            var begin = Prepare(pass, (LookTarget?)pass.Depth ?? LookTarget.Picture);
+            var of = ConstantsOf(default);
+            var hand = new HandConstants { Matrices = new ModelViewProjection(Matrix.Identity, constants.View, constants.Projection) };
+            if (!pass.WithImages)
+            {
+                Hand(null, batch => batch.DrawAll(_commands), part.Plain.Concat(part.Skins));
+                part.Things.DrawAllFaces(_commands, () => Things(set.Boxes, of), () => Things(set.Others, of));
+                return;
+            }
+
+            Hand(_textures.Of("").Image, batch => batch.DrawAll(_commands), part.Plain);
+            part.Things.DrawFaces(_commands, () => Things(set.Boxes, of, _textures.Of("").Image), () => Things(set.Others, of, _textures.Of("").Image));
+            foreach (var material in _geometry.SkinMaterials)
+            {
+                var (texture, tint) = _textures.Of(material);
+                hand.Tint = tint with { W = 1 };
+                Hand(texture, batch => batch.Draw(_commands, material), part.Skins);
+                if (_geometry.ImageFor(material) is (> 0 and var number, { } image))
+                {
+                    var own = ConstantsOf(tint);
+                    own.First = new Vector4(0, number, image.Width, image.Height);
+                    part.Things.DrawFaces(_commands, () => Things(set.Boxes, own, texture), () => Things(set.Others, own, texture), number);
+                }
+            }
+
+            return;
+
+            void Hand(TextureView? image, Action<SkinBatch> draw, IEnumerable<SkinBatch> batches)
+            {
+                begin(set.Hand);
+                _commands.SetConstantBuffer(_handConstants, 0);
+                _commands.UpdateConstantBuffer(_handConstants, in hand);
+                Bind(image);
+                foreach (var batch in batches)
+                {
+                    draw(batch);
+                }
+
+                _commands.End();
+            }
+
+            Action<int> Things(IPipeline pipeline, ThingConstants numbers, TextureView? image = null)
+            {
+                begin(pipeline);
+                _commands.SetConstantBuffer(_thingConstants, 0);
+                _commands.SetStructuredBuffer(_geometry.Looks, 3);
+                Bind(image);
+                return StartAt(numbers);
+            }
+
+            void Bind(TextureView? image)
+            {
+                if (image != null)
+                {
+                    _commands.SetSampler(_repeating, LookShaders.Image);
+                    _commands.SetTexture(image, LookShaders.Image);
+                }
+            }
+        }
+
+        void OwnLines(LinePass pass, Part part)
+        {
+            var set = _lookPipelines.Of(pass);
+            var begin = Prepare(pass, LookTarget.Picture);
+            var own = constants;
+            own.Screen.Z *= pass.Width;
+            var isPulled = pass.Test is LookDepth.InFront or LookDepth.Solid;
+            own.Style = new Vector4(pass.Opacity, isPulled && !view.IsFlat ? Pull : 0, 0, isPulled && view.IsFlat ? -2 * view.Camera.Zoom : 0);
+            own.Short = ShortFor(pass.Fading, pass.Width);
+            begin(set.Hand);
+            _commands.SetConstantBuffer(_lineConstants, 0);
+            _commands.UpdateConstantBuffer(_lineConstants, in own);
+            foreach (var batch in part.Batches)
+            {
+                batch.DrawLines(_commands);
+            }
+
+            _commands.End();
+            var of = ConstantsOf(default) with { Screen = own.Screen, Style = own.Style, Short = own.Short };
+            part.Things.DrawLines(_commands, () => Things(set.Boxes), () => Things(set.Others));
+
+            Action<int> Things(IPipeline pipeline)
+            {
+                begin(pipeline);
+                _commands.SetConstantBuffer(_thingConstants, 0);
+                return StartAt(of);
+            }
+        }
+
+        // The numbers of short lines count in parts of the usual width.
+        Vector4 ShortFor(LineFading? fading, float width)
+        {
+            if (fading is not { } wanted)
+            {
+                return Vector4.Zero;
+            }
+
+            var away = 1f;
+            if (view.IsFlat)
+            {
+                // In a flat view everything is equally far away: as far as a 3D view with 450 points in its height is when it shows as much.
+                // A drawing keeps small things a little longer.
+                away = Math.Clamp((view.Camera.Zoom * 390 - FarAway.X) / (FarAway.Y - FarAway.X), 0, 1);
+            }
+
+            return new Vector4(view.IsFlat ? 1e-7f : FarAway.X, view.IsFlat ? 1e-6f : FarAway.Y, wanted.Gone * away / width, wanted.Whole * away / width);
+        }
+
+        FrameConstants FrameOf(LookPass pass, float width, float height)
+        {
+            var eye = view.IsFlat ? view.Camera.Target + view.Forward * nearest : view.Camera.Position;
+            var result = new FrameConstants
+            {
+                Right = new Vector4(view.Right, 1 / projection.M11), Up = new Vector4(view.Up, 1 / projection.M22), Forward = new Vector4(view.Forward, view.IsFlat ? 1 : 0),
+                Eye = new Vector4(eye, frame.IsMoving ? frame.Time : 0), Size = new Vector4(viewport.Width, viewport.Height, scale, 0),
+                Target = new Vector4(width, height, view.IsFlat ? 0 : nearest, view.IsFlat ? farthest - nearest : farthest), Light = Palette.Light, Shade = Palette.Shades,
+                Pane = Color(Palette.Pane), Wire = Color(Palette.Wire), Surface = Color(Palette.Surface), Text = Color(Palette.Text), Accent = Color(Palette.Accent)
+            };
+            var values = MemoryMarshal.CreateSpan(ref result.First, LookShaders.MostValues);
+            for (var i = 0; i < pass.Values.Count; i++)
+            {
+                values[i] = pass.Values[i];
+            }
+
+            return result;
+
+            static Vector4 Color(uint color)
+            {
+                return new Vector4(Palette.Rgb(color), 1);
+            }
+        }
+
+        // -----------------------------------------------------------------------------------------------------
+        // Passes of the editor
+        // -----------------------------------------------------------------------------------------------------
+
+        void Lines(string name, PipelineSet pipelines, float opacity, float pull, IEnumerable<LineBatch> batches, ThingBatch? things = null, float fade = 0, float push = 0, LineFading? fading = null, float width = 1)
         {
             constants.Style = new Vector4(opacity, pull, fade, push);
-            constants.Short = fadesShort ? ShortLines : Vector4.Zero;
+            constants.Short = ShortFor(fading, width);
+            constants.Screen.Z = scale * 1.15f * width;
             Begin(name, pipelines.Hand);
             _commands.SetConstantBuffer(_lineConstants, 0);
             _commands.UpdateConstantBuffer(_lineConstants, in constants);
@@ -679,6 +1089,11 @@ internal sealed class MapRenderer : IDisposable
                 _commands.SetTexture(image, 4);
             }
 
+            return StartAt(of);
+        }
+
+        Action<int> StartAt(ThingConstants of)
+        {
             return first =>
             {
                 of.First.X = first;
@@ -692,6 +1107,32 @@ internal sealed class MapRenderer : IDisposable
             _commands.SetRenderTarget(picture.TextureView, picture.DepthStencilView);
             _commands.SetViewport(viewport);
         }
+    }
+
+    // The camera of a flat view is between two planes that are infinitely far apart, as far as a depth buffer with its few digits is concerned.
+    // So here it stands right before the level. What is seen is the same.
+    private (Matrix View, Matrix Projection, float Nearest, float Farthest) Matrices(MapView view)
+    {
+        var eye = view.IsFlat ? view.Camera.Target : view.Camera.Position;
+        var (nearest, farthest) = (float.PositiveInfinity, float.NegativeInfinity);
+        foreach (var corner in _geometry.Bounds is { } bounds ? bounds.Corners() : [view.Camera.Target])
+        {
+            var depth = Vector3.Dot(corner - eye, view.Forward);
+            (nearest, farthest) = (Math.Min(nearest, depth), Math.Max(farthest, depth));
+        }
+
+        if (!view.IsFlat)
+        {
+            nearest = Math.Max(nearest, 0.05f);
+            return (view.ViewMatrix(), view.ProjectionMatrix(), nearest, Math.Max(farthest, nearest + 0.1f));
+        }
+
+        // Room for what is drawn a little before or behind the level.
+        var margin = 1 + _outlineDepth + (farthest - nearest) * 0.01f;
+        (nearest, farthest) = (nearest - margin, farthest + margin);
+        var half = view.Size * (view.Camera.Zoom * 0.5f);
+        eye += view.Forward * nearest;
+        return (Matrix.LookAtRH(eye, eye + view.Forward, view.Up), Matrix.OrthoOffCenterRH(-half.X, half.X, -half.Y, half.Y, 0, farthest - nearest), nearest, farthest);
     }
 
     // A sheet in the colour of the background, as large as the view and close to the end of what can be seen.
@@ -806,10 +1247,28 @@ internal sealed class MapRenderer : IDisposable
         public Vector4 First;
     }
 
-    /// <summary>The same way of drawing for blocks by hand, and for the boxes and all other parts of copies and living things.</summary>
-    private readonly record struct PipelineSet(IPipeline Hand, IPipeline Boxes, IPipeline Others);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct HandConstants
+    {
+        public ModelViewProjection Matrices;
+        public Vector4 Tint;
+    }
 
-    /// <summary>What belongs to one view. Its ground and veil too: several 3D views are drawn in the same frame, each with its own.</summary>
+    /// <summary>See <see cref="LookShaders" />.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct FrameConstants
+    {
+        public Vector4 Right, Up, Forward, Eye, Size, Target, Light, Shade, Pane, Wire, Surface, Text, Accent;
+        public Vector4 First;
+        private readonly Vector4 _b, _c, _d, _e, _f, _g, _h;
+    }
+
+    /// <summary>What a look draws: the level, or what the person is inside of.</summary>
+    private readonly record struct Part(IReadOnlyList<LineBatch> Batches, IReadOnlyList<SkinBatch> Skins, IReadOnlyList<SkinBatch> Plain, ThingBatch Things);
+
+    private sealed record LookNumber(int Value);
+
+    /// <summary>All that belongs to one view, whatever it is called and however many there are. Its ground and veil too: several 3D views are drawn in the same frame, each with its own.</summary>
     private sealed class Target(IGraphicsFactory factory, SwapChainDescriptor size) : IDisposable
     {
         public ISwapChain Picture
@@ -850,7 +1309,7 @@ internal sealed class MapRenderer : IDisposable
         }
 
         /// <summary>What was drawn last time. When it is the same again there is nothing to do.</summary>
-        public (LevelCamera, Vector2, int, int, int, int, int, float) Shows
+        public (LevelCamera, Vector2, int, int, int, int, int, float, int) Shows
         {
             get;
             set;
@@ -861,6 +1320,80 @@ internal sealed class MapRenderer : IDisposable
             Picture.Dispose();
             Ground.Dispose();
             Veil.Dispose();
+            DropLooks();
+        }
+
+        /// <summary>Whether its look shows something else a moment later.</summary>
+        public bool IsMoving
+        {
+            get;
+            set;
+        }
+
+        /// <summary>Whether something in it hides the grid of a flat view.</summary>
+        public bool IsCovering
+        {
+            get;
+            set;
+        }
+
+        private readonly Dictionary<LookTarget, (ITexture? Texture, ISwapChain? Depth)> _looks = [];
+
+        public (TextureView? Color, TextureView? Depth) Of(IGraphicsFactory factory, LookTarget which)
+        {
+            if (which.Format == null)
+            {
+                return (Picture.TextureView, Picture.DepthStencilView);
+            }
+
+            if (!_looks.TryGetValue(which, out var made))
+            {
+                var (width, height) = (Math.Max((int)MathF.Ceiling(Size.Item1 * which.Part), 1), Math.Max((int)MathF.Ceiling(Size.Item2 * which.Part), 1));
+                if (which.IsDepth)
+                {
+                    made.Depth = factory.CreateSwapchain(Describe(width, height));
+                }
+                else
+                {
+                    using var textures = factory.CreateTextureFactory();
+                    made.Texture = textures.CreateRenderTarget(width, height, which.Format.Value);
+                }
+
+                _looks.Add(which, made);
+            }
+
+            return (made.Texture?.View, made.Depth?.DepthStencilView);
+        }
+
+        /// <summary>Gives back what the look before this one has needed. On a large screen that is a lot of memory.</summary>
+        public void DropUnused(IReadOnlyList<LookStep> steps)
+        {
+            if (_looks.Count == 0)
+            {
+                return;
+            }
+
+            var used = steps.SelectMany(step => step.Cleared != null ? [step.Cleared]
+                : step.Pass == null ? [] : step.Pass.Into.Concat(step.Pass.Inputs).Append((step.Pass as FacePass)?.Depth).OfType<LookTarget>()).ToHashSet();
+            foreach (var gone in _looks.Keys.Where(which => !used.Contains(which)).ToList())
+            {
+                Drop(gone);
+            }
+        }
+
+        public void DropLooks()
+        {
+            foreach (var which in _looks.Keys.ToList())
+            {
+                Drop(which);
+            }
+        }
+
+        private void Drop(LookTarget which)
+        {
+            _looks.Remove(which, out var made);
+            made.Texture?.Dispose();
+            made.Depth?.Dispose();
         }
     }
 }

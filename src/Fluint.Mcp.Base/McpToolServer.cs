@@ -75,9 +75,10 @@ public sealed class McpToolServer : IDisposable
     /// <param name="keepInformed">
     ///     True for a connection that stays open: it is told when the tool list changes.
     /// </param>
-    public McpServer Connect(ITransport transport, string session, bool keepInformed = true)
+    /// <param name="name">What to call the client when it does not say its name in the protocol, or null.</param>
+    public McpServer Connect(ITransport transport, string session, bool keepInformed = true, string name = null)
     {
-        var server = McpServer.Create(transport, CreateOptions(session));
+        var server = McpServer.Create(transport, CreateOptions(session, name));
 
         if (keepInformed)
         {
@@ -93,7 +94,7 @@ public sealed class McpToolServer : IDisposable
         _open.TryRemove(server, out _);
     }
 
-    private McpServerOptions CreateOptions(string session)
+    private McpServerOptions CreateOptions(string session, string name)
     {
         return new McpServerOptions
         {
@@ -102,7 +103,8 @@ public sealed class McpToolServer : IDisposable
                 "Tools are the commands of the Fluint level editor. To build or change a level, call 'level' first: " +
                 "it says which level is open, who else is editing it and what they have selected. Then use the " +
                 "other level-… tools: level-operations lists what can be done, level-edit does it, level-describe " +
-                "and level-picture show the result. You and the person work on the same level at the same time. " +
+                "and level-picture show the result. You and the person work on the same level at the same time: they see your cursor " +
+                "where you work, 'level' says where they point and look, and level-point shows them a place. " +
                 "'map' and the map-… tools control and photograph the map editor they are looking at. " +
                 "Tools marked read-only change nothing. " +
                 "To add something to the editor itself, such as a new tool, write a module: module-create, module-write, " +
@@ -110,8 +112,8 @@ public sealed class McpToolServer : IDisposable
             Capabilities = new ServerCapabilities { Tools = new ToolsCapability { ListChanged = true } },
             Handlers = new McpServerHandlers
             {
-                ListToolsHandler = (context, _) => ValueTask.FromResult(ListTools(Caller(context, session))),
-                CallToolHandler = (context, cancellation) => CallToolAsync(context, session, cancellation)
+                ListToolsHandler = (context, _) => ValueTask.FromResult(ListTools(Caller(context, session, name))),
+                CallToolHandler = (context, cancellation) => CallToolAsync(context, session, name, cancellation)
             }
         };
     }
@@ -138,9 +140,9 @@ public sealed class McpToolServer : IDisposable
     }
 
     private async ValueTask<CallToolResult> CallToolAsync(RequestContext<CallToolRequestParams> context,
-        string session, CancellationToken cancellation)
+        string session, string client, CancellationToken cancellation)
     {
-        var caller = Caller(context, session);
+        var caller = Caller(context, session, client);
         var name = context.Params?.Name ?? "";
 
         var arguments = context.Params?.Arguments is { Count: > 0 } given
@@ -229,12 +231,13 @@ public sealed class McpToolServer : IDisposable
 
     /// <summary>
     ///     Who is calling: an agent, under the name its client reported. A newer client sends its name with
-    ///     every request; an older one said it once, in its handshake.
+    ///     every request; an older one said it once, in its handshake. One that does neither, or does not name the
+    ///     connection of its handshake again, only has what the transport knows about it.
     /// </summary>
-    private static CommandCaller Caller<TParams>(RequestContext<TParams> context, string session)
+    private static CommandCaller Caller<TParams>(RequestContext<TParams> context, string session, string name)
     {
         var client = context.JsonRpcMessage.Context?.ClientInfo ?? context.Server.ClientInfo;
-        return CommandCaller.Agent(client?.Name, session);
+        return CommandCaller.Agent(string.IsNullOrWhiteSpace(client?.Name) ? name : client.Name, session);
     }
 
     private void OnCommandsChanged()

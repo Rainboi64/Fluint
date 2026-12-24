@@ -5,9 +5,12 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using Fluint.Layer.Commands;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
@@ -40,6 +43,11 @@ public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefa
         {
             var level = Workspace.Current ?? throw new LevelEditException("no_level", "No level is open.", "Use level-new or level-open first.");
             prefabs?.Update(level);
+            if (Context.Caller.Kind == CommandCallerKind.Agent)
+            {
+                SessionIn(level); // Whoever only reads is here too.
+            }
+
             return level;
         }
     }
@@ -68,7 +76,19 @@ public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefa
 
     protected LevelSession SessionIn(LevelDocument level)
     {
-        return Workspace.SessionFor(level, Context.Caller);
+        var session = Workspace.SessionFor(level, Context.Caller);
+        session.Work.See();
+        return session;
+    }
+
+    /// <summary>Moves an agent's pointer to what it is looking at, so that the person can follow. A person has a mouse for that.</summary>
+    protected void PointAt(IEnumerable<Entity> objects)
+    {
+        if (Context.Caller.Kind == CommandCallerKind.Agent
+            && objects.Select(Level.BoundsOf).Aggregate((LevelBounds?)null, LevelBounds.Union) is { } box)
+        {
+            Session.Work.PointAt(box.Center);
+        }
     }
 
     /// <summary>

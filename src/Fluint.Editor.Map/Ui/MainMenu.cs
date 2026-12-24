@@ -107,6 +107,18 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
             Entry("fill", layout.Alone == null ? Text("view.fill", "Only the last used view") : Text("view.all", "All views"), MapKeys.Maximise, () => map.Fill?.Invoke(), startsGroup: true),
             Entry("reset_views", Text("view.reset", "Back to four views"), "", () => attempt(() => layout.ResetViews(MapWindow.Person)))
         };
+        if (map.Looks is { } looks)
+        {
+            // For the view that the mouse was in last, as with the key.
+            var view = map.State.ActiveView;
+            var title = Text("menu.look", "Look of {0}", texts.NameOf(map.State.DirectionOf(view)));
+            all.AddRange(looks.Items(view).Select((look, index) => Entry($"look.{look.Id}", look.Label, "", () => looks.Choose(view, look.Id), startsGroup: index == 0) with
+            {
+                Submenu = title, IsChosen = look.IsChosen
+            }));
+            all.Add(Entry("next_look", Text("menu.next_look", "Next look"), MapKeys.NextLook, () => looks.Next(view)));
+        }
+
         all.AddRange(panels.Panels.Where(panel => panel is { IsOverlay: false, IsView: false }).Select((panel, index) =>
         {
             var isOpen = layout.IsOpen(panel.Id);

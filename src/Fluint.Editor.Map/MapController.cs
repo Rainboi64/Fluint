@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Fluint.Editor.Map.Others;
 using Fluint.Editor.Map.Scene;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Ecs;
@@ -88,6 +89,7 @@ public sealed class MapController : IMapContext
         Edit = new EditMode(this, texts);
         Inside = new InsideGroup(this, texts);
         Transform = new KeyTransform(texts);
+        Others = new OthersHere(this, texts);
         Follows = new FollowActions(this, texts);
         View = new MapView(LevelView.Top, new LevelCamera(Vector3.Zero, Vector3.Zero, 0.02f), new Vector2(1, 1));
         EnsureLevel();
@@ -107,6 +109,13 @@ public sealed class MapController : IMapContext
     public MapActions Actions
     {
         get;
+    }
+
+    /// <summary>How the views draw the level. Set by the window; without one there is nothing to choose.</summary>
+    public LookChoice? Looks
+    {
+        get;
+        set;
     }
 
     /// <summary>Working inside of one block.</summary>
@@ -146,6 +155,12 @@ public sealed class MapController : IMapContext
 
     /// <summary>What follows the mouse after G, R, S and the like.</summary>
     public KeyTransform Transform
+    {
+        get;
+    }
+
+    /// <summary>Who else works in the level, and how the views show that.</summary>
+    public OthersHere Others
     {
         get;
     }
@@ -229,6 +244,13 @@ public sealed class MapController : IMapContext
     {
         get;
         set;
+    }
+
+    /// <summary>The view in which the menu with the looks opens in this frame, because of a click on the words in its corner, or null.</summary>
+    public string? LookMenuView
+    {
+        get;
+        private set;
     }
 
     /// <summary>
@@ -493,6 +515,7 @@ public sealed class MapController : IMapContext
     /// <summary>Draws the marks of whoever has the input over one view.</summary>
     public void Draw(IMapPainter painter)
     {
+        Others.Draw(painter); // First, so that it is behind everything the person can grab.
         Edit.Draw(painter);
         if (Transform.IsRunning)
         {
@@ -547,6 +570,7 @@ public sealed class MapController : IMapContext
         }
 
         Scene.Update(Document);
+        Others.Update(LevelWork.Now, time);
         if (!IsDragging)
         {
             Edit.Check();
@@ -605,7 +629,7 @@ public sealed class MapController : IMapContext
         GridStep = Session.Grid.Snap && !(keyboard && input.IsCommandHeld()) ? Session.Grid.Size : 0;
         Hovered = StableId.None;
         HoveredElements = [];
-        MenuView = null;
+        (MenuView, LookMenuView) = (null, null);
 
         // With Command, scrolling always zooms. While flying, the wheel sets the speed.
         var takesScroll = HasPointer && under == View.Id && keyboard && !input.IsCommandHeld() && !_navigation.IsBusy
@@ -645,13 +669,19 @@ public sealed class MapController : IMapContext
 
         // The path at the top of a view is over the level. A drag that ends there belongs to the tool.
         var isClicked = input.IsMouseButtonJustPressed(MouseButton.Left);
-        if (HasPointer && (isClicked || (!isHeld && !JustReleased(input))) && Inside.StepAt(View.Id, Pointer) is { } step)
+        var isFree = HasPointer && (isClicked || (!isHeld && !JustReleased(input)));
+        if (isFree && Inside.StepAt(View.Id, Pointer) is { } step)
         {
             frame.ConsumeMouse();
             if (isClicked)
             {
                 Inside.GoTo(step);
             }
+        }
+        else if (isFree && Looks?.IsAt(View.Id, Pointer) == true)
+        {
+            frame.ConsumeMouse();
+            LookMenuView = isClicked ? View.Id : null;
         }
 
         Ask(tool => { tool.Update(this, frame); return ""; });

@@ -101,7 +101,7 @@ public readonly record struct LevelCamera(Vector3 Position, Vector3 Target, floa
 ///     One user's side of an open document: selection, grid, cameras and undo history.
 /// </summary>
 /// <remarks>
-///     None of this is part of the level. It is not saved, not undone and other users never see it change. Like
+///     None of this is part of the level. It is not saved and not undone. Like
 ///     the document it is plain data, so it survives when the editor module is replaced. <see cref="History" /> is
 ///     written by <see cref="ILevelEditor" /> only.
 /// </remarks>
@@ -169,6 +169,12 @@ public sealed class LevelSession
     } = [];
 
     public LevelHistory History
+    {
+        get;
+    } = new();
+
+    /// <summary>Where they point and what they just changed. This one is for the others to see.</summary>
+    public LevelWork Work
     {
         get;
     } = new();

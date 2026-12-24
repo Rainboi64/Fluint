@@ -52,12 +52,103 @@ public sealed class CommandTests : IDisposable
         return result.Message;
     }
 
+    private LevelSession SessionOf(CommandCaller caller)
+    {
+        return _host.Workspace.Current!.Sessions.Single(session => session.User == caller.ToString());
+    }
+
+    private static void Points(LevelSession session, float x, float y, float z, string note = "")
+    {
+        var pointer = session.Work.Pointer!;
+        Assert.True((pointer.Position - new Fluint.Layer.Mathematics.Vector3(x, y, z)).Length() < 1e-3f, $"{pointer.Position}");
+        Assert.Equal(note, pointer.Note);
+    }
+
+    [Fact]
+    public void AnAgentsPointerGoesToWhatItWorksOn()
+    {
+        Do("level-new");
+        Do("level-describe");
+        var ann = SessionOf(Ann); // Reading is enough to be here.
+        Assert.Null(ann.Work.Pointer);
+
+        Do("level-edit", new { operations = """[{"op":"create_box","name":"a","min":[0,0,0],"max":[2,2,2]},{"op":"create_box","name":"b","min":[8,0,0],"max":[10,2,2]}]""" });
+        Points(ann, 5, 1, 1);
+        Assert.Equal(2, ann.Work.Changed.Count);
+        Do("level-edit", new { operations = """{"op":"translate","objects":["b"],"by":[0,3,0]}""" });
+        Points(ann, 9, 4, 1);
+        Do("level-describe", new { objects = (string[])["a"] });
+        Points(ann, 1, 1, 1);
+        Do("level-edit", new { operations = """{"op":"delete","objects":["b"]}""" });
+        Points(ann, 9, 4, 1);
+        Fail("level-edit", new { operations = """{"op":"delete","objects":["nothing"]}""" });
+        Points(ann, 9, 4, 1);
+
+        // Somebody else has a pointer of their own, and the console has none.
+        Do("level-point", new { objects = (string[])["a"], note = "stairs\u202e here?\n" }, Bob);
+        Points(SessionOf(Bob), 1, 1, 1, "stairs here?");
+        Points(ann, 9, 4, 1);
+        Do("level-edit", new { operations = """{"op":"translate","objects":["a"],"by":[0,3,0]}""" }, CommandCaller.Console);
+        Assert.Null(SessionOf(CommandCaller.Console).Work.Pointer);
+    }
+
+    [Fact]
+    public void PointingChangesNothingInTheLevelAndRefusesWhatIsNoPlace()
+    {
+        Do("level-new");
+        Do("level-edit", new { operations = """{"op":"create_box","name":"a","min":[0,0,0],"max":[2,2,2]}""" });
+        var level = _host.Workspace.Current!;
+        level.SavedRevision = level.Revision;
+        var before = Level.State(level);
+        Do("level-point", new { at = (float[])[1, 2, 3], note = new string('x', 500) });
+        Assert.Equal(new string('x', LevelWork.LongestNote - 3) + "...", SessionOf(Ann).Work.Pointer!.Note);
+        Assert.Equal(before, Level.State(level));
+        Assert.False(level.IsModified);
+        Assert.Single(SessionOf(Ann).History.Undo);
+
+        // As it is typed in the console.
+        Assert.Equal("Points at a: stairs here?.", _gateway.Invoke(Ann, "level-point", (string[])["a", "--note", "stairs here?"]).Message);
+        Assert.Equal("Points at 1 2 3.", _gateway.Invoke(Ann, "level-point", (string[])["--at", "1", "--at", "2", "--at", "3"]).Message);
+
+        Fail("level-point");
+        Fail("level-point", new { objects = (string[])["a"], at = (float[])[1, 2, 3] });
+        Fail("level-point", new { objects = (string[])["nothing"] });
+        Fail("level-point", new { at = (float[])[1e9f, 0, 0] });
+        Points(SessionOf(Ann), 1, 2, 3); // What failed moved nothing.
+        SessionOf(Ann).Work.PointAt(new Fluint.Layer.Mathematics.Vector3(float.NaN, 0, 0)); // Ignored.
+        Assert.Equal(1, SessionOf(Ann).Work.Pointer!.Position.X);
+    }
+
+    [Fact]
+    public void AnAgentCanReadWhereThePersonPointsAndLooks()
+    {
+        Do("level-new");
+        Do("level-edit", new { operations = """{"op":"create_box","name":"crate","min":[0,0,0],"max":[2,2,2]}""" });
+        var level = _host.Workspace.Current!;
+        var map = _host.Workspace.Map;
+        map.IsOpen = true;
+        var person = map.SessionIn(level);
+        person.Cameras["top"] = new LevelCamera(new(1, 0, 2), new(1, 0, 2), 0.02f);
+        map.Panes[LevelView.Top] = new(new(0, 0), new(500, 400));
+        person.Work.PointAt(new(1.23441f, 0, 1), null, LevelView.Top, level.IdOf(level.FindByName("crate").Single()));
+
+        var result = Call("level");
+        var other = ((JsonElement)result.Data!).GetProperty("others")[0];
+        var pointing = other.GetProperty("pointing");
+        Assert.Equal("crate", pointing.GetProperty("object").GetString());
+        Assert.Equal("[1.234,0,1]", pointing.GetProperty("at").GetRawText());
+        Assert.Equal(("top", "y"), (pointing.GetProperty("view").GetString(), pointing.GetProperty("unknown").GetString()));
+        Assert.Equal(("top", 10), (other.GetProperty("looking").GetProperty("view").GetString(), other.GetProperty("looking").GetProperty("width").GetInt32()));
+        Assert.Contains("Pointed at crate, 1.23 0 1 (y is unknown) in the top view 0 s ago.", result.Message);
+        Assert.Contains("Looks at 1 0 2 in the top view.", result.Message);
+    }
+
     [Fact]
     public void AgentsAreOfferedAllLevelCommandsWithASchema()
     {
         var offered = _gateway.List(Ann).Where(command => command.Descriptor.Name.StartsWith("level", StringComparison.Ordinal)).ToList();
         Assert.Equal(["level", "level-check", "level-close", "level-compare", "level-describe", "level-edit", "level-export", "level-grid", "level-history",
-            "level-in-box", "level-new", "level-open", "level-operations", "level-picture", "level-raycast", "level-run", "level-save"],
+            "level-in-box", "level-new", "level-open", "level-operations", "level-picture", "level-point", "level-raycast", "level-run", "level-save"],
             offered.Select(command => command.Descriptor.Name));
         Assert.All(offered, command =>
         {
@@ -399,6 +490,27 @@ public sealed class CommandTests : IDisposable
             var words = line.Split(' ');
             return _gateway.Invoke(CommandCaller.Console, words[0], words[1..]);
         }
+    }
+
+    [Fact]
+    public void MapLookListsAndChangesHowAViewDrawsTheLevel()
+    {
+        Do("level-new");
+        Assert.Contains("No map editor", Fail("map-look"));
+        _host.Workspace.Map.IsOpen = true;
+        var all = Do("map-look");
+        Assert.Equal(["lines", "materials", "lines", "lines"], all.GetProperty("views").EnumerateArray().Select(view => view.GetProperty("look").GetString()));
+        Assert.Contains("wireframe", all.GetProperty("looks").EnumerateArray().Select(look => look.GetProperty("name").GetString()));
+
+        Do("map-look", new { view = "front", look = "Blueprint" });
+        Assert.Equal("blueprint", _host.Workspace.Map.LookOf("3"));
+        Assert.Equal("lines", _host.Workspace.Map.LookOf("1"));
+        Do("map-look", new { look = "solid" }); // The view the mouse was in last.
+        Assert.Equal("solid", _host.Workspace.Map.LookOf(_host.Workspace.Map.ActiveView));
+        Assert.Contains("There are", Fail("map-look", new { look = "shiny" }));
+
+        _host.Workspace.Map.LookProblems["sketch"] = "it is broken";
+        Assert.Contains("it is broken", Do("map-look").GetRawText());
     }
 
     [Fact]

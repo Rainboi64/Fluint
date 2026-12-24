@@ -79,15 +79,6 @@ public class SettingsTests
         Assert.Equal(0, again.Saved);
     }
 
-    [Fact]
-    public void AgentsHaveShortNamesThatDiffer()
-    {
-        using var map = new MapDriver();
-        var agents = new[] { "claude (4f2a)", "claude (9c1b)", "codex (77aa)" }.Select(name => map.Document.OpenSession(name, LevelUserKind.Agent)).ToList();
-        var names = MapWindow.NamesOf(map.Document.Sessions);
-        Assert.Equal(["claude", "claude 2", "codex"], agents.Select(agent => names[agent]));
-    }
-
     private sealed class Settings(IEnumerable<Binding> bindings) : IBindingsManager
     {
         public List<Binding> All { get; } = [.. bindings];

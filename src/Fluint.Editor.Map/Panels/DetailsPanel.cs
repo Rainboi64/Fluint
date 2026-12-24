@@ -138,7 +138,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
 
         if (current is not { } box)
         {
-            ui.Text(Text("details.draw", "Drag a rectangle, or click the corners of any other shape. Scrolling bends the line that is being drawn. In 3D the shape is then pulled up, or into the block it is on, which cuts a hole. In the other views it is as deep as the last block, until you scroll."), ThemeColor.Muted);
+            ui.Text(Text("details.draw", "Drag a rectangle, or click the corners of any other shape. Scrolling bends the line that is being drawn. On a block the shape is then pulled up, or down into the block, which cuts a hole: scroll, or type a number, with a minus for down. In a flat view beside all blocks it is as deep as the last one, until you scroll or type."), ThemeColor.Muted);
             return;
         }
 
@@ -699,6 +699,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             (Text("help.orbit", "Circle in 3D"), Text("help.orbit.how", "middle drag")),
             (Text("help.frame", "Show selection"), keys.NameOf(MapKeys.Frame)),
             (Text("help.one_view", "One view, all views"), keys.NameOf(MapKeys.Maximise)),
+            (Text("help.look", "Next look of the view"), keys.NameOf(MapKeys.NextLook)),
             (Text("help.grid", "Grid size"), $"{keys.NameOf(MapKeys.GridSmaller)}  {keys.NameOf(MapKeys.GridLarger)}"));
         if (OperatingSystem.IsMacOS())
         {

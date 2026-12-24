@@ -38,6 +38,8 @@ internal readonly struct ViewCut
         {
             (_a, _b, _c, _d) = (PlaneAt(right, width), PlaneAt(-right, width), PlaneAt(up, height), PlaneAt(-up, height));
             _front = new Plane(default, 1);
+            // Everything is equally far away here.
+            (_pointsPerMetre, ShortAs) = (1 / view.Camera.Zoom, shortLines.Z);
             return;
         }
 
@@ -85,7 +87,7 @@ internal readonly struct ViewCut
     /// <summary>Whether a ball is so far away that short lines in it have faded.</summary>
     public bool IsFadedAt(Vector3 center, float radius)
     {
-        return !IsFlat && Vector3.Distance(_eye, center) + radius >= FadedFrom;
+        return IsFlat ? ShortAs > 0 : Vector3.Distance(_eye, center) + radius >= FadedFrom;
     }
 
     /// <summary>Whether any of a box may be seen.</summary>
@@ -104,7 +106,7 @@ internal readonly struct ViewCut
     {
         if (IsFlat)
         {
-            return false;
+            return longest * _pointsPerMetre <= ShortAs;
         }
 
         var half = (max - min) * 0.5f;

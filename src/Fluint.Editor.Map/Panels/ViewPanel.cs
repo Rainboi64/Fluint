@@ -29,6 +29,9 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
 {
     private const float LeastSpacing = 9;
 
+    // Over faces that hide the grid it is drawn once more, faintly.
+    private const float CoveredGrid = 0.2f;
+
     // From before a view could look in any direction. The numbers are those of the workspaces.
     private readonly Dictionary<string, string> _former = new()
     {
@@ -88,6 +91,7 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
         }
 
         window.Menu.Show(ui, map.MenuView == id);
+        window.Looks.Show(ui, id, map.LookMenuView == id);
     }
 
     private static void Draw(ICanvas canvas, MapWindow window, string id)
@@ -103,7 +107,12 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
             DrawGrid(canvas, view, step);
         }
 
-        canvas.Image(window.Renderer.Draw(view, canvas.Scale, step), Vector2.Zero, canvas.Size);
+        canvas.Image(window.Renderer.Draw(view, canvas.Scale, step, map.State.LookOf(id)), Vector2.Zero, canvas.Size);
+        if (view.IsFlat && window.Renderer.IsCovering(id))
+        {
+            DrawGrid(canvas, view, step, CoveredGrid);
+        }
+
         if (map.Document.IsPrefab)
         {
             DrawZero(canvas, view);
@@ -111,6 +120,7 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
 
         map.Draw(new MapPainter(canvas, view));
         DrawAxes(canvas, view);
+        window.Looks.Draw(canvas, id, window.TitleOf(view.Direction));
         // In Edit mode every view has a frame in the colour of what is picked, so that nobody has to wonder.
         if (map.Edit.IsOn || (map.State.ActiveView == id && window.HasSeveralViews))
         {
@@ -127,7 +137,7 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
     // Grid
     // ---------------------------------------------------------------------------------------------------------
 
-    private static void DrawGrid(ICanvas canvas, MapView view, float size)
+    private static void DrawGrid(ICanvas canvas, MapView view, float size, float strength = 1)
     {
         var levels = GridSteps(size).Where(step => step / view.Camera.Zoom >= LeastSpacing).Take(3).ToList();
         ReadOnlySpan<ThemeColor> colors = [ThemeColor.GridMinor, ThemeColor.GridMajor, ThemeColor.GridCoarse];
@@ -179,7 +189,7 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
             var to = from + Math.Max(1, MathF.Floor(density)) / density;
             var (min, max) = (Vector2.Zero, canvas.Size);
             (min[direction], max[direction]) = (from, to);
-            canvas.Fill(min, max, color, opacity);
+            canvas.Fill(min, max, color, opacity * strength);
         }
     }
 

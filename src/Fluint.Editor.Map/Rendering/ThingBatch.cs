@@ -49,6 +49,7 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory, boo
 
     private readonly PageLists _faceBoxes = new(store.Boxes, isSeeThrough), _faceTriangles = new(store.Triangles, isSeeThrough), _lineBoxes = new(store.Boxes, isSeeThrough),
         _lineEdges = new(store.Edges, isSeeThrough);
+    private readonly PageLists _allBoxes = new(store.Boxes, isSeeThrough), _allTriangles = new(store.Triangles, isSeeThrough);
     private readonly Stack<int> _free = [];
     private readonly SortedDictionary<int, (PageLists Boxes, PageLists Triangles)> _images = [];
     private bool _isChanged;
@@ -149,10 +150,12 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory, boo
     /// <param name="hasImage">By number of material: whether it is drawn with an image.</param>
     /// <param name="withFaces">Whether faces are drawn at all.</param>
     /// <param name="fades">Whether short lines far away are not drawn.</param>
-    public void Look(in ViewCut cut, IReadOnlyList<bool> hasImage, bool withFaces, bool fades)
+    /// <param name="withAll">Whether <see cref="DrawAllFaces" /> will be used.</param>
+    /// <param name="withLines">Whether lines are drawn at all.</param>
+    public void Look(in ViewCut cut, IReadOnlyList<bool> hasImage, bool withFaces, bool fades, bool withAll = false, bool withLines = true)
     {
         Seen = 0;
-        foreach (var lists in (PageLists[])[_faceBoxes, _faceTriangles, _lineBoxes, _lineEdges])
+        foreach (var lists in (PageLists[])[_faceBoxes, _faceTriangles, _allBoxes, _allTriangles, _lineBoxes, _lineEdges])
         {
             lists.Clear();
         }
@@ -205,7 +208,13 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory, boo
                 AddFaces(shape.TriangleBlocks, item.Stored.Triangles, shape.Triangles.Length, item.Stored, i, in own, _faceTriangles, sees > 0, withImage, hasImage);
             }
 
-            if (!canFade || !own.HasFaded(shape.Bounds.Min, shape.Bounds.Max, shape.Longest))
+            if (withAll)
+            {
+                AddAll(shape.BoxBlocks, item.Stored.Boxes, shape.Boxes.Length, i, in own, _allBoxes, sees > 0);
+                AddAll(shape.TriangleBlocks, item.Stored.Triangles, shape.Triangles.Length, i, in own, _allTriangles, sees > 0);
+            }
+
+            if (withLines && (!canFade || !own.HasFaded(shape.Bounds.Min, shape.Bounds.Max, shape.Longest)))
             {
                 AddLines(shape.BoxLineBlocks, item.Stored.BoxLines, shape.Boxes.Length, i, in own, _lineBoxes, sees > 0, canFade);
                 AddLines(shape.EdgeBlocks, item.Stored.Edges, shape.Edges.Length, i, in own, _lineEdges, sees > 0, canFade);
@@ -215,6 +224,8 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory, boo
         var count = 0;
         _faceBoxes.Gather(ref _seen, ref count);
         _faceTriangles.Gather(ref _seen, ref count);
+        _allBoxes.Gather(ref _seen, ref count);
+        _allTriangles.Gather(ref _seen, ref count);
         _lineBoxes.Gather(ref _seen, ref count);
         _lineEdges.Gather(ref _seen, ref count);
         foreach (var (boxes, triangles) in _images.Values)
@@ -239,6 +250,19 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory, boo
             {
                 Seen++;
                 lines.Add(places[i], thing, Math.Min(lines.Pages.Length, items - i * lines.Pages.Length));
+            }
+        }
+    }
+
+    private void AddAll(SceneBlock[] blocks, int[] places, int items, int thing, in ViewCut own, PageLists faces, bool isWhole)
+    {
+        for (var i = 0; i < blocks.Length; i++)
+        {
+            ref readonly var block = ref blocks[i];
+            if (isWhole || own.Sees(block.Min, block.Max))
+            {
+                Seen++;
+                faces.Add(places[i], thing, Math.Min(faces.Pages.Length, items - i * faces.Pages.Length));
             }
         }
     }
@@ -293,6 +317,13 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory, boo
         var (first, second) = material == 0 ? (_faceBoxes, _faceTriangles) : _images.GetValueOrDefault(material);
         Draw(list, first, 18, boxes);
         Draw(list, second, 3, others);
+    }
+
+    /// <summary>Draws all faces, with and without an image, like <see cref="DrawFaces" />.</summary>
+    public void DrawAllFaces(ICommandList list, Func<Action<int>> boxes, Func<Action<int>> others)
+    {
+        Draw(list, _allBoxes, 18, boxes);
+        Draw(list, _allTriangles, 3, others);
     }
 
     /// <summary>Draws lines, like <see cref="DrawFaces" />.</summary>

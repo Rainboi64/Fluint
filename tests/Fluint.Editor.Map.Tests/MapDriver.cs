@@ -81,6 +81,14 @@ internal sealed class MapDriver : IDisposable
         return id;
     }
 
+    /// <summary>The view in a direction: one of the four of the workspace, or one that is opened now.</summary>
+    public string Of(LevelView direction)
+    {
+        return direction is LevelView.Top or LevelView.Perspective or LevelView.Front or LevelView.Left
+            ? direction.Id()
+            : More.Find(id => Map.State.DirectionOf(id) == direction) ?? Open(direction);
+    }
+
     // Where the workspace "Map" has the views, in a space of 800 x 600 points.
     private void Arrange()
     {
@@ -117,7 +125,7 @@ internal sealed class MapDriver : IDisposable
 
     public Vector2 On(LevelView view, Vector3 world)
     {
-        return On(view.Id(), world);
+        return On(Of(view), world);
     }
 
     public Vector2 On(string view, Vector3 world)

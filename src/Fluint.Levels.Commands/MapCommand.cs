@@ -59,7 +59,7 @@ public sealed class MapStatus(LevelWorkspace? workspace = null, IPanelLayout? la
             View = view.Key,
             Panel = MapViews.PanelOf(view.Key),
             Direction = LevelViews.NameOf(view.Value.Direction),
-            view.Value.Look,
+            Look = map.LookOf(view.Key),
             view.IsShown,
             Position = view.IsShown ? view.Pane.Position : (Vector2?)null,
             Size = view.IsShown ? view.Pane.Size : (Vector2?)null,
@@ -86,7 +86,7 @@ public sealed class MapStatus(LevelWorkspace? workspace = null, IPanelLayout? la
                 map.FrameTime
             },
             $"{map.User} uses the {tool} tool{pending}, grid {person.Grid.Size} m, " +
-            $"views: {(views.Count == 0 ? "none" : string.Join(", ", views.Select(view => $"{view.View} {view.Direction}{(view.IsShown ? "" : " (not shown)")}")))}, selected: {(selected.Count == 0 ? "nothing" : string.Join(", ", selected))}.{(inside.Count == 0 ? "" : $" Inside of {string.Join(" > ", inside)}.")}{edit} " +
+            $"views: {(views.Count == 0 ? "none" : string.Join(", ", views.Select(view => $"{view.View} {view.Direction} ({view.Look}){(view.IsShown ? "" : " (not shown)")}")))}, selected: {(selected.Count == 0 ? "nothing" : string.Join(", ", selected))}.{(inside.Count == 0 ? "" : $" Inside of {string.Join(" > ", inside)}.")}{edit} " +
             $"The editor needs {map.FrameTime:0.0} ms per frame.");
     }
 }

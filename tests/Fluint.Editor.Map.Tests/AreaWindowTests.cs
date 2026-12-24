@@ -310,7 +310,7 @@ public sealed class AreaWindowTests : IDisposable
         Assert.Equal(cameras, Session.Cameras);
     }
 
-    private sealed class Kept : IStateStore
+    internal sealed class Kept : IStateStore
     {
         private readonly Dictionary<(string, string), string> _all = [];
 

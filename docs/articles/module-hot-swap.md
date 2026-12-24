@@ -74,7 +74,7 @@ until you choose **Keep it**, and goes back to exactly what was there before.
 
 A tool for the map editor is a class that implements `IMapTool`. It appears in the tool bar when it is swapped in. If it is
 taken away or throws while it is in use, the editor changes to the select tool, and a failure is shown in the status bar. A tool that builds a shape in a box also
-implements `IShapeBuilder`, and the panel Details then shows the shape's settings. [Panels](panels.md) and workspaces are modules too.
+implements `IShapeBuilder`, and the panel Details then shows the shape's settings. [Panels](panels.md), workspaces and [looks for the views](view-looks.md) are modules too.
 
 Other actions that need a person's yes can use the same question: see `IApprovalRequests`.
 

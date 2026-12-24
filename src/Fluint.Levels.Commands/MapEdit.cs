@@ -63,6 +63,7 @@ public sealed class MapEdit(LevelWorkspace? workspace = null, ILevelEditor? edit
         Map.ElementKind = selection.Editing!.Value;
         Level.TryGetEdited(selection, out block, out solid);
         var name = Level.NameOf(block);
+        ShowWork(selection, block, solid, change != null);
         var count = selection.Picked.Count();
         if (change != null)
         {
@@ -74,6 +75,28 @@ public sealed class MapEdit(LevelWorkspace? workspace = null, ILevelEditor? edit
         }
 
         return Answer(Describe(Level, selection)!, $"Edit mode in {name}, {(count == 0 ? "nothing" : Count(selection))} picked{(change == null ? "" : $" and {change.Did}")}.");
+    }
+
+    // The change is in the person's history, but the agent did it, so it is the agent's pointer that goes there.
+    private void ShowWork(LevelSelection selection, Entity block, Solid solid, bool isChanged)
+    {
+        if (Context.Caller.Kind != CommandCallerKind.Agent)
+        {
+            return;
+        }
+
+        var pose = Level.PoseOf(block);
+        var picked = LevelBounds.Around(selection.Existing(solid).Picked.SelectMany(element => element.CornersIn(solid))
+            .Select(corner => pose.ToWorld(solid.Position(corner)).ToVector3()));
+        var middle = (picked ?? Level.BoundsOf(block))?.Center;
+        if (isChanged)
+        {
+            Session.Work.Change([Level.IdOf(block)], middle);
+        }
+        else if (middle is { } place)
+        {
+            Session.Work.PointAt(place);
+        }
     }
 
     /// <summary>What the person has open in Edit mode, or null.</summary>

@@ -73,10 +73,13 @@ public class ToolTests
         map.Input.Release(MouseButton.Left);
         map.Frame();
 
-        // Dragging inside moves it.
-        map.Drag(LevelView.Top, V(1, 0, 1), V(2, 0, 1));
-        Near(new LevelBounds(V(1, 0, 0), V(3, 1, 2)), map.Bounds("box-1"));
+        // G moves it. Dragging inside draws on it.
         Assert.Single(map.Session.History.Undo);
+        map.MoveTo(LevelView.Top, V(1, 0, 1));
+        map.Press(Key.G);
+        map.MoveTo(LevelView.Top, V(2, 0, 1));
+        map.Press(Key.Enter);
+        Near(new LevelBounds(V(1, 0, 0), V(3, 1, 2)), map.Bounds("box-1"));
     }
 
     [Theory]

@@ -42,7 +42,7 @@ Currently these modules include :
 * [``Fluint.SDK.Base``](.) is a module that provides a toolset to make the debugging and module creation process for developers and third-parties easier.
 * [``Fluint.SDK.Commands.Base``](.) is a module that contains the built-in console commands (the ones typed at the ``λ`` prompt).
 * [``Fluint.Mcp.Base``](.) is an optional module that offers the commands to AI agents as tools, through a Model Context Protocol server on this computer only. It is off unless started with ``--mcp``.
-* [``Fluint.Levels.*``](docs/articles/levels.md) are the modules of the level core: editing, operations, queries, export, pictures and commands for levels. [Prefabs](docs/articles/prefabs.md) and [materials](docs/articles/materials.md) are part of it.
+* [``Fluint.Levels.*``](docs/articles/levels.md) are the modules of the level core: editing, operations, queries, export, pictures and commands for levels. [Prefabs](docs/articles/prefabs.md) and [materials](docs/articles/materials.md) are part of it, and so are the [looks](docs/articles/view-looks.md) of the views.
 * [``Fluint.Chat``](docs/articles/chat.md) lets a person write to an AI agent that builds in the level. ``Fluint.Chat.Claude`` is the agent for Claude, and ``Fluint.Chat.Panel`` the panel.
 * [``Fluint.Commander``](docs/articles/commander.md) is the box that finds everything, runs every command and asks the AI agent.
 * [``Fluint.Secrets``](docs/articles/chat.md#keys) keeps API keys in the keychain of the system.
@@ -140,6 +140,8 @@ An agent is offered the ``Read`` and ``Write`` commands. ``Dangerous`` ones (and
 ```
 
 An agent can also write modules, such as a new tool for the map editor, when Fluint is started with ``--hotswap <folder>``. Their code only runs after you allow it in the window, each time. See [the article](docs/articles/module-hot-swap.md).
+
+You see [where an agent works](docs/articles/cursors.md): it has a cursor with its name in the views, and it can ask where you point.
 
 Every call, from an agent or from the console, is appended to ``logs/command-audit.jsonl``: who asked, which command, with which arguments, and how it ended. To remove the feature entirely, start with ``--disable-module Fluint.Mcp.Base``.
 

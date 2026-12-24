@@ -14,13 +14,16 @@ using Fluint.Editor.Map.Rendering;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Approvals;
 using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Storage;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.VirtualFileSystem;
@@ -87,6 +90,7 @@ public sealed class MapWindow : IDisposable
         _entities = packet.ViewInstances<IReadOnlyList<string>>(modules =>
             [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Classes).Distinct(StringComparer.Ordinal)]);
         _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings), prefabs, texts, library, images);
+        _controller.Others.Theme = _theme.Values;
         _files = new MapFiles(workspace, documents, project, export, _controller.Say, texts);
         (_layout, _panels, _layoutChange) = (layout, panels, layout.LastChange);
         (_library, _materialChange) = (library, library?.LastChange);
@@ -100,7 +104,9 @@ public sealed class MapWindow : IDisposable
         var placers = packet.ViewInstances<IReadOnlyList<IFilePlacer>>(modules => [.. modules.OfType<IFilePlacer>()]);
         Placing = new FilePlacing(_controller, () => placers.Value, texts);
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
-        _renderer = new MapRenderer(factory, materials, _theme.Palette, images);
+        var looks = packet.ViewInstances<IReadOnlyList<ViewLookEntry>>(ViewLooks.Among);
+        _controller.Looks = Looks = new LookChoice(_controller, () => looks.Value, (id, view) => layout.Change(MapViews.PanelOf(id), MapViews.StateOf(view), Person), texts);
+        _renderer = new MapRenderer(factory, materials, _theme.Palette, images) { Looks = () => looks.Value, Failed = Looks.Report };
         workspace.Map.IsOpen = true;
         _note = workspace.Map.Note;
     }
@@ -122,6 +128,18 @@ public sealed class MapWindow : IDisposable
 
     /// <summary>What the project is called: the name of its folder.</summary>
     internal string ProjectName => Path.GetFileName(Path.TrimEndingDirectorySeparator(_files.Folder)) is { Length: > 0 } name ? name : _files.Folder;
+
+    /// <summary>How every view draws the level.</summary>
+    /// <summary>What a view is called that looks in a direction.</summary>
+    internal string TitleOf(LevelView direction)
+    {
+        return _texts.NameOf(direction);
+    }
+
+    internal LookChoice Looks
+    {
+        get;
+    }
 
     /// <summary>What can be done with the selection, for a right click in a panel.</summary>
     internal MapMenu Menu
@@ -156,6 +174,7 @@ public sealed class MapWindow : IDisposable
         FollowLayout();
         FollowNote();
         FollowMaterials();
+        Looks.Follow();
         DrawFrame(window);
 
         var state = _workspace.Map;
@@ -181,6 +200,7 @@ public sealed class MapWindow : IDisposable
 
         _themeVersion = values.Version;
         _theme.Update(values);
+        _controller.Others.Theme = values;
         if (_themes.LastChange is { } change)
         {
             Tell(change.Text, change.IsUndo ? null : () => _themes.Undo(Person));
@@ -380,7 +400,7 @@ public sealed class MapWindow : IDisposable
             // Every view says where it is when it is drawn. One that is closed or behind another tab does not.
             HasSeveralViews = map.State.Panes.Count > 1;
             map.State.Panes.Clear();
-            var others = map.Document.Sessions.Where(session => session != map.Session).SelectMany(session => session.Selection.Objects).ToList();
+            var others = map.Others.All.Where(_ => !map.State.Others.AreHidden).Select(other => other.Session).SelectMany(session => session.Selection.Objects).ToList();
             _renderer.Update(map.Scene, Palette, map.Session.Selection.Objects, others, map.IsDragging ? default : map.Hovered,
                 map.Edit.Block is { } block ? (block, map.Session.Selection, map.IsDragging ? [] : map.HoveredElements) : null, map.ChosenPiece, map.Session.Inside);
             return map.IsDragging;
@@ -401,41 +421,69 @@ public sealed class MapWindow : IDisposable
 
         _approval.DrawButton();
 
-        // Who else works here. Their selections have the colour of the dot in the views.
-        var names = NamesOf(map.Document.Sessions);
-        var others = map.Document.Sessions.Where(session => session != map.Session).Select(session => names[session]).ToList();
+        DrawOthers();
+    }
+
+    // Who else works here, with the colours of their cursors. A click opens what the person can do about it.
+    private void DrawOthers()
+    {
+        const string popup = "##others";
+        const float radius = 4, step = radius * 2 + 3, size = 14;
+        var others = _controller.Others.All;
         if (others.Count == 0)
         {
             return;
         }
 
-        var text = others.Count <= 2 ? string.Join(", ", others) : $"{others.Count} others";
-        var width = Theme.Width(text, 14);
-        ImGui.SameLine(ImGui.GetWindowWidth() - width - 30);
+        var state = _controller.State.Others;
+        var names = string.Join(", ", others.Select(other => other.Name));
+        var followed = others.FirstOrDefault(other => other.Session == state.Following);
+        var text = followed != null ? Text("others.following", "Following {0}", followed.Name)
+            : others.Count <= 2 ? names : Text("others.some", "{0} others", others.Count);
+        var dots = others.Take(6).ToList();
+        var width = dots.Count * step + 4 + Theme.Width(text, size);
+        ImGui.SameLine(ImGui.GetWindowWidth() - width - 14);
         var at = ImGui.GetCursorScreenPos();
-        ImGui.Dummy(new Vector2(width + 18, 20));
-        Theme.Tooltip($"Also working in this level: {string.Join(", ", others)}. What they have selected has the colour of this dot.");
-        ImGui.GetWindowDrawList().AddCircleFilled(at + new Vector2(5, 11), 4, Theme.Color(Palette.Other));
-        Theme.Text(ImGui.GetWindowDrawList(), at + new Vector2(15, 4), text, Theme.Color(Palette.Muted), 14);
-    }
-
-    /// <summary>
-    ///     What to call everybody. Agents are known as "name (connection number)", which says nothing to a person, so the
-    ///     number is left out; the second one of the same name is "name 2".
-    /// </summary>
-    internal static IReadOnlyDictionary<LevelSession, string> NamesOf(IEnumerable<LevelSession> sessions)
-    {
-        var names = new Dictionary<LevelSession, string>();
-        var used = new Dictionary<string, int>();
-        foreach (var session in sessions)
+        if (ImGui.InvisibleButton("others", new Vector2(width, 22)))
         {
-            var user = session.User;
-            var name = user.EndsWith(')') && user.LastIndexOf(" (", StringComparison.Ordinal) is > 0 and var end ? user[..end] : user;
-            used[name] = used.GetValueOrDefault(name) + 1;
-            names[session] = used[name] == 1 ? name : $"{name} {used[name]}";
+            ImGui.OpenPopup(popup);
         }
 
-        return names;
+        var isHot = ImGui.IsItemHovered() || ImGui.IsPopupOpen(popup);
+        Theme.Tooltip(Text("others.hint", "Also working in this level: {0}. Click to follow somebody or to hide them in the views.", names));
+        var list = ImGui.GetWindowDrawList();
+        for (var i = 0; i < dots.Count; i++)
+        {
+            list.AddCircleFilled(at + new Vector2(radius + 1 + i * step, 11), radius, Theme.Color(dots[i].Color.In(Theme.Values), state.AreHidden ? 0.4f : 1));
+        }
+
+        Theme.Text(list, at + new Vector2(dots.Count * step + 4, 4), text, Theme.Color(isHot || followed != null ? Palette.Text : Palette.Muted), size);
+
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 8));
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(12, 8));
+        ImGui.SetNextWindowPos(at + new Vector2(width + 8, 28), ImGuiCond.Always, new Vector2(1, 0)); // Under the names, which stay readable.
+        if (ImGui.BeginPopup(popup, ImGuiWindowFlags.NoMove))
+        {
+            foreach (var other in others.Where(other => other.Session.Kind == LevelUserKind.Agent))
+            {
+                if (ImGui.MenuItem($"{Text("others.follow", "Follow {0} in the 3D view", other.Name)}###{other.Name}", "", other == followed))
+                {
+                    state.Following = other == followed ? null : other.Session;
+                    state.AreHidden = false;
+                }
+            }
+
+            if (ImGui.MenuItem(Text("others.show", "Show others in the views"), "", !state.AreHidden))
+            {
+                state.AreHidden = !state.AreHidden;
+                state.Following = null;
+            }
+
+            CloseWithEsc();
+            ImGui.EndPopup();
+        }
+
+        ImGui.PopStyleVar(2);
     }
 
     private void MenuButton(string name, Action items)
