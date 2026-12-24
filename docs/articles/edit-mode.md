@@ -25,6 +25,29 @@ otherwise a box. Deleting, duplicating, grouping and hiding are for whole object
 
 G, R, S, E and I are also in the tool bar and in the menu Edit. Each time is one undo step. A bent face stays one face; only `triangulate_faces` cuts it.
 
+## Inside of a group
+
+For whole objects in a group there is no mode to switch on:
+
+| | |
+|---|---|
+| Click | selects the outermost group |
+| Double click | goes inside of it and selects what is under the mouse, which can be a group again. Each double click is one step |
+| Click or drag a box, inside | selects what is directly in the group. The rest of the level is faded, and one works through it |
+| Esc, or a click on empty ground | one step out. What is selected stays selected; the next time, at the top, nothing is |
+| Click on something outside | selects it, and one is where that is |
+| Alt+click | selects one object without going inside |
+
+The path at the top of every view, such as `Level > house > furniture`, says where one is. A click on a step goes back to it.
+Something that [has grown](living-things.md#in-the-map-editor) works the same way with its pieces. A copy of a prefab has no
+inside: a double click opens the prefab.
+
+Copies of what is in the group are in it too. A new block, or a file dragged into the view, is not: it is selected, so one is
+outside then. When the group is deleted or hidden, by whomever, one is outside of it.
+
+This belongs to the person's own session (`LevelSession.Inside`). It is no undo step, is not saved, and others do not see it.
+`map` tells an agent.
+
 ## Extrude and inset
 
 After **E** the new faces are picked and follow the mouse until a click or Enter. Digits give the exact distance, `-` pushes in,
