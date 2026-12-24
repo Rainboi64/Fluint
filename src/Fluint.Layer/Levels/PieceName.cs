@@ -39,6 +39,12 @@ public readonly record struct PieceName(string Path)
         return new PieceName(IsEmpty ? step : $"{Path}/{step}");
     }
 
+    /// <summary>Whether it is on the other one, by whole steps: <c>branch 1/leaves 2</c> is on <c>branch 1</c>, and <c>branch 10</c> is not.</summary>
+    public bool IsOn(PieceName other)
+    {
+        return !other.IsEmpty && Path.Length > other.Path.Length && Path[other.Path.Length] == '/' && Path.StartsWith(other.Path, StringComparison.Ordinal);
+    }
+
     public override string ToString()
     {
         return Path;

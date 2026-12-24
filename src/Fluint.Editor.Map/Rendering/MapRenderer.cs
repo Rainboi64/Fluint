@@ -31,6 +31,11 @@ internal sealed class MapRenderer : IDisposable
     // How much of the rest of the level is left in Edit mode: of its lines, and in 3D of everything.
     private const float FadedLines = 0.22f, Veil = 0.78f;
 
+    // Many lines close together become a grey spot. So from the first distance on, in metres, those that are short on the screen
+    // fade, fully from the second one on. They are gone at the third number of points and whole at the last. Of a far house the
+    // walls and doors stay, of a far tree the leaves lose their edges.
+    private static readonly Vector4 ShortLines = new(20, 60, 5, 40);
+
     private readonly ICommandList _commands;
     private readonly IConstantBuffer _faceConstants;
     private readonly IPipeline _faces;
@@ -51,6 +56,8 @@ internal sealed class MapRenderer : IDisposable
     private readonly Dictionary<LevelView, Target> _targets = [];
     private readonly MaterialTextures _textures;
     private readonly IPipeline _tint;
+    private readonly LineBatch _boxes;
+    private readonly LineBatch _outlines;
     private readonly LineBatch _veil;
     private readonly IPipeline _veiled;
     private (int, int) _gridAt = (int.MinValue, 0);
@@ -59,6 +66,7 @@ internal sealed class MapRenderer : IDisposable
     private int _highlightVersion;
     private bool _isEditing;
     private string _highlightsOf = "";
+    private float _outlineDepth;
     private Palette _palette;
     private int _sceneVersion = -1;
 
@@ -73,6 +81,8 @@ internal sealed class MapRenderer : IDisposable
         _block = new LineBatch(factory);
         _blockSkins = new SkinBatch(factory);
         _veil = new LineBatch(factory);
+        _outlines = new LineBatch(factory);
+        _boxes = new LineBatch(factory);
         _commands = factory.CreateCommandList();
         _faceConstants = Own(factory.CreateConstantBuffer(new ModelViewProjection()));
         _lineConstants = Own(factory.CreateConstantBuffer(new LineConstants()));
@@ -124,8 +134,9 @@ internal sealed class MapRenderer : IDisposable
     /// <param name="others">What everybody else has selected.</param>
     /// <param name="hovered">What a click would take.</param>
     /// <param name="edited">In Edit mode: the block that is edited, with what is picked and what a click would pick.</param>
+    /// <param name="piece">The piece of something living that the person has picked.</param>
     public void Update(MapScene scene, Palette palette, IReadOnlyCollection<StableId> selected, IReadOnlyCollection<StableId> others, StableId hovered,
-        (SceneObject Block, LevelSelection Picked, IReadOnlyList<SolidElement> Hovered)? edited = null)
+        (SceneObject Block, LevelSelection Picked, IReadOnlyList<SolidElement> Hovered)? edited = null, (StableId Thing, PieceName Name)? piece = null)
     {
         if (edited != null)
         {
@@ -134,7 +145,7 @@ internal sealed class MapRenderer : IDisposable
 
         _palette = palette;
         _geometry.Update(scene, palette);
-        var key = $"{palette.Version}|{scene.MaterialVersion}|{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}{(edited is { } now ? $"|{now.Block.Id}:{string.Join(',', now.Picked.Picked)}|{now.Picked.Editing}|{string.Join(',', now.Hovered)}" : "")}";
+        var key = $"{palette.Version}|{scene.MaterialVersion}|{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}|{piece}{(edited is { } now ? $"|{now.Block.Id}:{string.Join(',', now.Picked.Picked)}|{now.Picked.Editing}|{string.Join(',', now.Hovered)}" : "")}";
         if (scene.Version == _sceneVersion && key == _highlightsOf)
         {
             return;
@@ -143,6 +154,9 @@ internal sealed class MapRenderer : IDisposable
         (_sceneVersion, _highlightsOf) = (scene.Version, key);
         _highlightVersion++;
         _highlights.Clear();
+        _outlines.Clear();
+        _boxes.Clear();
+        _outlineDepth = 0;
         _isEditing = edited != null;
         if (edited is { } edit)
         {
@@ -155,6 +169,13 @@ internal sealed class MapRenderer : IDisposable
         }
 
         var (mine, theirs) = (selected.ToHashSet(), others.ToHashSet());
+        var pieces = scene.Objects.Where(item => item.Kind == LevelObjectKind.Piece && mine.Contains(item.Id)).Select(item => (item.Group, item.Piece)).ToList();
+        if (piece is { } picked)
+        {
+            pieces.Add(picked);
+        }
+
+        AddOutlines(scene, mine, theirs);
         var pointed = hovered.IsNone ? [] : new HashSet<StableId> { hovered };
         foreach (var item in scene.Objects)
         {
@@ -165,7 +186,21 @@ internal sealed class MapRenderer : IDisposable
 
             var isMine = mine.Count > 0 && scene.IsIn(item, mine);
             var isPointed = pointed.Count > 0 && scene.IsIn(item, pointed);
-            if (!isMine && theirs.Count > 0 && scene.IsIn(item, theirs))
+            var isAlive = item.Kind is LevelObjectKind.Living or LevelObjectKind.Piece;
+            foreach (var (thing, name) in isAlive ? pieces : [])
+            {
+                if (thing == item.Id || thing == item.Group)
+                {
+                    AddPiece(item, scene.Document!.Growths.Of(thing), name);
+                }
+            }
+
+            if (isMine && isAlive)
+            {
+                continue; // It has an outline, or was one of the pieces.
+            }
+
+            if (!isMine && !isAlive && theirs.Count > 0 && scene.IsIn(item, theirs))
             {
                 LevelGeometry.AddLines(_highlights, item, Palette.Other, 1.3f);
             }
@@ -186,6 +221,96 @@ internal sealed class MapRenderer : IDisposable
         }
 
         _highlights.Upload();
+        _outlines.Upload();
+        _boxes.Upload();
+    }
+
+    // The accent colour on every edge would hide a tree with thousands of them. So something living gets a line around what can be
+    // seen of it, and a box. The line is drawn as all edges, wide and behind the whole thing: what is left to see is around it.
+    private void AddOutlines(MapScene scene, HashSet<StableId> mine, HashSet<StableId> theirs)
+    {
+        if (mine.Count == 0 && theirs.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var group in scene.Objects.Where(item => item is { HasGeometry: true, IsHidden: false, Kind: LevelObjectKind.Living or LevelObjectKind.Piece })
+                     .GroupBy(item => item.Kind == LevelObjectKind.Living ? item.Id : item.Group))
+        {
+            LevelBounds? box = null;
+            var color = 0u;
+            foreach (var item in group)
+            {
+                // A piece that is selected itself is shown as a piece.
+                if (item.Kind == LevelObjectKind.Piece && mine.Contains(item.Id))
+                {
+                    continue;
+                }
+
+                var isMine = scene.IsIn(item, mine);
+                if (!isMine && !scene.IsIn(item, theirs))
+                {
+                    continue;
+                }
+
+                color = isMine ? Palette.Accent : Palette.Other;
+                box = LevelBounds.Union(box, item.Bounds);
+                LevelGeometry.AddLines(_outlines, item, color, isMine ? 4 : 3);
+                foreach (var face in item.Faces)
+                {
+                    LevelGeometry.AddFace(_outlines, item, face, Vector4.Zero); // Only for the depth, in the flat views.
+                }
+            }
+
+            if (box is { } around)
+            {
+                _outlineDepth = Math.Max(_outlineDepth, around.Size.Length() + 0.1f);
+                var corners = around.Corners().ToArray();
+                for (var i = 0; i < corners.Length; i++)
+                {
+                    foreach (var axis in (int[])[1, 2, 4])
+                    {
+                        if ((i & axis) == 0)
+                        {
+                            _boxes.Line(corners[i], corners[i | axis], color, 1.2f);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // The piece in the colour of the selection, and what is on it a little weaker.
+    private void AddPiece(SceneObject item, Growth growth, PieceName name)
+    {
+        const byte own = 2, on = 1;
+        var looks = new byte[item.Points.Length];
+        var parts = item.Parts.Count > 0 ? item.Parts : [(0, item.Piece.Path)];
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var part = new PieceName(parts[i].Name);
+            var look = part == name || (part.IsOn(name) && growth.PieceOf(part.Path) == name) ? own
+                : part.IsOn(name) || item.Piece.IsOn(name) ? on
+                : item.Piece == name ? own : (byte)0; // Something in a prefab that has taken the place of the piece.
+            looks.AsSpan(parts[i].First, (i + 1 < parts.Count ? parts[i + 1].First : looks.Length) - parts[i].First).Fill(look);
+        }
+
+        var weak = Palette.Between(Palette.Accent, Palette.Wire);
+        foreach (var (from, to) in item.Edges)
+        {
+            if (looks[from] != 0)
+            {
+                _highlights.Line(item.Points[from], item.Points[to], looks[from] == own ? Palette.Accent : weak, looks[from] == own ? 1.7f : 1.1f);
+            }
+        }
+
+        foreach (var face in item.Faces)
+        {
+            if (looks[face.Corners[0]] is not 0 and var look)
+            {
+                LevelGeometry.AddFace(_highlights, item, face, new Vector4(Palette.Rgb(Palette.Accent), look == own ? 0.3f : 0.1f));
+            }
+        }
     }
 
     // Corners have a size on the screen and not in the level, so they are drawn over the picture.
@@ -281,6 +406,8 @@ internal sealed class MapRenderer : IDisposable
         _block.Dispose();
         _blockSkins.Dispose();
         _veil.Dispose();
+        _outlines.Dispose();
+        _boxes.Dispose();
         _grid.Dispose();
         _highlights.Dispose();
         foreach (var resource in Enumerable.Reverse(_owned))
@@ -313,6 +440,12 @@ internal sealed class MapRenderer : IDisposable
                 Faces("Map: picked faces", _tint, [_highlights]);
             }
 
+            if (_outlines.LineCorners > 0)
+            {
+                Faces("Map: in front of the outlines", _veiled, [_outlines]);
+                Lines("Map: outlines", _spatialLines, 1, 0, [_outlines], push: _outlineDepth);
+            }
+
             Lines("Map: highlights", _lines, 1, 0, [_highlights]);
             return;
         }
@@ -320,7 +453,7 @@ internal sealed class MapRenderer : IDisposable
         Faces("Map: faces", _faces, _geometry.Batches);
         Skins("Map: images", _geometry.Skins);
         Lines("Map: ground", _spatialLines, 0.6f, 0, [_grid], _gridStep * 60);
-        Lines("Map: edges", _spatialLines, 0.32f, Pull, _geometry.Batches);
+        Lines("Map: edges", _spatialLines, 0.32f, Pull, _geometry.Batches, fadesShort: true);
         if (_isEditing)
         {
             // Over everything so far, and as if it were far away: the block is seen through whatever is in front of it.
@@ -331,14 +464,18 @@ internal sealed class MapRenderer : IDisposable
             Lines("Map: edges of the block", _spatialLines, 0.8f, Pull, [_block]);
         }
 
+        Lines("Map: outlines", _spatialLines, 1, 0, [_outlines], push: _outlineDepth);
+        Lines("Map: boxes", _spatialLines, 0.8f, 0, [_boxes]);
+        Lines("Map: hidden boxes", _hiddenLines, 0.22f, 0, [_boxes]);
         Faces("Map: selected faces", _tint, [_highlights]);
         Lines("Map: hidden highlights", _hiddenLines, 0.22f, Pull, [_highlights]);
         Lines("Map: highlights", _spatialLines, 1, Pull * 1.5f, [_highlights]);
         return;
 
-        void Lines(string name, IPipeline pipeline, float opacity, float pull, IEnumerable<LineBatch> batches, float fade = 0)
+        void Lines(string name, IPipeline pipeline, float opacity, float pull, IEnumerable<LineBatch> batches, float fade = 0, float push = 0, bool fadesShort = false)
         {
-            constants.Style = new Vector4(opacity, pull, fade, 0);
+            constants.Style = new Vector4(opacity, pull, fade, push);
+            constants.Short = fadesShort ? ShortLines : Vector4.Zero;
             Begin(name, pipeline);
             _commands.SetConstantBuffer(_lineConstants, 0);
             _commands.UpdateConstantBuffer(_lineConstants, in constants);
@@ -487,6 +624,7 @@ internal sealed class MapRenderer : IDisposable
         public Matrix Projection;
         public Vector4 Screen;
         public Vector4 Style;
+        public Vector4 Short;
     }
 
     [StructLayout(LayoutKind.Sequential)]

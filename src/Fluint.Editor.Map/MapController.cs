@@ -119,6 +119,22 @@ public sealed class MapController : IMapContext
         set;
     }
 
+    /// <summary>The same as a piece that has grown, with the living object it is a part of. Null when it is what is selected anyway.</summary>
+    public (StableId Thing, PieceName Name)? ChosenPiece
+    {
+        get
+        {
+            if (Piece is not { } piece || !Document.Registry.TryGetEntity(piece.Thing, out var entity))
+            {
+                return null;
+            }
+
+            var isChanged = Document.Registry.TryGet<ByHand>(entity, out var by);
+            var thing = isChanged && Document.GroupOf(entity) is { } whole ? Document.IdOf(whole) : piece.Thing;
+            return Document.Growths.Of(thing).PieceOf(piece.Name) is { } name && !(isChanged && name == by.Piece) ? (thing, name) : null;
+        }
+    }
+
     /// <summary>What follows the mouse after G, R, S and the like.</summary>
     public KeyTransform Transform
     {

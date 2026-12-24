@@ -142,6 +142,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             }
 
             item.Name = document.NameOf(entity);
+            item.Piece = registry.TryGet<ByHand>(entity, out var by) ? by.Piece : default;
             item.Class = registry.TryGet<EntityClass>(entity, out var role) ? role.ClassName : null;
             item.Group = registry.TryGet<GroupMember>(entity, out var member) ? member.Group : StableId.None;
             item.Layer = registry.TryGet<OnLayer>(entity, out var layer) ? layer.Layer : StableId.None;
@@ -180,7 +181,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     private Task<SceneShape> ShapeOf(PrefabContent content, LevelObjectKind kind)
     {
         const int many = 200;
-        return kind == LevelObjectKind.Living && content.Pieces.Length > many ? Task.Run(() => SceneShape.Of(content, triangulator)) : Task.FromResult(SceneShape.Of(content, triangulator));
+        return kind is LevelObjectKind.Living or LevelObjectKind.Piece && content.Pieces.Length > many ? Task.Run(() => SceneShape.Of(content, triangulator)) : Task.FromResult(SceneShape.Of(content, triangulator));
     }
 
     /// <summary>The box around objects; a group stands for what is in it.</summary>

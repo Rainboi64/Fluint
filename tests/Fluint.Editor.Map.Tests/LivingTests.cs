@@ -6,11 +6,14 @@
 
 using System.Diagnostics;
 using System.Text.Json;
+using Fluint.Editor.Map.Rendering;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Xunit;
 using Xunit.Abstractions;
@@ -64,6 +67,7 @@ public class LivingTests(ITestOutputHelper output)
         map.Frame(60);
         map.Click(LevelView.Front, on, Key.LeftAlt);
         Assert.Equal(["oak.trunk"], map.Selected());
+        Assert.Null(map.Map.ChosenPiece); // It is what is selected.
         map.Frame(60);
         map.Click(LevelView.Side, on);
         Assert.Equal(["oak"], map.Selected());
@@ -147,6 +151,61 @@ public class LivingTests(ITestOutputHelper output)
             var answer = lab.Ask(command, arguments);
             _last = answer.Message; // For a test that waits in vain.
             return answer;
+        }
+    }
+
+    [Fact]
+    public void AltOnAChangedBranchChoosesAPieceOnIt()
+    {
+        using var map = Planted("{\"levels\":2}");
+        Do("""{"op":"change_piece","object":"oak","pieces":["branch 1"]}""");
+        var branch = map.Document.FindByName("oak.branch 1")[0];
+        var (id, tree) = (map.Document.IdOf(branch), map.Document.IdOf(map.Document.FindByName("oak")[0]));
+        map.Session.Selection = LevelSelection.Of(id);
+        map.Map.Piece = (id, "branch 1/leaves 1");
+        Assert.Null(map.Map.ChosenPiece); // No such piece with two levels: leaves are on the second. It is on the branch itself.
+        map.Map.Piece = (id, "branch 1/branch 2");
+        Assert.Equal((tree, new PieceName("branch 1/branch 2")), map.Map.ChosenPiece);
+        var item = map.Map.Scene.Find(id)!;
+        Assert.Equal(new PieceName("branch 1"), item.Piece);
+        Assert.Equal(1 + 3 + 6, item.Parts.Count);
+        Assert.Equal("branch 1/branch 2", item.PieceAt(item.Parts.First(part => part.Name == "branch 1/branch 2").First));
+
+        void Do(string json)
+        {
+            Assert.True(map.Host.Editor.ExecuteJson(map.Session, json).Ok);
+            map.Frame();
+        }
+    }
+
+    [Fact]
+    public void ASelectedTreeKeepsItsColours_AndAChosenPieceAndWhatIsOnItLightUp()
+    {
+        using var map = Planted("{\"levels\":2}");
+        Assert.True(map.Host.Editor.ExecuteJson(map.Session, """{"op":"create_box","name":"box","min":[20,0,0],"max":[21,1,1]}""").Ok);
+        map.Frame();
+        var (tree, box) = (map.Document.IdOf(map.Document.FindByName("oak")[0]), map.Document.IdOf(map.Document.FindByName("box")[0]));
+        Assert.Equal((0, 0), Lit([], null));
+        Assert.Equal((12, 0), Lit([box], null)); // A block is tinted as before.
+        Assert.Equal((0, 0), Lit([tree], null));
+        Assert.Equal((12, 12 * 9), Lit([tree], (tree, new PieceName("branch 1")))); // Itself, and three branches with two leaves each.
+        Assert.Equal((12, 0), Lit([tree], (tree, new PieceName("branch 1/branch 1/leaves 1"))));
+
+        // The same when it is an object of its own.
+        Assert.True(map.Host.Editor.ExecuteJson(map.Session, """{"op":"change_piece","object":"oak","pieces":["branch 1","branch 1/branch 2"],"material":"gold"}""").Ok);
+        map.Frame();
+        Assert.Equal((12, 12 * 9), Lit([map.Document.IdOf(map.Document.FindByName("oak.branch 1")[0])], null));
+        Assert.Equal((0, 0), Lit([tree], null));
+
+        // Triangles in the strong and in the weak tint of the selection.
+        (int Strong, int Weak) Lit(StableId[] selected, (StableId, PieceName)? piece)
+        {
+            var graphics = new ThemeTests.FakeGraphics();
+            using var renderer = new MapRenderer(graphics.Factory, map.Host.Packet.GetSingleton<IMaterialPalette>(), new Palette(new ThemeValues()));
+            renderer.Update(map.Map.Scene, new Palette(new ThemeValues()), selected, [], StableId.None, null, piece);
+            var tinted = graphics.Faces().Where(color => color.W is > 0 and < 1).ToList();
+            var weak = tinted.Count(color => color.W < 0.12f);
+            return ((tinted.Count - weak) / 3, weak / 3);
         }
     }
 
