@@ -75,6 +75,32 @@ internal static class FaceRegions
         return areas;
     }
 
+    /// <summary>Tells the edges around areas that face the way of the normal from those that face the other way.</summary>
+    /// <param name="edges">With the area on their left, seen from the side it faces, in any order. The areas do not overlap.</param>
+    /// <param name="positions">Where the vertices are.</param>
+    /// <param name="normal">Of the plane all of them lie in.</param>
+    public static (List<(int From, int To)> Front, List<(int From, int To)> Back) BySide(IEnumerable<(int From, int To)> edges,
+        IReadOnlyDictionary<int, Double3> positions, Double3 normal)
+    {
+        var loops = TraceLoops(Cancel(edges), positions, normal)
+            .ConvertAll(loop => (Loop: loop, IsLeft: Double3.Dot(PolygonMath.AreaVector(Points(loop, positions)), normal) > 0));
+        var (front, back) = (new List<(int, int)>(), new List<(int, int)>());
+        for (var i = 0; i < loops.Count; i++)
+        {
+            // Around an area that faces the viewer the outline turns left, and around a hole in it to the right. For the back it
+            // is the other way round. So what counts is how many areas there are to the left of this outline.
+            var around = 0;
+            for (var j = 0; j < loops.Count; j++)
+            {
+                around += i != j && IsInside(loops[j].Loop, loops[i].Loop, positions, normal) ? loops[j].IsLeft ? 1 : -1 : 0;
+            }
+
+            (around + (loops[i].IsLeft ? 1 : 0) > 0 ? front : back).AddRange(EdgesOf(loops[i].Loop));
+        }
+
+        return (front, back);
+    }
+
     /// <summary>
     ///     Joins holes to an outline: the walk goes to the hole, around it and back along the same line. No vertices
     ///     are added.
