@@ -15,6 +15,7 @@ using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Mathematics;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Modularity;
 using Fluint.Layer.Threading;
@@ -261,9 +262,12 @@ public sealed class FlowRunner : IFlowRunner, IModuleUser, IDisposable
         }
 
         limits.SecondsToGrow = Math.Min(limits.SecondsToGrow, SecondsToTry);
+
+        // On some ground, because a flow for towers cannot grow from a point, but one for trees does not mind.
+        var ground = new GrownFrom([new Vector3(-5, 0, -5), new Vector3(5, 0, -5), new Vector3(5, 0, 5), new Vector3(-5, 0, 5)], 10);
         try
         {
-            return [.. problems, .. _calculator.Grow(new FlowGrowth(path ?? "", 1, PropertyMap.Empty, GrownFrom.Point) { Flow = flow, Limits = limits }, null, CancellationToken.None).Warnings];
+            return [.. problems, .. _calculator.Grow(new FlowGrowth(path ?? "", 1, PropertyMap.Empty, ground) { Flow = flow, Limits = limits }, null, CancellationToken.None).Warnings];
         }
         catch (FlowException exception)
         {

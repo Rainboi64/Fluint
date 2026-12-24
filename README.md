@@ -48,6 +48,7 @@ Currently these modules include :
 * [``Fluint.Multiplayer``](docs/articles/multiplayer.md) lets people build a level together, for now between programs on one computer.
 * [``Fluint.Networking.Loopback``](docs/articles/networking.md) carries messages between programs on one computer.
 * [``Fluint.Flows.*``](docs/articles/flows.md) are the modules for automata and simulations: an engine, general boxes to build them of, and commands.
+* [``Fluint.Growing``](docs/articles/living-things.md) grows objects such as trees from a flow and keeps them alive.
 * [``Fluint.VirtualFileSystem.Base``](docs/articles/project-files.md) is the module through which everything reads and writes the files of a project.
 * [``Fluint.Tasks.Base``](.) is a module for creating scheduled tasks that run at Fluint's runtime.
 * [``Fluint.Graphics.Base``](.) is a module with a canvas of pixels, and the frame rate in the window title.

@@ -11,7 +11,7 @@ flow-status                     how it is doing, and what went through every wir
 flow-step, flow-pause, flow-play, flow-change, flow-restart, flow-stop
 ```
 
-`samples/flows` has two: Conway's Game of Life, and ants that walk each at their own speed and leave trails.
+`samples/flows` has Conway's Game of Life, and ants that walk each at their own speed and leave trails. The tree and the snowflake there are for growing an object that stays alive; see [Living things](living-things.md).
 
 ## A flow is a text file
 
@@ -120,6 +120,7 @@ A person changes them in the settings of `Flows`. A run that reaches one ends wi
 |---|---|
 | `IFlowNode` | a box |
 | `IFlowRunner` | checks, starts, changes and stops flows, and says how they are doing |
+| `IFlowCalculator` | works a flow out at once and without a level, for [living things](living-things.md) |
 | `IFlowFormat` | reads and writes `.flow` files |
 | `IFlowGridFactory`, `IFlowGridStore` | the cells |
 | `IFlowScheduler` | shares work between cores |
