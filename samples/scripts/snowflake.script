@@ -1,0 +1,33 @@
+{"fluint_script":1,"about":"A fractal: every arm has smaller arms on both sides, and those again."}
+{"variable":"Levels","type":"whole","default":3,"setting":true,"min":1,"max":5,"about":"How often arms have smaller ones."}
+{"variable":"Material","type":"text","default":"ice","setting":true}
+{"variable":"Size","type":"number","default":4,"setting":true,"min":0.1,"max":100,"about":"From one side to the other, in metres."}
+{"function":"Arm","about":"One arm with the smaller ones on it.","takes":[{"name":"Place","type":"place"},{"name":"Length","type":"number"},{"name":"Thick","type":"number"},{"name":"Levels left","type":"whole"}]}
+{"name":"arm","box":"call:Arm","from":{"Length":"half","Levels left":"levels","Place":"flat","Thick":"thin"},"at":[592,0]}
+{"name":"around","box":"times","set":{"b":60},"from":{"a":"before"},"at":[468,160]}
+{"name":"before","box":"minus","set":{"b":1},"from":{"a":"six.number"},"at":[344,160]}
+{"name":"flat","box":"turn","set":{"tilt":90},"from":{"around":"around","from":"middle.place"},"at":[592,200]}
+{"name":"half","box":"times","set":{"b":0.5},"from":{"a":"size"},"at":[592,302]}
+{"name":"levels","box":"get:Levels","at":[606,160]}
+{"name":"middle","box":"grow-from-point","at":[0,0],"then":"six"}
+{"name":"six","box":"repeat","set":{"times":6},"at":[162,0],"then":{"each":"arm"}}
+{"name":"size","box":"get:Size","at":[496,240]}
+{"name":"thin","box":"times","set":{"b":0.03},"from":{"a":"size"},"at":[592,384]}
+{"in":"Arm","name":"aside","box":"turn","set":{"tilt":60},"from":{"around":"to the side","from":"on the arm"},"at":[1202,160]}
+{"in":"Arm","name":"before","box":"minus","set":{"b":1},"from":{"a":"six.number"},"at":[566,160]}
+{"in":"Arm","name":"begin","box":"function","at":[0,0],"then":"ice"}
+{"in":"Arm","name":"goes on","box":"if","from":{"is":"has levels left"},"at":[260,0],"then":{"yes":"six"}}
+{"in":"Arm","name":"has levels left","box":"more-than","set":{"b":1},"from":{"a":"begin.Levels left"},"at":[260,94]}
+{"in":"Arm","name":"how far out","box":"mix","set":{"a":0.35,"b":0.85},"from":{"by":"part of the way"},"at":[816,160]}
+{"in":"Arm","name":"ice","box":"make-block","from":{"at":"begin.Place","long":"begin.Length","material":"material","thick":"begin.Thick"},"at":[126,0],"then":"goes on"}
+{"in":"Arm","name":"left and right","box":"times","set":{"b":180},"from":{"a":"before"},"at":[940,240]}
+{"in":"Arm","name":"material","box":"get:Material","at":[126,160]}
+{"in":"Arm","name":"metres out","box":"times","from":{"a":"begin.Length","b":"how far out"},"at":[940,160]}
+{"in":"Arm","name":"on the arm","box":"go","from":{"from":"begin.Place","up":"metres out"},"at":[1064,160]}
+{"in":"Arm","name":"one less","box":"minus","set":{"b":1},"from":{"a":"begin.Levels left"},"at":[1202,424]}
+{"in":"Arm","name":"part of the way","box":"divided-by","set":{"b":5},"from":{"a":"before"},"at":[690,160]}
+{"in":"Arm","name":"shorter","box":"times","set":{"b":0.38},"from":{"a":"begin.Length"},"at":[1202,264]}
+{"in":"Arm","name":"side","box":"call:Arm","from":{"Length":"shorter","Levels left":"one less","Place":"aside","Thick":"thinner"},"at":[1202,0]}
+{"in":"Arm","name":"six","box":"repeat","set":{"times":6},"at":[384,0],"then":{"each":"side"}}
+{"in":"Arm","name":"thinner","box":"times","set":{"b":0.7},"from":{"a":"begin.Thick"},"at":[1202,344]}
+{"in":"Arm","name":"to the side","box":"plus","set":{"b":90},"from":{"a":"left and right"},"at":[1078,284]}

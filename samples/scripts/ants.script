@@ -1,0 +1,27 @@
+{"fluint_script":1,"about":"Ants that walk each at their own speed. On a marked cell an ant turns left and wipes the mark, on a clean one it turns right and leaves a mark.","beat":0.5,"grid":{"size":[64,1,64],"at":[-32,0,-32],"cell":1,"edge":"empty"}}
+{"variable":"Trail","type":"truth","per":"cell","about":"Whether an ant has marked the cell."}
+{"name":"ahead","box":"go","set":{"ahead":1},"from":{"from":"turned"},"at":[998,708]}
+{"name":"ant","box":"make-block","set":{"class":"ant","deep":0.8,"long":0.5,"material":"red","thick":0.4},"from":{"at":"on the floor"},"at":[326,0],"then":"first step"}
+{"name":"at first","box":"every-cell-at-start","at":[0,0],"then":"is a nest"}
+{"name":"beat","box":"every-cell","at":[0,376],"then":"is marked"}
+{"name":"change mark","box":"set:Trail","from":{"cell":"its cell","to":"other mark"},"at":[502,570],"then":"walk"}
+{"name":"first step","box":"tell","set":{"itself":true,"message":"step"},"from":{"about":"ant.block","after":"first wait"},"at":[506,0]}
+{"name":"first wait","box":"random","set":{"from":0.14,"to":0.18},"at":[506,160]}
+{"name":"inside","box":"is-a-cell","from":{"cell":"its cell"},"at":[282,664]}
+{"name":"is a nest","box":"if","from":{"is":"nest"},"at":[202,0],"then":{"yes":"ant"}}
+{"name":"is inside","box":"if","from":{"is":"inside"},"at":[282,570],"then":{"no":"walk","yes":"change mark"}}
+{"name":"is marked","box":"if","from":{"is":"mark"},"at":[192,376],"then":{"yes":"show"}}
+{"name":"its cell","box":"cell-at","from":{"at":"step.about"},"at":[158,664]}
+{"name":"left or right","box":"choose","set":{"no":-90,"yes":90},"from":{"is":"trail"},"at":[626,708]}
+{"name":"mark","box":"get:Trail","at":[192,470]}
+{"name":"nest","box":"is-in-pattern","set":{"east":16,"rows":"#...............................#/////////////////................#//////////////#...............................#","south":16},"from":{"cell":"at first.cell"},"at":[202,94]}
+{"name":"next step","box":"tell","set":{"itself":true,"message":"step"},"from":{"about":"step.about","after":"wait"},"at":[1176,570]}
+{"name":"on the floor","box":"go","set":{"up":-0.15},"from":{"from":"at first.cell"},"at":[326,204]}
+{"name":"other mark","box":"not","from":{"a":"trail"},"at":[502,686]}
+{"name":"show","box":"show-cell","set":{"high":0.1,"material":"blue"},"at":[316,376]}
+{"name":"step","box":"told","set":{"message":"step"},"at":[0,570],"then":"is inside"}
+{"name":"trail","box":"get:Trail","from":{"cell":"its cell"},"at":[406,686]}
+{"name":"turned","box":"turn","from":{"around":"which way","from":"step.about"},"at":[874,708]}
+{"name":"wait","box":"random","set":{"from":0.04,"to":0.08},"at":[1176,730]}
+{"name":"walk","box":"move-block","from":{"block":"step.about","to":"ahead"},"at":[998,570],"then":"next step"}
+{"name":"which way","box":"choose","set":{"no":180},"from":{"is":"inside","yes":"left or right"},"at":[750,708]}
