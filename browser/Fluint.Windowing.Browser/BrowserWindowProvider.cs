@@ -25,15 +25,15 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
     private readonly GraphicsDeviceBase _device;
     private readonly IJobManager _jobs;
     private readonly ILogger _logger;
-    private readonly ModulePacket _packet;
     private readonly IMainThreadPump? _pump;
+    private readonly IGuiInstanceManager? _windows;
     private Vector2i _pixels;
     private double _last = -1;
     private string _title = "";
 
-    public BrowserWindowProvider(ModulePacket packet, ILogger logger, IJobManager jobs, IMainThreadDispatcher dispatcher)
+    public BrowserWindowProvider(ModulePacket packet, ILogger logger, IJobManager jobs, IMainThreadDispatcher dispatcher, IGuiInstanceManager? windows = null)
     {
-        (_packet, _logger, _jobs, Dispatcher) = (packet, logger, jobs, dispatcher);
+        (_logger, _jobs, Dispatcher, _windows) = (logger, jobs, dispatcher, windows);
         _pump = dispatcher.IsBound ? null : dispatcher.BindToCurrentThread(exception => _logger.Error(exception, "[{0}] An action queued for the main thread failed", "Page"));
         FitCanvas();
         _device = GraphicsDeviceBase.From(packet.GetSingleton<IGraphicsDevice>());
@@ -113,7 +113,7 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
     {
         Client = window;
         window.SetProvider(this);
-        _packet.GetSingleton<IGuiInstanceManager>()?.Adopt(window);
+        _windows?.Adopt(window);
     }
 
     /// <summary>Returns at once: the page calls <see cref="Frame" /> from now on.</summary>
@@ -122,6 +122,7 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
         Client!.OnStart();
         _jobs.Invoke(JobSchedule.WindowReady, new JobArgs(Client));
         Client.OnLoad();
+        TellSize();
         Page.Start(Frame);
     }
 
@@ -147,8 +148,7 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
         _last = milliseconds;
         if (FitCanvas())
         {
-            _jobs.Invoke(JobSchedule.WindowResize, new JobArgs(Client));
-            Client!.OnResize(_pixels.X, _pixels.Y, ScaleRate);
+            TellSize();
         }
 
         _jobs.Invoke(JobSchedule.WindowUpdate, new JobArgs(Client));
@@ -159,6 +159,13 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
         _jobs.Invoke(JobSchedule.WindowRender, new JobArgs(Client));
         Client.OnRender(time);
         _device.EndFrame();
+    }
+
+    // A window knows its scale only from here, so it has to hear it once also when nothing changes.
+    private void TellSize()
+    {
+        _jobs.Invoke(JobSchedule.WindowResize, new JobArgs(Client));
+        Client!.OnResize(_pixels.X, _pixels.Y, ScaleRate);
     }
 
     private bool FitCanvas()

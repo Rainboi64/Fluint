@@ -45,8 +45,8 @@ internal sealed class ModuleLoadContext : AssemblyLoadContext
         _folder = Path.GetDirectoryName(path)!;
     }
 
-    // Reads <module>.deps.json when there is one. Created late: it is only needed for private dependencies.
-    private AssemblyDependencyResolver Resolver => _resolver ??= new AssemblyDependencyResolver(_path);
+    // Reads <module>.deps.json when there is one. Created late: it is only needed for private dependencies. A page has none.
+    private AssemblyDependencyResolver? Resolver => OperatingSystem.IsBrowser() ? null : _resolver ??= new AssemblyDependencyResolver(_path);
 
     public Assembly LoadMain()
     {
@@ -73,7 +73,7 @@ internal sealed class ModuleLoadContext : AssemblyLoadContext
 
         if (!File.Exists(path))
         {
-            path = Resolver.ResolveAssemblyToPath(name);
+            path = Resolver?.ResolveAssemblyToPath(name);
         }
 
         return path is null ? null : LoadFromMemory(path);
@@ -82,7 +82,7 @@ internal sealed class ModuleLoadContext : AssemblyLoadContext
     /// <summary>Asked for every native library a <c>[DllImport]</c> in the module names.</summary>
     protected override nint LoadUnmanagedDll(string name)
     {
-        var path = Resolver.ResolveUnmanagedDllToPath(name) ?? ModuleNativeLibraries.Candidates(_folder, name).FirstOrDefault();
+        var path = Resolver?.ResolveUnmanagedDllToPath(name) ?? ModuleNativeLibraries.Candidates(_folder, name).FirstOrDefault();
 
         // Then the ones Fluint ships. .NET asks the default context only about modules that were loaded there.
         return path is null ? ModuleNativeLibraries.Load(name) : LoadUnmanagedDllFromPath(path);

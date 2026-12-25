@@ -258,9 +258,9 @@ internal static class MapShaders
             vec4 u_screen; // the first three are those of a line
             vec4 u_style;
             vec4 u_short;
-            vec4 u_eye;    // where the viewer is, or with a 0 at the end the direction to it
-            vec4 u_light;  // direction, and the light that is everywhere
-            vec4 u_shade;  // how much the direction counts, how much east does, the darkest
+            vec4 u_thing_eye;   // where the viewer is, or with a 0 at the end the direction to it
+            vec4 u_thing_light; // direction, and the light that is everywhere
+            vec4 u_thing_shade; // how much the direction counts, how much east does, the darkest
             vec4 u_tint;   // what an image is multiplied with
             vec4 u_first;  // first place in the list, number of the material with this image (0: without), width and height of the image in metres
             vec4 u_seam;   // as for a line
@@ -355,8 +355,8 @@ internal static class MapShaders
             #ifdef LOOK
             return vec4(own, 1.0);
             #endif
-            float light = u_light.w + u_shade.x * dot(normal, u_light.xyz) + u_shade.y * normal.x;
-            return vec4(own * clamp(light, u_shade.z, 1.0), 1.0);
+            float light = u_thing_light.w + u_thing_shade.x * dot(normal, u_thing_light.xyz) + u_thing_shade.y * normal.x;
+            return vec4(own * clamp(light, u_thing_shade.z, 1.0), 1.0);
         }
 
         """;
@@ -408,7 +408,7 @@ internal static class MapShaders
             // Which side of this axis can be seen. From between both, none can, and this one is a back that is left out later.
             int axis = (VERTEX_ID % 18) / 6;
             int corner = VERTEX_ID % 6;
-            vec3 eye = turn_back(box_turn, turn_back(thing_turn, u_eye.xyz - place.xyz * u_eye.w) - middle.xyz * u_eye.w);
+            vec3 eye = turn_back(box_turn, turn_back(thing_turn, u_thing_eye.xyz - place.xyz * u_thing_eye.w) - middle.xyz * u_thing_eye.w);
             float side = eye[axis] < 0.0 ? -1.0 : 1.0;
             float across = (corner == 1 || corner == 2 || corner == 4) ? 1.0 : -1.0;
             float along = (corner == 2 || corner == 4 || corner == 5) ? 1.0 : -1.0;

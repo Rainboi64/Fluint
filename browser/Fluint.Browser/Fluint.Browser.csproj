@@ -23,16 +23,32 @@
 
     <!-- The modules of the page. They are the same DLLs as on the desktop, apart from the last two. -->
     <ItemGroup>
-        <FluintModule Include="Configuration.Base;Diagnostics.Base;Jobs.Base;Input.Base;Windowing.Base;Graphics.API.GLCommon;Editor.Map"/>
+        <FluintModule Include="Configuration.Base;Diagnostics.Base;Jobs.Base;Input.Base;Windowing.Base;Localization.Base;SDK.Base;Graphics.API.GLCommon;Editor.Map"/>
         <FluintModule Include="Levels.Editor;Levels.Queries;Levels.Looks;Levels.Operations;Levels.Blocks;Levels.Rendering;VirtualFileSystem.Base"/>
         <ProjectReference Include="@(FluintModule->'..\..\src\Fluint.%(Identity)\Fluint.%(Identity).csproj')"/>
         <ProjectReference Include="..\Fluint.Graphics.API.WebGL\Fluint.Graphics.API.WebGL.csproj"/>
         <ProjectReference Include="..\Fluint.Windowing.Browser\Fluint.Windowing.Browser.csproj"/>
     </ItemGroup>
 
-    <ItemGroup>
-        <WasmFilesToIncludeInFileSystem Include="..\..\src\Fluint.Graphics.API.Common\shaders\*.glsl" TargetPath="base/shaders/%(Filename)%(Extension)"/>
-        <WasmFilesToIncludeInFileSystem Include="project\**\*" TargetPath="project/%(RecursiveDir)%(Filename)%(Extension)"/>
-    </ItemGroup>
+    <!--
+        What Fluint reads from files: the modules, their shaders and the project. A page has no files at first, so they travel in one
+        archive that the program unpacks into memory before it begins. The code of the modules that runs is that in _framework, because only
+        there it can be compiled ahead and call native functions. Their DLLs are in the archive so that the scan finds them.
+    -->
+    <Target Name="PackFiles" AfterTargets="Publish">
+        <PropertyGroup>
+            <FilesFolder>$(MSBuildProjectDirectory)\$(IntermediateOutputPath)files\</FilesFolder>
+        </PropertyGroup>
+        <ItemGroup>
+            <ModuleFile Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll' and $([System.String]::Copy('%(Filename)').StartsWith('Fluint.')) and '%(Filename)' != 'Fluint.Layer'"/>
+            <ShaderFile Include="..\..\src\Fluint.Graphics.API.Common\shaders\*.glsl"/>
+            <ProjectFile Include="project\**\*"/>
+        </ItemGroup>
+        <RemoveDir Directories="$(FilesFolder)"/>
+        <Copy SourceFiles="@(ModuleFile)" DestinationFolder="$(FilesFolder)base"/>
+        <Copy SourceFiles="@(ShaderFile)" DestinationFolder="$(FilesFolder)shaders"/>
+        <Copy SourceFiles="@(ProjectFile)" DestinationFiles="@(ProjectFile->'$(FilesFolder)project\%(RecursiveDir)%(Filename)%(Extension)')"/>
+        <ZipDirectory SourceDirectory="$(FilesFolder)" DestinationFile="$(PublishDir)wwwroot\files.zip" Overwrite="true"/>
+    </Target>
 
 </Project>

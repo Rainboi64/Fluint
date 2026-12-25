@@ -6,6 +6,7 @@ try {
     const runtime = await dotnet.withApplicationArguments(...new URLSearchParams(location.search).getAll('arg')).create();
     runtime.setModuleImports('fluint.window', pageWindow);
     runtime.setModuleImports('fluint.page', {
+        address: () => document.baseURI,
         firstPicture: () => {
             note.remove();
             window.fluintFirstPicture = performance.now();
