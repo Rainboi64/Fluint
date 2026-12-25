@@ -137,11 +137,15 @@ const pageCalls = {
     result: text => { window.fluintResult?.(text); }
 };
 
-/** For programs that try the page: lets the level run without pictures and gives how long it took and where everything is. */
-window.fluintRun = seconds => new Promise(done => {
+// For programs that try the page.
+const ask = text => new Promise(done => {
     window.fluintResult = done;
-    wish(`run:${seconds}`);
+    wish(text);
 });
+/** Lets the level run without pictures and gives how long it took and where everything is. */
+window.fluintRun = seconds => ask(`run:${seconds}`);
+/** Where everything that moves is now. */
+window.fluintPlaces = () => ask('places');
 
 try {
     // The sample comes at the same time as the program.

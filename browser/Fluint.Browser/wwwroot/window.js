@@ -40,9 +40,9 @@ function moveTo(at, isJump = false) {
 }
 
 canvas.addEventListener('pointerdown', event => {
-    event.preventDefault();
     canvas.focus();
     if (event.pointerType === 'touch') {
+        event.preventDefault(); // Or the browser would also tell what a mouse would have done. For a mouse, it would keep quiet about its buttons.
         fingers.set(event.pointerId, place(event));
         canvas.setPointerCapture(event.pointerId);
         if (fingers.size === 1) {
@@ -58,12 +58,11 @@ canvas.addEventListener('pointerdown', event => {
 });
 // Not the pointer events: of several buttons those only tell the first and the last.
 canvas.addEventListener('mousedown', event => {
-    if (event.sourceCapabilities?.firesTouchEvents) return;
+    event.preventDefault();
     if (!isLocked()) moveTo(place(event));
     tell(ButtonDown, buttons[event.button] ?? event.button);
 });
 window.addEventListener('mouseup', event => {
-    if (event.sourceCapabilities?.firesTouchEvents) return;
     tell(ButtonUp, buttons[event.button] ?? event.button);
 });
 window.addEventListener('pointermove', event => {

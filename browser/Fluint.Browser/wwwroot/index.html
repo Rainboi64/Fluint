@@ -31,10 +31,11 @@
         body.dropping #drop { display: flex; }
         #pad { position: fixed; left: 20px; bottom: 56px; display: none; grid-template-columns: repeat(3, 52px); gap: 6px; touch-action: none; user-select: none; -webkit-user-select: none; }
         body.touch.walks #pad { display: grid; }
+        body.touch.walks #hint { display: none; }
         #pad button { height: 52px; background: var(--raised); font-size: 18px; touch-action: none; }
         #pad button:nth-child(1) { grid-column: 2; }
         #pad button:nth-child(2) { grid-column: 1; }
-        @media (max-width: 720px) { #bar { flex-wrap: wrap; width: 94vw; } body.touch #hint { display: none; } }
+        @media (max-width: 720px) { #bar { flex-wrap: wrap; width: 94vw; } }
     </style>
 </head>
 <body>

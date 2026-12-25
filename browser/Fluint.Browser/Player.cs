@@ -77,14 +77,8 @@ internal sealed class Player : IPuppet
             Do(wish.Split(':', 2));
         }
 
-        // The pointer of a finger cannot be held in the middle of the screen, so whoever walks turns with a drag, as on a touchpad.
-        if (_window!.InputManager is PageInput { IsTouch: true })
-        {
-            _workspace.Map.IsOnTouchpad = true;
-        }
-
-        var size = new Vector2(_window.Size.X, _window.Size.Y);
-        _screen!.Show(_visit.Draw(new VisitFrame(_window.InputManager!, _window.GestureManager.Snapshot, delay, size, _window.ScaleRate, true, _look)), size * _window.ScaleRate);
+        var size = new Vector2(_window!.Size.X, _window.Size.Y);
+        _screen!.Show(_visit.Draw(new VisitFrame(_window.InputManager!, _window.GestureManager.Snapshot, delay, size, _window.ScaleRate, true, _look) { IsTouch = _window.InputManager is PageInput { IsTouch: true } }), size * _window.ScaleRate);
         if (_isNew)
         {
             _isNew = false;
@@ -136,6 +130,9 @@ internal sealed class Player : IPuppet
                     break;
                 case "run":
                     Page.Result(Run.Measure(level, _runner, double.Parse(wish[1], CultureInfo.InvariantCulture)));
+                    break;
+                case "places":
+                    Page.Result(Run.Places(level));
                     break;
             }
         }

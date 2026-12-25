@@ -103,6 +103,8 @@ try {
     const codeOf = { ' ': 'Space' };
     const hands = {
         wait, look, picture: take,
+        /** A part of the page as it is now, to compare with another one. */
+        see: async (x, y, width, height) => (await page('Page.captureScreenshot', { format: 'png', clip: { x, y, width, height, scale: 0.5 } })).data,
         /** Until this is true in the page. */
         async until(expression, seconds = 60) {
             for (const end = Date.now() + seconds * 1000; !await look(expression);) {

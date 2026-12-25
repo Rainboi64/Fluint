@@ -12,6 +12,8 @@
         <WasmBuildNative>true</WasmBuildNative>
         <!-- It only ever runs in a page. -->
         <NoWarn>$(NoWarn);CA1416</NoWarn>
+        <!-- Compiled ahead, .NET's compiler for pages crashes on BepuPhysics with it. Interpreted, everything is faster with it. -->
+        <WasmEnableSIMD Condition="'$(RunAOTCompilation)' == 'true'">false</WasmEnableSIMD>
         <InvariantGlobalization>true</InvariantGlobalization>
         <!-- Leaves out what nobody uses of .NET itself, which compiling ahead asks for. Fluint and its libraries stay whole: modules are found
              by looking through them. -->

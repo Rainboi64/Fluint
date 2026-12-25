@@ -17,7 +17,7 @@ namespace Fluint.Browser;
 
 /// <summary>
 ///     Lets a level run without pictures, and tells how long the steps took and where everything is afterwards, to the last bit. The same code runs in the page and in
-///     <c>Desktop</c>, so that the two can be compared.
+///     <c>Fluint.Browser.Desktop</c>, so that the two can be compared.
 /// </summary>
 internal static class Run
 {
@@ -41,6 +41,14 @@ internal static class Run
         var usual = times.Skip(steps / 5).Order().ToArray();
         text.AppendLine(CultureInfo.InvariantCulture, $"parts {motion.Parts.Count} loose {motion.Parts.Count(part => part.IsLoose)} things {motion.Things.Count} steps {motion.Step}");
         text.AppendLine(CultureInfo.InvariantCulture, $"start {start:0.0} ms, step {usual.Average():0.000} ms, middle {usual[usual.Length / 2]:0.000}, worst {usual[^1]:0.000}, the first {times[0]:0.0}");
+        return text + Places(level);
+    }
+
+    /// <summary>Where everything that moves is now, one line for each.</summary>
+    public static string Places(LevelDocument level)
+    {
+        var text = new StringBuilder();
+        var motion = level.Motion;
         foreach (var part in motion.Parts)
         {
             Place(text, $"part {level.NameOf(part.Objects[0])}{(part.Copy is { } copy ? $" {copy}" : "")}", part.Motion);

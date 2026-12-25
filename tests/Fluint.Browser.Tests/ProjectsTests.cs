@@ -8,11 +8,13 @@ using System.IO.Compression;
 using System.Text;
 using Fluint.Layer;
 using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Modularity;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Playing;
 using Fluint.Layer.Runtime;
 using Fluint.Layer.Threading;
+using Fluint.Layer.VirtualFileSystem;
 using Fluint.Windowing.Browser;
 using Xunit;
 
@@ -94,6 +96,24 @@ public sealed class ProjectsTests : IDisposable
         _projects.Open("two.level", Encoding.UTF8.GetBytes(Level));
         Assert.Equal(["levels/two.level"], _projects.Levels);
         Assert.False(Directory.Exists(before));
+    }
+
+    [Fact]
+    public void AnotherProjectHasOtherFilesAtOnce()
+    {
+        var files = _packet.GetSingleton<IVirtualFileSystem>();
+        _projects.Open("one.level", Encoding.UTF8.GetBytes(Level));
+        var before = files.Revision;
+        _projects.Open("two.level", Encoding.UTF8.GetBytes(Level));
+        Assert.True(files.Revision > before);
+    }
+
+    [Fact]
+    public void ABuiltInModule_IsKnown_ButCannotBeSwapped()
+    {
+        var module = Assert.Single(_packet.Resolve<IModuleSwapper>().Modules, module => module.Name == "Fluint.Growing");
+        Assert.Equal(SwapLevel.RestartRequired, module.Level);
+        Assert.Contains("part of the program", module.Reason);
     }
 
     [Theory]

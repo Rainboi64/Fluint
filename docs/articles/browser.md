@@ -1,14 +1,23 @@
 # Fluint in a browser
 
-Fluint can be a page. For now that page shows one block that turns, lit and with a shadow. But everything behind it is Fluint itself and
-not a demo beside it: the modules are found in a folder, wired by the container and get a window, the block is made with an operation of the
-level editor, and the renderer of the map editor draws it, with its own shaders.
+Fluint can be a page. For now that page is a player: it opens a level with its project, one looks around in it and walks through it, presses
+Play, and machines, scripts and loose things run. What moves can be taken with the mouse and thrown. There are no panels and no tools yet, so
+nothing of the level can be changed.
 
-![A block of bricks in a page](images/browser/block.png)
+![The engine in a page](images/browser/engine.png)
 
-Every [look](view-looks.md) works there: <http://127.0.0.1:47400/?look=sketch>.
+It is Fluint itself and not a demo beside it: the same modules, wired by the container, with a page as their window. The view is the 3D view
+of the map editor, with its cameras, its walk mode, its shaders and every [look](view-looks.md): <http://127.0.0.1:47400/?open=engine&look=sketch>.
 
 Nothing is published. The page runs on your computer, and only there.
+
+| In the page | |
+|---|---|
+| Drag | turns the view. While the level plays, takes what is under the pointer; let go to throw it |
+| Right button, wheel, two fingers on a touchpad | as in the 3D view of the editor |
+| One finger, two fingers on a screen | turn the view or take something; move and zoom |
+| **Walk** | on foot from where the middle of the picture is. The page holds the pointer until `Esc`. Keys as in [the editor](map-editor.md) |
+| **Open…**, or drop a file | a `.level` file, or the folder of a project as a `.zip` file. It is unpacked into the memory of the page and sent nowhere |
 
 ## Try it
 
@@ -28,22 +37,48 @@ browser/run.sh --aot      # takes about eight minutes to build. What calculates 
 | In `browser` | |
 |---|---|
 | `Fluint.Browser` | the page: what `Fluint.Editor.Runtime` is on the desktop |
-| `Fluint.Windowing.Browser` | a module: the canvas as a window. No keys, mouse or panels yet |
+| `Fluint.Browser.Desktop` | lets a level run without pictures as the page does, to compare times and places |
+| `Fluint.Windowing.Browser` | a module: the canvas as a window, mouse, keys and fingers, and work in slices. No panels yet |
 | `Fluint.Graphics.API.WebGL` | a module: the WebGL2 backend |
 | `Fluint.Browser.Smoke` | the [checks of the backends](https://github.com/Rainboi64/Fluint/tree/master/tests/Fluint.Graphics.Backend.Smoke), on the graphics card of a page |
 | `Fluint.Browser.Facts` | tries what a page can do: threads, modules from bytes, Roslyn, BepuPhysics, Dear ImGui. `Desktop` is the same for the desktop, to compare times |
-| `look.mjs` | looks at a page with a Chrome of its own, without a window: pictures, films, the console |
+| `Modules.props` | which modules the page has |
+| `pack.py` | packs everything in `samples` for the page, each as a project in a `.zip` file |
+| `look.mjs` | looks at a page with a Chrome of its own, without a window: pictures, films, the console, and hands for mouse, keys and fingers |
+| `try.mjs` | tries the player with those hands |
+| `compare.py` | compares the places of two runs, to the last bit |
+
+The parts that are usual .NET have tests in `tests/Fluint.Browser.Tests`, which need no workload.
 
 ## How it works
 
 **The loop belongs to the page.** On the desktop `IWindowProvider.Start` returns when the window was closed. In a page it returns at once, and
 the page calls for every frame. Nothing may wait: while .NET waits, the page stands still.
 
-**Files.** A page has no files at first. `files.zip` holds the DLLs of the modules, the shaders and the project. The program unpacks it into
-memory, and from then on Fluint reads files as always. The modules are there twice: their code is part of the program, because only there it
-can be compiled ahead and call native functions, and the DLL in the archive is what the scan for modules reads.
+**Work beside the picture.** On the desktop other threads calculate what grows and what images and scripts of materials are, while the window
+goes on drawing. A page has one thread. So all of this goes through one contract, `IBackground` in `Fluint.Layer/Threading`: whoever has much to do gives
+it a function that does one small step and says whether there is more.
 
-**Modules** that come with the page are loaded like on the desktop, only not into a room of their own. .NET cannot unload anything in a page.
+| | |
+|---|---|
+| Desktop | `Background` in `Fluint.Jobs.Base`: threads, as before |
+| Page | `Slices` in `Fluint.Windowing.Browser`: after every picture, for as long as is left of 13 ms and at least for 3 ms, one step of everything in turn. Whoever waits for a result does the work themselves |
+
+The modules do not know which one it is, and the result is the same. `ILevelRunner` never had threads: a level runs for at most 8 ms per picture, on the desktop too. When a step takes longer than
+its time, the level goes slower and does the same.
+
+**Modules.** Their code is part of the page, because only there it can be compiled ahead and call native functions. There is no folder with DLLs. The program
+finds the names in its own attributes and hands the assemblies to `InstanceManager` with `builtIn`. From then on they are like modules that were found in
+the folder, only that they cannot be swapped: .NET cannot unload anything in a page.
+
+**Files.** A page has no files at first. `files.zip` holds the shaders. The sample that is asked for is loaded at the same time as the program, and
+the others when somebody chooses them. All are unpacked into memory, and from then on Fluint reads files as always.
+
+**Input.** A page hears at once what happens, and Fluint asks once per picture. `window.js` collects what the page hears, and `PageEvents` deals it out picture by picture. When a
+key goes down and up between two pictures, the second waits for the next one, so nothing is missed on a slow computer.
+
+**A level to look at.** `ILevelVisit` is the 3D view of the editor for whoever has no editor around it. `LevelVisit` implements it in `Fluint.Editor.Map`, with the same controller,
+renderer and overlays. Between it and the mouse is `VisitInput`: it turns the view where the left button would select something, and does not hear keys that change the level.
 
 **OpenGL.** WebGL2 is close to OpenGL 3.3, so the backend is `GLCommon` with a few calls replaced. OpenTK's class with the functions cannot start
 in a page. So `GLCommon` has a class `GL` of its own with the ninety functions Fluint uses, looked up by name. The desktop uses the same one.
@@ -59,7 +94,7 @@ in a page. So `GLCommon` has a class `GL` of its own with the ninety functions F
 
 **Shaders** are the same text as everywhere, with other definitions in front: see `ShaderText` and `WebGLDevice`. They are compiled by the browser.
 There is nothing to translate beforehand, because only Metal and Vulkan need Shaderc and SPIRV-Cross. One rule is stricter: values in different
-constant buffers of one pipeline need different names. A test checks that.
+constant buffers of one pipeline need different names, and an image has to be called something else than they. A test checks that.
 
 **Errors** of OpenGL are not asked for after every pass, because the page waits for another process each time. The browser writes them into its
 console. `FLUINT_GL_VALIDATE=1` asks after every command, as on the desktop.
