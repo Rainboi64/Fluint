@@ -105,6 +105,7 @@ public sealed class MapController : IMapContext
         Texts = texts;
         Edit = new EditMode(this, texts);
         Inside = new InsideGroup(this, texts);
+        Walk = new Walking.WalkMode(this, texts);
         Transform = new KeyTransform(texts);
         Others = new OthersHere(this, texts);
         Drafts = new Drafts(this, prefabs);
@@ -159,6 +160,12 @@ public sealed class MapController : IMapContext
     {
         get;
         set;
+    }
+
+    /// <summary>Going through the 3D view with the keys, in the air or on foot.</summary>
+    public Walking.WalkMode Walk
+    {
+        get;
     }
 
     /// <summary>Working inside of one block.</summary>
@@ -675,6 +682,7 @@ public sealed class MapController : IMapContext
             });
             Section?.Draw(painter, true);
             _navigation.Draw(painter);
+            Walk.Draw(painter);
             return;
         }
 
@@ -692,6 +700,7 @@ public sealed class MapController : IMapContext
         }
 
         _navigation.Draw(painter);
+        Walk.Draw(painter);
         Inside.Draw(painter); // Last, so that no arrow or handle covers it.
     }
 
@@ -762,6 +771,7 @@ public sealed class MapController : IMapContext
             Transform.Cancel(this); // A command shows other views.
         }
 
+        Walk.Hold(input, IsWaiting || !keyboard ? null : over, time);
         if (IsWaiting)
         {
             (_captured, PointedView, HasPointer, Cursor, Hovered, HoveredElements, MenuView) = (null, null, false, null, StableId.None, [], null);
@@ -813,6 +823,8 @@ public sealed class MapController : IMapContext
         HoveredElements = [];
         (MenuView, LookMenuView) = (null, null);
 
+        Walk.Notice(input, fingers);
+
         // With Command, scrolling always zooms. While flying, the wheel sets the speed.
         var takesScroll = HasPointer && under == View.Id && keyboard && !input.IsCommandHeld() && !_navigation.IsBusy
                           && (Transform.IsRunning || Ask(tool => tool.TakesScroll(this) ? "yes" : "") == "yes");
@@ -827,6 +839,8 @@ public sealed class MapController : IMapContext
         if (!IsDragging || (Transform.IsRunning && Transform.LeavesView))
         {
             var isIn = PointedView != null && (!Transform.IsRunning || under == View.Id);
+            Walk.Update(View, frame);
+            View = ViewOf(State.ActiveView, pane.Size);
             _navigation.Update(View, isIn, frame, fingers.IsTouchpadScroll);
             Follow(fingers, input, time, under, pointer, isHeld);
             View = ViewOf(State.ActiveView, pane.Size);
@@ -945,6 +959,7 @@ public sealed class MapController : IMapContext
         Transform.Cancel(this);
         _activeTool?.Cancel(this);
         _activeTool = null;
+        Walk.Close();
         State.Panes.Clear();
     }
 

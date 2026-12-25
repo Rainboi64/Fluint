@@ -25,7 +25,7 @@ namespace Fluint.Editor.Map;
 /// </remarks>
 public sealed class Navigation(MapController map)
 {
-    private const float DegreesPerPoint = 0.25f;
+    internal const float DegreesPerPoint = 0.25f;
     private const float ZoomPerPoint = 0.01f;
 
     // Less movement than this between press and release, in points, is a click with a shaky hand and not a drag.
@@ -74,9 +74,15 @@ public sealed class Navigation(MapController map)
         var zoom = fingers.MagnificationDelta;
         var turned = new Vector2(fingers.RotationDelta * 180 / MathF.PI, 0);
         var glides = false;
-        if (keys.IsCommandHeld())
+        var isWalking = map.Walk.IsOn(view.Id);
+        zoom = map.Walk.IsOnFoot(view.Id) ? 0 : zoom; // The eyes are where the feet are.
+        if (isWalking && !keys.IsCommandHeld())
         {
-            zoom += slid.Y * ZoomPerPoint;
+            turned += new Vector2(slid.X, -slid.Y) * DegreesPerPoint;
+        }
+        else if (keys.IsCommandHeld())
+        {
+            zoom += map.Walk.IsOnFoot(view.Id) ? 0 : slid.Y * ZoomPerPoint;
             glides = fingers.GlideDelta != Vector2.Zero;
         }
         else if (view.IsFlat || keys.IsShiftHeld())
@@ -90,7 +96,7 @@ public sealed class Navigation(MapController map)
 
         if (turned != Vector2.Zero && !view.IsFlat)
         {
-            camera = Turn(view.With(camera), pointer, turned);
+            camera = isWalking ? view.With(camera).Looked(turned) : Turn(view.With(camera), pointer, turned);
         }
 
         if (zoom != 0)
@@ -163,7 +169,7 @@ public sealed class Navigation(MapController map)
         if (_mode == Mode.None && isInView)
         {
             var right = input.IsMouseButtonJustPressed(MouseButton.Right);
-            var middle = input.IsMouseButtonJustPressed(MouseButton.Middle);
+            var middle = input.IsMouseButtonJustPressed(MouseButton.Middle) && !map.Walk.IsOnFoot(view.Id);
             _mode = !right && !middle ? Mode.None
                 : view.IsFlat || (middle && raw.IsShiftHeld()) ? Mode.Pan
                 : middle || raw.IsAltHeld() ? Mode.Orbit
@@ -188,8 +194,11 @@ public sealed class Navigation(MapController map)
                 camera = view.Panned(moved);
                 break;
             case Mode.Orbit:
-                camera = turned == Vector2.Zero ? camera : Turn(view, input.Pointer - moved, turned);
+                camera = turned == Vector2.Zero ? camera : Turn(view, raw.HeldAt == null ? input.Pointer - moved : input.Pointer, turned);
                 _sinceTurn = _pivot == null ? _sinceTurn : 0;
+                break;
+            case Mode.Fly when map.Walk.IsOn(view.Id):
+                camera = raw.HeldAt == null ? view.Looked(turned) : camera; // Held, the pointer looks around by itself.
                 break;
             case Mode.Fly:
                 camera = view.Looked(turned);
