@@ -2,9 +2,9 @@
 
 What is marked as **loose** falls when the level runs. It collides, stacks, topples and slides, and [machines](machines.md) push it. Everything else stands still and is what it falls on. Stop puts everything back. Running never changes the level.
 
-![A wall of bricks, a weight on a pendulum and dominoes on a table, at rest](images/loose-rest.png)
+![A wall of bricks, a weight that a motor swings and dominoes on a table, at rest](images/loose-rest.png)
 
-![The same level while it runs](images/loose-running.png)
+![The same level after 2.5 seconds](images/loose-running.png)
 
 ## With the mouse
 
