@@ -313,7 +313,9 @@ public sealed class SolidShading
 
             foreach (var corner in around)
             {
-                var most = corner.Max(half => rooms[half]);
+                // From its middle, because which side of a small face is opposite depends on the order of its corners, and that is another one behind a mirror.
+                var middle = corner.Aggregate(Double3.Zero, (sum, half) => sum + MiddleOf(half)) / corner.Count;
+                var most = Math.Max(corner.Max(half => Distance(half, middle)), Solid.Tolerance);
                 corner.ForEach(half => rooms[half] = rooms[_halfEdges[half].Twin] = most);
             }
 

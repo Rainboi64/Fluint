@@ -157,6 +157,48 @@ public class RoundLookTests
         Assert.Equal(64, RoundEdgesRequest.EdgesOf(solid, [], []).Count);
     }
 
+    [Theory]
+    [InlineData("""{"op": "create_cylinder", "name": "a", "min": [1,0,0], "max": [3,3,2], "sides": 32}""")]
+    [InlineData("""{"op": "create_box", "name": "a", "min": [1,0,0], "max": [3,2,2]}, {"op": "round_edges", "object": "a", "size": 0.3, "steps": 6}""")]
+    [InlineData("""{"op": "create_arch", "name": "a", "min": [1,0,0], "max": [4,2,1], "thickness": 0.3, "segments": 24}""")]
+    public void BehindAMirrorTheSameIsRound(string make)
+    {
+        using var level = new Level();
+        level.Do($$"""[{{make}}, {"op": "repeat", "objects": ["a"], "kind": "mirror", "at": [0,0,0], "axis": [1,0.5,0.2], "name": "all"}]""");
+        var solid = level.Solid("a");
+        var mirrored = Assert.Single(level.Document.Repeats.Of(level.Document.FindByName("all").Single())!.Shape).Solid!;
+        Assert.NotSame(solid, mirrored);
+        var (shading, other) = (SolidShading.Of(solid)!, SolidShading.Of(mirrored)!);
+        Assert.Equal(shading.Edges.Select(edge => Math.Round(edge.Room, 3)).Order(), other.Edges.Select(edge => Math.Round(edge.Room, 3)).Order());
+        foreach (var face in mirrored.Faces)
+        {
+            var normals = other.NormalsOf(face);
+            Assert.Equal(shading.NormalsOf(solid.Face(face.Id)) == null, normals == null);
+            Assert.All(normals ?? [], normal => Assert.True(Double3.Dot(normal, mirrored.Normal(face)) > 0.7)); // Outwards.
+        }
+    }
+
+    // ClearHoles writes the walls of the first ones down, and the last one is cut out of the side by the combiner.
+    [Fact]
+    public void TheWallsOfRepeatedHolesAreRound()
+    {
+        const int sides = 24;
+        using var level = new Level();
+        var points = Enumerable.Range(0, sides).Select(i => new Vector3(1 + 0.4f * MathF.Cos(i * MathF.Tau / sides), 1, 1 + 0.4f * MathF.Sin(i * MathF.Tau / sides)));
+        level.Do("""{"op": "create_box", "name": "a", "min": [0,0,0], "max": [7,1,2]}""");
+        level.Do(LevelJson.Serialize(new { op = "subtract", objects = new[] { "a" }, points, by = new Vector3(0, -2, 0), material = "cut" }));
+        var wall = level.Solid("a").Faces.First(face => face.Material == "cut").Id;
+        level.Do(LevelJson.Serialize(new { op = "repeat_holes", @object = "a", faces = new[] { wall }, kind = "row", count = 4, step = new Vector3(2, 0, 0) }));
+        var solid = level.Solid("a");
+        var shading = SolidShading.Of(solid)!;
+        Assert.All(shading.Edges, edge => Assert.False(edge.IsSeam));
+        Assert.All(solid.Faces, face => Assert.Equal(face.Material == "cut", shading.NormalsOf(face) != null));
+        var stripes = solid.Topology.Edges.Where(edge => Math.Abs(solid.Position(edge.A).Y - solid.Position(edge.B).Y) > 0.9 && Math.Abs(solid.Position(edge.A).Z) < 0.9
+            && Math.Abs(solid.Position(edge.A).X) < 3.49).ToList();
+        Assert.InRange(stripes.Count, 3 * sides + 10, 4 * sides);
+        Assert.All(stripes, edge => Assert.True(shading.IsSoft(edge)));
+    }
+
     // Flat views of level-picture have no light. In the middle of the front of a block there is only the grid, and with round edges a seam on the left and one on the right.
     [Fact]
     public void AFlatPictureShowsSeams()
