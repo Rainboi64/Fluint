@@ -21,7 +21,7 @@ public sealed class PanelSource(IPanelHost? host = null, IPanelLayout? layout = 
     public const string SourceId = "commander.panels";
 
     // Where most work begins. One whose module is not loaded is left out.
-    private static readonly string[] First = ["map.objects", "map.details", "map.files", "flow"];
+    private static readonly string[] First = ["map.objects", "map.details", "map.files", "script"];
 
     private (IReadOnlyList<(string Id, string Title)> Panels, Func<FindRequest, IReadOnlyList<Found>> Look)? _seen;
 

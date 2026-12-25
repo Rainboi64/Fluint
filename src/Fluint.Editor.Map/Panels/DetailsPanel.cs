@@ -57,6 +57,9 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
     // What modules know about components of their own.
     private readonly InstancedView<IReadOnlyList<IObjectDetails>> _more = packet.ViewInstances<IReadOnlyList<IObjectDetails>>(modules => [.. modules.OfType<IObjectDetails>()]);
 
+    // What other modules have that can be selected, such as the boxes of a script.
+    private readonly InstancedView<IReadOnlyList<ISelectionDetails>> _others = packet.ViewInstances<IReadOnlyList<ISelectionDetails>>(modules => [.. modules.OfType<ISelectionDetails>()]);
+
     // What was there when a drag began, and the undo step it has made so far.
     private (object? Start, LevelUndoStep? Step) _drag;
     private IReadOnlyList<OperationInfo>? _iconsOf;
@@ -76,6 +79,12 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         if (CommandContext.Current == null)
         {
             _pictures.Begin(window.Graphics);
+        }
+
+        if (map.Desk.Source != SelectionDesk.Level && _others.Value.FirstOrDefault(one => one.Source == map.Desk.Source) is { HasSomething: true } other)
+        {
+            other.Draw(ui);
+            return;
         }
 
         // While something is dragged in a view, or follows the mouse, the level belongs to that.

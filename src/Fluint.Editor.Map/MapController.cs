@@ -68,6 +68,7 @@ public sealed class MapController : IMapContext
     private LevelSharing? _sharing;
     private long _sharingVersion, _lastNotice;
     private string? _toldThatItOnlyShows;
+    private (LevelSession Session, LevelSelection Selection, IMapTool? Tool)? _pickedBefore;
     private readonly ConditionalWeakTable<IMapOverlay, string> _brokenOverlays = [];
 
     /// <param name="workspace">What is open.</param>
@@ -423,6 +424,9 @@ public sealed class MapController : IMapContext
 
     public IMapTool? ActiveTool => _activeTool;
 
+    /// <summary>Whether something was selected here last, or in another panel.</summary>
+    internal SelectionDesk Desk => _workspace.Selection;
+
     public StableId RootOf(StableId id)
     {
         return Scene.Find(id)?.Root ?? id;
@@ -709,6 +713,7 @@ public sealed class MapController : IMapContext
         }
 
         ChooseTool();
+        NoticePicking();
 
         if (Transform.IsRunning && !State.Panes.ContainsKey(Transform.View))
         {
@@ -984,6 +989,18 @@ public sealed class MapController : IMapContext
     }
 
     // Looked up by name on every frame: a command may have chosen another one, or a module may have replaced it.
+    /// <summary>Who selects something in the level, or takes a tool, wants to see that in the Details, whatever they show now.</summary>
+    private void NoticePicking()
+    {
+        var now = (Session, Session.Selection, _activeTool);
+        if (_pickedBefore is { } before && before != now)
+        {
+            Desk.Show(SelectionDesk.Level);
+        }
+
+        _pickedBefore = now;
+    }
+
     private void ChooseTool()
     {
         Tools = [.. _tools().Where(tool => tool.IsForElements == Edit.IsOn).OrderBy(tool => tool.Order).ThenBy(tool => tool.Id, StringComparer.Ordinal)];

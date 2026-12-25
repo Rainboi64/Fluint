@@ -47,7 +47,7 @@ public sealed class MapKeys
     public const string Wheel = "map.wheel";
 
     /// <summary>Opens a panel or closes it, and shows it as long as the keys are held. See <see cref="Ui.PanelKeys" />.</summary>
-    public const string Objects = "map.panel.objects", Details = "map.panel.details", Files = "map.panel.files", Flow = "map.panel.flow", Chat = "map.panel.chat";
+    public const string Objects = "map.panel.objects", Details = "map.panel.details", Files = "map.panel.files", Script = "map.panel.script", Chat = "map.panel.chat";
 
     /// <summary>Hides all panels that are not views, or brings them back.</summary>
     public const string OnlyViews = "map.panel.only_views";
@@ -98,7 +98,7 @@ public sealed class MapKeys
         (SaveAs, [Key.LeftControl, Key.LeftShift, Key.S], []), (Export, [Key.LeftControl, Key.E], []),
         (Commander, [Key.LeftControl, Key.K], []), (Wheel, [Key.Q], []),
         (Objects, [Key.LeftControl, Key.D1], []), (Details, [Key.LeftControl, Key.D2], []), (Files, [Key.LeftControl, Key.D3], []),
-        (Flow, [Key.LeftControl, Key.D4], []), (Chat, [Key.LeftControl, Key.D5], []), (OnlyViews, [Key.LeftControl, Key.D0], []),
+        (Script, [Key.LeftControl, Key.D4], []), (Chat, [Key.LeftControl, Key.D5], []), (OnlyViews, [Key.LeftControl, Key.D0], []),
         (NextWorkspace, [Key.LeftControl, Key.D9], []),
         // No keys, but a person can give them some.
         (NewPrefab, [], []), (SaveAsPrefab, [], []), (Back, [], []), (MakePrefab, [], []), (OpenPrefab, [], []), (DetachCopy, [], []),
