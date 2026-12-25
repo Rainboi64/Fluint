@@ -479,4 +479,75 @@ public class CamShapeTests(ITestOutputHelper output)
         host.Runner.RunTo(host.Level, 3);
         Assert.NotEmpty(host.Machines.Overlaps(host.Level));
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(", \"strongest\": 500")]
+    public void AGrooveHoldsItsPinFromBothSides(string strongest)
+    {
+        // A round groove with its middle 0.02 m beside the hinge. The pin hangs in it, so its weight would let it fall and the outer side carries it.
+        using var host = new MachineHost();
+        host.Do($$"""
+                 [{"op": "create_cylinder", "name": "wheel", "min": [-0.18, -0.2, -0.05], "max": [0.22, 0.2, 0.05], "axis": "z", "sides": 64},
+                  {"op": "create_cylinder", "name": "hole", "min": [-0.12, -0.14, -0.1], "max": [0.16, 0.14, 0.1], "axis": "z", "sides": 64},
+                  {"op": "subtract", "with": ["hole"], "objects": ["wheel"]},
+                  {"op": "create_cylinder", "name": "core", "min": [-0.0795, -0.0995, -0.05], "max": [0.1195, 0.0995, 0.05], "axis": "z", "sides": 64},
+                  {"op": "group", "objects": ["wheel", "core"], "name": "grooved"},
+                  {"op": "create_cylinder", "name": "pin", "min": [-0.02, {{Text(-0.02 - Lowest(0))}}, -0.05], "max": [0.02, {{Text(0.02 - Lowest(0))}}, 0.05], "axis": "z", "sides": 32},
+                  {"op": "create_joint", "kind": "hinge", "name": "shaft", "part": "grooved", "at": [0, 0, 0], "axis": [0, 0, 1], "speed": 60{{strongest}}},
+                  {"op": "create_joint", "kind": "slider", "name": "slide", "part": "pin", "axis": [0, 1, 0]},
+                  {"op": "create_joint", "kind": "cam", "name": "ride", "part": "pin", "on": "grooved"}]
+                 """);
+        Assert.Empty(host.Machines.Inspect(host.Level).Problems.Select(problem => problem.Message));
+        for (var step = 1; step <= 240; step++)
+        {
+            host.Runner.RunTo(host.Level, step * Step);
+            // Half a millimetre of room is between the pin and the core.
+            Assert.Equal(Lowest(0) - Lowest(Math.Tau * step * Step), host.Value("slide"), 6e-4);
+        }
+
+        // How far the pin is under the hinge when it lies on the outer side.
+        static double Lowest(double angle)
+        {
+            return Math.Sqrt(0.12 * 0.12 - Math.Pow(0.02 * Math.Cos(angle), 2)) - 0.02 * Math.Sin(angle);
+        }
+    }
+
+    [Fact]
+    public void AHandLiftsAFollowerFromItsCam_ButDoesNotPressItInside()
+    {
+        using var host = Hilly("", ", \"stiffness\": 100, \"relaxed\": -0.05, \"damping\": 5");
+        host.Runner.RunTo(host.Level, 0.1);
+        var held = new Vector3(0, 0.25f, 0);
+        Pull(0.1f);
+        Assert.InRange(Read(host, "ride").Gap!.Value, 0.03, 0.12);
+        Pull(-0.2f);
+        Assert.Equal(0, Read(host, "ride").Gap);
+        Assert.InRange(host.Value("slide"), -1e-6, 1e-6);
+        host.Hand.LetGo(host.Level, Vector3.Zero);
+        host.Runner.RunTo(host.Level, 3);
+        Assert.Equal(0, host.Value("slide"), 1e-6);
+
+        void Pull(float up)
+        {
+            for (var i = 0; i < 60; i++)
+            {
+                Assert.True(host.Hand.Hold(host.Level, host.Mover("roller"), held, held + new Vector3(0, up, 0)));
+                host.Runner.RunTo(host.Level, host.Motion.Time + 1 / 60.0);
+            }
+        }
+    }
+
+    [Fact]
+    public void AFollowerThatIsMovedToAPlaceTurnsAnExactCam()
+    {
+        using var host = Hilly();
+        // It turns from the round part, so the cam has to be on its hill first.
+        Assert.True(host.Machines.Drive(host.Level, host.Id("shaft"), 135).Arrived);
+        Assert.Equal(Hill(Math.PI / 2 - Math.PI * 0.75), host.Value("slide"), 2e-5);
+        Assert.True(host.Machines.Drive(host.Level, host.Id("slide"), 0.03).Arrived);
+        Assert.Equal(0.03, Hill(Math.PI / 2 - host.Value("shaft") * Math.PI / 180), 2e-5);
+        // Higher than the hill it cannot go.
+        Assert.False(host.Machines.Drive(host.Level, host.Id("slide"), 0.2).Arrived);
+    }
 }
