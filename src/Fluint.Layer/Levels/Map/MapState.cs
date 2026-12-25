@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Mathematics;
 
@@ -142,6 +143,19 @@ public sealed class MapState
         get;
         set;
     } = "select";
+
+    /// <summary>Which tool of each <see cref="ToolGroup" /> was used last, by the id of the group.</summary>
+    public Dictionary<string, string> LastTools
+    {
+        get;
+    } = [];
+
+    /// <summary>The object that the tool should begin with, as if it had been pointed at. Whoever chooses the tool writes it, and the tool takes it away.</summary>
+    public StableId BeginWith
+    {
+        get;
+        set;
+    }
 
     /// <summary>The <see cref="IMapTool.Id" /> of the tool that is active in Edit mode.</summary>
     public string ElementTool

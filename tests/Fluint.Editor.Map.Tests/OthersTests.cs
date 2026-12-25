@@ -442,7 +442,14 @@ public sealed class OthersTests : IDisposable
 
         public void Fill(Vector2 from, Vector2 to, CanvasColor color, float opacity = 1, float rounding = 0) => Fills.Add((from, to));
 
-        public void Text(Vector2 at, string text, CanvasColor color, float size = 13) => Texts.Add(text);
+        /// <summary>The texts that begin at a point, and where that is.</summary>
+        public List<(string Text, Vector2 At)> Words { get; } = [];
+
+        public void Text(Vector2 at, string text, CanvasColor color, float size = 13)
+        {
+            Texts.Add(text);
+            Words.Add((text, at));
+        }
 
         public float WidthOf(string text, float size = 13) => text.Length * 7;
 

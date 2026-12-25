@@ -76,6 +76,12 @@ public interface IMapTool : IModule
         get;
     }
 
+    /// <summary>The tools it belongs to, or null when it stands alone. Tools of one group are shown together in the views, and in a menu of their own.</summary>
+    ToolGroup? Group => null;
+
+    /// <summary>What it does, in one or two short sentences, for whoever sees it the first time. Null when <see cref="Hint" /> says enough.</summary>
+    string? About => null;
+
     /// <summary>Its place in the menu Tools, smallest first.</summary>
     int Order
     {
@@ -267,6 +273,12 @@ public interface IMapContext
     ///     that are exactly there together, then each by itself, the one closest to the viewer first.
     /// </summary>
     IReadOnlyList<ElementHit> PickElements(Vector2 point, ElementKind kind);
+
+    /// <summary>
+    ///     Where the mouse was in <see cref="View" /> when something was opened over it, such as the wheel. What is chosen there is about what was
+    ///     under the mouse then. Null when nothing is open.
+    /// </summary>
+    Vector2? OpenedAt => null;
 
     /// <summary>In Edit mode: what is in a rectangle of <see cref="View" />. In 3D only what can be seen, in a flat view at any depth.</summary>
     /// <param name="from">One corner.</param>

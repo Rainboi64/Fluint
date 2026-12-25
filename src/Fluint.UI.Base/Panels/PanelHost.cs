@@ -119,7 +119,7 @@ public sealed class PanelHost : IPanelHost
 
         try
         {
-            return [.. one.WheelOf(copy).DistinctBy(slice => slice.Place)];
+            return [.. one.WheelOf(copy).DistinctBy(slice => (slice.Page?.Id, slice.Place))];
         }
         catch (Exception exception)
         {

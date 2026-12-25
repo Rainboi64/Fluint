@@ -357,6 +357,43 @@ public class JointTests
     }
 
     [Fact]
+    public void TheNameOfThePartIsEnough_AndTheAnswerSaysWhatWasFound()
+    {
+        using var host = new MachineHost();
+        host.Do("""[{"op": "create_box", "name": "post", "min": [-0.2, -1, -0.5], "max": [0.2, 0.2, 0]}, {"op": "create_cylinder", "name": "disc", "min": [-0.5, -0.5, 0], "max": [0.5, 0.5, 0.2], "axis": "z", "sides": 32}]""");
+        var result = host.Do("""{"op": "create_joint", "part": "disc", "name": "turn", "speed": 30}""");
+        Assert.Contains("disc turns on post, at [0, 0, ", Assert.Single(result.Warnings));
+        var joint = host.Level.Registry.Get<Joint>(host.Level.FindByName("turn").Single());
+        Assert.Equal((JointKind.Hinge, "post"), (joint.Kind, host.Level.Registry.TryGetEntity(joint.On, out var on) ? host.Level.NameOf(on) : ""));
+        host.Runner.RunTo(host.Level, 0.5);
+        Assert.Equal(90, Math.Abs(host.Value("turn")), 6);
+
+        // It turns already, so a second one has to be said in full.
+        host.Runner.Stop(host.Level);
+        var again = host.Packet.GetSingleton<ILevelEditor>().ExecuteJson(host.Session, """{"op": "create_joint", "part": "disc"}""");
+        Assert.Equal("has_joint", again.Error!.Code);
+        Assert.Contains("turn already moves disc", again.Error.Message);
+    }
+
+    [Fact]
+    public void OnTwoThingsThatMove_ItAsksInsteadOfGuessing()
+    {
+        using var host = new MachineHost();
+        host.Do("""
+                [{"op": "create_cylinder", "name": "left", "min": [-0.3, 2.7, 0], "max": [0.3, 3.3, 0.2], "axis": "z", "sides": 32},
+                 {"op": "create_cylinder", "name": "right", "min": [1.7, 2.7, 0], "max": [2.3, 3.3, 0.2], "axis": "z", "sides": 32},
+                 {"op": "create_box", "name": "rod", "min": [-0.1, 2.9, 0.2], "max": [2.1, 3.1, 0.3]},
+                 {"op": "create_joint", "kind": "hinge", "part": "left", "at": [0, 3, 0], "axis": [0, 0, 1]},
+                 {"op": "create_joint", "kind": "hinge", "part": "right", "at": [2, 3, 0], "axis": [0, 0, 1]}]
+                """);
+        var error = host.Fail("""{"op": "create_joint", "part": "rod"}""");
+        Assert.Equal("unclear", error.Code);
+        Assert.Contains("left", error.Message);
+        Assert.Contains("right", error.Message);
+        Assert.Equal(2, host.Machines.Inspect(host.Level).Joints.Count);
+    }
+
+    [Fact]
     public void TwoMotorsAgainstEachOtherAreNamed()
     {
         using var host = MachineHost.WithEngine();

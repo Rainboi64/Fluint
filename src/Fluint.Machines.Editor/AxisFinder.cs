@@ -48,13 +48,20 @@ internal sealed class AxisFinder(IRoundEdges? edges)
 
     private readonly ConditionalWeakTable<Solid, IReadOnlyList<RoundEdge>> _round = [];
 
+    /// <summary>What is under the mouse, first what one sees there. In a flat view a click for selecting means the smallest thing, also behind others; here it does not.</summary>
+    public static IReadOnlyList<MapHit> Under(IMapContext context, Vector2 point)
+    {
+        var hits = context.Pick(point);
+        return context.View.IsFlat && hits.Count > 1 && context.PickSurface(point) is { Id.IsNone: false } seen ? [seen, .. hits.Where(hit => hit.Id != seen.Id)] : hits;
+    }
+
     /// <param name="context">The editor.</param>
     /// <param name="point">In the view of the mouse.</param>
     /// <param name="straight">Whether a straight edge or a face can be an axis too.</param>
     public FoundAxis? Find(IMapContext context, Vector2 point, bool straight)
     {
         var view = context.View;
-        var hits = context.Pick(point);
+        var hits = Under(context, point);
         var near = context.PickInside(point - new Vector2(RoundReach, RoundReach), point + new Vector2(RoundReach, RoundReach), false);
         FoundAxis? best = null, inside = null;
         var (least, smallest) = ((double)RoundReach, double.PositiveInfinity);
@@ -88,6 +95,16 @@ internal sealed class AxisFinder(IRoundEdges? edges)
         }
 
         return straight && hits.Count > 0 ? Straight(context, hits[0], point) : null;
+    }
+
+    /// <summary>The largest round edge of an object, or null when it has none.</summary>
+    public FoundAxis? Largest(LevelDocument document, StableId id)
+    {
+        return RoundOf(document, id).OrderByDescending(one => one.Edge.Radius).Select(one =>
+        {
+            var center = one.Piece.Pose.ToWorld(one.Edge.Center);
+            return new FoundAxis(id, center, one.Piece.Pose.DirectionToWorld(one.Edge.Axis).Normalized(), one.Edge.Radius, center, center) { Touch = center };
+        }).FirstOrDefault();
     }
 
     private IEnumerable<(LevelPiece Piece, RoundEdge Edge)> RoundOf(LevelDocument document, StableId id)

@@ -523,12 +523,25 @@ public sealed class MapActions(MapController map)
         }
     }
 
+    /// <summary>The tool of a group that was used last, at first its first one.</summary>
+    public IMapTool LastOf(ToolGroup group)
+    {
+        var tools = map.Tools.Where(tool => tool.Group?.Id == group.Id).ToList();
+        return tools.Find(tool => tool.Id == map.State.LastTools.GetValueOrDefault(group.Id)) ?? tools[0];
+    }
+
     /// <summary>Reacts to the keyboard. Called when neither a camera nor a tool used the key.</summary>
     public void Shortcuts(InputFrame input)
     {
         if (map.Tools.FirstOrDefault(tool => map.Keys.IsPressed(input, MapKeys.ToolAction(tool.Id))) is { } chosen)
         {
             map.Choose(chosen);
+            return;
+        }
+
+        if (map.Tools.FirstOrDefault(tool => tool.Group is { } group && map.Keys.IsPressed(input, MapKeys.GroupAction(group.Id)))?.Group is { } pressed)
+        {
+            map.Choose(LastOf(pressed));
             return;
         }
 

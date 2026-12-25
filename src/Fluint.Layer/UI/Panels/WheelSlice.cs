@@ -23,6 +23,13 @@ public enum WheelPlace
     UpLeft
 }
 
+/// <summary>
+///     Eight more places on the <see cref="IWheel" />, for things that belong together. The key pressed once more turns to them, and a line below the wheel says so.
+/// </summary>
+/// <param name="Id">Unique and never translated. Slices with the same id are on the same page.</param>
+/// <param name="Title">What the line calls it, in the language of the person.</param>
+public sealed record WheelPage(string Id, string Title);
+
 /// <summary>One thing to do on the <see cref="IWheel" />.</summary>
 /// <remarks>
 ///     The hand learns where things are, so the same thing always has the same place, whatever is selected. A place with nothing that
@@ -37,6 +44,13 @@ public enum WheelPlace
 /// </param>
 public sealed record WheelSlice(string Id, WheelPlace Place, string Title, Action Run)
 {
+    /// <summary>The page it is on. Null is the first one, which opens with the key.</summary>
+    public WheelPage? Page
+    {
+        get;
+        init;
+    }
+
     /// <summary>Why it cannot be done now, in a short sentence. It then keeps its place, and choosing it only says this. Null when it can.</summary>
     public string? Problem
     {

@@ -57,7 +57,7 @@ public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines =
         {
             if (_loose is not { Things: > 0 })
             {
-                ui.Text(texts.Text("none", "No parts are joined yet. Take the tool Joint and click a round edge of the part that moves, then what it moves on. To let something fall, select it and tick Loose in its details."), ThemeColor.Muted);
+                DrawTools(ui);
             }
 
             return;
@@ -75,6 +75,17 @@ public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines =
         }
 
         DrawJoints(ui, document, report);
+    }
+
+    // How one begins: the same tools as in the view.
+    private void DrawTools(IPanelUi ui)
+    {
+        var tool = workspace.Map.Tool;
+        var pictures = Enum.GetValues<MachineVerb>().Select(verb => new PanelPicture(verb.IdOf(), texts.TitleOf(verb), JointIcons.Of(verb), texts.AboutOf(verb)));
+        if (ui.Pictures("tools", ref tool, [.. pictures], texts.Text("none", "Nothing moves yet. Take one and click a part."), 3))
+        {
+            workspace.Map.Tool = tool;
+        }
     }
 
     private void DrawLoose(IPanelUi ui, LevelDocument document)

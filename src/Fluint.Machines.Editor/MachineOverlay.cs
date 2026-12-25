@@ -21,7 +21,7 @@ namespace Fluint.Machines.Editor;
 
 /// <summary>
 ///     Quiet marks for the joints of the level, and Play, Pause, Stop and Keep at the top of the 3D view. A level where nothing can move and no script runs looks as ever. While it
-///     runs, everything that moves can be dragged and thrown: with Select, with Joint, and in a finished picture.
+///     runs, everything that moves can be dragged and thrown: with Select, with a tool for machines, and in a finished picture.
 /// </summary>
 /// <remarks>
 ///     The marks stand out in a look that is for mechanisms, see <see cref="IMapContext.HasClearMarks" />. A finished picture has none of them, but
@@ -193,11 +193,11 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILevelHand? hand
     // By hand
     // ---------------------------------------------------------------------------------------------------------
 
-    // Only while it runs. When it stands still, nothing would follow the hand, and a drag means the level or, with Joint, an exact place. A finished picture is there to be
+    // Only while it runs. When it stands still, nothing would follow the hand, and a drag means the level or, with a tool for machines, an exact place. A finished picture is there to be
     // watched and played with, so there it does not matter which tool one works with elsewhere.
     private MapHit? MoverAt(IMapContext context, Vector2 point)
     {
-        var isForHand = context.IsFinished(context.View.Id) || !IsBusy(context) || context.State.Tool == JointTool.ToolId;
+        var isForHand = context.IsFinished(context.View.Id) || !IsBusy(context) || MachineVerbs.IsTool(context.State.Tool);
         return _hand != null && isForHand && context.Document.Motion.State == MotionState.Playing ? context.PickMover(point) : null;
     }
 

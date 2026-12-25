@@ -13,7 +13,7 @@ namespace Fluint.Layer.UI.Panels;
 
 /// <summary>
 ///     The wheel: while a key is held, up to eight things to do stand around the mouse. Moving towards one and letting go does it. In
-///     the middle, or with Esc, nothing happens. For the main thread only.
+///     the middle, or with Esc, nothing happens; the key once more then shows the next <see cref="WheelPage" />. For the main thread only.
 /// </summary>
 /// <remarks>
 ///     It does not know what it offers. That comes from the panel that has the focus, see <see cref="IEditorPanel.WheelOf" />, and is
@@ -54,6 +54,20 @@ public sealed record WheelFrame(Vector2 Position, Vector2 Size, Vector2 Pointer)
 
     /// <summary>Whether its key is down.</summary>
     public bool IsHeld
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Whether the left mouse button went down in this frame. On the line below the wheel that turns the page.</summary>
+    public bool IsClicked
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What its key is called, for the line that names the next page.</summary>
+    public string? KeyName
     {
         get;
         init;

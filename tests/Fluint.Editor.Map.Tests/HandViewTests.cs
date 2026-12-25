@@ -57,7 +57,7 @@ public sealed class HandViewTests : IDisposable
         var host = new Levels.Tests.TestHost(workspace: new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-map-").FullName));
         var packet = host.Packet;
         (_machines, _runner) = (packet.GetSingleton<IMachines>(), packet.GetSingleton<ILevelRunner>());
-        _map = new MapDriver(host, [new SelectTool(), new BlockTool(), new JointTool(_machines, packet.GetSingleton<IRoundEdges>())]);
+        _map = new MapDriver(host, [new SelectTool(), new BlockTool(), .. MachineToolTests.ToolsOf(host)]);
         IReadOnlyList<IMapOverlay> overlays = [new MachineOverlay(_runner, packet.GetSingleton<ILevelHand>(), scripts: packet.GetSingleton<ILevelScripts>(), clock: _clock)];
         _map.Map.Overlays = () => overlays;
         IReadOnlyList<ViewLookEntry> looks = ViewLooks.Among([.. packet.GetInstances(), new MaterialsLook()]);
@@ -148,7 +148,7 @@ public sealed class HandViewTests : IDisposable
 
     [Theory]
     [InlineData("select", "", Front)]
-    [InlineData("joint", "", Front)]
+    [InlineData("motor", "", Front)]
     [InlineData("select", ViewLooks.Materials, Front)]
     [InlineData("select", "blueprint", Front)]
     [InlineData("select", "", Space)]
@@ -217,7 +217,7 @@ public sealed class HandViewTests : IDisposable
         _map.Click(Front, new(0.5f, 0.3f, 0.5f));
         Assert.Equal(["wheel"], _map.Selected());
         _map.Session.Selection = LevelSelection.Empty;
-        _map.Map.State.Tool = "joint";
+        _map.Map.State.Tool = "motor";
         _map.Click(Front, new(0.5f, 0.3f, 0.5f));
         Assert.Equal(MotionState.Playing, Motion.State);
         Assert.Empty(_map.Selected());

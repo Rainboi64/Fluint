@@ -4,17 +4,17 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using System;
+#nullable enable
+
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
-using Fluint.Layer.Machines;
 
-namespace Fluint.Machines.Editor;
+namespace Fluint.Layer.Machines;
 
 /// <summary>Which part of a machine somebody means who points at an object: the block itself or one of the groups around it.</summary>
-internal static class PartChoice
+public static class PartChoice
 {
     /// <summary>The object and every group around it, the smallest first.</summary>
     public static List<Entity> Around(LevelDocument document, Entity entity)
@@ -35,6 +35,21 @@ internal static class PartChoice
     public static Entity Of(LevelDocument document, Entity entity, Entity? other)
     {
         var around = Around(document, entity);
+        var (known, wide) = Look(document, around, other);
+        return known ?? around[wide];
+    }
+
+    /// <summary>The groups that can be meant, the smallest first, and only what moves already when there is such a thing.</summary>
+    public static IReadOnlyList<Entity> Possible(LevelDocument document, Entity entity, Entity? other)
+    {
+        var around = Around(document, entity);
+        var (known, wide) = Look(document, around, other);
+        return known is { } moves ? [moves] : around[..(wide + 1)];
+    }
+
+    // What moves already, and otherwise how far one can go outwards.
+    private static (Entity? Known, int Wide) Look(LevelDocument document, List<Entity> around, Entity? other)
+    {
         var moving = new HashSet<StableId>();
         foreach (var row in document.Registry.View<Joint>())
         {
@@ -46,18 +61,12 @@ internal static class PartChoice
 
         if (around.FindIndex(item => moving.Contains(document.IdOf(item))) is >= 0 and var known)
         {
-            return around[known];
+            return (around[known], known);
         }
 
         var shared = other is { } second ? Around(document, second) : [];
         var machines = moving.Select(id => document.Registry.TryGetEntity(id, out var part) ? (Entity?)part : null).OfType<Entity>()
             .SelectMany(part => Around(document, part)).ToHashSet();
-        var best = around[0];
-        foreach (var item in around.Skip(1).TakeWhile(item => !shared.Contains(item) && !machines.Contains(item)))
-        {
-            best = item;
-        }
-
-        return best;
+        return (null, around.Skip(1).TakeWhile(item => !shared.Contains(item) && !machines.Contains(item)).Count());
     }
 }

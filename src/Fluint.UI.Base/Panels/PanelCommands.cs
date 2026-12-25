@@ -308,15 +308,20 @@ public sealed class PanelDropCommand(IPanelHost host) : PanelCommand<PanelDropCo
 }
 
 [Command("panel-wheel", "Shows what the wheel offers the person in a panel now, clockwise from the top: what fits to what is selected there, and why something cannot be done. " +
-                        "The person opens it by holding a key. An agent does the same things with the commands for them.", Access = CommandAccess.Read)]
+                        "The person opens it by holding a key, and the same key again turns the page. An agent does the same things with the commands for them.", Access = CommandAccess.Read)]
 public sealed class PanelWheelCommand(IPanelHost host) : PanelCommand<PanelWheelCommand.Arguments>
 {
     protected override CommandResult Answer(Arguments arguments)
     {
         var panel = host.Find(arguments.Panel) ?? throw new PanelException($"There is no panel \"{arguments.Panel}\". The command panels lists them.");
-        var slices = host.WheelOf(panel.Id).OrderBy(slice => slice.Place).Select(slice =>
+        var slices = host.WheelOf(panel.Id).OrderBy(slice => slice.Page != null).ThenBy(slice => slice.Page?.Id, StringComparer.Ordinal).ThenBy(slice => slice.Place).Select(slice =>
         {
             var data = new Dictionary<string, object> { ["place"] = CommandNaming.ToSnakeCase(slice.Place.ToString()), ["id"] = slice.Id, ["title"] = slice.Title };
+            if (slice.Page is { } page)
+            {
+                data["page"] = page.Id;
+            }
+
             if (slice.Problem is { } problem)
             {
                 data["problem"] = problem;

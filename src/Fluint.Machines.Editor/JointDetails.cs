@@ -96,7 +96,7 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
         var has = context.Document.Registry.TryGet<Motor>(entity, out var motor);
         if (ui.Checkbox($"motor.{id}", ref has, texts.Text("motor", "Motor"), texts.Text("motor.hint", "Moves it while the machine runs.")))
         {
-            context.ExecuteJson(LevelJson.Serialize(has ? new { op = "set_motor", joint = id, speed = kind == JointKind.Hinge ? 60f : 0.1f } : (object)new { op = "set_motor", joint = id }));
+            context.ExecuteJson(LevelJson.Serialize(has ? new { op = "set_motor", joint = id, speed = JointMaker.SpeedOf(kind) } : (object)new { op = "set_motor", joint = id }));
             return;
         }
 
