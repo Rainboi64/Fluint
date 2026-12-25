@@ -477,6 +477,8 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.Frame, Frame);
         yield return (MapKeys.Maximise, () => map.Fill?.Invoke());
         yield return (MapKeys.NextLook, () => map.Looks?.Next(map.State.ActiveView));
+        yield return (MapKeys.Section, () => map.Section?.Toggle(map.State.ActiveView));
+        yield return (MapKeys.SectionFace, () => map.Section?.AlongFace(map.State.ActiveView));
         yield return (MapKeys.GridSmaller, () => SetGrid(map.Session.Grid.Size / 2));
         yield return (MapKeys.GridLarger, () => SetGrid(map.Session.Grid.Size * 2));
         yield return (MapKeys.Snap, ToggleSnap);

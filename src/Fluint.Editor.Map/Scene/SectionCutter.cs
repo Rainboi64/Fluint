@@ -289,7 +289,15 @@ internal static class SectionCutter
 
         var outline = lines.ToArray();
         var material = faces.GroupBy(face => face.Material).MaxBy(group => group.Count())!.Key;
-        found.Add(new CutFace(part, material, OneAround(corners, next) is { } around && IsConvex(around, section) ? Fan(around) : Strips(outline, section), outline));
+        if (OneAround(corners, next) is not { } around)
+        {
+            found.Add(new CutFace(part, material, Strips(outline, section), outline));
+            return;
+        }
+
+        around = WithoutStraight(around);
+        found.Add(around.Count < 3 ? new CutFace(part, material, [], outline)
+            : new CutFace(part, material, IsConvex(around, section) ? Fan(around) : Strips(Closed(around), section), Closed(around)));
     }
 
     // All corners one after the other, or null when that is not one line that comes back to its beginning.
@@ -308,6 +316,25 @@ internal static class SectionCutter
         } while (at != first);
 
         return around.Count == corners.Count ? around : null;
+    }
+
+    // Sides of blocks are divided into triangles, so many corners are in the middle of a straight line.
+    private static List<Vector3> WithoutStraight(List<Vector3> around)
+    {
+        var left = new List<Vector3>();
+        for (var i = 0; i < around.Count; i++)
+        {
+            var (before, at, after) = (left.Count > 0 ? left[^1] : around[^1], around[i], around[(i + 1) % around.Count]);
+            var (along, on) = (after - before, at - before);
+            var length = along.Length();
+            var isStraight = length > 1e-6f ? Vector3.Cross(on, along).Length() / length < 1e-5f && Vector3.Dot(on, along) >= 0 && on.Length() <= length : on.Length() < 1e-6f;
+            if (!isStraight)
+            {
+                left.Add(at);
+            }
+        }
+
+        return left;
     }
 
     private static bool IsConvex(List<Vector3> around, ViewSection section)

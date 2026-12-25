@@ -146,6 +146,14 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
                 Submenu = title, IsChosen = look.IsChosen
             }));
             all.Add(Entry("next_look", Text("menu.next_look", "Next look"), MapKeys.NextLook, () => looks.Next(view)));
+            if (map.Section is { } section)
+            {
+                var cuts = Text("menu.section", "Cut open {0}", texts.NameOf(map.State.DirectionOf(view)));
+                all.AddRange(section.Items(view).Select(item => Entry(item.Id, item.Label, item.Id == "section" ? MapKeys.Section : "", () => section.Choose(view, item.Id), item.IsEnabled) with
+                {
+                    Submenu = item.Id == "hidden_lines" ? null : cuts, IsChosen = item.IsChosen
+                }));
+            }
         }
 
         all.AddRange(panels.Panels.Where(panel => panel is { IsOverlay: false, IsView: false }).Select((panel, index) =>

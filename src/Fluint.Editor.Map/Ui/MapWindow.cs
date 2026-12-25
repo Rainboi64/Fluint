@@ -119,7 +119,8 @@ public sealed class MapWindow : IDisposable
         Placing = new FilePlacing(_controller, () => placers.Value, texts);
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
         var looks = packet.ViewInstances<IReadOnlyList<ViewLookEntry>>(ViewLooks.Among);
-        _controller.Looks = Looks = new LookChoice(_controller, () => looks.Value, (id, view) => layout.Change(MapViews.PanelOf(id), MapViews.StateOf(view), Person), texts);
+        _controller.Looks = Looks = new LookChoice(_controller, () => looks.Value, Keep, texts);
+        _controller.Section = new SectionChoice(_controller, Keep, texts);
         _renderer = new MapRenderer(factory, materials, _theme.Palette, images, library, lights, scripts)
         {
             Looks = () => looks.Value, Failed = Looks.Report,
@@ -127,6 +128,12 @@ public sealed class MapWindow : IDisposable
         };
         workspace.Map.IsOpen = true;
         _note = workspace.Map.Note;
+        return;
+
+        void Keep(string id, MapViewInfo view)
+        {
+            layout.Change(MapViews.PanelOf(id), MapViews.StateOf(view), Person);
+        }
     }
 
     internal MapController Controller => _controller;

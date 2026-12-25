@@ -68,6 +68,9 @@ public sealed class MapKeys
     /// <summary>The view under the mouse gets the next look in the list.</summary>
     public const string NextLook = "map.look.next";
 
+    /// <summary>The view under the mouse is cut open, or whole again; and it is cut along the face under the mouse. See <see cref="SectionChoice" />.</summary>
+    public const string Section = "map.section", SectionFace = "map.section.face";
+
     /// <summary>The selection follows the mouse until a click. See <see cref="KeyTransform" />.</summary>
     public const string Move = "map.move", Rotate = "map.rotate", Scale = "map.scale";
 
@@ -109,6 +112,7 @@ public sealed class MapKeys
         (Group, [Key.LeftControl, Key.G], []), (Ungroup, [Key.LeftControl, Key.LeftShift, Key.G], []),
         (Hide, [Key.H], []), (ShowAll, [Key.LeftAlt, Key.H], []),
         (Frame, [Key.F], []), (Maximise, [Key.Space], []), (NextLook, [Key.L], []),
+        (Section, [Key.C], []), (SectionFace, [Key.LeftShift, Key.C], []),
         (GridSmaller, [Key.LeftBracket], []), (GridLarger, [Key.RightBracket], []), (Snap, [Key.LeftShift, Key.Tab], []),
         (Move, [Key.G], []), (Rotate, [Key.R], []), (Scale, [Key.S], []),
         (ArrowsMove, [Key.LeftShift, Key.G], []), (ArrowsRotate, [Key.LeftShift, Key.R], []), (ArrowsResize, [Key.LeftShift, Key.S], []),
