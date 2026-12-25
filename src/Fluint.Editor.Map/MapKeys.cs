@@ -105,6 +105,9 @@ public sealed class MapKeys
     /// <summary>In Edit mode: the picked faces follow the mouse outwards, or get a smaller face inside.</summary>
     public const string Extrude = "map.edit.extrude", Inset = "map.edit.inset";
 
+    /// <summary>The picked edges, those around the picked faces, or all of a block become round, as much as the mouse says.</summary>
+    public const string Round = "map.edit.round";
+
     private static readonly (string Action, Key[] Main, Key[] Second)[] Defaults =
     [
         (New, [Key.LeftControl, Key.N], []), (Open, [Key.LeftControl, Key.O], []), (Save, [Key.LeftControl, Key.S], []),
@@ -135,7 +138,7 @@ public sealed class MapKeys
         (Walk, [Key.GraveAccent], []), (WalkUp, [Key.Space], []), (WalkDown, [Key.LeftShift], []),
         (Build, [Key.Enter], [Key.KeyPadEnter]), (Cancel, [Key.Escape], []), (EditMode, [Key.Tab], []),
         (Corners, [Key.D1], []), (Edges, [Key.D2], []), (Faces, [Key.D3], []),
-        (Extrude, [Key.E], []), (Inset, [Key.I], [])
+        (Extrude, [Key.E], []), (Inset, [Key.I], []), (Round, [Key.O], [Key.LeftControl, Key.B])
     ];
 
     /// <summary>What the keys were before G, R and S moved, turned and scaled.</summary>

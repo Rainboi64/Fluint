@@ -56,8 +56,7 @@ public abstract class ElementOperation<TRequest>(ILevelQueries queries, ISolidTr
         {
             if (!solid.Topology.Edges.Contains(edge))
             {
-                throw new LevelEditException("unknown_edge", $"{context.Document.NameOf(entity)} has no edge {edge}.",
-                    $"Its edges are {string.Join(", ", solid.Topology.Edges.Take(40))}{(solid.Topology.Edges.Length > 40 ? " …" : "")}.");
+                throw ElementOperations.UnknownEdge(solid, context.Document.NameOf(entity), edge);
             }
 
             vertices.Add(edge.A);
@@ -76,5 +75,15 @@ public abstract class ElementOperation<TRequest>(ILevelQueries queries, ISolidTr
 
         solid.CheckVertices(vertices);
         return vertices;
+    }
+}
+
+internal static class ElementOperations
+{
+    /// <summary>What to say when somebody names an edge that is not there.</summary>
+    public static LevelEditException UnknownEdge(Solid solid, string name, SolidEdge edge)
+    {
+        return new LevelEditException("unknown_edge", $"{name} has no edge {edge}.",
+            $"Its edges are {string.Join(", ", solid.Topology.Edges.Take(40))}{(solid.Topology.Edges.Length > 40 ? " …" : "")}.");
     }
 }

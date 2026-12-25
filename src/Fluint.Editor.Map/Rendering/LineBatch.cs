@@ -5,6 +5,7 @@
 //
 
 using System;
+using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Mathematics;
 
@@ -25,7 +26,7 @@ internal sealed class LineBatch : IDisposable
         _factory = factory;
     }
 
-    public int LineCorners => _lineEntries * 3; // Two entries are one line, and one line is six corners.
+    public int LineCorners => _lineEntries * 3; // Two entries are one line, and one line is six corners. An outline takes the room of two.
 
     public int TriangleCorners
     {
@@ -39,10 +40,6 @@ internal sealed class LineBatch : IDisposable
         TriangleCorners = 0;
     }
 
-    /// <param name="from">One end.</param>
-    /// <param name="to">The other.</param>
-    /// <param name="color">See <see cref="Palette" />.</param>
-    /// <param name="width">In points. One that is less than 0 is the number of <see cref="Scene.EdgeTurns" /> for an edge with the usual width.</param>
     public void Line(Vector3 from, Vector3 to, float color, float width = 1)
     {
         if (_lineEntries + 2 > _ends.Length)
@@ -52,6 +49,13 @@ internal sealed class LineBatch : IDisposable
 
         _ends[_lineEntries++] = new Vector4(from, color);
         _ends[_lineEntries++] = new Vector4(to, width);
+    }
+
+    /// <summary>A line between two faces of something round. It is only drawn in views that see one of the faces and not the other, or, when it is plain, left out like that by drawings.</summary>
+    public void Outline(Vector3 from, Vector3 to, SoftEdge sides, float color, float width = 1)
+    {
+        Line(from, to, color, -width);
+        Line(sides.Left, sides.Right, sides.IsPlain ? 1 : 0, 0); // Not a line, but what the one before it needs.
     }
 
     public void Triangle(Vector3 a, Vector3 b, Vector3 c, Vector4 color)

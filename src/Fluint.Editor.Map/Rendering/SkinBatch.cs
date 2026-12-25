@@ -51,7 +51,7 @@ internal sealed class SkinBatch(IGraphicsFactory factory) : IDisposable
         {
             foreach (var corner in face.Triangles)
             {
-                part.Corners.Add(new Vertex(item.Points[face.Corners[corner]], Vector2.Zero, face.Normal, facts));
+                part.Corners.Add(new Vertex(item.Points[face.Corners[corner]], Vector2.Zero, face.Normals?[corner] ?? face.Normal, facts));
             }
 
             return;
@@ -71,7 +71,7 @@ internal sealed class SkinBatch(IGraphicsFactory factory) : IDisposable
         foreach (var corner in face.Triangles)
         {
             // Images have their first row at the top, and there v grows upwards.
-            part.Corners.Add(new Vertex(item.Points[face.Corners[corner]], new Vector2((float)(places[corner].U - left), (float)(bottom - places[corner].V)), face.Normal, facts));
+            part.Corners.Add(new Vertex(item.Points[face.Corners[corner]], new Vector2((float)(places[corner].U - left), (float)(bottom - places[corner].V)), face.Normals?[corner] ?? face.Normal, facts));
         }
     }
 

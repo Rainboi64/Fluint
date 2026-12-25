@@ -105,6 +105,9 @@ internal static class Icons
     /// <summary>A face inside of a face.</summary>
     public static readonly PanelIcon Inset = new("inset", [Square(0, 0, 7), Square(0, 0, 3), Line((-7, -7), (-3, -3)), Line((7, -7), (3, -3)), Line((7, 7), (3, 3)), Line((-7, 7), (-3, 3))]);
 
+    /// <summary>A block with one round corner, and the corner that was there.</summary>
+    public static readonly PanelIcon Round = new("round", [Loop((-7, -7), (-1, -7), (2.1f, -6.4f), (4.7f, -4.7f), (6.4f, -2.1f), (7, 1), (7, 7), (-7, 7)), Line((3.5f, -7), (7, -7), (7, -3.5f))]);
+
     /// <summary>Two bars on one pin.</summary>
     public static readonly PanelIcon Joint = new("joint", [Line((-8, 5), (-2, 1)), Line((2, 2), (7, 7)), Line((8, -7), (2, -2)), Arc(2.8f, 0, 360)]);
 

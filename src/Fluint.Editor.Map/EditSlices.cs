@@ -75,6 +75,11 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
 
         if (map.Edit.Kind != ElementKind.Faces)
         {
+            if (map.Edit.Kind == ElementKind.Edges)
+            {
+                yield return Follow(map, MapKeys.Round, WheelPlace.DownLeft, Text("round", "Round"));
+            }
+
             yield break;
         }
 

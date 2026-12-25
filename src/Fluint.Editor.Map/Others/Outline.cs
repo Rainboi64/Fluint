@@ -15,7 +15,10 @@ using Fluint.Layer.UI.Panels;
 namespace Fluint.Editor.Map.Others;
 
 /// <summary>The lines around an object, to draw over the finished picture of a view.</summary>
-internal readonly record struct Outline(Vector3[] Points, (int From, int To)[] Edges)
+/// <param name="Points">Their ends.</param>
+/// <param name="Edges">The lines.</param>
+/// <param name="Soft">See <see cref="SceneObject.SoftEdges" />.</param>
+internal readonly record struct Outline(Vector3[] Points, (int From, int To)[] Edges, SoftEdge?[]? Soft = null)
 {
     // Somebody took or built a whole house at once: then there is only one box, around all of it.
     private const int MostLines = 1500;
@@ -33,20 +36,30 @@ internal readonly record struct Outline(Vector3[] Points, (int From, int To)[] E
         }
 
         // The lines of a tree would be thousands, so a copy or something living has a box.
-        return [.. items.Select(item => item.Shape == null ? new Outline(item.Points, item.Edges) : new Outline(item.DrawnBounds.Corners(), BoxEdges))];
+        return [.. items.Select(item => item.Shape == null ? new Outline(item.Points, item.Edges, item.SoftEdges) : new Outline(item.DrawnBounds.Corners(), BoxEdges))];
     }
 
     /// <summary>Without what the view has cut away.</summary>
     public void Draw(IMapPainter painter, CanvasColor color, float width)
     {
         var section = painter.View.Section;
-        foreach (var edge in Edges)
+        for (var i = 0; i < Edges.Length; i++)
         {
-            var (from, to) = (Points[edge.From], Points[edge.To]);
+            var (from, to) = (Points[Edges[i].From], Points[Edges[i].To]);
+            if (Soft?[i] is { IsPlain: false } sides && Sees(painter.View, from, sides.Left) == Sees(painter.View, from, sides.Right))
+            {
+                continue; // Something round goes on here.
+            }
+
             if (section?.Clip(ref from, ref to) != false)
             {
                 painter.Line(from, to, color, width);
             }
+        }
+
+        static bool Sees(MapView view, Vector3 at, Vector3 normal)
+        {
+            return Vector3.Dot(normal, view.IsFlat ? -view.Forward : view.Camera.Position - at) > 0;
         }
     }
 }

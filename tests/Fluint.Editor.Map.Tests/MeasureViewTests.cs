@@ -181,6 +181,7 @@ public sealed class MeasureViewTests : IDisposable
         var (dimension, reading) = Only();
         Assert.Equal((DimensionKind.Angle, 90), (dimension.Kind, Math.Round(reading.Value!.Value, 3)));
         Assert.Equal(1.5, reading.Radius, 3);
+        _map.Press(Key.Escape);
         _map.Session.Selection = LevelSelection.Empty;
         _map.Frame(30);
         _map.Click(LevelView.Front, new(0.75f, 2 - MathF.Sqrt(1.5f * 1.5f - 0.75f * 0.75f), 4));

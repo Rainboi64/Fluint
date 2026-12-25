@@ -331,6 +331,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
     private ExportMesh BuildMesh(Solid solid, Pose pose, Func<string, Vector3, (string Material, MaterialImage? Image)> lookOf)
     {
         var polygons = new List<ExportPolygon>();
+        var shading = SolidShading.Of(solid);
         foreach (var face in solid.Faces)
         {
             var triangles = triangulator.Triangulate(solid, face);
@@ -341,14 +342,15 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             }
 
             var corners = solid.Corners(face);
+            var normals = shading?.NormalsOf(face);
             var (material, image) = lookOf(face.Material, pose.DirectionToWorld(normal).ToVector3());
             polygons.Add(new ExportPolygon(material, normal.ToVector3(),
                 [
-                    .. corners.Select(corner =>
+                    .. corners.Select((corner, i) =>
                     {
                         var texture = face.Mapping.Project(corner, normal, pose);
                         var (u, v) = image?.CoordinateAt(texture) ?? texture;
-                        return new ExportCorner(corner.ToVector3(), new Vector2((float)u, (float)v));
+                        return new ExportCorner(corner.ToVector3(), new Vector2((float)u, (float)v), normals?[i].ToVector3());
                     })
                 ],
                 [.. triangles],

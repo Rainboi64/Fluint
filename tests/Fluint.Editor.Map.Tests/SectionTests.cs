@@ -252,31 +252,26 @@ public sealed class SectionTests : IDisposable
         Do("""{"op":"create_cylinder","name":"round","min":[-1,0,-1],"max":[1,2,1],"sides":48}""");
         Do("""{"op":"create_cylinder","name":"six","min":[3,0,-1],"max":[5,2,1],"sides":6}""");
         _map.Box("box", new Vector3(6, 0, 0), new Vector3(7, 1, 1));
-        Assert.Null(Item("six").Turns);
-        Assert.Null(Item("box").Turns);
+        Assert.Null(Item("six").SoftEdges);
+        Assert.Null(Item("box").SoftEdges);
         Do("""{"op":"rotate","objects":["round"],"axis":"z","degrees":35}""");
         var round = Item("round");
-        var turns = round.Turns!;
-        Assert.Equal(48, turns.Count(turn => turn > 0)); // Not the two circles.
-
-        // Taken apart as the shader does it, both sides look to where the faces look.
-        for (var i = 0; i < turns.Length; i++)
+        var soft = round.SoftEdges!;
+        Assert.Equal(48, soft.Count(edge => edge != null)); // Not the two circles.
+        for (var i = 0; i < soft.Length; i++)
         {
-            var (from, to) = round.Edges[i];
-            if (turns[i] <= 0)
+            if (soft[i] is { } edge)
             {
-                continue;
-            }
+                Assert.True(edge.IsPlain); // Its sides are shaded flat, so only drawings leave them out.
+                var (from, to) = round.Edges[i];
+                var beside = round.Faces.Where(face => face.Corners.Contains(from) && face.Corners.Contains(to)).ToList();
+                Assert.Contains(beside, face => Vector3.Distance(face.Normal, edge.Left) < 1e-5f);
+                Assert.Contains(beside, face => Vector3.Distance(face.Normal, edge.Right) < 1e-5f);
 
-            var number = (int)turns[i] - 1;
-            var (middle, width) = (number / EdgeTurns.Widths / (double)EdgeTurns.Steps * Math.Tau, number % EdgeTurns.Widths / (EdgeTurns.Widths - 1.0) * EdgeTurns.Widest);
-            var along = Vector3.Normalize(round.Points[to] - round.Points[from]);
-            var across = Vector3.Normalize(Vector3.Cross(along, Math.Abs(along.Y) < EdgeTurns.Upright ? Vector3.UnitY : Vector3.UnitX));
-            var up = Vector3.Cross(along, across);
-            foreach (var angle in (double[])[middle - width, middle + width])
-            {
-                var side = across * (float)Math.Cos(angle) + up * (float)Math.Sin(angle);
-                Assert.Contains(round.Faces, face => face.Corners.Contains(from) && face.Corners.Contains(to) && Vector3.Distance(face.Normal, side) < 2e-3f);
+                // Both sides are packed, and the second one says too who leaves it out.
+                var line = new SceneEdge(round.Points[from], round.Points[to], false, edge);
+                Assert.True(Vector3.Distance(edge.Left, PackedNormal.Read(line.From.W - SceneEdge.Soft)) < 1e-3f);
+                Assert.True(line.To.W < 0 && Vector3.Distance(edge.Right, PackedNormal.Read(-1 - line.To.W)) < 1e-3f);
             }
         }
     }

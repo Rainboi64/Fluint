@@ -35,7 +35,7 @@ internal sealed record CatchShape(bool[] IsEdge, bool[] HasMiddle, bool[] IsCorn
     private static CatchShape Make(Solid solid, IRoundEdges? rounds)
     {
         var edges = solid.Topology.Edges;
-        var turns = EdgeTurns.Of(solid, Pose.Identity);
+        var round = SmoothForm.Of(solid).Edges.ToHashSet();
         var isEdge = new bool[edges.Length];
         var places = new Dictionary<int, int>(solid.Vertices.Length);
         for (var i = 0; i < solid.Vertices.Length; i++)
@@ -46,7 +46,7 @@ internal sealed record CatchShape(bool[] IsEdge, bool[] HasMiddle, bool[] IsCorn
         var ways = new List<(int Edge, Double3 Way, double Length)>[solid.Vertices.Length];
         for (var i = 0; i < edges.Length; i++)
         {
-            isEdge[i] = turns == null || turns[i] <= 0;
+            isEdge[i] = !round.Contains(i);
             if (!isEdge[i])
             {
                 continue;
@@ -71,7 +71,7 @@ internal sealed record CatchShape(bool[] IsEdge, bool[] HasMiddle, bool[] IsCorn
                 for (var b = a + 1; b < ways[i].Count; b++)
                 {
                     var (one, other) = (ways[i][a], ways[i][b]);
-                    if (-Double3.Dot(one.Way, other.Way) is > EdgeTurns.Roundest and < EdgeTurns.Flattest && Math.Max(one.Length, other.Length) < Math.Min(one.Length, other.Length) * Longer)
+                    if (-Double3.Dot(one.Way, other.Way) is > SmoothForm.Roundest and < SmoothForm.Flattest && Math.Max(one.Length, other.Length) < Math.Min(one.Length, other.Length) * Longer)
                     {
                         isCorner[i] = hasMiddle[one.Edge] = hasMiddle[other.Edge] = false;
                     }
@@ -79,10 +79,10 @@ internal sealed record CatchShape(bool[] IsEdge, bool[] HasMiddle, bool[] IsCorn
             }
         }
 
-        return new CatchShape(isEdge, hasMiddle, isCorner, [.. CentersOf(solid, turns, rounds)]);
+        return new CatchShape(isEdge, hasMiddle, isCorner, [.. CentersOf(solid, round, rounds)]);
     }
 
-    private static List<CatchCenter> CentersOf(Solid solid, float[]? turns, IRoundEdges? rounds)
+    private static List<CatchCenter> CentersOf(Solid solid, HashSet<int> soft, IRoundEdges? rounds)
     {
         var found = new List<CatchCenter>();
         foreach (var round in rounds?.Of(solid, Pose.Identity) ?? [])
@@ -96,13 +96,10 @@ internal sealed record CatchShape(bool[] IsEdge, bool[] HasMiddle, bool[] IsCorn
 
         // One of the many sides of something round is no face that anybody sees.
         var small = new HashSet<int>();
-        for (var i = 0; i < turns?.Length; i++)
+        if (soft.Count > 0)
         {
-            if (turns[i] > 0)
-            {
-                var edge = solid.Topology.Edges[i];
-                small.UnionWith(solid.Topology.HalfEdges.Where(half => new SolidEdge(half.From, half.To) == edge).Select(half => half.FaceId));
-            }
+            var edges = soft.Select(edge => solid.Topology.Edges[edge]).ToHashSet();
+            small.UnionWith(solid.Topology.HalfEdges.Where(half => edges.Contains(new SolidEdge(half.From, half.To))).Select(half => half.FaceId));
         }
 
         foreach (var face in solid.Faces.Where(face => !small.Contains(face.Id)))
