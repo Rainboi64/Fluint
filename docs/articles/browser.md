@@ -80,8 +80,8 @@ Measured on an Apple M4 with Chrome and .NET 11.0.1, on the same computer that s
 | | Interpreted | Compiled ahead | Desktop |
 |---|---|---|---|
 | Sent to the browser | 7.0 MB | 16 MB | |
-| Until the first picture | 0.7 to 1.0 s | 0.9 to 1.0 s | |
-| Work for one frame of the block | 1.6 to 2.7 ms | 1.4 ms | |
+| Until the first picture | 1.2 s | 1.5 s | |
+| Work for one frame of the block | 3 ms | 1.8 ms | |
 | BepuPhysics, one step with 1000 boxes that touch | 29 to 33 ms | 14 ms, without SIMD | 0.66 ms, one thread |
 | Roslyn, first small module, then each one more | 480 ms, 65 to 100 ms | 400 ms, 15 to 21 ms | 1000 to 2000 ms, 46 to 82 ms |
 
