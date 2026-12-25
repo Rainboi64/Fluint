@@ -41,6 +41,20 @@ public sealed record ScriptDocument
         init;
     }
 
+    /// <summary>
+    ///     The name of the grid, or empty for one that only this script has. A grid with a name belongs to the level: when the level or
+    ///     another script has brought it already, that one is used, and <see cref="Grid" /> only says what it is when nobody has. Without
+    ///     <see cref="Grid" />, somebody else has to bring it.
+    /// </summary>
+    public string GridName
+    {
+        get;
+        init;
+    } = "";
+
+    /// <summary>Whether it has cells.</summary>
+    public bool HasGrid => Grid != null || GridName.Length > 0;
+
     /// <summary>Sorted by name, like all that follows.</summary>
     public ImmutableArray<ScriptVariable> Variables
     {
@@ -96,6 +110,17 @@ public enum ScriptPer
 /// <param name="Default">What it starts with, as JSON, or null.</param>
 public sealed record ScriptVariable(string Name, string Type, ScriptPer Per = ScriptPer.Script, string? Default = null)
 {
+    /// <summary>
+    ///     Whether it belongs to the level and not to the script. All scripts of the level that have a shared variable of this name mean
+    ///     the same one. The script brings it along when it is not there yet. See <see cref="ILevelScripts" /> for what happens when
+    ///     several change it.
+    /// </summary>
+    public bool IsShared
+    {
+        get;
+        init;
+    }
+
     /// <summary>Whether it can be set from outside.</summary>
     public bool IsSetting
     {

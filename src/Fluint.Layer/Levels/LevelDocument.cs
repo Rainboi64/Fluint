@@ -47,6 +47,7 @@ public sealed class LevelDocument
     {
         Registry = new Registry(peerId);
         Growths = new LevelGrowths(this);
+        Values = new LevelValues(this);
 
         // The registry belongs to this document alone, so both are collected together.
         Registry.ChangeEmitted += (in Change _) => Revision++;
@@ -106,6 +107,12 @@ public sealed class LevelDocument
 
     /// <summary>What the living objects in this level have grown into. Like <see cref="Prefabs" />, it is not part of the level.</summary>
     public LevelGrowths Growths
+    {
+        get;
+    }
+
+    /// <summary>The values that scripts share in this level, and what they are now.</summary>
+    public LevelValues Values
     {
         get;
     }
@@ -211,10 +218,16 @@ public sealed class LevelDocument
     /// <summary>Every object, oldest first (objects made in one sitting are in creation order).</summary>
     public IReadOnlyList<Entity> Objects()
     {
-        return Everything().Where(entity => !Registry.Has<MaterialLook>(entity)).ToList();
+        return Everything().Where(entity => !IsSetting(entity)).ToList();
     }
 
-    /// <summary>The objects and what else is saved with the level: the colours of materials.</summary>
+    /// <summary>Whether this is saved with the level but no object in it: the colour of a material, or a shared value with its grid and its cells.</summary>
+    public bool IsSetting(Entity entity)
+    {
+        return Registry.Has<MaterialLook>(entity) || Registry.Has<SharedCells>(entity) || Registry.Has<SharedValue>(entity) || Registry.Has<SharedGrid>(entity);
+    }
+
+    /// <summary>The objects and what else is saved with the level, see <see cref="IsSetting" />.</summary>
     public IReadOnlyList<Entity> Everything()
     {
         var objects = new List<(StableId Id, Entity Entity)>();
@@ -241,6 +254,9 @@ public sealed class LevelDocument
     {
         return Registry.TryGet<ObjectName>(entity, out var name) ? name.Value
             : Registry.TryGet<MaterialLook>(entity, out var look) ? $"material {look.Material}"
+            : Registry.TryGet<SharedValue>(entity, out var value) ? $"value {value.Name}"
+            : Registry.TryGet<SharedGrid>(entity, out var grid) ? $"grid {grid.Name}"
+            : Registry.TryGet<SharedCells>(entity, out var cells) ? $"cells of {cells.Value}"
             : IdOf(entity).ToString();
     }
 
@@ -254,7 +270,9 @@ public sealed class LevelDocument
             : Registry.Has<LayerMarker>(entity) ? LevelObjectKind.Layer
             : Registry.Has<Joint>(entity) ? LevelObjectKind.Joint
             : Registry.Has<EntityClass>(entity) ? LevelObjectKind.Entity
+            : Registry.Has<HeightSurface>(entity) ? LevelObjectKind.Surface
             : Registry.Has<MaterialLook>(entity) ? LevelObjectKind.Material
+            : IsSetting(entity) ? LevelObjectKind.Value
             : LevelObjectKind.Other;
     }
 
@@ -432,6 +450,11 @@ public sealed class LevelDocument
             var own = PiecesOf(entity).Select(piece => piece.Bounds()).Aggregate((LevelBounds?)null, LevelBounds.Union);
             var all = Registry.Has<ByHand>(entity) ? own : MembersOf(entity).Select(BoundsOf).Aggregate(own, LevelBounds.Union);
             return all ?? (Registry.Has<Grown>(entity) ? new LevelBounds(PoseOf(entity).Position, PoseOf(entity).Position) : null);
+        }
+
+        if (Registry.Has<HeightSurface>(entity))
+        {
+            return Values.SurfaceOf(entity)?.Bounds;
         }
 
         if (!Registry.Has<PrefabLink>(entity) && TryGetSolid(entity, out var solid))

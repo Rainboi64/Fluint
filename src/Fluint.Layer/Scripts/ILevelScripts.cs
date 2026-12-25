@@ -25,6 +25,11 @@ namespace Fluint.Layer.Scripts;
 ///         <b>Copies.</b> A script in a prefab sees and moves the objects of its own copy, and everything outside of copies. What is in other copies it cannot reach. It can
 ///         tell them something.
 ///     </para>
+///     <para>
+///         <b>Shared values.</b> A variable that belongs to the level is the same one for all scripts that name it, also in copies. All of them see what it was before the moment. At its end first
+///         everybody's settings are carried out, in the order above, so the last one counts; then everything that was added is added up on top of that; then the limits of the
+///         value count. So two that add do not have to know of each other.
+///     </para>
 /// </remarks>
 [Initialization(InitializationMethod.Singleton)]
 public interface ILevelScripts : IModule, IMover
@@ -46,6 +51,12 @@ public interface ILevelScripts : IModule, IMover
 
     /// <summary>Whether a script is on an object of the level, or on one in a copy of a prefab.</summary>
     bool IsOn(LevelDocument document, string path);
+
+    /// <summary>The values that belong to the level, those that it has and those that its scripts bring, each with everybody who reads or changes it. Sorted by name.</summary>
+    IReadOnlyList<SharedValueReport> ValuesOf(LevelDocument document);
+
+    /// <summary>The grids that belong to the level, those that it has and those that its scripts bring. Sorted by name.</summary>
+    IReadOnlyList<SharedGrid> GridsOf(LevelDocument document);
 
     /// <summary>Which way a script went while the level plays, as <see cref="IScriptRunner.Watch" /> says it for a run.</summary>
     /// <param name="document">The level.</param>
@@ -78,6 +89,24 @@ public interface ILevelScripts : IModule, IMover
 /// <param name="Value">What it is now, as JSON. Null for the default.</param>
 /// <param name="IsOwn">Whether it was set here, and not in the prefab or in the script.</param>
 public sealed record ActorSetting(string Object, int Number, string Script, ScriptVariable Variable, string? Value, bool IsOwn);
+
+/// <summary>A value that belongs to a level, and who has to do with it.</summary>
+/// <param name="Value">What it is.</param>
+/// <param name="IsInLevel">Whether the level has it. Otherwise only scripts bring it.</param>
+/// <param name="Now">What it is now, as JSON, or at rest what it starts with. For one that cells have, null.</param>
+/// <param name="Cells">For one that cells have: in how many of them it is something else than nothing.</param>
+/// <param name="Users">In the order in which they run, which is the order in which settings count.</param>
+/// <param name="Problems">What does not fit together, for example two scripts that mean different things by the name.</param>
+public sealed record SharedValueReport(SharedValue Value, bool IsInLevel, string? Now, int Cells, IReadOnlyList<SharedValueUser> Users, IReadOnlyList<FlowProblem> Problems);
+
+/// <summary>A script that has to do with a shared value.</summary>
+/// <param name="Script">The file.</param>
+/// <param name="Object">The object of the level that it is on, or the copy that this is in. For a material the surface that is made of it.</param>
+/// <param name="Name">The name of that.</param>
+/// <param name="Reads">Whether it reads it.</param>
+/// <param name="Sets">Whether it sets it. The last one that does counts.</param>
+/// <param name="Adds">Whether it adds to it.</param>
+public sealed record SharedValueUser(string Script, StableId Object, string Name, bool Reads, bool Sets, bool Adds);
 
 /// <param name="Actors">In the order in which they run.</param>
 public sealed record ActorReport(IReadOnlyList<ActorStatus> Actors);

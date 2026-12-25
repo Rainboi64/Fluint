@@ -43,6 +43,13 @@ public sealed record CheckedScript
         init;
     }
 
+    /// <summary>See <see cref="ScriptDocument.GridName" />.</summary>
+    public string GridName
+    {
+        get;
+        init;
+    } = "";
+
     public required ImmutableArray<CheckedVariable> Variables
     {
         get;
@@ -112,7 +119,14 @@ public sealed record CheckedVariable(string Name, ScriptType Type, ScriptPer Per
         init;
     }
 
-    /// <summary>For one that cells have: which layer of the grid. Otherwise -1.</summary>
+    /// <summary>See <see cref="ScriptVariable.IsShared" />. One that cells have is in no layer of the grid of the script.</summary>
+    public bool IsShared
+    {
+        get;
+        init;
+    }
+
+    /// <summary>For one that only cells of this script have: which layer of the grid. Otherwise -1.</summary>
     public int Layer
     {
         get;
@@ -148,6 +162,13 @@ public sealed record CheckedEvent(string Name, ScriptEach Each, MethodInfo Next,
         get;
         init;
     } = [];
+
+    /// <summary>See <see cref="ScriptEventAttribute.Near" />: the variable in <see cref="CheckedScript.Variables" />, or -1 for every cell.</summary>
+    public int Near
+    {
+        get;
+        init;
+    } = -1;
 
     /// <summary>See <see cref="ScriptEventAttribute.Repeats" />.</summary>
     public bool Repeats

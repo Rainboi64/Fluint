@@ -6,6 +6,7 @@
 
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
@@ -128,6 +129,8 @@ public sealed class LevelMotion
     private readonly HashSet<Entity> _covered = [];
     private readonly Dictionary<Entity, MovingPart> _partOf = [];
     private readonly SortedDictionary<int, StageThing> _things = [];
+    private readonly Dictionary<string, LevelField> _fields = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
 
     private List<Touch> _touches = [], _touchesBefore = [];
 
@@ -191,6 +194,25 @@ public sealed class LevelMotion
 
     /// <summary>What is only there while the level runs, by number. See <see cref="StageThing" />.</summary>
     public IReadOnlyCollection<StageThing> Things => _things.Values;
+
+    /// <summary>What the values of cells are while the level runs, by their names. Ask <see cref="LevelValues" />, which also knows them when it does not run.</summary>
+    public IReadOnlyDictionary<string, LevelField> Fields => _fields;
+
+    /// <summary>What the values are that the level has one of, as JSON, by their names, while it runs.</summary>
+    public IReadOnlyDictionary<string, string> Values => _values;
+
+    /// <summary>Puts the cells of a value there. Only for the mover that calculates them; from then on it changes them and says so to the field itself.</summary>
+    public void Put(LevelField field)
+    {
+        _fields[field.Name] = field;
+        PartsVersion++;
+    }
+
+    /// <summary>Says what a value is that the level has one of. Only for the mover that calculates it.</summary>
+    public void Put(string value, string json)
+    {
+        _values[value] = json;
+    }
 
     /// <summary>Whether anybody wants to know about <see cref="Touches" />. Nobody has to notice them otherwise.</summary>
     public bool AreTouchesWanted
@@ -286,6 +308,8 @@ public sealed class LevelMotion
         _partOf.Clear();
         _covered.Clear();
         _things.Clear();
+        _fields.Clear();
+        _values.Clear();
         _touches.Clear();
         _touchesBefore.Clear();
         AreTouchesWanted = false;
@@ -326,6 +350,11 @@ public sealed class LevelMotion
         foreach (var thing in _things.Values)
         {
             moved += thing.Version;
+        }
+
+        foreach (var field in _fields.Values)
+        {
+            moved += field.Version;
         }
 
         if (moved != _moved)

@@ -150,6 +150,16 @@ public sealed class ScriptEventAttribute(string name, string description, [Calle
         set;
     }
 
+    /// <summary>
+    ///     For an event for every cell: the name of its input that names a variable of cells, or empty. When somebody sets that input, the
+    ///     event only runs where a cell has something or touches one that does, and what is empty costs next to nothing.
+    /// </summary>
+    public string Near
+    {
+        get;
+        set;
+    } = "";
+
     /// <summary>For a living thing: what it grows from.</summary>
     public StrokeKind[] Grows
     {

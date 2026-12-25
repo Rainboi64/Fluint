@@ -72,12 +72,13 @@ Branch ──▶ Make a block ──▶ If Steps left more than 0 ──yes─�
 | `fluint_script` | the version of the form |
 | `about` | what it does |
 | `beat` | seconds between two beats, 1 when it is not there |
-| `grid` | for cells: `size` (to the east, up, to the south), `at` (the lowest corner), `cell` (metres), `edge` (`empty`, or `wrap`: what leaves on one side comes in on the other) |
+| `grid` | for cells: `size` (to the east, up, to the south), `at` (the lowest corner), `cell` (metres), `edge` (`empty`, or `wrap`: what leaves on one side comes in on the other). With a `name` it belongs to the level, see [Shared values](shared-values.md) |
 
 | Variable | |
 |---|---|
 | `variable`, `type` | the name, and one of the [types](#types) |
 | `per` | nothing for one value for the whole script; `cell` for one in every cell; `run` for one that every run of an event or a function has for itself |
+| `of` | `level` when it belongs to the level, and all scripts that name it mean the same one: [Shared values](shared-values.md) |
 | `default` | what it starts with |
 | `setting` | whether it can be set from outside, as with `script-start --settings`, with `min`, `max` and `about` |
 

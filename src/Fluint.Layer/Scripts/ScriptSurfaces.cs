@@ -86,7 +86,7 @@ public static class ScriptSurfaces
     }
 }
 
-/// <summary>A point that a surface is calculated for. See <see cref="ScriptSurfaces.Takes" />.</summary>
+/// <summary>A point that a surface is calculated for. See <see cref="ScriptSurfaces.Takes" />. What it reads of the level is asked for by <see cref="At" />.</summary>
 public readonly record struct ScriptPoint(Vector3 At, Vector2 On, Vector3 Facing, double Time = 0);
 
 /// <summary>What a point looks like. See <see cref="ScriptSurfaces.Gives" />.</summary>
@@ -114,7 +114,7 @@ public interface IScriptShaders : IModule
 ///     GLSL without a <c>#version</c>. It has the function <c>void script_surface(vec3 at, vec3 on, vec3 facing, float time, out vec3 color,
 ///     out float roughness, out float metalness, out float bumps, out float glow, out float transparency)</c>. The colour is an amount
 ///     of light. Every other name in it starts with <c>script_</c>. Whoever uses it declares before it the array
-///     <c>vec4 script_settings[]</c> and for each image a <c>sampler2D script_image0</c>, <c>script_image1</c> and so on, that repeats.
+///     <c>vec4 script_settings[]</c>, the array <c>float script_shared[]</c> with what <see cref="Shared" /> are at the point, and for each image a <c>sampler2D script_image0</c>, <c>script_image1</c> and so on, that repeats.
 /// </param>
 /// <param name="Settings">The settings by their place in the array. See <see cref="ScriptSurfaces.ToShader" />.</param>
 /// <param name="Images">Paths of pictures in the project, by their number.</param>
@@ -125,6 +125,16 @@ public sealed record ScriptShader(string Text, ImmutableArray<ScriptShaderSettin
 
     /// <summary>How many images a surface can have.</summary>
     public const int MostImages = 4;
+
+    /// <summary>How many values of the level a surface can read.</summary>
+    public const int MostShared = 8;
+
+    /// <summary>The values of the level that it reads, by their place in the array. What has no such value is given their default.</summary>
+    public ImmutableArray<ScriptShaderValue> Shared
+    {
+        get;
+        init;
+    } = [];
 
     /// <summary>Whether it changes all the time.</summary>
     public bool UsesTime
@@ -153,6 +163,11 @@ public sealed record ScriptShader(string Text, ImmutableArray<ScriptShaderSettin
 /// <param name="Default">What it is when nobody says anything, as in <see cref="ScriptSurfaces.ToShader" />.</param>
 public sealed record ScriptShaderSetting(string Name, ScriptType Type, Vector4 Default);
 
+/// <param name="Name">The name of the value.</param>
+/// <param name="Default">What it is where nobody has it. A truth is 1 or 0.</param>
+/// <param name="IsPerCell">Whether every cell of a grid has one, or the level one for all.</param>
+public sealed record ScriptShaderValue(string Name, float Default, bool IsPerCell);
+
 /// <summary>Calculates surfaces in .NET: for pictures without a graphics card, for exports, and to compare.</summary>
 [Initialization(InitializationMethod.Singleton)]
 public interface IScriptSurfaces : IModule
@@ -160,9 +175,10 @@ public interface IScriptSurfaces : IModule
     /// <param name="script">One with a <see cref="CheckedScript.Surface" />.</param>
     /// <param name="settings">Values for its settings as JSON, checked before. The others have their defaults.</param>
     /// <param name="imageOf">Gives the picture at a path, or null when it is not there. Such a picture is white.</param>
+    /// <param name="valueOf">Says what a value of the level is at a place, or null where nobody has it. Without this they all have their default.</param>
     /// <returns>It holds code of modules, so do not keep it longer than those stay. Many threads can use it at once.</returns>
     /// <exception cref="FlowException">It becomes too much code.</exception>
-    ScriptLooks Compile(CheckedScript script, PropertyMap settings, Func<string, ImagePixels?> imageOf);
+    ScriptLooks Compile(CheckedScript script, PropertyMap settings, Func<string, ImagePixels?> imageOf, Func<string, Vector3, double?>? valueOf = null);
 }
 
 /// <summary>Calculates what many points look like. There are as many looks as points.</summary>

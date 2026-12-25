@@ -132,5 +132,11 @@ public enum LevelObjectKind
     Piece,
 
     /// <summary>Joins two parts of a machine. See <see cref="Machines.Joint" />.</summary>
-    Joint
+    Joint,
+
+    /// <summary>A smooth surface over a flat grid. See <see cref="HeightSurface" />.</summary>
+    Surface,
+
+    /// <summary>Not a thing in the level but a value that scripts share, its grid or some of its cells. <see cref="LevelDocument.Objects" /> leaves it out.</summary>
+    Value
 }
