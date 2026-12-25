@@ -707,6 +707,11 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
     private List<((string Event, string Box) Key, bool IsShown)> Shown(List<(EventCode Event, int From, int To)> events, List<FlowRequest> requests)
     {
         var shown = new List<((string Event, string Box) Key, bool IsShown)>();
+        if (_shown.Count == 0 && !_hasVanished && !_parts.Exists(part => part.Shows.Count > 0))
+        {
+            return shown;
+        }
+
         foreach (var (one, from, to) in events)
         {
             var shapes = new Dictionary<string, List<FlowShape>>(StringComparer.Ordinal);

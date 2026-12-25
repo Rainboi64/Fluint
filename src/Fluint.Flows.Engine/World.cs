@@ -408,6 +408,13 @@ internal sealed class World
             return decision;
         }
 
+        // By far the most common: a script on an object moves it. There is nothing to compare it with.
+        if (requests is [{ Kind: FlowRequestKind.Move, NeedsRoom: false } only] && Find(only.Block) != null && !_held.ContainsKey(only.Block))
+        {
+            decision.Moves.Add(new Candidate(0, 0, only));
+            return decision;
+        }
+
         var best = new Dictionary<(int Block, FlowRequestKind Kind, string What), Candidate>();
         var places = new List<Candidate>();
         for (var i = 0; i < requests.Count; i++)

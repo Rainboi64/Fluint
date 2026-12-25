@@ -346,6 +346,15 @@ Millions of cells in a second, on a Mac with 10 cores that was busy with other w
 
 The simple loop is what one writes first, and it looks at every neighbour of every cell. A script is faster than that because counting neighbours is made with care in C# (`ScriptCells`). Whoever writes the whole rule with the same care is 3 to 5 times faster than a script on one core.
 
+Scripts on objects, in milliseconds. A step is 1/120 of a second. `fluint-queue --alone dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --scripts` measures again.
+
+| | Play | one step, usually | one step, 95 of 100 | one picture |
+|---|---|---|---|---|
+| 1,000 objects, and the script of each moves it in every step | 139 | 4.3 | 5.2 | 0.3 |
+| 100 copies of the door prefab, and people who walk through | 96 | 0.02 | 1.5 | 0.01 |
+
+At 60 pictures a second the first one needs 8.5 ms for every picture, a little more than the 8 ms that a level gets, so it plays slightly slower than real time. With a beat of 0.1 seconds the same objects have work in only one of 12 steps.
+
 ## Parts
 
 | Contract in `Fluint.Layer.Scripts` | Does |
