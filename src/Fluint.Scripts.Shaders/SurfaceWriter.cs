@@ -10,7 +10,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Text;
-using Fluint.Layer.Flows;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Shaders;
@@ -30,7 +30,7 @@ internal sealed class SurfaceWriter(CheckedScript script)
 
     private readonly Dictionary<int, long> _done = [];
     private readonly List<string> _images = [];
-    private readonly List<FlowProblem> _problems = [];
+    private readonly List<ScriptProblem> _problems = [];
     private readonly HashSet<(string, string)> _said = [];
     private readonly List<int> _settings = [];
     private readonly List<int> _shared = [];
@@ -40,7 +40,7 @@ internal sealed class SurfaceWriter(CheckedScript script)
 
     private CheckedFunction Surface => script.Functions[script.Surface];
 
-    public ScriptShader? Write(out IReadOnlyList<FlowProblem> problems)
+    public ScriptShader? Write(out IReadOnlyList<ScriptProblem> problems)
     {
         problems = _problems;
         var work = Function(script.Surface);
@@ -95,7 +95,7 @@ internal sealed class SurfaceWriter(CheckedScript script)
     {
         if (_said.Add((box, message)))
         {
-            _problems.Add(new FlowProblem(box, message, hint));
+            _problems.Add(new ScriptProblem(box, message, hint));
         }
     }
 

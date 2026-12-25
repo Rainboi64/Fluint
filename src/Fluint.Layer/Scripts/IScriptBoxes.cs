@@ -10,9 +10,9 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 
 namespace Fluint.Layer.Scripts;
 
@@ -225,8 +225,8 @@ public interface IScript
         get;
     }
 
-    /// <exception cref="FlowException">The script has no grid.</exception>
-    FlowGridInfo Grid
+    /// <exception cref="ScriptException">The script has no grid.</exception>
+    CellGridInfo Grid
     {
         get;
     }
@@ -250,7 +250,7 @@ public interface IScript
     }
 
     /// <summary>An object as it was before this moment, or null when it is gone.</summary>
-    FlowObject? Find(ScriptBlock block);
+    WorldObject? Find(ScriptBlock block);
 
     /// <summary>The objects in a part of the level, in a fixed order. One that only touches is not in it.</summary>
     ScriptList<ScriptBlock> BlocksIn(LevelBounds bounds, ScriptBlock except = default);

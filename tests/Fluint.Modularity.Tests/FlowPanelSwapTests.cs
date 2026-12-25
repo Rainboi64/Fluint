@@ -11,9 +11,9 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Fluint.Layer.Diagnostics;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Playing;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.VirtualFileSystem;
@@ -31,7 +31,7 @@ public class FlowPanelSwapTests
 {
     private const string Panel = "Fluint.Flows.Panel";
     private const string Editor = "Fluint.Flows.Editor";
-    private const string Engine = "Fluint.Flows.Engine";
+    private const string Engine = "Fluint.Scripts.Playing";
     private const string Path = "flows/a.flow";
 
     private static Lab CreateLab(LevelWorkspace workspace)
@@ -65,11 +65,11 @@ public class FlowPanelSwapTests
     private static string Box(string settings)
     {
         return $$"""
-                 [Fluint.Layer.Flows.FlowNode("test-own", "Mine.")]
-                 [Fluint.Layer.Flows.In<Fluint.Layer.Flows.Thing>("in")]
-                 public sealed class Own : Fluint.Layer.Flows.FlowNode<Own.Options>
+                 [Fluint.Layer.Playing.FlowNode("test-own", "Mine.")]
+                 [Fluint.Layer.Playing.In<Fluint.Layer.Playing.Thing>("in")]
+                 public sealed class Own : Fluint.Layer.Playing.FlowNode<Own.Options>
                  {
-                     protected override void Run(Fluint.Layer.Flows.IFlow flow, Options settings) { }
+                     protected override void Run(Fluint.Layer.Playing.IFlow flow, Options settings) { }
                      public sealed class Options { {{settings}} }
                  }
                  """;

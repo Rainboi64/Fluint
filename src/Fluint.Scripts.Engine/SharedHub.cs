@@ -7,9 +7,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -20,7 +20,7 @@ namespace Fluint.Scripts.Engine;
 ///     through them in the order of the scripts: first what they set, so that the last one counts, then what they add. It does that part by part, each with one core, so the result is the
 ///     same on any number of them.
 /// </remarks>
-internal sealed class SharedHub(LevelDocument document, IFlowGridFactory grids, IFlowScheduler scheduler, FlowLimits limits, int cores)
+internal sealed class SharedHub(LevelDocument document, ICellGridFactory grids, ICoreScheduler scheduler, RunLimits limits, int cores)
 {
     private readonly Dictionary<string, (SharedGrid Grid, string Who)> _grids = new(StringComparer.Ordinal);
     private readonly List<SharedBuffer> _free = [];
@@ -75,7 +75,7 @@ internal sealed class SharedHub(LevelDocument document, IFlowGridFactory grids, 
 
     /// <summary>The grid of a script: that of the level, or the one that it brings when there is none of the name.</summary>
     /// <returns>Null when nobody has brought it.</returns>
-    public FlowGridInfo? GridFor(CheckedScript script, string who)
+    public CellGridInfo? GridFor(CheckedScript script, string who)
     {
         if (script.GridName.Length == 0)
         {
@@ -98,7 +98,7 @@ internal sealed class SharedHub(LevelDocument document, IFlowGridFactory grids, 
 
     /// <summary>Finds the values that a script shares, and brings those that are not there yet.</summary>
     /// <returns>What does not fit together, or null.</returns>
-    public FlowProblem? Bring(CheckedScript script, string who, out SharedLinks? links)
+    public ScriptProblem? Bring(CheckedScript script, string who, out SharedLinks? links)
     {
         links = null;
         if (script.GridName.Length == 0 && !script.Variables.Any(variable => variable.IsShared))
@@ -110,13 +110,13 @@ internal sealed class SharedHub(LevelDocument document, IFlowGridFactory grids, 
         var grid = GridFor(script, who);
         if (script.GridName.Length > 0 && grid == null)
         {
-            return new FlowProblem("", $"Nobody has brought the grid \"{script.GridName}\".",
+            return new ScriptProblem("", $"Nobody has brought the grid \"{script.GridName}\".",
                 $"{(_grids.Count == 0 ? "The level has no grids." : $"There are {string.Join(", ", _grids.Keys.Order(StringComparer.Ordinal))}.")} Make it with the operation set_grid of level-edit, or give the grid of the script a size.");
         }
 
         if (grid != null && grid.CellCount > limits.Cells)
         {
-            return new FlowProblem("", $"The grid \"{script.GridName}\" has {grid.CellCount} cells. At most {limits.Cells} are allowed.", "The limit is in the settings of flows.");
+            return new ScriptProblem("", $"The grid \"{script.GridName}\" has {grid.CellCount} cells. At most {limits.Cells} are allowed.", "The limit is in the settings of flows.");
         }
 
         var uses = SharedUses.Of(script);
@@ -138,13 +138,13 @@ internal sealed class SharedHub(LevelDocument document, IFlowGridFactory grids, 
 
             if (value.Type != variable.Type || value.Field == null != !isPerCell)
             {
-                return value.Conflicts[who] = new FlowProblem(variable.Name, $"\"{variable.Name}\" is {What(value.Type, value.Value.Grid.Length > 0)} in {value.Who}, and {What(variable.Type, isPerCell)} in {who}.",
+                return value.Conflicts[who] = new ScriptProblem(variable.Name, $"\"{variable.Name}\" is {What(value.Type, value.Value.Grid.Length > 0)} in {value.Who}, and {What(variable.Type, isPerCell)} in {who}.",
                     "Give one of them another name, or both the same type.");
             }
 
             if (isPerCell && (uses[i] & (SharedUse.Sets | SharedUse.Adds)) != 0 && value.Value.Grid != script.GridName)
             {
-                return new FlowProblem(variable.Name, $"The cells of the grid \"{value.Value.Grid}\" have \"{variable.Name}\", and {who} calculates in the grid \"{script.GridName}\". It can read it, but not change it.",
+                return new ScriptProblem(variable.Name, $"The cells of the grid \"{value.Value.Grid}\" have \"{variable.Name}\", and {who} calculates in the grid \"{script.GridName}\". It can read it, but not change it.",
                     $"Let the script use the grid \"{value.Value.Grid}\".");
             }
 
@@ -161,13 +161,13 @@ internal sealed class SharedHub(LevelDocument document, IFlowGridFactory grids, 
         }
     }
 
-    internal IFlowGridStore Empty(FlowGridInfo info)
+    internal ICellGridStore Empty(CellGridInfo info)
     {
         return grids.Create(info);
     }
 
     /// <summary>The cells of a value, made when somebody asks for the first time.</summary>
-    public IFlowGridStore StoreOf(HubValue value)
+    public ICellGridStore StoreOf(HubValue value)
     {
         if (value.Store is { } known)
         {
@@ -235,9 +235,9 @@ internal sealed class SharedHub(LevelDocument document, IFlowGridFactory grids, 
         return found ?? (IReadOnlyList<HeightField>)[];
     }
 
-    private static FlowLayerInfo LayerOf(HubValue value)
+    private static GridLayerInfo LayerOf(HubValue value)
     {
-        return new FlowLayerInfo(value.Name, value.Type == ScriptTypes.Truth ? FlowLayerType.Small : value.Type == ScriptTypes.Whole ? FlowLayerType.Whole : FlowLayerType.Number);
+        return new GridLayerInfo(value.Name, value.Type == ScriptTypes.Truth ? GridLayerType.Small : value.Type == ScriptTypes.Whole ? GridLayerType.Whole : GridLayerType.Number);
     }
 
     /// <summary>What a script in this grid sees of a value.</summary>
@@ -252,7 +252,7 @@ internal sealed class SharedHub(LevelDocument document, IFlowGridFactory grids, 
     }
 
     /// <summary>For a view in another grid: what is in the middle of each of its cells.</summary>
-    internal void Look(HubValue value, IFlowGridStore into)
+    internal void Look(HubValue value, ICellGridStore into)
     {
         StoreOf(value);
         var (field, info, target) = (value.Cells!, into.Info, into.CellsOf(0));
@@ -667,7 +667,7 @@ internal sealed class HubValue(SharedValue value, ScriptType type, string who)
     } = -1;
 
     /// <summary>For one that cells have, and null before somebody has asked for them.</summary>
-    public IFlowGridStore? Store
+    public ICellGridStore? Store
     {
         get;
         set;
@@ -702,26 +702,26 @@ internal sealed class HubValue(SharedValue value, ScriptType type, string who)
     } = [];
 
     /// <summary>By who means something else by the name.</summary>
-    public Dictionary<string, FlowProblem> Conflicts
+    public Dictionary<string, ScriptProblem> Conflicts
     {
         get;
     } = new(StringComparer.Ordinal);
 }
 
 /// <summary>A shared value in the cells of a script: the cells themselves, or for another grid a copy that fits.</summary>
-internal sealed class HubView(SharedHub hub, HubValue value, FlowGridInfo? other) : IFlowGrid
+internal sealed class HubView(SharedHub hub, HubValue value, CellGridInfo? other) : ICellGrid
 {
-    private IFlowGridStore? _copy;
+    private ICellGridStore? _copy;
     private (LevelField Cells, long Version)? _seen;
 
-    public FlowGridInfo Info => other ?? Store.Info;
+    public CellGridInfo Info => other ?? Store.Info;
 
-    private IFlowGridStore Store => other == null ? hub.StoreOf(value) : _copy ?? Refresh();
+    private ICellGridStore Store => other == null ? hub.StoreOf(value) : _copy ?? Refresh();
 
     public Array Cells => Store.CellsOf(0);
 
     /// <summary>Between two moments: brings a copy up to date.</summary>
-    public IFlowGridStore Refresh()
+    public ICellGridStore Refresh()
     {
         if (other == null)
         {
@@ -754,7 +754,7 @@ internal sealed class HubView(SharedHub hub, HubValue value, FlowGridInfo? other
         Store.Read(layer, cells, values);
     }
 
-    public void Around(int layer, in FlowBatch cells, FlowAround what, FlowNeighbours which, int reach, Span<double> values)
+    public void Around(int layer, in FlowBatch cells, CellsAround what, CellNeighbours which, int reach, Span<double> values)
     {
         Store.Around(layer, cells, what, which, reach, values);
     }
@@ -764,12 +764,12 @@ internal sealed class HubView(SharedHub hub, HubValue value, FlowGridInfo? other
 internal readonly record struct SharedWrite(int Variable, int Cell, double Value, bool IsAdded);
 
 /// <summary>What one script on one object has to do with the shared values.</summary>
-internal sealed class SharedLinks(SharedHub hub, CheckedScript script, HubValue?[] values, SharedUse[] uses, FlowGridInfo? grid)
+internal sealed class SharedLinks(SharedHub hub, CheckedScript script, HubValue?[] values, SharedUse[] uses, CellGridInfo? grid)
 {
     private readonly SharedBuffer?[] _buffers = new SharedBuffer?[values.Length];
     private readonly Slot?[] _slots = [.. script.Variables.Select((variable, i) => variable is { IsShared: true, Per: ScriptPer.Script } ? Slot.For(variable.Type, values[i]!.Now) : null)];
 
-    public FlowGridInfo? Grid => grid;
+    public CellGridInfo? Grid => grid;
 
     public IReadOnlyList<HubValue?> Values => values;
 

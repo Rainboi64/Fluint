@@ -8,9 +8,9 @@
 
 using System.Collections.Generic;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Playing;
 
 namespace Fluint.Layer.Scripts;
 
@@ -44,7 +44,7 @@ public interface ILevelScripts : IModule, IMover
     /// <summary>Whether a script can be on an object, with these settings.</summary>
     /// <returns>What is wrong with the script itself, so that it does not run yet.</returns>
     /// <exception cref="LevelEditException">There is no such script, or it has not these settings.</exception>
-    IReadOnlyList<FlowProblem> Check(string path, PropertyMap settings);
+    IReadOnlyList<ScriptProblem> Check(string path, PropertyMap settings);
 
     /// <summary>The scripts of the project that have an event for a kind of signal, such as <see cref="ScriptSignal.Held" /> for those that can be a brush.</summary>
     IReadOnlyList<string> ThatHear(string signal);
@@ -97,7 +97,7 @@ public sealed record ActorSetting(string Object, int Number, string Script, Scri
 /// <param name="Cells">For one that cells have: in how many of them it is something else than nothing.</param>
 /// <param name="Users">In the order in which they run, which is the order in which settings count.</param>
 /// <param name="Problems">What does not fit together, for example two scripts that mean different things by the name.</param>
-public sealed record SharedValueReport(SharedValue Value, bool IsInLevel, string? Now, int Cells, IReadOnlyList<SharedValueUser> Users, IReadOnlyList<FlowProblem> Problems);
+public sealed record SharedValueReport(SharedValue Value, bool IsInLevel, string? Now, int Cells, IReadOnlyList<SharedValueUser> Users, IReadOnlyList<ScriptProblem> Problems);
 
 /// <summary>A script that has to do with a shared value.</summary>
 /// <param name="Script">The file.</param>
@@ -118,4 +118,4 @@ public sealed record ActorReport(IReadOnlyList<ActorStatus> Actors);
 /// <param name="Settings">What it was set to, by the object and by the copy.</param>
 /// <param name="Problems">Why it does not run, or what to know about it.</param>
 /// <param name="Variables">What they are now. Empty while the level is stopped.</param>
-public sealed record ActorStatus(StableId Object, string Name, string Script, PropertyMap Settings, IReadOnlyList<FlowProblem> Problems, IReadOnlyList<FlowVariableStatus> Variables);
+public sealed record ActorStatus(StableId Object, string Name, string Script, PropertyMap Settings, IReadOnlyList<ScriptProblem> Problems, IReadOnlyList<VariableStatus> Variables);

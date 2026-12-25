@@ -13,9 +13,9 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI.Nodes;
 
@@ -106,48 +106,48 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
     }
 
     /// <summary>Why a wire cannot be laid, or null.</summary>
-    public FlowProblem? WhyNot(ScriptDocument script, string function, Wire wire)
+    public ScriptProblem? WhyNot(ScriptDocument script, string function, Wire wire)
     {
         var reading = Read(script);
         if (Find(script, function, wire.From) is not { } source || Find(script, function, wire.To) is not { } target)
         {
-            return new FlowProblem("", $"There is no box \"{(Find(script, function, wire.From) == null ? wire.From : wire.To)}\" here.");
+            return new ScriptProblem("", $"There is no box \"{(Find(script, function, wire.From) == null ? wire.From : wire.To)}\" here.");
         }
 
         if (reading.PinsOf(source) is not { } gives || reading.PinsOf(target) is not { } takes)
         {
             var unknown = reading.PinsOf(source) == null ? source : target;
-            return new FlowProblem(unknown.Name, $"Nobody knows the pins of \"{unknown.Name}\", because there is no box \"{unknown.Kind}\".", "Its module may be missing.");
+            return new ScriptProblem(unknown.Name, $"Nobody knows the pins of \"{unknown.Name}\", because there is no box \"{unknown.Kind}\".", "Its module may be missing.");
         }
 
         if (wire.IsOrder)
         {
-            return !gives.Then.Contains(wire.Output) ? new FlowProblem(source.Name, gives.Then.Count == 0 ? $"Nothing can come after \"{source.Name}\"." : $"\"{source.Name}\" has no way out \"{wire.Output}\".",
+            return !gives.Then.Contains(wire.Output) ? new ScriptProblem(source.Name, gives.Then.Count == 0 ? $"Nothing can come after \"{source.Name}\"." : $"\"{source.Name}\" has no way out \"{wire.Output}\".",
                     gives.Then.Count == 0 ? "It only works something out, or it ends the function." : $"It has {Listed(gives.Then.Select(then => then.Length == 0 ? "one without a name" : then))}.")
-                : !takes.Acts ? new FlowProblem(target.Name, takes.Begins ? $"\"{target.Name}\" is where something begins, so nothing comes before it." : $"\"{target.Name}\" only works something out. It is asked whenever its value is needed.")
-                : Leads(script, function, wire.To, wire.From) ? new FlowProblem(target.Name, "It would go around in a circle.", "Use Repeat, Repeat while or For each to do something several times.")
+                : !takes.Acts ? new ScriptProblem(target.Name, takes.Begins ? $"\"{target.Name}\" is where something begins, so nothing comes before it." : $"\"{target.Name}\" only works something out. It is asked whenever its value is needed.")
+                : Leads(script, function, wire.To, wire.From) ? new ScriptProblem(target.Name, "It would go around in a circle.", "Use Repeat, Repeat while or For each to do something several times.")
                 : null;
         }
 
         var output = wire.Output.Length == 0 && gives.Outputs.Count == 1 ? gives.Outputs[0] : gives.Outputs.FirstOrDefault(pin => pin.Name == wire.Output);
         if (output == null)
         {
-            return new FlowProblem(source.Name, $"\"{source.Name}\" has no output \"{wire.Output}\".", gives.Outputs.Count == 0 ? "It gives nothing." : $"It has {Listed(gives.Outputs.Select(pin => pin.Name))}.");
+            return new ScriptProblem(source.Name, $"\"{source.Name}\" has no output \"{wire.Output}\".", gives.Outputs.Count == 0 ? "It gives nothing." : $"It has {Listed(gives.Outputs.Select(pin => pin.Name))}.");
         }
 
         if (takes.Inputs.FirstOrDefault(pin => pin.Name == wire.Input) is not { } input)
         {
-            return new FlowProblem(target.Name, $"\"{target.Name}\" has no input \"{wire.Input}\".", takes.Inputs.Count == 0 ? "It takes nothing." : $"It has {Listed(takes.Inputs.Select(pin => pin.Name))}.");
+            return new ScriptProblem(target.Name, $"\"{target.Name}\" has no input \"{wire.Input}\".", takes.Inputs.Count == 0 ? "It takes nothing." : $"It has {Listed(takes.Inputs.Select(pin => pin.Name))}.");
         }
 
         if (input.Choices != null || input.Type == ScriptInput.CellVariable)
         {
-            return new FlowProblem(target.Name, "No wire can lead here.", "It is chosen from a list.");
+            return new ScriptProblem(target.Name, "No wire can lead here.", "It is chosen from a list.");
         }
 
         if (Needs(script, function, wire.From, wire.To))
         {
-            return new FlowProblem(target.Name, "Its value would go around in a circle.", "Keep something of the last round in a variable.");
+            return new ScriptProblem(target.Name, "Its value would go around in a circle.", "Keep something of the last round in a variable.");
         }
 
         var (from, to) = (ScriptTypes.Find(output.Type), ScriptTypes.Find(input.Type));
@@ -168,7 +168,7 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
         }
 
         return ScriptTypes.Fits(from, to) ? null
-            : new FlowProblem(target.Name, $"This needs a {to}, and that is a {from}.",
+            : new ScriptProblem(target.Name, $"This needs a {to}, and that is a {from}.",
                 to == ScriptTypes.Truth && from.IsNumber ? "Compare it first, for example with More than."
                 : to.IsNumber && from == ScriptTypes.Place ? "Parts of place has its three numbers."
                 : to.IsNumber && from == ScriptTypes.Color ? "Parts of color has its three numbers." : null);
@@ -688,7 +688,7 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
     }
 
     /// <summary>A grid as it is written in the file. Only the format knows how, so it reads a file with nothing else in it.</summary>
-    private (FlowGridInfo? Grid, string Name) ReadGrid(JsonElement grid)
+    private (CellGridInfo? Grid, string Name) ReadGrid(JsonElement grid)
     {
         try
         {
@@ -848,7 +848,7 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
         return Finite(size) is { X: > 0, Y: > 0 } ? size : throw new LevelEditException("invalid_size", "A size is two numbers of more than 0.");
     }
 
-    private static LevelEditException Refused(FlowProblem problem)
+    private static LevelEditException Refused(ScriptProblem problem)
     {
         return new LevelEditException("does_not_fit", problem.Box.Length > 0 ? $"{problem.Box}: {problem.Message}" : problem.Message, problem.Hint);
     }

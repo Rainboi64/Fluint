@@ -8,10 +8,10 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Operations;
@@ -93,7 +93,7 @@ internal static class SharedEdits
     }
 
     /// <summary>Puts everything that was kept and changed by hand into another grid, by where it is.</summary>
-    public static void Move(IEditContext context, SharedValue value, FlowGridInfo from, SharedGrid to)
+    public static void Move(IEditContext context, SharedValue value, CellGridInfo from, SharedGrid to)
     {
         var values = context.Document.Values;
         var start = (float)LevelValues.NumberOf(value.Default);

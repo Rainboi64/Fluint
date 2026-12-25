@@ -12,9 +12,9 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.VirtualFileSystem;
 using Fluint.Levels.Editor;
 using Fluint.Levels.Queries;
@@ -26,7 +26,7 @@ namespace Fluint.Modularity.Tests;
 /// <summary>Boxes and the engine are replaced while a flow runs. The lab checks that the old version leaves the memory.</summary>
 public class FlowSwapTests
 {
-    private const string Engine = "Fluint.Flows.Engine";
+    private const string Engine = "Fluint.Scripts.Playing";
 
     private const string Growing = "Fluint.Growing";
 
@@ -72,13 +72,13 @@ public class FlowSwapTests
     private static string Box(int value, string output = "out")
     {
         return $$"""
-                 [Fluint.Layer.Flows.FlowNode("test-own", "Sends {{value}}.")]
-                 [Fluint.Layer.Flows.Reach(0)]
-                 [Fluint.Layer.Flows.In<Fluint.Layer.Flows.Cell>("in")]
-                 [Fluint.Layer.Flows.Out<Fluint.Layer.Flows.Cell>("{{output}}")]
-                 public sealed class Own : Fluint.Layer.Flows.IFlowNode
+                 [Fluint.Layer.Playing.FlowNode("test-own", "Sends {{value}}.")]
+                 [Fluint.Layer.Playing.Reach(0)]
+                 [Fluint.Layer.Playing.In<Fluint.Layer.Playing.Cell>("in")]
+                 [Fluint.Layer.Playing.Out<Fluint.Layer.Playing.Cell>("{{output}}")]
+                 public sealed class Own : Fluint.Layer.Playing.IFlowNode
                  {
-                     public void Run(Fluint.Layer.Flows.IFlow flow)
+                     public void Run(Fluint.Layer.Playing.IFlow flow)
                      {
                          flow.Output("{{output}}").SendAll(flow.Input("in")).Fill({{value}});
                      }
@@ -90,7 +90,7 @@ public class FlowSwapTests
     {
         var level = new LevelDocument();
         var flow = lab.Packet.GetSingleton<IFlowFormat>().Read("flows/a.flow", Encoding.UTF8.GetBytes(Flow));
-        lab.Packet.GetSingleton<IFlowRunner>().Start(level.OpenSession("a", LevelUserKind.Agent), new FlowStart { Path = "flows/a.flow", Flow = flow, Speed = speed });
+        lab.Packet.GetSingleton<IFlowRunner>().Start(level.OpenSession("a", LevelUserKind.Agent), new RunStart { Path = "flows/a.flow", Flow = flow, Speed = speed });
         return level;
     }
 
@@ -108,7 +108,7 @@ public class FlowSwapTests
 
         Until(() => Cell(runner, level) == 8);
         var status = runner.GetStatus(level)!;
-        Assert.Equal(FlowState.Playing, status.State);
+        Assert.Equal(RunState.Playing, status.State);
         Assert.True(status.Ticks > ticks);
         runner.Stop(level);
     }
@@ -124,7 +124,7 @@ public class FlowSwapTests
 
         lab.Swap(Box(5, "other"));
         var status = runner.GetStatus(level)!;
-        Assert.Equal(FlowState.Paused, status.State);
+        Assert.Equal(RunState.Paused, status.State);
         Assert.Contains(status.Rejected, problem => problem.Box == "own" && problem.Message.Contains("out"));
         Assert.Equal(3, Cell(runner, level));
 
@@ -272,17 +272,17 @@ public class FlowSwapTests
     private static string Sized(int size)
     {
         return $$"""
-                 [Fluint.Layer.Flows.FlowNode("test-size", "Gives a size of {{size}}.")]
-                 [Fluint.Layer.Flows.Reach(0)]
-                 [Fluint.Layer.Flows.In<Fluint.Layer.Flows.Space>("in")]
-                 [Fluint.Layer.Flows.Out<Fluint.Layer.Flows.Space>("out")]
-                 public sealed class Own : Fluint.Layer.Flows.IFlowNode
+                 [Fluint.Layer.Playing.FlowNode("test-size", "Gives a size of {{size}}.")]
+                 [Fluint.Layer.Playing.Reach(0)]
+                 [Fluint.Layer.Playing.In<Fluint.Layer.Playing.Space>("in")]
+                 [Fluint.Layer.Playing.Out<Fluint.Layer.Playing.Space>("out")]
+                 public sealed class Own : Fluint.Layer.Playing.IFlowNode
                  {
-                     public void Run(Fluint.Layer.Flows.IFlow flow)
+                     public void Run(Fluint.Layer.Playing.IFlow flow)
                      {
-                         foreach (var space in Fluint.Layer.Flows.FlowExtensions.Read<Fluint.Layer.Flows.Space>(flow, "in"))
+                         foreach (var space in Fluint.Layer.Playing.FlowExtensions.Read<Fluint.Layer.Playing.Space>(flow, "in"))
                          {
-                             Fluint.Layer.Flows.FlowExtensions.Send(flow, "out", space.Sized(new Fluint.Layer.Mathematics.Vector3({{size}}, 1, 1)));
+                             Fluint.Layer.Playing.FlowExtensions.Send(flow, "out", space.Sized(new Fluint.Layer.Mathematics.Vector3({{size}}, 1, 1)));
                          }
                      }
                  }
@@ -292,7 +292,7 @@ public class FlowSwapTests
     private static double Cell(IFlowRunner runner, LevelDocument level)
     {
         // The grid can be read between two ticks only. A run that was paused already stays paused.
-        var isPlaying = runner.GetStatus(level)!.State == FlowState.Playing;
+        var isPlaying = runner.GetStatus(level)!.State == RunState.Playing;
         runner.Pause(level);
         runner.Wait(level, Patient.Limit);
         var cell = runner.ReadGrid(level, "a")[100];

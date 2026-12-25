@@ -11,28 +11,28 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using Fluint.Layer.Configuration;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Scripts.Engine;
 
-/// <summary>Finds and prepares scripts. <see cref="IFlowPlayer" /> plays them.</summary>
+/// <summary>Finds and prepares scripts. <see cref="IRunPlayer" /> plays them.</summary>
 public sealed class ScriptRunner : IScriptRunner, IDisposable
 {
-    private readonly IFlowCalculator? _calculator;
+    private readonly IGrowthCalculator? _calculator;
     private readonly IScriptChecker _checker;
     private readonly ILocalizationManager? _language;
-    private readonly IFlowPlayer _player;
-    private readonly IFlowScheduler _scheduler;
+    private readonly IRunPlayer _player;
+    private readonly ICoreScheduler _scheduler;
     private readonly ScriptFinder _scripts;
     private readonly IScriptShaders? _shaders;
 
-    public ScriptRunner(IScriptChecker checker, IScriptFormat format, IFlowPlayer player, IFlowScheduler scheduler, IVirtualFileSystem? project = null, ILocalizationManager? language = null,
-        IConfigurationManager? configuration = null, IFlowCalculator? calculator = null, IScriptShaders? shaders = null)
+    public ScriptRunner(IScriptChecker checker, IScriptFormat format, IRunPlayer player, ICoreScheduler scheduler, IVirtualFileSystem? project = null, ILocalizationManager? language = null,
+        IConfigurationManager? configuration = null, IGrowthCalculator? calculator = null, IScriptShaders? shaders = null)
     {
         _scripts = new ScriptFinder(checker, format, project, configuration);
         _calculator = calculator;
@@ -61,12 +61,12 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
         return boxes.ToArray();
     }
 
-    public IReadOnlyList<FlowProblem> Check(string path)
+    public IReadOnlyList<ScriptProblem> Check(string path)
     {
         return Check(path, _scripts.Load(path));
     }
 
-    public IReadOnlyList<FlowProblem> Check(string path, ScriptDocument script)
+    public IReadOnlyList<ScriptProblem> Check(string path, ScriptDocument script)
     {
         ArgumentNullException.ThrowIfNull(script);
         var limits = _scripts.LimitsOf(null);
@@ -89,16 +89,16 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
         {
             return
             [
-                .. problems, .. takes.SelectMany(kind => _calculator.Grow(new FlowGrowth(path, 1, PropertyMap.Empty, Example(kind)) { Script = script, Limits = limits }, null, CancellationToken.None).Warnings).Distinct()
+                .. problems, .. takes.SelectMany(kind => _calculator.Grow(new GrowthStart(path, 1, PropertyMap.Empty, Example(kind)) { Script = script, Limits = limits }, null, CancellationToken.None).Warnings).Distinct()
             ];
         }
-        catch (FlowException exception)
+        catch (ScriptException exception)
         {
-            return [new FlowProblem(exception.Box, exception.Message, exception.Hint), .. problems];
+            return [new ScriptProblem(exception.Box, exception.Message, exception.Hint), .. problems];
         }
         catch (LevelEditException exception)
         {
-            return [new FlowProblem("", exception.Message, exception.Hint), .. problems];
+            return [new ScriptProblem("", exception.Message, exception.Hint), .. problems];
         }
         catch (OperationCanceledException)
         {
@@ -112,7 +112,7 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
         return _scripts.Read(path, script, _scripts.LimitsOf(null));
     }
 
-    public FlowStatus Start(LevelSession session, FlowStart start, ScriptDocument? script = null)
+    public RunStatus Start(LevelSession session, RunStart start, ScriptDocument? script = null)
     {
         ArgumentNullException.ThrowIfNull(start);
         var found = script ?? _scripts.Load(start.Path);
@@ -120,7 +120,7 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
         return _player.Start(session, start, SourceOf(start.Path, found, script != null));
     }
 
-    public FlowStatus Change(FlowTarget run, ScriptDocument? script = null)
+    public RunStatus Change(RunTarget run, ScriptDocument? script = null)
     {
         run = run with { Kind = ScriptSource.KindName };
         return _player.Change(run, () =>
@@ -131,7 +131,7 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
         });
     }
 
-    public ScriptTrace? Watch(FlowTarget run, ScriptWatch watch)
+    public ScriptTrace? Watch(RunTarget run, ScriptWatch watch)
     {
         ArgumentNullException.ThrowIfNull(watch);
         return (_player.SourceOf(run with { Kind = ScriptSource.KindName }) as ScriptSource)?.Tracer.Look(watch);

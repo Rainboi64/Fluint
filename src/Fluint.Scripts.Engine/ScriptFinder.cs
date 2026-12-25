@@ -8,8 +8,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Configuration;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -40,13 +40,13 @@ internal sealed class ScriptFinder(IScriptChecker checker, IScriptFormat format,
         return format.Read(path, files.Read(path));
     }
 
-    public FlowLimits LimitsOf(FlowLimits? own)
+    public RunLimits LimitsOf(RunLimits? own)
     {
-        return FlowLimits.For(own, configuration);
+        return RunLimits.For(own, configuration);
     }
 
     /// <summary>What a script consists of, without turning it into code.</summary>
-    public CheckedScript? Check(string path, ScriptDocument script, out IReadOnlyList<FlowProblem> problems)
+    public CheckedScript? Check(string path, ScriptDocument script, out IReadOnlyList<ScriptProblem> problems)
     {
         var read = new Dictionary<string, ScriptDocument>(StringComparer.Ordinal);
         return checker.Check(path, script, other =>
@@ -66,20 +66,20 @@ internal sealed class ScriptFinder(IScriptChecker checker, IScriptFormat format,
     /// <param name="read">The other scripts that were read already. Those that are read now are added.</param>
     /// <param name="problems">What is wrong with it.</param>
     /// <returns>Null when there is an error.</returns>
-    public ScriptProgram? Compile(string path, ScriptDocument script, FlowLimits limits, Dictionary<string, ScriptDocument> read, out IReadOnlyList<FlowProblem> problems)
+    public ScriptProgram? Compile(string path, ScriptDocument script, RunLimits limits, Dictionary<string, ScriptDocument> read, out IReadOnlyList<ScriptProblem> problems)
     {
         try
         {
             return checker.Check(path, script, LoadOnce, limits, out problems) is { } found ? ScriptCompiler.Compile(found) : null;
         }
-        catch (FlowException exception)
+        catch (ScriptException exception)
         {
-            problems = [new FlowProblem(exception.Box, exception.Message, exception.Hint)];
+            problems = [new ScriptProblem(exception.Box, exception.Message, exception.Hint)];
             return null;
         }
         catch (InsufficientExecutionStackException)
         {
-            problems = [new FlowProblem("", "Its boxes go too deep into each other.", "Put some of them into a function, or keep a value in a variable.")];
+            problems = [new ScriptProblem("", "Its boxes go too deep into each other.", "Put some of them into a function, or keep a value in a variable.")];
             return null;
         }
 
@@ -95,7 +95,7 @@ internal sealed class ScriptFinder(IScriptChecker checker, IScriptFormat format,
     }
 
     /// <summary>What is known about a script that is being drawn.</summary>
-    public ScriptReading Read(string path, ScriptDocument script, FlowLimits limits)
+    public ScriptReading Read(string path, ScriptDocument script, RunLimits limits)
     {
         var read = new Dictionary<string, ScriptDocument>(StringComparer.OrdinalIgnoreCase);
         return checker.Read(path, script, other => read.TryGetValue(other, out var known) ? known : read[other] = Load(other), limits);

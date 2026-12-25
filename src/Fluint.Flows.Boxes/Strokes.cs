@@ -8,10 +8,10 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Values;
 
 namespace Fluint.Flows.Boxes;
@@ -30,7 +30,7 @@ public sealed class Along : FlowNode<Along.Options>
         var from = Stroke.Of(flow);
         if (from.Kind == StrokeKind.Point)
         {
-            throw new FlowException("", "It walks along a line, and this grows from a single point.", "Draw a line or an area, and let the flow say \"takes\":[\"line\"].");
+            throw new ScriptException("", "It walks along a line, and this grows from a single point.", "Draw a line or an area, and let the flow say \"takes\":[\"line\"].");
         }
 
         // First the steps, then what it stands on: a step is as long on a slope as it is on the plane that the line was drawn on.
@@ -80,7 +80,7 @@ public sealed class Along : FlowNode<Along.Options>
         isClosed &= points.Count > 2;
         if (points.Count < 2)
         {
-            throw new FlowException("", "The line has no length.", "Draw it longer.");
+            throw new ScriptException("", "The line has no length.", "Draw it longer.");
         }
 
         if (isClosed)
@@ -107,7 +107,7 @@ public sealed class Along : FlowNode<Along.Options>
 
             if (length / every > Stroke.Most)
             {
-                throw new FlowException("", string.Create(CultureInfo.InvariantCulture, $"The line is {length:0} m long, which is too many steps of {every} m."), "Make the steps longer.");
+                throw new ScriptException("", string.Create(CultureInfo.InvariantCulture, $"The line is {length:0} m long, which is too many steps of {every} m."), "Make the steps longer.");
             }
 
             var count = Math.Max(1, (int)Math.Round(length / every));
@@ -159,14 +159,14 @@ public sealed class Scatter : FlowNode<Scatter.Options>
         var from = Stroke.Of(flow);
         if (from.Kind is StrokeKind.Point or StrokeKind.Line)
         {
-            throw new FlowException("", "It fills an area, and this grows from a point or a line.", "Draw an area, and let the flow say \"takes\":[\"area\"].");
+            throw new ScriptException("", "It fills an area, and this grows from a point or a line.", "Draw an area, and let the flow say \"takes\":[\"area\"].");
         }
 
         var (min, max, every) = (from.Bounds.Min, from.Bounds.Max, settings.Every);
         var (west, east, north, south) = (Math.Floor(min.X / every), Math.Floor(max.X / every), Math.Floor(min.Z / every), Math.Floor(max.Z / every));
         if ((east - west + 1) * (south - north + 1) > Stroke.Most)
         {
-            throw new FlowException("", string.Create(CultureInfo.InvariantCulture, $"The area is too large for something every {every} m."), "Put them further apart.");
+            throw new ScriptException("", string.Create(CultureInfo.InvariantCulture, $"The area is too large for something every {every} m."), "Put them further apart.");
         }
 
         var output = flow.Output("out");
@@ -270,7 +270,7 @@ internal static class Stroke
 
     public static GrownFrom Of(IFlow flow)
     {
-        return flow.GrownFrom ?? throw new FlowException("", "This flow grows a living object, and here it runs on a level.", "Use grow of level-edit.");
+        return flow.GrownFrom ?? throw new ScriptException("", "This flow grows a living object, and here it runs on a level.", "Use grow of level-edit.");
     }
 
     /// <summary>Seen from above.</summary>

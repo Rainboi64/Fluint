@@ -7,10 +7,10 @@
 using System;
 using System.Globalization;
 using System.Linq;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -85,12 +85,12 @@ internal static class ScriptMath
 
     public static bool Chance(ulong key, double of)
     {
-        return FlowDice.ToFraction(FlowDice.Mix(key, 0)) < of;
+        return SeededDice.ToFraction(SeededDice.Mix(key, 0)) < of;
     }
 
     public static double Random(ulong key, double from, double to)
     {
-        return from + (to - from) * FlowDice.ToFraction(FlowDice.Mix(key, 0));
+        return from + (to - from) * SeededDice.ToFraction(SeededDice.Mix(key, 0));
     }
 
     public static double Mix(double a, double b, double by)

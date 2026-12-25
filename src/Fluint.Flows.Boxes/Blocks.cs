@@ -5,8 +5,8 @@
 //
 
 using System;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Values;
 
 namespace Fluint.Flows.Boxes;
@@ -254,7 +254,7 @@ public sealed class PlaceBlock : FlowNode<PlaceBlock.Options>
         foreach (var place in flow.Read<Place>("in"))
         {
             var pose = place.Pose with { Position = place.Pose.Position + new Vector3(0, (float)settings.Up, 0) };
-            flow.Change.Place(new FlowShape(pose, size, settings.Material, settings.Class, settings.NeedsRoom));
+            flow.Change.Place(new WorldShape(pose, size, settings.Material, settings.Class, settings.NeedsRoom));
         }
     }
 

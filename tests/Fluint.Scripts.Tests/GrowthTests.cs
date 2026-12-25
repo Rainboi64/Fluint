@@ -5,8 +5,8 @@
 //
 
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Xunit;
 
 namespace Fluint.Scripts.Tests;
@@ -108,16 +108,16 @@ public sealed class GrowthTests : IDisposable
     [Fact]
     public void ItIsTheSameOnAnyNumberOfCores_AndTooManyPiecesAreSaid()
     {
-        var calculator = _host.Packet.GetSingleton<IFlowCalculator>();
-        var grown = new[] { 1, 4 }.Select(cores => calculator.Grow(new FlowGrowth("scripts/tree.script", 1, PropertyMap.Empty, GrownFrom.Point) { Cores = cores }, null, CancellationToken.None)).ToList();
+        var calculator = _host.Packet.GetSingleton<IGrowthCalculator>();
+        var grown = new[] { 1, 4 }.Select(cores => calculator.Grow(new GrowthStart("scripts/tree.script", 1, PropertyMap.Empty, GrownFrom.Point) { Cores = cores }, null, CancellationToken.None)).ToList();
         Assert.Equal(grown[0].Pieces.ToList(), grown[1].Pieces.ToList());
         Assert.Empty(grown[0].Warnings);
 
-        var failed = Assert.Throws<FlowException>(() => calculator.Grow(new FlowGrowth("scripts/tree.script", 1, PropertyMap.Empty.With("Steps left", "12"), GrownFrom.Point), null, CancellationToken.None));
+        var failed = Assert.Throws<ScriptException>(() => calculator.Grow(new GrowthStart("scripts/tree.script", 1, PropertyMap.Empty.With("Steps left", "12"), GrownFrom.Point), null, CancellationToken.None));
         Assert.Contains("20000 pieces", failed.Message);
         Assert.Equal("Branch/wood", failed.Box);
         var line = new GrownFrom([default, new Fluint.Layer.Mathematics.Vector3(5, 0, 0)], 0, true);
-        Assert.Contains("grows from a point, and this is a line", Assert.Throws<LevelEditException>(() => calculator.Grow(new FlowGrowth("scripts/tree.script", 1, PropertyMap.Empty, line), null, CancellationToken.None)).Message);
+        Assert.Contains("grows from a point, and this is a line", Assert.Throws<LevelEditException>(() => calculator.Grow(new GrowthStart("scripts/tree.script", 1, PropertyMap.Empty, line), null, CancellationToken.None)).Message);
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public sealed class GrowthTests : IDisposable
             {"name":"post","box":"make-block","from":{"at":"posts.item"},"set":{"thick":0.1}}
             """;
         Assert.Equal("", _host.Problems(fence));
-        var grown = _host.Packet.GetSingleton<IFlowCalculator>().Grow(new FlowGrowth("scripts/fence.script", 1, PropertyMap.Empty, new GrownFrom([default, new Fluint.Layer.Mathematics.Vector3(5, 0, 0)], 0, true))
+        var grown = _host.Packet.GetSingleton<IGrowthCalculator>().Grow(new GrowthStart("scripts/fence.script", 1, PropertyMap.Empty, new GrownFrom([default, new Fluint.Layer.Mathematics.Vector3(5, 0, 0)], 0, true))
         {
             Script = _host.Read(fence)
         }, null, CancellationToken.None);

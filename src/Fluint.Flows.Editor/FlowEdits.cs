@@ -10,9 +10,9 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 
 namespace Fluint.Flows.Editor;
 
@@ -85,18 +85,18 @@ internal sealed class FlowEdits(string path, IReadOnlyDictionary<string, FlowNod
         };
     }
 
-    public static FlowProblem? WhyNot(FlowDocument flow, IReadOnlyDictionary<string, FlowNodeInfo> nodes, (string Box, string Port) from, (string Box, string Port) to)
+    public static ScriptProblem? WhyNot(FlowDocument flow, IReadOnlyDictionary<string, FlowNodeInfo> nodes, (string Box, string Port) from, (string Box, string Port) to)
     {
         if (flow.Find(from.Box) is not { } source || flow.Find(to.Box) is not { } target)
         {
             var missing = flow.Find(from.Box) == null ? from.Box : to.Box;
-            return new FlowProblem("", $"There is no box \"{missing}\".", flow.Boxes.Length == 0 ? "The flow has none yet." : $"There are {Listed(flow.Boxes.Select(box => box.Name))}.");
+            return new ScriptProblem("", $"There is no box \"{missing}\".", flow.Boxes.Length == 0 ? "The flow has none yet." : $"There are {Listed(flow.Boxes.Select(box => box.Name))}.");
         }
 
         if (nodes.GetValueOrDefault(source.Node) is not { } sends || nodes.GetValueOrDefault(target.Node) is not { } gets)
         {
             var unknown = nodes.ContainsKey(source.Node) ? target : source;
-            return new FlowProblem(unknown.Name, $"Nobody knows the ports of \"{unknown.Name}\", because there is no box \"{unknown.Node}\".", "Its module may be missing.");
+            return new ScriptProblem(unknown.Name, $"Nobody knows the ports of \"{unknown.Name}\", because there is no box \"{unknown.Node}\".", "Its module may be missing.");
         }
 
         if (sends.Outputs.FirstOrDefault(port => port.Name == from.Port) is not { } output)
@@ -111,15 +111,15 @@ internal sealed class FlowEdits(string path, IReadOnlyDictionary<string, FlowNod
 
         if (input.Everything)
         {
-            return new FlowProblem(to.Box, $"No wire can lead to {to.Box}.{to.Port}, because that gets everything there is.");
+            return new ScriptProblem(to.Box, $"No wire can lead to {to.Box}.{to.Port}, because that gets everything there is.");
         }
 
         return input.When || output.Kind == FlowKind.Any || FlowKinds.Fits(output.Kind, input.Kind) ? null
-            : new FlowProblem(to.Box, $"Its input \"{input.Name}\" needs {input.Kind}, but {from.Box}.{from.Port} sends {output.Kind}.", FlowKinds.HintFor(output.Kind, input.Kind));
+            : new ScriptProblem(to.Box, $"Its input \"{input.Name}\" needs {input.Kind}, but {from.Box}.{from.Port} sends {output.Kind}.", FlowKinds.HintFor(output.Kind, input.Kind));
 
-        static FlowProblem NoPort((string Box, string Port) end, string what, IReadOnlyList<FlowPort> ports)
+        static ScriptProblem NoPort((string Box, string Port) end, string what, IReadOnlyList<FlowPort> ports)
         {
-            return new FlowProblem(end.Box, $"\"{end.Box}\" has no {what} \"{end.Port}\".", ports.Count == 0 ? $"It has no {what}s." : $"It has {Listed(ports.Select(port => port.Name))}.");
+            return new ScriptProblem(end.Box, $"\"{end.Box}\" has no {what} \"{end.Port}\".", ports.Count == 0 ? $"It has no {what}s." : $"It has {Listed(ports.Select(port => port.Name))}.");
         }
     }
 
@@ -274,7 +274,7 @@ internal sealed class FlowEdits(string path, IReadOnlyDictionary<string, FlowNod
     }
 
     /// <summary>A grid as it is written in the file. Only the format knows how, so it reads a file with nothing else in it.</summary>
-    private FlowGridInfo ReadGrid(JsonElement grid)
+    private CellGridInfo ReadGrid(JsonElement grid)
     {
         try
         {
@@ -289,7 +289,7 @@ internal sealed class FlowEdits(string path, IReadOnlyDictionary<string, FlowNod
         }
     }
 
-    private void RefuseWhatIsNew(FlowDocument before, FlowDocument after, Func<FlowProblem, bool>? counts = null)
+    private void RefuseWhatIsNew(FlowDocument before, FlowDocument after, Func<ScriptProblem, bool>? counts = null)
     {
         var known = runner.Check(before, path, false).ToHashSet();
         if (runner.Check(after, path, false).FirstOrDefault(problem => problem.IsError && !known.Contains(problem) && counts?.Invoke(problem) != false) is { } wrong)
@@ -298,7 +298,7 @@ internal sealed class FlowEdits(string path, IReadOnlyDictionary<string, FlowNod
         }
     }
 
-    private static LevelEditException Refused(FlowProblem problem)
+    private static LevelEditException Refused(ScriptProblem problem)
     {
         return new LevelEditException("does_not_fit", problem.Box.Length > 0 ? $"{problem.Box}: {problem.Message}" : problem.Message, problem.Hint);
     }

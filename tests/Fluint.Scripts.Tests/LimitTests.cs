@@ -4,8 +4,8 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Xunit;
 
 namespace Fluint.Scripts.Tests;
@@ -13,14 +13,14 @@ namespace Fluint.Scripts.Tests;
 /// <summary>What never ends, ends with a message that names the box, and leaves the level alone.</summary>
 public class LimitTests
 {
-    private static FlowProblem Fail(string text, FlowLimits? limits = null)
+    private static ScriptProblem Fail(string text, RunLimits? limits = null)
     {
         using var host = new ScriptHost();
         host.Do("""{"op":"create_box","min":[0,0,0],"max":[1,1,1]}""");
         var before = host.State();
         host.Start(text, limits: limits);
         var status = host.Step();
-        Assert.Equal(FlowState.Failed, status.State);
+        Assert.Equal(RunState.Failed, status.State);
         Assert.Equal(before, host.State());
         return status.Problem!;
     }
@@ -58,7 +58,7 @@ public class LimitTests
             acts ? """{"name":"go","box":"start","then":"f"}""" : """{"name":"go","box":"start","then":"s"}""",
             """{"name":"s","box":"set:x","from":{"to":"f"}}""",
             acts ? """{"name":"f","box":"call:F","set":{"n":1},"then":"s"}""" : """{"name":"f","box":"call:F","set":{"n":1}}""",
-            function), new FlowLimits { SecondsPerTick = 10_000, Calls = 10_000 });
+            function), new RunLimits { SecondsPerTick = 10_000, Calls = 10_000 });
         Assert.Equal("F/again", problem.Box);
         Assert.Contains("inside each other", problem.Message);
     }
@@ -83,11 +83,11 @@ public class LimitTests
             {"name":"go","box":"start","then":"long"}
             {"name":"long","box":"repeat-while","set":{"is":true},"then":{"each":"count"}}
             {"name":"count","box":"test-count"}
-            """, limits: new FlowLimits { StepsPerRun = int.MaxValue, SecondsPerTick = 10_000 });
+            """, limits: new RunLimits { StepsPerRun = int.MaxValue, SecondsPerTick = 10_000 });
         var before = TestBoxes.Counted;
         host.Player.Play(host.Level);
         Patient.Until(() => TestBoxes.Counted > before);
-        Assert.Equal(FlowState.Stopped, host.Player.Stop(host.Level).State);
+        Assert.Equal(RunState.Stopped, host.Player.Stop(host.Level).State);
 
         // The loop itself has ended too, and is not only left behind.
         var (last, still) = (TestBoxes.Counted, 0);
@@ -104,7 +104,7 @@ public class LimitTests
         var problem = Fail("""
             {"name":"go","box":"start","then":"hang"}
             {"name":"hang","box":"test-hang"}
-            """, new FlowLimits { SecondsPerTick = 1.5 });
+            """, new RunLimits { SecondsPerTick = 1.5 });
         Assert.Equal("hang", problem.Box);
     }
 

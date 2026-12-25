@@ -9,10 +9,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Nodes;
@@ -44,7 +44,7 @@ public sealed class ScriptPanel : IEditorPanel
     private string _name = "";
     private ScriptPlace? _shown;
 
-    public ScriptPanel(LevelWorkspace workspace, IScriptEditor editor, IScriptRunner runner, IFlowPlayer player, IScriptGrowth? growth = null, ILevelEditor? levels = null,
+    public ScriptPanel(LevelWorkspace workspace, IScriptEditor editor, IScriptRunner runner, IRunPlayer player, IScriptGrowth? growth = null, ILevelEditor? levels = null,
         IVirtualFileSystem? project = null, ILevelScripts? objects = null, ILevelRunner? clock = null, ILocalizationManager? texts = null)
     {
         (_project, _texts) = (project, texts);

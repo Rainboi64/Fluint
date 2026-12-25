@@ -10,8 +10,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Playing;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.Values;
@@ -308,7 +308,7 @@ internal sealed class Strip(Board board, Hand hand, Player player, ILocalization
         var hasGrid = flow.Grid != null;
         if (ui.Checkbox("flow.grid", ref hasGrid, texts.Text("grid", "A grid of cells"), texts.Text("grid.hint", "For rules about neighbours, such as the Game of Life.")))
         {
-            Set(hasGrid ? new FlowGridInfo(32, 1, 32, new Layer.Mathematics.Vector3(-16, 0, -16), 1, false, [new FlowLayerInfo("alive", FlowLayerType.Small)]) : null);
+            Set(hasGrid ? new CellGridInfo(32, 1, 32, new Layer.Mathematics.Vector3(-16, 0, -16), 1, false, [new GridLayerInfo("alive", GridLayerType.Small)]) : null);
             return;
         }
 
@@ -355,7 +355,7 @@ internal sealed class Strip(Board board, Hand hand, Player player, ILocalization
                 var type = Types[(int)layer.Type];
                 if (ui.Choice($"flow.layer.{layer.Name}", ref type, Types, layer.Name, hint: texts.Text("layer.hint", "small: 0 to 255. whole: any whole number. number: with digits after the point.")))
                 {
-                    Set(grid with { Layers = grid.Layers.Replace(layer, layer with { Type = (FlowLayerType)Array.IndexOf(Types, type) }) });
+                    Set(grid with { Layers = grid.Layers.Replace(layer, layer with { Type = (GridLayerType)Array.IndexOf(Types, type) }) });
                     return;
                 }
 
@@ -368,14 +368,14 @@ internal sealed class Strip(Board board, Hand hand, Player player, ILocalization
         }
 
         if (ui.TextField("flow.layer.new", ref _layer, placeholder: texts.Text("layer.new", "New layer")) && _layer.Trim() is { Length: > 0 } name && grid.Layers.All(layer => layer.Name != name)
-            && Set(grid with { Layers = grid.Layers.Add(new FlowLayerInfo(name, FlowLayerType.Small)) }))
+            && Set(grid with { Layers = grid.Layers.Add(new GridLayerInfo(name, GridLayerType.Small)) }))
         {
             _layer = "";
         }
     }
 
     // As it is written in the file.
-    private bool Set(FlowGridInfo? grid)
+    private bool Set(CellGridInfo? grid)
     {
         return board.Do(new SetFlow(Grid: grid == null ? JsonSerializer.SerializeToElement(false) : JsonSerializer.SerializeToElement(new
         {

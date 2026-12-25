@@ -9,12 +9,12 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 
 namespace Fluint.Levels.Operations;
 
@@ -22,14 +22,14 @@ namespace Fluint.Levels.Operations;
 internal static class Living
 {
     /// <exception cref="LevelEditException">No loaded module has it.</exception>
-    public static IFlowCalculator Need(this IFlowCalculator? flows)
+    public static IGrowthCalculator Need(this IGrowthCalculator? flows)
     {
         return flows ?? throw new LevelEditException("nothing_grows", "Nothing can grow, because the module that calculates flows is not loaded.");
     }
 
     /// <summary>Some settings with others added or replaced. A value that is the default is not kept, so that a new default counts.</summary>
     /// <exception cref="LevelEditException">The flow cannot be read, or has no such setting.</exception>
-    public static PropertyMap With(this IFlowCalculator flows, string path, PropertyMap settings, PropertyMap added)
+    public static PropertyMap With(this IGrowthCalculator flows, string path, PropertyMap settings, PropertyMap added)
     {
         var known = flows.SettingsOf(path);
         foreach (var (name, value) in added)

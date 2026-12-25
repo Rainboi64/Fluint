@@ -14,16 +14,16 @@ using System.Threading;
 using Fluint.Layer;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Modularity;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Scripts.Engine;
 
-/// <summary>Prepares scripts that grow living things. <see cref="IFlowCalculator" /> runs them.</summary>
-public sealed class ScriptGrowth(ModulePacket packet, IScriptChecker checker, IScriptFormat format, IFlowGridFactory grids, IFlowScheduler scheduler, IVirtualFileSystem? project = null,
+/// <summary>Prepares scripts that grow living things. <see cref="IGrowthCalculator" /> runs them.</summary>
+public sealed class ScriptGrowth(ModulePacket packet, IScriptChecker checker, IScriptFormat format, ICellGridFactory grids, ICoreScheduler scheduler, IVirtualFileSystem? project = null,
     IConfigurationManager? configuration = null) : IScriptGrowth, IModuleUser
 {
     // Brushing sets hundreds of the same thing. Making the code takes longer than growing most of them.
@@ -78,7 +78,7 @@ public sealed class ScriptGrowth(ModulePacket packet, IScriptChecker checker, IS
         return [.. _scripts.Load(path).Boxes.SelectMany(box => methods.GetValueOrDefault(box.Kind)?.Event?.Grows ?? []).Distinct().Order()];
     }
 
-    public IFlowGrowing Prepare(FlowGrowth start, FlowLimits limits, CancellationToken stopping)
+    public IGrowingSimulation Prepare(GrowthStart start, RunLimits limits, CancellationToken stopping)
     {
         ArgumentNullException.ThrowIfNull(start);
         ArgumentNullException.ThrowIfNull(limits);
@@ -86,13 +86,13 @@ public sealed class ScriptGrowth(ModulePacket packet, IScriptChecker checker, IS
         var kind = KindFor(start, program);
         if (program.Events.FirstOrDefault(one => one.Event.Repeats) is { } again)
         {
-            throw new FlowException(again.Event.Name, "It happens again and again, so the thing would never be fully grown.", "Use one that happens once.");
+            throw new ScriptException(again.Event.Name, "It happens again and again, so the thing would never be fully grown.", "Use one that happens once.");
         }
 
         var grid = program.Script.Grid is { } info ? grids.Create(info) : null;
-        var simulation = new ScriptSimulation(new NoWorld(), grid, FlowDice.Mix(0x47524F57, (ulong)start.Seed), start.Settings, limits, scheduler, limits.CoresFor(start.Cores), stopping)
+        var simulation = new ScriptSimulation(new NoWorld(), grid, SeededDice.Mix(0x47524F57, (ulong)start.Seed), start.Settings, limits, scheduler, limits.CoresFor(start.Cores), stopping)
         {
-            GrownFrom = start.From, On = new FlowSurface(start.On, stopping), Happens = one => one.Grows.Length == 0 || one.Grows.Contains(kind)
+            GrownFrom = start.From, On = new GrowthSurface(start.On, stopping), Happens = one => one.Grows.Length == 0 || one.Grows.Contains(kind)
         };
         simulation.Use(program);
         return simulation;
@@ -110,7 +110,7 @@ public sealed class ScriptGrowth(ModulePacket packet, IScriptChecker checker, IS
         return new Hold(this);
     }
 
-    private ScriptProgram ProgramOf(FlowGrowth start, FlowLimits limits)
+    private ScriptProgram ProgramOf(GrowthStart start, RunLimits limits)
     {
         if (start.Script != null)
         {
@@ -144,12 +144,12 @@ public sealed class ScriptGrowth(ModulePacket packet, IScriptChecker checker, IS
 
         ScriptProgram Compile(ScriptDocument script)
         {
-            return _scripts.Compile(start.Path, script, limits, [], out var problems) ?? throw FlowProblem.ToException("script", start.Path, problems);
+            return _scripts.Compile(start.Path, script, limits, [], out var problems) ?? throw ScriptProblem.ToException("script", start.Path, problems);
         }
     }
 
     /// <summary>Which of its events this is for.</summary>
-    private static StrokeKind KindFor(FlowGrowth start, ScriptProgram program)
+    private static StrokeKind KindFor(GrowthStart start, ScriptProgram program)
     {
         var takes = program.Events.SelectMany(one => one.Event.Grows).Distinct().Order().ToList();
         var kind = start.From.Kind;
@@ -176,11 +176,11 @@ public sealed class ScriptGrowth(ModulePacket packet, IScriptChecker checker, IS
     }
 
     /// <summary>A living thing grows where there is nothing else.</summary>
-    private sealed class NoWorld : IFlowWorld
+    private sealed class NoWorld : IPlayWorld
     {
         public int Alive => 0;
 
-        public FlowObject? Find(int id)
+        public WorldObject? Find(int id)
         {
             return null;
         }
@@ -195,7 +195,7 @@ public sealed class ScriptGrowth(ModulePacket packet, IScriptChecker checker, IS
             return new FlowBatch(FlowKind.Block, 0, 0);
         }
 
-        public Action Decide(IReadOnlyList<FlowRequest> requests, ulong seed, int mostMade)
+        public Action Decide(IReadOnlyList<WorldRequest> requests, ulong seed, int mostMade)
         {
             return static () => { };
         }

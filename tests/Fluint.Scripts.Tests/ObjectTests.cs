@@ -11,10 +11,10 @@ using System.IO;
 using System.Linq;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 using Fluint.Tests;
@@ -494,7 +494,7 @@ public sealed class ObjectTests : IDisposable
             {"name":"beat","box":"beat","then":"hang"}
             {"name":"hang","box":"test-hang"}
             """);
-        _host.Packet.GetSingleton<IConfigurationManager>().Get<FlowLimits>().SecondsPerTick = 1.5;
+        _host.Packet.GetSingleton<IConfigurationManager>().Get<RunLimits>().SecondsPerTick = 1.5;
         Box("one", 0);
         Add("hang", "one");
         var error = Assert.Throws<LevelEditException>(() => Clock.RunTo(Level, 0.2));

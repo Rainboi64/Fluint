@@ -7,7 +7,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
-using Fluint.Layer.Flows;
+using Fluint.Layer.Playing;
 using Xunit;
 
 namespace Fluint.Flows.Tests;
@@ -90,9 +90,9 @@ public class DeterminismTests
                 Fill(host, blocks);
                 host.Start(flow, 42, cores);
                 var status = host.Step(ticks);
-                Assert.True(status.State == FlowState.Paused, status.Problem?.ToString());
+                Assert.True(status.State == RunState.Paused, status.Problem?.ToString());
                 results.Add(status.Fingerprint!);
-                Assert.Equal(FlowState.Stopped, host.Runner.Stop(host.Level).State);
+                Assert.Equal(RunState.Stopped, host.Runner.Stop(host.Level).State);
                 levels.Add(host.State());
             }
         }
@@ -121,7 +121,7 @@ public class DeterminismTests
             var results = new HashSet<string>();
             foreach (var cores in Cores)
             {
-                host.Start(flow, seed, cores, new FlowLimits { SecondsPerTick = 10_000, MadeObjects = 2000 });
+                host.Start(flow, seed, cores, new RunLimits { SecondsPerTick = 10_000, MadeObjects = 2000 });
                 var status = host.Step(15);
                 Interlocked.Add(ref moved, status.Wires.Sum(wire => wire.Total));
                 results.Add($"{status.State} {status.Problem} {status.Ticks} {status.Fingerprint} {string.Join(' ', status.Wires.Select(wire => wire.Total))}");

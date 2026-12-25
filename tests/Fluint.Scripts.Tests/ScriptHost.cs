@@ -7,8 +7,8 @@
 using System.Text;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Runtime;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
@@ -61,7 +61,7 @@ internal sealed class ScriptHost : IDisposable
 
     public IScriptRunner Runner => Packet.GetSingleton<IScriptRunner>();
 
-    public IFlowPlayer Player => Packet.GetSingleton<IFlowPlayer>();
+    public IRunPlayer Player => Packet.GetSingleton<IRunPlayer>();
 
     public IScriptFormat Format => Packet.GetSingleton<IScriptFormat>();
 
@@ -98,26 +98,26 @@ internal sealed class ScriptHost : IDisposable
     }
 
     /// <summary>Starts paused, so that a test says itself how many moments there are.</summary>
-    public FlowStatus Start(string text, long seed = 1, int? cores = null, FlowLimits? limits = null, bool keepOnError = false, string? settings = null)
+    public RunStatus Start(string text, long seed = 1, int? cores = null, RunLimits? limits = null, bool keepOnError = false, string? settings = null)
     {
         var map = settings == null ? PropertyMap.Empty
             : System.Text.Json.JsonDocument.Parse(settings).RootElement.EnumerateObject().Aggregate(PropertyMap.Empty, (all, setting) => all.With(setting.Name, setting.Value.GetRawText()));
-        return Runner.Start(Session, new FlowStart
+        return Runner.Start(Session, new RunStart
         {
             Path = "scripts/test.script", Seed = seed, Cores = cores, Speed = 0, Ticks = 0, Limits = limits, KeepOnError = keepOnError, Settings = map
         }, Read(text));
     }
 
-    public FlowStatus Step(int ticks = 1)
+    public RunStatus Step(int ticks = 1)
     {
         Player.Step(Level, ticks);
         return Wait();
     }
 
-    public FlowStatus Wait()
+    public RunStatus Wait()
     {
         var status = Player.Wait(Level, Patient.Limit);
-        Assert.True(status.HasEnded || status.State == FlowState.Paused, $"It is still {status.State}.");
+        Assert.True(status.HasEnded || status.State == RunState.Paused, $"It is still {status.State}.");
         return status;
     }
 

@@ -199,7 +199,7 @@ public sealed class ScriptWindowTests : IDisposable
             _lab.Frame(2);
         }
 
-        Assert.Equal((MotionState.Paused, 0), (Map.Document.Motion.State, _lab.Packet.GetSingleton<Layer.Flows.IFlowPlayer>().GetAll(Map.Document).Count));
+        Assert.Equal((MotionState.Paused, 0), (Map.Document.Motion.State, _lab.Packet.GetSingleton<Layer.Playing.IRunPlayer>().GetAll(Map.Document).Count));
         var trace = Assert.IsType<ScriptTrace>(_lab.Packet.GetSingleton<ILevelScripts>().Watch(Map.Document, "scripts/lift.script", Map.Document.IdOf(two),
             new ScriptWatch(Map.Document.BoundsOf(two), Map.Document.BoundsOf(two)!.Value.Center)));
         Assert.Equal("5", trace.Values[("by", "value")]);

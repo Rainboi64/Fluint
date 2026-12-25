@@ -11,8 +11,8 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -23,17 +23,17 @@ namespace Fluint.Scripts.Engine;
 ///     Then the boxes that belong together are gathered, from every event and every function. At the end it follows every event
 ///     through the functions it calls, because what may be done there depends on what it runs for.
 /// </remarks>
-internal sealed class Checking(Dictionary<string, BoxMethod> methods, string path, ScriptDocument script, Func<string, ScriptDocument> load, FlowLimits limits)
+internal sealed class Checking(Dictionary<string, BoxMethod> methods, string path, ScriptDocument script, Func<string, ScriptDocument> load, RunLimits limits)
 {
     private readonly List<BuiltFunction> _functions = [];
-    private readonly List<FlowProblem> _problems = [];
+    private readonly List<ScriptProblem> _problems = [];
     private readonly HashSet<(string, string)> _said = [];
     private readonly Dictionary<string, Unit?> _units = new(StringComparer.Ordinal);
     private readonly List<CheckedVariable> _variables = [];
     private string? _needsObject;
     private int _boxes;
 
-    public CheckedScript? Run(out IReadOnlyList<FlowProblem> problems)
+    public CheckedScript? Run(out IReadOnlyList<ScriptProblem> problems)
     {
         problems = _problems;
         var isSurface = ScriptSurfaces.IsSurface(script);
@@ -146,20 +146,20 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
     }
 
     /// <summary>The layers that the grid needs for the variables of a script.</summary>
-    public static ImmutableArray<FlowLayerInfo> LayersOf(ScriptDocument script)
+    public static ImmutableArray<GridLayerInfo> LayersOf(ScriptDocument script)
     {
         return [.. script.Variables.Where(variable => variable is { Per: ScriptPer.Cell, IsShared: false } && ScriptTypes.Find(variable.Type) is { FitsInCell: true })
-            .Select(variable => new FlowLayerInfo(variable.Name, LayerFor(ScriptTypes.Find(variable.Type)!)))];
+            .Select(variable => new GridLayerInfo(variable.Name, LayerFor(ScriptTypes.Find(variable.Type)!)))];
     }
 
-    internal static ImmutableArray<FlowLayerInfo> LayersOf(IEnumerable<CheckedVariable> variables)
+    internal static ImmutableArray<GridLayerInfo> LayersOf(IEnumerable<CheckedVariable> variables)
     {
-        return [.. variables.Where(variable => variable.Layer >= 0).OrderBy(variable => variable.Layer).Select(variable => new FlowLayerInfo(variable.Name, LayerFor(variable.Type)))];
+        return [.. variables.Where(variable => variable.Layer >= 0).OrderBy(variable => variable.Layer).Select(variable => new GridLayerInfo(variable.Name, LayerFor(variable.Type)))];
     }
 
-    private static FlowLayerType LayerFor(ScriptType type)
+    private static GridLayerType LayerFor(ScriptType type)
     {
-        return type == ScriptTypes.Truth ? FlowLayerType.Small : type == ScriptTypes.Whole ? FlowLayerType.Whole : FlowLayerType.Number;
+        return type == ScriptTypes.Truth ? GridLayerType.Small : type == ScriptTypes.Whole ? GridLayerType.Whole : GridLayerType.Number;
     }
 
     private bool HasErrors => _problems.Exists(problem => problem.IsError);
@@ -168,7 +168,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
     {
         if (_said.Add((box, message)))
         {
-            _problems.Add(new FlowProblem(box, message, hint, isError));
+            _problems.Add(new ScriptProblem(box, message, hint, isError));
         }
     }
 

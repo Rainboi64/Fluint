@@ -6,10 +6,10 @@
 
 using System.Text;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Xunit;
 
 namespace Fluint.Flows.Tests;
@@ -35,11 +35,11 @@ public class StrokeTests
 
     private static readonly GrownFrom Square = new([new Vector3(-5, 0, -5), new Vector3(5, 0, -5), new Vector3(5, 0, 5), new Vector3(-5, 0, 5)], 0);
 
-    private static FlowGrown Grow(string text, GrownFrom from, int cores = 1)
+    private static GrowthResult Grow(string text, GrownFrom from, int cores = 1)
     {
         using var host = new FlowHost();
         host.Write("flows/test.flow", text);
-        return host.Packet.GetSingleton<IFlowCalculator>().Grow(new FlowGrowth("flows/test.flow", 1, PropertyMap.Empty, from) { Cores = cores }, null, CancellationToken.None);
+        return host.Packet.GetSingleton<IGrowthCalculator>().Grow(new GrowthStart("flows/test.flow", 1, PropertyMap.Empty, from) { Cores = cores }, null, CancellationToken.None);
     }
 
     [Fact]
@@ -104,7 +104,7 @@ public class StrokeTests
         Assert.Equal("flow_takes", Assert.Throws<LevelEditException>(() => Grow(Posts, Square)).Code);
         Assert.NotEmpty(Grow(Stones, Square with { Height = 3 }).Pieces); // The height does no harm.
         Assert.Throws<LevelEditException>(() => Grow(Stones.Replace("area", "volume"), Square));
-        Assert.Contains("a single point", Assert.Throws<FlowException>(() => Grow(Posts.Replace(",\"takes\":[\"line\"]", ""), GrownFrom.Point)).Message);
+        Assert.Contains("a single point", Assert.Throws<ScriptException>(() => Grow(Posts.Replace(",\"takes\":[\"line\"]", ""), GrownFrom.Point)).Message);
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public class StrokeTests
         Assert.DoesNotContain("takes", Encoding.UTF8.GetString(host.Format.Write(host.Read("""{"fluint_flow":1}"""))));
         Assert.Contains("known are point, line, area, volume", Assert.Throws<LevelEditException>(() => host.Read("""{"fluint_flow":1,"takes":["circle"]}""")).Message);
         host.Write("flows/plain.flow", """{"fluint_flow":1}""");
-        Assert.Equal(StrokeKind.Point, Assert.Single(host.Packet.GetSingleton<IFlowCalculator>().TakesOf("flows/plain.flow")));
+        Assert.Equal(StrokeKind.Point, Assert.Single(host.Packet.GetSingleton<IGrowthCalculator>().TakesOf("flows/plain.flow")));
     }
 
     [Fact]

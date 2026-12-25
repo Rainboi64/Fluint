@@ -11,9 +11,9 @@ using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -24,7 +24,7 @@ namespace Fluint.Scripts.Engine;
 ///     are cut into parts of a fixed size. All of them read the old state, and what they want is kept for each part and put
 ///     together in the order of the parts. A cell that sets itself writes into the new state, where nobody else writes.
 /// </remarks>
-internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore? grid, ulong seed, PropertyMap settings, FlowLimits limits, IFlowScheduler scheduler, int cores, CancellationToken stopping) : IFlowGrowing
+internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore? grid, ulong seed, PropertyMap settings, RunLimits limits, ICoreScheduler scheduler, int cores, CancellationToken stopping) : IGrowingSimulation
 {
     // As large as what ScriptCells counts at once.
     private const int CellsPerPart = 4096;
@@ -61,15 +61,15 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
     private Slot?[] _slots = [];
     private List<int> _written = [];
 
-    public IFlowWorld World => world;
+    public IPlayWorld World => world;
 
-    public IFlowGridStore? Grid
+    public ICellGridStore? Grid
     {
         get;
         set;
     } = grid;
 
-    public FlowLimits Limits => limits;
+    public RunLimits Limits => limits;
 
     /// <summary>Another one is set when a run goes on after the time for one moment was over.</summary>
     public CancellationToken Stopping
@@ -99,7 +99,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
         init;
     }
 
-    public FlowSurface On
+    public GrowthSurface On
     {
         get;
         init;
@@ -162,7 +162,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
         // Without rules nobody knows yet whether it is for one of its events.
         if (_program?.Events.Any(one => IsFor(one, signal)) != false)
         {
-            at += (long)Math.Round(Math.Clamp(signal.After, 0, FlowTime.Longest) * 1e6);
+            at += (long)Math.Round(Math.Clamp(signal.After, 0, PlayTime.Longest) * 1e6);
             _news.Add((Ticks == 0 ? Math.Max(at, Now) : Math.Max(at, Now + 1), signal));
         }
     }
@@ -181,7 +181,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
     // Rules
     // ---------------------------------------------------------------------------------------------------------
 
-    public void Use(IFlowProgram? program)
+    public void Use(IPlayProgram? program)
     {
         Remember();
         _program = null;
@@ -278,7 +278,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
 
         var frame = FrameOf(0);
         var hasHappened = _last.TryGetValue(one.Event.Name, out var last);
-        var clock = new ScriptClock(hasHappened ? FlowTime.ToSeconds(last) : null, FlowTime.ToSeconds(Now), _program!.Script.Beat);
+        var clock = new ScriptClock(hasHappened ? PlayTime.ToSeconds(last) : null, PlayTime.ToSeconds(Now), _program!.Script.Beat);
         if (one.Event.When is ScriptWhen.Signal or ScriptWhen.After)
         {
             return null; // Others say when.
@@ -286,7 +286,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
 
         frame.Seed = SeedOf(one);
         var seconds = one.Event.When == ScriptWhen.Change ? clock.Every(clock.Beat) ?? double.NaN : Guard(frame, () => one.Next(frame, clock));
-        if (double.IsNaN(seconds) || seconds > FlowTime.Longest)
+        if (double.IsNaN(seconds) || seconds > PlayTime.Longest)
         {
             return null;
         }
@@ -305,7 +305,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
 
     private ulong SeedOf(EventCode one)
     {
-        return FlowDice.Mix(FlowDice.Mix(seed, (ulong)Now), one.Seed);
+        return SeededDice.Mix(SeededDice.Mix(seed, (ulong)Now), one.Seed);
     }
 
     private ScriptFrame FrameOf(int worker)
@@ -548,7 +548,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
 
         var expected = count * one.Cost;
         var helpers = expected < WorthSharing ? 1 : (int)Math.Min(cores, 1 + expected / (WorthSharing / 2));
-        var seedOfAll = first == 0 || news == null ? SeedOf(one) : FlowDice.Mix(SeedOf(one), (ulong)first);
+        var seedOfAll = first == 0 || news == null ? SeedOf(one) : SeededDice.Mix(SeedOf(one), (ulong)first);
         var busy = 0L;
         scheduler.Run(parts, helpers, (part, worker) =>
         {
@@ -608,14 +608,14 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
         {
             throw;
         }
-        catch (FlowException exception)
+        catch (ScriptException exception)
         {
-            throw new FlowException(frame.Label, exception.Message, exception.Hint);
+            throw new ScriptException(frame.Label, exception.Message, exception.Hint);
         }
         catch (Exception exception)
         {
             // Only the text. The exception itself knows the code of the box and would keep its module in memory.
-            throw new FlowException(frame.Label, $"{exception.GetType().Name}: {exception.Message}", "This is a fault in the box, and not in the script.");
+            throw new ScriptException(frame.Label, $"{exception.GetType().Name}: {exception.Message}", "This is a fault in the box, and not in the script.");
         }
         finally
         {
@@ -633,7 +633,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
         var requests = parts.SelectMany(part => part.Requests).ToList();
         CheckCount(parts, requests.Count);
         var shown = Shown(events, requests);
-        var seedOfEnd = FlowDice.Mix(FlowDice.Mix(seed, (ulong)now), 0x7153);
+        var seedOfEnd = SeededDice.Mix(SeededDice.Mix(seed, (ulong)now), 0x7153);
         var change = world.Decide(requests, seedOfEnd, limits.MadeObjects);
         Stopping.ThrowIfCancellationRequested();
 
@@ -711,7 +711,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
     /// <summary>Puts the numbers that new objects have got into everything that stays.</summary>
     private void Know(List<ScriptPart> parts)
     {
-        if (!parts.Exists(part => part.Requests.Exists(request => request.Kind == FlowRequestKind.Place)))
+        if (!parts.Exists(part => part.Requests.Exists(request => request.Kind == WorldRequestKind.Place)))
         {
             return;
         }
@@ -754,7 +754,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
         if (requests + parts.Sum(part => (long)part.Shows.Count) > limits.WaitingThings)
         {
             var most = parts.SelectMany(part => part.Requests.Select(request => request.Box).Concat(part.Shows.Select(show => show.Box))).GroupBy(name => name).MaxBy(group => group.Count())!.Key;
-            throw new FlowException(most, $"More than {limits.WaitingThings} things would change at once.", "The limit is in the settings of flows.");
+            throw new ScriptException(most, $"More than {limits.WaitingThings} things would change at once.", "The limit is in the settings of flows.");
         }
 
         if (_pieces.Count + parts.Sum(part => (long)part.Pieces.Count) > limits.Pieces)
@@ -767,7 +767,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
     ///     Adds what is shown. A box shows its things as long as its event happens and it still wants to: what it does not show
     ///     again is taken away.
     /// </summary>
-    private List<((string Event, string Box) Key, bool IsShown)> Shown(List<(EventCode Event, int From, int To)> events, List<FlowRequest> requests)
+    private List<((string Event, string Box) Key, bool IsShown)> Shown(List<(EventCode Event, int From, int To)> events, List<WorldRequest> requests)
     {
         var shown = new List<((string Event, string Box) Key, bool IsShown)>();
         if (_shown.Count == 0 && !_hasVanished && !_parts.Exists(part => part.Shows.Count > 0))
@@ -777,7 +777,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
 
         foreach (var (one, from, to) in events)
         {
-            var shapes = new Dictionary<string, List<FlowShape>>(StringComparer.Ordinal);
+            var shapes = new Dictionary<string, List<WorldShape>>(StringComparer.Ordinal);
             foreach (var (box, shape) in _parts.GetRange(from, to - from).SelectMany(part => part.Shows))
             {
                 if (!shapes.TryGetValue(box, out var list))
@@ -794,7 +794,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
             }
 
             shown.AddRange(shapes.Select(pair => ((one.Event.Name, pair.Key), true)));
-            requests.AddRange(shapes.Select(pair => new FlowRequest(FlowRequestKind.Show, pair.Key, Shapes: Joined(pair.Value)) { Key = KeyOf((one.Event.Name, pair.Key)) }));
+            requests.AddRange(shapes.Select(pair => new WorldRequest(WorldRequestKind.Show, pair.Key, Shapes: Joined(pair.Value)) { Key = KeyOf((one.Event.Name, pair.Key)) }));
         }
 
         if (_hasVanished)
@@ -803,7 +803,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
             shown.AddRange(_shown.Keys.Where(key => !known.Contains(key.Event)).Select(key => (key, false)));
         }
 
-        requests.AddRange(shown.Where(one => !one.IsShown).Select(one => new FlowRequest(FlowRequestKind.Show, one.Key.Box, Shapes: []) { Key = KeyOf(one.Key) }));
+        requests.AddRange(shown.Where(one => !one.IsShown).Select(one => new WorldRequest(WorldRequestKind.Show, one.Key.Box, Shapes: []) { Key = KeyOf(one.Key) }));
         return shown;
 
         static string KeyOf((string Event, string Box) key)
@@ -813,7 +813,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
     }
 
     /// <summary>Boxes that fill a cell each and are made of the same become larger boxes where they lie beside each other.</summary>
-    private List<FlowShape> Joined(List<FlowShape> shapes)
+    private List<WorldShape> Joined(List<WorldShape> shapes)
     {
         if (Grid?.Info is not { } grid)
         {
@@ -821,8 +821,8 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
         }
 
         var full = new Vector3(grid.CellSize, grid.CellSize, grid.CellSize);
-        var cells = new Dictionary<int, FlowShape>();
-        var others = new List<FlowShape>();
+        var cells = new Dictionary<int, WorldShape>();
+        var others = new List<WorldShape>();
         foreach (var shape in shapes)
         {
             // Only the same values that the grid calculates, so nothing moves by a rounding error.
@@ -839,7 +839,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
         foreach (var box in grid.TakeBoxes(cells))
         {
             var size = new Vector3(box.East, box.Up, box.South) * grid.CellSize;
-            others.Add(box.Value with { Pose = new FlowPose(box.Corner + size * 0.5f, 0), Size = size });
+            others.Add(box.Value with { Pose = new UprightPose(box.Corner + size * 0.5f, 0), Size = size });
         }
 
         return others;
@@ -856,7 +856,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
             }
         }
 
-        Grid!.Write(layer, writes, FlowDice.Mix(seedOfEnd, (ulong)layer), (count, work) => scheduler.Run(count, count < 4 ? 1 : cores, work));
+        Grid!.Write(layer, writes, SeededDice.Mix(seedOfEnd, (ulong)layer), (count, work) => scheduler.Run(count, count < 4 ? 1 : cores, work));
         foreach (var (_, cell, by) in parts.SelectMany(part => part.CellAdds).Where(add => add.Variable == variable))
         {
             switch (Grid.CellsOf(layer))
@@ -877,48 +877,48 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
 
     public string Fingerprint()
     {
-        var print = world.AddTo(FlowDice.Mix(FlowDice.Mix(seed, (ulong)Now), (ulong)Ticks));
+        var print = world.AddTo(SeededDice.Mix(SeededDice.Mix(seed, (ulong)Now), (ulong)Ticks));
         foreach (var variable in Variables(true).Where(variable => !variable.IsPerCell).OrderBy(variable => variable.Name, StringComparer.Ordinal))
         {
-            print = FlowDice.Mix(FlowDice.Mix(print, variable.Name), variable.Value);
+            print = SeededDice.Mix(SeededDice.Mix(print, variable.Name), variable.Value);
         }
 
         for (var layer = 0; layer < (Grid?.Info.Layers.Length ?? 0); layer++)
         {
-            print = FlowDice.Mix(print, BitConverter.ToUInt64(SHA256.HashData(Grid!.Save(layer))));
+            print = SeededDice.Mix(print, BitConverter.ToUInt64(SHA256.HashData(Grid!.Save(layer))));
         }
 
         return print.ToString("x16", CultureInfo.InvariantCulture);
     }
 
     /// <summary>How long every event took so far.</summary>
-    public IReadOnlyList<FlowBoxStatus> Boxes()
+    public IReadOnlyList<BoxStatus> Boxes()
     {
         lock (_statistics)
         {
-            return [.. _spent.OrderBy(one => one.Key, StringComparer.Ordinal).Select(one => new FlowBoxStatus(one.Key, Math.Round(one.Value * 1000.0 / Stopwatch.Frequency, 3)))];
+            return [.. _spent.OrderBy(one => one.Key, StringComparer.Ordinal).Select(one => new BoxStatus(one.Key, Math.Round(one.Value * 1000.0 / Stopwatch.Frequency, 3)))];
         }
     }
 
-    public IReadOnlyList<FlowVariableStatus> Variables(bool isStill)
+    public IReadOnlyList<VariableStatus> Variables(bool isStill)
     {
         if (_program is not { } program)
         {
-            return [.. _kept.Select(pair => new FlowVariableStatus(pair.Key, pair.Value.Type.Name, ScriptTypes.Write(pair.Value.Value)))];
+            return [.. _kept.Select(pair => new VariableStatus(pair.Key, pair.Value.Type.Name, ScriptTypes.Write(pair.Value.Value)))];
         }
 
-        var found = new List<FlowVariableStatus>();
+        var found = new List<VariableStatus>();
         var (values, variables) = (_before, program.Script.Variables);
         for (var i = 0; i < variables.Length; i++)
         {
             if (_slots[i] is { } slot && !ScriptFiles.IsFunctionElsewhere(variables[i].Name, out _, out _))
             {
                 // While it calculates, what they were before this moment.
-                found.Add(new FlowVariableStatus(variables[i].Name, variables[i].Type.Name, ScriptTypes.Write(isStill || values.Length == 0 ? slot.Boxed : values[i]!)));
+                found.Add(new VariableStatus(variables[i].Name, variables[i].Type.Name, ScriptTypes.Write(isStill || values.Length == 0 ? slot.Boxed : values[i]!)));
             }
             else if (variables[i].Layer >= 0 && Grid is { } cells)
             {
-                found.Add(new FlowVariableStatus(variables[i].Name, variables[i].Type.Name, CountOf(cells.CellsOf(variables[i].Layer)).ToString(CultureInfo.InvariantCulture), true));
+                found.Add(new VariableStatus(variables[i].Name, variables[i].Type.Name, CountOf(cells.CellsOf(variables[i].Layer)).ToString(CultureInfo.InvariantCulture), true));
             }
         }
 

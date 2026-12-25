@@ -12,10 +12,10 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Nodes;
@@ -530,12 +530,12 @@ public sealed class ScriptDetails : ISelectionDetails
         }
     }
 
-    private static FlowGridInfo FirstGrid => new(32, 1, 32, new Vector3(-16, 0, -16), 1, false, []);
+    private static CellGridInfo FirstGrid => new(32, 1, 32, new Vector3(-16, 0, -16), 1, false, []);
 
     /// <param name="grid">Null for one that somebody else brings, or without a name, for none.</param>
     /// <param name="name">Empty for a grid that only this script has.</param>
     /// <param name="isContinuing">Whether the mouse is still dragging it.</param>
-    private void SetGrid(FlowGridInfo? grid, string name, bool isContinuing = false)
+    private void SetGrid(CellGridInfo? grid, string name, bool isContinuing = false)
     {
         Dictionary<string, object> parts = [];
         if (name.Length > 0)

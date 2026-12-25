@@ -15,13 +15,13 @@ using System.Text;
 using System.Threading;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Growing;
 
-/// <summary>Notices what has to grow, lets <see cref="IFlowCalculator" /> do it in the background, and puts the result into the level.</summary>
+/// <summary>Notices what has to grow, lets <see cref="IGrowthCalculator" /> do it in the background, and puts the result into the level.</summary>
 /// <remarks>
 ///     A level belongs to the main thread. So threads only calculate and leave what they have in a <see cref="Job" />;
 ///     <see cref="Update" />, which the main thread calls, takes it from there.
@@ -30,7 +30,7 @@ namespace Fluint.Growing;
 /// <param name="flows">Null when no loaded module has it.</param>
 /// <param name="project">Where the flows are.</param>
 /// <param name="surfaces">For what grows on other things. Null when no loaded module has it.</param>
-public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, IVirtualFileSystem? project = null,
+public sealed class Grower(ModulePacket packet, IGrowthCalculator? flows = null, IVirtualFileSystem? project = null,
     ISurfaces? surfaces = null) : IGrower, IDisposable
 {
     // Each one already uses all cores. With two, a small object does not have to wait for a large one.
@@ -280,7 +280,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
             document.Growths.Set(id, growth with { Progress = 0, Problem = null });
             if (!garden.Growing.TryGetValue(recipe, out job) || job.IsCancelled)
             {
-                garden.Growing[recipe] = job = new Job(recipe, new FlowGrowth(grown.Flow, grown.Seed, grown.Settings, from) { On = on?.Surface });
+                garden.Growing[recipe] = job = new Job(recipe, new GrowthStart(grown.Flow, grown.Seed, grown.Settings, from) { On = on?.Surface });
                 Start(job);
             }
 
@@ -468,7 +468,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
     }
 
     /// <summary>One object that grows. Written by the thread that calculates, read by the main thread.</summary>
-    private sealed class Job(string recipe, FlowGrowth start)
+    private sealed class Job(string recipe, GrowthStart start)
     {
         private readonly CancellationTokenSource _cancel = new();
         private readonly Lock _gate = new();
@@ -509,7 +509,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
             }
         }
 
-        public void Run(IFlowCalculator flows)
+        public void Run(IGrowthCalculator flows)
         {
             try
             {
@@ -517,7 +517,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
                 var grown = flows.Grow(start, Show, _cancel.Token);
                 Result = new Growth { Pieces = grown.Pieces, Asked = grown.Asked, Wires = grown.Wires.ToArray() }.Prepare();
             }
-            catch (FlowException exception)
+            catch (ScriptException exception)
             {
                 Problem = $"\"{start.Path}\" could not grow. {(exception.Box.Length > 0 ? $"{exception.Box}: " : "")}{exception.Message}{(exception.Hint is { } hint ? $" {hint}" : "")}";
             }

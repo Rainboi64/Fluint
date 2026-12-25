@@ -6,10 +6,10 @@
 
 using System.Collections.Generic;
 using System.ComponentModel;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 
 namespace Fluint.Levels.Operations;
 
@@ -101,7 +101,7 @@ public sealed record PaintRequest
     }
 }
 
-public sealed class Paint(IFlowCalculator? flows = null, IStrokes? strokes = null) : LevelOperation<PaintRequest>
+public sealed class Paint(IGrowthCalculator? flows = null, IStrokes? strokes = null) : LevelOperation<PaintRequest>
 {
     public override string Name => "paint";
 

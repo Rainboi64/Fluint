@@ -4,8 +4,8 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Xunit;
 
 namespace Fluint.Flows.Tests;
@@ -57,7 +57,7 @@ public class LiveValuesTests
             host.Start(LifeTests.Flow(300, 300, "", 0, 0, "wrap", start: "chance"));
             host.Runner.Step(host.Level, 120);
             var seen = new HashSet<long>();
-            while (look && host.Runner.GetStatus(host.Level) is { State: FlowState.Playing })
+            while (look && host.Runner.GetStatus(host.Level) is { State: RunState.Playing })
             {
                 if (host.Runner.Look(host.Level, "alive", 40) is { } picture)
                 {

@@ -6,7 +6,7 @@
 
 using System;
 using System.Collections.Generic;
-using Fluint.Layer.Flows;
+using Fluint.Layer.Playing;
 
 namespace Fluint.Scripts.Engine;
 
@@ -18,7 +18,7 @@ internal sealed class NearCells
     private byte[] _marks = [];
 
     /// <summary>Which of the cells from this one up to but not including the other it is worth to look at, as pieces of cells one after the other.</summary>
-    public List<(int From, int To)> Among(FlowGridInfo info, Array cells, int from, int to)
+    public List<(int From, int To)> Among(CellGridInfo info, Array cells, int from, int to)
     {
         _found.Clear();
         if (_marks.Length < info.East)

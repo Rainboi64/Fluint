@@ -10,11 +10,11 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 using Fluint.Levels.Editor;
@@ -61,7 +61,7 @@ public class ScriptSwapTests
             services.AddModule(typeof(LevelQueries));
             services.AddModule(typeof(SolidTriangulator));
         });
-        FlowSwapTests.Load(lab, "Fluint.Flows.Engine");
+        FlowSwapTests.Load(lab, "Fluint.Scripts.Playing");
         FlowSwapTests.Load(lab, Engine);
         FlowSwapTests.Load(lab, "Fluint.Scripts.Boxes");
         return lab;
@@ -82,14 +82,14 @@ public class ScriptSwapTests
     {
         var level = new LevelDocument();
         var script = lab.Packet.GetSingleton<IScriptFormat>().Read("scripts/a.script", Encoding.UTF8.GetBytes(Script));
-        lab.Packet.GetSingleton<IScriptRunner>().Start(level.OpenSession("a", LevelUserKind.Agent), new FlowStart { Path = "scripts/a.script", Speed = 0 }, script);
+        lab.Packet.GetSingleton<IScriptRunner>().Start(level.OpenSession("a", LevelUserKind.Agent), new RunStart { Path = "scripts/a.script", Speed = 0 }, script);
         return level;
     }
 
     // Null before the first tick, when there are no variables yet.
     private static string? Value(Lab lab, LevelDocument level)
     {
-        return lab.Packet.GetSingleton<IFlowPlayer>().GetStatus(level)!.Variables.SingleOrDefault(variable => variable.Name == "n")?.Value;
+        return lab.Packet.GetSingleton<IRunPlayer>().GetStatus(level)!.Variables.SingleOrDefault(variable => variable.Name == "n")?.Value;
     }
 
     private static void Until(Func<bool> isSo, [CallerArgumentExpression(nameof(isSo))] string what = "")
@@ -102,7 +102,7 @@ public class ScriptSwapTests
     {
         using var lab = CreateLab();
         lab.Swap(Box(3));
-        var player = lab.Packet.GetSingleton<IFlowPlayer>();
+        var player = lab.Packet.GetSingleton<IRunPlayer>();
         var level = Start(lab);
         Until(() => Value(lab, level) == "3");
         var ticks = player.GetStatus(level)!.Ticks;
@@ -111,13 +111,13 @@ public class ScriptSwapTests
 
         Until(() => Value(lab, level) == "8");
         var status = player.GetStatus(level)!;
-        Assert.Equal(FlowState.Playing, status.State);
+        Assert.Equal(RunState.Playing, status.State);
         Assert.True(status.Ticks > ticks);
 
         // One that no longer fits pauses the run until it fits again.
         lab.Swap(Box(5, "string"));
         status = player.Wait(level, Patient.Limit);
-        Assert.Equal(FlowState.Paused, status.State);
+        Assert.Equal(RunState.Paused, status.State);
         Assert.Contains(status.Rejected, problem => problem.Message.Contains("needs a number", StringComparison.Ordinal));
 
         lab.Swap(Box(9));
@@ -132,16 +132,16 @@ public class ScriptSwapTests
     {
         using var lab = CreateLab();
         lab.Swap(Box(3));
-        var player = lab.Packet.GetSingleton<IFlowPlayer>();
+        var player = lab.Packet.GetSingleton<IRunPlayer>();
         var level = Start(lab);
         var script = lab.Packet.GetSingleton<IScriptFormat>().Read("scripts/a.script", Encoding.UTF8.GetBytes(Script));
-        lab.Packet.GetSingleton<IScriptRunner>().Start(level.Sessions.First(), new FlowStart { Path = "scripts/a.script", Speed = 1 }, script);
+        lab.Packet.GetSingleton<IScriptRunner>().Start(level.Sessions.First(), new RunStart { Path = "scripts/a.script", Speed = 1 }, script);
         Until(() => Values() is ["3", "3"]);
 
         lab.Swap(Box(8));
 
         Until(() => Values() is ["8", "8"]);
-        Assert.All(player.GetAll(level), status => Assert.Equal(FlowState.Playing, status.State));
+        Assert.All(player.GetAll(level), status => Assert.Equal(RunState.Playing, status.State));
         player.All(level, run => player.Stop(run));
         Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
 
@@ -161,10 +161,10 @@ public class ScriptSwapTests
 
         FlowSwapTests.Load(lab, Engine, "2"); // This checks that the old one is gone.
 
-        Assert.Null(lab.Packet.GetSingleton<IFlowPlayer>().GetStatus(level)); // As with flows, its runs end.
+        Assert.Null(lab.Packet.GetSingleton<IRunPlayer>().GetStatus(level)); // As with flows, its runs end.
         level = Start(lab);
         Until(() => Value(lab, level) == "3");
-        lab.Packet.GetSingleton<IFlowPlayer>().Stop(level);
+        lab.Packet.GetSingleton<IRunPlayer>().Stop(level);
         Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
     }
 
@@ -193,7 +193,7 @@ public class ScriptSwapTests
         lab.Swap(Box(1));
         Assert.Equal(8, Height(0.45), 3);
 
-        foreach (var engine in new[] { Engine, "Fluint.Flows.Engine" })
+        foreach (var engine in new[] { Engine, "Fluint.Scripts.Playing" })
         {
             FlowSwapTests.Load(lab, engine, "2"); // This checks that the old one is gone.
             lab.Packet.GetSingleton<ILevelRunner>().Update(level); // As every picture does.
@@ -276,7 +276,7 @@ public class ScriptSwapTests
 
         float Length()
         {
-            var grown = lab.Packet.GetSingleton<IFlowCalculator>().Grow(new FlowGrowth("scripts/thing.script", 1, PropertyMap.Empty, GrownFrom.Point), null, CancellationToken.None);
+            var grown = lab.Packet.GetSingleton<IGrowthCalculator>().Grow(new GrowthStart("scripts/thing.script", 1, PropertyMap.Empty, GrownFrom.Point), null, CancellationToken.None);
             return Assert.Single(grown.Pieces).Size.Y;
         }
     }

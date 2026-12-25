@@ -8,8 +8,8 @@
 
 using System;
 using System.Collections.Generic;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 
 namespace Fluint.Layer.Levels;
 
@@ -29,7 +29,7 @@ public sealed class LevelField
     /// <param name="info">The grid. Its layers do not matter.</param>
     /// <param name="cells">A <c>byte[]</c>, <c>int[]</c> or <c>float[]</c>, in the order of the numbers of the cells.</param>
     /// <param name="default">What a cell has that nobody has changed.</param>
-    public LevelField(string name, FlowGridInfo info, Array cells, double @default = 0)
+    public LevelField(string name, CellGridInfo info, Array cells, double @default = 0)
     {
         ArgumentNullException.ThrowIfNull(info);
         ArgumentNullException.ThrowIfNull(cells);
@@ -48,7 +48,7 @@ public sealed class LevelField
         get;
     }
 
-    public FlowGridInfo Info
+    public CellGridInfo Info
     {
         get;
     }

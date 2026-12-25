@@ -10,10 +10,10 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 
 namespace Fluint.Layer.Scripts;
 
@@ -102,7 +102,7 @@ public interface IScriptShaders : IModule
     /// <param name="script">One with a <see cref="CheckedScript.Surface" />.</param>
     /// <param name="problems">What a graphics card cannot do, with the box that wants it.</param>
     /// <returns>Null when there is an error. Nothing of the script is in it, so it can be kept.</returns>
-    ScriptShader? Compile(CheckedScript script, out IReadOnlyList<FlowProblem> problems);
+    ScriptShader? Compile(CheckedScript script, out IReadOnlyList<ScriptProblem> problems);
 }
 
 /// <summary>The surface of a script for a graphics card. Only text and numbers.</summary>
@@ -176,7 +176,7 @@ public interface IScriptSurfaces : IModule
     /// <param name="settings">Values for its settings as JSON, checked before. The others have their defaults.</param>
     /// <param name="imageOf">Gives the picture at a path, or null when it is not there. Such a picture is white.</param>
     /// <returns>It holds code of modules, so do not keep it longer than those stay. Many threads can use it at once.</returns>
-    /// <exception cref="FlowException">It becomes too much code.</exception>
+    /// <exception cref="ScriptException">It becomes too much code.</exception>
     ScriptLooks Compile(CheckedScript script, PropertyMap settings, Func<string, ImagePixels?> imageOf);
 }
 
@@ -184,5 +184,5 @@ public interface IScriptSurfaces : IModule
 /// <param name="points">The points.</param>
 /// <param name="looks">Gets one for each.</param>
 /// <param name="valueOf">Says what a value of the level is at a place, or null where nobody has it. Without this they all have their default.</param>
-/// <exception cref="FlowException">A box failed, or it takes too many steps.</exception>
+/// <exception cref="ScriptException">A box failed, or it takes too many steps.</exception>
 public delegate void ScriptLooks(ReadOnlySpan<ScriptPoint> points, Span<ScriptLook> looks, Func<string, Vector3, double?>? valueOf = null);

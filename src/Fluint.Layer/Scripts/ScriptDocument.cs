@@ -11,9 +11,9 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Layer.Scripts;
@@ -35,7 +35,7 @@ public sealed record ScriptDocument
     } = FlowDocument.DefaultBeat;
 
     /// <summary>The cells, or null. Its layers follow from the variables that every cell has, so there are none in it here.</summary>
-    public FlowGridInfo? Grid
+    public CellGridInfo? Grid
     {
         get;
         init;

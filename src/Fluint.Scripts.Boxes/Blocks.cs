@@ -8,9 +8,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.Values;
 
@@ -34,7 +34,7 @@ public sealed class Blocks : IScriptBoxes
         var isPiece = script.GrownFrom != null;
         if (!isPiece && prefab.Length > 0)
         {
-            throw new FlowException("", "A block is no prefab.", "Use \"place-prefab\" on a level.");
+            throw new ScriptException("", "A block is no prefab.", "Use \"place-prefab\" on a level.");
         }
 
         var made = script.Change.Make(new ScriptShape(middle, size, material, @class, prefab, needsRoom), string.IsNullOrWhiteSpace(called) ? name : name.Child(called));
@@ -133,11 +133,11 @@ public sealed class Blocks : IScriptBoxes
             .MinBy(block => (block.Pose.Position - at.Position).LengthSquared()) is { } found ? new ScriptBlock(found.Number) : ScriptBlock.None;
     }
 
-    private static IEnumerable<FlowObject> Those(IScript script, Pose at, double within, ScriptBlock except, string material, string @class, bool others)
+    private static IEnumerable<WorldObject> Those(IScript script, Pose at, double within, ScriptBlock except, string material, string @class, bool others)
     {
         // What belongs to the script: the object it is on, and all others of the same copy.
         var (own, copy) = (script.Self, script.Find(script.Self)?.In);
-        return script.BlocksIn(Around(at, within), except).Select(script.Find).OfType<FlowObject>()
+        return script.BlocksIn(Around(at, within), except).Select(script.Find).OfType<WorldObject>()
             .Where(block => (material.Length == 0 || block.Material == material) && (@class.Length == 0 || block.Class == @class) && (!others || (block.Number != own.Number && (copy == null || block.In != copy))));
     }
 

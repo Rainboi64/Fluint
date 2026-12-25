@@ -7,10 +7,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.Values;
 
@@ -76,7 +76,7 @@ public sealed class Places : IScriptBoxes
 
         if (length / every > MostPoints)
         {
-            throw new FlowException("", string.Create(CultureInfo.InvariantCulture, $"The line is {length:0} m long, which is too many places with {every} m between them."), "Put them farther apart.");
+            throw new ScriptException("", string.Create(CultureInfo.InvariantCulture, $"The line is {length:0} m long, which is too many places with {every} m between them."), "Put them farther apart.");
         }
 
         var steps = Math.Max(1, (int)Math.Round(length / every));

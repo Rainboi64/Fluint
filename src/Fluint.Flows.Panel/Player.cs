@@ -13,9 +13,9 @@ using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Playing;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 
@@ -41,7 +41,7 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
     private LevelDocument? Level => workspace.Current;
 
     /// <summary>The run of this flow on the level. The latest one, when there are several.</summary>
-    private FlowStatus? Status
+    private RunStatus? Status
     {
         get;
         set;
@@ -52,7 +52,7 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
 
     private bool IsMine => Status != null;
 
-    private FlowTarget Run => new(Level!, Status!.Name, "flow");
+    private RunTarget Run => new(Level!, Status!.Name, "flow");
 
     private bool Grows => Path != null && board.Editor.Nodes.GetValueOrDefault(Path)?.Grows == true;
 
@@ -69,7 +69,7 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
 
         (_looked, _lookedAt) = (_clock.Elapsed, at);
         var before = Status;
-        Status = Level == null ? null : runner.GetAll(new FlowTarget(Level, Kind: "flow")).Where(status => string.Equals(status.Flow, Path, StringComparison.OrdinalIgnoreCase)).MaxBy(status => !status.HasEnded);
+        Status = Level == null ? null : runner.GetAll(new RunTarget(Level, Kind: "flow")).Where(status => string.Equals(status.Flow, Path, StringComparison.OrdinalIgnoreCase)).MaxBy(status => !status.HasEnded);
         _things = Level is { } level && Grows ? ThingsIn(level) : [];
         var wires = Grows ? _things.FirstOrDefault(thing => thing.Wires.Count > 0)?.Wires ?? [] : IsMine ? Status!.Wires : [];
         if (!ReferenceEquals(wires, _wiresOf))
@@ -152,11 +152,11 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
         }
 
         var running = Status is { HasEnded: false };
-        var isPlaying = IsMine && Status!.State == FlowState.Playing;
+        var isPlaying = IsMine && Status!.State == RunState.Playing;
         var isOpen = running;
         using (ui.Line())
         {
-            using (ui.Disabled(Status?.State == FlowState.Ending))
+            using (ui.Disabled(Status?.State == RunState.Ending))
             {
                 if (ui.Button("run.play", isPlaying ? texts.Text("pause", "Pause") : texts.Text("play", "Play"), !isPlaying))
                 {
@@ -246,9 +246,9 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
         }
     }
 
-    private FlowStatus Start(LevelDocument level, int? ticks)
+    private RunStatus Start(LevelDocument level, int? ticks)
     {
-        return runner.Start(SessionIn(level), new FlowStart { Path = Path!, Seed = _seed, Speed = _speed, Ticks = ticks });
+        return runner.Start(SessionIn(level), new RunStart { Path = Path!, Seed = _seed, Speed = _speed, Ticks = ticks });
     }
 
     private void Grow(LevelDocument level)
@@ -270,15 +270,15 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
             : workspace.Map.SessionIn(level);
     }
 
-    private string TextOf(FlowStatus status)
+    private string TextOf(RunStatus status)
     {
         var state = status.State switch
         {
-            FlowState.Playing => texts.Text("state.playing", "Plays"),
-            FlowState.Paused => texts.Text("state.paused", "Paused"),
-            FlowState.Ending => texts.Text("state.ending", "Ends"),
-            FlowState.Finished => texts.Text("state.finished", "Has finished"),
-            FlowState.Stopped => texts.Text("state.stopped", "Stopped"),
+            RunState.Playing => texts.Text("state.playing", "Plays"),
+            RunState.Paused => texts.Text("state.paused", "Paused"),
+            RunState.Ending => texts.Text("state.ending", "Ends"),
+            RunState.Finished => texts.Text("state.finished", "Has finished"),
+            RunState.Stopped => texts.Text("state.stopped", "Stopped"),
             _ => texts.Text("state.failed", "Has failed")
         };
         return texts.Text("state", "{0} at {1} s, tick {2}, {3} ms each", state, status.Time.ToString("0.##", CultureInfo.InvariantCulture), status.Ticks, status.LastTick.ToString("0.#", CultureInfo.InvariantCulture));

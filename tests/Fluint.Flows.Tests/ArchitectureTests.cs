@@ -10,8 +10,8 @@ using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Fluint.Layer;
 using Fluint.Layer.Commands;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Modularity;
+using Fluint.Layer.Playing;
 using Xunit;
 
 namespace Fluint.Flows.Tests;
@@ -19,7 +19,7 @@ namespace Fluint.Flows.Tests;
 /// <summary>The rules that keep every part of the flows replaceable. The map editor and the levels have the same ones.</summary>
 public class ArchitectureTests
 {
-    private static readonly string[] Modules = ["Fluint.Flows.Engine", "Fluint.Flows.Boxes", "Fluint.Flows.Commands", "Fluint.Flows.Editor", "Fluint.Flows.Panel", "Fluint.Growing"];
+    private static readonly string[] Modules = ["Fluint.Scripts.Playing", "Fluint.Flows.Boxes", "Fluint.Flows.Commands", "Fluint.Flows.Editor", "Fluint.Flows.Panel", "Fluint.Growing"];
 
     public static TheoryData<string> Names => new(Modules);
 
@@ -81,7 +81,7 @@ public class ArchitectureTests
     {
         var contracts = typeof(IFlowNode).Assembly.GetExportedTypes()
             .Where(type => type.IsInterface && type.Namespace == typeof(IFlowNode).Namespace && typeof(IModule).IsAssignableFrom(type)).ToList();
-        Assert.Equal(["IFlowCalculator", "IFlowEditor", "IFlowFormat", "IFlowGridFactory", "IFlowNode", "IFlowPlayer", "IFlowRunner", "IFlowScheduler", "IFlowStages"], contracts.Select(contract => contract.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["IGrowthCalculator", "IFlowEditor", "IFlowFormat", "ICellGridFactory", "IFlowNode", "IRunPlayer", "IFlowRunner", "ICoreScheduler", "IPlayStages"], contracts.Select(contract => contract.Name).Order(StringComparer.Ordinal));
         foreach (var contract in contracts)
         {
             Assert.NotNull(contract.GetCustomAttribute<InitializationAttribute>());
@@ -93,7 +93,7 @@ public class ArchitectureTests
     public void TheBuiltInBoxesHaveNoPrivileges()
     {
         // The engine has no box and names none, so that it treats all of them alike.
-        Assert.DoesNotContain(Load("Fluint.Flows.Engine").GetTypes(), type => typeof(IFlowNode).IsAssignableFrom(type));
+        Assert.DoesNotContain(Load("Fluint.Scripts.Playing").GetTypes(), type => typeof(IFlowNode).IsAssignableFrom(type));
         Assert.All(Load("Fluint.Flows.Boxes").GetTypes().Where(type => typeof(IFlowNode).IsAssignableFrom(type)), type =>
         {
             Assert.True(type.IsPublic && type.IsDefined(typeof(FlowNodeAttribute)));

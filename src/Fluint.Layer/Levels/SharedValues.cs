@@ -12,8 +12,8 @@ using System.IO;
 using System.IO.Compression;
 using System.Text.Json.Serialization;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 
 namespace Fluint.Layer.Levels;
 
@@ -34,9 +34,9 @@ public readonly record struct SharedGrid(string Name, int East, int Up, int Sout
 {
     /// <summary>The same as flows and scripts have it, without layers.</summary>
     [JsonIgnore]
-    public FlowGridInfo Info => new(East, Up, South, At, Cell, Wraps, []);
+    public CellGridInfo Info => new(East, Up, South, At, Cell, Wraps, []);
 
-    public static SharedGrid From(string name, FlowGridInfo info)
+    public static SharedGrid From(string name, CellGridInfo info)
     {
         ArgumentNullException.ThrowIfNull(info);
         return new SharedGrid(name, info.East, info.Up, info.South, info.At, info.CellSize, info.Wraps);

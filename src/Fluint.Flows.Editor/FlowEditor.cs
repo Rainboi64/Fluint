@@ -10,9 +10,9 @@ using System.Linq;
 using Fluint.Layer;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Flows.Editor;
@@ -202,7 +202,7 @@ public sealed class FlowEditor(ModulePacket packet, LevelWorkspace workspace, IF
             : throw new LevelEditException("no_file", $"There is no flow \"{path}\".", "flow-new makes one.");
     }
 
-    private FlowDrawing Draw(string path, long version, FlowDocument flow, string? damage, OpenFlow? open, IReadOnlyList<FlowProblem>? problems = null)
+    private FlowDrawing Draw(string path, long version, FlowDocument flow, string? damage, OpenFlow? open, IReadOnlyList<ScriptProblem>? problems = null)
     {
         // Arrays, because the drawing outlives this module and the engine: the compiler gives [..] a type of the module it is in.
         return new FlowDrawing(path, version, flow, FlowLayout.Places(flow, Nodes), (problems ?? runner.Check(flow, path, false)).ToArray())
@@ -371,11 +371,11 @@ public sealed class FlowEditor(ModulePacket packet, LevelWorkspace workspace, IF
     {
         foreach (var level in workspace.Documents.ToArray())
         {
-            foreach (var status in runner.GetAll(new FlowTarget(level, Kind: "flow")).Where(status => !status.HasEnded && IsIn(path, status.Flow)))
+            foreach (var status in runner.GetAll(new RunTarget(level, Kind: "flow")).Where(status => !status.HasEnded && IsIn(path, status.Flow)))
             {
                 try
                 {
-                    runner.Change(new FlowTarget(level, status.Name));
+                    runner.Change(new RunTarget(level, status.Name));
                 }
                 catch (LevelEditException)
                 {

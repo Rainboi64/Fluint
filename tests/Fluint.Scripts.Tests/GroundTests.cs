@@ -5,11 +5,11 @@
 //
 
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Xunit;
 
@@ -31,7 +31,7 @@ public sealed class GroundTests : IDisposable
 
     private static HeightField Hills(int east = 23, int south = 17, float cell = 0.75f)
     {
-        var info = new FlowGridInfo(east, 1, south, new Vector3(-5, 2, 3), cell, false, []);
+        var info = new CellGridInfo(east, 1, south, new Vector3(-5, 2, 3), cell, false, []);
         var cells = new float[info.CellCount];
         for (var i = 0; i < cells.Length; i++)
         {
@@ -109,7 +109,7 @@ public sealed class GroundTests : IDisposable
     [Fact]
     public void OnlyATileThatHasChanged_IsMeasuredAgain()
     {
-        var info = new FlowGridInfo(130, 1, 70, Vector3.Zero, 1, false, []);
+        var info = new CellGridInfo(130, 1, 70, Vector3.Zero, 1, false, []);
         var cells = new float[info.CellCount];
         var form = new HeightField(new LevelField("Height", info, cells));
         Assert.Equal(6, form.Field.Tiles.Count);

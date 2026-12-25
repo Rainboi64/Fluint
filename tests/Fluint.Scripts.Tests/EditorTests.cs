@@ -139,7 +139,7 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
         var drawing = Change(new ConnectScript("start", "Count"), new ConnectScript("sum.result", "Count.to"), new SetScriptBox("sum", PropertyMap.Empty.With("a", "3").With("b", "4")));
         Assert.Empty(drawing.Problems);
         Assert.Contains("""{"name":"Count","box":"set:Count","from":{"to":"sum"},"at":[200,0]}""", File());
-        _host.Runner.Start(_host.Session, new Layer.Flows.FlowStart { Path = Test, Speed = 0, Ticks = 1 });
+        _host.Runner.Start(_host.Session, new Layer.Playing.RunStart { Path = Test, Speed = 0, Ticks = 1 });
         _host.Wait();
         Assert.Equal("7", _host.Value("Count"));
 
@@ -478,7 +478,7 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
              {"name":"beat","box":"beat","then":"more"}
              {"name":"more","box":"increase:N","set":{"by":1}}
              """);
-        _host.Runner.Start(_host.Session, new Layer.Flows.FlowStart { Path = Test, Speed = 0, Ticks = 0 });
+        _host.Runner.Start(_host.Session, new Layer.Playing.RunStart { Path = Test, Speed = 0, Ticks = 0 });
         _host.Step(3);
         var before = double.Parse(_host.Value("N"), System.Globalization.CultureInfo.InvariantCulture);
         Change(new SetScriptBox("more", PropertyMap.Empty.With("by", "100")));

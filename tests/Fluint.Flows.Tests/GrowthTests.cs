@@ -5,9 +5,9 @@
 //
 
 using Fluint.Layer;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Xunit;
 
 namespace Fluint.Flows.Tests;
@@ -24,9 +24,9 @@ public class GrowthTests
         {"name":"piece","box":"piece"}
         """;
 
-    private static FlowGrown Grow(FlowHost host, string path, int seed = 1, PropertyMap? settings = null, int? cores = null, FlowLimits? limits = null)
+    private static GrowthResult Grow(FlowHost host, string path, int seed = 1, PropertyMap? settings = null, int? cores = null, RunLimits? limits = null)
     {
-        return host.Packet.GetSingleton<IFlowCalculator>().Grow(new FlowGrowth(path, seed, settings ?? PropertyMap.Empty, GrownFrom.Point) { Cores = cores, Limits = limits }, null, CancellationToken.None);
+        return host.Packet.GetSingleton<IGrowthCalculator>().Grow(new GrowthStart(path, seed, settings ?? PropertyMap.Empty, GrownFrom.Point) { Cores = cores, Limits = limits }, null, CancellationToken.None);
     }
 
     private static FlowHost Sample(string name)
@@ -37,7 +37,7 @@ public class GrowthTests
     }
 
     /// <summary>To the last bit, which comparing the numbers would not show.</summary>
-    private static string Bits(FlowGrown grown)
+    private static string Bits(GrowthResult grown)
     {
         return string.Join('\n', grown.Pieces.Select(piece => $"{piece.Name} {piece.Material} {piece.Prefab} " + string.Join(' ', new[]
         {
@@ -109,12 +109,12 @@ public class GrowthTests
     {
         using var host = new FlowHost(limits: new PatientLimits(10_000)); // Also for the check below.
         host.Write("flows/round.flow", Endless.Replace("COUNT", "1"));
-        var exception = Assert.Throws<FlowException>(() => Grow(host, "flows/round.flow", limits: new FlowLimits { SecondsToGrow = 10_000, StepsToGrow = 100 }));
+        var exception = Assert.Throws<ScriptException>(() => Grow(host, "flows/round.flow", limits: new RunLimits { SecondsToGrow = 10_000, StepsToGrow = 100 }));
         Assert.Equal("back", exception.Box);
         Assert.Contains("100 steps", exception.Message);
 
         host.Write("flows/round.flow", Endless.Replace("COUNT", "3"));
-        exception = Assert.Throws<FlowException>(() => Grow(host, "flows/round.flow", limits: new FlowLimits { SecondsToGrow = 10_000, WaitingThings = 10_000 }));
+        exception = Assert.Throws<ScriptException>(() => Grow(host, "flows/round.flow", limits: new RunLimits { SecondsToGrow = 10_000, WaitingThings = 10_000 }));
         Assert.Contains("10000", exception.Message);
         Assert.Contains(host.Runner.Check("flows/round.flow"), problem => problem.IsError);
     }
@@ -123,7 +123,7 @@ public class GrowthTests
     public void AFlowThatGrowsTooMuchNamesTheBox()
     {
         using var host = Sample("tree");
-        var exception = Assert.Throws<FlowException>(() => Grow(host, "flows/tree.flow", settings: PropertyMap.Empty.WithNumber("levels", 12)));
+        var exception = Assert.Throws<ScriptException>(() => Grow(host, "flows/tree.flow", settings: PropertyMap.Empty.WithNumber("levels", 12)));
         Assert.Equal("bark", exception.Box);
         Assert.Contains("20000 pieces", exception.Message);
     }
@@ -138,7 +138,7 @@ public class GrowthTests
             {"name":"stuck","box":"hangs","to":{"out":["piece.in"]}}
             {"name":"piece","box":"piece"}
             """);
-        var exception = Assert.Throws<FlowException>(() => Grow(host, "flows/hang.flow", limits: new FlowLimits { SecondsPerTick = 1.5 }));
+        var exception = Assert.Throws<ScriptException>(() => Grow(host, "flows/hang.flow", limits: new RunLimits { SecondsPerTick = 1.5 }));
         Hangs.Release.Set(); // Only now, so nobody has waited for it.
         Assert.Equal("stuck", exception.Box);
     }
@@ -164,7 +164,7 @@ public class GrowthTests
     public void AGrowingFlowDoesNotRunOnALevelAndAnOrdinaryOneDoesNotGrow()
     {
         using var host = Sample("tree");
-        Assert.Equal("flow_grows", Assert.Throws<LevelEditException>(() => host.Runner.Start(host.Session, new FlowStart { Path = "flows/tree.flow" })).Code);
+        Assert.Equal("flow_grows", Assert.Throws<LevelEditException>(() => host.Runner.Start(host.Session, new RunStart { Path = "flows/tree.flow" })).Code);
         host.Write("flows/plain.flow", """
             {"fluint_flow":1}
             {"name":"start","box":"start"}
@@ -205,7 +205,7 @@ public class GrowthTests
             {"fluint_flow":1}
             {"name":"tree","box":"flows/tree.flow"}
             """);
-        var calculator = host.Packet.GetSingleton<IFlowCalculator>();
+        var calculator = host.Packet.GetSingleton<IGrowthCalculator>();
         var before = calculator.FingerprintOf("flows/outer.flow");
         Assert.Equal(before, calculator.FingerprintOf("flows/outer.flow"));
         host.Write("flows/tree.flow", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "tree.flow")).Replace("0.62", "0.61"));

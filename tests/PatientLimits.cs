@@ -8,16 +8,16 @@
 
 using System;
 using Fluint.Layer.Configuration;
-using Fluint.Layer.Flows;
+using Fluint.Layer.Playing;
 
 namespace Fluint.Tests;
 
 /// <summary>Settings in which a flow may take as long as it wants, because the limits in seconds are for people and not for a busy computer.</summary>
-/// <param name="waitingThings">As in <see cref="FlowLimits" />.</param>
+/// <param name="waitingThings">As in <see cref="RunLimits" />.</param>
 /// <param name="cores">The same.</param>
 public sealed class PatientLimits(int waitingThings = 2_000_000, int cores = 0) : IConfigurationManager
 {
-    private readonly FlowLimits _limits = new()
+    private readonly RunLimits _limits = new()
     {
         SecondsPerTick = 10_000, SecondsToGrow = 10_000, SecondsToTry = 10_000, WaitingThings = waitingThings, Cores = cores
     };
@@ -37,6 +37,6 @@ public sealed class PatientLimits(int waitingThings = 2_000_000, int cores = 0) 
 
     public bool Contains<T>() where T : IConfiguration
     {
-        return typeof(T) == typeof(FlowLimits);
+        return typeof(T) == typeof(RunLimits);
     }
 }

@@ -10,10 +10,10 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -21,7 +21,7 @@ namespace Fluint.Scripts.Engine;
 /// <summary>What one part of the work wants to change. The parts are put together in their order, whichever core was faster.</summary>
 internal sealed class ScriptPart
 {
-    private readonly Dictionary<(int Run, int Block, FlowRequestKind Kind, string What), int> _latest = [];
+    private readonly Dictionary<(int Run, int Block, WorldRequestKind Kind, string What), int> _latest = [];
 
     /// <summary>What was added to variables of the script.</summary>
     public double[] Adds = [];
@@ -41,12 +41,12 @@ internal sealed class ScriptPart
         get;
     } = [];
 
-    public List<FlowRequest> Requests
+    public List<WorldRequest> Requests
     {
         get;
     } = [];
 
-    public List<(string Box, FlowShape Shape)> Shows
+    public List<(string Box, WorldShape Shape)> Shows
     {
         get;
     } = [];
@@ -102,9 +102,9 @@ internal sealed class ScriptPart
     }
 
     /// <summary>Of two changes that one run makes to the same thing, the later one counts.</summary>
-    public void Ask(int run, in FlowRequest request)
+    public void Ask(int run, in WorldRequest request)
     {
-        var key = (run, request.Block, request.Kind, request.Kind == FlowRequestKind.Property ? request.Text : "");
+        var key = (run, request.Block, request.Kind, request.Kind == WorldRequestKind.Property ? request.Text : "");
         if (_latest.TryGetValue(key, out var index))
         {
             Requests[index] = request;
@@ -212,11 +212,11 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
 
     public string Label => _program.Labels[Box];
 
-    public double Time => FlowTime.ToSeconds(_run.Now);
+    public double Time => PlayTime.ToSeconds(_run.Now);
 
     public double Beat => _program.Script.Beat;
 
-    public FlowGridInfo Grid => _run.Grid?.Info ?? throw Mistake("The script has no grid.", "Add one to its first line: \"grid\":{\"size\":[32,1,32],\"cell\":1}.");
+    public CellGridInfo Grid => _run.Grid?.Info ?? throw Mistake("The script has no grid.", "Add one to its first line: \"grid\":{\"size\":[32,1,32],\"cell\":1}.");
 
     public GrownFrom? GrownFrom => _run.GrownFrom;
 
@@ -362,7 +362,7 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
     // For boxes in C#
     // ---------------------------------------------------------------------------------------------------------
 
-    public FlowObject? Find(ScriptBlock block)
+    public WorldObject? Find(ScriptBlock block)
     {
         return block.IsNone ? null : _run.World.Find(block.Number);
     }
@@ -397,22 +397,22 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
     void IScriptChanges.Move(ScriptBlock block, Pose place, bool needsRoom)
     {
         CheckPlace(place);
-        Ask(block, number => new FlowRequest(FlowRequestKind.Move, Label, number, new FlowPose(place.Position, FlowPose.DirectionOf(place.Rotation)), needsRoom) { Turn = place.Rotation });
+        Ask(block, number => new WorldRequest(WorldRequestKind.Move, Label, number, new UprightPose(place.Position, UprightPose.DirectionOf(place.Rotation)), needsRoom) { Turn = place.Rotation });
     }
 
     void IScriptChanges.Remove(ScriptBlock block)
     {
-        Ask(block, number => new FlowRequest(FlowRequestKind.Remove, Label, number));
+        Ask(block, number => new WorldRequest(WorldRequestKind.Remove, Label, number));
     }
 
     void IScriptChanges.SetMaterial(ScriptBlock block, string material)
     {
-        Ask(block, number => new FlowRequest(FlowRequestKind.Material, Label, number, Text: material));
+        Ask(block, number => new WorldRequest(WorldRequestKind.Material, Label, number, Text: material));
     }
 
     void IScriptChanges.SetClass(ScriptBlock block, string className)
     {
-        Ask(block, number => new FlowRequest(FlowRequestKind.Class, Label, number, Text: className));
+        Ask(block, number => new WorldRequest(WorldRequestKind.Class, Label, number, Text: className));
     }
 
     void IScriptChanges.SetProperty(ScriptBlock block, string property, double value)
@@ -422,7 +422,7 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
             throw Mistake($"The property \"{property}\" cannot be {value.ToString(CultureInfo.InvariantCulture)}.", "It needs a name and a finite number.");
         }
 
-        Ask(block, number => new FlowRequest(FlowRequestKind.Property, Label, number, Text: property, Number: value));
+        Ask(block, number => new WorldRequest(WorldRequestKind.Property, Label, number, Text: property, Number: value));
     }
 
     ScriptBlock IScriptChanges.Make(ScriptShape shape, PieceName name)
@@ -431,7 +431,7 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         if (_run.GrownFrom == null)
         {
             CheckCount(Part.Requests.Count, _run.Limits.WaitingThings);
-            Part.Requests.Add(new FlowRequest(FlowRequestKind.Place, Label, Shape: ToFlow(shape)));
+            Part.Requests.Add(new WorldRequest(WorldRequestKind.Place, Label, Shape: ToFlow(shape)));
             return NewBlocks.Of(Part.Index, Part.Requests.Count - 1) ?? throw Mistake("It makes too many things at once.", "Make them one after the other, or fewer larger ones.");
         }
 
@@ -491,9 +491,9 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         Part.Shows.Add((Label, ToFlow(shape)));
     }
 
-    public FlowException TooManyPieces(string box)
+    public ScriptException TooManyPieces(string box)
     {
-        return new FlowException(box, $"It would grow more than {_run.Limits.Pieces} pieces.", "Let it split less often or stop earlier. The limit is in the settings of flows.");
+        return new ScriptException(box, $"It would grow more than {_run.Limits.Pieces} pieces.", "Let it split less often or stop earlier. The limit is in the settings of flows.");
     }
 
     private void CheckGrows()
@@ -504,7 +504,7 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         }
     }
 
-    private void Ask(ScriptBlock block, Func<int, FlowRequest> request)
+    private void Ask(ScriptBlock block, Func<int, WorldRequest> request)
     {
         CheckGrows();
         if (NewBlocks.PlaceOf(block) is var (part, index))
@@ -526,13 +526,13 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         }
     }
 
-    private static FlowShape ToFlow(in ScriptShape shape)
+    private static WorldShape ToFlow(in ScriptShape shape)
     {
         var turn = shape.Place.Rotation;
-        var direction = FlowPose.DirectionOf(turn);
+        var direction = UprightPose.DirectionOf(turn);
 
         // An upright block has no tilt to remember, and is the same as one that a flow makes.
-        return new FlowShape(new FlowPose(shape.Place.Position, direction), shape.Size, shape.Material, shape.Class, shape.NeedsRoom) { Turn = turn.X == 0 && turn.Z == 0 ? null : turn, Prefab = shape.Prefab };
+        return new WorldShape(new UprightPose(shape.Place.Position, direction), shape.Size, shape.Material, shape.Class, shape.NeedsRoom) { Turn = turn.X == 0 && turn.Z == 0 ? null : turn, Prefab = shape.Prefab };
     }
 
     private void CheckCount(int count, int most)
@@ -577,8 +577,8 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         return float.IsFinite(vector.X) && float.IsFinite(vector.Y) && float.IsFinite(vector.Z);
     }
 
-    private FlowException Mistake(string message, string? hint)
+    private ScriptException Mistake(string message, string? hint)
     {
-        return new FlowException(Label, message, hint);
+        return new ScriptException(Label, message, hint);
     }
 }

@@ -7,18 +7,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Fluint.Layer.Flows;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
 
-/// <summary>A script as machine code. It never changes and can be used by many runs at once. It holds methods of modules, see <see cref="IFlowProgram" />.</summary>
+/// <summary>A script as machine code. It never changes and can be used by many runs at once. It holds methods of modules, see <see cref="IPlayProgram" />.</summary>
 /// <param name="script">What it was made from.</param>
 /// <param name="events">Sorted by name.</param>
 /// <param name="functions">What the code of events and other functions calls, by the number that is in the code.</param>
 /// <param name="views">The variables that boxes look at as a whole.</param>
 /// <param name="labels">The boxes that can be named in a message, by the number that is in the code.</param>
-internal sealed class ScriptProgram(CheckedScript script, IReadOnlyList<EventCode> events, Delegate[] functions, IReadOnlyList<CheckedValue.AllCells> views, string[] labels) : IFlowProgram
+internal sealed class ScriptProgram(CheckedScript script, IReadOnlyList<EventCode> events, Delegate[] functions, IReadOnlyList<CheckedValue.AllCells> views, string[] labels) : IPlayProgram
 {
     public CheckedScript Script => script;
 
@@ -41,7 +41,7 @@ internal sealed record EventCode(CheckedEvent Event, Action<ScriptFrame, int, in
     public ulong Seed
     {
         get;
-    } = FlowDice.Mix(1, Event.Name);
+    } = SeededDice.Mix(1, Event.Name);
 
     /// <summary>How long one cell or block took so far, in nanoseconds. Only decides how many cores are worth it, never the result.</summary>
     public double Cost

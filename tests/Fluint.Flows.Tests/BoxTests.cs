@@ -6,9 +6,9 @@
 
 using System.Collections.Concurrent;
 using Fluint.Layer;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Xunit;
 
 namespace Fluint.Flows.Tests;
@@ -101,7 +101,7 @@ public class BoxTests
         var expected = normal.Step(10).Fingerprint;
 
         var shuffled = new Shuffled(order);
-        using var host = new FlowHost(services => services.AddInstance<IFlowScheduler>(shuffled));
+        using var host = new FlowHost(services => services.AddInstance<ICoreScheduler>(shuffled));
         host.Start(flow, cores: 7);
         Assert.Equal(expected, host.Step(10).Fingerprint);
         Assert.True(shuffled.Parts > 100, $"Only {shuffled.Parts} parts were shared out.");
@@ -182,7 +182,7 @@ public class BoxTests
     }
 
     /// <summary>The worst scheduler there can be: every part on a thread of its own, in a mixed order, with pauses.</summary>
-    private sealed class Shuffled(int seed) : IFlowScheduler
+    private sealed class Shuffled(int seed) : ICoreScheduler
     {
         public int Parts { get; private set; }
 

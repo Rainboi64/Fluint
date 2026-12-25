@@ -7,9 +7,9 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Fluint.Layer;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Threading;
 using Fluint.Tasks.Base;
 using Xunit;
@@ -66,7 +66,7 @@ public class RunTests
         var (before, steps) = (host.State(), host.Session.History.Undo.Count);
         host.Start(WalkOnGrid);
         host.Step(5);
-        Assert.Equal(FlowState.Stopped, host.Runner.Stop(host.Level, false).State);
+        Assert.Equal(RunState.Stopped, host.Runner.Stop(host.Level, false).State);
         Assert.Equal((before, steps), (host.State(), host.Session.History.Undo.Count));
         Assert.Single(host.Level.Sessions);
     }
@@ -83,9 +83,9 @@ public class RunTests
         using var pump = dispatcher.BindToCurrentThread(exception => Assert.Fail(exception.ToString()));
         var flow = WalkOnGrid + "\n" + """{"name":"some","box":"chance","set":{"of":0.01},"to":{"yes":["die"]}}""" + "\n" + """{"name":"die","box":"remove"}""";
         flow = flow.Replace("""{"out":["go"]}""", """{"out":["go","some"]}""");
-        host.Runner.Start(host.Session, new FlowStart { Path = "flows/test.flow", Flow = host.Read(flow), Seed = 1, Speed = 1, Ticks = 60 });
+        host.Runner.Start(host.Session, new RunStart { Path = "flows/test.flow", Flow = host.Read(flow), Seed = 1, Speed = 1, Ticks = 60 });
         var seen = new HashSet<string>();
-        PumpUntil(pump, () => host.Runner.GetStatus(host.Level)!.State == FlowState.Paused, () => seen.Add(host.State()));
+        PumpUntil(pump, () => host.Runner.GetStatus(host.Level)!.State == RunState.Paused, () => seen.Add(host.State()));
         Assert.True(seen.Count > 3, $"The level was seen in {seen.Count} states.");
         Assert.Equal(steps, host.Session.History.Undo.Count);
 
@@ -97,7 +97,7 @@ public class RunTests
         host.Editor.Edit(other, "theirs", edit => edit.Set(edit.Find("b1"), Pose.At(new Vector3(500, 0, 500))));
         host.Runner.Stop(host.Level);
         var status = host.Runner.GetStatus(host.Level)!;
-        Assert.Equal(FlowState.Stopped, status.State);
+        Assert.Equal(RunState.Stopped, status.State);
         Assert.Contains("b1", Assert.Single(status.Notes));
         Assert.Equal(500, host.Level.PoseOf(b1).Position.X);
         Assert.Equal(steps + 1, host.Session.History.Undo.Count);
@@ -140,7 +140,7 @@ public class RunTests
         var free = Assert.Single(host.Level.FindByName("b0"));
         var from = host.Level.PoseOf(free).Position.Z;
         sharing.Hold(new LevelHold(host.Level.IdOf(held), 2, false, 1));
-        host.Runner.Start(host.Session, new FlowStart { Path = "flows/test.flow", Flow = host.Read(WalkOnGrid), Speed = 0, Ticks = 10 });
+        host.Runner.Start(host.Session, new RunStart { Path = "flows/test.flow", Flow = host.Read(WalkOnGrid), Speed = 0, Ticks = 10 });
         PumpUntil(pump, () => Math.Abs(host.Level.PoseOf(free).Position.Z - (from - 10)) < 0.01f);
         Assert.Equal(from - 10, host.Level.PoseOf(free).Position.Z, 0.01f);
         Assert.Equal(place, host.Level.PoseOf(held));
@@ -157,7 +157,7 @@ public class RunTests
         var dispatcher = new MainThreadDispatcher();
         using var host = new FlowHost(services => services.AddInstance<IMainThreadDispatcher>(dispatcher));
         using var pump = dispatcher.BindToCurrentThread();
-        host.Runner.Start(host.Session, new FlowStart
+        host.Runner.Start(host.Session, new RunStart
         {
             Path = "flows/once.flow", Flow = host.Read("""
                 {"fluint_flow":1,"grid":{"size":[9,1,9],"layers":{"a":"small"}}}
@@ -167,7 +167,7 @@ public class RunTests
         });
         PumpUntil(pump, () => host.Runner.GetStatus(host.Level)!.HasEnded);
         var status = host.Runner.GetStatus(host.Level)!;
-        Assert.Equal((FlowState.Finished, 1L, 3), (status.State, status.Ticks, status.Made));
+        Assert.Equal((RunState.Finished, 1L, 3), (status.State, status.Ticks, status.Made));
         Assert.Equal(4, host.Level.Objects().Count);
         Assert.Single(host.Session.History.Undo);
     }
@@ -182,7 +182,7 @@ public class RunTests
         var before = host.State();
         host.Start(WalkOnGrid.Replace("""{"out":["go"]}""", """{"out":["go","bad"]}""") + "\n" + """{"name":"bad","box":"test-broken"}""", keepOnError: keep);
         var status = host.Step(10);
-        Assert.Equal((FlowState.Failed, 4L), (status.State, status.Ticks));
+        Assert.Equal((RunState.Failed, 4L), (status.State, status.Ticks));
         Assert.Equal("bad", status.Problem!.Box);
         Assert.Contains("InvalidOperationException: on purpose", status.Problem.Message);
         Assert.Equal(!keep, before == host.State());
@@ -197,16 +197,16 @@ public class RunTests
             {"fluint_flow":1}
             {"name":"stuck","box":"test-hanging"}
             """;
-        host.Runner.Start(host.Session, new FlowStart { Path = "flows/test.flow", Flow = host.Read(flow), Limits = new FlowLimits { SecondsPerTick = 1.5 } });
+        host.Runner.Start(host.Session, new RunStart { Path = "flows/test.flow", Flow = host.Read(flow), Limits = new RunLimits { SecondsPerTick = 1.5 } });
         var status = host.Wait();
-        Assert.Equal((FlowState.Failed, "stuck"), (status.State, status.Problem!.Box));
+        Assert.Equal((RunState.Failed, "stuck"), (status.State, status.Problem!.Box));
         Assert.Contains("1.5 seconds", status.Problem.Message);
         Assert.Contains("did not stop", Assert.Single(status.Notes));
 
         // By hand it takes a moment only, and the next run is not disturbed.
-        host.Runner.Start(host.Session, new FlowStart { Path = "flows/test.flow", Flow = host.Read(flow) });
+        host.Runner.Start(host.Session, new RunStart { Path = "flows/test.flow", Flow = host.Read(flow) });
         Patient.Until(() => Hanging.Began == 2);
-        Assert.Equal(FlowState.Stopped, host.Runner.Stop(host.Level).State); // It still hangs, so nobody has waited for it.
+        Assert.Equal(RunState.Stopped, host.Runner.Stop(host.Level).State); // It still hangs, so nobody has waited for it.
         host.Start(WalkOnGrid);
         Assert.Equal(5, host.Step(5).Ticks);
         Hanging.IsOver = true;
@@ -223,9 +223,9 @@ public class RunTests
         host.Start("""
             {"fluint_flow":1,"grid":{"size":[50,1,50],"layers":{"a":"small"}}}
             {"name":"all","box":"cells","to":{"out":["put"]}}
-            """ + "\n" + box, limits: new FlowLimits { SecondsPerTick = 10_000, MadeObjects = 6000, WaitingThings = 6000, ThingsPerWire = 100_000 });
+            """ + "\n" + box, limits: new RunLimits { SecondsPerTick = 10_000, MadeObjects = 6000, WaitingThings = 6000, ThingsPerWire = 100_000 });
         var status = host.Step(10);
-        Assert.Equal(FlowState.Failed, status.State);
+        Assert.Equal(RunState.Failed, status.State);
         Assert.Equal(name, status.Problem!.Box);
         Assert.Contains(says, status.Problem.Message);
         Assert.Equal(before, host.State());
@@ -330,18 +330,18 @@ public class RunTests
     {
         using var host = new FlowHost();
         var clock = Stopwatch.StartNew();
-        host.Runner.Start(host.Session, new FlowStart { Path = "flows/test.flow", Flow = host.Read(WalkOnGrid.Replace("\"beat\":0.01", "\"beat\":0.05")), Speed = 1, Until = 0.5 });
+        host.Runner.Start(host.Session, new RunStart { Path = "flows/test.flow", Flow = host.Read(WalkOnGrid.Replace("\"beat\":0.01", "\"beat\":0.05")), Speed = 1, Until = 0.5 });
         var status = host.Wait();
-        Assert.Equal(FlowState.Finished, status.State);
+        Assert.Equal(RunState.Finished, status.State);
         Assert.True(clock.Elapsed.TotalSeconds >= 0.45, $"{clock.Elapsed}"); // Never ahead of the clock.
         Measured.Under(1500, clock.Elapsed.TotalMilliseconds, "half a second of the flow");
         Assert.Equal(0.5, status.Time, 6);
 
-        host.Runner.Start(host.Session, new FlowStart { Path = "flows/test.flow", Flow = host.Read(WalkOnGrid), Speed = 0.00001 });
+        host.Runner.Start(host.Session, new RunStart { Path = "flows/test.flow", Flow = host.Read(WalkOnGrid), Speed = 0.00001 });
         using (var quick = new FlowHost())
         {
             // While another one goes through many ticks, this one waits for its second.
-            quick.Runner.Start(quick.Session, new FlowStart { Path = "flows/test.flow", Flow = quick.Read(WalkOnGrid), Speed = 0 });
+            quick.Runner.Start(quick.Session, new RunStart { Path = "flows/test.flow", Flow = quick.Read(WalkOnGrid), Speed = 0 });
             Patient.Until(() => quick.Runner.GetStatus(quick.Level)!.Ticks > 50);
             Patient.Until(() => host.Runner.GetStatus(host.Level)!.Ticks > 0);
         }
@@ -350,7 +350,7 @@ public class RunTests
         Assert.InRange(host.Wait().Ticks, 1, 2);
         host.Runner.Play(host.Level, 0);
         Patient.Until(() => host.Runner.GetStatus(host.Level)!.Ticks > 20);
-        Assert.Equal(FlowState.Paused, host.Runner.Pause(host.Level).State);
+        Assert.Equal(RunState.Paused, host.Runner.Pause(host.Level).State);
         Assert.True(host.Wait().Ticks > 20);
     }
 

@@ -72,7 +72,7 @@ public sealed class CommandTests : IDisposable
         Assert.Contains("cannot be read", Call("flow-edit", new { flow = "small", changes = """{"op":"connect","from":"clock.out"}""" }).Message);
         Assert.Contains("none is open", Call("flow-show").Message);
 
-        _host.Workspace.Flows.View.Trail.Add(new Fluint.Layer.Flows.FlowPlace("flows/small.flow"));
+        _host.Workspace.Flows.View.Trail.Add(new Fluint.Layer.Playing.FlowPlace("flows/small.flow"));
         _host.Workspace.Flows.View.Selected.Add("three");
         Assert.Equal("three", Do("flow-show").GetProperty("panel").GetProperty("selected")[0].GetString());
         Do("flow-gather", new { into = "inner", boxes = new[] { "three" } });

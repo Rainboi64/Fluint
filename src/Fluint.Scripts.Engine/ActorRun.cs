@@ -11,10 +11,10 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -40,23 +40,23 @@ internal sealed class ActorRun : IDisposable
     private readonly Dictionary<string, CheckedScript> _checked = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Rules> _rules = new(StringComparer.Ordinal);
     private readonly LevelDocument _document;
-    private readonly IFlowGridFactory _grids;
+    private readonly ICellGridFactory _grids;
     private readonly Dictionary<string, ScriptJoint?> _joints = new(StringComparer.Ordinal);
     private readonly Lock _jointsGate = new();
-    private readonly FlowLimits _limits;
+    private readonly RunLimits _limits;
     private readonly SharedHub _shared;
     private readonly IMachines? _machines;
     private readonly List<ScriptSignal> _news = [];
-    private readonly IFlowScheduler _scheduler;
+    private readonly ICoreScheduler _scheduler;
     private readonly ScriptFinder _scripts;
     private readonly Func<bool> _hasScripts;
-    private readonly Func<IFlowStage> _makeStage;
+    private readonly Func<IPlayStage> _makeStage;
     private CancellationTokenSource _cancel = new();
     private long _files;
     private IReadOnlyList<HeightField> _grounds = [];
     private long _now;
     private long _revision;
-    private IFlowStage? _stage;
+    private IPlayStage? _stage;
 
     /// <param name="document">The level.</param>
     /// <param name="makeStage">Makes what the scripts see of the level, as it is at rest.</param>
@@ -66,7 +66,7 @@ internal sealed class ActorRun : IDisposable
     /// <param name="grids">Makes the grid of a script that has one.</param>
     /// <param name="machines">Knows the joints.</param>
     /// <param name="files">The revision of the project.</param>
-    public ActorRun(LevelDocument document, Func<IFlowStage> makeStage, Func<bool> hasScripts, ScriptFinder scripts, IFlowScheduler scheduler, IFlowGridFactory grids, IMachines? machines, long files)
+    public ActorRun(LevelDocument document, Func<IPlayStage> makeStage, Func<bool> hasScripts, ScriptFinder scripts, ICoreScheduler scheduler, ICellGridFactory grids, IMachines? machines, long files)
     {
         (_document, _makeStage, _hasScripts, _scripts, _scheduler, _grids, _machines, _files) = (document, makeStage, hasScripts, scripts, scheduler, grids, machines, files);
         _limits = scripts.LimitsOf(null);
@@ -79,7 +79,7 @@ internal sealed class ActorRun : IDisposable
     }
 
     // Whoever asks for it has a script for it. What moves is where it is now as soon as the first of them calculates, see Step.
-    private IFlowStage Stage => _stage ??= _makeStage();
+    private IPlayStage Stage => _stage ??= _makeStage();
 
     public IReadOnlyList<MovingPart> Begin()
     {
@@ -201,7 +201,7 @@ internal sealed class ActorRun : IDisposable
             }
             catch (LevelEditException exception)
             {
-                actor.Fault = new FlowProblem("", exception.Message, exception.Hint);
+                actor.Fault = new ScriptProblem("", exception.Message, exception.Hint);
             }
         }
 
@@ -217,7 +217,7 @@ internal sealed class ActorRun : IDisposable
         }
 
         var grid = links != null ? links.Grid : program.Script.Grid;
-        actor.Simulation = new ScriptSimulation(Stage.From(who?.Copies ?? []), grid == null ? null : _grids.Create(grid), FlowDice.Mix(FlowDice.Mix((ulong)index, path), who?.Name ?? ""), actor.Settings, _limits,
+        actor.Simulation = new ScriptSimulation(Stage.From(who?.Copies ?? []), grid == null ? null : _grids.Create(grid), SeededDice.Mix(SeededDice.Mix((ulong)index, path), who?.Name ?? ""), actor.Settings, _limits,
             _scheduler, HasCells(program) ? _limits.CoresFor(null) : 1, _cancel.Token) { Home = actor, Links = links };
         actor.Simulation.Use(program);
         return actor;
@@ -247,7 +247,7 @@ internal sealed class ActorRun : IDisposable
         }
         catch (LevelEditException exception)
         {
-            return new Rules(null, null, [], [new FlowProblem("", exception.Message, exception.Hint)]);
+            return new Rules(null, null, [], [new ScriptProblem("", exception.Message, exception.Hint)]);
         }
     }
 
@@ -264,8 +264,8 @@ internal sealed class ActorRun : IDisposable
         {
             problems =
             [
-                program.Events.Count == 0 ? new FlowProblem("", "Nothing starts it.", "It needs an event, such as \"start\", \"beat\" or \"when\".")
-                    : new FlowProblem("", "It grows a living thing.", "Put one into the level with the operation grow of level-edit."),
+                program.Events.Count == 0 ? new ScriptProblem("", "Nothing starts it.", "It needs an event, such as \"start\", \"beat\" or \"when\".")
+                    : new ScriptProblem("", "It grows a living thing.", "Put one into the level with the operation grow of level-edit."),
                 .. problems
             ];
             program = null;
@@ -671,7 +671,7 @@ internal sealed class ActorRun : IDisposable
 
         if (keepsOld && old.Document is { } before && rules.Document is { } now && (before.Grid, before.GridName) != (now.Grid, now.GridName))
         {
-            _rules[path] = old with { Problems = [new FlowProblem("", "The grid cannot change while the level plays.", "Stop the level and play it again.")] };
+            _rules[path] = old with { Problems = [new ScriptProblem("", "The grid cannot change while the level plays.", "Stop the level and play it again.")] };
             return;
         }
 
@@ -701,7 +701,7 @@ internal sealed class ActorRun : IDisposable
     }
 
     /// <summary>Gives a script that has other variables in its cells than before a grid for them. What it knew already stays.</summary>
-    private void Fit(ScriptSimulation simulation, FlowGridInfo? info)
+    private void Fit(ScriptSimulation simulation, CellGridInfo? info)
     {
         if (info == null || simulation.Grid is not { } old || old.Info.Layers.SequenceEqual(info.Layers))
         {
@@ -730,13 +730,13 @@ internal sealed class ActorRun : IDisposable
         return actor.Who is { } who ? $"{actor.Path} on {who.Name}" : actor.Path;
     }
 
-    private static string Say(Actor actor, FlowProblem problem)
+    private static string Say(Actor actor, ScriptProblem problem)
     {
         return string.Create(CultureInfo.InvariantCulture, $"{Title(actor)}{(problem.Box.Length > 0 ? $", box \"{problem.Box}\"" : "")}: {problem.Message}{(problem.Hint == null ? "" : $" {problem.Hint}")}");
     }
 
     /// <summary>A script as it was read, and the code of it. There is none when it has errors, and while modules are replaced.</summary>
-    private sealed record Rules(ScriptDocument? Document, ScriptProgram? Program, IReadOnlyList<string> Prefabs, IReadOnlyList<FlowProblem> Problems);
+    private sealed record Rules(ScriptDocument? Document, ScriptProgram? Program, IReadOnlyList<string> Prefabs, IReadOnlyList<ScriptProblem> Problems);
 
     /// <summary>One script on one object. The one that is held as a brush is on none.</summary>
     private sealed class Actor(ActorRun run, StageActor? who, int index, string path) : IScriptHome
@@ -768,16 +768,16 @@ internal sealed class ActorRun : IDisposable
         }
 
         /// <summary>What went wrong with this one alone, or null.</summary>
-        public FlowProblem? Fault
+        public ScriptProblem? Fault
         {
             get;
             set;
         }
 
-        public IReadOnlyList<FlowProblem> Problems => Fault != null ? [Fault, .. run.RulesOf(path).Problems] : run.RulesOf(path).Problems;
+        public IReadOnlyList<ScriptProblem> Problems => Fault != null ? [Fault, .. run.RulesOf(path).Problems] : run.RulesOf(path).Problems;
 
         /// <summary>Why it cannot run, or null.</summary>
-        public FlowProblem? Error => Fault ?? (run.RulesOf(path) is { Program: null } rules ? rules.Problems.FirstOrDefault(problem => problem.IsError) ?? new FlowProblem("", "It cannot run.", null) : null);
+        public ScriptProblem? Error => Fault ?? (run.RulesOf(path) is { Program: null } rules ? rules.Problems.FirstOrDefault(problem => problem.IsError) ?? new ScriptProblem("", "It cannot run.", null) : null);
 
         public bool Hears(string signal)
         {
@@ -835,11 +835,11 @@ internal sealed class ActorRun : IDisposable
             }
             catch (OperationCanceledException)
             {
-                Fault = new FlowProblem(Simulation!.Running ?? "", string.Create(CultureInfo.InvariantCulture, $"One step took longer than {run._limits.SecondsPerTick} seconds."), "The limit is in the settings of flows.");
+                Fault = new ScriptProblem(Simulation!.Running ?? "", string.Create(CultureInfo.InvariantCulture, $"One step took longer than {run._limits.SecondsPerTick} seconds."), "The limit is in the settings of flows.");
             }
-            catch (FlowException exception)
+            catch (ScriptException exception)
             {
-                Fault = new FlowProblem(exception.Box, exception.Message, exception.Hint);
+                Fault = new ScriptProblem(exception.Box, exception.Message, exception.Hint);
             }
 
             return false;

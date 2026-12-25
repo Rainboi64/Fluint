@@ -7,10 +7,10 @@
 using System.Diagnostics;
 using System.Globalization;
 using Fluint.Layer.Commands;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Xunit;
@@ -441,7 +441,7 @@ public sealed class PanelTests(ITestOutputHelper output) : IDisposable
         _host.Wait();
         Patient.Until(() => person.All.Contains("tick 2", StringComparison.Ordinal), () => person.Frame());
         var status = _host.Runner.GetStatus(_host.Level)!;
-        Assert.Equal((7L, 2L, FlowState.Paused), (status.Seed, status.Ticks, status.State));
+        Assert.Equal((7L, 2L, RunState.Paused), (status.Seed, status.Ticks, status.State));
         Assert.True(status.Wires.Max(wire => wire.Total) > 0);
         Assert.Contains(person.Drawn.Texts, text => text.Contains(" · ", StringComparison.Ordinal) || int.TryParse(text, out _));
 
@@ -454,7 +454,7 @@ public sealed class PanelTests(ITestOutputHelper output) : IDisposable
         person.Click(person.On("three"));
         person.Use("set.than", 2);
         Assert.Equal(1, _host.Runner.GetStatus(_host.Level)!.Changes);
-        Assert.Equal(FlowState.Playing, _host.Runner.GetStatus(_host.Level)!.State);
+        Assert.Equal(RunState.Playing, _host.Runner.GetStatus(_host.Level)!.State);
 
         person.Use("run.play");
         _host.Wait();
@@ -462,7 +462,7 @@ public sealed class PanelTests(ITestOutputHelper output) : IDisposable
         person.Use("run.restart");
         Assert.Equal((9L, 0L), (_host.Wait().Seed, _host.Runner.GetStatus(_host.Level)!.Ticks));
         person.Use("run.stop");
-        Assert.Equal(FlowState.Stopped, _host.Runner.GetStatus(_host.Level)!.State);
+        Assert.Equal(RunState.Stopped, _host.Runner.GetStatus(_host.Level)!.State);
     }
 
     [Fact]

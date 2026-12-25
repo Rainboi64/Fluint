@@ -11,9 +11,9 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using Fluint.Layer.Commands;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Values;
 
 namespace Fluint.Flows.Panel;
@@ -66,11 +66,11 @@ internal sealed class Board(LevelWorkspace workspace, IFlowEditor editor)
     } = [];
 
     /// <summary>What is wrong with a box, by its name. A box with other boxes has the mistakes of all of them.</summary>
-    public IReadOnlyDictionary<string, FlowProblem> Wrong
+    public IReadOnlyDictionary<string, ScriptProblem> Wrong
     {
         get;
         private set;
-    } = new Dictionary<string, FlowProblem>();
+    } = new Dictionary<string, ScriptProblem>();
 
     /// <summary>Where boxes are while they are dragged. The file gets it at the end.</summary>
     public Dictionary<string, Vector2> Moved

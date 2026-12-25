@@ -7,8 +7,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Values;
 
 namespace Fluint.Flows.Boxes;
@@ -80,10 +80,10 @@ public sealed class CellsAround : FlowNode<CellsAround.Options>
     public sealed class Options : LayerOptions
     {
         [Value("What to find out: how many are not 0, or something about their values.")]
-        public FlowAround What { get; init; } = FlowAround.Count;
+        public CellsAround What { get; init; } = CellsAround.Count;
 
         [Value("Which cells: \"all\", also over corners, or \"sides\".")]
-        public FlowNeighbours Which { get; init; } = FlowNeighbours.All;
+        public CellNeighbours Which { get; init; } = CellNeighbours.All;
 
         [Value("How many steps away.", Min = 1, Max = 16)]
         public int Reach { get; init; } = 1;
@@ -185,12 +185,12 @@ public sealed class CellsToBlocks : FlowNode<CellsToBlocks.Options>
             }
         }
 
-        var shapes = new List<FlowShape>();
+        var shapes = new List<WorldShape>();
         foreach (var box in grid.TakeBoxes(values))
         {
             var height = settings.Height > 0 && grid.Up == 1 ? settings.Height : box.Up * grid.CellSize;
             var size = new Vector3(box.East * grid.CellSize, (float)height, box.South * grid.CellSize);
-            shapes.Add(new FlowShape(new FlowPose(box.Corner + size * 0.5f, 0), size, settings.Material.Replace("{value}", FormattableString.Invariant($"{box.Value}")), settings.Class));
+            shapes.Add(new WorldShape(new UprightPose(box.Corner + size * 0.5f, 0), size, settings.Material.Replace("{value}", FormattableString.Invariant($"{box.Value}")), settings.Class));
         }
 
         flow.Change.Show(shapes);

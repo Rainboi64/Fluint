@@ -15,11 +15,11 @@ using Fluint.Editor.Map.Ui;
 using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.Values;
@@ -37,7 +37,7 @@ namespace Fluint.Editor.Map.Panels;
 /// <param name="flows">Knows the settings of flows. Null when no loaded module does.</param>
 /// <param name="project">To read the settings again only when a file changed.</param>
 /// <param name="palette">The colours of materials without an image.</param>
-public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManager texts, IFlowCalculator? flows = null, IVirtualFileSystem? project = null,
+public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManager texts, IGrowthCalculator? flows = null, IVirtualFileSystem? project = null,
     IMaterialPalette? palette = null) : MapPanel(packet, texts), IDisposable
 {
     public const string PanelId = "map.details";

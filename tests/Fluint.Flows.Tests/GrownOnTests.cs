@@ -5,10 +5,10 @@
 //
 
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Xunit;
 
 namespace Fluint.Flows.Tests;
@@ -289,9 +289,9 @@ public sealed class GrownOnTests : IDisposable
         Box("rock", "[-20,-1,-20]", "[20,0,20]");
         _host.Do("""{"op":"rotate","objects":["rock"],"axis":"z","degrees":17}""");
         var surface = _host.Packet.GetSingleton<ISurfaces>().Of(Level, [Level.IdOf(Find("rock"))], Pose.Identity);
-        var calculator = _host.Packet.GetSingleton<IFlowCalculator>();
+        var calculator = _host.Packet.GetSingleton<IGrowthCalculator>();
         var from = new GrownFrom([new Vector3(-15, 0, -15), new Vector3(15, 0, -15), new Vector3(15, 0, 15), new Vector3(-15, 0, 15)], 0);
-        var results = new[] { 1, 3, 8 }.Select(cores => calculator.Grow(new FlowGrowth("flows/pebbles.flow", 1, PropertyMap.Empty.WithNumber("every", 0.5), from) { On = surface.Surface, Cores = cores },
+        var results = new[] { 1, 3, 8 }.Select(cores => calculator.Grow(new GrowthStart("flows/pebbles.flow", 1, PropertyMap.Empty.WithNumber("every", 0.5), from) { On = surface.Surface, Cores = cores },
             null, CancellationToken.None)).ToList();
         Assert.True(results[0].Pieces.Length > 3000);
         Assert.All(results, result => Assert.Equal(results[0].Pieces.AsEnumerable(), result.Pieces.AsEnumerable()));

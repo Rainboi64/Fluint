@@ -9,8 +9,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Fluint.Layer.Commands;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 
 namespace Fluint.Flows.Commands;
 
@@ -74,7 +74,7 @@ public sealed class FlowStartCommand(LevelWorkspace? workspace = null, IFlowRunn
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(Runner.Start(Session, new FlowStart
+        return Answer(Runner.Start(Session, new RunStart
         {
             Path = FlowFiles.PathFor(arguments.Flow), Name = arguments.Name, Seed = arguments.Seed, Speed = arguments.Speed, Ticks = arguments.Ticks, Until = arguments.Until, KeepOnError = arguments.KeepOnError
         }));

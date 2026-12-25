@@ -5,8 +5,8 @@
 //
 
 using Fluint.Layer;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Xunit;
 
 namespace Fluint.Flows.Tests;
@@ -115,7 +115,7 @@ public class LiveChangeTests
         var wrong = string.Join('\n', Life.Split('\n').Select(old => old.Contains("\"name\":\"add\"", StringComparison.Ordinal) ? line : old));
         var status = host.Runner.Change(host.Level, host.Read(wrong));
         Assert.Contains(status.Rejected, problem => problem.Message.Contains(says, StringComparison.Ordinal));
-        Assert.Equal((FlowState.Paused, 0), (status.State, status.Changes));
+        Assert.Equal((RunState.Paused, 0), (status.State, status.Changes));
         Assert.Equal(same.Step(25).Fingerprint, host.Step(15).Fingerprint);
 
         // The next good one is taken, and the complaint is gone.
@@ -127,7 +127,7 @@ public class LiveChangeTests
     {
         using var host = new FlowHost();
         host.Write("flows/a.flow", Life);
-        host.Runner.Start(host.Session, new FlowStart { Path = "flows/a.flow", Speed = 0, Ticks = 0 });
+        host.Runner.Start(host.Session, new RunStart { Path = "flows/a.flow", Speed = 0, Ticks = 0 });
         host.Step(5);
         host.Project.Write("flows/a.flow", "{\"fluint_flow\":1}\n{\"name\":\"half"u8.ToArray());
         var status = host.Runner.Change(host.Level);
@@ -188,11 +188,11 @@ public class LiveChangeTests
             {"name":"die","box":"remove"}
             {"name":"move","box":"move"}
             """);
-        host.Runner.Start(host.Session, new FlowStart { Path = "flows/a.flow", Speed = 0, Ticks = 0, Seed = 9 });
+        host.Runner.Start(host.Session, new RunStart { Path = "flows/a.flow", Speed = 0, Ticks = 0, Seed = 9 });
         var first = host.Step(10).Fingerprint;
         host.Step(7);
         var again = host.Runner.Restart(host.Level);
-        Assert.Equal((0L, FlowState.Paused, 9L), (host.Wait().Ticks, host.Wait().State, again.Seed));
+        Assert.Equal((0L, RunState.Paused, 9L), (host.Wait().Ticks, host.Wait().State, again.Seed));
         Assert.Equal(before, host.State());
         Assert.Equal(first, host.Step(10).Fingerprint);
 
@@ -203,7 +203,7 @@ public class LiveChangeTests
         Assert.Equal(first, host.Step(10).Fingerprint);
 
         // After the end as well, as long as nothing else was done.
-        Assert.Equal(FlowState.Stopped, host.Runner.Stop(host.Level).State);
+        Assert.Equal(RunState.Stopped, host.Runner.Stop(host.Level).State);
         Assert.NotEqual(before, host.State());
         var steps = host.Session.History.Undo.Count;
         host.Runner.Restart(host.Level);
@@ -213,7 +213,7 @@ public class LiveChangeTests
         Assert.InRange(host.Session.History.Undo.Count, steps - 1, steps);
 
         // With a file that is wrong, by the rules it had.
-        host.Runner.Start(host.Session, new FlowStart { Path = "flows/a.flow", Speed = 0, Ticks = 0, Seed = 9 });
+        host.Runner.Start(host.Session, new RunStart { Path = "flows/a.flow", Speed = 0, Ticks = 0, Seed = 9 });
         host.Step(3);
         host.Write("flows/a.flow", "nothing");
         var status = host.Runner.Restart(host.Level);

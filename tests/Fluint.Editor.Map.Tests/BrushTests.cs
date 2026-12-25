@@ -9,11 +9,11 @@ using Fluint.Editor.Map.Tools;
 using Fluint.Implementation.Geometry.Tests.Support;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Levels.Tests;
 using Xunit;
 
@@ -41,7 +41,7 @@ public class BrushTests
         host.Project.Write("flows/post.flow", Flow());
         host.Project.Write("flows/row.flow", Flow("\"line\""));
         host.Project.Write("flows/field.flow", Flow("\"area\",\"volume\""));
-        var brush = new BrushTool(host.Packet.GetSingleton<IStrokes>(), host.Packet.GetSingleton<IFlowCalculator>(), host.Project);
+        var brush = new BrushTool(host.Packet.GetSingleton<IStrokes>(), host.Packet.GetSingleton<IGrowthCalculator>(), host.Project);
         var map = new MapDriver(host, [new SelectTool(), new BlockTool(), brush, new ElementTool()]);
         map.Map.State.Brush = new Brush(kind switch { StrokeKind.Point => "flows/post.flow", StrokeKind.Line => "flows/row.flow", _ => "flows/field.flow" }, kind, spacing);
         map.Press(Key.P);

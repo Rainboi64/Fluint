@@ -140,14 +140,14 @@ A person changes them in the settings of `Flows`. A run that reaches one ends wi
 
 ## Parts
 
-| Contract in `Fluint.Layer.Flows` | Does |
+| Contract in `Fluint.Layer.Playing` | Does |
 |---|---|
 | `IFlowNode` | a box |
 | `IFlowRunner` | checks, starts, changes and stops flows, and says how they are doing |
-| `IFlowCalculator` | works a flow out at once and without a level, for [living things](living-things.md) |
+| `IGrowthCalculator` | works a flow out at once and without a level, for [living things](living-things.md) |
 | `IFlowFormat` | reads and writes `.flow` files |
-| `IFlowGridFactory`, `IFlowGridStore` | the cells |
-| `IFlowScheduler` | shares work between cores |
+| `ICellGridFactory`, `ICellGridStore` | the cells |
+| `ICoreScheduler` | shares work between cores |
 | `IFlowEditor` | changes flows step by step, with undo; see [The flow panel](flow-panel.md) |
 
-`FlowStatus.Wires` has how many things went through every wire and a value to look at, and `IFlowRunner.Look` a small picture of a layer while the flow plays.
+`RunStatus.Wires` has how many things went through every wire and a value to look at, and `IFlowRunner.Look` a small picture of a layer while the flow plays.

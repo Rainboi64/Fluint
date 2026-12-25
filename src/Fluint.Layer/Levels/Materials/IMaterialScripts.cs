@@ -10,8 +10,8 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Layer.Levels.Materials;
@@ -45,7 +45,7 @@ public interface IMaterialScripts : IModule
     MaterialScript? Load(string material);
 
     /// <summary>What is wrong with the script of a material and its settings. Waits.</summary>
-    IReadOnlyList<FlowProblem> ProblemsOf(string material);
+    IReadOnlyList<ScriptProblem> ProblemsOf(string material);
 
     /// <summary>What is wrong with those that a level uses, in sentences.</summary>
     /// <param name="document">The level.</param>

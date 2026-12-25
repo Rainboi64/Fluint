@@ -4,7 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using Fluint.Layer.Flows;
+using Fluint.Layer.Playing;
 using Xunit;
 
 namespace Fluint.Flows.Tests;
@@ -78,7 +78,7 @@ public class LifeTests
         using var host = new FlowHost();
         host.Write("flows/life.flow", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "life.flow")));
         Assert.Empty(host.Runner.Check("flows/life.flow"));
-        host.Runner.Start(host.Session, new FlowStart { Path = "flows/life.flow", Speed = 0, Ticks = 0 });
+        host.Runner.Start(host.Session, new RunStart { Path = "flows/life.flow", Speed = 0, Ticks = 0 });
         host.Step(1);
         var gun = Alive(host, 64);
         Assert.Equal(36, gun.Count);

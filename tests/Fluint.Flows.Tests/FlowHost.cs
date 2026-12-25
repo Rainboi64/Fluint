@@ -7,8 +7,8 @@
 using System.Text;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Runtime;
 using Fluint.Layer.VirtualFileSystem;
 using Fluint.Storage;
@@ -85,24 +85,24 @@ internal sealed class FlowHost : IDisposable
     }
 
     /// <summary>Starts paused, so that a test says itself how many ticks there are.</summary>
-    public FlowStatus Start(string text, long seed = 1, int? cores = null, FlowLimits? limits = null, bool keepOnError = false)
+    public RunStatus Start(string text, long seed = 1, int? cores = null, RunLimits? limits = null, bool keepOnError = false)
     {
-        return Runner.Start(Session, new FlowStart
+        return Runner.Start(Session, new RunStart
         {
             Path = "flows/test.flow", Flow = Read(text), Seed = seed, Cores = cores, Speed = 0, Ticks = 0, Limits = limits, KeepOnError = keepOnError
         });
     }
 
-    public FlowStatus Step(int ticks)
+    public RunStatus Step(int ticks)
     {
         Runner.Step(Level, ticks);
         return Wait();
     }
 
-    public FlowStatus Wait()
+    public RunStatus Wait()
     {
         var status = Runner.Wait(Level, Patient.Limit);
-        Assert.True(status.HasEnded || status.State == FlowState.Paused, $"It is still {status.State}.");
+        Assert.True(status.HasEnded || status.State == RunState.Paused, $"It is still {status.State}.");
         return status;
     }
 

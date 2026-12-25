@@ -8,9 +8,9 @@ using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -320,7 +320,7 @@ public sealed class EditorTests(ITestOutputHelper output) : IDisposable
             {"name":"cells","box":"cells","at":[200,0],"to":{"out":["write.in"]}}
             {"name":"write","box":"write-cells","set":{"layer":"a","value":1},"at":[400,0]}
             """);
-        _host.Runner.Start(_host.Session, new FlowStart { Path = Path, Seed = 1, Speed = 0, Ticks = 0 });
+        _host.Runner.Start(_host.Session, new RunStart { Path = Path, Seed = 1, Speed = 0, Ticks = 0 });
         _host.Step(3);
         Assert.Equal([1, 1, 1, 1], _host.Runner.ReadGrid(_host.Level, "a"));
         var ticks = _host.Runner.GetStatus(_host.Level)!.Ticks;
@@ -339,7 +339,7 @@ public sealed class EditorTests(ITestOutputHelper output) : IDisposable
         Assert.Contains(drawing.Problems, problem => problem is { Box: "write", IsError: true });
         status = _host.Step(1);
         Assert.Contains(status.Rejected, problem => problem.Box == "write");
-        Assert.Equal(FlowState.Paused, status.State);
+        Assert.Equal(RunState.Paused, status.State);
         Editor.Undo(Path, "person");
         Assert.Empty(_host.Runner.GetStatus(_host.Level)!.Rejected);
     }
@@ -415,7 +415,7 @@ public sealed class EditorTests(ITestOutputHelper output) : IDisposable
         _host.Project.Write("flows/life.flow", File.ReadAllBytes(Sample("life.flow")));
         double[] Alive()
         {
-            _host.Runner.Start(_host.Session, new FlowStart { Path = "flows/life.flow", Seed = 1, Speed = 0, Ticks = 0 });
+            _host.Runner.Start(_host.Session, new RunStart { Path = "flows/life.flow", Seed = 1, Speed = 0, Ticks = 0 });
             _host.Step(60);
             var alive = _host.Runner.ReadGrid(_host.Level, "alive");
             _host.Runner.Stop(_host.Level, false);
@@ -441,12 +441,12 @@ public sealed class EditorTests(ITestOutputHelper output) : IDisposable
     public void ABoxOfBoxesTakesTheSettingsAlong()
     {
         _host.Project.Write("flows/tree.flow", File.ReadAllBytes(Sample("tree.flow")));
-        var calculator = _host.Packet.GetSingleton<IFlowCalculator>();
-        var before = calculator.Grow(new FlowGrowth("flows/tree.flow", 5, PropertyMap.Empty.With("branches", "2"), new GrownFrom([new Vector3(0, 0, 0)], 0)), null, CancellationToken.None);
+        var calculator = _host.Packet.GetSingleton<IGrowthCalculator>();
+        var before = calculator.Grow(new GrowthStart("flows/tree.flow", 5, PropertyMap.Empty.With("branches", "2"), new GrownFrom([new Vector3(0, 0, 0)], 0)), null, CancellationToken.None);
         var drawing = Editor.Gather("flows/tree.flow", ["branches", "one further", "go on", "next"], "flows/branches.flow", "person");
         Assert.DoesNotContain(drawing.Problems, problem => problem.IsError);
         Assert.Equal(["branches", "lean", "levels"], Editor.Nodes["flows/branches.flow"].Settings.Select(setting => setting.Name));
-        var after = calculator.Grow(new FlowGrowth("flows/tree.flow", 5, PropertyMap.Empty.With("branches", "2"), new GrownFrom([new Vector3(0, 0, 0)], 0)), null, CancellationToken.None);
+        var after = calculator.Grow(new GrowthStart("flows/tree.flow", 5, PropertyMap.Empty.With("branches", "2"), new GrownFrom([new Vector3(0, 0, 0)], 0)), null, CancellationToken.None);
         Assert.Equal(before.Pieces.Length, after.Pieces.Length);
     }
 

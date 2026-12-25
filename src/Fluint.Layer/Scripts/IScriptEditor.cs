@@ -9,8 +9,8 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Fluint.Layer.UI.Nodes;
 
 namespace Fluint.Layer.Scripts;
@@ -77,7 +77,7 @@ public interface IScriptEditor : IModule
 /// <param name="Reading">What was found out about it.</param>
 public sealed record ScriptDrawing(string Path, long Version, ScriptDocument Script, ScriptReading Reading)
 {
-    public IReadOnlyList<FlowProblem> Problems => Reading.Problems;
+    public IReadOnlyList<ScriptProblem> Problems => Reading.Problems;
 
     /// <summary>Why the file cannot be read, or null. Then nothing can be changed.</summary>
     public string? Damage
@@ -111,7 +111,7 @@ public sealed record ScriptDrawing(string Path, long Version, ScriptDocument Scr
 /// <summary>What can be said about a script that may have mistakes in it.</summary>
 /// <param name="Problems">Everything that is wrong with it.</param>
 /// <param name="Boxes">The pins of every box that is known, by <see cref="LabelOf" />.</param>
-public sealed record ScriptReading(IReadOnlyList<FlowProblem> Problems, IReadOnlyDictionary<string, ScriptBoxPins> Boxes)
+public sealed record ScriptReading(IReadOnlyList<ScriptProblem> Problems, IReadOnlyDictionary<string, ScriptBoxPins> Boxes)
 {
     public ScriptBoxPins? PinsOf(ScriptBox box)
     {
@@ -119,7 +119,7 @@ public sealed record ScriptReading(IReadOnlyList<FlowProblem> Problems, IReadOnl
         return Boxes.GetValueOrDefault(LabelOf(box.In, box.Name));
     }
 
-    /// <summary>How a box is called in a <see cref="FlowProblem" /> and here: with its function in front.</summary>
+    /// <summary>How a box is called in a <see cref="ScriptProblem" /> and here: with its function in front.</summary>
     public static string LabelOf(string function, string box)
     {
         return function.Length == 0 ? box : $"{function}/{box}";

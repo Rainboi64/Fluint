@@ -32,7 +32,7 @@
         <ProjectReference Include="..\..\src\Fluint.Levels.Editor\Fluint.Levels.Editor.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.Queries\Fluint.Levels.Queries.csproj"/>
         <!-- Put into a folder instead of referenced: the tests load them from the module store, so that they can leave again. -->
-        <ProjectReference Include="..\..\src\Fluint.Flows.Engine\Fluint.Flows.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="SwappedModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Scripts.Playing\Fluint.Scripts.Playing.csproj" ReferenceOutputAssembly="false" OutputItemType="SwappedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Flows.Boxes\Fluint.Flows.Boxes.csproj" ReferenceOutputAssembly="false" OutputItemType="SwappedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Flows.Editor\Fluint.Flows.Editor.csproj" ReferenceOutputAssembly="false" OutputItemType="SwappedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Flows.Panel\Fluint.Flows.Panel.csproj" ReferenceOutputAssembly="false" OutputItemType="SwappedModule"/>
