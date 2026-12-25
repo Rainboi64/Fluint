@@ -90,56 +90,65 @@ public sealed class FlowRunner : IFlowRunner, IDisposable
         return _player.Start(session, start, SourceOf(start.Path, start.Flow));
     }
 
-    public FlowStatus Step(LevelDocument level, int ticks)
+    public FlowStatus Step(FlowTarget run, int ticks)
     {
-        return _player.Step(level, ticks);
+        return _player.Step(run, ticks);
     }
 
-    public FlowStatus Pause(LevelDocument level)
+    public FlowStatus Pause(FlowTarget run)
     {
-        return _player.Pause(level);
+        return _player.Pause(run);
     }
 
-    public FlowStatus Play(LevelDocument level, double? speed = null)
+    public FlowStatus Play(FlowTarget run, double? speed = null)
     {
-        return _player.Play(level, speed);
+        return _player.Play(run, speed);
     }
 
-    public FlowStatus Stop(LevelDocument level, bool keep = true)
+    public FlowStatus Stop(FlowTarget run, bool keep = true)
     {
-        return _player.Stop(level, keep);
+        return _player.Stop(run, keep);
     }
 
-    public FlowStatus Change(LevelDocument level, FlowDocument? flow = null)
+    public FlowStatus Change(FlowTarget run, FlowDocument? flow = null)
     {
-        return _player.SourceOf(level) is { } source and not FlowSource
-            ? throw new LevelEditException("no_flow", $"What runs on this level is the {source.Kind} \"{source.Path}\".", $"Use {source.Kind}-change.")
-            : _player.Change(level, () => SourceOf(_player.SourceOf(level)!.Path, flow));
+        run = run with { Kind = FlowSource.KindName };
+        return _player.Change(run, () => SourceOf(_player.SourceOf(run)!.Path, flow));
     }
 
-    public FlowStatus Restart(LevelDocument level, long? seed = null)
+    public FlowStatus Restart(FlowTarget run, long? seed = null)
     {
-        return _player.Restart(level, seed);
+        return _player.Restart(run, seed);
     }
 
-    public FlowStatus? GetStatus(LevelDocument level)
+    public FlowStatus? GetStatus(FlowTarget run)
     {
-        return _player.GetStatus(level);
+        return _player.GetStatus(run);
     }
 
-    public FlowStatus Wait(LevelDocument level, TimeSpan patience)
+    public IReadOnlyList<FlowStatus> GetAll(FlowTarget runs)
     {
-        return _player.Wait(level, patience);
+        return _player.GetAll(runs);
     }
 
-    public double[] ReadGrid(LevelDocument level, string layer)
+    public IReadOnlyList<FlowStatus> All(FlowTarget runs, Func<FlowTarget, FlowStatus> action, bool withEnded = false)
     {
-        return _player.ReadGrid(level, layer);
+        return _player.All(runs, action, withEnded);
     }
 
-    public FlowPicture? Look(LevelDocument level, string layer, int most = 48)
+    public FlowStatus Wait(FlowTarget run, TimeSpan patience)
     {
-        return _player.Look(level, layer, most);
+        return _player.Wait(run, patience);
+    }
+
+    public double[] ReadGrid(FlowTarget run, string layer)
+    {
+        return _player.ReadGrid(run, layer);
+    }
+
+    public FlowPicture? Look(FlowTarget run, string layer, int most = 48)
+    {
+        return _player.Look(run, layer, most);
     }
 
     public void Dispose()

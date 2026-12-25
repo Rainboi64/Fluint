@@ -24,7 +24,8 @@ namespace Fluint.Editor.Map.Tools;
 /// <param name="Icon">For the menu.</param>
 /// <param name="IsForElements">Whether it only exists in Edit mode.</param>
 /// <param name="Begin">Starts it, or says why it cannot.</param>
-public sealed record FollowAction(string Key, string Title, PanelIcon Icon, bool IsForElements, Action Begin);
+/// <param name="WhyNot">Why it cannot be done now, or null when it can.</param>
+public sealed record FollowAction(string Key, string Title, PanelIcon Icon, bool IsForElements, Action Begin, Func<string?> WhyNot);
 
 /// <summary>
 ///     Move, turn, scale, and in Edit mode extrude and inset. The keys, the menu all take them from here.
@@ -33,12 +34,24 @@ public sealed class FollowActions(MapController map, ILocalizationManager? texts
 {
     public IReadOnlyList<FollowAction> All =>
     [
-        new(MapKeys.Move, texts.Text("action.move", "Move"), Icons.Move, false, () => Transform(MapGizmo.Move)),
-        new(MapKeys.Rotate, texts.Text("action.rotate", "Rotate"), Icons.Rotate, false, () => Transform(MapGizmo.Rotate)),
-        new(MapKeys.Scale, texts.Text("action.scale", "Scale"), Icons.Resize, false, () => Transform(MapGizmo.Resize)),
-        new(MapKeys.Extrude, texts.Text("action.extrude", "Extrude"), Icons.Extrude, true, Extrude),
-        new(MapKeys.Inset, texts.Text("action.inset", "Inset"), Icons.Inset, true, Inset)
+        new(MapKeys.Move, texts.Text("action.move", "Move"), Icons.Move, false, () => Transform(MapGizmo.Move), () => WhyNot(MapGizmo.Move)),
+        new(MapKeys.Rotate, texts.Text("action.rotate", "Rotate"), Icons.Rotate, false, () => Transform(MapGizmo.Rotate), () => WhyNot(MapGizmo.Rotate)),
+        new(MapKeys.Scale, texts.Text("action.scale", "Scale"), Icons.Resize, false, () => Transform(MapGizmo.Resize), () => WhyNot(MapGizmo.Resize)),
+        new(MapKeys.Extrude, texts.Text("action.extrude", "Extrude"), Icons.Extrude, true, Extrude, () => map.WhyNotWork() ?? map.Edit.WhyNot(ExtrudeFaces, OnlyFacesExtrude)),
+        new(MapKeys.Inset, texts.Text("action.inset", "Inset"), Icons.Inset, true, Inset, () => map.WhyNotWork() ?? map.Edit.WhyNot(InsetFaces, OnlyFacesInset))
     ];
+
+    private const string ExtrudeFaces = "extrude_faces", InsetFaces = "inset_faces";
+
+    private string OnlyFacesExtrude => texts.Text("edit.extrude.only_faces",
+        "Only faces can be extruded, because a block is closed: a corner or an edge alone would stick out of it. {0} picks faces.", map.Keys.NameOf(MapKeys.Faces));
+
+    private string OnlyFacesInset => texts.Text("edit.inset.only_faces", "Only faces can be inset. {0} picks faces.", map.Keys.NameOf(MapKeys.Faces));
+
+    private string? WhyNot(MapGizmo mode)
+    {
+        return map.WhyNotWork() ?? map.Edit.WhyNot(SelectionRequests.NameOf(mode)) ?? map.Transform.WhyNot(map, mode);
+    }
 
     private void Transform(MapGizmo mode)
     {
@@ -50,8 +63,7 @@ public sealed class FollowActions(MapController map, ILocalizationManager? texts
 
     private void Extrude()
     {
-        if (!map.CanWork() || !map.Edit.CanUse("extrude_faces", texts.Text("edit.extrude.only_faces",
-                "Only faces can be extruded, because a block is closed: a corner or an edge alone would stick out of it. {0} picks faces.", map.Keys.NameOf(MapKeys.Faces))))
+        if (!map.CanWork() || !map.Edit.CanUse(ExtrudeFaces, OnlyFacesExtrude))
         {
             return;
         }
@@ -72,7 +84,7 @@ public sealed class FollowActions(MapController map, ILocalizationManager? texts
 
     private void Inset()
     {
-        if (map.CanWork() && map.Edit.CanUse("inset_faces", texts.Text("edit.inset.only_faces", "Only faces can be inset. {0} picks faces.", map.Keys.NameOf(MapKeys.Faces))))
+        if (map.CanWork() && map.Edit.CanUse(InsetFaces, OnlyFacesInset))
         {
             map.BeginAmount(new MapAmount
             {

@@ -43,6 +43,9 @@ public sealed class MapKeys
     /// <summary>Opens the box to search and run everything, or closes it.</summary>
     public const string Commander = "map.commander";
 
+    /// <summary>While it is held, the wheel is open with what fits to the selection. The same key flies down, but only with the right mouse button.</summary>
+    public const string Wheel = "map.wheel";
+
     /// <summary>Opens a panel or closes it, and shows it as long as the keys are held. See <see cref="Ui.PanelKeys" />.</summary>
     public const string Objects = "map.panel.objects", Details = "map.panel.details", Files = "map.panel.files", Flow = "map.panel.flow", Chat = "map.panel.chat";
 
@@ -93,7 +96,7 @@ public sealed class MapKeys
     [
         (New, [Key.LeftControl, Key.N], []), (Open, [Key.LeftControl, Key.O], []), (Save, [Key.LeftControl, Key.S], []),
         (SaveAs, [Key.LeftControl, Key.LeftShift, Key.S], []), (Export, [Key.LeftControl, Key.E], []),
-        (Commander, [Key.LeftControl, Key.K], []),
+        (Commander, [Key.LeftControl, Key.K], []), (Wheel, [Key.Q], []),
         (Objects, [Key.LeftControl, Key.D1], []), (Details, [Key.LeftControl, Key.D2], []), (Files, [Key.LeftControl, Key.D3], []),
         (Flow, [Key.LeftControl, Key.D4], []), (Chat, [Key.LeftControl, Key.D5], []), (OnlyViews, [Key.LeftControl, Key.D0], []),
         (NextWorkspace, [Key.LeftControl, Key.D9], []),

@@ -50,7 +50,7 @@ internal sealed class Simulation : IFlowGrowing
     private long _lastBeat = -1;
     private PlanNames? _names;
     private long[] _portCounts = [];
-    private volatile bool _isFinishing;
+    private bool _isBeat;
     private int _resultsUsed;
     private int _scratchUsed;
     private Waiting _waiting = new();
@@ -140,9 +140,6 @@ internal sealed class Simulation : IFlowGrowing
         private set;
     }
 
-    /// <summary>Whether the results are being put together. That never hangs and must not be interrupted.</summary>
-    public bool IsFinishing => _isFinishing;
-
     /// <summary>A box that is running right now, or null. For a message when one does not come back.</summary>
     public string? Running => _workers.Select(worker => worker.Current).FirstOrDefault(name => name != null);
 
@@ -201,14 +198,13 @@ internal sealed class Simulation : IFlowGrowing
         }
     }
 
-    /// <summary>Calculates the next moment. When this throws, the state is as it was after the one before.</summary>
-    public void Tick()
+    public void Calculate()
     {
         var plan = _plan!;
         var now = Next!.Value;
-        var isBeat = plan.HasBeat && NextBeat() == now;
+        _isBeat = plan.HasBeat && NextBeat() == now;
         Now = now;
-        Start(plan, isBeat, now);
+        Start(plan, _isBeat, now);
         foreach (var stage in plan.Stages)
         {
             if (stage.Parallel.Length > 0)
@@ -221,18 +217,12 @@ internal sealed class Simulation : IFlowGrowing
                 RunWhole(node);
             }
         }
+    }
 
-        _isFinishing = true;
-        try
-        {
-            Finish(now);
-        }
-        finally
-        {
-            _isFinishing = false;
-        }
-
-        _lastBeat = isBeat ? now : _lastBeat;
+    public void Finish()
+    {
+        Finish(Now);
+        _lastBeat = _isBeat ? Now : _lastBeat;
         Ticks++;
     }
 

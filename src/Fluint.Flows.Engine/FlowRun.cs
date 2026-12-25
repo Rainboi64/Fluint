@@ -14,20 +14,16 @@ using System.Threading;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
-using Fluint.Layer.Threading;
 
 namespace Fluint.Flows.Engine;
 
-/// <summary>One run of a flow or a script on a level: its thread, its pace, and what can be asked of it.</summary>
+/// <summary>One run of a flow or a script on a level: its pace, and what can be asked of it. Its <see cref="LevelStage" /> lets it go on, together with the others.</summary>
 /// <remarks>
-///     The thread of the run calculates one tick after the other. Whoever wants something from it only leaves a note under the
-///     lock, and the thread looks at the notes between two ticks. That is why a change of the flow can never hit the middle of
-///     one.
+///     Whoever wants something from it only leaves a note under the lock of the stage, and the thread of that looks at the notes between two moments.
+///     That is why a change of the flow can never hit the middle of one.
 /// </remarks>
 internal sealed class FlowRun
 {
-    private static readonly TimeSpan ShowEvery = TimeSpan.FromMilliseconds(80);
-
     // Whoever looks at the grid asks again on every frame.
     private static readonly TimeSpan WishesLast = TimeSpan.FromSeconds(1);
 
@@ -38,36 +34,32 @@ internal sealed class FlowRun
     private static readonly TimeSpan PausePatience = TimeSpan.FromMilliseconds(10);
 
     private readonly CancellationTokenSource _cancel = new();
-    private readonly IMainThreadDispatcher? _dispatcher;
-    private readonly HashSet<int> _ever = [];
-    private readonly object _gate = new();
-    private readonly LevelLink _link;
+    private readonly object _gate;
+    private readonly IFlowGridFactory _grids;
     private readonly FlowLimits _limits;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly IFlowSimulation _simulation;
-    private readonly World _world;
+    private readonly List<string> _notes = [];
+    private readonly LevelStage _stage;
     private readonly FlowStart _start;
-    private readonly Timer _watch;
     private readonly List<Wish> _wishes = [];
 
     private int _changed;
     private int _changes;
+    private Ending? _ending;
     private FlowState _endState;
     private string? _fingerprint;
     private long _fingerprintAt = -1;
-    private int _holds;
     private bool _isAbandoned;
-    private bool _isIdle;
-    private bool _isPosted;
-    private bool _isSettling;
+    private bool _isOff;
     private bool _isStepping;
     private bool _isStopping;
     private bool _keep = true;
-    private TimeSpan _lastShown = -ShowEvery;
     private double _lastTick;
     private int _made;
     private IFlowProgram? _next;
-    private (TimeSpan At, long Time) _pace;
+    private (long At, long Time) _origin;
+    private long _pausedAt;
     private bool _playing;
     private FlowProblem? _problem;
     private IReadOnlyList<FlowProblem> _rejected = [];
@@ -75,6 +67,7 @@ internal sealed class FlowRun
     private byte[][]? _savedGrid;
     private FlowGridInfo? _savedInfo;
     private double _speed;
+    private TimeSpan _spent;
     private FlowState _state = FlowState.Playing;
     private TimeSpan? _tickStarted;
     private long _ticks;
@@ -83,46 +76,100 @@ internal sealed class FlowRun
     private long _waiting;
     private bool _wasTooSlow;
 
-    public FlowRun(FlowStart start, IFlowSource source, IFlowProgram program, LevelLink link, IFlowGridFactory grids, IMainThreadDispatcher? dispatcher, FlowLimits limits)
+    /// <param name="stage">Where it plays. Nothing may be calculated there now.</param>
+    /// <param name="number">Its number there.</param>
+    /// <param name="starter">Who starts it.</param>
+    /// <param name="start">How. It has a name.</param>
+    /// <param name="source">What to play.</param>
+    /// <param name="program">The same, prepared.</param>
+    /// <param name="grids">Makes its grid.</param>
+    /// <param name="limits">What it may use.</param>
+    public FlowRun(LevelStage stage, int number, LevelSession starter, FlowStart start, IFlowSource source, IFlowProgram program, IFlowGridFactory grids, FlowLimits limits)
     {
+        _stage = stage;
+        _gate = stage.Gate;
         _start = start;
-        _link = link;
-        _dispatcher = dispatcher;
         _limits = limits;
         _speed = start.Speed;
         _ticksLeft = start.Ticks;
         _playing = true;
+        _grids = grids;
+        Number = number;
+        Starter = starter;
         Source = source;
-        Grids = grids;
-        _world = link.CreateWorld();
-        _simulation = source.Simulate(new FlowSimulationStart(_world, source.Grid is { } info ? grids.Create(info) : null, FlowDice.Mix(0x464C4F57, (ulong)start.Seed), start.Settings, limits,
+        _simulation = source.Simulate(new FlowSimulationStart(stage.World.For(number), source.Grid is { } info ? grids.Create(info) : null, FlowDice.Mix(0x464C4F57, (ulong)start.Seed), start.Settings, limits,
             limits.CoresFor(start.Cores), _cancel.Token));
         _next = program;
-        _watch = new Timer(_ => Watch(), null, 100, 100);
-        new Thread(Loop, FlowScheduler.StackSize) { IsBackground = true, Name = "Flow" }.Start();
+        _origin = (stage.TimeFor(IsFree), 0);
     }
 
-    /// <summary>The rules that count, or will from the next tick on.</summary>
+    /// <summary>The rules that count, or will from the next moment on.</summary>
     public IFlowSource Source
     {
         get;
         private set;
     }
 
-    public FlowLimits Limits => _limits;
-
-    public LevelLink Link => _link;
-
-    public FlowStart StartedWith => _start;
-
-    private IFlowGridFactory Grids
+    public int Number
     {
         get;
     }
 
+    /// <summary>Its place among the others. One that is started again keeps it.</summary>
+    public int Order
+    {
+        get;
+        set;
+    }
+
+    public string Name => _start.Name!;
+
+    public LevelSession Starter
+    {
+        get;
+    }
+
+    public LevelStage Stage => _stage;
+
+    public FlowLimits Limits => _limits;
+
+    public FlowStart StartedWith => _start;
+
+    /// <summary>What it left in the level, once it has ended and that is done.</summary>
+    public Ending? Result => _state == FlowState.Ending ? null : _ending;
+
     public bool IsRunning => _state == FlowState.Playing;
 
-    private bool IsPaused => IsRunning && _isIdle && (!_playing || !_simulation.IsReady);
+    public bool IsPaused => IsRunning && !IsInMoment && !_isStopping && _next == null && (!_playing || !_simulation.IsReady);
+
+    /// <summary>Whether it wants to end between two moments.</summary>
+    public bool IsStopping => _isStopping;
+
+    /// <summary>Whether it does not look at the clock.</summary>
+    public bool IsFree => _speed <= 0 || _isStepping;
+
+    /// <summary>When it wants to go on, on the clock of the stage or on that of the free ones. Null while it does not.</summary>
+    public long? Due
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>Whether it is part of the moment that is being calculated.</summary>
+    public bool IsInMoment
+    {
+        get;
+        set;
+    }
+
+    /// <summary>Why it cannot go on, found while a moment was calculated.</summary>
+    public (FlowState State, FlowProblem? Problem)? Failure
+    {
+        get;
+        private set;
+    }
+
+    public bool HasMore => _simulation.HasMore;
 
     /// <summary>Whether nothing moves and the level shows all of it.</summary>
     private bool IsStill => IsPaused || _state is FlowState.Finished or FlowState.Stopped or FlowState.Failed;
@@ -136,10 +183,10 @@ internal sealed class FlowRun
         lock (_gate)
         {
             CheckRunning();
-            _ticksLeft = ticks;
-            _isStepping = true;
-            _playing = true;
-            Wake();
+            var time = TimeNow();
+            (_ticksLeft, _isStepping, _playing) = (ticks, true, true);
+            _origin = (_stage.TimeFor(true), time);
+            _stage.Wake();
         }
     }
 
@@ -148,12 +195,11 @@ internal sealed class FlowRun
         lock (_gate)
         {
             CheckRunning();
-            _playing = false;
-            _isStepping = false;
-            _ticksLeft = null;
-            Wake();
+            _pausedAt = TimeNow();
+            (_playing, _isStepping, _ticksLeft) = (false, false, null);
+            _stage.Wake();
 
-            // Most ticks are over in a moment, and then the answer can already say that it is paused.
+            // Most moments are over quickly, and then the answer can already say that it is paused.
             var until = _clock.Elapsed + PausePatience;
             while (!IsPaused && IsRunning && _clock.Elapsed < until)
             {
@@ -167,16 +213,14 @@ internal sealed class FlowRun
         lock (_gate)
         {
             CheckRunning();
-            _speed = speed ?? _speed;
-            _playing = true;
-            _isStepping = false;
-            _ticksLeft = null;
-            _pace = (_clock.Elapsed, _time);
-            Wake();
+            var time = TimeNow();
+            (_speed, _playing, _isStepping, _ticksLeft) = (speed ?? _speed, true, false, null);
+            _origin = (_stage.TimeFor(IsFree), time);
+            _stage.Wake();
         }
     }
 
-    /// <summary>Goes on by these rules from the next tick on.</summary>
+    /// <summary>Goes on by these rules from the next moment on.</summary>
     public void Accept(IFlowSource source, IFlowProgram program)
     {
         lock (_gate)
@@ -186,7 +230,7 @@ internal sealed class FlowRun
             _rejected = [];
             Source = source;
             _changes++;
-            Wake();
+            _stage.Wake();
         }
     }
 
@@ -199,7 +243,7 @@ internal sealed class FlowRun
         }
     }
 
-    /// <summary>Ends the run. The level is brought up to date with <see cref="Settle" />.</summary>
+    /// <summary>Ends the run. The level is brought up to date with <see cref="LevelStage.Settle" />.</summary>
     public void Stop(bool keep)
     {
         lock (_gate)
@@ -212,13 +256,22 @@ internal sealed class FlowRun
             _isStopping = true;
             _keep = keep;
             _cancel.Cancel();
-            Wake();
+            _stage.Wake();
             var patience = _clock.Elapsed + StopPatience;
             while (IsRunning)
             {
-                if (_clock.Elapsed > patience && !_simulation.IsFinishing)
+                if (!_stage.IsInMoment)
                 {
-                    Abandon(FlowState.Stopped, null);
+                    _stage.End(this, FlowState.Stopped, null);
+                }
+                else if (_clock.Elapsed > patience && _tickStarted != null)
+                {
+                    _stage.Abandon(this, FlowState.Stopped, null);
+                    patience = _clock.Elapsed + StopPatience; // The others still finish the moment.
+                }
+                else if (_clock.Elapsed > patience && _stage.IsCalculating)
+                {
+                    return; // Another one takes long. This one ends as soon as that has finished.
                 }
                 else
                 {
@@ -229,12 +282,14 @@ internal sealed class FlowRun
     }
 
     /// <summary>Waits until nothing moves any more.</summary>
-    public void Wait(TimeSpan patience)
+    /// <param name="patience">How long at most.</param>
+    /// <param name="settles">Whether somebody else brings the level up to date, so that it is worth waiting for that too.</param>
+    public void Wait(TimeSpan patience, bool settles)
     {
         var until = _clock.Elapsed + patience;
         lock (_gate)
         {
-            while (!(IsStill || (_state == FlowState.Ending && _dispatcher is not { IsBound: true })))
+            while (!(IsStill || (_state == FlowState.Ending && !settles)))
             {
                 var left = until - _clock.Elapsed;
                 if (left <= TimeSpan.Zero)
@@ -247,52 +302,33 @@ internal sealed class FlowRun
         }
     }
 
-    /// <summary>Brings the level up to date after the run has ended. On the main thread, or on any when there is none.</summary>
-    public void Settle()
-    {
-        lock (_gate)
-        {
-            if (_state != FlowState.Ending || _isSettling)
-            {
-                return;
-            }
-
-            _isSettling = true; // Nobody else does it. The state changes when it is done.
-        }
-
-        try
-        {
-            _link.Finish(_world, _keep);
-        }
-        catch (Exception exception)
-        {
-            _link.Notes.Add($"The result could not be put into the level: {exception.Message}");
-        }
-
-        lock (_gate)
-        {
-            _state = _endState;
-            Monitor.PulseAll(_gate);
-        }
-    }
-
     public FlowStatus Status()
     {
         lock (_gate)
         {
             var isStill = IsStill;
-            if (isStill && _savedGrid == null && _fingerprintAt != _ticks)
+            if (IsPaused && _savedGrid == null)
             {
-                (_fingerprintAt, _fingerprint) = (_ticks, _simulation.Fingerprint());
+                Print();
             }
 
+            var isShown = isStill && (!IsRunning || _fingerprintAt == _stage.Moments);
             return new FlowStatus
             {
-                Flow = _start.Path, State = IsPaused ? FlowState.Paused : _state, StartedBy = _link.Starter.User, Time = FlowTime.ToSeconds(_time),
+                Flow = _start.Path, Name = Name, State = IsPaused ? FlowState.Paused : IsRunning && _isStopping ? FlowState.Ending : _state, StartedBy = Starter.User, Time = FlowTime.ToSeconds(_time),
                 Ticks = _ticks, Seed = _start.Seed, Speed = _speed, LastTick = Math.Round(_lastTick, 3), Waiting = _waiting, Made = _made, Changed = _changed,
-                Removed = _removed, Problem = _problem, Changes = _changes, Rejected = _rejected, Notes = isStill ? [.. _link.Notes] : [],
-                Fingerprint = isStill ? _fingerprint : null, Wires = _simulation.Wires(), Boxes = _simulation.Boxes(), Variables = _simulation.Variables(isStill && _savedGrid == null)
+                Removed = _removed, Problem = _problem, Changes = _changes, Rejected = _rejected, Notes = isStill ? [.. _notes] : [],
+                Fingerprint = isShown ? _fingerprint : null, Wires = _simulation.Wires(), Boxes = _simulation.Boxes(), Variables = _simulation.Variables(isStill && _savedGrid == null)
             };
+        }
+    }
+
+    /// <summary>Calculates the fingerprint. The objects are part of it, so there is none while others move them.</summary>
+    private void Print()
+    {
+        if (_fingerprintAt != _stage.Moments && _stage.IsStillBut(this))
+        {
+            (_fingerprintAt, _fingerprint) = (_stage.Moments, _simulation.Fingerprint());
         }
     }
 
@@ -335,22 +371,12 @@ internal sealed class FlowRun
             }
 
             wish.AskedAt = _clock.Elapsed;
-            if (_tickStarted == null && !_isAbandoned)
+            if (!IsInMoment && !_isAbandoned)
             {
                 Paint(wish);
             }
 
             return wish.Picture;
-        }
-    }
-
-    /// <summary>Between two ticks, for whoever has looked lately. When ticks follow each other without a pause, nobody else gets to see the grid.</summary>
-    private void PaintAll()
-    {
-        _wishes.RemoveAll(wish => _clock.Elapsed - wish.AskedAt > WishesLast);
-        foreach (var wish in _wishes.Where(wish => _clock.Elapsed - wish.PaintedAt > ShowEvery))
-        {
-            Paint(wish);
         }
     }
 
@@ -381,7 +407,7 @@ internal sealed class FlowRun
         {
             get;
             set;
-        } = -ShowEvery;
+        } = -LevelStage.ShowEvery;
 
         public FlowPicture? Picture
         {
@@ -391,39 +417,19 @@ internal sealed class FlowRun
     }
 
     // ---------------------------------------------------------------------------------------------------------
-    // Module swaps
+    // Module swaps. Nothing is calculated meanwhile, and the caller has the lock.
     // ---------------------------------------------------------------------------------------------------------
 
-    /// <summary>Pauses and lets go of everything that comes from a module.</summary>
-    /// <returns>False when a box did not come back in time.</returns>
-    public bool LetGo(TimeSpan patience)
+    /// <summary>Lets go of everything that comes from a module.</summary>
+    public void LetGo()
     {
-        var until = _clock.Elapsed + patience;
-        lock (_gate)
+        _next = null;
+        _simulation.Use(null);
+        if (_simulation.Grid is { } grid)
         {
-            _holds++;
-            Wake();
-            while (!_isIdle && IsRunning)
-            {
-                if (_clock.Elapsed > until)
-                {
-                    _holds--;
-                    return false;
-                }
-
-                Monitor.Wait(_gate, 20);
-            }
-
-            _next = null;
-            _simulation.Use(null);
-            if (_simulation.Grid is { } grid)
-            {
-                _savedGrid = [.. Enumerable.Range(0, grid.Info.Layers.Length).Select(grid.Save)];
-                _savedInfo = grid.Info;
-                _simulation.Grid = null;
-            }
-
-            return true;
+            _savedGrid = [.. Enumerable.Range(0, grid.Info.Layers.Length).Select(grid.Save)];
+            _savedInfo = grid.Info;
+            _simulation.Grid = null;
         }
     }
 
@@ -432,137 +438,60 @@ internal sealed class FlowRun
     /// <param name="problems">What does not fit. The run then waits, paused, until the flow or the module is changed.</param>
     public void GoOn(IFlowProgram? program, IReadOnlyList<FlowProblem> problems)
     {
-        lock (_gate)
+        if (_savedGrid is { } saved)
         {
-            if (_savedGrid is { } saved)
-            {
-                _simulation.Grid = Restore(_savedInfo!, _savedInfo!, saved);
-                _savedGrid = null;
-            }
-
-            _holds--;
-            _next = program;
-            _rejected = program == null ? problems : [];
-            Wake();
+            _simulation.Grid = Restore(_savedInfo!, _savedInfo!, saved);
+            _savedGrid = null;
         }
+
+        if (program == null && !_isOff)
+        {
+            (_isOff, _pausedAt) = (true, _playing ? TimeNow() : _pausedAt);
+        }
+
+        _next = program;
+        _rejected = program == null ? problems : [];
     }
 
     // ---------------------------------------------------------------------------------------------------------
-    // The thread of the run
+    // For the stage. The caller has the lock, except where it says so.
     // ---------------------------------------------------------------------------------------------------------
 
-    private void Loop()
+    /// <summary>Does what was asked for, and finds out when it wants to go on.</summary>
+    public void Prepare()
     {
-        try
+        Due = null;
+        TakeNext();
+        if (!_simulation.IsReady || !_playing)
         {
-            while (WaitForTick())
-            {
-                _simulation.Tick();
-                if (!Note())
-                {
-                    return;
-                }
-            }
+            return;
         }
-        catch (OperationCanceledException) when (_cancel.IsCancellationRequested)
+
+        if (_ticksLeft <= 0)
         {
-            End(FlowState.Stopped, null);
+            (_playing, _ticksLeft, _isStepping, _pausedAt) = (false, null, false, _time);
+            return;
         }
-        catch (FlowException exception)
+
+        if (_simulation.Next is not { } next || FlowTime.ToSeconds(next) > _start.Until)
         {
-            End(FlowState.Failed, new FlowProblem(exception.Box, exception.Message, exception.Hint));
+            _stage.End(this, FlowState.Finished, null);
+            return;
         }
-        catch (Exception exception)
-        {
-            End(FlowState.Failed, new FlowProblem("", $"{exception.GetType().Name}: {exception.Message}", "This is a fault in the engine."));
-        }
+
+        Due = _origin.At + (long)Math.Round((next - _origin.Time) / Pace);
     }
 
-    /// <summary>Does what was asked for and waits for the time of the next tick.</summary>
-    /// <returns>False when the run is over.</returns>
-    private bool WaitForTick()
-    {
-        lock (_gate)
-        {
-            while (true)
-            {
-                if (_isAbandoned || _isStopping)
-                {
-                    End(FlowState.Stopped, null);
-                    return false;
-                }
-
-                TakeNext();
-
-                if (_holds > 0 || !_simulation.IsReady || !_playing)
-                {
-                    Rest(null);
-                    continue;
-                }
-
-                if (_ticksLeft <= 0)
-                {
-                    (_playing, _ticksLeft, _isStepping) = (false, null, false);
-                    continue;
-                }
-
-                if (_simulation.Next is not { } next || FlowTime.ToSeconds(next) > _start.Until)
-                {
-                    End(FlowState.Finished, null);
-                    return false;
-                }
-
-                if (_speed > 0 && !_isStepping)
-                {
-                    var due = _pace.At + TimeSpan.FromSeconds(FlowTime.ToSeconds(next - _pace.Time) / _speed);
-                    var early = due - _clock.Elapsed;
-                    if (early > TimeSpan.FromMilliseconds(0.5))
-                    {
-                        Rest(early);
-                        continue;
-                    }
-
-                    // Too slow for the clock: go on from here. Catching up would be a burst that nobody asked for.
-                    _pace = early < TimeSpan.FromMilliseconds(-50) ? (_clock.Elapsed, next) : _pace;
-                }
-
-                _isIdle = false;
-                _tickStarted = _clock.Elapsed;
-                return true;
-            }
-        }
-    }
-
-    /// <summary>Goes over to the changed flow, if there is one.</summary>
-    // On its own, because the caller may wait for a long time, and what it has in its variables would stay in memory with it.
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private void TakeNext()
-    {
-        if (_holds == 0 && _next != null)
-        {
-            FitGrid(Source.Grid);
-            _simulation.Use(_next);
-            _next = null;
-            _fingerprintAt = -1;
-        }
-    }
-
-    private void Rest(TimeSpan? time)
-    {
-        var show = Post();
-        _isIdle = true;
-        Monitor.PulseAll(_gate);
-        var most = TimeSpan.FromSeconds(1);
-        most = time < most ? time.Value : most;
-        most = show < most ? show.Value : most;
-        Monitor.Wait(_gate, most > TimeSpan.FromMilliseconds(1) ? most : TimeSpan.FromMilliseconds(1));
-        _isIdle = false;
-    }
-
-    /// <summary>Notes what the tick has done.</summary>
+    /// <summary>Calculates the next moment. Without the lock.</summary>
     /// <returns>False when the run went on without this thread, because a box took too long.</returns>
-    private bool Note()
+    public bool Calculate()
     {
+        lock (_gate)
+        {
+            _tickStarted = _clock.Elapsed;
+        }
+
+        var failure = Guard(_simulation.Calculate);
         lock (_gate)
         {
             if (_isAbandoned)
@@ -570,73 +499,164 @@ internal sealed class FlowRun
                 return false;
             }
 
-            _lastTick = (_clock.Elapsed - _tickStarted!.Value).TotalMilliseconds;
+            _spent += _clock.Elapsed - _tickStarted!.Value;
             _tickStarted = null;
-            Count();
-            PaintAll();
-            _ticksLeft -= 1;
-            Post();
+            Failure = failure;
             return true;
+        }
+    }
+
+    /// <summary>Carries it out. Without the lock.</summary>
+    public void Finish()
+    {
+        var started = _clock.Elapsed;
+        Failure = Guard(_simulation.Finish);
+        _spent += _clock.Elapsed - started;
+    }
+
+    /// <summary>Notes what the moment has done.</summary>
+    public void Note()
+    {
+        (_lastTick, _spent) = (_spent.TotalMilliseconds, TimeSpan.Zero);
+        Count();
+        _pausedAt = Math.Max(_pausedAt, _time);
+        _ticksLeft -= 1;
+
+        // When moments follow each other without a pause, nobody else gets to see the grid.
+        _wishes.RemoveAll(wish => _clock.Elapsed - wish.AskedAt > WishesLast);
+        foreach (var wish in _wishes.Where(wish => _clock.Elapsed - wish.PaintedAt > LevelStage.ShowEvery))
+        {
+            Paint(wish);
+        }
+    }
+
+    /// <summary>Whether a box is taking too long. After some time it is asked to stop, and after some more the run ends without it.</summary>
+    public void Watch()
+    {
+        if (_tickStarted is not { } started || _isAbandoned || !IsRunning)
+        {
+            return;
+        }
+
+        var spent = (_clock.Elapsed - started).TotalSeconds;
+        if (spent > _limits.SecondsPerTick && !_wasTooSlow)
+        {
+            _wasTooSlow = true;
+            _problem = new FlowProblem(_simulation.Running ?? "", string.Create(CultureInfo.InvariantCulture, $"One tick took longer than {_limits.SecondsPerTick} seconds."),
+                "The limit is in the settings of flows.");
+            _cancel.Cancel();
+        }
+        else if (_wasTooSlow && spent > _limits.SecondsPerTick + 1)
+        {
+            _stage.Abandon(this, FlowState.Failed, _problem);
+        }
+    }
+
+    /// <summary>The run ends although a box is still running. Nothing of what that does can reach the run any more.</summary>
+    public void Abandon(FlowState state, FlowProblem? problem)
+    {
+        if (_simulation.Running is { } box)
+        {
+            _notes.Add($"\"{box}\" did not stop when it was asked to and may still be using a core until Fluint is closed.");
+        }
+
+        _tickStarted = null;
+        _isAbandoned = true;
+        Failure = (state, problem);
+    }
+
+    /// <summary>It is over. The objects are as they were after its last whole moment.</summary>
+    /// <returns>What is to be done in the level now.</returns>
+    public Ending End(FlowState state, FlowProblem? problem)
+    {
+        if (_wasTooSlow && !_isStopping)
+        {
+            (state, problem) = (FlowState.Failed, _problem);
+        }
+
+        Count();
+        if (!_isAbandoned && _savedGrid == null)
+        {
+            _fingerprintAt = -1;
+            _fingerprint = null;
+            Print();
+        }
+
+        _keep = state == FlowState.Failed ? _start.KeepOnError : _keep;
+        (_problem, _endState, _state, Due) = (problem, state, FlowState.Ending, null);
+        return _ending = new Ending(Name, Source.Label, Starter, _stage.World.End(Number, _keep), _keep, _notes);
+    }
+
+    /// <summary>The level is up to date.</summary>
+    public void SetSettled()
+    {
+        _state = _endState;
+    }
+
+    private double Pace => _speed > 0 ? _speed : 1;
+
+    /// <summary>Where it is between two moments, so that those that are paused and go on together stay together.</summary>
+    private long TimeNow()
+    {
+        if (!_playing || _isOff)
+        {
+            return _pausedAt;
+        }
+
+        var time = _origin.Time + (long)Math.Round((_stage.TimeFor(IsFree) - _origin.At) * Pace);
+        var next = !IsInMoment && _simulation.IsReady && _simulation.Next is { } coming ? coming : _time;
+        return Math.Clamp(time, _time, Math.Max(_time, next));
+    }
+
+    /// <summary>Goes over to the changed flow, if there is one.</summary>
+    // On its own, because the caller may wait for a long time, and what it has in its variables would stay in memory with it.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void TakeNext()
+    {
+        if (_next == null)
+        {
+            return;
+        }
+
+        FitGrid(Source.Grid);
+        _simulation.Use(_next);
+        _next = null;
+        _fingerprintAt = -1;
+        if (_isOff)
+        {
+            _origin = (_stage.TimeFor(IsFree), _pausedAt);
+            _isOff = false;
+        }
+    }
+
+    private (FlowState State, FlowProblem? Problem)? Guard(Action action)
+    {
+        try
+        {
+            action();
+            return null;
+        }
+        catch (OperationCanceledException) when (_cancel.IsCancellationRequested)
+        {
+            return (FlowState.Stopped, null);
+        }
+        catch (FlowException exception)
+        {
+            return (FlowState.Failed, new FlowProblem(exception.Box, exception.Message, exception.Hint));
+        }
+        catch (Exception exception)
+        {
+            return (FlowState.Failed, new FlowProblem("", $"{exception.GetType().Name}: {exception.Message}", "This is a fault in the engine."));
         }
     }
 
     private void Count()
     {
-        var world = _world;
         _ticks = _simulation.Ticks;
         _time = _ticks == 0 ? 0 : _simulation.Now;
         _waiting = _simulation.WaitingThings;
-        foreach (var number in world.Dirty)
-        {
-            if (number < world.AtStart)
-            {
-                _ever.Add(number);
-            }
-        }
-
-        _made = world.Made;
-        _removed = world.Removed;
-        _changed = _ever.Count - world.Removed;
-        _link.Collect(world);
-    }
-
-    /// <summary>Asks the main thread to show what is new, if there is one and it is time.</summary>
-    /// <returns>How long until it is time, or null when there is nothing to show.</returns>
-    private TimeSpan? Post()
-    {
-        if (_isPosted || _dispatcher is not { IsBound: true } || !_link.HasPending)
-        {
-            return null;
-        }
-
-        var early = _lastShown + ShowEvery - _clock.Elapsed;
-        if (early > TimeSpan.Zero)
-        {
-            return early;
-        }
-
-        _isPosted = true;
-        _dispatcher.Post(Show);
-        return null;
-    }
-
-    private void Show()
-    {
-        lock (_gate)
-        {
-            if (!IsRunning)
-            {
-                return;
-            }
-        }
-
-        var isDone = _link.Show();
-        lock (_gate)
-        {
-            _isPosted = false;
-            _lastShown = isDone ? _clock.Elapsed : _clock.Elapsed - ShowEvery;
-            Post();
-        }
+        var tally = _stage.World.TallyOf(Number);
+        (_made, _removed, _changed) = (tally.Made, tally.Removed, tally.Touched.Count - tally.Removed);
     }
 
     /// <summary>Changes the layers of the grid. The cells of those that stay keep what is in them.</summary>
@@ -649,13 +669,13 @@ internal sealed class FlowRun
         }
 
         _simulation.Grid = old == null
-            ? Grids.Create(wanted)
+            ? _grids.Create(wanted)
             : Restore(wanted, old.Info, [.. Enumerable.Range(0, old.Info.Layers.Length).Select(old.Save)]);
     }
 
     private IFlowGridStore Restore(FlowGridInfo wanted, FlowGridInfo old, byte[][] layers)
     {
-        var grid = Grids.Create(wanted);
+        var grid = _grids.Create(wanted);
         IFlowGridStore? source = null;
         for (var i = 0; i < wanted.Layers.Length; i++)
         {
@@ -673,7 +693,7 @@ internal sealed class FlowRun
 
             if (source == null)
             {
-                source = Grids.Create(old);
+                source = _grids.Create(old);
                 for (var layer = 0; layer < layers.Length; layer++)
                 {
                     source.Load(layer, layers[layer]);
@@ -695,83 +715,11 @@ internal sealed class FlowRun
         return grid;
     }
 
-    /// <summary>Every tenth of a second: does a tick take too long?</summary>
-    private void Watch()
-    {
-        lock (_gate)
-        {
-            if (_tickStarted is not { } started || _isAbandoned || !IsRunning)
-            {
-                return;
-            }
-
-            var spent = (_clock.Elapsed - started).TotalSeconds;
-            if (spent > _limits.SecondsPerTick && !_wasTooSlow)
-            {
-                _wasTooSlow = true;
-                _problem = new FlowProblem(_simulation.Running ?? "", string.Create(CultureInfo.InvariantCulture, $"One tick took longer than {_limits.SecondsPerTick} seconds."),
-                    "The limit is in the settings of flows.");
-                _cancel.Cancel();
-            }
-            else if (_wasTooSlow && spent > _limits.SecondsPerTick + 1 && !_simulation.IsFinishing)
-            {
-                Abandon(FlowState.Failed, _problem);
-            }
-        }
-    }
-
-    /// <summary>Ends the run although a box is still running. Nothing of what it does can reach the run any more.</summary>
-    private void Abandon(FlowState state, FlowProblem? problem)
-    {
-        if (_simulation.Running is { } box)
-        {
-            _link.Notes.Add($"\"{box}\" did not stop when it was asked to and may still be using a core until Fluint is closed.");
-        }
-
-        End(state, problem);
-        _isAbandoned = true;
-    }
-
-    private void End(FlowState state, FlowProblem? problem)
-    {
-        lock (_gate)
-        {
-            if (_isAbandoned || !IsRunning)
-            {
-                return;
-            }
-
-            if (_wasTooSlow && !_isStopping)
-            {
-                (state, problem) = (FlowState.Failed, _problem);
-            }
-
-            _keep = state == FlowState.Failed ? _start.KeepOnError : _keep;
-            _problem = problem;
-            _endState = state;
-            _state = FlowState.Ending;
-            _isIdle = true;
-            _tickStarted = null;
-            _watch.Dispose();
-            Monitor.PulseAll(_gate);
-            if (_dispatcher is { IsBound: true })
-            {
-                _dispatcher.Post(Settle);
-            }
-        }
-    }
-
     private void CheckRunning()
     {
         if (_isStopping || !IsRunning)
         {
             throw new LevelEditException("flow_ended", $"The {Source.Kind} \"{_start.Path}\" has ended.", $"Start it again with {Source.Kind}-start or {Source.Kind}-restart.");
         }
-    }
-
-    private void Wake()
-    {
-        _isIdle = false; // It has something to look at first.
-        Monitor.PulseAll(_gate);
     }
 }

@@ -13,6 +13,7 @@ using System.Threading;
 using Fluint.Layer;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
@@ -23,18 +24,21 @@ using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Flows.Engine;
 
-/// <summary>Keeps the run of every level.</summary>
+/// <summary>Keeps the runs of every level.</summary>
 /// <remarks>
-///     <b>Module swaps.</b> Every run is paused between two ticks and lets go of all boxes. After the swap what it plays is
-///     prepared again with the boxes there are then, and the run goes on where it was. If it does not fit any more, for example
-///     because a port is gone, the run stays paused and says so. When this module is replaced, or the one that knows what is
+///     <b>Module swaps.</b> Everything is paused between two moments and lets go of all boxes. After the swap what is played is
+///     prepared again with the boxes there are then, and the runs go on where they were. If one does not fit any more, for example
+///     because a port is gone, it stays paused and says so. When this module is replaced, or the one that knows what is
 ///     played, the runs end and keep what they have made.
 /// </remarks>
 public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = null, IMainThreadDispatcher? dispatcher = null, IConfigurationManager? configuration = null)
     : IFlowPlayer, IModuleUser, IDisposable
 {
-    // The run belongs to the level: when nobody has the level any more, both go.
-    private readonly ConditionalWeakTable<LevelDocument, FlowRun> _runs = [];
+    // How long the others may take to come to the end of their moment before one more joins them.
+    private static readonly TimeSpan Patience = TimeSpan.FromMilliseconds(400);
+
+    // The runs belong to the level: when nobody has the level any more, all of it goes.
+    private readonly ConditionalWeakTable<LevelDocument, LevelRuns> _levels = [];
 
     private ILevelEditor Editor => editor ?? throw new LevelEditException("not_loaded", $"This needs {nameof(ILevelEditor)}, which no loaded module provides.");
 
@@ -43,74 +47,58 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(start);
         ArgumentNullException.ThrowIfNull(source);
-        if (Find(session.Document) is { } running && !Settled(running).HasEnded)
-        {
-            throw new LevelEditException("flow_running", $"The {running.Source.Kind} \"{running.StartedWith.Path}\" is running on this level.", $"Stop it first with {running.Source.Kind}-stop.");
-        }
-
+        var level = _levels.GetOrCreateValue(session.Document);
+        Settle(level);
+        start = start with { Name = NameFor(level, start) };
         var limits = FlowLimits.For(start.Limits, configuration);
-        return Begin(session, start, source, source.Prepare(limits, out var problems) ?? throw FlowProblem.ToException(source.Kind, source.Path, problems), limits);
+        return Begin(level, session, start, source, source.Prepare(limits, out var problems) ?? throw FlowProblem.ToException(source.Kind, source.Path, problems), limits, null).Status();
     }
 
-    public IFlowSource? SourceOf(LevelDocument level)
+    public IFlowSource? SourceOf(FlowTarget run)
     {
-        return Find(level)?.Source;
+        return Find(run)?.Source;
     }
 
-    public FlowStatus Step(LevelDocument level, int ticks)
+    public FlowStatus Step(FlowTarget run, int ticks)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(ticks, 1);
-        return Do(level, run => run.Step(ticks));
+        return Do(run, found => found.Step(ticks));
     }
 
-    public FlowStatus Pause(LevelDocument level)
+    public FlowStatus Pause(FlowTarget run)
     {
-        return Do(level, run => run.Pause());
+        return Do(run, found => found.Pause());
     }
 
-    public FlowStatus Play(LevelDocument level, double? speed = null)
+    public FlowStatus Play(FlowTarget run, double? speed = null)
     {
         return speed is null or (>= 0 and <= 1e6)
-            ? Do(level, run => run.Play(speed))
+            ? Do(run, found => found.Play(speed))
             : throw new LevelEditException("invalid_speed", "The speed is a number of at least 0.", "1 is the speed of the clock, 0 is as fast as possible.");
     }
 
-    public FlowStatus Stop(LevelDocument level, bool keep = true)
+    public FlowStatus Stop(FlowTarget run, bool keep = true)
     {
-        return Do(level, run =>
-        {
-            run.Stop(keep);
-            OnMainThread(run.Settle);
-        });
+        return Do(run, found => Stop(found, keep));
     }
 
-    public FlowStatus Change(LevelDocument level, Func<IFlowSource> read)
+    public FlowStatus Change(FlowTarget run, Func<IFlowSource> read)
     {
         ArgumentNullException.ThrowIfNull(read);
-        return Do(level, run => Change(run, read));
+        return Do(run, found => Change(found, read));
     }
 
-    public FlowStatus Restart(LevelDocument level, long? seed = null)
+    public FlowStatus Restart(FlowTarget target, long? seed = null)
     {
-        var run = Need(level);
+        var run = Need(target);
         var before = Settled(run);
         if (!before.HasEnded)
         {
-            run.Stop(false);
-            OnMainThread(run.Settle);
+            Stop(run, false);
         }
-        else if (run.Link.Step is { } step)
+        else if (run.Result is { Step: { } step } result)
         {
-            var starter = run.Link.Starter;
-            if (starter.History.Undo.LastOrDefault() == step)
-            {
-                Editor.Undo(starter);
-            }
-            else if (!starter.History.Redo.Any(undone => undone.Label == step.Label))
-            {
-                throw new LevelEditException("changed_since", $"Something else was changed after the {run.Source.Kind} had ended.",
-                    $"Undo that first, or start the {run.Source.Kind} again as it is with {run.Source.Kind}-start.");
-            }
+            TakeBack(target.Level, run, step, result.Changed);
         }
 
         var limits = FlowLimits.For(run.StartedWith.Limits, configuration);
@@ -136,8 +124,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         }
 
         var start = run.StartedWith with { Seed = seed ?? run.StartedWith.Seed, Speed = before.Speed, Ticks = before.State == FlowState.Paused ? 0 : run.StartedWith.Ticks };
-        Begin(run.Link.Starter, start, source, program, limits);
-        var next = Need(level);
+        var next = Begin(_levels.GetOrCreateValue(target.Level), run.Starter, start, source, program, limits, run);
         if (rejected.Count > 0)
         {
             next.Reject(rejected);
@@ -146,42 +133,63 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         return next.Status();
     }
 
-    public FlowStatus? GetStatus(LevelDocument level)
+    public FlowStatus? GetStatus(FlowTarget run)
     {
-        return Find(level) is { } run ? Settled(run) : null;
+        return Find(run) is { } found ? Settled(found) : null;
     }
 
-    public FlowStatus Wait(LevelDocument level, TimeSpan patience)
+    public IReadOnlyList<FlowStatus> GetAll(FlowTarget runs)
+    {
+        return [.. Those(runs).Select(Settled)];
+    }
+
+    public IReadOnlyList<FlowStatus> All(FlowTarget runs, Func<FlowTarget, FlowStatus> action, bool withEnded = false)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        var those = Those(runs).Where(run => withEnded || run.IsRunning).ToList();
+
+        // Without waiting for ever: when a box hangs, stopping still has to work.
+        var held = those.Select(run => run.Stage).Distinct().Select(stage => stage.Hold(Patience)).ToList();
+        try
+        {
+            return [.. those.Select(run => action(runs with { Name = run.Name }))];
+        }
+        finally
+        {
+            held.ForEach(hold => hold?.Dispose());
+        }
+    }
+
+    public FlowStatus Wait(FlowTarget run, TimeSpan patience)
     {
         if (dispatcher is { IsBound: true, IsMainThread: true })
         {
             throw new InvalidOperationException("The main thread shows what the flow does. It cannot wait for it.");
         }
 
-        return Do(level, run => run.Wait(patience));
+        return Do(run, found => found.Wait(patience, dispatcher is { IsBound: true }));
     }
 
-    public double[] ReadGrid(LevelDocument level, string layer)
+    public double[] ReadGrid(FlowTarget run, string layer)
     {
         ArgumentNullException.ThrowIfNull(layer);
-        return Need(level).ReadGrid(layer);
+        return Need(run).ReadGrid(layer);
     }
 
-    public FlowPicture? Look(LevelDocument level, string layer, int most = 48)
+    public FlowPicture? Look(FlowTarget run, string layer, int most = 48)
     {
         ArgumentNullException.ThrowIfNull(layer);
-        return Find(level)?.Look(layer, Math.Clamp(most, 1, 512));
+        return Find(run)?.Look(layer, Math.Clamp(most, 1, 512));
     }
 
     public void End(IModule owner)
     {
-        foreach (var (level, run) in _runs.ToList())
+        foreach (var (_, level) in _levels.ToList())
         {
-            if (run.Source.Owner == owner)
+            foreach (var run in level.All.Where(run => run.Source.Owner == owner))
             {
-                run.Stop(true);
-                OnMainThread(run.Settle);
-                _runs.Remove(level);
+                Stop(run, true);
+                level.Remove(run);
             }
         }
     }
@@ -189,38 +197,111 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
     /// <inheritdoc />
     public IDisposable StopUsing(IReadOnlyCollection<IModule> leaving, TimeSpan patience)
     {
-        var paused = new List<FlowRun>();
-        foreach (var (_, run) in _runs)
+        var pause = new SwapPause();
+        foreach (var (_, level) in _levels)
         {
-            if (run.LetGo(patience))
+            if (level.Stage is not { } stage)
             {
-                paused.Add(run);
                 continue;
             }
 
-            GoOn(paused);
-            throw new ModuleException($"The {run.Source.Kind} \"{run.StartedWith.Path}\" is in the middle of a tick that takes long. Pause or stop it first.");
+            if (stage.Hold(patience) is not { } hold)
+            {
+                var busy = stage.Busy ?? level.All.First();
+                pause.Dispose();
+                throw new ModuleException($"The {busy.Source.Kind} \"{busy.Name}\" is in the middle of a tick that takes long. Pause or stop it first.");
+            }
+
+            stage.LetGo();
+            pause.Add(stage, hold);
         }
 
-        return new SwapPause(paused);
+        return pause;
     }
 
     public void Dispose()
     {
-        foreach (var (_, run) in _runs)
+        foreach (var (_, level) in _levels)
         {
-            run.Stop(true);
-            OnMainThread(run.Settle);
+            foreach (var run in level.All)
+            {
+                Stop(run, true);
+            }
+
+            level.Stage?.Dispose();
         }
 
-        _runs.Clear();
+        _levels.Clear();
     }
 
-    private FlowStatus Begin(LevelSession session, FlowStart start, IFlowSource source, IFlowProgram program, FlowLimits limits)
+    private FlowRun Begin(LevelRuns level, LevelSession session, FlowStart start, IFlowSource source, IFlowProgram program, FlowLimits limits, FlowRun? before)
     {
-        var run = new FlowRun(start, source, program, new LevelLink(session, Editor, FlowFiles.NameOf(start.Path), source.Label), grids, dispatcher, limits);
-        _runs.AddOrUpdate(session.Document, run);
-        return run.Status();
+        session.Document.Sharing?.RequireBuild(session); // Said now and not when the run has ended.
+        Settle(level);
+        if (level.Stage is not { IsInUse: true } stage)
+        {
+            level.Stage?.Dispose();
+            level.Stage = stage = new LevelStage(session.Document, Editor, dispatcher);
+            if (before == null)
+            {
+                level.Clear(); // They were kept to look at, until something new begins.
+            }
+        }
+
+        if (stage.Hold(Patience) is not { } hold)
+        {
+            var busy = stage.Busy ?? level.All.First();
+            throw new LevelEditException("flow_busy", $"The {busy.Source.Kind} \"{busy.Name}\" is in the middle of a moment that takes long.", $"Try again, or pause it first with {busy.Source.Kind}-pause.");
+        }
+
+        using (hold)
+        {
+            var run = stage.Add(number => new FlowRun(stage, number, session, start, source, program, grids, limits), before);
+            level.Add(run, before);
+            return run;
+        }
+    }
+
+    /// <summary>The name that was asked for, or that of the file with a number when others have it.</summary>
+    private static string NameFor(LevelRuns level, FlowStart start)
+    {
+        bool IsTaken(string name)
+        {
+            return level.All.Any(run => run.IsRunning && string.Equals(run.Name, name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (start.Name?.Trim() is { Length: > 0 } wanted)
+        {
+            return !IsTaken(wanted) ? wanted : throw new LevelEditException("name_taken", $"\"{wanted}\" is running on this level.", "Give the new one another name, or stop that one first.");
+        }
+
+        var name = FlowFiles.NameOf(start.Path);
+        return !IsTaken(name) ? name : Enumerable.Range(2, int.MaxValue - 2).Select(number => $"{name} {number}").First(other => !IsTaken(other));
+    }
+
+    /// <summary>Undoes what a run has left in the level. What others are doing to the same objects stays.</summary>
+    private void TakeBack(LevelDocument level, FlowRun run, LevelUndoStep step, IReadOnlySet<StableId> changed)
+    {
+        var starter = run.Starter;
+        if (starter.History.Undo.LastOrDefault() == step)
+        {
+            var undo = () => { Editor.Undo(starter); };
+            if (_levels.GetOrCreateValue(level).Stage is not { IsInUse: true } stage)
+            {
+                undo();
+                return;
+            }
+
+            using (stage.Hold(Patience) ?? throw new LevelEditException("flow_busy", "Another one is in the middle of a moment that takes long.", "Try again, or pause it first."))
+            {
+                stage.Without(changed, undo);
+            }
+        }
+        else if (!starter.History.Redo.Any(undone => undone.Label == step.Label))
+        {
+            throw new LevelEditException("changed_since", $"Something else was changed after the {run.Source.Kind} had ended.",
+                $"Undo that first, or start the {run.Source.Kind} again as it is with {run.Source.Kind}-start.");
+        }
     }
 
     private static void Change(FlowRun run, Func<IFlowSource> read)
@@ -254,31 +335,60 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         }
     }
 
-    private static void GoOn(IEnumerable<FlowRun> runs)
+    private void Stop(FlowRun run, bool keep)
     {
-        // One that has ended belonged to the module that is gone.
-        foreach (var run in runs.Where(run => run.IsRunning))
+        run.Stop(keep);
+        OnMainThread(run.Stage.Settle);
+    }
+
+    private IReadOnlyList<FlowRun> Those(FlowTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(target.Level);
+        return _levels.TryGetValue(target.Level, out var level)
+            ? [.. level.All.Where(run => (target.Kind == null || run.Source.Kind == target.Kind) && (target.Name == null || string.Equals(run.Name, target.Name, StringComparison.OrdinalIgnoreCase)))]
+            : [];
+    }
+
+    /// <summary>The one that is meant, or null when there is none.</summary>
+    private FlowRun? Find(FlowTarget target)
+    {
+        var all = Those(target);
+        var active = all.Where(run => run.IsRunning).ToList();
+        if (active.Count > 1)
         {
-            // From what was read before: whether a file was changed meanwhile has nothing to do with the module.
-            var program = run.Source.Prepare(run.Limits, out var problems);
-            run.GoOn(program, [.. problems.Where(problem => problem.IsError)]);
+            throw new LevelEditException("several", $"{active.Count} are running on this level: {string.Join(", ", active.Select(run => $"\"{run.Name}\""))}.", "Say which one by its name.");
         }
+
+        // The one that was started last is what somebody means who does not say it.
+        return active.FirstOrDefault() ?? all.MaxBy(run => run.Number);
     }
 
-    private FlowRun? Find(LevelDocument level)
+    private FlowRun Need(FlowTarget target)
     {
-        ArgumentNullException.ThrowIfNull(level);
-        return _runs.TryGetValue(level, out var run) ? run : null;
+        if (Find(target) is { } run)
+        {
+            return run;
+        }
+
+        var others = Those(target.Level);
+        if (target.Name is { } name && others.FirstOrDefault(other => string.Equals(other.Name, name, StringComparison.OrdinalIgnoreCase)) is not { } named)
+        {
+            var known = others.Where(other => target.Kind == null || other.Source.Kind == target.Kind).Select(other => $"\"{other.Name}\"").ToList();
+            throw new LevelEditException("no_run", $"Nothing called \"{name}\" was started on this level.", known.Count == 0 ? "Nothing was started." : $"There is {string.Join(", ", known)}.");
+        }
+
+        var other = others.FirstOrDefault(other => target.Name == null || string.Equals(other.Name, target.Name, StringComparison.OrdinalIgnoreCase));
+        throw (target.Kind, other) switch
+        {
+            (null, _) => new LevelEditException("no_flow", "Nothing was started on this level.", "Use script-start or flow-start."),
+            (var kind, null) => new LevelEditException($"no_{kind}", $"No {kind} was started on this level.", $"Use {kind}-start."),
+            var (kind, _) => new LevelEditException($"no_{kind}", $"What runs on this level is the {other.Source.Kind} \"{other.Name}\".", $"Use {other.Source.Kind}-change and the other commands that begin with {other.Source.Kind}-.")
+        };
     }
 
-    private FlowRun Need(LevelDocument level)
+    private FlowStatus Do(FlowTarget target, Action<FlowRun> action)
     {
-        return Find(level) ?? throw new LevelEditException("no_flow", "Nothing was started on this level.", "Use script-start or flow-start.");
-    }
-
-    private FlowStatus Do(LevelDocument level, Action<FlowRun> action)
-    {
-        var run = Need(level);
+        var run = Need(target);
         action(run);
         return Settled(run);
     }
@@ -288,10 +398,18 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
     {
         if (dispatcher is not { IsBound: true })
         {
-            run.Settle();
+            run.Stage.Settle();
         }
 
         return run.Status();
+    }
+
+    private void Settle(LevelRuns level)
+    {
+        if (level.Stage is { } stage)
+        {
+            OnMainThread(stage.Settle);
+        }
     }
 
     private void OnMainThread(Action action)
@@ -306,12 +424,62 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         }
     }
 
-    private sealed class SwapPause(List<FlowRun> paused) : IDisposable
+    /// <summary>What was started on a level, those that have ended too, in the order in which it counts.</summary>
+    private sealed class LevelRuns
     {
+        private readonly Lock _gate = new();
+        private FlowRun[] _runs = [];
+
+        public IReadOnlyList<FlowRun> All => _runs;
+
+        /// <summary>Where they play. Those that have ended may belong to another one.</summary>
+        public LevelStage? Stage
+        {
+            get;
+            set;
+        }
+
+        public void Add(FlowRun run, FlowRun? before)
+        {
+            lock (_gate)
+            {
+                // One that has ended gives its name to the new one.
+                _runs = [.. _runs.Where(other => other != before && !string.Equals(other.Name, run.Name, StringComparison.OrdinalIgnoreCase)).Append(run).OrderBy(other => other.Order)];
+            }
+        }
+
+        public void Remove(FlowRun run)
+        {
+            lock (_gate)
+            {
+                _runs = [.. _runs.Where(other => other != run)];
+            }
+        }
+
+        public void Clear()
+        {
+            _runs = [];
+        }
+    }
+
+    private sealed class SwapPause : IDisposable
+    {
+        private readonly List<(LevelStage Stage, IDisposable Hold)> _held = [];
+
+        public void Add(LevelStage stage, IDisposable hold)
+        {
+            _held.Add((stage, hold));
+        }
+
         public void Dispose()
         {
-            GoOn(paused);
-            paused.Clear();
+            foreach (var (stage, hold) in _held)
+            {
+                stage.GoOn();
+                hold.Dispose();
+            }
+
+            _held.Clear();
         }
     }
 }

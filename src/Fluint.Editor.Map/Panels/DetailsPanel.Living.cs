@@ -233,7 +233,7 @@ public sealed partial class DetailsPanel
         else if (item.Materials.Count > 0 && !map.Document.Registry.Has<PrefabLink>(item.Entity))
         {
             var material = item.Materials[0];
-            if (ui.Choice($"piece_material.{key}", ref material, Materials(map), Text("details.material", "Material"), true, NoneOr(1)))
+            if (ui.Choice($"piece_material.{key}", ref material, MaterialMenu.NamesIn(map), Text("details.material", "Material"), true, NoneOr(1)))
             {
                 Run(map, new { op = "change_piece", @object = id, pieces = new[] { by.Piece.Path }, material = material.Trim() });
             }
