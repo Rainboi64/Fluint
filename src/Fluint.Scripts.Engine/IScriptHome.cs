@@ -10,6 +10,14 @@ using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
 
+/// <summary>What a script changes about a joint.</summary>
+internal enum JointChange
+{
+    Speed,
+    Place,
+    Friction
+}
+
 /// <summary>What a script has around it when it is on an object of a level that plays. One that runs on the level itself has none.</summary>
 internal interface IScriptHome
 {
@@ -25,8 +33,8 @@ internal interface IScriptHome
     /// <summary>A place on a surface of the level as it was before the moment, see <see cref="ISurface.Find" />. Several may ask at once.</summary>
     SurfacePoint? On(Vector3 point, Vector3 along);
 
-    /// <summary>Sets the speed of a motor. Called when the moment is carried out.</summary>
-    void SetSpeed(string joint, double speed);
+    /// <summary>Changes what a joint does. Called when the moment is carried out.</summary>
+    void Set(string joint, JointChange change, double number);
 
     /// <summary>Passes something on to whom it is for. Called when the moment is carried out.</summary>
     void Tell(ScriptSignal signal);

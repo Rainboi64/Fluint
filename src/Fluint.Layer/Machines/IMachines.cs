@@ -51,6 +51,18 @@ public interface IMachines : IModule, IMover
     /// <param name="speed">Null goes back to what the level says.</param>
     void SetSpeed(LevelDocument document, StableId joint, double? speed);
 
+    /// <summary>Lets a motor go to a place and hold it, until the level is stopped. Nothing is changed when it goes there already, so it can be said again and again.</summary>
+    /// <param name="document">The level.</param>
+    /// <param name="joint">A hinge or a slider. Without a motor of its own it goes there at a usual speed.</param>
+    /// <param name="place">Degrees or metres, counted from where it is at rest. Null goes back to what the level says.</param>
+    void SetPlace(LevelDocument document, StableId joint, double? place);
+
+    /// <summary>Changes the friction in a joint until the level is stopped, as a brake does. It only matters where the machine feels its weight.</summary>
+    /// <param name="document">The level.</param>
+    /// <param name="joint">A hinge or a slider.</param>
+    /// <param name="friction">N·m for a hinge, N for a slider. Null goes back to what the level says.</param>
+    void SetFriction(LevelDocument document, StableId joint, double? friction);
+
     /// <summary>
     ///     Turns a hinge to an angle, or moves a slider to a place, and everything that is joined goes along. It is an exact place and has no speed, so time stands still
     ///     afterwards. To push a machine that goes on, use <see cref="ILevelHand" />.
@@ -134,6 +146,20 @@ public sealed record JointReading(StableId Id, string Name, JointKind Kind, stri
 
     /// <summary>The most that its motor can give, in <see cref="ForceUnit" />, or null when that is as much as it takes.</summary>
     public double? Strongest
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Where its motor goes to and stays, in degrees or metres, or null when it goes on and on.</summary>
+    public double? GoesTo
+    {
+        get;
+        init;
+    }
+
+    /// <summary>The friction in it at this moment, in <see cref="ForceUnit" />, or null without any.</summary>
+    public double? Friction
     {
         get;
         init;

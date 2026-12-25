@@ -31,6 +31,9 @@ internal sealed class PlannedJoint(Entity entity, StableId id, string name, Join
     /// <summary>In radians or metres per second, or null without a motor.</summary>
     public double? Motor;
 
+    /// <summary>Where the motor goes to and stays, in radians or metres, or null when it goes on and on.</summary>
+    public double? To;
+
     /// <summary>The most that the motor can give in N·m or N, or 0 when it always keeps its speed.</summary>
     public double Strongest;
 
@@ -145,6 +148,11 @@ internal sealed class MachinePlan
                 planned.Strongest = motor.Strongest > 0 && float.IsFinite(motor.Strongest) ? motor.Strongest : 0;
                 // One that always keeps its speed cannot let go of it.
                 planned.LetsGo = planned.Strongest > 0 && motor.LetsGo > 0 && float.IsFinite(motor.LetsGo) ? ToOwn(joint.Kind, motor.LetsGo) : 0;
+            }
+
+            if (planned.Motor != null && registry.TryGet<MotorPlace>(entity, out var goal) && float.IsFinite(goal.To))
+            {
+                planned.To = goal.To * (joint.Kind == JointKind.Slider ? 1 : Math.PI / 180);
             }
 
             if (registry.TryGet<JointSpring>(entity, out var spring) && joint.Kind is JointKind.Hinge or JointKind.Slider && spring.Stiffness > 0 && float.IsFinite(spring.Stiffness) && float.IsFinite(spring.Relaxed))

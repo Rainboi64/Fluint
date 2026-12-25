@@ -35,8 +35,8 @@ internal sealed class ScriptPart
         get;
     } = [];
 
-    /// <summary>Which motors get another speed.</summary>
-    public List<(string Joint, double Speed)> Speeds
+    /// <summary>What joints should do from now on.</summary>
+    public List<(string Joint, JointChange Change, double Number)> Joints
     {
         get;
     } = [];
@@ -91,7 +91,7 @@ internal sealed class ScriptPart
         Shows.Clear();
         Pieces.Clear();
         Signals.Clear();
-        Speeds.Clear();
+        Joints.Clear();
         CellAdds.Clear();
         Shared.Clear();
         _latest.Clear();
@@ -472,22 +472,42 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
 
     void IScriptChanges.SetSpeed(string joint, double speed)
     {
+        SetJoint(joint, JointChange.Speed, speed);
+    }
+
+    void IScriptChanges.SetPlace(string joint, double place)
+    {
+        SetJoint(joint, JointChange.Place, place);
+    }
+
+    void IScriptChanges.SetFriction(string joint, double friction)
+    {
+        SetJoint(joint, JointChange.Friction, friction);
+    }
+
+    private void SetJoint(string joint, JointChange change, double number)
+    {
         if (_run.Home == null)
         {
-            throw Mistake("Only a script on an object can set the speed of a motor, because joints only move while the level plays.", "Put the script on an object with the operation add_script of level-edit.");
+            throw Mistake("Only a script on an object can change what a joint does, because joints only move while the level plays.", "Put the script on an object with the operation add_script of level-edit.");
         }
 
-        if (!double.IsFinite(speed))
+        if (!double.IsFinite(number) || (change == JointChange.Friction && number < 0))
         {
-            throw Mistake("A speed needs a finite number.", null);
+            throw Mistake(change == JointChange.Friction ? "A friction needs a number that is 0 or more." : change == JointChange.Place ? "A place needs a finite number." : "A speed needs a finite number.", null);
         }
 
-        if (_run.Home.Joint(joint) is not { Speed: not null })
+        if (_run.Home.Joint(joint) is not { } known)
+        {
+            throw Mistake($"There is no joint \"{joint}\".", "It needs the name of a joint of the level.");
+        }
+
+        if (change != JointChange.Friction && known.Speed == null)
         {
             throw Mistake($"There is no joint \"{joint}\" with a motor.", "It needs the name of a joint of the level, and that joint a motor.");
         }
 
-        Part.Speeds.Add((joint, speed));
+        Part.Joints.Add((joint, change, number));
     }
 
     void IScriptChanges.SetLoose(ScriptBlock block, bool isLoose, bool apart)

@@ -335,7 +335,7 @@ internal sealed partial class Pushes
         if (isBrake)
         {
             // What is too heavy for a motor stands still and does not pull it backwards. A hand may.
-            if (machine.Hands.Count == 0 && !joint.IsReturning && joint is { Speed: { } way and not 0, IsExact: false } && joint.SpeedBefore * Math.Sign(way) > -1e-7)
+            if (machine.Hands.Count == 0 && !joint.IsReturning && joint is { Speed: { } way and not 0, IsExact: false, To: null } && joint.SpeedBefore * Math.Sign(way) > -1e-7)
             {
                 Add(BrakeKind, 0, way > 0 ? 0 : double.NegativeInfinity, way > 0 ? double.PositiveInfinity : 0);
             }
@@ -346,7 +346,17 @@ internal sealed partial class Pushes
         if (joint is { Speed: { } wanted, IsExact: false })
         {
             var most = joint.IsReturning ? double.PositiveInfinity : joint.Strongest * time;
-            Add(0, wanted, -most, most);
+            if (joint is { To: { } to, IsReturning: false })
+            {
+                var left = to - joint.Before;
+                Add(0, Math.Sign(left) * Math.Abs(wanted), -most, most);
+                ref var row = ref _rows[_count - 1];
+                row.Target = Math.Sign(left) * Math.Min(Math.Abs(row.Target), Approach(Math.Abs(left), joint.SpeedBefore * Math.Sign(left), joint.Strongest * row.Ease, time));
+            }
+            else
+            {
+                Add(0, wanted, -most, most);
+            }
         }
 
         if (joint.Friction > 0)
@@ -402,6 +412,23 @@ internal sealed partial class Pushes
             // A brake lets go by half each time and takes hold again of what nothing else holds. Otherwise it would stay clamped against the end of a joint.
             row.Push = Math.Clamp(joint.Last[kind] * (kind == BrakeKind ? 0.5 : 1), low, high);
         }
+    }
+
+    // How fast something may be at the end of a part of a step that began that far away from where it should stop. Not faster than it can still be stopped from there, with a
+    // little left over, and near the end so that it gets there as quickly as it can without going past: its way is half of its speed before and half of that after, and
+    // 6 - √32 is where that just does not swing.
+    private static double Approach(double left, double speed, double slower, double time)
+    {
+        const double share = 0.343, spare = 0.8;
+        var end = share * left / time;
+        if (slower <= 0)
+        {
+            return end;
+        }
+
+        // What is left then is left - (speed + v)·time/2, and v² = 2·slower·that.
+        var by = spare * slower * time / 2;
+        return Math.Min(end, Math.Sqrt(Math.Max(0, by * by + 2 * spare * slower * (left - speed * time / 2))) - by);
     }
 
     // Whether both are the same place a moment apart, and not another side of the outline.

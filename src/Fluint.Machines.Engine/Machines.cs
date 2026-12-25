@@ -101,6 +101,26 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         Placed(document, run);
     }
 
+    public void SetPlace(LevelDocument document, StableId joint, double? place)
+    {
+        var run = Present(document);
+        var found = Find(document, run, joint);
+        MachineRun.CheckValue(found, place ?? 0);
+        runner.Begin(document);
+        run.SetPlace(found, place);
+        Placed(document, run);
+    }
+
+    public void SetFriction(LevelDocument document, StableId joint, double? friction)
+    {
+        var run = Present(document);
+        var found = Find(document, run, joint);
+        MachineRun.CheckFriction(found, friction);
+        runner.Begin(document);
+        run.SetFriction(found, friction);
+        Placed(document, run);
+    }
+
     public MoveResult Drive(LevelDocument document, StableId joint, double value)
     {
         var run = Present(document);
@@ -222,6 +242,7 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
             isMovable ? state.Value * value : null, isMovable ? now * speed : null, (state.IsSet ? state.Speed : joint.Motor) * speed)
         {
             FeelsWeight = joint.Mechanism is { } its && run.Plan.Weighed.Contains(its),
+            GoesTo = (run.IsStopped ? joint.To : state.To) * value, Friction = (state.Friction ?? joint.Friction) is > 0 and var friction ? friction : null,
             Strongest = joint.Strongest > 0 ? joint.Strongest : null,
             MotorForce = state is { Forces: { } forces, Speed: not null } ? forces.Motor : null,
             MostMotorForce = state is { Forces: { } most, Speed: not null } ? most.Most : null,

@@ -29,6 +29,9 @@ public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null
 {
     private readonly JointMaker _maker = new(null, matter, texts);
 
+    // Where a motor goes that has just been told to go to a place, and how much one step of the wheel changes that: degrees and metres.
+    private const float UsualAngle = 30, UsualWay = 0.3f, AngleStep = 5, WayStep = 0.05f;
+
     private const float Width = 172, Row = 22, Padding = 9, Gap = 22;
 
     // Who takes another tool goes on with something else, and the card would lie over it. With the tool Select it is back.
@@ -85,6 +88,9 @@ public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null
         if (document.Registry.TryGet<Motor>(entity, out var motor))
         {
             lines.Add(new Line(LineKind.Number, "speed", texts.Text("card.speed", "Speed"), Number(Math.Abs(motor.Speed), joint.Kind == JointKind.Hinge ? "rpm" : "m/s")));
+            // Either it goes on and on, or to one place and stays.
+            lines.Add(new Line(LineKind.Number, "place", texts.Text("card.place", "Goes"), document.Registry.TryGet<MotorPlace>(entity, out var goal)
+                ? texts.Text("card.to", "to {0}", joint.Kind == JointKind.Hinge ? string.Create(CultureInfo.InvariantCulture, $"{goal.To:0.###}°") : Number(goal.To, "m")) : texts.Text("card.endless", "on and on")));
         }
 
         var kind = way is { } carrier ? document.Registry.Get<Joint>(carrier).Kind : joint.Kind;
@@ -203,6 +209,13 @@ public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null
             case "way" when card.Kind == JointKind.Cam:
                 PressOn(context, card);
                 break;
+            case "place" when context.Document.Registry.Has<Motor>(card.Joint):
+                context.ExecuteJson(LevelJson.Serialize(context.Document.Registry.Has<MotorPlace>(card.Joint) ? new { op = "set_motor", joint, endless = true }
+                    : (object)new { op = "set_motor", joint, to = card.Kind == JointKind.Slider ? UsualWay : UsualAngle }));
+                break;
+            case "way" when context.Document.Registry.TryGet<MotorPlace>(card.Joint, out var goal):
+                context.ExecuteJson(LevelJson.Serialize(new { op = "set_motor", joint, to = -goal.To }));
+                break;
             case "way" when context.Document.Registry.TryGet<Motor>(card.Joint, out var motor):
                 context.ExecuteJson(LevelJson.Serialize(new { op = "set_motor", joint, speed = -motor.Speed }));
                 break;
@@ -268,17 +281,28 @@ public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null
 
     public void Scroll(IMapContext context, Vector2 point, int steps)
     {
-        if (CardIn(context, context.View) is not { } card || At(card, point) is not ("speed" or "stiffness") || At(card, point) is not { } what)
+        if (CardIn(context, context.View) is not { } card || At(card, point) is not ("speed" or "place" or "stiffness") || At(card, point) is not { } what)
         {
             return;
         }
 
         var spring = SpringOf(context.Document, card);
-        var joint = (what == "speed" ? card.Id : context.Document.IdOf(spring)).ToString();
+        var joint = (what is "speed" or "place" ? card.Id : context.Document.IdOf(spring)).ToString();
         object request;
         if (what == "speed" && context.Document.Registry.TryGet<Motor>(card.Joint, out var motor))
         {
             request = new { op = "set_motor", joint, speed = Faster(motor.Speed, steps, card.Kind) };
+        }
+        else if (what == "place")
+        {
+            if (!context.Document.Registry.TryGet<MotorPlace>(card.Joint, out var goal))
+            {
+                return;
+            }
+
+            var step = card.Kind == JointKind.Slider ? WayStep : AngleStep;
+            // On a round number.
+            request = new { op = "set_motor", joint, to = (float)Math.Round((Math.Round(goal.To / step) + steps) * step, 4) };
         }
         else if (context.Document.Registry.TryGet<JointSpring>(spring, out var now))
         {
@@ -388,7 +412,12 @@ public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null
             }
         }
 
-        if (hot is "speed" or "stiffness")
+        if (hot == "place")
+        {
+            painter.Label(card.From + new Vector2(Width / 2, card.Size.Y + 12), context.Document.Registry.Has<MotorPlace>(card.Joint)
+                ? texts.Text("card.place.scroll", "Scroll to change, click to go on and on") : texts.Text("card.place.hint", "Click to go to one place and stay"), ThemeColor.Text);
+        }
+        else if (hot is "speed" or "stiffness")
         {
             painter.Label(card.From + new Vector2(Width / 2, card.Size.Y + 12), texts.Text("card.scroll", "Scroll to change"), ThemeColor.Text);
         }
@@ -402,13 +431,14 @@ public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null
     private static void DrawWay(LevelDocument document, IMapPainter painter, Card card)
     {
         if (document.Motion.State != MotionState.Stopped || !document.Registry.TryGet<Motor>(card.Joint, out var motor) || motor.Speed == 0
+            || (document.Registry.TryGet<MotorPlace>(card.Joint, out var goal) && goal.To == 0)
             || !document.Registry.TryGetEntity(document.Registry.Get<Joint>(card.Joint).Part, out var part))
         {
             return;
         }
 
         var pose = document.PoseOf(card.Joint);
-        var (at, axis) = ((Double3)pose.Position, pose.DirectionToWorld(new Double3(0, 1, 0)).Normalized() * Math.Sign(motor.Speed));
+        var (at, axis) = ((Double3)pose.Position, pose.DirectionToWorld(new Double3(0, 1, 0)).Normalized() * Math.Sign(document.Registry.Has<MotorPlace>(card.Joint) ? goal.To : motor.Speed));
         var reach = document.BoundsOf(part)?.Corners().Max(corner => MotionArrow.Away(card.Kind, at, axis, corner)) ?? 0;
         // A box around something round goes farther out than the round thing.
         MotionArrow.Draw(painter, card.Kind, at, axis, card.Kind == JointKind.Slider ? reach : reach * 0.8, false, ThemeColor.Accent);

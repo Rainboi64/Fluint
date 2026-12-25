@@ -38,7 +38,7 @@ When it cannot know, for example for a rod on two wheels that both turn, it asks
 
 **On the wheel** hold `Q`, let go, and hold it again: the second page has the same tools. They are for what is under the mouse, so to point at a wheel and choose Motor there is enough. See [The wheel](wheel.md#pages).
 
-**On the card** is what the part is on (click it to choose another thing), the speed or the stiffness (scroll over it), "Other way" and "Remove". On a cam it offers a spring that presses the part on. Everything else is in Details. The card comes back when the joint is selected.
+**On the card** is what the part is on (click it to choose another thing), the speed or the stiffness (scroll over it), whether the motor goes on and on or to one place (click it, and scroll to change the place), "Other way" and "Remove". On a cam it offers a spring that presses the part on. Everything else is in Details. The card comes back when the joint is selected.
 
 | | |
 |---|---|
@@ -164,6 +164,19 @@ A motor with a strongest force also brakes: what wants to be faster than its spe
 - When "Lets go above" is less than the speed of the motor, it brings the machine there and lets go by itself.
 - A motor without a strongest force always keeps its speed, so it cannot let go.
 
+### A motor that goes to a place
+
+A motor can go to an angle or a place and stay there: "Goes to a place" in Details, or a click on "on and on" on the card. The speed is how fast it goes there.
+
+- With a strongest force it slows down before it gets there and does not go past. When something is stronger it gives way, and comes back as soon as it can. That is what steers, lifts and grips.
+- Without one it goes there evenly, and nothing moves it away.
+- Beyond a limit it stays at that end. It never lets go.
+- While the level plays, a script (`set-motor-place`), a command (`machine-place`) or `IMachines.SetPlace` gives it another place.
+
+### Brakes
+
+A brake is friction in a hinge or a slider that changes while the machine runs: `set-joint-friction` in a script, `machine-friction`, or `IMachines.SetFriction`. 0 lets go. With enough of it the wheel stops turning and slides, and then the ground brakes and not the hinge. A motor with speed 0 and a strongest force does the same for good.
+
 ## A hand on a running machine
 
 While the level plays, you can take everything that moves: a crank, a pendulum, a [loose crate](loose-things.md), and what a script has made and let fall. Drag it with Select or with Joint, in any view and any look, also in [Render](view-looks.md#the-finished-picture). Time never stops for that, and nothing in the level changes.
@@ -209,6 +222,8 @@ Joints are made with `level-edit`. No window is needed.
     {"op": "set_motor", "joint": "crank", "speed": 30},
     {"op": "set_motor", "joint": "crank", "strongest": 200},
     {"op": "set_motor", "joint": "crank", "lets_go": 40},
+    {"op": "set_motor", "joint": "crank", "to": 30},
+    {"op": "set_motor", "joint": "crank", "endless": true},
     {"op": "set_joint", "joint": "crank", "friction": 2, "damping": 0.1},
     {"op": "set_joint", "joint": "crank", "stiffness": 0.5, "relaxed": 90},
     {"op": "create_joint", "kind": "cam", "part": "lifter", "on": "egg"}
@@ -219,7 +234,7 @@ For a wheel, a bar or a box the part is enough: `{"op": "create_joint", "part": 
 
 A cam needs only `part`, what rides, and `on`, what has the outline. Both need their hinge or slider first: from those follows the plane in which they touch. Name the single block when a group has several cams on one shaft or a round end of its own.
 
-A hinge with `on` but without `at` and `axis` goes where both parts have something round on one axis. Teeth are counted when they are left out. `strongest` 0 is as much as it takes, `lets_go` 0 is never, and `stiffness` 0 takes the spring away. `set_motor` with nothing but the joint takes the motor away. `delete` removes a joint, and `arrange` renames it.
+A hinge with `on` but without `at` and `axis` goes where both parts have something round on one axis. Teeth are counted when they are left out. `strongest` 0 is as much as it takes, `lets_go` 0 is never, `to` lets the motor go to a place and hold it until `endless` lets it go on and on again, and `stiffness` 0 takes the spring away. `set_motor` with nothing but the joint takes the motor away. `delete` removes a joint, and `arrange` renames it.
 
 | Command | Access | |
 |---|---|---|
@@ -233,6 +248,8 @@ A hinge with `on` but without `at` and `axis` goes where both parts have somethi
 | `machine-drive <joint> <value>` | Write | turns the joint to an angle or moves it to a place, and everything else along. Pauses the run |
 | `machine-fling <object> --speed 0 4 0` | Write | [throws](#a-hand-on-a-running-machine) a part, a loose thing or what a script has made, while the run goes on. `--at` says at which point |
 | `machine-speed <joint> <speed>` | Write | another speed until Stop, without changing the level |
+| `machine-place <joint> <to>` | Write | lets the motor go to a place and hold it until Stop |
+| `machine-friction <joint> <friction>` | Write | another friction until Stop, as a brake does |
 
 `level-picture` shows the parts where they are now. `level-check` has the problems of joints too: gears that are too far apart for their teeth, joints with a missing part, and joints that hold each other so that nothing can turn, and parts without a weight in a machine that needs it. For cams: a part that never gets to its outline or is inside it at rest, that leaves the plane of the outline, or that nothing brings back. A part that rests on the round piece of its cam stands still for a while, and that is no problem. A joint that only stands at its turning point, such as a piston at the end of its way, is not one of them. An exact motor on that joint cannot start from there, and Play says so.
 

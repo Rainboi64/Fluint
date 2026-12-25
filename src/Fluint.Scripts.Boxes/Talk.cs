@@ -33,4 +33,16 @@ public sealed class Talk : IScriptBoxes
     {
         script.Change.SetSpeed(joint, speed);
     }
+
+    [ScriptBox("set-motor-place", "Lets the motor of a joint go to a place and hold it, as long as the level plays.", Acts = true)]
+    public static void SetPlace(IScript script, [Value("The name of the joint.")] string joint, [Value("Degrees for a hinge, metres for a slider, counted from where it is at rest.")] double place)
+    {
+        script.Change.SetPlace(joint, place);
+    }
+
+    [ScriptBox("set-joint-friction", "Gives a joint another friction, as a brake does, as long as the level plays. It only matters where the machine feels its weight.", Acts = true)]
+    public static void SetFriction(IScript script, [Value("The name of the joint.")] string joint, [Value("N·m for a hinge, N for a slider. 0 for none.", Min = 0)] double friction)
+    {
+        script.Change.SetFriction(joint, friction);
+    }
 }

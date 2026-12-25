@@ -500,6 +500,9 @@ internal static class LevelParts
             case Motor motor:
                 Require(float.IsFinite(motor.Speed), "The motor has no speed.");
                 break;
+            case MotorPlace goal:
+                Require(float.IsFinite(goal.To), "The motor has no place to go to.");
+                break;
             case JointLimits limits:
                 Require(float.IsFinite(limits.Least) && float.IsFinite(limits.Most), "The joint has no limits.");
                 break;

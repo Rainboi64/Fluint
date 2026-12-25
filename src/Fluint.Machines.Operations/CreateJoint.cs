@@ -85,6 +85,13 @@ public sealed record CreateJointRequest
         init;
     }
 
+    [Description("Lets the motor go to a place and hold it, instead of going on and on: degrees for a hinge, metres for a slider, counted like the limits. Then speed is how fast it goes there. With strongest it gives way when something is stronger, and comes back. Needs speed.")]
+    public float? To
+    {
+        get;
+        init;
+    }
+
     [Description("Above this speed the motor lets go: it no longer drives and no longer brakes, so that something else can go on faster. It takes hold again at the next Play or with another speed. In turns per minute for a hinge, metres per second for a slider. Only for a motor with strongest. 0 is never. Needs speed.")]
     public float? LetsGo
     {
@@ -226,10 +233,14 @@ public sealed class CreateJoint(IRoundEdges? edges = null, IJointFinder? finder 
         {
             JointParts.CheckSpeed(speed);
             context.Set(joint, new Motor(speed, JointParts.CheckForce("strongest", request.Strongest ?? 0), JointParts.CheckLetsGo(request.LetsGo, request.Strongest ?? 0)));
+            if (request.To is { } to)
+            {
+                context.Set(joint, new MotorPlace(JointParts.CheckPlace("to", to)));
+            }
         }
-        else if (request.Strongest != null || request.LetsGo != null)
+        else if (request.Strongest != null || request.LetsGo != null || request.To != null)
         {
-            throw new LevelEditException("missing_parameter", $"{(request.Strongest != null ? "strongest" : "lets_go")} is about a motor, so it needs speed too.", "For example speed: 30.");
+            throw new LevelEditException("missing_parameter", $"{(request.Strongest != null ? "strongest" : request.To != null ? "to" : "lets_go")} is about a motor, so it needs speed too.", "For example speed: 30.");
         }
 
         if (request.Friction != null || request.Damping != null)
