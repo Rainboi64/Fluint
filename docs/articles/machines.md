@@ -18,7 +18,7 @@ There is a tool for each thing. They are at the left side of the 3D view, in the
 | **Hinge** | a wheel or a bar | it turns freely |
 | **Slider** | a box | it slides freely |
 | **Spring** | a box or a bar | pulls it back to where it is now |
-| **Loose** | anything | it [falls](loose-things.md); a second click lets it stand still again |
+| **Loose** | anything | it [falls](loose-things.md); a second click lets it stand still again. On what carries a machine, the [whole machine](#free-machines) falls and rolls |
 | **Cable** | one end, then the other | ties them together. Around a wheel that turns it does not slip |
 | **Gears** | one wheel, then the other | they turn each other. What turns on nothing yet gets a hinge |
 | **Cam** | what rides, then what pushes it | it [rides on the outline](#cams) of the other one. What turns or slides on nothing yet gets its joint |
@@ -59,7 +59,7 @@ A mechanism in a level can run: a crank turns, a piston goes up and down, gears 
 
 ![The same engine after 3.4 seconds](images/machine-running.png)
 
-This is exact motion. A machine can also feel its [weight](#weight-and-forces): then motors can be too weak, pendulums swing, and [loose things](loose-things.md) push back. Parts of machines do not push each other when they touch, except where one [rides on the outline](#cams) of another.
+This is exact motion. A machine can also feel its [weight](#weight-and-forces): then motors can be too weak, pendulums swing, and [loose things](loose-things.md) push back. A machine that is not joined to the level is [free](#free-machines): it falls and rolls as a whole. Parts of one machine do not push each other when they touch, except where one [rides on the outline](#cams) of another.
 
 ## Joints
 
@@ -120,6 +120,26 @@ All other machines move exactly as before, and nothing holds them back. How heav
 While it runs, Details, the panel "Machine", `machine-status` and `machine-read` say what a motor gives now, the most it has given so far, and the load on each joint. For gears that is the force between two teeth, and for a cable how hard it is pulled. Each is the middle of one step, so a hit shows as a large number for a moment. A cable stays tight even when it would have to push. Then its load is less than 0.
 
 A script or a program that sets the speed of a motor does not make it stronger. It gets to the new speed as fast as its strongest force allows.
+
+### Free machines
+
+![A cart rolls down a hill towards a pile of crates](images/free-rolling.png)
+
+![It has gone over the bump and into the pile, and some of the crates lie on it](images/free-crash.png)
+
+**Mark what carries a machine as [loose](loose-things.md), and all of it falls, tips and rolls.** What carries it is the part that the joints sit on and that no joint moves itself: the bed of a cart, not its wheels. There is no other switch. As long as it is not marked it stands still, and the wheels only spin in the air. `machine-status` and the panel "Machine" say that then, and what to mark (`stands_still`).
+
+- The joints stay as exact as in any other machine: a wheel never leaves its axle, however hard the hit.
+- Its parts touch the level, surfaces, loose things and other machines, with the friction and the bounciness of their [materials](loose-things.md#how-heavy-how-smooth-how-bouncy). Parts of the same machine do not touch each other.
+- What looks round rolls on a true circle, not over the corners of its sides. A ball still has corners.
+- A motor in it drives it. A wheel pushes it forward with friction, and spins when it gets more force than that. A motor always pushes back on what holds it.
+- A [hand](#a-hand-on-a-running-machine) can take any part of it, and throws the whole machine.
+- When nothing moves for a second it falls asleep and costs nothing. What comes near it wakes it, and so does ground that goes away. One with a motor that should turn never sleeps.
+- [Keep it like this](loose-things.md#with-the-mouse) leaves the whole machine where it is, with its joints at rest.
+
+Machines that are joined to the level still pass through what stands still, so all of them run as they always did.
+
+![The same cart with a motor climbs a hill](images/free-climbing.png)
 
 ### Springs
 
@@ -220,7 +240,7 @@ A hinge with `on` but without `at` and `axis` goes where both parts have somethi
 
 An engine with 13 moving parts and 21 joints takes about a second for this.
 
-`samples/machines/engine.json` is the engine above as operations for `level-edit`, `samples/machines/two-winches.json` the two winches, `samples/machines/springs-and-flywheel.json` the springs and the flywheel, and `samples/machines/cam-shaft.json` the cams.
+`samples/machines/engine.json` is the engine above as operations for `level-edit`, `samples/machines/two-winches.json` the two winches, `samples/machines/springs-and-flywheel.json` the springs and the flywheel, `samples/machines/cam-shaft.json` the cams, and `samples/machines/cart-on-a-hill.json` and `samples/machines/cart-with-a-motor.json` the two [free machines](#free-machines).
 
 ## For code
 
@@ -273,6 +293,8 @@ The equations of motion are written in the same one number per joint, together w
 
 What works suddenly or only up to a limit is found for all at once in each of those parts: motors with a strongest force, friction, stops, hands, and the points where loose things touch a machine. (*A mixed linear complementarity problem.*) So a crate that meets a wall stops the motor behind it in the same moment, and not one step later.
 
+A free machine has six more numbers: where the part that carries it is, and how that is turned. Everything else is the same. All that touches it is solved together with its joints. It stands on more points than it needs, and nothing says how four wheels share a weight that three could carry. So each point gives way a little, by a ten-thousandth of how light the machine is there. (*A semi-smooth Newton method, and a proximal point method around it where that goes in circles.*) What nothing touches moves its common middle exactly like a stone.
+
 A spring is not among them, because it has no limit and nothing sudden. It is one of the forces in the equations of motion, so it is as exact as weight.
 
 ### Cams
@@ -303,6 +325,9 @@ Loose things that touch such a machine go along with it piece by piece. Among th
 | at 6000, and eight stiff springs beside it | 152 | 3.4 ms |
 | at 10,000 and more | up to 256 | 4.5 ms |
 | The sample with three cams at 120 | 4 | 0.25 ms |
+| A free machine with four wheels and two motors, on a floor | 4 | 0.22 ms |
+| Ten of them | 4 | 2.1 ms |
+| One of them that pushes 50 crates | 4 | 2.8 ms |
 
 (On an Apple computer, release build.)
 
@@ -332,6 +357,14 @@ From the tests:
 | Flat end with a weak and with a stiff spring lifts off | at 398.4 and 2145.7 turns a minute | touches at 99% of that, and is off at 101% |
 | Cam that turns freely under a part with a spring, energy after 60 s | 3.87 J of swing | 0.002 J off |
 | Wheel 8 s after its motor has let go, slowed by friction | 154.3 turns a minute | 154.4 |
+| Free machine falls for 2 s | 19.62 m | 19.62000 m |
+| Four wheels roll down 10° for 3 s | 6.68641 m | 6.68642 m |
+| Pendulum on a sledge without friction, common middle after 30 s | stays | off by less than 0.000001 mm |
+| Two joined bodies tumble in the air, energy | stays | 0.00002 of 109168 J off |
+| Body on a spring on a rolling cart, lowest point | 117.71 mm | 117.73 mm |
+| Two bodies on a spring in the air, how far apart after 1 s | 176.365 mm | 176.365 mm |
+| Two free machines and a crate collide, momentum | stays | 0.00003 of 1812 kg·m/s off |
+| Free machine bounces with 0.6, from 2 m | 0.720 m | 0.726 m |
 
 ### With a hand
 
@@ -360,7 +393,8 @@ So a library is the wrong tool for machines and the right one for [loose things]
 
 ## What it does not do yet
 
-- Parts of machines do not touch each other, except where a cam says so.
+- Parts of one machine do not touch each other, except where a cam says so. A machine that is joined to the level touches only loose things and free machines, not the level.
+- A free machine that pushes into a heap touches so much at once that a step can take several times as long, and single ones up to 50 ms.
 - What rides on a cam has no friction there, does not bounce, and touches in one plane only.
 - Nothing bends or breaks. Springs are only in joints.
 - A stack of more than twelve things on a machine is not felt all at once: the ones further away are felt a quarter of a step later.

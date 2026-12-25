@@ -116,7 +116,7 @@ Everything else goes back, as with Stop. In `level-edit` the same is `keep_thing
 
 ### What is not kept
 
-- **What joints move** goes back. Where a joint stands is not a part of the level.
+- **What joints move** goes back, except a [free machine](machines.md#free-machines), which stays where it is as a whole. Where a joint stands is not a part of the level.
 - **Variables of a single object.** What is kept has its settings and begins again with fresh variables. Nothing hidden is stored that you could not see. What has to last belongs into a shared value.
 - **Single parts of a whole copy.** A copy that has not fallen apart is always as its prefab says, so a door that a script has opened halfway is closed again. The answer to `machine-keep` names such copies. Use `detach_copy` before you play to keep them part by part. When everything in a copy has moved together, the copy is where its parts are.
 

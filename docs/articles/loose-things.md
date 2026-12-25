@@ -17,9 +17,9 @@ What is marked as **loose** falls when the level runs. It collides, stacks, topp
 | Throw something | while the level plays, drag it. Let go while the mouse moves, and it flies on [as fast as the mouse](machines.md#a-hand-on-a-running-machine). Off its middle it spins too. This also works in Render, and with what scripts have made |
 | Keep it like this | the button next to Stop. Everything loose stays where it lies now, as one undo step. So does [what scripts have done](shared-values.md#play-stop-and-keeping-it) |
 
-"Keep it like this" is also a way to build: let a heap of stones fall once, and keep it. What joints move is not kept.
+"Keep it like this" is also a way to build: let a heap of stones fall once, and keep it. What joints move goes back, except where the whole machine is [free](machines.md#free-machines): then all of it stays there, with its joints at rest.
 
-The nearest mark counts. A loose cup in a loose cupboard is a thing of its own. What a joint moves stays in its joint, even if it is marked. Then its whole machine feels its [weight](machines.md#weight-and-forces).
+The nearest mark counts. A loose cup in a loose cupboard is a thing of its own. What a joint moves stays in its joint, even if it is marked. Then its whole machine feels its [weight](machines.md#weight-and-forces). When something loose carries joints and no joint moves it, it is a [free machine](machines.md#free-machines) with all that is joined to it, and they fall and roll together.
 
 The mark is part of the level: it is saved, copied, undone and shared, and a [prefab](prefabs.md) can have it. A group that falls as one piece stays one piece in its prefab. When a loose group is taken apart, its objects take the mark over.
 
@@ -43,7 +43,7 @@ A block with several materials has the values of the one that covers most of it.
 - What lies still costs nothing until something touches it.
 - When you change something that stands still, the run goes on with it. When you change a loose thing or a mark, the run stops, everything goes back, and your change stays.
 - What overlaps at the start does not fly apart. Such things ignore each other until they are free of each other.
-- A block that is hollow, bent or full of holes is divided into simple pieces, so a ball rolls through an arch. When that is not possible, a simpler shape is used, and `machine-status` says so.
+- A block that is hollow, bent or full of holes is divided into simple pieces, so a ball rolls through an arch. Slivers thinner than a fifth of a millimetre are left out. When that is not possible, a simpler shape is used, and `machine-status` says so.
 - A block with an open side has no volume and stays where it is. `level-check` names it (rule `loose`).
 - Hidden things and triggers are not there for loose things.
 - On a [surface](shared-values.md#a-surface) things lie, roll and slide as on a block. When scripts or a person change its form while the level plays, what lies there moves with it. Below it there is nothing, and nothing falls through from above.
@@ -150,7 +150,6 @@ How close it is to the formulas, from the tests:
 
 - What a script moves itself, without letting it fall, cannot be taken by hand.
 - Only machines that feel their [weight](machines.md#weight-and-forces) are pushed back. The motor of any other goes on however heavy the thing in its way is, and what is caught between it and a wall can be pressed into the wall.
-- A joint cannot hang on a loose thing that has no joint of its own. That thing falls alone, and `machine-status` says so.
 - A thing made of several blocks slides about 11 % too easily once it moves. At rest it holds as it should.
 - A hollow or bent thing that needs more than about 64 simple pieces, such as a ring with 100 sides, is filled in. A ring with 64 sides still falls over a post. `machine-status` names those that are too much.
 - When very many things fall onto each other at once, time goes slower than the clock.
