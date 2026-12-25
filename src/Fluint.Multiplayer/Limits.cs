@@ -71,6 +71,12 @@ internal static class Limits
     public const int Vertices = 10_000;
     public const int Corners = 256;
 
+    /// <summary>In a grid of the level.</summary>
+    public const int Cells = 16_777_216;
+
+    /// <summary>What a tile of cells is, as text.</summary>
+    public const int CellsText = 1 << 20;
+
     /// <summary>
     ///     The sum over all faces of corners to the power of three. Cutting a face into triangles takes that long, and
     ///     everybody who draws the object has to do it.

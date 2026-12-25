@@ -266,11 +266,11 @@ public sealed class LevelDocument
             : Registry.Has<Grown>(entity) ? LevelObjectKind.Living
             : Registry.Has<PrefabLink>(entity) ? LevelObjectKind.Copy
             : Registry.Has<SolidShape>(entity) ? LevelObjectKind.Solid
+            : Registry.Has<HeightSurface>(entity) ? LevelObjectKind.Surface // Also when it has a class, like a block.
             : Registry.Has<GroupMarker>(entity) ? LevelObjectKind.Group
             : Registry.Has<LayerMarker>(entity) ? LevelObjectKind.Layer
             : Registry.Has<Joint>(entity) ? LevelObjectKind.Joint
             : Registry.Has<EntityClass>(entity) ? LevelObjectKind.Entity
-            : Registry.Has<HeightSurface>(entity) ? LevelObjectKind.Surface
             : Registry.Has<MaterialLook>(entity) ? LevelObjectKind.Material
             : IsSetting(entity) ? LevelObjectKind.Value
             : LevelObjectKind.Other;

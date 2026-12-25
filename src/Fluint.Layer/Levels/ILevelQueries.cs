@@ -55,7 +55,7 @@ public interface ILevelQueries : IModule
     double SharedVolume(Solid first, Pose firstPose, Solid second, Pose secondPose);
 }
 
-/// <summary>A place where a ray meets a face.</summary>
+/// <summary>A place where a ray meets a face. The face of a surface is 0.</summary>
 public sealed record LevelRayHit(StableId Id, string Name, int Face, LevelDirection Side, Vector3 Point,
     Vector3 Normal, double Distance);
 

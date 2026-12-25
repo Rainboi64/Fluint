@@ -164,7 +164,7 @@ public sealed class FloatingRule(ILevelQueries queries) : ILevelRule
     public string Name => "floating";
 
     public string Description =>
-        "Solids that nothing connects to the ground, together with what they touch. Any contact holds: a shelf on a wall does not float. " +
+        "Solids that nothing connects to the ground, together with what they touch. Any contact holds: a shelf on a wall does not float. A surface is ground too. " +
         "Not noticed: whether something would really stay up, and loose pieces inside one solid.";
 
     public IReadOnlyList<LevelRuleSetting> Settings =>
@@ -194,7 +194,9 @@ public sealed class FloatingRule(ILevelQueries queries) : ILevelRule
         }
 
         var ground = (context.Find("ground") ?? context.Solids.Min(solid => solid.Bounds.Min.Y)) + gap;
-        return context.Solids.GroupBy(solid => Root(solid.Whole)).Where(cluster => cluster.All(solid => solid.Bounds.Min.Y > ground)).Select(cluster =>
+        var document = context.Document;
+        var surfaces = document.Objects().Where(entity => document.KindOf(entity) == LevelObjectKind.Surface && !document.IsHidden(entity)).Select(document.Values.SurfaceOf).OfType<HeightField>().ToList();
+        return context.Solids.GroupBy(solid => Root(solid.Whole)).Where(cluster => cluster.All(solid => solid.Bounds.Min.Y > ground && !surfaces.Exists(surface => surface.RangeIn(solid.Bounds)?.Most >= solid.Bounds.Min.Y - gap))).Select(cluster =>
         {
             var names = context.Document.Names(cluster.Select(solid => solid.Whole).Distinct().ToList());
             var box = cluster.Select(solid => solid.Bounds).Aggregate((a, b) => a.Union(b));

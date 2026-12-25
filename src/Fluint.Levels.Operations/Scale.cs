@@ -30,7 +30,7 @@ public sealed class Scale : LevelOperation<ScaleRequest>
                 "Use 1 for axes that should stay as they are.");
         }
 
-        var objects = context.FindMembers(request.Objects);
+        var objects = context.FindMovable(request.Objects);
         Double3 pivot = request.Pivot ?? context.MiddleOf(objects);
         context.MapObjects(objects, point =>
         {

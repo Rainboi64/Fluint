@@ -147,6 +147,13 @@ internal sealed class PlayStage : IFlowStage
         {
             Gather(source, entity, numbers, copies);
         }
+        else if (isActor && !numbers.ContainsKey(entity) && source.Registry.Has<HeightSurface>(entity) && !source.IsHidden(entity))
+        {
+            // Only so that somebody has the script. A ground is no thing that is moved or that another thing bumps into.
+            var place = source.BoundsOf(entity)?.Center ?? Vector3.Zero;
+            numbers.Add(entity, _world.Add(id => new FlowObject { Number = id, Name = source.NameOf(entity), Pose = new FlowPose(place, 0), Shape = new LevelBounds(Vector3.Zero, Vector3.Zero), ShapeTurn = Quaternion.Identity, In = copies.IsEmpty ? null : copies[^1] }));
+            _origins.Add(null);
+        }
 
         if (!numbers.TryGetValue(entity, out var number))
         {

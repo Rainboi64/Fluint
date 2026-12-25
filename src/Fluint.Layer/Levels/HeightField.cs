@@ -135,6 +135,35 @@ public sealed class HeightField
         }
     }
 
+    /// <summary>The lowest and the highest place of the surface above and below a box, or null when the box is beside it.</summary>
+    public (float Least, float Most)? RangeIn(LevelBounds box)
+    {
+        var (west, east) = (Math.Max(box.Min.X, XOf(0)), Math.Min(box.Max.X, XOf(East)));
+        var (north, south) = (Math.Max(box.Min.Z, ZOf(0)), Math.Min(box.Max.Z, ZOf(South)));
+        if (west > east || north > south)
+        {
+            return null;
+        }
+
+        var (least, most) = (float.MaxValue, float.MinValue);
+        TryCorner(west, Field.Info.At.X, Field.Info.East, out var first, out _);
+        TryCorner(east, Field.Info.At.X, Field.Info.East, out var last, out _);
+        TryCorner(north, Field.Info.At.Z, Field.Info.South, out var top, out _);
+        TryCorner(south, Field.Info.At.Z, Field.Info.South, out var bottom, out _);
+
+        // Every corner in the box, and where the lines between corners go out of it.
+        for (var z = top; z <= bottom + 1; z++)
+        {
+            for (var x = first; x <= last + 1; x++)
+            {
+                var height = Under(new Vector3(Math.Clamp(XOf(x), west, east), 0, Math.Clamp(ZOf(z), north, south)))!.Value.Position.Y;
+                (least, most) = (Math.Min(least, height), Math.Max(most, height));
+            }
+        }
+
+        return (least, most);
+    }
+
     /// <summary>The place of the surface straight above or below a point, and where it looks there. Null beside the grid.</summary>
     public SurfacePoint? Under(Vector3 point)
     {

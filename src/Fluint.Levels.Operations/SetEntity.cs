@@ -64,7 +64,7 @@ public sealed class SetEntity : LevelOperation<SetEntityRequest>
             var existing = registry.TryGet<EntityClass>(entity, out var data);
             if (request.Class == "")
             {
-                if (!registry.Has<SolidShape>(entity))
+                if (!registry.Has<SolidShape>(entity) && !registry.Has<HeightSurface>(entity))
                 {
                     throw new LevelEditException("invalid_class", $"{name} is nothing but an entity, so it needs a class.",
                         "Use delete to remove it.");

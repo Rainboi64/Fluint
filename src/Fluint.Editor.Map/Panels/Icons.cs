@@ -105,6 +105,9 @@ internal static class Icons
     /// <summary>Two bars on one pin.</summary>
     public static readonly PanelIcon Joint = new("joint", [Line((-8, 5), (-2, 1)), Line((2, 2), (7, 7)), Line((8, -7), (2, -2)), Arc(2.8f, 0, 360)]);
 
+    /// <summary>Two hills, seen from the side.</summary>
+    public static readonly PanelIcon Surface = new("surface", [Line((-8, 3), (-5, -2), (-2.5f, -4), (0, -1), (2, 1), (4.5f, -1), (8, 2)), Line((-8, 7), (8, 7)), Line((-8, 3), (-8, 7)), Line((8, 2), (8, 7))]);
+
     public static PanelIcon Of(ElementKind kind)
     {
         return kind switch
@@ -124,6 +127,7 @@ internal static class Icons
             LevelObjectKind.Copy => Copy,
             LevelObjectKind.Living => Living,
             LevelObjectKind.Joint => Joint,
+            LevelObjectKind.Surface when entity == null => Surface,
             _ => entity == null ? Block : Entity
         };
     }

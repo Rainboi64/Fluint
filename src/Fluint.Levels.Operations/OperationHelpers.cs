@@ -127,6 +127,27 @@ internal static class OperationHelpers
         }
     }
 
+    /// <summary>The objects that are meant, without surfaces: those have no place of their own.</summary>
+    /// <exception cref="LevelEditException">There is nothing else.</exception>
+    public static IReadOnlyList<Entity> FindMovable(this IEditContext context, IReadOnlyList<string> references)
+    {
+        var members = context.FindMembers(references);
+        var surfaces = members.Where(entity => context.Document.KindOf(entity) == LevelObjectKind.Surface).ToList();
+        if (surfaces.Count == 0)
+        {
+            return members;
+        }
+
+        var names = string.Join(", ", surfaces.Select(context.Document.NameOf));
+        if (surfaces.Count == members.Count)
+        {
+            throw new LevelEditException("not_movable", $"{names} is where its grid is, and as high as its value says.", "shape_surface raises and lowers parts of it, and set_grid says which part of the level its grid covers.");
+        }
+
+        context.Warn($"{names} stayed, because a surface is where its grid is.");
+        return [.. members.Except(surfaces)];
+    }
+
     /// <summary>The middle of the box around all objects, for operations without a pivot.</summary>
     public static Vector3 MiddleOf(this IEditContext context, IEnumerable<Entity> objects)
     {

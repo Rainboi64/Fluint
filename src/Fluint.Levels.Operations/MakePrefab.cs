@@ -81,6 +81,11 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
         // A copy is one thing already, so it needs no group around its parts.
         var group = chosen is [var only] && document.KindOf(only) == LevelObjectKind.Group ? only : (Entity?)null;
         var all = chosen.SelectMany(entity => document.AllMembersOf(entity).Prepend(entity)).Where(entity => entity != group).ToList();
+        if (all.Find(entity => document.KindOf(entity) == LevelObjectKind.Surface) is { IsNull: false } surface)
+        {
+            throw new LevelEditException("not_groupable", $"{document.NameOf(surface)} is a surface and cannot be in a prefab, because its grid belongs to this level.", "Leave it out.");
+        }
+
         var bounds = all.Aggregate((LevelBounds?)null, (box, entity) => LevelBounds.Union(box, document.BoundsOf(entity)))
                      ?? throw new LevelEditException("empty_group", $"There is nothing in {string.Join(", ", request.Objects)}.");
         var origin = request.Origin ?? bounds.Center with { Y = bounds.Min.Y };

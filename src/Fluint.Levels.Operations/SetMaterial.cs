@@ -42,10 +42,22 @@ public sealed class SetMaterial : LevelOperation<SetMaterialRequest>
     public override string Name => "set_material";
 
     public override string Description =>
-        "Gives faces of solids a material, by name.";
+        "Gives faces of solids a material, by name, or a surface.";
 
     protected override void Execute(SetMaterialRequest request, IEditContext context)
     {
+        var members = context.FindMembers(request.Objects);
+        var surfaces = members.Where(entity => context.Document.KindOf(entity) == LevelObjectKind.Surface).ToList();
+        foreach (var entity in surfaces)
+        {
+            context.Set(entity, context.Document.Registry.Get<HeightSurface>(entity) with { Material = request.Material });
+        }
+
+        if (surfaces.Count == members.Count)
+        {
+            return;
+        }
+
         foreach (var entity in context.FindSolids(request.Objects))
         {
             var faces = context.FindFaces(entity, request.Faces);

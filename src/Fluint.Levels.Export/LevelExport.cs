@@ -82,6 +82,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
         var nodes = new List<ExportNode>();
         var added = new HashSet<Entity>();
         var shared = new Dictionary<Solid, (Pose Texture, ExportMesh Mesh)>(ReferenceEqualityComparer.Instance);
+        var grounds = new List<string>();
         var skins = new Dictionary<(string, MaterialImageKind), (MaterialImage Image, MaterialImageFile File)?>();
 
         // Scripts become pictures. A material that looks different on floors than on walls becomes several.
@@ -134,6 +135,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
                           + (script.UsesTime ? " It does not move in them." : "") + (picture.Surface is { Glow: > 0 } or { Transparency: > 0 } ? " How much it glows and how see-through it is, is the same everywhere." : ""));
             }
 
+            notes.AddRange(grounds);
             foreach (var material in materials.Where(name => library?.Find(name)?.Script != null && !calculated.ContainsKey(name)))
             {
                 notes.Add($"\"{material}\" is calculated by a script that does not work, so the file has only its colour. material-check says what is wrong.");
@@ -198,6 +200,21 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             });
 
             var index = nodes.Count - 1;
+            if (document.Values.SurfaceOf(entity) is { } ground)
+            {
+                var of = document.Registry.Get<HeightSurface>(entity).Material;
+                nodes[index] = nodes[index] with { Mesh = BuildGround(ground, LookOf(of, Vector3.UnitY), out var step) };
+                if (step > 1)
+                {
+                    grounds.Add($"{document.NameOf(entity)} has {ground.East} x {ground.South} squares. The file has every {step}. corner of it.");
+                }
+
+                if (scripts?.Load(of)?.Shader.Shared.Any(value => value.IsPerCell) == true)
+                {
+                    grounds.Add($"\"{of}\" on {document.NameOf(entity)} looks different from cell to cell in the level. In the file it is the same everywhere.");
+                }
+            }
+
             foreach (var member in children[entity])
             {
                 Add(member, index, kind == LevelObjectKind.Living ? pose : null);
@@ -273,6 +290,42 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
         }
 
         return images;
+    }
+
+    // Other programs struggle with some million triangles, and so does a file made of text.
+    private static ExportMesh BuildGround(HeightField ground, (string Material, MaterialImage? Image) look, out int step)
+    {
+        const int most = 512;
+        step = (Math.Max(ground.East, ground.South) + most - 1) / most;
+        var (by, polygons) = (step, new List<ExportPolygon>());
+        for (var south = 0; south < ground.South; south += step)
+        {
+            for (var east = 0; east < ground.East; east += step)
+            {
+                var (a, b, c, d) = (At(east, south), At(east + by, south), At(east, south + by), At(east + by, south + by));
+                Add(a, c, d);
+                Add(a, d, b);
+            }
+        }
+
+        return new ExportMesh(polygons, false);
+
+        Vector3 At(int east, int south)
+        {
+            return ground.CornerAt(Math.Min(east, ground.East), Math.Min(south, ground.South));
+        }
+
+        void Add(Vector3 one, Vector3 two, Vector3 three)
+        {
+            polygons.Add(new ExportPolygon(look.Material, Vector3.Normalize(Vector3.Cross(two - one, three - one)), [Corner(one), Corner(two), Corner(three)], [0, 1, 2], false));
+        }
+
+        ExportCorner Corner(Vector3 place)
+        {
+            (double X, double Y) metres = (place.X, -place.Z);
+            var (u, v) = look.Image?.CoordinateAt(metres) ?? metres;
+            return new ExportCorner(place, new Vector2((float)u, (float)v));
+        }
     }
 
     private ExportMesh BuildMesh(Solid solid, Pose pose, Func<string, Vector3, (string Material, MaterialImage? Image)> lookOf)

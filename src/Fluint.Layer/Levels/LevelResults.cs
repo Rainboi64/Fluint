@@ -188,6 +188,13 @@ public sealed record LevelObjectInfo
         init;
     }
 
+    /// <summary>For a surface: the value of the level that says how high it is.</summary>
+    public string? Height
+    {
+        get;
+        init;
+    }
+
     public IReadOnlyList<string>? Materials
     {
         get;

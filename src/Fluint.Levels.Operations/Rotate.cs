@@ -26,7 +26,7 @@ public sealed class Rotate : LevelOperation<RotateRequest>
             throw new LevelEditException("out_of_range", "degrees is not a number.");
         }
 
-        var objects = context.FindMembers(request.Objects);
+        var objects = context.FindMovable(request.Objects);
         Double3 pivot = request.Pivot ?? context.MiddleOf(objects);
         var turn = Pose.About(request.Axis, request.Degrees);
         var ends = new JointEnds(context, objects, point => Pose.Rotate(turn, point - pivot) + pivot);

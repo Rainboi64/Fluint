@@ -17,6 +17,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Multiplayer;
@@ -443,6 +444,10 @@ internal static class LevelParts
             Joint joint => !joint.Part.IsNone,
             PrefabLink link => link.Path != null,
             ByHand by => !by.Piece.IsEmpty,
+            SharedGrid grid => grid.Name != null,
+            SharedValue shared => shared is { Name: not null, Type: not null, Grid: not null, About: not null },
+            SharedCells cells => cells is { Value: not null, Cells: not null },
+            HeightSurface surface => surface is { Value: not null, Material: not null },
             _ => true
         };
         if (!isComplete)
@@ -532,6 +537,26 @@ internal static class LevelParts
                 break;
             case ByHand by:
                 Require(by.Piece.Path.Length <= PieceName.Longest && !by.Piece.Path.Any(char.IsControl), "The name of a piece is too long or has characters that are not allowed.");
+                break;
+            case SharedGrid grid:
+                RequireText(grid.Name, "The name of a grid");
+                RequireNear(grid.At);
+                Require(grid is { East: > 0, Up: > 0, South: > 0, Cell: >= 0.001f and <= 1000 } && (long)grid.East * grid.Up is <= Limits.Cells and var layer && layer * grid.South <= Limits.Cells,
+                    "A grid has no cells or too many.");
+                break;
+            case SharedValue shared:
+                RequireText(shared.Name, "The name of a value");
+                RequireText(shared.Grid, "The name of a grid");
+                Require(ScriptTypes.Find(shared.Type) is { CanBeTyped: true }, "A value of the level has a type that does not exist.");
+                Require(text.Length <= Limits.TextBytes, "What is said about a value is too long.");
+                break;
+            case SharedCells cells:
+                RequireText(cells.Value, "The name of a value");
+                Require(cells.Tile >= 0 && cells.Cells.Length <= Limits.CellsText, "Cells are nowhere, or too much is in them.");
+                break;
+            case HeightSurface surface:
+                RequireText(surface.Value, "The name of a value");
+                RequireText(surface.Material, "The material");
                 break;
             case PieceMaterial material:
                 RequireText(material.Material, "The material");

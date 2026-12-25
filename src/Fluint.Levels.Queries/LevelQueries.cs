@@ -28,6 +28,11 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
             {
                 materials[face.Material] = materials.GetValueOrDefault(face.Material) + 1;
             }
+
+            if (document.Registry.TryGet<HeightSurface>(entity, out var surface))
+            {
+                materials[surface.Material] = materials.GetValueOrDefault(surface.Material) + 1;
+            }
         }
 
         return new LevelDescription
@@ -70,7 +75,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
 
         if (!document.TryGetSolid(entity, out var solid))
         {
-            return info;
+            return registry.TryGet<HeightSurface>(entity, out var surface) ? info with { Height = surface.Value, Materials = [surface.Material] } : info;
         }
 
         var report = Validate(solid);
@@ -111,6 +116,11 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
             if (document.IsHidden(entity))
             {
                 continue;
+            }
+
+            if (document.Values.SurfaceOf(entity) is { } ground && ground.Raycast(origin, direction, out var away, out var facing) && away * ((Double3)direction).Length is var far && far <= maxDistance)
+            {
+                hits.Add(new LevelRayHit(document.IdOf(entity), document.NameOf(entity), 0, LevelAxes.Nearest(facing), Rounded(origin + direction * away), Rounded(facing), Math.Round(far, 5)));
             }
 
             foreach (var piece in document.PiecesOf(entity))
@@ -157,7 +167,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         return document.Objects().Where(entity =>
         {
             if (document.IsHidden(entity)
-                || document.KindOf(entity) is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece)
+                || document.KindOf(entity) is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece or LevelObjectKind.Surface)
                 || document.BoundsOf(entity) is not { } bounds)
             {
                 return false;
@@ -166,6 +176,11 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
             if (box.Contains(bounds))
             {
                 return true;
+            }
+
+            if (document.Values.SurfaceOf(entity) is { } ground)
+            {
+                return !whole && ground.RangeIn(box) is { } heights && heights.Least <= box.Max.Y && heights.Most >= box.Min.Y;
             }
 
             return !whole && box.Overlaps(bounds) && document.PiecesOf(entity).Any(ReachesIn);

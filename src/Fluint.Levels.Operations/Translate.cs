@@ -19,7 +19,7 @@ public sealed class Translate : LevelOperation<TranslateRequest>
     protected override void Execute(TranslateRequest request, IEditContext context)
     {
         var by = context.Snap(request.By);
-        var objects = context.FindMembers(request.Objects);
+        var objects = context.FindMovable(request.Objects);
         var ends = new JointEnds(context, objects, point => point + by);
         foreach (var entity in objects)
         {

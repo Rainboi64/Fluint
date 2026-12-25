@@ -22,7 +22,7 @@ public sealed class Resize : LevelOperation<ResizeRequest>
 
     protected override void Execute(ResizeRequest request, IEditContext context)
     {
-        var objects = context.FindMembers(request.Objects);
+        var objects = context.FindMovable(request.Objects);
         LevelBounds? bounds = null;
         foreach (var entity in objects)
         {
