@@ -4,7 +4,7 @@ A script is a program that is drawn: boxes joined by wires. It can make and move
 
 **White wires are order, coloured wires are values.** A box with a white wire does something, and then the next one does. A box without one only calculates, whenever somebody needs its result.
 
-> Scripts are going to replace [flows](flows.md). Until everything is moved over, both work side by side. This is the first stage: the language, its files and its commands. There is no drawing yet, and a script cannot be put on an object yet.
+> Scripts are going to replace [flows](flows.md). Until everything is moved over, both work side by side. A person draws scripts in the [script panel](script-panel.md). A script cannot be put on an object yet.
 
 ```
 script-boxes                    what a script can be built of
@@ -246,6 +246,7 @@ The simple loop is what one writes first, and it looks at every neighbour of eve
 | `IScriptFormat` | reads and writes `.script` files |
 | `IScriptChecker` | finds mistakes, and makes a `CheckedScript` |
 | `IScriptRunner` | checks, starts and changes scripts |
+| `IScriptEditor` | changes scripts step by step, with undo; see [The script panel](script-panel.md) |
 | `IScriptGrowth` | prepares scripts that grow living things |
 | `IFlowPlayer`, in `Fluint.Layer.Flows` | plays flows and scripts on a level: time, pause, showing, the undo step |
 
