@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using Fluint.Layer.Flows;
@@ -82,7 +83,8 @@ public class DeterminismTests
         var levels = new HashSet<string>();
         for (var time = 0; time < 4; time++)
         {
-            foreach (var cores in Cores)
+            // One core has nobody to race with, so once is enough. It is also by far the slowest.
+            foreach (var cores in Cores.Where(cores => cores > 1 || time == 0))
             {
                 using var host = new FlowHost();
                 Fill(host, blocks);
@@ -109,17 +111,19 @@ public class DeterminismTests
     public void RandomFlowsAreTheSameOnAnyNumberOfCores()
     {
         var moved = 0L;
-        using var host = new FlowHost();
-        Fill(host, 300);
-        for (var seed = 0; seed < 30; seed++)
+        var different = new ConcurrentQueue<string>();
+        // Several at a time, because one core is what takes the longest. That they disturb each other only makes it harder.
+        Parallel.For(0, 30, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(2, Environment.ProcessorCount / 2) }, seed =>
         {
+            using var host = new FlowHost();
+            Fill(host, 300);
             var flow = RandomFlow(new Random(seed));
             var results = new HashSet<string>();
             foreach (var cores in Cores)
             {
                 host.Start(flow, seed, cores, new FlowLimits { SecondsPerTick = 10_000, MadeObjects = 2000 });
                 var status = host.Step(15);
-                moved += status.Wires.Sum(wire => wire.Total);
+                Interlocked.Add(ref moved, status.Wires.Sum(wire => wire.Total));
                 results.Add($"{status.State} {status.Problem} {status.Ticks} {status.Fingerprint} {string.Join(' ', status.Wires.Select(wire => wire.Total))}");
                 if (!status.HasEnded)
                 {
@@ -127,9 +131,13 @@ public class DeterminismTests
                 }
             }
 
-            Assert.True(results.Count == 1, $"Seed {seed}:\n{string.Join('\n', results)}\n{flow}");
-        }
+            if (results.Count != 1)
+            {
+                different.Enqueue($"Seed {seed}:\n{string.Join('\n', results)}\n{flow}");
+            }
+        });
 
+        Assert.Empty(different);
         Assert.True(moved > 500_000, $"Only {moved} things went through the wires.");
     }
 

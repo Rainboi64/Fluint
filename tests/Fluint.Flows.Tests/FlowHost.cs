@@ -30,7 +30,7 @@ internal sealed class FlowHost : IDisposable
     public FlowHost(Action<ModuleCollection>? services = null, PatientLimits? limits = null)
     {
         Workspace = new LevelWorkspace(_folder);
-        Modules = ModulesManager.LoadManifest(Manifest.Value, configure: collection =>
+        Modules = LoadedOnce.LoadManifest(Manifest.Value, configure: collection =>
         {
             collection.AddInstance<ILevelFileStore>(new LevelFileStore());
             collection.AddInstance(Workspace);
