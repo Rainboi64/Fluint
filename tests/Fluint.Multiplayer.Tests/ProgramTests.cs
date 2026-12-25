@@ -158,6 +158,7 @@ public sealed class ProgramTests(ITestOutputHelper output) : IDisposable
         var other = Start();
         var again = await guest.Multiplayer.JoinAsync(other.Multiplayer.Host(other.NewLevel(), "Hana"), "Ann");
         Assert.Equal([again], guest.Host.Workspace.Documents);
+        await Until(() => guest.Read(() => again.Sharing!.Find(2) != null)); // Who is there comes after the level.
         Assert.Equal(LevelAccess.Look, guest.Read(() => again.Sharing!.Find(2)!.Access));
     }
 
