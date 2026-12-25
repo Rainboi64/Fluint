@@ -227,22 +227,22 @@ public sealed class LookTests : IDisposable
     [Fact]
     public void ShadowsGoAlongWithAMachineThatRuns()
     {
-        var machines = _map.Host.Packet.GetSingleton<IMachines>();
+        var runner = _map.Host.Packet.GetSingleton<ILevelRunner>();
         _map.Box("floor", new Vector3(-3, -1, -3), new Vector3(3, 0, 3));
         _map.Box("part", Vector3.Zero, Vector3.One);
         Assert.True(_map.Host.Editor.ExecuteJson(_map.Session, """{"op":"create_joint","kind":"slider","name":"rail","part":"part","at":[0,0,0],"axis":[1,0,0],"speed":60}""").Ok);
         Update();
         Draw(ViewLooks.Materials);
-        machines.RunTo(_map.Document, 0.1);
+        runner.RunTo(_map.Document, 0.1);
         Update();
         Draw(ViewLooks.Materials);
         var drawn = _renderer.Light.Drawn;
-        machines.RunTo(_map.Document, 0.2);
+        runner.RunTo(_map.Document, 0.2);
         Update();
         Assert.Equal((1, drawn + 1), (Draw(ViewLooks.Materials), _renderer.Light.Drawn));
 
         // Far out of where everything was at rest, and still inside of what the shadows cover.
-        machines.RunTo(_map.Document, 0.5);
+        runner.RunTo(_map.Document, 0.5);
         Update();
         Assert.True(_renderer.Geometry.SolidBounds!.Value.Max.X > 4);
         Assert.Equal((0, drawn + 1), (0, _renderer.Light.Drawn));

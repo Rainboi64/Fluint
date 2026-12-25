@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
 
@@ -38,43 +39,48 @@ internal static class OverlapCheck
             .SelectMany(joint => new[] { (joint.Used!.Part, joint.Used.On), (joint.Used.On, joint.Used.Part) }).ToHashSet();
         var linkOf = plan.Parts.ToDictionary(one => one.Part.Id, one => one.Link);
         var ground = plan.Mechanisms.FirstOrDefault()?.Ground;
-        var found = new List<PartOverlap>();
+        var pairs = new List<(int A, int B)>();
         for (var i = 0; i < pieces.Count; i++)
         {
             for (var j = i + 1; j < pieces.Count && pieces[j].Box.Min.X < pieces[i].Box.Max.X; j++)
             {
+                // What is loose lies on something, and that is a little inside of it.
                 var (a, b) = (pieces[i], pieces[j]);
-                if (a.Part == b.Part || !a.Box.Overlaps(b.Box))
+                if (a.Part != b.Part && a.Part is not { IsLoose: true } && b.Part is not { IsLoose: true } && a.Box.Overlaps(b.Box))
                 {
-                    continue;
-                }
-
-                var now = Shared(a.Now, b.Now);
-                if (now.Volume <= 1e-7)
-                {
-                    continue;
-                }
-
-                var before = Shared(a.Piece, b.Piece).Volume;
-                var isJoined = joined.Contains((LinkOf(a.Part)!, LinkOf(b.Part)!));
-                if (now.Volume > (isJoined ? before * 2 + 1e-5 : before * 1.5 + 1e-7))
-                {
-                    found.Add(new PartOverlap(a.Piece.Name, b.Piece.Name, now.Volume, now.At));
+                    pairs.Add((i, j));
                 }
             }
         }
 
-        return [.. found.OrderByDescending(one => one.Volume)];
+        var found = new PartOverlap?[pairs.Count];
+        Parallel.For(0, pairs.Count, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, index =>
+        {
+            var (a, b) = (pieces[pairs[index].A], pieces[pairs[index].B]);
+            var now = Shared(a.Now, b.Now);
+            if (now <= 1e-7)
+            {
+                return;
+            }
+
+            var before = Shared(a.Piece, b.Piece);
+            var isJoined = joined.Contains((LinkOf(a.Part)!, LinkOf(b.Part)!));
+            if (now > (isJoined ? before * 2 + 1e-5 : before * 1.5 + 1e-7))
+            {
+                found[index] = new PartOverlap(a.Piece.Name, b.Piece.Name, now, queries.Compare(a.Now.Solid!, a.Now.Pose, b.Now.Solid!, b.Now.Pose).OverlapBounds?.Center ?? a.Now.Pose.Position);
+            }
+        });
+
+        return [.. found.OfType<PartOverlap>().OrderByDescending(one => one.Volume)];
 
         Link? LinkOf(MovingPart? part)
         {
             return part == null ? ground : linkOf.GetValueOrDefault(part.Id);
         }
 
-        (double Volume, Layer.Mathematics.Vector3 At) Shared(LevelPiece a, LevelPiece b)
+        double Shared(LevelPiece a, LevelPiece b)
         {
-            var relation = queries.Compare(a.Solid!, a.Pose, b.Solid!, b.Pose);
-            return relation is { Relation: SolidRelation.Overlapping, OverlapVolume: { } volume } ? (volume, relation.OverlapBounds?.Center ?? a.Pose.Position) : (0, default);
+            return queries.SharedVolume(a.Solid!, a.Pose, b.Solid!, b.Pose);
         }
     }
 }

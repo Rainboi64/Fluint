@@ -6,5 +6,10 @@
     "height": 1,
     "roughness": 0.3,
     "metalness": 1
+  },
+  "matter": {
+    "density": 7850,
+    "friction": 0.4,
+    "bounciness": 0.1
   }
 }

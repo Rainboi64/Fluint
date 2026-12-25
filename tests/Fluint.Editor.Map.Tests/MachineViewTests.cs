@@ -26,15 +26,17 @@ public sealed class MachineViewTests : IDisposable
 
     private readonly MapDriver _map;
     private readonly IMachines _machines;
+    private readonly ILevelRunner _runner;
 
     // A wheel of 1 m around the origin, which lies on a slab, and a small one beside it. All axes point at the viewer.
     public MachineViewTests()
     {
         var host = new Levels.Tests.TestHost(workspace: new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-map-").FullName));
         _machines = host.Packet.GetSingleton<IMachines>();
+        _runner = host.Packet.GetSingleton<ILevelRunner>();
         var edges = host.Packet.GetSingleton<IRoundEdges>();
         _map = new MapDriver(host, [new SelectTool(), new JointTool(_machines, edges)]);
-        IReadOnlyList<IMapOverlay> overlays = [new MachineOverlay(_machines)];
+        IReadOnlyList<IMapOverlay> overlays = [new MachineOverlay(_runner, host.Packet.GetSingleton<ILooseThings>())];
         _map.Map.Overlays = () => overlays;
         _map.Session.Grid = new LevelGrid(0.25f, false);
         _map.Box("slab", new(-4, -3, -1), new(4, 3, 0));
@@ -152,7 +154,7 @@ public sealed class MachineViewTests : IDisposable
         // It is taken where it is now, not where it is in the level.
         _map.Drag(Front, new(0, 0.6f, 0.5f), new(-0.6f, 0, 0.5f));
         Assert.Equal(180, _machines.Read(_map.Document, Id("turn")).Value!.Value, 0);
-        _machines.Stop(_map.Document);
+        _runner.Stop(_map.Document);
         _map.Frame();
         Assert.Contains("round edge", _map.Map.Hint);
     }
@@ -213,6 +215,61 @@ public sealed class MachineViewTests : IDisposable
     }
 
     [Fact]
+    public void ALooseThingIsDraggedWhileItRuns_AndAClickSelectsIt()
+    {
+        Do("""[{"op": "create_box", "name": "floor", "min": [1, -1, 0], "max": [4, -0.5, 1]}, {"op": "set_loose", "objects": ["small"]}]""");
+        _map.Session.Selection = LevelSelection.Empty;
+        // Without a joint the buttons are there all the same.
+        Assert.NotEmpty(Drawn(LevelView.Perspective).Fills);
+        var steps = _map.Session.History.Undo.Count;
+        _runner.Play(_map.Document);
+        _map.Input.MouseLocation = _map.On(Front, new(2.4f, 0, 0.5f));
+        _map.Frame();
+        _map.Input.Press(MouseButton.Left);
+        _map.Frame();
+        for (var i = 0; i < 40; i++)
+        {
+            _map.Input.MouseLocation = _map.On(Front, new(2.4f, Math.Min(2, i * 0.1f), 0.5f));
+            Thread.Sleep(10);
+            _map.Frame();
+        }
+
+        var small = Assert.Single(_map.Document.FindByName("small"));
+        var part = Motion.PartOf(small)!;
+        var center = part.Motion.Moved(new Fluint.Layer.Levels.Geometry.Double3(2.4, 0, 0.25));
+        Assert.InRange(center.Y, 1, 2.5);
+        Assert.Equal(steps, _map.Session.History.Undo.Count);
+        Assert.Empty(_map.Selected());
+        _map.Input.Release(MouseButton.Left);
+        _map.Frame();
+        for (var i = 0; i < 20; i++)
+        {
+            Thread.Sleep(10);
+            _map.Frame();
+        }
+
+        Assert.True(part.Speed.Y < -0.5, $"{part.Speed}");
+        Assert.Equal(MotionState.Playing, Motion.State);
+
+        // The wheel is not loose, so a click is what it always is.
+        _map.Click(Front, new(0.5f, 0.3f, 0));
+        Assert.Equal(["wheel"], _map.Selected());
+        _runner.Stop(_map.Document);
+    }
+
+    [Fact]
+    public void WhatLiesStillIsNotSentAgain()
+    {
+        Do("""[{"op": "create_box", "name": "floor", "min": [10, -1, 0], "max": [20, 0, 10]}, {"op": "create_box", "name": "lies", "min": [11, 0, 1], "max": [12, 1, 2]}, {"op": "set_loose", "objects": ["lies"]}]""");
+        _runner.RunTo(_map.Document, 3);
+        _map.Map.Scene.Update(_map.Document);
+        var motions = _map.Map.Scene.Motions;
+        _runner.RunTo(_map.Document, 4);
+        _map.Map.Scene.Update(_map.Document);
+        Assert.Equal(motions, _map.Map.Scene.Motions);
+    }
+
+    [Fact]
     public void AMachineThatRunsSendsOnlyWhereItsPartsAre()
     {
         Hinge(", \"speed\": 15");
@@ -228,12 +285,12 @@ public sealed class MachineViewTests : IDisposable
 
         Show();
         var atRest = wheel.Bounds;
-        _machines.RunTo(_map.Document, 1 / 60.0);
+        _runner.RunTo(_map.Document, 1 / 60.0);
         Show();
         var (uploads, shapes, moves) = (renderer.Geometry.Uploads, renderer.Geometry.Shapes.Boxes.Uploads, renderer.Geometry.Moves);
         for (var i = 2; i <= 30; i++)
         {
-            _machines.RunTo(_map.Document, i / 60.0);
+            _runner.RunTo(_map.Document, i / 60.0);
             Show();
         }
 
@@ -242,7 +299,7 @@ public sealed class MachineViewTests : IDisposable
 
         // A click hits it where it is now, and the box around it is exact.
         Assert.InRange(wheel.Bounds.Max.X, 0.99f, 1.001f);
-        _machines.Stop(_map.Document);
+        _runner.Stop(_map.Document);
         Show();
         MapDriver.Near(atRest, wheel.Bounds);
         Assert.Equal(0, renderer.Geometry.Things.Count);

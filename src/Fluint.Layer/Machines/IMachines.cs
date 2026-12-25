@@ -16,57 +16,30 @@ namespace Fluint.Layer.Machines;
 
 /// <summary>
 ///     Moves the parts of a level that are joined (<see cref="Joint" />), as exactly as a CAD program. Works without a window. All machines
-///     of a level run together. Nothing here ever changes the level: what moves is in <see cref="LevelDocument.Motion" />.
+///     of a level run together; <see cref="ILevelRunner" /> has Play and Stop. Nothing here ever changes the level: what moves is in <see cref="LevelDocument.Motion" />.
 /// </summary>
 /// <remarks>
 ///     <para>Angles are in degrees and speeds of hinges in turns per minute; sliders are in metres and metres per second.</para>
-///     <para>
-///         Time goes in steps of <see cref="LevelMotion.TimeStep" />, and the same run always gives the same result, no matter how fast it was
-///         played. When somebody changes the level while a machine runs, the speed of a motor and everything that does not move count at once.
-///         Any other change to a joint or a moving part stops the machine and puts it back, with a <see cref="LevelMotion.Message" />.
-///     </para>
 /// </remarks>
 /// <example>
 ///     <code>
-///         machines.RunTo(document, 10);                                // Ten seconds, as fast as the computer can.
+///         runner.RunTo(document, 10);                                  // Ten seconds, as fast as the computer can.
 ///         var angle = machines.Read(document, crank).Value;            // In degrees.
 ///         machines.SetSpeed(document, crank, 30);                      // Until it is stopped; the level still says 60.
-///         machines.Stop(document);                                     // Everything is back in its place.
+///         runner.Stop(document);                                       // Everything is back in its place.
 ///     </code>
 /// </example>
 [Initialization(InitializationMethod.Singleton)]
-public interface IMachines : IModule
+public interface IMachines : IModule, IMover
 {
     /// <summary>All joints with what they do now, and everything that is wrong with them.</summary>
     MachineReport Inspect(LevelDocument document);
 
-    /// <summary>What one joint does now. While the machines are stopped, everything is at 0.</summary>
+    /// <summary>What one joint does now. While the level is stopped, everything is at 0.</summary>
     /// <exception cref="LevelEditException">It is not a joint.</exception>
     JointReading Read(LevelDocument document, StableId joint);
 
-    /// <summary>Lets time go on. Someone has to call <see cref="Follow" /> then.</summary>
-    /// <exception cref="LevelEditException">There is nothing that would move, or a machine cannot. The message says what the reason is.</exception>
-    void Play(LevelDocument document);
-
-    /// <summary>Lets time stand still. The parts stay where they are.</summary>
-    void Pause(LevelDocument document);
-
-    /// <summary>Puts everything back to where it is in the level, and forgets speeds that were set with <see cref="SetSpeed" />.</summary>
-    void Stop(LevelDocument document);
-
-    /// <summary>
-    ///     While machines are playing, brings them to the present time. Also notices when the level was changed. Call it before every picture.
-    ///     When the computer is too slow the machine becomes slower, but never less exact.
-    /// </summary>
-    void Follow(LevelDocument document);
-
-    /// <summary>Runs to a time on the machine's clock and stands still there. An earlier time begins from the start.</summary>
-    /// <param name="document">The level.</param>
-    /// <param name="seconds">Rounded to a whole step.</param>
-    /// <exception cref="LevelEditException">As <see cref="Play" />; or something got stuck on the way, and the parts are where that happened.</exception>
-    void RunTo(LevelDocument document, double seconds);
-
-    /// <summary>Gives a motor another speed until the machines are stopped, without changing the level. This is for programs that steer a machine.</summary>
+    /// <summary>Gives a motor another speed until the level is stopped, without changing the level. This is for programs that steer a machine.</summary>
     /// <param name="document">The level.</param>
     /// <param name="joint">A hinge or a slider. It needs no motor of its own.</param>
     /// <param name="speed">Null goes back to what the level says.</param>

@@ -26,7 +26,7 @@ namespace Fluint.Modularity.Tests;
 public sealed class WorkSwapTests
 {
     private const string QueueModule = "Test.Queue";
-    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan Patience = Patient.Limit;
 
     // BODY runs when the job runs. The first version waits until it is told to stop.
     private const string Handler = """
@@ -164,12 +164,9 @@ public sealed class WorkSwapTests
         return queue.Add(new WorkRequest { Name = "slow", Origin = new WorkOrigin(WorkOriginKind.Person, "tester") }).Item.Id;
     }
 
-    private static async Task Until(Func<bool> condition)
+    private static Task Until(Func<bool> condition, [CallerArgumentExpression(nameof(condition))] string what = "")
     {
-        for (var end = DateTime.UtcNow + Patience; !condition(); await Task.Delay(5))
-        {
-            Assert.True(DateTime.UtcNow < end, "It did not happen.");
-        }
+        return Patient.UntilAsync(condition, what: what);
     }
 
     public class Silent : DispatchProxy

@@ -195,6 +195,11 @@ internal sealed class MachinePlan
                 {
                     return index;
                 }
+
+                if (registry.Has<Loose>(item))
+                {
+                    return 0; // It lies on what is around it and is not a piece of it.
+                }
             }
 
             return 0;
@@ -458,7 +463,7 @@ internal sealed class MachinePlan
                 return known;
             }
 
-            var index = movers.TryGetValue(entity, out var own) ? own : depth < 64 && _document.GroupOf(entity) is { } group ? Body(group, depth + 1) : 0;
+            var index = movers.TryGetValue(entity, out var own) ? own : _document.Registry.Has<Loose>(entity) ? 0 : depth < 64 && _document.GroupOf(entity) is { } group ? Body(group, depth + 1) : 0;
             bodyOf[entity] = index;
             return index;
         }

@@ -81,3 +81,9 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machine
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machines --engines 200
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machines --engines 1 --lamps 4
 ```
+
+Pictures of a level that runs, exact steps of its own clock, however long each takes. `--level` is a file with operations as JSON:
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --film-run folder --level level.json --seconds 10 --rate 30
+```
