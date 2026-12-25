@@ -122,6 +122,8 @@ One step of the level, on average over five seconds of its time. There are 120 s
 |---|---|---|---|---|---|
 | `engine` | 0.47 ms | 0.09 ms | 0.13 ms | 9.9 s, 4.9 s | 60, 1.00; 60, 1.00 |
 | `springs-and-flywheel` | 13.9 ms | 2.1 ms | 0.81 ms | 1.6 s, 1.8 s | 60, 0.50; 60, 1.00 |
+| `cart-on-a-hill`, rolls freely | 24.3 ms | 5.6 ms | 3.2 ms | 1.6 s, 1.9 s | 59, 0.58; 60, 0.85 |
+| `cart-with-a-motor`, rolls freely | 9.6 ms | 1.9 ms | 1.2 ms | 1.6 s, 1.8 s | 57, 0.53; 60, 0.97 |
 | 50 loose boxes | 0.70 ms | 0.30 ms | 0.11 ms | 1.4 s, 1.7 s | 60, 0.97; 60, 1.00 |
 | `bricks-and-dominoes`, 135 loose | 9.3 ms | 4.6 ms | 1.4 ms | 2.1 s, 2.0 s | 54, 0.50; 60, 0.72 |
 | `drums`, with scripts | 0.95 ms | 0.31 ms | 0.18 ms | 1.5 s, 1.9 s | 60, 1.00; 60, 1.00 |
@@ -137,10 +139,14 @@ The last two columns are interpreted first, then compiled ahead. `engine` opens 
 |---|---|---|
 | Scripts and what they make (`drums`, `world`) | the same to the last bit | the same to the last bit |
 | Machines (`engine`, `springs-and-flywheel`) | all but one part to the last bit, that one within 10⁻¹³ m | as interpreted |
+| Machines that roll freely (`cart-on-a-hill`) | the same place within 10⁻⁹ m for three seconds. **Then another result**: the cart meets a stack of crates, and some of them lie many metres away | another result |
 | Loose things | the same to the last bit | **another result.** 50 boxes: up to 0.35 m apart. A wall that is knocked over: some bricks lie many metres away |
 
-The last one is because of SIMD, which has to be off when the page is compiled ahead. BepuPhysics adds up in another order then, and what falls over ends elsewhere.
-A desktop with `DOTNET_EnableHWIntrinsic=0` has exactly the places of that page, to the last bit. The page itself gives the same each time.
+In machines something small is different from the first quarter of a second on. The likely reason is the sine and the other functions that .NET takes from the system: a page has other
+ones, which round the last digit another way. Where many things push each other, it grows until something falls to the other side. This reason is not proven.
+
+Loose things differ because of SIMD, which has to be off when the page is compiled ahead. BepuPhysics adds up in another order then, and what falls over ends elsewhere.
+A desktop with `DOTNET_EnableHWIntrinsic=0` has exactly the places of the loose things in that page, to the last bit. The page itself gives the same each time.
 
 ### What modules still do that a page cannot
 
