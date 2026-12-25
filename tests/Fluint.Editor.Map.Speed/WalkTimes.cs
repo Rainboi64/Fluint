@@ -38,6 +38,7 @@ internal static class WalkTimes
                               + ", debug build"
 #endif
             );
+            lab.Workspace.Current = lab.Document;
             var map = new MapController(lab.Workspace, lab.Get<ILevelEditor>(), lab.Get<ILevelDocuments>(), lab.Get<ISolidTriangulator>(), () => [new SelectTool()]);
             var input = new ScriptedInput();
             var view = map.State.FindView(LevelViews.NameOf(LevelView.Perspective))!;
@@ -49,6 +50,11 @@ internal static class WalkTimes
                 Frame();
                 Thread.Sleep(1);
             } while (map.Scene.IsWaiting);
+
+            if (map.Document != lab.Document || map.Scene.Objects.Count() != lab.Document.Objects().Count)
+            {
+                throw new InvalidOperationException("The map editor shows another level.");
+            }
 
             Time("nothing", _ => { });
             Time("the mouse moves", Look);
