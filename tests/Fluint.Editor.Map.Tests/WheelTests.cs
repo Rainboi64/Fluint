@@ -106,6 +106,85 @@ public sealed class WheelTests : IDisposable
     }
 
     [Fact]
+    public void TheKeyOnceMoreTurnsThePage_AndBack()
+    {
+        OneMore.HasPage = true;
+        try
+        {
+            _lab.Move(Free);
+            foreach (var expected in new[] { "block", "page", "block", "page" })
+            {
+                (Map.State.Tool, OneMore.HasRun) = ("select", false);
+                Hold();
+                LetGo(); // In the middle: nothing happens.
+                Assert.False(Wheel.IsOpen);
+                Assert.Equal(("select", false), (Map.State.Tool, OneMore.HasRun));
+                if (expected == "page")
+                {
+                    Hold();
+                    _lab.Frame(20);
+                    _lab.Move(Free + new Vector2(0, -80));
+                    LetGo();
+                    Assert.True(OneMore.HasRun);
+                }
+                else
+                {
+                    Hold();
+                    LetGo();
+                    Hold();
+                    _lab.Frame(20);
+                    _lab.Move(Free + new Vector2(0, -80));
+                    LetGo();
+                    Assert.Equal(("block", false), (Map.State.Tool, OneMore.HasRun));
+                }
+
+                _lab.Move(Free);
+                _lab.Frame(60);
+            }
+
+            // Later it is a new wheel, on the first page.
+            Hold();
+            LetGo();
+            _lab.Frame(60);
+            OneMore.HasRun = false;
+            Hold();
+            _lab.Move(Free + new Vector2(0, -80));
+            LetGo();
+            Assert.False(OneMore.HasRun);
+        }
+        finally
+        {
+            OneMore.HasPage = false;
+        }
+    }
+
+    [Fact]
+    public void AClickOnTheLineTurnsThePageToo()
+    {
+        OneMore.HasPage = true;
+        try
+        {
+            _lab.Move(Free);
+            OneMore.HasRun = false;
+            Hold();
+            _lab.Frame(20);
+            var line = Free + new Vector2(0, 122 + 20);
+            _lab.Move(line);
+            _lab.Click(line);
+            Assert.True(Wheel.IsOpen);
+            _lab.Frame(20);
+            _lab.Move(line + new Vector2(0, -80));
+            LetGo();
+            Assert.True(OneMore.HasRun);
+            Assert.Equal("select", Map.State.Tool);
+        }
+        finally
+        {
+            OneMore.HasPage = false;
+        }
+    }
+
+    [Fact]
     public void EscGivesUp_AndDoesNothingElse()
     {
         Box();
@@ -282,8 +361,17 @@ public sealed class WheelTests : IDisposable
 /// <summary>A slice of a module, in a place that corners leave free. It goes wrong when it is chosen.</summary>
 public sealed class OneMore : IMapSlices
 {
+    public static bool HasPage { get; set; }
+
+    public static bool HasRun { get; set; }
+
     public IReadOnlyList<WheelSlice> Of(IMapContext context)
     {
+        if (HasPage)
+        {
+            return [new WheelSlice("paged", WheelPlace.Up, "Paged", () => HasRun = true) { Page = new WheelPage("a-page", "Others") }];
+        }
+
         return context.Session.Selection.Editing == ElementKind.Corners ? [new WheelSlice("more", WheelPlace.Down, "More", () => throw new InvalidOperationException("no"))] : [];
     }
 }

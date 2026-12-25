@@ -228,74 +228,13 @@ public abstract class OneClickTool : MachineTool
             painter.Line(motion.Moved(from).ToVector3(), motion.Moved(to).ToVector3(), color, 1);
         }
 
-        var reach = lines.Lines.Count == 0 ? 0 : lines.Lines.Max(line => Math.Max(Away(line.From), Away(line.To)));
-        if (guess.Kind == JointKind.Slider)
-        {
-            DrawStraight(painter, guess, Math.Max(reach + 14 * perPoint, 36 * perPoint));
-        }
-        else
-        {
-            DrawBent(painter, guess, Math.Max(reach + 10 * perPoint, 20 * perPoint));
-        }
+        var reach = lines.Lines.Count == 0 ? 0 : lines.Lines.Max(line => Math.Max(MotionArrow.Away(guess.Kind, guess.At, guess.Axis, line.From), MotionArrow.Away(guess.Kind, guess.At, guess.Axis, line.To)));
+        MotionArrow.Draw(painter, guess.Kind, guess.At, guess.Axis, reach, Verb != MachineVerb.Motor, ThemeColor.Pending);
 
         if (guess.On is { } on && document.BoundsOf(on) is { } box && painter.View.TryToScreen(guess.At.ToVector3(), out var at) && painter.View.Id == context.View.Id && box.Size.Length() > 0)
         {
             painter.Label(at + new Vector2(0, -16), Texts.Text("on", "{0} on {1}", document.NameOf(guess.Part), document.NameOf(on)), ThemeColor.Text);
         }
-
-        double Away(Double3 point)
-        {
-            return guess.Kind == JointKind.Slider ? Math.Abs(Double3.Dot(point - guess.At, guess.Axis)) : Double3.Cross(point - guess.At, guess.Axis).Length;
-        }
-    }
-
-    // The way a motor turns: counter-clockwise when the axis points at you. What turns freely goes both ways.
-    private void DrawBent(IMapPainter painter, JointGuess guess, double radius)
-    {
-        const int sides = 18;
-        const double bend = 1.9;
-        var (u, v) = PolygonMath.PlaneAxes(guess.Axis);
-        var axis = guess.Axis * (24 * painter.View.MetresPerPoint(guess.At.ToVector3()));
-        painter.Line((guess.At - axis).ToVector3(), (guess.At + axis).ToVector3(), ThemeColor.Pending, 1.5f);
-        for (var i = 0; i < sides; i++)
-        {
-            painter.Line(On(i), On(i + 1), ThemeColor.Pending, 2.5f);
-        }
-
-        DrawTip(painter, On(sides - 1), On(sides));
-        if (Verb != MachineVerb.Motor)
-        {
-            DrawTip(painter, On(1), On(0));
-        }
-
-        Vector3 On(int side)
-        {
-            var (sin, cos) = Math.SinCos(0.6 + side * bend / sides);
-            return (guess.At + (u * cos + v * sin) * radius).ToVector3();
-        }
-    }
-
-    private void DrawStraight(IMapPainter painter, JointGuess guess, double length)
-    {
-        var (from, to) = ((guess.At - guess.Axis * length).ToVector3(), (guess.At + guess.Axis * length).ToVector3());
-        painter.Line(from, to, ThemeColor.Pending, 2.5f);
-        DrawTip(painter, from, to);
-        if (Verb != MachineVerb.Motor)
-        {
-            DrawTip(painter, to, from);
-        }
-    }
-
-    private static void DrawTip(IMapPainter painter, Vector3 from, Vector3 to)
-    {
-        if (!painter.View.TryToScreen(from, out var back) || !painter.View.TryToScreen(to, out var tip) || Vector2.Distance(back, tip) < 0.5f)
-        {
-            return;
-        }
-
-        var way = Vector2.Normalize(tip - back);
-        var side = new Vector2(-way.Y, way.X);
-        painter.Triangle(tip + way * 8, tip - way * 2 + side * 5, tip - way * 2 - side * 5, ThemeColor.Pending);
     }
 }
 

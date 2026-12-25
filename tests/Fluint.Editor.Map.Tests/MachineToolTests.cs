@@ -366,4 +366,102 @@ public sealed class MachineToolTests : IDisposable
             _map.Frame();
         }
     }
+
+    // The page of the wheel for machines, opened where the mouse is.
+    private Dictionary<string, Fluint.Layer.UI.Panels.WheelSlice> Wheel(Vector3? at)
+    {
+        var packet = _map.Host.Packet;
+        IReadOnlyList<IMapSlices> slices = [new EditSlices(), new MachineSlices(packet.GetSingleton<IJointFinder>(), packet.GetSingleton<IMatter>(), packet.GetSingleton<IRoundEdges>())];
+        _map.Map.Slices = () => slices;
+        _map.Input.MouseLocation = _map.On(Front, at ?? new(-5, 3, 0));
+        _map.Frame(2);
+        return _map.Map.WheelOf(_map.Map.State.ActiveView).Where(slice => slice.Page?.Id == "machine").ToDictionary(slice => slice.Id);
+    }
+
+    [Fact]
+    public void OnTheWheelAMotorNeedsNoClick()
+    {
+        var steps = Steps;
+        var wheel = Wheel(new(0.3f, 0.1f, 0.2f));
+        Assert.Equal("Up motor, UpRight hinge, Right slider, DownRight spring, Down loose, DownLeft cable, Left gears", string.Join(", ", wheel.Values.OrderBy(slice => slice.Place).Select(slice => $"{slice.Place} {slice.Id}")));
+        wheel["motor"].Run();
+        _map.Frame();
+        Assert.Equal((JointKind.Hinge, "wheel", "post"), Tell(Assert.Single(Joints)));
+        Assert.Equal("select", _map.Map.State.Tool);
+        Assert.Contains("30 rpm", Drawn().Texts);
+        Assert.NotNull(Wheel(new(0.3f, 0.1f, 0.2f))["slider"].Problem);
+        UndoIsOneStep(steps);
+        // J goes on with what the wheel was used for.
+        Wheel(new(0.3f, 0.1f, 0.2f))["hinge"].Run();
+        _map.Press(Key.J);
+        Assert.Equal("hinge", _map.Map.State.Tool);
+    }
+
+    [Fact]
+    public void TheWheelIsForWhatIsSelected_WhenTheMouseIsOnNothing()
+    {
+        _map.Session.Selection = LevelSelection.Of(Id("crate"));
+        Wheel(null)["spring"].Run();
+        Assert.Equal((JointKind.Slider, "crate", "floor"), Tell(Assert.Single(Joints)));
+        _map.Session.Selection = LevelSelection.Empty;
+        Wheel(null)["loose"].Run();
+        _map.Frame();
+        Assert.Equal("loose", _map.Map.State.Tool);
+    }
+
+    [Fact]
+    public void GearsFromTheWheelBeginWithTheWheelUnderTheMouse()
+    {
+        Wheel(new(1.7f, 0.1f, 0.2f))["gears"].Run();
+        _map.Frame();
+        Assert.Contains("large: now click the other wheel", _map.Map.Hint);
+        _map.Click(Front, new(2.8f, 0, 0.2f));
+        Assert.Equal(3, Joints.Count);
+    }
+
+    [Fact]
+    public void WhereItCannotKnow_ItAsksForASecondClick()
+    {
+        // Held by two things at the same time, which are not one: about the same axis, but each would move it differently.
+        _map.Box("beam", new(-1, 1, -0.2f), new(1, 1.2f, 0.2f));
+        var guess = _map.Host.Packet.GetSingleton<IJointFinder>().Find(_map.Document, new JointQuestion(_map.Document.FindByName("wheel").Single()));
+        Assert.True(guess!.IsSure);
+        Take("motor");
+        _map.Input.Press(Key.LeftShift);
+        _map.Click(Front, new(0.3f, 0.1f, 0.2f));
+        _map.Input.Release(Key.LeftShift);
+        Assert.Empty(Joints);
+        Assert.Contains("wheel: now click what it sits on", _map.Map.Hint);
+        _map.Click(Front, new(0.8f, 1.1f, 0.2f));
+        Assert.Equal((JointKind.Hinge, "wheel", "beam"), Tell(Assert.Single(Joints)));
+    }
+
+    [Fact]
+    public void TheToolsAreInTheView_AndTheSameOneAgainPutsItDown()
+    {
+        IReadOnlyList<IMapOverlay> overlays = [new ToolStrip()];
+        _map.Map.Overlays = () => overlays;
+        _map.Frame(2);
+        var view = _map.Of(LevelView.Perspective);
+        var from = _map.Map.State.Panes[view].Position;
+        void Press(float x, float y)
+        {
+            _map.Input.MouseLocation = from + new Vector2(x, y);
+            _map.Frame();
+            _map.Input.Press(MouseButton.Left);
+            _map.Frame();
+            _map.Input.Release(MouseButton.Left);
+            _map.Frame();
+        }
+
+        Press(20, 52);
+        Assert.Equal("motor", _map.Map.State.Tool);
+        Press(20, 52 + 26);
+        Assert.Equal("hinge", _map.Map.State.Tool);
+        Press(20, 52 + 26);
+        Assert.Equal("select", _map.Map.State.Tool);
+        var paper = new OthersTests.Paper(_map.Map.ViewOf(view)!) { Pointer = new Vector2(20, 52) };
+        _map.Map.Draw(paper);
+        Assert.Contains(paper.Texts, text => text.StartsWith("Makes it turn", StringComparison.Ordinal));
+    }
 }

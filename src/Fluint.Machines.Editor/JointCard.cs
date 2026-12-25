@@ -10,6 +10,7 @@ using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
@@ -67,10 +68,12 @@ public sealed class JointCard(ILocalizationManager? texts = null) : IMapOverlay
             return null;
         }
 
-        var lines = new List<Line> { new(LineKind.Title, "title", document.NameOf(part), texts.NameOf(joint.Kind)) };
+        var (isDriven, hasMotor, hasSpring) = (joint.Kind is JointKind.Hinge or JointKind.Slider, document.Registry.Has<Motor>(entity), document.Registry.Has<JointSpring>(entity));
+        // By the name of the tool that somebody has clicked with.
+        var what = hasMotor ? texts.TitleOf(MachineVerb.Motor) : hasSpring ? texts.TitleOf(MachineVerb.Spring) : texts.NameOf(joint.Kind);
+        var lines = new List<Line> { new(LineKind.Title, "title", document.NameOf(part), what) };
         var on = _asksFor == id ? texts.Text("card.asks", "Click what it sits on") : texts.Text("card.on", "on {0}", document.Registry.TryGetEntity(joint.On, out var other) ? document.NameOf(other) : texts.Text("level", "the level"));
         lines.Add(new Line(LineKind.On, "on", on));
-        var isDriven = joint.Kind is JointKind.Hinge or JointKind.Slider;
         if (document.Registry.TryGet<Motor>(entity, out var motor))
         {
             lines.Add(new Line(LineKind.Number, "speed", texts.Text("card.speed", "Speed"), Number(Math.Abs(motor.Speed), joint.Kind == JointKind.Hinge ? "rpm" : "m/s")));
@@ -81,7 +84,7 @@ public sealed class JointCard(ILocalizationManager? texts = null) : IMapOverlay
             lines.Add(new Line(LineKind.Number, "stiffness", texts.Text("card.stiff", "How stiff"), Number(spring.Stiffness, joint.Kind == JointKind.Hinge ? "N·m/°" : "N/m")));
         }
 
-        if (isDriven && motor == default && spring == default)
+        if (isDriven && !hasMotor && !hasSpring)
         {
             lines.Add(new Line(LineKind.Note, "free", joint.Kind == JointKind.Hinge ? texts.Text("card.turns", "Turns freely") : texts.Text("card.slides", "Slides freely")));
         }
@@ -281,6 +284,7 @@ public sealed class JointCard(ILocalizationManager? texts = null) : IMapOverlay
             return;
         }
 
+        DrawWay(context.Document, painter, card);
         var hot = painter.Pointer is { } pointer ? At(card, pointer) : null;
         painter.Fill(card.From, card.From + card.Size, ThemeColor.Raised, 0.95f, 4);
         for (var i = 0; i < card.Lines.Count; i++)
@@ -341,6 +345,22 @@ public sealed class JointCard(ILocalizationManager? texts = null) : IMapOverlay
         {
             painter.Label(card.From + new Vector2(Width / 2, card.Size.Y + 12), texts.Text("card.on.hint", "Click to choose what it sits on"), ThemeColor.Text);
         }
+    }
+
+    // The way it will go at Play. While it runs everybody sees it.
+    private static void DrawWay(LevelDocument document, IMapPainter painter, Card card)
+    {
+        if (document.Motion.State != MotionState.Stopped || !document.Registry.TryGet<Motor>(card.Joint, out var motor) || motor.Speed == 0
+            || !document.Registry.TryGetEntity(document.Registry.Get<Joint>(card.Joint).Part, out var part))
+        {
+            return;
+        }
+
+        var pose = document.PoseOf(card.Joint);
+        var (at, axis) = ((Double3)pose.Position, pose.DirectionToWorld(new Double3(0, 1, 0)).Normalized() * Math.Sign(motor.Speed));
+        var reach = document.BoundsOf(part)?.Corners().Max(corner => MotionArrow.Away(card.Kind, at, axis, corner)) ?? 0;
+        // A box around something round goes farther out than the round thing.
+        MotionArrow.Draw(painter, card.Kind, at, axis, card.Kind == JointKind.Slider ? reach : reach * 0.8, false, ThemeColor.Accent);
     }
 
     private static string Fit(ICanvas canvas, string text, float width)
