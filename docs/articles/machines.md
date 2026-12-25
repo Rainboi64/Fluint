@@ -21,12 +21,13 @@ Without anything round, a straight edge or the face under the mouse gives the ax
 | | |
 |---|---|
 | Play, Pause, Stop | at the top of the 3D view as soon as the level has a joint, and in the panel "Machine". In [Render](view-looks.md#the-finished-picture) they come when the mouse is near |
-| Move a machine by hand | drag a part with the tool Joint. Everything that is joined goes along |
+| Pull and throw a machine | while it plays, drag a part with Select or with Joint. [Time goes on](#a-hand-on-a-running-machine), and letting go throws it |
+| Move a machine by hand | while it is stopped or paused, drag a part with the tool Joint. Everything that is joined goes along, to an exact place |
 | Select a joint | click its mark with the Select tool, easiest in the look [Blueprint](view-looks.md), or its name in "Objects" or "Machine" |
 | Change it | in Details: motor and how strong it is, limits, teeth, wheels. "Move to" turns the machine to an angle |
 | Remove it | `Delete` |
 
-With the Select tool a drag changes the level, as always.
+While the level is stopped or paused, a drag with the Select tool changes the level, as always.
 
 ## Joints
 
@@ -69,6 +70,29 @@ While it runs, Details, the panel "Machine", `machine-status` and `machine-read`
 
 A script or a program that sets the speed of a motor does not make it stronger. It gets to the new speed as fast as its strongest force allows.
 
+## A hand on a running machine
+
+While the level plays, you can take everything that moves: a crank, a pendulum, a [loose crate](loose-things.md), and what a script has made and let fall. Drag it with Select or with Joint, in any view and any look, also in [Render](view-looks.md#the-finished-picture). Time never stops for that, and nothing in the level changes.
+
+- **It is held at the point under the mouse.** A line shows where. In a flat view this point is as deep as the middle of the thing.
+- **Letting go throws it.** The point leaves with the speed that the mouse had in the last 0.07 seconds. A mouse that has rested throws nothing. On joints the point gets what they allow: a wheel spins, a slider slides, and everything that is joined goes along.
+- **Not faster than 25 m/s and ten turns a second**, so that nothing comes through a wall.
+- A click without a drag still selects.
+
+What happens then depends on the machine:
+
+| | While it is held | After letting go |
+|---|---|---|
+| It feels its [weight](#weight-and-forces) | the hand is one force among the others. Stops and loose things push back, and a motor with a strongest force works against it | it goes on with its speed, its weight and its motors |
+| It has an exact motor | the motor lets go | the motor brings it back to its own speed smoothly, in one second. From then on it is exact again |
+| Nothing drives it | | it coasts and comes to rest. After 1.5 seconds a third of the speed is left |
+
+The end of a joint stops a thrown machine and does not pause the run. When an exact motor has its speed back and then presses against that end, it pauses and says why, as always.
+
+All these numbers are in one place, `HandFeel` in `Fluint.Layer`.
+
+What puts a machine exactly somewhere still pauses the run: `machine-drive`, and `IMachines.Drive` and `Drag` for programs. An exact place has no speed that anything could go on with.
+
 ## While it runs
 
 - Time goes in steps of 1/120 s, however fast pictures are drawn. **The same run always gives the same result.** On a slow computer the machine gets slower, not less exact.
@@ -103,7 +127,8 @@ A hinge without `at` and `axis` goes where both parts have something round on on
 | `machine-run --to 10` | Write | to an exact time, as fast as the computer can. Or `--for 2.5` from now |
 | `machine-read <joint>` | Read | the exact angle or place, the speed and the forces. With `--object crate` where an object is now |
 | `machine-keep` | Write | writes where the [loose things](loose-things.md) lie, and [what scripts have done](shared-values.md#play-stop-and-keeping-it), into the level |
-| `machine-drive <joint> <value>` | Write | turns the joint to an angle or moves it to a place, and everything else along |
+| `machine-drive <joint> <value>` | Write | turns the joint to an angle or moves it to a place, and everything else along. Pauses the run |
+| `machine-fling <object> --speed 0 4 0` | Write | [throws](#a-hand-on-a-running-machine) a part, a loose thing or what a script has made, while the run goes on. `--at` says at which point |
 | `machine-speed <joint> <speed>` | Write | another speed until Stop, without changing the level |
 
 `level-picture` shows the parts where they are now. `level-check` has the problems of joints too: gears that are too far apart for their teeth, joints with a missing part, and joints that hold each other so that nothing can turn, and parts without a weight in a machine that needs it.
@@ -118,7 +143,8 @@ A hinge without `at` and `axis` goes where both parts have something round on on
 runner.RunTo(level, 10);                            // Ten seconds, as fast as the computer can.
 var angle = machines.Read(level, crank).Value;      // In degrees.
 machines.SetSpeed(level, crank, 30);                // Until Stop; the level still says 60.
-machines.Drive(level, crank, 90);                   // By hand.
+machines.Drive(level, crank, 90);                   // To an exact place. Time stands still.
+hand.Fling(level, level.Motion.MoverOf(wheel)!.Value, rim, new Vector3(0, 4, 0));   // And this goes on.
 runner.Stop(level);                                 // Everything is back in its place.
 ```
 
@@ -128,6 +154,7 @@ runner.Stop(level);                                 // Everything is back in its
 | `IMatter` | how heavy something is, where its middle is and how hard it is to turn |
 | `ILevelRunner` | the clock: Play, Pause, Stop, for machines, [loose things](loose-things.md) and [scripts on objects](scripts.md#on-objects-and-in-prefabs) |
 | `IMachines` | moves, reads and checks |
+| `ILevelHand` | holds, lets go and throws whatever runs. It writes that into `LevelMotion`, and each mover does it for its own parts, so a hand holds on when a module is replaced |
 | `LevelMotion`, in `LevelDocument.Motion` | where the parts are now. Whoever shows a level asks it: `PoseOf(entity, atRest)` |
 | `IRoundEdges` | finds round edges, holes and teeth in a block |
 
@@ -149,7 +176,7 @@ When there are more joints than are needed, such as two rails for one drawer, th
 
 The equations of motion are written in the same one number per joint, together with the mass, the middle and the inertia of each part. So gears keep their ratio and nothing drifts here either: only how fast the numbers change is calculated from forces. A step has four parts, each with the method of Runge and Kutta.
 
-What works suddenly or only up to a limit is found for all at once in each of those parts: motors with a strongest force, friction, stops, and the points where loose things touch a machine. (*A mixed linear complementarity problem.*) So a crate that meets a wall stops the motor behind it in the same moment, and not one step later.
+What works suddenly or only up to a limit is found for all at once in each of those parts: motors with a strongest force, friction, stops, hands, and the points where loose things touch a machine. (*A mixed linear complementarity problem.*) So a crate that meets a wall stops the motor behind it in the same moment, and not one step later.
 
 From the tests:
 
@@ -162,6 +189,15 @@ From the tests:
 | Arm that a weak motor lifts | stands at 30° | 30.1° |
 | Gears 10:40 and 40:10 | 19.62 and 313.92 N·m | the same |
 | Lift with one crate and with four | 2040.48 and 2275.92 N | the same |
+
+### With a hand
+
+A hand is a spring with a strongest force, at one point of one part, and a throw is one push that gives this point its speed. Both are solved together with the stops and everything that touches. A machine without weight is calculated in the same way as long as somebody has it, only without gravity. Its motors then get their speed back along a smooth curve, and at the end of that they count from where they are.
+
+| A mouse that goes for 0.08 s with | 2 m/s | 5 m/s | 10 m/s |
+|---|---|---|---|
+| a loose crate leaves with | 1.94 | 4.94 | 9.94 |
+| the point on a wheel, which turns away from the direction of the mouse meanwhile | 1.98 | 4.80 | 8.64 |
 
 ### Why not a physics library
 

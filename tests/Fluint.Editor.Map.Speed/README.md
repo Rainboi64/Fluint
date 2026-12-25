@@ -115,6 +115,7 @@ Pictures of a level that runs, exact steps of its own clock, however long each t
 
 ```bash
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --film-run folder --level level.json --seconds 10 --rate 30
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --film-hand folder        # a hand flings the crank of the sample engine and a crate
 ```
 
 `--near 100` shows all of the level, and 160, unless said, is nearer: percent.
