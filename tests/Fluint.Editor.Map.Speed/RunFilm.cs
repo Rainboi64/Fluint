@@ -90,7 +90,7 @@ internal static class RunFilm
     {
         LookPictures.Open(lab, first, 0);
         lab.Get<ILevelRunner>().RunTo(lab.Document, seconds);
-        lab.Do(KeepRequest.For(lab.Document));
+        lab.Do(KeepRequest.For(lab.Document, lab.Get<ILevelScripts>()));
         lab.Get<ILevelRunner>().Stop(lab.Document);
         lab.Do(File.ReadAllText(then));
         lab.Get<ILevelDocuments>().Save(lab.Document, file, true);

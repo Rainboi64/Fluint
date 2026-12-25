@@ -621,7 +621,7 @@ internal sealed partial class PlayStage : IPlayStage
         if (pieces.Length == 1)
         {
             var piece = pieces[0];
-            if (item.Material != MaterialOf(piece) && !piece.IsPoint)
+            if (item.Material != (origin?.AtRest.Material ?? item.Material) && !piece.IsPoint)
             {
                 piece = piece with { Solid = piece.Solid!.WithFaces(face => face with { Material = item.Material }) };
             }
