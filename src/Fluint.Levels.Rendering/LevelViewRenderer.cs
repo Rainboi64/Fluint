@@ -19,7 +19,7 @@ namespace Fluint.Levels.Rendering;
 ///     The flat views follow the rules of technical drawings: thick dark lines are visible, thin light ones are
 ///     behind something. With a section, only what is visible is drawn and the cut is dark.
 /// </remarks>
-public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulator triangulator, IMaterialPalette palette, IMaterialImages? images = null) : ILevelViewRenderer
+public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulator triangulator, IMaterialPalette palette, IMaterialImages? images = null, IMaterialScripts? scripts = null) : ILevelViewRenderer
 {
     // Surfaces and edges are drawn twice as large and then scaled down, which smooths slanted lines.
     private const int Oversampling = 2;
@@ -72,7 +72,14 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
 
     private SceneMaterial Look(LevelDocument document, string material, List<string> notes)
     {
+        var script = scripts?.Load(material); // First, because its colour on the whole is known then.
+        notes.AddRange((scripts?.ProblemsOf(material) ?? []).Where(problem => problem.IsError).Take(1).Select(problem => $"{material}: {(problem.Box.Length > 0 ? $"{problem.Box}: " : "")}{problem.Message}"));
         var color = ColorFrom(palette.ColorOf(document, material));
+        if (script != null)
+        {
+            return new SceneMaterial(color, ColorFrom(palette.TintOf(document, material)), Script: (points, looks) => scripts!.Calculate(material, points, looks));
+        }
+
         if (images?.Load(material) is not { } image)
         {
             return new SceneMaterial(color, color);
@@ -130,6 +137,8 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
                     : color => color.Mix(Color.White, options.Section == null ? 0.55f : 0.25f));
             }
         }
+
+        rasterizer.FinishScripts();
     }
 
     // Each of the six directions gets its own brightness, so that neighbouring faces of a box always differ.

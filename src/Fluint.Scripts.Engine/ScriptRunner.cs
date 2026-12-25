@@ -32,9 +32,10 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
     private readonly IFlowPlayer _player;
     private readonly IFlowScheduler _scheduler;
     private readonly ScriptFinder _scripts;
+    private readonly IScriptShaders? _shaders;
 
     public ScriptRunner(IScriptChecker checker, IScriptFormat format, IFlowPlayer player, IFlowScheduler scheduler, IVirtualFileSystem? project = null, ILocalizationManager? language = null,
-        IConfigurationManager? configuration = null, IFlowCalculator? calculator = null)
+        IConfigurationManager? configuration = null, IFlowCalculator? calculator = null, IScriptShaders? shaders = null)
     {
         _scripts = new ScriptFinder(checker, format, project, configuration);
         _calculator = calculator;
@@ -42,6 +43,7 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
         _language = language;
         _player = player;
         _scheduler = scheduler;
+        _shaders = shaders;
     }
 
     public IReadOnlyList<ScriptBoxInfo> GetBoxes()
@@ -72,6 +74,12 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
         ArgumentNullException.ThrowIfNull(script);
         var limits = _scripts.LimitsOf(null);
         var program = _scripts.Compile(path, script, limits, [], out var problems);
+        if (program?.Script.Surface >= 0 && _shaders != null)
+        {
+            _shaders.Compile(program.Script, out var others);
+            return [.. others, .. problems];
+        }
+
         var takes = program?.Events.SelectMany(one => one.Event.Grows).Distinct().Order().ToList() ?? [];
         if (takes.Count == 0 || _calculator == null)
         {
@@ -133,28 +141,11 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
     /// <summary>What was set from outside has to fit, before anything is started.</summary>
     private static void CheckSettings(FlowStart start, ScriptDocument script)
     {
-        var known = script.Variables.Where(variable => variable.IsSetting).ToList();
         foreach (var (name, json) in start.Settings)
         {
-            var hint = known.Count == 0 ? "It has none." : $"It has {string.Join(", ", known.Select(setting => setting.Name))}.";
-            var variable = known.Find(setting => setting.Name == name) ?? throw new LevelEditException("no_setting", $"\"{start.Path}\" has no setting \"{name}\".", hint);
-            if (ScriptTypes.Find(variable.Type) is not { } type)
+            if (ScriptSettings.ProblemWith(start.Path, script, name, json) is { } problem)
             {
-                continue; // The check of the script says that.
-            }
-
-            var value = ScriptTypes.Read(type, json);
-            var number = value is double or int ? Convert.ToDouble(value, CultureInfo.InvariantCulture) : 0;
-            if (value == null || number < variable.Min || number > variable.Max)
-            {
-                var range = (variable.Min, variable.Max) switch
-                {
-                    ({ } least, { } most) => string.Create(CultureInfo.InvariantCulture, $" from {least} to {most}"),
-                    ({ } least, null) => string.Create(CultureInfo.InvariantCulture, $" of at least {least}"),
-                    (null, { } most) => string.Create(CultureInfo.InvariantCulture, $" of at most {most}"),
-                    _ => ""
-                };
-                throw new LevelEditException("invalid_setting", $"The setting \"{name}\" cannot be {json}.", $"It has to be {type.Expected}{range}.");
+                throw problem;
             }
         }
     }

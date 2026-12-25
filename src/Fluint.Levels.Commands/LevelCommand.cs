@@ -92,21 +92,22 @@ public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefa
     }
 
     /// <summary>
-    ///     For a command that needs the images of the level and runs on the caller's thread: waits for them here, so that the
+    ///     For a command that needs the images and scripts of the level and runs on the caller's thread: waits for them here, so that the
     ///     window goes on meanwhile, and does the rest on the main thread.
     /// </summary>
-    protected CommandResult WithImages(IMaterialImages? images, IMainThreadDispatcher? dispatcher, Func<CommandResult> execute)
+    protected CommandResult WithImages(IMaterialImages? images, IMainThreadDispatcher? dispatcher, Func<CommandResult> execute, IMaterialScripts? scripts = null)
     {
         if (dispatcher == null || dispatcher.IsMainThread)
         {
             return execute();
         }
 
-        if (images != null)
+        if (images != null || scripts != null)
         {
             foreach (var name in dispatcher.Invoke(() => MaterialFiles.NamesIn(Level)))
             {
-                images.Load(name);
+                images?.Load(name);
+                scripts?.Load(name);
             }
         }
 

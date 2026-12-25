@@ -10,6 +10,7 @@ using System.Linq;
 using Fluint.Layer;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -37,6 +38,12 @@ internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFl
         if (program == null)
         {
             return null;
+        }
+
+        if (program.Script.Surface >= 0)
+        {
+            throw new LevelEditException("script_is_material", $"\"{path}\" is a material, because it has a surface. It does not run on a level.",
+                $"Put it into the folder {MaterialFiles.Folder} and use its name on faces, or name it in a material: surface.script.");
         }
 
         if (program.Events.Count == 0)

@@ -92,6 +92,23 @@ public sealed class MaterialImages(LevelWorkspace workspace, IMaterials? materia
         return new MaterialImage(path, surface.Width, surface.Height, pixels, problem);
     }
 
+    public MaterialImage FindPicture(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        lock (Library.Gate)
+        {
+            var known = Look(path, false);
+            return new MaterialImage(path, 1, 1, known.Pixels, known.Problem);
+        }
+    }
+
+    public MaterialImage LoadPicture(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        var (pixels, problem, _) = Wait(path);
+        return new MaterialImage(path, 1, 1, pixels, problem);
+    }
+
     public MaterialImageFile? FileOf(string material, MaterialImageKind kind = MaterialImageKind.Color)
     {
         if (SurfaceOf(material) is not { } surface || PathOf(surface, kind) is not { } path || Wait(path) is not { Pixels: not null } known)

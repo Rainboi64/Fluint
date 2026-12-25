@@ -21,12 +21,12 @@ namespace Fluint.Levels.Commands;
     Access = CommandAccess.Read)]
 [CommandThread(CommandThread.Caller)]
 public sealed class LevelCheck(LevelWorkspace? workspace = null, ILevelChecker? checker = null, ILevelEditor? editor = null, IPrefabs? prefabs = null,
-    IMaterialImages? images = null, IMainThreadDispatcher? dispatcher = null)
+    IMaterialImages? images = null, IMainThreadDispatcher? dispatcher = null, IMaterialScripts? scripts = null)
     : LevelCommand<LevelCheck.Arguments>(workspace, prefabs)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        return WithImages(images, dispatcher, () => Check(arguments));
+        return WithImages(images, dispatcher, () => Check(arguments), scripts);
     }
 
     private CommandResult Check(Arguments arguments)

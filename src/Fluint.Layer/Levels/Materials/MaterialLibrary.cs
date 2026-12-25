@@ -88,13 +88,14 @@ public sealed class MaterialLibrary
 }
 
 /// <param name="Material">What was read.</param>
-/// <param name="File">The file as it was then, to see whether it has to be read again.</param>
+/// <param name="File">The file as it was then, to see whether it has to be read again. Without a size for one that is only a script.</param>
 /// <param name="ReadAt">When, in UTC.</param>
 /// <param name="Fingerprint">Of its content.</param>
 /// <param name="Entity">Its parts in <see cref="MaterialLibrary.Registry" />.</param>
 /// <param name="Files">The files it refers to, such as its image, and whether they were there.</param>
+/// <param name="Beside">The script with the same name, or null.</param>
 public sealed record KnownMaterial(Material Material, FileEntry File, DateTime ReadAt, string Fingerprint, Entity Entity,
-    IReadOnlyDictionary<string, bool> Files);
+    IReadOnlyDictionary<string, bool> Files, string? Beside = null);
 
 /// <summary>Files before and after a change; null where there was none.</summary>
 /// <param name="What">For the message, such as <c>the material "wood"</c>.</param>

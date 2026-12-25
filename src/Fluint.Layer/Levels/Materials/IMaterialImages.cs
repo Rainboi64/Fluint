@@ -40,6 +40,13 @@ public interface IMaterialImages : IModule
     /// <returns>Null when there is none, or it cannot be read; <see cref="Load" /> says why.</returns>
     MaterialImageFile? FileOf(string material, MaterialImageKind kind = MaterialImageKind.Color);
 
+    /// <summary>A picture of the project that no material names, as for a script that looks into it. Like <see cref="Find" /> it never waits.</summary>
+    /// <param name="path">Its file.</param>
+    MaterialImage FindPicture(string path);
+
+    /// <summary>Like <see cref="FindPicture" />, but waits until it is read.</summary>
+    MaterialImage LoadPicture(string path);
+
     /// <summary>What is wrong with the images that a level uses, in sentences, without what <see cref="IMaterials.ProblemsIn" /> says already.</summary>
     /// <param name="document">The level.</param>
     /// <param name="waits">Whether to wait for images that are not read yet. Otherwise they count as good.</param>

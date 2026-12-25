@@ -31,7 +31,7 @@ internal sealed class MaterialParts
             string? problem = null;
             try
             {
-                values = DescribedValues.Of(type);
+                values = name == MaterialSettings.Name ? null : DescribedValues.Of(type);
             }
             catch (ValueException exception)
             {
@@ -61,6 +61,19 @@ internal sealed class MaterialParts
         if (!_parts.TryGetValue(name, out var part))
         {
             return null; // Of a module that is not there. Nothing is wrong with the file.
+        }
+
+        if (name == MaterialSettings.Name)
+        {
+            try
+            {
+                return (part.Component, new MaterialSettings(SettingsIn(json).Aggregate(PropertyMap.Empty, (all, setting) => all.With(setting.Key, setting.Value))));
+            }
+            catch (LevelEditException exception)
+            {
+                problems.Add(exception.Message);
+                return null;
+            }
         }
 
         if (part.Values is not { } values || part.Info.Problem != null)
@@ -115,6 +128,30 @@ internal sealed class MaterialParts
             problems.Add($"The part \"{name}\" is not used: {exception.Message.TrimEnd('.')}.");
             return null;
         }
+    }
+
+    /// <summary>The values in the part <c>settings</c>, whatever they are called. Only a script knows whether they are right.</summary>
+    /// <exception cref="LevelEditException">It is not a group of values.</exception>
+    public static Dictionary<string, string> SettingsIn(string? json)
+    {
+        using var document = JsonDocument.Parse(json ?? "{}");
+        try
+        {
+            return document.RootElement.ValueKind == JsonValueKind.Object ? MaterialText.Values(document.RootElement).ToDictionary(item => item.Name, item => item.Value.GetRawText(), StringComparer.Ordinal)
+                : throw new FormatException("it is not a group of values");
+        }
+        catch (FormatException exception)
+        {
+            throw new LevelEditException("damaged_part", $"The part \"{MaterialSettings.Name}\" is not used: {exception.Message.TrimEnd('.')}.", "Correct it in the file, or remove the part.");
+        }
+    }
+
+    /// <summary>The script that a file names, or null.</summary>
+    public static string? ScriptIn(PropertyMap parts)
+    {
+        using var surface = JsonDocument.Parse(parts[MaterialSurface.Name] ?? "{}");
+        return surface.RootElement.ValueKind == JsonValueKind.Object && surface.RootElement.TryGetProperty("script", out var script) && script.ValueKind == JsonValueKind.String && script.GetString() is { Length: > 0 } path
+            ? path : null;
     }
 
     /// <summary>Changes a part of a file.</summary>
