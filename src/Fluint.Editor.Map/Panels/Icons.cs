@@ -33,6 +33,9 @@ internal static class Icons
 
     public static readonly PanelIcon Brush = new("brush", [Loop((8, -8), (0, 3), (-3, 0))]) { Areas = [Loop((-1, 4), (-4, 1), (-7, 4), (-8, 8), (-4, 7.5f))] };
 
+    /// <summary>Two squares with what they share filled.</summary>
+    public static readonly PanelIcon Combine = new("combine", [Square(-2.5f, -2.5f, 5), Square(2.5f, 2.5f, 5)]) { Areas = [Line((-2.5f, -2.5f), (2.5f, -2.5f), (2.5f, 2.5f), (-2.5f, 2.5f))] };
+
     /// <summary>What a field with a list has at its right end.</summary>
     public static readonly PanelIcon Open = new("open", [Line((-5, -2.5f), (0, 2.5f), (5, -2.5f))]);
 

@@ -143,7 +143,7 @@ internal sealed class ContactBook
         var deepest = float.MinValue;
         for (var i = 0; i < manifold.Count; i++)
         {
-            deepest = Math.Max(deepest, manifold.GetDepth(ref manifold, i));
+            deepest = Math.Max(deepest, manifold.GetDepth(i));
         }
 
         if (IsNoticing && manifold.Count > 0)
@@ -162,9 +162,7 @@ internal sealed class ContactBook
         }
 
         // Stiff, but slower than the parts of a step. What gets into something else on the way is not shot out of it.
-        // Between two convex shapes the library divides the friction by the number of contacts and multiplies it with the force of all of them together, so a
-        // box would slide four times as easily as it should.
-        return new PairMaterialProperties(friction * (manifold.Convex ? Math.Max(1, manifold.Count) : 1), 0.3f, new SpringSettings(90, 1));
+        return new PairMaterialProperties(friction, 0.3f, new SpringSettings(90, 1));
     }
 
     // Somebody can consist of several bodies, and a ground of many patches. It is one hit all the same, where it is hardest.
@@ -213,7 +211,7 @@ internal sealed class ContactBook
         var allowed = _inside[key];
         for (var i = 0; i < manifold.Count; i++)
         {
-            manifold.GetDepth(ref manifold, i) -= allowed;
+            TManifold.GetDepthReference(ref manifold, i) -= allowed;
         }
     }
 

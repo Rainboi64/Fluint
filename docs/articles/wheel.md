@@ -19,7 +19,7 @@ press, move, let go, without waiting for the picture.
 | right | Cylinder | Resize | Resize | Resize |
 | down right | Stairs | Copy | | Pull out |
 | down | Brush | Material | | Material |
-| down left | Light | Cut | Round (edges) | Fit image |
+| down left | Light | Cut, or Combine with several blocks | Round (edges) | Fit image |
 | left | Arch | Group | | Inset |
 | up left | [Walk](moving-around.md#walking) | Edit | | Delete |
 
@@ -29,6 +29,8 @@ What does not work just now is faint, and says why.
 - **Move, Turn, Resize, Pull out, Inset and Round** then follow the mouse, as after G, R, S, E, I and O. A click ends them, Esc takes them back.
 - **Material** opens a list at the mouse. With faces picked it is for those only.
 - **Cut** takes the block tool. Draw on the block, then move or scroll into it; a click cuts.
+- **Combine** joins the selected blocks, or leaves what they share, or takes one away from the other: scroll to choose, a click takes it. See
+  [Combining blocks](combine.md).
 - **Edit** opens the block in [Edit mode](edit-mode.md).
 
 While the right mouse button is down, Q flies down as before. While you type, it writes a Q. Beside the border of the window the wheel moves in, so that

@@ -13,6 +13,7 @@ using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Mathematics;
@@ -143,6 +144,45 @@ public sealed class MapActions(MapController map)
     {
         Draw("create_box");
         map.Say(map.Texts.Text("cut.how", "Draw on the block, then move or scroll down into it. A click cuts."));
+    }
+
+    /// <summary>Whether at least two blocks are selected.</summary>
+    public bool CanCombine => HasSelection && CombineTool.HasSeveral(map);
+
+    /// <summary>Takes the tool that makes one shape of several blocks. It shows the result before it is taken.</summary>
+    public void Combine(SolidCombining? how = null)
+    {
+        if (!map.CanWork() || map.Edit.Refuses())
+        {
+            return;
+        }
+
+        if (how is { } chosen)
+        {
+            CombineTool.SetHow(map, chosen);
+        }
+
+        map.State.Tool = CombineTool.ToolId;
+    }
+
+    public string TitleOf(SolidCombining how)
+    {
+        return how switch
+        {
+            SolidCombining.Join => map.Texts.Text("menu.join", "Join"),
+            SolidCombining.Overlap => map.Texts.Text("menu.overlap", "Overlap"),
+            _ => map.Texts.Text("menu.subtract", "Subtract")
+        };
+    }
+
+    public string WhatIs(SolidCombining how)
+    {
+        return how switch
+        {
+            SolidCombining.Join => map.Texts.Text("join.hint", "One block of all. The walls inside are gone."),
+            SolidCombining.Overlap => map.Texts.Text("overlap.hint", "Only what all of them share."),
+            _ => map.Texts.Text("subtract.hint", "Takes the others away from the block that was selected first. Scrolling chooses another one.")
+        };
     }
 
     /// <summary>Copies the selection one grid step to the side, where the copy can be seen and grabbed.</summary>
@@ -478,6 +518,9 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.OpenPrefab, OpenPrefab);
         yield return (MapKeys.DetachCopy, DetachCopy);
         yield return (MapKeys.MakePlain, MakePlain);
+        yield return (MapKeys.Join, () => Combine(SolidCombining.Join));
+        yield return (MapKeys.Overlap, () => Combine(SolidCombining.Overlap));
+        yield return (MapKeys.Subtract, () => Combine(SolidCombining.Subtract));
         yield return (MapKeys.Hide, HideSelection);
         yield return (MapKeys.ShowAll, ShowAll);
         yield return (MapKeys.Frame, Frame);
