@@ -13,9 +13,6 @@ namespace Fluint.Machines.Editor;
 
 internal static class JointIcons
 {
-    /// <summary>Two bars on one pin.</summary>
-    public static readonly PanelIcon Joint = new("joint", [Line((-8, 5), (0, 0), (7, 7)), Circle(3.2f), Line((8, -7), (2.4f, -2.2f))]);
-
     private static readonly PanelIcon Hinge = new("hinge", [Circle(6)]) { Areas = [Circle(1.8f)] };
     private static readonly PanelIcon Slider = new("slider", [Line((-8, 0), (8, 0)), Line((-5, -3), (-8, 0), (-5, 3)), Line((5, -3), (8, 0), (5, 3))]);
     private static readonly PanelIcon Fixed = new("fixed", [Line((-5, -5), (5, -5), (5, 5), (-5, 5), (-5, -5)), Line((-5, -5), (5, 5)), Line((-5, 5), (5, -5))]);
@@ -32,6 +29,31 @@ internal static class JointIcons
             JointKind.Gears => Gears,
             _ => Cable
         };
+    }
+
+    // Round and round, with a tip.
+    private static readonly PanelIcon Motor = new("motor", [Arc(6.5f, 30, 330), Line((9, -7), (5.8f, -3.2f), (1.2f, -4.6f))]) { Areas = [Circle(1.8f)] };
+    private static readonly PanelIcon Spring = new("spring", [Line((-8, 0), (-5.5f, 0), (-4, -5), (-1.5f, 5), (1.5f, -5), (4, 5), (5.5f, 0), (8, 0))]);
+    private static readonly PanelIcon Loose = new("loose", [Line((-4, -8), (4, -8), (4, 0), (-4, 0), (-4, -8)), Line((0, 2.5f), (0, 8)), Line((-3, 5), (0, 8), (3, 5))]);
+
+    public static PanelIcon Of(MachineVerb verb)
+    {
+        return verb switch
+        {
+            MachineVerb.Motor => Motor,
+            MachineVerb.Hinge => Hinge,
+            MachineVerb.Slider => Slider,
+            MachineVerb.Spring => Spring,
+            MachineVerb.Loose => Loose,
+            MachineVerb.Cable => Cable,
+            MachineVerb.Gears => Gears,
+            _ => Fixed
+        };
+    }
+
+    private static Vector2[] Arc(float radius, float from, float to)
+    {
+        return Line([.. Enumerable.Range(0, 17).Select(i => (from + (to - from) * i / 16) * System.MathF.PI / 180).Select(angle => (radius * System.MathF.Cos(angle), radius * System.MathF.Sin(angle)))]);
     }
 
     // From -10 to 10, with the middle of the icon at 0.

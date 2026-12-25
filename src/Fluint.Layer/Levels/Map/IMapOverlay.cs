@@ -38,6 +38,20 @@ public interface IMapOverlay : IModule
         return false;
     }
 
+    /// <summary>Whether scrolling at a point of <see cref="IMapContext.View" /> is for this and moves neither the view nor what the active tool makes.</summary>
+    bool TakesScroll(IMapContext context, Vector2 point)
+    {
+        return false;
+    }
+
+    /// <summary>It was scrolled where <see cref="TakesScroll" /> said so.</summary>
+    /// <param name="context">The editor.</param>
+    /// <param name="point">Where the mouse is.</param>
+    /// <param name="steps">As in <see cref="IMapContext.Scroll" />, and never 0.</param>
+    void Scroll(IMapContext context, Vector2 point, int steps)
+    {
+    }
+
     /// <summary>The left button was pressed where <see cref="TakesClick" /> said so.</summary>
     void Click(IMapContext context, Vector2 point)
     {
