@@ -4,7 +4,7 @@ A script is a program that is drawn: boxes joined by wires. It can make and move
 
 **White wires are order, coloured wires are values.** A box with a white wire does something, and then the next one does. A box without one only calculates, whenever somebody needs its result.
 
-> Scripts are going to replace [flows](flows.md). Until everything is moved over, both work side by side. This is the first stage: the language, its files and its commands. There is no drawing yet, and a script cannot be put on an object yet.
+> Scripts are going to replace [flows](flows.md). Until everything is moved over, both work side by side. The language, its files and commands, and [scripts on objects](#on-objects-and-in-prefabs) are there. The drawing comes next.
 
 ```
 script-boxes                    what a script can be built of
@@ -127,6 +127,7 @@ An input that has neither `set` nor `from` has its default. **Every setting of a
 | Event | |
 |---|---|
 | `start` | once |
+| `when`, `after`, `told`, `touched`, `held` | see [What happens to it](#what-happens-to-it) |
 | `beat` | on every beat, or with `every` after that many seconds. The first one is one beat after the start |
 | `every-cell-at-start`, `every-cell` | the same for every cell of the grid |
 | `every-block-at-start`, `every-block` | the same for every object of the level |
@@ -220,12 +221,116 @@ The compiler for .NET is in `Fluint.Scripts.Engine`. It makes one piece of machi
 
 ## On objects and in prefabs
 
-Not built yet. This is what the first stage was made for:
+An object or a group can have scripts. They run while the level plays, together with [machines](machines.md) and [loose things](loose-things.md): the same Play, Pause and Stop. **Nothing they do is ever in the level.** Stop puts everything back.
 
-- A component holds a list of scripts, each with its own values for settings. `FlowStart.Settings` is the same map.
-- One checked and compiled script serves all objects that have it. What differs is only the state: the variables, one set for each object or copy of a prefab.
-- A block in a script is a number that the run gives out (`ScriptBlock`), and not an entity. A thing inside of a copy is no entity, but it can have such a number: the copy together with what is in it. So a script can move the leaf of one door, and only there.
-- Moving goes through `IScriptChanges`, and a script does not know where that ends up. Today it is an edit when the run is over. For machines and prefabs it will be the place where things are while they play.
+```json
+[
+    {"op": "add_script", "objects": ["leaf"], "script": "door", "settings": {"Speed": 2}},
+    {"op": "set_script", "objects": ["leaf"], "script": "door", "set": {"Near": 3}, "unset": ["Speed"]},
+    {"op": "remove_script", "objects": ["leaf"], "script": "door"}
+]
+```
+
+In Details, "Scripts" lists them with their settings. The list is part of the level: it is saved, copied, undone and shared. When an object has the same script twice, `number` says which one is meant, counted from 1.
+
+**A script knows its object.** `own-block` is the object or group that it is on. Move that, and a group moves with all that is in it.
+
+### A prefab with a script is an actor
+
+Put `door.script` on the leaf of a door and make a [prefab](prefabs.md) of it. Every copy opens by itself: each has variables of its own, and the settings can differ from copy to copy.
+
+```json
+[
+    {"op": "place_copy", "prefab": "door", "name": "back-door", "position": [6, 0, 0]},
+    {"op": "set_copy_settings", "objects": ["back-door"], "set": {"Speed": 0.4, "leaf/Near": 3}}
+]
+```
+
+`Speed` counts for every script in the copy that has such a setting, `leaf/Near` only for the object `leaf`. The copy goes before the prefab, and the prefab before the script.
+
+A script in a copy sees and moves the parts of its own copy, and everything outside of copies. **What is in another copy it cannot reach.** It sees that copy as one object, and can tell it something:
+
+```
+tell  message: "open"  to: the copy         everything in it hears that
+told  message: "open"                       in the script that listens
+```
+
+### What happens to it
+
+| Event | |
+|---|---|
+| `start` | when the level begins to play, and in a copy that is made while it plays, right after that |
+| `beat` | again and again |
+| `when` | something becomes true that was not: somebody comes near (`is-something-at` with a `class`), a joint has turned far enough (`joint`), a variable is large enough |
+| `told` | a script says something with `tell`, or somebody does with `script-tell` |
+| `touched` | something touches the object: which one, where, and how hard. One of the two has to be loose |
+| `held` | the script is held as a [brush](brush.md#a-script-as-a-brush) |
+| `after` | the end of a moment in which the script did something. It sees what is new |
+
+Events come from modules, as boxes do. `ScriptWhen` in `Fluint.Layer.Scripts` says which kinds there are, and a module sends news of its own kind with `ILevelScripts.Tell`.
+
+`joint` reads the angle and the speed of a joint, and `set-motor-speed` sets the speed of its motor until Stop.
+
+### Doing something later
+
+There is no box "wait" in the middle of a white wire, because everything after it would have to remember what was before it. Instead a script tells itself something: `tell` with `itself` and `after: 2`, and `told` goes on from there. The state is in the variables, where it can be seen.
+
+### Placing things
+
+`place-prefab` puts a copy into the level that plays, and `make-block` makes a block. Boxes after them already have the new thing: they can move it, keep it in a variable of the type `block`, or tell it something. The scripts in it begin in the next moment. Stop takes it away again.
+
+A copy is moved by its origin, a block by its middle.
+
+### Order
+
+Time goes in the steps of the level, 1/120 s. In each, first the scripts run, then the machines, then the loose things.
+
+- All scripts calculate from how everything was before. So none is ahead of another, and they can do it on many cores.
+- Then what they want is carried out in one order: that of the objects in the level, in a copy that of the prefab, on one object that of its list. When two move the same thing, the later one counts.
+- What is said is heard in the next step.
+
+The same run gives the same result on any number of cores.
+
+An error stops the time and says which script, on which object, in which box. A script that is changed while the level plays counts at once and keeps its variables. One that is broken goes on as it was before, until it is whole again. A new setting or a new script lets that object begin anew.
+
+### Three levels to try
+
+They are in `samples/scripts`, as operations for `level-edit`. Copy the `.script` files into the folder `scripts` first.
+
+| | |
+|---|---|
+| `doors.json` | three copies of a door with different speeds, and people who walk through |
+| `lamps.json` | two levers, and lamps that listen to one of them |
+| `meadow.json` | the prefab of a flower, for the brush `plant` |
+
+### Commands
+
+| Command | |
+|---|---|
+| `script-objects` | all scripts on objects and in copies, with their settings, their variables and what is wrong |
+| `script-tell --message open --to back-door` | says something to one object, or to all scripts |
+| `machine-play`, `machine-run`, `machine-pause`, `machine-stop` | the clock |
+
+`script-start` is something else: it runs a script **into** the level, as one undo step. See [flows](flows.md).
+
+### For code
+
+```csharp
+runner.RunTo(level, 2);                                                       // Machines, loose things and scripts.
+scripts.Tell(level, new ScriptSignal(ScriptSignal.Told) { Text = "open" });   // To all of them.
+var actors = scripts.Inspect(level).Actors;                                   // Variables, settings, problems.
+var place = level.Motion.PoseOf(leaf, level.PoseOf(leaf));                    // Where something is now.
+var things = level.Motion.Things;                                             // What is only there while it plays.
+```
+
+`ObjectScripts` is the list on an object, and `CopySettings` what a copy sets differently. `ILevelScripts` runs them. Like machines and loose things, it is an `IMover` that the one clock, `ILevelRunner`, asks in every step.
+
+One checked and compiled script serves all objects that have it. Only the variables are there once for each.
+
+### What it does not do yet
+
+- What a script makes, and parts of a copy that is moved from inside, are not there for loose things: these fall through them.
+- When a prefab is changed while the level plays, the level stops.
 
 ## Speed
 
@@ -248,6 +353,7 @@ The simple loop is what one writes first, and it looks at every neighbour of eve
 | `IScriptFormat` | reads and writes `.script` files |
 | `IScriptChecker` | finds mistakes, and makes a `CheckedScript` |
 | `IScriptRunner` | checks, starts and changes scripts |
+| `ILevelScripts` | runs the scripts on objects while the level plays |
 | `IScriptShaders` | turns a surface into code for graphics cards |
 | `IScriptSurfaces` | calculates a surface in .NET |
 | `IScriptGrowth` | prepares scripts that grow living things |

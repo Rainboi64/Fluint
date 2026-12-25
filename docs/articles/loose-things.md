@@ -85,7 +85,7 @@ runner.Stop(level);
 | `ILooseThings` | `Fluint.Machines.Bodies` | moves what is loose |
 | `Loose`, `MaterialMatter` | `Fluint.Layer` | the mark, and the values of a material |
 
-In each step the runner first asks the machines and then the loose things, so a crank knows nothing about the box that it pushes. Both write into `LevelMotion`, and everyone who draws reads only that.
+In each step the runner first asks the [scripts](scripts.md#on-objects-and-in-prefabs), then the machines and then the loose things, so a crank knows nothing about the box that it pushes. All write into `LevelMotion`, and everyone who draws reads only that.
 
 All three modules can be [replaced](module-hot-swap.md) in the middle of a run. Places and speeds are in `LevelMotion`, and a new version makes its world from them.
 

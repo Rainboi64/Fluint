@@ -56,6 +56,13 @@ public sealed record CheckedScript
         init;
     }
 
+    /// <summary>The first box that needs the object that the script is on, or null when it can also run on a level by itself.</summary>
+    public string? NeedsObject
+    {
+        get;
+        init;
+    }
+
     /// <summary>Sorted by name.</summary>
     public required ImmutableArray<CheckedEvent> Events
     {
@@ -116,11 +123,25 @@ public sealed record CheckedVariable(string Name, ScriptType Type, ScriptPer Per
 /// <summary>Something that happens, and what is done then.</summary>
 /// <param name="Name">The name of its box, which is the first in the body.</param>
 /// <param name="Each">For what it runs.</param>
-/// <param name="Next">The method that says when.</param>
+/// <param name="Next">The method that says when, or whether.</param>
 /// <param name="Gives">The method that gives its outputs, or null.</param>
 /// <param name="Body">What is done.</param>
 public sealed record CheckedEvent(string Name, ScriptEach Each, MethodInfo Next, MethodInfo? Gives, CheckedBody Body)
 {
+    /// <summary>See <see cref="ScriptEventAttribute.When" />. It also says what <see cref="Next" /> gives.</summary>
+    public ScriptWhen When
+    {
+        get;
+        init;
+    }
+
+    /// <summary>See <see cref="ScriptEventAttribute.On" />.</summary>
+    public string On
+    {
+        get;
+        init;
+    } = "";
+
     /// <summary>See <see cref="ScriptEventAttribute.Grows" />.</summary>
     public ImmutableArray<Levels.StrokeKind> Grows
     {
@@ -136,7 +157,7 @@ public sealed record CheckedEvent(string Name, ScriptEach Each, MethodInfo Next,
     }
 
     /// <summary>What <see cref="Next" /> gets, in the order of its parameters. The boxes they need are in the body.</summary>
-    public required ImmutableArray<CheckedInput> When
+    public required ImmutableArray<CheckedInput> Needs
     {
         get;
         init;

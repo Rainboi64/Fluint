@@ -166,6 +166,7 @@ context.Do("subtract", new { Objects = new[] { "house.south" }, Min = low, Max =
 | `ILevelExporter` | instanced | `Fluint.Levels.Export` | **add your own**: a new format appears in `level-export` |
 | `ILevelViewRenderer` | singleton | `Fluint.Levels.Rendering` | replace |
 | `ILevelRunner`, `IMachines`, `ILooseThings` | singleton | `Fluint.Machines.*` | replace; see [Machines](machines.md) and [Loose things](loose-things.md) |
+| `ILevelScripts` | singleton | `Fluint.Scripts.Engine` | replace; see [Scripts](scripts.md#on-objects-and-in-prefabs) |
 | `ICommand` | instanced | `Fluint.Levels.Commands` | add your own |
 | `IVirtualFileSystem` | singleton | `Fluint.VirtualFileSystem.Base` | replace, to keep projects in another way |
 | `ILevelFileStore` | host instance | `Fluint.Storage` | the program that hosts the modules; only reads old files |

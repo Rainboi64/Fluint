@@ -186,6 +186,13 @@ public static class ScriptFiles
         return (name.Contains('/') ? "" : $"{Folder}/") + name + (IsScript(name) ? "" : Extension);
     }
 
+    /// <summary>What <see cref="PathFor" /> makes the path of: <c>life</c> for <c>scripts/life.script</c>, and the path itself for one that is somewhere else.</summary>
+    public static string NameOf(string path)
+    {
+        var isInFolder = path.StartsWith(Folder + "/", StringComparison.Ordinal) && path.LastIndexOf('/') == Folder.Length && path.EndsWith(Extension, StringComparison.Ordinal);
+        return isInFolder ? path[(Folder.Length + 1)..^Extension.Length] : path;
+    }
+
     public static IEnumerable<FileEntry> In(IVirtualFileSystem project, string folder = Folder)
     {
         return project.List(folder).SelectMany(entry => entry.IsFolder ? In(project, entry.Path) : IsScript(entry.Name) ? [entry] : []);

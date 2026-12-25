@@ -102,7 +102,7 @@ runner.Stop(level);                                 // Everything is back in its
 | | |
 |---|---|
 | `Joint`, `Motor`, `JointLimits`, `GearPair`, `Cable` | the components in the level |
-| `ILevelRunner` | the clock: Play, Pause, Stop, for machines and [loose things](loose-things.md) |
+| `ILevelRunner` | the clock: Play, Pause, Stop, for machines, [loose things](loose-things.md) and [scripts on objects](scripts.md#on-objects-and-in-prefabs) |
 | `IMachines` | moves, reads and checks |
 | `LevelMotion`, in `LevelDocument.Motion` | where the parts are now. Whoever shows a level asks it: `PoseOf(entity, atRest)` |
 | `IRoundEdges` | finds round edges, holes and teeth in a block |

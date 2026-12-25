@@ -61,7 +61,7 @@ public sealed class ScriptBoxAttribute(string name, string description, [CallerL
         set;
     }
 
-    /// <summary>The name of the output, for a result that is no tuple.</summary>
+    /// <summary>The name of the output, for a result that is no tuple. For a tuple, the one that a wire means which does not say from where it comes.</summary>
     public string Output
     {
         get;
@@ -81,10 +81,26 @@ public enum ScriptEach
     Block
 }
 
-/// <summary>
-///     Marks an event: a method that gets a <see cref="ScriptClock" /> and its inputs, and says at which second it happens next,
-///     or null for never again.
-/// </summary>
+/// <summary>What an event waits for. This also says what its method looks like.</summary>
+public enum ScriptWhen
+{
+    /// <summary>A time. The method gets a <see cref="ScriptClock" /> and says at which second it happens next, or null for never again.</summary>
+    Time,
+
+    /// <summary>Something that others say. The method gets a <see cref="ScriptSignal" /> of the kind <see cref="ScriptEventAttribute.On" /> and says whether this is one for it.</summary>
+    Signal,
+
+    /// <summary>
+    ///     Something to look at. The method gets the <see cref="IScript" /> and says whether it is so now. It is asked before every beat, and the event happens when that
+    ///     becomes true.
+    /// </summary>
+    Change,
+
+    /// <summary>The end of a moment in which the script did something. The method says whether it wants to come then. The event sees what is new, and is still in the same moment.</summary>
+    After
+}
+
+/// <summary>Marks an event: a method that says when it happens, see <see cref="ScriptWhen" />. Its other parameters are inputs.</summary>
 /// <param name="name">What files call it.</param>
 /// <param name="description">When it happens.</param>
 /// <param name="line">Leave it out.</param>
@@ -96,6 +112,19 @@ public sealed class ScriptEventAttribute(string name, string description, [Calle
     public string Description => description;
 
     public int Line => line;
+
+    public ScriptWhen When
+    {
+        get;
+        set;
+    }
+
+    /// <summary>The kind of signals it waits for, see <see cref="ScriptSignal.Kind" />.</summary>
+    public string On
+    {
+        get;
+        set;
+    } = "";
 
     public ScriptEach Each
     {
@@ -156,6 +185,18 @@ public interface IScript
         get;
     }
 
+    /// <summary>The object that the script is on, or none when it runs on the level itself.</summary>
+    ScriptBlock Self
+    {
+        get;
+    }
+
+    /// <summary>What has made the event happen, for one that waits for signals.</summary>
+    ScriptSignal? Signal
+    {
+        get;
+    }
+
     /// <exception cref="FlowException">The script has no grid.</exception>
     FlowGridInfo Grid
     {
@@ -188,6 +229,12 @@ public interface IScript
 
     bool IsSomethingIn(LevelBounds bounds, ScriptBlock except = default);
 
+    /// <summary>An object by its name, or none. In a copy of a prefab one of that copy comes first.</summary>
+    ScriptBlock Find(string name);
+
+    /// <summary>What a joint of the level does now, or null when there is none of that name.</summary>
+    ScriptJoint? Joint(string name);
+
     /// <summary>The nearest place on what a living thing grows on, or in one direction. When it grows on nothing, the point itself.</summary>
     /// <returns>Null when there is none in this direction.</returns>
     SurfacePoint? On(Vector3 point, Vector3 along = default);
@@ -212,17 +259,30 @@ public interface IScriptChanges
     /// <summary>A new object of the level, or a piece of a living thing.</summary>
     /// <param name="shape">What to make.</param>
     /// <param name="name">For a piece: its name. See <see cref="IScriptBoxes" />.</param>
-    void Make(ScriptShape shape, PieceName name);
+    /// <returns>The new object. It is there after this moment, but can already be changed, told something or kept in a variable. None for a piece.</returns>
+    ScriptBlock Make(ScriptShape shape, PieceName name);
+
+    /// <summary>Says something to others. It arrives in the next moment.</summary>
+    void Tell(ScriptSignal signal);
+
+    /// <summary>Gives the motor of a joint another speed, as long as the level plays.</summary>
+    /// <param name="joint">The name of the joint.</param>
+    /// <param name="speed">Turns in a minute for a hinge, metres in a second for a slider.</param>
+    void SetSpeed(string joint, double speed);
 
     /// <summary>Something that is there as long as this box shows it whenever its event happens.</summary>
     void Show(ScriptShape shape);
 }
 
+/// <param name="Value">How far it has turned, in degrees, or moved, in metres.</param>
+/// <param name="Speed">Of its motor: turns in a minute, or metres in a second. Null without a motor.</param>
+public readonly record struct ScriptJoint(double Value, double? Speed);
+
 /// <param name="Place">The middle of it, and how it is turned.</param>
 /// <param name="Size">In metres.</param>
 /// <param name="Material">The material, or empty.</param>
 /// <param name="Class">On a level, a class such as <c>light</c>, or empty.</param>
-/// <param name="Prefab">In a living thing, a prefab to put there instead of a box, or empty.</param>
+/// <param name="Prefab">A prefab to put there instead of a box, or empty. On a level its origin comes to <paramref name="Place" />.</param>
 /// <param name="NeedsRoom">On a level, only when nothing is there.</param>
 public readonly record struct ScriptShape(Pose Place, Vector3 Size, string Material = "", string Class = "", string Prefab = "", bool NeedsRoom = false);
 

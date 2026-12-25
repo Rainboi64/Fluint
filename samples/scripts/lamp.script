@@ -1,0 +1,18 @@
+{"fluint_script":1,"about":"Makes its object a lamp when somebody says \"on\", and takes the light away again with \"off\". See lever.script.","beat":1}
+{"variable":"Bright","type":"text","default":"white glass","setting":true,"about":"The material when it is on."}
+{"variable":"Dark","type":"text","default":"dark glass","setting":true,"about":"The material when it is off."}
+{"variable":"Line","type":"number","default":1,"setting":true,"about":"Which lever it belongs to."}
+{"name":"bright","box":"get:Bright","at":[330,130]}
+{"name":"dark","box":"get:Dark","at":[330,200]}
+{"name":"go off","box":"set-material","from":{"block":"itself","material":"dark"},"then":"stop shining","at":[620,260]}
+{"name":"go on","box":"set-material","from":{"block":"itself","material":"bright"},"then":"shine","at":[620,60]}
+{"name":"itself","box":"own-block","at":[330,60]}
+{"name":"line","box":"get:Line","at":[12,200]}
+{"name":"meant off","box":"if","from":{"is":"mine off"},"then":{"yes":"go off"},"at":[480,260]}
+{"name":"meant on","box":"if","from":{"is":"mine on"},"then":{"yes":"go on"},"at":[480,60]}
+{"name":"mine off","box":"equal","from":{"a":"off.number","b":"line"},"at":[180,260]}
+{"name":"mine on","box":"equal","from":{"a":"on.number","b":"line"},"at":[180,120]}
+{"name":"off","box":"told","set":{"message":"off"},"then":"meant off","at":[12,260]}
+{"name":"on","box":"told","set":{"message":"on"},"then":"meant on","at":[12,60]}
+{"name":"shine","box":"set-class","from":{"block":"itself"},"set":{"class":"light"},"at":[780,60]}
+{"name":"stop shining","box":"set-class","from":{"block":"itself"},"set":{"class":""},"at":[780,260]}

@@ -1,0 +1,26 @@
+{"fluint_script":1,"about":"Slides its object to the side when somebody comes near, and back when nobody is there any more. Put it on the leaf of a door in a prefab, and each copy opens by itself.","beat":0.025}
+{"variable":"Closed","type":"place","about":"Where the door is when it is shut."}
+{"variable":"Near","type":"number","default":2,"setting":true,"min":0.1,"max":100,"about":"How near somebody has to come, in metres."}
+{"variable":"Open","type":"number","about":"How far open it is now, in metres."}
+{"variable":"Speed","type":"number","default":1,"setting":true,"min":0,"max":100,"about":"How fast it opens, in metres in a second."}
+{"variable":"Way","type":"number","default":1,"setting":true,"min":0,"max":100,"about":"How far it opens, in metres."}
+{"variable":"Who","type":"text","default":"person","setting":true,"about":"The class of those it opens for."}
+{"name":"beat","box":"beat","then":"open it","at":[12,200]}
+{"name":"closed","box":"get:Closed","at":[12,330]}
+{"name":"direction","box":"choose","from":{"is":"somebody"},"set":{"yes":1,"no":-1},"at":[330,330]}
+{"name":"how far","box":"limit","from":{"value":"sum","most":"way"},"at":[620,330]}
+{"name":"itself","box":"own-block","at":[12,60]}
+{"name":"move","box":"move-block","from":{"block":"itself","to":"there"},"at":[900,200]}
+{"name":"near","box":"get:Near","at":[12,400]}
+{"name":"now open","box":"get:Open","at":[330,480]}
+{"name":"open it","box":"set:Open","from":{"to":"how far"},"then":"move","at":[760,200]}
+{"name":"remember","box":"set:Closed","from":{"to":"itself"},"at":[180,12]}
+{"name":"somebody","box":"is-something-at","from":{"at":"closed","within":"near","class":"who"},"set":{"others":true},"at":[180,330]}
+{"name":"speed","box":"get:Speed","at":[330,410]}
+{"name":"start","box":"start","then":"remember","at":[12,12]}
+{"name":"step","box":"times","from":{"a":"speed","b":"way of a beat"},"at":[480,400]}
+{"name":"sum","box":"plus","from":{"a":"now open","b":"step"},"at":[560,480]}
+{"name":"there","box":"go","from":{"from":"closed","right":"now open"},"at":[760,330]}
+{"name":"way","box":"get:Way","at":[480,540]}
+{"name":"way of a beat","box":"times","from":{"a":"direction"},"set":{"b":0.025},"at":[420,330]}
+{"name":"who","box":"get:Who","at":[12,470]}

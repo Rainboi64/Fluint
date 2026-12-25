@@ -1,0 +1,17 @@
+{"fluint_script":1,"about":"A brush that plants copies of a prefab around the mouse as long as it is held. Nothing comes too near to another one.","beat":0.1}
+{"variable":"Apart","type":"number","default":0.5,"setting":true,"min":0.05,"max":100,"about":"How far apart they are, in metres."}
+{"variable":"What","type":"text","default":"prefabs/flower.prefab","setting":true,"about":"The prefab."}
+{"name":"ahead","box":"random","from":{"from":"back","to":"held.size"},"at":[330,200]}
+{"name":"any","box":"if","from":{"is":"lucky"},"then":{"yes":"free"},"at":[180,12]}
+{"name":"apart","box":"get:Apart","at":[620,130]}
+{"name":"back","box":"times","from":{"a":"held.size"},"set":{"b":-1},"at":[180,200]}
+{"name":"free","box":"if","from":{"is":"taken"},"then":{"no":"plant"},"at":[760,12]}
+{"name":"held","box":"held","then":"any","at":[12,12]}
+{"name":"lucky","box":"chance","from":{"of":"held.strength"},"at":[180,90]}
+{"name":"plant","box":"place-prefab","from":{"prefab":"what","at":"turned"},"at":[900,12]}
+{"name":"right","box":"random","from":{"from":"back","to":"held.size"},"at":[330,280]}
+{"name":"round","box":"random","set":{"from":0,"to":360},"at":[620,280]}
+{"name":"taken","box":"is-something-at","from":{"at":"there","within":"apart"},"set":{"class":"plant"},"at":[760,130]}
+{"name":"there","box":"go","from":{"from":"held.place","ahead":"ahead","right":"right"},"at":[480,200]}
+{"name":"turned","box":"turn","from":{"from":"there","around":"round"},"at":[760,280]}
+{"name":"what","box":"get:What","at":[760,360]}

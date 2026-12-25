@@ -130,6 +130,6 @@ Measured with 1000 copies in a debug build: moving one takes 4 ms, a changed pre
 
 ## What it does not do yet
 
-- A copy cannot differ from its prefab in anything but position, rotation and size.
+- A copy cannot differ from its prefab in anything but position, rotation, size, and the settings of its [scripts](scripts.md#a-prefab-with-a-script-is-an-actor).
 - `level-check` does not compare the parts of one copy with each other. Open the prefab and check it there.
 - A prefab with nothing in it shows nothing in the views, but is in the list of objects.
