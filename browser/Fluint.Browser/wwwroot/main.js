@@ -112,7 +112,7 @@ const pageCalls = {
         saidUntil = setTimeout(() => { said.hidden = true; }, isProblem ? 12000 : 4000);
         console.log(`Fluint says: ${text}`);
     },
-    show: (state, time, walk, hint) => {
+    show: (state, time, walk, hand, hint) => {
         part('play').hidden = state === 'playing';
         part('pause').hidden = state !== 'playing';
         part('stop').hidden = part('time').hidden = state === 'stopped';
@@ -122,9 +122,10 @@ const pageCalls = {
         part('leave').hidden = walk === '';
         part('all').hidden = part('open').hidden = false;
         document.body.classList.toggle('walks', walk !== '');
+        document.body.dataset.hand = hand;
         part('hint').textContent = hint;
         part('hint').hidden = false;
-        window.fluintState = { state, time, walk, hint };
+        window.fluintState = { state, time, walk, hand, hint };
     },
     levels: (names, current) => {
         part('levels').replaceChildren(...names.map(name => new Option(name.replace(/^levels\//, '').replace(/\.level$/, ''), name)));

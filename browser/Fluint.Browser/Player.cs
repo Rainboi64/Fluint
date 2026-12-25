@@ -33,7 +33,7 @@ internal sealed class Player : IPuppet
     private readonly LevelWorkspace _workspace;
     private readonly string _look = Page.Option("look") is { Length: > 0 } look ? look : ViewLooks.Materials;
     private (string Text, double Age) _said = ("", 0);
-    private (string State, string Time, string Walk, string Hint) _shown;
+    private (string State, string Time, string Walk, string Hand, string Hint) _shown;
     private PictureOnScreen? _screen;
     private IWindow? _window;
 
@@ -170,12 +170,13 @@ internal sealed class Player : IPuppet
         var walk = _visit.Walk;
         var now = (motion.State.ToString().ToLowerInvariant(), motion.State == MotionState.Stopped ? "" : string.Create(CultureInfo.InvariantCulture, $"{motion.Time:0.0} s"),
             walk == null ? "" : walk == MapWalk.OnFoot ? "foot" : "flying",
+            motion.Hand != null ? "holds" : _visit.CanTake ? "can" : "",
             _visit.Hint ?? (motion.State == MotionState.Playing ? Text("hint.playing", "Drag something that moves, and let go to throw it. Anywhere else a drag turns the view.")
                 : Text("hint", "Drag: turn the view   Scroll: closer or further   Right button: look around")));
         if (now != _shown)
         {
             _shown = now;
-            Page.Show(_shown.State, _shown.Time, _shown.Walk, _shown.Hint);
+            Page.Show(_shown.State, _shown.Time, _shown.Walk, _shown.Hand, _shown.Hint);
         }
     }
 

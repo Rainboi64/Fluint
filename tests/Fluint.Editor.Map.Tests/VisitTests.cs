@@ -96,8 +96,11 @@ public sealed class VisitTests : IDisposable
     [Fact]
     public void WhileItPlays_ADragTakesWhatIsLoose_AndTurnsTheViewElsewhere()
     {
+        Assert.False(_heard.CanTake(On(new Vector3(0, 1, 0))));
         _runner.Play(_map.Document);
         Frame(3);
+        Assert.True(_heard.CanTake(On(new Vector3(0, 1, 0))));
+        Assert.False(_heard.CanTake(On(new Vector3(-4, 0, 1))));
         var before = Camera;
         Drag(On(new Vector3(0, 1, 0)), new Vector2(0, -60), () => Assert.NotNull(_map.Document.Motion.Hand));
         Assert.Null(_map.Document.Motion.Hand);
@@ -121,10 +124,22 @@ public sealed class VisitTests : IDisposable
 
         void Slide(bool isOnScreen)
         {
-            _heard.Follow(_hands, isOnScreen);
+            _heard.Follow(_hands, isOnScreen, true);
             _map.Map.Update(_heard, 1 / 60.0, View, true, new GestureSnapshot { PanDelta = new Vector2(40, 0), IsTouchpadScroll = true, HasBegun = true });
             _hands.NextFrame();
         }
+    }
+
+    [Fact]
+    public void WalkingHoldsTheMouse_AlsoAfterAFingerOnTheScreen_ButNeverAFinger()
+    {
+        _hands.MouseLocation = On(new Vector3(0, 1, 0));
+        _map.Map.State.Walks[View] = MapWalk.Flying;
+        _heard.Follow(_hands, true);
+        _map.Map.Update(_heard, 1 / 60.0, View, true, default);
+        Assert.Null(_hands.HeldAt);
+        Frame(2);
+        Assert.NotNull(_hands.HeldAt);
     }
 
     [Fact]
@@ -147,12 +162,13 @@ public sealed class VisitTests : IDisposable
     }
 
     [Fact]
-    public void OnFoot_FromHighAbove_OneStandsWhereOneLooked()
+    public void OnFoot_FromHighAbove_OneStandsInFrontOfWhatOneLookedAt()
     {
-        _map.Session.Cameras[View] = new LevelCamera(new Vector3(20, 30, 4), new Vector3(3, 0, 4), 60) { View = LevelView.Perspective };
+        _map.Session.Cameras[View] = new LevelCamera(new Vector3(20.5f, 30, 4), new Vector3(3.5f, 0, 4), 60) { View = LevelView.Perspective };
         Frame();
         Landing.Land(_map.Map, _map.Map.ViewOf(View)!);
-        Assert.True(Vector3.Distance(Camera.Position, new Vector3(3, 1.7f, 4)) < 0.1f, $"{Camera.Position}");
+        // Two steps back. After three the slab ends.
+        Assert.True(Vector3.Distance(Camera.Position, new Vector3(5.5f, 1.7f, 4)) < 0.1f, $"{Camera.Position}");
         Assert.Equal(Camera.Position.Y, Camera.Target.Y, 3);
         Assert.True(Camera.Target.X < Camera.Position.X);
 

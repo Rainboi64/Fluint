@@ -103,8 +103,9 @@ public class PageEventsTests
     [Fact]
     public void TwoFingersSlideAndPinch()
     {
-        Add(PageEvent.Slide, 0, 0, 1, 1);
-        Add(PageEvent.Slide, 3, 4, 0, 1);
+        Add(PageEvent.Kind, 1);
+        Add(PageEvent.Slide, 0, 0, 1);
+        Add(PageEvent.Slide, 3, 4);
         Add(PageEvent.Pinch, 0.1, 0.2);
         Add(PageEvent.Pinch, 0.1, 0);
         _events.Next();
@@ -112,8 +113,10 @@ public class PageEventsTests
         Assert.True(fingers is { HasBegun: true, IsTouchpadScroll: true } && _events.IsTouch);
         Assert.Equal(new Vector2(3, 4), fingers.PanDelta);
         Assert.Equal((0.2f, 0.2f), (fingers.MagnificationDelta, fingers.RotationDelta));
+        Add(PageEvent.Kind);
         _events.Next();
         Assert.Equal(default, _events.Fingers);
+        Assert.False(_events.IsTouch);
     }
 
     [Fact]

@@ -53,19 +53,33 @@ internal sealed class VisitInput(MapController map) : IInputManager
 
     // On a touchpad two fingers turn the view, and move it with Shift. On a screen one finger turns it, so two move it.
     private bool _moves;
+    private bool _wasTouch;
 
     /// <summary>Call it at the beginning of every frame.</summary>
     /// <param name="raw">What the hands really do.</param>
-    /// <param name="moves">Two fingers slide over the screen.</param>
-    public void Follow(IInputManager raw, bool moves = false)
+    /// <param name="isTouch">The pointer is a finger on the screen.</param>
+    /// <param name="slides">Two fingers slide.</param>
+    public void Follow(IInputManager raw, bool isTouch = false, bool slides = false)
     {
         _raw = raw;
-        _moves = moves && !map.Walk.IsOn(map.State.ActiveView);
+        if (isTouch || _wasTouch)
+        {
+            map.State.IsOnTouchpad = isTouch; // Nothing can hold a finger. Whoever goes on with the mouse has that in the hand.
+        }
+
+        _wasTouch = isTouch;
+        _moves = isTouch && slides && !map.Walk.IsOn(map.State.ActiveView);
         if (raw.IsMouseButtonJustPressed(MouseButton.Left))
         {
-            _left = map.Document.Motion.State == MotionState.Playing && map.PickMover(raw.MouseLocation) != null ? MouseButton.Left
+            _left = CanTake(raw.MouseLocation) ? MouseButton.Left
                 : map.Walk.IsOn(map.State.ActiveView) ? MouseButton.Right : MouseButton.Middle;
         }
+    }
+
+    /// <summary>Whether something is there that a hand could take now.</summary>
+    public bool CanTake(Vector2 point)
+    {
+        return map.Document.Motion.State == MotionState.Playing && map.PickMover(point) != null;
     }
 
     public void Load(IWindowProvider bindingContext)

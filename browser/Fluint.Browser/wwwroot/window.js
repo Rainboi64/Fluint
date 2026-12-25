@@ -7,7 +7,7 @@ let request = 0;
 const times = { push: time => window.fluintTimes?.push(time) };
 
 // The numbers of PageEvent and Key in C#.
-const Move = 1, ButtonDown = 2, ButtonUp = 3, KeyDown = 4, KeyUp = 5, Wheel = 6, Slide = 7, Pinch = 8, LetGoOfAll = 9;
+const Move = 1, ButtonDown = 2, ButtonUp = 3, KeyDown = 4, KeyUp = 5, Wheel = 6, Slide = 7, Pinch = 8, LetGoOfAll = 9, Kind = 10;
 const Escape = 256;
 const keys = {
     Space: 32, Quote: 39, Comma: 44, Minus: 45, Period: 46, Slash: 47, Semicolon: 59, Equal: 61, BracketLeft: 91, Backslash: 92, BracketRight: 93, Backquote: 96, IntlBackslash: 96,
@@ -39,7 +39,13 @@ function moveTo(at, isJump = false) {
     last = at;
 }
 
+let isTouch = false;
+function notice(event) {
+    if (isTouch !== (event.pointerType === 'touch')) tell(Kind, (isTouch = !isTouch) ? 1 : 0);
+}
+
 canvas.addEventListener('pointerdown', event => {
+    notice(event);
     canvas.focus();
     if (event.pointerType === 'touch') {
         event.preventDefault(); // Or the browser would also tell what a mouse would have done. For a mouse, it would keep quiet about its buttons.
@@ -47,7 +53,7 @@ canvas.addEventListener('pointerdown', event => {
         canvas.setPointerCapture(event.pointerId);
         if (fingers.size === 1) {
             moveTo(place(event), true);
-            tell(ButtonDown, 0, 1);
+            tell(ButtonDown, 0);
         } else if (fingers.size === 2) {
             tell(ButtonUp, 0); // It was no drag with one finger.
             two = null;
@@ -66,6 +72,7 @@ window.addEventListener('mouseup', event => {
     tell(ButtonUp, buttons[event.button] ?? event.button);
 });
 window.addEventListener('pointermove', event => {
+    notice(event);
     if (event.pointerType === 'touch') {
         if (!fingers.has(event.pointerId)) return;
         fingers.set(event.pointerId, place(event));
@@ -92,11 +99,11 @@ function follow() {
     const now = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, far: Math.hypot(b.x - a.x, b.y - a.y), angle: Math.atan2(b.y - a.y, b.x - a.x) };
     if (two) {
         const turned = Math.atan2(Math.sin(two.angle - now.angle), Math.cos(two.angle - now.angle));
-        tell(Slide, now.x - two.x, now.y - two.y, 0, 1);
+        tell(Slide, now.x - two.x, now.y - two.y);
         tell(Pinch, now.far / Math.max(two.far, 1) - 1, turned);
     } else {
         moveTo({ x: now.x, y: now.y }, true);
-        tell(Slide, 0, 0, 1, 1);
+        tell(Slide, 0, 0, 1);
     }
     two = now;
 }

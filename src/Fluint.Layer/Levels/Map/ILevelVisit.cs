@@ -55,6 +55,14 @@ public interface ILevelVisit : IModule, IDisposable
         get;
     }
 
+    /// <summary>
+    ///     Whether the left button would take what is under the pointer, because the level plays and that moves. What is held is <see cref="LevelMotion.Hand" />.
+    /// </summary>
+    bool CanTake
+    {
+        get;
+    }
+
     /// <summary>Moves the camera so that the whole level is in the picture.</summary>
     void ShowAll();
 

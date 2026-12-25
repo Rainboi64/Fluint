@@ -83,6 +83,12 @@ public sealed class LevelVisit : ILevelVisit
 
     public string? Hint => _map.Walk.Hint;
 
+    public bool CanTake
+    {
+        get;
+        private set;
+    }
+
     public void ShowAll()
     {
         _map.Actions.Frame();
@@ -94,10 +100,10 @@ public sealed class LevelVisit : ILevelVisit
         _map.State.Views[View] = new MapViewInfo(LevelView.Perspective, frame.Look);
         _map.State.Panes.Clear();
         _map.State.Panes[View] = new MapPane(Vector2.Zero, frame.Size);
-        _map.State.IsOnTouchpad |= frame.IsTouch;
-        _input.Follow(frame.Input, frame.IsTouch && frame.Fingers.IsTouchpadScroll);
+        _input.Follow(frame.Input, frame.IsTouch, frame.Fingers.IsTouchpadScroll);
         _map.Looks!.Follow();
         _map.Update(_input, frame.Time, frame.HasInput ? View : null, frame.HasInput, frame.Fingers);
+        CanTake = frame.HasInput && !frame.IsTouch && _map.Document.Motion.Hand == null && _input.CanTake(frame.Input.MouseLocation);
         _renderer.Update(_map.Scene, _palette, [], [], default);
         return _renderer.Draw(_map.ViewOf(View)!, frame.Scale, 1, _map.Looks.ShownIn(View));
     }

@@ -110,7 +110,6 @@ public sealed class PageEvents
                 Moved += new Vector2((float)c, (float)d);
                 break;
             case PageEvent.ButtonDown:
-                IsTouch = b != 0;
                 return Set(NumberOf((int)a), true);
             case PageEvent.ButtonUp:
                 return Set(NumberOf((int)a), false);
@@ -122,11 +121,13 @@ public sealed class PageEvents
                 Wheel += new Vector2((float)a, (float)b);
                 break;
             case PageEvent.Slide:
-                IsTouch = d != 0;
                 Fingers = Fingers with { PanDelta = Fingers.PanDelta + new Vector2((float)a, (float)b), IsTouchpadScroll = true, HasBegun = Fingers.HasBegun || c != 0 };
                 break;
             case PageEvent.Pinch:
                 Fingers = Fingers with { MagnificationDelta = Fingers.MagnificationDelta + (float)a, RotationDelta = Fingers.RotationDelta + (float)b, HasBegun = Fingers.HasBegun || c != 0 };
+                break;
+            case PageEvent.Kind:
+                IsTouch = a != 0;
                 break;
             case PageEvent.LetGoOfAll:
                 if (_changed.Count > 0)
@@ -179,7 +180,7 @@ public enum PageEvent
     /// <summary>To x, y, by x, y.</summary>
     Move = 1,
 
-    /// <summary>Which one, and 1 when it is a finger.</summary>
+    /// <summary>Which one. A finger on the screen is the left one.</summary>
     ButtonDown = 2,
     ButtonUp = 3,
 
@@ -190,12 +191,15 @@ public enum PageEvent
     /// <summary>Sideways and away from the hand, in notches.</summary>
     Wheel = 6,
 
-    /// <summary>Two fingers by x, y; 1 when they have just begun; 1 when they are on the screen and not on a touchpad.</summary>
+    /// <summary>Two fingers by x, y, and 1 when they have just begun.</summary>
     Slide = 7,
 
     /// <summary>Apart and around, and 1 when they have just begun.</summary>
     Pinch = 8,
 
     /// <summary>The page has lost the keyboard, so nobody will say when a key comes up.</summary>
-    LetGoOfAll = 9
+    LetGoOfAll = 9,
+
+    /// <summary>From now on the pointer is a finger on the screen, with 1, or a mouse or touchpad.</summary>
+    Kind = 10
 }

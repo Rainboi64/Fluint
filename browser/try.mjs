@@ -53,19 +53,34 @@ export default async hands => {
     sure((await state()).state === 'stopped', 'nothing of this lets it play');
 
     await step('play', async () => { await hands.click('#play'); await is('playing'); await wait(600); });
-    // Something loose near the middle, thrown up and to the side. Everything else that moves only falls.
-    const before = await places();
+    // The pointer shows where there is something to take. A press alone is only a click, and what swings may be gone by then.
+    const takeSomething = async () => {
+        for (let y = 200; y < 420; y += 14) {
+            for (let x = 300; x < 700; x += 20) {
+                await hands.move(x, y);
+                await wait(25);
+                if ((await state()).hand !== 'can') continue;
+                await hands.down();
+                await hands.move(x + 10, y - 10, 80);
+                await wait(60);
+                if ((await state()).hand === 'holds') return [x, y];
+                await hands.up();
+            }
+        }
+        throw new Error('Nothing could be taken.');
+    };
     await step('a part is thrown', async () => {
-        await hands.move(480, 285);
-        await hands.down();
-        await hands.move(500, 200, 350);
-        await hands.move(620, 90, 120);
+        const [x, y] = await takeSomething();
+        await hands.move(x + 20, y - 60, 300);
+        const before = await places();
+        await hands.move(x + 120, y - 160, 120);
         await hands.up();
+        await until("fluintState.hand !== 'holds'", 5);
         await wait(150);
+        const [height, name] = [...await places()].map(([name, at]) => [at[1] - before.get(name)[1], name]).sort((a, b) => b[0] - a[0])[0];
+        console.log(`[try] ${name} is ${height.toFixed(2)} m higher`);
+        sure(height > 0.1, 'something was thrown up'); // Not far, when it hangs on something.
     });
-    const thrown = [...await places()].map(([name, at]) => [at[1] - before.get(name)[1], name]).sort((a, b) => b[0] - a[0])[0];
-    console.log(`[try] ${thrown[1]} is ${thrown[0].toFixed(2)} m higher`);
-    sure(thrown[0] > 0.3, 'something was thrown up');
     await step('pause', async () => { await hands.click('#pause'); await is('paused'); });
     const time = (await state()).time;
     await wait(300);

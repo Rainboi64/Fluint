@@ -43,9 +43,10 @@ internal static partial class Page
     [JSImport("say", Module)]
     public static partial void Say(string text, bool isProblem);
 
-    /// <summary>How it is: <c>stopped</c>, <c>playing</c> or <c>paused</c>; the time of the level; <c>flying</c>, <c>foot</c> or empty; and the line at the bottom.</summary>
+    /// <summary>How it is: <c>stopped</c>, <c>playing</c> or <c>paused</c>; the time of the level; <c>flying</c>, <c>foot</c> or empty;
+    /// what the hand does: <c>holds</c>, <c>can</c> when there is something to take, or empty; and the line at the bottom.</summary>
     [JSImport("show", Module)]
-    public static partial void Show(string state, string time, string walk, string hint);
+    public static partial void Show(string state, string time, string walk, string hand, string hint);
 
     /// <summary>The project that is open has these levels.</summary>
     [JSImport("levels", Module)]

@@ -10,6 +10,9 @@
         html, body { margin: 0; height: 100%; background: #1b1b1f; color: var(--text); font: 13px system-ui; overflow: hidden; overscroll-behavior: none; }
         [hidden] { display: none !important; }
         #canvas { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+        [data-hand=can] #canvas { cursor: grab; }
+        [data-hand=holds] #canvas { cursor: grabbing; }
+        [data-hand=can] #cross { scale: 1.6; }
         button, select { height: 28px; padding: 0 10px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
         button:hover, select:hover { background: var(--hover); }
         button:focus-visible, select:focus-visible { outline: 1px solid var(--accent); }
