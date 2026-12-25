@@ -130,15 +130,17 @@ internal static class Connection
     }
 
     /// <summary>How long to wait so that somebody stays below the allowed speed. Short bursts are free.</summary>
-    internal sealed class Allowance
+    /// <param name="clock">Another one than that of the computer, for tests.</param>
+    internal sealed class Allowance(TimeProvider? clock = null)
     {
-        private readonly Stopwatch _time = Stopwatch.StartNew();
+        private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+        private readonly long _start = (clock ?? TimeProvider.System).GetTimestamp();
         private double _used;
         private double _last;
 
         public TimeSpan Use(int bytes)
         {
-            var now = _time.Elapsed.TotalSeconds;
+            var now = _clock.GetElapsedTime(_start).TotalSeconds;
             _used = Math.Max(0, _used - (now - _last)) + Math.Max(1.0 / Limits.MessagesPerSecond, (double)bytes / Limits.BytesPerSecond);
             _last = now;
             return _used > 1 ? TimeSpan.FromSeconds(_used - 1) : TimeSpan.Zero;
