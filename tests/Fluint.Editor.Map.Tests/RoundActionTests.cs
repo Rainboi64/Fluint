@@ -184,7 +184,8 @@ public class RoundActionTests
         map.Map.ExecuteJson($$"""{"op": "round_edges", "object": "a", "size": 0.5}""");
         map.Frame();
         item = map.Map.Scene.Objects.Single(item => item.Name == "a");
-        Assert.All(item.SoftEdges!, sides => Assert.False(sides!.Value.IsPlain));
+        Assert.All(item.SoftEdges!, sides => Assert.NotNull(sides));
+        Assert.Contains(item.SoftEdges!, sides => sides!.Value.Room > 0);
         Assert.Equal(6, item.Faces.Count(face => face.Normals == null));
 
         // Turned, everything turns with it.

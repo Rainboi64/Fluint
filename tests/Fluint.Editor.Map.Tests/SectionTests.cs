@@ -262,16 +262,17 @@ public sealed class SectionTests : IDisposable
         {
             if (soft[i] is { } edge)
             {
-                Assert.True(edge.IsPlain); // Its sides are shaded flat, so only drawings leave them out.
+                Assert.Equal(0, edge.Room); // They are inside of something round, so not even drawings show them.
                 var (from, to) = round.Edges[i];
                 var beside = round.Faces.Where(face => face.Corners.Contains(from) && face.Corners.Contains(to)).ToList();
                 Assert.Contains(beside, face => Vector3.Distance(face.Normal, edge.Left) < 1e-5f);
                 Assert.Contains(beside, face => Vector3.Distance(face.Normal, edge.Right) < 1e-5f);
 
-                // Both sides are packed, and the second one says too who leaves it out.
+                // On the graphics card both sides are packed.
                 var line = new SceneEdge(round.Points[from], round.Points[to], false, edge);
-                Assert.True(Vector3.Distance(edge.Left, PackedNormal.Read(line.From.W - SceneEdge.Soft)) < 1e-3f);
-                Assert.True(line.To.W < 0 && Vector3.Distance(edge.Right, PackedNormal.Read(-1 - line.To.W)) < 1e-3f);
+                Assert.True(Vector3.Distance(edge.Left, PackedNormal.Read(line.Sides.X)) < 1e-3f);
+                Assert.True(Vector3.Distance(edge.Right, PackedNormal.Read(line.Sides.Y)) < 1e-3f);
+                Assert.Equal((SceneEdge.Soft, 0f), (line.From.W, line.To.W));
             }
         }
     }

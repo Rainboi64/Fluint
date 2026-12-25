@@ -104,7 +104,7 @@ public class ExportTests
             {
                 volume += V3.Dot(positions[a], V3.Cross(positions[b], positions[c])) / 6.0;
                 var flat = V3.Normalize(V3.Cross(positions[b] - positions[a], positions[c] - positions[a]));
-                Assert.True(V3.Dot(flat, normals[a]) > 0.99f, node.Name);
+                Assert.True(V3.Dot(flat, normals[a]) > 0.95f, node.Name); // At the corners of something round it looks a little away from the flat part.
             }
 
             min = positions.Aggregate(min, V3.Min);
