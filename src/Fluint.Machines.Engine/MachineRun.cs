@@ -20,8 +20,6 @@ namespace Fluint.Machines.Engine;
 /// </summary>
 internal sealed class MachineRun
 {
-    // The last one that was made. What the level says is only as new as the last picture.
-    private long _step;
     private readonly LevelDocument _document;
     private readonly LevelMotion _motion;
     private MachinePlan _plan;
@@ -30,6 +28,9 @@ internal sealed class MachineRun
     private Dictionary<Mechanism, (MechanismJoint, double)[]>? _drives;
     private MovingPart[] _parts = [];
     private bool _isLost;
+
+    // The last one that was made. What the level says is only as new as the last picture.
+    private long _step;
 
     public MachineRun(LevelDocument document)
     {

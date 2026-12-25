@@ -27,7 +27,7 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         var motion = document.Motion;
         var (freedom, problems) = run.Plan.Findings ??= Look(document, run.Plan);
         var speeds = SpeedsOf(run);
-        return new MachineReport(motion.State, motion.Time, run.Plan.Parts.Count, freedom, [.. run.Plan.Joints.Select(joint => Reading(document, joint, speeds))], problems)
+        return new MachineReport(motion.State, motion.Time, run.Plan.Parts.Count, freedom, [.. run.Plan.Joints.Select(joint => Reading(run, joint, speeds))], problems)
         {
             Message = motion.Message
         };
