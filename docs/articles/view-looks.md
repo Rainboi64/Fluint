@@ -68,7 +68,7 @@ In **Lines** the edges behind something can be shown thin and dashed: **Hidden l
 `map-look front lines --hidden`. It is off in the beginning, belongs to the view as well, and makes no difference in other looks.
 
 Lines draws no lines on what is round. Sides of one block that are turned by less than 24 degrees to each other count as round, so a pillar with 16 sides
-or more is smooth and one with six has its edges. Hidden lines still show all of them.
+or more is smooth and one with six has its edges. The same goes for hidden lines: of a pillar behind a wall there are its two circles and its outline.
 
 ## The finished picture
 

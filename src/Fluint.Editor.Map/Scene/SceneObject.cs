@@ -170,6 +170,9 @@ public sealed class SceneObject
     // Which corners belong together is the same in all copies, and those lists are shared.
     public (int From, int To)[] Edges => _copied?.Details.Edges ?? _edges;
 
+    /// <summary>For each of the <see cref="Edges" /> of a block what <see cref="EdgeTurns" /> says, or null when nothing on it is round.</summary>
+    internal float[]? Turns => _solid == null || _copied != null ? null : EdgeTurns.Of(_solid, _pose);
+
     public SceneFace[] Faces => _faces ??= _pose.Rotation == Quaternion.Identity ? _copied!.Details.Faces
         : Array.ConvertAll(_copied!.Details.Faces, face => face with { Normal = _pose.DirectionToWorld(face.Normal).ToVector3() });
 

@@ -285,7 +285,25 @@ public sealed class SectionChoice(MapController map, Action<string, MapViewInfo>
 
         // The other way round askew: there is no grid out there, so it goes in whole steps from where it was.
         var position = start.Axis == null ? start.Position + Snapping.Snap(by, step) : Snapping.Snap(start.Position + by, step);
-        map.State.Views[view.Id] = info with { Section = start.At(MathF.Round(position, 4)) };
+        map.State.Views[view.Id] = info with { Section = WithinLevel(start, start.At(MathF.Round(position, 4))) };
+    }
+
+    // Outside of the level it would cut nothing, or everything, and be hard to find again. A plane that was put there with numbers can come back.
+    private ViewSection WithinLevel(ViewSection start, ViewSection moved)
+    {
+        if (map.Scene.VisibleBounds() is not { } box)
+        {
+            return moved;
+        }
+
+        var (low, high) = (float.PositiveInfinity, float.NegativeInfinity);
+        foreach (var corner in box.Corners())
+        {
+            var at = Vector3.Dot(corner, start.Normal);
+            (low, high) = (Math.Min(low, at), Math.Max(high, at));
+        }
+
+        return moved with { Distance = Math.Clamp(moved.Distance, Math.Min(low, start.Distance), Math.Max(high, start.Distance)) };
     }
 
     /// <summary>The button was let go. True when it was only a click on the plate, which opens the menu.</summary>

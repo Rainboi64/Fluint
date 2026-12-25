@@ -39,6 +39,10 @@ internal sealed class LineBatch : IDisposable
         TriangleCorners = 0;
     }
 
+    /// <param name="from">One end.</param>
+    /// <param name="to">The other.</param>
+    /// <param name="color">See <see cref="Palette" />.</param>
+    /// <param name="width">In points. One that is less than 0 is the number of <see cref="Scene.EdgeTurns" /> for an edge with the usual width.</param>
     public void Line(Vector3 from, Vector3 to, float color, float width = 1)
     {
         if (_lineEntries + 2 > _ends.Length)

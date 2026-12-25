@@ -497,9 +497,11 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
 
     public static void AddLines(LineBatch batch, SceneObject item, float color, float width)
     {
-        foreach (var (from, to) in item.Edges)
+        var turns = item.Turns;
+        for (var i = 0; i < item.Edges.Length; i++)
         {
-            batch.Line(item.Points[from], item.Points[to], color, width);
+            var (from, to) = item.Edges[i];
+            batch.Line(item.Points[from], item.Points[to], color, turns?[i] is > 0 and var turn ? -turn : width);
         }
     }
 

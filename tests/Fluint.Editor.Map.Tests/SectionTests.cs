@@ -243,6 +243,45 @@ public sealed class SectionTests : IDisposable
     }
 
     // ---------------------------------------------------------------------------------------------------------
+    // What is round
+    // ---------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void OnlyTheSidesOfWhatIsRoundHaveEdgesThatAreLeftOut()
+    {
+        Do("""{"op":"create_cylinder","name":"round","min":[-1,0,-1],"max":[1,2,1],"sides":48}""");
+        Do("""{"op":"create_cylinder","name":"six","min":[3,0,-1],"max":[5,2,1],"sides":6}""");
+        _map.Box("box", new Vector3(6, 0, 0), new Vector3(7, 1, 1));
+        Assert.Null(Item("six").Turns);
+        Assert.Null(Item("box").Turns);
+        Do("""{"op":"rotate","objects":["round"],"axis":"z","degrees":35}""");
+        var round = Item("round");
+        var turns = round.Turns!;
+        Assert.Equal(48, turns.Count(turn => turn > 0)); // Not the two circles.
+
+        // Taken apart as the shader does it, both sides look to where the faces look.
+        for (var i = 0; i < turns.Length; i++)
+        {
+            var (from, to) = round.Edges[i];
+            if (turns[i] <= 0)
+            {
+                continue;
+            }
+
+            var number = (int)turns[i] - 1;
+            var (middle, width) = (number / EdgeTurns.Widths / (double)EdgeTurns.Steps * Math.Tau, number % EdgeTurns.Widths / (EdgeTurns.Widths - 1.0) * EdgeTurns.Widest);
+            var along = Vector3.Normalize(round.Points[to] - round.Points[from]);
+            var across = Vector3.Normalize(Vector3.Cross(along, Math.Abs(along.Y) < EdgeTurns.Upright ? Vector3.UnitY : Vector3.UnitX));
+            var up = Vector3.Cross(along, across);
+            foreach (var angle in (double[])[middle - width, middle + width])
+            {
+                var side = across * (float)Math.Cos(angle) + up * (float)Math.Sin(angle);
+                Assert.Contains(round.Faces, face => face.Corners.Contains(from) && face.Corners.Contains(to) && Vector3.Distance(face.Normal, side) < 2e-3f);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
     // Drawing
     // ---------------------------------------------------------------------------------------------------------
 
@@ -394,6 +433,39 @@ public sealed class SectionWindowTests : IDisposable
         Assert.Equal(changes + 1, _lab.Layout.Version);
         Assert.Empty(_lab.Map.Session.Selection.Objects);
         Assert.Equal(4, _lab.Map.Document.BoundsOf(_lab.Map.Document.FindByName("crate").Single())!.Value.Max.Y);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1, 1)]
+    public void ThePlaneCannotBeDraggedOutOfTheLevel_ButOneThatIsThereCanComeBack(float y, float x)
+    {
+        _lab.Map.Session.Grid = _lab.Map.Session.Grid with { Size = 0.5f, Snap = true };
+        var plane = ViewSection.Through(new Vector3(0, 2, 0), new Vector3(x, y, 0));
+        _lab.Map.Section!.Set("1", plane);
+        _lab.Frame(4);
+        var pane = _lab.Map.State.Panes["1"];
+        var highest = Vector3.Dot(new Vector3(2 * x, 4, 0), plane.Normal);
+        var lowest = Vector3.Dot(new Vector3(-2 * x, 0, 0), plane.Normal);
+        Drag(400);
+        Assert.Equal(highest, Of("1")!.Value.Distance, 1e-3f);
+        Drag(-8000);
+        Assert.Equal(lowest, Of("1")!.Value.Distance, 1e-3f);
+
+        // Somebody has put it there with numbers.
+        _lab.Map.Section!.Set("1", plane with { Distance = highest + 5 });
+        _lab.Frame(4);
+        Drag(8000);
+        Assert.Equal(highest + 5, Of("1")!.Value.Distance, 1e-3f);
+        Drag(-8000);
+        Assert.Equal(lowest, Of("1")!.Value.Distance, 1e-3f);
+
+        void Drag(float by)
+        {
+            var at = Over(pane, _lab.Map.Looks!.WidthIn("1") + 20, 14);
+            _lab.Drag(at, at + new System.Numerics.Vector2(by, 0));
+            _lab.Frame(2);
+        }
     }
 
     [Fact]

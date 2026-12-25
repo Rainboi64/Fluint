@@ -29,7 +29,26 @@ internal static class MapShaders
         VARYING(3) out float v_depth;
         VARYING(4) flat out vec2 v_across;
         VARYING(5) flat out float v_whole;
+        VARYING(6) flat out float v_round;
         float line_whole = 0.0;
+        // Where the two sides look to that an edge of something round is between, see EdgeTurns. Without a length for every other edge.
+        vec3 line_one = vec3(0.0);
+        vec3 line_other = vec3(0.0);
+
+        void unpack_turn(float number, vec3 along)
+        {
+            if (number < 1.0) {
+                return;
+            }
+            along = normalize(along);
+            float steps = floor((number - 1.0) / 512.0);
+            float middle = steps / 16384.0 * 6.28318531;
+            float width = (number - 1.0 - steps * 512.0) / 511.0 * 0.22;
+            vec3 across = normalize(cross(along, abs(along.y) < 0.87311 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+            vec3 up = cross(along, across);
+            line_one = across * cos(middle - width) + up * sin(middle - width);
+            line_other = across * cos(middle + width) + up * sin(middle + width);
+        }
         #endif
         #ifdef CUT
         VARYING(8) out float v_cut;
@@ -52,6 +71,9 @@ internal static class MapShaders
             v_depth = 0.0;
             v_across = vec2(0.0);
             v_whole = line_whole;
+            // The outline is where one side can be seen and the other cannot.
+            vec3 to_edge = u_screen.w > 0.0 ? from.xyz : vec3(0.0, 0.0, -1.0);
+            v_round = dot(line_one, line_one) > 0.0 && dot((view * vec4(line_one, 0.0)).xyz, to_edge) * dot((view * vec4(line_other, 0.0)).xyz, to_edge) > 0.0 ? 1.0 : 0.0;
             #endif
             #ifdef CUT
             float cut_from = dot(start, u_cut.xyz) - u_cut.w;
@@ -136,7 +158,7 @@ internal static class MapShaders
 
         """;
 
-    /// <summary>Per line two entries: (start, colour) and (end, width). The colour is packed into one number.</summary>
+    /// <summary>Per line two entries: (start, colour) and (end, width). The colour is packed into one number. A width below 0 is the number of an edge of something round, see <see cref="Scene.EdgeTurns" />.</summary>
     public const string LineVertex =
         """
         UNIFORM_BLOCK(0, LineConstants) {
@@ -159,7 +181,10 @@ internal static class MapShaders
             int line_index = VERTEX_ID / 6;
             vec4 a = STRUCTURED_LOAD(u_lines, line_index * 2);
             vec4 b = STRUCTURED_LOAD(u_lines, line_index * 2 + 1);
-            draw_line(a.xyz, b.xyz, b.w, a.w, VERTEX_ID % 6);
+            #ifdef LOOK
+            unpack_turn(-b.w, b.xyz - a.xyz);
+            #endif
+            draw_line(a.xyz, b.xyz, b.w < 0.0 ? 1.0 : b.w, a.w, VERTEX_ID % 6);
         }
         """;
 
@@ -509,10 +534,17 @@ internal static class MapShaders
             int entry = (int(block.x) + item) * 2;
             vec4 place = STRUCTURED_LOAD(u_things, thing);
             vec4 thing_turn = STRUCTURED_LOAD(u_things, thing + 1);
-            vec3 from = turn(thing_turn, STRUCTURED_LOAD(u_items, entry).xyz) + place.xyz;
-            vec3 to = turn(thing_turn, STRUCTURED_LOAD(u_items, entry + 1).xyz) + place.xyz;
+            vec3 own_from = STRUCTURED_LOAD(u_items, entry).xyz;
+            vec4 own_to = STRUCTURED_LOAD(u_items, entry + 1);
+            vec3 from = turn(thing_turn, own_from) + place.xyz;
+            vec3 to = turn(thing_turn, own_to.xyz) + place.xyz;
             #ifdef LOOK
             line_whole = block.y + 1.0;
+            if (own_to.w > 0.0) {
+                unpack_turn(own_to.w, own_to.xyz - own_from);
+                line_one = turn(thing_turn, line_one);
+                line_other = turn(thing_turn, line_other);
+            }
             #endif
             draw_line(from, to, STRUCTURED_LOAD(u_things, thing + 3).x, place.w, VERTEX_ID % 6);
         }
