@@ -96,6 +96,25 @@ public sealed class MaterialImageTests : IDisposable
     }
 
     [Fact]
+    public void AMissingImageThatIsThereNow_IsNoProblemEvenBeforeItIsRead()
+    {
+        Make("wall", Plain(255, 0, 0));
+        Box("wall");
+        var file = Path.Combine(_folder, "textures", "wall.png");
+        var bytes = File.ReadAllBytes(file);
+        File.Delete(file);
+        WaitFor(() => Images.Find("wall") is { Problem: not null } missing ? missing : null);
+        File.WriteAllBytes(file, bytes);
+        // Whoever looks meanwhile sees that it is missing, or nothing yet, or the image: never the image that is being read and the problem.
+        WaitFor(() =>
+        {
+            var image = Images.Find("wall")!;
+            Assert.False(image.Problem != null && _host.Workspace.MaterialImages.Images["textures/wall.png"].Reading != null);
+            return image.Pixels != null ? image : null;
+        });
+    }
+
+    [Fact]
     public void AFileThatIsWrittenAgainWithTheSameContentIsNotAnotherImage()
     {
         Make("wall", Corners());

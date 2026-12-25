@@ -242,6 +242,11 @@ public sealed class MaterialImages(LevelWorkspace workspace, IBackground backgro
             return; // Its turn comes: it still counts as not looked at.
         }
 
+        if (entry.File == null)
+        {
+            Show(entry, null, null); // It was missing and is there now, so nobody has to hear about it any more.
+        }
+
         entry.Seen = revision;
         var known = hasRoom ? "" : entry.Fingerprint;
         entry.Reading = background.Start("Picture", () =>

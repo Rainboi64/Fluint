@@ -67,10 +67,20 @@ public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket pack
     // happened between the caller's first question and the end of that look.
     private long? _seen;
 
+    // The project when somebody asked last.
+    private string? _folder;
+
     public long Revision
     {
         get
         {
+            // Another project has other files at once, and not only after the next look.
+            var folder = workspace.ProjectFolder;
+            if (Interlocked.Exchange(ref _folder, folder) is { } before && before != folder)
+            {
+                Interlocked.Increment(ref _revision);
+            }
+
             LookForChanges();
             return Interlocked.Read(ref _revision);
         }
