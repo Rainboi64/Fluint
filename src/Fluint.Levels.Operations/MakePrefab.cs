@@ -56,6 +56,8 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
     public override string Description =>
         "Saves objects as a prefab, a file of its own, and puts a linked copy of it in their place. Place more with place_copy. Undo brings the objects back and leaves the file.";
 
+    public override bool ReachesOutside => true;
+
     protected override void Execute(MakePrefabRequest request, IEditContext context)
     {
         if (string.IsNullOrWhiteSpace(request.Prefab))

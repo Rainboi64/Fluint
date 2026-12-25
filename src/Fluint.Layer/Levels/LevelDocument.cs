@@ -144,6 +144,49 @@ public sealed class LevelDocument
         set;
     }
 
+    /// <summary>Whether this was made by <see cref="Copy" />. <see cref="ILevelEditor" /> then refuses operations that also change something outside of the level.</summary>
+    public bool IsCopy
+    {
+        get;
+        private init;
+    }
+
+    /// <summary>
+    ///     The level as it is now, once more: to try something out, or to read it on another thread while this one goes on. Nothing leads back
+    ///     from it. It has no users and is not shared, its machines are at rest, and it is not in the list of open levels.
+    /// </summary>
+    /// <remarks>
+    ///     What copies of prefabs contain and what has grown is not read or grown again, both levels show the same objects.
+    ///     An object has the same id in both; what is made in one of them has an id that the other does not know.
+    /// </remarks>
+    public LevelDocument Copy()
+    {
+        var copy = new LevelDocument { IsCopy = true, Path = Path };
+        if (Path == null)
+        {
+            copy.IsPrefab = IsPrefab;
+        }
+
+        copy.Registry.Load(Registry.TakeSnapshot());
+        copy.Growths.TakeOver(Growths);
+        copy.Prefabs.TakeOver(Prefabs, Prefabs.SeenDocument == Revision ? copy.Revision : -1);
+        return copy;
+    }
+
+    /// <summary>A <see cref="Copy" /> for something that takes long: another thread may read it while the level goes on changing.</summary>
+    public LevelDocument CopyToRead()
+    {
+        var copy = Copy();
+        foreach (var content in Prefabs.Contents.Values)
+        {
+            // Both levels have the same contents, which are put together when somebody asks for the first time.
+            _ = content.Pieces;
+            _ = content.Problems;
+        }
+
+        return copy;
+    }
+
     /// <summary>Everybody who is editing in this program.</summary>
     public IReadOnlyList<LevelSession> Sessions => _sessions;
 

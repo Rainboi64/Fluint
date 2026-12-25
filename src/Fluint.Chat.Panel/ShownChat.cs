@@ -36,11 +36,18 @@ internal sealed record ShownChat(string Agent, string Model, bool IsMine, bool I
     private static ShownMessage Message(ChatWorld world, StableId id, LevelDocument? level)
     {
         var calls = new List<ToolCall>();
+        var written = new List<ShownWriting>();
         var changes = new List<ShownChange>();
         foreach (var child in world.ChildrenOf(id))
         {
             if (world.Get<ToolCall>(child) is { } call)
             {
+                if (world.Get<Writing>(child) is { } writing)
+                {
+                    written.Add(new ShownWriting(writing.Label.Length > 0 ? writing.Label : call.Command, writing.Count));
+                    continue;
+                }
+
                 calls.Add(call);
             }
             else if (world.Get<LevelChange>(child) is { } change)
@@ -55,7 +62,7 @@ internal sealed record ShownChat(string Agent, string Model, bool IsMine, bool I
         var author = world.Get<Author>(id) ?? new Author("", false);
         return new ShownMessage(id, author.Name, author.IsAgent, world.Get<Message>(id)?.Text ?? "",
             world.Get<Attached>(id) is { } attached ? level == null ? "" : Few(NamesOf(level, attached.Objects)) : null, Ran(calls), changes,
-            world.Has<Answering>(id), world.Get<Cost>(id)?.Dollars ?? 0, world.Get<Failed>(id)?.Reason);
+            world.Has<Answering>(id), world.Get<Cost>(id)?.Dollars ?? 0, world.Get<Failed>(id)?.Reason) { Writing = written };
     }
 
     public static List<string> NamesOf(LevelDocument level, IEnumerable<StableId> objects)
@@ -86,7 +93,19 @@ internal sealed record ShownChat(string Agent, string Model, bool IsMine, bool I
 /// <param name="With">The names of the objects that were sent along, or null when there were none.</param>
 /// <param name="Ran">The commands that the agent ran.</param>
 internal sealed record ShownMessage(StableId Id, string Author, bool IsAgent, string Text, string? With, string Ran, IReadOnlyList<ShownChange> Changes,
-    bool IsAnswering, decimal Cost, string? Failure);
+    bool IsAnswering, decimal Cost, string? Failure)
+{
+    /// <summary>What the agent is in the middle of writing down.</summary>
+    public IReadOnlyList<ShownWriting> Writing
+    {
+        get;
+        init;
+    } = [];
+}
+
+/// <param name="What">What the agent calls it, or the command.</param>
+/// <param name="Count">How much there is of it. 0 when it is nothing that can be counted.</param>
+internal readonly record struct ShownWriting(string What, int Count);
 
 /// <param name="Objects">What to show. Empty when it is not in the level that is open.</param>
 /// <param name="HasStep">Whether it can still be taken back.</param>

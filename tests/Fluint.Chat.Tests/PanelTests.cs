@@ -99,6 +99,23 @@ public sealed class PanelTests : IDisposable
     }
 
     [Fact]
+    public async Task WhatIsBeingWrittenIsSeen_WithHowMuchThereIs()
+    {
+        const string unfinished = """{"label":"Colosseum seats","operations":[{"op":"create_box","name":"a","min":[0,0,0],"max":[1,1,1]},{"op":""";
+        _program.Script.Answer = async (answer, stop) =>
+        {
+            answer.Draft("level-edit").Write(unfinished);
+            await Task.Delay(Timeout.Infinite, stop);
+        };
+        Use("message", "Build it");
+        await Program.Until(() => Look().All.Contains("Colosseum seats, 1 so far"));
+        Assert.DoesNotContain("Ran level-edit", Look().All);
+        Use("stop");
+        await Answered();
+        Assert.DoesNotContain("so far", Look().All);
+    }
+
+    [Fact]
     public void ItAsksForAKeyOnce_AndNeverShowsIt()
     {
         const string key = "typed-key-0987654321";

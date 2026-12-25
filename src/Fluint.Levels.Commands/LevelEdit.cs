@@ -25,7 +25,7 @@ public abstract class LevelEditCommand<TArguments>(LevelWorkspace? workspace, IL
     }
 }
 
-[Command("level-edit", "Changes the current level. Takes operations as JSON: one object with \"op\" and its parameters, or a list, which " +
+[Command(LevelEdit.Name, "Changes the current level. Takes operations as JSON: one object with \"op\" and its parameters, or a list, which " +
                        "is one undo step and happens completely or not at all. Example: " +
                        "{\"op\": \"create_box\", \"name\": \"crate\", \"min\": [0,0,0], \"max\": [1,1,1], \"material\": \"wood\"}. " +
                        "Objects are named by name or id; later steps can use names given by earlier ones. Metres; x east, y up, z south; degrees. " +
@@ -34,6 +34,11 @@ public abstract class LevelEditCommand<TArguments>(LevelWorkspace? workspace, IL
 public sealed class LevelEdit(LevelWorkspace? workspace = null, ILevelEditor? editor = null)
     : LevelEditCommand<LevelEdit.Arguments>(workspace, editor)
 {
+    internal const string Name = "level-edit";
+
+    /// <summary>What the parameter with the operations is called by callers.</summary>
+    internal static readonly string OperationsName = CommandNaming.ToSnakeCase(nameof(Arguments.Operations));
+
     protected override CommandResult Execute(Arguments arguments)
     {
         return Edit(arguments.Operations, arguments.Label, arguments.Details);

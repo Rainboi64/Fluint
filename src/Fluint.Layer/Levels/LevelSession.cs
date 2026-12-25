@@ -179,6 +179,13 @@ public sealed class LevelSession
         get;
     } = new();
 
+    /// <summary>What an edit would make that the user is still writing, or null. Not part of the level, see <see cref="LevelPreview" />.</summary>
+    public LevelPreview? Preview
+    {
+        get;
+        set;
+    }
+
     /// <summary>What the user is inside of: the outermost group first, <see cref="Inside" /> last. Empty when that is nothing.</summary>
     public IReadOnlyList<Entity> PathInside()
     {

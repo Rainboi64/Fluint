@@ -53,6 +53,19 @@ has no colour.
 `levels/edges.json` has what is hard for lines: blocks that touch and are flat with each other, blocks that cut each other, a thin sheet
 and rods, glass and something round. Run it on two backends and `compare` the folders.
 
+What a call costs while an agent [still writes it](../../docs/articles/chat.md), and how long a `level-check` and the copy it looks at take:
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --writing --pieces 5000 --operations 25
+```
+
+A film of an agent that builds a house, with a stand-in that plays an answer at the pace of a real one. It needs `ffmpeg`. What is drawn over the
+view, cursors for example, is in `film.json`, one line per picture:
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --film folder
+```
+
 [Machines](../../docs/articles/machines.md) that run: how long the machine takes for a picture, and how long the picture takes.
 
 ```bash

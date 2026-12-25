@@ -52,10 +52,22 @@ internal static class Program
             return 0;
         }
 
-        if (Text("--film") is { } film)
+        if (Text("--film-run") is { } run)
         {
             using var lab = new Lab(backend, Text("--project"));
-            Film.Take(lab, film, Text("--level")!, Number("--seconds", 10), Number("--rate", 30));
+            RunFilm.Take(lab, run, Text("--level")!, Number("--seconds", 10), Number("--rate", 30));
+            return 0;
+        }
+
+        if (Text("--film") is { } film)
+        {
+            Film.Take(backend, film);
+            return 0;
+        }
+
+        if (args.Contains("--writing"))
+        {
+            WritingTimes.Run(backend, Number("--pieces", 5000), Number("--operations", 25), Number("--frames", 100));
             return 0;
         }
 

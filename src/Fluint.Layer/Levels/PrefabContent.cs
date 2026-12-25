@@ -99,7 +99,10 @@ public sealed class PieceBox(Vector3 size, string material)
 /// <summary>
 ///     What is in a prefab, read from its file once and shared by all copies. Or why it cannot be shown, with a placeholder.
 /// </summary>
-/// <remarks>It never changes: when the file does, <see cref="IPrefabs" /> makes a new one. So the same object means the same content.</remarks>
+/// <remarks>
+///     It never changes: when the file does, <see cref="IPrefabs" /> makes a new one. So the same object means the same content. Several
+///     threads may read it once <see cref="Pieces" /> has been asked for, see <see cref="LevelDocument.CopyToRead" />.
+/// </remarks>
 public sealed class PrefabContent
 {
     /// <summary>What the block that stands for a missing prefab is made of.</summary>
@@ -226,23 +229,29 @@ public sealed class PrefabContent
         }
 
         var key = new PrefabLink(Path, factor);
-        if (!_sizes.TryGetValue(key, out var sized))
+        lock (_sizes)
         {
-            _sizes.Add(key, sized = new PrefabContent(this, factor));
-        }
+            if (!_sizes.TryGetValue(key, out var sized))
+            {
+                _sizes.Add(key, sized = new PrefabContent(this, factor));
+            }
 
-        return sized;
+            return sized;
+        }
     }
 
     /// <summary>Forgets sizes that no copy has any more. Dragging a handle makes a new one on every frame.</summary>
     /// <param name="used">Every link in the level.</param>
     public void KeepSizes(IReadOnlySet<PrefabLink> used)
     {
-        if (_sizes.Count > MostUnusedSizes)
+        lock (_sizes)
         {
-            foreach (var size in _sizes.Keys.Where(size => !used.Contains(size)).ToList())
+            if (_sizes.Count > MostUnusedSizes)
             {
-                _sizes.Remove(size);
+                foreach (var size in _sizes.Keys.Where(size => !used.Contains(size)).ToList())
+                {
+                    _sizes.Remove(size);
+                }
             }
         }
     }

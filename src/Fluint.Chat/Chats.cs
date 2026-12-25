@@ -295,6 +295,7 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
         if (!answer.IsOver)
         {
             Copy(answer);
+            FollowWriting(answer);
             _files.SaveSoon(answer.Chat);
         }
     }
@@ -328,7 +329,7 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
     internal async Task<CommandResult> NoteAsync(RunningAnswer answer, CommandCaller caller, string command, string input, CommandThread thread, Func<CommandResult> run)
     {
         var stop = answer.Stopping;
-        var (call, before) = await OnMain(() => BeginCall(answer, caller, new ToolCall(Hide(command), Hide(input), "", ToolCallState.Running))).WaitAsync(stop).ConfigureAwait(false);
+        var (call, before, written) = await OnMain(() => BeginCall(answer, caller, new ToolCall(Hide(command), Hide(input), "", ToolCallState.Running))).WaitAsync(stop).ConfigureAwait(false);
         if (thread == CommandThread.Caller)
         {
             // It may wait for the main thread, or for the person: nobody else has to wait with it. When the answer is stopped
@@ -336,7 +337,7 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
             var work = Task.Run(async () =>
             {
                 var outcome = run();
-                await OnMain(() => EndCall(answer, caller, call, before, outcome)).ConfigureAwait(false);
+                await OnMain(() => EndCall(answer, caller, call, before, outcome, written)).ConfigureAwait(false);
                 return outcome;
             }, CancellationToken.None);
             return await work.WaitAsync(stop).ConfigureAwait(false);
@@ -348,7 +349,7 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
             RequireRunning(answer);
             var steps = Steps(caller, true);
             var outcome = run();
-            EndCall(answer, caller, call, steps, outcome);
+            EndCall(answer, caller, call, steps, outcome, written);
             return outcome;
         }).WaitAsync(stop).ConfigureAwait(false);
     }
@@ -491,6 +492,11 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
 
         Copy(answer);
         answer.End();
+        foreach (var call in answer.Written)
+        {
+            GiveUp(answer, call);
+        }
+
         foreach (var child in World.ChildrenOf(answer.Id))
         {
             if (World.Get<ToolCall>(child) is { State: ToolCallState.Running } call)
@@ -549,17 +555,36 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
         }
     }
 
-    private (StableId Call, Dictionary<LevelSession, LevelUndoStep[]> Before) BeginCall(RunningAnswer answer, CommandCaller caller, ToolCall call)
+    private (StableId Call, Dictionary<LevelSession, LevelUndoStep[]> Before, WrittenCall? Written) BeginCall(RunningAnswer answer, CommandCaller caller, ToolCall call)
     {
         RequireRunning(answer);
         Copy(answer);
-        var id = World.Add(answer.Id, call);
+        var written = WrittenFor(answer, call);
+        StableId id;
+        if (written is { Id: { IsNone: false } row } && World.Has<ToolCall>(row))
+        {
+            // The same line in the chat goes on: it was being written, and now it runs.
+            World.Remove<Writing>(id = row);
+            World.Set(id, call);
+        }
+        else
+        {
+            id = World.Add(answer.Id, call);
+        }
+
         _files.SaveSoon(answer.Chat);
-        return (id, Steps(caller, false));
+        return (id, Steps(caller, false), written);
     }
 
-    private bool EndCall(RunningAnswer answer, CommandCaller caller, StableId call, Dictionary<LevelSession, LevelUndoStep[]> before, CommandResult result)
+    private bool EndCall(RunningAnswer answer, CommandCaller caller, StableId call, Dictionary<LevelSession, LevelUndoStep[]> before, CommandResult result, WrittenCall? written)
     {
+        if (written != null)
+        {
+            // In the same step as what the command did, so that no picture has both or neither.
+            answer.Forget(written);
+            EndPreview(written.Draft);
+        }
+
         if (World.Get<ToolCall>(call) is not { } running)
         {
             return false; // The chat is gone, because another project was opened.
@@ -574,6 +599,134 @@ public sealed class Chats : IChats, IModuleUser, IDisposable
         Note(answer, caller, before);
         _files.SaveSoon(answer.Chat);
         return true;
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Calls that are still being written. Only the main thread touches levels while there is one, so a preview needs no more than the gate.
+    // ---------------------------------------------------------------------------------------------------------
+
+    private void FollowWriting(RunningAnswer answer)
+    {
+        var hasMore = false;
+        foreach (var call in answer.Written.Where(call => !call.HasCome))
+        {
+            var (isNew, isGivenUp) = call.Take();
+            if (isGivenUp)
+            {
+                GiveUp(answer, call);
+                continue;
+            }
+
+            var draft = call.Draft;
+            if (call.Id.IsNone)
+            {
+                // An agent can write down a command that there is not, or not for it. That is in the chat, but nobody shows what it would do.
+                var command = _gateway.List(draft.Caller).FirstOrDefault(offered => offered.Descriptor.Name == draft.Command)?.Descriptor;
+                call.List = (command?.Parameters.FirstOrDefault(parameter => parameter.Rest) ?? command?.Parameters.FirstOrDefault(parameter => parameter.IsArray))?.Name;
+                call.IsShown = command != null;
+                call.Id = World.Add(answer.Id, new ToolCall(Hide(draft.Command), "", "", ToolCallState.Running));
+                isNew = true;
+            }
+
+            if (isNew)
+            {
+                var label = draft.Input.Values.TryGetValue("label", out var text) && text.ValueKind == JsonValueKind.String ? text.GetString()! : "";
+                var writing = new Writing(Hide(label), call.List == null ? 0 : draft.Input.ItemsOf(call.List).Count);
+                if (World.Get<Writing>(call.Id) != writing)
+                {
+                    World.Set(call.Id, writing);
+                }
+            }
+
+            if (call.IsShown && (isNew || call.HasMore) && _dispatcher.IsMainThread)
+            {
+                call.HasMore = false;
+                call.IsShown = TryPreview(draft, preview => call.HasMore |= preview.Show(draft));
+                hasMore |= call.HasMore;
+            }
+        }
+
+        if (hasMore)
+        {
+            answer.Post();
+        }
+    }
+
+    /// <summary>The call that was being written and has come now, or null when it was not announced.</summary>
+    private static WrittenCall? WrittenFor(RunningAnswer answer, ToolCall call)
+    {
+        var open = answer.Written.Where(written => !written.HasCome && written.Draft.Command == call.Command).ToList();
+        open.ForEach(written => written.Take());
+
+        // With several at once the text tells which it is. What sends the call may write the same JSON a little differently.
+        var found = open.Count > 1 ? open.Find(written => IsSame(written.Draft.Input.Text, call.Input)) ?? open[0] : open.FirstOrDefault();
+        if (found != null)
+        {
+            found.HasCome = true;
+        }
+
+        return found;
+
+        static bool IsSame(string a, string b)
+        {
+            try
+            {
+                using var first = JsonDocument.Parse(a);
+                using var second = JsonDocument.Parse(b);
+                return JsonElement.DeepEquals(first.RootElement, second.RootElement);
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+        }
+    }
+
+    // It never came, so it leaves nothing behind. One that has come was a call like any other.
+    private void GiveUp(RunningAnswer answer, WrittenCall call)
+    {
+        answer.Forget(call);
+        EndPreview(call.Draft);
+        if (!call.HasCome && World.Registry.TryGetEntity(call.Id, out var entity))
+        {
+            World.Registry.Destroy(entity);
+        }
+    }
+
+    private void EndPreview(CommandDraft draft)
+    {
+        if (draft.IsOver)
+        {
+            return;
+        }
+
+        draft.IsOver = true;
+        if (_dispatcher.IsMainThread)
+        {
+            TryPreview(draft, preview => preview.End(draft));
+        }
+        else if (_dispatcher.IsBound)
+        {
+            Post(() => TryPreview(draft, preview => preview.End(draft)));
+        }
+    }
+
+    // A preview is only a picture. One that fails must not take the answer with it.
+    private bool TryPreview(CommandDraft draft, Action<ICommandPreview> action)
+    {
+        try
+        {
+            foreach (var preview in _packet.GetInstances<ICommandPreview>().Where(preview => preview.Command == draft.Command))
+            {
+                action(preview);
+            }
+
+            return true;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return false;
+        }
     }
 
     /// <summary>The undo steps in all open levels: of the agent, and of the person when a command works in their name, like those of the map editor.</summary>
