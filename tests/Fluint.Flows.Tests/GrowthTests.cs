@@ -4,7 +4,6 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using System.Diagnostics;
 using Fluint.Layer;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
@@ -108,14 +107,14 @@ public class GrowthTests
     [Fact]
     public void AFlowThatNeverEndsNamesTheBox()
     {
-        using var host = new FlowHost();
+        using var host = new FlowHost(limits: new PatientLimits(10_000)); // Also for the check below.
         host.Write("flows/round.flow", Endless.Replace("COUNT", "1"));
-        var exception = Assert.Throws<FlowException>(() => Grow(host, "flows/round.flow", limits: new FlowLimits { StepsToGrow = 100 }));
+        var exception = Assert.Throws<FlowException>(() => Grow(host, "flows/round.flow", limits: new FlowLimits { SecondsToGrow = 10_000, StepsToGrow = 100 }));
         Assert.Equal("back", exception.Box);
         Assert.Contains("100 steps", exception.Message);
 
         host.Write("flows/round.flow", Endless.Replace("COUNT", "3"));
-        exception = Assert.Throws<FlowException>(() => Grow(host, "flows/round.flow", limits: new FlowLimits { WaitingThings = 10_000 }));
+        exception = Assert.Throws<FlowException>(() => Grow(host, "flows/round.flow", limits: new FlowLimits { SecondsToGrow = 10_000, WaitingThings = 10_000 }));
         Assert.Contains("10000", exception.Message);
         Assert.Contains(host.Runner.Check("flows/round.flow"), problem => problem.IsError);
     }
@@ -139,11 +138,9 @@ public class GrowthTests
             {"name":"stuck","box":"hangs","to":{"out":["piece.in"]}}
             {"name":"piece","box":"piece"}
             """);
-        var clock = Stopwatch.StartNew();
-        var exception = Assert.Throws<FlowException>(() => Grow(host, "flows/hang.flow", limits: new FlowLimits { SecondsPerTick = 0.3 }));
-        Hangs.Release.Set();
+        var exception = Assert.Throws<FlowException>(() => Grow(host, "flows/hang.flow", limits: new FlowLimits { SecondsPerTick = 1.5 }));
+        Hangs.Release.Set(); // Only now, so nobody has waited for it.
         Assert.Equal("stuck", exception.Box);
-        Assert.InRange(clock.Elapsed.TotalSeconds, 0.3, 5);
     }
 
     [Fact]

@@ -117,7 +117,7 @@ public class DeterminismTests
             var results = new HashSet<string>();
             foreach (var cores in Cores)
             {
-                host.Start(flow, seed, cores, new FlowLimits { MadeObjects = 2000 });
+                host.Start(flow, seed, cores, new FlowLimits { SecondsPerTick = 10_000, MadeObjects = 2000 });
                 var status = host.Step(15);
                 moved += status.Wires.Sum(wire => wire.Total);
                 results.Add($"{status.State} {status.Problem} {status.Ticks} {status.Fingerprint} {string.Join(' ', status.Wires.Select(wire => wire.Total))}");

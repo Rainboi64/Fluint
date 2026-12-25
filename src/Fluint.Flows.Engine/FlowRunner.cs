@@ -24,9 +24,6 @@ namespace Fluint.Flows.Engine;
 /// <summary>Finds the boxes and prepares flows. <see cref="IFlowPlayer" /> plays them.</summary>
 public sealed class FlowRunner : IFlowRunner, IDisposable
 {
-    // For looking whether a living object would grow at all.
-    private const double SecondsToTry = 3;
-
     private readonly IFlowCalculator? _calculator;
     private readonly FlowFinder _flows;
     private readonly ILocalizationManager? _language;
@@ -166,7 +163,7 @@ public sealed class FlowRunner : IFlowRunner, IDisposable
             return problems;
         }
 
-        limits.SecondsToGrow = Math.Min(limits.SecondsToGrow, SecondsToTry);
+        limits.SecondsToGrow = Math.Min(limits.SecondsToGrow, limits.SecondsToTry);
 
         try
         {

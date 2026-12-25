@@ -15,11 +15,11 @@ namespace Fluint.Flows.Tests;
 
 /// <summary>
 ///     Measures, and only when asked to, because a busy computer would make it fail:
-///     <c>FLUINT_FLOW_SPEED=1 dotnet test tests/Fluint.Flows.Tests -c Release --filter SpeedTests</c>.
+///     <c>FLUINT_FLOW_SPEED=1 fluint-queue --alone dotnet test tests/Fluint.Flows.Tests -c Release --filter SpeedTests</c>.
 /// </summary>
 public class SpeedTests(ITestOutputHelper output)
 {
-    private static bool IsAsked => Environment.GetEnvironmentVariable("FLUINT_FLOW_SPEED") == "1";
+    private static bool IsAsked => Measured.IsAsked;
 
     [Fact]
     public void TheGameOfLife()
