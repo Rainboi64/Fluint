@@ -79,13 +79,13 @@ internal static partial class Page
     [JSImport("isMac", Module)]
     public static partial bool IsMac();
 
-    /// <summary>Gives the browser something to paste elsewhere.</summary>
-    [JSImport("copy", Module)]
-    public static partial void Copy(string text);
+    /// <summary>Whether somebody types text now, so that the browser helps with letters that take several keys.</summary>
+    [JSImport("types", Module)]
+    public static partial void Types(bool isTyping);
 
-    /// <summary>What was copied or pasted last.</summary>
-    [JSImport("pasted", Module)]
-    public static partial string Pasted();
+    /// <summary>Whether somebody walks through the level. With fingers they need keys on the screen for it.</summary>
+    [JSImport("walks", Module)]
+    public static partial void Walks(bool isWalking);
 
     /// <summary>A result for the program that has asked for it.</summary>
     [JSImport("result", Module)]

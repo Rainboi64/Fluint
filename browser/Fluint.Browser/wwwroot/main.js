@@ -1,5 +1,5 @@
 import { dotnet } from './_framework/dotnet.js';
-import { pageWindow } from './window.js';
+import { pageWindow, pressKey, typeText } from './window.js';
 
 const part = id => document.getElementById(id);
 const options = new URLSearchParams(location.search);
@@ -62,6 +62,13 @@ part('file').addEventListener('change', event => {
     canvas.focus();
 });
 
+for (const button of part('pad').children) {
+    const press = isDown => event => { event.preventDefault(); pressKey(button.dataset.key, isDown); };
+    button.addEventListener('pointerdown', press(true));
+    for (const name of ['pointerup', 'pointercancel', 'pointerleave']) button.addEventListener(name, press(false));
+}
+window.addEventListener('pointerdown', event => document.body.classList.toggle('touch', event.pointerType === 'touch'), true);
+
 // ---------------------------------------------------------------------------------------------------------------------
 // What somebody was doing, for the next time: a small database of the browser, with one entry
 // ---------------------------------------------------------------------------------------------------------------------
@@ -94,9 +101,7 @@ const keptProject = () => store('readonly', projects => projects.get('open')).ca
 // What Fluint says
 // ---------------------------------------------------------------------------------------------------------------------
 
-let saidUntil = 0, clipboard = '';
-// It comes right after the keys were pressed, so before Fluint asks.
-window.addEventListener('paste', event => { clipboard = event.clipboardData?.getData('text/plain') || clipboard; });
+let saidUntil = 0;
 const pageCalls = {
     address: () => document.baseURI,
     option: name => options.get(name) ?? '',
@@ -110,7 +115,11 @@ const pageCalls = {
         wishes = [];
         return taken;
     },
-    takeFile: () => files.shift(),
+    takeFile: () => {
+        // It is read before the next picture. After that it is either open or there is a question about it.
+        if (window.fluintFirstPicture) requestAnimationFrame(() => { note.hidden = true; });
+        return files.shift();
+    },
     say: (text, isProblem) => {
         const said = part('said');
         said.textContent = text;
@@ -130,12 +139,8 @@ const pageCalls = {
     recall: name => { try { return localStorage.getItem(`fluint.${name}`) ?? ''; } catch { return ''; } },
     keep: (name, text) => { try { localStorage.setItem(`fluint.${name}`, text); } catch (error) { console.warn(`Fluint: "${name}" is not kept. ${error}`); } },
     isMac: () => /Mac|iPhone|iPad/.test(navigator.platform),
-    copy: text => {
-        clipboard = text;
-        // Refused when the person did nothing just now. Inside of Fluint it is there anyway.
-        navigator.clipboard?.writeText(text).catch(() => { });
-    },
-    pasted: () => clipboard,
+    types: isTyping => typeText(isTyping),
+    walks: isWalking => document.body.classList.toggle('walks', isWalking),
     refused: () => { if (!window.fluintOpened) openSample(samples[0].name); },
     samples: () => samples.flatMap(sample => [sample.name, sample.title]),
     askForSample: name => { openSample(name); },
@@ -150,6 +155,15 @@ const pageCalls = {
     keepProject: content => { keepProject(content); },
     result: text => { window.fluintResult?.(text); }
 };
+
+// Nothing goes on after a mistake in the program, and a page that stands still says nothing by itself.
+const stopped = () => {
+    if (!window.fluintFirstPicture) return;
+    note.textContent = 'Fluint has stopped because of a mistake in it. Load the page again: what you did until a few seconds ago is still there.';
+    note.hidden = false;
+};
+window.addEventListener('error', stopped);
+window.addEventListener('unhandledrejection', stopped);
 
 // For programs that try the page.
 const ask = text => new Promise(done => {

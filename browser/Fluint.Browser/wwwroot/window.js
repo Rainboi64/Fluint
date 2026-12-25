@@ -137,13 +137,31 @@ canvas.addEventListener('wheel', event => {
 // What the browser keeps for itself with Cmd or Ctrl, or what people expect of it: load again, address, tabs, windows, hide, quit, zoom.
 // V is here because the browser tells what is pasted only when it may do it.
 const browsersOwn = new Set(['KeyR', 'KeyL', 'KeyW', 'KeyT', 'KeyN', 'KeyQ', 'KeyH', 'KeyM', 'KeyV', 'Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract', 'Tab']);
-const isWriting = event => event.target.closest?.('input, select, textarea, button') != null;
+const isWriting = event => event.target !== letters && event.target.closest?.('input, select, textarea, button') != null;
+
+// While somebody types, a field that nobody sees has the keyboard. Only for a field the browser puts letters together, such as ´ and e.
+const letters = document.getElementById('letters');
+letters.addEventListener('compositionend', event => {
+    for (const letter of event.data) tell(Text, letter.codePointAt(0));
+    letters.value = '';
+});
+letters.addEventListener('input', event => { if (!event.isComposing) letters.value = ''; });
+export function typeText(isTyping) {
+    if (isTyping) letters.focus({ preventScroll: true }); else if (document.activeElement === letters) canvas.focus();
+}
+
+let clipboard = '';
+// It comes right after the keys were pressed, so before Fluint asks.
+window.addEventListener('paste', event => {
+    clipboard = event.clipboardData?.getData('text/plain') ?? '';
+    event.preventDefault();
+});
 const down = new Set();
 window.addEventListener('keydown', event => {
     const key = keys[event.code], command = event.metaKey || event.ctrlKey;
-    if (isWriting(event)) return;
-    const letters = [...event.key];
-    const isTyped = letters.length === 1 && (!command || event.getModifierState('AltGraph'));
+    if (isWriting(event) || event.isComposing || event.key === 'Dead' || event.key === 'Process') return;
+    const typed = [...event.key];
+    const isTyped = typed.length === 1 && (!command || event.getModifierState('AltGraph'));
     if (key !== undefined && !(command && browsersOwn.has(event.code)) && !['F5', 'F11', 'F12'].includes(event.code)) event.preventDefault();
     if (key !== undefined && !event.repeat) {
         // While Cmd is down, a Mac does not tell when other keys come up. So the second Z of two is the first thing one hears of it.
@@ -151,7 +169,7 @@ window.addEventListener('keydown', event => {
         down.add(key);
         tell(KeyDown, key);
     }
-    if (isTyped) tell(Text, letters[0].codePointAt(0));
+    if (isTyped) tell(Text, typed[0].codePointAt(0));
     hold();
 });
 window.addEventListener('keyup', event => {
@@ -190,6 +208,12 @@ export const pageWindow = {
         return taken;
     },
     askBeforeLeaving: asks => { asksBeforeLeaving = asks; },
+    copy: text => {
+        clipboard = text;
+        // Refused when the person did nothing just now. Inside of Fluint it is there anyway.
+        navigator.clipboard?.writeText(text).catch(() => { });
+    },
+    pasted: () => clipboard,
     holdPointer: isHeld => {
         isHeldWanted = isHeld;
         document.body.classList.toggle('wants', isHeld);
@@ -214,3 +238,8 @@ export const pageWindow = {
     },
     stop: () => cancelAnimationFrame(request)
 };
+
+/** A button on the screen instead of a key, for whoever has no keyboard. */
+export function pressKey(code, isDown) {
+    tell(isDown ? KeyDown : KeyUp, keys[code]);
+}

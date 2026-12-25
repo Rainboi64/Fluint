@@ -125,7 +125,6 @@ internal sealed class Keeper(LevelWorkspace workspace, ILevelDocuments documents
     {
         var index = Path.Combine(folder, Index);
         var open = JsonSerializer.Deserialize<KeptLevels>(File.ReadAllBytes(index))!;
-        // The folder is hidden from everybody else, so its files have to come out of it for a moment.
         var levels = open.Levels.Select(kept =>
         {
             if (kept.Draft == null)
@@ -133,14 +132,8 @@ internal sealed class Keeper(LevelWorkspace workspace, ILevelDocuments documents
                 return documents.Open(kept.Path!);
             }
 
-            var name = "kept-draft" + Path.GetExtension(kept.Draft);
-            var draft = Path.Combine(folder, name);
-            File.Move(Path.Combine(folder, kept.Draft), draft);
-            var level = documents.Open(name);
-            File.Delete(draft);
-            var isPrefab = level.IsPrefab;
-            (level.Path, level.FileFingerprint) = (kept.Path, kept.Fingerprint);
-            level.IsPrefab = isPrefab;
+            var level = documents.FromBytes(File.ReadAllBytes(Path.Combine(folder, kept.Draft)));
+            (level.Path, level.FileFingerprint, level.IsPrefab) = (kept.Path, kept.Fingerprint, LevelFiles.IsPrefab(kept.Draft));
             level.SavedRevision = kept.IsModified ? -1 : level.Revision;
             return level;
         }).ToList();

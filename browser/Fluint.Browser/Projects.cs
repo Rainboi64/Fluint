@@ -96,7 +96,7 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
             Delete(unpacked);
             if (exception is InvalidDataException)
             {
-                throw new LevelEditException("damaged", $"\"{name}\" cannot be unpacked. {exception.Message}", "Is it a whole .zip file?");
+                throw new LevelEditException("damaged", $"\"{name}\" cannot be unpacked.", "Is it a whole .zip file?");
             }
 
             throw;
@@ -166,7 +166,7 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
                 left -= read;
                 if (left < 0)
                 {
-                    throw new InvalidDataException($"There is more than {Most / 1024 / 1024} MB in it, which is too much for a page.");
+                    throw new LevelEditException("too_big", $"There is more than {Most / 1024 / 1024} MB in it, which is too much for a page.");
                 }
 
                 to.Write(buffer.AsSpan(0, read));

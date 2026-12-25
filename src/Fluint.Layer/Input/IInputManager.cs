@@ -61,6 +61,9 @@ public interface IInputManager : IModule
         set;
     }
 
+    /// <summary>Whether the pointer is a finger on the screen. It is only somewhere while it touches, and nothing can hold it.</summary>
+    bool IsTouch => false;
+
     void Load(IWindowProvider bindingContext);
 
     // Every query below describes the current frame. "Held" is a level (true for as long as the button is down);

@@ -172,4 +172,87 @@ public sealed class ProjectsTests : IDisposable
         Assert.Contains("\n", grown[0]);
         Assert.Equal(grown[0], grown[1]);
     }
+
+    [Fact]
+    public void WhatIsGettingReady_ChangesNothingUntilItIsShown()
+    {
+        _projects.Open("one.level", Encoding.UTF8.GetBytes(Level));
+        var (level, folder) = (_workspace.Current, _workspace.ProjectFolder);
+        var show = _projects.Prepare("two.level", Encoding.UTF8.GetBytes(Level));
+        Assert.Equal((level, folder), (_workspace.Current, _workspace.ProjectFolder));
+        Assert.Same(show(), _workspace.Current);
+        Assert.Equal("levels/two.level", _workspace.Current!.Path);
+    }
+
+    private Keeper KeeperOf(Action<byte[]> keep)
+    {
+        return new Keeper(_workspace, _packet.GetSingleton<ILevelDocuments>(), _packet.GetSingleton<IVirtualFileSystem>(), keep);
+    }
+
+    private void Edit(string name)
+    {
+        var session = LevelWorkspace.SessionFor(_workspace.Current!, "tester", LevelUserKind.Person);
+        Assert.True(_packet.GetSingleton<ILevelEditor>().ExecuteJson(session, $$"""{"op":"create_box","name":"{{name}}","min":[0,0,0],"max":[1,1,1]}""").Ok);
+    }
+
+    [Fact]
+    public void WhatWasKept_OpensAsItWas()
+    {
+        _projects.Open("town.zip", Zip(("levels/a.level", Level), ("scripts/door.script", "x")));
+        Edit("tower");
+        _workspace.Documents.Add(_packet.GetSingleton<ILevelDocuments>().Create()); // It was never saved.
+        _workspace.Current = _workspace.Documents[1];
+        Edit("idea");
+        var kept = KeeperOf(_ => { }).Pack();
+
+        _projects.Open("other.level", Encoding.UTF8.GetBytes(Level));
+        _projects.Open(Keeper.Name, kept);
+        Assert.Equal(2, _workspace.Documents.Count);
+        Assert.Same(_workspace.Documents[1], _workspace.Current);
+        Assert.Single(_workspace.Current!.FindByName("idea"));
+        Assert.Null(_workspace.Current.Path);
+        var town = _workspace.Documents[0];
+        Assert.Single(town.FindByName("tower"));
+        Assert.True(town.IsModified);
+        Assert.Equal("x", File.ReadAllText(Path.Combine(_workspace.ProjectFolder, "scripts", "door.script")));
+        Assert.Equal(Level.Length, new FileInfo(Path.Combine(_workspace.ProjectFolder, "levels", "a.level")).Length);
+
+        // The file is still the one that was opened, so saving asks nothing.
+        _packet.GetSingleton<ILevelDocuments>().Save(town);
+        Assert.False(town.IsModified);
+        Assert.False(Directory.Exists(Path.Combine(_workspace.ProjectFolder, ".kept")));
+    }
+
+    [Fact]
+    public void ItIsKeptWhenTheHandRests_AndNowAndThenWhenItDoesNot()
+    {
+        _projects.Open("one.level", Encoding.UTF8.GetBytes(Level));
+        var kept = 0;
+        var keeper = KeeperOf(_ => kept++);
+        keeper.Begin();
+        var time = TimeSpan.Zero;
+        void Pass(TimeSpan by)
+        {
+            keeper.Update(time += by);
+        }
+
+        Pass(Keeper.Longest);
+        Assert.Equal(0, kept); // Nothing has happened.
+        Edit("a");
+        Pass(TimeSpan.Zero);
+        Pass(Keeper.Rest / 2);
+        Assert.Equal(0, kept);
+        Pass(Keeper.Rest / 2);
+        Assert.Equal(1, kept);
+        Pass(Keeper.Longest);
+        Assert.Equal(1, kept);
+
+        for (var i = 0; i < 20; i++)
+        {
+            Edit($"b{i}");
+            Pass(TimeSpan.FromSeconds(1));
+        }
+
+        Assert.Equal(2, kept);
+    }
 }

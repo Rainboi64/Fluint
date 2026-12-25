@@ -123,6 +123,13 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
         }
     }
 
+    /// <summary>A browser tells what is on it only when the person pastes. So this is what was copied or pasted here last.</summary>
+    public string Clipboard
+    {
+        get => Page.Pasted();
+        set => Page.Copy(value);
+    }
+
     // A page cannot move the pointer.
     public void SetMouseLocation(Vector2 location)
     {

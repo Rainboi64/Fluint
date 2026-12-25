@@ -14,6 +14,7 @@ using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
 using Fluint.Layer.VirtualFileSystem;
 using Fluint.Layer.Windowing;
+using ImGuiNET;
 
 namespace Fluint.Browser;
 
@@ -30,6 +31,8 @@ internal sealed class Host : IPuppet
     private readonly LevelWorkspace _workspace;
     private bool _isConnected;
     private int _pictures;
+    private (bool Types, bool Walks) _told;
+    private IWindow? _window;
 
     public Host(ILevelRunner runner, ILevelDocuments documents, ILevelEditor editor, LevelWorkspace workspace, ILogger logger, IVirtualFileSystem files, IOutsideFiles outside,
         ILocalizationManager? texts = null)
@@ -39,17 +42,30 @@ internal sealed class Host : IPuppet
         _keeper = new Keeper(workspace, documents, files, Page.KeepProject);
     }
 
+    public void SetPossessed(IWindow possessor)
+    {
+        _window = possessor;
+    }
+
     public void PreUpdate(double delay)
     {
         if (!_isConnected)
         {
-            Clipboard.Connect(); // ImGui is there since the window was loaded, and that is after this.
+            Clipboard.Connect(_window!); // ImGui is there since the window was loaded, and that is after this.
             _isConnected = true;
         }
 
         foreach (var wish in Page.TakeWishes())
         {
             Do(wish.Split(':', 2));
+        }
+
+        var now = (ImGui.GetIO().WantTextInput, _workspace.Map.Walks.ContainsKey(_workspace.Map.ActiveView));
+        if (now != _told)
+        {
+            _told = now;
+            Page.Types(_told.Types);
+            Page.Walks(_told.Walks);
         }
 
         if (_projects.IsOpen)

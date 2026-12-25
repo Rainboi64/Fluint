@@ -126,4 +126,16 @@ public class PageEventsTests
         Assert.Equal((32, 65, 90, 48, 256, 257, 262, 265, 340, 343, 96),
             ((int)Key.Space, (int)Key.A, (int)Key.Z, (int)Key.D0, (int)Key.Escape, (int)Key.Enter, (int)Key.Right, (int)Key.Up, (int)Key.LeftShift, (int)Key.LeftSuper, (int)Key.GraveAccent));
     }
+
+    [Fact]
+    public void LettersComeInTheirOrder_AlsoThoseBeyondSixteenBits()
+    {
+        foreach (var letter in "aé🏠".EnumerateRunes())
+        {
+            Add(PageEvent.Text, letter.Value);
+        }
+
+        _events.Next();
+        Assert.Equal("aé🏠", _events.Text);
+    }
 }

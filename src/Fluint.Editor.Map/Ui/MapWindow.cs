@@ -73,6 +73,7 @@ public sealed class MapWindow : IDisposable
     private readonly LevelWorkspace _workspace;
     private readonly OpenViews _views;
     private readonly IWheel? _wheel;
+    private readonly VisitInput _fingers;
     private bool _hadPopup;
     private string? _under;
     private LayoutChange? _layoutChange;
@@ -135,6 +136,7 @@ public sealed class MapWindow : IDisposable
             Looks = () => looks.Value, Failed = Looks.Report,
             ScriptFailed = (script, exception) => _controller.Say(texts.Text("look.script_failed", "The graphics card cannot draw {0}, so it stays as it was. {1}", script, exception.Message.Split('\n')[0]), true)
         };
+        _fingers = new VisitInput(_controller);
         _storage = storage;
         RecallWalker();
         workspace.Map.IsOpen = true;
@@ -223,6 +225,7 @@ public sealed class MapWindow : IDisposable
         FollowMaterials();
         FollowWalker();
         Looks.Follow();
+        (_controller.ReadClipboard, _controller.WriteClipboard) = (() => window.Clipboard, text => window.Clipboard = text);
         DrawFrame(window);
 
         var state = _workspace.Map;
@@ -496,7 +499,7 @@ public sealed class MapWindow : IDisposable
             _under = panel;
             // Esc puts back what is dragged from a panel, and nothing else.
             var isPutBack = _panels.Dragged != null && ImGui.IsKeyPressed(ImGuiKey.Escape, false);
-            map.Update(window.InputManager, io.DeltaTime, IsAsking ? null : MapViews.ViewIn(panel), !io.WantTextInput && !IsAsking && !hasPopup && !isPutBack && _panels.Keyboard == null,
+            map.Update(HandsOf(window), io.DeltaTime, IsAsking ? null : MapViews.ViewIn(panel), !io.WantTextInput && !IsAsking && !hasPopup && !isPutBack && _panels.Keyboard == null,
                 window.GestureManager?.Snapshot ?? default);
 
             // Every view says where it is when it is drawn. One that is closed or behind another tab does not.
@@ -508,6 +511,14 @@ public sealed class MapWindow : IDisposable
             _renderer.Show(map.Drafts.Ghosts, map.Drafts.Version);
             return map.IsDragging;
         }
+    }
+
+    // A finger looks and plays. For editing it is too thick, and it has no second button.
+    private IInputManager HandsOf(IWindow window)
+    {
+        var hands = window.InputManager;
+        _fingers.Follow(hands, hands.IsTouch, window.GestureManager?.Snapshot.IsTouchpadScroll == true);
+        return hands.IsTouch ? _fingers : hands;
     }
 
     // ---------------------------------------------------------------------------------------------------------

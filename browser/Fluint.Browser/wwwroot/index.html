@@ -15,6 +15,12 @@
         #note { position: fixed; bottom: 48px; left: 0; right: 0; margin: auto; width: max-content; box-sizing: border-box; max-width: 80vw; padding: 6px 12px; border-radius: 6px; background: var(--raised); color: var(--text); white-space: pre-wrap; }
         #drop { position: fixed; inset: 12px; display: none; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: 8px; background: #1b1b1fc0; pointer-events: none; }
         body.dropping #drop { display: flex; }
+        #letters { position: fixed; left: 0; top: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+        #pad { position: fixed; left: 20px; bottom: 56px; display: none; grid-template-columns: repeat(3, 52px); gap: 6px; touch-action: none; user-select: none; -webkit-user-select: none; }
+        body.touch.walks #pad { display: grid; }
+        #pad button { height: 52px; border: 0; border-radius: 4px; background: var(--raised); color: inherit; font-size: 18px; touch-action: none; }
+        #pad button:nth-child(1) { grid-column: 2; }
+        #pad button:nth-child(2) { grid-column: 1; }
     </style>
 </head>
 <body>
@@ -22,6 +28,8 @@
     <div id="said" role="status" hidden></div>
     <div id="note">Loading…</div>
     <div id="drop"></div>
+    <div id="pad"><button data-key="KeyW">▲</button><button data-key="KeyA">◀</button><button data-key="KeyS">▼</button><button data-key="KeyD">▶</button></div>
+    <textarea id="letters" autocomplete="off" autocapitalize="off" spellcheck="false" aria-hidden="true" tabindex="-1"></textarea>
     <input id="file" type="file" accept=".level,.zip" hidden>
     <script type="module" src="main.js"></script>
 </body>

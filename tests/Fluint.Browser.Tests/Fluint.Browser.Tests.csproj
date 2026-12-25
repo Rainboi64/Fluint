@@ -21,7 +21,7 @@
     <Import Project="..\..\browser\Modules.props"/>
     <ItemGroup>
         <Compile Include="..\..\browser\Fluint.Windowing.Browser\Slices.cs;..\..\browser\Fluint.Windowing.Browser\PageEvents.cs" Link="Page\%(Filename).cs"/>
-        <Compile Include="..\..\browser\Fluint.Browser\BuiltIn.cs;..\..\browser\Fluint.Browser\PageInstance.cs;..\..\browser\Fluint.Browser\Projects.cs;..\..\browser\Fluint.Browser\Run.cs" Link="Page\%(Filename).cs"/>
+        <Compile Include="..\..\browser\Fluint.Browser\BuiltIn.cs;..\..\browser\Fluint.Browser\PageInstance.cs;..\..\browser\Fluint.Browser\Projects.cs;..\..\browser\Fluint.Browser\Keeper.cs;..\..\browser\Fluint.Browser\Run.cs" Link="Page\%(Filename).cs"/>
         <Content Include="..\..\samples\scripts\drums.json;..\..\samples\scripts\*.script" Link="samples\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
 </Project>
