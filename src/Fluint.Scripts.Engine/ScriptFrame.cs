@@ -135,6 +135,9 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
 
     public ScriptPart Part = null!;
 
+    /// <summary>Where the code that tells what it does writes that down. No other code looks at it.</summary>
+    public ScriptTracer.Steps Steps = null!;
+
     public ScriptFrame(ScriptSimulation run, ScriptProgram program, Slot?[] slots, Array?[] cells, Array?[] next)
     {
         _run = run;
@@ -182,6 +185,18 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         Own = own;
         Left = _steps;
         Depth = 0;
+    }
+
+    /// <summary>Only in code that tells what it does: a white wire that was used.</summary>
+    public void Went(string box, string way)
+    {
+        Steps.Ways.Add((box, way));
+    }
+
+    /// <summary>Only in code that tells what it does: what an output gave.</summary>
+    public void Gave(string box, string output, object value)
+    {
+        Steps.Values[(box, output)] = value;
     }
 
     /// <summary>Before every round of a loop.</summary>

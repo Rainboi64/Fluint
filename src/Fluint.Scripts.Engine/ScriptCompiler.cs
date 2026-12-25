@@ -35,9 +35,9 @@ internal sealed class ScriptCompiler
     private readonly HashSet<int>[] _writes;
     private long _code;
 
-    private ScriptCompiler(CheckedScript script)
+    private ScriptCompiler(CheckedScript script, bool tells)
     {
-        Script = script;
+        (Script, Tells) = (script, tells);
         var functions = script.Functions;
         _names = [.. functions.Select(function => function.Body.Boxes.Any(MakesNames))];
         _writes = [.. functions.Select(function => OwnWrites(function.Body))];
@@ -64,10 +64,18 @@ internal sealed class ScriptCompiler
         get;
     }
 
-    /// <exception cref="FlowException">It would become too much code.</exception>
-    public static ScriptProgram Compile(CheckedScript script)
+    /// <summary>Whether the code writes down what it does, for somebody who looks at it. It is slower, and does the same.</summary>
+    public bool Tells
     {
-        var compiler = new ScriptCompiler(script);
+        get;
+    }
+
+    /// <param name="script">What to make code of.</param>
+    /// <param name="tells">See <see cref="Tells" />.</param>
+    /// <exception cref="FlowException">It would become too much code.</exception>
+    public static ScriptProgram Compile(CheckedScript script, bool tells = false)
+    {
+        var compiler = new ScriptCompiler(script, tells);
         var events = script.Events.Select(compiler.Compile).ToList();
         var functions = new List<Delegate>();
         while (functions.Count < compiler._functions.Count)

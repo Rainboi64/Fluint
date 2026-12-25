@@ -120,9 +120,15 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
         return _player.SourceOf(level) switch
         {
             null => throw new LevelEditException("no_script", "No script was started on this level.", "Start one with script-start."),
-            ScriptSource source => _player.Change(level, () => SourceOf(source.Path, script ?? _scripts.Load(source.Path), script != null)),
+            ScriptSource source => _player.Change(level, () => SourceOf(source.Path, script ?? _scripts.Load(source.Path), script != null, source.Tracer)),
             var other => throw new LevelEditException("no_script", $"What runs on this level is the {other.Kind} \"{other.Path}\".", $"Use {other.Kind}-change.")
         };
+    }
+
+    public ScriptTrace? Watch(LevelDocument level, ScriptWatch watch)
+    {
+        ArgumentNullException.ThrowIfNull(watch);
+        return (_player.SourceOf(level) as ScriptSource)?.Tracer.Look(watch);
     }
 
     public void Dispose()
@@ -130,10 +136,10 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
         _player.End(this);
     }
 
-    private ScriptSource SourceOf(string path, ScriptDocument script, bool isUnsaved)
+    private ScriptSource SourceOf(string path, ScriptDocument script, bool isUnsaved, ScriptTracer? tracer = null)
     {
         var label = string.Format(CultureInfo.CurrentCulture, _language?.Fetch("scripts.step", "Script {0}") ?? "Script {0}", Path.GetFileNameWithoutExtension(path));
-        return new ScriptSource(this, _scripts, _scheduler, path, label, script, isUnsaved);
+        return new ScriptSource(this, _scripts, _scheduler, path, label, script, isUnsaved, tracer);
     }
 
     /// <summary>What was set from outside has to fit, before anything is started.</summary>

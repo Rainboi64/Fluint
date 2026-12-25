@@ -41,6 +41,13 @@ public interface IScriptRunner : IModule
     /// <param name="level">Which run.</param>
     /// <param name="script">The changed script, or null to read its file again.</param>
     FlowStatus Change(LevelDocument level, ScriptDocument? script = null);
+
+    /// <summary>
+    ///     Which way the run went for one cell and one object, and what the values were. Ask again on every frame: it is only written down while
+    ///     somebody asks, and the run is the same in any case.
+    /// </summary>
+    /// <returns>Null when there is no run, or nothing has happened since somebody began to look there. A run that is paused has to take a step first.</returns>
+    ScriptTrace? Watch(LevelDocument level, ScriptWatch watch);
 }
 
 /// <summary>Prepares scripts that grow living things, for <see cref="IFlowCalculator" />.</summary>
