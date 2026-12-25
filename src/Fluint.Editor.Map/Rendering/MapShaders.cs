@@ -646,7 +646,7 @@ internal static class MapShaders
                 } else if (pattern == 5) {
                     ink = max(lines(v_place, down, apart * 1.5, 0.0), dashes(v_place, down, apart * 1.5, 0.5));
                 } else if (pattern == 6) {
-                    ink = lines(v_place, up, apart * 0.5, 0.0);
+                    ink = lines(v_place, vec2(0.5, 0.866), apart, 0.0);
                 } else {
                     ink = dashes(v_place, down, apart * 0.75, 0.0);
                 }

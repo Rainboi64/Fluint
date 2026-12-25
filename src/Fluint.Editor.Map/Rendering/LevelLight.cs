@@ -326,10 +326,12 @@ internal sealed class LevelLight : IDisposable
 
         if (open is { } now)
         {
-            // Without them the light would fall into every wall from above, and out of it on the other side.
+            // Without them the light would fall into every wall from above, and out of it on the other side. What is cut ends
+            // a little before the plane, so the faces go in a little too, or light would come through the seam as bright dots.
+            var closed = Matrix.Translation(now.Section.Normal * (ViewSection.Slack * -4)) * view;
             Begin(now.Faces);
             commands.SetConstantBuffer(now.Constants, 0);
-            commands.UpdateConstantBuffer(now.Constants, new SectionConstants { View = view, Projection = projection });
+            commands.UpdateConstantBuffer(now.Constants, new SectionConstants { View = closed, Projection = projection });
             now.Batch.DrawFaces(commands);
             commands.End();
         }
