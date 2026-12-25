@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using Fluint.Layer;
 using Fluint.Layer.Work;
 using Fluint.Storage;
@@ -149,7 +150,7 @@ public sealed class Recorder : IWorkObserver
 /// </summary>
 public sealed class Bench : IDisposable
 {
-    public static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
+    public static readonly TimeSpan Patience = Patient.Limit;
     public static readonly WorkOrigin Tester = new(WorkOriginKind.Person, "tester", "session-1");
 
     private readonly string _folder;
@@ -256,15 +257,9 @@ public sealed class Bench : IDisposable
     /// <summary>
     ///     Waits for something other threads are about to do. For what has no task to await.
     /// </summary>
-    public static async Task Until(Func<bool> condition)
+    public static Task Until(Func<bool> condition, [CallerArgumentExpression(nameof(condition))] string what = "")
     {
-        var deadline = DateTime.UtcNow + Patience;
-
-        while (!condition())
-        {
-            Assert.True(DateTime.UtcNow < deadline, "It did not happen.");
-            await Task.Yield();
-        }
+        return Patient.UntilAsync(condition, what: what);
     }
 
     public void Dispose()

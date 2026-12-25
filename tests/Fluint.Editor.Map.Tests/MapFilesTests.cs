@@ -169,7 +169,7 @@ public sealed class MapFilesTests : IDisposable
         // Or the own version wins, which the dialog announces with "exists already and will be replaced".
         Edit("mine");
         File.WriteAllText(LevelFile, other + "\n");
-        Assert.True(SpinWait.SpinUntil(() => _files.Exists("house"), TimeSpan.FromSeconds(20)));
+        Patient.Until(() => _files.Exists("house"));
         Assert.True(_files.SaveAs("house"));
         Assert.Contains("mine", File.ReadAllText(LevelFile));
         Assert.False(_files.Exists("house"));

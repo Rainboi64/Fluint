@@ -4,5 +4,10 @@
     "image": "textures/brick.png",
     "width": 1,
     "height": 0.64
+  },
+  "matter": {
+    "density": 1900,
+    "friction": 0.7,
+    "bounciness": 0.05
   }
 }

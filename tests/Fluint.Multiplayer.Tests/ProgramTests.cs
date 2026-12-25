@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Fluint.Layer;
 using Fluint.Layer.Commands;
@@ -341,14 +342,9 @@ public sealed class ProgramTests(ITestOutputHelper output) : IDisposable
         return program;
     }
 
-    private static async Task Until(Func<bool> condition)
+    private static Task Until(Func<bool> condition, [CallerArgumentExpression(nameof(condition))] string what = "")
     {
-        var time = Stopwatch.StartNew();
-        while (!condition())
-        {
-            Assert.True(time.Elapsed < TimeSpan.FromSeconds(10), "It did not happen within ten seconds.");
-            await Task.Delay(1);
-        }
+        return Patient.UntilAsync(condition, what: what);
     }
 
     /// <summary>A program with a main thread that draws frames, or the console one that has none.</summary>

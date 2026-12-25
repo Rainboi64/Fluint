@@ -367,19 +367,10 @@ public sealed class CommanderTests : IDisposable
     // Until the results are on the screen. The searches run beside the frames.
     private void Wait(string title)
     {
-        for (var i = 0; i < 300; i++)
-        {
-            _lab.Frame();
-            if (Finder.Find(Finder.Find(title).IsFor).Groups.SelectMany(group => group.Items).Any(item => item.Item.Title == title))
-            {
-                _lab.Frame(2);
-                return;
-            }
-
-            Thread.Sleep(5);
-        }
-
-        throw new InvalidOperationException($"{title} was not found.");
+        _lab.Frame();
+        Patient.Until(() => Finder.Find(Finder.Find(title).IsFor).Groups.SelectMany(group => group.Items).Any(item => item.Item.Title == title),
+            () => _lab.Frame(), what: $"{title} is found");
+        _lab.Frame(2);
     }
 
     private void Choose(string words, string start)

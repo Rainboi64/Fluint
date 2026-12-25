@@ -70,7 +70,7 @@ public class EngineTests(ITestOutputHelper output)
                 [{"op": "set_joint", "joint": "weight-slide", "unlimited": true}, {"op": "delete", "objects": ["cable-weight"]},
                  {"op": "create_joint", "kind": "cable", "name": "cable-weight", "part": "pulley", "on": "weight", "at": [10.21, 3.95, 1.03], "on_at": [10.21, 1.3, 1.03], "tied": "on"}]
                 """);
-        host.Machines.RunTo(host.Level, 10.19);
+        host.Runner.RunTo(host.Level, 10.19);
         var turns = host.Value("crank") / 360;
         var lift = host.Value("weight-slide");
         output.WriteLine($"{turns} turns lift it by {lift} m.");
@@ -86,7 +86,7 @@ public class EngineTests(ITestOutputHelper output)
     public void ItStopsAtTheLimit()
     {
         using var host = MachineHost.WithEngine();
-        var error = Assert.Throws<Fluint.Layer.Levels.LevelEditException>(() => host.Machines.RunTo(host.Level, 20));
+        var error = Assert.Throws<Fluint.Layer.Levels.LevelEditException>(() => host.Runner.RunTo(host.Level, 20));
         Assert.Equal("stuck", error.Code);
         Assert.Contains("weight-slide is at its limit of 2 m", error.Message);
         Assert.Equal(2, host.Value("weight-slide"), 3);
@@ -102,7 +102,7 @@ public class EngineTests(ITestOutputHelper output)
         host.Do("""[{"op": "delete", "objects": ["cable-weight", "weight-slide"]}, {"op": "set_motor", "joint": "crank", "speed": 1200}]""");
         var clock = System.Diagnostics.Stopwatch.StartNew();
         // 10 010 turns less a sixth, so that the crank is not where it began.
-        host.Machines.RunTo(host.Level, 500.5 - 1.0 / 120);
+        host.Runner.RunTo(host.Level, 500.5 - 1.0 / 120);
         output.WriteLine($"{clock.Elapsed.TotalSeconds:0.0} s for {host.Value("crank") / 360} turns.");
         var angle = host.Value("crank");
         Assert.True(angle >= 3_600_000);

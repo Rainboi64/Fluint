@@ -45,7 +45,7 @@ internal sealed class TestLoop : IDisposable
         var frame = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         _frameRequests.Add(frame);
 
-        Assert.True(frame.Task.Wait(TimeSpan.FromSeconds(10)), "The loop thread did not run the frame.");
+        Assert.True(frame.Task.Wait(Patient.Limit), "The loop thread did not run the frame.");
         return frame.Task.Result;
     }
 
@@ -55,7 +55,7 @@ internal sealed class TestLoop : IDisposable
     public void Dispose()
     {
         _stopping.Cancel();
-        _thread.Join(TimeSpan.FromSeconds(10));
+        _thread.Join(Patient.Limit);
     }
 
     private void Run(bool continuous)
@@ -96,16 +96,8 @@ internal static class OtherThread
     /// </summary>
     public static void WaitUntilBlocked(Thread thread)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(10);
         var blockedChecks = 0;
-
-        while (blockedChecks < 10)
-        {
-            Assert.True(DateTime.UtcNow < deadline, "The thread never blocked.");
-
-            blockedChecks = thread.ThreadState.HasFlag(ThreadState.WaitSleepJoin) ? blockedChecks + 1 : 0;
-            Thread.Sleep(5);
-        }
+        Patient.Until(() => (blockedChecks = thread.ThreadState.HasFlag(ThreadState.WaitSleepJoin) ? blockedChecks + 1 : 0) >= 50, what: "the thread blocks");
     }
 
     /// <summary>
@@ -130,7 +122,7 @@ internal static class OtherThread
         });
 
         thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(10)), "The other thread did not finish.");
+        Assert.True(thread.Join(Patient.Limit), "The other thread did not finish.");
 
         if (failure is not null)
         {

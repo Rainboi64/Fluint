@@ -77,13 +77,7 @@ public sealed class ChatSwapTests : IDisposable
         Until(() => !_workspace.Chats.Has<Answering>(first));
 
         MayEnd = true;
-        for (var i = 0; !report.Succeeded && i < 100; i++)
-        {
-            Thread.Sleep(20);
-            report = lab.Swapper.Swap(Lab.Module, version);
-        }
-
-        Assert.True(report.Succeeded, report.ToString());
+        Patient.Until(() => (report = lab.Swapper.Swap(Lab.Module, version)).Succeeded, now: () => report.ToString());
         Ask(lab, "new");
     }
 
@@ -124,21 +118,14 @@ public sealed class ChatSwapTests : IDisposable
         return (chat, answer);
     }
 
-    private void Until(Func<bool> condition)
+    private void Until(Func<bool> condition, [CallerArgumentExpression(nameof(condition))] string what = "")
     {
-        for (var i = 0; i < 1000; i++)
+        Patient.Until(() =>
         {
             lock (_workspace.Chats.Gate)
             {
-                if (condition())
-                {
-                    return;
-                }
+                return condition();
             }
-
-            Thread.Sleep(5);
-        }
-
-        Assert.Fail("It did not happen in time.");
+        }, what: what);
     }
 }

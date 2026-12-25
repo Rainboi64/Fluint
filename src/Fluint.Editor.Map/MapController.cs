@@ -49,6 +49,9 @@ public sealed class MapController : IMapContext
     private readonly LevelWorkspace _workspace;
     private IMapTool? _activeTool;
     private string? _captured;
+
+    // The overlay that took the click, as long as the button is down.
+    private IMapOverlay? _held;
     private string? _touched;
     private double _sinceTouch = double.MaxValue;
     private LevelDocument? _document;
@@ -802,7 +805,24 @@ public sealed class MapController : IMapContext
         // The path at the top of a view is over the level. A drag that ends there belongs to the tool.
         var isClicked = input.IsMouseButtonJustPressed(MouseButton.Left);
         var isFree = PointedView != null && (isClicked || (!isHeld && !JustReleased(input)));
-        if (isFree && !isFinished && Inside.StepAt(View.Id, Pointer) is { } step)
+        if (_held is { } held)
+        {
+            frame.ConsumeMouse();
+            var isDown = input.IsMouseButtonHeld(MouseButton.Left);
+            ForOverlays(overlay =>
+            {
+                if (overlay == held && isDown)
+                {
+                    overlay.Drag(this, Pointer);
+                }
+                else if (overlay == held)
+                {
+                    overlay.Release(this, Pointer);
+                }
+            });
+            _held = isDown ? _held : null;
+        }
+        else if (isFree && !isFinished && Inside.StepAt(View.Id, Pointer) is { } step)
         {
             frame.ConsumeMouse();
             if (isClicked)
@@ -843,6 +863,14 @@ public sealed class MapController : IMapContext
     /// <summary>Stops whatever is under way. Call it before the editor goes away.</summary>
     public void Close()
     {
+        ForOverlays(overlay =>
+        {
+            if (overlay == _held)
+            {
+                overlay.Release(this, Pointer);
+            }
+        });
+        _held = null;
         Transform.Cancel(this);
         _activeTool?.Cancel(this);
         _activeTool = null;
@@ -989,6 +1017,7 @@ public sealed class MapController : IMapContext
             isTaken = true;
             if (isClicked)
             {
+                _held = overlay;
                 overlay.Click(this, Pointer);
             }
         });

@@ -333,7 +333,7 @@ public sealed class VirtualFileSystemTests : IDisposable
         {
             var before = Settle();
             change();
-            Assert.True(SpinWait.SpinUntil(() => Project.Revision > before, TimeSpan.FromSeconds(20)));
+            Patient.Until(() => Project.Revision > before);
         }
 
         // The revision once it has stayed the same for longer than the pause between two looks.

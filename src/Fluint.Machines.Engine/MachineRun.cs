@@ -6,7 +6,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Ecs;
@@ -21,63 +20,55 @@ namespace Fluint.Machines.Engine;
 /// </summary>
 internal sealed class MachineRun
 {
-    // More than this and the window would stand still, so the machine becomes slower instead.
-    private static readonly TimeSpan LongestTurn = TimeSpan.FromMilliseconds(8);
-
     private readonly LevelDocument _document;
     private readonly LevelMotion _motion;
     private MachinePlan _plan;
     private long _revision;
     private Dictionary<PlannedJoint, JointState> _motors = [];
     private Dictionary<Mechanism, (MechanismJoint, double)[]>? _drives;
-    private long _clock;
-    private double _owed;
+    private MovingPart[] _parts = [];
+    private bool _isLost;
 
     public MachineRun(LevelDocument document)
     {
         (_document, _motion, _revision) = (document, document.Motion, document.Revision);
         _plan = MachinePlan.Read(document);
-        if (_motion.State != MotionState.Stopped && !TakeUp(_plan))
-        {
-            _motion.End("The machine was stopped, because it has changed.");
-        }
-
-        _clock = Stopwatch.GetTimestamp();
+        _isLost = _motion.State != MotionState.Stopped && !TakeUp(_plan);
     }
 
     public MachinePlan Plan => _plan;
 
-    /// <summary>Notices what somebody has done to the level since the last time.</summary>
-    public void Update()
+    /// <summary>Notices what somebody has done to the level since the last time, and says why the run cannot go on with it, or null.</summary>
+    public string? Update()
     {
+        if (_isLost)
+        {
+            _isLost = false;
+            return "The machine was stopped, because it has changed.";
+        }
+
         if (_revision == _document.Revision)
         {
-            return;
+            return null;
         }
 
         _revision = _document.Revision;
         var plan = MachinePlan.Read(_document);
-        if (_motion.State == MotionState.Stopped)
+        if (_motion.State != MotionState.Stopped && plan.IsSameMachine(_plan) && TakeUp(plan))
         {
-            (_plan, _motors, _drives) = (plan, [], null);
-            return;
-        }
-
-        var isSame = plan.IsSameMachine(_plan);
-        if (isSame && TakeUp(plan))
-        {
-            return;
+            return null;
         }
 
         (_plan, _motors, _drives) = (plan, [], null);
-        _motion.End("The machine was stopped and put back, because one of its parts or joints was changed.");
+        return _motion.State == MotionState.Stopped ? null : "The machine was stopped and put back, because one of its parts or joints was changed.";
     }
 
     // Goes on with another reading of the same machine, from what the joints say.
     private bool TakeUp(MachinePlan plan)
     {
         var states = _motion.Joints;
-        if (!plan.Parts.Select(one => one.Part.Id).SequenceEqual(_motion.Parts.Select(part => part.Id)) || !plan.Joints.TrueForAll(joint => states.ContainsKey(joint.Id)))
+        var parts = _motion.Parts.Where(part => !part.IsLoose).ToArray();
+        if (!plan.Parts.Select(one => one.Part.Id).SequenceEqual(parts.Select(part => part.Id)) || !plan.Joints.TrueForAll(joint => states.ContainsKey(joint.Id)))
         {
             return false;
         }
@@ -94,7 +85,7 @@ internal sealed class MachineRun
             mechanism.Restore(values, [.. mechanism.Rules.Select(rule => states[own.Find(joint => joint.Rule == rule)!.Id].Around)]);
         }
 
-        (_plan, _motors, _drives) = (plan, [], null);
+        (_plan, _parts, _motors, _drives) = (plan, parts, [], null);
         foreach (var joint in plan.Joints)
         {
             var state = states[joint.Id];
@@ -116,8 +107,8 @@ internal sealed class MachineRun
     // Starting and stopping
     // ---------------------------------------------------------------------------------------------------------
 
-    /// <summary>Begins from rest. The machine stands still until somebody lets it go.</summary>
-    public void Begin()
+    /// <summary>Begins from rest.</summary>
+    public IReadOnlyList<MovingPart> Begin()
     {
         foreach (var mechanism in _plan.Mechanisms)
         {
@@ -127,53 +118,17 @@ internal sealed class MachineRun
         _motors = _plan.Joints.Where(joint => joint.Motor != null && joint.Used != null).ToDictionary(joint => joint, joint => new JointState(0, Speed: joint.Motor));
         _drives = null;
         // New ones, because whoever has the parts of the last run may still look at them.
-        _motion.Begin([.. _plan.Parts.Select(one => one.Part with { })]);
-        Show(0);
+        return _parts = [.. _plan.Parts.Select(one => one.Part with { })];
     }
 
-    public void Stop()
+    public void End()
     {
-        (_motors, _drives, _owed) = ([], null, 0);
-        _motion.End();
+        (_motors, _drives, _parts) = ([], null, []);
     }
 
-    public void Pause(string? message = null)
+    public bool CanMove()
     {
-        if (_motion.State != MotionState.Stopped)
-        {
-            _motion.Continue(false, message);
-        }
-    }
-
-    public void Play()
-    {
-        Prepare();
-        _motion.Continue(true);
-        (_clock, _owed) = (Stopwatch.GetTimestamp(), 0);
-    }
-
-    // Everything that has to be right before time can go on.
-    private void Prepare()
-    {
-        var wasStopped = _motion.State == MotionState.Stopped;
-        if (wasStopped)
-        {
-            Begin();
-        }
-
-        var problem = _motors.Count == 0
-            ? new LevelEditException("no_motor", _plan.Joints.Count == 0 ? "There is no machine in this level." : "Nothing drives this machine.",
-                _plan.Joints.Count == 0 ? "Join two parts first (create_joint)." : "Give a hinge or a slider a motor (set_motor).")
-            : Locked();
-        if (problem != null)
-        {
-            if (wasStopped)
-            {
-                Stop();
-            }
-
-            throw problem;
-        }
+        return _motors.Count != 0 && (Locked() is not { } problem ? true : throw problem);
     }
 
     private LevelEditException? Locked()
@@ -194,76 +149,10 @@ internal sealed class MachineRun
     // Time
     // ---------------------------------------------------------------------------------------------------------
 
-    /// <summary>Catches up with the clock on the wall.</summary>
-    public void Follow()
-    {
-        if (_motion.State != MotionState.Playing)
-        {
-            return;
-        }
-
-        var now = Stopwatch.GetTimestamp();
-        _owed += Stopwatch.GetElapsedTime(_clock, now).TotalSeconds;
-        _clock = now;
-        var steps = (long)(_owed / LevelMotion.TimeStep);
-        if (steps <= 0)
-        {
-            return;
-        }
-
-        _owed -= steps * LevelMotion.TimeStep;
-        var step = _motion.Step;
-        string? stuck = null;
-        for (; steps > 0 && stuck == null; steps--)
-        {
-            stuck = Advance(ref step);
-            if (Stopwatch.GetElapsedTime(now) > LongestTurn)
-            {
-                _owed = 0;
-                break;
-            }
-        }
-
-        Show(step);
-        if (stuck != null)
-        {
-            Pause(stuck);
-        }
-    }
-
-    public void RunTo(double seconds)
-    {
-        if (!(seconds >= 0) || seconds > 1e7)
-        {
-            throw new LevelEditException("out_of_range", string.Create(CultureInfo.InvariantCulture, $"The time is {seconds} s."), "Use 0 or more seconds.");
-        }
-
-        var target = (long)Math.Round(seconds / LevelMotion.TimeStep);
-        if (_motion.State != MotionState.Stopped && target < _motion.Step)
-        {
-            Stop();
-        }
-
-        Prepare();
-        Pause();
-        var step = _motion.Step;
-        while (step < target)
-        {
-            if (Advance(ref step) is { } stuck)
-            {
-                Show(step);
-                Pause(stuck);
-                throw new LevelEditException("stuck", stuck, "Stop puts everything back.");
-            }
-        }
-
-        Show(step);
-    }
-
-    private string? Advance(ref long step)
+    /// <summary>Moves everything to where it is at a step, and says what is stuck, or null.</summary>
+    public string? Advance(long next)
     {
         _drives ??= _motors.GroupBy(pair => pair.Key.Mechanism!).ToDictionary(group => group.Key, group => new (MechanismJoint, double)[group.Count()]);
-        var next = step + 1;
         foreach (var (mechanism, drives) in _drives)
         {
             var count = 0;
@@ -279,12 +168,22 @@ internal sealed class MachineRun
             if (!mechanism.MoveTo(drives))
             {
                 Rebase(next);
-                return string.Create(CultureInfo.InvariantCulture, $"After {next * LevelMotion.TimeStep:0.###} s: {WhyStuck(mechanism)}");
+                Place();
+                return WhyStuck(mechanism);
             }
         }
 
-        step = next;
+        Place();
         return null;
+    }
+
+    /// <summary>Tells everybody where the parts are.</summary>
+    public void Place()
+    {
+        for (var i = 0; i < _parts.Length; i++)
+        {
+            _parts[i].Move(_plan.Parts[i].Link.Motion);
+        }
     }
 
     // From now on the motors count from where everything is.
@@ -296,7 +195,8 @@ internal sealed class MachineRun
         }
     }
 
-    private void Show(long step)
+    /// <summary>Tells everybody what the joints do.</summary>
+    public void Show()
     {
         var joints = new Dictionary<StableId, JointState>(_plan.Joints.Count);
         foreach (var joint in _plan.Joints)
@@ -308,7 +208,7 @@ internal sealed class MachineRun
             });
         }
 
-        _motion.Show(step, [.. _plan.Parts.Select(one => one.Link.Motion)], joints);
+        _motion.SetJoints(joints);
     }
 
     /// <summary>What the motors of a mechanism do at this moment.</summary>
@@ -322,19 +222,26 @@ internal sealed class MachineRun
     // By hand and by code
     // ---------------------------------------------------------------------------------------------------------
 
-    public void SetSpeed(PlannedJoint joint, double? speed)
+    public static void CheckSpeed(PlannedJoint joint, double? speed)
     {
         Require(joint);
         if (speed is { } wanted && !double.IsFinite(wanted))
         {
             throw new LevelEditException("out_of_range", "The speed is not a number.");
         }
+    }
 
-        if (_motion.State == MotionState.Stopped)
+    public static void CheckValue(PlannedJoint joint, double value)
+    {
+        Require(joint);
+        if (!double.IsFinite(value))
         {
-            Begin();
+            throw new LevelEditException("out_of_range", "The value is not a number.");
         }
+    }
 
+    public void SetSpeed(PlannedJoint joint, double? speed)
+    {
         var own = speed is { } given ? MachinePlan.ToOwn(joint.Joint.Kind, given) : joint.Motor;
         _drives = null;
         if (own == null)
@@ -345,37 +252,17 @@ internal sealed class MachineRun
         {
             _motors[joint] = new JointState(0, From: joint.Mechanism!.ValueOf(joint.Used!), Since: _motion.Step, Speed: own, IsSet: speed.HasValue);
         }
-
-        Show(_motion.Step);
     }
 
     public MoveResult Drive(PlannedJoint joint, double value)
     {
-        Require(joint);
-        if (!double.IsFinite(value))
-        {
-            throw new LevelEditException("out_of_range", "The value is not a number.");
-        }
-
-        TakeInHand();
         var mechanism = joint.Mechanism!;
         var arrived = mechanism.MoveTo([(joint.Used!, joint.Joint.Kind == JointKind.Slider ? value : value * Math.PI / 180)]);
         return Released(arrived ? null : WhyStuck(mechanism, joint));
     }
 
-    public MoveResult Drag(Entity entity, Layer.Mathematics.Vector3 point, Layer.Mathematics.Vector3 target)
+    public MoveResult Drag(MovingPart part, Layer.Mathematics.Vector3 point, Layer.Mathematics.Vector3 target)
     {
-        if (_motion.State == MotionState.Stopped)
-        {
-            Begin();
-        }
-
-        if (_motion.PartOf(entity) is not { } part)
-        {
-            return new MoveResult(false, $"{_document.NameOf(entity)} does not move, because no joint moves it.");
-        }
-
-        TakeInHand();
         var (_, link, mechanism) = _plan.Parts.Find(one => one.Part.Id == part.Id);
         var distance = mechanism.Pull(link, link.Motion.Back(point), target);
         // Whoever pulls with a mouse is never exactly on the way that the part can go.
@@ -397,20 +284,9 @@ internal sealed class MachineRun
         }
     }
 
-    private void TakeInHand()
-    {
-        if (_motion.State == MotionState.Stopped)
-        {
-            Begin();
-        }
-
-        Pause();
-    }
-
     private MoveResult Released(string? reason)
     {
         Rebase(_motion.Step);
-        Show(_motion.Step);
         return new MoveResult(reason == null, reason);
     }
 

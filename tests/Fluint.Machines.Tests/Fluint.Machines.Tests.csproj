@@ -26,8 +26,14 @@
         <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="MachineModule"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="MachineModule"/>
         <Content Include="..\..\samples\machines\*.json" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="..\..\samples\loose\*.json" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
     <Target Name="CopyModules" AfterTargets="Build">
         <Copy SourceFiles="@(MachineModule)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
+        <!-- The library behind the loose things. -->
+        <ItemGroup>
+            <Library Include="..\..\src\Fluint.Machines.Bodies\bin\$(Configuration)\net11.0\Bepu*.dll"/>
+        </ItemGroup>
+        <Copy SourceFiles="@(Library)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
     </Target>
 </Project>

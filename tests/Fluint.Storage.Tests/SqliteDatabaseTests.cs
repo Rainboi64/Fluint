@@ -290,13 +290,13 @@ public class SqliteDatabaseTests
             {
                 c.Execute("INSERT INTO notes (body) VALUES ('not committed yet')");
                 writerIsInside.Set();
-                Assert.True(readerIsDone.Wait(TimeSpan.FromSeconds(30)));
+                Assert.True(readerIsDone.Wait(Patient.Limit));
             }),
             () =>
             {
                 try
                 {
-                    Assert.True(writerIsInside.Wait(TimeSpan.FromSeconds(30)));
+                    Assert.True(writerIsInside.Wait(Patient.Limit));
 
                     // The write transaction is open and holds an uncommitted row. In WAL mode the reader is
                     // not blocked, and sees the database as it was at the last commit.
