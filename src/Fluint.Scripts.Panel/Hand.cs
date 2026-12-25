@@ -32,6 +32,7 @@ internal sealed class Hand(Board board, Offers offers, ILocalizationManager? tex
     private const string More = "increase";
 
     private Vector2? _at;
+    private Func<ScriptChoice, bool>? _only;
     private string? _dropped;
     private Menu _opens;
     private NodeEnd? _pulled;
@@ -44,9 +45,23 @@ internal sealed class Hand(Board board, Offers offers, ILocalizationManager? tex
         Variable
     }
 
+    /// <summary>Opens the list of boxes, all of them or only some, for a place in the drawing.</summary>
+    public void Search(Vector2? at, Func<ScriptChoice, bool>? only = null)
+    {
+        (_opens, _pulled, _at, _only) = (Menu.Add, null, at, only);
+    }
+
+    /// <summary>Adds a box at a place in the drawing.</summary>
+    public void Put(string kind, Vector2? at)
+    {
+        _at = at;
+        Add(kind, null);
+        LetGo();
+    }
+
     public void LetGo()
     {
-        (_opens, _pulled, _at, _dropped) = (Menu.None, null, null, null);
+        (_opens, _pulled, _at, _dropped, _only) = (Menu.None, null, null, null, null);
     }
 
     public void Do(IReadOnlyList<NodeAction> actions)
@@ -90,10 +105,10 @@ internal sealed class Hand(Board board, Offers offers, ILocalizationManager? tex
                 board.GoInto(box.Kind);
                 break;
             case NodePulled pulled:
-                (_opens, _pulled, _at) = (Menu.Add, pulled.From, pulled.At);
+                (_opens, _pulled, _at, _only) = (Menu.Add, pulled.From, pulled.At, null);
                 break;
             case NodeWanted wanted:
-                (_opens, _pulled, _at) = (Menu.Add, null, wanted.At);
+                Search(wanted.At);
                 break;
             case NodeAsked asked:
                 (_opens, _at) = (Menu.Things, asked.At);
@@ -192,14 +207,14 @@ internal sealed class Hand(Board board, Offers offers, ILocalizationManager? tex
     /// <summary>Everything that can be done at the mouse, with adding a box as the first.</summary>
     private IReadOnlyList<Offer> ThingsAt()
     {
-        return [new Offer("add", texts.Text("add", "Add a box"), () => (_opens, _pulled) = (Menu.Add, null), board.Drawing?.Damage, texts.Text("key.space", "Space")), .. offers.Of(_at ?? board.Seen.Center)];
+        return [new Offer("add", texts.Text("add", "Add a box"), () => (_opens, _pulled, _only) = (Menu.Add, null, null), board.Drawing?.Damage, texts.Text("key.space", "Space")), .. offers.Of(_at ?? board.Seen.Center)];
     }
 
     private IReadOnlyList<PanelMenuItem> Items(ScriptDrawing drawing, NodeEnd? pulled)
     {
         var items = new List<PanelMenuItem>();
         var group = "";
-        foreach (var choice in board.Editor.Choices(drawing, board.Function, pulled))
+        foreach (var choice in board.Editor.Choices(drawing, board.Function, pulled).Where(choice => _only?.Invoke(choice) != false))
         {
             items.Add(new PanelMenuItem(choice.Kind, choice.Title, choice.Group, true, group.Length > 0 && group != choice.Group) { Hint = choice.About.Length > 0 ? choice.About : null });
             group = choice.Group;

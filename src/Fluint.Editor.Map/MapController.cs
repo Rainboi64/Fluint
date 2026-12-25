@@ -988,7 +988,6 @@ public sealed class MapController : IMapContext
         }
     }
 
-    // Looked up by name on every frame: a command may have chosen another one, or a module may have replaced it.
     /// <summary>Who selects something in the level, or takes a tool, wants to see that in the Details, whatever they show now.</summary>
     private void NoticePicking()
     {
@@ -1001,6 +1000,7 @@ public sealed class MapController : IMapContext
         _pickedBefore = now;
     }
 
+    // Looked up by name on every frame: a command may have chosen another one, or a module may have replaced it.
     private void ChooseTool()
     {
         Tools = [.. _tools().Where(tool => tool.IsForElements == Edit.IsOn).OrderBy(tool => tool.Order).ThenBy(tool => tool.Id, StringComparer.Ordinal)];

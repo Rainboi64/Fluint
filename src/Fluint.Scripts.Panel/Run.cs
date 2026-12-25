@@ -52,7 +52,7 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
     private LevelDocument? Level => board.Workspace.Current;
 
     /// <summary>The run as others know it, or null when it was not started.</summary>
-    public FlowTarget? Target => Level is { } level && Status is { } status ? new FlowTarget(level, status.Name, Kind) : null;
+    public FlowTarget? Target => Level is { } level && Status is { } status ? new FlowTarget(level, status.Name, Kind) : (FlowTarget?)null;
 
     private bool IsRunning => Status is { HasEnded: false };
 

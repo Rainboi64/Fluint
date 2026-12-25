@@ -7,6 +7,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
@@ -38,6 +39,7 @@ public sealed class ScriptPanel : IEditorPanel
     private readonly Run _run;
     private readonly ILocalizationManager? _texts;
     private readonly Watch _watch;
+    private readonly WheelOffers _wheel;
     private string _name = "";
     private ScriptPlace? _shown;
 
@@ -46,15 +48,22 @@ public sealed class ScriptPanel : IEditorPanel
     {
         (_project, _texts) = (project, texts);
         _board = new Board(workspace, editor);
-        _hand = new Hand(_board, new Offers(_board, texts), texts);
+        var offers = new Offers(_board, texts);
+        _hand = new Hand(_board, offers, texts);
+        _wheel = new WheelOffers(_board, _hand, offers, texts);
         _parts = new Parts(_board, texts);
         _run = new Run(_board, runner, player, growth, levels, texts);
-        _watch = new Watch(_board, _run);
+        _watch = new Watch(_board, _run, runner);
     }
 
     public string Id => PanelId;
 
     public string Title => _texts.Text("title", "Script");
+
+    public IReadOnlyList<WheelSlice> WheelOf(string panel)
+    {
+        return _wheel.Slices();
+    }
 
     public void Draw(IPanelUi ui)
     {

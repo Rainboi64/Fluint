@@ -166,6 +166,7 @@ internal sealed class NodeHand(NodeSheet sheet, ILocalizationManager texts)
             }
 
             (_pointer, _hasPointed) = (pointer, true);
+            view.Pointer = view.ToDrawing(pointer);
         }
         else if (_grip == Grip.None)
         {

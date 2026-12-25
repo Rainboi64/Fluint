@@ -27,7 +27,7 @@ namespace Fluint.Scripts.Panel;
 internal sealed record Offer(string Id, string Title, Action Run, string? Problem = null, string Keys = "", bool StartsGroup = false);
 
 /// <summary>Says what can be done where the mouse is: over nothing, over boxes, over a wire, or while one is pulled.</summary>
-/// <remarks>The one place that decides it. The menu of the right mouse button shows it, and so can whatever else opens at the mouse.</remarks>
+/// <remarks>The one place that decides it. The menu of the right mouse button shows it, and <see cref="WheelOffers" /> takes the same.</remarks>
 internal sealed class Offers(Board board, ILocalizationManager? texts)
 {
     /// <summary>What there is to do with what is selected, and with the drawing.</summary>

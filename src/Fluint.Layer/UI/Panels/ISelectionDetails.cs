@@ -7,6 +7,7 @@
 #nullable enable
 
 using System;
+using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.UI.Panels;
 
@@ -15,7 +16,7 @@ namespace Fluint.Layer.UI.Panels;
 ///     Whoever has something that can be selected brings one of these, and calls <see cref="SelectionDesk.Show" /> whenever the person selects something
 ///     there. The Details panel then shows that until something is selected somewhere else.
 /// </remarks>
-[Initialization(InitializationMethod.Singleton)]
+[Initialization(InitializationMethod.Instanced)]
 public interface ISelectionDetails : IModule
 {
     /// <summary>What <see cref="SelectionDesk.Show" /> gets. Never translated.</summary>
@@ -46,6 +47,16 @@ public sealed class SelectionDesk
         get;
         private set;
     } = Level;
+
+    /// <summary>
+    ///     The place in the level that the person clicked on last to select something, or null. It is on what was selected then, so whoever uses it looks whether
+    ///     that is still selected.
+    /// </summary>
+    public Vector3? Place
+    {
+        get;
+        set;
+    }
 
     /// <summary>Says that the person has just selected something there, or let go of it.</summary>
     public void Show(string source)

@@ -354,12 +354,31 @@ public sealed class SelectTool : IMapTool
         if (map != null)
         {
             // A piece is no object that could be selected, so Details offers what can be done with it.
+            map.Desk.Show(SelectionDesk.Level); // Also when it was selected before.
+            map.Desk.Place = PlaceOf(context, _pressHits.Find(hit => Choices(context, [hit], input.Raw.IsAltHeld()).Contains(choice)));
             map.Piece = !adds && (input.Raw.IsAltHeld() || map.Inside.Current?.Kind == LevelObjectKind.Living) && _pressHits.Find(hit => hit.Id == choice) is { Piece: { } piece } ? (choice, piece) : null;
         }
 
         session.Selection = !adds ? LevelSelection.Of(choice)
             : selected.Contains(choice) ? LevelSelection.Of(selected.Where(id => id != choice))
             : LevelSelection.Of([.. selected, choice]);
+    }
+
+    /// <summary>Where a click was. How far away that is cannot be seen in a flat view, so it is taken as the middle of the thing.</summary>
+    private static Vector3? PlaceOf(IMapContext context, MapHit hit)
+    {
+        if (hit.Id.IsNone || !context.View.IsFlat || !context.Document.Registry.TryGetEntity(hit.Id, out var entity) || context.Document.BoundsOf(entity) is not { } bounds)
+        {
+            return hit.Id.IsNone ? null : hit.Point;
+        }
+
+        var (point, middle) = (hit.Point, bounds.Center);
+        return context.View.Depth switch
+        {
+            LevelAxis.X => new Vector3(middle.X, point.Y, point.Z),
+            LevelAxis.Y => new Vector3(point.X, middle.Y, point.Z),
+            _ => new Vector3(point.X, point.Y, middle.Z)
+        };
     }
 
     /// <summary>What a click can select: the groups that the objects are in, inside of a group what is directly in it, or with Alt the objects themselves.</summary>

@@ -27,7 +27,7 @@ public abstract class DrawCommand<TArguments>(LevelWorkspace? workspace, IScript
 
     protected IScriptEditor Editor => editor ?? throw new LevelEditException("not_loaded", $"This needs {nameof(IScriptEditor)}, which no loaded module provides.");
 
-    protected ScriptView? View => workspace?.Scripts.View;
+    protected ScriptView? View => Workspace?.Scripts.View;
 
     protected string By => Context.Caller.ToString();
 

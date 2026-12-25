@@ -250,6 +250,13 @@ public sealed class NodeView
         set;
     } = new(800, 600);
 
+    /// <summary>The place in the drawing where the mouse was last, or null when it was never there.</summary>
+    public Vector2? Pointer
+    {
+        get;
+        set;
+    }
+
     public void Select(params IEnumerable<string> boxes)
     {
         string[] chosen = [.. boxes];

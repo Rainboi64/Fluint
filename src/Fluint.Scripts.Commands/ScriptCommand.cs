@@ -24,6 +24,8 @@ public abstract class ScriptCommand<TArguments>(LevelWorkspace? workspace, IScri
 
     protected IFlowPlayer Player => player ?? throw new LevelEditException("not_loaded", $"This needs {nameof(IFlowPlayer)}, which no loaded module provides.");
 
+    protected LevelWorkspace? Workspace => workspace;
+
     protected LevelDocument Level => workspace?.Current ?? throw new LevelEditException("no_level", "No level is open.", "Use level-new or level-open first.");
 
     /// <summary>The script that is meant.</summary>

@@ -362,21 +362,24 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
     /// <summary>Gives the new rules to every run that uses the script. They count from its next moment on.</summary>
     private void PassOn(string path)
     {
-        // The only place that knows how runs belong to levels.
         foreach (var level in workspace.Documents.ToArray())
         {
-            if (player?.SourceOf(level) is not { Kind: "script", IsUnsaved: false } source || player.GetStatus(level) is not { HasEnded: false } || !IsIn(path, source.Path))
+            foreach (var status in player?.GetAll(new FlowTarget(level, Kind: "script")).Where(status => !status.HasEnded && IsIn(path, status.Flow)).ToList() ?? [])
             {
-                continue;
-            }
+                var run = new FlowTarget(level, status.Name, "script");
+                if (player!.SourceOf(run) is not { IsUnsaved: false })
+                {
+                    continue;
+                }
 
-            try
-            {
-                runner.Change(level);
-            }
-            catch (LevelEditException exception)
-            {
-                Tell($"\"{source.Path}\" goes on as it was: {exception.Message}");
+                try
+                {
+                    runner.Change(run);
+                }
+                catch (LevelEditException exception)
+                {
+                    Tell($"\"{status.Name}\" goes on as it was: {exception.Message}");
+                }
             }
         }
     }
