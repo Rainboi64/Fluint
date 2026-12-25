@@ -36,6 +36,12 @@ internal sealed class PlannedJoint(Entity entity, StableId id, string name, Join
     /// <summary>In N·m or N, and for each radian or metre per second.</summary>
     public double Friction, Damping;
 
+    /// <summary>The motor lets go when it is faster than this, in radians or metres per second. 0 for never.</summary>
+    public double LetsGo;
+
+    /// <summary>The spring in it, or none: in N·m for each radian or N for each metre, and where it is relaxed in radians or metres.</summary>
+    public double Stiffness, Relaxed;
+
     public Mechanism? Mechanism;
 
     /// <summary>Its part in the calculation of a hinge, slider or fixed joint. Null when it is not used.</summary>
@@ -75,8 +81,11 @@ internal sealed class MachinePlan
 
     public List<Mechanism> Mechanisms { get; } = [];
 
-    /// <summary>Those that feel their weight: with a part that is marked as loose, or a motor that has a strongest force.</summary>
+    /// <summary>Those that feel their weight: with a part that is marked as loose, a motor that has a strongest force, or a spring.</summary>
     public HashSet<Mechanism> Weighed { get; } = [];
+
+    /// <summary>The joints whose motor can let go.</summary>
+    public IReadOnlyList<PlannedJoint> LettingGo { get; private set; } = [];
 
     public List<MachineProblem> Problems { get; } = [];
 
@@ -92,6 +101,7 @@ internal sealed class MachinePlan
         var plan = new MachinePlan(document, matter);
         plan.ReadJoints();
         plan.Build();
+        plan.LettingGo = [.. plan.Joints.Where(joint => joint is { LetsGo: > 0, Used: not null, Mechanism: not null })];
         return plan;
     }
 
@@ -121,6 +131,14 @@ internal sealed class MachinePlan
             {
                 planned.Motor = ToOwn(joint.Kind, motor.Speed);
                 planned.Strongest = motor.Strongest > 0 && float.IsFinite(motor.Strongest) ? motor.Strongest : 0;
+                // One that always keeps its speed cannot let go of it.
+                planned.LetsGo = planned.Strongest > 0 && motor.LetsGo > 0 && float.IsFinite(motor.LetsGo) ? ToOwn(joint.Kind, motor.LetsGo) : 0;
+            }
+
+            if (registry.TryGet<JointSpring>(entity, out var spring) && joint.Kind is JointKind.Hinge or JointKind.Slider && spring.Stiffness > 0 && float.IsFinite(spring.Stiffness) && float.IsFinite(spring.Relaxed))
+            {
+                var angle = joint.Kind == JointKind.Slider ? 1 : Math.PI / 180;
+                (planned.Stiffness, planned.Relaxed) = (spring.Stiffness / angle, spring.Relaxed * angle);
             }
 
             if (registry.TryGet<JointResistance>(entity, out var resistance))
@@ -487,7 +505,7 @@ internal sealed class MachinePlan
             }
         }
 
-        foreach (var joint in Joints.Where(joint => joint is { Strongest: > 0, Mechanism: not null }))
+        foreach (var joint in Joints.Where(joint => joint is { Mechanism: not null } and ({ Strongest: > 0 } or { Stiffness: > 0, Used: not null })))
         {
             Weighed.Add(joint.Mechanism!);
         }

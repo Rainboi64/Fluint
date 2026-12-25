@@ -117,7 +117,12 @@ internal sealed class MachineRun
             var state = states[joint.Id];
             if (!state.IsSet && state.Speed != joint.Motor)
             {
-                state = state with { From = state.Value, Since = _motion.Step, Speed = joint.Motor };
+                state = state with { From = state.Value, Since = _motion.Step, Speed = joint.Motor, HasLetGo = false };
+            }
+            else if (state.HasLetGo && joint.LetsGo <= 0)
+            {
+                // It is not that kind of motor any more, so it takes hold where it is.
+                state = state with { From = state.Value, Since = _motion.Step, HasLetGo = false };
             }
 
             if (state.Speed != null)
@@ -165,7 +170,7 @@ internal sealed class MachineRun
 
     private double? SpeedOf(PlannedJoint joint)
     {
-        return _motors.TryGetValue(joint, out var state) ? state.Speed : null;
+        return _motors.TryGetValue(joint, out var state) && !state.HasLetGo ? state.Speed : null;
     }
 
     // What its motor does to it now. One that always keeps its speed lets go for a hand, and takes its machine back little by little.
@@ -448,7 +453,39 @@ internal sealed class MachineRun
     /// <summary>Ends a step for what feels its weight.</summary>
     public string? Finish(long step)
     {
-        return Stuck(_forces?.Finish(), step);
+        var stuck = _forces?.Finish();
+        foreach (var joint in _plan.LettingGo)
+        {
+            if (_forces!.HasLetGo(joint) && _motors.TryGetValue(joint, out var state) && !state.HasLetGo)
+            {
+                _motors[joint] = state with { HasLetGo = true };
+            }
+        }
+
+        return Stuck(stuck, step);
+    }
+
+    /// <summary>Into how many parts the machine of a joint divides a step now, or null when it does not feel its weight.</summary>
+    public int? PartsOfStep(PlannedJoint joint)
+    {
+        return _motion.State != MotionState.Stopped && joint.Mechanism is { } mechanism && _forces?.Of(mechanism) is { } machine ? machine.Pieces * LevelMotion.PartsOfStep : null;
+    }
+
+    /// <summary>The machines that would need more parts of a step than there are, so that they are calculated less exactly.</summary>
+    public IEnumerable<MachineProblem> TooFast()
+    {
+        foreach (var mechanism in _motion.State == MotionState.Stopped ? [] : _plan.Weighed)
+        {
+            if (_forces?.Of(mechanism) is not { Lacks: > 1 } machine)
+            {
+                continue;
+            }
+
+            var joints = _plan.Joints.Where(joint => joint.Mechanism == mechanism && joint.Used != null && (machine.IsStiff ? joint.Stiffness > 0 : joint.Joint.Kind == JointKind.Hinge));
+            var joint = joints.MaxBy(joint => machine.IsStiff ? joint.Stiffness : Math.Abs(machine.SpeedOf(joint.Used!)))!;
+            yield return new MachineProblem("too_fast", string.Create(CultureInfo.InvariantCulture,
+                $"{(machine.IsStiff ? $"The spring in {joint.Name} is so stiff" : $"{joint.Name} turns so fast")} that a step would need {machine.Lacks * Dynamics.MostPieces * LevelMotion.PartsOfStep:0} parts. There are at most {Dynamics.MostPieces * LevelMotion.PartsOfStep}, so its machine is less exact now."), [joint.Id]);
+        }
     }
 
     private string? Stuck(string? why, long step)

@@ -62,15 +62,21 @@ public readonly record struct JointLimits(
 /// <summary>Moves a hinge or a slider while the machine runs.</summary>
 /// <remarks>
 ///     With a <paramref name="Strongest" /> force the whole machine feels its weight, and the motor becomes slower when it has too much to do. It never runs backwards:
-///     what is too heavy for it stands still.
+///     what is too heavy for it stands still. It also holds back what wants to be faster than its speed, until <paramref name="LetsGo" /> says that it lets go.
 /// </remarks>
 /// <param name="Speed">Turns per minute for a hinge, metres per second for a slider. Negative for the other way.</param>
 /// <param name="Strongest">The most it can give: the turning force in N·m of a hinge, the force in N of a slider. 0 is as much as it takes, so that it always keeps its speed.</param>
+/// <param name="LetsGo">
+///     Where the joint is faster than this in the direction of the motor, the motor lets go: it no longer drives and no longer brakes, until the level is played again or
+///     it is given another speed. 0 is never. Only a motor with a <paramref name="Strongest" /> force can let go, because the others always keep their speed.
+/// </param>
 [Component("fluint.motor")]
 public readonly record struct Motor(
     [property: Value("Turns per minute for a hinge, metres per second for a slider. Negative for the other way.", Step = 1)] float Speed,
     [property: Value("The most it can give: N·m for a hinge, N for a slider. With more to do it becomes slower or stands still. 0 is as much as it takes.", Title = "Strongest", Min = 0, Step = 1)]
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] float Strongest = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] float Strongest = 0,
+    [property: Value("Faster than this it lets go: it no longer drives and no longer brakes, until Play or another speed. Only with a strongest force. 0 is never.", Title = "Lets go above", Min = 0, Step = 1)]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] float LetsGo = 0);
 
 /// <summary>What holds a hinge or a slider back when it moves. It only matters where the machine feels its weight.</summary>
 /// <param name="Friction">Always the same, and what it takes to begin to move: N·m for a hinge, N for a slider.</param>
@@ -79,6 +85,15 @@ public readonly record struct Motor(
 public readonly record struct JointResistance(
     [property: Value("Always the same against the movement, and what it takes to begin to move.", Min = 0, Step = 1)] float Friction,
     [property: Value("Grows with the speed, like in oil.", Min = 0, Step = 0.1)] float Damping);
+
+/// <summary>A spring in a hinge or a slider. It pulls the part to one place, and twice as far away it pulls twice as hard.</summary>
+/// <remarks>With it the whole machine feels its weight, as with a motor that has a strongest force: a spring is a force, and a force only moves what has a weight.</remarks>
+/// <param name="Stiffness">How much harder it pulls the farther it is away: N·m for each degree of a hinge, N for each metre of a slider.</param>
+/// <param name="Relaxed">Where it does not pull, counted as in <see cref="JointLimits" />. When that is beyond a limit, the spring presses the part against its end.</param>
+[Component("fluint.joint_spring")]
+public readonly record struct JointSpring(
+    [property: Value("How much harder it pulls the farther it is away.", Min = 0.001, Step = 1)] float Stiffness,
+    [property: Value("Where it is relaxed: degrees for a hinge, metres for a slider. Beyond a limit, it presses the part against that end.", Step = 1)] float Relaxed);
 
 /// <summary>The gears of a joint. The position of the joint is the middle of the part's gear.</summary>
 /// <param name="Teeth">Of the part's gear.</param>

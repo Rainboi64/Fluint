@@ -8,6 +8,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.InteropServices;
+using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
 
 namespace Fluint.Machines.Engine;
@@ -15,7 +17,7 @@ namespace Fluint.Machines.Engine;
 /// <summary>All machines of a level that feel their weight, one part of a step after the other.</summary>
 /// <remarks>
 ///     A step has <see cref="LevelMotion.PartsOfStep" /> parts. When there are loose things, whoever moves them calls <see cref="Move" /> for each, with what touches the
-///     machines. What is left of the step is made at its end.
+///     machines. What is left of the step is made at its end. A machine that is fast or has a stiff spring makes each part in several pieces, see <see cref="Dynamics.Divide" />.
 ///     <para>
 ///         It also moves machines without weight while a hand has them and until their motors have them back. Then there is no gravity in it, and what touches them does
 ///         not count.
@@ -24,8 +26,6 @@ namespace Fluint.Machines.Engine;
 internal sealed class MachineForces
 {
     private const double Part = LevelMotion.TimeStep / LevelMotion.PartsOfStep;
-
-    private static readonly double Coasting = Math.Exp(-Part / HandFeel.Coasts);
 
     private readonly MachinePlan _plan;
     private readonly bool _haveWeight;
@@ -38,6 +38,8 @@ internal sealed class MachineForces
     private readonly List<Dynamics> _together = [];
     private readonly Dynamics[] _alone = new Dynamics[1];
     private readonly Pushes _pushes = new();
+    private (Double3 Speed, Double3 Turning)[] _gains = [];
+    private Double3[] _pushed = [];
     private Func<Dynamics, double, IReadOnlyList<(MechanismJoint, double)>> _drives = (_, _) => [];
     private int _made = LevelMotion.PartsOfStep;
 
@@ -56,7 +58,8 @@ internal sealed class MachineForces
             {
                 var own = new ForceJoint(joint.Used!) 
                 {
-                    Speed = motorOf(joint), Strongest = joint.Strongest, Friction = joint.Friction, Damping = joint.Damping, IsReturning = joint.Strongest <= 0 && isTaken(mechanism)
+                    Speed = motorOf(joint), Strongest = joint.Strongest, LetsGo = joint.LetsGo, Stiffness = joint.Stiffness, Relaxed = joint.Relaxed,
+                    Friction = joint.Friction, Damping = joint.Damping, IsReturning = joint.Strongest <= 0 && isTaken(mechanism)
                 };
                 _joints.Add(joint, own);
                 joints.Add(own);
@@ -64,7 +67,7 @@ internal sealed class MachineForces
 
             var machine = new Dynamics(mechanism, plan.MassesOf(mechanism), [.. joints])
             {
-                Gravity = haveWeight ? Mass.Gravity : 0, Calm = haveWeight ? 1 : Coasting, IsTaken = isTaken(mechanism)
+                Gravity = haveWeight ? Mass.Gravity : 0, Coasts = haveWeight ? 0 : HandFeel.Coasts, IsTaken = isTaken(mechanism)
             };
             _machines.Add(machine);
             _of.Add(mechanism, machine);
@@ -91,8 +94,20 @@ internal sealed class MachineForces
             return false;
         }
 
-        own.Speed = speed;
+        (own.Speed, own.HasLetGo) = (speed, false);
         return true;
+    }
+
+    /// <summary>Whether the motor in a joint has let go by itself.</summary>
+    public bool HasLetGo(PlannedJoint joint)
+    {
+        return _joints.GetValueOrDefault(joint)?.HasLetGo == true;
+    }
+
+    /// <summary>How finely a machine is calculated at the moment, or null when it is none of these.</summary>
+    public Dynamics? Of(Mechanism mechanism)
+    {
+        return _haveWeight ? _of.GetValueOrDefault(mechanism) : null;
     }
 
     /// <summary>The motor of a machine that a hand had gets a part of its speed back.</summary>
@@ -230,11 +245,6 @@ internal sealed class MachineForces
         }
 
         _made++;
-        foreach (var machine in _machines)
-        {
-            machine.Fall(Part);
-        }
-
         _together.Clear();
         if (touching is { Points.Count: > 0 })
         {
@@ -248,31 +258,23 @@ internal sealed class MachineForces
 
             // The order of the machines and not of the points, which may be another one after a swap.
             _together.Sort((a, b) => _machines.IndexOf(a).CompareTo(_machines.IndexOf(b)));
-            foreach (var machine in _together)
-            {
-                machine.Settle();
-            }
-
-            _pushes.Solve(_together, touching, LinkOf, Part);
+            MoveTogether(touching);
         }
 
         string? stuck = null;
         foreach (var machine in _machines)
         {
-            if (!_together.Contains(machine) && machine.NeedsPushes(Part))
+            if (!_together.Contains(machine))
             {
-                machine.Settle();
                 _alone[0] = machine;
-                _pushes.Solve(_alone, null, LinkOf, Part);
+                var pieces = Divide(_alone);
+                for (var piece = 1; piece <= pieces && machine.Stuck == null; piece++)
+                {
+                    MovePiece(_alone, null, Part / pieces, piece / (double)pieces);
+                }
             }
 
-            var why = Fit(machine);
-            stuck ??= machine.IsTaken ? null : why;
-            machine.Slow();
-            if (machine.Hands.Count > 0)
-            {
-                machine.Hands.RemoveAll(hand => hand.Target == null); // A throw is one push.
-            }
+            stuck ??= machine.Stuck;
         }
 
         if (stuck != null)
@@ -288,13 +290,154 @@ internal sealed class MachineForces
         return stuck;
     }
 
+    // Those that push the same things need the same pieces.
+    private static int Divide(IReadOnlyList<Dynamics> machines)
+    {
+        var most = 1;
+        foreach (var machine in machines)
+        {
+            most = Math.Max(most, machine.Divide(Part));
+            machine.Stuck = machine.WhyTooStiff();
+        }
+
+        return most;
+    }
+
+    private static bool IsStuck(IReadOnlyList<Dynamics> machines)
+    {
+        foreach (var machine in machines)
+        {
+            if (machine.Stuck != null)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Makes one piece of a part of a step for machines that depend on each other, or for one alone.</summary>
+    /// <param name="machines">Which ones.</param>
+    /// <param name="touching">What touches them, or null.</param>
+    /// <param name="time">How long the piece is.</param>
+    /// <param name="end">How much of the part of the step is over then.</param>
+    private void MovePiece(IReadOnlyList<Dynamics> machines, Touching? touching, double time, double end)
+    {
+        var needsPushes = touching != null;
+        foreach (var machine in machines)
+        {
+            machine.Fall(time);
+            needsPushes |= machine.NeedsPushes(time);
+        }
+
+        if (needsPushes)
+        {
+            foreach (var machine in machines)
+            {
+                machine.Settle();
+            }
+
+            _pushes.Solve(machines, touching, LinkOf, time);
+        }
+
+        foreach (var machine in machines)
+        {
+            var why = Fit(machine, (LevelMotion.PartsOfStep - (_made - 1 + end)) / LevelMotion.PartsOfStep);
+            machine.Stuck ??= machine.IsTaken ? null : why;
+            machine.Slow(time);
+            machine.LetGo();
+            if (machine.Hands.Count > 0)
+            {
+                machine.Hands.RemoveAll(hand => hand.Target == null); // A throw is one push.
+            }
+        }
+    }
+
+    // The library makes a part of a step in one go. When the machines need several pieces, the things go along with them piece by piece, and what the library has made of their
+    // speeds, such as their weight, works evenly in all of them.
+    private void MoveTogether(Touching touching)
+    {
+        var pieces = Divide(_together);
+        if (IsStuck(_together))
+        {
+            return;
+        }
+
+        if (pieces == 1)
+        {
+            MovePiece(_together, touching, Part, 1);
+            return;
+        }
+
+        var things = CollectionsMarshal.AsSpan(touching.Things);
+        var points = CollectionsMarshal.AsSpan(touching.Points);
+        var time = Part / pieces;
+        if (_gains.Length < things.Length)
+        {
+            _gains = new (Double3, Double3)[things.Length * 2];
+        }
+
+        if (_pushed.Length < points.Length)
+        {
+            _pushed = new Double3[points.Length * 2];
+        }
+
+        for (var i = 0; i < things.Length; i++)
+        {
+            ref var thing = ref things[i];
+            _gains[i] = ((thing.Speed - thing.SpeedBefore) / pieces, (thing.Turning - thing.TurningBefore) / pieces);
+            (thing.Speed, thing.Turning) = (thing.SpeedBefore, thing.TurningBefore);
+        }
+
+        for (var i = 0; i < points.Length; i++)
+        {
+            _pushed[i] = Double3.Zero;
+            points[i].Push /= pieces;
+        }
+
+        for (var piece = 1; piece <= pieces && !IsStuck(_together); piece++)
+        {
+            for (var i = 0; i < things.Length; i++)
+            {
+                things[i].Speed += _gains[i].Speed;
+                things[i].Turning += _gains[i].Turning;
+            }
+
+            MovePiece(_together, touching, time, piece / (double)pieces);
+            for (var i = 0; i < points.Length; i++)
+            {
+                ref var point = ref points[i];
+                _pushed[i] += point.Push;
+                var own = SpeedAt(things[point.Thing], point.At);
+                var other = point.Other >= 0 ? SpeedAt(things[point.Other], point.At) : point.Part is { } part && _parts.TryGetValue(part, out var found) ? found.Machine.SpeedAt(found.Link, point.At) : point.Speed;
+                point.Gap += Double3.Dot(own - other, point.Normal) * time;
+                point.At += own * time;
+            }
+
+            for (var i = 0; i < things.Length; i++)
+            {
+                things[i].Middle += things[i].Speed * time;
+            }
+        }
+
+        for (var i = 0; i < points.Length; i++)
+        {
+            points[i].Push = _pushed[i];
+        }
+
+        static Double3 SpeedAt(in TouchingThing thing, Double3 point)
+        {
+            return thing.Speed + Double3.Cross(thing.Turning, point - thing.Middle);
+        }
+    }
+
     private (Dynamics, Link)? LinkOf(MovingPart part)
     {
         return _parts.TryGetValue(part, out var found) ? found : null;
     }
 
     // The numbers are nearly right. Now the rules, the exact motors and the ends of the joints say what they are exactly.
-    private string? Fit(Dynamics machine)
+    private string? Fit(Dynamics machine, double missing)
     {
         const double least = 1e-12, most = 1e-6;
         var mechanism = machine.Mechanism;
@@ -311,7 +454,7 @@ internal sealed class MachineForces
                 }
             }
 
-            if (held != null || !mechanism.MoveTo(_drives(machine, (LevelMotion.PartsOfStep - _made) / (double)LevelMotion.PartsOfStep)))
+            if (held != null || !mechanism.MoveTo(_drives(machine, missing)))
             {
                 var why = held != null ? AtLimit(held, held.Limits!.Value is var (low, high) && mechanism.ValueOf(held) > high ? high : held.Limits!.Value.Least) : WhyStuck(mechanism);
                 machine.Undo();

@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
@@ -25,6 +26,15 @@ internal sealed class ForceJoint(MechanismJoint joint)
 
     /// <summary>In N·m or N, and per radian or metre per second.</summary>
     public double Friction, Damping;
+
+    /// <summary>Faster than this its motor lets go, in radians or metres per second. 0 for never.</summary>
+    public double LetsGo;
+
+    /// <summary>It has. Then it has no <see cref="Speed" /> any more.</summary>
+    public bool HasLetGo;
+
+    /// <summary>Its spring: in N·m for each radian or N for each metre, and where it is relaxed. 0 without one.</summary>
+    public double Stiffness, Relaxed;
 
     /// <summary>Somebody has thrown its machine, and its motor brings it back to its speed. Until then it gives way to the ends of the joints.</summary>
     public bool IsReturning;
@@ -86,7 +96,12 @@ internal sealed class Dynamics
     private readonly double[] _constraints, _split;
     private readonly int[] _order;
     private readonly double[] _factors;
-    private readonly ForceJoint[] _exact;
+    private readonly ForceJoint[] _exact, _springs;
+
+    // The hinges for which it matters how far they have turned, and the motors with a limit that could make one of them fast.
+    private readonly Way[] _turning;
+    private readonly ForceJoint[] _starters;
+    private double[] _stiff = [];
     private bool _isSplit;
     private double[] _free, _reduced;
 
@@ -104,6 +119,7 @@ internal sealed class Dynamics
     {
         (_mechanism, _atRest, Joints) = (mechanism, masses, joints);
         _exact = [.. joints.Where(joint => joint.IsExact)];
+        _springs = [.. joints.Where(joint => joint.Stiffness > 0)];
         _ways = mechanism.Ways.Length;
         _origin = _ways == 0 ? default : mechanism.Ways.Aggregate(Double3.Zero, (sum, way) => sum + way.Joint.Point) / _ways;
         _rows = mechanism.Rules.Sum(rule => rule.Count) + _exact.Length;
@@ -114,6 +130,40 @@ internal sealed class Dynamics
         (_constraints, _split, _order, _factors) = (new double[_ways * _rows], new double[_ways * _rows], new int[_rows], new double[_rows]);
         (Speeds, SpeedChange, Open) = (new double[_ways], new double[_ways], _ways);
         (_free, _reduced) = ([], new double[_ways * _ways]);
+        _turning = [.. mechanism.Ways.Where(DoesTurningMatter)];
+        _starters = [.. joints.Where(joint => joint is { IsExact: false, Strongest: > 0, Joint.Kind: JointKind.Hinge } && (joint.Joint.Way is not { } way || _turning.Contains(way)))];
+    }
+
+    // A crank or a pendulum is another machine a little later, but a wheel that is balanced and hangs on nothing that moves is always the same.
+    private bool DoesTurningMatter(Way way)
+    {
+        const double balanced = 1e-4;
+        if (way.Slides)
+        {
+            return false;
+        }
+
+        var (links, own) = (_mechanism.Links, _mechanism.Links[way.Link]);
+        if (own.Path.Length > 1 || _mechanism.Rules.Any(rule => rule.Factors == null && rule.Ways.Contains(way)))
+        {
+            return true;
+        }
+
+        var mass = Mass.None;
+        for (var i = 0; i < links.Length; i++)
+        {
+            if (links[i].Path.Contains(way))
+            {
+                if (links[i].Path.Length > 1)
+                {
+                    return true;
+                }
+
+                mass += _atRest[i];
+            }
+        }
+
+        return Double3.Cross(mass.Middle - way.Joint.Point, way.Joint.Axis).Length > balanced;
     }
 
     public Mechanism Mechanism => _mechanism;
@@ -126,8 +176,8 @@ internal sealed class Dynamics
     /// <summary>In metres per second and second. 0 for a machine that does not feel its weight and only coasts.</summary>
     public double Gravity { get; init; } = Mass.Gravity;
 
-    /// <summary>What is left of its speed after each part of a step.</summary>
-    public double Calm { get; init; } = 1;
+    /// <summary>It is slower by two thirds after so many seconds. 0 for a machine that only slows down by what is in its joints.</summary>
+    public double Coasts { get; init; }
 
     /// <summary>A hand has it, or had it until a moment ago. Then nothing that is in its way stops the time.</summary>
     public bool IsTaken { get; init; }
@@ -140,6 +190,157 @@ internal sealed class Dynamics
 
     /// <summary>In how many ways it can move where it is now.</summary>
     public int Open { get; private set; }
+
+    /// <summary>Why it cannot go on, found in the part of a step that is being made, or null.</summary>
+    public string? Stuck { get; set; }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Into how many pieces a part of a step is divided
+    // ---------------------------------------------------------------------------------------------------------
+
+    // In one piece nothing whose angle matters turns farther than this, 2 degrees.
+    private const double FarthestTurn = 2 * Math.PI / 180;
+
+    // And no spring gets farther through its swing than this, of the 2π that a whole one has. Then it loses less than a thousandth of its energy in 1000 swings.
+    private const double FarthestSwing = 0.1;
+
+    // With a swing of 1 in a piece the calculation is still near the truth. At 2.8 it would explode.
+    private const double Farthest = 1 / FarthestSwing;
+
+    /// <summary>In more pieces than this no part of a step is divided, so that a single machine cannot make the editor stand still.</summary>
+    public const int MostPieces = 64;
+
+    /// <summary>In how many pieces it made the last part of a step.</summary>
+    public int Pieces { get; private set; } = 1;
+
+    /// <summary>How many times more it would have needed. Not more than 1 when all is well.</summary>
+    public double Lacks { get; private set; }
+
+    /// <summary>Whether that is because of its springs, and not because it is fast.</summary>
+    public bool IsStiff { get; private set; }
+
+    /// <summary>
+    ///     Finds out in how many pieces it has to make the next part of a step. It only follows from where the machine is and how fast, so the same run always gives the same
+    ///     pieces. A machine that is slow and has no spring always makes it in one.
+    /// </summary>
+    /// <param name="time">How long the part of the step is.</param>
+    public int Divide(double time)
+    {
+        (Pieces, Lacks, IsStiff) = (1, 0, false);
+        var fastest = 0.0;
+        foreach (var way in _turning)
+        {
+            fastest = Math.Max(fastest, Math.Abs(Speeds[way.Index]));
+        }
+
+        // An exact motor has its speed at once, and a strong one may have it after this part.
+        foreach (var joint in _exact)
+        {
+            fastest = joint.Joint.Kind == JointKind.Hinge && (joint.Joint.Way is not { } way || Array.IndexOf(_turning, way) >= 0) ? Math.Max(fastest, Math.Abs(joint.Speed!.Value)) : fastest;
+        }
+
+        var hasLooked = false;
+        foreach (var joint in _starters)
+        {
+            if (joint.Speed is { } wanted && Math.Abs(wanted) > fastest && Math.Abs(wanted) * time > FarthestTurn)
+            {
+                LookOnce();
+                fastest = Math.Max(fastest, Math.Min(Math.Abs(wanted), Math.Abs(SpeedOf(joint.Joint)) + joint.Strongest * time * EaseOf(joint)));
+            }
+        }
+
+        var need = fastest * time / FarthestTurn;
+        if (_springs.Length > 0)
+        {
+            LookOnce();
+            var swing = SwingOfSprings() * time / FarthestSwing;
+            (need, IsStiff) = swing > need ? (swing, true) : (need, false);
+        }
+
+        if (need > 1)
+        {
+            (Pieces, Lacks) = ((int)Math.Min(MostPieces, Math.Ceiling(need)), need / MostPieces);
+        }
+
+        return Pieces;
+
+        void LookOnce()
+        {
+            if (!hasLooked)
+            {
+                Look();
+                hasLooked = true;
+            }
+        }
+    }
+
+    /// <summary>Why its springs are too stiff to be calculated at all, or null.</summary>
+    public string? WhyTooStiff()
+    {
+        if (!IsStiff || Lacks <= Farthest)
+        {
+            return null;
+        }
+
+        var most = Farthest * FarthestSwing * MostPieces * LevelMotion.PartsOfStep / LevelMotion.TimeStep / Math.Tau;
+        var stiffest = _springs.MaxBy(joint => joint.Stiffness * EaseOf(joint))!.Joint.Name;
+        return string.Create(CultureInfo.InvariantCulture,
+            $"The spring in {stiffest} is too stiff for what it moves: that would swing {Lacks / Farthest * most:0} times in a second, and more than {most:0} cannot be calculated. Make the spring weaker or the part heavier.");
+    }
+
+    // How much faster a joint gets by a push of 1 in it.
+    private double EaseOf(ForceJoint joint)
+    {
+        var slope = new double[_ways];
+        var (own, answer) = (new double[_ways], new double[_ways]);
+        AddSlope(joint.Joint, 1, slope);
+        ToOpen(slope, own);
+        own.CopyTo(answer, 0);
+        Give(answer);
+        return Dot(own.AsSpan(0, Open), answer.AsSpan(0, Open));
+    }
+
+    // The fastest that the springs could make it swing, in radians per second. Springs that move the same thing help each other, and others do not. (The largest eigenvalue
+    // of the stiffness over the mass, never too small, by the largest sum of a row.)
+    private double SwingOfSprings()
+    {
+        var count = _springs.Length;
+        if (_stiff.Length < count * _ways * 2 + _ways)
+        {
+            _stiff = new double[count * _ways * 2 + _ways];
+        }
+
+        var slope = _stiff.AsSpan(count * _ways * 2, _ways);
+        for (var i = 0; i < count; i++)
+        {
+            var own = _stiff.AsSpan(i * _ways, _ways);
+            var answer = _stiff.AsSpan((count + i) * _ways, _ways);
+            slope.Clear();
+            AddSlope(_springs[i].Joint, Math.Sqrt(_springs[i].Stiffness), slope);
+            ToOpen(slope, own);
+            own.CopyTo(answer);
+            Give(answer);
+        }
+
+        var most = 0.0;
+        for (var i = 0; i < count; i++)
+        {
+            var sum = 0.0;
+            for (var j = 0; j < count; j++)
+            {
+                sum += Math.Abs(Dot(_stiff.AsSpan(i * _ways, Open), _stiff.AsSpan((count + j) * _ways, Open)));
+            }
+
+            most = Math.Max(most, sum);
+        }
+
+        return Math.Sqrt(most);
+    }
+
+    private double SpringForce(ForceJoint joint)
+    {
+        return joint.Stiffness * (joint.Relaxed - _mechanism.ValueOf(joint.Joint));
+    }
 
     // ---------------------------------------------------------------------------------------------------------
     // Where it is now: how heavy it is in every way in which it can move
@@ -486,6 +687,11 @@ internal sealed class Dynamics
             _bias[i] = -Along(i);
         }
 
+        foreach (var joint in _springs)
+        {
+            AddSlope(joint.Joint, SpringForce(joint), _bias);
+        }
+
         var open = _ways <= 128 ? stackalloc double[_ways] : new double[_ways];
         if (_rows > 0)
         {
@@ -769,13 +975,33 @@ internal sealed class Dynamics
     }
 
     /// <summary>It coasts and gets slower.</summary>
-    public void Slow()
+    public void Slow(double time)
     {
-        if (Calm < 1)
+        if (Coasts > 0)
         {
+            var calm = Math.Exp(-time / Coasts);
             for (var i = 0; i < _ways; i++)
             {
-                Speeds[i] *= Calm;
+                Speeds[i] *= calm;
+            }
+        }
+    }
+
+    /// <summary>Motors that something else has made faster than they should ever go let go.</summary>
+    public void LetGo()
+    {
+        foreach (var joint in Joints)
+        {
+            if (joint is not { LetsGo: > 0, Strongest: > 0, Speed: { } wanted })
+            {
+                continue;
+            }
+
+            // A motor that keeps its speed with all digits but the last ones is not faster than it.
+            var speed = SpeedOf(joint.Joint);
+            if ((wanted == 0 ? Math.Abs(speed) : speed * Math.Sign(wanted)) > joint.LetsGo * (1 + 1e-6))
+            {
+                (joint.Speed, joint.HasLetGo) = (null, true);
             }
         }
     }
@@ -815,6 +1041,18 @@ internal sealed class Dynamics
         _start.CopyTo(_mechanism.Values, 0);
         Array.Clear(Speeds);
         _mechanism.Place();
+    }
+
+    /// <summary>How fast a point of a link moves.</summary>
+    public Double3 SpeedAt(Link link, Double3 point)
+    {
+        var speed = Double3.Zero;
+        foreach (var way in link.Path)
+        {
+            speed += way.Pull(point) * Speeds[way.Index];
+        }
+
+        return speed;
     }
 
     /// <summary>Where a link would be after a time if it just went on.</summary>
@@ -864,6 +1102,11 @@ internal sealed class Dynamics
             AddSlope(joint.Joint, -joint.AllPush / step, missing);
         }
 
+        foreach (var joint in _springs)
+        {
+            AddSlope(joint.Joint, -SpringForce(joint), missing);
+        }
+
         var links = _mechanism.Links;
         for (var i = 0; i < links.Length; i++)
         {
@@ -904,7 +1147,7 @@ internal sealed class Dynamics
             if (rule.Joint.Kind == JointKind.Slider && Array.Find(Joints, joint => joint.Joint == rule.Joint) is { } slider)
             {
                 // A slider in a loop holds sideways, and what works in it pushes along it.
-                force += rule.On.Motion.Turned(rule.Joint.Axis) * ((slider.AllPush + (slider.IsExact ? slider.MotorPush : 0)) / step);
+                force += rule.On.Motion.Turned(rule.Joint.Axis) * ((slider.AllPush + (slider.IsExact ? slider.MotorPush : 0)) / step + (slider.Stiffness > 0 ? SpringForce(slider) : 0));
             }
 
             ruleLoads[rule] = rule.LoadOf(held[row], force);

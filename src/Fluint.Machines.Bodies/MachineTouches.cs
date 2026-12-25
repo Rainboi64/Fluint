@@ -44,6 +44,9 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
     private readonly List<Contact> _contacts = [];
     private readonly Dictionary<(ulong Pair, int Feature), Double3> _pushes = [];
     private readonly List<(BodyHandle Handle, Vector3 Speed, Vector3 Turning)> _things = [];
+
+    // How fast each of them is at the beginning of a part of a step, before the library makes it.
+    private readonly List<BodyVelocity> _before = [];
     private readonly Dictionary<int, int> _numberOf = [];
     private readonly Dictionary<int, (Vector3 Speed, Vector3 Turning)> _pushed = [];
     private readonly List<int> _byIndex = [];
@@ -222,6 +225,12 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
             _touched.Add(handle.Value, _simulation.Solver.Add(handle, new OneBodyLinearMotor { Settings = new MotorSettings(0, 1) }));
         }
 
+        _before.Clear();
+        foreach (var (handle, _, _) in _things)
+        {
+            _before.Add(_simulation.Bodies[handle].Velocity);
+        }
+
         ChooseTogether();
         MapIndices();
     }
@@ -337,7 +346,8 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
             _touching.Things.Add(new TouchingThing
             {
                 Lightness = body.LocalInertia.InverseMass, Ease = new Inertia(ease.XX, ease.YY, ease.ZZ, ease.YX, ease.ZY, ease.ZX), Middle = body.Pose.Position.ToDouble(),
-                Speed = (body.Velocity.Linear - _things[i].Speed).ToDouble(), Turning = (body.Velocity.Angular - _things[i].Turning).ToDouble()
+                Speed = (body.Velocity.Linear - _things[i].Speed).ToDouble(), Turning = (body.Velocity.Angular - _things[i].Turning).ToDouble(),
+                SpeedBefore = _before[i].Linear.ToDouble(), TurningBefore = _before[i].Angular.ToDouble()
             });
         }
 
@@ -351,7 +361,8 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
         for (var i = 0; i < _things.Count; i++)
         {
             var (handle, after) = (_things[i].Handle, _touching.Things[i]);
-            _simulation.Bodies[handle].Velocity = new BodyVelocity(after.Speed.ToVector3().ToNumerics(), after.Turning.ToVector3().ToNumerics());
+            _before[i] = new BodyVelocity(after.Speed.ToVector3().ToNumerics(), after.Turning.ToVector3().ToNumerics());
+            _simulation.Bodies[handle].Velocity = _before[i];
             _things[i] = (handle, (after.Speed - before[i].Speed).ToVector3().ToNumerics(), (after.Turning - before[i].Turning).ToVector3().ToNumerics());
         }
 

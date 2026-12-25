@@ -22,7 +22,7 @@ namespace Fluint.Layer.Machines;
 ///     <para>Angles are in degrees and speeds of hinges in turns per minute; sliders are in metres and metres per second.</para>
 ///     <para>
 ///         A machine, which is everything that is joined with each other, feels its weight as soon as one of its parts is marked as <see cref="Loose" /> or one of its
-///         motors has a strongest force. Then all joints in it that no motor moves give way to it. All other machines only move as their motors say, and nothing
+///         motors has a strongest force or one of its joints a <see cref="JointSpring" />. Then all joints in it that no motor moves give way to it. All other machines only move as their motors say, and nothing
 ///         holds them back.
 ///     </para>
 /// </remarks>
@@ -136,6 +136,37 @@ public sealed record JointReading(StableId Id, string Name, JointKind Kind, stri
         init;
     }
 
+    /// <summary>Above this speed its motor lets go, or null when it never does. See <see cref="Machines.Motor.LetsGo" />.</summary>
+    public double? LetsGo
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Its motor has let go and does nothing any more.</summary>
+    public bool HasLetGo
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What its spring gives where the joint is now, in <see cref="ForceUnit" />, positive in the direction of the joint. Null without a spring, and while the level is stopped.</summary>
+    public double? SpringForce
+    {
+        get;
+        init;
+    }
+
+    /// <summary>
+    ///     Into how many parts its machine divides each step at the moment. <see cref="LevelMotion.PartsOfStep" />, or more when it is fast or has a stiff spring. Null where the
+    ///     machine does not feel its weight.
+    /// </summary>
+    public int? PartsOfStep
+    {
+        get;
+        init;
+    }
+
     /// <summary>N·m for a hinge and N for a slider. Null for the other kinds.</summary>
     public string? ForceUnit
     {
@@ -152,7 +183,7 @@ public sealed record JointReading(StableId Id, string Name, JointKind Kind, stri
 }
 
 /// <summary>Something that is wrong with a machine.</summary>
-/// <param name="Code">Always the same for the same kind of problem: <c>missing_part</c>, <c>same_part</c>, <c>nothing_holds</c>, <c>locked</c>, <c>gears_apart</c>, <c>gear_axes</c>, <c>no_weight</c>.</param>
+/// <param name="Code">Always the same for the same kind of problem: <c>missing_part</c>, <c>same_part</c>, <c>nothing_holds</c>, <c>locked</c>, <c>gears_apart</c>, <c>gear_axes</c>, <c>no_weight</c>, <c>too_fast</c>.</param>
 /// <param name="Message">As a sentence.</param>
 /// <param name="Joints">The joints it is about.</param>
 public sealed record MachineProblem(string Code, string Message, IReadOnlyList<StableId> Joints);
