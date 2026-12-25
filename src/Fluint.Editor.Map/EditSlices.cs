@@ -77,7 +77,10 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
         yield return Follow(map, MapKeys.Extrude, WheelPlace.DownRight, Text("extrude", "Pull out"));
         yield return Material(map, map.Edit.WhyNot("set_material"));
         yield return Slice("fit_image", WheelPlace.DownLeft, Text("fit_image", "Fit image"), map.Actions.FitImage, map.Edit.WhyNot(MapActions.FitsImages));
-        yield return Follow(map, MapKeys.Inset, WheelPlace.Left, Text("inset", "Inset"));
+        // In the wall of a hole there is little to inset, and its place is what "Repeat" has for objects.
+        yield return map.Tools.OfType<RepeatHolesTool>().FirstOrDefault() is { } holes && RepeatHolesTool.HoleOf(map) != null
+            ? Slice(RepeatHolesTool.HolesId, WheelPlace.Left, Text("repeat_hole", "Repeat hole"), () => map.Choose(holes), map.WhyNotWork())
+            : Follow(map, MapKeys.Inset, WheelPlace.Left, Text("inset", "Inset"));
         yield return Slice("delete", WheelPlace.UpLeft, Text("delete", "Delete"), map.Actions.Delete, map.WhyNotWork() ?? map.Edit.WhyNot(MapActions.DeletesFaces));
     }
 

@@ -44,6 +44,7 @@ public sealed class RepeatHoles(ISolidSubtractor subtractor, ISolidTriangulator 
         var said = new RepeatNumbers(request.Kind, request.Count, request.CountY, request.CountZ, request.Step, request.Angle, null, null,
             request.At ?? (isTurned ? document.BoundsOf(entity)!.Value.Center : null), request.Axis ?? (isTurned ? looks.ToVector3() : null));
         var (frame, numbers) = Repeats.Choose(said, null, Pose.Identity, first);
+        frame = numbers.Kind == RepeatKind.Grid ? frame with { Rotation = pose.Rotation } : frame;
         if (numbers.Total > Most)
         {
             throw new LevelEditException("out_of_range", string.Create(CultureInfo.InvariantCulture, $"That would be {numbers.Total:#,0} holes."), $"Use at most {Most} at once.");

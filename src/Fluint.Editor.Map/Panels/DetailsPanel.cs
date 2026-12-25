@@ -514,6 +514,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             }
         }
 
+        DrawHole(ui, map);
         DrawFaces(ui, map, block);
         using (ui.Columns(2))
         {

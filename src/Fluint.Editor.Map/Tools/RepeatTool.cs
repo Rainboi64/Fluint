@@ -60,17 +60,18 @@ public sealed record RepeatChoice
 ///         all there is to know.
 ///     </para>
 /// </remarks>
-public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSettings
+public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSettings
 {
     public const string ToolId = "repeat";
 
-    /// <summary>Where the choices are kept in <see cref="MapState.ShapeOptions" />.</summary>
-    internal const string Operation = "repeat";
 
     // After scrolling the mouse counts again when it has gone this far, in points. A hand that shakes does not.
     private const float Shake = 8;
 
     private const float AngleStep = 15;
+
+    // As close as this to the middle of the block, in points, is in the middle.
+    private const float Near = 12;
 
     private readonly TypedNumber _count = new();
     private readonly TypedNumber _typed = new();
@@ -78,6 +79,7 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
     private int? _axis;
     private SetRepeatRequest? _change;
     private LevelBounds _first;
+    private Source _source = new(default, Pose.Identity, LevelAxis.Y);
     private bool _isFixed;
     private Counting _counts;
     private RepeatRequest? _made;
@@ -104,15 +106,29 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
         Angle
     }
 
-    public string Id => ToolId;
+    public virtual string Id => ToolId;
 
-    public string Title => texts.Text("tool.repeat", "Repeat");
+    public virtual string Title => texts.Text("tool.repeat", "Repeat");
 
     public PanelIcon Icon => Icons.Repeat;
 
     public Key Shortcut => Key.M;
 
-    public int Order => 15;
+    public virtual int Order => 15;
+
+    public virtual bool IsForElements => false;
+
+    /// <summary>The operation that it does. Its choices are kept under this name in <see cref="MapState.ShapeOptions" />.</summary>
+    protected virtual string Operation => "repeat";
+
+    /// <summary>What it does when nobody has chosen anything yet.</summary>
+    protected virtual RepeatChoice Usual => new();
+
+    /// <summary>What was accepted last, in the space of the source.</summary>
+    protected RepeatRequest? LastMade => _made;
+
+    /// <summary>What it says while there is nothing to repeat yet.</summary>
+    protected virtual string ChooseHint => texts.Text("repeat.hint.choose", "Click what you want to repeat");
 
     /// <summary>Whether something follows the mouse now.</summary>
     internal bool IsRunning
@@ -136,12 +152,12 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
         var keys = MapKeys.Of(context);
         if (!IsRunning)
         {
-            return texts.Text("repeat.hint.choose", "Click what you want to repeat   {0}: another arrangement", keys.NameOf(MapKeys.ToolAction(ToolId)));
+            return ChooseHint + "   " + texts.Text("repeat.hint.next", "{0}: another arrangement", keys.NameOf(MapKeys.ToolAction(Id)));
         }
 
         var kind = ChoiceOf(context).Kind;
         var end = texts.Text("repeat.hint.end", "Click or {0}: done   Right click or {1}: take it back", keys.NameOf(MapKeys.Build), keys.NameOf(MapKeys.Cancel));
-        var next = _isFixed ? "" : texts.Text("repeat.hint.next", "{0}: another arrangement", keys.NameOf(MapKeys.ToolAction(ToolId))) + "   ";
+        var next = _isFixed ? "" : texts.Text("repeat.hint.next", "{0}: another arrangement", keys.NameOf(MapKeys.ToolAction(Id))) + "   ";
         var change = _counts switch
         {
             Counting.Count => texts.Text("repeat.hint.count", "Scroll or digits: how many"),
@@ -179,12 +195,12 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
         {
             if (keys.IsPressed(input, MapKeys.Cancel, true))
             {
-                context.State.Tool = SelectTool.ToolId;
+                Leave(context);
                 input.ConsumeAll();
                 return;
             }
 
-            if (keys.IsPressed(input, MapKeys.ToolAction(ToolId)))
+            if (keys.IsPressed(input, MapKeys.ToolAction(Id)))
             {
                 NextKind(context); // Before there is anything to see it only changes the panel.
                 input.ConsumeKeyboard();
@@ -195,12 +211,12 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
                 return;
             }
 
-            if (context.Session.Selection.Objects.IsEmpty)
+            if (!HasChosen(context))
             {
                 Choose(context, input);
             }
 
-            if (context.Session.Selection.Objects.IsEmpty || !Begin(context, input.Pointer))
+            if (!HasChosen(context) || !Begin(context, input.Pointer))
             {
                 return;
             }
@@ -214,7 +230,7 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
         if (keys.IsPressed(input, MapKeys.Cancel, true))
         {
             Cancel(context);
-            context.State.Tool = SelectTool.ToolId;
+            Leave(context);
             input.ConsumeAll();
             return;
         }
@@ -238,7 +254,28 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
     // The beginning and the end
     // ---------------------------------------------------------------------------------------------------------
 
-    private static void Choose(IMapContext context, InputFrame input)
+    /// <summary>Back to the first tool.</summary>
+    protected virtual void Leave(IMapContext context)
+    {
+        context.State.Tool = SelectTool.ToolId;
+    }
+
+    /// <summary>Whether it is clear what will be repeated.</summary>
+    protected virtual bool HasChosen(IMapContext context)
+    {
+        return !context.Session.Selection.Objects.IsEmpty;
+    }
+
+    /// <summary>What will be repeated, or null when that cannot be. Then it has said why.</summary>
+    protected virtual Source? SourceOf(IMapContext context)
+    {
+        var bounds = context.Session.Selection.Objects.Aggregate((LevelBounds?)null,
+            (box, id) => context.Document.Registry.TryGetEntity(id, out var entity) ? LevelBounds.Union(box, context.Document.BoundsOf(entity)) : box);
+        return bounds is { } first ? new Source(first, Pose.Identity, LevelAxis.Y) : null;
+    }
+
+    /// <summary>One frame in which nothing is chosen yet.</summary>
+    protected virtual void Choose(IMapContext context, InputFrame input)
     {
         if (!input.MouseAvailable)
         {
@@ -258,23 +295,23 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
         var (document, chosen) = (context.Document, context.Session.Selection.Objects.Where(id => context.Document.Registry.TryGetEntity(id, out _)).ToArray());
         var isFixed = _startsFixed;
         _startsFixed = false;
-        var bounds = chosen.Aggregate((LevelBounds?)null, (box, id) => document.Registry.TryGetEntity(id, out var entity) ? LevelBounds.Union(box, document.BoundsOf(entity)) : box);
-        if (bounds is not { } first)
+        if (SourceOf(context) is not { } source)
         {
-            context.State.Tool = SelectTool.ToolId;
+            Leave(context);
             return false;
         }
 
         if (!DragStart.Begin(context, isFixed ? "set_repeat" : Operation))
         {
-            context.State.Tool = SelectTool.ToolId;
+            Leave(context);
             return false;
         }
 
         context.Say(""); // So that the line at the bottom shows the keys.
-        (IsRunning, _isFixed, _objects, _first, _view) = (true, isFixed, chosen, first, context.View.Id);
+        (IsRunning, _isFixed, _objects, _first, _view) = (true, isFixed, chosen, source.First, context.View.Id);
+        _source = source;
         (_repeat, _made, _tried, _change, _axis, _counts, _scrolled) = (StableId.None, null, null, null, null, Counting.No, null);
-        (_pointer, _point, _scrolledAt, _revision) = (pointer, first.Center, pointer, document.Revision);
+        (_pointer, _point, _scrolledAt, _revision) = (pointer, source.First.Center, pointer, document.Revision);
         _typed.Clear();
         _count.Clear();
         if (isFixed && document.Registry.TryGetEntity(chosen[0], out var repeat) && document.Registry.TryGet<Repeat>(repeat, out var numbers))
@@ -289,12 +326,18 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
             });
         }
 
+        if (!source.HasGrid && ChoiceOf(context).Kind == RepeatKind.Grid)
+        {
+            Set(context, ChoiceOf(context) with { Kind = RepeatKind.Row });
+        }
+
         return true;
     }
 
     private void Finish(IMapContext context)
     {
-        if (!TakeBack(context))
+        // What was refused cannot be finished, and the line at the bottom says why.
+        if ((!_isFixed && _made == null) || !TakeBack(context))
         {
             return;
         }
@@ -303,7 +346,7 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
         EditResult? result = null;
         if (_isFixed ? _change != null : _made != null)
         {
-            result = context.Execute(_isFixed ? _change! : _made!);
+            result = context.Execute(_isFixed ? _change! : Final(context, _made!));
         }
 
         if (result is not { Ok: true })
@@ -315,12 +358,27 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
 
         IsRunning = false;
         context.Editor.Commit(context.Session);
-        if (!_isFixed && result.Created.FirstOrDefault(info => info.Kind == LevelObjectKind.Repeat) is { } made)
+        if (!_isFixed)
+        {
+            Finished(context, result);
+        }
+
+        Leave(context);
+    }
+
+    /// <summary>The one operation that is left as the undo step.</summary>
+    protected virtual object Final(IMapContext context, RepeatRequest request)
+    {
+        return request;
+    }
+
+    /// <summary>It is done and committed.</summary>
+    protected virtual void Finished(IMapContext context, EditResult result)
+    {
+        if (result.Created.FirstOrDefault(info => info.Kind == LevelObjectKind.Repeat) is { } made)
         {
             context.Session.Selection = LevelSelection.Of(made.Id);
         }
-
-        context.State.Tool = SelectTool.ToolId;
     }
 
     public bool GiveUp(IMapContext context)
@@ -331,7 +389,7 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
         }
 
         Cancel(context);
-        context.State.Tool = SelectTool.ToolId;
+        Leave(context);
         return true;
     }
 
@@ -350,7 +408,7 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
     }
 
     // Back to how it was at the start. False when that is over, because somebody else has changed it.
-    private bool TakeBack(IMapContext context)
+    protected bool TakeBack(IMapContext context)
     {
         if (context.Editor.Rollback(context.Session, true).Warnings is not [var kept, ..])
         {
@@ -359,7 +417,7 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
 
         IsRunning = false;
         context.Editor.Rollback(context.Session);
-        context.State.Tool = SelectTool.ToolId;
+        Leave(context);
         context.Say(texts.Text("repeat.stopped", "Stopped. {0}", kept), true);
         return false;
     }
@@ -370,7 +428,7 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
 
     private void Keys(IMapContext context, InputFrame input, MapKeys keys)
     {
-        if (keys.IsPressed(input, MapKeys.ToolAction(ToolId)) && !_isFixed)
+        if (keys.IsPressed(input, MapKeys.ToolAction(Id)) && !_isFixed)
         {
             NextKind(context);
             (_counts, _scrolled, _axis) = (Counting.No, null, null);
@@ -459,10 +517,11 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
         };
     }
 
-    private static void NextKind(IMapContext context)
+    private void NextKind(IMapContext context)
     {
         var choice = ChoiceOf(context);
-        Set(context, choice with { Kind = (RepeatKind)(((int)choice.Kind + 1) % Enum.GetValues<RepeatKind>().Length) });
+        var next = (RepeatKind)(((int)choice.Kind + 1) % Enum.GetValues<RepeatKind>().Length);
+        Set(context, choice with { Kind = next == RepeatKind.Grid && IsRunning && !_source.HasGrid ? RepeatKind.Around : next });
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -497,14 +556,14 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
             if (request != _tried)
             {
                 _tried = request;
-                var isNew = _repeat.IsNone;
-                // The same one goes on, so that whoever draws it need not begin anew.
-                var result = context.Execute(isNew ? request : ChangeFor(request));
-                if (result is { Ok: true })
+                if (Make(context, request) is { Ok: true } result)
                 {
                     _made = request;
-                    _repeat = isNew ? result.Created.First(info => info.Kind == LevelObjectKind.Repeat).Id : _repeat;
-                    context.Say("");
+                    context.Say(result.Warnings.FirstOrDefault() ?? "");
+                }
+                else if (_repeat.IsNone)
+                {
+                    _made = null;
                 }
             }
         }
@@ -512,6 +571,21 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
         _revision = context.Document.Revision;
     }
 
+    /// <summary>Makes it so in the open transaction, whatever it was before.</summary>
+    protected virtual EditResult? Make(IMapContext context, RepeatRequest request)
+    {
+        // The same one goes on, so that whoever draws it need not begin anew.
+        var isNew = _repeat.IsNone;
+        var result = context.Execute(isNew ? request : ChangeFor(request));
+        if (isNew && result is { Ok: true })
+        {
+            _repeat = result.Created.First(info => info.Kind == LevelObjectKind.Repeat).Id;
+        }
+
+        return result;
+    }
+
+    /// <summary>What the mouse, the numbers and the choices say together, in the space of the source.</summary>
     private RepeatRequest RequestOf(IMapContext context)
     {
         var (choice, center) = (ChoiceOf(context), _first.Center);
@@ -525,7 +599,7 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
                 return request with { Count = choice.Count, Step = Row(view, step) };
             case RepeatKind.Grid:
                 var (across, along) = Sides(view);
-                var by = Point(view, view.IsFlat ? null : LevelAxis.Y) - center;
+                var by = Point(view, IsFlat(view) ? null : _source.Up) - center;
                 var distances = Vector3.Zero;
                 foreach (var axis in (ReadOnlySpan<int>)[across, along])
                 {
@@ -534,12 +608,12 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
 
                 return request with { Count = across == 0 ? choice.Count : 1, CountY = along == 1 ? choice.Rows : 1, CountZ = across == 2 ? choice.Count : along == 2 ? choice.Rows : 1, Step = distances };
             case RepeatKind.Around:
-                var about = _axis is { } own ? (LevelAxis)own : view.IsFlat ? view.Depth : LevelAxis.Y;
-                var axisWay = about.ToVector() * (view.IsFlat && Vector3.Dot(about.ToVector(), view.Forward) > 0.5f ? -1 : 1);
+                var about = _axis is { } own ? (LevelAxis)own : IsFlat(view) ? view.Depth : _source.Up;
+                var axisWay = about.ToVector() * (IsFlat(view) && Vector3.Dot(about.ToVector(), view.Forward) > 0.5f ? -1 : 1);
                 var middle = Point(view, about);
                 for (var axis = 0; axis < 3; axis++)
                 {
-                    middle[axis] = axis == (int)about ? center[axis] : Neat(Snapping.Snap(middle[axis], step));
+                    middle[axis] = axis == (int)about ? center[axis] : IsAtMiddle(view, about, out var exact) ? exact[axis] : Neat(Snapping.Snap(middle[axis], step));
                 }
 
                 return request with
@@ -577,14 +651,37 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
         return (way, Neat(_first.Center + way * from));
     }
 
+    // A turned space has no flat views: in all of them the mouse is a line that meets a plane.
+    private bool IsFlat(MapView view)
+    {
+        return view.IsFlat && !_source.IsTurned;
+    }
+
+    private MapRay RayAt(MapView view)
+    {
+        // A flat view has no eye. So the line begins far enough in front of what is repeated.
+        var at = view.ToWorld(_pointer);
+        var middle = _source.Space.ToWorld(_first.Center).ToVector3();
+        var ray = view.IsFlat ? new MapRay(at + view.Forward * (Vector3.Dot(middle - at, view.Forward) - 1000), view.Forward) : view.RayAt(_pointer);
+        return _source.IsTurned ? new MapRay(_source.Space.ToLocal(ray.Origin).ToVector3(), _source.Space.DirectionToLocal(ray.Direction).ToVector3()) : ray;
+    }
+
+    // An axis that is nearly in the middle of the block is meant to be there.
+    private bool IsAtMiddle(MapView view, LevelAxis about, out Vector3 middle)
+    {
+        middle = _source.Middle ?? default;
+        middle[(int)about] = _first.Center[(int)about];
+        return _source.Middle != null && view.TryToScreen(_source.Space.ToWorld(middle).ToVector3(), out var at) && Vector2.Distance(at, _pointer) < Near;
+    }
+
     // The axis that the mouse is most along, seen from the middle of the first.
     private Vector3 Way(MapView view, out float distance)
     {
-        var by = _axis is { } only ? OnLine(view, only) : Point(view, view.IsFlat ? null : LevelAxis.Y) - _first.Center;
+        var by = _axis is { } only ? OnLine(view, only) : Point(view, IsFlat(view) ? null : _source.Up) - _first.Center;
         var main = _axis ?? Enumerable.Range(0, 3).MaxBy(axis => Math.Abs(by[axis]));
         if (_axis == null && Math.Abs(by[main]) < 1e-4f)
         {
-            main = view.IsFlat ? (int)view.Across : 0;
+            main = Sides(view).Across;
         }
 
         distance = Math.Abs(by[main]);
@@ -605,11 +702,11 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
         return Neat((length < 1e-3f ? touching : length) * sign);
     }
 
-    private static (int Across, int Along) Sides(MapView view)
+    private (int Across, int Along) Sides(MapView view)
     {
-        if (!view.IsFlat)
+        if (!IsFlat(view))
         {
-            return (0, 2);
+            return _source.Up switch { LevelAxis.X => (2, 1), LevelAxis.Y => (0, 2), _ => (0, 1) };
         }
 
         return view.Across == LevelAxis.X ? (0, (int)view.Along) : (2, (int)view.Along);
@@ -618,7 +715,7 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
     /// <summary>Where the mouse is, in the plane through the middle of the first. In a flat view that is the plane of the picture.</summary>
     private Vector3 Point(MapView view, LevelAxis? normal)
     {
-        if (view.IsFlat && (normal == null || normal == view.Depth))
+        if (IsFlat(view) && (normal == null || normal == view.Depth))
         {
             _point = view.ToWorld(_pointer);
             _point[(int)view.Depth] = _first.Center[(int)view.Depth];
@@ -626,15 +723,14 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
         }
 
         // Above the horizon there is no ground, and it stays where it was.
-        var ray = view.IsFlat ? new MapRay(view.ToWorld(_pointer), view.Forward) : view.RayAt(_pointer);
-        return _point = SpatialGizmo.InPlane(ray, _first.Center, (normal ?? LevelAxis.Y).ToVector()) ?? _point;
+        return _point = SpatialGizmo.InPlane(RayAt(view), _first.Center, (normal ?? _source.Up).ToVector()) ?? _point;
     }
 
     // How far along a line through the middle of the first the mouse is: where the line comes closest to what is under it.
     private Vector3 OnLine(MapView view, int axis)
     {
         var (way, center) = (((LevelAxis)axis).ToVector(), _first.Center);
-        var ray = view.IsFlat ? new MapRay(view.ToWorld(_pointer), view.Forward) : view.RayAt(_pointer);
+        var ray = RayAt(view);
         var between = Vector3.Dot(way, ray.Direction);
         var apart = 1 - between * between;
         if (apart < 1e-3f)
@@ -705,16 +801,29 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
 
     public void Draw(IMapContext context, IMapPainter painter)
     {
-        if (!IsRunning || !context.Document.Registry.TryGetEntity(_repeat, out var entity))
+        if (!IsRunning)
         {
             return;
         }
 
-        RepeatMarks.Draw(painter, context.Document, entity, ThemeColor.Accent);
+        if (context.Document.Registry.TryGetEntity(_repeat, out var entity))
+        {
+            RepeatMarks.Draw(painter, context.Document, entity, ThemeColor.Accent);
+        }
+        else if (_tried != null)
+        {
+            DrawMarks(painter, _tried);
+        }
+
         if (painter.View.Id == _view)
         {
             painter.Label(_pointer + new Vector2(0, 34), Label(context), _counts == Counting.No ? ThemeColor.Accent : ThemeColor.Pending);
         }
+    }
+
+    /// <summary>What is drawn while there is no repeat in the level to draw it for.</summary>
+    protected virtual void DrawMarks(IMapPainter painter, RepeatRequest request)
+    {
     }
 
     // What scrolling changes comes first.
@@ -744,10 +853,10 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
     // The settings
     // ---------------------------------------------------------------------------------------------------------
 
-    internal static RepeatChoice ChoiceOf(IMapContext context)
+    private RepeatChoice ChoiceOf(IMapContext context)
     {
         var values = DescribedValues.Of(typeof(RepeatChoice));
-        var choice = new RepeatChoice();
+        var choice = Usual;
         foreach (var (name, json) in context.State.ShapeOptions.GetValueOrDefault(Operation, PropertyMap.Empty))
         {
             if (values.Find(name) != null)
@@ -760,7 +869,7 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
         return choice;
     }
 
-    private static void Set(IMapContext context, RepeatChoice choice)
+    private void Set(IMapContext context, RepeatChoice choice)
     {
         var values = DescribedValues.Of(typeof(RepeatChoice));
         var known = context.State.ShapeOptions.GetValueOrDefault(Operation, PropertyMap.Empty);
@@ -768,7 +877,7 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
     }
 
     /// <summary>Which settings mean something for an arrangement.</summary>
-    internal static bool Fits(string name, RepeatKind kind)
+    protected virtual bool Fits(string name, RepeatKind kind)
     {
         return name switch
         {
@@ -801,5 +910,16 @@ public sealed class RepeatTool(ILocalizationManager? texts = null) : IMapTool, I
     public string? ProblemOf(IMapContext context)
     {
         return null;
+    }
+
+    /// <summary>What is repeated.</summary>
+    /// <param name="First">The box around it, in its space.</param>
+    /// <param name="Space">Where the mouse and the numbers count: usually the world, and for a hole in a turned block the directions of the block.</param>
+    /// <param name="Up">In the 3D view the mouse is in the plane across this direction.</param>
+    /// <param name="Middle">Where an axis is likely to be, or null.</param>
+    /// <param name="HasGrid">Whether it can be repeated in a grid.</param>
+    protected readonly record struct Source(LevelBounds First, Pose Space, LevelAxis Up, Vector3? Middle = null, bool HasGrid = true)
+    {
+        public bool IsTurned => Space != Pose.Identity;
     }
 }

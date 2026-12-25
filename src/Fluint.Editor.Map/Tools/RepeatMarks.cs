@@ -40,7 +40,17 @@ internal static class RepeatMarks
             return;
         }
 
-        var (frame, middle) = (document.PoseOf(repeat), box.Center);
+        Draw(painter, numbers, document.PoseOf(repeat), box, color);
+    }
+
+    /// <param name="painter">For one view.</param>
+    /// <param name="numbers">How many there are, and how far apart.</param>
+    /// <param name="frame">Where the axis or the mirror is, and how a grid is turned.</param>
+    /// <param name="box">The box around the first.</param>
+    /// <param name="color">Of the lines.</param>
+    public static void Draw(IMapPainter painter, Repeat numbers, Pose frame, LevelBounds box, ThemeColor color)
+    {
+        var middle = box.Center;
         CanvasColor faint = (CanvasColor)color with { Opacity = 0.7f };
         switch (numbers.Kind)
         {

@@ -207,28 +207,28 @@ public sealed record RepeatHolesRequest
         init;
     }
 
-    [Description("How many holes there are then, with the first: at most 500 in all. In a grid: from west to east. 3 in a row or grid and 6 around an axis when left out.")]
+    [Description("How many holes there are then, with the first: at most 500 in all. In a grid: along the x of the solid. 3 in a row or grid and 6 around an axis when left out.")]
     public int? Count
     {
         get;
         init;
     }
 
-    [Description("In a grid: how many above each other. 1 when left out.")]
+    [Description("In a grid: how many along the y of the solid. 1 when left out.")]
     public int? CountY
     {
         get;
         init;
     }
 
-    [Description("In a grid: how many from north to south. 3 when left out.")]
+    [Description("In a grid: how many along the z of the solid. 3 when left out, so a grid in a wall needs count_z 1.")]
     public int? CountZ
     {
         get;
         init;
     }
 
-    [Description("In a row: the way from one to the next, in metres. In a grid: the distances from west to east, upwards and from north to south.")]
+    [Description("In a row: the way from one to the next, in metres. In a grid: the distances along the x, y and z of the solid itself, which are those of the world when it was never turned.")]
     public Vector3? Step
     {
         get;
