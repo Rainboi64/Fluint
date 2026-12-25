@@ -191,7 +191,7 @@ public sealed class MyBoxes : IScriptBoxes
 - `[Value]` says what an input is for, and its limits ([what it can say](materials.md#describing-values)). A typed value outside of them is a mistake; one that comes over a wire is brought back into them.
 - Several outputs are a tuple with names: `(Pose Top, double Length)`.
 - Some parameters are no inputs, and the box gets them by itself: `IScript` for the level, the grid and the time, `ScriptDice` for chance, and `PieceName` for what a thing made here is called.
-- A `ScriptCell` or `ScriptBlock` without a value is the one that the event runs for. An event that runs for none needs a wire there, unless the parameter has a default (`ScriptBlock except = default`): then it is none.
+- A `ScriptBlock` without a wire is the one that the event runs for, and otherwise the object that the script is on. A `ScriptCell` is the one that the event runs for. With `[NoneWithoutWire]` it is none instead, as in `tell`, which then speaks to all scripts.
 - `ScriptCells<bool>` is a variable of all cells, and the input is its name.
 - A box for any type is a generic method: `static int Count<T>(ScriptList<T> list)`.
 - An event is a static method with `[ScriptEvent]` that says when it is next.
@@ -331,6 +331,7 @@ One checked and compiled script serves all objects that have it. Only the variab
 
 - What a script makes, and parts of a copy that is moved from inside, are not there for loose things: these fall through them.
 - When a prefab is changed while the level plays, the level stops.
+- It cannot change a setting of the [material](materials.md#a-script-as-a-material) on its own object alone. It can give it another material, as `lamp.script` does.
 
 ## Speed
 

@@ -767,7 +767,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             return null;
         }
 
-        return type == ScriptTypes.Cell || type == ScriptTypes.Block ? state with { IsOwn = true, CanBeNone = input.CanBeNone }
+        return (type == ScriptTypes.Cell || type == ScriptTypes.Block) && !input.IsNoneWithoutWire ? state with { IsOwn = true, CanBeNone = input.CanBeNone }
             : box.Operation is ScriptOperation.AllOf or ScriptOperation.AnyOf && box.Kind == CheckedKind.Operation ? null : state with { Typed = type.Nothing };
     }
 

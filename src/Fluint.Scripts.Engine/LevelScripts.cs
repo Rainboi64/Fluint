@@ -23,7 +23,7 @@ namespace Fluint.Scripts.Engine;
 
 /// <summary>Lets the scripts on objects run while a level plays.</summary>
 /// <remarks>
-///     <b>Module swaps.</b> When boxes are replaced, the scripts are compiled again with the new ones and go on where they were. When this module itself is replaced, the level goes back
+///     <b>Module swaps.</b> When boxes are replaced, the scripts are compiled again with the new ones and go on where they were. When this module itself is replaced, or the one that makes the stage, the level goes back
 ///     to how it is at rest.
 /// </remarks>
 public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
@@ -202,6 +202,12 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
     /// <inheritdoc />
     public IDisposable StopUsing(IReadOnlyCollection<IModule> leaving, TimeSpan patience)
     {
+        if (leaving.Any(module => module is IFlowStages or IFlowGridFactory))
+        {
+            // Everything that plays stands on them. The level notices it in the next picture.
+            Dispose();
+        }
+
         var runs = _runs.Select(pair => pair.Value).ToList();
         foreach (var run in runs)
         {

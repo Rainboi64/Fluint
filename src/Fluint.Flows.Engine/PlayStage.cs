@@ -525,7 +525,7 @@ internal sealed class PlayStage : IFlowStage
         {
             if (one < _origins.Count && _origins[one] is { Owner: { } entity, Pieces.IsDefault: true } && !MovesOtherwise(entity) && !_moving.ContainsKey(entity))
             {
-                var part = new MovingPart(_document.IdOf(entity), [entity]);
+                var part = new MovingPart(_document.IdOf(entity), Only(entity));
                 _moving.Add(entity, part);
                 parts.Add(part);
             }
@@ -564,13 +564,19 @@ internal sealed class PlayStage : IFlowStage
     {
         if (!_moving.TryGetValue(entity, out var part))
         {
-            _moving.Add(entity, part = new MovingPart(_document.IdOf(entity), [entity]));
+            _moving.Add(entity, part = new MovingPart(_document.IdOf(entity), Only(entity)));
             motion.Add(part);
         }
 
         var turn = Quaternion.Normalize(item.Turn * Quaternion.Conjugate(atRest.Turn));
         var move = new RigidMotion(turn.X, turn.Y, turn.Z, turn.W, Double3.Zero);
         part.Move(move with { Shift = (Double3)item.Pose.Position - move.Moved((Double3)atRest.Pose.Position) });
+    }
+
+    // An array, because the level keeps it. The type that [entity] makes would be one of this module, and hold it in memory after a swap.
+    private static IReadOnlyList<Entity> Only(Entity entity)
+    {
+        return new[] { entity };
     }
 
     private static bool LooksLike(FlowObject item, FlowObject other)

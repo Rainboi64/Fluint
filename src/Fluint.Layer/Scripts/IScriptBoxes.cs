@@ -100,6 +100,10 @@ public enum ScriptWhen
     After
 }
 
+/// <summary>Marks an input for an object or a cell that is none without a wire. All others are the own object then, or the one that the event runs for.</summary>
+[AttributeUsage(AttributeTargets.Parameter)]
+public sealed class NoneWithoutWireAttribute : Attribute;
+
 /// <summary>Marks an event: a method that says when it happens, see <see cref="ScriptWhen" />. Its other parameters are inputs.</summary>
 /// <param name="name">What files call it.</param>
 /// <param name="description">When it happens.</param>
@@ -333,6 +337,13 @@ public sealed record ScriptInput(string Name, string Type, string About)
 
     /// <summary>Whether the box does not work without it.</summary>
     public bool IsNeeded
+    {
+        get;
+        init;
+    }
+
+    /// <summary>For a cell or a block: whether it is none without a wire, and not the own one. See <see cref="NoneWithoutWireAttribute" />.</summary>
+    public bool IsNoneWithoutWire
     {
         get;
         init;

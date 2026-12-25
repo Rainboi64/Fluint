@@ -42,6 +42,8 @@ public sealed class ScriptViewTests : IDisposable
         _map.Session.Grid = _map.Session.Grid with { Snap = false };
     }
 
+    private IFlowPlayer Player => _map.Host.Packet.GetSingleton<IFlowPlayer>();
+
     private LevelMotion Motion => _map.Document.Motion;
 
     public void Dispose()
@@ -147,8 +149,9 @@ public sealed class ScriptViewTests : IDisposable
         {
             x = x > 3 ? -3 : x + 0.1f;
             _map.MoveTo(LevelView.Top, new(x, 0, 1));
-            return Flowers > 5;
+            return Flowers > 5 || Player.GetAll(_map.Document).All(run => run.HasEnded);
         });
+        Assert.True(Flowers > 5, string.Join('\n', Player.GetAll(_map.Document)));
         _map.Input.Release(MouseButton.Left);
         _map.Frame();
         Patient.Until(() => _map.Session.History.Undo.Count > steps, () => _map.Frame());
@@ -165,7 +168,7 @@ public sealed class ScriptViewTests : IDisposable
         _map.Press(Key.Escape);
         _map.Frame(5);
         Assert.Equal(0, Flowers);
-        Assert.All(_map.Host.Packet.GetSingleton<IFlowPlayer>().GetAll(_map.Document), run => Assert.True(run.HasEnded));
+        Assert.All(Player.GetAll(_map.Document), run => Assert.True(run.HasEnded));
     }
 
     [Fact]

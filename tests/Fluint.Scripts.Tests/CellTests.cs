@@ -70,8 +70,8 @@ public class CellTests
         var status = host.Step(30);
         Assert.Equal("46", host.Value("Alive"));
         Assert.InRange(status.Made, 15, 35);
-        Assert.InRange(host.Level.Objects().Sum(one => host.Level.BoundsOf(one) is { } bounds ? Math.Round(bounds.Size.X) * Math.Round(bounds.Size.Z) : 0), 41, 60);
         host.Player.Stop(host.Level);
+        Assert.InRange(host.Level.Objects().Where(one => host.Level.KindOf(one) == LevelObjectKind.Solid).Sum(one => host.Level.BoundsOf(one) is { } bounds ? Math.Round(bounds.Size.X) * Math.Round(bounds.Size.Z) : 0), 41, 60);
         Assert.True(host.Editor.Undo(host.Session).Ok);
         Assert.Empty(host.Level.Objects());
     }

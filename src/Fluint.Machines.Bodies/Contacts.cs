@@ -34,6 +34,7 @@ internal sealed class ContactBook
     private readonly List<ulong> _finished = [];
     private readonly Dictionary<ulong, Meeting> _meetings = [];
     private readonly HashSet<ulong> _together = [];
+    private readonly Dictionary<ulong, float> _coming = [];
     private Simulation _simulation = null!;
     private long _step;
 
@@ -172,14 +173,24 @@ internal sealed class ContactBook
             if (!meeting.Touches)
             {
                 _together.Remove(key);
+                _coming[key] = meeting.Speed;
             }
             else if (_together.Add(key) && _step > 0)
             {
-                Begun.Add((meeting.Pair.A, meeting.Pair.B, meeting.Place, meeting.Speed));
+                // When they touch, the contact may already have stopped them. How hard it was is what they had just before.
+                Begun.Add((meeting.Pair.A, meeting.Pair.B, meeting.Place, Math.Max(meeting.Speed, _coming.GetValueOrDefault(key))));
             }
         }
 
         _together.RemoveWhere(key => !_meetings.ContainsKey(key) && (IsAwake((uint)(key >> 32)) || IsAwake((uint)key)));
+        foreach (var key in _coming.Keys)
+        {
+            if (_together.Contains(key) || !_meetings.ContainsKey(key))
+            {
+                _coming.Remove(key);
+            }
+        }
+
         _meetings.Clear();
     }
 

@@ -153,6 +153,7 @@ internal sealed class BoxMethod
         return input with
         {
             IsNeeded = !own && !parameter.HasDefaultValue,
+            IsNoneWithoutWire = own && parameter.IsDefined(typeof(NoneWithoutWireAttribute)),
             CanBeNone = own && parameter.HasDefaultValue,
             Default = !own && parameter.HasDefaultValue && !type.IsGenericMethodParameter ? DefaultOf(parameter) : null,
             Min = mark == null || double.IsNaN(mark.Min) ? null : mark.Min,

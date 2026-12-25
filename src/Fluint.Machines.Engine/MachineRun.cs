@@ -20,6 +20,8 @@ namespace Fluint.Machines.Engine;
 /// </summary>
 internal sealed class MachineRun
 {
+    // The last one that was made. What the level says is only as new as the last picture.
+    private long _step;
     private readonly LevelDocument _document;
     private readonly LevelMotion _motion;
     private MachinePlan _plan;
@@ -67,6 +69,7 @@ internal sealed class MachineRun
     private bool TakeUp(MachinePlan plan)
     {
         var states = _motion.Joints;
+        _step = _motion.Step;
         // Scripts move parts too, and those are none of its own.
         var moving = _motion.Parts.Where(part => !part.IsLoose).ToDictionary(part => part.Id);
         MovingPart[] parts = [.. plan.Parts.Select(one => moving.GetValueOrDefault(one.Part.Id)).OfType<MovingPart>()];
@@ -118,7 +121,7 @@ internal sealed class MachineRun
         }
 
         _motors = _plan.Joints.Where(joint => joint.Motor != null && joint.Used != null).ToDictionary(joint => joint, joint => new JointState(0, Speed: joint.Motor));
-        _drives = null;
+        (_drives, _step) = (null, 0);
         // New ones, because whoever has the parts of the last run may still look at them.
         return _parts = [.. _plan.Parts.Select(one => one.Part with { })];
     }
@@ -154,6 +157,7 @@ internal sealed class MachineRun
     /// <summary>Moves everything to where it is at a step, and says what is stuck, or null.</summary>
     public string? Advance(long next)
     {
+        _step = next;
         _drives ??= _motors.GroupBy(pair => pair.Key.Mechanism!).ToDictionary(group => group.Key, group => new (MechanismJoint, double)[group.Count()]);
         foreach (var (mechanism, drives) in _drives)
         {
@@ -203,14 +207,19 @@ internal sealed class MachineRun
         var joints = new Dictionary<StableId, JointState>(_plan.Joints.Count);
         foreach (var joint in _plan.Joints)
         {
-            var state = _motors.GetValueOrDefault(joint);
-            joints.Add(joint.Id, state with
-            {
-                Value = joint is { Used: { } used, Mechanism: { } mechanism } ? mechanism.ValueOf(used) : 0, Around = joint.Rule?.Around ?? 0
-            });
+            joints.Add(joint.Id, StateOf(joint));
         }
 
         _motion.SetJoints(joints);
+    }
+
+    /// <summary>What a joint does now, also between two pictures. <see cref="LevelMotion.Joints" /> only knows what was shown.</summary>
+    public JointState StateOf(PlannedJoint joint)
+    {
+        return _motion.State == MotionState.Stopped ? default : _motors.GetValueOrDefault(joint) with
+        {
+            Value = joint is { Used: { } used, Mechanism: { } mechanism } ? mechanism.ValueOf(used) : 0, Around = joint.Rule?.Around ?? 0
+        };
     }
 
     /// <summary>What the motors of a mechanism do at this moment.</summary>
@@ -252,7 +261,7 @@ internal sealed class MachineRun
         }
         else if (!_motors.TryGetValue(joint, out var before) || before.Speed != own || before.IsSet != speed.HasValue)
         {
-            _motors[joint] = new JointState(0, From: joint.Mechanism!.ValueOf(joint.Used!), Since: _motion.Step, Speed: own, IsSet: speed.HasValue);
+            _motors[joint] = new JointState(0, From: joint.Mechanism!.ValueOf(joint.Used!), Since: _step, Speed: own, IsSet: speed.HasValue);
         }
     }
 

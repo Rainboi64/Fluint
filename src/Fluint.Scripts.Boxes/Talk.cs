@@ -14,7 +14,7 @@ public sealed class Talk : IScriptBoxes
 {
     [ScriptBox("tell", "Says something to scripts. Their event \"told\" happens in the next moment, or later.", Acts = true)]
     public static void Tell(IScript script, [Value("What to say, such as \"open\".")] string message, [Value("A number that goes with it.")] double number = 0,
-        [Value("Whom: an object, or a copy of a prefab with everything in it. Without a wire, all scripts of the level.")] ScriptBlock to = default,
+        [Value("Whom: an object, or a copy of a prefab with everything in it. Without a wire, all scripts of the level.")] [NoneWithoutWire] ScriptBlock to = default,
         [Value("Only itself, whoever is meant otherwise. Together with \"after\" the script can go on later.")] bool itself = false, [Value("How many seconds later.", Min = 0)] double after = 0)
     {
         script.Change.Tell(new ScriptSignal(ScriptSignal.Told) { To = itself ? script.Self : to, Text = message, Number = number, After = after });

@@ -37,7 +37,7 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
     {
         var run = Present(document);
         var found = Find(document, run, joint);
-        return Reading(document, found, SpeedsOf(run, found.Mechanism));
+        return Reading(run, found, SpeedsOf(run, found.Mechanism));
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -187,9 +187,9 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         return speeds;
     }
 
-    private static JointReading Reading(LevelDocument document, PlannedJoint joint, Dictionary<Mechanism, double[]> speeds)
+    private static JointReading Reading(MachineRun run, PlannedJoint joint, Dictionary<Mechanism, double[]> speeds)
     {
-        var state = document.Motion.Joints.GetValueOrDefault(joint.Id);
+        var state = run.StateOf(joint);
         var isMovable = joint.Joint.Kind is JointKind.Hinge or JointKind.Slider;
         var (value, speed) = joint.Joint.Kind == JointKind.Slider ? (1.0, 1.0) : (180 / Math.PI, 60 / Math.Tau);
         var now = joint is { Used: { } used, Mechanism: { } mechanism } && speeds.TryGetValue(mechanism, out var own) ? mechanism.SpeedOf(used, own) : 0;

@@ -423,6 +423,37 @@ public sealed class ObjectTests : IDisposable
     }
 
     [Fact]
+    public void AMotorThatIsChanged_DoesNotDependOnHowOftenSomebodyLooks()
+    {
+        _host.Write("scripts/faster.script", """
+            {"fluint_script":1,"beat":1}
+            {"name":"later","box":"start","then":"say"}
+            {"name":"say","box":"tell","set":{"message":"now","itself":true,"after":0.5}}
+            {"name":"now","box":"told","then":"go"}
+            {"name":"go","box":"set-motor-speed","set":{"joint":"turn","speed":-20}}
+            """);
+        Box("wheel", 0);
+        Add("faster", "wheel");
+        _host.Do("""{"op":"create_joint","kind":"hinge","name":"turn","part":"wheel","at":[0.5,0.5,0],"axis":[0,0,1],"speed":30}""");
+        Clock.RunTo(Level, 2);
+        var atOnce = Turned();
+        Clock.Stop(Level);
+        for (var i = 1; i <= 240; i++)
+        {
+            Clock.RunTo(Level, i / 120.0);
+        }
+
+        Assert.Equal(atOnce, Turned());
+        Assert.InRange(atOnce, -92, -88); // Half a second forwards with 180° in a second, and then 1.5 s back with 120°.
+        return;
+
+        double Turned()
+        {
+            return _host.Packet.GetSingleton<IMachines>().Read(Level, Level.IdOf(Find("turn"))).Value!.Value;
+        }
+    }
+
+    [Fact]
     public void AScriptThatTakesTooLong_StopsTheTime_AndRunsAgainWhenItIsBetter()
     {
         _host.Write("scripts/hang.script", """
@@ -450,6 +481,8 @@ public sealed class ObjectTests : IDisposable
 
         _host.Do(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "meadow.json")));
         _host.Do("""{"op":"delete","objects":["first-flower"]}""");
+        Box("ada", 4, y: 3); // A level only plays when something in it does something.
+        Add("lift", "ada");
         Assert.Equal(["scripts/plant.script"], Scripts.ThatHear(ScriptSignal.Held));
         var before = _host.State();
         Clock.RunTo(Level, 0.1);

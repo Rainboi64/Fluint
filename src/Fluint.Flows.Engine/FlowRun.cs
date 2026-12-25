@@ -237,7 +237,7 @@ internal sealed class FlowRun
     }
 
     /// <summary>Tells it that something has happened, as soon as the moment is over.</summary>
-    /// <returns>Whether it listens to anything.</returns>
+    /// <returns>Whether it listens to anything, or may do so.</returns>
     public bool Tell(ScriptSignal signal)
     {
         lock (_gate)
@@ -249,7 +249,7 @@ internal sealed class FlowRun
 
             _news.Add(signal);
             _stage.Wake();
-            return _simulation.IsListening;
+            return !_simulation.IsReady || _simulation.IsListening; // One that was just started does not know its rules yet.
         }
     }
 
