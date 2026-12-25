@@ -23,7 +23,8 @@ internal sealed partial class WebGLCalls : IBindingsContext
 
     public IntPtr GetProcAddress(string procName)
     {
-        return Find(procName);
+        // The only one that is there under another name.
+        return Find(procName == "glPolygonMode" ? "glPolygonModeWEBGL" : procName);
     }
 
     [LibraryImport(Library, EntryPoint = "fluint_webgl_create", StringMarshalling = StringMarshalling.Utf8)]

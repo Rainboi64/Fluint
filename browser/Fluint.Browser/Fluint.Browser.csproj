@@ -13,8 +13,9 @@
         <InvariantGlobalization>true</InvariantGlobalization>
         <!-- Modules are found by looking through DLLs, so the linker cannot know what is used. -->
         <PublishTrimmed>false</PublishTrimmed>
-        <EmccExtraLDFlags>-sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sGL_ENABLE_GET_PROC_ADDRESS=1 -lGL -lhtml5</EmccExtraLDFlags>
     </PropertyGroup>
+
+    <Import Project="..\WebGL.props"/>
 
     <ItemGroup>
         <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
@@ -27,10 +28,10 @@
         <ProjectReference Include="@(FluintModule->'..\..\src\Fluint.%(Identity)\Fluint.%(Identity).csproj')"/>
         <ProjectReference Include="..\Fluint.Graphics.API.WebGL\Fluint.Graphics.API.WebGL.csproj"/>
         <ProjectReference Include="..\Fluint.Windowing.Browser\Fluint.Windowing.Browser.csproj"/>
-        <NativeFileReference Include="..\Fluint.Graphics.API.WebGL\native\fluint_webgl.c"/>
     </ItemGroup>
 
     <ItemGroup>
+        <WasmFilesToIncludeInFileSystem Include="..\..\src\Fluint.Graphics.API.Common\shaders\*.glsl" TargetPath="base/shaders/%(Filename)%(Extension)"/>
         <WasmFilesToIncludeInFileSystem Include="project\**\*" TargetPath="project/%(RecursiveDir)%(Filename)%(Extension)"/>
     </ItemGroup>
 

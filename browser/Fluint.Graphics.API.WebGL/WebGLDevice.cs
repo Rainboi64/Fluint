@@ -20,8 +20,8 @@ namespace Fluint.Graphics.API.WebGL;
 ///     class holds what has to be done in another way.
 /// </summary>
 /// <remarks>
-///     What is missing and cannot be replaced: triangles as their edges (<see cref="FillMode.Wireframe" />), and the address mode
-///     <see cref="TextureAddressMode.Border" />.
+///     What is missing and cannot be replaced: the address mode <see cref="TextureAddressMode.Border" />, and in some browsers triangles
+///     as their edges (<see cref="FillMode.Wireframe" />).
 /// </remarks>
 public sealed class WebGLDevice(ModulePacket packet) : GLDevice(packet)
 {
@@ -42,7 +42,7 @@ public sealed class WebGLDevice(ModulePacket packet) : GLDevice(packet)
 
         """;
 
-    private bool _canClampDepth;
+    private bool _canClampDepth, _canDrawEdges;
     private (int VertexArray, IReadOnlyList<VertexElement> Attributes, int Buffer, int Stride) _vertices;
 
     public override string BackendName => "WebGL2";
@@ -63,6 +63,7 @@ public sealed class WebGLDevice(ModulePacket packet) : GLDevice(packet)
         GL.LoadBindings(new WebGLCalls());
         base.AttachSurface(surface);
         _canClampDepth = HasExtension("GL_EXT_depth_clamp");
+        _canDrawEdges = HasExtension("GL_WEBGL_polygon_mode");
     }
 
     // A buffer that was bound once as something else can never hold indices, and the other way round. So a new one is not bound at all.
@@ -117,6 +118,10 @@ public sealed class WebGLDevice(ModulePacket packet) : GLDevice(packet)
 
     public override void SetFillMode(FillMode mode)
     {
+        if (_canDrawEdges)
+        {
+            base.SetFillMode(mode);
+        }
     }
 
     public override void SetOptional(EnableCap capability, bool enabled)

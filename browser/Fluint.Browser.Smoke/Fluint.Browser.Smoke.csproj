@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+    <!-- The checks of tests/Fluint.Graphics.Backend.Smoke, on the graphics card of a page. -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <Nullable>disable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <WasmBuildNative>true</WasmBuildNative>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <PublishTrimmed>false</PublishTrimmed>
+    </PropertyGroup>
+
+    <Import Project="..\WebGL.props"/>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Fluint.Graphics.API.WebGL\Fluint.Graphics.API.WebGL.csproj"/>
+        <Compile Include="..\..\tests\Fluint.Graphics.Backend.Smoke\*.cs" Exclude="..\..\tests\Fluint.Graphics.Backend.Smoke\Program.cs"/>
+        <Compile Include="..\..\src\Fluint.Levels.Rendering\PngWriter.cs"/>
+        <Compile Include="..\..\src\Fluint.Editor.Map\Rendering\MapShaders.cs"/>
+        <WasmFilesToIncludeInFileSystem Include="..\..\src\Fluint.Graphics.API.Common\shaders\*.glsl" TargetPath="shaders/%(Filename)%(Extension)"/>
+    </ItemGroup>
+
+    <!-- One check draws panels. It fails without Dear ImGui: -p:CimguiFolder=<a folder with cimgui.cpp and imgui/>. -->
+    <ItemGroup Condition="'$(CimguiFolder)' != ''">
+        <NativeFileReference Include="$(CimguiFolder)\cimgui.cpp;$(CimguiFolder)\imgui\imgui*.cpp"/>
+    </ItemGroup>
+
+</Project>
