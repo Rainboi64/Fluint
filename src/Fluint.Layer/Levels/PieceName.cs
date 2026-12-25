@@ -15,7 +15,7 @@ namespace Fluint.Layer.Levels;
 /// <summary>Which piece of a living object is meant, as the way to it: <c>branch 3/branch 1</c>.</summary>
 /// <remarks>
 ///     It is what a change by hand is remembered by, so it has to stay the same when something else about the object changes. The
-///     boxes of the flow give the names; see <c>Space.Named</c>.
+///     boxes of the script give the names.
 /// </remarks>
 [JsonConverter(typeof(PieceNameConverter))]
 public readonly record struct PieceName(string Path)

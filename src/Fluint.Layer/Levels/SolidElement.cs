@@ -114,7 +114,7 @@ public static class SolidElements
             {
                 LevelObjectKind.Group => new LevelEditException("edit_group", "This is a group, and Edit mode works on one block. Select one of its parts."),
                 LevelObjectKind.Copy => new LevelEditException("edit_copy", "This is a copy of a prefab. Open the prefab to change all copies, or detach this one to edit its blocks."),
-                LevelObjectKind.Living or LevelObjectKind.Piece => new LevelEditException("edit_living", "This has grown from a flow. Make plain blocks of it to edit them, or change one piece in Details."),
+                LevelObjectKind.Living or LevelObjectKind.Piece => new LevelEditException("edit_living", "This has grown from a script. Make plain blocks of it to edit them, or change one piece in Details."),
                 _ => new LevelEditException("edit_no_block", "This is not a block, so it has no corners to edit.")
             };
         }

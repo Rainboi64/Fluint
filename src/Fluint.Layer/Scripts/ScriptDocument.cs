@@ -21,6 +21,8 @@ namespace Fluint.Layer.Scripts;
 /// <summary>A script as it is drawn and saved. It never changes; an edit makes a new one. Nothing in it is checked: see <see cref="IScriptChecker" />.</summary>
 public sealed record ScriptDocument
 {
+    public const double DefaultBeat = 1;
+
     public string About
     {
         get;
@@ -32,7 +34,7 @@ public sealed record ScriptDocument
     {
         get;
         init;
-    } = FlowDocument.DefaultBeat;
+    } = DefaultBeat;
 
     /// <summary>The cells, or null. Its layers follow from the variables that every cell has, so there are none in it here.</summary>
     public CellGridInfo? Grid
@@ -173,7 +175,14 @@ public sealed record ScriptPin(string Name, string Type, string? Default = null,
 /// <param name="From">Wires into inputs, sorted by the input.</param>
 /// <param name="Then">Where the white wires lead, sorted by the output.</param>
 /// <param name="Position">Where it is on the drawing.</param>
-public sealed record ScriptBox(string Name, string In, string Kind, PropertyMap Set, ImmutableArray<ScriptWire> From, ImmutableArray<ScriptStep> Then, Vector2 Position);
+public sealed record ScriptBox(string Name, string In, string Kind, PropertyMap Set, ImmutableArray<ScriptWire> From, ImmutableArray<ScriptStep> Then, Vector2 Position)
+{
+    /// <summary>Whether a box can have this name, or a variable or a function. A dot separates a box from its output and a stroke a function from its box, so neither may be in it.</summary>
+    public static bool IsName(string name)
+    {
+        return name.Length is > 0 and <= 100 && name.All(letter => char.IsLetterOrDigit(letter) || letter is '-' or '_' or ' ');
+    }
+}
 
 /// <summary>A coloured wire, seen from where it ends.</summary>
 /// <param name="Input">The input it leads to.</param>
@@ -226,10 +235,15 @@ public static class ScriptFiles
         return path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>The path for a name that somebody typed: <c>life</c> is <c>scripts/life.script</c>.</summary>
+    /// <summary>The path for a name that somebody typed: <c>life</c> is <c>scripts/life.script</c>. An old flow stays what it is, so that whoever looks for it can say what to do with it.</summary>
     public static string PathFor(string name)
     {
         name = name.Trim();
+        if (OldFlowFiles.IsFlow(name))
+        {
+            return OldFlowFiles.PathFor(name);
+        }
+
         return (name.Contains('/') ? "" : $"{Folder}/") + name + (IsScript(name) ? "" : Extension);
     }
 
@@ -238,6 +252,12 @@ public static class ScriptFiles
     {
         var isInFolder = path.StartsWith(Folder + "/", StringComparison.Ordinal) && path.LastIndexOf('/') == Folder.Length && path.EndsWith(Extension, StringComparison.Ordinal);
         return isInFolder ? path[(Folder.Length + 1)..^Extension.Length] : path;
+    }
+
+    /// <summary>A short name for a heading: <c>life</c>, wherever it is.</summary>
+    public static string TitleOf(string path)
+    {
+        return Path.GetFileNameWithoutExtension(path);
     }
 
     public static IEnumerable<FileEntry> In(IVirtualFileSystem project, string folder = Folder)

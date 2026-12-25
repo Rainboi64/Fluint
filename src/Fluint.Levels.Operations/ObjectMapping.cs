@@ -143,6 +143,6 @@ internal static class ObjectMapping
             return;
         }
 
-        context.Warn($"{name} has grown from a flow, so only its place has changed. How large it is, is one of its settings (set_growth).");
+        context.Warn($"{name} has grown from a script, so only its place has changed. How large it is, is one of its settings (set_growth).");
     }
 }

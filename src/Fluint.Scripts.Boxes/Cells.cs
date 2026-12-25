@@ -76,11 +76,11 @@ public sealed class Cells : IScriptBoxes
         return (best, number);
     }
 
-    [ScriptBox("cell-at", "The cell that a place is in, or none outside of the grid. In a grid that is one cell high it does not matter how high the place is.", Output = "cell")]
+    [ScriptBox("cell-at", "The cell that a place is in, or none outside of the grid. In a grid of the level that is one cell high it does not matter how high the place is.", Output = "cell")]
     public static ScriptCell At(IScript script, Pose at)
     {
         var grid = script.Grid;
-        return new ScriptCell(grid.CellAt(grid.Up == 1 ? at.Position with { Y = grid.At.Y + grid.CellSize / 2 } : at.Position));
+        return new ScriptCell(grid.CellAt(grid.Up == 1 && script.IsGridOfLevel ? at.Position with { Y = grid.At.Y + grid.CellSize / 2 } : at.Position));
     }
 
     [ScriptBox("cell-beside", "The cell some steps away, or none outside of the grid.", Output = "cell")]
@@ -136,7 +136,8 @@ public sealed class Cells : IScriptBoxes
     }
 
     [ScriptBox("show-cell", "Fills a cell with a block, for as long as it is asked to every time.", Acts = true)]
-    public static void Show(IScript script, ScriptCell cell, [Value("What it is made of.")] string material = "", [Value("How large it is: 1 fills the cell.", Min = 0.01, Max = 100)] double size = 1)
+    public static void Show(IScript script, ScriptCell cell, [Value("What it is made of.")] string material = "", [Value("How large it is: 1 fills the cell.", Min = 0.01, Max = 100)] double size = 1,
+        [Value("Another height, in metres. It stands on the floor of the cell then. 0 is as high as it is wide.", Min = 0, Unit = "m")] double high = 0, [Value("A class such as \"light\".")] string @class = "")
     {
         if (cell.IsNone)
         {
@@ -144,6 +145,7 @@ public sealed class Cells : IScriptBoxes
         }
 
         var side = (float)(script.Grid.CellSize * size);
-        script.Change.Show(new ScriptShape(Pose.At(script.Grid.PoseOf(cell.Number).Position), new Vector3(side, side, side), material));
+        var place = high > 0 ? script.Grid.StandingIn(cell.Number, (float)high) : script.Grid.PoseOf(cell.Number).Position;
+        script.Change.Show(new ScriptShape(Pose.At(place), new Vector3(side, high > 0 ? (float)high : side, side), material, @class));
     }
 }

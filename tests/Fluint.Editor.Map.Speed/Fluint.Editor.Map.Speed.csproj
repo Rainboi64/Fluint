@@ -21,7 +21,6 @@
         <ProjectReference Include="..\..\src\Fluint.Graphics.API.VK\Fluint.Graphics.API.VK.csproj"/>
         <!-- Built but not referenced, and found by scanning a folder, as in the program. -->
         <ProjectReference Include="..\..\src\Fluint.Growing\Fluint.Growing.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
-        <ProjectReference Include="..\..\src\Fluint.Flows.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Scripts.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Machines.Engine\Fluint.Machines.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>

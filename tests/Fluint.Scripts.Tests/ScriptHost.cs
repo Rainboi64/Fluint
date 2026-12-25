@@ -29,7 +29,13 @@ internal sealed class ScriptHost : IDisposable
     /// <summary>How many cores the next one uses for scripts on objects. 0 is all.</summary>
     public static int Cores;
 
-    public ScriptHost(params Type[] boxes)
+    public ScriptHost(params Type[] boxes) : this(null, boxes)
+    {
+    }
+
+    /// <param name="services">More than the modules, such as a main loop.</param>
+    /// <param name="boxes">Boxes that only this test has.</param>
+    public ScriptHost(Action<ModuleCollection>? services, params Type[] boxes)
     {
         Workspace = new LevelWorkspace(_folder);
         Modules = LoadedOnce.LoadManifest(Manifest.Value, configure: collection =>
@@ -41,6 +47,8 @@ internal sealed class ScriptHost : IDisposable
             {
                 collection.AddModule(type);
             }
+
+            services?.Invoke(collection);
         });
         Packet = Modules.GenerateModulePacket(null);
         Level = Packet.GetSingleton<ILevelDocuments>().Create();

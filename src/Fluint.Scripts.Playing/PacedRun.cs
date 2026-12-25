@@ -18,15 +18,14 @@ using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Playing;
 
-/// <summary>One run of a flow or a script on a level: its pace, and what can be asked of it. Its <see cref="LevelStage" /> lets it go on, together with the others.</summary>
+/// <summary>One run on a level: its pace, and what can be asked of it. Its <see cref="LevelStage" /> lets it go on, together with the others.</summary>
 /// <remarks>
 ///     Whoever wants something from it only leaves a note under the lock of the stage, and the thread of that looks at the notes between two moments.
-///     That is why a change of the flow can never hit the middle of one.
+///     That is why a change of the rules can never hit the middle of one.
 /// </remarks>
 internal sealed class PacedRun
 {
     // Whoever looks at the grid asks again on every frame.
-    private static readonly TimeSpan WishesLast = TimeSpan.FromSeconds(1);
 
     // How long a box may take to notice that it should stop. After that the run ends without it.
     private static readonly TimeSpan StopPatience = TimeSpan.FromMilliseconds(400);
@@ -44,7 +43,6 @@ internal sealed class PacedRun
     private readonly List<string> _notes = [];
     private readonly LevelStage _stage;
     private readonly RunStart _start;
-    private readonly List<Wish> _wishes = [];
 
     private int _changed;
     private int _changes;
@@ -334,10 +332,10 @@ internal sealed class PacedRun
             var isShown = isStill && (!IsRunning || _fingerprintAt == _stage.Moments);
             return new RunStatus
             {
-                Flow = _start.Path, Name = Name, State = IsPaused ? RunState.Paused : IsRunning && _isStopping ? RunState.Ending : _state, StartedBy = Starter.User, Time = PlayTime.ToSeconds(_time),
+                Path = _start.Path, Name = Name, State = IsPaused ? RunState.Paused : IsRunning && _isStopping ? RunState.Ending : _state, StartedBy = Starter.User, Time = PlayTime.ToSeconds(_time),
                 Ticks = _ticks, Seed = _start.Seed, Speed = _speed, LastTick = Math.Round(_lastTick, 3), Waiting = _waiting, Made = _made, Changed = _changed,
                 Removed = _removed, Problem = _problem, Changes = _changes, Rejected = _rejected, Notes = isStill ? [.. _notes] : [],
-                Fingerprint = isShown ? _fingerprint : null, Wires = _simulation.Wires(), Boxes = _simulation.Boxes(), Variables = _simulation.Variables(isStill && _savedGrid == null)
+                Fingerprint = isShown ? _fingerprint : null, Boxes = _simulation.Boxes(), Variables = _simulation.Variables(isStill && _savedGrid == null)
             };
         }
     }
@@ -357,7 +355,7 @@ internal sealed class PacedRun
         {
             if (!IsStill || _simulation.Grid == null && _savedGrid != null)
             {
-                throw new LevelEditException("flow_playing", $"The grid can only be read while the {Source.Kind} is paused.", $"Use {Source.Kind}-pause first.");
+                throw new LevelEditException("run_playing", $"The grid can only be read while the {Source.Kind} is paused.", $"Use {Source.Kind}-pause first.");
             }
 
             if (_simulation.Grid is not { } grid)
@@ -368,70 +366,13 @@ internal sealed class PacedRun
             try
             {
                 var values = new double[grid.Info.CellCount];
-                grid.Read(grid.LayerOf(layer), new FlowBatch(FlowKind.Cell, 0, values.Length), values);
+                grid.Read(grid.LayerOf(layer), new CellBatch(0, values.Length), values);
                 return values;
             }
             catch (ScriptException exception)
             {
                 throw new LevelEditException("no_layer", exception.Message, exception.Hint);
             }
-        }
-    }
-
-    /// <inheritdoc cref="IFlowRunner.Look" />
-    public FlowPicture? Look(string layer, int most)
-    {
-        lock (_gate)
-        {
-            var wish = _wishes.Find(wish => wish.Layer == layer && wish.Most == most);
-            if (wish == null)
-            {
-                _wishes.Add(wish = new Wish(layer, most));
-            }
-
-            wish.AskedAt = _clock.Elapsed;
-            if (!IsInMoment && !_isAbandoned)
-            {
-                Paint(wish);
-            }
-
-            return wish.Picture;
-        }
-    }
-
-    private void Paint(Wish wish)
-    {
-        if (_simulation.Grid is not { } grid || wish.Picture?.Ticks == _ticks || grid.Info.Layers.All(layer => layer.Name != wish.Layer))
-        {
-            return;
-        }
-
-        wish.PaintedAt = _clock.Elapsed;
-        wish.Picture = GridPictures.Of(grid, grid.LayerOf(wish.Layer), wish.Most, _ticks);
-    }
-
-    private sealed class Wish(string layer, int most)
-    {
-        public string Layer => layer;
-
-        public int Most => most;
-
-        public TimeSpan AskedAt
-        {
-            get;
-            set;
-        }
-
-        public TimeSpan PaintedAt
-        {
-            get;
-            set;
-        } = -LevelStage.ShowEvery;
-
-        public FlowPicture? Picture
-        {
-            get;
-            set;
         }
     }
 
@@ -454,7 +395,7 @@ internal sealed class PacedRun
 
     /// <summary>Goes on after a swap.</summary>
     /// <param name="program">The rules with the new boxes, or null when they do not fit them.</param>
-    /// <param name="problems">What does not fit. The run then waits, paused, until the flow or the module is changed.</param>
+    /// <param name="problems">What does not fit. The run then waits, paused, until the script or the module is changed.</param>
     public void GoOn(IPlayProgram? program, IReadOnlyList<ScriptProblem> problems)
     {
         if (_savedGrid is { } saved)
@@ -546,13 +487,6 @@ internal sealed class PacedRun
         Count();
         _pausedAt = Math.Max(_pausedAt, _time);
         _ticksLeft -= 1;
-
-        // When moments follow each other without a pause, nobody else gets to see the grid.
-        _wishes.RemoveAll(wish => _clock.Elapsed - wish.AskedAt > WishesLast);
-        foreach (var wish in _wishes.Where(wish => _clock.Elapsed - wish.PaintedAt > LevelStage.ShowEvery))
-        {
-            Paint(wish);
-        }
     }
 
     /// <summary>Whether a box is taking too long. After some time it is asked to stop, and after some more the run ends without it.</summary>
@@ -568,7 +502,7 @@ internal sealed class PacedRun
         {
             _wasTooSlow = true;
             _problem = new ScriptProblem(_simulation.Running ?? "", string.Create(CultureInfo.InvariantCulture, $"One tick took longer than {_limits.SecondsPerTick} seconds."),
-                "The limit is in the settings of flows.");
+                RunLimits.Hint);
             _cancel.Cancel();
         }
         else if (_wasTooSlow && spent > _limits.SecondsPerTick + 1)
@@ -633,7 +567,7 @@ internal sealed class PacedRun
         return Math.Clamp(time, _time, Math.Max(_time, next));
     }
 
-    /// <summary>Goes over to the changed flow, if there is one.</summary>
+    /// <summary>Goes over to the changed rules, if there is one.</summary>
     // On its own, because the caller may wait for a long time, and what it has in its variables would stay in memory with it.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void TakeNext()
@@ -746,10 +680,9 @@ internal sealed class PacedRun
                 }
             }
 
-            var all = new FlowBatch(FlowKind.Cell, 0, (int)old.CellCount);
-            var output = new FlowOutput("", FlowKind.Cell, int.MaxValue);
-            source.Read(from, all, output.SendAll(all));
-            grid.Write(i, [output.Look()], 0, (parts, work) =>
+            var values = new double[old.CellCount];
+            source.Read(from, new CellBatch(0, values.Length), values);
+            grid.Write(i, [new CellBatch(0, values.Length, values)], 0, (parts, work) =>
             {
                 for (var part = 0; part < parts; part++)
                 {
@@ -765,7 +698,7 @@ internal sealed class PacedRun
     {
         if (_isStopping || !IsRunning)
         {
-            throw new LevelEditException("flow_ended", $"The {Source.Kind} \"{_start.Path}\" has ended.", $"Start it again with {Source.Kind}-start or {Source.Kind}-restart.");
+            throw new LevelEditException("run_ended", $"The {Source.Kind} \"{_start.Path}\" has ended.", $"Start it again with {Source.Kind}-start or {Source.Kind}-restart.");
         }
     }
 }

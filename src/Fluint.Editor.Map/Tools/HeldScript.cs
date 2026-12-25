@@ -62,7 +62,7 @@ internal sealed class HeldScript(IScriptRunner? runner, IRunPlayer? player, ILev
 
         try
         {
-            scripts!.Hold(context.Document, brush.Flow, PropertyMap.Empty, signal);
+            scripts!.Hold(context.Document, brush.Script, PropertyMap.Empty, signal);
             return true;
         }
         catch (LevelEditException exception)

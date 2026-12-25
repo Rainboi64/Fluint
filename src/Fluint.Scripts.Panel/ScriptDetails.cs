@@ -451,7 +451,7 @@ public sealed class ScriptDetails : ISelectionDetails
     private void DrawScript(IPanelUi ui, ScriptDrawing drawing)
     {
         var script = drawing.Script;
-        ui.Heading(FlowFiles.NameOf(drawing.Path), true, Text("title", "Script"));
+        ui.Heading(ScriptFiles.TitleOf(drawing.Path), true, Text("title", "Script"));
         var about = script.About;
         if (ui.TextField($"about.{drawing.Path}", ref about, Text("about.script", "What it does")))
         {

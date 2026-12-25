@@ -16,7 +16,7 @@ namespace Fluint.Layer.UI;
 public interface IFileOpener : IModule
 {
     /// <summary>Whether it is for this file. Decided by the name alone, because it is asked for every file that is shown.</summary>
-    /// <param name="path">In the project, for example <c>flows/life.flow</c>.</param>
+    /// <param name="path">In the project, for example <c>scripts/life.script</c>.</param>
     bool CanOpen(string path);
 
     /// <param name="path">A file for which <see cref="CanOpen" /> is true.</param>

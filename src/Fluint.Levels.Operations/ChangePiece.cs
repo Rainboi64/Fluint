@@ -194,7 +194,7 @@ public sealed class BringBackPiece : LevelOperation<BringBackPieceRequest>
     public override string Name => "bring_back_piece";
 
     public override string Description =>
-        "Lets pieces of a living object grow as the flow says again: removed ones come back, changed ones are like before. Also forgets changes to pieces that do not grow any more.";
+        "Lets pieces of a living object grow as the script says again: removed ones come back, changed ones are like before. Also forgets changes to pieces that do not grow any more.";
 
     protected override void Execute(BringBackPieceRequest request, IEditContext context)
     {

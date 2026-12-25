@@ -85,12 +85,18 @@ public sealed class OpenScript
     } = [];
 }
 
+/// <summary>A step in the history of a script.</summary>
+/// <param name="Label">What was done, such as <c>Move "count"</c>.</param>
+/// <param name="By">Who did it. <see cref="ScriptDesk.Outside" /> for a change of the file that was not made here.</param>
+/// <param name="At">When, in UTC.</param>
+public sealed record ScriptStepInfo(string Label, string By, DateTime At);
+
 /// <param name="Info">What to say about it.</param>
 /// <param name="Before">The script before it.</param>
 /// <param name="After">And after it.</param>
 /// <param name="BytesBefore">The file before it. Undo writes these, because the same script can be written down in more than one way.</param>
 /// <param name="Stroke">See <see cref="IScriptEditor.Change" />.</param>
-public sealed record ScriptEditStep(FlowStepInfo Info, ScriptDocument Before, ScriptDocument After, byte[] BytesBefore, string? Stroke = null);
+public sealed record ScriptEditStep(ScriptStepInfo Info, ScriptDocument Before, ScriptDocument After, byte[] BytesBefore, string? Stroke = null);
 
 /// <summary>What the script panel shows, for the panel, for the Details, and for whoever wants to know what a person looks at.</summary>
 public sealed class ScriptView

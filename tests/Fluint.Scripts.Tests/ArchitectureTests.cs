@@ -12,6 +12,7 @@ using Fluint.Layer;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.Modularity;
+using Fluint.Layer.Playing;
 using Xunit;
 
 namespace Fluint.Scripts.Tests;
@@ -19,7 +20,7 @@ namespace Fluint.Scripts.Tests;
 /// <summary>The rules that keep every part of the scripts replaceable. The map editor and the levels have the same ones.</summary>
 public class ArchitectureTests
 {
-    private static readonly string[] Modules = ["Fluint.Scripts.Engine", "Fluint.Scripts.Boxes", "Fluint.Scripts.Commands", "Fluint.Scripts.Operations", "Fluint.Scripts.Editor", "Fluint.Scripts.Panel", "Fluint.Scripts.Shaders", "Fluint.Scripts.Materials"];
+    private static readonly string[] Modules = ["Fluint.Scripts.Engine", "Fluint.Scripts.FromFlows", "Fluint.Scripts.Boxes", "Fluint.Scripts.Commands", "Fluint.Scripts.Operations", "Fluint.Scripts.Editor", "Fluint.Scripts.Panel", "Fluint.Scripts.Shaders", "Fluint.Scripts.Materials", "Fluint.Scripts.Playing", "Fluint.Growing"];
 
     public static TheoryData<string> Names => new(Modules);
 
@@ -76,12 +77,14 @@ public class ArchitectureTests
         }
     }
 
-    [Fact]
-    public void EveryPartIsAContractWithALifetimeAndAnImplementation()
+    [Theory]
+    [InlineData(typeof(IScriptBoxes), "ILevelScripts,IOldFlows,IScriptBoxes,IScriptChecker,IScriptEditor,IScriptFormat,IScriptGrowth,IScriptRunner,IScriptShaders,IScriptSurfaces")]
+    [InlineData(typeof(IRunPlayer), "ICellGridFactory,ICoreScheduler,IGrowthCalculator,IPlayStages,IRunPlayer")]
+    public void EveryPartIsAContractWithALifetimeAndAnImplementation(Type oneOfThem, string all)
     {
-        var contracts = typeof(IScriptBoxes).Assembly.GetExportedTypes()
-            .Where(type => type.IsInterface && type.Namespace == typeof(IScriptBoxes).Namespace && typeof(IModule).IsAssignableFrom(type)).ToList();
-        Assert.Equal(["ILevelScripts", "IScriptBoxes", "IScriptChecker", "IScriptEditor", "IScriptFormat", "IScriptGrowth", "IScriptRunner", "IScriptShaders", "IScriptSurfaces"], contracts.Select(contract => contract.Name).Order(StringComparer.Ordinal));
+        var contracts = oneOfThem.Assembly.GetExportedTypes()
+            .Where(type => type.IsInterface && type.Namespace == oneOfThem.Namespace && typeof(IModule).IsAssignableFrom(type)).ToList();
+        Assert.Equal(all.Split(','), contracts.Select(contract => contract.Name).Order(StringComparer.Ordinal));
         foreach (var contract in contracts)
         {
             Assert.NotNull(contract.GetCustomAttribute<InitializationAttribute>());

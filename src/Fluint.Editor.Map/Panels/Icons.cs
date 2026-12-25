@@ -68,7 +68,7 @@ internal static class Icons
     public static readonly PanelIcon Group = new("group", [Loop((-7, -5), (-2, -5), (0, -3), (7, -3), (7, 6), (-7, 6))]);
 
     /// <summary>A sheet of paper with a folded corner.</summary>
-    public static readonly PanelIcon Flow = new("flow", [Square(-6, -4, 2.5f), Square(6, 0, 2.5f), Square(-6, 5, 2.5f), Line((-3.5f, -4), (0, -4), (0, 0), (3.5f, 0)), Line((-3.5f, 5), (0, 5), (0, 0))]);
+    public static readonly PanelIcon Script = new("script", [Square(-6, -4, 2.5f), Square(6, 0, 2.5f), Square(-6, 5, 2.5f), Line((-3.5f, -4), (0, -4), (0, 0), (3.5f, 0)), Line((-3.5f, 5), (0, 5), (0, 0))]);
 
     public static readonly PanelIcon Material = new("material", [Square(0, 0, 7), Line((-7, 0), (7, 0)), Line((0, -7), (0, 0)), Line((-3.5f, 0), (-3.5f, 7)), Line((3.5f, 0), (3.5f, 7))]);
 
@@ -138,7 +138,7 @@ internal static class Icons
         {
             FileKind.Levels => Block,
             FileKind.Prefabs => Copy,
-            FileKind.Flows or FileKind.Scripts => Flow,
+            FileKind.Scripts => Script,
             FileKind.Materials => Material,
             _ => File
         };

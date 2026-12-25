@@ -10,14 +10,15 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Playing;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Levels.Operations;
 
 /// <summary>One stroke with the brush.</summary>
 public sealed record PaintRequest
 {
-    [Description("The flow that grows what is painted: \"tree\" is flows/tree.flow, and \"tree.script\" is scripts/tree.script.")]
-    public required string Flow
+    [Description("The script that grows what is painted: \"tree\" is scripts/tree.script.")]
+    public required string Script
     {
         get;
         init;
@@ -30,14 +31,14 @@ public sealed record PaintRequest
         init;
     }
 
-    [Description("What the stroke is for the flow. For point, many things are put along it, each with a seed of its own; the others make one thing of the whole stroke. Left out: the first that the flow takes.")]
+    [Description("What the stroke is for the script. For point, many things are put along it, each with a seed of its own; the others make one thing of the whole stroke. Left out: the first that the script takes.")]
     public StrokeKind? Kind
     {
         get;
         init;
     }
 
-    [Description("Names or ids of what to paint on; every point goes to the nearest place there. An empty list paints on nothing. Left out: whatever the points touch, other than what the same flow has grown.")]
+    [Description("Names or ids of what to paint on; every point goes to the nearest place there. An empty list paints on nothing. Left out: whatever the points touch, other than what the same script has grown.")]
     public IReadOnlyList<string>? On
     {
         get;
@@ -86,7 +87,7 @@ public sealed record PaintRequest
         init;
     }
 
-    [Description("Settings of the flow, for example {\"height\": 8}; the others keep their defaults.")]
+    [Description("Settings of the script, for example {\"height\": 8}; the others keep their defaults.")]
     public PropertyMap Settings
     {
         get;
@@ -101,29 +102,29 @@ public sealed record PaintRequest
     }
 }
 
-public sealed class Paint(IGrowthCalculator? flows = null, IStrokes? strokes = null) : LevelOperation<PaintRequest>
+public sealed class Paint(IGrowthCalculator? calculator = null, IStrokes? strokes = null) : LevelOperation<PaintRequest>
 {
     public override string Name => "paint";
 
     public override string Description =>
-        "Paints with a flow, the same way as the brush of the editor: many things along a stroke, or one thing from a line or an area. " +
+        "Paints with a script, the same way as the brush of the editor: many things along a stroke, or one thing from a line or an area. " +
         "Each is a living object like those of grow, and it grows on what it was painted on. grow is better for one thing at an exact place.";
 
     protected override void Execute(PaintRequest request, IEditContext context)
     {
-        var path = FlowFiles.GrowPathFor(request.Flow);
-        var settings = flows.Need().With(path, PropertyMap.Empty, request.Settings);
+        var path = ScriptFiles.PathFor(request.Script);
+        var settings = calculator.Need().With(path, PropertyMap.Empty, request.Settings);
         if (strokes == null)
         {
             throw new LevelEditException("nothing_grows", "Nothing can be painted, because the module that plans strokes is not loaded.");
         }
 
         // Not on the grid: a stroke is on a surface, and that is seldom there.
-        var brush = new Brush(path, request.Kind ?? flows.Need().TakesOf(path)[0], request.Spacing, request.Width, request.Chance, request.Upright);
+        var brush = new Brush(path, request.Kind ?? calculator.Need().TakesOf(path)[0], request.Spacing, request.Width, request.Chance, request.Upright);
         var stroke = new Stroke(brush, [.. request.Points]) { Height = request.Height, On = request.On == null ? null : context.FindOn(request.On).Things, Seed = request.Seed };
         foreach (var (pose, from, on, seed) in strokes.Plan(context.Document, stroke))
         {
-            var entity = context.Create(null, FlowFiles.NameOf(path));
+            var entity = context.Create(null, ScriptFiles.TitleOf(path));
             context.Set(entity, pose);
             context.Set(entity, new Grown(path, seed, settings));
             context.Set(entity, from);

@@ -51,7 +51,6 @@ public sealed class FolderFileSystem(LevelWorkspace workspace, ModulePacket pack
         *.level text eol=lf
         *.prefab text eol=lf
         *.material text eol=lf
-        *.flow text eol=lf
         *.script text eol=lf
 
         """;

@@ -87,14 +87,14 @@ public sealed record ScriptDrawing(string Path, long Version, ScriptDocument Scr
     }
 
     /// <summary>What can be taken back, the newest at the end.</summary>
-    public IReadOnlyList<FlowStepInfo> Undo
+    public IReadOnlyList<ScriptStepInfo> Undo
     {
         get;
         init;
     } = [];
 
     /// <summary>What can be done again, the next one at the end.</summary>
-    public IReadOnlyList<FlowStepInfo> Redo
+    public IReadOnlyList<ScriptStepInfo> Redo
     {
         get;
         init;

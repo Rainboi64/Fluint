@@ -50,7 +50,7 @@ public readonly record struct SurfacePoint(Vector3 Position, Vector3 Direction)
     }
 }
 
-/// <summary>What a flow has asked <see cref="ISurface.Find" /> and the answer, or null when nothing was there.</summary>
+/// <summary>What a script has asked <see cref="ISurface.Find" /> and the answer, or null when nothing was there.</summary>
 public readonly record struct SurfaceQuestion(Vector3 Point, Vector3 Along, SurfacePoint? Answer)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]

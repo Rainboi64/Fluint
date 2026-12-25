@@ -44,10 +44,27 @@ public sealed class CommandTests : IDisposable
     public void AgentsAreOfferedEveryScriptCommand()
     {
         var offered = _gateway.List(Ann).Select(command => command.Descriptor).Where(command => command.Name.StartsWith("script", StringComparison.Ordinal)).ToList();
-        Assert.Equal(["script-boxes", "script-change", "script-check", "script-edit", "script-new", "script-objects", "script-open", "script-pause", "script-play",
+        Assert.Equal(["script-boxes", "script-change", "script-check", "script-edit", "script-from-flow", "script-new", "script-objects", "script-open", "script-pause", "script-play",
                 "script-redo", "script-restart", "script-show", "script-start", "script-status", "script-step", "script-stop", "script-tell", "script-undo", "script-values"],
             offered.Select(command => command.Name).Order(StringComparer.Ordinal));
         Assert.Equal(["script-boxes", "script-check", "script-objects", "script-show", "script-status", "script-values"], offered.Where(command => command.Access == CommandAccess.Read).Select(command => command.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void AllOldFlowsOfAProjectBecomeScripts()
+    {
+        Assert.Contains("no old flows", Call("script-from-flow").Message);
+        _host.Write("flows/life.flow", OldFlowTests.OldSample("life"));
+        _host.Write("flows/more/odd.flow", "{\"fluint_flow\":1}\n{\"name\":\"go\",\"box\":\"start\",\"to\":{\"out\":[\"all.in\"]}}\n{\"name\":\"all\",\"box\":\"count\"}");
+        _host.Write("flows/broken.flow", "{");
+        var answer = Call("script-from-flow");
+        Assert.True(answer.Status == CommandStatus.Success, answer.Message);
+        Assert.Contains("flows/life.flow is now scripts/life.script.", answer.Message);
+        Assert.Contains("all: It counted everything that came at once.", answer.Message); // Box by box.
+        Assert.Contains("flows/broken.flow: ", answer.Message);
+        Assert.True(Do("script-check", new { script = "life" }).GetProperty("can_run").GetBoolean());
+        Assert.Contains("flows/life.flow", Do("files", new { folder = "flows" }).GetRawText());
+        Assert.Contains("was already turned into", Call("script-from-flow", new { flow = "life" }).Message);
     }
 
     [Fact]

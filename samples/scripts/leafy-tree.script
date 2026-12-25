@@ -1,0 +1,55 @@
+{"fluint_script":1,"about":"A tree: a trunk, branches that split and get thinner, and leaves on the last ones. Copy it and change what you like."}
+{"variable":"Bark","type":"text","default":"wood","setting":true,"about":"The material of the wood."}
+{"variable":"Branches","type":"whole","default":3,"setting":true,"min":0,"max":100,"about":"How many grow from each branch."}
+{"variable":"Height","type":"number","default":6,"setting":true,"min":0.1,"max":100,"about":"About how high it becomes, in metres."}
+{"variable":"Leaf","type":"text","default":"leaves","setting":true,"about":"The material of the leaves."}
+{"variable":"Lean","type":"number","default":38,"setting":true,"min":0,"max":180,"about":"How far branches lean away, in degrees."}
+{"variable":"Levels","type":"whole","default":4,"setting":true,"min":0,"max":8,"about":"How often it branches."}
+{"function":"Branch","about":"A piece of wood with smaller ones on it, or with leaves when it is one of the last.","takes":[{"name":"Place","type":"place"},{"name":"Length","type":"number"},{"name":"Thick","type":"number"},{"name":"Levels left","type":"whole"}]}
+{"name":"foot","box":"grow-from-point","at":[0,0],"then":"trunk"}
+{"name":"height","box":"get:Height","at":[162,160]}
+{"name":"levels","box":"get:Levels","at":[284,160]}
+{"name":"trunk","box":"call:Branch","from":{"Length":"trunk length","Levels left":"levels","Place":"foot.place","Thick":"trunk thickness"},"at":[270,0]}
+{"name":"trunk length","box":"times","set":{"b":0.34},"from":{"a":"height"},"at":[270,200]}
+{"name":"trunk thickness","box":"times","set":{"b":0.05},"from":{"a":"height"},"at":[270,280]}
+{"in":"Branch","name":"a bit aside","box":"random","set":{"from":-25,"to":25},"at":[910,322]}
+{"in":"Branch","name":"a bit steeper","box":"random","set":{"from":-12,"to":12},"at":[910,442]}
+{"in":"Branch","name":"anywhere","box":"random","set":{"from":-60,"to":60},"at":[814,980]}
+{"in":"Branch","name":"aside","box":"turn","from":{"around":"to which side","from":"on the branch","tilt":"how steep"},"at":[1174,160]}
+{"in":"Branch","name":"bark","box":"get:Bark","at":[126,160]}
+{"in":"Branch","name":"before","box":"minus","set":{"b":1},"from":{"a":"branches.number"},"at":[534,160]}
+{"in":"Branch","name":"begin","box":"function","at":[0,0],"then":"wood"}
+{"in":"Branch","name":"branch","box":"call:Branch","from":{"Length":"shorter","Levels left":"one less","Place":"aside","Thick":"thinner"},"at":[1174,0]}
+{"in":"Branch","name":"branches","box":"repeat","from":{"times":"how many"},"at":[384,0],"then":{"each":"branch"}}
+{"in":"Branch","name":"degrees apart","box":"divided-by","set":{"a":412},"from":{"b":"how many"},"at":[784,264]}
+{"in":"Branch","name":"evenly around","box":"times","from":{"a":"before","b":"degrees apart"},"at":[912,240]}
+{"in":"Branch","name":"goes on","box":"if","from":{"is":"has levels left"},"at":[260,0],"then":{"no":"twigs","yes":"branches"}}
+{"in":"Branch","name":"has levels left","box":"more-than","set":{"b":0},"from":{"a":"begin.Levels left"},"at":[260,94]}
+{"in":"Branch","name":"how far out","box":"mix","set":{"a":0.55,"b":1},"from":{"by":"is second"},"at":[690,816]}
+{"in":"Branch","name":"how far up","box":"mix","set":{"a":0.7,"b":1},"from":{"by":"part of the way"},"at":[786,160]}
+{"in":"Branch","name":"how large","box":"random","set":{"from":0.63,"to":1.17},"at":[946,1104]}
+{"in":"Branch","name":"how many","box":"get:Branches","at":[384,116]}
+{"in":"Branch","name":"how much shorter","box":"random","set":{"from":0.624,"to":0.936},"at":[1036,448]}
+{"in":"Branch","name":"how steep","box":"plus","from":{"a":"lean","b":"a bit steeper"},"at":[1050,366]}
+{"in":"Branch","name":"is second","box":"minus","set":{"b":1},"from":{"a":"twigs.number"},"at":[566,816]}
+{"in":"Branch","name":"leaf","box":"get:Leaf","at":[1104,816]}
+{"in":"Branch","name":"leaf lean","box":"random","set":{"from":0,"to":60},"at":[954,1024]}
+{"in":"Branch","name":"leaf length","box":"times","from":{"a":"begin.Length","b":"how large"},"at":[1078,960]}
+{"in":"Branch","name":"leaf place","box":"turn","from":{"around":"leaf side","from":"on the twig","tilt":"leaf lean"},"at":[1078,856]}
+{"in":"Branch","name":"leaf side","box":"plus","from":{"a":"other side","b":"anywhere"},"at":[954,942]}
+{"in":"Branch","name":"leaf width","box":"times","set":{"b":11},"from":{"a":"begin.Thick"},"at":[1078,1040]}
+{"in":"Branch","name":"lean","box":"get:Lean","at":[936,404]}
+{"in":"Branch","name":"leaves","box":"make-block","from":{"at":"leaf place","long":"leaf length","material":"leaf","thick":"leaf width"},"at":[1078,656]}
+{"in":"Branch","name":"metres out","box":"times","from":{"a":"begin.Length","b":"how far out"},"at":[816,816]}
+{"in":"Branch","name":"metres up","box":"times","from":{"a":"begin.Length","b":"how far up"},"at":[912,160]}
+{"in":"Branch","name":"on the branch","box":"go","from":{"from":"begin.Place","up":"metres up"},"at":[1036,160]}
+{"in":"Branch","name":"on the twig","box":"go","from":{"from":"begin.Place","up":"metres out"},"at":[940,816]}
+{"in":"Branch","name":"one less","box":"minus","set":{"b":1},"from":{"a":"begin.Levels left"},"at":[1174,424]}
+{"in":"Branch","name":"other side","box":"times","set":{"b":180},"from":{"a":"is second"},"at":[816,898]}
+{"in":"Branch","name":"others","box":"minus","set":{"b":1},"from":{"a":"how many"},"at":[534,240]}
+{"in":"Branch","name":"part of the way","box":"divided-by","from":{"a":"before","b":"others"},"at":[658,160]}
+{"in":"Branch","name":"shorter","box":"times","from":{"a":"begin.Length","b":"how much shorter"},"at":[1174,264]}
+{"in":"Branch","name":"thinner","box":"times","set":{"b":0.62},"from":{"a":"begin.Thick"},"at":[1174,344]}
+{"in":"Branch","name":"to which side","box":"plus","from":{"a":"evenly around","b":"a bit aside"},"at":[1050,284]}
+{"in":"Branch","name":"twigs","box":"repeat","set":{"times":2},"at":[384,540],"then":{"each":"leaves"}}
+{"in":"Branch","name":"wood","box":"make-block","from":{"at":"begin.Place","long":"begin.Length","material":"bark","thick":"begin.Thick"},"at":[126,0],"then":"goes on"}

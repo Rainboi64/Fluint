@@ -29,8 +29,8 @@ internal static class Pictures
             File.Copy(file, target, true);
         }
 
-        Directory.CreateDirectory(Path.Combine(lab.Workspace.ProjectFolder, "flows"));
-        File.Copy(Path.Combine(AppContext.BaseDirectory, "samples", "flows", "tree.flow"), Path.Combine(lab.Workspace.ProjectFolder, "flows", "tree.flow"), true);
+        Directory.CreateDirectory(Path.Combine(lab.Workspace.ProjectFolder, "scripts"));
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "samples", "scripts", "leafy-tree.script"), Path.Combine(lab.Workspace.ProjectFolder, "scripts", "tree.script"), true);
 
         New();
         lab.Do(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "levels", "two-rooms.json")));
@@ -39,10 +39,10 @@ internal static class Pictures
 
         New();
         lab.Do("""
-               [{"op":"grow","flow":"tree","name":"oak","position":[0,0,0],"seed":3},
-                {"op":"grow","flow":"tree","name":"same","position":[7,0,1],"seed":3,"rotation":[0,70,0]},
-                {"op":"grow","flow":"tree","name":"leaning","position":[-6,0,-1],"seed":5,"rotation":[0,20,25]},
-                {"op":"grow","flow":"tree","name":"wall","position":[0,0,-8],"seed":9,"settings":{"leaf":"brick","bark":"planks","height":9}},
+               [{"op":"grow","script":"tree","name":"oak","position":[0,0,0],"seed":3},
+                {"op":"grow","script":"tree","name":"same","position":[7,0,1],"seed":3,"rotation":[0,70,0]},
+                {"op":"grow","script":"tree","name":"leaning","position":[-6,0,-1],"seed":5,"rotation":[0,20,25]},
+                {"op":"grow","script":"tree","name":"wall","position":[0,0,-8],"seed":9,"settings":{"Leaf":"brick","Bark":"planks","Height":9}},
                 {"op":"create_box","name":"block","min":[2,0,3],"max":[3,1,4],"material":"stone"}]
                """);
         Grow();

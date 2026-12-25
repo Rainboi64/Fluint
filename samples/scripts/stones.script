@@ -1,0 +1,19 @@
+{"fluint_script":1,"about":"Stones that lie scattered in an area, a little sunk into whatever is there."}
+{"variable":"Every","type":"number","default":1,"setting":true,"min":0.05,"max":100,"about":"How far they are apart, in metres."}
+{"variable":"Size","type":"number","default":0.5,"setting":true,"min":0.01,"max":100,"about":"How large they are, in metres."}
+{"variable":"Stone","type":"text","default":"stone","setting":true}
+{"name":"a bit crooked","box":"random","set":{"from":-18,"to":18},"at":[692,280]}
+{"name":"area","box":"grow-from-area","at":[0,0],"then":"each place"}
+{"name":"around","box":"random","set":{"from":0,"to":360},"at":[694,200]}
+{"name":"crooked","box":"turn","from":{"around":"around","from":"on the ground.place","tilt":"a bit crooked"},"at":[818,200]}
+{"name":"each place","box":"for-each","from":{"called":"its square","list":"scattered"},"at":[410,0],"then":{"each":"is there ground"}}
+{"name":"every","box":"get:Every","at":[158,138]}
+{"name":"height","box":"times","from":{"a":"size","b":"how high"},"at":[818,302]}
+{"name":"how high","box":"random","set":{"from":0.28,"to":1.12},"at":[686,360]}
+{"name":"is there ground","box":"if","from":{"is":"on the ground.found"},"at":[562,0],"then":{"yes":"stone"}}
+{"name":"its square","box":"square-name","from":{"every":"every","place":"each place.item"},"at":[410,138]}
+{"name":"on the ground","box":"on-surface","set":{"lift":-0.08,"upright":true},"from":{"at":"each place.item"},"at":[562,94]}
+{"name":"scattered","box":"points-in-area","from":{"every":"every","points":"area.points"},"at":[262,138]}
+{"name":"size","box":"get:Size","at":[722,160]}
+{"name":"stone","box":"make-block","from":{"at":"crooked","long":"height","material":"what","thick":"size"},"at":[818,0]}
+{"name":"what","box":"get:Stone","at":[838,160]}

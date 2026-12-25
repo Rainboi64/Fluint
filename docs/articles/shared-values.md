@@ -121,7 +121,7 @@ Values, grids and cells are lines like all others, and no objects:
 
 ## Speed
 
-One beat for **1000 × 1000 cells** with numbers, in milliseconds, on a Mac with 10 cores. "All cores" are 4, because tests get no more. `FLUINT_FLOW_SPEED=1 fluint-queue --alone dotnet test tests/Fluint.Scripts.Tests -c Release --filter SharedValues` measures again.
+One beat for **1000 × 1000 cells** with numbers, in milliseconds, on a Mac with 10 cores. "All cores" are 4, because tests get no more. `FLUINT_SPEED=1 fluint-queue --alone dotnet test tests/Fluint.Scripts.Tests -c Release --filter SharedValues` measures again.
 
 | | 1 core | all cores |
 |---|---|---|

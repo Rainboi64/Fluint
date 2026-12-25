@@ -15,6 +15,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
+using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Scripts.Commands;
 
@@ -398,5 +399,63 @@ public sealed class ScriptTell(LevelWorkspace? workspace = null, IScriptRunner? 
 
         [Parameter("The name of an object, or of a copy of a prefab with everything in it. Left out, all scripts.")]
         public string? To { get; init; }
+    }
+}
+
+[Command("script-from-flow", "Turns flows from before there were scripts into scripts. The old file stays beside the new one. Living things that grew from it grow from the script, with everything that was changed by hand. " +
+                             "Says box by box what could not be turned over.", Access = CommandAccess.Write)]
+public sealed class ScriptFromFlow(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IRunPlayer? player = null, IOldFlows? flows = null, IVirtualFileSystem? project = null)
+    : ScriptCommand<ScriptFromFlow.Arguments>(workspace, runner, player)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        var known = flows ?? throw Missing(nameof(IOldFlows));
+        if (arguments.Flow != null)
+        {
+            var one = known.Convert(OldFlowFiles.PathFor(arguments.Flow), Context.Caller);
+            return Answer(one, TextOf(one));
+        }
+
+        var (results, failed) = (new List<OldFlowResult>(), new List<string>());
+        foreach (var file in OldFlowFiles.In(project ?? throw Missing(nameof(IVirtualFileSystem))).ToList())
+        {
+            try
+            {
+                results.Add(known.Convert(file.Path, Context.Caller));
+            }
+            catch (LevelEditException exception)
+            {
+                failed.Add($"{file.Path}: {exception.Message} {exception.Hint}".TrimEnd());
+            }
+        }
+
+        return Answer(new { Flows = results, NotTurnedOver = failed }, results.Count + failed.Count == 0 ? "There are no old flows in the project." : string.Join('\n', [.. results.Select(TextOf), .. failed]));
+    }
+
+    private static string TextOf(OldFlowResult result)
+    {
+        var text = new StringBuilder($"{result.Flow} {(result.IsNew ? "is now" : "was already turned into")} {result.Script}. The old file is still there.");
+        if (result.Levels.Count > 0)
+        {
+            text.Append($" What grew from it grows from the script in {string.Join(", ", result.Levels)}.");
+        }
+
+        if (result.NotSaved.Count > 0)
+        {
+            text.Append($" Save {string.Join(", ", result.NotSaved)} to keep that.");
+        }
+
+        foreach (var problem in result.Problems)
+        {
+            text.Append($"\n  {(problem.Box.Length > 0 ? $"{problem.Box}: " : "")}{problem.Message}");
+        }
+
+        return text.ToString();
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The flow: \"life\" is flows/life.flow. Left out, all in the project.")]
+        public string? Flow { get; init; }
     }
 }

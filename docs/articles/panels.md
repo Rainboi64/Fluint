@@ -402,7 +402,7 @@ Opening, closing or moving a panel ends `OnlyViews`, so that the person sees wha
 | `workspace-save <name>`, `workspace-delete <workspace>` | Write | keeps this layout as a workspace, or forgets one |
 | `panel-open <panel>`, `panel-close <panel>` | Write | a panel comes back to where it was |
 | `panel-move <panel> <side> [beside]` | Write | `details right 3d`, `details tab objects`, `details float` |
-| `panel-show <place> <panel>` | Write | changes what a place shows: `2 front`, `details flow` |
+| `panel-show <place> <panel>` | Write | changes what a place shows: `2 front`, `details script` |
 | `panel-split <place> <side> [panel]` | Write | divides a place: `1 right 3d`. Without a panel both halves show the same |
 | `panel-alone [panel]` | Write | fills the space of the views with one, and brings all back |
 | `layout-only-views [on]` | Write | hides all panels that are not views for now, or shows them again |

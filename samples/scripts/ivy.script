@@ -1,0 +1,43 @@
+{"fluint_script":1,"about":"Something that creeps: every shoot looks for the nearest surface and lies down on it, so it climbs walls and goes around corners."}
+{"variable":"Bark","type":"text","default":"wood","setting":true}
+{"variable":"Leaf","type":"text","default":"leaves","setting":true}
+{"variable":"Levels","type":"whole","default":7,"setting":true,"min":1,"max":10,"about":"How many shoots follow each other."}
+{"variable":"Step","type":"number","default":0.45,"setting":true,"min":0.05,"max":10,"about":"How long a shoot is, in metres."}
+{"function":"Shoot","about":"One shoot with its leaves, and the two that go on from its end.","takes":[{"name":"Place","type":"place"},{"name":"Length","type":"number"},{"name":"Thick","type":"number"},{"name":"Levels left","type":"whole"}]}
+{"name":"foot","box":"grow-from-point","at":[0,0],"then":"shoot"}
+{"name":"levels","box":"get:Levels","at":[162,200]}
+{"name":"shoot","box":"call:Shoot","set":{"Thick":0.035},"from":{"Length":"step","Levels left":"levels","Place":"foot.place"},"at":[162,0]}
+{"name":"step","box":"get:Step","at":[174,160]}
+{"in":"Shoot","name":"a bit aside","box":"random","set":{"from":-50,"to":50},"at":[816,322]}
+{"in":"Shoot","name":"about as long","box":"random","set":{"from":0.8,"to":1.2},"at":[886,1292]}
+{"in":"Shoot","name":"aside","box":"turn","from":{"around":"to the side","from":"end","tilt":"lean"},"at":[1010,1004]}
+{"in":"Shoot","name":"bark","box":"get:Bark","at":[198,160]}
+{"in":"Shoot","name":"begin","box":"function","at":[0,0],"then":"wood"}
+{"in":"Shoot","name":"creep","box":"on-surface","set":{"lie":true},"from":{"at":"begin.Place"},"at":[126,200]}
+{"in":"Shoot","name":"end","box":"go","from":{"from":"creep.place","up":"begin.Length"},"at":[872,1004]}
+{"in":"Shoot","name":"goes on","box":"if","from":{"is":"has levels left"},"at":[442,540],"then":{"yes":"two"}}
+{"in":"Shoot","name":"green","box":"get:Leaf","at":[1106,160]}
+{"in":"Shoot","name":"half a turn","box":"times","set":{"b":180},"from":{"a":"two.number"},"at":[748,1004]}
+{"in":"Shoot","name":"half of the way","box":"divided-by","set":{"b":2},"from":{"a":"leaves before"},"at":[566,160]}
+{"in":"Shoot","name":"has levels left","box":"more-than","set":{"b":1},"from":{"a":"begin.Levels left"},"at":[442,636]}
+{"in":"Shoot","name":"how far along","box":"mix","set":{"a":0.2,"b":0.9},"from":{"by":"half of the way"},"at":[692,160]}
+{"in":"Shoot","name":"how large","box":"random","set":{"from":0.192,"to":0.448},"at":[942,448]}
+{"in":"Shoot","name":"leaf","box":"make-block","from":{"at":"leaf place","long":"leaf length","material":"green","thick":"leaf width"},"at":[1080,0]}
+{"in":"Shoot","name":"leaf lean","box":"random","set":{"from":45,"to":85},"at":[956,366]}
+{"in":"Shoot","name":"leaf length","box":"times","from":{"a":"begin.Length","b":"how large"},"at":[1080,302]}
+{"in":"Shoot","name":"leaf place","box":"turn","from":{"around":"leaf side","from":"on the shoot","tilt":"leaf lean"},"at":[1080,200]}
+{"in":"Shoot","name":"leaf side","box":"plus","from":{"a":"left and right","b":"a bit aside"},"at":[956,284]}
+{"in":"Shoot","name":"leaf width","box":"times","set":{"b":4},"from":{"a":"begin.Thick"},"at":[1080,384]}
+{"in":"Shoot","name":"lean","box":"random","set":{"from":0,"to":40},"at":[886,1212]}
+{"in":"Shoot","name":"leaves before","box":"minus","set":{"b":1},"from":{"a":"three.number"},"at":[442,160]}
+{"in":"Shoot","name":"left and right","box":"times","set":{"b":180},"from":{"a":"leaves before"},"at":[818,240]}
+{"in":"Shoot","name":"metres along","box":"times","from":{"a":"begin.Length","b":"how far along"},"at":[818,160]}
+{"in":"Shoot","name":"next length","box":"times","from":{"a":"begin.Length","b":"about as long"},"at":[1010,1108]}
+{"in":"Shoot","name":"on the shoot","box":"go","from":{"from":"creep.place","up":"metres along"},"at":[942,160]}
+{"in":"Shoot","name":"one less","box":"minus","set":{"b":1},"from":{"a":"begin.Levels left"},"at":[1010,1270]}
+{"in":"Shoot","name":"shoot","box":"call:Shoot","from":{"Length":"next length","Levels left":"one less","Place":"aside","Thick":"thinner"},"at":[1010,844]}
+{"in":"Shoot","name":"thinner","box":"times","set":{"b":0.93},"from":{"a":"begin.Thick"},"at":[1010,1188]}
+{"in":"Shoot","name":"three","box":"repeat","set":{"times":3},"at":[260,0],"then":{"after":"goes on","each":"leaf"}}
+{"in":"Shoot","name":"to the side","box":"minus","set":{"b":90},"from":{"a":"half a turn"},"at":[886,1130]}
+{"in":"Shoot","name":"two","box":"repeat","set":{"times":2},"at":[566,728],"then":{"each":"shoot"}}
+{"in":"Shoot","name":"wood","box":"make-block","from":{"at":"creep.place","long":"begin.Length","material":"bark","thick":"begin.Thick"},"at":[126,0],"then":"three"}

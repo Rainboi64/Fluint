@@ -488,7 +488,7 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
             }
             else
             {
-                blocks ??= BlockNumbers();
+                blocks ??= [.. world.All()];
                 Share(one, news, blocks.Length, BlocksPerPart, blocks);
             }
 
@@ -510,18 +510,6 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
                 parts.Add((one, from, _partsUsed));
             }
         }
-    }
-
-    private int[] BlockNumbers()
-    {
-        var all = world.All();
-        var numbers = new int[all.Count];
-        for (var i = 0; i < numbers.Length; i++)
-        {
-            numbers[i] = all.IdOf(i);
-        }
-
-        return numbers;
     }
 
     /// <summary>Runs an event for everything it is for, on as many cores as are worth it.</summary>
@@ -739,7 +727,7 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
         {
             for (var i = 0; i < part.Signals.Count; i++)
             {
-                part.Signals[i] = part.Signals[i] with { To = Known(part.Signals[i].To), From = Known(part.Signals[i].From) };
+                part.Signals[i] = part.Signals[i] with { To = Known(part.Signals[i].To), From = Known(part.Signals[i].From), About = Known(part.Signals[i].About) };
             }
         }
 
@@ -754,7 +742,7 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
         if (requests + parts.Sum(part => (long)part.Shows.Count) > limits.WaitingThings)
         {
             var most = parts.SelectMany(part => part.Requests.Select(request => request.Box).Concat(part.Shows.Select(show => show.Box))).GroupBy(name => name).MaxBy(group => group.Count())!.Key;
-            throw new ScriptException(most, $"More than {limits.WaitingThings} things would change at once.", "The limit is in the settings of flows.");
+            throw new ScriptException(most, $"More than {limits.WaitingThings} things would change at once.", RunLimits.Hint);
         }
 
         if (_pieces.Count + parts.Sum(part => (long)part.Pieces.Count) > limits.Pieces)
@@ -812,7 +800,7 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
         }
     }
 
-    /// <summary>Boxes that fill a cell each and are made of the same become larger boxes where they lie beside each other.</summary>
+    /// <summary>Boxes that cover a cell each and are made of the same become larger boxes where they lie beside each other.</summary>
     private List<WorldShape> Joined(List<WorldShape> shapes)
     {
         if (Grid?.Info is not { } grid)
@@ -820,13 +808,15 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
             return shapes;
         }
 
-        var full = new Vector3(grid.CellSize, grid.CellSize, grid.CellSize);
         var cells = new Dictionary<int, WorldShape>();
         var others = new List<WorldShape>();
         foreach (var shape in shapes)
         {
-            // Only the same values that the grid calculates, so nothing moves by a rounding error.
-            if (shape is { Prefab.Length: 0, Pose.Direction: 0 } && shape.Size == full && grid.CellAt(shape.Pose.Position) is var cell and >= 0 && grid.PoseOf(cell).Position == shape.Pose.Position)
+            // Only the same values that the grid calculates, so nothing moves by a rounding error. Those of another height can only lie beside each other.
+            var size = shape.Size;
+            if (shape is { Prefab.Length: 0, Pose.Direction: 0 } && size.X == grid.CellSize && size.Z == grid.CellSize && (size.Y == grid.CellSize || grid.Up == 1)
+                && grid.CellAt(new Vector3(shape.Pose.Position.X, shape.Pose.Position.Y - size.Y / 2 + grid.CellSize / 2, shape.Pose.Position.Z)) is var cell and >= 0
+                && grid.StandingIn(cell, size.Y) == shape.Pose.Position)
             {
                 cells[cell] = shape with { Pose = default };
             }
@@ -838,7 +828,7 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
 
         foreach (var box in grid.TakeBoxes(cells))
         {
-            var size = new Vector3(box.East, box.Up, box.South) * grid.CellSize;
+            var size = new Vector3(box.East * grid.CellSize, box.Up == 1 ? box.Value.Size.Y : box.Up * grid.CellSize, box.South * grid.CellSize);
             others.Add(box.Value with { Pose = new UprightPose(box.Corner + size * 0.5f, 0), Size = size });
         }
 
@@ -847,7 +837,7 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
 
     private void WriteElsewhere(int variable, int layer, List<ScriptPart> parts, ulong seedOfEnd)
     {
-        var writes = new List<FlowBatch>();
+        var writes = new List<CellBatch>();
         foreach (var part in parts)
         {
             if (part.Cells.TryGetValue(variable, out var output) && output.Count > 0)

@@ -15,7 +15,7 @@ using Xunit;
 
 namespace Fluint.Machines.Tests;
 
-/// <summary>The rules that keep every part of the machines replaceable. The flows and the levels have the same ones.</summary>
+/// <summary>The rules that keep every part of the machines replaceable. The scripts and the levels have the same ones.</summary>
 public class ArchitectureTests
 {
     private static readonly string[] Modules = ["Fluint.Machines.Runner", "Fluint.Machines.Engine", "Fluint.Machines.Bodies", "Fluint.Machines.Operations", "Fluint.Machines.Commands", "Fluint.Machines.Editor"];

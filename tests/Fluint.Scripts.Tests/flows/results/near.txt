@@ -1,0 +1,4 @@
+0 0 0 to 1 1 1 green counted crowd=1
+1.5 0 0 to 2.5 2 1 green counted crowd=1
+3 0 0 to 4 1 1 wood counted crowd=1
+9 0 9 to 10 1 10 wood counted crowd=0

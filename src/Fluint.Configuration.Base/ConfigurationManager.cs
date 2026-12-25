@@ -92,6 +92,7 @@ public class ConfigurationManager : IConfigurationManager
             }
 
             var path = GetFilePath(type);
+            TakeOver(type, path);
             var loaded = TryLoad(type, path, out var mayWriteDefaults);
 
             if (loaded is null)
@@ -159,6 +160,35 @@ public class ConfigurationManager : IConfigurationManager
         {
             return _configs.ContainsKey(typeof(T)) || File.Exists(GetFilePath(typeof(T)));
         }
+    }
+
+    /// <summary>Gives the file of a class that was called something else before its new name.</summary>
+    private void TakeOver(Type type, string path)
+    {
+        if (AttributeOf(type)?.FormerName is not { Length: > 0 } former || File.Exists(path))
+        {
+            return;
+        }
+
+        var before = Path.Combine(Path.GetDirectoryName(path)!, $"{former}.json");
+        if (!File.Exists(before))
+        {
+            return;
+        }
+
+        try
+        {
+            File.Move(before, path);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _pendingWarnings.Add($"The settings in '{before}' could not be moved to '{path}': {exception.Message}");
+        }
+    }
+
+    private static ConfigurationAttribute AttributeOf(Type type)
+    {
+        return type.GetCustomAttributes(false).OfType<ConfigurationAttribute>().FirstOrDefault();
     }
 
     /// <summary>
@@ -279,7 +309,7 @@ public class ConfigurationManager : IConfigurationManager
 
     private string GetFilePath(Type type)
     {
-        var location = type.GetCustomAttributes(false).OfType<ConfigurationAttribute>().FirstOrDefault()?.Location;
+        var location = AttributeOf(type)?.Location;
         return Path.Combine(_rootDirectory, location ?? string.Empty, $"{type.Name}.json");
     }
 

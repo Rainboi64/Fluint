@@ -14,7 +14,7 @@ using Fluint.Layer.Playing;
 
 namespace Fluint.Layer.Scripts;
 
-/// <summary>Checks scripts and starts them on levels. Once started, <see cref="IRunPlayer" /> pauses, steps and stops them like flows.</summary>
+/// <summary>Checks scripts and starts them on levels. Once started, <see cref="IRunPlayer" /> pauses, steps and stops them.</summary>
 [Initialization(InitializationMethod.Singleton)]
 public interface IScriptRunner : IModule
 {

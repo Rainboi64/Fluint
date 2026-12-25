@@ -24,68 +24,29 @@ using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Scripts.Playing;
 
-/// <summary>Runs a <see cref="Simulation" /> without objects until nothing happens any more, and gives back what has grown.</summary>
-public sealed class GrowthCalculator(ModulePacket packet, IFlowFormat format, ICellGridFactory grids, ICoreScheduler scheduler, IVirtualFileSystem? project = null,
-    IConfigurationManager? configuration = null, IScriptGrowth? scripts = null) : IGrowthCalculator, IModuleUser, IDisposable
+/// <summary>Lets a script happen without objects until nothing happens any more, and gives back what has grown.</summary>
+public sealed class GrowthCalculator(IConfigurationManager? configuration = null, IScriptGrowth? scripts = null) : IGrowthCalculator, IModuleUser, IDisposable
 {
     private static readonly TimeSpan ShowEvery = TimeSpan.FromMilliseconds(200);
 
-    private readonly FlowFinder _flows = new(packet, format, project, configuration);
     private readonly Lock _gate = new();
     private readonly HashSet<Calculation> _running = [];
     private int _holds;
 
     public string FingerprintOf(string path)
     {
-        if (ScriptFiles.IsScript(path))
-        {
-            return Scripts.FingerprintOf(path);
-        }
-
-        var types = _flows.Types;
-        var seen = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        var waiting = new Queue<string>([path]);
-        while (waiting.TryDequeue(out var next))
-        {
-            if (seen.ContainsKey(next))
-            {
-                continue;
-            }
-
-            var flow = _flows.Load(next);
-            seen.Add(next, Convert.ToHexString(SHA256.HashData(format.Write(flow))));
-            foreach (var box in flow.Boxes)
-            {
-                if (box.IsFlow)
-                {
-                    waiting.Enqueue(box.Node);
-                }
-                else
-                {
-                    // A new version of a module has another id, also when only the inside of a method was changed.
-                    seen[box.Node] = types.GetValueOrDefault(box.Node)?.Node.GetType() is { } type ? $"{type.FullName} {type.Module.ModuleVersionId}" : "";
-                }
-            }
-        }
-
-        var all = string.Join('\n', seen.Select(pair => $"{pair.Key} {pair.Value}"));
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(all)))[..16];
+        return Known(path).FingerprintOf(path);
     }
 
     public PropertyMap SettingsOf(string path)
     {
-        return ScriptFiles.IsScript(path) ? Scripts.SettingsOf(path) : _flows.Load(path).Settings;
+        return Known(path).SettingsOf(path);
     }
 
     public ImmutableArray<StrokeKind> TakesOf(string path)
     {
-        if (ScriptFiles.IsScript(path))
-        {
-            return Scripts.TakesOf(path);
-        }
-
-        var takes = _flows.Load(path).Takes;
-        return takes.Length > 0 ? takes : [StrokeKind.Point];
+        return Known(path).TakesOf(path) is { IsEmpty: false } takes ? takes
+            : throw new LevelEditException("script_grows_nothing", $"\"{path}\" has no event that grows something, such as \"grow-from-point\".", "Start it on the level with script-start instead.");
     }
 
     public GrowthResult Grow(GrowthStart start, Action<ImmutableArray<Piece>, double>? show, CancellationToken stopping)
@@ -104,10 +65,10 @@ public sealed class GrowthCalculator(ModulePacket packet, IFlowFormat format, IC
 
         try
         {
-            var limits = _flows.LimitsOf(start.Limits);
+            var limits = RunLimits.For(start.Limits, configuration);
 
             // A thread of its own: boxes in boxes need a large stack, and one that hangs must not hold up whoever waits for it.
-            new Thread(() => calculation.Run(limits, () => Prepare(start, limits, calculation.Token)), CoreScheduler.StackSize) { IsBackground = true, Name = "Growth" }.Start();
+            new Thread(() => calculation.Run(limits, () => Known(start.Script == null ? start.Path : null).Prepare(start, limits, calculation.Token)), CoreScheduler.StackSize) { IsBackground = true, Name = "Growth" }.Start();
             return calculation.Wait(limits);
         }
         finally
@@ -156,56 +117,12 @@ public sealed class GrowthCalculator(ModulePacket packet, IFlowFormat format, IC
         }
     }
 
-    private IScriptGrowth Scripts => scripts ?? throw new LevelEditException("not_loaded", $"This needs {nameof(IScriptGrowth)}, which no loaded module provides.");
-
-    private IGrowingSimulation Prepare(GrowthStart start, RunLimits limits, CancellationToken stopping)
+    /// <summary>What knows how a script grows.</summary>
+    /// <param name="path">Null for a script that is in no file.</param>
+    private IScriptGrowth Known(string? path)
     {
-        if (start.Script != null || ScriptFiles.IsScript(start.Path))
-        {
-            return Scripts.Prepare(start, limits, stopping);
-        }
-
-        var flow = start.Flow ?? _flows.Load(start.Path);
-        // Settings that the flow does not have any more are left alone: somebody may be in the middle of changing it.
-        flow = flow with { Settings = start.Settings.Where(setting => flow.Settings[setting.Key] != null).Aggregate(flow.Settings, (map, setting) => map.With(setting.Key, setting.Value)) };
-        CheckTakes(start, flow.Takes);
-        var plan = _flows.Compile(start.Path.Length == 0 ? null : start.Path, flow, limits, [], out var problems) ?? throw ScriptProblem.ToException("flow", start.Path, problems);
-        if (plan.Grows == null)
-        {
-            throw new LevelEditException("flow_grows_nothing", $"\"{start.Path}\" has no box that makes a piece of a living object, such as \"piece\".", "Start it on the level with flow-start instead.");
-        }
-
-        if (plan.Nodes.FirstOrDefault(node => node.RunsOnBeat) is { } beat)
-        {
-            throw new ScriptException(beat.Name, "It is called on every beat of a clock, so the object would never be fully grown.", "Give it a wire that says when.");
-        }
-
-        var simulation = new Simulation(new World([], []).For(1), plan.Flow.Grid is { } grid ? grids.Create(grid) : null, SeededDice.Mix(0x47524F57, (ulong)start.Seed), limits, scheduler,
-            limits.CoresFor(start.Cores), stopping) { GrownFrom = start.From, On = new GrowthSurface(start.On, stopping) };
-        simulation.Use(plan);
-        return simulation;
-    }
-
-    private static void CheckTakes(GrowthStart start, ImmutableArray<StrokeKind> takes)
-    {
-        var kind = start.From.Kind;
-        // An area does not mind that it also has a height.
-        if (takes.Length > 0 && !takes.Contains(kind) && !(kind == StrokeKind.Volume && takes.Contains(StrokeKind.Area)))
-        {
-            throw new LevelEditException("flow_takes", $"\"{start.Path}\" grows from {string.Join(" or ", takes.Select(NameOf))}, and this is {NameOf(kind)}.",
-                "Paint it another way, or use a flow that takes this.");
-        }
-
-        static string NameOf(StrokeKind kind)
-        {
-            return kind switch
-            {
-                StrokeKind.Point => "a point",
-                StrokeKind.Line => "a line",
-                StrokeKind.Area => "an area",
-                _ => "an area with a height"
-            };
-        }
+        return path != null && OldFlowFiles.IsFlow(path) ? throw new LevelEditException("old_flow", $"\"{path}\" is no script.", OldFlowFiles.Hint)
+            : scripts ?? throw new LevelEditException("not_loaded", $"This needs {nameof(IScriptGrowth)}, which no loaded module provides.");
     }
 
     /// <summary>Gives every piece a name of its own.</summary>
@@ -299,7 +216,7 @@ public sealed class GrowthCalculator(ModulePacket packet, IFlowFormat format, IC
                     if (_clock.Elapsed.TotalSeconds > limits.SecondsToGrow)
                     {
                         throw new ScriptException(simulation.Fullest ?? "", string.Create(CultureInfo.InvariantCulture, $"It was not fully grown after {limits.SecondsToGrow} seconds."),
-                            "Let it stop earlier. The limit is in the settings of flows.");
+                            $"Let it stop earlier. {RunLimits.Hint}");
                     }
 
                     Volatile.Write(ref _tickStarted, _clock.ElapsedMilliseconds);
@@ -317,9 +234,8 @@ public sealed class GrowthCalculator(ModulePacket packet, IFlowFormat format, IC
                 var pieces = Name(simulation.Pieces, same);
                 _grown = new GrowthResult(pieces, [.. same.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new ScriptProblem(pair.Key,
                     $"{pair.Value} of its pieces have the same name as another one. They get numbers, and what is changed by hand can jump to another piece when a setting changes.",
-                    "Let the box that sends several spaces give each one a name, for example with Named(\"floor\", 3).", false))])
+                    "Call the function that makes them by another name in each place, or use \"called\" of the loop.", false))])
                 {
-                    Wires = simulation.Wires(),
                     Asked = [.. simulation.Asked]
                 };
             }
@@ -351,7 +267,7 @@ public sealed class GrowthCalculator(ModulePacket packet, IFlowFormat format, IC
                 if (slow == null)
                 {
                     slow = new ScriptException(Running, string.Create(CultureInfo.InvariantCulture, $"One step took longer than {Math.Min(limits.SecondsPerTick, limits.SecondsToGrow)} seconds."),
-                        "The limit is in the settings of flows.");
+                        RunLimits.Hint);
                     _cancel.Cancel();
                     _ended.Wait(1000);
                 }

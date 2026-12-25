@@ -124,6 +124,21 @@ public sealed class Blocks : IScriptBoxes
             : new ScriptList<ScriptBlock>([.. Those(script, at, within, default, "", @class, others).Select(found => new ScriptBlock(found.Number))]);
     }
 
+    [ScriptBox("blocks-beside", "The objects around another one. It counts from the box around it, and not from its middle.", Output = "blocks")]
+    public static ScriptList<ScriptBlock> Beside(IScript script, ScriptBlock block, [Value("How far from its sides, in metres.", Min = 0.001, Unit = "m")] double within = 1,
+        [Value("Only those of this material. Empty for all.")] string material = "", [Value(OfClass)] string @class = "")
+    {
+        if (script.Find(block) is not { } middle)
+        {
+            return ScriptList<ScriptBlock>.Empty;
+        }
+
+        var reach = new Vector3((float)within, (float)within, (float)within);
+        var found = script.BlocksIn(new LevelBounds(middle.Bounds.Min - reach, middle.Bounds.Max + reach), block);
+        return material.Length == 0 && @class.Length == 0 ? found
+            : new ScriptList<ScriptBlock>([.. found.Where(other => script.Find(other) is { } one && (material.Length == 0 || one.Material == material) && (@class.Length == 0 || one.Class == @class))]);
+    }
+
     [ScriptBox("nearest-block", "The object whose middle is nearest to a place, or none.", Output = "block")]
     public static ScriptBlock Nearest(IScript script, [Value("Where to look.")] Pose at, [Value("How far around it, in metres.", Min = 0.001, Unit = "m")] double within = 10, [Value("Only those of this material. Empty for all.")] string material = "",
         [Value(OfClass)] string @class = "", [Value(Others)] bool others = false)

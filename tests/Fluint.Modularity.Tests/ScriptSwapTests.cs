@@ -61,9 +61,9 @@ public class ScriptSwapTests
             services.AddModule(typeof(LevelQueries));
             services.AddModule(typeof(SolidTriangulator));
         });
-        FlowSwapTests.Load(lab, "Fluint.Scripts.Playing");
-        FlowSwapTests.Load(lab, Engine);
-        FlowSwapTests.Load(lab, "Fluint.Scripts.Boxes");
+        GrowingSwapTests.Load(lab, "Fluint.Scripts.Playing");
+        GrowingSwapTests.Load(lab, Engine);
+        GrowingSwapTests.Load(lab, "Fluint.Scripts.Boxes");
         return lab;
     }
 
@@ -159,9 +159,9 @@ public class ScriptSwapTests
         var level = Start(lab);
         Until(() => Value(lab, level) == "3");
 
-        FlowSwapTests.Load(lab, Engine, "2"); // This checks that the old one is gone.
+        GrowingSwapTests.Load(lab, Engine, "2"); // This checks that the old one is gone.
 
-        Assert.Null(lab.Packet.GetSingleton<IRunPlayer>().GetStatus(level)); // As with flows, its runs end.
+        Assert.Null(lab.Packet.GetSingleton<IRunPlayer>().GetStatus(level)); // Its runs end with it.
         level = Start(lab);
         Until(() => Value(lab, level) == "3");
         lab.Packet.GetSingleton<IRunPlayer>().Stop(level);
@@ -172,7 +172,7 @@ public class ScriptSwapTests
     public void ScriptsOnObjectsGoOnWithTheNewBox_AndEndWithTheirEngine()
     {
         using var lab = CreateLab(new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-objects-").FullName));
-        FlowSwapTests.Load(lab, "Fluint.Machines.Runner");
+        GrowingSwapTests.Load(lab, "Fluint.Machines.Runner");
         lab.Swap(Box(3));
         lab.Packet.GetSingleton<IVirtualFileSystem>().Write("scripts/up.script", Encoding.UTF8.GetBytes("""
             {"fluint_script":1,"beat":0.1}
@@ -195,7 +195,7 @@ public class ScriptSwapTests
 
         foreach (var engine in new[] { Engine, "Fluint.Scripts.Playing" })
         {
-            FlowSwapTests.Load(lab, engine, "2"); // This checks that the old one is gone.
+            GrowingSwapTests.Load(lab, engine, "2"); // This checks that the old one is gone.
             lab.Packet.GetSingleton<ILevelRunner>().Update(level); // As every picture does.
             Assert.Equal(MotionState.Stopped, level.Motion.State);
             Assert.Equal(0, level.Motion.PoseOf(stone, Pose.Identity).Position.Y);
@@ -216,7 +216,7 @@ public class ScriptSwapTests
     public void SharedValuesStayWhenABoxIsReplaced_AndEndWithTheirEngine()
     {
         using var lab = CreateLab(new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-shared-").FullName));
-        FlowSwapTests.Load(lab, "Fluint.Machines.Runner");
+        GrowingSwapTests.Load(lab, "Fluint.Machines.Runner");
         lab.Swap(Box(3));
         foreach (var name in new[] { "a", "b" })
         {
@@ -243,7 +243,7 @@ public class ScriptSwapTests
         lab.Swap(Box(1));
         Assert.Equal((16, "16"), At(0.45)); // What was there is kept, and grows by the new box.
 
-        FlowSwapTests.Load(lab, Engine, "2"); // This checks that the old one is gone.
+        GrowingSwapTests.Load(lab, Engine, "2"); // This checks that the old one is gone.
         lab.Packet.GetSingleton<ILevelRunner>().Update(level);
         Assert.Null(level.Values.FieldOf("Water"));
         Assert.Null(level.Values.ValueOf("Sum"));
@@ -270,7 +270,7 @@ public class ScriptSwapTests
         Assert.Equal(1, Length());
         lab.Swap(Box(2));
         Assert.Equal(2, Length());
-        FlowSwapTests.Load(lab, Engine, "2");
+        GrowingSwapTests.Load(lab, Engine, "2");
         Assert.Equal(2, Length());
         Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
 

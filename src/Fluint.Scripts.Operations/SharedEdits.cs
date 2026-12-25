@@ -19,7 +19,7 @@ namespace Fluint.Scripts.Operations;
 /// <summary>What the operations for values of the level share.</summary>
 internal static class SharedEdits
 {
-    // More than this no script may have either, unless the settings of flows say so.
+    // More than this no script may have either, unless the settings of scripts say so.
     private const long MostCells = 16_777_216;
 
     public static string NameOf(string name, string what)

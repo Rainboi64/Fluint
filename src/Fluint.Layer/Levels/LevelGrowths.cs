@@ -62,13 +62,13 @@ public sealed class LevelGrowths
         }
     }
 
-    /// <summary>A seed that nothing with this flow has. Not by chance: an operation has to do the same when it is asked again.</summary>
-    public int NextSeed(string flow)
+    /// <summary>A seed that nothing with this script has. Not by chance: an operation has to do the same when it is asked again.</summary>
+    public int NextSeed(string script)
     {
         var last = 0;
         foreach (var row in _document.Registry.View<Grown>())
         {
-            last = row.Item1.Flow == flow && row.Item1.Seed < int.MaxValue ? Math.Max(last, row.Item1.Seed) : last;
+            last = row.Item1.Script == script && row.Item1.Seed < int.MaxValue ? Math.Max(last, row.Item1.Seed) : last;
         }
 
         return last + 1;

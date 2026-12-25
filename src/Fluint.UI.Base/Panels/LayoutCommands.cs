@@ -280,7 +280,7 @@ public sealed class PanelOpenCommand(IPanelLayout layout, IPanelHost host) : Lay
     }
 }
 
-[Command("panel-show", "Changes what one place on the screen shows, for example panel-show 2 front, or panel-show map.view#3 flow. A view keeps its id when " +
+[Command("panel-show", "Changes what one place on the screen shows, for example panel-show 2 front, or panel-show map.view#3 script. A view keeps its id when " +
                        "only its direction changes. A panel that can be open once moves there, and what was there is closed." + OnlyWhenAsked, Access = CommandAccess.Write)]
 public sealed class PanelShowCommand(IPanelLayout layout, IPanelHost host) : LayoutCommand<PanelShowCommand.Arguments>(layout, host)
 {

@@ -517,7 +517,7 @@ internal sealed class ActorRun : IDisposable
             {
                 if (actor.Simulation != null && (signal.To.IsNone || (actor.Who is { } who && (who.Number == signal.To.Number || who.Copies.Contains(signal.To.Number)))))
                 {
-                    actor.Simulation.Tell(signal with { From = SeenBy(actor, signal.From) }, now - actor.Born);
+                    actor.Simulation.Tell(signal with { From = SeenBy(actor, signal.From), About = SeenBy(actor, signal.About) }, now - actor.Born);
                 }
             }
         }
@@ -835,7 +835,7 @@ internal sealed class ActorRun : IDisposable
             }
             catch (OperationCanceledException)
             {
-                Fault = new ScriptProblem(Simulation!.Running ?? "", string.Create(CultureInfo.InvariantCulture, $"One step took longer than {run._limits.SecondsPerTick} seconds."), "The limit is in the settings of flows.");
+                Fault = new ScriptProblem(Simulation!.Running ?? "", string.Create(CultureInfo.InvariantCulture, $"One step took longer than {run._limits.SecondsPerTick} seconds."), RunLimits.Hint);
             }
             catch (ScriptException exception)
             {

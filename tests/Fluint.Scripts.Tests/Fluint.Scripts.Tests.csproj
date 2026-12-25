@@ -23,15 +23,15 @@
             Built before the tests but not referenced: the tests cannot name a class of a module, only ask for its
             contract, exactly like the program. The DLLs are put into a folder that the module loader scans.
         -->
-        <ProjectReference Include="..\..\src\Fluint.Flows.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>
         <ProjectReference Include="..\..\src\Fluint.Scripts.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>
         <ProjectReference Include="..\..\src\Fluint.Growing\Fluint.Growing.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>
         <ProjectReference Include="..\..\src\Fluint.Machines.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>
         <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>
-        <Content Include="..\..\samples\flows\*.flow;..\..\samples\scripts\*.script;..\..\samples\scripts\*.json" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="..\..\samples\scripts\*.script;..\..\samples\scripts\*.json" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
         <Content Include="..\..\samples\world\**\*.*" LinkBase="samples\world" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="flows\**\*" LinkBase="flows" CopyToOutputDirectory="PreserveNewest"/>
         <Content Include="..\..\samples\materials\materials\*.script" LinkBase="samples\materials" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
     <Target Name="CopyModules" AfterTargets="Build">

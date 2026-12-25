@@ -1,0 +1,12 @@
+{"fluint_flow":1,"about":"A chute drops parcels, and each slides along the floor until it is at the gate, which takes it in.","beat":0.05}
+{"name":"at the gate","box":"if","set":{"is":"at_least","than":1},"at":[460,240],"to":{"no":["look west.in"],"yes":["taken in.in"]}}
+{"name":"chute","box":"find","set":{"name":"chute"},"at":[230,20],"to":{"out":["drop.in"]}}
+{"name":"drop","box":"place","set":{"class":"parcel","depth":0.4,"height":0.3,"material":"cardboard","needs_room":false,"width":0.5},"at":[460,20]}
+{"name":"gate beside it","box":"neighbours","set":{"distance":0.35,"material":"green"},"at":[230,240],"to":{"out":["at the gate.in"]}}
+{"name":"look north","box":"turn","set":{"degrees":-90},"at":[1150,330],"to":{"out":["put it there.in"]}}
+{"name":"look west","box":"turn","set":{"degrees":90},"at":[690,330],"to":{"out":["slide.in"]}}
+{"name":"parcels","box":"find","set":{"class":"parcel"},"at":[20,240],"to":{"out":["gate beside it.in"]}}
+{"name":"put it there","box":"move","at":[1380,330]}
+{"name":"slide","box":"forward","set":{"distance":0.2},"at":[920,330],"to":{"out":["look north.in"]}}
+{"name":"taken in","box":"remove","at":[690,160]}
+{"name":"timer","box":"clock","set":{"seconds":0.3},"at":[20,20],"to":{"out":["chute.when"]}}

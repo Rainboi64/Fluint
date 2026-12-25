@@ -1,0 +1,6 @@
+{"fluint_flow":1,"beat":0.5}
+{"name":"any length","box":"random","set":{"from":0.4,"to":1.6},"at":[60,40],"to":{"out":["plank.in"]}}
+{"name":"begin","box":"start","at":[60,300],"to":{"out":["which way.in"]}}
+{"name":"plank","box":"piece","at":[300,40]}
+{"name":"tick","box":"clock","at":[60,170]}
+{"name":"which way","box":"if","at":[300,300]}

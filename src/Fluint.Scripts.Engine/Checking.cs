@@ -71,7 +71,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
         if (_boxes > limits.Boxes)
         {
-            Say("", $"It has {_boxes} boxes with those of its functions. At most {limits.Boxes} are allowed.", "The limit is in the settings of flows.");
+            Say("", $"It has {_boxes} boxes with those of its functions. At most {limits.Boxes} are allowed.", RunLimits.Hint);
         }
 
         if (HasErrors)
@@ -113,8 +113,9 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
         foreach (var box in unit.Groups.Values.SelectMany(group => group.Values).Where(box => box.IsKnown))
         {
-            pins[box.Label] = new ScriptBoxPins([.. box.Inputs.Select(input => input with { Type = NameOf(input.Type, box.Any), Choices = input.Choices?.ToArray() })],
-                [.. box.Outputs.Select(output => output with { Type = NameOf(output.Type, box.Any) })], [.. box.Then], box.Acts)
+            // Arrays, because an open script keeps them, and the list that [..] makes is a type of this module, which could never be replaced then.
+            pins[box.Label] = new ScriptBoxPins(box.Inputs.Select(input => input with { Type = NameOf(input.Type, box.Any), Choices = input.Choices?.ToArray() }).ToArray(),
+                box.Outputs.Select(output => output with { Type = NameOf(output.Type, box.Any) }).ToArray(), box.Then.ToArray(), box.Acts)
             {
                 Begins = box.Kind is CheckedKind.Event or CheckedKind.Function, Title = box.Method?.Info.Title, About = box.Method?.Info.About ?? ScriptOperations.Find(box.Box.Kind)?.About ?? ScriptSurfaces.Boxes.FirstOrDefault(known => known.Name == box.Box.Kind)?.About ?? ""
             };
@@ -235,7 +236,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
         if (isOwn && unit.Script.Grid is { } grid && grid.CellCount * Math.Max(1, layers) > limits.Cells)
         {
-            Say("", $"The grid has {grid.CellCount} cells with {layers} variables each. At most {limits.Cells} are allowed in all.", "Make it smaller, or the cells larger. The limit is in the settings of flows.");
+            Say("", $"The grid has {grid.CellCount} cells with {layers} variables each. At most {limits.Cells} are allowed in all.", $"Make it smaller, or the cells larger. {RunLimits.Hint}");
         }
     }
 
@@ -655,6 +656,12 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         var values = new List<InputState>();
         foreach (var input in box.Inputs)
         {
+            if (IsAboutTheRound(box, input))
+            {
+                // It is worked out in the round, so it can use what the box gives. All other inputs are known by now.
+                box.Types = isRight ? TypeState.Done : box.Types;
+            }
+
             if (ValueOf(box, input, any) is { } value)
             {
                 values.Add(value);
@@ -667,6 +674,11 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
         box.Values = [.. values];
         return isRight;
+    }
+
+    private static bool IsAboutTheRound(BoxState box, ScriptInput input)
+    {
+        return box is { Kind: CheckedKind.Operation, Operation: ScriptOperation.ForEach } && input.Name == ScriptOperationInfo.Called;
     }
 
     private static bool IsOpen(ScriptInput input)

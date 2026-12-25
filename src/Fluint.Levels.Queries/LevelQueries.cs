@@ -284,7 +284,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
             var from = document.Registry.TryGet<GrownFrom>(entity, out var own) ? own : GrownFrom.Point;
             info = info with
             {
-                Living = new LivingInfo(grown.Flow, grown.Seed, grown.Settings, from, growth.Pieces.Length, growth.IsGrowing ? Math.Round(growth.Progress, 2) : null,
+                Living = new LivingInfo(grown.Script, grown.Seed, grown.Settings, from, growth.Pieces.Length, growth.IsGrowing ? Math.Round(growth.Progress, 2) : null,
                     growth.Lost.Count > 0 ? [.. growth.Lost.Select(name => name.Path)] : null)
                 {
                     On = document.Registry.TryGet<GrownOn>(entity, out var on) && on.Things.Any(id => document.Registry.TryGetEntity(id, out _))

@@ -22,16 +22,16 @@ namespace Fluint.Levels.Operations;
 internal static class Living
 {
     /// <exception cref="LevelEditException">No loaded module has it.</exception>
-    public static IGrowthCalculator Need(this IGrowthCalculator? flows)
+    public static IGrowthCalculator Need(this IGrowthCalculator? calculator)
     {
-        return flows ?? throw new LevelEditException("nothing_grows", "Nothing can grow, because the module that calculates flows is not loaded.");
+        return calculator ?? throw new LevelEditException("nothing_grows", "Nothing can grow, because the module that lets scripts grow is not loaded.");
     }
 
     /// <summary>Some settings with others added or replaced. A value that is the default is not kept, so that a new default counts.</summary>
-    /// <exception cref="LevelEditException">The flow cannot be read, or has no such setting.</exception>
-    public static PropertyMap With(this IGrowthCalculator flows, string path, PropertyMap settings, PropertyMap added)
+    /// <exception cref="LevelEditException">The script cannot be read, or has no such setting.</exception>
+    public static PropertyMap With(this IGrowthCalculator calculator, string path, PropertyMap settings, PropertyMap added)
     {
-        var known = flows.SettingsOf(path);
+        var known = calculator.SettingsOf(path);
         foreach (var (name, value) in added)
         {
             if (known[name] is not { } usual)
@@ -124,7 +124,7 @@ internal static class Living
         // Somebody who has chosen a changed piece means the object it is in.
         entity = document.Registry.Has<ByHand>(entity) && document.GroupOf(entity) is { } thing ? thing : entity;
         return document.Registry.Has<Grown>(entity) ? entity
-            : throw new LevelEditException("not_living", $"{document.NameOf(entity)} has not grown from a flow.", "Use grow to make something that has.");
+            : throw new LevelEditException("not_living", $"{document.NameOf(entity)} has not grown from a script.", "Use grow to make something that has.");
     }
 
     /// <summary>The living objects among these. A group stands for those in it, and a changed piece for the object it is in.</summary>
@@ -135,7 +135,7 @@ internal static class Living
         var things = context.FindMembers(references).Select(entity => registry.Has<ByHand>(entity) && document.GroupOf(entity) is { } thing ? thing : entity)
             .Where(registry.Has<Grown>).Distinct().ToList();
         return things.Count > 0 ? things
-            : throw new LevelEditException("not_living", $"There is nothing in {string.Join(", ", references)} that has grown from a flow.", "Use grow to make something that has.");
+            : throw new LevelEditException("not_living", $"There is nothing in {string.Join(", ", references)} that has grown from a script.", "Use grow to make something that has.");
     }
 
     /// <summary>The object that stands for a piece, made when there is none yet.</summary>
@@ -186,7 +186,7 @@ internal static class Living
         return name.Length <= 90 ? name : $"{thing[..Math.Min(thing.Length, 40)]}…{name[^45..]}";
     }
 
-    /// <summary>Gives a changed piece everything that it still got from the flow, so that it can be shaped like any other object.</summary>
+    /// <summary>Gives a changed piece everything that it still got from the script, so that it can be shaped like any other object.</summary>
     /// <returns>False when it is lost or removed and has no form.</returns>
     public static bool Materialise(this IEditContext context, Entity entity)
     {

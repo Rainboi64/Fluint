@@ -363,8 +363,8 @@ public class CutTests
     public void WhatHasGrownIsNotCut_AndSaysWhy()
     {
         using var map = new MapDriver();
-        map.Host.Project.Write("flows/tree.flow", File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "samples", "tree.flow")));
-        Assert.True(map.Host.Editor.ExecuteJson(map.Session, """{"op":"grow","flow":"tree","name":"oak","position":[0,0,0],"settings":{"levels":0}}""").Ok);
+        map.Host.Project.Write("scripts/tree.script", File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "samples", "leafy-tree.script")));
+        Assert.True(map.Host.Editor.ExecuteJson(map.Session, """{"op":"grow","script":"tree","name":"oak","position":[0,0,0],"settings":{"Levels":0}}""").Ok);
         Patient.Until(() => map.Document.Growths.Of(map.Document.IdOf(map.Document.FindByName("oak")[0])).Progress == 1, () => map.Frame());
 
         map.Session.Grid = new LevelGrid(0.05f, true);

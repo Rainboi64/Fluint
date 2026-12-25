@@ -88,9 +88,9 @@ public sealed class Events : IScriptBoxes
         return true;
     }
 
-    public static (ScriptBlock From, string Message, double Number) NewsOf(IScript script)
+    public static (ScriptBlock From, string Message, double Number, ScriptBlock About, Pose Place) NewsOf(IScript script)
     {
-        return script.Signal is { } news ? (news.From, news.Text, news.Number) : default;
+        return script.Signal is { } news ? (news.From, news.Text, news.Number, script.Find(news.About) == null ? ScriptBlock.None : news.About, news.Place) : (default, "", 0, default, Pose.Identity);
     }
 
     public static (ScriptBlock From, Pose Place, double Hard) TouchOf(IScript script)

@@ -383,7 +383,7 @@ public sealed class VirtualFileSystemTests : IDisposable
         Assert.Contains("/exports/\n", text);
         Assert.Contains("/.trash/\n", text);
         Assert.DoesNotContain('\r', text);
-        Assert.Contains("\n*.level text eol=lf\n*.prefab text eol=lf\n*.material text eol=lf\n*.flow text eol=lf\n*.script text eol=lf\n", File.ReadAllText(Path.Combine(_folder, ".gitattributes")));
+        Assert.Contains("\n*.level text eol=lf\n*.prefab text eol=lf\n*.material text eol=lf\n*.script text eol=lf\n", File.ReadAllText(Path.Combine(_folder, ".gitattributes")));
 
         File.WriteAllText(file, "mine");
         Write("prefabs/a.prefab");

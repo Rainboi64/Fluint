@@ -14,11 +14,11 @@ namespace Fluint.Tests;
 /// <summary>
 ///     How much work something is. How long it takes depends on what else the computer does, so a normal test run counts
 ///     instead, and never fails for a time. Times are checked when they are asked for, with the computer to itself:
-///     <c>FLUINT_FLOW_SPEED=1 fluint-queue --alone dotnet test tests/Fluint.Flows.Tests -c Release</c>.
+///     <c>FLUINT_SPEED=1 fluint-queue --alone dotnet test tests/Fluint.Scripts.Tests -c Release</c>.
 /// </summary>
 internal static class Measured
 {
-    public static bool IsAsked => Environment.GetEnvironmentVariable("FLUINT_FLOW_SPEED") == "1";
+    public static bool IsAsked => Environment.GetEnvironmentVariable("FLUINT_SPEED") == "1";
 
     /// <summary>What this thread asked the memory for. The same on every computer, but for a little that .NET needs itself.</summary>
     public static long Bytes(Action action)

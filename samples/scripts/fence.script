@@ -1,0 +1,44 @@
+{"fluint_script":1,"about":"A fence along a line or around an area: a post at every step and at every corner, and rails between them that follow a slope."}
+{"variable":"Every","type":"number","default":2,"setting":true,"min":0.05,"max":100,"about":"How far the posts are apart, in metres."}
+{"variable":"Height","type":"number","default":1.1,"setting":true,"min":0.1,"max":100}
+{"variable":"Rails","type":"whole","default":2,"setting":true,"min":0,"max":20,"about":"How many rails are above each other."}
+{"variable":"Wood","type":"text","default":"wood","setting":true}
+{"function":"Fence","about":"Posts, and rails from each to the next.","takes":[{"name":"Points","type":"list of place"},{"name":"Closed","type":"truth"}]}
+{"function":"Ground","about":"One of the places, on the ground.","takes":[{"name":"Places","type":"list of place"},{"name":"Number","type":"whole"}],"gives":[{"name":"Place","type":"place"}]}
+{"name":"area","box":"grow-from-area","at":[0,0],"then":"fence around"}
+{"name":"fence","box":"call:Fence","set":{"Closed":false},"from":{"Points":"line.points"},"at":[152,150]}
+{"name":"fence around","box":"call:Fence","set":{"Closed":true},"from":{"Points":"area.points"},"at":[158,0]}
+{"name":"line","box":"grow-from-line","at":[0,150],"then":"fence"}
+{"in":"Fence","name":"along the slope","box":"look-at","from":{"from":"between","to":"next post"},"at":[1324,914]}
+{"in":"Fence","name":"begin","box":"function","at":[0,0],"then":"posts"}
+{"in":"Fence","name":"between","box":"mix","from":{"a":"this post","b":"next post"},"at":[1200,914]}
+{"in":"Fence","name":"every","box":"get:Every","at":[124,116]}
+{"in":"Fence","name":"gaps","box":"repeat","from":{"times":"how many gaps"},"at":[650,332],"then":{"each":"rails"}}
+{"in":"Fence","name":"height","box":"get:Height","at":[542,160]}
+{"in":"Fence","name":"how far up","box":"mix","set":{"a":0.35,"b":0.8},"from":{"by":"part of the way"},"at":[1200,1016]}
+{"in":"Fence","name":"how many","box":"count-items","from":{"list":"places"},"at":[376,116]}
+{"in":"Fence","name":"how many gaps","box":"choose","from":{"is":"begin.Closed","no":"one less","yes":"how many"},"at":[650,448]}
+{"in":"Fence","name":"metres up","box":"times","from":{"a":"height","b":"how far up"},"at":[1324,996]}
+{"in":"Fence","name":"next number","box":"plus","set":{"b":1},"from":{"a":"gaps.number"},"at":[950,914]}
+{"in":"Fence","name":"next post","box":"call:Ground","from":{"Number":"next number","Places":"places"},"at":[1076,996]}
+{"in":"Fence","name":"one less","box":"minus","set":{"b":1},"from":{"a":"how many"},"at":[526,448]}
+{"in":"Fence","name":"other rails","box":"minus","set":{"b":1},"from":{"a":"rails above"},"at":[950,1076]}
+{"in":"Fence","name":"part of the way","box":"divided-by","from":{"a":"rails before","b":"other rails"},"at":[1074,1076]}
+{"in":"Fence","name":"places","box":"points-along","set":{"corners":true},"from":{"closed":"begin.Closed","every":"every","points":"begin.Points"},"at":[228,116]}
+{"in":"Fence","name":"post","box":"make-block","set":{"thick":0.12},"from":{"at":"post place","long":"height","material":"wood"},"at":[526,0]}
+{"in":"Fence","name":"post place","box":"call:Ground","from":{"Number":"posts.number","Places":"places"},"at":[526,238]}
+{"in":"Fence","name":"posts","box":"repeat","from":{"times":"how many"},"at":[376,0],"then":{"after":"gaps","each":"post"}}
+{"in":"Fence","name":"rail","box":"make-block","set":{"thick":0.04},"from":{"at":"rail place","deep":"rail length","long":"rail height","material":"wood"},"at":[1448,732]}
+{"in":"Fence","name":"rail height","box":"times","set":{"b":0.1},"from":{"a":"height"},"at":[1462,1040]}
+{"in":"Fence","name":"rail length","box":"distance","from":{"a":"this post","b":"next post"},"at":[1462,1120]}
+{"in":"Fence","name":"rail place","box":"go","from":{"from":"along the slope","up":"metres up"},"at":[1448,914]}
+{"in":"Fence","name":"rails","box":"repeat","from":{"times":"rails above"},"at":[800,564],"then":{"each":"rail"}}
+{"in":"Fence","name":"rails above","box":"get:Rails","at":[800,680]}
+{"in":"Fence","name":"rails before","box":"minus","set":{"b":1},"from":{"a":"rails.number"},"at":[950,996]}
+{"in":"Fence","name":"this post","box":"call:Ground","from":{"Number":"gaps.number","Places":"places"},"at":[1076,914]}
+{"in":"Fence","name":"wood","box":"get:Wood","at":[548,200]}
+{"in":"Ground","name":"begin","box":"function","at":[0,0]}
+{"in":"Ground","name":"first","box":"item","set":{"number":1},"from":{"list":"begin.Places"},"at":[0,150]}
+{"in":"Ground","name":"on the ground","box":"on-surface","set":{"turn":false,"upright":true},"from":{"at":"one"},"at":[276,150]}
+{"in":"Ground","name":"one","box":"item","from":{"list":"begin.Places","number":"begin.Number","otherwise":"first"},"at":[152,150]}
+{"in":"Ground","name":"return","box":"return","from":{"Place":"on the ground.place"},"at":[452,150]}

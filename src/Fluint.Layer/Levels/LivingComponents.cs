@@ -15,21 +15,29 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Levels;
 
-// A living object is grown by a flow. The level has only the recipe; the pieces are in LevelGrowths and are never saved.
+// A living object is grown by a script. The level has only the recipe; the pieces are in LevelGrowths and are never saved.
 
-/// <summary>The object is alive: a flow grows it, again whenever this, the flow or a box in it changes.</summary>
-/// <param name="Flow">The file, for example <c>flows/tree.flow</c>.</param>
+/// <summary>The object is alive: a script grows it, again whenever this, the script or a box in it changes.</summary>
+/// <param name="Script">The file, for example <c>scripts/tree.script</c>.</param>
 /// <param name="Seed">Decides everything that is left to chance.</param>
-/// <param name="Settings">Those of the flow that are not left at their defaults.</param>
+/// <param name="Settings">Those of the script that are not left at their defaults.</param>
 [Component("fluint.grown")]
-public readonly record struct Grown(string Flow, int Seed, PropertyMap Settings)
+public readonly record struct Grown(string Script, int Seed, PropertyMap Settings)
 {
     // A file can leave out what a type says is always there.
-    public string Flow
+    public string Script
     {
         get => field ?? "";
         init;
-    } = Flow;
+    } = Script;
+
+    /// <summary>Levels from before there were scripts have the file under this name. It is only read, and never written.</summary>
+    [JsonPropertyName("flow")]
+    public string? FromBefore
+    {
+        get => null;
+        init => Script = value ?? Script;
+    }
 
     public PropertyMap Settings
     {
@@ -38,7 +46,7 @@ public readonly record struct Grown(string Flow, int Seed, PropertyMap Settings)
     } = Settings;
 }
 
-/// <summary>What a person can give a flow to grow from.</summary>
+/// <summary>What a person can give a script to grow from.</summary>
 public enum StrokeKind
 {
     Point,
@@ -53,7 +61,7 @@ public enum StrokeKind
 
 /// <summary>What it grows from, relative to its <see cref="Pose" />, so that moving it does not grow it again.</summary>
 /// <param name="Points">One point, the points of a line from its beginning to its end, or the corners of an area.</param>
-/// <param name="Height">How high it may become, in metres. 0 leaves that to the flow.</param>
+/// <param name="Height">How high it may become, in metres. 0 leaves that to the script.</param>
 /// <param name="IsLine">The points are a line and do not go around an area.</param>
 [Component("fluint.grown-from")]
 public readonly record struct GrownFrom(ImmutableArray<Vector3> Points, float Height, bool IsLine = false)
@@ -146,7 +154,7 @@ public readonly record struct GrownOnGone(ImmutableArray<GoneThing> Things)
 }
 
 /// <summary>
-///     All that a flow had asked about a thing before it was deleted. With the same answers it grows into the same form, also after
+///     All that a script had asked about a thing before it was deleted. With the same answers it grows into the same form, also after
 ///     the level was saved and opened. A new question gets the answer of the nearest old one.
 /// </summary>
 /// <param name="Id">The thing in <see cref="GrownOn" />.</param>

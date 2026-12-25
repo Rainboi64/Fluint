@@ -55,7 +55,7 @@ public sealed class FileSource : MapFindSource
             return seen.Look;
         }
 
-        var look = Look(_project, Text("find.flows", "Flows"), Text("find.scripts", "Scripts"));
+        var look = Look(_project, Text("find.scripts", "Scripts"));
         _seen = (revision, look);
         return look;
     }
@@ -90,7 +90,7 @@ public sealed class FileSource : MapFindSource
     }
 
     // The files are looked up by whoever searches first, on its thread: a project can have thousands of them.
-    private static Func<FindRequest, IReadOnlyList<Found>> Look(IVirtualFileSystem project, string flows, string scripts)
+    private static Func<FindRequest, IReadOnlyList<Found>> Look(IVirtualFileSystem project, string scripts)
     {
         var gate = new Lock();
         List<FileEntry>? files = null;
@@ -107,7 +107,7 @@ public sealed class FileSource : MapFindSource
                 var folder = FilePaths.FolderOf(file.Path);
                 return new Found(file.Path, file.Name, match.Score)
                 {
-                    Marked = match.Marked, Icon = Icons.Of(file), Note = folder.Length == 0 ? null : folder, Group = ScriptFiles.IsScript(file.Path) ? scripts : FlowFiles.IsFlow(file.Path) ? flows : null
+                    Marked = match.Marked, Icon = Icons.Of(file), Note = folder.Length == 0 ? null : folder, Group = ScriptFiles.IsScript(file.Path) ? scripts : null
                 };
             });
         };

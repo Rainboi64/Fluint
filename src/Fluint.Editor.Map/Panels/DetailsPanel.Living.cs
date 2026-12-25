@@ -17,10 +17,10 @@ using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map.Panels;
 
-// What has grown from a flow, and one piece of it.
+// What has grown from a script, and one piece of it.
 public sealed partial class DetailsPanel
 {
-    private (string Flow, long Project, PropertyMap Settings) _settingsOf = ("", -1, PropertyMap.Empty);
+    private (string Script, long Project, PropertyMap Settings) _settingsOf = ("", -1, PropertyMap.Empty);
 
     private void DrawLiving(IPanelUi ui, MapController map, string key, SceneObject thing)
     {
@@ -30,7 +30,7 @@ public sealed partial class DetailsPanel
         }
 
         var growth = map.Document.Growths.Of(thing.Id);
-        ui.Text(Text("details.living", "Has grown from {0}", grown.Flow), ThemeColor.Muted);
+        ui.Text(Text("details.living", "Has grown from {0}", grown.Script), ThemeColor.Muted);
         ui.Text(growth.IsGrowing ? Text("details.growing", "Growing, {0}", growth.Progress.ToString("0%", CultureInfo.InvariantCulture))
             : Text("details.pieces", "{0} pieces", growth.Pieces.Length), ThemeColor.Muted);
         foreach (var problem in map.Document.ContentOf(thing.Entity)?.Problems ?? [])
@@ -50,7 +50,7 @@ public sealed partial class DetailsPanel
             Run(map, new { op = "set_growth", objects = Selection, new_seed = true });
         }
 
-        var settings = SettingsOf(grown.Flow);
+        var settings = SettingsOf(grown.Script);
         if (settings.Count > 0)
         {
             ui.Heading(Text("details.settings", "Settings"));
@@ -134,7 +134,7 @@ public sealed partial class DetailsPanel
         }
     }
 
-    // The piece that was clicked inside of it or with Alt, and those that are not what the flow says.
+    // The piece that was clicked inside of it or with Alt, and those that are not what the script says.
     private void DrawChanges(IPanelUi ui, MapController map, SceneObject thing, Growth growth)
     {
         if (!DrawChosenPiece(ui, map))
@@ -152,7 +152,7 @@ public sealed partial class DetailsPanel
         }
 
         var changes = map.Document.MembersOf(thing.Entity).Count;
-        if (changes > 0 && ui.Button("bring_back_all", Text("details.bring_back_all", "Undo all changes by hand ({0})", changes), hint: Text("details.bring_back_all.hint", "All pieces grow as the flow says again, also those that were removed.")))
+        if (changes > 0 && ui.Button("bring_back_all", Text("details.bring_back_all", "Undo all changes by hand ({0})", changes), hint: Text("details.bring_back_all.hint", "All pieces grow as the script says again, also those that were removed.")))
         {
             Change(new { op = "bring_back_piece", @object = thing.Id.ToString() });
         }
@@ -248,18 +248,18 @@ public sealed partial class DetailsPanel
     }
 
     // Asked for on every frame, and it reads a file.
-    private PropertyMap SettingsOf(string flow)
+    private PropertyMap SettingsOf(string script)
     {
         var revision = project?.Revision ?? 0;
-        if (_settingsOf.Flow != flow || _settingsOf.Project != revision)
+        if (_settingsOf.Script != script || _settingsOf.Project != revision)
         {
             try
             {
-                _settingsOf = (flow, revision, flows?.SettingsOf(flow) ?? PropertyMap.Empty);
+                _settingsOf = (script, revision, calculator?.SettingsOf(script) ?? PropertyMap.Empty);
             }
             catch (LevelEditException)
             {
-                _settingsOf = (flow, revision, PropertyMap.Empty); // Said already by the object itself.
+                _settingsOf = (script, revision, PropertyMap.Empty); // Said already by the object itself.
             }
         }
 

@@ -122,7 +122,7 @@ internal sealed class Run(Board board, IScriptRunner runner, IRunPlayer player, 
     /// <summary>The run of this script that one steers: the one that was chosen, or else the last that goes on.</summary>
     private RunStatus? Find()
     {
-        _all = Level is not { } level ? [] : [.. player.GetAll(new RunTarget(level, Kind: Kind)).Where(status => string.Equals(status.Flow, Path, StringComparison.OrdinalIgnoreCase))];
+        _all = Level is not { } level ? [] : [.. player.GetAll(new RunTarget(level, Kind: Kind)).Where(status => string.Equals(status.Path, Path, StringComparison.OrdinalIgnoreCase))];
         return _all.FirstOrDefault(status => status.Name == board.View.Run) ?? _all.LastOrDefault(status => !status.HasEnded) ?? _all.LastOrDefault();
     }
 
@@ -312,7 +312,7 @@ internal sealed class Run(Board board, IScriptRunner runner, IRunPlayer player, 
 
     private void Grow(LevelDocument level)
     {
-        var result = levels!.ExecuteJson(SessionIn(level), $"{{\"op\":\"grow\",\"flow\":{JsonSerializer.Serialize(Path)},\"position\":[0,0,0]}}");
+        var result = levels!.ExecuteJson(SessionIn(level), $"{{\"op\":\"grow\",\"script\":{JsonSerializer.Serialize(Path)},\"position\":[0,0,0]}}");
         if (result.Error is { } error)
         {
             board.Say($"{error.Message} {error.Hint}".TrimEnd(), true);

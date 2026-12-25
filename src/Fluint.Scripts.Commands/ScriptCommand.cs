@@ -96,7 +96,7 @@ public abstract class ScriptCommand<TArguments>(LevelWorkspace? workspace, IScri
     {
         return new
         {
-            status.Name, Script = status.Flow, status.State, status.StartedBy, status.Time, status.Ticks, status.Seed, status.Speed, status.LastTick, status.Made, status.Changed, status.Removed, status.Problem,
+            status.Name, Script = status.Path, status.State, status.StartedBy, status.Time, status.Ticks, status.Seed, status.Speed, status.LastTick, status.Made, status.Changed, status.Removed, status.Problem,
             status.Changes, status.Rejected, status.Notes, status.Fingerprint, Events = status.Boxes, status.Variables
         };
     }
@@ -150,7 +150,7 @@ public abstract class ScriptCommand<TArguments>(LevelWorkspace? workspace, IScri
     // The name says it all as long as it is that of the file.
     private static string TitleOf(RunStatus status)
     {
-        return status.Flow.EndsWith($"/{status.Name}.script", StringComparison.OrdinalIgnoreCase) ? status.Flow : $"\"{status.Name}\" ({status.Flow})";
+        return status.Path.EndsWith($"/{status.Name}.script", StringComparison.OrdinalIgnoreCase) ? status.Path : $"\"{status.Name}\" ({status.Path})";
     }
 
     // As a finished JSON value it reaches every caller the same way, whatever serializer they use.

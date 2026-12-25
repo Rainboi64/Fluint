@@ -231,6 +231,12 @@ public interface IScript
         get;
     }
 
+    /// <summary>Whether the grid belongs to the level. Then one that is one cell high lies under everything, however high that is, as a ground does.</summary>
+    bool IsGridOfLevel
+    {
+        get;
+    }
+
     /// <summary>What a living thing grows from, or null on a level.</summary>
     GrownFrom? GrownFrom
     {

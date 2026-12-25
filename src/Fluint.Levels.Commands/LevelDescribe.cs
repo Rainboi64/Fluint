@@ -199,7 +199,7 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
             info.Group,
             info.Hidden,
             info.Prefab,
-            Flow = info.Living?.Flow,
+            Script = info.Living?.Script,
             info.Living?.Growing,
             info.Height,
             info.Piece,
@@ -215,7 +215,7 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
         var text = new StringBuilder();
         foreach (var info in objects)
         {
-            text.Append($"{info.Name} ({info.Kind.ToString().ToLowerInvariant()}{(info.Class == null ? "" : " " + info.Class)}{(info.Prefab == null ? "" : " of " + info.Prefab)}{(info.Height == null ? "" : $", as high as \"{info.Height}\"")}{(info.Living == null ? "" : " from " + info.Living.Flow + (info.Living.Growing is { } done ? string.Create(CultureInfo.InvariantCulture, $", growing, {done:0%}") : ""))}{(info.Piece == null ? "" : $" \"{info.Piece}\" of {info.Group}{(info.PieceState == null ? "" : ", " + info.PieceState)}")}{(info.Hidden == true ? ", hidden" : "")})");
+            text.Append($"{info.Name} ({info.Kind.ToString().ToLowerInvariant()}{(info.Class == null ? "" : " " + info.Class)}{(info.Prefab == null ? "" : " of " + info.Prefab)}{(info.Height == null ? "" : $", as high as \"{info.Height}\"")}{(info.Living == null ? "" : " from " + info.Living.Script + (info.Living.Growing is { } done ? string.Create(CultureInfo.InvariantCulture, $", growing, {done:0%}") : ""))}{(info.Piece == null ? "" : $" \"{info.Piece}\" of {info.Group}{(info.PieceState == null ? "" : ", " + info.PieceState)}")}{(info.Hidden == true ? ", hidden" : "")})");
             if (info.Bounds is { } box)
             {
                 text.Append($"  {Corners(box)}");

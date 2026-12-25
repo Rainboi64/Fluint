@@ -1,0 +1,10 @@
+{"fluint_flow":1,"about":"Moss that creeps over a floor from one corner to the next patch.","beat":0.5,"grid":{"size":[16,1,12],"at":[-4,0,3],"cell":0.25,"edge":"empty","layers":{"moss":"small"}},"settings":{"thick":0.05}}
+{"name":"all patches","box":"cells","at":[30,260],"to":{"out":["how green.in","moss around.in"]}}
+{"name":"first patch","box":"pattern","set":{"east":3,"rows":"#","south":2,"up":0},"at":[30,30],"to":{"out":["grows here.in"]}}
+{"name":"grows here","box":"write-cells","set":{"layer":"moss","value":1},"at":[1010,140]}
+{"name":"has some","box":"if","set":{"is":"more","than":0},"at":[520,260],"to":{"yes":["maybe.in"]}}
+{"name":"how green","box":"read-cells","set":{"layer":"moss"},"at":[270,480],"to":{"out":["patch.in"]}}
+{"name":"maybe","box":"chance","set":{"of":0.35},"at":[760,260],"to":{"yes":["grows here.in"]}}
+{"name":"moss around","box":"cells-around","set":{"layer":"moss"},"at":[270,260],"to":{"out":["has some.in"]}}
+{"name":"not connected","box":"random","at":[270,660],"to":{"out":["patch.in"]}}
+{"name":"patch","box":"cells-to-blocks","set":{"height":"$thick","material":"moss"},"at":[520,480]}

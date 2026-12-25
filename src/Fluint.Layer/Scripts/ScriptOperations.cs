@@ -69,6 +69,9 @@ public enum ScriptOperation
 /// <param name="Then">The names of the white outputs, for those that decide what comes next. Null for one that only calculates.</param>
 public sealed record ScriptOperationInfo(ScriptOperation Operation, string Name, string About, ImmutableArray<ScriptInput> Inputs, ImmutableArray<ScriptPin> Outputs, ImmutableArray<string>? Then = null)
 {
+    /// <summary>The input of a loop that says how a round is called.</summary>
+    public const string Called = "called";
+
     public bool OnlyCalculates => Then == null;
 }
 
@@ -274,7 +277,8 @@ public static class ScriptOperations
             ], [new ScriptPin("number", "whole", null, "Which round it is. The first is 1.")], ["each", "after"]),
         new(ScriptOperation.ForEach, "for-each", "Does something with everything in a list, one after the other.",
             [
-                new ScriptInput("list", "list of any", "The list.") { IsNeeded = true }
+                new ScriptInput("list", "list of any", "The list.") { IsNeeded = true },
+                new ScriptInput(ScriptOperationInfo.Called, "text", "A name for the round that is about this thing. Its chance and the names of its pieces come from that instead of its number, so they stay when others are added or gone. It can use what the round is about.") { Default = "\"\"" }
             ], [new ScriptPin("item", "any", null, "What it is about in this round."), new ScriptPin("number", "whole", null, "Which round it is. The first is 1.")], ["each", "after"]),
         new(ScriptOperation.Image, "image", "The colour of a picture at a place on a face. The picture goes on in all directions. Only for a surface.",
             [

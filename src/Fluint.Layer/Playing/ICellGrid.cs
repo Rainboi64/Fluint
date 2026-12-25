@@ -30,7 +30,7 @@ public enum GridLayerType
 /// <summary>A named layer of the grid, such as <c>heat</c>.</summary>
 public sealed record GridLayerInfo(string Name, GridLayerType Type);
 
-/// <summary>The grid of a flow: its size, where it is in the level, and its layers.</summary>
+/// <summary>The grid of a script: its size, where it is in the level, and its layers.</summary>
 /// <remarks>
 ///     This also says what the number of a cell means: first along x (east), then along z (south), then up. A grid that is
 ///     one cell thin in some direction is flat, and cells have no neighbours in that direction.
@@ -70,6 +70,13 @@ public sealed record CellGridInfo(int East, int Up, int South, Vector3 At, float
     {
         var (x, y, z) = CoordinatesOf(cell);
         return new UprightPose(new Vector3((float)(At.X + (x + 0.5) * CellSize), (float)(At.Y + (y + 0.5) * CellSize), (float)(At.Z + (z + 0.5) * CellSize)), 0);
+    }
+
+    /// <summary>The middle of something this high that stands on the floor of a cell.</summary>
+    public Vector3 StandingIn(int cell, float height)
+    {
+        var middle = PoseOf(cell).Position;
+        return height == CellSize ? middle : middle with { Y = (float)(At.Y + (double)CoordinatesOf(cell).Up * CellSize + height / 2.0) };
     }
 
     /// <summary>The cell this many steps away, or -1 when there is none.</summary>
@@ -205,7 +212,7 @@ public interface ICellGrid
     double Read(int layer, int cell);
 
     /// <summary>The values of many cells at once.</summary>
-    void Read(int layer, in FlowBatch cells, Span<double> values);
+    void Read(int layer, in CellBatch cells, Span<double> values);
 
     /// <summary>What is around each of these cells, without the cell itself. Fastest for a batch that is a range.</summary>
     /// <param name="layer">Which layer.</param>
@@ -214,7 +221,7 @@ public interface ICellGrid
     /// <param name="which">Which ones count.</param>
     /// <param name="reach">How many steps away they may be: 1 for those that touch it.</param>
     /// <param name="values">Gets the answer for each cell.</param>
-    void Around(int layer, in FlowBatch cells, CellsAround what, CellNeighbours which, int reach, Span<double> values);
+    void Around(int layer, in CellBatch cells, CellsAround what, CellNeighbours which, int reach, Span<double> values);
 }
 
 /// <summary>The grid as the engine uses it: it can also be written, between two ticks.</summary>
@@ -228,7 +235,7 @@ public interface ICellGridStore : ICellGrid
     /// <param name="writes">Cells with their new values. A number that is no cell is left out: it was outside of the grid.</param>
     /// <param name="seed">Another one for every tick.</param>
     /// <param name="run">Runs work on several cores. See <see cref="ICoreScheduler.Run" />, without the number of cores.</param>
-    void Write(int layer, IReadOnlyList<FlowBatch> writes, ulong seed, Action<int, Action<int, int>> run);
+    void Write(int layer, IReadOnlyList<CellBatch> writes, ulong seed, Action<int, Action<int, int>> run);
 
     /// <summary>All cells of a layer as bytes, in the order of their numbers and the byte order of this computer.</summary>
     byte[] Save(int layer);

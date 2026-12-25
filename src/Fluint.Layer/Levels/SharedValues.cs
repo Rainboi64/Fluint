@@ -32,7 +32,7 @@ namespace Fluint.Layer.Levels;
 [Component("fluint.grid")]
 public readonly record struct SharedGrid(string Name, int East, int Up, int South, Vector3 At, float Cell, bool Wraps = false)
 {
-    /// <summary>The same as flows and scripts have it, without layers.</summary>
+    /// <summary>The same as scripts have it, without layers.</summary>
     [JsonIgnore]
     public CellGridInfo Info => new(East, Up, South, At, Cell, Wraps, []);
 

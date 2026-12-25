@@ -116,7 +116,7 @@ internal sealed class SharedHub(LevelDocument document, ICellGridFactory grids, 
 
         if (grid != null && grid.CellCount > limits.Cells)
         {
-            return new ScriptProblem("", $"The grid \"{script.GridName}\" has {grid.CellCount} cells. At most {limits.Cells} are allowed.", "The limit is in the settings of flows.");
+            return new ScriptProblem("", $"The grid \"{script.GridName}\" has {grid.CellCount} cells. At most {limits.Cells} are allowed.", RunLimits.Hint);
         }
 
         var uses = SharedUses.Of(script);
@@ -749,12 +749,12 @@ internal sealed class HubView(SharedHub hub, HubValue value, CellGridInfo? other
         return Store.Read(layer, cell);
     }
 
-    public void Read(int layer, in FlowBatch cells, Span<double> values)
+    public void Read(int layer, in CellBatch cells, Span<double> values)
     {
         Store.Read(layer, cells, values);
     }
 
-    public void Around(int layer, in FlowBatch cells, CellsAround what, CellNeighbours which, int reach, Span<double> values)
+    public void Around(int layer, in CellBatch cells, CellsAround what, CellNeighbours which, int reach, Span<double> values)
     {
         Store.Around(layer, cells, what, which, reach, values);
     }

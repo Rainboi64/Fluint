@@ -57,7 +57,7 @@ internal sealed class ScriptPart
     } = [];
 
     /// <summary>What was set in other cells than the own one, by variable.</summary>
-    public Dictionary<int, FlowOutput> Cells
+    public Dictionary<int, CellWrites> Cells
     {
         get;
     } = [];
@@ -218,6 +218,8 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
 
     public CellGridInfo Grid => _run.Grid?.Info ?? throw Mistake("The script has no grid.", "Add one to its first line: \"grid\":{\"size\":[32,1,32],\"cell\":1}.");
 
+    public bool IsGridOfLevel => _program.Script.GridName.Length > 0;
+
     public GrownFrom? GrownFrom => _run.GrownFrom;
 
     public CancellationToken Stopping => _run.Stopping;
@@ -333,10 +335,10 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
 
         if (!Part.Cells.TryGetValue(variable, out var output))
         {
-            Part.Cells.Add(variable, output = new FlowOutput(_program.Script.Variables[variable].Name, FlowKind.Cell, _run.Limits.ThingsPerWire));
+            Part.Cells.Add(variable, output = new CellWrites(_program.Script.Variables[variable].Name, _run.Limits.ThingsPerWire));
         }
 
-        output.Send(cell, value);
+        output.Add(cell, value);
     }
 
     public void AddTo(int variable, int cell, double by)
@@ -352,7 +354,7 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
     {
         if (Left < 0)
         {
-            throw Mistake(string.Create(CultureInfo.InvariantCulture, $"It has gone on for {_steps} rounds and calls of functions in one run."), "Does it ever end? The limit is in the settings of flows.");
+            throw Mistake(string.Create(CultureInfo.InvariantCulture, $"It has gone on for {_steps} rounds and calls of functions in one run."), $"Does it ever end? {RunLimits.Hint}");
         }
 
         Stopping.ThrowIfCancellationRequested();
@@ -431,7 +433,7 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         if (_run.GrownFrom == null)
         {
             CheckCount(Part.Requests.Count, _run.Limits.WaitingThings);
-            Part.Requests.Add(new WorldRequest(WorldRequestKind.Place, Label, Shape: ToFlow(shape)));
+            Part.Requests.Add(new WorldRequest(WorldRequestKind.Place, Label, Shape: ToWorld(shape)));
             return NewBlocks.Of(Part.Index, Part.Requests.Count - 1) ?? throw Mistake("It makes too many things at once.", "Make them one after the other, or fewer larger ones.");
         }
 
@@ -488,12 +490,12 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         }
 
         CheckCount(Part.Shows.Count, _run.Limits.WaitingThings);
-        Part.Shows.Add((Label, ToFlow(shape)));
+        Part.Shows.Add((Label, ToWorld(shape)));
     }
 
     public ScriptException TooManyPieces(string box)
     {
-        return new ScriptException(box, $"It would grow more than {_run.Limits.Pieces} pieces.", "Let it split less often or stop earlier. The limit is in the settings of flows.");
+        return new ScriptException(box, $"It would grow more than {_run.Limits.Pieces} pieces.", $"Let it split less often or stop earlier. {RunLimits.Hint}");
     }
 
     private void CheckGrows()
@@ -526,12 +528,12 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         }
     }
 
-    private static WorldShape ToFlow(in ScriptShape shape)
+    private static WorldShape ToWorld(in ScriptShape shape)
     {
         var turn = shape.Place.Rotation;
         var direction = UprightPose.DirectionOf(turn);
 
-        // An upright block has no tilt to remember, and is the same as one that a flow makes.
+        // An upright block has no tilt to remember.
         return new WorldShape(new UprightPose(shape.Place.Position, direction), shape.Size, shape.Material, shape.Class, shape.NeedsRoom) { Turn = turn.X == 0 && turn.Z == 0 ? null : turn, Prefab = shape.Prefab };
     }
 
@@ -539,7 +541,7 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
     {
         if (count >= most)
         {
-            throw Mistake($"It wants more than {most} things at once.", "The limit is in the settings of flows.");
+            throw Mistake($"It wants more than {most} things at once.", RunLimits.Hint);
         }
 
         if ((count & 255) == 255)

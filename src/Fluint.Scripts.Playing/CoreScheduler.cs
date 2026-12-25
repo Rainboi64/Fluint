@@ -16,7 +16,7 @@ namespace Fluint.Scripts.Playing;
 /// <summary>Threads that wait for work and take the parts of it one after the other.</summary>
 /// <remarks>
 ///     They are not the threads of the thread pool: a box that hangs would keep those from everybody else, commands and the
-///     server for agents included. They end by themselves when there is nothing to do, so a program in which no flow runs has
+///     server for agents included. They end by themselves when there is nothing to do, so a program in which nothing runs has
 ///     none.
 /// </remarks>
 public sealed class CoreScheduler : ICoreScheduler, IDisposable
@@ -75,7 +75,7 @@ public sealed class CoreScheduler : ICoreScheduler, IDisposable
             for (; _waiting < helpers; _waiting++)
             {
                 // One that hangs in a box is no longer counted, so there are always enough.
-                new Thread(Help, StackSize) { IsBackground = true, Name = "Flow helper" }.Start();
+                new Thread(Help, StackSize) { IsBackground = true, Name = "Script helper" }.Start();
             }
 
             _wake.Release(helpers);

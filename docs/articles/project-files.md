@@ -7,7 +7,7 @@ house/
   .gitignore
   .gitattributes
   levels/house.level
-  flows/life.flow
+  scripts/life.script
   prefabs/door.prefab
   textures/brick.png
   chats/              what was said with agents, which they can read and not change
@@ -69,20 +69,20 @@ Agents cannot change anything in `chats`, however they try: every write, move an
 
 ## The Files panel
 
-Cmd+3 (Ctrl+3 on Windows and Linux) opens Files along the bottom. It shows what the project is made of as pictures: a level or a prefab as a small drawing, a flow as its boxes and wires, a material as it looks. Which folder they are in does not matter. A script has an icon. Files over 1 MB only have an icon, because reading them would hold up a frame.
+Cmd+3 (Ctrl+3 on Windows and Linux) opens Files along the bottom. It shows what the project is made of as pictures: a level or a prefab as a small drawing, a script as its boxes and wires, a material as it looks. Which folder they are in does not matter. Files over 1 MB only have an icon, because reading them would hold up a frame.
 
 | To | |
 |---|---|
 | open a level or a prefab | double click it. A level with unsaved changes asks first, as with File > Open |
 | place a prefab | drag it into a view. It becomes a [linked copy](prefabs.md) where it is let go, in one undo step |
-| see one kind | Levels, Scripts, Flows, Prefabs or Materials at the top. All shows them together |
+| see one kind | Levels, Scripts, Prefabs or Materials at the top. All shows them together |
 | see the folders | Folders at the top shows one folder at a time, with every file in it and the path above |
 | move something | in Folders, drag it onto a folder or onto a part of the path |
 | rename, delete, make a folder, find the folder of a file | a click with the right button. The ending of a file stays as it is |
 | find something | type a part of its name. The whole project is searched, files of other kinds too |
 | get rid of deleted files | Empty trash, in Folders. It is there when there is something in the trash |
 
-Esc puts back what is being dragged. Levels of an older version (`.fluint`) are grey and marked as old; they can still be opened.
+Esc puts back what is being dragged. Levels of an older version (`.fluint`) are grey and marked as old; they can still be opened. A `.flow` file of an older version is grey too: a double click makes [a script of it](old-flows.md), and the old file stays.
 
 The panel reads folders and pictures on other threads, so a folder with thousands of files does not hold up a frame. Changes made by Git or another program appear by themselves. Everything it does goes through the commands below, so the same rules hold, and an agent can use the panel as well, except for deleting and the trash.
 
@@ -92,7 +92,7 @@ The panel reads folders and pictures on other threads, so a folder with thousand
 |---|---|
 | `files [folder] --all` | lists files with their sizes, at most 300 |
 | `file-read <path> --from 1 --lines 500` | shows a text file, at most about 50,000 characters at once |
-| `file-write <path> <text>` | writes `.level`, `.flow`, `.script`, `.prefab`, `.material`, `.json`, `.txt`, `.md` or `.csv` |
+| `file-write <path> <text>` | writes `.level`, `.script`, `.prefab`, `.material`, `.json`, `.txt`, `.md` or `.csv` |
 | `file-move <from> <to>` | moves or renames, and brings back from the trash |
 | `file-delete <path>` | moves to the trash |
 | `folder-create <path>` | makes a folder, and those around it |
