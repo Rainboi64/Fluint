@@ -31,6 +31,45 @@ Four of them have a job:
 The selection, handles, grid, measures and what is being made are drawn over every look except Render in the same way. A click takes what
 is in front, and another click on the same spot takes the next thing behind it.
 
+## Cutting a view open
+
+![A house that is cut open](images/looks/cut.png)
+
+Any view can be **cut** by a plane, so that one sees inside. What is in front of the plane is gone from the picture and from clicks. The cut
+faces are closed. Each material has a hatching of its own, eight in all, and a little of its colour.
+
+| | |
+|---|---|
+| Cut the view that the mouse is in, and make it whole again | **C** (`map.section`), or **Cut open** in the menu **Look** of the view and in the menu **View** |
+| Another direction | **Cut across x**, **y** or **z** in the same menu |
+| Along a face | **Shift+C** (`map.section.face`) for the face under the mouse, or **Cut along the picked face** for one that is picked in Edit mode |
+| See the other half | **Cut away the other side** |
+| Move the plane | drag one of its arrows, or the words **Cut z 4 m** in the corner of the view to the right and left. It goes in steps of the grid, and the place is written beside the mouse. **Escape** puts it back |
+| From the console, and for agents | `map-cut 3d y 1.5` cuts the 3D view at a height of 1.5 metres, `--flip` cuts away the other side, `map-cut 3d off` ends it, and `map-cut` alone says where the views are cut |
+
+Where nothing else is said the plane goes through the middle of the selection, or of the level, and what is between it and you is cut away.
+
+The cut belongs to the view like its look: it is kept with the layout, undone with it, not in the level, and nobody else sees it. It works in
+every look and while the level plays. What moves is cut anew in every picture. What only touches the plane from the side that is cut away is gone.
+
+![The same in Render](images/looks/cut-render.png)
+
+In **Render** the cut faces have the darker colour of their material and no hatching. Light comes in where the level is open, so a room can be seen
+in the light of the sun without its roof. Such a view has shadows of its own. The arrows are only there while the mouse is near them.
+
+A solid has an inside, a surface such as a ground has none: of it there is only a line. The grid, and a block while it is being
+drawn, are not cut.
+
+## Hidden lines
+
+![Lines with hidden lines](images/looks/lines-hidden.png)
+
+In **Lines** the edges behind something can be shown thin and dashed: **Hidden lines** in the menu **Look**, or
+`map-look front lines --hidden`. It is off in the beginning, belongs to the view as well, and makes no difference in other looks.
+
+Lines draws no lines on what is round. Sides of one block that are turned by less than 24 degrees to each other count as round, so a pillar with 16 sides
+or more is smooth and one with six has its edges. Hidden lines still show all of them.
+
 ## The finished picture
 
 In **Render** there is only the level: no grid, axes, handles, outlines, edges, sizes or cursors of others, no marks of lights and joints, and
@@ -145,6 +184,9 @@ frame.DrawFaces(new FacePass
 
 `reflect_light()` is what Render itself uses. `FacePass.Which` draws only the solid faces or only those to look through.
 
+`frame.StyleSection` says what cut faces look like where the usual ones do not go with a look, as on the paper of Blueprint. The cutting is
+not a matter of the look: the passes get the level as it is left. `frame.ShowsHidden` tells whether the person wants to see hidden lines.
+
 A look says two things about itself in `ViewLook`. With `IsFinished = true` its views are finished pictures like Render. With
 `HasClearMarks = true` the marks of joints stand out in them like in Blueprint. Whatever a module draws over the views with `IMapOverlay` is
 absent in finished pictures by itself, except with `IsForFinished`; `IMapContext.IsFinished` and `HasClearMarks` tell which view is which.
@@ -200,5 +242,8 @@ Metal, at 3200 by 1800 points, with everything in view:
 
 Each of the four lamps with shadows adds about a quarter of a millisecond to Render on the whole screen. While a machine runs, their shadows are
 drawn anew for every picture: one engine with four lamps takes 4.3 instead of 1.5, fifty engines 13.5 instead of 5.8.
+
+While a view is not cut, cutting costs nothing. In a forest of 20,000 pieces, moving the plane takes the processor half a millisecond for each
+picture, and the graphics card is not busier than without a cut, because it draws less. `--times --cut` measures it.
 
 A view in which nothing changes is not drawn again and costs nothing.

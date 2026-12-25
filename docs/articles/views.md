@@ -9,6 +9,7 @@ Top, 3D, Front and Left.
 | Turn a view | click its name in the corner and choose **Top**, **Bottom**, **Front**, **Back**, **Left**, **Right** or **3D**. It goes on showing the same place |
 | Put something else there | **Another panel**, in the same menu. A panel has this menu too: on its tab, or on the short line that appears at its top while the mouse is there |
 | Change its look | **Look**, in the same menu |
+| See inside | **C** cuts the view open, see [Cutting a view open](view-looks.md#cutting-a-view-open) |
 | Another view | **Split right** or **Split below**. The new half begins with what the old one shows |
 | Close it | **Close**. One place always stays |
 | One for a moment | **Space**, or **Fill the space of the views** in the menu. The same again brings all back |
@@ -18,7 +19,7 @@ Top, 3D, Front and Left.
 Selection, tool, grid and what you are making belong to all views together: a block that you draw in one is seen in all others while you
 draw. A 3D view stays a 3D view, also when it looks straight along an axis.
 
-Which views there are, their directions, looks and cameras are part of your layout, and of a workspace that you save. A view remembers
+Which views there are, their directions, looks, cuts and cameras are part of your layout, and of a workspace that you save. A view remembers
 where it was in the last eight levels. Undo of the layout brings back a view that was closed or turned, but does not move cameras.
 
 A view costs time only when something in it changes. Otherwise its last picture is shown.
@@ -33,7 +34,8 @@ Every view has a number, which stays when it is turned. `map` lists them:
 | `map-camera <view>` | Write | moves the camera of one view |
 | `map-frame [objects] [--view <view>]` | Write | shows objects in one view or in all |
 | `map-screenshot [--view <view>]` | Write | a picture of what is on the screen |
-| `map-look [view] [look]` | Write | how a view draws the level; alone it lists all looks |
+| `map-look [view] [look] [--hidden]` | Write | how a view draws the level, and whether Lines shows hidden edges; alone it lists all looks |
+| `map-cut [view] [across] [at] [--flip]` | Write | cuts a view open with a plane, moves the plane, or makes the view whole again with `off`; alone it says where the views are cut |
 | `map-layout <views>` | Write | one view alone for a while, or `all` |
 
 A view is named by its number (`5`) or its direction (`front`, `3d`). With two of the same direction, the direction means the one that
@@ -45,6 +47,9 @@ was used last. `side`, as Left was called before, still works. Open, turn, divid
 `MapState.Views` has the views that are open, by id. A tool gets the `MapView` that the mouse is in and does not have to know how many
 there are: use `MapView.Id` to tell views apart, and `MapView.Direction`, `Right` and `Up` for everything about axes. A drag that starts
 in one view and goes on over another stays with the one it began in.
+
+`MapView.Section` is the plane at which a view is cut, or null. A tool that looks for things with the pickers of the editor finds only what is
+left. `MapViewInfo.Section` and `ShowsHidden` are what the person has chosen.
 
 `LevelView` is only a direction. Its names, also those from earlier versions, are in `LevelViews`.
 
