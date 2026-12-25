@@ -42,17 +42,33 @@ internal sealed class SurfaceBatch(IGraphicsFactory factory, MaterialTextures te
     }
 
     /// <summary>The materials of the grounds that are not hidden.</summary>
-    public IEnumerable<string> Materials => _grounds.Keys.Select(item => item.SurfaceMaterial).Distinct();
+    public IReadOnlyList<string> Materials
+    {
+        get;
+        private set;
+    } = [];
 
     /// <summary>Their borders.</summary>
     public IEnumerable<BlockBatch> LinesIn(ViewCut cut)
     {
-        return _grounds.Where(ground => cut.Sees(ground.Key.DrawnBounds.Min, ground.Key.DrawnBounds.Max)).Select(ground => ground.Value.Border);
+        foreach (var (item, ground) in _grounds)
+        {
+            if (cut.Sees(item.DrawnBounds.Min, item.DrawnBounds.Max))
+            {
+                yield return ground.Border;
+            }
+        }
     }
 
     /// <summary>Follows the level, once per frame.</summary>
     /// <returns>Whether anything was sent.</returns>
     public bool Update(MapScene scene, Palette palette)
+    {
+        return (_grounds.Count > 0 || scene.Surfaces.Count > 0) && Follow(scene, palette);
+    }
+
+    // Most levels have no ground, and this is asked for every picture.
+    private bool Follow(MapScene scene, Palette palette)
     {
         var changed = false;
         foreach (var gone in _grounds.Keys.Where(item => item.IsHidden || !scene.Surfaces.Contains(item)).ToList())
@@ -72,6 +88,11 @@ internal sealed class SurfaceBatch(IGraphicsFactory factory, MaterialTextures te
             var sent = ground.Update(item, scene.Document!, textures.SharedOf(item.SurfaceMaterial), palette, factory);
             Tiles += sent;
             changed |= sent > 0;
+        }
+
+        if (!Materials.ToHashSet(StringComparer.Ordinal).SetEquals(_grounds.Keys.Select(item => item.SurfaceMaterial)))
+        {
+            Materials = [.. _grounds.Keys.Select(item => item.SurfaceMaterial).Distinct()];
         }
 
         return changed;

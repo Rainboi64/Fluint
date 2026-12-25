@@ -314,7 +314,7 @@ internal sealed class LevelLight : IDisposable
 
         commands.End();
         _geometry.Things.DrawAllFaces(commands, () => Things(set.Boxes), () => Things(set.Others));
-        if (_geometry.Surfaces.Materials.Any())
+        if (_geometry.Surfaces.Materials.Count > 0)
         {
             Begin(_pipelines.Of(pass, true, true).Hand);
             commands.SetConstantBuffer(_surfaceConstants, 0);

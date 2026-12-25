@@ -42,11 +42,12 @@ public class ArchitectureTests
         var contracts = typeof(IMapTool).Assembly.GetExportedTypes()
             .Where(type => type.IsInterface && type.Namespace == typeof(IMapTool).Namespace && typeof(Fluint.Layer.IModule).IsAssignableFrom(type)).ToList();
         Assert.Contains(typeof(IMapTool), contracts);
+        var scripts = Assembly.LoadFrom(Path.Combine(AppContext.BaseDirectory, "base", "Fluint.Scripts.Panel.dll")); // Only loaded as a module, so nothing here refers to it.
         foreach (var contract in contracts)
         {
             Assert.NotNull(contract.GetCustomAttribute<InitializationAttribute>());
             // The editor itself, or a module that adds something to it.
-            Assert.Contains(Module.GetTypes().Concat(typeof(Fluint.Machines.Editor.JointTool).Assembly.GetTypes()),
+            Assert.Contains(Module.GetTypes().Concat(typeof(Fluint.Machines.Editor.JointTool).Assembly.GetTypes()).Concat(scripts.GetTypes()),
                 type => type is { IsClass: true, IsAbstract: false } && contract.IsAssignableFrom(type));
         }
     }

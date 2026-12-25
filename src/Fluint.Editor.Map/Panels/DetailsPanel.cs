@@ -698,9 +698,12 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             ui.Text(Snapping.Metres(box.Size));
         }
 
-        foreach (var details in _ofLevel.Value.Where(details => details.Knows(map.Document)))
+        foreach (var details in _ofLevel.Value)
         {
-            details.Draw(ui, map);
+            if (details.Knows(map.Document))
+            {
+                details.Draw(ui, map);
+            }
         }
 
         var keys = map.Keys;

@@ -136,6 +136,16 @@ public sealed class MapController : IMapContext
         set;
     }
 
+    /// <summary>
+    ///     The operations of all modules. Set by the window, which works them out only when a module has changed. Without it they are worked out again and again, which
+    ///     costs more with every operation there is.
+    /// </summary>
+    public Func<IReadOnlyList<OperationInfo>>? KnownOperations
+    {
+        get;
+        set;
+    }
+
     /// <summary>What modules show in the views whatever tool is active. Asked for on every frame, like the tools. Set by the window.</summary>
     public Func<IReadOnlyList<IMapOverlay>>? Overlays
     {
@@ -291,6 +301,11 @@ public sealed class MapController : IMapContext
     {
         get
         {
+            if (KnownOperations != null)
+            {
+                return KnownOperations();
+            }
+
             if (_operations.Count == 0)
             {
                 _operations = Editor.GetOperations();
@@ -683,7 +698,7 @@ public sealed class MapController : IMapContext
     public void Update(IInputManager input, double time, string? over, bool keyboard, GestureSnapshot fingers = default)
     {
         Message = Message with { Age = Message.Age + time };
-        if (_frame++ % OperationsRefresh == 0)
+        if (KnownOperations == null && _frame++ % OperationsRefresh == 0)
         {
             _operations = Editor.GetOperations();
         }

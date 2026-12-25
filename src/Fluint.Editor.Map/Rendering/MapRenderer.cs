@@ -625,7 +625,7 @@ internal sealed class MapRenderer : IDisposable
             if (step.Pass is { Shader: not null } pass)
             {
                 _lookPipelines.Of(pass, isFinished);
-                if (pass is FacePass && _geometry.Surfaces.Materials.Any())
+                if (pass is FacePass && _geometry.Surfaces.Materials.Count > 0)
                 {
                     _lookPipelines.Of(pass, isFinished, true);
                 }
@@ -962,7 +962,7 @@ internal sealed class MapRenderer : IDisposable
             {
                 Hand(null, batch => batch.DrawAll(_commands), part.Blocks.SelectMany(blocks => (SkinBatch[])[blocks.Plain, blocks.Skins]));
                 part.Things.DrawAllFaces(_commands, () => Things(set.Boxes, of), () => Things(set.Others, of));
-                if (part.Surfaces?.Materials.Any() == true)
+                if (part.Surfaces?.Materials.Count > 0)
                 {
                     Ground(part.Surfaces, null, null, default);
                 }
@@ -1011,7 +1011,7 @@ internal sealed class MapRenderer : IDisposable
                 target.IsMoving |= isSeen && script?.Shader.UsesTime == true;
             }
 
-            foreach (var material in part.Surfaces?.Materials.ToList() ?? [])
+            foreach (var material in part.Surfaces?.Materials ?? [])
             {
                 var texture = _geometry.SkinMaterials.Contains(material) ? _textures.Of(material) : none;
                 (set, begin, script) = (usual.Set, usual.Begin, null);
