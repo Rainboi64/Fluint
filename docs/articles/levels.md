@@ -76,6 +76,8 @@ A face stays the one face that was made, whatever its number of corners, also wh
 
 `move_elements`, `rotate_elements`, `scale_elements`, `extrude_faces` and `inset_faces` refuse what would collapse a solid, let it cross or touch itself or turn it inside out. In the map editor a person does the same with the mouse; see [Edit mode](edit-mode.md).
 
+`{"op": "round_edges", "object": "table", "faces": "up", "size": 0.05, "steps": 6}` rounds the rim of a table; `edges` names single edges, without both it is every edge, and with `steps` 1 it is a bevel. See [Round edges](edit-mode.md#round-edges).
+
 `SolidReport.IsPlanar` says whether all faces are flat, for calculations that need to know.
 
 ## Checking a level

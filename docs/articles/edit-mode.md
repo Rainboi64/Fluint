@@ -17,6 +17,7 @@ open, and nothing else happens.
 | G, R, S, then X, Y, Z or a number | move, turn, scale, exactly as with objects |
 | E | extrude: the picked faces come out along their normal, with new sides |
 | I | inset: a smaller face inside of each picked one |
+| O, or Cmd/Ctrl+B | round the picked edges, or all around the picked faces |
 | Drag something | move it: along the view, in 3D along the ground, or with an arrow along its axis |
 | Arrow keys | move by one grid step |
 
@@ -26,7 +27,7 @@ Duplicating, grouping and hiding are for whole objects and refused.
 
 Hold **Q** for these edits [around the mouse](wheel.md).
 
-G, R, S, E and I are also in the menu Edit. Each time is one undo step. A bent face stays one face; only `triangulate_faces` cuts it.
+G, R, S, E, I and O are also in the menu Edit. Each time is one undo step. A bent face stays one face; only `triangulate_faces` cuts it.
 
 ## Inside of a group
 
@@ -67,6 +68,28 @@ screen is out. **I** works the same way: the further the mouse goes, whichever w
 - E and I need faces. A block is closed, so a corner or an edge alone cannot come out of it, and the line at the bottom says so.
 - Pushing in a whole side, or pulling out a face beside a wall, is refused: the new sides would lie on the old ones. G moves
   the face instead. For a pit, press I first and then E with the inner face.
+
+## Round edges
+
+**O** makes edges round: the picked ones, all around the picked faces, or, outside of Edit mode, all edges of the selected block. Then the size
+follows the mouse. The further it goes, whichever way, the rounder. Scroll and digits set it too. A click or Enter ends it, Esc takes it back.
+
+- **The size is the radius**: the edge looks as if a ball of that size had rolled along it. At square edges that is also how far the faces beside it
+  become shorter.
+- **Steps** say how many flat parts an edge becomes. 1 is a bevel. More are round, and are shaded smoothly. Details has the number.
+- **Outer edges lose something, inner ones are filled up.** At a corner where several meet, the surface goes on. At a cube that is a part of a ball.
+- **What does not fit stops** at the largest size that does, and the text beside the mouse says so. There a face can be used up completely: a cube
+  whose edges are half as round as it is wide is a ball.
+- **An edge that ends in the middle of a row**, as when only one edge around the end of a cylinder is picked, gets a small upright wall there.
+- The faces keep their numbers, materials and images. A new face has the material of the larger face beside it.
+- A round face stays an ordinary face. It can be picked, cut, pulled out and exported.
+
+Refused are edges where the block is open (`open_edge`), edges that do not bend (`flat_edge`), blades (`too_sharp`), and more steps than fit
+into something tiny (`too_many_steps`).
+
+What is round is marked on the face: `SolidFace.Smooth`. Two faces that share a mark are one surface. `SolidShading` says from it where the surface looks at each
+corner. The views, the pictures and the exports all ask it, so they agree. The lines inside of a round surface are only drawn where they are its outline. In
+Edit mode all of them are there.
 
 ## Materials and images
 
@@ -121,6 +144,7 @@ deleted, by whomever, Edit mode ends with a message. What the block no longer ha
 map-edit crate --elements faces --pick up
 map-edit --by 0 0.5 0
 map-edit --inset 0.25
+map-edit --round 0.1 --steps 6
 map-edit --extrude -1
 map-edit --scale 0.5 1 0.5
 map-edit --rotate 45 --axis y
@@ -130,7 +154,7 @@ map-edit --leave
 
 `level-describe crate --geometry` gives the ids. The line at the bottom says who did what, with a button to take it back, and each change is one step in the
 undo history of the person. While the person is dragging, the command answers `busy`. To change a level without showing it,
-use `level-edit` with `move_elements`, `rotate_elements`, `scale_elements`, `extrude_faces` or `inset_faces`.
+use `level-edit` with `move_elements`, `rotate_elements`, `scale_elements`, `extrude_faces`, `inset_faces` or `round_edges`.
 
 ## Drawing blocks
 

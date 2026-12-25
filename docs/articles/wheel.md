@@ -19,14 +19,14 @@ press, move, let go, without waiting for the picture.
 | right | Cylinder | Resize | Resize | Resize |
 | down right | Stairs | Copy | | Pull out |
 | down | Brush | Material | | Material |
-| down left | Light | Cut | | Fit image |
+| down left | Light | Cut | Round (edges) | Fit image |
 | left | Arch | Group | | Inset |
 | up left | Wedge | Edit | | Delete |
 
 The same edit is always in the same place, so the hand can learn it. A place with nothing that fits stays empty; nothing else moves there.
 What does not work just now is faint, and says why.
 
-- **Move, Turn, Resize, Pull out and Inset** then follow the mouse, as after G, R, S, E and I. A click ends them, Esc takes them back.
+- **Move, Turn, Resize, Pull out, Inset and Round** then follow the mouse, as after G, R, S, E, I and O. A click ends them, Esc takes them back.
 - **Material** opens a list at the mouse. With faces picked it is for those only.
 - **Cut** takes the block tool. Draw on the block, then move or scroll into it; a click cuts.
 - **Edit** opens the block in [Edit mode](edit-mode.md).
@@ -64,12 +64,12 @@ An agent reads the same with `panel-wheel <panel>`. It does those things with th
 A module adds slices over the views with `IMapSlices`. The module scan finds it, and without the module they are gone:
 
 ```csharp
-public sealed class Bevel : IMapSlices
+public sealed class Measure : IMapSlices
 {
     public IReadOnlyList<WheelSlice> Of(IMapContext context)
     {
         return context.Session.Selection.Editing == ElementKind.Edges
-            ? [new WheelSlice("bevel", WheelPlace.DownRight, "Bevel", () => Begin(context))]
+            ? [new WheelSlice("measure", WheelPlace.DownRight, "Measure", () => Begin(context))]
             : [];
     }
 }
