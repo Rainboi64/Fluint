@@ -5,7 +5,9 @@
 //
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
@@ -29,7 +31,8 @@ internal sealed class World
     // What was done to an object, and what it was before. Only for those that a run has changed.
     private readonly Dictionary<int, Changed> _changed = [];
     private readonly SpatialIndex _index;
-    private readonly HashSet<string> _names;
+    private readonly Dictionary<string, int> _names;
+    private readonly ConcurrentDictionary<string, (LevelBounds Bounds, EntityClass? Class)> _prefabs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _nextName = new(StringComparer.Ordinal);
     private readonly List<FlowObject?> _objects;
 
@@ -37,12 +40,36 @@ internal sealed class World
     private readonly Dictionary<int, int> _maker = [];
     private readonly Dictionary<(int Run, string Key), SortedSet<int>> _madeBy = [];
     private readonly Dictionary<int, Tally> _tallies = [];
-    private (int[] Ids, FlowPose[] Poses)? _all;
+    private Tuple<int[], FlowPose[]>? _all; // One reference, because several may ask at once.
 
-    public World(IReadOnlyList<FlowObject> objects, IEnumerable<string> names)
+    // Several objects that move as one: the parts of each, and which of them are copies whose parts are known.
+    private readonly Dictionary<int, List<int>> _parts = [];
+    private readonly HashSet<int> _opened = [];
+
+    // Many threads look for things at once, and each needs a list for it.
+    private readonly ConcurrentBag<List<int>> _lists = [];
+    private readonly Dictionary<(int Copy, string Name), int> _inside = [];
+    private readonly Dictionary<int, string> _held = [];
+    private readonly bool _forgets;
+
+    /// <param name="objects">By number.</param>
+    /// <param name="names">All names that are taken in the level.</param>
+    /// <param name="forgets">Whether nobody will ask what each run did, because everything is put back at the end.</param>
+    public World(IReadOnlyList<FlowObject> objects, IEnumerable<string> names, bool forgets = false)
     {
+        _forgets = forgets;
         _objects = [.. objects];
-        _names = new HashSet<string>(names, StringComparer.Ordinal);
+        _names = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var name in names)
+        {
+            _names.TryAdd(name, -1); // Of groups and others that are no objects here.
+        }
+
+        foreach (var item in objects)
+        {
+            _names[item.Name] = item.Number;
+        }
+
         Alive = _objects.Count;
 
         var sizes = objects.Select(item => (double)Math.Max(item.Bounds.Size.X, item.Bounds.Size.Z)).Where(size => size > 0).Order().ToList();
@@ -70,9 +97,72 @@ internal sealed class World
 
     /// <summary>The world as one run sees it. Everything that is changed through it belongs to that run.</summary>
     /// <param name="run">Its number, from 1.</param>
-    public IFlowWorld For(int run)
+    /// <param name="copies">The copies of prefabs that it is in, from the outermost to the innermost.</param>
+    public IFlowWorld For(int run, ImmutableArray<int> copies = default)
     {
-        return new Seen(this, run);
+        return new Seen(this, run, copies.IsDefault ? [] : copies);
+    }
+
+    /// <summary>Adds an object that is there from the start, or a part of a copy.</summary>
+    /// <returns>Its number.</returns>
+    public int Add(Func<int, FlowObject> make)
+    {
+        var id = _objects.Count;
+        _objects.Add(null);
+        Put(id, make(id));
+        return id;
+    }
+
+    /// <summary>Makes objects the parts of another one: they move with it, and nobody meets the whole but only the parts.</summary>
+    /// <param name="whole">A group, or a copy of a prefab.</param>
+    /// <param name="parts">What is in it.</param>
+    /// <param name="isCopy">Whether only those inside can tell the parts apart.</param>
+    public void Bind(int whole, List<int> parts, bool isCopy)
+    {
+        if (_parts.TryAdd(whole, parts) && Find(whole) is { } item)
+        {
+            _index.Remove(whole, item.Bounds);
+            _all = null;
+        }
+
+        if (isCopy)
+        {
+            _opened.Add(whole);
+        }
+    }
+
+    /// <summary>What moves with an object, or null.</summary>
+    public IReadOnlyList<int>? PartsOf(int id)
+    {
+        return _parts.GetValueOrDefault(id);
+    }
+
+    /// <summary>Whether it is a copy whose parts are known one by one.</summary>
+    public bool IsOpened(int id)
+    {
+        return _opened.Contains(id);
+    }
+
+    /// <summary>Something else moves an object now, so nobody here can.</summary>
+    /// <param name="id">Which object.</param>
+    /// <param name="by">Who does, as in "The joint does".</param>
+    public void Hold(int id, string by)
+    {
+        _held[id] = by;
+    }
+
+    /// <summary>Puts an object where something else has moved it.</summary>
+    public void Follow(int id, Pose place)
+    {
+        if (Find(id) is { } item)
+        {
+            Put(id, Changed.Moved(item, MoveTo(id, place)));
+        }
+    }
+
+    private static FlowRequest MoveTo(int id, Pose place)
+    {
+        return new FlowRequest(FlowRequestKind.Move, "", id, new FlowPose(place.Position, FlowPose.DirectionOf(place.Rotation))) { Turn = place.Rotation };
     }
 
     /// <summary>What a run has done so far.</summary>
@@ -97,6 +187,34 @@ internal sealed class World
         return (uint)id < (uint)_objects.Count ? _objects[id] : null;
     }
 
+    /// <summary>The number of an object by its name, or -1.</summary>
+    public int Find(string name)
+    {
+        return _names.GetValueOrDefault(name, -1);
+    }
+
+    /// <summary>Makes a prefab known, so that copies of it can be made.</summary>
+    /// <param name="path">Its file.</param>
+    /// <param name="content">What is in it.</param>
+    public void Know(string path, PrefabContent content)
+    {
+        _prefabs[path] = (content.Pieces.Where(piece => !piece.IsHidden).Aggregate((LevelBounds?)null, (box, piece) => LevelBounds.Union(box, piece.Bounds())) ?? default, ClassOf(content));
+    }
+
+    /// <summary>What a copy is for those that see it as one object: what the first thing in it is that has a class.</summary>
+    public static EntityClass? ClassOf(PrefabContent? content)
+    {
+        foreach (var piece in content?.Pieces ?? [])
+        {
+            if (piece is { IsHidden: false, Role: { ClassName.Length: > 0 } role })
+            {
+                return role;
+            }
+        }
+
+        return null;
+    }
+
     /// <summary>Every object, for ports that get everything.</summary>
     private FlowBatch All()
     {
@@ -107,13 +225,18 @@ internal sealed class World
             var count = 0;
             foreach (var item in _objects)
             {
-                if (item != null)
+                if (item is { In: null } && (!_parts.ContainsKey(item.Number) || _opened.Contains(item.Number)))
                 {
                     (ids[count], poses[count++]) = (item.Number, item.Pose);
                 }
             }
 
-            _all = (ids, poses);
+            if (count < ids.Length)
+            {
+                (ids, poses) = (ids[..count], poses[..count]);
+            }
+
+            _all = Tuple.Create(ids, poses);
         }
 
         return new FlowBatch(FlowKind.Block, ids, null, poses, 0, 0, ids.Length);
@@ -218,14 +341,15 @@ internal sealed class World
             return;
         }
 
+        var isWhole = _parts.TryGetValue(id, out var parts);
         if (old == null || item == null || item.Place != old.Place || item.Pose != old.Pose || !item.Shape.Equals(old.Shape))
         {
-            if (old != null)
+            if (old != null && !isWhole)
             {
                 _index.Remove(id, old.Bounds);
             }
 
-            if (item != null)
+            if (item != null && !isWhole)
             {
                 _index.Add(id, item.Bounds);
             }
@@ -233,7 +357,28 @@ internal sealed class World
             _all = null;
         }
 
-        if (old?.Name != item?.Name)
+        if (isWhole)
+        {
+            foreach (var part in parts!)
+            {
+                if (Find(part) is { } own)
+                {
+                    // Where the part is seen from the whole stays the same.
+                    Put(part, item == null || old == null ? null : Changed.Moved(own, MoveTo(part, item.Place.ToWorld(old.Place.ToLocal(own.Place)))));
+                }
+            }
+        }
+
+        if ((old ?? item)!.In is { } copy)
+        {
+            // Of several with the same name the first counts, as long as it is there.
+            var key = (copy, (item ?? old)!.Name);
+            if (!_inside.TryGetValue(key, out var first) || first < 0 || first == id)
+            {
+                _inside[key] = item == null ? -1 : id;
+            }
+        }
+        else if (old?.Name != item?.Name)
         {
             if (old != null)
             {
@@ -242,7 +387,7 @@ internal sealed class World
 
             if (item != null)
             {
-                _names.Add(item.Name);
+                _names[item.Name] = id;
             }
         }
 
@@ -273,12 +418,18 @@ internal sealed class World
                 continue; // Another run has removed it in this moment.
             }
 
+            if (request.Kind == FlowRequestKind.Move && _held.TryGetValue(request.Block, out var by))
+            {
+                throw new FlowException(request.Box, $"\"{Find(request.Block)!.Name}\" cannot be moved. {by} already.", "Move something else, or let the script set the speed of the motor.");
+            }
+
             switch (request.Kind)
             {
                 case FlowRequestKind.Remove:
                     decision.Removed.Add(request.Block);
                     break;
                 case FlowRequestKind.Place:
+                    CheckPrefab(request.Box, request.Shape);
                     places.Add(new Candidate(WeightOf(seed, request), i, request));
                     break;
                 case FlowRequestKind.Show:
@@ -331,7 +482,11 @@ internal sealed class World
             else
             {
                 Note(run, new FlowRequest(FlowRequestKind.Remove, "", id));
-                tally.Touched.Add(id);
+                if (!_forgets)
+                {
+                    tally.Touched.Add(id);
+                }
+
                 tally.Removed++;
             }
 
@@ -347,7 +502,11 @@ internal sealed class World
 
             if (MakerOf(request.Block) != run)
             {
-                tally.Touched.Add(request.Block);
+                if (!_forgets)
+                {
+                    tally.Touched.Add(request.Block);
+                }
+
                 Note(run, request);
             }
             else if (_changed.ContainsKey(request.Block))
@@ -379,6 +538,11 @@ internal sealed class World
     // What a run did last to an object comes last, also when it did the same before.
     private void Note(int run, in FlowRequest request)
     {
+        if (_forgets)
+        {
+            return;
+        }
+
         if (!_changed.TryGetValue(request.Block, out var changed))
         {
             _changed.Add(request.Block, changed = new Changed { Before = _objects[request.Block] });
@@ -402,6 +566,7 @@ internal sealed class World
             print = AddTo(AddTo(print, item.Pose), item.Turn);
             print = Mix(Mix(print, item.Shape.Min), item.Shape.Max);
             print = FlowDice.Mix(print, item.ShapeDirection);
+            print = item.Prefab.Length == 0 ? print : FlowDice.Mix(print, item.Prefab);
             foreach (var (name, json) in item.Properties)
             {
                 print = FlowDice.Mix(FlowDice.Mix(print, name), json);
@@ -432,13 +597,22 @@ internal sealed class World
         return FlowDice.Mix(FlowDice.Mix(FlowDice.Mix(print, vector.X), vector.Y), vector.Z);
     }
 
-    private static FlowObject Make(in FlowShape shape, int number, string name, string by)
+    private FlowObject Make(in FlowShape shape, int number, string name, string by)
     {
-        return new FlowObject
+        var turn = shape.Turn ?? TurnOf(shape.Pose.Direction);
+        var item = new FlowObject
         {
-            Number = number, Name = name, MadeBy = by, Pose = shape.Pose, Material = shape.Material, Class = shape.Class,
-            Shape = new LevelBounds(shape.Size * -0.5f, shape.Size * 0.5f), Turn = shape.Turn ?? TurnOf(shape.Pose.Direction), ShapeTurn = shape.Turn == null ? null : Quaternion.Identity
+            Number = number, Name = name, MadeBy = by, Pose = shape.Pose, Material = shape.Material, Class = shape.Class, Properties = shape.Properties,
+            Shape = new LevelBounds(shape.Size * -0.5f, shape.Size * 0.5f), Turn = turn, ShapeTurn = shape.Turn == null ? null : Quaternion.Identity
         };
+        if (shape.Prefab.Length == 0)
+        {
+            return item;
+        }
+
+        var (bounds, role) = _prefabs.GetValueOrDefault(shape.Prefab);
+        item = item with { Prefab = shape.Prefab, Shape = bounds, ShapeTurn = Quaternion.Identity };
+        return item.Class.Length > 0 || role is not { } own ? item : item with { Class = own.ClassName, Properties = own.Properties };
     }
 
     private static Quaternion TurnOf(double direction)
@@ -519,11 +693,19 @@ internal sealed class World
         places.RemoveAll(place => refused.Contains(place.Order));
     }
 
+    private void CheckPrefab(string box, in FlowShape shape)
+    {
+        if (shape.Prefab.Length > 0 && !_prefabs.ContainsKey(shape.Prefab))
+        {
+            throw new FlowException(box, $"The prefab \"{shape.Prefab}\" is not ready.", "Write its whole path, such as prefabs/flower.prefab, into the box, or into a variable of the script. Then it is read before the script begins.");
+        }
+    }
+
     private string NameFor(string box)
     {
         var prefix = box.Replace('/', ' ');
         var number = _nextName.GetValueOrDefault(prefix, 1);
-        while (_names.Contains($"{prefix}-{number}"))
+        while (_names.ContainsKey($"{prefix}-{number}"))
         {
             number++;
         }
@@ -672,7 +854,7 @@ internal sealed class World
     /// <param name="IsShared">Whether another run that goes on has changed it too.</param>
     public readonly record struct Outcome(int Id, FlowObject? Result, bool IsShared);
 
-    private sealed class Seen(World world, int run) : IFlowWorld
+    private sealed class Seen(World world, int run, ImmutableArray<int> copies) : IFlowWorld
     {
         private int[] _made = [];
 
@@ -683,14 +865,100 @@ internal sealed class World
             return world.Find(id);
         }
 
+        public int Find(string name)
+        {
+            // What is nearest counts.
+            for (var i = copies.Length - 1; i >= 0; i--)
+            {
+                if (world._inside.TryGetValue((copies[i], name), out var part) && part >= 0)
+                {
+                    return part;
+                }
+            }
+
+            return world.Find(name);
+        }
+
         public bool FindIn(in LevelBounds bounds, int except, List<int>? found)
         {
-            return world._index.Find(bounds, except, found);
+            if (world._opened.Count == 0)
+            {
+                return world._index.Find(bounds, except, found);
+            }
+
+            // Of a copy that it is not in, it only sees that there is one.
+            if (!world._lists.TryTake(out var met))
+            {
+                met = [];
+            }
+
+            world._index.Find(bounds, except, met);
+            var isThere = Know(met, except, found);
+            met.Clear();
+            world._lists.Add(met);
+            return isThere;
+        }
+
+        private bool Know(List<int> met, int except, List<int>? found)
+        {
+            var last = -1;
+            var isSorted = true;
+            foreach (var id in met)
+            {
+                var seen = id;
+                while (world.Find(seen)!.In is { } copy && !copies.Contains(copy))
+                {
+                    seen = copy;
+                }
+
+                if (seen == except)
+                {
+                    continue;
+                }
+
+                if (found == null)
+                {
+                    return true;
+                }
+
+                if (seen != last)
+                {
+                    isSorted &= seen > last;
+                    found.Add(last = seen);
+                }
+            }
+
+            if (!isSorted)
+            {
+                var all = found!.Distinct().Order().ToArray();
+                found!.Clear();
+                found.AddRange(all);
+            }
+
+            return last >= 0;
         }
 
         public FlowBatch All()
         {
-            return world.All();
+            var all = world.All();
+            if (copies.IsEmpty)
+            {
+                return all;
+            }
+
+            // Its own copies are not objects among others for it, but what is in them.
+            var ids = new List<int>(all.Count);
+            for (var i = 0; i < all.Count; i++)
+            {
+                if (!copies.Contains(all.IdOf(i)))
+                {
+                    ids.Add(all.IdOf(i));
+                }
+            }
+
+            ids.AddRange(copies.SelectMany(copy => world._parts[copy]).Where(id => !copies.Contains(id) && world.Find(id) != null));
+            ids.Sort();
+            return new FlowBatch(FlowKind.Block, [.. ids], null, [.. ids.Select(id => world.Find(id)!.Pose)], 0, 0, ids.Count);
         }
 
         public Action Decide(IReadOnlyList<FlowRequest> requests, ulong seed, int mostMade)

@@ -224,12 +224,14 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyDictionary<int, 
             return null;
         }
 
-        var center = bounds.Center;
+        // A copy of a prefab is where its origin is, and everything else where the middle of it is.
+        var center = level.Registry.Has<PrefabLink>(entity) ? pose.Position : bounds.Center;
         var direction = FlowPose.DirectionOf(pose.Rotation);
+        EntityClass? role = hasClass ? entityClass : World.ClassOf(level.ContentOf(entity));
         var item = new FlowObject
         {
-            Number = number, Name = level.NameOf(entity), Class = hasClass ? entityClass.ClassName : "",
-            Properties = hasClass ? entityClass.Properties : PropertyMap.Empty,
+            Number = number, Name = level.NameOf(entity), Class = role?.ClassName ?? "",
+            Properties = role?.Properties ?? PropertyMap.Empty,
             Material = hasShape && solid.Faces.Length > 0 ? solid.Faces[0].Material : "",
             Group = level.GroupOf(entity) is { } group ? level.NameOf(group) : "",
             Pose = new FlowPose(center, direction), Shape = new LevelBounds(bounds.Min - center, bounds.Max - center), ShapeDirection = direction, Turn = pose.Rotation
@@ -310,10 +312,15 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyDictionary<int, 
 
         var entity = edit.Create(wanted.Name, wanted.Name);
         var pose = wanted.Place;
+        if (wanted.Prefab.Length > 0)
+        {
+            edit.Set(entity, new PrefabLink(wanted.Prefab, Vector3.One));
+        }
+
         edit.Set(entity, pose);
         edit.Set(entity, new GroupMember(members));
         var size = wanted.Shape.Size;
-        var solid = size.X > 0 ? BoxOf(size, wanted.Material) : null;
+        var solid = size.X > 0 && wanted.Prefab.Length == 0 ? BoxOf(size, wanted.Material) : null;
         if (solid != null)
         {
             edit.Set(entity, new SolidShape(solid));

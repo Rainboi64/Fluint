@@ -14,6 +14,7 @@ using System.Threading;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Flows.Engine;
 
@@ -39,6 +40,7 @@ internal sealed class FlowRun
     private readonly FlowLimits _limits;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly IFlowSimulation _simulation;
+    private readonly List<ScriptSignal> _news = [];
     private readonly List<string> _notes = [];
     private readonly LevelStage _stage;
     private readonly FlowStart _start;
@@ -231,6 +233,23 @@ internal sealed class FlowRun
             Source = source;
             _changes++;
             _stage.Wake();
+        }
+    }
+
+    /// <summary>Tells it that something has happened, as soon as the moment is over.</summary>
+    /// <returns>Whether it listens to anything.</returns>
+    public bool Tell(ScriptSignal signal)
+    {
+        lock (_gate)
+        {
+            if (!IsRunning || _isStopping)
+            {
+                return false;
+            }
+
+            _news.Add(signal);
+            _stage.Wake();
+            return _simulation.IsListening;
         }
     }
 
@@ -462,6 +481,7 @@ internal sealed class FlowRun
     {
         Due = null;
         TakeNext();
+        TakeNews();
         if (!_simulation.IsReady || !_playing)
         {
             return;
@@ -471,6 +491,11 @@ internal sealed class FlowRun
         {
             (_playing, _ticksLeft, _isStepping, _pausedAt) = (false, null, false, _time);
             return;
+        }
+
+        if (_simulation.Next == null && _simulation.IsListening && _start.Until == null)
+        {
+            return; // Until somebody tells it something.
         }
 
         if (_simulation.Next is not { } next || FlowTime.ToSeconds(next) > _start.Until)
@@ -626,6 +651,27 @@ internal sealed class FlowRun
         {
             _origin = (_stage.TimeFor(IsFree), _pausedAt);
             _isOff = false;
+        }
+    }
+
+    private void TakeNews()
+    {
+        if (_news.Count == 0)
+        {
+            return;
+        }
+
+        // It may have waited for a long time, and what it is told happens now and not when it last did something.
+        var isIdle = _simulation.Next == null;
+        foreach (var signal in _news)
+        {
+            _simulation.Tell(signal);
+        }
+
+        _news.Clear();
+        if (isIdle && _simulation.Next is { } next)
+        {
+            _origin = (_stage.TimeFor(IsFree), next);
         }
     }
 

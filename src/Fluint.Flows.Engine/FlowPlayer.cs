@@ -19,6 +19,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Modularity;
+using Fluint.Layer.Scripts;
 using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -31,11 +32,14 @@ namespace Fluint.Flows.Engine;
 ///     because a port is gone, it stays paused and says so. When this module is replaced, or the one that knows what is
 ///     played, the runs end and keep what they have made.
 /// </remarks>
-public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = null, IMainThreadDispatcher? dispatcher = null, IConfigurationManager? configuration = null)
+public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = null, IMainThreadDispatcher? dispatcher = null, IConfigurationManager? configuration = null,
+    IPrefabs? prefabs = null)
     : IFlowPlayer, IModuleUser, IDisposable
 {
     // How long the others may take to come to the end of their moment before one more joins them.
     private static readonly TimeSpan Patience = TimeSpan.FromMilliseconds(400);
+
+    private const string FilesOfPrefabs = LevelFiles.PrefabExtension;
 
     // The runs belong to the level: when nobody has the level any more, all of it goes.
     private readonly ConditionalWeakTable<LevelDocument, LevelRuns> _levels = [];
@@ -80,6 +84,12 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
     public FlowStatus Stop(FlowTarget run, bool keep = true)
     {
         return Do(run, found => Stop(found, keep));
+    }
+
+    public int Tell(FlowTarget runs, ScriptSignal signal)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        return Those(runs).Count(run => run.Tell(signal));
     }
 
     public FlowStatus Change(FlowTarget run, Func<IFlowSource> read)
@@ -248,6 +258,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
             }
         }
 
+        Know(stage, session.Document, source, start.Settings);
         if (stage.Hold(Patience) is not { } hold)
         {
             var busy = stage.Busy ?? level.All.First();
@@ -259,6 +270,17 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
             var run = stage.Add(number => new FlowRun(stage, number, session, start, source, program, grids, limits), before);
             level.Add(run, before);
             return run;
+        }
+    }
+
+    /// <summary>Reads the prefabs that it may make copies of, because its own thread never opens a file.</summary>
+    private void Know(LevelStage stage, LevelDocument level, IFlowSource source, PropertyMap settings)
+    {
+        var paths = source.Prefabs.Concat(settings.Select(setting => ScriptTypes.Read(ScriptTypes.Text, setting.Value) as string ?? "").Where(text => text.EndsWith(FilesOfPrefabs, StringComparison.OrdinalIgnoreCase)));
+        foreach (var path in paths.Distinct(StringComparer.Ordinal))
+        {
+            var content = (prefabs ?? throw new LevelEditException("not_loaded", $"This needs {nameof(IPrefabs)}, which no loaded module provides.")).Require(level, path);
+            stage.World.Know(path, content);
         }
     }
 
@@ -304,7 +326,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         }
     }
 
-    private static void Change(FlowRun run, Func<IFlowSource> read)
+    private void Change(FlowRun run, Func<IFlowSource> read)
     {
         IFlowSource source;
         IFlowProgram? program;
@@ -313,6 +335,10 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         {
             source = read();
             program = source.Prepare(run.Limits, out problems);
+            if (program != null)
+            {
+                Know(run.Stage, run.Starter.Document, source, run.StartedWith.Settings);
+            }
         }
         catch (LevelEditException exception)
         {
