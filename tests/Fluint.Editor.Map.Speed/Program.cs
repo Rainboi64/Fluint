@@ -89,6 +89,13 @@ internal static class Program
             return 0;
         }
 
+        if (Text("--film-keep") is { } kept)
+        {
+            using var lab = new Lab(backend, Text("--project"));
+            RunFilm.Keep(lab, kept, Text("--level")!, Number("--seconds", 10), Number("--near", 160) / 100f);
+            return 0;
+        }
+
         if (Text("--make") is { } make)
         {
             using var lab = new Lab(backend, Text("--project"));

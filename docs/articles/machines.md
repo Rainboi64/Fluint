@@ -102,7 +102,7 @@ A hinge without `at` and `axis` goes where both parts have something round on on
 | `machine-play`, `machine-pause`, `machine-stop` | Write | in time with the clock |
 | `machine-run --to 10` | Write | to an exact time, as fast as the computer can. Or `--for 2.5` from now |
 | `machine-read <joint>` | Read | the exact angle or place, the speed and the forces. With `--object crate` where an object is now |
-| `machine-keep` | Write | writes where the [loose things](loose-things.md) lie into the level |
+| `machine-keep` | Write | writes where the [loose things](loose-things.md) lie, and [what scripts have done](shared-values.md#play-stop-and-keeping-it), into the level |
 | `machine-drive <joint> <value>` | Write | turns the joint to an angle or moves it to a place, and everything else along |
 | `machine-speed <joint> <speed>` | Write | another speed until Stop, without changing the level |
 
