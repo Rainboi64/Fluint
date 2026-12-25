@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
@@ -355,5 +356,46 @@ public class SqliteDatabaseTests
         Assert.False(File.Exists(path + "-wal"));
         File.Delete(path);
         Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Dispose_WaitsForAReadOnAnotherThread_SoTheFolderCanBeDeletedAtOnce()
+    {
+        using var temp = new TempDirectory();
+        var path = temp.File("inner/test.db");
+        var database = SqliteDatabase.Open(path, Schema(CreateNotes));
+        using var reading = new ManualResetEventSlim();
+        using var mayFinish = new ManualResetEventSlim();
+
+        var read = Task.Run(() => database.Read(connection =>
+        {
+            reading.Set();
+            mayFinish.Wait();
+            return connection.Scalar<int>("SELECT COUNT(*) FROM notes");
+        }));
+        reading.Wait();
+
+        var dispose = Task.Run(database.Dispose);
+        // From the moment it is being closed nobody new gets in, although the read is not done yet.
+        Assert.True(SpinWait.SpinUntil(() => IsClosed(database), TimeSpan.FromSeconds(30)));
+        Assert.False(dispose.IsCompleted);
+
+        mayFinish.Set();
+        await dispose;
+        Directory.Delete(Path.GetDirectoryName(path)!, true);
+        Assert.Equal(0, await read);
+    }
+
+    private static bool IsClosed(SqliteDatabase database)
+    {
+        try
+        {
+            database.Read(connection => connection.Scalar<int>("SELECT 1"));
+            return false;
+        }
+        catch (ObjectDisposedException)
+        {
+            return true;
+        }
     }
 }
