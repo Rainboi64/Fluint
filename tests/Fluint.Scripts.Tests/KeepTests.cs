@@ -7,6 +7,7 @@
 using System.Diagnostics;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
@@ -81,6 +82,45 @@ public sealed class KeepTests : IDisposable
     private Entity Find(string name)
     {
         return Assert.Single(Level.FindByName(name));
+    }
+
+    [Theory]
+    [InlineData("row")]
+    [InlineData("around")]
+    public void AScriptOnARepeatMovesAllOfIt_AndKeptItIsStillARepeat(string on)
+    {
+        Box("post", 40);
+        Box("beam", 40, y: 3);
+        _host.Do("""{"op":"repeat","objects":["post"],"count":5,"step":[2,0,0],"name":"row"}""");
+        _host.Do("""{"op":"group","objects":["row","beam"],"name":"around"}""");
+        Add("scripts/lift.script", on);
+        Clock.RunTo(Level, 0.35);
+        var (row, post) = (Find("row"), Find("post"));
+        var up = Level.Motion.PartOf(post)!.Motion.Moved(Double3.Zero).Y;
+        Assert.True(up > 0.9, $"{up}");
+        Assert.Equal(up, Level.Motion.PartOf(row)!.Motion.Moved(Double3.Zero).Y, 5);
+
+        var result = Keep();
+        Assert.True(result.Ok, result.Error?.Message);
+        Assert.True(Level.Registry.Has<Repeat>(row));
+        Assert.Equal((float)up, Level.BoundsOf(post)!.Value.Min.Y, 0.001f);
+        var others = Level.Repeats.Of(row)!.Bounds!.Value;
+        Assert.Equal((float)up, others.Min.Y, 0.001f);
+        Assert.Equal((42f, 49f), (MathF.Round(others.Min.X, 2), MathF.Round(others.Max.X, 2)));
+    }
+
+    [Fact]
+    public void AScriptOnTheFirstMovesOnlyIt_AndKeepShowsWhatWasSeen()
+    {
+        Box("post", 40);
+        _host.Do("""{"op":"repeat","objects":["post"],"count":3,"step":[2,0,0],"name":"row"}""");
+        Add("scripts/lift.script", "post");
+        Clock.RunTo(Level, 0.35);
+        Assert.Null(Level.Motion.PartOf(Find("row")));
+        var result = Keep();
+        Assert.True(result.Ok, result.Error?.Message);
+        Assert.False(Level.Registry.Has<Repeat>(Find("row")));
+        Assert.Equal([0f, 0f, 1f], Level.MembersOf(Find("row")).Select(block => MathF.Min(1, MathF.Floor(Level.BoundsOf(block)!.Value.Min.Y * 1.05f))).Order());
     }
 
     private EditResult Keep(KeepChoice? choice = null)

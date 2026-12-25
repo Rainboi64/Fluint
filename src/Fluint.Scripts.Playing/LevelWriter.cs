@@ -50,12 +50,14 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyDictionary<int, 
     } = [];
 
     /// <summary>Reads all solids, entities and copies of prefabs in a level.</summary>
-    public static List<LevelEntry> Read(LevelDocument level)
+    /// <param name="level">The level.</param>
+    /// <param name="isMoved">Which repeats are moved as a whole. The others that such a one shows are one object then. Those of all other repeats are not known, because one box around a ring would be in the way inside of it.</param>
+    public static List<LevelEntry> Read(LevelDocument level, Func<Entity, bool>? isMoved = null)
     {
         var entries = new List<LevelEntry>();
         foreach (var entity in level.Objects())
         {
-            if (Read(level, entity, entries.Count) is { } entry)
+            if (Read(level, entity, entries.Count, isMoved) is { } entry)
             {
                 entries.Add(entry);
             }
@@ -215,11 +217,12 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyDictionary<int, 
         }
     }
 
-    private static LevelEntry? Read(LevelDocument level, Entity entity, int number)
+    private static LevelEntry? Read(LevelDocument level, Entity entity, int number, Func<Entity, bool>? isMoved = null)
     {
         var hasShape = level.TryGetSolid(entity, out var solid);
         var hasClass = level.Registry.TryGet<EntityClass>(entity, out var entityClass);
-        if ((!hasShape && !hasClass && !level.Registry.Has<PrefabLink>(entity)) || !level.Registry.TryGet<Pose>(entity, out var pose) || level.BoundsOf(entity) is not { } bounds)
+        var repeated = isMoved != null && level.Registry.Has<Repeat>(entity) && isMoved(entity) ? level.Repeats.Of(entity) : null;
+        if ((!hasShape && !hasClass && repeated == null && !level.Registry.Has<PrefabLink>(entity)) || !level.Registry.TryGet<Pose>(entity, out var pose) || (repeated != null ? repeated.Bounds : level.BoundsOf(entity)) is not { } bounds)
         {
             return null;
         }

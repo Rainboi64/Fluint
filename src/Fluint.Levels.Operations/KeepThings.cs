@@ -108,13 +108,15 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
         }
 
         moved.AddRange(changes.Where(change => change.Of != null).Select(change => (change.Of!.Value, false)));
+        // A script that moves a repeat has moved the first with it.
+        var whole = changes.Where(change => change is { Of: not null, Place: not null, IsGone: false }).Select(change => change.Of!.Value).Where(document.Registry.Has<Repeat>).ToHashSet();
         var found = new List<Entity>();
         foreach (var (entity, isCopy) in moved)
         {
             // The outermost first: each of its others gets the inner ones as they are, and then the inner one of the first is made plain.
             for (var repeat = isCopy ? entity : document.Repeats.Around(entity); repeat is { } around; repeat = document.Repeats.Around(around))
             {
-                if (!(together.TryGetValue(entity, out var part) && together.GetValueOrDefault(around) == part) && !found.Contains(around) && document.Repeats.Of(around) is { Places.Length: > 0 })
+                if (!(together.TryGetValue(entity, out var part) && together.GetValueOrDefault(around) == part) && !found.Contains(around) && (isCopy || !whole.Contains(around)) && document.Repeats.Of(around) is { Places.Length: > 0 })
                 {
                     found.Add(around);
                 }
