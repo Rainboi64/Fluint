@@ -265,10 +265,10 @@ public sealed class MachineViewTests : IDisposable
         Assert.True(_machines.Read(_map.Document, Id("ride")).Gap > 0);
         Assert.True(Height() > touching * 1.5f);
 
-        // From the middle of its ring to the bar that lies on it.
+        // It is drawn first. From the middle of its ring to the bar that lies on it.
         float Height()
         {
-            var mark = Drawn(Front).OnScreen[^15..];
+            var mark = Drawn(Front).OnScreen[..15];
             return mark[..14].Average(line => line.From.Y) - mark[14].From.Y;
         }
     }

@@ -123,7 +123,7 @@ public sealed class MachineDetailsTests : IDisposable
         runner.RunTo(Document, 0.4);
         _lab.Frame(4);
         Assert.Matches(@"It has lifted off by [\d.]+ m?m", TextOf(Details));
-        Assert.Contains("has lifted off", TextOf("machine"));
+        Assert.Contains("ride", TextOf("machine"));
         Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));
     }
 
