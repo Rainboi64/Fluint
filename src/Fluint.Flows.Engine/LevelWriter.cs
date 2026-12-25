@@ -36,12 +36,12 @@ internal sealed record LevelEntry(StableId Id, FlowObject Shown, Pose Pose, Soli
 ///     Whether <see cref="Restore" /> comes later. Then objects that are gone are only hidden, because one that is deleted and
 ///     made again would be another one for everybody who refers to it.
 /// </param>
-internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry> start, string group, bool isPreview)
+internal sealed class LevelWriter(LevelDocument level, IReadOnlyDictionary<int, LevelEntry> start, bool isPreview)
 {
     private readonly Dictionary<(Vector3Key Size, string Material), Solid> _boxes = [];
     private readonly Dictionary<int, LevelEntry> _entries = [];
     private readonly HashSet<int> _hidden = [];
-    private StableId _group;
+    private readonly Dictionary<string, StableId> _groups = new(StringComparer.Ordinal);
 
     /// <summary>The objects that somebody else has changed. They are left alone.</summary>
     public HashSet<int> Foreign
@@ -64,9 +64,36 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
         return entries;
     }
 
+    /// <summary>How an object is now, as far as this has written it. Null when it is gone or was never written.</summary>
+    public LevelEntry? EntryOf(int number)
+    {
+        return _entries.GetValueOrDefault(number);
+    }
+
+    /// <summary>Which object is which number, for what this has made.</summary>
+    public IEnumerable<KeyValuePair<int, LevelEntry>> Entries => _entries;
+
+    /// <summary>Whether an object is not any more as it was when this looked at it last.</summary>
+    public bool IsChangedByOthers(int number)
+    {
+        return !_hidden.Contains(number) && (_entries.GetValueOrDefault(number) ?? start.GetValueOrDefault(number)) is { } entry && level.Registry.TryGetEntity(entry.Id, out var entity) && IsChanged(entity, entry);
+    }
+
+    /// <summary>Somebody else decides about it from now on.</summary>
+    public void Forget(int number)
+    {
+        _entries.Remove(number);
+        _hidden.Remove(number);
+        Foreign.Remove(number);
+    }
+
     /// <summary>Makes an object look like this. Null when it is gone.</summary>
+    /// <param name="edit">Where to write.</param>
+    /// <param name="number">Which object.</param>
+    /// <param name="wanted">How it should be.</param>
+    /// <param name="group">For a new one: the name of the group it comes into.</param>
     /// <returns>False when somebody in a shared level holds it, so that nobody else can change it now.</returns>
-    public bool Write(IEditContext edit, int number, FlowObject? wanted)
+    public bool Write(IEditContext edit, int number, FlowObject? wanted, string group)
     {
         if (Foreign.Contains(number))
         {
@@ -74,17 +101,17 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
         }
 
         var isKnown = _entries.TryGetValue(number, out var entry);
-        entry ??= number < start.Count ? start[number] : null;
+        entry ??= start.GetValueOrDefault(number);
         if (entry == null)
         {
             if (wanted != null)
             {
-                if (IsHeld(_group))
+                if (IsHeld(_groups.GetValueOrDefault(group)))
                 {
                     return false;
                 }
 
-                _entries.Add(number, Create(edit, wanted));
+                _entries.Add(number, Create(edit, wanted, group));
             }
 
             return true;
@@ -121,11 +148,12 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
         return true;
     }
 
-    /// <summary>Takes back everything that was written.</summary>
-    public void Restore(IEditContext edit)
+    /// <summary>Takes back what was written.</summary>
+    /// <param name="edit">Where to write.</param>
+    /// <param name="numbers">Which objects, or null for all of them.</param>
+    public void Restore(IEditContext edit, IReadOnlyCollection<int>? numbers = null)
     {
-        var hasLeft = false;
-        foreach (var (number, entry) in _entries.OrderBy(pair => pair.Key))
+        foreach (var (number, entry) in (numbers == null ? _entries : _entries.Where(pair => numbers.Contains(pair.Key))).OrderBy(pair => pair.Key).ToList())
         {
             if (!level.Registry.TryGetEntity(entry.Id, out var entity))
             {
@@ -136,7 +164,6 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
             if (isHeld || Foreign.Contains(number) || IsChanged(entity, entry))
             {
                 Foreign.Add(number);
-                hasLeft |= number >= start.Count;
                 if (_hidden.Contains(number) && !isHeld)
                 {
                     edit.Remove<HiddenMarker>(entity);
@@ -145,14 +172,14 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
                 continue;
             }
 
-            if (number >= start.Count)
+            _entries.Remove(number);
+            if (!start.TryGetValue(number, out var before))
             {
                 edit.Delete(entity);
                 continue;
             }
 
-            var before = start[number];
-            if (_hidden.Contains(number))
+            if (_hidden.Remove(number))
             {
                 edit.Remove<HiddenMarker>(entity);
             }
@@ -177,10 +204,14 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
             }
         }
 
-        // Deleting a group deletes what is in it, so it stays when there is something in it that somebody else has touched.
-        if (!hasLeft && level.Registry.TryGetEntity(_group, out var members) && level.MembersOf(members).Count == 0 && !IsHeld(_group))
+        // Deleting a group deletes what is in it, so it stays when there is something in it.
+        foreach (var (name, id) in _groups.ToList())
         {
-            edit.Delete(members);
+            if (level.Registry.TryGetEntity(id, out var members) && level.MembersOf(members).Count == 0 && !IsHeld(id))
+            {
+                edit.Delete(members);
+                _groups.Remove(name);
+            }
         }
     }
 
@@ -208,7 +239,7 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
 
     private bool IsHeld(StableId id)
     {
-        return level.Sharing?.HoldOver(level, [id], _ => false) != null;
+        return !id.IsNone && level.Sharing?.HoldOver(level, [id], _ => false) != null;
     }
 
     private bool IsChanged(Entity entity, LevelEntry entry)
@@ -222,7 +253,7 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
 
     private void Remove(IEditContext edit, int number, Entity entity, LevelEntry entry)
     {
-        if (isPreview && number < start.Count)
+        if (isPreview && start.ContainsKey(number))
         {
             _entries[number] = entry;
             if (!level.Registry.Has<HiddenMarker>(entity) && _hidden.Add(number))
@@ -268,19 +299,19 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
         return entry with { Shown = wanted };
     }
 
-    private LevelEntry Create(IEditContext edit, FlowObject wanted)
+    private LevelEntry Create(IEditContext edit, FlowObject wanted, string group)
     {
-        if (!level.Registry.TryGetEntity(_group, out _))
+        if (!_groups.TryGetValue(group, out var members) || !level.Registry.TryGetEntity(members, out _))
         {
             var made = edit.Create(edit.FreeName(group), group);
             edit.Set(made, new GroupMarker());
-            _group = level.IdOf(made);
+            _groups[group] = members = level.IdOf(made);
         }
 
         var entity = edit.Create(wanted.Name, wanted.Name);
         var pose = wanted.Place;
         edit.Set(entity, pose);
-        edit.Set(entity, new GroupMember(_group));
+        edit.Set(entity, new GroupMember(members));
         var size = wanted.Shape.Size;
         var solid = size.X > 0 ? BoxOf(size, wanted.Material) : null;
         if (solid != null)

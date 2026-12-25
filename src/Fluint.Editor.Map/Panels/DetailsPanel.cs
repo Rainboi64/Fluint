@@ -148,7 +148,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         }
 
         var material = state.Material;
-        if (ui.Choice("material", ref material, Materials(map), Text("details.material", "Material"), true, Text("details.none", "None")))
+        if (ui.Choice("material", ref material, MaterialMenu.NamesIn(map), Text("details.material", "Material"), true, Text("details.none", "None")))
         {
             state.Material = material.Trim();
             isChanged = true;
@@ -422,9 +422,9 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
                     canvas.Fill(Vector2.Zero, new Vector2(side, side), used.Count == 1 && _colors.Of(map, material) is { } color ? CanvasColor.FromData(color) : ThemeColor.Field, 1, 3);
                 }
             }, picture?.Name);
-            if (ui.Choice($"material.{key}", ref material, Materials(map), "", true, NoneOr(used.Count)))
+            if (ui.Choice($"material.{key}", ref material, MaterialMenu.NamesIn(map), "", true, NoneOr(used.Count)))
             {
-                Run(map, new { op = "set_material", objects = Selection, material = material.Trim() });
+                map.Actions.SetMaterial(material);
             }
         }
 
@@ -748,12 +748,6 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
     private static void Run(MapController map, object request)
     {
         map.ExecuteJson(LevelJson.Serialize(request));
-    }
-
-    private static List<string> Materials(MapController map)
-    {
-        return map.Scene.Objects.Where(item => item.Class == null).SelectMany(item => item.Materials)
-            .Concat(map.Materials?.All.Select(material => material.Name) ?? []).Append("").Distinct().Order(StringComparer.OrdinalIgnoreCase).ToList();
     }
 
     private List<string> Classes(MapController map)

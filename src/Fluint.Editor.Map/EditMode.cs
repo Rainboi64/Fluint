@@ -71,20 +71,37 @@ public sealed class EditMode(MapController map, ILocalizationManager? texts)
 
     public void Enter()
     {
-        if (map.State.PendingBlock != null)
+        if (TryEnter(out var problem) is { } inside)
         {
-            map.Say(texts.Text("edit.pending", "Finish the new block first."), true);
-            return;
+            map.Session.Selection = inside;
+        }
+
+        map.Say(problem ?? "", problem != null); // Nothing to say, so that the line at the bottom shows the keys.
+    }
+
+    /// <summary>Why Edit mode cannot begin with what is selected, or null when it can.</summary>
+    internal string? WhyNotEnter()
+    {
+        TryEnter(out var problem);
+        return problem;
+    }
+
+    private LevelSelection? TryEnter(out string? problem)
+    {
+        problem = map.State.PendingBlock != null ? texts.Text("edit.pending", "Finish the new block first.") : null;
+        if (problem != null)
+        {
+            return null;
         }
 
         try
         {
-            map.Session.Selection = SolidElements.Enter(map.Document, map.Session.Selection.Objects, map.State.ElementKind);
-            map.Say(""); // So that the line at the bottom shows the keys.
+            return SolidElements.Enter(map.Document, map.Session.Selection.Objects, map.State.ElementKind);
         }
         catch (LevelEditException reason)
         {
-            map.Say(texts.Text(reason.Code.Replace("edit_", "edit.refused."), reason.Message), true);
+            problem = texts.Text(reason.Code.Replace("edit_", "edit.refused."), reason.Message);
+            return null;
         }
     }
 
@@ -126,17 +143,23 @@ public sealed class EditMode(MapController map, ILocalizationManager? texts)
     /// <param name="onlyFaces">For one that only works on faces: what to say when something else is picked.</param>
     internal bool CanUse(string operation, string? onlyFaces = null)
     {
-        var problem = !IsOn ? null
-            : map.SelectionBounds == null ? texts.Text("edit.nothing_picked", "Nothing is picked. Click a corner, an edge or a face first.")
-            : onlyFaces != null && Kind != ElementKind.Faces ? onlyFaces
-            : map.Operations.All(known => known.Name != operation) ? texts.Text("edit.no_operation", "This needs the operation {0}, and no loaded module has it.", operation)
-            : null;
+        var problem = WhyNot(operation, onlyFaces);
         if (problem != null)
         {
             map.Say(problem, true);
         }
 
         return problem == null;
+    }
+
+    /// <summary>The same without saying it: why an operation cannot be used on what is picked, or null when it can.</summary>
+    internal string? WhyNot(string operation, string? onlyFaces = null)
+    {
+        return !IsOn ? null
+            : map.SelectionBounds == null ? texts.Text("edit.nothing_picked", "Nothing is picked. Click a corner, an edge or a face first.")
+            : onlyFaces != null && Kind != ElementKind.Faces ? onlyFaces
+            : map.Operations.All(known => known.Name != operation) ? texts.Text("edit.no_operation", "This needs the operation {0}, and no loaded module has it.", operation)
+            : null;
     }
 
     /// <summary>Why an operation was refused, for a person with keys and a mouse. Null when its own words are fine for that.</summary>

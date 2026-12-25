@@ -306,3 +306,34 @@ public sealed class PanelDropCommand(IPanelHost host) : PanelCommand<PanelDropCo
         }
     }
 }
+
+[Command("panel-wheel", "Shows what the wheel offers the person in a panel now, clockwise from the top: what fits to what is selected there, and why something cannot be done. " +
+                        "The person opens it by holding a key. An agent does the same things with the commands for them.", Access = CommandAccess.Read)]
+public sealed class PanelWheelCommand(IPanelHost host) : PanelCommand<PanelWheelCommand.Arguments>
+{
+    protected override CommandResult Answer(Arguments arguments)
+    {
+        var panel = host.Find(arguments.Panel) ?? throw new PanelException($"There is no panel \"{arguments.Panel}\". The command panels lists them.");
+        var slices = host.WheelOf(panel.Id).OrderBy(slice => slice.Place).Select(slice =>
+        {
+            var data = new Dictionary<string, object> { ["place"] = CommandNaming.ToSnakeCase(slice.Place.ToString()), ["id"] = slice.Id, ["title"] = slice.Title };
+            if (slice.Problem is { } problem)
+            {
+                data["problem"] = problem;
+            }
+
+            return data;
+        }).ToList();
+        return CommandResult.Ok(new { panel = panel.Id, slices }, slices.Count == 0 ? "The wheel has nothing for this panel now." : null);
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("The id of the panel, from the command panels, such as map.view#2.")]
+        public required string Panel
+        {
+            get;
+            init;
+        }
+    }
+}

@@ -68,6 +68,7 @@ public sealed class MapWindow : IDisposable
     private readonly InstancedView<IReadOnlyList<IMapTool>> _tools;
     private readonly LevelWorkspace _workspace;
     private readonly OpenViews _views;
+    private readonly IWheel? _wheel;
     private bool _hadPopup;
     private string? _under;
     private LayoutChange? _layoutChange;
@@ -82,7 +83,7 @@ public sealed class MapWindow : IDisposable
         IPanelLayout layout, IPanelHost panels, IVirtualFileSystem? project = null, ILevelExport? export = null,
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
-        IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null)
+        IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null, IWheel? wheel = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -107,7 +108,9 @@ public sealed class MapWindow : IDisposable
         _views = new OpenViews(_controller, layout);
         _controller.Remembered = _views.CameraOf;
         Menu = new MapMenu(_controller, texts, _dialogs.MakePrefab);
-        _overlays = overlays;
+        (_overlays, _wheel) = (overlays, wheel);
+        var slices = packet.ViewInstances<IReadOnlyList<IMapSlices>>(modules => [.. modules.OfType<IMapSlices>()]);
+        _controller.Slices = () => slices.Value;
         _panelKeys = new PanelKeys(_controller.Keys, layout, panels, Quietly);
         _menus = new MainMenu(_controller, _files, _dialogs, layout, panels, overlays, Menu, _panelKeys, workspace, () => _entities.Value, Try, texts);
         var placers = packet.ViewInstances<IReadOnlyList<IFilePlacer>>(modules => [.. modules.OfType<IFilePlacer>()]);
@@ -343,6 +346,7 @@ public sealed class MapWindow : IDisposable
 
         _overlays?.Draw(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y), IsAsking,
             !_approval.IsWaiting);
+        DrawWheel(window.InputManager, io);
 
         // Closing the window with unsaved changes first asks here.
         window.AsksBeforeClosing = _workspace.Documents.Any(document => document.IsModified);
@@ -371,19 +375,31 @@ public sealed class MapWindow : IDisposable
     private void FollowKeys(IInputManager input, ImGuiIOPtr io)
     {
         var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right) || input.IsMouseButtonHeld(MouseButton.Middle);
-        _panelKeys.Update(input, io.DeltaTime, !IsAsking && !isHeld, io.WantTextInput);
-        if (_overlays == null)
+        var isFree = !IsAsking && !isHeld && _wheel is not { IsOpen: true };
+        _panelKeys.Update(input, io.DeltaTime, isFree, io.WantTextInput);
+        if (isFree && _controller.Keys.IsPressed(input, MapKeys.Commander))
         {
-            return;
-        }
-
-        if (!IsAsking && !isHeld && _controller.Keys.IsPressed(input, MapKeys.Commander))
-        {
-            _overlays.Toggle(IPanelOverlays.Commander);
+            _overlays?.Toggle(IPanelOverlays.Commander);
         }
 
         // Also on the frame on which it closes, so that the click or the key that closed it does nothing else.
-        _controller.IsWaiting = _overlays.HasKeyboard;
+        _controller.IsWaiting = _overlays is { HasKeyboard: true } || _wheel is { IsOpen: true };
+    }
+
+    // Last, when the editor knows where the mouse is and everything below is drawn. Whoever has the keyboard has the wheel, like all other keys.
+    private void DrawWheel(IInputManager input, ImGuiIOPtr io)
+    {
+        var isHeld = input.IsMouseButtonHeld(MouseButton.Left) || input.IsMouseButtonHeld(MouseButton.Right) || input.IsMouseButtonHeld(MouseButton.Middle);
+        var isFree = !isHeld && !io.WantTextInput && !_controller.IsWaiting && _panels.Dragged == null && !ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
+        var screen = ImGui.GetMainViewport();
+        _wheel?.Draw(new WheelFrame(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y), input.MouseLocation)
+        {
+            Panel = _panels.Keyboard ?? _under,
+            IsPressed = isFree && _controller.Keys.IsPressed(input, MapKeys.Wheel),
+            IsHeld = _controller.Keys.IsHeld(input, MapKeys.Wheel),
+            IsGivenUp = IsAsking || _controller.Keys.IsPressed(input, MapKeys.Cancel, true),
+            Refuse = reason => _controller.Say(reason, true)
+        });
     }
 
     private static void Panel(string id, Vector2 position, Vector2 size, Vector2 padding, Action content)

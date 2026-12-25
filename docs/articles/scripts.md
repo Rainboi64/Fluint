@@ -144,6 +144,15 @@ A script can have many of them, also the same one several times.
 
 The same script on the same level with the same seed gives the same result to the last bit, on one core and on all of them. **Chance** depends on the seed, the moment, the cell or block, the box, and the round of the loop, so a `chance` box gives the same answer to everybody who asks it in the same round.
 
+Any number of scripts can play on a level at once, also the same one twice with other settings. They have names, they all see how it was before the beat, and each is its own undo step. See [Several at once](flows.md#several-at-once).
+
+```
+script-start fire                          "fire"
+script-start fire --settings {"Catch":0.1}  "fire 2"
+script-stop --name "fire 2" --undo         takes back only what that one did
+script-stop --all                          ends all of them
+```
+
 ## Limits
 
 They are those of flows, with two more: 10 million steps in one run of an event (rounds of loops and calls), and 1000 functions inside each other. What reaches a limit ends with a message that names the box, and the level is as before. So a loop without end can neither hang Fluint nor crash it.

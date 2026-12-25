@@ -69,14 +69,14 @@ public sealed class FlowCheck(LevelWorkspace? workspace = null, IFlowRunner? run
     }
 }
 
-[Command("flow-start", "Starts a flow on the open level. It plays beside the window. Everything it does is one undo step of yours when it ends.", Access = CommandAccess.Write)]
+[Command("flow-start", "Starts a flow on the open level. It plays beside the window. Everything it does is one undo step of yours when it ends. Several can play at once.", Access = CommandAccess.Write)]
 public sealed class FlowStartCommand(LevelWorkspace? workspace = null, IFlowRunner? runner = null) : FlowCommand<FlowStartCommand.Arguments>(workspace, runner)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
         return Answer(Runner.Start(Session, new FlowStart
         {
-            Path = FlowFiles.PathFor(arguments.Flow), Seed = arguments.Seed, Speed = arguments.Speed, Ticks = arguments.Ticks, Until = arguments.Until, KeepOnError = arguments.KeepOnError
+            Path = FlowFiles.PathFor(arguments.Flow), Name = arguments.Name, Seed = arguments.Seed, Speed = arguments.Speed, Ticks = arguments.Ticks, Until = arguments.Until, KeepOnError = arguments.KeepOnError
         }));
     }
 
@@ -84,6 +84,9 @@ public sealed class FlowStartCommand(LevelWorkspace? workspace = null, IFlowRunn
     {
         [Parameter("The flow: \"life\" is flows/life.flow.")]
         public required string Flow { get; init; }
+
+        [Parameter("What to call it, so that you can say which one you mean when several play. Left out, it is the name of the file, with a number when that is taken.")]
+        public string? Name { get; init; }
 
         [Parameter("Decides everything that is left to chance. The same seed on the same level gives the same result.")]
         public long Seed { get; init; }
@@ -107,22 +110,34 @@ public sealed class FlowStep(LevelWorkspace? workspace = null, IFlowRunner? runn
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(Runner.Step(Level, arguments.Ticks));
+        return Answer(Runner.Step(Playing(arguments.Name), arguments.Ticks));
     }
 
     public sealed class Arguments
     {
         [Parameter("How many.", Minimum = 1)]
         public int Ticks { get; init; } = 1;
+
+        [Parameter("Which one, by the name that flow-status shows. Left out, the only one that is running.")]
+        public string? Name { get; init; }
     }
 }
 
 [Command("flow-pause", "Pauses the flow after the tick it is in.", Access = CommandAccess.Write)]
-public sealed class FlowPause(LevelWorkspace? workspace = null, IFlowRunner? runner = null) : FlowCommand<NoArguments>(workspace, runner)
+public sealed class FlowPause(LevelWorkspace? workspace = null, IFlowRunner? runner = null) : FlowCommand<FlowPause.Arguments>(workspace, runner)
 {
-    protected override CommandResult Execute(NoArguments arguments)
+    protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(Runner.Pause(Level));
+        return Answer(arguments.Name, arguments.All, Runner.Pause);
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Which one, by the name that flow-status shows. Left out, the only one that is running.")]
+        public string? Name { get; init; }
+
+        [Parameter("All of them in one go, instead of one.")]
+        public bool All { get; init; }
     }
 }
 
@@ -131,23 +146,38 @@ public sealed class FlowPlay(LevelWorkspace? workspace = null, IFlowRunner? runn
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(Runner.Play(Level, arguments.Speed));
+        return Answer(arguments.Name, arguments.All, run => Runner.Play(run, arguments.Speed));
     }
 
     public sealed class Arguments
     {
         [Parameter("1 is the speed of the clock, 0 as fast as possible. Left out, it stays as it is.", Minimum = 0, Maximum = 1000000)]
         public double? Speed { get; init; }
+
+        [Parameter("Which one, by the name that flow-status shows. Left out, the only one that is running.")]
+        public string? Name { get; init; }
+
+        [Parameter("All of them in one go, instead of one.")]
+        public bool All { get; init; }
     }
 }
 
 [Command("flow-change", "Reads the file of the running flow again. The new rules count from the next tick, and everything else stays: the grid, the objects, the time. " +
                         "If the file has errors, the flow goes on with the old rules and the answer says what is wrong.", Access = CommandAccess.Write)]
-public sealed class FlowChangeCommand(LevelWorkspace? workspace = null, IFlowRunner? runner = null) : FlowCommand<NoArguments>(workspace, runner)
+public sealed class FlowChangeCommand(LevelWorkspace? workspace = null, IFlowRunner? runner = null) : FlowCommand<FlowChangeCommand.Arguments>(workspace, runner)
 {
-    protected override CommandResult Execute(NoArguments arguments)
+    protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(Runner.Change(Level), true);
+        return Answer(arguments.Name, arguments.All, run => Runner.Change(run), true);
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Which one, by the name that flow-status shows. Left out, the only one that is running.")]
+        public string? Name { get; init; }
+
+        [Parameter("All of them in one go, instead of one.")]
+        public bool All { get; init; }
     }
 }
 
@@ -156,13 +186,19 @@ public sealed class FlowRestart(LevelWorkspace? workspace = null, IFlowRunner? r
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(Runner.Restart(Level, arguments.Seed), true);
+        return Answer(arguments.Name, arguments.All, run => Runner.Restart(run, arguments.Seed), true);
     }
 
     public sealed class Arguments
     {
         [Parameter("Another seed. Left out, it stays the same one.")]
         public long? Seed { get; init; }
+
+        [Parameter("Which one, by the name that flow-status shows. Left out, the only one that is running.")]
+        public string? Name { get; init; }
+
+        [Parameter("All of them in one go, instead of one.")]
+        public bool All { get; init; }
     }
 }
 
@@ -171,30 +207,37 @@ public sealed class FlowStop(LevelWorkspace? workspace = null, IFlowRunner? runn
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(Runner.Stop(Level, !arguments.Undo));
+        return Answer(arguments.Name, arguments.All, run => Runner.Stop(run, !arguments.Undo));
     }
 
     public sealed class Arguments
     {
         [Parameter("Put the level back to how it was before instead.")]
         public bool Undo { get; init; }
+
+        [Parameter("Which one, by the name that flow-status shows. Left out, the only one that is running.")]
+        public string? Name { get; init; }
+
+        [Parameter("All of them in one go, instead of one.")]
+        public bool All { get; init; }
     }
 }
 
-[Command("flow-status", "Shows how the flow of the open level is doing, and how many things went through every wire.", Access = CommandAccess.Read)]
+[Command("flow-status", "Shows how the flows of the open level are doing, and how many things went through every wire.", Access = CommandAccess.Read)]
 [CommandThread(CommandThread.Caller)] // It may wait, and the main thread has to show meanwhile what happens.
 public sealed class FlowStatusCommand(LevelWorkspace? workspace = null, IFlowRunner? runner = null) : FlowCommand<FlowStatusCommand.Arguments>(workspace, runner)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(arguments.Wait > 0
-            ? Runner.Wait(Level, TimeSpan.FromSeconds(arguments.Wait))
-            : Runner.GetStatus(Level) ?? throw new LevelEditException("no_flow", "No flow was started on this level.", "Use flow-start."));
+        return arguments.Wait > 0 ? Answer(Runner.Wait(Playing(arguments.Name), TimeSpan.FromSeconds(arguments.Wait))) : AnswerAll(arguments.Name);
     }
 
     public sealed class Arguments
     {
         [Parameter("Wait up to this many seconds until the flow is paused or has ended.", Minimum = 0, Maximum = 600)]
         public double Wait { get; init; }
+
+        [Parameter("Which one, by the name that flow-status shows. Left out, all of them. To wait, one is needed when several play.")]
+        public string? Name { get; init; }
     }
 }

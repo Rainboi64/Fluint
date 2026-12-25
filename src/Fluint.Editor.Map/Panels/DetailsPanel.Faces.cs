@@ -45,9 +45,9 @@ public sealed partial class DetailsPanel
         ui.Heading(faces.Count == 1 ? Text("faces.one", "Face") : Text("faces.several", "Faces"));
         var used = faces.Select(face => face.Material).Distinct().Take(2).ToList();
         var material = used.Count == 1 ? used[0] : "";
-        if (ui.Choice($"face.material.{key}", ref material, Materials(map), Text("details.material", "Material"), true, NoneOr(used.Count)))
+        if (ui.Choice($"face.material.{key}", ref material, MaterialMenu.NamesIn(map), Text("details.material", "Material"), true, NoneOr(used.Count)))
         {
-            Run(map, new { op = "set_material", objects, faces = ids, material = material.Trim() });
+            map.Actions.SetMaterial(material);
         }
 
         ui.Heading(Text("faces.image", "Image on the face"));
@@ -109,7 +109,7 @@ public sealed partial class DetailsPanel
         {
             if (ui.Button("face.fit", Text("faces.fit", "Fit"), hint: Text("faces.fit.hint", "Makes the image just as large as each face.")))
             {
-                Run(map, new { op = "fit_image", objects, faces = ids });
+                map.Actions.FitImage();
             }
 
             if (ui.Button("face.reset", Text("faces.reset", "Reset"), hint: Text("faces.reset.hint", "As on a new block.")))

@@ -7,6 +7,7 @@
 using System.Text;
 using Fluint.Editor.Map.Rendering;
 using Fluint.Editor.Map.Ui;
+using Fluint.Layer.Commands;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
@@ -175,5 +176,28 @@ public sealed class MaterialScriptViewTests : IDisposable
         Assert.Contains("surface", _map.Map.Message.Text);
         Assert.Single(_shaders);
         Assert.Equal(1, _renderer.LookPipelines.ScriptCount);
+    }
+
+    [Fact]
+    public void TheWholeWindowDrawsItAndNamesTheBoxWithAMistake()
+    {
+        using var lab = new WindowLab();
+        const string good = """
+                            {"fluint_script":1}
+                            {"name":"point","box":"point"}
+                            {"name":"spots","box":"noise","set":{"size":0.2},"from":{"at":"point.at"}}
+                            {"name":"surface","box":"surface","from":{"roughness":"spots"}}
+
+                            """;
+        lab.Project.Write("materials/spotted.script", Encoding.UTF8.GetBytes(good));
+        Assert.Equal(CommandStatus.Success, lab.Ask("level-new", new { }).Status);
+        Assert.Equal(CommandStatus.Success, lab.Ask("level-edit", new { operations = new { op = "create_box", min = new[] { 0, 0, 0 }, max = new[] { 1, 1, 1 }, material = "spotted" } }).Status);
+        Assert.Equal(CommandStatus.Success, lab.Ask("map-look", new { look = "materials" }).Status);
+        Patient.Until(() => lab.Window.Renderer.LookPipelines.ScriptCount == 1, () => lab.Frame(), () => lab.Map.Message.Text);
+
+        // It stays on the screen when the next version has a mistake.
+        lab.Project.Write("materials/spotted.script", Encoding.UTF8.GetBytes(good.Replace("\"noise\"", "\"nose\"")));
+        Patient.Until(() => lab.Map.Message.Text.Contains("spots"), () => lab.Frame(), () => lab.Map.Message.Text);
+        Assert.Equal(1, lab.Window.Renderer.LookPipelines.ScriptCount);
     }
 }

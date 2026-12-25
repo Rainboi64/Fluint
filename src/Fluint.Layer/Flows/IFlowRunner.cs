@@ -23,11 +23,17 @@ namespace Fluint.Layer.Flows;
 ///         left it, and the status says so.
 ///     </para>
 ///     <para>
+///         <b>Several at once.</b> Any number of runs can play on a level, also the same flow twice. They have names, see <see cref="FlowTarget" />. All of
+///         them live in the same world and on the same clock. In a moment in which several of them do something, all see how it was before, and what they
+///         changed is carried out in the order in which they were started. When two change the same thing, the later one counts. What each has done stays
+///         apart: every one becomes its own undo step, and one that is stopped and taken back leaves what the others did.
+///     </para>
+///     <para>
 ///         <b>Threads.</b> Every member can be called from any thread, except that <see cref="Start" />,
 ///         <see cref="Stop" /> and <see cref="Restart" /> read and change the level and therefore belong on the main thread. When no main loop is running,
 ///         the level is brought up to date inside of these calls.
 ///     </para>
-///     <para>There is one run per level at a time. After it ended, its status stays until the next start.</para>
+///     <para>After a run ended, its status stays as long as others go on, and until the next start after that.</para>
 /// </remarks>
 [Initialization(InitializationMethod.Singleton)]
 public interface IFlowRunner : IModule
@@ -46,55 +52,61 @@ public interface IFlowRunner : IModule
     /// <param name="grow">Whether to try out one that grows living things, which can take seconds. Without it only the drawing is checked.</param>
     IReadOnlyList<FlowProblem> Check(FlowDocument flow, string? path = null, bool grow = true);
 
-    /// <exception cref="LevelEditException">The flow has errors, or one is running on this level already.</exception>
+    /// <exception cref="LevelEditException">The flow has errors, or another run has the name.</exception>
     FlowStatus Start(LevelSession session, FlowStart start);
 
     /// <summary>Runs some ticks and pauses. Returns at once; see <see cref="Wait" />.</summary>
-    FlowStatus Step(LevelDocument level, int ticks);
+    FlowStatus Step(FlowTarget run, int ticks);
 
-    FlowStatus Pause(LevelDocument level);
+    FlowStatus Pause(FlowTarget run);
 
-    /// <param name="level">Which run.</param>
+    /// <param name="run">Which run.</param>
     /// <param name="speed">Another speed, or null to keep it. See <see cref="FlowStart.Speed" />.</param>
-    FlowStatus Play(LevelDocument level, double? speed = null);
+    FlowStatus Play(FlowTarget run, double? speed = null);
 
     /// <summary>Ends the run. Works within a moment, also when a box hangs.</summary>
-    /// <param name="level">Which run.</param>
+    /// <param name="run">Which run.</param>
     /// <param name="keep">False puts the level back to how it was before.</param>
-    FlowStatus Stop(LevelDocument level, bool keep = true);
+    FlowStatus Stop(FlowTarget run, bool keep = true);
 
     /// <summary>Gives the run new rules, from the next tick on.</summary>
-    /// <param name="level">Which run.</param>
+    /// <param name="run">Which run.</param>
     /// <param name="flow">The changed flow, or null to read its file again, and those of the flows inside of it.</param>
     /// <returns><see cref="FlowStatus.Rejected" /> says what is wrong if it cannot run. Then nothing has changed.</returns>
-    FlowStatus Change(LevelDocument level, FlowDocument? flow = null);
+    FlowStatus Change(FlowTarget run, FlowDocument? flow = null);
 
     /// <summary>
     ///     Puts the level back to how it was before the run and starts again with the rules of now. A run that
     ///     has ended can be restarted as long as its undo step is the newest one of whoever started it.
     /// </summary>
-    /// <param name="level">Which run.</param>
+    /// <param name="run">Which run.</param>
     /// <param name="seed">Another seed, or null for the same one.</param>
-    FlowStatus Restart(LevelDocument level, long? seed = null);
+    FlowStatus Restart(FlowTarget run, long? seed = null);
 
-    /// <summary>The run on this level, or the last one, or null.</summary>
-    FlowStatus? GetStatus(LevelDocument level);
+    /// <summary>How a run is doing, or null when there is none.</summary>
+    FlowStatus? GetStatus(FlowTarget run);
+
+    /// <inheritdoc cref="IFlowPlayer.GetAll" />
+    IReadOnlyList<FlowStatus> GetAll(FlowTarget runs);
+
+    /// <inheritdoc cref="IFlowPlayer.All" />
+    IReadOnlyList<FlowStatus> All(FlowTarget runs, Func<FlowTarget, FlowStatus> action, bool withEnded = false);
 
     /// <summary>Waits until the run is paused or has ended, but not longer than this. Not for the main thread.</summary>
-    FlowStatus Wait(LevelDocument level, TimeSpan patience);
+    FlowStatus Wait(FlowTarget run, TimeSpan patience);
 
     /// <summary>A copy of a layer of the grid of a run that is paused or ended: a value for each cell, in the order of <see cref="FlowGridInfo" />.</summary>
-    double[] ReadGrid(LevelDocument level, string layer);
+    double[] ReadGrid(FlowTarget run, string layer);
 
     /// <summary>
     ///     A small picture of a layer of the grid, to look at while the flow plays. It holds nothing up: while a tick is being calculated it is
     ///     the one before, and with many cells it shows only some of them.
     /// </summary>
-    /// <param name="level">Which run.</param>
+    /// <param name="run">Which run.</param>
     /// <param name="layer">The name of the layer.</param>
     /// <param name="most">How many points it has at most in each direction.</param>
     /// <returns>Null when there is none yet, no run, no grid or no such layer. Ask again on the next frame.</returns>
-    FlowPicture? Look(LevelDocument level, string layer, int most = 48);
+    FlowPicture? Look(FlowTarget run, string layer, int most = 48);
 }
 
 /// <summary>What to run and how.</summary>
@@ -102,6 +114,13 @@ public sealed record FlowStart
 {
     /// <summary>The flow, as a path in the project. Its name is also the name of the undo step.</summary>
     public required string Path
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What the run is called, so that others can say which one they mean. Null for the name of its file, with a number when that is taken.</summary>
+    public string? Name
     {
         get;
         init;
@@ -312,6 +331,13 @@ public sealed record FlowStatus
         get;
         init;
     }
+
+    /// <summary>What the run is called.</summary>
+    public string Name
+    {
+        get;
+        init;
+    } = "";
 
     public required FlowState State
     {

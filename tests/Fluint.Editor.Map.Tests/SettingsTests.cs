@@ -79,6 +79,14 @@ public class SettingsTests
         Assert.Equal(0, again.Saved);
     }
 
+    [Fact]
+    public void TheWheelHasAKeyThatCanBeChanged_AndQStillFliesDown()
+    {
+        Assert.Equal("Q", new MapKeys().NameOf(MapKeys.Wheel));
+        var keys = new MapKeys(new Settings([new Binding { Tag = MapKeys.Wheel, MainCombination = [Key.V] }]));
+        Assert.Equal(("V", "Q"), (keys.NameOf(MapKeys.Wheel), keys.NameOf(MapKeys.FlyDown)));
+    }
+
     private sealed class Settings(IEnumerable<Binding> bindings) : IBindingsManager
     {
         public List<Binding> All { get; } = [.. bindings];
