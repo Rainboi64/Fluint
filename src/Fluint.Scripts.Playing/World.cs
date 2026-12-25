@@ -438,8 +438,10 @@ internal sealed partial class World
 
             switch (request.Kind)
             {
+                case WorldRequestKind.Push when request.Push is { } push:
+                    decision.Pushes.Add((request.Block, push));
+                    break;
                 case WorldRequestKind.Push:
-                    decision.Pushes.Add((request.Block, request.Push));
                     break;
                 case WorldRequestKind.Remove:
                     decision.Removed.Add(request.Block);
@@ -511,12 +513,8 @@ internal sealed partial class World
         }
 
         // Who takes hold of something can move it in the same moment.
-        foreach (var (_, _, request) in decision.Changes.Where(change => change.Request is { Kind: WorldRequestKind.Loose, Loose.IsLoose: false }))
-        {
-            Loosen(request.Block, request.Loose);
-        }
-
-        foreach (var (_, _, request) in decision.Moves.Concat(decision.Changes.Where(change => change.Request.Kind != WorldRequestKind.Loose)))
+        ApplyLoose(decision, false);
+        foreach (var (_, _, request) in decision.Changes.Count == 0 ? decision.Moves : decision.Moves.Concat(decision.Changes.Where(change => change.Request.Kind != WorldRequestKind.Loose)))
         {
             if (Find(request.Block) is not { } old || Changed.With(old, request) is not { } item || item == old)
             {
@@ -540,11 +538,7 @@ internal sealed partial class World
             Put(request.Block, item);
         }
 
-        foreach (var (_, _, request) in decision.Changes.Where(change => change.Request is { Kind: WorldRequestKind.Loose, Loose.IsLoose: true }))
-        {
-            Loosen(request.Block, request.Loose);
-        }
-
+        ApplyLoose(decision, true);
         Pushes.AddRange(decision.Pushes);
         foreach (var (_, order, request) in decision.Places)
         {
@@ -566,9 +560,9 @@ internal sealed partial class World
                 _wishes.Add(id, request.Shape.Loose);
             }
 
-            if (!request.Shape.Push.IsNothing)
+            if (request.Shape.Push is { } push)
             {
-                Pushes.Add((id, request.Shape.Push));
+                Pushes.Add((id, push));
             }
         }
     }

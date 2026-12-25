@@ -264,6 +264,17 @@ internal sealed partial class World
         return held;
     }
 
+    private void ApplyLoose(Decision decision, bool isLoose)
+    {
+        foreach (var (_, _, request) in decision.Changes)
+        {
+            if (request.Kind == WorldRequestKind.Loose && request.Loose.IsLoose == isLoose)
+            {
+                Loosen(request.Block, request.Loose);
+            }
+        }
+    }
+
     private void CheckLoose(Decision decision, int most)
     {
         var (more, box) = (0, "");

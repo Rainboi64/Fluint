@@ -70,6 +70,7 @@ internal sealed partial class PlayStage : IPlayStage
 
     // What was above the ground when it was last put somewhere. Empty in a level without a ground.
     private readonly HashSet<int> _above = [];
+    private bool _hasGround;
     private long _prefabVersion;
     private long _revision;
     private int _runs;
@@ -91,6 +92,7 @@ internal sealed partial class PlayStage : IPlayStage
             Act(document, entity, _numbers, document.NameOf(entity), entity, [], []);
         }
 
+        LookForGround();
         foreach (var number in _numbers.Values)
         {
             NoteGround(_world.Find(number)!);
@@ -410,8 +412,23 @@ internal sealed partial class PlayStage : IPlayStage
         }
     }
 
+    private void LookForGround()
+    {
+        _hasGround = false;
+        foreach (var _ in _document.Registry.View<HeightSurface>())
+        {
+            _hasGround = true;
+            break;
+        }
+    }
+
     private void NoteGround(WorldObject item)
     {
+        if (!_hasGround && _above.Count == 0)
+        {
+            return;
+        }
+
         var (isAbove, middle) = (false, item.Bounds.Center);
         foreach (var row in _document.Registry.View<HeightSurface>())
         {
@@ -513,6 +530,7 @@ internal sealed partial class PlayStage : IPlayStage
         }
 
         _prefabVersion = _document.Prefabs.Version;
+        LookForGround();
         var seen = new HashSet<int>();
         foreach (var entry in LevelWriter.Read(_document))
         {
@@ -540,12 +558,14 @@ internal sealed partial class PlayStage : IPlayStage
 
                 _world.TakeOver(number, now);
                 _origins[number] = new Origin(entity, now, null, default);
+                NoteGround(now);
                 continue;
             }
 
             number = _world.Add(id => entry.Shown with { Number = id });
             _numbers.Add(entity, number);
             _origins.Add(new Origin(entity, _world.Find(number)!, null, default));
+            NoteGround(_world.Find(number)!);
             _world.Dirty.Remove(number);
             seen.Add(number);
         }
@@ -609,7 +629,7 @@ internal sealed partial class PlayStage : IPlayStage
         _world.Pushes.Clear();
     }
 
-    private void Push(LevelMotion motion, int block, in WorldPush push)
+    private void Push(LevelMotion motion, int block, WorldPush push)
     {
         var pushed = new HashSet<MotionId>();
         foreach (var leaf in _world.LeavesOf(block))

@@ -396,8 +396,8 @@ public readonly record struct WorldRequest(WorldRequestKind Kind, string Box, in
         init;
     }
 
-    /// <summary>All pushes of a moment add up.</summary>
-    public WorldPush Push
+    /// <summary>For a push. All of a moment add up.</summary>
+    public WorldPush? Push
     {
         get;
         init;

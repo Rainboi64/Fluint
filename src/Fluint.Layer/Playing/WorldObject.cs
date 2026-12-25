@@ -36,8 +36,8 @@ public readonly record struct WorldShape(UprightPose Pose, Vector3 Size, string 
         init;
     }
 
-    /// <summary>What it is pushed with at the beginning.</summary>
-    public WorldPush Push
+    /// <summary>What it is pushed with at the beginning, or null.</summary>
+    public WorldPush? Push
     {
         get;
         init;
@@ -73,13 +73,12 @@ public readonly record struct WorldLoose(bool IsLoose, bool Apart = false);
 
 /// <param name="Speed">How much faster it gets, in metres per second.</param>
 /// <param name="Turning">How much faster it turns, as an axis in radians per second.</param>
-public readonly record struct WorldPush(Vector3 Speed, Vector3 Turning)
+public sealed record WorldPush(Vector3 Speed, Vector3 Turning)
 {
-    public bool IsNothing => Exact.Same(Speed, Vector3.Zero) && Exact.Same(Turning, Vector3.Zero);
-
-    public static WorldPush operator +(in WorldPush one, in WorldPush other)
+    /// <summary>Both together. Null is none.</summary>
+    public static WorldPush? operator +(WorldPush? one, WorldPush? other)
     {
-        return new WorldPush(one.Speed + other.Speed, one.Turning + other.Turning);
+        return one == null ? other : other == null ? one : new WorldPush(one.Speed + other.Speed, one.Turning + other.Turning);
     }
 }
 
