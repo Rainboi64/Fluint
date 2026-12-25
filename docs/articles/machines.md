@@ -24,7 +24,7 @@ Without anything round, a straight edge or the face under the mouse gives the ax
 | Pull and throw a machine | while it plays, drag a part with Select or with Joint. [Time goes on](#a-hand-on-a-running-machine), and letting go throws it |
 | Move a machine by hand | while it is stopped or paused, drag a part with the tool Joint. Everything that is joined goes along, to an exact place |
 | Select a joint | click its mark with the Select tool, easiest in the look [Blueprint](view-looks.md), or its name in "Objects" or "Machine" |
-| Change it | in Details: motor and how strong it is, limits, teeth, wheels. "Move to" turns the machine to an angle |
+| Change it | in Details: motor and how strong it is, spring, limits, teeth, wheels. "Move to" turns the machine to an angle |
 | Remove it | `Delete` |
 
 While the level is stopped or paused, a drag with the Select tool changes the level, as always.
@@ -55,7 +55,7 @@ Copies of [prefabs](prefabs.md) can be parts. Joints *inside* a prefab do not ru
 
 ![After 7 seconds the weak winch on the left has given up at the third crate, and the strong one has lifted all three](images/winches-running.png)
 
-**A machine feels its weight as soon as one of its parts is marked as [loose](loose-things.md), or one of its motors has a strongest force.** A machine is everything that is joined with each other. In it:
+**A machine feels its weight as soon as one of its parts is marked as [loose](loose-things.md), one of its motors has a strongest force, or one of its joints has a [spring](#springs).** A machine is everything that is joined with each other. In it:
 
 - Every joint without a motor gives way: a pendulum swings, a door with a slanted hinge falls shut, a weight on a cable turns its drum.
 - A motor without a strongest force still keeps its speed exactly, whatever it takes. With speed 0 it holds.
@@ -69,6 +69,27 @@ All other machines move exactly as before, and nothing holds them back. How heav
 While it runs, Details, the panel "Machine", `machine-status` and `machine-read` say what a motor gives now, the most it has given so far, and the load on each joint. For gears that is the force between two teeth, and for a cable how hard it is pulled. Each is the middle of one step, so a hit shows as a large number for a moment. A cable stays tight even when it would have to push. Then its load is less than 0.
 
 A script or a program that sets the speed of a motor does not make it stronger. It gets to the new speed as fast as its strongest force allows.
+
+### Springs
+
+![Two weights on springs, and a flywheel whose motor has let go](images/springs-and-flywheel.png)
+
+A hinge or a slider can have a spring. It pulls the part to one place, and twice as far away it pulls twice as hard.
+
+- **Stiffness** says how much harder: N·m for each degree of a hinge, N for each metre of a slider.
+- **Relaxed** is the place where it does not pull, counted like the limits. It may be beyond a limit. Then the spring presses the part against that end.
+- A spring makes the whole machine feel its weight, and Details says so. A motor that always keeps its speed still does, and it has to work against the spring.
+- Without friction and damping it swings for ever.
+
+The editor does not draw a spring. In the picture each ring is a part with a spring of its own, eight in a row.
+
+### A motor that lets go
+
+A motor with a strongest force also brakes: what wants to be faster than its speed has to be stronger than the motor. With **Lets go above** it gives up as soon as the joint is faster than that in the direction of the motor. Then it no longer drives and no longer brakes, as a starter that has done its work.
+
+- When the machine gets slow again, the motor stays away. It takes hold at the next Play, or when it is given another speed.
+- When "Lets go above" is less than the speed of the motor, it brings the machine there and lets go by itself.
+- A motor without a strongest force always keeps its speed, so it cannot let go.
 
 ## A hand on a running machine
 
@@ -114,11 +135,13 @@ Joints are made with `level-edit`. No window is needed.
     {"op": "set_joint", "joint": "crank", "least": -90, "most": 90},
     {"op": "set_motor", "joint": "crank", "speed": 30},
     {"op": "set_motor", "joint": "crank", "strongest": 200},
-    {"op": "set_joint", "joint": "crank", "friction": 2, "damping": 0.1}
+    {"op": "set_motor", "joint": "crank", "lets_go": 40},
+    {"op": "set_joint", "joint": "crank", "friction": 2, "damping": 0.1},
+    {"op": "set_joint", "joint": "crank", "stiffness": 0.5, "relaxed": 90}
 ]
 ```
 
-A hinge without `at` and `axis` goes where both parts have something round on one axis. Teeth are counted when they are left out. `strongest` 0 is as much as it takes. `set_motor` without `speed` and `strongest` takes the motor away. `delete` removes a joint, and `arrange` renames it.
+A hinge without `at` and `axis` goes where both parts have something round on one axis. Teeth are counted when they are left out. `strongest` 0 is as much as it takes, `lets_go` 0 is never, and `stiffness` 0 takes the spring away. `set_motor` with nothing but the joint takes the motor away. `delete` removes a joint, and `arrange` renames it.
 
 | Command | Access | |
 |---|---|---|
@@ -141,7 +164,7 @@ A hinge without `at` and `axis` goes where both parts have something round on on
 
 An engine with 13 moving parts and 21 joints takes about a second for this.
 
-`samples/machines/engine.json` is the engine above as operations for `level-edit`, and `samples/machines/two-winches.json` the two winches.
+`samples/machines/engine.json` is the engine above as operations for `level-edit`, `samples/machines/two-winches.json` the two winches, and `samples/machines/springs-and-flywheel.json` the springs and the flywheel.
 
 ## For code
 
@@ -159,7 +182,7 @@ runner.Stop(level);                                 // Everything is back in its
 
 | | |
 |---|---|
-| `Joint`, `Motor`, `JointLimits`, `JointResistance`, `GearPair`, `Cable` | the components in the level |
+| `Joint`, `Motor`, `JointLimits`, `JointResistance`, `JointSpring`, `GearPair`, `Cable` | the components in the level |
 | `IMatter` | how heavy something is, where its middle is and how hard it is to turn |
 | `ILevelRunner` | the clock: Play, Pause, Stop, for machines, [loose things](loose-things.md) and [scripts on objects](scripts.md#on-objects-and-in-prefabs) |
 | `IMachines` | moves, reads and checks |
@@ -193,6 +216,32 @@ The equations of motion are written in the same one number per joint, together w
 
 What works suddenly or only up to a limit is found for all at once in each of those parts: motors with a strongest force, friction, stops, hands, and the points where loose things touch a machine. (*A mixed linear complementarity problem.*) So a crate that meets a wall stops the motor behind it in the same moment, and not one step later.
 
+A spring is not among them, because it has no limit and nothing sudden. It is one of the forces in the equations of motion, so it is as exact as weight.
+
+### Fast machines and stiff springs
+
+Four parts of a step are enough for what is slow. At 6000 turns a minute a crank would turn 75° in each of them. So a machine divides each part further, for itself, and as often as it needs:
+
+- No hinge turns farther than **2°** in one piece. Only hinges for which the angle matters count: cranks, pendulums and whatever has other joints on it or under it. A balanced wheel on something that stands still is the same at every angle, and may be as fast as it likes.
+- No spring gets farther than **a 63rd of a swing** in one piece. How fast it could swing follows from its stiffness and from how heavy that is which it moves.
+
+How many pieces it takes follows only from where the machine is and how fast. So the same run still always gives the same result. A machine without springs whose cranks turn less than 160 times a minute makes four parts, as ever.
+
+There are at most 256 parts in a step, which is enough for a crank at 10,000 turns a minute. There are fewer when loose things touch the machine in more than nine points. A machine that would need more goes on, but less exactly, and `machine-status` and the panel "Machine" say so (`too_fast`). A spring so stiff that it would explode pauses the run and says why.
+
+Loose things that touch such a machine go along with it piece by piece. Among themselves they still have four parts.
+
+| One step of 1/120 s, which is 8.3 ms | Parts | Time |
+|---|---|---|
+| Four cranks with rods and sliders at 60 turns a minute | 4 | 0.07 ms |
+| at 600 | 16 | 0.3 ms |
+| at 3000 | 76 | 1.6 ms |
+| at 6000 | 152 | 3.1 ms |
+| at 6000, and eight stiff springs beside it | 152 | 3.4 ms |
+| at 10,000 and more | up to 256 | 4.5 ms |
+
+(On an Apple computer, release build.)
+
 From the tests:
 
 | | Formula | Measured |
@@ -204,6 +253,14 @@ From the tests:
 | Arm that a weak motor lifts | stands at 30° | 30.1° |
 | Gears 10:40 and 40:10 | 19.62 and 313.92 N·m | the same |
 | Lift with one crate and with four | 2040.48 and 2275.92 N | the same |
+| Weight on a spring, one swing | 0.7947671 s | 0.7947671 s |
+| Wheel on a turning spring, one swing | 0.8573002 s | 0.8573002 s |
+| Weight on a spring, energy after 60 s | 2.5 J | 2.500000 J |
+| Stiff spring on 125 g, 101 swings in a second, energy after 60 s | 250 J | 249.0 J |
+| Crank, rod and slider at 6000 turns a minute, place of the slider | | off by less than 0.000001 mm |
+| The same, force in the pin of the slider | up to 2473 N | 0.01 N off |
+| The same without a motor, energy after 10 s | 330.531 J | 0.002 J off |
+| Wheel 8 s after its motor has let go, slowed by friction | 154.3 turns a minute | 154.4 |
 
 ### With a hand
 
@@ -233,6 +290,7 @@ So a library is the wrong tool for machines and the right one for [loose things]
 ## What it does not do yet
 
 - Parts of machines do not touch each other.
-- There are no springs, and nothing bends or breaks.
+- Nothing bends or breaks. Springs are only in joints, and nobody sees them.
+- A part cannot ride on the outline of another one, as on a cam.
 - A stack of more than twelve things on a machine is not felt all at once: the ones further away are felt a quarter of a step later.
 - An exact motor that presses something against a wall wins, and the thing is pressed into the wall. Give it a strongest force.
