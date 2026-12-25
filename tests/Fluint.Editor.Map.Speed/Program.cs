@@ -139,6 +139,12 @@ internal static class Program
             return 0;
         }
 
+        if (args.Contains("--commands"))
+        {
+            CommandTimes.Run(backend, Number("--pieces", 0), Text("--only"));
+            return 0;
+        }
+
         if (args.Contains("--machines"))
         {
             MachineTimes.Run(backend, Number("--engines", 0), Number("--gears", 100), Number("--lamps", 0), Number("--frames", 200));
