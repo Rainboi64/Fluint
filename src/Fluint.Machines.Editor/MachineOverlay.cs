@@ -284,13 +284,19 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
                     break;
                 case "keep" when edit != null:
                     runner.Follow(document);
-                    if (edit(KeepRequest.For(document, scripts)) is { Ok: false, Error: { } error })
+                    var kept = edit(KeepRequest.For(document, scripts));
+                    if (kept is { Ok: false, Error: { } error })
                     {
                         say(error.Message);
                         break;
                     }
 
                     runner.Stop(document);
+                    if (kept is { Warnings.Count: > 0 })
+                    {
+                        say(string.Join(' ', kept.Warnings));
+                    }
+
                     break;
                 default:
                     runner.Stop(document);
