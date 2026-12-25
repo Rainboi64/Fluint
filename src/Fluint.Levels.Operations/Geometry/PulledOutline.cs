@@ -41,12 +41,33 @@ internal sealed class PulledOutline
     /// <exception cref="LevelEditException">This encloses nothing.</exception>
     public static PulledOutline Of(IReadOnlyList<Vector3> points, Vector3 by)
     {
+        if (!IsPlace(by))
+        {
+            throw new LevelEditException("out_of_range", "\"by\" is not a direction.", "Use metres as [x, y, z].");
+        }
+
+        var (corners, normal) = Flat(points);
+        var along = Double3.Dot(normal, by);
+        if (Math.Abs(along) < 0.001)
+        {
+            throw new LevelEditException("invalid_size", "The outline is not pulled out of its own plane, so there is no volume.",
+                "Use at least 0.001 m in \"by\", at an angle to the outline. For one that lies on the ground that is [0, height, 0].");
+        }
+
+        return along > 0 ? new PulledOutline(corners, by, normal) : new PulledOutline([.. corners.Reverse()], by, -normal);
+    }
+
+    /// <summary>The corners of an outline that encloses something, without needless ones, and the side they are counter-clockwise from.</summary>
+    /// <param name="points">The corners, in either direction.</param>
+    /// <exception cref="LevelEditException">This encloses nothing.</exception>
+    public static (Double3[] Corners, Double3 Normal) Flat(IReadOnlyList<Vector3> points)
+    {
         if (points.Count > MostPoints)
         {
             throw new LevelEditException("too_many", $"The outline has {points.Count} points.", $"Use at most {MostPoints}.");
         }
 
-        if (points.Append(by).Any(point => !float.IsFinite(point.X) || !float.IsFinite(point.Y) || !float.IsFinite(point.Z)))
+        if (!points.All(IsPlace))
         {
             throw new LevelEditException("out_of_range", "A point of the outline is not a place.", "Use metres as [x, y, z].");
         }
@@ -69,14 +90,12 @@ internal sealed class PulledOutline
             throw new LevelEditException("crosses_itself", "The outline crosses or touches itself.", "Go around the area once, without crossing a line that is there already.");
         }
 
-        var along = Double3.Dot(normal, by);
-        if (Math.Abs(along) < 0.001)
-        {
-            throw new LevelEditException("invalid_size", "The outline is not pulled out of its own plane, so there is no volume.",
-                "Use at least 0.001 m in \"by\", at an angle to the outline. For one that lies on the ground that is [0, height, 0].");
-        }
+        return (corners, normal);
+    }
 
-        return along > 0 ? new PulledOutline(corners, by, normal) : new PulledOutline([.. corners.Reverse()], by, -normal);
+    public static bool IsPlace(Vector3 point)
+    {
+        return float.IsFinite(point.X) && float.IsFinite(point.Y) && float.IsFinite(point.Z);
     }
 
     public Solid ToSolid(string material)
@@ -105,7 +124,8 @@ internal sealed class PulledOutline
         return Array.ConvertAll(_corners, corner => corner + _by);
     }
 
-    private static Double3[] WithoutNeedless(IEnumerable<Double3> points)
+    /// <summary>Leaves out corners that are the same as the one before, or on a straight line between their neighbours.</summary>
+    public static Double3[] WithoutNeedless(IEnumerable<Double3> points)
     {
         var corners = points.ToList();
         for (var i = 0; i < corners.Count && corners.Count >= 3;)
