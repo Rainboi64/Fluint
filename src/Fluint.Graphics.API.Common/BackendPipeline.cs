@@ -68,6 +68,10 @@ public abstract class BackendPipeline : GraphicsResource, IPipeline
         get;
     }
 
+    public virtual void Prepare(IReadOnlyList<TextureView> colors, TextureView depth, int vertexStride)
+    {
+    }
+
     public PrimitiveTopology PrimitiveTopology
     {
         get;

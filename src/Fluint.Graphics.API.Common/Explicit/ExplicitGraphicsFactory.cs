@@ -20,6 +20,9 @@ public abstract class ExplicitGraphicsFactory : GraphicsFactoryBase
         _device = device;
     }
 
+    // Vulkan and Metal allow it, and what the shared code keeps of shaders and pipelines has locks.
+    public override bool CanCompileAnywhere => true;
+
     public override unsafe IConstantBuffer CreateConstantBuffer<T>(T constants)
     {
         return new ExplicitConstantBuffer(_device, new ReadOnlySpan<byte>(&constants, sizeof(T)));

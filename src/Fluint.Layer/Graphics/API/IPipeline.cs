@@ -4,6 +4,7 @@
 // Copyright (C) 2021 Yaman Alhalabi
 
 using System;
+using System.Collections.Generic;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Graphics.API;
@@ -58,4 +59,13 @@ public interface IPipeline : IDisposable
         get;
         set;
     }
+
+    /// <summary>
+    ///     Does now what would otherwise happen when something is drawn into such targets for the first time: some backends only
+    ///     compile then. Whoever draws with it later does not have to wait.
+    /// </summary>
+    /// <param name="colors">Targets of the same formats.</param>
+    /// <param name="depth">The same for the depth, or null.</param>
+    /// <param name="vertexStride">The size of a vertex in bytes. It does not matter when the shader reads no vertices.</param>
+    void Prepare(IReadOnlyList<TextureView> colors, TextureView depth, int vertexStride);
 }

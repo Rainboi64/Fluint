@@ -18,7 +18,8 @@ namespace Fluint.Graphics.API.Common;
 ///     The part of a device that is the same for every API: it knows which resources are alive, which texture view
 ///     belongs to which id, and it is what the window talks to once per frame.
 ///     <para>
-///         A device may only be used on the main thread.
+///         A device may only be used on the main thread. Only shaders and pipelines can be created on another one, where
+///         <see cref="IGraphicsFactory.CanCompileAnywhere" /> says so.
 ///     </para>
 /// </summary>
 public abstract class GraphicsDeviceBase : IGraphicsDevice
@@ -153,12 +154,18 @@ public abstract class GraphicsDeviceBase : IGraphicsDevice
     internal void Register(GraphicsResource resource)
     {
         ObjectDisposedException.ThrowIf(IsDisposed, this);
-        _resources.Add(resource);
+        lock (_resources)
+        {
+            _resources.Add(resource);
+        }
     }
 
     internal void Unregister(GraphicsResource resource)
     {
-        _resources.Remove(resource);
+        lock (_resources)
+        {
+            _resources.Remove(resource);
+        }
     }
 
     internal nint RegisterView(BackendTextureView view)

@@ -36,6 +36,8 @@ public abstract class GraphicsFactoryBase : IGraphicsFactory
         }
     }
 
+    public virtual bool CanCompileAnywhere => false;
+
     public IBlendState CreateBlendState(bool isBlendEnabled, Blend sourceBlend, Blend destinationBlend,
         BlendOperation blendOperation, Blend sourceAlphaBlend, Blend destinationAlphaBlend,
         BlendOperation blendOperationAlpha)
