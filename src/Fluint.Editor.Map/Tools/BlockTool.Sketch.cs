@@ -120,8 +120,8 @@ public sealed partial class BlockTool
 
     public bool TakesScroll(IMapContext context)
     {
-        return _sketch != null ? context.View.Id == _sketch.View : _drag == Drag.Draw ? _isCounting || !IsPulled(context)
-            : _drag == Drag.None && ((_isCounting && context.HasPointer && BoxOf(context) != null) || CanScrollDepth(context));
+        return _sketch != null ? context.View.Id == _sketch.View : _drag == Drag.Draw ? _counting != Counted.Nothing || !IsPulled(context)
+            : _drag == Drag.None && ((_counting != Counted.Nothing && context.HasPointer && BoxOf(context) != null) || CanScrollDepth(context));
     }
 
     public bool GiveUp(IMapContext context)
@@ -285,7 +285,7 @@ public sealed partial class BlockTool
         if (IsPulled(context, plane))
         {
             Finish(context);
-            _isFree = true;
+            (_isFree, _frame) = (true, plane);
             PullOutline(context, plane, [.. sketch.Outline(bends).Select(plane.ToWorld)], pointer);
             return;
         }
@@ -417,7 +417,7 @@ public sealed partial class BlockTool
             return;
         }
 
-        var (counts, isCounting) = (_drawn, _isCounting);
+        var (counts, counting) = (_drawn, _counting);
         ImmutableArray<Vector3> corners = [.. ((Vector2[])[from, new Vector2(to.X, from.Y), to, new Vector2(from.X, to.Y)]).Select(plane.ToWorld)];
         var state = context.State;
         if (plane.Axis is not { } axis)
@@ -425,7 +425,7 @@ public sealed partial class BlockTool
             if (state.Shape == Box)
             {
                 Finish(context);
-                (_counts, _isCounting, _frame) = (counts, isCounting, plane);
+                (_counts, _counting, _frame) = (counts, counting, plane);
                 PullOutline(context, plane, corners, pointer);
             }
             else
@@ -437,17 +437,17 @@ public sealed partial class BlockTool
         }
 
         Finish(context);
-        (_counts, _isCounting, _frame) = (counts, isCounting, plane);
+        (_counts, _counting, _frame) = (counts, counting, plane);
         IReadOnlyList<Vector3> drawn = corners; // One list, which only is another one when something has changed.
         _towards = axis == (int)LevelAxis.Y ? null : (LevelAxis)axis;
-        if (Preview(context, Around(1)).Problem is { } problem && Request(context, Around(1)) == null)
+        if (Preview(context, Around(1)).Problem is { } problem && Whole(context, Around(1)) == null)
         {
             context.Say(problem, true);
             return;
         }
 
         Begin(context, plane, drawn, () => state.Shape == Box ? Even(drawn, plane.Up)
-            : plane.Block != StableId.None && Request(context, Around(-1)) is { } request ? OwnOutline(context, request, plane.Normal) : null, height => Request(context, Around(height))!, height => (Around(height), null), pointer);
+            : plane.Block != StableId.None && Whole(context, Around(-1)) is { } request ? OwnOutline(context, request, plane.Normal) : null, height => Request(context, Around(height))!, height => (Around(height), null), pointer);
         return;
 
         LevelBounds Around(float height)
@@ -460,7 +460,7 @@ public sealed partial class BlockTool
     {
         var shape = context.State.Shape;
         IReadOnlyList<Vector3> drawn = points;
-        Begin(context, plane, drawn, () => _isFree ? drawn : Even(drawn, plane.Up), height => At(height).Request(context, At(height).Box, _isFree ? null : _counts.Corners, plane.Up), height => (At(height).Box, At(height)), pointer);
+        Begin(context, plane, drawn, () => _isFree ? drawn : Even(drawn, plane.Up), height => Divided(At(height).Request(context, At(height).Box, _isFree ? null : _counts.Corners, plane.Up), At(height).Box, At(height)), height => (At(height).Box, At(height)), pointer);
 
         Outline At(float height)
         {
@@ -720,7 +720,7 @@ public sealed partial class BlockTool
     private void AfterPull(IMapContext context)
     {
         var (pull, session, towards) = (_pull!, context.Session, _towards);
-        (_pull, _isCounting) = (null, false);
+        (_pull, _counting) = (null, Counted.Nothing);
         if (session.History.Undo.LastOrDefault() is not { } step || ReferenceEquals(step, pull.Before))
         {
             Finish(context);
@@ -765,11 +765,7 @@ public sealed partial class BlockTool
         {
             Vector2[] corners = [from, new(to.X, from.Y), to, new(from.X, to.Y)];
             DrawOutline(context, painter, [.. corners.Select(plane.ToWorld)], plane, Vector3.Zero, ThemeColor.Pending);
-            if (_isCounting && painter.View.Id == context.View.Id)
-            {
-                painter.Label(_pointer + new Vector2(0, 34), CountText(context), ThemeColor.Accent);
-            }
-            else if (painter.View.Id == context.View.Id)
+            if (_counting == Counted.Nothing && painter.View.Id == context.View.Id)
             {
                 var size = to - from;
                 painter.Label(_pointer + new Vector2(0, 34), $"{Snapping.Number(Math.Abs(size.X))} × {Snapping.Metres(Math.Abs(size.Y))}", ThemeColor.Pending);

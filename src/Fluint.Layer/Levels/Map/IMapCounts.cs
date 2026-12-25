@@ -22,12 +22,6 @@ public interface IMapCounts
         get;
     }
 
-    /// <summary>What to write beside the mouse while it is on, for example <c>6 corners</c>.</summary>
-    string Text
-    {
-        get;
-    }
-
     /// <summary>For the line at the bottom: what scrolling does while it is on, and what its key does next.</summary>
     string Hint(IMapContext context);
 
@@ -37,6 +31,6 @@ public interface IMapCounts
     /// </summary>
     void Update(IMapContext context, InputFrame input);
 
-    /// <summary>Marks over one view.</summary>
+    /// <summary>Marks over one view, and while it is on the number, such as <c>6 corners</c>. The number that follows the mouse is not shown then.</summary>
     void Draw(IMapContext context, IMapPainter painter);
 }

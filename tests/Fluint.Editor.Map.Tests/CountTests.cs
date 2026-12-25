@@ -160,6 +160,7 @@ public class CountTests
         var pulled = map.Bounds("block-1").Size.Y;
         Assert.True(pulled > 1.2f, $"{pulled}");
         map.Press(Key.N);
+        map.Press(Key.N);
         map.Press(Key.D2);
         Assert.Equal(2, map.Bounds("block-1").Size.Y, 4);
         Finish(map);
@@ -264,6 +265,7 @@ public class CountTests
         map.Press(Key.N);
         map.Wheel(-1);
         map.Press(Key.N);
+        map.Press(Key.N);
         map.Press(Key.D1);
         Finish(map);
         var name = map.Document.Objects().Select(map.Document.NameOf).Single(name => name != "a");
@@ -295,6 +297,8 @@ public class CountTests
             map.Click(LevelView.Top, point);
         }
 
+        map.Press(Key.N); // The parts, because it has the corners that were drawn.
+        Assert.Contains("parts", map.Map.Hint);
         map.Press(Key.N);
         map.Wheel(2); // The depth.
         Assert.Equal(5, SolidOf(map, "block-1").Faces.Length);
@@ -303,6 +307,8 @@ public class CountTests
 
         map.Map.State.Shape = "create_wedge";
         map.Drag(LevelView.Top, V(-3, 0, -3), V(-2, 0, -2));
+        map.Press(Key.N);
+        Assert.Contains("parts", map.Map.Hint);
         map.Press(Key.N);
         map.Wheel(2);
         Assert.Equal(5, SolidOf(map, "wedge-1").Faces.Length);
@@ -365,8 +371,184 @@ public class CountTests
         map.Drag(LevelView.Top, V(0, 0, 0), V(2, 0, 2));
         Assert.Contains("N: how many corners", map.Map.Hint);
         map.Press(Key.N);
-        Assert.Contains("Scroll or digits: how many corners", map.Map.Hint);
+        Assert.Contains("Scroll or digits: how many corners   N: how many parts", map.Map.Hint);
+        map.Press(Key.N);
+        Assert.Contains("into how many parts   X, Y, Z: one direction   N: back", map.Map.Hint);
         map.Press(Key.N);
         Assert.Contains("N: how many corners", map.Map.Hint);
+    }
+
+    private static void Parts(MapDriver map)
+    {
+        map.Press(Key.N);
+        map.Press(Key.N);
+        Assert.Contains("into how many parts", map.Map.Hint);
+    }
+
+    [Theory]
+    [InlineData(LevelView.Top)]
+    [InlineData(LevelView.Front)]
+    [InlineData(LevelView.Left)]
+    public void ScrollingDividesTheBlock_AllDirectionsOrOne(LevelView view)
+    {
+        using var map = Tool();
+        var flat = map.Map.ViewOf(view.Id())!;
+        map.Drag(view, Vector3.Zero, flat.Right * 2 + flat.Up * 2);
+        Parts(map);
+        map.Wheel(3);
+        Assert.Equal((98, 96), (SolidOf(map, "box-1").Vertices.Length, SolidOf(map, "box-1").Faces.Length));
+        map.Press(Key.X);
+        map.Press(Key.D2);
+        Assert.Equal(2 * (2 * 4 + 2 * 4 + 4 * 4), SolidOf(map, "box-1").Faces.Length);
+        Assert.Equal([-1, 0, 1], SolidOf(map, "box-1").Vertices.Select(vertex => vertex.Position.X * 2 / map.Bounds("box-1").Size.X).Distinct().Order());
+        map.Press(Key.X); // All again.
+        map.Wheel(1);
+        Assert.Equal(2 * (3 * 5 + 3 * 5 + 5 * 5), SolidOf(map, "box-1").Faces.Length);
+        Volume(map, "box-1");
+        Assert.Single(map.Session.History.Undo);
+        Assert.Equal("create_box", map.Session.History.Undo[0].Label);
+
+        // The handles and the depth go on working, and it stays divided.
+        map.Press(Key.N);
+        map.Wheel(2);
+        Assert.Equal(2, map.Bounds("box-1").Size[(int)flat.Depth], 3);
+        Assert.Equal(110, SolidOf(map, "box-1").Faces.Length);
+        map.Press(Key.LeftSuper, Key.Z);
+        Assert.Empty(map.Document.Objects());
+    }
+
+    [Fact]
+    public void InTheMiddleOfADragAndWhilePulling()
+    {
+        using var map = Tool();
+        map.Hold(map.On(LevelView.Top, V(0, 0, 0)), map.On(LevelView.Top, V(2, 0, 2)));
+        Parts(map);
+        map.Wheel(1);
+        Release(map);
+        Assert.Equal(24, SolidOf(map, "box-1").Faces.Length);
+        Assert.Equal("create_box", map.Session.History.Undo[0].Label);
+        Finish(map);
+
+        map.Drag(Space, V(-3, 0, -2), V(-1, 0, 0));
+        map.Wheel(3);
+        Parts(map);
+        map.Wheel(1);
+        Assert.Equal(24, SolidOf(map, "box-2").Faces.Length);
+        Assert.Equal(1.5f, map.Bounds("box-2").Size.Y, 4);
+        map.Input.MouseLocation += new Vector2(0, -60);
+        map.Frame();
+        Assert.True(map.Bounds("box-2").Size.Y > 1.6f);
+        Finish(map);
+        Volume(map, "box-2");
+        Assert.Equal(24, SolidOf(map, "box-2").Faces.Length);
+        Assert.Equal(2, map.Session.History.Undo.Count);
+        map.Drag(LevelView.Top, V(3, 0, 3), V(4, 0, 4));
+        Assert.Equal(6, SolidOf(map, "box-3").Faces.Length); // The next one is in one piece.
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(7)]
+    [InlineData(12)]
+    [InlineData(128)]
+    public void CornersAndPartsGoTogether(int corners)
+    {
+        using var map = Tool();
+        map.Drag(LevelView.Top, V(0, 0, 0), V(3, 0, 2));
+        map.Press(Key.N);
+        Type(map, corners);
+        map.Press(Key.N);
+        Type(map, 4);
+        Assert.Equal(6 * Part(corners), Volume(map, "block-1"), 3);
+        Assert.True(SolidOf(map, "block-1").Faces.Length > 30);
+    }
+
+    [Fact]
+    public void AHoleIsNotDivided()
+    {
+        using var map = Tool();
+        map.Box("a", V(-2, 0, -2), V(2, 1, 2));
+        map.Drag(Space, V(-1, 1, -1), V(1, 1, 1));
+        map.Press(Key.Minus);
+        map.Press(Key.D0);
+        map.Press(Key.Period);
+        map.Press(Key.D5);
+        map.Press(Key.N);
+        Assert.Contains("N: back", map.Map.Hint);
+        map.Press(Key.N);
+        map.Wheel(-1); // The depth again.
+        Finish(map);
+        Assert.Equal(12, Volume(map, "a"), 3);
+    }
+
+    [Fact]
+    public void OnASlopeThePartsFollowTheSlope()
+    {
+        using var map = Tool();
+        var made = map.Host.Editor.ExecuteJson(map.Session, """{"op":"create_wedge","name":"a","min":[-2,0,-2],"max":[2,2,2]}""");
+        Assert.True(made.Ok, made.Error?.Message);
+        map.Frame();
+        var solid = SolidOf(map, "a");
+        var pose = map.Document.PoseOf(Assert.Single(map.Document.FindByName("a")));
+        var slope = solid.Faces.Single(face => solid.Normal(face) is var n && Math.Abs(n.Y) is > 0.1 and < 0.99);
+        var outline = solid.Loops(slope)[0];
+        var middle = pose.ToWorld(outline.Aggregate(Double3.Zero, (sum, id) => sum + solid.Position(id)) / outline.Length).ToVector3();
+        var normal = solid.Normal(slope).ToVector3();
+        var up = Vector3.Normalize(Vector3.UnitY - normal * normal.Y);
+        var right = Vector3.Cross(up, normal);
+        map.Session.Cameras["2"] = new LevelCamera(middle + normal * 9 + right * 2, middle, 60) { View = Space };
+        map.Frame();
+        map.Drag(Space, middle - right - up * 0.5f, middle + right + up * 0.5f);
+        map.Press(Key.D1);
+        Parts(map);
+        map.Press(Key.D3);
+        Finish(map);
+        var name = map.Document.Objects().Select(map.Document.NameOf).Single(name => name != "a");
+        Assert.Equal((56, 54), (SolidOf(map, name).Vertices.Length, SolidOf(map, name).Faces.Length)); // Like a box: nothing is cut askew.
+        Volume(map, name);
+    }
+
+    [Fact]
+    public void AThinBlockHasNoMorePartsThanFit()
+    {
+        using var map = Tool();
+        map.Drag(Space, V(0, 0, 0), V(2, 0, 2));
+        map.Wheel(1);
+        Parts(map);
+        Type(map, 32);
+        map.Press(Key.N);
+        foreach (var key in new[] { Key.D0, Key.Period, Key.D0, Key.D1 })
+        {
+            map.Press(key); // 1 cm
+        }
+
+        Finish(map);
+        Assert.False(map.Map.Message.IsProblem, map.Map.Message.Text);
+        Assert.Equal(0.01f, map.Bounds("box-1").Size.Y, 4);
+        Assert.InRange(SolidOf(map, "box-1").Vertices.Select(vertex => vertex.Position.Y).Distinct().Count(), 4, 6);
+        Volume(map, "box-1");
+    }
+
+    [Fact]
+    public void ThePanelDividesIt_AndEditModeHasTheCorners()
+    {
+        var tool = new BlockTool();
+        using var map = Tool(tool);
+        map.Drag(LevelView.Top, V(0, 0, 0), V(2, 0, 2));
+        tool.Change(map.Map, tool.CountsOf(map.Map)!.Value with { PartsX = 2, PartsZ = 2 });
+        map.Frame();
+        Assert.Equal(2 * 4 + 4 * 2, SolidOf(map, "box-1").Faces.Length);
+        Finish(map);
+        map.Press(Key.V);
+        map.Click(LevelView.Top, V(0, 0, 1));
+        map.Press(Key.Tab);
+        map.Press(Key.D1); // Corners.
+        map.Click(LevelView.Top, V(1, 0, 1));
+        Assert.True(map.Map.Edit.IsOn);
+        Assert.NotEmpty(map.Session.Selection.Picked);
+        Volume(map, "box-1");
     }
 }

@@ -215,7 +215,22 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         if (counts.Corners is { } corners && ui.Number("corners", ref corners, 1, EvenOutline.Most, Text("details.corners", "Corners"),
                 Text("details.corners.hint", "3 is a triangle, 6 a hexagon. 1 is round, 2 a lens. {0} while drawing: scroll to change it.", map.Keys.NameOf(MapKeys.Counts)), 1))
         {
-            builder.Change(map, counts with { Corners = corners });
+            counts = counts with { Corners = corners };
+            builder.Change(map, counts);
+        }
+
+        ui.Text(Text("details.parts", "Parts"), ThemeColor.Muted);
+        int[] parts = [counts.PartsX, counts.PartsY, counts.PartsZ];
+        var isDivided = false;
+        for (var axis = 0; axis < 3; axis++)
+        {
+            isDivided |= ui.Number($"parts_{"xyz"[axis]}", ref parts[axis], 1, BlockCounts.MostParts, $"{"XYZ"[axis]}",
+                Text("details.parts.hint", "Into how many parts the surface is divided along {0}. Each line has corners to move in Edit mode.", "XYZ"[axis]), 1);
+        }
+
+        if (isDivided)
+        {
+            builder.Change(map, counts with { PartsX = parts[0], PartsY = parts[1], PartsZ = parts[2] });
         }
     }
 

@@ -247,12 +247,12 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         }
 
         _amount?.Counts?.Draw(context, painter);
-        if (painter.View.Id == View)
+        if (painter.View.Id == View && _amount?.Counts is not { IsOn: true })
         {
             var at = _amount != null ? _last + new Vector2(0, 34) : painter.View.IsFlat
                 ? BoxHandles.Rectangle(painter.View, box).Max + new Vector2(0, 42)
                 : painter.View.ToScreen(box.Center) + new Vector2(0, 110);
-            painter.Label(at, _amount?.Counts is { IsOn: true } counts ? counts.Text : _progress, _axis is { } axis ? SpatialGizmo.ColorOf(axis) : ThemeColor.Accent);
+            painter.Label(at, _progress, _axis is { } axis ? SpatialGizmo.ColorOf(axis) : ThemeColor.Accent);
         }
     }
 

@@ -19,14 +19,20 @@ using Fluint.Layer.UI;
 
 namespace Fluint.Editor.Map.Tools;
 
-// How many corners the shape in the rectangle has. A key gives scrolling and digits to that: while the rectangle is drawn, while it
-// is pulled, and while the block can still be adjusted. The mouse goes on doing what it did.
+// How many corners the shape in the rectangle has, and into how many parts its surface is divided. A key gives scrolling and digits
+// to the one, then to the other, then back: while the rectangle is drawn, while it is pulled, and while the block can still be
+// adjusted. The mouse goes on doing what it did.
 public sealed partial class BlockTool
 {
     private const string Box = "create_box";
 
+    private static readonly string[] Created = ["@created"];
+
     // Closer together on the screen than this, in points, the marks of corners would only be a line.
     private const float LeastBetweenDots = 7;
+
+    // Thinner parts than this, in metres, cannot be told apart. A block that is only being pulled up begins with fewer.
+    private const float Thinnest = 0.002f;
 
     private readonly TypedNumber _count = new();
 
@@ -39,22 +45,35 @@ public sealed partial class BlockTool
 
     // The plane the block was drawn on, which says where its corners are.
     private SketchPlane? _frame;
-    private bool _isCounting;
+    private Counted _counting;
+
+    // The one direction whose parts are counted, or null for all.
+    private int? _countedAxis;
 
     // Its outline was drawn with lines, so it has the corners it has.
     private bool _isFree;
     private (string Request, IReadOnlyList<Vector3>? Points)? _own;
+    private PartGrid? _grid;
+
+    /// <summary>What scrolling and digits are for.</summary>
+    private enum Counted
+    {
+        Nothing,
+        Corners,
+        Parts
+    }
 
     public BlockCounts? CountsOf(IMapContext context)
     {
-        return _drag == Drag.None && _pull == null && BoxOf(context) != null && HasCorners(context) ? _counts : null;
+        return _drag == Drag.None && _pull == null && BoxOf(context) != null ? HasCorners(context) ? _counts : _counts with { Corners = null } : null;
     }
 
     public void Change(IMapContext context, BlockCounts counts)
     {
         if (_drag == Drag.None && BoxOf(context) is { } box)
         {
-            _counts = new BlockCounts(Math.Clamp(counts.Corners ?? EvenOutline.Rectangle, 1, EvenOutline.Most));
+            _counts = new BlockCounts(Math.Clamp(counts.Corners ?? _counts.Corners ?? EvenOutline.Rectangle, 1, EvenOutline.Most),
+                InLimits(counts.PartsX), InLimits(counts.PartsY), InLimits(counts.PartsZ));
             Adjust(context, box);
         }
     }
@@ -83,14 +102,44 @@ public sealed partial class BlockTool
 
     private bool CanCount(IMapContext context)
     {
-        return (_drag == Drag.Draw || _pull != null || BoxOf(context) != null) && (HasCorners(context) || OwnCount(context) != null);
+        return _drag == Drag.Draw || _pull != null || BoxOf(context) != null;
+    }
+
+    private bool CanCountCorners(IMapContext context)
+    {
+        return HasCorners(context) || OwnCount(context) != null;
+    }
+
+    // A hole has no surface of its own to divide.
+    private bool CanCountParts()
+    {
+        return _pull is not { Amount: < 0 } pull || pull.Built(pull.Amount) != null;
+    }
+
+    private Counted Next(IMapContext context)
+    {
+        return _counting == Counted.Nothing && CanCountCorners(context) ? Counted.Corners
+            : _counting != Counted.Parts && CanCountParts() ? Counted.Parts
+            : Counted.Nothing;
+    }
+
+    private BlockCounts Now => _drag == Drag.Draw ? _drawn : _counts;
+
+    private static int InLimits(int parts)
+    {
+        return Math.Clamp(parts, 1, BlockCounts.MostParts);
+    }
+
+    private static int[] PartsOf(BlockCounts counts)
+    {
+        return [counts.PartsX, counts.PartsY, counts.PartsZ];
     }
 
     private (int Now, int Least, int Most) CountNow(IMapContext context)
     {
         if (OwnCount(context) is not var (shape, option))
         {
-            return ((_drag == Drag.Draw ? _drawn : _counts).Corners ?? EvenOutline.Rectangle, 1, EvenOutline.Most);
+            return (Now.Corners ?? EvenOutline.Rectangle, 1, EvenOutline.Most);
         }
 
         var (least, most) = option.Count!.Value;
@@ -120,13 +169,37 @@ public sealed partial class BlockTool
         }
         else if (_drag == Drag.Draw)
         {
-            _drawn = new BlockCounts(count);
+            _drawn = _drawn with { Corners = count };
         }
         else
         {
-            _counts = new BlockCounts(count);
+            _counts = _counts with { Corners = count };
         }
 
+        Rebuild(context);
+    }
+
+    /// <summary>Changes the parts of the direction that is counted, or of all.</summary>
+    private void SetParts(IMapContext context, Func<int, int> change)
+    {
+        var parts = PartsOf(Now);
+        for (var axis = 0; axis < 3; axis++)
+        {
+            parts[axis] = _countedAxis is null || _countedAxis == axis ? InLimits(change(parts[axis])) : parts[axis];
+        }
+
+        var counts = Now with { PartsX = parts[0], PartsY = parts[1], PartsZ = parts[2] };
+        if (counts == Now)
+        {
+            return;
+        }
+
+        (_drawn, _counts) = _drag == Drag.Draw ? (counts, _counts) : (_drawn, counts);
+        Rebuild(context);
+    }
+
+    private void Rebuild(IMapContext context)
+    {
         if (_drag == Drag.None && _pull == null && BoxOf(context) is { } box)
         {
             Adjust(context, box);
@@ -140,62 +213,193 @@ public sealed partial class BlockTool
     /// <summary>One frame. True when scrolling and digits are for this.</summary>
     private bool Count(IMapContext context, InputFrame input)
     {
-        if (!CanCount(context))
+        var keys = MapKeys.Of(context);
+        if (!CanCount(context) || _counting == Counted.Corners && !CanCountCorners(context) || _counting == Counted.Parts && !CanCountParts())
         {
-            _isCounting = false;
-            return false;
+            _counting = Counted.Nothing;
         }
 
-        if (MapKeys.Of(context).IsPressed(input, MapKeys.Counts))
+        if (CanCount(context) && keys.IsPressed(input, MapKeys.Counts))
         {
-            _isCounting = !_isCounting;
+            (_counting, _countedAxis) = (Next(context), null);
             _count.Clear();
             context.Say(""); // So that the line at the bottom shows what it does now.
             input.ConsumeKeyboard();
         }
 
-        if (!_isCounting)
+        if (_counting == Counted.Nothing)
         {
             return false;
         }
 
-        _pointer = input.Pointer;
+        if (_counting == Counted.Parts)
+        {
+            foreach (var (action, axis) in ((string, int)[])[(MapKeys.AxisX, 0), (MapKeys.AxisY, 1), (MapKeys.AxisZ, 2)])
+            {
+                if (keys.IsPressed(input, action))
+                {
+                    _countedAxis = _countedAxis == axis ? null : axis;
+                    _count.Clear();
+                    input.ConsumeKeyboard();
+                }
+            }
+        }
+
         if (context.Scroll != 0)
         {
             _count.Clear();
-            SetCount(context, CountNow(context).Now + context.Scroll);
+            Set(now => now + context.Scroll);
         }
         else if (_count.Take(input, true))
         {
             input.ConsumeKeyboard();
             if (_count.Value is >= 1 and var typed) // Anything less is on the way to a number.
             {
-                SetCount(context, (int)Math.Min(typed, 1000));
+                Set(_ => (int)Math.Min(typed, 1000));
             }
         }
 
         return true;
+
+        void Set(Func<int, int> change)
+        {
+            if (_counting == Counted.Parts)
+            {
+                SetParts(context, change);
+            }
+            else
+            {
+                SetCount(context, change(CountNow(context).Now));
+            }
+        }
     }
 
     private string CountHint(IMapContext context)
     {
-        var key = MapKeys.Of(context).NameOf(MapKeys.Counts);
-        var what = OwnCount(context) is var (_, option) ? texts.Text($"option.{option.Name}", option.Name.Replace('_', ' ')).ToLowerInvariant() : texts.Text("block.corners", "corners");
-        return _isCounting
-            ? texts.Text("block.hint.counting", "Scroll or digits: how many {0}   {1}: back", what, key)
-            : texts.Text("block.hint.count", "{1}: how many {0}", what, key);
+        var keys = MapKeys.Of(context);
+        var next = keys.NameOf(MapKeys.Counts) + ": " + Next(context) switch
+        {
+            Counted.Corners => texts.Text("block.hint.count", "how many {0}", WhatIsCounted(context)),
+            Counted.Parts => texts.Text("block.hint.parts", "how many parts"),
+            _ => texts.Text("block.hint.back", "back")
+        };
+        return _counting switch
+        {
+            Counted.Corners => texts.Text("block.hint.counting", "Scroll or digits: how many {0}", WhatIsCounted(context)) + "   " + next,
+            Counted.Parts => texts.Text("block.hint.dividing", "Scroll or digits: into how many parts   {0}, {1}, {2}: one direction",
+                keys.NameOf(MapKeys.AxisX), keys.NameOf(MapKeys.AxisY), keys.NameOf(MapKeys.AxisZ)) + "   " + next,
+            _ => next
+        };
+    }
+
+    private string WhatIsCounted(IMapContext context)
+    {
+        return OwnCount(context) is var (_, option) ? texts.Text($"option.{option.Name}", option.Name.Replace('_', ' ')).ToLowerInvariant() : texts.Text("block.corners", "corners");
     }
 
     private string CountText(IMapContext context)
     {
+        if (_counting == Counted.Parts)
+        {
+            var parts = PartsOf(Now);
+            var text = string.Join(" × ", parts);
+            // Nothing is built in the middle of a drag. For a plain box one knows it anyway.
+            int? points = _drag != Drag.Draw ? GridOf(context)?.Points
+                : HasCorners(context) && Now.Corners == EvenOutline.Rectangle ? (parts[0] + 1) * (parts[1] + 1) * (parts[2] + 1) - (parts[0] - 1) * (parts[1] - 1) * (parts[2] - 1) : null;
+            return points is { } known ? $"{text} · {texts.Text("block.points", "{0} points", known)}" : text;
+        }
+
         var count = CountNow(context).Now;
-        return OwnCount(context) is var (_, option) ? $"{count} {texts.Text($"option.{option.Name}", option.Name.Replace('_', ' ')).ToLowerInvariant()}"
+        return OwnCount(context) != null ? $"{count} {WhatIsCounted(context)}"
             : count switch
             {
                 1 => texts.Text("block.one_side", "1 side, round"),
                 2 => texts.Text("block.two_sides", "2 sides, round"),
                 _ => texts.Text("edit.some_corners", "{0} corners", count)
             };
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // The parts
+    // ---------------------------------------------------------------------------------------------------------
+
+    /// <summary>Adds what divides the block, when it is divided at all.</summary>
+    /// <param name="request">What builds it in one piece.</param>
+    /// <param name="box">What it fills.</param>
+    /// <param name="outline">What was pulled, for a block that was not drawn as a box.</param>
+    private string Divided(string request, LevelBounds box, Outline? outline)
+    {
+        var parts = PartsOf(_counts);
+        if (parts.All(count => count == 1))
+        {
+            return request;
+        }
+
+        var size = box.Size;
+        Vector3[]? along = null;
+        if (_frame is { Axis: null } plane && outline != null)
+        {
+            // Stretched with its handles it leans, and the planes lean with it: each goes through two of its directions.
+            var (points, by) = outline.In(box);
+            var stretch = new Vector3(Of(0), Of(1), Of(2));
+            var (right, up) = (plane.Right * stretch, plane.Up * stretch);
+            Vector3[] ways = [Vector3.Normalize(Vector3.Cross(up, by)), Vector3.Normalize(Vector3.Cross(by, right)), Vector3.Normalize(Vector3.Cross(right, up))];
+            var order = OrderOf(plane);
+            along = [ways[order[0]], ways[order[1]], ways[order[2]]];
+            for (var axis = 0; axis < 3; axis++)
+            {
+                var heights = points.Concat(points.Select(point => point + by)).Select(point => Vector3.Dot(point, along[axis])).ToList();
+                size[axis] = heights.Max() - heights.Min();
+            }
+        }
+
+        for (var axis = 0; axis < 3; axis++)
+        {
+            parts[axis] = Math.Clamp((int)(size[axis] / Thinnest), 1, parts[axis]);
+        }
+
+        var divide = along == null ? LevelJson.Serialize(new { op = "divide", objects = Created, parts }) : LevelJson.Serialize(new { op = "divide", objects = Created, parts, along });
+        return $"[{request},{divide}]";
+
+        float Of(int axis)
+        {
+            return outline.Box.Size[axis] > 0 ? box.Size[axis] / outline.Box.Size[axis] : 1;
+        }
+    }
+
+    /// <summary>Which direction of a plane is nearest to X, to Y and to Z: 0 is right, 1 up, 2 away from it.</summary>
+    private static int[] OrderOf(SketchPlane plane)
+    {
+        Vector3[] ways = [plane.Right, plane.Up, plane.Normal];
+        int[][] orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+        return orders.MaxBy(order => Enumerable.Range(0, 3).Sum(axis => Math.Abs(ways[order[axis]][axis])))!;
+    }
+
+    /// <summary>The corners and lines of what is built, or of what is just pulled.</summary>
+    private PartGrid? GridOf(IMapContext context)
+    {
+        IEnumerable<Change>? changes = _pull != null ? context.Session.History.Transaction?.Changes : Current(context)?.Step.Changes;
+        if (changes == null)
+        {
+            return null;
+        }
+
+        List<(Solid Solid, Pose Pose)> solids = [];
+        foreach (var change in changes)
+        {
+            if (change.Kind == ChangeKind.EntityCreated && context.Document.Registry.TryGetEntity(change.EntityId, out var entity) && context.Document.TryGetSolid(entity, out var solid))
+            {
+                solids.Add((solid, context.Document.PoseOf(entity)));
+            }
+        }
+
+        if (_grid == null || !_grid.IsOf(solids))
+        {
+            var ways = _frame is { Axis: null } plane ? OrderOf(plane).Select(way => way == 0 ? plane.Right : way == 1 ? plane.Up : plane.Normal).ToArray() : [Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ];
+            _grid = new PartGrid(solids, ways);
+        }
+
+        return _grid;
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -224,7 +428,7 @@ public sealed partial class BlockTool
     /// <summary>The outline in a rectangle with as many corners as are chosen.</summary>
     private IReadOnlyList<Vector3> Even(IReadOnlyList<Vector3> rectangle, Vector3 up)
     {
-        var corners = (_drag == Drag.Draw ? _drawn : _counts).Corners ?? EvenOutline.Rectangle;
+        var corners = Now.Corners ?? EvenOutline.Rectangle;
         if (corners == EvenOutline.Rectangle)
         {
             return rectangle;
@@ -263,7 +467,7 @@ public sealed partial class BlockTool
         {
             points = Even(rectangle, plane.Up);
         }
-        else if (_isCounting && _drag == Drag.Draw && plane.Axis != null)
+        else if (_counting != Counted.Nothing && _drag == Drag.Draw && plane.Axis != null)
         {
             // Nothing is built yet, so this is all there is to see of the number.
             var was = _towards;
@@ -280,10 +484,16 @@ public sealed partial class BlockTool
         }
 
         Around(painter, points, color, 2);
-        if (_isCounting)
+        if (_counting == Counted.Corners)
         {
             DrawCorners(painter, [.. points.Select(point => point + by)], HasCorners(context) ? CountNow(context).Now : points.Count);
         }
+        else if (_counting == Counted.Parts && _drag == Drag.Draw)
+        {
+            DrawLines(painter, plane, points);
+        }
+
+        DrawCountText(context, painter, [.. rectangle, .. rectangle.Select(corner => corner + by)]);
     }
 
     private static void Around(IMapPainter painter, IReadOnlyList<Vector3> points, ThemeColor color, float width)
@@ -311,22 +521,99 @@ public sealed partial class BlockTool
     /// <summary>For a block that is there, or that is drawn in a flat view beside everything.</summary>
     private void DrawCounts(IMapContext context, IMapPainter painter, LevelBounds box)
     {
-        if (!_isCounting || _rectangle != null)
+        if (_counting == Counted.Nothing || _rectangle != null)
         {
             return;
         }
 
-        if (HasCorners(context))
+        var plane = _frame ?? SketchPlane.Through(Vector3.Zero, Vector3.UnitY);
+        var (rectangle, by) = (_outline ?? Rectangle(plane, box, Box)).In(box);
+        if (_counting == Counted.Parts && context.State.PendingBlock == null)
         {
-            var plane = _frame ?? SketchPlane.Through(Vector3.Zero, Vector3.UnitY);
-            var (rectangle, by) = (_outline ?? Rectangle(plane, box, Box)).In(box);
-            DrawCorners(painter, [.. Even(rectangle, plane.Up).Select(point => point + by)], CountNow(context).Now);
+            GridOf(context)?.Draw(painter, _countedAxis);
+        }
+        else if (HasCorners(context))
+        {
+            IReadOnlyList<Vector3> corners = [.. Even(rectangle, plane.Up).Select(point => point + by)];
+            if (_counting == Counted.Parts)
+            {
+                DrawLines(painter, plane, corners);
+            }
+            else
+            {
+                DrawCorners(painter, corners, CountNow(context).Now);
+            }
         }
 
-        if (context.HasPointer && painter.View.Id == context.View.Id)
+        DrawCountText(context, painter, [.. rectangle, .. rectangle.Select(corner => corner + by)]);
+    }
+
+    /// <summary>The number, beside what is counted and not on it.</summary>
+    private void DrawCountText(IMapContext context, IMapPainter painter, IReadOnlyList<Vector3> around)
+    {
+        if (_counting == Counted.Nothing || painter.View.Id != context.View.Id)
         {
-            painter.Label(_pointer + new Vector2(0, 34), CountText(context), ThemeColor.Accent);
+            return;
         }
+
+        var (right, top) = (float.NegativeInfinity, float.PositiveInfinity);
+        foreach (var point in around)
+        {
+            if (painter.View.TryToScreen(point, out var at))
+            {
+                (right, top) = (Math.Max(right, at.X), Math.Min(top, at.Y));
+            }
+        }
+
+        var text = CountText(context);
+        // The plate is centred on the point, and a letter is about seven points wide.
+        painter.Label(new Vector2(right + 22 + text.Length * 3.5f, top + 8), text, ThemeColor.Accent);
+    }
+
+    /// <summary>In the middle of a drag: where an outline will be divided.</summary>
+    private void DrawLines(IMapPainter painter, SketchPlane plane, IReadOnlyList<Vector3> outline)
+    {
+        var order = OrderOf(plane);
+        var flat = outline.Select(plane.ToPlane).ToArray();
+        var parts = PartsOf(Now);
+        List<Vector3> dots = [];
+        for (var way = 0; way < 2; way++)
+        {
+            var axis = Array.IndexOf(order, way);
+            var (least, most) = (flat.Min(point => point[way]), flat.Max(point => point[way]));
+            var color = _countedAxis is null || _countedAxis == axis ? ThemeColor.Accent : ThemeColor.Muted;
+            for (var i = 1; i < parts[axis]; i++)
+            {
+                var ends = Crossings(flat, way, least + (most - least) * i / parts[axis]);
+                for (var end = 0; end + 1 < ends.Count; end += 2)
+                {
+                    painter.Line(plane.ToWorld(ends[end]), plane.ToWorld(ends[end + 1]), color, 1);
+                    dots.Add(plane.ToWorld(ends[end]));
+                    dots.Add(plane.ToWorld(ends[end + 1]));
+                }
+            }
+        }
+
+        foreach (var dot in dots.Count > 2 * 2 * BlockCounts.MostParts ? [] : dots)
+        {
+            Dot(painter, dot, 2, ThemeColor.Text);
+        }
+    }
+
+    /// <summary>Where a line across an outline goes in and out, in order.</summary>
+    private static List<Vector2> Crossings(Vector2[] outline, int way, float at)
+    {
+        List<Vector2> found = [];
+        for (var i = 0; i < outline.Length; i++)
+        {
+            var (from, to) = (outline[i], outline[(i + 1) % outline.Length]);
+            if (from[way] < at != to[way] < at)
+            {
+                found.Add(from + (to - from) * ((at - from[way]) / (to[way] - from[way])));
+            }
+        }
+
+        return [.. found.OrderBy(point => point[1 - way])];
     }
 
     /// <summary>What can be counted while something is pulled.</summary>
@@ -335,9 +622,6 @@ public sealed partial class BlockTool
     /// <param name="plane">Where.</param>
     private sealed class Counting(BlockTool tool, IReadOnlyList<Vector3> rectangle, SketchPlane plane) : IMapCounts
     {
-        // Written down in Update, because a text is asked for without the editor.
-        private string _text = "";
-
         /// <summary>Whether it draws the outline itself, because it can become another one.</summary>
         public bool IsRectangle
         {
@@ -345,9 +629,7 @@ public sealed partial class BlockTool
             init;
         }
 
-        public bool IsOn => tool._isCounting;
-
-        public string Text => _text;
+        public bool IsOn => tool._counting != Counted.Nothing;
 
         public string Hint(IMapContext context)
         {
@@ -357,14 +639,28 @@ public sealed partial class BlockTool
         public void Update(IMapContext context, InputFrame input)
         {
             tool.Count(context, input);
-            _text = tool.CountText(context);
         }
 
         public void Draw(IMapContext context, IMapPainter painter)
         {
-            if (IsRectangle && tool._pull is { } pull)
+            if (tool._pull is not { } pull)
             {
-                tool.DrawOutline(context, painter, rectangle, plane, pull.Normal * Math.Max(pull.Amount, 0), ThemeColor.Accent);
+                return;
+            }
+
+            var by = pull.Normal * Math.Max(pull.Amount, 0);
+            if (IsRectangle)
+            {
+                tool.DrawOutline(context, painter, rectangle, plane, by, ThemeColor.Accent);
+            }
+            else
+            {
+                tool.DrawCountText(context, painter, [.. rectangle, .. rectangle.Select(corner => corner + by)]);
+            }
+
+            if (tool._counting == Counted.Parts)
+            {
+                tool.GridOf(context)?.Draw(painter, tool._countedAxis);
             }
         }
     }
