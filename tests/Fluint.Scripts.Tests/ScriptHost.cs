@@ -29,7 +29,7 @@ internal sealed class ScriptHost : IDisposable
     public ScriptHost(params Type[] boxes)
     {
         Workspace = new LevelWorkspace(_folder);
-        Modules = ModulesManager.LoadManifest(Manifest.Value, configure: collection =>
+        Modules = LoadedOnce.LoadManifest(Manifest.Value, configure: collection =>
         {
             collection.AddInstance<ILevelFileStore>(new LevelFileStore());
             collection.AddInstance(Workspace);

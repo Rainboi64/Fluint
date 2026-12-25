@@ -6,4 +6,7 @@
     <ItemGroup Condition="'$(MSBuildProjectName)' == 'Fluint.Flows.Tests' or '$(MSBuildProjectName)' == 'Fluint.Scripts.Tests'">
         <Compile Include="$(MSBuildThisFileDirectory)PatientLimits.cs" Link="PatientLimits.cs"/>
     </ItemGroup>
+    <ItemGroup Condition="'$(MSBuildProjectName)' == 'Fluint.Levels.Tests' or '$(MSBuildProjectName)' == 'Fluint.Editor.Map.Tests' or '$(MSBuildProjectName)' == 'Fluint.Flows.Tests' or '$(MSBuildProjectName)' == 'Fluint.Scripts.Tests' or '$(MSBuildProjectName)' == 'Fluint.Machines.Tests' or '$(MSBuildProjectName)' == 'Fluint.Multiplayer.Tests'">
+        <Compile Include="$(MSBuildThisFileDirectory)LoadedOnce.cs" Link="LoadedOnce.cs"/>
+    </ItemGroup>
 </Project>
