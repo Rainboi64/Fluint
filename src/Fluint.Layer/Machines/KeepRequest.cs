@@ -47,7 +47,7 @@ public sealed record KeepChoice
 }
 
 /// <summary>How much of a run is other than the level says.</summary>
-/// <param name="Things">What scripts have made, moved, changed or removed, and what has fallen. Something loose that falls in one piece is one thing.</param>
+/// <param name="Things">What scripts have made, moved, changed or removed, and what has fallen. Something loose that falls in one piece is one thing, and so is a machine that nothing joins to the level.</param>
 /// <param name="Values">The shared values that are not what they were.</param>
 public readonly record struct KeepCount(int Things, int Values);
 
@@ -95,7 +95,8 @@ public static class KeepRequest
         changes.RemoveAll(changes.Select(change => change.Whole).OfType<StageChange>().ToHashSet(ReferenceEqualityComparer.Instance).Contains);
         var changed = changes.Where(change => change.Of != null).Select(change => change.Of!.Value).ToHashSet();
         var replaced = motion.Replaced();
-        var fallen = motion.Parts.Count(part => part.IsLoose && part.Motion != RigidMotion.None && !part.Objects.Any(changed.Contains) && !part.Objects.All(replaced.Contains));
+        // A machine that has fallen as a whole is one thing too: what carries it says where it is.
+        var fallen = motion.Parts.Count(part => (part.IsLoose || part.Carries) && part.Motion != RigidMotion.None && !part.Objects.Any(changed.Contains) && !part.Objects.All(replaced.Contains));
         var values = motion.Fields.Values.Count(field => field.Version > 0 || !known.ContainsKey(field.Name))
                      + motion.Values.Count(value => !known.TryGetValue(value.Key, out var before) || before.Value.Default != value.Value);
         return new KeepCount(changes.Count + fallen, values);

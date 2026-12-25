@@ -307,6 +307,51 @@ public class FreeTests(ITestOutputHelper output)
         Assert.InRange(Part(host, "cart").Speed.X, 1.5, 3);
     }
 
+    [Fact]
+    public void KeepingItMovesTheWholeMachine_AndTheNextRunBeginsThere()
+    {
+        using var host = new MachineHost();
+        Box(host, "floor", new(-20, -1, -20), new(20, 0, 20));
+        Cart(host, "cart", 0, 0.5f, 0);
+        host.Runner.RunTo(host.Level, 0);
+        host.Hand.Fling(host.Level, host.Mover("cart"), new Vector3(0, 0.95f, 0), new Vector3(3, 0, 1));
+        host.Runner.RunTo(host.Level, 1);
+        var (count, motion) = (KeepRequest.Count(host.Level, null), Part(host, "cart").Motion);
+        Assert.Equal(1, count.Things);
+        host.Do(KeepRequest.For(host.Level, null));
+        host.Runner.Stop(host.Level);
+        Assert.True(motion.Shift.X > 1);
+        // The wheels are where the body has them, and the joints in their middles.
+        for (var i = 0; i < 4; i++)
+        {
+            var axle = host.Level.PoseOf(host.Find($"cart-axle-{i}")).Position;
+            Assert.Equal(0, (axle - host.Level.PoseOf(host.Find($"cart-wheel-{i}")).Position).Length(), 1e-4f);
+            var (at, side) = (i % 2 == 0 ? -0.55f : 0.55f, i < 2 ? -0.45f : 0.45f);
+            Assert.Equal(0, (axle - motion.Moved(new Double3(at, 0.75f, side)).ToVector3()).Length(), 1e-4f);
+        }
+
+        host.Runner.RunTo(host.Level, 2);
+        Assert.Empty(host.Machines.Inspect(host.Level).Problems);
+        Assert.Equal(0, Part(host, "cart").Motion.Shift.X, 0.01);
+    }
+
+    [Fact]
+    public void ItSaysWhatToDoWhenOnlyTheWheelsSpin()
+    {
+        using var host = new MachineHost();
+        Box(host, "floor", new(-20, -1, -20), new(20, 0, 20));
+        Cart(host, "cart", 0, 0, 0);
+        Assert.Equal((1, 0), (host.Machines.Inspect(host.Level).Free, host.Machines.Inspect(host.Level).Problems.Count));
+        host.Do("""{"op": "set_loose", "objects": ["cart"], "loose": false}""");
+        var problem = Assert.Single(host.Machines.Inspect(host.Level).Problems);
+        Assert.Equal("stands_still", problem.Code);
+        Assert.Contains("Mark cart as loose", problem.Message);
+        host.Do("""{"op": "delete", "objects": ["cart-wheel-1", "cart-wheel-2", "cart-wheel-3"]}""");
+        Assert.DoesNotContain(host.Machines.Inspect(host.Level).Problems, one => one.Code == "stands_still");
+        host.Do("""{"op": "set_loose", "objects": ["cart-wheel-0"]}""");
+        Assert.Contains(host.Machines.Inspect(host.Level).Problems, one => one.Code == "stands_still");
+    }
+
     [Theory]
     [InlineData(1, 0)]
     [InlineData(10, 0)]

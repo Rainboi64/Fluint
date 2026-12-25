@@ -61,6 +61,13 @@ public sealed record MovingPart(StableId Id, IReadOnlyList<Entity> Objects, bool
         init;
     }
 
+    /// <summary>For one part of each machine that <see cref="IsFree" />: the others are joined to it, directly or by others in between, and nothing says where it is but itself.</summary>
+    public bool Carries
+    {
+        get;
+        init;
+    }
+
     /// <summary>From where it is in the level to where it is now.</summary>
     public RigidMotion Motion
     {

@@ -515,6 +515,9 @@ internal sealed class MachineRun
         }
     }
 
+    /// <summary>How many of the machines that nothing joins to the level move, or could at any moment.</summary>
+    public int AwakeMachines => _motion.State == MotionState.Stopped ? 0 : _parts.Where(part => part is { IsFree: true, IsAsleep: false }).Select(part => part.Machine).Distinct().Count();
+
     /// <summary>Into how many parts the machine of a joint divides a step now, or null when it does not feel its weight.</summary>
     public int? PartsOfStep(PlannedJoint joint)
     {

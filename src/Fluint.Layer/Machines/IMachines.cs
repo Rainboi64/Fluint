@@ -98,6 +98,20 @@ public sealed record MachineReport(MotionState State, double Time, int Parts, in
         get;
         init;
     }
+
+    /// <summary>How many machines nothing joins to the level, so that they fall and roll as a whole. What carries them is marked as <see cref="Loose" />.</summary>
+    public int Free
+    {
+        get;
+        init;
+    }
+
+    /// <summary>How many of those have not come to rest. None while the level is stopped.</summary>
+    public int Awake
+    {
+        get;
+        init;
+    }
 }
 
 /// <summary>One joint.</summary>
@@ -193,7 +207,7 @@ public sealed record JointReading(StableId Id, string Name, JointKind Kind, stri
 }
 
 /// <summary>Something that is wrong with a machine.</summary>
-/// <param name="Code">Always the same for the same kind of problem: <c>missing_part</c>, <c>same_part</c>, <c>nothing_holds</c>, <c>locked</c>, <c>gears_apart</c>, <c>gear_axes</c>, <c>no_weight</c>, <c>too_fast</c>, <c>cam_axes</c>, <c>cam_outline</c>, <c>cam_apart</c>, <c>cam_inside</c>, <c>cam_returns</c>.</param>
+/// <param name="Code">Always the same for the same kind of problem: <c>missing_part</c>, <c>same_part</c>, <c>nothing_holds</c>, <c>locked</c>, <c>gears_apart</c>, <c>gear_axes</c>, <c>no_weight</c>, <c>too_fast</c>, <c>cam_axes</c>, <c>cam_outline</c>, <c>cam_apart</c>, <c>cam_inside</c>, <c>cam_returns</c>, <c>stands_still</c>.</param>
 /// <param name="Message">As a sentence.</param>
 /// <param name="Joints">The joints it is about.</param>
 public sealed record MachineProblem(string Code, string Message, IReadOnlyList<StableId> Joints);

@@ -43,7 +43,7 @@ public sealed class SetLoose : LevelOperation<SetLooseRequest>
     public override string Name => "set_loose";
 
     public override string Description =>
-        "Marks objects as loose: when the level runs (machine-play, machine-run) they fall, collide, stack and topple. Everything else stands still. A part that a joint moves stays joined, but its machine moves by its weight, like a pendulum. How heavy, rough and bouncy they are comes from their materials.";
+        "Marks objects as loose: when the level runs (machine-play, machine-run) they fall, collide, stack and topple. Everything else stands still. A part that a joint moves stays joined, but its machine moves by its weight, like a pendulum. Mark what carries a machine, such as the body that wheels turn on, and the whole machine is free: it falls, tips and rolls with everything that is joined to it, as long as no joint holds it to the level. How heavy, rough and bouncy they are comes from their materials.";
 
     protected override void Execute(SetLooseRequest request, IEditContext context)
     {

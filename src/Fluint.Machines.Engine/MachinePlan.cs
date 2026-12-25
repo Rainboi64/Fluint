@@ -626,7 +626,7 @@ internal sealed class MachinePlan
         foreach (var (entity, index) in movers.OrderBy(pair => pair.Value))
         {
             var number = Mechanisms.FindIndex(mechanism => mechanism.Links.Contains(links[index]));
-            Parts.Add((new MovingPart(_document.IdOf(entity), _objectsOf[links[index]]) { Machine = number, IsFree = Mechanisms[number].Base != null }, links[index], Mechanisms[number]));
+            Parts.Add((new MovingPart(_document.IdOf(entity), _objectsOf[links[index]]) { Machine = number, IsFree = Mechanisms[number].Base != null, Carries = links[index].Base != null }, links[index], Mechanisms[number]));
             // Only what is said about it changes how a machine moves. So that is a different machine, and a motor with another limit is not.
             if (IsMarked(entity))
             {
