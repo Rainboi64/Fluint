@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using Fluint.Editor.Map.Scene;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Ecs;
@@ -186,11 +187,83 @@ public sealed class MapActions(MapController map)
         };
     }
 
+    /// <summary>Puts the selection on the clipboard, as the lines that a level file has for it. So it can go into another level, another window or a message.</summary>
+    public void Copy()
+    {
+        if (map.Edit.Refuses() || !HasSelection)
+        {
+            return;
+        }
+
+        var part = map.Document.Copy();
+        var kept = map.Session.Selection.Objects.Where(id => part.Registry.TryGetEntity(id, out _))
+            .SelectMany(id => part.Registry.TryGetEntity(id, out var entity) ? part.AllMembersOf(entity).Prepend(entity) : []).ToHashSet();
+        foreach (var entity in part.Everything().Where(entity => !kept.Contains(entity)))
+        {
+            part.Registry.Destroy(entity);
+        }
+
+        map.WriteClipboard?.Invoke(Encoding.UTF8.GetString(map.Documents.ToBytes(part)));
+        _pasted = default;
+        map.Say(map.Texts.Text("clipboard.copied", "Copied {0}", NameOfSelection()));
+    }
+
+    public void CutOut()
+    {
+        if (map.Edit.Refuses() || !HasSelection)
+        {
+            return;
+        }
+
+        Copy();
+        Delete();
+    }
+
+    /// <summary>Brings in what <see cref="Copy" /> has put on the clipboard. Beside the original, or in the same place when that is not in this level.</summary>
+    public void Paste()
+    {
+        if (map.Edit.Refuses() || map.ReadClipboard?.Invoke() is not { Length: > 0 } content)
+        {
+            return;
+        }
+
+        if (!content.StartsWith("{\"fluint_", StringComparison.Ordinal))
+        {
+            map.Say(map.Texts.Text("clipboard.other", "There are no objects on the clipboard."), true);
+            return;
+        }
+
+        if (content != _pasted.Content || map.Document != _pasted.Level)
+        {
+            var isFromHere = map.Document.Everything().Any(entity => content.Contains($"\"id\":\"{map.Document.IdOf(entity)}\"", StringComparison.Ordinal));
+            _pasted = (content, map.Document);
+            _pastes = isFromHere ? 0 : -1;
+        }
+
+        if (map.ExecuteJson(LevelJson.Serialize(new { op = "paste", content, offset = OneStep * (_pastes + 1) })) is { } result)
+        {
+            _pastes++;
+            map.Session.Selection = SelectTool.Outermost(map, result);
+        }
+    }
+
+    // How often the same was pasted: each one is a step further.
+    private int _pastes;
+    private (string? Content, LevelDocument? Level) _pasted;
+
+    // To the side, where the copy can be seen and grabbed.
+    private Vector3 OneStep => map.View.IsFlat ? (map.View.Right - map.View.Up) * map.Session.Grid.Size : new Vector3(map.Session.Grid.Size, 0, map.Session.Grid.Size);
+
+    private string NameOfSelection()
+    {
+        var chosen = map.Session.Selection.Objects;
+        return chosen.Count() == 1 && map.Scene.Find(chosen.First()) is { } one ? one.Name : map.Texts.Text("line.selected", "{0} objects", chosen.Count());
+    }
+
     /// <summary>Copies the selection one grid step to the side, where the copy can be seen and grabbed.</summary>
     public void Duplicate()
     {
-        var step = map.Session.Grid.Size;
-        var offset = map.View.IsFlat ? (map.View.Right - map.View.Up) * step : new Vector3(step, 0, step);
+        var offset = OneStep;
         if (!map.Edit.Refuses() && HasSelection && Do("duplicate", new { offset }) is { } result)
         {
             map.Session.Selection = SelectTool.Outermost(map, result);
@@ -573,6 +646,9 @@ public sealed class MapActions(MapController map)
 
         yield return (MapKeys.Undo, Undo);
         yield return (MapKeys.Redo, Redo);
+        yield return (MapKeys.Cut, CutOut);
+        yield return (MapKeys.Copy, Copy);
+        yield return (MapKeys.Paste, Paste);
         yield return (MapKeys.Duplicate, Duplicate);
         yield return (MapKeys.Delete, Delete);
         yield return (MapKeys.SelectAll, SelectAll);

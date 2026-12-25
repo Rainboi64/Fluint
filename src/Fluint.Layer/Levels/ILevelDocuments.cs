@@ -59,6 +59,10 @@ public interface ILevelDocuments : IModule
     /// <summary>What <see cref="Save" /> would write now, for somebody who takes it elsewhere than into the project. Nothing is changed or remembered.</summary>
     byte[] ToBytes(LevelDocument document);
 
+    /// <summary>Reads what <see cref="ToBytes" /> has given. The document is not in a file yet.</summary>
+    /// <exception cref="LevelEditException">It is something else, or is damaged.</exception>
+    LevelDocument FromBytes(byte[] content);
+
     /// <summary>
     ///     Whether the document's file was changed, moved or deleted by something else since it was opened or saved, for
     ///     example by a Git checkout. False for a document without a file. It reads the file.

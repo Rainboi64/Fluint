@@ -58,7 +58,7 @@ public sealed class MapKeys
     public const string MakePrefab = "map.make_prefab", OpenPrefab = "map.open_prefab", DetachCopy = "map.detach_copy",
         MakePlain = "map.make_plain";
 
-    public const string Undo = "map.undo", Redo = "map.redo", Duplicate = "map.duplicate", Delete = "map.delete",
+    public const string Undo = "map.undo", Redo = "map.redo", Cut = "map.cut", Copy = "map.copy", Paste = "map.paste", Duplicate = "map.duplicate", Delete = "map.delete",
         SelectAll = "map.select_all", SelectNothing = "map.select_nothing", Group = "map.group", Ungroup = "map.ungroup",
         Hide = "map.hide", ShowAll = "map.show_all";
 
@@ -121,6 +121,7 @@ public sealed class MapKeys
         (MakePlain, [], []), (SnapObjects, [], []), (Guides, [], []), (DeleteGuides, [], []), (Dimensions, [], []),
         (Combine, [Key.LeftControl, Key.J], []), (Join, [], []), (Overlap, [], []), (Subtract, [], []),
         (Undo, [Key.LeftControl, Key.Z], []), (Redo, [Key.LeftControl, Key.LeftShift, Key.Z], [Key.LeftControl, Key.Y]),
+        (Cut, [Key.LeftControl, Key.X], []), (Copy, [Key.LeftControl, Key.C], []), (Paste, [Key.LeftControl, Key.V], []),
         (Duplicate, [Key.LeftControl, Key.D], [Key.LeftShift, Key.D]), (Delete, [Key.Delete], [Key.X]),
         (SelectAll, [Key.LeftControl, Key.A], []), (SelectNothing, [Key.Escape], []),
         (Group, [Key.LeftControl, Key.G], []), (Ungroup, [Key.LeftControl, Key.LeftShift, Key.G], []),

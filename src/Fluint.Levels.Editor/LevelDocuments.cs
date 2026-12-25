@@ -85,6 +85,14 @@ public sealed class LevelDocuments(IVirtualFileSystem? project = null, IPrefabs?
         return LevelText.Write(ContentOf(document), document.IsPrefab);
     }
 
+    public LevelDocument FromBytes(byte[] content)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        var document = LevelReader.Read("the copied level", content);
+        prefabs?.Update(document);
+        return document;
+    }
+
     private static void CheckEnding(string path)
     {
         if (!LevelFiles.IsLevel(path) && !LevelFiles.IsPrefab(path))
