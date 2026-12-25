@@ -331,16 +331,34 @@ public class LooseShapeTests(ITestOutputHelper output)
     [InlineData(4)]
     [InlineData(16)]
     [InlineData(32)]
+    [InlineData(64)]
     public void ARingFallsOverAPost(int sides)
     {
-        using var host = new MachineHost();
+        using var host = Ring(sides);
+        host.Runner.RunTo(host.Level, 6);
+        Assert.Empty(host.Loose.Inspect(host.Level).Problems);
+        AssertLie(host, ["ring"]);
+    }
+
+    [Fact]
+    public void ARingOfTooManyPiecesIsFilledIn_AndSaysSo()
+    {
+        using var host = Ring(100);
+        host.Runner.RunTo(host.Level, 0.2);
+        Assert.Equal("rough_shape", Assert.Single(host.Loose.Inspect(host.Level).Problems).Code);
+        host.Runner.RunTo(host.Level, 6);
+        Assert.True(Corners(host, "ring").Max(corner => corner.Y) > 1, "It fell over the post.");
+    }
+
+    // A ring above a post that fits through it.
+    private static MachineHost Ring(int sides)
+    {
+        var host = new MachineHost();
         Box(host, "floor", new(-5, -1, -5), new(5, 0, 5));
         Put(host, "post", Prism(Circle(16), 5), 0.3f, Vector3.Zero, false);
         Put(host, "ring", Prism(Circle(sides), 0.3f), 1.2f, new Vector3(0, 2, 0));
         var hole = Circle(sides).Select(point => new Vector3(point.X * 0.8f, 1.9f, point.Y * 0.8f));
         host.Do(LevelJson.Serialize(new { op = "subtract", objects = new[] { "ring" }, points = hole, by = new Vector3(0, 1, 0) }));
-        host.Runner.RunTo(host.Level, 6);
-        Assert.Empty(host.Loose.Inspect(host.Level).Problems);
-        AssertLie(host, ["ring"]);
+        return host;
     }
 }

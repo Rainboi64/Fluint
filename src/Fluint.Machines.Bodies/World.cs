@@ -370,7 +370,7 @@ internal sealed partial class World : IDisposable
         _pool.Take<CompoundChild>(children.Count, out var buffer);
         for (var i = 0; i < children.Count; i++)
         {
-            buffer[i] = new CompoundChild { ShapeIndex = children[i].Shape, LocalPose = children[i].Pose };
+            buffer[i] = new CompoundChild(children[i].Pose, children[i].Shape);
         }
 
         return use.Keep(children.Count <= MostInSmallCompound ? _simulation.Shapes.Add(new Compound(buffer)) : _simulation.Shapes.Add(new BigCompound(buffer, _simulation.Shapes, _pool)));
