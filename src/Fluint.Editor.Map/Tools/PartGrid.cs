@@ -19,7 +19,7 @@ namespace Fluint.Editor.Map.Tools;
 internal sealed class PartGrid
 {
     // Nearer to each other on the screen than this, in points, the marks of corners would hide everything.
-    private const float LeastBetweenDots = 6;
+    private const float LeastBetweenDots = 11;
 
     private readonly Vector3[] _corners;
     private readonly Side[] _sides;

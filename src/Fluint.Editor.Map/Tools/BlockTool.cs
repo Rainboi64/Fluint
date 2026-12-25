@@ -88,7 +88,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         var keys = MapKeys.Of(context);
         return _sketch != null ? SketchHint(context)
             : _drag == Drag.Draw && !_isClick && CanCount(context) ? CountHint(context)
-            : _isOverBlock && context.HasPointer
+            : _isOverBlock && context.HasPointer && _counting == Counted.Nothing
                 ? texts.Text("block.hint.on", "Drag, or click the corners: draw on this block. Then scroll down or type a minus to cut into it, up to build on it")
                   + (context.View.IsFlat ? "" : "   " + texts.Text("block.hint.face", "Double click: pull the face"))
             : Adjusted(context) != null

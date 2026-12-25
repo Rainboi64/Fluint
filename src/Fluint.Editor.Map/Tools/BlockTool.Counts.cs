@@ -566,8 +566,8 @@ public sealed partial class BlockTool
         }
 
         var text = CountText(context);
-        // The plate is centred on the point, and a letter is about seven points wide.
-        painter.Label(new Vector2(right + 22 + text.Length * 3.5f, top + 8), text, ThemeColor.Accent);
+        // The plate is centred on the point, and a letter is about six points wide.
+        painter.Label(new Vector2(right + 20 + text.Length * 3f, top + 8), text, ThemeColor.Accent);
     }
 
     /// <summary>In the middle of a drag: where an outline will be divided.</summary>
@@ -649,7 +649,7 @@ public sealed partial class BlockTool
             }
 
             var by = pull.Normal * Math.Max(pull.Amount, 0);
-            if (IsRectangle)
+            if (IsRectangle && (tool._counting != Counted.Parts || by == Vector3.Zero)) // Under the grid of the block it would only be in the way.
             {
                 tool.DrawOutline(context, painter, rectangle, plane, by, ThemeColor.Accent);
             }
