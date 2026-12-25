@@ -64,7 +64,7 @@ public class CommandThreadingTests
         var result = packet.GetSingleton<ICommandGateway>().Invoke(agent, "async", (string[])["whereami"]);
 
         Assert.Equal(CommandStatus.Success, result.Status);
-        Assert.True(command.Ran.Wait(TimeSpan.FromSeconds(10)));
+        Assert.True(command.Ran.Wait(Patient.Limit));
 
         // Two hops away from the request: a thread started by 'async', then the loop's thread.
         Assert.Equal(loop.ThreadId, command.LastThreadId);
@@ -166,7 +166,7 @@ public class CommandThreadingTests
         OtherThread.WaitUntilBlocked(console);
         loop.Dispose();
 
-        Assert.True(console.Join(TimeSpan.FromSeconds(10)), "The console thread is still waiting.");
+        Assert.True(console.Join(Patient.Limit), "The console thread is still waiting.");
         Assert.Equal(CommandStatus.Failure, result.Status);
         Assert.Equal(0, packet.GetInstances<WhereAmI>().Single().Ran.CurrentCount);
     }
@@ -248,11 +248,7 @@ public class CommandThreadingTests
         var result = Parser(packet).Run("async", ["whereami"]);
         Assert.Equal(CommandStatus.Success, result.Status);
 
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (!command.Ran.Wait(TimeSpan.FromMilliseconds(10)) && DateTime.UtcNow < deadline)
-        {
-            loop.RunFrame();
-        }
+        Patient.Until(() => command.Ran.Wait(0), () => loop.RunFrame(), what: "the command runs");
 
         Assert.Equal(loop.ThreadId, command.LastThreadId);
     }
@@ -266,7 +262,7 @@ public class CommandThreadingTests
         Parser(packet).Run("async", ["boom"]);
 
         // An exception escaping the thread would end the test process instead of reaching the logger.
-        Assert.True(logger.ErrorLogged.Wait(TimeSpan.FromSeconds(10)), "The failure was not logged.");
+        Assert.True(logger.ErrorLogged.Wait(Patient.Limit), "The failure was not logged.");
         Assert.Contains("boom", Assert.Single(logger.Errors));
     }
 }

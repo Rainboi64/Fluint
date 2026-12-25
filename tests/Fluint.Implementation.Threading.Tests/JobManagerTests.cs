@@ -12,7 +12,7 @@ public class JobManagerTests
         var manager = packet.CreateScoped<IJobManager>();
 
         manager.Invoke(JobSchedule.Background, new JobArgs());
-        Assert.True(job.Started.Wait(TimeSpan.FromSeconds(10)), "The job did not start.");
+        Assert.True(job.Started.Wait(Patient.Limit), "The job did not start.");
 
         try
         {

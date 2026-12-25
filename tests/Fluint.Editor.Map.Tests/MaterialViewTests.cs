@@ -4,7 +4,6 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using System.Diagnostics;
 using Fluint.Editor.Map.Rendering;
 using Fluint.Editor.Map.Ui;
 using Fluint.Layer.Ecs;
@@ -63,14 +62,8 @@ public sealed class MaterialViewTests : IDisposable
 
     private void DrawUntil(int textures)
     {
-        var watch = Stopwatch.StartNew();
-        do
-        {
-            Draw();
-            Thread.Sleep(5);
-        } while (_renderer.Textures.Count != textures && watch.ElapsedMilliseconds < 10_000);
-
-        Assert.Equal(textures, _renderer.Textures.Count);
+        Draw();
+        Patient.Until(() => _renderer.Textures.Count == textures, () => Draw(), () => $"{_renderer.Textures.Count}", $"there are {textures} textures");
     }
 
     [Fact]

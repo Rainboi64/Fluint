@@ -5,6 +5,7 @@
 //
 
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Fluint.Editor.Map.Rendering;
 using Fluint.Layer.Commands;
@@ -37,16 +38,10 @@ public class LivingTests(ITestOutputHelper output)
         return map;
     }
 
-    private static void Until(MapDriver map, Func<bool> isSo)
+    private static void Until(MapDriver map, Func<bool> isSo, [CallerArgumentExpression(nameof(isSo))] string what = "")
     {
-        var clock = Stopwatch.StartNew();
-        do
-        {
-            map.Frame();
-            Assert.True(clock.Elapsed.TotalSeconds < 20);
-            Thread.Sleep(1);
-        } while (!isSo());
-
+        map.Frame();
+        Patient.Until(isSo, () => map.Frame(), what: what);
         map.Frame();
     }
 
@@ -170,15 +165,9 @@ public class LivingTests(ITestOutputHelper output)
             lab.Frame(2);
         }
 
-        void Until(Func<bool> isSo)
+        void Until(Func<bool> isSo, [CallerArgumentExpression(nameof(isSo))] string what = "")
         {
-            var clock = Stopwatch.StartNew();
-            while (!isSo())
-            {
-                Assert.True(clock.Elapsed.TotalSeconds < 20, _last);
-                Thread.Sleep(5);
-                lab.Frame();
-            }
+            Patient.Until(isSo, () => lab.Frame(), () => _last, what);
 
             lab.Frame(2);
         }
