@@ -210,6 +210,29 @@ public class LooseTests(ITestOutputHelper output)
         Assert.Equal(0.15, Center(host, "ring").Y, 2);
     }
 
+    /// <summary>A joined block is a block like any other: it can be cut, edited, fall, and be kept where it fell.</summary>
+    [Fact]
+    public void WhatWasJoinedFallsAndIsKept()
+    {
+        using var host = OnTheGround();
+        Box(host, "a", new(1, 2, -1), new(3, 3, 1));
+        host.Do("""
+                [{"op": "create_cylinder", "name": "b", "min": [2.4, 1.5, -0.6], "max": [3.6, 3.5, 0.6], "axis": "y", "sides": 24},
+                 {"op": "join", "objects": ["a", "b"]},
+                 {"op": "subtract", "objects": ["a"], "min": [1.3, 1.9, -0.3], "max": [1.8, 3.1, 0.3]},
+                 {"op": "inset_faces", "object": "a", "faces": [0], "distance": 0.1}]
+                """);
+        Loose(host, "a");
+        host.Runner.RunTo(host.Level, 3);
+        Assert.Empty(host.Loose.Inspect(host.Level).Problems);
+        var fallen = host.Shown("a");
+        host.Do("""{"op": "keep_things"}""");
+        host.Runner.Stop(host.Level);
+        Assert.Equal(fallen, host.Level.PoseOf(host.Find("a")));
+        Assert.True(host.Level.BoundsOf(host.Find("a"))!.Value.Min.Y is > -0.02f and < 0.02f);
+        Assert.True(host.Level.TryGetSolid(host.Find("a"), out var solid) && solid.Topology.IsClosed && solid.SignedVolume() > 0);
+    }
+
     [Fact]
     public void RunningAndStoppingChangesNothing()
     {
