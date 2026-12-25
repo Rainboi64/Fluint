@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Editor.Map.Rendering;
+using Fluint.Editor.Map.Walking;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Input;
@@ -66,6 +67,11 @@ public sealed class LevelVisit : ILevelVisit
         {
             if (value is { } walk)
             {
+                if (walk == MapWalk.OnFoot && Walk == null && _map.ViewOf(View) is { } view)
+                {
+                    Landing.Land(_map, view);
+                }
+
                 _map.State.Walks[View] = walk;
             }
             else

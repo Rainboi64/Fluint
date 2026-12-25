@@ -39,7 +39,10 @@ public interface ILevelVisit : IModule, IDisposable
         get;
     }
 
-    /// <summary>How the person walks through the level, or null when they look at it from outside.</summary>
+    /// <summary>
+    ///     How the person walks through the level, or null when they look at it from outside. Whoever has looked from high above and is on foot now stands where the
+    ///     middle of the picture was.
+    /// </summary>
     MapWalk? Walk
     {
         get;
