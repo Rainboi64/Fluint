@@ -189,10 +189,12 @@ public sealed class MeasureViewTests : IDisposable
     }
 
     // As in a drawing: from its thin side it would only lie over what it measures.
-    [Fact]
-    public void AFlatViewShowsWhatIsDrawnInItsPlane()
+    [Theory]
+    [InlineData("[0, -1, 0]")]
+    [InlineData("[0, -1, -0.2]")] // Leans a little, as in a chain whose points are not all equally deep.
+    public void AFlatViewShowsWhatIsDrawnInItsPlane(string aside)
     {
-        _map.Do("""{"op": "create_dimension", "name": "m", "from": {"object": "wide", "at": [-3, 0, 1]}, "to": {"object": "wide", "at": [1, 0, 1]}, "aside": [0, -1, 0]}""");
+        _map.Do($$"""{"op": "create_dimension", "name": "m", "from": {"object": "wide", "at": [-3, 0, 1]}, "to": {"object": "wide", "at": [1, 0, 1]}, "aside": {{aside}}} """);
         foreach (var (view, selected) in ((LevelView, string)[])[(LevelView.Front, "m"), (Top, "wide")])
         {
             _map.Session.Selection = LevelSelection.Empty;

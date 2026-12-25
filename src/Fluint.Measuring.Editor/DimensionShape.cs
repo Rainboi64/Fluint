@@ -57,7 +57,8 @@ internal sealed class DimensionShape
         return isSeen ? shape : null;
     }
 
-    // As in a drawing: a flat view shows what is drawn in its plane. From its thin side a dimension only lies over what it measures.
+    // As in a drawing: a flat view shows what is drawn in its plane. From its thin side a dimension only lies over what it measures,
+    // also when it leans a little because its line goes on at the depth of the one before.
     private static bool IsFromTheSide(MapView view, DimensionReading reading)
     {
         if (!view.IsFlat)
@@ -71,7 +72,7 @@ internal sealed class DimensionShape
             DimensionKind.Angle when !reading.IsLost => Double3.Cross(reading.LineFrom - reading.Center, reading.LineTo - reading.Center),
             _ => Double3.Cross(reading.LineTo - reading.LineFrom, (reading.LineFrom + reading.LineTo) * 0.5 - reading.Middle)
         };
-        return normal.Length > 1e-6 && Math.Abs(Vector3.Dot(normal.Normalized().ToVector3(), view.Forward)) < 0.01f;
+        return normal.Length > 1e-6 && Math.Abs(Vector3.Dot(normal.Normalized().ToVector3(), view.Forward)) < 0.5f;
     }
 
     private bool Straight(MapView view, DimensionReading reading)
