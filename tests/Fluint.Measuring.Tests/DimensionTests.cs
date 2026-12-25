@@ -234,4 +234,24 @@ public sealed class DimensionTests : IDisposable
         opened.Registry.TryGet<Guide>(Assert.Single(opened.FindByName("line")), out var guide);
         Assert.False(guide.IsPlane);
     }
+
+    // An end that holds on to no object names none in the file, and has to be read again.
+    [Fact]
+    public void WhatIsLost_AndWhatEndsInEmptySpace_IsSavedWithTheLevel()
+    {
+        _host.Box();
+        _host.Do("""{"op": "create_box", "name": "other", "min": [5, 0, 0], "max": [6, 1, 3]}""");
+        _host.Measure("""{"from": {"object": "box", "at": [2,0,0]}, "to": {"object": "other", "at": [5,0,0]}}""");
+        _host.Do("""{"op": "create_dimension", "name": "free", "from": {"at": [0,0,9]}, "to": {"at": [4,0,9]}}""");
+        _host.Do("""{"op": "delete", "objects": ["other"]}""");
+
+        _host.Packet.GetSingleton<ILevelDocuments>().Save(_host.Level, "measure.level");
+        var opened = _host.Packet.GetSingleton<ILevelDocuments>().Open("measure.level");
+        foreach (var name in (string[])["measure", "free"])
+        {
+            _host.Level.Registry.TryGet<Dimension>(Assert.Single(_host.Level.FindByName(name)), out var before);
+            opened.Registry.TryGet<Dimension>(Assert.Single(opened.FindByName(name)), out var after);
+            Assert.Equal(before, after);
+        }
+    }
 }

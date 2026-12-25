@@ -171,9 +171,13 @@ public static class LevelJson
     {
         public override StableId Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
-            return reader.TokenType == JsonTokenType.String && StableId.TryParse(reader.GetString(), out var id)
-                ? id
-                : throw new JsonException("Expected an object id like \"9f3a61c2d4e5b701-2a\".");
+            var text = reader.TokenType == JsonTokenType.String ? reader.GetString() : null;
+            if (text == StableId.None.ToString())
+            {
+                return StableId.None; // What names no object is written like this too.
+            }
+
+            return StableId.TryParse(text, out var id) ? id : throw new JsonException("Expected an object id like \"9f3a61c2d4e5b701-2a\".");
         }
 
         public override void Write(Utf8JsonWriter writer, StableId value, JsonSerializerOptions options)
