@@ -106,6 +106,12 @@ public interface IMapTool : IModule
     bool TakesScroll(IMapContext context) => false;
 
     /// <summary>
+    ///     Whether the view can be moved although a transaction is open: the tool shows something and waits for a click, with no
+    ///     button held. The panel "Details" then shows its <see cref="IToolSettings" /> and lets a person change them.
+    /// </summary>
+    bool LeavesView(IMapContext context) => false;
+
+    /// <summary>
     ///     The right mouse button was clicked in the view: gives up what the tool is making. False when there is nothing to
     ///     give up; the menu of the selection then opens.
     /// </summary>

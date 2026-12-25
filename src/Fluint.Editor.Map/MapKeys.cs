@@ -86,6 +86,9 @@ public sealed class MapKeys
     public const string FlyForward = "map.fly.forward", FlyBack = "map.fly.back", FlyLeft = "map.fly.left", FlyRight = "map.fly.right",
         FlyUp = "map.fly.up", FlyDown = "map.fly.down";
 
+    /// <summary>One shape of several blocks. The tool that all three take has a key of its own.</summary>
+    public const string Join = "map.join", Overlap = "map.overlap", Subtract = "map.subtract";
+
     /// <summary>Done; and stop, put it back or throw it away.</summary>
     public const string Build = "map.build", Cancel = "map.cancel";
 
@@ -105,7 +108,7 @@ public sealed class MapKeys
         (NextWorkspace, [Key.LeftControl, Key.D9], []),
         // No keys, but a person can give them some.
         (NewPrefab, [], []), (SaveAsPrefab, [], []), (Back, [], []), (MakePrefab, [], []), (OpenPrefab, [], []), (DetachCopy, [], []),
-        (MakePlain, [], []),
+        (MakePlain, [], []), (Join, [], []), (Overlap, [], []), (Subtract, [], []),
         (Undo, [Key.LeftControl, Key.Z], []), (Redo, [Key.LeftControl, Key.LeftShift, Key.Z], [Key.LeftControl, Key.Y]),
         (Duplicate, [Key.LeftControl, Key.D], [Key.LeftShift, Key.D]), (Delete, [Key.Delete], [Key.X]),
         (SelectAll, [Key.LeftControl, Key.A], []), (SelectNothing, [Key.Escape], []),
