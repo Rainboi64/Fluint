@@ -329,6 +329,8 @@ Loose things that touch such a machine go along with it piece by piece. Among th
 | Ten of them | 4 | 2.1 ms |
 | One of them that pushes 50 crates | 4 | 2.8 ms |
 
+The engine with four pistons, eight valves on cams and their springs (`samples/machines/four-pistons.json`) takes 0.9 ms a step at 30 to 120 turns a minute, 3.6 ms at 600 and 6.2 ms at 1200.
+
 (On an Apple computer, release build.)
 
 From the tests:
@@ -394,7 +396,7 @@ So a library is the wrong tool for machines and the right one for [loose things]
 ## What it does not do yet
 
 - Parts of one machine do not touch each other, except where a cam says so. A machine that is joined to the level touches only loose things and free machines, not the level.
-- A free machine that pushes into a heap touches so much at once that a step can take several times as long, and single ones up to 50 ms.
+- A free machine that pushes into a heap touches so much at once that a step can take ten times as long as before. A cart in fifty crates takes 3 ms, and 6 ms in the moment of the hit. With more than 53 points at once the pushes are only found nearly.
 - What rides on a cam has no friction there, does not bounce, and touches in one plane only.
 - Nothing bends or breaks. Springs are only in joints.
 - A stack of more than twelve things on a machine is not felt all at once: the ones further away are felt a quarter of a step later.
