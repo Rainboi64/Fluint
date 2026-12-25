@@ -6,7 +6,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using Fluint.Layer.Machines;
 
 namespace Fluint.Machines.Engine;
@@ -54,7 +53,6 @@ internal sealed partial class Pushes
     }
 
     /// <summary>Solves all rows, and returns whether it could. If not, the pushes are the nearest it has found, from where <see cref="Solve(ReadOnlySpan{TouchingThing}, long)" /> can go on.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private bool SolveTogether(ReadOnlySpan<TouchingThing> things)
     {
         var size = _count;
@@ -188,7 +186,6 @@ internal sealed partial class Pushes
         }
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void Sweep(ReadOnlySpan<double> all, int size)
     {
         for (var i = 0; i < size; i++)
@@ -221,7 +218,6 @@ internal sealed partial class Pushes
     }
 
     // Which rows are at a limit: -1 at the least, 1 at the most, 0 at none. Returns how far the worst one is from where it should be, as a speed.
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private double Sort(ReadOnlySpan<double> all, int size)
     {
         // As in SpeedOf and in the same order, but for all rows at once.
@@ -259,7 +255,6 @@ internal sealed partial class Pushes
     }
 
     // The pushes with which all that are at no limit are as fast as they should be, while the others stay at theirs. Friction at its limit follows the push of its contact.
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void SolveOpen(ReadOnlySpan<double> all, int size)
     {
         _free.Clear();

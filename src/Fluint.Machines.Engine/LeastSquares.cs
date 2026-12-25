@@ -6,7 +6,6 @@
 
 using System;
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Fluint.Machines.Engine;
@@ -226,7 +225,6 @@ internal static class LeastSquares
 
     /// <summary>Takes a multiple of one line from another, number by number.</summary>
     /// <remarks>Several at once where the processor can. Each number is still multiplied, rounded, subtracted and rounded by itself, so the result is the same on every processor.</remarks>
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void Subtract(double factor, ReadOnlySpan<double> from, Span<double> to)
     {
         var i = 0;

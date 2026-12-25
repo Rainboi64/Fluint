@@ -6,7 +6,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
@@ -627,7 +626,6 @@ internal sealed partial class Pushes
     // Solving them
     // ---------------------------------------------------------------------------------------------------------
 
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void Apply(in Row row, double push, ReadOnlySpan<TouchingThing> things)
     {
         if (row.Machine != null)
@@ -662,7 +660,6 @@ internal sealed partial class Pushes
     }
 
     // How far the speed of a row is from what it should be, with all pushes.
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private double Missing(in Row row)
     {
         var speed = row.Speed - row.Target + row.Soft * row.Push;
@@ -698,7 +695,6 @@ internal sealed partial class Pushes
     }
 
     // How much faster one row gets by a push of 1 in another.
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private double Between(in Row row, in Row pushed, ReadOnlySpan<TouchingThing> things)
     {
         var speed = 0.0;
@@ -821,7 +817,6 @@ internal sealed partial class Pushes
     }
 
     // One round through all rows. Returns the largest change of a speed.
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private double Round(ReadOnlySpan<TouchingThing> things)
     {
         var most = 0.0;
@@ -862,7 +857,6 @@ internal sealed partial class Pushes
     }
 
     // Solves those that are not at a limit exactly. When one comes to its limit on the way it stays there, and the others are solved again.
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void AtOnce(ReadOnlySpan<TouchingThing> things)
     {
         _free.Clear();
@@ -951,7 +945,6 @@ internal sealed partial class Pushes
     }
 
     // Something on four feet has more pushes than equations; a hint of softness chooses one of the answers.
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void SolveFree(ReadOnlySpan<TouchingThing> things)
     {
         var size = _free.Count;

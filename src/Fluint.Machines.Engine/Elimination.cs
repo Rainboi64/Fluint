@@ -6,7 +6,6 @@
 
 using System;
 using System.Numerics;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace Fluint.Machines.Engine;
@@ -24,7 +23,6 @@ internal static class Elimination
     /// <param name="table">Line after line. It is overwritten.</param>
     /// <param name="right">The right side. Gets x, with 0 for what no equation says anything about.</param>
     /// <param name="size">How many equations there are.</param>
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static void Solve(Span<double> table, Span<double> right, int size)
     {
         for (var start = 0; start < size; start += Together)
@@ -67,7 +65,6 @@ internal static class Elimination
     }
 
     // Brings the line with the largest number in a column up, and takes it from all below, but only in the columns up to the end. How much of it was taken stays in the column.
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Prepare(Span<double> table, Span<double> right, int size, int start, int k, int end)
     {
         var best = k;
@@ -109,7 +106,6 @@ internal static class Elimination
     }
 
     // Takes four lines from another, one after the other for each number.
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static void Subtract(ReadOnlySpan<double> factors, ReadOnlySpan<double> lines, int size, int from, Span<double> to)
     {
         var (a, b, c, d) = (factors[0], factors[1], factors[2], factors[3]);
