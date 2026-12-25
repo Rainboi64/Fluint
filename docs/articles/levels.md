@@ -63,7 +63,57 @@ It refuses with `cannot_cut`, and changes nothing, when parts would hang togethe
 `points` are the corners in order, in one plane that may be a wall or a slope, and `by` is how far and where to it is pulled. They are taken as they are, without the
 grid. A curve is many short lines. Both refuse an outline that crosses itself, has no area or does not lie in one plane.
 
+With `corners` the points are only a rectangle, and the outline is an even shape that fills it, with one side along the line from the first point to the second:
+
+```json
+{"op": "create_prism", "points": [[0,0,0], [4,0,0], [4,0,-3], [0,0,-3]], "by": [0,2,0], "corners": 6}
+```
+
+3 to 128 are polygons, and 4 is the rectangle itself. 1 is an ellipse of 64 lines, 2 a lens of 48. `EvenOutline` calculates them.
+
 For a hole the outline is cut into convex parts, because step 1 above needs planes that bound one. The parts leave no trace: the hole has one wall for each line and one floor.
+
+### Turned around an axis, or pulled along a line
+
+`spin` turns an outline around an axis, `follow` pulls one along a line:
+
+```json
+{"op": "spin", "points": [[0,0,0], [1,0,0], [0.5,2,0], [0,2,0]], "from": [0,0,0], "to": [0,1,0], "steps": 32}
+{"op": "spin", "object": "beam", "face": 5, "from": [2,0,0], "to": [2,1,0], "angle": 90}
+{"op": "follow", "radius": 0.1, "path": [[0,1,0], [3,1,0], [3,1,2], [3,3,2]]}
+{"op": "follow", "points": [[0,0,0], [0.2,0,0], [0.2,0.3,0], [0,0.3,0]], "path": [[0,3,0], [4,3,0], [4,3,4], [0,3,4]], "closed": true}
+```
+
+Both take `points`, or a face of a block with `object` and `face`. The face keeps its holes and its material, and the block it belongs to stays as it is.
+What comes out is a new closed block.
+
+- **`spin`**: the axis goes through `from` and `to`. It lies in the plane of the outline and may touch it, but not go through it. A side on the axis disappears: a
+  vase has a proper bottom, a cone one point. What is square to the axis stays one flat face. `angle` is 360 at first; from `from` to `to` it turns like a screw
+  that goes in. `steps` is about one for every 15 degrees when nobody says it.
+- **`follow`**: with a `radius` it is a pipe with `sides` sides, and only the line is needed. An outline is put upright at the beginning of the line: what was up
+  when it was drawn is up on every level piece. `stay` leaves it where it is, as for a face that is pulled out. `on` says which of its points runs on the line,
+  `scale` how large it is. A bend is many short pieces.
+
+Corners are cut halfway between both directions, so all sides are flat, and nothing twists. That is also the limit: a piece must be longer than what both of its corners take
+away. Otherwise `follow` refuses and says what would fit. It also refuses a line that turns straight back or whose sides would touch each other, and a closed line in space
+that would bring the outline back turned to where it began.
+
+## Dividing
+
+`divide` puts a grid of corners on the surface of a solid. The shape stays as it is, and so does the number of objects; `clip` is for cutting a solid into several.
+
+```json
+[{"op": "create_box", "min": [0,0,0], "max": [4,2,1]},
+ {"op": "divide", "objects": ["@created"], "parts": [4,1,2]}]
+```
+
+`parts` is one number for all directions or three for the x, y and z axis of the object, each 1 to 32. The lines are at even distances from one end of the solid to the other.
+`along` gives three other directions, for a block on a slope.
+
+`SolidDivider` goes through the planes one after the other. An edge that a plane crosses gets one new corner, and both faces beside it use the same one, so the solid stays closed.
+Faces keep their id for the first piece, and all pieces their material and texture settings. It refuses parts thinner than 1 mm and more than 50 000 faces.
+
+`@created` works in every operation: it stands for what the steps before in the same list have made, whatever names that got.
 
 ## Bent faces
 
@@ -139,6 +189,8 @@ It is also the example for extending the editor. The module refers to `Fluint.La
 ```csharp
 context.Do("subtract", new { Objects = new[] { "house.south" }, Min = low, Max = high });
 ```
+
+A whole number that says how many there are of something, such as the sides of a cylinder, gets `[Count(3, 128)]`. When the shape is drawn with the mouse, N and scrolling then change it.
 
 `Do` finds the operation by name, whichever module it is from, and everything becomes one undo step. If any part fails, nothing was changed. Start reading with `CreateDoor.cs`.
 

@@ -38,20 +38,44 @@ internal sealed class PulledOutline
 
     /// <param name="points">The corners, in either direction.</param>
     /// <param name="by">How far and where to it is pulled.</param>
+    /// <param name="count">When it is given, the points are a rectangle, and the outline is the even shape with this many corners that fills it.</param>
     /// <exception cref="LevelEditException">This encloses nothing.</exception>
-    public static PulledOutline Of(IReadOnlyList<Vector3> points, Vector3 by)
+    public static PulledOutline Of(IReadOnlyList<Vector3> points, Vector3 by, int? count = null)
+    {
+        if (!IsPlace(by))
+        {
+            throw new LevelEditException("out_of_range", "\"by\" is not a direction.", "Use metres as [x, y, z].");
+        }
+
+        var (corners, normal) = Flat(points, count);
+        var along = Double3.Dot(normal, by);
+        if (Math.Abs(along) < 0.001)
+        {
+            throw new LevelEditException("invalid_size", "The outline is not pulled out of its own plane, so there is no volume.",
+                "Use at least 0.001 m in \"by\", at an angle to the outline. For one that lies on the ground that is [0, height, 0].");
+        }
+
+        return along > 0 ? new PulledOutline(corners, by, normal) : new PulledOutline([.. corners.Reverse()], by, -normal);
+    }
+
+    /// <summary>The corners of an outline that encloses something, without needless ones, and the side they are counter-clockwise from.</summary>
+    /// <param name="points">The corners, in either direction.</param>
+    /// <param name="count">When it is given, the points are a rectangle, and these are the corners of the even shape that fills it.</param>
+    /// <exception cref="LevelEditException">This encloses nothing.</exception>
+    public static (Double3[] Corners, Double3 Normal) Flat(IReadOnlyList<Vector3> points, int? count = null)
     {
         if (points.Count > MostPoints)
         {
             throw new LevelEditException("too_many", $"The outline has {points.Count} points.", $"Use at most {MostPoints}.");
         }
 
-        if (points.Append(by).Any(point => !float.IsFinite(point.X) || !float.IsFinite(point.Y) || !float.IsFinite(point.Z)))
+        if (!points.All(IsPlace))
         {
             throw new LevelEditException("out_of_range", "A point of the outline is not a place.", "Use metres as [x, y, z].");
         }
 
-        var corners = WithoutNeedless(points.Select(point => (Double3)point));
+        // An even shape has no corner that says nothing. With many of them they are only nearly on a straight line.
+        var corners = count is { } wanted ? Even(points, wanted) : WithoutNeedless(points.Select(point => (Double3)point));
         var normal = corners.Length < 3 ? Double3.Zero : NormalOf(corners);
         if (normal == Double3.Zero)
         {
@@ -69,14 +93,12 @@ internal sealed class PulledOutline
             throw new LevelEditException("crosses_itself", "The outline crosses or touches itself.", "Go around the area once, without crossing a line that is there already.");
         }
 
-        var along = Double3.Dot(normal, by);
-        if (Math.Abs(along) < 0.001)
-        {
-            throw new LevelEditException("invalid_size", "The outline is not pulled out of its own plane, so there is no volume.",
-                "Use at least 0.001 m in \"by\", at an angle to the outline. For one that lies on the ground that is [0, height, 0].");
-        }
+        return (corners, normal);
+    }
 
-        return along > 0 ? new PulledOutline(corners, by, normal) : new PulledOutline([.. corners.Reverse()], by, -normal);
+    public static bool IsPlace(Vector3 point)
+    {
+        return float.IsFinite(point.X) && float.IsFinite(point.Y) && float.IsFinite(point.Z);
     }
 
     public Solid ToSolid(string material)
@@ -105,7 +127,18 @@ internal sealed class PulledOutline
         return Array.ConvertAll(_corners, corner => corner + _by);
     }
 
-    private static Double3[] WithoutNeedless(IEnumerable<Double3> points)
+    private static Double3[] Even(IReadOnlyList<Vector3> points, int count)
+    {
+        OperationHelpers.CheckRange("corners", count, 1, EvenOutline.Most);
+        Double3[] rectangle = [.. points.Select(point => (Double3)point)];
+        return rectangle.Length == EvenOutline.Rectangle && (rectangle[0] + rectangle[2] - rectangle[1] - rectangle[3]).Length < Unevenness
+            ? EvenOutline.In(rectangle, count)
+            : throw new LevelEditException("not_a_rectangle", "With corners, the points have to be a rectangle.",
+                "Give its four corners in order. The first two are the side that a side of the shape lies on.");
+    }
+
+    /// <summary>Leaves out corners that are the same as the one before, or on a straight line between their neighbours.</summary>
+    public static Double3[] WithoutNeedless(IEnumerable<Double3> points)
     {
         var corners = points.ToList();
         for (var i = 0; i < corners.Count && corners.Count >= 3;)

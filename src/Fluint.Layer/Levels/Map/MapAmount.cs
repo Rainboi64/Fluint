@@ -66,8 +66,11 @@ public sealed record MapAmount
         init;
     }
 
-    /// <summary>The number never goes below this, however it is given. Null for no limit.</summary>
-    public float? Least
+    /// <summary>
+    ///     The number never goes below this, however it is given. Null for no limit. It is asked for on every frame, because it can depend on
+    ///     <see cref="Counts" />.
+    /// </summary>
+    public Func<float>? Least
     {
         get;
         init;
@@ -89,6 +92,13 @@ public sealed record MapAmount
 
     /// <summary>For the line at the bottom: what more and less mean here. When null it says that in general words.</summary>
     public string? Hint
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What else can be changed meanwhile, by scrolling and with digits. Null when there is nothing.</summary>
+    public IMapCounts? Counts
     {
         get;
         init;

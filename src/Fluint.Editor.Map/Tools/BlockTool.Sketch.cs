@@ -64,7 +64,21 @@ public sealed partial class BlockTool
         public LevelBounds Box { get; } = LevelBounds.Around([.. Points, .. Points.Select(point => point + By)])!.Value;
 
         /// <summary>The operation that builds it so that it fills a box.</summary>
-        public string Request(IMapContext context, LevelBounds box)
+        /// <param name="context">Knows the material.</param>
+        /// <param name="box">To fill.</param>
+        /// <param name="corners">When the points are a rectangle: how many corners the outline in it has.</param>
+        /// <param name="up">Away from the side of the rectangle that a side of the outline lies on.</param>
+        public string Request(IMapContext context, LevelBounds box, int? corners = null, Vector3 up = default)
+        {
+            var (points, by) = In(box);
+            var material = context.State.Material;
+            return corners is null or EvenOutline.Rectangle
+                ? LevelJson.Serialize(new { op = "create_prism", points, by, material })
+                : LevelJson.Serialize(new { op = "create_prism", points = FromBelow(points, up), by, corners, material });
+        }
+
+        /// <summary>The same outline when it fills another box.</summary>
+        public (IReadOnlyList<Vector3> Points, Vector3 By) In(LevelBounds box)
         {
             var (size, scale) = (Box.Size, Vector3.One);
             for (var axis = 0; axis < 3; axis++)
@@ -73,10 +87,7 @@ public sealed partial class BlockTool
                 scale[axis] = box.Size[axis] == size[axis] ? 1 : box.Size[axis] / size[axis];
             }
 
-            return LevelJson.Serialize(new
-            {
-                op = "create_prism", points = Points.Select(point => box.Min + (point - Box.Min) * scale), by = By * scale, material = context.State.Material
-            });
+            return ([.. Points.Select(point => box.Min + (point - Box.Min) * scale)], By * scale);
         }
     }
 
@@ -84,9 +95,22 @@ public sealed partial class BlockTool
     /// <param name="Before">The newest undo step then. When it still is afterwards, nothing has come of it.</param>
     /// <param name="Block">The block it is drawn on.</param>
     /// <param name="Built">For a height: the box and the outline of what is built. Null when only <paramref name="Block" /> is changed.</param>
-    /// <param name="Through">In a flat view: this deep it is right through the block. Null when the view shows the depth.</param>
-    private sealed record Pull(LevelUndoStep? Before, StableId Block, Func<float, (LevelBounds Box, Outline? Outline)?> Built, float? Through = null)
+    private sealed record Pull(LevelUndoStep? Before, StableId Block, Func<float, (LevelBounds Box, Outline? Outline)?> Built)
     {
+        /// <summary>In a flat view: this deep it is right through the block. Null when the view shows the depth.</summary>
+        public float? Through
+        {
+            get;
+            set;
+        }
+
+        /// <summary>The way it is pulled.</summary>
+        public Vector3 Normal
+        {
+            get;
+            init;
+        }
+
         public float Amount
         {
             get;
@@ -96,7 +120,8 @@ public sealed partial class BlockTool
 
     public bool TakesScroll(IMapContext context)
     {
-        return _sketch != null ? context.View.Id == _sketch.View : _drag == Drag.Draw ? !IsPulled(context) : _drag == Drag.None && CanScrollDepth(context);
+        return _sketch != null ? context.View.Id == _sketch.View : _drag == Drag.Draw ? _counting != Counted.Nothing || !IsPulled(context)
+            : _drag == Drag.None && ((_counting != Counted.Nothing && context.HasPointer && BoxOf(context) != null) || CanScrollDepth(context));
     }
 
     public bool GiveUp(IMapContext context)
@@ -259,6 +284,8 @@ public sealed partial class BlockTool
         var plane = context.View.IsFlat ? sketch.Plane.Below(context, sketch.Outline(bends)) : sketch.Plane;
         if (IsPulled(context, plane))
         {
+            Finish(context);
+            (_isFree, _frame) = (true, plane);
             PullOutline(context, plane, [.. sketch.Outline(bends).Select(plane.ToWorld)], pointer);
             return;
         }
@@ -266,7 +293,7 @@ public sealed partial class BlockTool
         var depth = (int)context.View.Depth;
         var by = ((LevelAxis)depth).ToVector() * context.State.LastBlock.Size[depth];
         Finish(context);
-        (_outline, _drawnAlong) = (new Outline(points, by, context.State.Shape), context.View.Depth);
+        (_outline, _drawnAlong, _isFree) = (new Outline(points, by, context.State.Shape), context.View.Depth, true);
         Adjust(context, _outline.Box);
         SayProblem(context);
     }
@@ -390,13 +417,15 @@ public sealed partial class BlockTool
             return;
         }
 
+        var (counts, counting) = (_drawn, _counting);
         ImmutableArray<Vector3> corners = [.. ((Vector2[])[from, new Vector2(to.X, from.Y), to, new Vector2(from.X, to.Y)]).Select(plane.ToWorld)];
-        const string box = "create_box";
         var state = context.State;
         if (plane.Axis is not { } axis)
         {
-            if (state.Shape == box)
+            if (state.Shape == Box)
             {
+                Finish(context);
+                (_counts, _counting, _frame) = (counts, counting, plane);
                 PullOutline(context, plane, corners, pointer);
             }
             else
@@ -408,17 +437,17 @@ public sealed partial class BlockTool
         }
 
         Finish(context);
+        (_counts, _counting, _frame) = (counts, counting, plane);
+        IReadOnlyList<Vector3> drawn = corners; // One list, which only is another one when something has changed.
         _towards = axis == (int)LevelAxis.Y ? null : (LevelAxis)axis;
-        IReadOnlyList<Vector3>? hole = state.Shape == box ? corners
-            : plane.Block != StableId.None && Request(context, Around(-1)) is { } request ? ShapePreview.OutlineOf(context.Documents, context.Editor, request, plane.Normal)
-            : null;
-        if (Preview(context, Around(1)).Problem is { } problem && Request(context, Around(1)) == null)
+        if (Preview(context, Around(1)).Problem is { } problem && Whole(context, Around(1)) == null)
         {
             context.Say(problem, true);
             return;
         }
 
-        Begin(context, plane, corners, hole, height => Request(context, Around(height))!, height => (Around(height), null), pointer);
+        Begin(context, plane, drawn, () => state.Shape == Box ? Even(drawn, plane.Up)
+            : plane.Block != StableId.None && Whole(context, Around(-1)) is { } request ? OwnOutline(context, request, plane.Normal) : null, height => Request(context, Around(height))!, height => (Around(height), null), pointer);
         return;
 
         LevelBounds Around(float height)
@@ -429,9 +458,9 @@ public sealed partial class BlockTool
 
     private void PullOutline(IMapContext context, SketchPlane plane, ImmutableArray<Vector3> points, Vector2 pointer)
     {
-        Finish(context);
         var shape = context.State.Shape;
-        Begin(context, plane, points, points, height => At(height).Request(context, At(height).Box), height => (At(height).Box, At(height)), pointer);
+        IReadOnlyList<Vector3> drawn = points;
+        Begin(context, plane, drawn, () => _isFree ? drawn : Even(drawn, plane.Up), height => Divided(At(height).Request(context, At(height).Box, _isFree ? null : _counts.Corners, plane.Up), At(height).Box, At(height)), height => (At(height).Box, At(height)), pointer);
 
         Outline At(float height)
         {
@@ -441,29 +470,33 @@ public sealed partial class BlockTool
 
     /// <summary>Lets what was drawn follow the mouse: out of the surface as a new block, into it as a hole.</summary>
     /// <param name="drawn">What was drawn, for showing it.</param>
-    /// <param name="hole">The outline of the hole, or null when there can be none.</param>
+    /// <param name="hole">The outline of the hole, or null when there can be none. The same list as long as it has not changed.</param>
     /// <param name="build">The operation for a height.</param>
     /// <param name="built">What that builds.</param>
-    private void Begin(IMapContext context, SketchPlane plane, IReadOnlyList<Vector3> drawn, IReadOnlyList<Vector3>? hole,
+    private void Begin(IMapContext context, SketchPlane plane, IReadOnlyList<Vector3> drawn, Func<IReadOnlyList<Vector3>?> hole,
         Func<float, string> build, Func<float, (LevelBounds, Outline?)?> built, Vector2 pointer)
     {
         var (session, block) = (context.Session, plane.Block);
-        var refusal = WhyNoHole(context, plane, hole);
+        var outline = hole();
+        var refusal = WhyNoHole(context, plane, outline);
         var isInto = refusal == null && block != StableId.None && context.Document.Registry.TryGetEntity(block, out _);
-        var depth = isInto ? DepthBelow(context, plane, hole!) : default;
+        var under = new Under(context, plane); // As it is now: later it can have the hole in it.
+        var depth = isInto ? DepthBelow(context, plane, under, outline!) : default;
         var isFlat = context.View.IsFlat;
         session.Selection = LevelSelection.Empty; // It has nothing to do with it, and would be held for as long as this takes.
-        var pull = _pull = new Pull(session.History.Undo.LastOrDefault(), block, height => height < 0 && isInto ? null : built(height), isFlat ? depth.Through : null);
+        var pull = _pull = new Pull(session.History.Undo.LastOrDefault(), block, height => height < 0 && isInto ? null : built(height)) { Through = isFlat ? depth.Through : null, Normal = plane.Normal };
+        var counts = CanCount(context) ? new Counting(this, drawn, plane) { IsRectangle = HasCorners(context) } : null;
         context.BeginAmount(new MapAmount
         {
             Label = "sketch",
             Along = plane.Normal,
             Origin = drawn.Aggregate(Vector3.Zero, (sum, point) => sum + point) / drawn.Count,
             Start = isFlat ? FirstAmount(context, isInto, depth.Through, depth.Most) : null,
-            Least = isInto ? -depth.Most : refusal != null ? -Snapping.ScrollStep(context, false) : null,
-            Lines = [.. drawn.Select((point, i) => (point, drawn[(i + 1) % drawn.Count]))],
+            Least = isInto ? () => -Depth().Most : refusal != null ? () => -Snapping.ScrollStep(context, false) : null,
+            Counts = counts,
+            Lines = counts is { IsRectangle: true } ? [] : [.. drawn.Select((point, i) => (point, drawn[(i + 1) % drawn.Count]))],
             Text = height => height >= 0 ? Snapping.Metres(height)
-                : isInto ? Deep(-height, depth.Through)
+                : isInto ? Deep(-height, Depth().Through)
                 : refusal != null ? texts.Text("block.no_cut", "cannot be cut")
                 : Down(Snapping.Metres(-height)),
             Hint = refusal != null ? texts.Text("block.hint.refused", "Up, or a number: build on it. It cannot be cut")
@@ -475,7 +508,7 @@ public sealed partial class BlockTool
                 pull.Amount = height;
                 if (height >= 0 || refusal == null)
                 {
-                    return height < 0 && isInto ? Hole(plane, hole!, -height, depth.Through) : build(height);
+                    return height < 0 && isInto ? Hole(plane, outline!, -height, Depth().Through) : build(height);
                 }
 
                 // Never a block that nobody asked for instead.
@@ -483,6 +516,20 @@ public sealed partial class BlockTool
                 return null;
             }
         }, pointer);
+        return;
+
+        // Another number of corners is another hole. The block itself stays as it was all the time.
+        (float Breaks, float Through, float Most) Depth()
+        {
+            if (hole() is { } now && !ReferenceEquals(now, outline))
+            {
+                outline = now;
+                depth = DepthBelow(context, plane, under, outline);
+                pull.Through = isFlat ? depth.Through : null;
+            }
+
+            return depth;
+        }
     }
 
     /// <summary>Why nothing can be cut out of what a plane is on, or null when it can, or when there is nothing.</summary>
@@ -534,7 +581,7 @@ public sealed partial class BlockTool
         var isStraight = around.All(other => other is { } id && (id == face.Id || Math.Abs(Double3.Dot(solid.Normal(solid.Face(id)), normal)) < 1e-4));
         var pose = context.Document.PoseOf(entity);
         IReadOnlyList<Vector3> corners = [.. solid.Loops(face)[0].Select(id => pose.ToWorld(solid.Position(id)).ToVector3())];
-        var depth = DepthBelow(context, plane, corners);
+        var depth = DepthBelow(context, plane, new Under(context, plane), corners);
         var name = plane.Block.ToString();
         context.Session.Selection = LevelSelection.Of(plane.Block); // Then nobody else can take it meanwhile.
         var pull = _pull = new Pull(context.Session.History.Undo.LastOrDefault(), plane.Block, _ => null);
@@ -543,7 +590,7 @@ public sealed partial class BlockTool
             Label = "pull face",
             Along = plane.Normal,
             Origin = corners.Aggregate(Vector3.Zero, (sum, point) => sum + point) / corners.Count,
-            Least = -depth.Most,
+            Least = () => -depth.Most,
             Lines = [.. corners.Select((point, i) => (point, corners[(i + 1) % corners.Count]))],
             Text = by => by < 0 ? Deep(-by, depth.Through) : Snapping.Metres(by),
             Hint = texts.Text("block.hint.push", "Down, or type a minus: push it into the block   Up: pull it out   Scroll: in steps"),
@@ -570,27 +617,47 @@ public sealed partial class BlockTool
         return LevelJson.Serialize(new { op = "subtract", objects = (string[])[plane.Block.ToString()], points, by });
     }
 
+    /// <summary>The block that something is drawn on: its corners in the world, none when it is not there, and what the views show of it.</summary>
+    private sealed class Under
+    {
+        public Under(IMapContext context, SketchPlane plane)
+        {
+            if (context.Document.Registry.TryGetEntity(plane.Block, out var entity) && context.Document.TryGetSolid(entity, out var solid))
+            {
+                var pose = context.Document.PoseOf(entity);
+                Points = [.. solid.Vertices.Select(vertex => pose.ToWorld(vertex.Position).ToVector3())];
+                (Corners, Faces) = (context as MapController)?.Scene.Find(plane.Block) is { } shown ? (shown.Points, shown.Faces) : ([], []);
+            }
+        }
+
+        public IReadOnlyList<Vector3> Points { get; } = [];
+
+        /// <summary>Those that the faces refer to.</summary>
+        public IReadOnlyList<Vector3> Corners { get; } = [];
+
+        public IReadOnlyList<SceneFace> Faces { get; } = [];
+    }
+
     /// <summary>How deep the block is under an outline on it.</summary>
     /// <returns>
     ///     Breaks: here a hole comes out on the other side at the first place. Through: here it does so everywhere. Most: how deep one
     ///     can go at all, which is less than that when nothing would be left of the block.
     /// </returns>
-    private static (float Breaks, float Through, float Most) DepthBelow(IMapContext context, SketchPlane plane, IReadOnlyList<Vector3> outline)
+    private static (float Breaks, float Through, float Most) DepthBelow(IMapContext context, SketchPlane plane, Under under, IReadOnlyList<Vector3> outline)
     {
-        if (!context.Document.Registry.TryGetEntity(plane.Block, out var entity) || !context.Document.TryGetSolid(entity, out var solid))
+        var points = under.Points;
+        if (points.Count == 0)
         {
             return (0, 0, 0);
         }
 
-        var pose = context.Document.PoseOf(entity);
-        var points = solid.Vertices.Select(vertex => pose.ToWorld(vertex.Position).ToVector3()).ToList();
         // On whole millimetres, like the number that follows the mouse.
         var all = MathF.Ceiling(points.Max(point => Vector3.Dot(plane.Origin - point, plane.Normal)) * 1000 - 0.1f) / 1000;
         var flat = outline.Select(plane.ToPlane).ToArray();
         var takesAll = points.All(point => IsInside(flat, plane.ToPlane(point)) && Vector3.Dot(point - plane.Origin, plane.Normal) < plane.Above + 1e-3f);
         if (!takesAll)
         {
-            var (breaks, through) = Exit(context, plane, flat, all);
+            var (breaks, through) = Exit(under, plane, flat, all);
             return (breaks, through, all);
         }
 
@@ -599,21 +666,21 @@ public sealed partial class BlockTool
     }
 
     // How far it is to the other side of the block, looked for from many places inside of the outline.
-    private static (float Breaks, float Through) Exit(IMapContext context, SketchPlane plane, Vector2[] outline, float all)
+    private static (float Breaks, float Through) Exit(Under under, SketchPlane plane, Vector2[] outline, float all)
     {
-        if ((context as MapController)?.Scene.Find(plane.Block) is not { } shown)
+        if (under.Faces.Count == 0)
         {
             return (all, all);
         }
 
         List<Vector3> places = [];
-        foreach (var face in shown.Faces)
+        foreach (var face in under.Faces)
         {
             // The middles of the triangles of the face, and the corners of the outline.
             var isOwn = face.Skin.Solid?.Faces[face.Skin.Face].Id == plane.Face;
             for (var i = 0; isOwn && i < face.Triangles.Length; i += 3)
             {
-                places.Add((shown.Points[face.Corners[face.Triangles[i]]] + shown.Points[face.Corners[face.Triangles[i + 1]]] + shown.Points[face.Corners[face.Triangles[i + 2]]]) / 3);
+                places.Add((under.Corners[face.Corners[face.Triangles[i]]] + under.Corners[face.Corners[face.Triangles[i + 1]]] + under.Corners[face.Corners[face.Triangles[i + 2]]]) / 3);
             }
         }
 
@@ -624,12 +691,12 @@ public sealed partial class BlockTool
         {
             var ray = new MapRay(place - plane.Normal * 1e-3f, -plane.Normal);
             var nearest = float.PositiveInfinity;
-            foreach (var face in shown.Faces.Where(face => Vector3.Dot(face.Normal, ray.Direction) > 1e-4f))
+            foreach (var face in under.Faces.Where(face => Vector3.Dot(face.Normal, ray.Direction) > 1e-4f))
             {
                 for (var i = 0; i < face.Triangles.Length; i += 3)
                 {
-                    nearest = Math.Min(nearest, ScenePicker.Distance(ray, shown.Points[face.Corners[face.Triangles[i]]], shown.Points[face.Corners[face.Triangles[i + 1]]],
-                        shown.Points[face.Corners[face.Triangles[i + 2]]]));
+                    nearest = Math.Min(nearest, ScenePicker.Distance(ray, under.Corners[face.Corners[face.Triangles[i]]], under.Corners[face.Corners[face.Triangles[i + 1]]],
+                        under.Corners[face.Corners[face.Triangles[i + 2]]]));
                 }
             }
 
@@ -653,7 +720,7 @@ public sealed partial class BlockTool
     private void AfterPull(IMapContext context)
     {
         var (pull, session, towards) = (_pull!, context.Session, _towards);
-        _pull = null;
+        (_pull, _counting) = (null, Counted.Nothing);
         if (session.History.Undo.LastOrDefault() is not { } step || ReferenceEquals(step, pull.Before))
         {
             Finish(context);
@@ -697,12 +764,8 @@ public sealed partial class BlockTool
         if (_plane is { } plane && _rectangle is var (from, to))
         {
             Vector2[] corners = [from, new(to.X, from.Y), to, new(from.X, to.Y)];
-            for (var i = 0; i < 4; i++)
-            {
-                painter.Line(plane.ToWorld(corners[i]), plane.ToWorld(corners[(i + 1) % 4]), ThemeColor.Pending, 2);
-            }
-
-            if (painter.View.Id == context.View.Id)
+            DrawOutline(context, painter, [.. corners.Select(plane.ToWorld)], plane, Vector3.Zero, ThemeColor.Pending);
+            if (_counting == Counted.Nothing && painter.View.Id == context.View.Id)
             {
                 var size = to - from;
                 painter.Label(_pointer + new Vector2(0, 34), $"{Snapping.Number(Math.Abs(size.X))} × {Snapping.Metres(Math.Abs(size.Y))}", ThemeColor.Pending);

@@ -42,6 +42,9 @@ public sealed class MapView
     // In the 3D view nothing closer than this can be seen.
     private const float Near = 0.05f;
 
+    // The target of the 3D view is never closer than this, or its direction would be lost in the rounding.
+    private const float LeastAhead = 0.5f;
+
     // The camera's own axes in the world. Forward points into the picture.
     private readonly Vector3 _right, _up, _forward;
 
@@ -277,17 +280,31 @@ public sealed class MapView
     {
         if (!IsFlat)
         {
-            // Forwards by a part of the distance to the target; the target stays a little ahead, so that zooming in
-            // again and again does not get stuck in front of it.
-            var distance = Vector3.Distance(Camera.Position, Camera.Target);
-            var step = RayAt(screen).Direction * (distance * (1 - factor));
-            var ahead = Math.Max(distance * factor, 0.5f);
-            return Camera with { Position = Camera.Position + step, Target = Camera.Position + step + _forward * ahead };
+            return Approached(ToWorld(screen), Vector3.Distance(Camera.Position, ToWorld(screen)) * (1 - factor));
         }
 
         var before = ToWorld(screen);
         var zoomed = With(Camera with { Zoom = Camera.Zoom * factor });
         return zoomed.Moved(before - zoomed.ToWorld(screen));
+    }
+
+    /// <summary>
+    ///     The 3D camera after moving straight towards a point, or away from it with a negative number. The point stays where it is on the
+    ///     screen, and <see cref="LevelCamera.Target" /> is then as deep in the picture as the point.
+    /// </summary>
+    /// <param name="point">In the world.</param>
+    /// <param name="metres">How far. It may be further than the point is away.</param>
+    public LevelCamera Approached(Vector3 point, float metres)
+    {
+        var way = point - Camera.Position;
+        return With(way.Length() > 1e-6f ? Moved(Vector3.Normalize(way) * metres) : Camera).AimedAt(point);
+    }
+
+    /// <summary>The same picture of the 3D view, with <see cref="LevelCamera.Target" /> as far away as a point. Dragging the picture and turning the view to another direction go by that.</summary>
+    public LevelCamera AimedAt(Vector3 point)
+    {
+        // A little ahead at least, also when the point is behind the camera by now.
+        return Camera with { Target = Camera.Position + _forward * Math.Max(Vector3.Dot(point - Camera.Position, _forward), LeastAhead) };
     }
 
     /// <summary>The 3D camera after turning around a point: <paramref name="degrees" />.X sideways, .Y up and down.</summary>
