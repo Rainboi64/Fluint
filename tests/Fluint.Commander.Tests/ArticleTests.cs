@@ -25,7 +25,7 @@ public class ArticleTests
     {
         using var program = new Program(false, services: services => services.AddModule(typeof(StageSource)));
         var finder = program.Packet.GetSingleton<IFinder>();
-        var found = finder.FindNow("lihgthouse").Groups.Single(group => group.Title == "Stages").Items.Single();
+        var found = finder.FindAll("lihgthouse").Groups.Single(group => group.Title == "Stages").Items.Single();
         var outcome = await finder.Choose(found, new FoundChoice(CommandCaller.Console, new Dictionary<string, string>()));
         Assert.Equal("Lighthouse begins.", outcome.Text);
 
