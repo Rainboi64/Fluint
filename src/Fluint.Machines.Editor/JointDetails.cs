@@ -43,6 +43,7 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
             DrawNow(ui, context, joint.Kind, document.IdOf(entity));
             DrawMotor(ui, context, entity, joint.Kind, id);
             DrawResistance(ui, context, entity, joint.Kind, id, now);
+            DrawSpring(ui, context, entity, joint.Kind, id);
             DrawLimits(ui, context, entity, joint.Kind, id);
         }
 
@@ -105,6 +106,7 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
             {
                 ("strongest", JointKind.Hinge) => "N·m",
                 ("strongest", _) => "N",
+                ("lets_go", JointKind.Hinge) => "rpm",
                 (_, JointKind.Hinge) => "rpm",
                 _ => "m/s"
             });
@@ -114,9 +116,18 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
     // Only while it runs, and only in a machine that feels its weight: nothing else knows a force.
     private void DrawForces(IPanelUi ui, JointReading? now)
     {
-        if (now is { MotorForce: { } force, MostMotorForce: { } most })
+        if (now is { HasLetGo: true })
+        {
+            ui.Text(texts.Text("let_go", "The motor has let go"), ThemeColor.Muted);
+        }
+        else if (now is { MotorForce: { } force, MostMotorForce: { } most })
         {
             ui.Text(texts.Text("force", "The motor gives {0}, at most {1} so far", Texts.ForceOf(now, force), Texts.ForceOf(now, most)), ThemeColor.Muted);
+        }
+
+        if (now?.SpringForce is { } spring)
+        {
+            ui.Text(texts.Text("spring.force", "The spring gives {0}", Texts.ForceOf(now, spring)), ThemeColor.Muted);
         }
 
         if (now?.LoadInNewtons is { } load)
@@ -136,6 +147,28 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
                 ("friction", _) => "N",
                 (_, JointKind.Hinge) => "N·m/rpm",
                 _ => "N·s/m"
+            });
+        }
+    }
+
+    private void DrawSpring(IPanelUi ui, IMapContext context, Entity entity, JointKind kind, string id)
+    {
+        var has = context.Document.Registry.TryGet<JointSpring>(entity, out var spring);
+        if (ui.Checkbox($"spring.{id}", ref has, texts.Text("spring", "Spring"), texts.Text("spring.hint", "Pulls it to one place. With a spring the whole machine feels its weight.")))
+        {
+            context.ExecuteJson(LevelJson.Serialize(new { op = "set_joint", joint = id, stiffness = !has ? 0f : kind == JointKind.Hinge ? 1f : 1000f }));
+            return;
+        }
+
+        if (has)
+        {
+            ui.Text(texts.Text("spring.weight", "The whole machine feels its weight"), ThemeColor.Muted);
+            Values(ui, context, "set_joint", id, spring, name => (name, kind) switch
+            {
+                ("stiffness", JointKind.Hinge) => "N·m/°",
+                ("stiffness", _) => "N/m",
+                (_, JointKind.Hinge) => "°",
+                _ => "m"
             });
         }
     }

@@ -94,6 +94,20 @@ public sealed record SetJointRequest
         init;
     }
 
+    [Description("Gives it a spring: how much harder it pulls the farther it is away, in N·m for each degree of a hinge or N for each metre of a slider. With it the whole machine feels its weight. 0 takes the spring away.")]
+    public float? Stiffness
+    {
+        get;
+        init;
+    }
+
+    [Description("Where the spring is relaxed, counted like the limits: degrees for a hinge, metres for a slider. 0 is where it is at rest. Beyond a limit, the spring presses the part against that end.")]
+    public float? Relaxed
+    {
+        get;
+        init;
+    }
+
     [Description("How many teeth the part's gear has.")]
     public int? Teeth
     {
@@ -134,7 +148,7 @@ public sealed class SetJoint : LevelOperation<SetJointRequest>
 {
     public override string Name => "set_joint";
 
-    public override string Description => "Changes a joint: its parts, its axis, its limits, its friction, the teeth of its gears or the wheels of its cable. arrange renames a joint and delete removes it, as with everything else.";
+    public override string Description => "Changes a joint: its parts, its axis, its limits, its friction, its spring, the teeth of its gears or the wheels of its cable. arrange renames a joint and delete removes it, as with everything else.";
 
     protected override void Execute(SetJointRequest request, IEditContext context)
     {
@@ -195,6 +209,11 @@ public sealed class SetJoint : LevelOperation<SetJointRequest>
         if (request.Friction != null || request.Damping != null)
         {
             JointParts.SetResistance(context, entity, joint.Kind, request.Friction, request.Damping);
+        }
+
+        if (request.Stiffness != null || request.Relaxed != null)
+        {
+            JointParts.SetSpring(context, entity, joint.Kind, request.Stiffness, request.Relaxed);
         }
 
         if (request.Teeth != null || request.OnTeeth != null || request.Inside != null)
@@ -274,25 +293,32 @@ public sealed record SetMotorRequest
         get;
         init;
     }
+
+    [Description("Above this speed the motor lets go: it no longer drives and no longer brakes, so that something else can go on faster. It takes hold again at the next Play or with another speed. In turns per minute for a hinge, metres per second for a slider. Only for a motor with strongest. 0 is never. Left out, it stays as it is.")]
+    public float? LetsGo
+    {
+        get;
+        init;
+    }
 }
 
 public sealed class SetMotor : LevelOperation<SetMotorRequest>
 {
     public override string Name => "set_motor";
 
-    public override string Description => "Gives a hinge or a slider a motor, changes its speed or how strong it is, or takes it away. A machine that is running goes on with the new speed.";
+    public override string Description => "Gives a hinge or a slider a motor, changes its speed, how strong it is or when it lets go, or takes it away. A machine that is running goes on with the new speed.";
 
     protected override void Execute(SetMotorRequest request, IEditContext context)
     {
         var entity = context.FindJoint(request.Joint);
         context.Document.Registry.TryGet<Joint>(entity, out var joint);
         var hasMotor = context.Document.Registry.TryGet<Motor>(entity, out var before);
-        if (request.Strongest != null && request.Speed == null && !hasMotor)
+        if ((request.Strongest != null || request.LetsGo != null) && request.Speed == null && !hasMotor)
         {
             throw new LevelEditException("missing_parameter", $"{context.Document.NameOf(entity)} has no motor yet, so it needs speed too.", "For example speed: 30.");
         }
 
-        if ((request.Speed ?? (request.Strongest != null ? before.Speed : null)) is not { } speed)
+        if ((request.Speed ?? (request.Strongest != null || request.LetsGo != null ? before.Speed : null)) is not { } speed)
         {
             context.Remove<Motor>(entity);
             return;
@@ -304,6 +330,7 @@ public sealed class SetMotor : LevelOperation<SetMotorRequest>
         }
 
         JointParts.CheckSpeed(speed);
-        context.Set(entity, new Motor(speed, JointParts.CheckForce("strongest", request.Strongest ?? before.Strongest)));
+        var strongest = JointParts.CheckForce("strongest", request.Strongest ?? before.Strongest);
+        context.Set(entity, new Motor(speed, strongest, request.LetsGo != null ? JointParts.CheckLetsGo(request.LetsGo, strongest) : before.LetsGo));
     }
 }

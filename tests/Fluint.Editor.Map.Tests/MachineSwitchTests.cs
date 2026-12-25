@@ -40,9 +40,9 @@ public sealed class MachineSwitchTests : IDisposable
     }
 
     [Theory]
-    [InlineData("hinge", 60f, 90f)]
-    [InlineData("slider", 0.1f, 0.5f)]
-    public void TheSwitchesOfAJoint(string kind, float speed, float reach)
+    [InlineData("hinge", 60f, 90f, 1f)]
+    [InlineData("slider", 0.1f, 0.5f, 1000f)]
+    public void TheSwitchesOfAJoint(string kind, float speed, float reach, float stiffness)
     {
         Do(new { op = "create_joint", kind, name = "joint", part = "arm", at = new V3(0, 2.5f, 0), axis = new V3(0, 0, 1) });
         Select("joint");
@@ -50,11 +50,15 @@ public sealed class MachineSwitchTests : IDisposable
         Assert.Equal(new Motor(speed), Read<Motor>("joint"));
         Click("limits.", true);
         Assert.Equal(new JointLimits(-reach, reach), Read<JointLimits>("joint"));
+        Click("spring.", true);
+        Assert.Equal(new JointSpring(stiffness), Read<JointSpring>("joint"));
         Click("motor.", false);
         Assert.Null(Read<Motor>("joint"));
         Click("limits.", false);
         Assert.Null(Read<JointLimits>("joint"));
-        AllAreClicked("motor.", "limits.");
+        Click("spring.", false);
+        Assert.Null(Read<JointSpring>("joint"));
+        AllAreClicked("motor.", "limits.", "spring.");
     }
 
     [Fact]

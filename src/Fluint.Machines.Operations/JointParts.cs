@@ -151,6 +151,49 @@ internal static class JointParts
             : throw new LevelEditException("out_of_range", string.Create(CultureInfo.InvariantCulture, $"{parameter} is {value}."), "Use 0 or more, and at most 1000000000.");
     }
 
+    /// <summary>Changes the spring in a hinge or a slider. What is null stays as it is.</summary>
+    public static void SetSpring(IEditContext context, Entity entity, JointKind kind, float? stiffness, float? relaxed)
+    {
+        var name = context.Document.NameOf(entity);
+        if (!CanBeDriven(kind))
+        {
+            throw new LevelEditException("wrong_kind", $"{name} is not a hinge or a slider, so it can have no spring.");
+        }
+
+        var has = context.Document.Registry.TryGet<JointSpring>(entity, out var before);
+        if (stiffness == null && !has)
+        {
+            throw new LevelEditException("missing_parameter", $"{name} has no spring yet, so it needs stiffness too.", "For example stiffness: 1000 for a slider, or 1 for a hinge.");
+        }
+
+        var strong = CheckForce("stiffness", stiffness ?? before.Stiffness);
+        var place = relaxed ?? before.Relaxed;
+        if (!float.IsFinite(place) || Math.Abs(place) > 1e6f)
+        {
+            throw new LevelEditException("out_of_range", string.Create(CultureInfo.InvariantCulture, $"relaxed is {place}."), "Use at most 1000000 degrees or metres.");
+        }
+
+        if (strong == 0)
+        {
+            context.Remove<JointSpring>(entity);
+        }
+        else
+        {
+            context.Set(entity, new JointSpring(strong, place));
+        }
+    }
+
+    /// <summary>The speed above which a motor lets go. Only one with a strongest force can.</summary>
+    public static float CheckLetsGo(float? letsGo, float strongest)
+    {
+        if (letsGo > 0 && strongest <= 0)
+        {
+            throw new LevelEditException("missing_parameter", "A motor without a strongest force always keeps its speed, so it cannot let go.", "Give it strongest too, for example strongest: 100.");
+        }
+
+        return CheckForce("lets_go", letsGo ?? 0);
+    }
+
     /// <summary>Changes what holds a hinge or a slider back. What is null stays as it is.</summary>
     public static void SetResistance(IEditContext context, Entity entity, JointKind kind, float? friction, float? damping)
     {

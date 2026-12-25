@@ -187,7 +187,9 @@ public readonly record struct Touch(MotionId One, MotionId Other, Vector3 Place,
 /// <param name="Rate">In a machine that feels its weight: how fast <paramref name="Value" /> changes, per second.</param>
 /// <param name="Forces">In a machine that feels its weight: the forces in the last step. Otherwise null.</param>
 /// <param name="Taken">In a machine that somebody holds, or has let go a short time ago. Otherwise null. Then <paramref name="Rate" /> counts in every machine.</param>
-public readonly record struct JointState(double Value, double Around = 0, double From = 0, long Since = 0, double? Speed = null, bool IsSet = false, double Rate = 0, JointForces? Forces = null, TakenJoint? Taken = null);
+/// <param name="HasLetGo">The motor has let go and does nothing any more, see <see cref="Motor.LetsGo" />.</param>
+public readonly record struct JointState(double Value, double Around = 0, double From = 0, long Since = 0, double? Speed = null, bool IsSet = false, double Rate = 0, JointForces? Forces = null, TakenJoint? Taken = null,
+    bool HasLetGo = false);
 
 /// <summary>A joint whose machine a hand has taken from its motors.</summary>
 /// <param name="LetGo">The step in which it was let go, or null while it is held.</param>
@@ -214,7 +216,7 @@ public sealed class LevelMotion
     /// <summary>The time from one step to the next in seconds. It never depends on the computer or on how fast pictures are drawn.</summary>
     public const double TimeStep = 1.0 / 120;
 
-    /// <summary>In so many equal parts a step is calculated where things push each other.</summary>
+    /// <summary>In so many equal parts a step is calculated where things push each other. A machine that is fast or has a stiff spring divides each of them further, for itself.</summary>
     public const int PartsOfStep = 4;
 
     private readonly HashSet<Entity> _covered = [];
