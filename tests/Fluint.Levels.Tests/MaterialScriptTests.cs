@@ -153,9 +153,7 @@ public sealed class MaterialScriptTests : IDisposable
     {
         Write("moss", Script());
         var version = Scripts.Version;
-        _ = Scripts.Find("moss"); // Begins the work, or finds it already done by the command that wrote the file.
-        SpinWait.SpinUntil(() => Scripts.Find("moss") != null, TimeSpan.FromSeconds(30));
-        Assert.NotNull(Scripts.Find("moss"));
+        Patient.Until(() => Scripts.Find("moss") != null); // Begins the work, or finds it already done by the command that wrote the file.
         Assert.True(Scripts.Version >= version);
     }
 

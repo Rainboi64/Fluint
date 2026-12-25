@@ -49,7 +49,7 @@ public class ArchitectureTests
     [Fact]
     public void TheScannerFindsAnImplementationOfEveryContract()
     {
-        using var host = new TestHost();
+        using var host = new TestHost("base-scripts"); // What scripts calculate is in modules of its own.
         Assert.Empty(host.Modules.Conflicts);
         var contracts = typeof(LevelDocument).Assembly.GetExportedTypes()
             .Where(type => type.IsInterface && type.Namespace!.StartsWith("Fluint.Layer.Levels", StringComparison.Ordinal) && typeof(Fluint.Layer.IModule).IsAssignableFrom(type)

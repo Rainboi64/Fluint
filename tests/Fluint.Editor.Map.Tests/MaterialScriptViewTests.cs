@@ -4,7 +4,6 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using System.Diagnostics;
 using System.Text;
 using Fluint.Editor.Map.Rendering;
 using Fluint.Editor.Map.Ui;
@@ -90,14 +89,8 @@ public sealed class MaterialScriptViewTests : IDisposable
 
     private void DrawUntil(Func<bool> isThere)
     {
-        var watch = Stopwatch.StartNew();
-        do
-        {
-            Draw();
-            Thread.Sleep(5);
-        } while (!isThere() && watch.ElapsedMilliseconds < 10_000);
-
-        Assert.True(isThere(), $"{_renderer.LookPipelines.ScriptCount} ready, {_shaders.Count} shaders, {string.Join(' ', _failed)} {_map.Map.Message.Text}");
+        Draw();
+        Patient.Until(isThere, () => Draw(), () => $"{_renderer.LookPipelines.ScriptCount} ready, {_shaders.Count} shaders, {string.Join(' ', _failed)} {_map.Map.Message.Text}");
         Draw(2);
     }
 
