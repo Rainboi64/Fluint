@@ -18,6 +18,7 @@ using Xunit;
 namespace Fluint.Editor.Map.Tests;
 
 /// <summary>What the renderer does with materials that a script calculates, with a graphics card that only counts shaders. That the pictures are right is checked by the tool Fluint.Editor.Map.Speed.</summary>
+[Collection("ImGui")] // One of them opens the whole window, and ImGui has one current context for the whole process.
 public sealed class MaterialScriptViewTests : IDisposable
 {
     private readonly List<string> _failed = [];
