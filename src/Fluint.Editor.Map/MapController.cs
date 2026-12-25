@@ -527,9 +527,9 @@ public sealed class MapController : IMapContext
         return Run(() => Editor.Execute(Session, request));
     }
 
-    public EditResult? ExecuteJson(string json)
+    public EditResult? ExecuteJson(string json, string? label = null)
     {
-        return Run(() => Editor.ExecuteJson(Session, json));
+        return Run(() => Editor.ExecuteJson(Session, json, label));
     }
 
     public void Say(string message, bool isProblem = false)

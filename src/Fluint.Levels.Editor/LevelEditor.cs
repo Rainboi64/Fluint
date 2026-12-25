@@ -25,6 +25,9 @@ namespace Fluint.Levels.Editor;
 /// <param name="prefabs">Keeps the content of copies up to date. Null when no loaded module does.</param>
 public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPrefabs? prefabs = null) : ILevelEditor
 {
+    // What a list of steps is called in the history.
+    private const string Batch = "batch";
+
     public IReadOnlyList<OperationInfo> GetOperations()
     {
         return Operations().OrderBy(operation => operation.Name, StringComparer.Ordinal)
@@ -63,7 +66,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(json);
 
-        var name = "batch";
+        var name = Batch;
         int? current = null;
         try
         {
@@ -379,6 +382,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
         }
 
         var step = steps[^1];
+        label = label == Batch ? step.Label : label; // A list says nothing about what it does.
         var context = new EditContext(session, Operations, step.Changes);
         var (changes, _) = Record(session, () =>
         {

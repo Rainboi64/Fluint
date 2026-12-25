@@ -37,6 +37,7 @@ public sealed record CreateArchRequest
         init;
     }
 
+    [Count(2, 128)]
     [Description("Number of straight pieces the curve is made of, 2 to 128.")]
     public int Segments
     {

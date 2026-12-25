@@ -29,6 +29,7 @@ public sealed record CreateCylinderRequest
         init;
     }
 
+    [Count(3, 128)]
     [Description("Number of sides, 3 to 128.")]
     public int Sides
     {
