@@ -457,6 +457,25 @@ public class SpringTests(ITestOutputHelper output)
         Assert.DoesNotContain("lets", LevelJson.Serialize(new Motor(2, 5)));
     }
 
+    [Fact]
+    public void TheSampleHangsWhereTheFormulaSays_AndItsStarterLetsGo()
+    {
+        using var host = new MachineHost();
+        host.Do(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "springs-and-flywheel.json")));
+        Assert.Empty(host.Machines.Inspect(host.Level).Problems);
+        host.Runner.RunTo(host.Level, 12);
+        Assert.True(Read(host, "starter").HasLetGo);
+        Assert.InRange(Read(host, "starter").Speed!.Value, 20, 100);
+        // Eight springs of 7200 N/m, one behind the other. With oil in them they come to rest.
+        for (var i = 1; i <= 8; i++)
+        {
+            host.Do($$"""{"op": "set_joint", "joint": "spring-light-{{i}}", "damping": 2000}""");
+        }
+
+        host.Runner.RunTo(host.Level, 20);
+        Assert.Equal(-0.027 * Density * Gravity / 7200, host.Value("spring-light-8"), 1e-6);
+    }
+
     [Theory]
     [InlineData("""{"op": "create_joint", "kind": "fixed", "part": "a", "stiffness": 5}""", "wrong_kind")]
     [InlineData("""{"op": "create_joint", "kind": "slider", "part": "a", "axis": [0,1,0], "lets_go": 5}""", "missing_parameter")]

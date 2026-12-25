@@ -92,8 +92,8 @@ public readonly record struct JointResistance(
 /// <param name="Relaxed">Where it does not pull, counted as in <see cref="JointLimits" />. When that is beyond a limit, the spring presses the part against its end.</param>
 [Component("fluint.joint_spring")]
 public readonly record struct JointSpring(
-    [property: Value("How much harder it pulls the farther it is away.", Min = 0.001, Step = 1)] float Stiffness,
-    [property: Value("Where it is relaxed: degrees for a hinge, metres for a slider. Beyond a limit, it presses the part against that end.", Step = 1)] float Relaxed);
+    [property: Value("How much harder it pulls the farther it is away.", Min = 0.001, Step = 1)] float Stiffness = 1,
+    [property: Value("Where it is relaxed: degrees for a hinge, metres for a slider. Beyond a limit, it presses the part against that end.", Step = 1)] float Relaxed = 0);
 
 /// <summary>The gears of a joint. The position of the joint is the middle of the part's gear.</summary>
 /// <param name="Teeth">Of the part's gear.</param>

@@ -267,7 +267,7 @@ internal sealed class MachineForces
             if (!_together.Contains(machine))
             {
                 _alone[0] = machine;
-                var pieces = Divide(_alone);
+                var pieces = Divide(_alone, 0);
                 for (var piece = 1; piece <= pieces && machine.Stuck == null; piece++)
                 {
                     MovePiece(_alone, null, Part / pieces, piece / (double)pieces);
@@ -291,12 +291,12 @@ internal sealed class MachineForces
     }
 
     // Those that push the same things need the same pieces.
-    private static int Divide(IReadOnlyList<Dynamics> machines)
+    private static int Divide(IReadOnlyList<Dynamics> machines, int points)
     {
         var most = 1;
         foreach (var machine in machines)
         {
-            most = Math.Max(most, machine.Divide(Part));
+            most = Math.Max(most, machine.Divide(Part, Dynamics.MostWith(points)));
             machine.Stuck = machine.WhyTooStiff();
         }
 
@@ -357,7 +357,7 @@ internal sealed class MachineForces
     // speeds, such as their weight, works evenly in all of them.
     private void MoveTogether(Touching touching)
     {
-        var pieces = Divide(_together);
+        var pieces = Divide(_together, touching.Points.Count);
         if (IsStuck(_together))
         {
             return;

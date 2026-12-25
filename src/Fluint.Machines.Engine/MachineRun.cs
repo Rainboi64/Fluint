@@ -484,7 +484,7 @@ internal sealed class MachineRun
             var joints = _plan.Joints.Where(joint => joint.Mechanism == mechanism && joint.Used != null && (machine.IsStiff ? joint.Stiffness > 0 : joint.Joint.Kind == JointKind.Hinge));
             var joint = joints.MaxBy(joint => machine.IsStiff ? joint.Stiffness : Math.Abs(machine.SpeedOf(joint.Used!)))!;
             yield return new MachineProblem("too_fast", string.Create(CultureInfo.InvariantCulture,
-                $"{(machine.IsStiff ? $"The spring in {joint.Name} is so stiff" : $"{joint.Name} turns so fast")} that a step would need {machine.Lacks * Dynamics.MostPieces * LevelMotion.PartsOfStep:0} parts. There are at most {Dynamics.MostPieces * LevelMotion.PartsOfStep}, so its machine is less exact now."), [joint.Id]);
+                $"{(machine.IsStiff ? $"The spring in {joint.Name} is so stiff" : $"{joint.Name} turns so fast")} that a step would need {machine.Lacks * machine.Most * LevelMotion.PartsOfStep:0} parts. There are at most {machine.Most * LevelMotion.PartsOfStep}{(machine.Most < Dynamics.MostPieces ? " with so much that touches it" : "")}, so its machine is less exact now."), [joint.Id]);
         }
     }
 

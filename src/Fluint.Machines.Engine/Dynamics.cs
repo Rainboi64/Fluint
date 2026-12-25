@@ -210,6 +210,18 @@ internal sealed class Dynamics
     /// <summary>In more pieces than this no part of a step is divided, so that a single machine cannot make the editor stand still.</summary>
     public const int MostPieces = 64;
 
+    // Finding out how things push each other takes longest, and longer the more points there are. So with many of them there are fewer pieces.
+    private const int MostPoints = 600;
+
+    /// <summary>The most pieces when a machine is touched in so many points.</summary>
+    public static int MostWith(int points)
+    {
+        return Math.Clamp(MostPoints / Math.Max(1, points), 4, MostPieces);
+    }
+
+    /// <summary>The most that there could have been the last time.</summary>
+    public int Most { get; private set; } = MostPieces;
+
     /// <summary>In how many pieces it made the last part of a step.</summary>
     public int Pieces { get; private set; } = 1;
 
@@ -224,9 +236,10 @@ internal sealed class Dynamics
     ///     pieces. A machine that is slow and has no spring always makes it in one.
     /// </summary>
     /// <param name="time">How long the part of the step is.</param>
-    public int Divide(double time)
+    /// <param name="most">In no more than this, see <see cref="MostWith" />.</param>
+    public int Divide(double time, int most)
     {
-        (Pieces, Lacks, IsStiff) = (1, 0, false);
+        (Pieces, Lacks, IsStiff, Most) = (1, 0, false, most);
         var fastest = 0.0;
         foreach (var way in _turning)
         {
@@ -259,7 +272,7 @@ internal sealed class Dynamics
 
         if (need > 1)
         {
-            (Pieces, Lacks) = ((int)Math.Min(MostPieces, Math.Ceiling(need)), need / MostPieces);
+            (Pieces, Lacks) = ((int)Math.Min(most, Math.Ceiling(need)), need / most);
         }
 
         return Pieces;
@@ -282,7 +295,7 @@ internal sealed class Dynamics
             return null;
         }
 
-        var most = Farthest * FarthestSwing * MostPieces * LevelMotion.PartsOfStep / LevelMotion.TimeStep / Math.Tau;
+        var most = Farthest * FarthestSwing * Most * LevelMotion.PartsOfStep / LevelMotion.TimeStep / Math.Tau;
         var stiffest = _springs.MaxBy(joint => joint.Stiffness * EaseOf(joint))!.Joint.Name;
         return string.Create(CultureInfo.InvariantCulture,
             $"The spring in {stiffest} is too stiff for what it moves: that would swing {Lacks / Farthest * most:0} times in a second, and more than {most:0} cannot be calculated. Make the spring weaker or the part heavier.");
