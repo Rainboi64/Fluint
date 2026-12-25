@@ -67,7 +67,7 @@ public sealed class SetRepeat : LevelOperation<SetRepeatRequest>
         var document = context.Document;
         var entity = context.FindRepeat(request.Object);
         document.Registry.TryGet<Repeat>(entity, out var old);
-        var bounds = document.AllMembersOf(entity).Where(member => document.KindOf(member) is not (LevelObjectKind.Group or LevelObjectKind.Joint)).Select(document.BoundsOf)
+        var bounds = document.AllMembersOf(entity).Where(member => !document.IsHelper(member) && document.KindOf(member) != LevelObjectKind.Group).Select(document.BoundsOf)
             .Aggregate((LevelBounds?)null, LevelBounds.Union) ?? new LevelBounds(document.PoseOf(entity).Position, document.PoseOf(entity).Position);
         context.SetRepeat(entity, new RepeatNumbers(request.Kind ?? old.Kind, request.Count, request.CountY, request.CountZ, request.Step, request.Angle, request.Rise, request.Upright, request.At, request.Axis), old, bounds);
     }
@@ -99,6 +99,11 @@ internal static class Repeats
         if (kind == LevelObjectKind.Surface)
         {
             throw new LevelEditException("not_groupable", $"{name} is a surface over a grid of the level, and there is only one of those.", "Leave it out.");
+        }
+
+        if (kind is LevelObjectKind.Guide or LevelObjectKind.Dimension && isChosen)
+        {
+            throw new LevelEditException("not_groupable", $"{name} is a {kind.ToString().ToLowerInvariant()} and nothing that could be repeated.", "Leave it out.");
         }
 
         if (kind == LevelObjectKind.Joint && isChosen)

@@ -69,6 +69,11 @@ internal sealed class MapPainter(ICanvas canvas, MapView view) : IMapPainter
         canvas.Text(at, text, color, size);
     }
 
+    public void TurnedText(Vector2 middle, string text, CanvasColor color, float angle, float size = 13)
+    {
+        canvas.TurnedText(middle, text, color, angle, size);
+    }
+
     public float WidthOf(string text, float size = 13)
     {
         return canvas.WidthOf(text, size);

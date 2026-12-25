@@ -279,7 +279,7 @@ public abstract class OutlineTool(ILocalizationManager? texts) : IMapTool, ITool
         }
 
         var plane = SketchPlane.Under(context, input.Pointer);
-        if (LineDrawing.FirstPoint(context, plane, input.Pointer) is not { } first)
+        if (plane.FirstPoint(context, input.Pointer, true) is not { } first)
         {
             return;
         }

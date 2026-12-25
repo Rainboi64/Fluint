@@ -79,6 +79,8 @@ public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSet
     private int? _axis;
     private SetRepeatRequest? _change;
     private LevelBounds _first;
+    // What the mouse has caught, in the space of the source.
+    private Vector3? _caught;
     private Source _source = new(default, Pose.Identity, LevelAxis.Y);
     private bool _isFixed;
     private Counting _counts;
@@ -592,6 +594,7 @@ public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSet
         var view = context.View;
         _view = view.Id;
         var step = context.GridStep;
+        Catch(context, view, choice.Kind);
         var request = new RepeatRequest { Objects = Names(), Kind = choice.Kind };
         switch (choice.Kind)
         {
@@ -613,7 +616,7 @@ public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSet
                 var middle = Point(view, about);
                 for (var axis = 0; axis < 3; axis++)
                 {
-                    middle[axis] = axis == (int)about ? center[axis] : IsAtMiddle(view, about, out var exact) ? exact[axis] : Neat(Snapping.Snap(middle[axis], step));
+                    middle[axis] = axis == (int)about ? center[axis] : _caught is { } caught ? caught[axis] : IsAtMiddle(view, about, out var exact) ? exact[axis] : Neat(Snapping.Snap(middle[axis], step));
                 }
 
                 return request with
@@ -637,7 +640,8 @@ public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSet
     {
         var way = Way(view, out var distance);
         var size = Math.Abs(way.X) * _first.Size.X + Math.Abs(way.Y) * _first.Size.Y + Math.Abs(way.Z) * _first.Size.Z;
-        return Neat(way * Distance(distance, size, step));
+        var row = way * Distance(distance, size, step);
+        return _caught != null ? row : Neat(row);
     }
 
     private (Vector3 Way, Vector3 At) Mirror(MapView view, float step)
@@ -647,8 +651,25 @@ public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSet
         var sign = Vector3.Dot(way, Vector3.One) < 0 ? -1 : 1;
         // Along an axis the mirror itself is on the grid.
         var along = _first.Center.X * way.X + _first.Center.Y * way.Y + _first.Center.Z * way.Z;
-        var from = _typed.Value is { } typed ? half + typed : _scrolled is { } scrolled ? half + scrolled : Snapping.Snap((along + distance) * sign, step) * sign - along;
-        return (way, Neat(_first.Center + way * from));
+        var from = _typed.Value is { } typed ? half + typed : _scrolled is { } scrolled ? half + scrolled : _caught != null ? distance : Snapping.Snap((along + distance) * sign, step) * sign - along;
+        return (way, _caught != null ? _first.Center + way * from : Neat(_first.Center + way * from));
+    }
+
+    // Corners, centres and lines of other things. What somebody has scrolled or typed counts more, but it says nothing about an axis.
+    private void Catch(IMapContext context, MapView view, RepeatKind kind)
+    {
+        _caught = null;
+        if (kind != RepeatKind.Around && (_scrolled != null || _typed.Value != null))
+        {
+            return;
+        }
+
+        // Wherever it is: how high it is above the plane of the mouse does not matter.
+        if (context.Catch(_pointer, new CatchOptions { Except = _objects.Append(_repeat).Where(id => !id.IsNone).ToHashSet() }) is { } caught)
+        {
+            context.Caught = caught;
+            _caught = _source.Space.ToLocal(caught.Point).ToVector3();
+        }
     }
 
     // A turned space has no flat views: in all of them the mouse is a line that meets a plane.
@@ -698,6 +719,11 @@ public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSet
             return Neat(typed == 0 ? touching * sign : typed * sign);
         }
 
+        if (_caught != null && Math.Abs(byMouse) > 1e-3f)
+        {
+            return byMouse;
+        }
+
         var length = _scrolled ?? Snapping.Snap(Math.Abs(byMouse), step);
         return Neat((length < 1e-3f ? touching : length) * sign);
     }
@@ -715,6 +741,11 @@ public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSet
     /// <summary>Where the mouse is, in the plane through the middle of the first. In a flat view that is the plane of the picture.</summary>
     private Vector3 Point(MapView view, LevelAxis? normal)
     {
+        if (_caught is { } caught)
+        {
+            return _point = caught;
+        }
+
         if (IsFlat(view) && (normal == null || normal == view.Depth))
         {
             _point = view.ToWorld(_pointer);
@@ -729,6 +760,11 @@ public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSet
     // How far along a line through the middle of the first the mouse is: where the line comes closest to what is under it.
     private Vector3 OnLine(MapView view, int axis)
     {
+        if (_caught is { } caught)
+        {
+            return ((LevelAxis)axis).ToVector() * (caught - _first.Center)[axis];
+        }
+
         var (way, center) = (((LevelAxis)axis).ToVector(), _first.Center);
         var ray = RayAt(view);
         var between = Vector3.Dot(way, ray.Direction);

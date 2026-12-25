@@ -13,6 +13,7 @@ using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Measuring;
 using Fluint.Levels.Operations.Geometry;
 
 namespace Fluint.Levels.Operations;
@@ -63,7 +64,7 @@ internal static class ObjectMapping
                 context.Set(entity, frame);
                 context.Set(entity, numbers);
             }
-            else if (registry.Has<Joint>(entity))
+            else if (registry.Has<Joint>(entity) || registry.Has<Guide>(entity))
             {
                 MapJoint(context, entity, pose, map, mirrors);
             }

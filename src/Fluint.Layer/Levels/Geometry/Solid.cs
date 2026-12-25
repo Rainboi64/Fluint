@@ -351,6 +351,22 @@ public sealed class Solid : IEquatable<Solid>
         return PolygonMath.AreaVector(Corners(face)).Normalized();
     }
 
+    /// <summary>The middle of a face: where it would balance on a needle. Holes are left out. Null for a face without area.</summary>
+    public Double3? Center(SolidFace face)
+    {
+        // The bridges to holes are walked in both directions, so holes are left out by themselves.
+        var (corners, normal) = (Corners(face), Normal(face));
+        var (area, sum) = (0.0, Double3.Zero);
+        for (var i = 1; i + 1 < corners.Length; i++)
+        {
+            var part = Double3.Dot(Double3.Cross(corners[i] - corners[0], corners[i + 1] - corners[0]), normal);
+            area += part;
+            sum += (corners[0] + corners[i] + corners[i + 1]) * (part / 3);
+        }
+
+        return Math.Abs(area) < 1e-9 ? null : sum / area;
+    }
+
     /// <summary>The box around all vertices, or null when there are none.</summary>
     public LevelBounds? Bounds()
     {

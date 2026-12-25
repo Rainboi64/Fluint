@@ -110,6 +110,7 @@ internal static class PlainRepeats
             }
         }
 
+        context.LetGoOf(repeat); // What was measured on one of the others would not know which object that is now.
         context.Remove<Repeat>(repeat);
         context.Remove<Pose>(repeat);
         return made;

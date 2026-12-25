@@ -322,4 +322,24 @@ public sealed class RepeatToolTests : IDisposable
         Assert.Empty(_map.Map.Scene.Repeats);
         Assert.Equal(3, _map.Document.Registry.Entities.ToArray().Count(entity => _map.Document.Registry.Has<SolidShape>(entity)));
     }
+
+    [Fact]
+    public void TheAxisCatchesTheCornerOfSomethingElse_AndTheMirrorItsSide()
+    {
+        var grid = _map.Session.Grid;
+        _map.Session.Grid = grid with { Snap = false };
+        _map.Box("other", new Vector3(4.13f, 0, 0.21f), new Vector3(5.13f, 1, 1.21f));
+        _map.Session.Grid = grid;
+        Select("a");
+        Begin(RepeatKind.Around, LevelView.Top, new Vector3(4.15f, 0, 0.23f));
+        MapDriver.Near(new Vector3(4.13f, 0.5f, 0.21f), _map.Document.PoseOf(Only).Position);
+        _map.Press(Key.Escape);
+
+        Select("a");
+        _map.Map.State.ShapeOptions.Clear();
+        Begin(RepeatKind.Mirror, LevelView.Top, new Vector3(4.15f, 0, 0.7f));
+        Assert.Equal(4.13f, _map.Document.PoseOf(Only).Position.X, 3);
+        _map.Press(Key.Escape);
+        Assert.Equal(_steps + 1, Steps);
+    }
 }

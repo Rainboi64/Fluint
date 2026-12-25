@@ -114,6 +114,12 @@ internal static class Icons
     /// <summary>Two bars on one pin.</summary>
     public static readonly PanelIcon Joint = new("joint", [Line((-8, 5), (-2, 1)), Line((2, 2), (7, 7)), Line((8, -7), (2, -2)), Arc(2.8f, 0, 360)]);
 
+    /// <summary>A line on which things are put, between two others.</summary>
+    public static readonly PanelIcon Guide = new("guide", [Line((-8, 5), (-4.5f, 2.8f)), Line((-1.75f, 1.1f), (1.75f, -1.1f)), Line((4.5f, -2.8f), (8, -5))]);
+
+    /// <summary>A line between two ends, with the slanted ticks of a drawing.</summary>
+    public static readonly PanelIcon Dimension = new("dimension", [Line((-7, -5), (-7, 5)), Line((7, -5), (7, 5)), Line((-7, 0), (7, 0)), Line((-9, 2), (-5, -2)), Line((5, 2), (9, -2))]);
+
     /// <summary>Two hills, seen from the side.</summary>
     public static readonly PanelIcon Surface = new("surface", [Line((-8, 3), (-5, -2), (-2.5f, -4), (0, -1), (2, 1), (4.5f, -1), (8, 2)), Line((-8, 7), (8, 7)), Line((-8, 3), (-8, 7)), Line((8, 2), (8, 7))]);
 
@@ -137,6 +143,8 @@ internal static class Icons
             LevelObjectKind.Copy => Copy,
             LevelObjectKind.Living => Living,
             LevelObjectKind.Joint => Joint,
+            LevelObjectKind.Guide => Guide,
+            LevelObjectKind.Dimension => Dimension,
             LevelObjectKind.Surface when entity == null => Surface,
             _ => entity == null ? Block : Entity
         };

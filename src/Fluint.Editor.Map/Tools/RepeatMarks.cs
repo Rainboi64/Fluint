@@ -23,7 +23,7 @@ internal static class RepeatMarks
     /// <summary>The box around the first, or null when there is nothing in it.</summary>
     public static LevelBounds? FirstOf(LevelDocument document, Entity repeat)
     {
-        return document.AllMembersOf(repeat).Where(member => document.KindOf(member) is not (LevelObjectKind.Group or LevelObjectKind.Joint)).Select(document.BoundsOf)
+        return document.AllMembersOf(repeat).Where(member => !document.IsHelper(member) && document.KindOf(member) != LevelObjectKind.Group).Select(document.BoundsOf)
             .Aggregate((LevelBounds?)null, LevelBounds.Union);
     }
 

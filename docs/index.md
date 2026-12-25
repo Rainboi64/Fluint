@@ -48,6 +48,7 @@ Currently these modules include :
 - [`Fluint.Tasks.Base`](.) is a module for creating scheduled tasks that run at Fluint's runtime.
 - [`Fluint.Graphics.Base`](.) is a module with a canvas of pixels, and the frame rate in the window title.
 - [`Fluint.UI.Base`](.) contains the ImGui layer with the look of the theme, and the [panels](articles/panels.md), such as the [views](articles/views.md) of the level and how one [moves around](articles/moving-around.md) in them, and the [wheel](articles/wheel.md) with the edits around the mouse.
+- [`Fluint.Measuring`](.) and `Fluint.Measuring.Editor` contain [measuring](articles/measuring.md): guides to snap to, and dimensions that follow what they measure.
 
 There are also engine modules, which house components for rendering in different APIs, and these include :
 

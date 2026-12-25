@@ -47,7 +47,7 @@ public class ArchitectureTests
         {
             Assert.NotNull(contract.GetCustomAttribute<InitializationAttribute>());
             // The editor itself, or a module that adds something to it.
-            Assert.Contains(Module.GetTypes().Concat(typeof(Fluint.Machines.Editor.JointTool).Assembly.GetTypes()).Concat(scripts.GetTypes()),
+            Assert.Contains(Module.GetTypes().Concat(typeof(Fluint.Machines.Editor.JointTool).Assembly.GetTypes()).Concat(typeof(Fluint.Measuring.Editor.MeasureTool).Assembly.GetTypes()).Concat(scripts.GetTypes()),
                 type => type is { IsClass: true, IsAbstract: false } && contract.IsAssignableFrom(type));
         }
     }

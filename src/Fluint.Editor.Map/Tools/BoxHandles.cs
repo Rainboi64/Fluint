@@ -61,6 +61,53 @@ internal static class BoxHandles
         return Snapping.MoveSide(Snapping.MoveSide(box, across, right, by[across], step), along, down, by[along], step);
     }
 
+    /// <summary>The same with what the mouse catches: the side that is dragged then goes exactly there.</summary>
+    /// <param name="context">The editor. It is told what was caught.</param>
+    /// <param name="box">As it was.</param>
+    /// <param name="handle">What is dragged.</param>
+    /// <param name="by">How far the mouse has gone.</param>
+    /// <param name="pointer">Where it is.</param>
+    /// <param name="from">Where it was at the start.</param>
+    /// <param name="options">What does not count.</param>
+    public static LevelBounds Drag(IMapContext context, LevelBounds box, BoxHandle handle, Vector3 by, Vector2 pointer, Vector2 from, CatchOptions options)
+    {
+        var view = context.View;
+        var (across, along) = ((int)view.Across, (int)view.Along);
+        var (right, down) = (handle.X * MathF.Sign(view.Right[across]), -handle.Y * MathF.Sign(view.Up[along]));
+        if (handle.X == 0 || handle.Y == 0)
+        {
+            return handle.X != 0 ? Pull(context, box, across, right, by[across], pointer, from, options) : Pull(context, box, along, down, by[along], pointer, from, options);
+        }
+
+        if (Vector2.Distance(pointer, from) < SelectTool.DragThreshold || context.Catch(pointer, options) is not { } caught)
+        {
+            return Drag(view, box, handle, by, context.GridStep);
+        }
+
+        context.Caught = caught;
+        by = Vector3.Zero;
+        by[across] = caught.Point[across] - (right > 0 ? box.Max : box.Min)[across];
+        by[along] = caught.Point[along] - (down > 0 ? box.Max : box.Min)[along];
+        return Drag(view, box, handle, by, 0);
+    }
+
+    /// <summary>The same for one side of the box.</summary>
+    public static LevelBounds Pull(IMapContext context, LevelBounds box, int axis, int sign, float by, Vector2 pointer, Vector2 from, CatchOptions options)
+    {
+        var side = (sign > 0 ? box.Max : box.Min)[axis];
+        var middle = box.Center;
+        middle[axis] = side;
+        var way = ((LevelAxis)axis).ToVector();
+        if (sign == 0 || Vector2.Distance(pointer, from) < SelectTool.DragThreshold
+                      || context.Catch(pointer, options with { Line = (middle, way), Near = middle + way * by }) is not { } caught)
+        {
+            return Snapping.MoveSide(box, axis, sign, by, context.GridStep);
+        }
+
+        context.Caught = caught;
+        return Snapping.MoveSide(box, axis, sign, caught.Point[axis] - side, 0);
+    }
+
     public static void Draw(IMapPainter painter, LevelBounds box, BoxHandle? hot, ThemeColor color)
     {
         foreach (var handle in All)

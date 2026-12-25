@@ -205,6 +205,7 @@ public sealed record FacePass : LookPass
 ///         <item><term><c>float cover(float width)</c></term><description>How much of this pixel a line covers that is so many pixels wide.</description></item>
 ///         <item><term><c>float depth, vec3 point</c></term><description>Of the edge itself: how far away, and where in the level.</description></item>
 ///         <item><term><c>float whole</c></term><description>As for faces. 0 for blocks that are in nothing.</description></item>
+///         <item><term><c>bool is_round</c></term><description>Whether the edge is only there because something round is made of flat sides, up to 24 degrees between two of them, and is not its outline from here.</description></item>
 ///     </list>
 /// </remarks>
 public sealed record LinePass : LookPass

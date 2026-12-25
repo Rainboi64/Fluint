@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Scene;
+using Fluint.Editor.Map.Catching;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
@@ -47,6 +48,7 @@ public sealed class SelectTool : IMapTool
     private bool _isSecondPress;
     // Whether that click went inside of a group. Another quick one is then the first of the next two.
     private bool _hasEntered;
+    private readonly MoveCatch _catch = new();
     private Drag _drag;
     private Vector3 _grabPoint;
     private BoxHandle? _handle;
@@ -450,6 +452,11 @@ public sealed class SelectTool : IMapTool
             : _part is { Mode: MapGizmo.Move or MapGizmo.Resize } part ? AxisPoint(ray, box, part.Axis) ?? box.Center
             : _part is { Mode: MapGizmo.Rotate } ring ? SpatialGizmo.InPlane(ray, box.Center, Axis(ring.Axis)) ?? box.Center
             : _grabPoint;
+        if (drag == Drag.Move && context is MapController map)
+        {
+            _catch.Begin(map, _pressPoint, _part == null);
+        }
+
         if (!DragStart.Begin(context, label))
         {
             Stop();
@@ -463,16 +470,21 @@ public sealed class SelectTool : IMapTool
             return;
         }
 
-        var since = _moved;
+        var (since, free) = (_moved, _part is { } only ? Axis(only.Axis) : context.View.IsFlat ? Vector3.One - Axis((int)context.View.Depth) : new Vector3(1, 0, 1));
         if (_part == null && input.Raw.IsShiftHeld())
         {
             // Along the longer of the two directions only.
             var all = since + by;
             var largest = Enumerable.Range(0, 3).MaxBy(axis => Math.Abs(all[axis]));
-            (by, since) = (Axis(largest) * by[largest], Axis(largest) * since[largest]);
+            (by, since, free) = (Axis(largest) * by[largest], Axis(largest) * since[largest], Axis(largest));
         }
 
         var further = Snapping.SnapMove(new LevelBounds(_startBounds.Min + since, _startBounds.Max + since), by, context.GridStep);
+        if (context.Scroll == 0 && context is MapController map && _catch.Find(map, input.Pointer, since + by, since + further, free) is { } caught)
+        {
+            further = caught - since;
+        }
+
         by = since + further;
         _way = further != Vector3.Zero && by != Vector3.Zero ? Vector3.Normalize(by) : _way;
         if (context.Scroll != 0)
@@ -482,6 +494,7 @@ public sealed class SelectTool : IMapTool
             by = Snapping.ScrollMove(_startBounds, by, _way, Snapping.ScrollStep(context, false), context.Scroll);
             _startPoint += DragVector(context, input.Pointer) ?? Vector3.Zero;
             _moved = by;
+            _catch.CountFrom(input.Pointer);
         }
 
         var copies = input.Raw.IsAltHeld();
@@ -516,9 +529,10 @@ public sealed class SelectTool : IMapTool
             return;
         }
 
+        var except = (context as MapController)?.OthersThanSelection() ?? new CatchOptions();
         var box = _handle is { } handle
-            ? BoxHandles.Drag(context.View, _startBounds, handle, by, context.GridStep)
-            : Snapping.MoveSide(_startBounds, _part!.Value.Axis, _part.Value.Sign, by[_part.Value.Axis], context.GridStep);
+            ? BoxHandles.Drag(context, _startBounds, handle, by, pointer, _pressPoint, except)
+            : BoxHandles.Pull(context, _startBounds, _part!.Value.Axis, _part.Value.Sign, by[_part.Value.Axis], pointer, _pressPoint, except);
         if (Again(context, box) && box != _startBounds)
         {
             Check(context, context.Execute(new ResizeRequest { Objects = Selection, Min = box.Min, Max = box.Max }));

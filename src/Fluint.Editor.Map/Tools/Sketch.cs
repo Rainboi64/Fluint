@@ -83,11 +83,13 @@ internal sealed class Sketch(SketchPlane plane, Vector2 begin, string view)
     /// <param name="step">Of the grid, or 0.</param>
     /// <param name="isFree">Without the grid and without guides.</param>
     /// <param name="length">What was typed, or null.</param>
-    public void Follow(MapView shown, Vector2 pointer, float step, bool isFree, float? length)
+    /// <param name="caught">What the mouse has caught in the plane, or null.</param>
+    /// <returns>The same when the point went there, otherwise null.</returns>
+    public MapCatch? Follow(MapView shown, Vector2 pointer, float step, bool isFree, float? length, MapCatch? caught = null)
     {
         if (plane.At(shown, pointer) is not { } at)
         {
-            return;
+            return null;
         }
 
         _guides.Clear();
@@ -96,11 +98,15 @@ internal sealed class Sketch(SketchPlane plane, Vector2 begin, string view)
             && Vector2.Distance(first, pointer) <= CloseReach)
         {
             (Aim, Closes) = (Start, true);
-            return;
+            return null;
         }
 
         var aim = SketchPlane.Snap(at, step);
-        if (!isFree)
+        if (caught is { } place)
+        {
+            aim = place.IsPoint ? plane.ToPlane(place.Point) : AlongLine(place, InLine(shown, at, aim));
+        }
+        else if (!isFree)
         {
             aim = InLine(shown, at, aim);
         }
@@ -118,6 +124,33 @@ internal sealed class Sketch(SketchPlane plane, Vector2 begin, string view)
         }
 
         Closes = _lines.Count > 0 && Vector2.Distance(Aim, Start) < Same && Outline(true).Count >= 3;
+        return caught is { } used && Vector2.Distance(plane.ToPlane(used.Point), Aim) < Same ? used : caught is { IsPoint: false } on ? on with { At = plane.ToWorld(Aim), Point = plane.ToWorld(Aim) } : null;
+    }
+
+    // The place on a line that was caught. Where it is in line with an earlier point too, both are kept.
+    private Vector2 AlongLine(MapCatch caught, Vector2 inLine)
+    {
+        var on = plane.ToPlane(caught.Point);
+        if (caught.Line is not var (from, to))
+        {
+            _guides.Clear();
+            return on;
+        }
+
+        var way = plane.ToPlane(to) - plane.ToPlane(from);
+        for (var i = 0; i < 2 && _guides.Count > 0; i++)
+        {
+            var guided = _guides.Exists(guide => Math.Abs(guide[i] - inLine[i]) < Same);
+            if (guided && Math.Abs(way[i]) > Same * way.Length())
+            {
+                var there = on + way * ((inLine[i] - on[i]) / way[i]);
+                _guides.RemoveAll(guide => Math.Abs(guide[i] - inLine[i]) >= Same);
+                return there;
+            }
+        }
+
+        _guides.Clear();
+        return on;
     }
 
     /// <summary>Sets the point. False when the line has no length.</summary>

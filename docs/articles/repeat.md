@@ -19,6 +19,8 @@ Select something and press **M**. The others are there at once and follow the mo
 | click, or Enter | takes it, as one undo step |
 | right click, or Esc | nothing has happened |
 
+The axis, the distance and the mirror catch corners, middles, centres and edges of other things. Cmd or Ctrl switches that and the grid off.
+
 The view can be moved meanwhile. The same is on the [wheel](wheel.md) as Repeat, when one object is selected, and in the menu Tools. Details shows
 the settings of the tool: what goes around an axis can also **rise**, like spiral stairs, or stay **upright**, like the cabins of a Ferris wheel.
 
@@ -41,6 +43,7 @@ A repeat can be in a group, in a [prefab](prefabs.md) and in another repeat. It 
 | [Scripts](scripts.md) | a script on the repeat moves all of it. A script on the first moves the first only |
 | [Joints](machines.md) | a joint can hold the whole repeat |
 | "Keep it like this" | when they no longer lie as the numbers say, they become ordinary objects |
+| [Dimensions](measuring.md) | on the first they hold on to its corners. On another one they hold on to that place of that one, and go where the numbers put it |
 | Export | the file has all of them |
 
 One cannot cut or paint one of the others alone. Make the repeat plain first.

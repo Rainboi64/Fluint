@@ -92,6 +92,7 @@ public sealed class MapActions(MapController map)
 
     /// <summary>What the operation is called that removes faces.</summary>
     internal const string DeletesFaces = "delete_faces";
+    private const string DeletesGuides = "delete_guides";
 
     // The block is open there from then on. That is said, because from outside a missing face can look like a dark one.
     private void DeleteFaces()
@@ -472,7 +473,38 @@ public sealed class MapActions(MapController map)
     {
         var grid = map.Session.Grid;
         map.Session.Grid = grid with { Snap = !grid.Snap };
-        map.Say(grid.Snap ? "Snapping is off" : "Snapping is on");
+        map.Say(grid.Snap ? "Snapping to the grid is off" : "Snapping to the grid is on");
+    }
+
+    /// <summary>Whether tools catch corners, edges and the like. See <see cref="IMapContext.Catch" />.</summary>
+    public void ToggleCatching()
+    {
+        map.State.CatchesObjects = !map.State.CatchesObjects;
+        map.Say(map.State.CatchesObjects ? map.Texts.Text("catch.on", "Snapping to objects is on") : map.Texts.Text("catch.off", "Snapping to objects is off"));
+    }
+
+    /// <summary>Guides are seen and caught, or neither.</summary>
+    public void ToggleGuides()
+    {
+        map.State.ShowsGuides = !map.State.ShowsGuides;
+        map.Say(map.State.ShowsGuides ? map.Texts.Text("guides.on", "Guides are shown") : map.Texts.Text("guides.off", "Guides are hidden, and nothing snaps to them"));
+    }
+
+    public void ToggleDimensions()
+    {
+        map.State.ShowsDimensions = !map.State.ShowsDimensions;
+        map.Say(map.State.ShowsDimensions ? map.Texts.Text("dimensions.on", "Dimensions are shown") : map.Texts.Text("dimensions.off", "Dimensions are hidden"));
+    }
+
+    /// <summary>Whether a loaded module can delete guides.</summary>
+    public bool HasGuides => map.Operations.Any(operation => operation.Name == DeletesGuides);
+
+    public void DeleteGuides()
+    {
+        if (HasGuides)
+        {
+            map.ExecuteJson($$"""{"op": "{{DeletesGuides}}"}""");
+        }
     }
 
     /// <summary>Shows the selection, or the whole level, in every view.</summary>
@@ -551,6 +583,10 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.GridSmaller, () => SetGrid(map.Session.Grid.Size / 2));
         yield return (MapKeys.GridLarger, () => SetGrid(map.Session.Grid.Size * 2));
         yield return (MapKeys.Snap, ToggleSnap);
+        yield return (MapKeys.SnapObjects, ToggleCatching);
+        yield return (MapKeys.Guides, ToggleGuides);
+        yield return (MapKeys.DeleteGuides, DeleteGuides);
+        yield return (MapKeys.Dimensions, ToggleDimensions);
         yield return (MapKeys.EditMode, map.Edit.Toggle);
         // What is picked in Edit mode always has the same arrows.
         foreach (var gizmo in map.Edit.IsOn ? [] : Enum.GetValues<MapGizmo>())

@@ -7,6 +7,7 @@
 using System;
 using System.Globalization;
 using System.Linq;
+using Fluint.Editor.Map.Catching;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
@@ -37,6 +38,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
     private const float FineAngle = 1, FactorStep = 0.1f, FineFactor = 0.01f;
 
     private readonly TypedNumber _typed = new();
+    private readonly MoveCatch _catch = new();
 
     // What follows the mouse instead of the selection as a whole, or null.
     private MapAmount? _amount;
@@ -74,7 +76,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
     }
 
     /// <summary>Whether the view can be moved meanwhile. In a drag the hand is busy with the button.</summary>
-    public bool LeavesView => _grabbed == null;
+    public bool LeavesView => _grabbed == null && _amount is not { IsDrag: true };
 
     /// <summary>The view it began in. The mouse counts there, wherever it goes.</summary>
     public string View
@@ -124,6 +126,10 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         {
             (_mode, _axis, _grabbed) = (mode, axis, grabbed);
             _now.Number = _since.Number = mode == MapGizmo.Resize ? 1 : 0;
+            if (mode == MapGizmo.Move && context is MapController map)
+            {
+                _catch.Begin(map, pointer, axis == null);
+            }
         }
     }
 
@@ -215,7 +221,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
 
         Apply(context, input.Pointer);
         if (IsRunning && (keys.IsPressed(input, MapKeys.Build, true)
-                          || (_grabbed == null ? input.IsMouseButtonJustPressed(MouseButton.Left) : !input.Raw.IsMouseButtonHeld(MouseButton.Left))))
+                          || (LeavesView ? input.IsMouseButtonJustPressed(MouseButton.Left) : !input.Raw.IsMouseButtonHeld(MouseButton.Left))))
         {
             IsRunning = false;
             context.Editor.Commit(context.Session);
@@ -285,6 +291,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         var moved = pointer - _start;
         _outwards = moved.Length() > 1 ? Vector2.Normalize(moved) : _outwards;
         (_since, _start, _angle, _onGround) = (_now, pointer, 0, Vector3.Zero);
+        _catch.CountFrom(pointer);
         if (_grabbed is { } held)
         {
             _grabbed = SpatialGizmo.InPlane(new MapView(_camera.View ?? LevelView.Perspective, _camera, _size).RayAt(pointer), held, Vector3.UnitY) ?? held;
@@ -470,7 +477,9 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
             }
 
             var since = _axis is { } only ? _since.By * ((LevelAxis)only).ToVector() : _since.By;
-            by = Snapping.SnapMove(new LevelBounds(_box.Min + since, _box.Max + since), by, context.GridStep);
+            var free = _axis is { } way ? ((LevelAxis)way).ToVector() : view.IsFlat ? Vector3.One - view.Depth.ToVector() : _grabbed != null ? new Vector3(1, 0, 1) : Vector3.One;
+            var snapped = Snapping.SnapMove(new LevelBounds(_box.Min + since, _box.Max + since), by, context.GridStep);
+            by = context is MapController map && _catch.Find(map, pointer, since + by, since + snapped, free) is { } caught ? caught - since : snapped;
             _way = by != Vector3.Zero ? Vector3.Normalize(since + by is var all && all != Vector3.Zero ? all : by) : _way;
             by += since;
             _progress = string.Join("   ", Enumerable.Range(0, 3).Where(i => _axis == i || (_axis == null && by[i] != 0))
@@ -495,6 +504,12 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
                 ? Snapping.SnapAlong(of.Origin + along * _since.Number, along, Along(view, of.Origin, along, moved) ?? -moved.Y * perPoint, context.GridStep)
                 : Snapping.Snap((_outwards == Vector2.Zero ? moved.Length() : Vector2.Dot(moved, _outwards)) * perPoint, context.GridStep));
             amount = MathF.Round(amount, 3); // Less than a millimetre is nobody's intention.
+            if (of.Along is { } line && Along(view, of.Origin, line, moved) != null && Vector2.Distance(pointer, _start) >= SelectTool.DragThreshold && context is MapController map
+                && map.Catch(pointer, map.OthersThanSelection() with { Line = (of.Origin, line), Near = of.Origin + line * amount }) is { } caught
+                && Vector3.Dot(caught.Point - of.Origin, line) is var exact && Limited(of, exact) == exact)
+            {
+                (amount, map.Caught) = (exact, caught);
+            }
         }
 
         // What was typed stays as it was typed, unless it is more than there is.
@@ -502,7 +517,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         amount = Limited(of, amount);
         _now.Number = amount;
         _progress = of.Text?.Invoke(amount) ?? (typed == null || isLimited ? Snapping.Metres(amount) : $"{_typed.Text} m");
-        return amount == 0 ? null : of.Request(amount);
+        return amount == 0 && !of.CountsZero ? null : of.Request(amount);
     }
 
     private object? Rotate(IMapContext context, float? typed)

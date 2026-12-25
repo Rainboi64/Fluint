@@ -29,10 +29,13 @@ public sealed class LinesLook : IViewLook
         """;
 
     // The distance along the line is that on the screen, so the dashes are equally long everywhere. Of what is so far away that it counts as a whole nothing
-    // hidden is shown, because that would be noise.
+    // hidden is shown, because that would be noise. Nobody draws lines on a round pillar, although its roundness is made of flat sides here.
     private const string Hidden =
         """
         if (gap < -slack()) {
+            if (is_round) {
+                discard;
+            }
             float along = dot(pixel, vec2(-across.y, across.x)) / frame_scale;
             float dash = clamp((2.5 - abs(mod(along, 8.0) - 4.0)) * frame_scale + 0.5, 0.0, 1.0);
             float faint = cover(0.8 * frame_scale) * dash * 0.42 * mix(0.6, 1.0, nearness(depth)) * strength * (whole > 0.0 ? 1.0 - farness(depth) : 1.0);
@@ -76,7 +79,7 @@ public sealed class LinesLook : IViewLook
             Functions = Drawing.OfLines + Drawing.Nearness + Far,
             Shader = "float gap = room(input0);\n" + (frame.ShowsHidden ? Hidden : LeftOut) + """
                      float weight = outline(gap);
-                     float ink = cover(mix(0.9, 1.7, weight) * frame_scale) * mix(0.6, 1.0, weight) * mix(0.5, 1.0, nearness(depth)) * strength * (weight < 1.0 ? max(weight, sharpness(input0)) : 1.0);
+                     float ink = cover(mix(0.9, 1.7, weight) * frame_scale) * mix(0.6, 1.0, weight) * mix(0.5, 1.0, nearness(depth)) * strength * (is_round ? weight : 1.0);
                      if (whole > 0.0) {
                          vec2 middle = (pixel - across * side) / 4.0;
                          bool is_inside = texelFetch(input1, ivec2(middle + across * 1.5), 0).x == whole && texelFetch(input1, ivec2(middle - across * 1.5), 0).x == whole;

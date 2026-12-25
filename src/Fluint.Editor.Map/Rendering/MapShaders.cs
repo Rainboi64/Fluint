@@ -29,7 +29,9 @@ internal static class MapShaders
         VARYING(3) out float v_depth;
         VARYING(4) flat out vec2 v_across;
         VARYING(5) flat out float v_whole;
+        VARYING(6) flat out float v_round;
         float line_whole = 0.0;
+        float line_round = 0.0;
         #endif
         #ifdef CUT
         VARYING(8) out float v_cut;
@@ -44,6 +46,19 @@ internal static class MapShaders
             line_out = left + right;
             vec3 to_eye = u_screen.w > 0.0 ? -(view * vec4(at, 1.0)).xyz : vec3(0.0, 0.0, 1.0);
             return dot((view * vec4(left, 0.0)).xyz, to_eye) > 0.0 != dot((view * vec4(right, 0.0)).xyz, to_eye) > 0.0;
+        }
+
+        // Whether there is a line at all where something round goes on. A plain one is only left out by a look that wants that.
+        bool is_drawn(vec3 at, vec3 left, vec3 right, bool is_plain)
+        {
+            bool is_seen = is_outline(at, left, right);
+            #ifdef LOOK
+            line_round = is_seen ? 0.0 : 1.0;
+            #endif
+            if (is_plain && !is_seen) {
+                line_out = vec3(0.0);
+            }
+            return is_seen || is_plain;
         }
 
         void no_line()
@@ -71,6 +86,7 @@ internal static class MapShaders
             v_depth = 0.0;
             v_across = vec2(0.0);
             v_whole = line_whole;
+            v_round = line_round;
             #endif
             #ifdef CUT
             float cut_from = dot(start, u_cut.xyz) - u_cut.w;
@@ -162,7 +178,7 @@ internal static class MapShaders
 
         """;
 
-    /// <summary>Per line two entries: (start, colour) and (end, width). The colour is packed into one number. With a width below 0 the next two are where the faces beside it look, see <see cref="LineBatch.Outline" />.</summary>
+    /// <summary>Per line two entries: (start, colour) and (end, width). The colour is packed into one number. With a width below 0 the next two are where the faces beside it look, see <see cref="LineBatch.Outline" />. The first of them has 1 instead of a colour when only drawings leave the line out.</summary>
     public const string LineVertex =
         """
         UNIFORM_BLOCK(0, LineConstants) {
@@ -185,7 +201,12 @@ internal static class MapShaders
             int line_index = VERTEX_ID / 6;
             vec4 a = STRUCTURED_LOAD(u_lines, line_index * 2);
             vec4 b = STRUCTURED_LOAD(u_lines, line_index * 2 + 1);
-            if (b.w == 0.0 || (b.w < 0.0 && !is_outline(a.xyz, STRUCTURED_LOAD(u_lines, line_index * 2 + 2).xyz, STRUCTURED_LOAD(u_lines, line_index * 2 + 3).xyz))) {
+            bool is_there = b.w != 0.0;
+            if (b.w < 0.0) {
+                vec4 left = STRUCTURED_LOAD(u_lines, line_index * 2 + 2);
+                is_there = is_drawn(a.xyz, left.xyz, STRUCTURED_LOAD(u_lines, line_index * 2 + 3).xyz, left.w > 0.5);
+            }
+            if (!is_there) {
                 no_line();
                 return;
             }
@@ -558,7 +579,7 @@ internal static class MapShaders
             vec4 b = STRUCTURED_LOAD(u_items, entry + 1);
             vec3 from = turn(thing_turn, a.xyz) + place.xyz;
             vec3 to = turn(thing_turn, b.xyz) + place.xyz;
-            if (a.w > 1.5 && !is_outline(from, turn(thing_turn, unpack_normal(a.w - 2.0)), turn(thing_turn, unpack_normal(b.w)))) {
+            if (a.w > 1.5 && !is_drawn(from, turn(thing_turn, unpack_normal(a.w - 2.0)), turn(thing_turn, unpack_normal(b.w < 0.0 ? -1.0 - b.w : b.w)), b.w < 0.0)) {
                 no_line();
                 return;
             }

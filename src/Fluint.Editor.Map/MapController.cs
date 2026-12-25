@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using Fluint.Editor.Map.Catching;
 using Fluint.Editor.Map.Others;
 using Fluint.Editor.Map.Scene;
 using Fluint.Editor.Map.Tools;
@@ -20,6 +21,7 @@ using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Measuring;
 using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map;
@@ -32,7 +34,7 @@ namespace Fluint.Editor.Map;
 ///     Input goes to one consumer: a move, turn or scale that was started with a key, then the cameras, then the active tool,
 ///     then keyboard shortcuts. Whoever uses it marks it as used, and the ones after it see nothing.
 /// </remarks>
-public sealed class MapController : IMapContext
+public sealed partial class MapController : IMapContext
 {
     // How often the list of operations is asked for again, in frames. A new module shows up within half a second.
     private const int OperationsRefresh = 30;
@@ -452,8 +454,24 @@ public sealed class MapController : IMapContext
                 _selectionBounds = Edit.IsOn ? Edit.Bounds : Scene.BoundsOf(Session.Selection.Objects);
             }
 
-            return _selectionBounds;
+            return _selectionBounds ?? (Edit.IsOn ? null : BoundsOfGuides());
         }
+    }
+
+    // A guide has no size and is not in the scene, but can be moved and turned like anything else: around the point where it is.
+    private LevelBounds? BoundsOfGuides()
+    {
+        LevelBounds? all = null;
+        foreach (var id in Session.Selection.Objects)
+        {
+            if (Document.Registry.TryGetEntity(id, out var entity) && Document.Registry.Has<Guide>(entity))
+            {
+                var at = Document.PoseOf(entity).Position;
+                all = LevelBounds.Union(all, new LevelBounds(at, at));
+            }
+        }
+
+        return all;
     }
 
     /// <summary>The tools there are now, in the order of the menu. Edit mode has its own.</summary>
@@ -703,6 +721,12 @@ public sealed class MapController : IMapContext
             Ask(tool => { tool.Draw(this, painter); return ""; });
         }
 
+        if (Caught is { } caught)
+        {
+            CatchMark.Draw(painter, caught, painter.View.Id == View.Id, Texts);
+        }
+
+
         _navigation.Draw(painter);
         Walk.Draw(painter);
         Inside.Draw(painter); // Last, so that no arrow or handle covers it.
@@ -779,6 +803,7 @@ public sealed class MapController : IMapContext
         if (IsWaiting)
         {
             (_captured, PointedView, HasPointer, Cursor, Hovered, HoveredElements, MenuView) = (null, null, false, null, StableId.None, [], null);
+            Caught = null;
             // Whoever is waited for may begin something at the mouse, such as a move from the wheel.
             Pointer = State.Panes.TryGetValue(State.ActiveView, out var last) ? input.MouseLocation - last.Position : Pointer;
             return;
@@ -823,6 +848,8 @@ public sealed class MapController : IMapContext
         Pointer = pointer - pane.Position;
         var frame = new InputFrame(input, Pointer, time, PointedView != null, keyboard);
         GridStep = Session.Grid.Snap && !(keyboard && input.IsCommandHeld()) ? Session.Grid.Size : 0;
+        Catches = State.CatchesObjects && !(keyboard && input.IsCommandHeld());
+        Caught = null;
         Hovered = StableId.None;
         HoveredElements = [];
         (MenuView, LookMenuView) = (null, null);

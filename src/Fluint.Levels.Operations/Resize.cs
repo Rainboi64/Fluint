@@ -33,7 +33,7 @@ public sealed class Resize : LevelOperation<ResizeRequest>
             }
 
             // A joint in it goes along, but it takes no room.
-            bounds = context.Document.KindOf(entity) == LevelObjectKind.Joint ? bounds : LevelBounds.Union(bounds, context.Document.BoundsOf(entity));
+            bounds = context.Document.IsHelper(entity) ? bounds : LevelBounds.Union(bounds, context.Document.BoundsOf(entity));
         }
 
         var to = context.SnapBox(request.Min, request.Max);

@@ -83,6 +83,19 @@ public class JointTests
     }
 
     [Fact]
+    public void AJointOnTheLevelIsSavedAndOpenedAgain()
+    {
+        using var host = new MachineHost();
+        host.Block("wheel", 0, 0);
+        host.Joint("hinge", "turn", "wheel", null, "\"at\": [0, 0, 0], \"axis\": [0, 0, 1]");
+        var documents = host.Packet.GetSingleton<ILevelDocuments>();
+        documents.Save(host.Level, "wheel.level");
+        var opened = documents.Open("wheel.level");
+        Assert.True(opened.Registry.TryGet<Joint>(Assert.Single(opened.FindByName("turn")), out var joint));
+        Assert.True(joint.On.IsNone);
+    }
+
+    [Fact]
     public void ACopyOfAMachineIsAMachineOfItsOwn()
     {
         using var host = MachineHost.WithEngine();

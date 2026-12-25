@@ -12,6 +12,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Levels.Tests;
 using Xunit;
@@ -31,6 +32,7 @@ internal sealed class MapDriver : IDisposable
         Map = new MapController(Host.Workspace, Host.Editor, Host.Documents, Host.Packet.GetSingleton<ISolidTriangulator>(), () => tools, prefabs: Host.Packet.GetSingleton<IPrefabs>(),
             materials: Host.Packet.GetSingleton<IMaterials>(), images: Host.Packet.GetSingleton<IMaterialImages>(), scripts: Host.Packet.GetSingleton<IMaterialScripts>(), rounder: Host.Packet.GetSingleton<ISolidRounder>());
 
+        Map.Rounds = () => Host.Packet.GetSingleton<IRoundEdges>();
         Map.Fill = () => Alone = Alone == null ? Map.State.ActiveView : null;
 
         // Four views of 398 x 298 points. The flat ones show 1 metre as 40 points, with the origin in the middle.
@@ -228,6 +230,14 @@ internal sealed class MapDriver : IDisposable
     public void Box(string name, Vector3 min, Vector3 max, LevelSession? session = null)
     {
         var result = Host.Editor.ExecuteJson(session ?? Session, LevelJson.Serialize(new { op = "create_box", name, min, max }));
+        Assert.True(result.Ok, result.Error?.Message);
+        Frame();
+    }
+
+    /// <summary>An operation as an agent would write it.</summary>
+    public void Do(string json)
+    {
+        var result = Host.Editor.ExecuteJson(Session, json);
         Assert.True(result.Ok, result.Error?.Message);
         Frame();
     }
