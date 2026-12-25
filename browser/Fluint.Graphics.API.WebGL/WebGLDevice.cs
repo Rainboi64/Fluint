@@ -4,6 +4,8 @@
 // Copyright (C) 2026 Yaman Alhalabi
 
 using System;
+using System.Collections.Generic;
+using Fluint.Graphics.API.Common;
 using Fluint.Graphics.API.Common.Windowing;
 using Fluint.Graphics.API.GLCommon;
 using Fluint.Layer.DependencyInjection;
@@ -41,6 +43,7 @@ public sealed class WebGLDevice(ModulePacket packet) : GLDevice(packet)
         """;
 
     private bool _canClampDepth;
+    private (int VertexArray, IReadOnlyList<VertexElement> Attributes, int Buffer, int Stride) _vertices;
 
     public override string BackendName => "WebGL2";
 
@@ -81,12 +84,35 @@ public sealed class WebGLDevice(ModulePacket packet) : GLDevice(packet)
 
     public override void DrawElements(PrimitiveType type, int count, DrawElementsType indexType, IntPtr offset, int baseVertex)
     {
+        // There is no call for this, so the attributes are read from further on instead.
         if (baseVertex != 0)
         {
-            throw new EngineApiException(BackendName, "indices that begin at another vertex than the first are not possible yet");
+            PointAttributes(baseVertex);
         }
 
         GL.DrawElements(type, count, indexType, offset);
+        if (baseVertex != 0)
+        {
+            PointAttributes(0);
+        }
+    }
+
+    public override void VertexArrayVertexBuffer(int vertexArray, IReadOnlyList<VertexElement> attributes, int buffer, int stride)
+    {
+        base.VertexArrayVertexBuffer(vertexArray, attributes, buffer, stride);
+        _vertices = (vertexArray, attributes, buffer, stride);
+    }
+
+    private void PointAttributes(int firstVertex)
+    {
+        var (vertexArray, attributes, buffer, stride) = _vertices;
+        GL.BindVertexArray(vertexArray);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, buffer);
+        foreach (var attribute in attributes)
+        {
+            var (type, components, normalized) = GLInputLayout.Describe(attribute.Format);
+            GL.VertexAttribPointer(attribute.Location, components, (VertexAttribPointerType)type, normalized, stride, attribute.Offset + firstVertex * stride);
+        }
     }
 
     public override void SetFillMode(FillMode mode)

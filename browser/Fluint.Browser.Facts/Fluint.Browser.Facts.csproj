@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+    <!-- Tries in a page what the later steps depend on, and says what happened: browser/README.md. -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <WasmBuildNative>true</WasmBuildNative>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <PublishTrimmed>false</PublishTrimmed>
+        <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="*.cs"/>
+        <PackageReference Include="BepuPhysics" Version="2.5.0-beta.33"/>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0"/>
+        <!-- What Roslyn compiles against. -->
+        <WasmFilesToIncludeInFileSystem Include="$(NetCoreTargetingPackRoot)\Microsoft.NETCore.App.Ref\$(BundledNETCoreAppPackageVersion)\ref\net11.0\System.Runtime.dll" TargetPath="refs/System.Runtime.dll"/>
+        <WasmFilesToIncludeInFileSystem Include="$(NetCoreTargetingPackRoot)\Microsoft.NETCore.App.Ref\$(BundledNETCoreAppPackageVersion)\ref\net11.0\System.Linq.dll" TargetPath="refs/System.Linq.dll"/>
+        <WasmFilesToIncludeInFileSystem Include="$(NetCoreTargetingPackRoot)\Microsoft.NETCore.App.Ref\$(BundledNETCoreAppPackageVersion)\ref\net11.0\System.Collections.dll" TargetPath="refs/System.Collections.dll"/>
+    </ItemGroup>
+
+    <!-- Dear ImGui, when its source is given: -p:CimguiFolder=<a folder with cimgui.cpp and imgui/>. -->
+    <ItemGroup Condition="'$(CimguiFolder)' != ''">
+        <PackageReference Include="ImGui.NET" Version="1.91.6.1"/>
+        <NativeFileReference Include="$(CimguiFolder)\cimgui.cpp;$(CimguiFolder)\imgui\imgui*.cpp"/>
+    </ItemGroup>
+
+    <PropertyGroup Condition="'$(CimguiFolder)' != ''">
+        <DefineConstants>$(DefineConstants);CIMGUI</DefineConstants>
+    </PropertyGroup>
+
+</Project>
