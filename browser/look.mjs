@@ -7,6 +7,7 @@
 //     --until text           until the console says this
 //     --size 960x540         the size of the page
 //     --eval expression      prints what this is in the page at the end
+//     --within 180           how long the steps may take, in seconds
 //     --steps file.mjs       what to do with mouse, keys and fingers: its default export gets the hands below. A film goes on meanwhile.
 //
 // CHROME names another browser of that kind. It ends with 1 when the page had an error.
@@ -28,6 +29,8 @@ const chrome = spawn(process.env.CHROME ?? '/Applications/Google Chrome.app/Cont
     '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync',
     '--disable-background-networking', '--use-mock-keychain', '--enable-gpu', '--use-angle=metal', `--window-size=${width},${height}`, 'about:blank'
 ], { stdio: ['ignore', 'ignore', 'pipe'] });
+
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => { chrome.kill(); process.exit(1); });
 
 let failed = false;
 try {
@@ -63,7 +66,9 @@ try {
     const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
     const page = (method, params) => send(method, params, sessionId);
 
-    let saidIt;
+    let saidIt, broken;
+    const breaks = new Promise((_, lost) => { broken = lost; });
+    breaks.catch(() => { });
     const said = new Promise(done => { saidIt = done; });
     hearing.set('Runtime.consoleAPICalled', ({ type, args }) => {
         const text = args.map(arg => arg.value ?? arg.description ?? '').join(' ').replace(/\x1b\[[0-9;]*m/g, '');
@@ -74,6 +79,7 @@ try {
         failed = true;
         console.log(`[exception] ${exceptionDetails.exception?.description ?? exceptionDetails.text}`);
         saidIt(false);
+        broken(new Error('The page had an error.'));
     });
     hearing.set('Log.entryAdded', ({ entry }) => entry.url?.endsWith('/favicon.ico') || console.log(`[${entry.level}] ${entry.text} ${entry.url ?? ''}`));
 
@@ -83,7 +89,11 @@ try {
         send('Log.enable', {}, worker).catch(() => { });
     });
     await Promise.all([page('Runtime.enable'), page('Log.enable'), page('Page.enable'), page('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true })]);
-    await page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    const size = (width, height, scale = 1) => page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: false });
+    await size(width, height);
+    // What the browser asks when somebody leaves. The answer is always yes.
+    const questions = [];
+    hearing.set('Page.javascriptDialogOpening', ({ type }) => { questions.push(type); page('Page.handleJavaScriptDialog', { accept: true }); });
     await page('Page.navigate', { url: address });
     if (!await Promise.race([said, new Promise(done => setTimeout(done, patience, false).unref())])) {
         failed = true;
@@ -101,7 +111,21 @@ try {
     const mouse = (type, x, y, more = {}) => page('Input.dispatchMouseEvent', { type, x, y, buttons: held, modifiers, ...more });
     const names = ['left', 'right', 'middle'];
     const hands = {
-        wait, look, picture: take,
+        wait, look, picture: take, size, questions,
+        /** Closes the page and opens it again, as somebody who comes back. */
+        async again() {
+            await look('delete window.fluintFirstPicture');
+            await page('Page.reload');
+            await hands.until('window.fluintFirstPicture', 90);
+        },
+        /** Where files go that the page gives. */
+        downloads: folder => send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: resolve(folder) }),
+        /** A letter that takes several keys, first as it is seen on the way. */
+        async compose(half, whole) {
+            await page('Input.imeSetComposition', { text: half, selectionStart: half.length, selectionEnd: half.length });
+            await wait(50);
+            await page('Input.insertText', { text: whole });
+        },
         /** A part of the page as it is now, to compare with another one. */
         see: async (x, y, width, height) => (await page('Page.captureScreenshot', { format: 'png', clip: { x, y, width, height, scale: 0.5 } })).data,
         /** Until this is true in the page. */
@@ -220,7 +244,7 @@ try {
         }
     };
     const steps = option('steps') && (await import(pathToFileURL(resolve(option('steps'))))).default;
-    const act = async () => steps ? steps(hands) : wait(Number(option('seconds', option('film') ? 5 : 1)) * 1000);
+    const act = async () => steps ? Promise.race([steps(hands), breaks, wait(Number(option('within', 180)) * 1000).then(() => { throw new Error('The steps took too long.'); })]) : wait(Number(option('seconds', option('film') ? 5 : 1)) * 1000);
 
     const film = option('film');
     if (film) {
