@@ -378,6 +378,13 @@ public class CamShapeTests(ITestOutputHelper output)
         }
 
         Assert.Equal(Bytes(once), Bytes(often));
+        // And once more after Stop, which leaves nothing behind.
+        often.Runner.RunTo(often.Level, 2.1);
+        often.Runner.Stop(often.Level);
+        often.Runner.RunTo(often.Level, 0);
+        Assert.Equal(0, Read(often, "ride").Gap);
+        often.Runner.RunTo(often.Level, 2);
+        Assert.Equal(Bytes(once), Bytes(often));
         using var host = Build();
         host.Runner.RunTo(host.Level, 0.95);
         var before = Read(host, "ride");
@@ -447,6 +454,8 @@ public class CamShapeTests(ITestOutputHelper output)
         // It cannot come down as far as the round part, so it is in the air there.
         using var host = Hilly(", \"speed\": 30", ", \"stiffness\": 4000, \"relaxed\": -0.05, \"least\": -0.02");
         host.Do("""{"op": "translate", "objects": ["roller"], "by": [0, 0.05, 0]}""");
+        host.Runner.RunTo(host.Level, 0);
+        Assert.Equal(0.05, Read(host, "ride").Gap!.Value, 1e-6);
         host.Runner.RunTo(host.Level, 2);
         Assert.Equal(-0.02, host.Value("slide"), 1e-6);
         Assert.Equal(0.03, Read(host, "ride").Gap!.Value, 1e-5);

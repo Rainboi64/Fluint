@@ -80,6 +80,20 @@ internal sealed class CamRule : Rule
 
     public double[] StartSlope;
 
+    /// <summary>Forgets what was in another run.</summary>
+    public void Begin()
+    {
+        Array.Clear(Last);
+        (AllPush, Pushes, Start) = (0, false, null);
+        Measure();
+    }
+
+    /// <summary>Notes how far apart they are now.</summary>
+    public void Measure()
+    {
+        Gap = Look() > 0 && _near[0].Gap is var gap and > Touching ? gap : 0;
+    }
+
     // ---------------------------------------------------------------------------------------------------------
     // Where they touch
     // ---------------------------------------------------------------------------------------------------------

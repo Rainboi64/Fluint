@@ -71,6 +71,10 @@ internal sealed class MachineForces
             };
             _machines.Add(machine);
             _of.Add(mechanism, machine);
+            foreach (var cam in mechanism.Cams)
+            {
+                cam.Begin();
+            }
         }
 
         // The others say where their parts are only at the end of a step.
@@ -454,7 +458,7 @@ internal sealed class MachineForces
                 var stuck = machine.BackTogether(_drives(machine, missing)) is var (end, rule) ? WhyHeld(mechanism, end, rule) : null;
                 foreach (var cam in mechanism.Cams)
                 {
-                    cam.Gap = cam.Look() > 0 && cam.Place(0).Gap is var gap and > CamRule.Touching ? gap : 0;
+                    cam.Measure();
                 }
 
                 if (stuck != null)
