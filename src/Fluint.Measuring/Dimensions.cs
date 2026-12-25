@@ -300,7 +300,7 @@ public sealed class Dimensions(IRoundEdges? rounds = null) : IDimensions
             (one, two) = a.Form == SpotForm.Line ? (up, flat) : (flat, up);
         }
 
-        var radius = aside.Length;
+        var radius = aside.Length > Nothing ? aside.Length : 1; // Without a place yet, it still has to say where its sides go.
         var (from, to) = (tip + one * radius, tip + two * radius);
         return new DimensionReading
         {

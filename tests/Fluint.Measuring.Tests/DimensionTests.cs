@@ -82,6 +82,7 @@ public sealed class DimensionTests : IDisposable
         var reading = _host.Measure($$"""{"from": {"object": "ramp", "edge": {{_host.Edge("ramp", low, end)}} }, "to": {"object": "ramp", "edge": {{_host.Edge("ramp", low, high)}} } }""");
         Is(Math.Atan2(2, 4) * 180 / Math.PI, reading);
         Assert.True(reading.Center.Length - 2 < 1e-4);
+        Assert.InRange(reading.Radius, 0.2, 1.5); // It can be seen where nobody says how far out it goes.
     }
 
     [Fact]

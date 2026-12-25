@@ -164,6 +164,29 @@ public sealed class MeasureViewTests : IDisposable
         Assert.Equal(MeasureTool.ToolId, _map.Map.State.Tool);
     }
 
+    // The two slopes of a roof: an edge of each, and then the arc between them goes as far as the mouse.
+    [Fact]
+    public void TheAngleBetweenTwoEdges()
+    {
+        _map.Do("""{"op": "create_wedge", "name": "west", "min": [-2, 0, 2], "max": [0, 2, 4], "rises": "east"}""");
+        _map.Do("""{"op": "create_wedge", "name": "east", "min": [0, 0, 2], "max": [2, 2, 4], "rises": "west"}""");
+        _map.Session.Selection = LevelSelection.Empty;
+        _map.Press(Key.D);
+        _map.Click(LevelView.Front, new(-1.2f, 0.8f, 4));
+        _map.Frame(30);
+        _map.Click(LevelView.Front, new(1.2f, 0.8f, 4));
+        _map.Frame(30);
+        _map.Click(LevelView.Front, new(0.3f, 0.5f, 4));
+
+        var (dimension, reading) = Only();
+        Assert.Equal((DimensionKind.Angle, 90), (dimension.Kind, Math.Round(reading.Value!.Value, 3)));
+        Assert.Equal(1.5, reading.Radius, 3);
+        _map.Session.Selection = LevelSelection.Empty;
+        _map.Frame(30);
+        _map.Click(LevelView.Front, new(0.75f, 2 - MathF.Sqrt(1.5f * 1.5f - 0.75f * 0.75f), 4));
+        Assert.Equal([_map.Document.NameOf(Assert.Single(All<Dimension>()))], _map.Selected());
+    }
+
     // As in a drawing: from its thin side it would only lie over what it measures.
     [Fact]
     public void AFlatViewShowsWhatIsDrawnInItsPlane()
