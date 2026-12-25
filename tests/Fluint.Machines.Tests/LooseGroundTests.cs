@@ -50,6 +50,19 @@ public sealed class LooseGroundTests : IDisposable
         Assert.True(Part.IsAsleep);
     }
 
+    [Theory]
+    [InlineData("y", 0.1f)]
+    [InlineData("y", 1)]
+    [InlineData("x", 1.6f)]
+    public void WhatIsRoundLiesOnItToo(string axis, float height)
+    {
+        _host.Do(LevelJson.Serialize(new { op = "create_cylinder", name = "stone", min = new Vector3(-0.5f, 4, -0.7f), max = new Vector3(1.1f, 4 + height, 0.9f), sides = 64, axis }));
+        _host.Do("""{"op":"set_loose","objects":["stone"]}""");
+        _host.Runner.RunTo(_host.Level, 8);
+        Assert.Equal(3 + height / 2, Middle.Y, 0.01f);
+        Assert.True(Part.IsAsleep);
+    }
+
     [Fact]
     public void ItRollsIntoAValley()
     {
