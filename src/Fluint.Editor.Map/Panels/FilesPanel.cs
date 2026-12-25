@@ -344,13 +344,13 @@ public sealed class FilesPanel : MapPanel, IDisposable
     {
         var place = isSearch || file.Name.Length > 14 ? file.Path : null;
         return !IsOld(file) ? place
-            : OldFlowFiles.IsFlow(file.Name) ? Text("files.old_flow.hint", "A flow of an older version of Fluint. Opening it makes a script of it, and the old file stays.")
+            : OldFlowFiles.IsFlow(file.Path) ? Text("files.old_flow.hint", "A flow of an older version of Fluint. Opening it makes a script of it, and the old file stays.")
             : Text("files.old.hint", "A level of an older version of Fluint. It can be opened, and is saved as a .level file.");
     }
 
     private static bool IsOld(FileEntry file)
     {
-        return !file.IsFolder && (LevelFiles.IsOld(file.Name) || OldFlowFiles.IsFlow(file.Name));
+        return !file.IsFolder && (LevelFiles.IsOld(file.Name) || OldFlowFiles.IsFlow(file.Path));
     }
 
     private RowLook LookOf(FileEntry file, MapController map)
@@ -450,7 +450,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
 
     private bool CanOpen(FileEntry file)
     {
-        return OpenerOf(file) != null || file.IsFolder || OldFlowFiles.IsFlow(file.Name) || MapFiles.CanOpen(file.Name);
+        return OpenerOf(file) != null || file.IsFolder || OldFlowFiles.IsFlow(file.Path) || MapFiles.CanOpen(file.Name);
     }
 
     private void Open(FileEntry file, MapWindow window)
@@ -471,7 +471,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
                 _problem = exception.Message;
             }
         }
-        else if (OldFlowFiles.IsFlow(file.Name))
+        else if (OldFlowFiles.IsFlow(file.Path))
         {
             Run("script-from-flow", new { flow = file.Path }, window);
         }
