@@ -376,7 +376,7 @@ internal sealed partial class Pushes
         var ways = machine.Mechanism.Ways.Length;
         var slope = ways <= 128 ? stackalloc double[ways] : new double[ways];
         var push = ways <= 128 ? stackalloc double[ways] : new double[ways];
-        var count = cam.Look(cam.Size * 1e-3);
+        var count = cam.Look(cam.Size * CamRule.Beside);
         for (var i = 0; i < count; i++)
         {
             ref var row = ref Add();
