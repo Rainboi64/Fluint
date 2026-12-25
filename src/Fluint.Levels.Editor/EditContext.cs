@@ -29,10 +29,12 @@ namespace Fluint.Levels.Editor;
 internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILevelOperation>> operations,
     IEnumerable<Change>? replaced = null) : IEditContext
 {
+    private const string CreatedWord = "@created";
     private const string SelectionWord = "@selection";
     private const int LongestName = 100;
     private const int DeepestNesting = 8;
 
+    private readonly List<Entity> _created = [];
     private readonly List<(StableId Id, string Name)> _former = FormerObjects(replaced ?? []);
     private readonly List<string> _warnings = [];
     private bool _hasCreated;
@@ -57,13 +59,13 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
             throw new LevelEditException("unknown_object", "The name of the object is empty.", KnownNames(""));
         }
 
-        if (reference == SelectionWord)
+        if (reference is SelectionWord or CreatedWord)
         {
-            var selected = FindAll([reference]);
-            return selected.Count == 1
-                ? selected[0]
+            var several = FindAll([reference]);
+            return several.Count == 1
+                ? several[0]
                 : throw new LevelEditException("ambiguous_object",
-                    $"This needs a single object, but {selected.Count} are selected.", "Name one of them.");
+                    $"This needs a single object, but {several.Count} are {(reference == SelectionWord ? "selected" : "new")}.", "Name one of them.");
         }
 
         var named = Document.FindByName(reference);
@@ -93,6 +95,15 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
                 {
                     throw new LevelEditException("nothing_selected", "Nothing is selected.",
                         "Select something first, or name the objects.");
+                }
+            }
+            else if (reference == CreatedWord)
+            {
+                found.AddRange(_created.Where(Registry.IsAlive));
+                if (found.Count == 0)
+                {
+                    throw new LevelEditException("nothing_created", "The steps before this one have made nothing.",
+                        "\"@created\" is for a list of steps, after one that makes an object. Or name the objects.");
                 }
             }
             else
@@ -216,6 +227,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
     {
         name = name == null ? FormerName(defaultName) ?? Numbered(defaultName) : CheckedName(name);
         var entity = FormerId(name) is { IsNone: false } id ? Registry.Create(id) : Registry.Create();
+        _created.Add(entity);
         SetName(entity, name);
         if (Registry.TryGetEntity(Session.ActiveLayer, out _))
         {
@@ -312,6 +324,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
     public Entity Copy(Entity entity, string name)
     {
         var copy = Registry.Create();
+        _created.Add(copy);
         var id = Document.IdOf(copy);
         foreach (var component in Registry.GetComponents(entity))
         {

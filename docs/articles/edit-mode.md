@@ -173,6 +173,22 @@ that view or typing a number changes its depth, and past zero, or with a minus, 
 
 What was just drawn can be changed with its handles. A drag or a click inside it draws on it; **G** moves it.
 
+### How many corners, how many parts
+
+**N** gives scrolling and digits another job: while the rectangle is drawn, while it is pulled, and as long as the block can still be
+adjusted. The mouse goes on doing what it did. The number is beside the shape, and the line at the bottom says what N does next.
+
+1. **N: how many corners** the shape in the rectangle has, up to 128. It always fills the rectangle, on slopes too. 3 is a triangle, 6 a hexagon,
+   4 the box. 1 is round, an ellipse when the rectangle is not a square, and 2 is a lens. A hole gets the same shape. A shape that has a number of its own
+   uses that instead: the sides of a cylinder, the steps of stairs.
+2. **N again: into how many parts** its surface is divided, up to 32. **X**, **Y** and **Z** choose one direction, and the same key again all of them. Every point
+   that is shown is a corner that Edit mode can move. On a slope the directions are those of the slope. A hole is not divided.
+3. **N once more**: scrolling and digits are for the height or the size again.
+
+What has no number of corners to choose, such as an outline drawn with lines, begins with the parts. The next block is a plain box in one piece again; only the
+numbers of a cylinder and the like stay, because they are the options in Details. Details has all these numbers too. For agents they are
+`corners` of `create_prism` and `subtract`, and the operation `divide`.
+
 Lines that are not closed yet are only in the tool: nobody else sees them, and there is nothing to undo. Other tools and agents get
 the same results from the operations `create_prism` and `subtract`, see [outlines](levels.md#outlines).
 
@@ -214,6 +230,7 @@ Scrolling moves the view, except while something is being made that it can chang
 | G, or dragging | a grid step the way it is going | a quarter; in a drag with the mouse Shift already means "one direction" |
 | R, or turning with the ring or the knob | 15°, up is counter-clockwise | 1° |
 | S | 0.1 | 0.01 |
+| **N** while a block is made | one corner, or one part | the same |
 | The angle of a spin | 15° | 1° |
 | The radius of a pipe | half of its first digit: 10 cm, 15, 20 | a tenth |
 | A stroke of the [brush](brush.md) | a grid step wider, or further apart | Shift already means "straight" |
@@ -227,6 +244,7 @@ fingers are lifted does not count. The view can still be moved: right or middle 
 A tool that makes something scrolling can change says so with `TakesScroll`, only while it is making it, and reads whole steps from
 `IMapContext.Scroll`. `GiveUp` is asked when the right button was clicked. For one number that follows the mouse there is `BeginAmount`, which
 does all of that by itself. Give it a `Start` when it should show something in a view that looks along the direction, and a `Hint` that says what more and less mean.
+`Counts` is for whole numbers that can be changed meanwhile, as the block tool does with N: while an `IMapCounts` is on, it gets scrolling and digits.
 
 A tool for Edit mode is an `IMapTool` with `IsForElements`. It is in the menu Tools only there, and can be
 [swapped in](module-hot-swap.md) while Fluint runs. The editor draws the block and what is picked. This one moves a face

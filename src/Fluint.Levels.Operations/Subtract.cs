@@ -48,6 +48,13 @@ public sealed record SubtractRequest
         init;
     }
 
+    [Description("With points that are the four corners of a rectangle, for an even hole that fills it: how many corners it has, 1 to 128. 1 is a circle, 2 a lens. See create_prism.")]
+    public int? Corners
+    {
+        get;
+        init;
+    }
+
     [Description("Instead of a box or an outline: names or ids of solids to take away. They are deleted afterwards, unless keep is true.")]
     public IReadOnlyList<string>? With
     {
@@ -103,7 +110,7 @@ public sealed class Subtract(ISolidCombiner combiner) : LevelOperation<SubtractR
         }
         else
         {
-            if (request is not { Min: null, Max: null, Points: null, By: null, Degrees: 0 })
+            if (request is not { Min: null, Max: null, Points: null, By: null, Corners: null, Degrees: 0 })
             {
                 throw new LevelEditException("missing_parameter", "It is not clear what to cut out.", "Give a box, an outline or \"with\", and only one of them.");
             }
@@ -161,13 +168,13 @@ public sealed class Subtract(ISolidCombiner combiner) : LevelOperation<SubtractR
     {
         if (request is { Points: { } points, By: { } by, Min: null, Max: null, Degrees: 0 })
         {
-            return PulledOutline.Of(points, by).ToSolid("");
+            return PulledOutline.Of(points, by, request.Corners).ToSolid("");
         }
 
-        if (request is not { Min: { } min, Max: { } max, Points: null, By: null })
+        if (request is not { Min: { } min, Max: { } max, Points: null, By: null, Corners: null })
         {
             throw new LevelEditException("missing_parameter", "It is not clear what to cut out.",
-                "Give either min and max, for a box, points and by, for any other outline, or with, for other solids. degrees only goes with min and max.");
+                "Give either min and max, for a box, points and by, for any other outline, or with, for other solids. degrees only goes with min and max, and corners only with points.");
         }
 
         var box = context.SnapBox(min, max);

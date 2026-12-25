@@ -112,13 +112,28 @@ internal static class SolidValidator
     private static bool IsConvex(Solid solid)
     {
         var front = solid.Orientation == SolidOrientation.Outward ? 1 : -1;
+        var points = new Double3[solid.Vertices.Length];
+        for (var i = 0; i < points.Length; i++)
+        {
+            points[i] = solid.Vertices[i].Position;
+        }
+
+        var seen = new HashSet<SolidPlane>(); // Many faces of a divided block are in one plane.
         foreach (var face in solid.Faces)
         {
             var corners = solid.Corners(face);
             var plane = SolidPlane.FromPointNormal(PolygonMath.Center(corners), PolygonMath.AreaVector(corners));
-            if (solid.Vertices.Any(vertex => plane.DistanceTo(vertex.Position) * front > Unevenness))
+            if (!seen.Add(plane))
             {
-                return false;
+                continue;
+            }
+
+            foreach (var point in points)
+            {
+                if (plane.DistanceTo(point) * front > Unevenness)
+                {
+                    return false;
+                }
             }
         }
 

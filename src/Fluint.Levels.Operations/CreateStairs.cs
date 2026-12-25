@@ -29,6 +29,7 @@ public sealed record CreateStairsRequest
         init;
     }
 
+    [Count(1, 256)]
     [Description("Number of steps, 1 to 256. Each is (height / steps) high; about 0.18 m is comfortable.")]
     public required int Steps
     {
