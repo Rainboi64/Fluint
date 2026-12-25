@@ -103,7 +103,7 @@ public sealed class MachineSlices(IJointFinder? finder = null, IMatter? matter =
 
             if (verb == MachineVerb.Loose)
             {
-                LooseTool.Toggle(context, LooseTool.LooseAround(document, entity) ?? PartChoice.Around(document, entity)[^1], texts.TitleOf(verb));
+                LooseTool.Toggle(context, LooseTool.ThingAt(document, entity), texts.TitleOf(verb));
                 return;
             }
 
