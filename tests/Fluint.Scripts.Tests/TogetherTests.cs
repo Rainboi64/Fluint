@@ -44,9 +44,9 @@ public sealed class TogetherTests : IDisposable
 
     private static string Paint(string material)
     {
-        return $$"""
+        return $$$"""
             {"name":"beat","box":"every-block","then":"paint"}
-            {"name":"paint","box":"set-material","set":{"material":"{{material}}"}}
+            {"name":"paint","box":"set-material","set":{"material":"{{{material}}}"}}
             """;
     }
 
