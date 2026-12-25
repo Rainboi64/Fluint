@@ -53,7 +53,7 @@ Currently these modules include :
 * [``Fluint.Multiplayer``](docs/articles/multiplayer.md) lets people build a level together, for now between programs on one computer.
 * [``Fluint.Networking.Loopback``](docs/articles/networking.md) carries messages between programs on one computer.
 * [``Fluint.Scripts.*``](docs/articles/scripts.md) are the modules for scripts, the language of Fluint for automata, simulations, living things and materials: a compiler, what plays them on a level, boxes, commands, and the [panel](docs/articles/script-panel.md) to draw them in. Scripts of a level can [share values](docs/articles/shared-values.md), and a surface can be made from them.
-* [``Fluint.Machines.*``](docs/articles/machines.md) are the modules for levels that run: an exact engine for joints, gears and cables, [loose things](docs/articles/loose-things.md) that fall and collide, operations, commands, and what the map editor shows of them.
+* [``Fluint.Machines.*``](docs/articles/machines.md) are the modules for levels that run: an exact engine for joints, gears, cables and cams, [loose things](docs/articles/loose-things.md) that fall and collide, operations, commands, and what the map editor shows of them.
 * [``Fluint.Growing``](docs/articles/living-things.md) grows objects such as trees from a script and keeps them alive. [The brush](docs/articles/brush.md) paints with them.
 * [``Fluint.VirtualFileSystem.Base``](docs/articles/project-files.md) is the module through which everything reads and writes the files of a project.
 * [``Fluint.Tasks.Base``](.) is a module for creating scheduled tasks that run at Fluint's runtime.
