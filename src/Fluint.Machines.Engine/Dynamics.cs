@@ -730,9 +730,13 @@ internal sealed class Dynamics
             Curve(speeds);
         }
 
-        if (!isFirst || _isCurved)
+        if (!isFirst)
         {
             Look();
+        }
+        else if (_isCurved)
+        {
+            _mechanism.Place(); // Back from a little before and a little after. All the rest is still known.
         }
 
         // What it would do if no number changed its speed: turning parts pull outwards, and everything has its weight.
@@ -1025,7 +1029,7 @@ internal sealed class Dynamics
             _mechanism.Place();
             foreach (var cam in _mechanism.Cams)
             {
-                if (cam.Look() > 0 && cam.Place(0).Gap < 0)
+                if (cam.Look(cam.Size * CamRule.Beside) > 0 && cam.Place(0).Gap < 0)
                 {
                     return true;
                 }

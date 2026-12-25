@@ -17,11 +17,11 @@ internal sealed class Block
 
     /// <param name="rules">The rules.</param>
     /// <param name="ways">The unknown numbers.</param>
-    /// <param name="all">How many ways the mechanism has.</param>
-    public Block(Rule[] rules, int[] ways, int all)
+    /// <param name="mechanism">Whose they are.</param>
+    public Block(Rule[] rules, int[] ways, Mechanism mechanism)
     {
         (Rules, Ways, Rows) = (rules, ways, rules.Sum(rule => rule.Count));
-        _columnOf = new int[all];
+        _columnOf = new int[mechanism.Ways.Length];
         Array.Fill(_columnOf, -1);
         for (var i = 0; i < ways.Length; i++)
         {
@@ -30,6 +30,7 @@ internal sealed class Block
 
         var bent = rules.Where(rule => rule.Factors == null).SelectMany(rule => rule.Ways).Where(way => !way.Slides).Select(way => way.Index).ToHashSet();
         Bends = [.. ways.Select(bent.Contains)];
+        Links = [.. mechanism.Links.Where(link => Array.Exists(link.Path, way => ways.Contains(way.Index)))];
     }
 
     public Rule[] Rules { get; }
@@ -37,6 +38,9 @@ internal sealed class Block
     public int[] Ways { get; }
 
     public int Rows { get; }
+
+    /// <summary>What moves when one of the numbers changes.</summary>
+    public Link[] Links { get; }
 
     /// <summary>For each way whether it is an angle for which there could be a second solution.</summary>
     public bool[] Bends { get; }
@@ -105,7 +109,7 @@ internal sealed class Schedule
         }
 
         (Sums, Checks) = ([.. sums], [.. checks]);
-        Blocks = [.. Together(waiting, ColumnOf(), all).Select(group => new Block([.. group.Rules], [.. group.Columns], all))];
+        Blocks = [.. Together(waiting, ColumnOf(), all).Select(group => new Block([.. group.Rules], [.. group.Columns], mechanism))];
         IsLinear = mechanism.Rules.All(rule => rule.Factors != null) && Loops.All(loop => loop == null);
 
         int[] ColumnOf()
