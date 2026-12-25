@@ -46,6 +46,11 @@ public sealed class FilePlacing(MapController map, Func<IReadOnlyList<IFilePlace
             return new DropAnswer(texts.Text("drop.unknown", "Nothing can place this kind of file in a level yet"), true);
         }
 
+        if (map.IsFinished(viewId))
+        {
+            return new DropAnswer(map.Looks!.OnlyShows(viewId), true);
+        }
+
         if (map.Edit.IsOn)
         {
             return new DropAnswer(texts.Text("drop.edit", "Leave Edit mode first"), true);

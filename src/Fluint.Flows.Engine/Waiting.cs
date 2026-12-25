@@ -131,10 +131,10 @@ internal sealed class Waiting
     {
         foreach (var (time, moment) in _moments.OrderBy(pair => pair.Key))
         {
-            print = Dice.Mix(print, (ulong)time);
+            print = FlowDice.Mix(print, (ulong)time);
             foreach (var wake in moment.Wakes.Order())
             {
-                print = Dice.Mix(print, (ulong)wake);
+                print = FlowDice.Mix(print, (ulong)wake);
             }
 
             for (var i = 0; i < moment.Ports.Length; i++)
@@ -144,10 +144,10 @@ internal sealed class Waiting
                     continue;
                 }
 
-                print = Dice.Mix(print, (ulong)i);
+                print = FlowDice.Mix(print, (ulong)i);
                 for (var thing = 0; thing < things.Count; thing++)
                 {
-                    print = Dice.Mix(Dice.Mix(print, (ulong)things.IdOf(thing)), BitConverter.DoubleToUInt64Bits(things.Values[thing]));
+                    print = FlowDice.Mix(FlowDice.Mix(print, (ulong)things.IdOf(thing)), BitConverter.DoubleToUInt64Bits(things.Values[thing]));
                     print = things.Poses.IsEmpty ? print : World.AddTo(print, things.Poses[thing]);
                     print = things.Forms.IsEmpty ? print : World.AddTo(print, things.Forms[thing]);
                 }

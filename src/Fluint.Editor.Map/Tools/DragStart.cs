@@ -12,7 +12,7 @@ namespace Fluint.Editor.Map.Tools;
 /// <summary>The moment a drag begins. In a shared level this is also when the selection becomes the person's alone.</summary>
 internal static class DragStart
 {
-    /// <summary>Opens the transaction and holds the selection. False when it cannot be; the status bar then says why.</summary>
+    /// <summary>Opens the transaction and holds the selection. False when it cannot be; the line at the bottom then says why.</summary>
     public static bool Begin(IMapContext context, string label)
     {
         try

@@ -63,6 +63,18 @@ public class GrowthTests
     }
 
     [Fact]
+    public void AWireKeepsSomeOfWhatWentThroughForAPicture()
+    {
+        using var host = Sample("tree");
+        var wires = Grow(host, "flows/tree.flow").Wires;
+        Assert.Equal("trunk", Assert.Single(wires.Single(wire => wire.To == "trunk.in").Forms!).Name.Path);
+        var branches = wires.Single(wire => wire.To == "bark.in");
+        Assert.Equal((120, 64), (branches.Total, branches.Forms!.Count));
+        Assert.All(branches.Forms, form => Assert.StartsWith("trunk/branch", form.Name.Path, StringComparison.Ordinal));
+        Assert.Equal(branches.Forms.Count, branches.Forms.Select(form => form.Name).Distinct().Count());
+    }
+
+    [Fact]
     public void AFractalNeedsNoOtherBoxes()
     {
         using var host = Sample("snowflake");

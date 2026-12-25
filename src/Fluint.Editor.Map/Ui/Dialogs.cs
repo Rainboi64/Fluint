@@ -452,7 +452,7 @@ internal sealed class Dialogs(MapController map, MapFiles files, IPanelLayout la
         ImGui.Dummy(new Vector2(0, 4));
     }
 
-    // A failure from the status bar is repeated where the person is looking.
+    // A failure from the line at the bottom is repeated where the person is looking.
     private void Window(string title, float width, Action content, Action close)
     {
         var id = $"{title}###dialog";

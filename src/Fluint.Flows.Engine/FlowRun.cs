@@ -18,7 +18,7 @@ using Fluint.Layer.Threading;
 
 namespace Fluint.Flows.Engine;
 
-/// <summary>One run of a flow on a level: its thread, its pace, and what can be asked of it.</summary>
+/// <summary>One run of a flow or a script on a level: its thread, its pace, and what can be asked of it.</summary>
 /// <remarks>
 ///     The thread of the run calculates one tick after the other. Whoever wants something from it only leaves a note under the
 ///     lock, and the thread looks at the notes between two ticks. That is why a change of the flow can never hit the middle of
@@ -44,7 +44,8 @@ internal sealed class FlowRun
     private readonly LevelLink _link;
     private readonly FlowLimits _limits;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private readonly Simulation _simulation;
+    private readonly IFlowSimulation _simulation;
+    private readonly World _world;
     private readonly FlowStart _start;
     private readonly Timer _watch;
     private readonly List<Wish> _wishes = [];
@@ -65,7 +66,7 @@ internal sealed class FlowRun
     private TimeSpan _lastShown = -ShowEvery;
     private double _lastTick;
     private int _made;
-    private FlowPlan? _next;
+    private IFlowProgram? _next;
     private (TimeSpan At, long Time) _pace;
     private bool _playing;
     private FlowProblem? _problem;
@@ -82,8 +83,7 @@ internal sealed class FlowRun
     private long _waiting;
     private bool _wasTooSlow;
 
-    public FlowRun(FlowStart start, FlowPlan plan, IReadOnlyDictionary<string, FlowDocument> inside, LevelLink link, IFlowGridFactory grids,
-        IFlowScheduler scheduler, IMainThreadDispatcher? dispatcher, FlowLimits limits, int cores)
+    public FlowRun(FlowStart start, IFlowSource source, IFlowProgram program, LevelLink link, IFlowGridFactory grids, IMainThreadDispatcher? dispatcher, FlowLimits limits)
     {
         _start = start;
         _link = link;
@@ -92,36 +92,24 @@ internal sealed class FlowRun
         _speed = start.Speed;
         _ticksLeft = start.Ticks;
         _playing = true;
-        Flow = plan.Flow;
-        Inside = inside;
+        Source = source;
         Grids = grids;
-        var grid = plan.Flow.Grid is { } info ? grids.Create(info) : null;
-        _simulation = new Simulation(link.CreateWorld(), grid, Dice.Mix(0x464C4F57, (ulong)start.Seed), limits, scheduler, cores, _cancel.Token);
-        _next = plan;
+        _world = link.CreateWorld();
+        _simulation = source.Simulate(new FlowSimulationStart(_world, source.Grid is { } info ? grids.Create(info) : null, FlowDice.Mix(0x464C4F57, (ulong)start.Seed), start.Settings, limits,
+            limits.CoresFor(start.Cores), _cancel.Token));
+        _next = program;
         _watch = new Timer(_ => Watch(), null, 100, 100);
         new Thread(Loop, FlowScheduler.StackSize) { IsBackground = true, Name = "Flow" }.Start();
     }
 
     /// <summary>The rules that count, or will from the next tick on.</summary>
-    public FlowDocument Flow
+    public IFlowSource Source
     {
         get;
         private set;
     }
 
-    /// <summary>The flows inside of it, as they were read.</summary>
-    public IReadOnlyDictionary<string, FlowDocument> Inside
-    {
-        get;
-        private set;
-    }
-
-    /// <summary>Whether <see cref="Flow" /> came from somewhere else than its file.</summary>
-    public bool IsUnsaved
-    {
-        get;
-        private set;
-    }
+    public FlowLimits Limits => _limits;
 
     public LevelLink Link => _link;
 
@@ -132,9 +120,9 @@ internal sealed class FlowRun
         get;
     }
 
-    private bool IsRunning => _state == FlowState.Playing;
+    public bool IsRunning => _state == FlowState.Playing;
 
-    private bool IsPaused => IsRunning && _isIdle && (!_playing || _simulation.Plan == null);
+    private bool IsPaused => IsRunning && _isIdle && (!_playing || !_simulation.IsReady);
 
     /// <summary>Whether nothing moves and the level shows all of it.</summary>
     private bool IsStill => IsPaused || _state is FlowState.Finished or FlowState.Stopped or FlowState.Failed;
@@ -189,21 +177,15 @@ internal sealed class FlowRun
     }
 
     /// <summary>Goes on by these rules from the next tick on.</summary>
-    /// <param name="plan">What to run.</param>
-    /// <param name="inside">The flows inside of it.</param>
-    /// <param name="isUnsaved">See <see cref="IsUnsaved" />.</param>
-    /// <param name="counts">Whether somebody changed the flow, and not only a module.</param>
-    public void Accept(FlowPlan plan, IReadOnlyDictionary<string, FlowDocument> inside, bool isUnsaved, bool counts = true)
+    public void Accept(IFlowSource source, IFlowProgram program)
     {
         lock (_gate)
         {
             CheckRunning();
-            _next = plan;
+            _next = program;
             _rejected = [];
-            Flow = plan.Flow;
-            Inside = inside;
-            IsUnsaved = isUnsaved;
-            _changes += counts ? 1 : 0;
+            Source = source;
+            _changes++;
             Wake();
         }
     }
@@ -280,7 +262,7 @@ internal sealed class FlowRun
 
         try
         {
-            _link.Finish(_simulation.World, _keep);
+            _link.Finish(_world, _keep);
         }
         catch (Exception exception)
         {
@@ -309,7 +291,7 @@ internal sealed class FlowRun
                 Flow = _start.Path, State = IsPaused ? FlowState.Paused : _state, StartedBy = _link.Starter.User, Time = FlowTime.ToSeconds(_time),
                 Ticks = _ticks, Seed = _start.Seed, Speed = _speed, LastTick = Math.Round(_lastTick, 3), Waiting = _waiting, Made = _made, Changed = _changed,
                 Removed = _removed, Problem = _problem, Changes = _changes, Rejected = _rejected, Notes = isStill ? [.. _link.Notes] : [],
-                Fingerprint = isStill ? _fingerprint : null, Wires = _simulation.Wires(), Boxes = _simulation.Boxes()
+                Fingerprint = isStill ? _fingerprint : null, Wires = _simulation.Wires(), Boxes = _simulation.Boxes(), Variables = _simulation.Variables(isStill && _savedGrid == null)
             };
         }
     }
@@ -320,12 +302,12 @@ internal sealed class FlowRun
         {
             if (!IsStill || _simulation.Grid == null && _savedGrid != null)
             {
-                throw new LevelEditException("flow_playing", "The grid can only be read while the flow is paused.", "Use flow-pause first.");
+                throw new LevelEditException("flow_playing", $"The grid can only be read while the {Source.Kind} is paused.", $"Use {Source.Kind}-pause first.");
             }
 
             if (_simulation.Grid is not { } grid)
             {
-                throw new LevelEditException("no_grid", "The flow has no grid.");
+                throw new LevelEditException("no_grid", $"The {Source.Kind} has no grid.");
             }
 
             try
@@ -446,9 +428,9 @@ internal sealed class FlowRun
     }
 
     /// <summary>Goes on after a swap.</summary>
-    /// <param name="plan">The flow with the new boxes, or null when it does not fit them.</param>
+    /// <param name="program">The rules with the new boxes, or null when they do not fit them.</param>
     /// <param name="problems">What does not fit. The run then waits, paused, until the flow or the module is changed.</param>
-    public void GoOn(FlowPlan? plan, IReadOnlyList<FlowProblem> problems)
+    public void GoOn(IFlowProgram? program, IReadOnlyList<FlowProblem> problems)
     {
         lock (_gate)
         {
@@ -459,8 +441,8 @@ internal sealed class FlowRun
             }
 
             _holds--;
-            _next = plan;
-            _rejected = plan == null ? problems : [];
+            _next = program;
+            _rejected = program == null ? problems : [];
             Wake();
         }
     }
@@ -512,7 +494,7 @@ internal sealed class FlowRun
 
                 TakeNext();
 
-                if (_holds > 0 || _simulation.Plan == null || !_playing)
+                if (_holds > 0 || !_simulation.IsReady || !_playing)
                 {
                     Rest(null);
                     continue;
@@ -558,7 +540,7 @@ internal sealed class FlowRun
     {
         if (_holds == 0 && _next != null)
         {
-            FitGrid(_next.Flow.Grid);
+            FitGrid(Source.Grid);
             _simulation.Use(_next);
             _next = null;
             _fingerprintAt = -1;
@@ -600,7 +582,7 @@ internal sealed class FlowRun
 
     private void Count()
     {
-        var world = _simulation.World;
+        var world = _world;
         _ticks = _simulation.Ticks;
         _time = _ticks == 0 ? 0 : _simulation.Now;
         _waiting = _simulation.WaitingThings;
@@ -783,7 +765,7 @@ internal sealed class FlowRun
     {
         if (_isStopping || !IsRunning)
         {
-            throw new LevelEditException("flow_ended", $"The flow \"{_start.Path}\" has ended.", "Start it again with flow-start or flow-restart.");
+            throw new LevelEditException("flow_ended", $"The {Source.Kind} \"{_start.Path}\" has ended.", $"Start it again with {Source.Kind}-start or {Source.Kind}-restart.");
         }
     }
 

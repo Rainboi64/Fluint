@@ -16,7 +16,7 @@ public sealed class FlowPlacer : IFilePlacer
 {
     public bool CanPlace(string path)
     {
-        return FlowFiles.IsFlow(path);
+        return FlowFiles.CanGrow(path);
     }
 
     public JsonObject Place(string path, Vector3 position)

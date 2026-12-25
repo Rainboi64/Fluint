@@ -50,7 +50,8 @@ internal sealed class WindowLab : IDisposable
     /// <param name="states">What was stored when Fluint was open the last time, or null to keep nothing.</param>
     /// <param name="folder">The project, or null for a new one.</param>
     /// <param name="commander">Whether the module with the Commander is there. The editor works without it.</param>
-    public WindowLab(IApprovalRequests? approvals = null, IStateStore? states = null, string? folder = null, bool commander = false)
+    /// <param name="workspace">Where the panels are, or null for the last one. A new person starts with the views only.</param>
+    public WindowLab(IApprovalRequests? approvals = null, IStateStore? states = null, string? folder = null, bool commander = false, string? workspace = "map")
     {
         _host = new TestHost(workspace: new LevelWorkspace(folder ?? Directory.CreateTempSubdirectory("fluint-map-").FullName));
         ImGui.SetCurrentContext(_context);
@@ -78,7 +79,7 @@ internal sealed class WindowLab : IDisposable
         }
 
         foreach (var type in typeof(MapWindow).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type))
-                     .Append(typeof(PanelHost)).Append(typeof(PanelLayout)).Append(typeof(ImageReader)).Append(typeof(PanelOverlays)).Append(typeof(DrawingOpener))
+                     .Append(typeof(PanelHost)).Append(typeof(PanelLayout)).Append(typeof(ImageReader)).Append(typeof(PanelOverlays)).Append(typeof(DrawingOpener)).Append(typeof(ChatStandIn))
                      .Concat(typeof(PanelLayout).Assembly.GetTypes().Where(type => !type.IsAbstract && type.Name.EndsWith("Command") && type.Namespace == typeof(PanelLayout).Namespace))
                      .Concat(commander ? typeof(Finder).Assembly.GetTypes().Where(type => type is { IsClass: true, IsAbstract: false } && typeof(IModule).IsAssignableFrom(type)) : []))
         {
@@ -93,6 +94,11 @@ internal sealed class WindowLab : IDisposable
         _packet = modules.GenerateModulePacket(null);
         Layout = _packet.GetSingleton<IPanelLayout>();
         Panels = _packet.GetSingleton<IPanelHost>();
+        if (workspace != null)
+        {
+            Layout.Switch(workspace, "You");
+        }
+
         var ui = ThemeTests.Idle.Of<IUILayer>(_ => null);
         _window = ThemeTests.Idle.Of<IWindow>(type => type == typeof(IInputManager) ? _input : type == typeof(IUILayer) ? ui : null);
         _screen = _packet.GetInstances().OfType<MapEditorScreen>().Single();
@@ -272,6 +278,7 @@ internal sealed class WindowLab : IDisposable
             switch (method!.Name)
             {
                 case "get_Current": return _values;
+                case "get_Presets": return Array.Empty<ThemePreset>();
                 case nameof(ITheme.Set): return Change((IEnumerable<KeyValuePair<string, string>>)args![0]!, (string)args[1]!);
                 case nameof(ITheme.Reset):
                     var names = (IReadOnlyCollection<string>)args![0]!;
@@ -301,6 +308,19 @@ internal sealed class WindowLab : IDisposable
         {
             return method!.Name == "Fetch" ? args![^1] : null;
         }
+    }
+}
+
+/// <summary>A panel in the place that the workspaces have for the chat, whose module is not here.</summary>
+public sealed class ChatStandIn : IEditorPanel
+{
+    public string Id => MapWorkspace.ChatPanelId;
+
+    public string Title => "Chat";
+
+    public void Draw(IPanelUi ui)
+    {
+        ui.Text("Nobody answers here.");
     }
 }
 

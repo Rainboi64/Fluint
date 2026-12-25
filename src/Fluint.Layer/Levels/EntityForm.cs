@@ -29,6 +29,13 @@ public sealed record EntityForm(string ClassName, Type Values)
         init;
     }
 
+    /// <summary>Whether a block of this class is only an area that the game knows about, such as a trigger. It is not in a finished picture and throws no shadow.</summary>
+    public bool IsUnseen
+    {
+        get;
+        init;
+    }
+
     /// <summary>Whether the editor puts a new one above everything that is there, such as a sun, and not on the ground.</summary>
     public bool StartsAbove
     {

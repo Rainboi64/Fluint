@@ -44,6 +44,11 @@ internal sealed class TypedNumber
     public bool Take(InputFrame input, bool isPositive = false)
     {
         var before = Text;
+        if (input.Raw.IsCommandHeld())
+        {
+            return false; // Cmd+1 opens a panel.
+        }
+
         foreach (var (key, sign) in Keys)
         {
             if (input.IsKeyJustPressed(key) && !(isPositive && sign == '-'))

@@ -30,7 +30,7 @@ internal static class Program
         if (Text("--looks") is { } looks)
         {
             using var lab = new Lab(backend, Text("--project"));
-            LookPictures.Take(lab, looks, Text("--level"), Text("--look"));
+            LookPictures.Take(lab, looks, Text("--level"), Text("--look"), Text("--view"), Number("--pieces", 100_000));
             return 0;
         }
 
@@ -60,7 +60,7 @@ internal static class Program
 
         if (args.Contains("--machines"))
         {
-            MachineTimes.Run(backend, Number("--engines", 0), Number("--gears", 100), Number("--frames", 200));
+            MachineTimes.Run(backend, Number("--engines", 0), Number("--gears", 100), Number("--lamps", 0), Number("--frames", 200));
             return 0;
         }
 

@@ -135,6 +135,15 @@ public sealed class Theme : ITheme, IDisposable
         return Change(changes, by, what => $"{by} reset {what}.", false);
     }
 
+    public IReadOnlyList<ThemePreset> Presets => ThemePresets.All;
+
+    public ThemeChange? Use(string preset, string by)
+    {
+        var wanted = Presets.FirstOrDefault(one => string.Equals(one.Id, preset.Trim(), StringComparison.OrdinalIgnoreCase)) ?? throw new ThemeException(
+            $"There is no look \"{preset}\". There are: {string.Join(", ", Presets.Select(one => one.Id))}.");
+        return Change(ThemeRole.All.ToDictionary(role => role, role => wanted.Values[role]), by, _ => $"{by} chose the look {wanted.Title}.", false);
+    }
+
     public ThemeChange Undo(string by)
     {
         return Locked(() =>

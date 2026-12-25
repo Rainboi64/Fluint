@@ -20,7 +20,7 @@ namespace Fluint.Flows.Engine;
 ///     </para>
 ///     <para>It is thrown away when the flow is changed or a module is swapped. What has to stay is in <see cref="Simulation" />.</para>
 /// </remarks>
-internal sealed class FlowPlan(FlowDocument flow, PlanNode[] nodes, PlanWire[] wires)
+internal sealed class FlowPlan(FlowDocument flow, PlanNode[] nodes, PlanWire[] wires) : IFlowProgram
 {
     public FlowDocument Flow => flow;
 
@@ -96,7 +96,7 @@ internal sealed class PlanNode(string name, NodeType type, object settings)
     public ulong Seed
     {
         get;
-    } = Dice.Mix(0, name);
+    } = FlowDice.Mix(0, name);
 
     public double Reach
     {
@@ -212,23 +212,4 @@ internal sealed class PlanWire(PlanPort from, PlanNode to, int input)
     }
 
     public string Target => $"{to.Name}.{to.Type.Inputs[input].Name}";
-}
-
-/// <summary>Time in a flow: whole millionths of a second, so that things that are sent to the same moment really meet there.</summary>
-internal static class FlowTime
-{
-    private const double Unit = 1e6;
-
-    public const double Longest = 1e9;
-
-    /// <summary>Later is always later: nothing arrives in the moment in which it was sent.</summary>
-    public static long From(double seconds)
-    {
-        return Math.Max(1, (long)Math.Round(seconds * Unit));
-    }
-
-    public static double ToSeconds(long time)
-    {
-        return time / Unit;
-    }
 }

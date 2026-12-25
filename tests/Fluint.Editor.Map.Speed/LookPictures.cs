@@ -19,30 +19,15 @@ internal static class LookPictures
 {
     private static readonly Vector2 Size = new(900, 600);
 
-    public static void Take(Lab lab, string folder, string? level, string? only)
+    public static void Take(Lab lab, string folder, string? level, string? only, string? views, int pieces)
     {
         Directory.CreateDirectory(folder);
-        if (level?.EndsWith(".json", StringComparison.Ordinal) == true)
-        {
-            // Operations, as for level-edit.
-            lab.Session.Grid = lab.Session.Grid with { Snap = false };
-            lab.Do(File.ReadAllText(level));
-        }
-        else if (level != null)
-        {
-            lab.Restart(lab.Get<ILevelDocuments>().Open(level));
-        }
-        else
-        {
-            lab.Do(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "levels", "two-rooms.json")));
-        }
-
-        lab.Get<IPrefabs>().Update(lab.Document, TimeSpan.MaxValue);
+        Open(lab, level, pieces);
         var bounds = lab.Document.Bounds()!.Value;
-        foreach (var look in lab.Looks.Select(entry => entry.Name).Prepend(ViewLooks.Materials).Where(name => only == null || only.Split(',').Contains(name)))
+        foreach (var look in lab.Looks.Select(entry => entry.Name).Where(name => only == null || only.Split(',').Contains(name)))
         {
             lab.Look = look;
-            foreach (var kind in Enum.GetValues<LevelView>())
+            foreach (var kind in Enum.GetValues<LevelView>().Where(kind => views == null || views.Split(',').Any(name => LevelViews.TryParse(name, out var wanted) && wanted == kind)))
             {
                 var direction = new Vector3(0.75f, 0.55f, 1.1f) * bounds.Size.Length();
                 var view = new MapView(kind, kind == LevelView.Perspective ? new LevelCamera(bounds.Center + direction, bounds.Center, 50) : new LevelCamera(bounds.Center, bounds.Center, 1), Size);
@@ -66,6 +51,26 @@ internal static class LookPictures
                 Save(lab, picture, Path.Combine(folder, $"{look}-{kind}.png"));
             }
         }
+    }
+
+    /// <summary>Shows a level: a file of a project, operations as for level-edit in a file ending in .json, or the word forest. The sample house when nothing is said.</summary>
+    public static void Open(Lab lab, string? level, int pieces)
+    {
+        if (level == "forest")
+        {
+            Scenes.Forest(lab.Document, pieces, 1000, 8);
+        }
+        else if (level?.EndsWith(".json", StringComparison.Ordinal) != false)
+        {
+            lab.Session.Grid = lab.Session.Grid with { Snap = false };
+            lab.Do(File.ReadAllText(level ?? Path.Combine(AppContext.BaseDirectory, "samples", "levels", "two-rooms.json")));
+        }
+        else
+        {
+            lab.Restart(lab.Get<ILevelDocuments>().Open(level));
+        }
+
+        lab.Get<IPrefabs>().Update(lab.Document, TimeSpan.MaxValue);
     }
 
     /// <summary>

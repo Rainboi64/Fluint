@@ -20,14 +20,14 @@ namespace Fluint.Editor.Map.Tools;
 
 /// <summary>Something that begins with one key and then follows the mouse.</summary>
 /// <param name="Key">Its name in <see cref="MapKeys" />.</param>
-/// <param name="Title">For the menu and the tool bar.</param>
-/// <param name="Icon">For the tool bar.</param>
+/// <param name="Title">For the menu.</param>
+/// <param name="Icon">For the menu.</param>
 /// <param name="IsForElements">Whether it only exists in Edit mode.</param>
 /// <param name="Begin">Starts it, or says why it cannot.</param>
 public sealed record FollowAction(string Key, string Title, PanelIcon Icon, bool IsForElements, Action Begin);
 
 /// <summary>
-///     Move, turn, scale, and in Edit mode extrude and inset. The keys, the menu and the tool bar all take them from here.
+///     Move, turn, scale, and in Edit mode extrude and inset. The keys, the menu all take them from here.
 /// </summary>
 public sealed class FollowActions(MapController map, ILocalizationManager? texts)
 {
@@ -42,7 +42,7 @@ public sealed class FollowActions(MapController map, ILocalizationManager? texts
 
     private void Transform(MapGizmo mode)
     {
-        if (map.Edit.CanUse(SelectionRequests.NameOf(mode)))
+        if (map.CanWork() && map.Edit.CanUse(SelectionRequests.NameOf(mode)))
         {
             map.Transform.Begin(map, mode, map.Pointer);
         }
@@ -50,7 +50,7 @@ public sealed class FollowActions(MapController map, ILocalizationManager? texts
 
     private void Extrude()
     {
-        if (!map.Edit.CanUse("extrude_faces", texts.Text("edit.extrude.only_faces",
+        if (!map.CanWork() || !map.Edit.CanUse("extrude_faces", texts.Text("edit.extrude.only_faces",
                 "Only faces can be extruded, because a block is closed: a corner or an edge alone would stick out of it. {0} picks faces.", map.Keys.NameOf(MapKeys.Faces))))
         {
             return;
@@ -72,7 +72,7 @@ public sealed class FollowActions(MapController map, ILocalizationManager? texts
 
     private void Inset()
     {
-        if (map.Edit.CanUse("inset_faces", texts.Text("edit.inset.only_faces", "Only faces can be inset. {0} picks faces.", map.Keys.NameOf(MapKeys.Faces))))
+        if (map.CanWork() && map.Edit.CanUse("inset_faces", texts.Text("edit.inset.only_faces", "Only faces can be inset. {0} picks faces.", map.Keys.NameOf(MapKeys.Faces))))
         {
             map.BeginAmount(new MapAmount
             {

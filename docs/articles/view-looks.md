@@ -7,26 +7,45 @@ lists them all.
 
 As many views as you open, as many looks you can have, also of two views in the same direction. The look is a part of the view, so it is
 kept with your layout and your saved workspaces, and undoing the layout undoes it. It is not in the level, and nobody else in the same
-level sees it. A view in which nothing was chosen shows Materials in 3D and Lines in the flat directions.
+level sees it. A view in which nothing was chosen shows Sketch in 3D and Lines in the flat directions.
+
+Four of them have a job:
+
+- **Sketch** is for building in 3D: flat colours, quiet lines and no light.
+- **Lines** is for the flat views.
+- **Blueprint** is for [machines](machines.md): one sees through the parts, and the marks of joints are large, bright and easy to click.
+- **Render** is the finished picture. See [below](#the-finished-picture).
 
 | | |
 |---|---|
-| ![Materials](images/looks/materials.png) | **Materials** `materials`: what the level looks like, in its own light. See [the light](#the-light) |
-| ![Colours](images/looks/colours.png) | **Colours** `colours`: the same without the images |
+| ![Sketch](images/looks/sketch.png) | **Sketch** `sketch`: flat colours and thin lines as if drawn by hand, without light and shadow |
+| ![Colours](images/looks/colours.png) | **Colours** `colours`: the colours of the materials without their images, in one plain light |
 | ![Solid](images/looks/solid.png) | **Solid** `solid`: one grey, so that only the shape counts |
 | ![Lines](images/looks/lines.png) | **Lines** `lines`: outlines wide, inner edges thin, far things faint, and nothing that is behind something else |
 | ![Lines from the front](images/looks/lines-front.png) | the same from the front |
 | ![Wireframe](images/looks/wireframe.png) | **Wireframe** `wireframe`: all edges |
 | ![X-ray](images/looks/xray.png) | **X-ray** `xray`: faces that one can see through |
 | ![Blueprint](images/looks/blueprint.png) | **Blueprint** `blueprint`: visible and hidden edges, the weaker the more is in front of them |
-| ![Sketch](images/looks/sketch.png) | **Sketch** `sketch`: drawn by hand, in flat colours without light and shadow |
+| ![Render](images/looks/materials.png) | **Render** `materials`: the finished picture, in the light of the level |
 
-The selection, handles, grid, measures and what is being made are drawn over every look in the same way. A click takes what is in front
-in every look, and another click on the same spot takes the next thing behind it.
+The selection, handles, grid, measures and what is being made are drawn over every look except Render in the same way. A click takes what
+is in front, and another click on the same spot takes the next thing behind it.
+
+## The finished picture
+
+In **Render** there is only the level: no grid, axes, handles, outlines, edges, sizes or cursors of others, no marks of lights and joints, and
+no areas that only the game knows about (`trigger`). Doors and other things with a class have their own materials there. The name of the view and
+the buttons that let a [machine](machines.md) run come when the mouse is near them.
+
+The mouse only moves the camera there. A click or a key that would change something does nothing, and the line at the bottom says once where one can
+work: "Render only shows. L goes to Sketch." A drag that began in another view goes on.
+
+`map-screenshot` takes what is on the screen, so of a view in Render it has only the level in it. `level-picture` draws on its own and does not
+depend on looks.
 
 ## The light
 
-**Materials** shows what [the values of a material](materials.md#how-it-reflects-light) say: metal mirrors, glass lets through, plaster is dull.
+**Render** shows what [the values of a material](materials.md#how-it-reflects-light) say: metal mirrors, glass lets through, plaster is dull.
 The other looks stay simple and quick and do not know the light of the level.
 
 ![Steel, brass, glass and paint](images/looks/materials-metal.png)
@@ -36,22 +55,24 @@ The other looks stay simple and quick and do not know the light of the level.
   exported like any other object. Where it stands does not matter. Of several, the oldest that is not hidden counts.
 - **Without a sun there is a white one**, from the front, the right and above.
 - **Lamps** are the entities `light`, with a strength and a colour. At a distance of one metre a strength of 1 is as bright as the sun.
-- **Everything around is grey**, brightest at the horizon and darker below. It is calculated, so metal has something to mirror. The level
-  does not mirror itself.
+- **Everything around is grey**, brightest at the horizon and darker below. The level does not mirror itself.
+- **Metal mirrors white panels** as well: one above, three upright ones and two low ones, as somebody puts them around a product to take a picture of it.
+  They light nothing, and the rougher something is, the less it shows them. A plain white wall is as bright as without them.
+- **The four strongest lamps throw shadows**, counted from where the camera is. What glows and is around a lamp lets its light out.
 
 Fluint adds no colour: a white wall without a sun or lamp of the level has the same red, green and blue. What is brighter than the screen can
 show becomes softly brighter and keeps its hue.
 
 What it does not do:
 
-- Only the sun throws shadows. **Lamps shine through walls.**
-- At most 16 lamps shine in a view, those that are brightest where the camera is.
+- At most 16 lamps shine in a view, those that are brightest where the camera is. **From the fifth on they shine through walls.**
 - Things to look through throw no shadow, and several behind each other are not sorted.
 - Corners do not get darker by themselves.
 - Shadows are pictures of 2048 by 2048 points: one for the whole level, and a finer one for 48 by 48 metres around where a 3D view looks
-  when the level is larger than 60 metres. Far away in a very large level they are coarse.
+  when the level is larger than 60 metres. Far away in a very large level they are coarse. A lamp has six pictures of 512 by 512.
 
-Shadows are drawn again only when the level, the sun or the place of the finer picture has changed, not when the camera moves a little.
+Shadows are drawn again only when the level, a machine in it, a light or the place of the finer picture has changed, not when the camera moves a
+little.
 
 ## Writing your own
 
@@ -102,7 +123,7 @@ It is in the list as soon as its module is there. With `--hotswap` a module can 
 
 | | |
 |---|---|
-| `DrawFaces` | all faces. Without a shader they are drawn as in Materials |
+| `DrawFaces` | all faces. Without a shader they are drawn as in Render |
 | `DrawLines` | all edges, as wide as you say |
 | `DrawScreen` | every pixel once, usually from what other passes have drawn |
 | `Target`, `DepthTarget` | pictures of its own for `Into`, `Inputs` and `Depth` |
@@ -121,7 +142,11 @@ frame.DrawFaces(new FacePass
 });
 ```
 
-`reflect_light()` is what Materials itself uses. `FacePass.Which` draws only the solid faces or only those to look through.
+`reflect_light()` is what Render itself uses. `FacePass.Which` draws only the solid faces or only those to look through.
+
+A look says two things about itself in `ViewLook`. With `IsFinished = true` its views are finished pictures like Render. With
+`HasClearMarks = true` the marks of joints stand out in them like in Blueprint. Whatever a module draws over the views with `IMapOverlay` is
+absent in finished pictures by itself, except with `IsForFinished`; `IMapContext.IsFinished` and `HasClearMarks` tell which view is which.
 
 Rules:
 
@@ -134,8 +159,9 @@ Rules:
   always is.
 - While the person is inside of a group or block, `Draw` is called a second time with `IsInside`, for what is inside.
 
-When a look throws or its shader does not compile, the view shows Materials and the status bar says what is wrong; `map-look` keeps
-saying it. The look is tried again as soon as its module is replaced. Without the module `Fluint.Levels.Looks`, only Materials is left.
+When a look throws or its shader does not compile, the view shows the materials with all edges and the line at the bottom says what is wrong; `map-look` keeps
+saying it. The look is tried again as soon as its module is replaced. Without the module `Fluint.Levels.Looks`, only Render
+is left, and a view that has nothing else shows the materials with all edges, so that one can still work.
 
 ## How the lines are drawn
 
@@ -162,16 +188,16 @@ Metal, at 3200 by 1800 points, with everything in view:
 
 | | House, 3D | Forest of 100,000 pieces, 3D | the forest from the front | the forest in four views |
 |---|---|---|---|---|
-| Materials | 2.1 | 7.8 | 8.1 | 8.6 |
-| Colours | 0.6 | 5.1 | 6.3 | 6.9 |
-| Solid | 0.4 | 5.0 | 6.2 | 6.4 |
-| Lines | 3.4 | 12.8 | 14.1 | 15.7 |
-| Wireframe | 0.3 | 5.7 | 8.2 | 16.1 |
-| X-ray | 0.6 | 5.4 | 8.0 | 7.5 |
-| Blueprint | 3.6 | 20.8 | 30.5 | 32.1 |
-| Sketch | 4.0 | 12.8 | 13.9 | 13.4 |
+| Render | 1.3 | 4.1 | 5.0 | 9.7 |
+| Sketch | 3.2 | 11.5 | 12.6 | 21.9 |
+| Lines | 2.8 | 12.3 | 12.8 | 27.9 |
+| Blueprint | 3.1 | 19.7 | 27.3 | 51.1 |
+| Colours | 0.2 | 5.0 | 6.0 | 10.3 |
+| Solid | 0.2 | 4.9 | 5.8 | 9.8 |
+| Wireframe | 0.3 | 6.3 | 8.1 | 28.2 |
+| X-ray | 0.4 | 5.4 | 8.1 | 11.6 |
 
-Materials was measured again when it got the light of the level, on a busier computer; before, it took 4.9, 5.9 and 6.5 in the forest there.
-While something in the forest is dragged, its shadows are drawn anew for every picture: 3.5 instead of 1.8 for a view from inside.
+Each of the four lamps with shadows adds about a quarter of a millisecond to Render on the whole screen. While a machine runs, their shadows are
+drawn anew for every picture: one engine with four lamps takes 4.3 instead of 1.5, fifty engines 13.5 instead of 5.8.
 
 A view in which nothing changes is not drawn again and costs nothing.

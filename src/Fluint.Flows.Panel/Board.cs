@@ -348,7 +348,7 @@ internal sealed class Board(LevelWorkspace workspace, IFlowEditor editor)
         {
             var index = (end.IsOutput ? info.Inputs : info.Outputs).ToList().IndexOf(port);
             // So that the port lies where the wire was let go.
-            place -= new Vector2(end.IsOutput ? 0 : FlowBoxShape.Width, new FlowBoxShape(null!, info, [], [], [], 0).InputAt(index).Y);
+            place -= new Vector2(end.IsOutput ? 0 : FlowBoxShape.Width, new FlowBoxShape(null!, info, info.Inputs, info.Outputs, [], 0).InputAt(index).Y);
             changes.Add(end.IsOutput ? new ConnectFlow($"{end.Box}.{end.Port}", $"{name}.{port.Name}") : new ConnectFlow($"{name}.{port.Name}", $"{end.Box}.{end.Port}"));
         }
 

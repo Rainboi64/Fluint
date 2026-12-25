@@ -1,0 +1,161 @@
+//
+// ScriptSwapTests.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using Fluint.Layer.Flows;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Scripts;
+using Fluint.Layer.VirtualFileSystem;
+using Fluint.Levels.Editor;
+using Fluint.Levels.Queries;
+using Fluint.VirtualFileSystem.Base;
+using Xunit;
+
+namespace Fluint.Modularity.Tests;
+
+/// <summary>Boxes and the compiler are replaced while a script runs. The lab checks that the old version leaves the memory, with all code that was made from it.</summary>
+public class ScriptSwapTests
+{
+    private const string Engine = "Fluint.Scripts.Engine";
+
+    private const string Script = """
+        {"fluint_script":1,"beat":0.1,"grid":{"size":[64,1,64],"cell":1}}
+        {"variable":"a","type":"number","per":"cell"}
+        {"variable":"n","type":"number"}
+        {"name":"all","box":"every-cell","then":"write"}
+        {"name":"own","box":"test-own"}
+        {"name":"write","box":"set:a","from":{"to":"own"}}
+        {"name":"beat","box":"beat","then":"set"}
+        {"name":"set","box":"set:n","from":{"to":"own"}}
+        """;
+
+    private const string Thing = """
+        {"fluint_script":1}
+        {"name":"grow","box":"grow-from-point","then":"piece"}
+        {"name":"own","box":"test-own"}
+        {"name":"piece","box":"make-block","from":{"at":"grow.place","long":"own"}}
+        """;
+
+    private static Lab CreateLab(LevelWorkspace? workspace = null)
+    {
+        var lab = new Lab(services =>
+        {
+            if (workspace != null)
+            {
+                services.AddInstance(workspace);
+                services.AddModule(typeof(FolderFileSystem));
+            }
+
+            services.AddModule(typeof(LevelEditor));
+            services.AddModule(typeof(LevelQueries));
+            services.AddModule(typeof(SolidTriangulator));
+        });
+        FlowSwapTests.Load(lab, "Fluint.Flows.Engine");
+        FlowSwapTests.Load(lab, Engine);
+        FlowSwapTests.Load(lab, "Fluint.Scripts.Boxes");
+        return lab;
+    }
+
+    private static string Box(int value, string type = "double")
+    {
+        return $$"""
+                 public sealed class Own : Fluint.Layer.Scripts.IScriptBoxes
+                 {
+                     [Fluint.Layer.Scripts.ScriptBox("test-own", "Gives {{value}}.")]
+                     public static {{type}} Value() => ({{type}})(object)({{type}}){{(type == "string" ? $"\"{value}\"" : value)}};
+                 }
+                 """;
+    }
+
+    private static LevelDocument Start(Lab lab)
+    {
+        var level = new LevelDocument();
+        var script = lab.Packet.GetSingleton<IScriptFormat>().Read("scripts/a.script", Encoding.UTF8.GetBytes(Script));
+        lab.Packet.GetSingleton<IScriptRunner>().Start(level.OpenSession("a", LevelUserKind.Agent), new FlowStart { Path = "scripts/a.script", Speed = 0 }, script);
+        return level;
+    }
+
+    private static string Value(Lab lab, LevelDocument level)
+    {
+        return lab.Packet.GetSingleton<IFlowPlayer>().GetStatus(level)!.Variables.Single(variable => variable.Name == "n").Value;
+    }
+
+    private static void Until(Func<bool> isSo)
+    {
+        Assert.True(SpinWait.SpinUntil(isSo, TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
+    public void ABoxIsReplacedWhileTheScriptPlays_AndTheRunGoesOn()
+    {
+        using var lab = CreateLab();
+        lab.Swap(Box(3));
+        var player = lab.Packet.GetSingleton<IFlowPlayer>();
+        var level = Start(lab);
+        Until(() => Value(lab, level) == "3");
+        var ticks = player.GetStatus(level)!.Ticks;
+
+        lab.Swap(Box(8));
+
+        Until(() => Value(lab, level) == "8");
+        var status = player.GetStatus(level)!;
+        Assert.Equal(FlowState.Playing, status.State);
+        Assert.True(status.Ticks > ticks);
+
+        // One that no longer fits pauses the run until it fits again.
+        lab.Swap(Box(5, "string"));
+        status = player.Wait(level, TimeSpan.FromSeconds(10));
+        Assert.Equal(FlowState.Paused, status.State);
+        Assert.Contains(status.Rejected, problem => problem.Message.Contains("needs a number", StringComparison.Ordinal));
+
+        lab.Swap(Box(9));
+        player.Play(level);
+        Until(() => Value(lab, level) == "9");
+        player.Stop(level);
+        Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
+    }
+
+    [Fact]
+    public void TheCompilerIsReplaced()
+    {
+        using var lab = CreateLab();
+        lab.Swap(Box(3));
+        var level = Start(lab);
+        Until(() => Value(lab, level) == "3");
+
+        FlowSwapTests.Load(lab, Engine, "2"); // This checks that the old one is gone.
+
+        Assert.Null(lab.Packet.GetSingleton<IFlowPlayer>().GetStatus(level)); // As with flows, its runs end.
+        level = Start(lab);
+        Until(() => Value(lab, level) == "3");
+        lab.Packet.GetSingleton<IFlowPlayer>().Stop(level);
+        Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
+    }
+
+    [Fact]
+    public void WhatHasGrownGrowsWithTheNewBox()
+    {
+        using var lab = CreateLab(new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-growing-").FullName));
+        lab.Swap(Box(1));
+        lab.Packet.GetSingleton<IVirtualFileSystem>().Write("scripts/thing.script", Encoding.UTF8.GetBytes(Thing));
+        Assert.Equal(1, Length());
+        lab.Swap(Box(2));
+        Assert.Equal(2, Length());
+        FlowSwapTests.Load(lab, Engine, "2");
+        Assert.Equal(2, Length());
+        Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
+
+        float Length()
+        {
+            var grown = lab.Packet.GetSingleton<IFlowCalculator>().Grow(new FlowGrowth("scripts/thing.script", 1, PropertyMap.Empty, GrownFrom.Point), null, CancellationToken.None);
+            return Assert.Single(grown.Pieces).Size.Y;
+        }
+    }
+}

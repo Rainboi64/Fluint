@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Rendering;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
@@ -16,7 +17,7 @@ using Vector4 = System.Numerics.Vector4;
 
 namespace Fluint.Editor.Map.Ui;
 
-/// <summary>The theme of Fluint, and small helpers, for the parts that still draw with ImGui: menu, tool bar, status bar and dialogs.</summary>
+/// <summary>The theme of Fluint, and small helpers, for the parts that still draw with ImGui: the line at the top and dialogs.</summary>
 /// <remarks>ImGui's own style is set from the same theme for the whole program, so only what is drawn by hand is here.</remarks>
 internal sealed class Theme(ThemeValues values)
 {
@@ -92,16 +93,29 @@ internal sealed class Theme(ThemeValues values)
     /// <summary>The one button of a dialog that most people want.</summary>
     public bool Primary(string text, float width)
     {
-        ImGui.PushStyleColor(ImGuiCol.Button, Vector(Palette.Accent));
-        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Vector(Palette.AccentHover));
-        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Vector(Palette.AccentPressed));
-        ImGui.PushStyleColor(ImGuiCol.Text, Vector(Palette.Backdrop));
+        ImGui.PushStyleColor(ImGuiCol.Button, Vector(Palette.AccentFill));
+        ImGui.PushStyleColor(ImGuiCol.ButtonHovered, Vector(Palette.AccentPressed));
+        ImGui.PushStyleColor(ImGuiCol.ButtonActive, Vector(Palette.AccentFill));
+        ImGui.PushStyleColor(ImGuiCol.Text, Vector(Palette.OnAccentFill));
         var pressed = ImGui.Button(text, new Vector2(width, 30));
         ImGui.PopStyleColor(4);
         return pressed;
     }
 
-    /// <summary>What <see cref="IPanelUi" /> does with an icon, for the buttons of the tool bar.</summary>
+    /// <summary>A field with a list, which looks like that of a panel. It ends with <see cref="ImGui.EndCombo" /> when it is open.</summary>
+    public bool BeginCombo(string id, string shown)
+    {
+        var (at, width, height) = (ImGui.GetCursorScreenPos(), ImGui.CalcItemWidth(), ImGui.GetFrameHeight());
+        var isOpen = ImGui.BeginCombo(id, shown, ImGuiComboFlags.NoArrowButton);
+        if (!isOpen)
+        {
+            Icon(ImGui.GetWindowDrawList(), Icons.Open, at + new Vector2(width - height / 2, height / 2), Color(Palette.Muted), 16);
+        }
+
+        return isOpen;
+    }
+
+    /// <summary>What <see cref="IPanelUi" /> does with an icon, for the line at the top.</summary>
     public static void Icon(ImDrawListPtr list, PanelIcon icon, Vector2 center, uint color, float size = 18)
     {
         foreach (var line in icon.Lines)

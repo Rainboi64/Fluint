@@ -16,7 +16,8 @@ namespace Fluint.Levels.Commands;
 
 // On the caller's thread, because the picture is made by the next frame, and the main thread has to draw it.
 [Command("map-screenshot", "A picture of the editor window as the person sees it, or of one view. It is returned and also kept in the folder \"pictures\" " +
-                           "of the project. For a clean drawing of the level use level-picture.", Access = CommandAccess.Write)]
+                           "of the project. Give a view the look \"materials\" with map-look first, and its picture has only the level in it, without grid, " +
+                           "handles and marks. For a drawing with a grid and coordinates of the level use level-picture.", Access = CommandAccess.Write)]
 [CommandThread(CommandThread.Caller)]
 public sealed class MapScreenshot(LevelWorkspace? workspace = null, IWindowCapture? capture = null, IMainThreadDispatcher? dispatcher = null,
     ILevelViewRenderer? renderer = null, IVirtualFileSystem? project = null) : MapCommand<MapScreenshot.Arguments>(workspace)

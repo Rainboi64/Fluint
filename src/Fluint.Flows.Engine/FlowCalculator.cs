@@ -19,13 +19,14 @@ using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Modularity;
+using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Flows.Engine;
 
 /// <summary>Runs a <see cref="Simulation" /> without objects until nothing happens any more, and gives back what has grown.</summary>
 public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlowGridFactory grids, IFlowScheduler scheduler, IVirtualFileSystem? project = null,
-    IConfigurationManager? configuration = null) : IFlowCalculator, IModuleUser, IDisposable
+    IConfigurationManager? configuration = null, IScriptGrowth? scripts = null) : IFlowCalculator, IModuleUser, IDisposable
 {
     private static readonly TimeSpan ShowEvery = TimeSpan.FromMilliseconds(200);
 
@@ -36,6 +37,11 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
 
     public string FingerprintOf(string path)
     {
+        if (ScriptFiles.IsScript(path))
+        {
+            return Scripts.FingerprintOf(path);
+        }
+
         var types = _flows.Types;
         var seen = new SortedDictionary<string, string>(StringComparer.Ordinal);
         var waiting = new Queue<string>([path]);
@@ -68,11 +74,16 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
 
     public PropertyMap SettingsOf(string path)
     {
-        return _flows.Load(path).Settings;
+        return ScriptFiles.IsScript(path) ? Scripts.SettingsOf(path) : _flows.Load(path).Settings;
     }
 
     public ImmutableArray<StrokeKind> TakesOf(string path)
     {
+        if (ScriptFiles.IsScript(path))
+        {
+            return Scripts.TakesOf(path);
+        }
+
         var takes = _flows.Load(path).Takes;
         return takes.Length > 0 ? takes : [StrokeKind.Point];
     }
@@ -96,7 +107,7 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
             var limits = _flows.LimitsOf(start.Limits);
 
             // A thread of its own: boxes in boxes need a large stack, and one that hangs must not hold up whoever waits for it.
-            new Thread(() => calculation.Run(() => Prepare(start, limits, calculation.Token)), FlowScheduler.StackSize) { IsBackground = true, Name = "Growth" }.Start();
+            new Thread(() => calculation.Run(limits, () => Prepare(start, limits, calculation.Token)), FlowScheduler.StackSize) { IsBackground = true, Name = "Growth" }.Start();
             return calculation.Wait(limits);
         }
         finally
@@ -145,13 +156,20 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
         }
     }
 
-    private Simulation Prepare(FlowGrowth start, FlowLimits limits, CancellationToken stopping)
+    private IScriptGrowth Scripts => scripts ?? throw new LevelEditException("not_loaded", $"This needs {nameof(IScriptGrowth)}, which no loaded module provides.");
+
+    private IFlowGrowing Prepare(FlowGrowth start, FlowLimits limits, CancellationToken stopping)
     {
+        if (start.Script != null || ScriptFiles.IsScript(start.Path))
+        {
+            return Scripts.Prepare(start, limits, stopping);
+        }
+
         var flow = start.Flow ?? _flows.Load(start.Path);
         // Settings that the flow does not have any more are left alone: somebody may be in the middle of changing it.
         flow = flow with { Settings = start.Settings.Where(setting => flow.Settings[setting.Key] != null).Aggregate(flow.Settings, (map, setting) => map.With(setting.Key, setting.Value)) };
         CheckTakes(start, flow.Takes);
-        var plan = _flows.Compile(start.Path.Length == 0 ? null : start.Path, flow, limits, out _, out var problems) ?? throw FlowFinder.Invalid(start.Path, problems);
+        var plan = _flows.Compile(start.Path.Length == 0 ? null : start.Path, flow, limits, [], out var problems) ?? throw FlowProblem.ToException("flow", start.Path, problems);
         if (plan.Grows == null)
         {
             throw new LevelEditException("flow_grows_nothing", $"\"{start.Path}\" has no box that makes a piece of a living object, such as \"piece\".", "Start it on the level with flow-start instead.");
@@ -162,9 +180,8 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
             throw new FlowException(beat.Name, "It is called on every beat of a clock, so the object would never be fully grown.", "Give it a wire that says when.");
         }
 
-        var wanted = start.Cores ?? limits.Cores;
-        var simulation = new Simulation(new World([], []), plan.Flow.Grid is { } grid ? grids.Create(grid) : null, Dice.Mix(0x47524F57, (ulong)start.Seed), limits, scheduler,
-            Math.Clamp(wanted <= 0 ? Environment.ProcessorCount : wanted, 1, 256), stopping) { GrownFrom = start.From, On = start.On };
+        var simulation = new Simulation(new World([], []), plan.Flow.Grid is { } grid ? grids.Create(grid) : null, FlowDice.Mix(0x47524F57, (ulong)start.Seed), limits, scheduler,
+            limits.CoresFor(start.Cores), stopping) { GrownFrom = start.From, On = new FlowSurface(start.On, stopping) };
         simulation.Use(plan);
         return simulation;
     }
@@ -192,12 +209,12 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
     }
 
     /// <summary>Gives every piece a name of its own.</summary>
-    private static ImmutableArray<Piece> Name(List<GrownPiece> grown, Dictionary<string, int>? same)
+    private static ImmutableArray<Piece> Name(IReadOnlyList<GrownPiece> grown, Dictionary<string, int>? same)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         var next = new Dictionary<string, int>(StringComparer.Ordinal);
         var pieces = ImmutableArray.CreateBuilder<Piece>(grown.Count);
-        foreach (var (node, form, prefab, material) in grown)
+        foreach (var (box, form, prefab, material) in grown)
         {
             var name = form.Name.IsEmpty ? "piece" : form.Name.Path;
             var wanted = name;
@@ -212,7 +229,7 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
                 next[wanted] = number;
                 if (same != null)
                 {
-                    same[node.Name] = same.GetValueOrDefault(node.Name) + 1;
+                    same[box] = same.GetValueOrDefault(box) + 1;
                 }
             }
 
@@ -245,7 +262,7 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
         private readonly ManualResetEventSlim _ended = new();
         private FlowGrown? _grown;
         private Exception? _problem;
-        private Simulation? _simulation;
+        private IFlowGrowing? _simulation;
         private long _tickStarted = -1;
 
         public CancellationToken Token => _cancel.Token;
@@ -263,7 +280,7 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
         }
 
         /// <summary>On the thread that calculates.</summary>
-        public void Run(Func<Simulation> prepare)
+        public void Run(FlowLimits limits, Func<IFlowGrowing> prepare)
         {
             try
             {
@@ -273,15 +290,15 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
                 while (simulation.Next != null)
                 {
                     _cancel.Token.ThrowIfCancellationRequested();
-                    if (simulation.Ticks >= simulation.Limits.StepsToGrow)
+                    if (simulation.Ticks >= limits.StepsToGrow)
                     {
-                        throw new FlowException(simulation.Fullest ?? "", $"It was not fully grown after {simulation.Limits.StepsToGrow} steps.",
+                        throw new FlowException(simulation.Fullest ?? "", $"It was not fully grown after {limits.StepsToGrow} steps.",
                             "Something goes around in a circle without end. Let it stop after some rounds, for example with \"calculate\" and \"if\".");
                     }
 
-                    if (_clock.Elapsed.TotalSeconds > simulation.Limits.SecondsToGrow)
+                    if (_clock.Elapsed.TotalSeconds > limits.SecondsToGrow)
                     {
-                        throw new FlowException(simulation.Fullest ?? "", string.Create(CultureInfo.InvariantCulture, $"It was not fully grown after {simulation.Limits.SecondsToGrow} seconds."),
+                        throw new FlowException(simulation.Fullest ?? "", string.Create(CultureInfo.InvariantCulture, $"It was not fully grown after {limits.SecondsToGrow} seconds."),
                             "Let it stop earlier. The limit is in the settings of flows.");
                     }
 
@@ -303,8 +320,7 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
                     "Let the box that sends several spaces give each one a name, for example with Named(\"floor\", 3).", false))])
                 {
                     Wires = simulation.Wires(),
-                    // Sorted, because threads ask in any order.
-                    Asked = [.. simulation.Asked.OrderBy(pair => pair.Key).Select(pair => pair.Value)]
+                    Asked = [.. simulation.Asked]
                 };
             }
             catch (Exception exception)

@@ -282,7 +282,7 @@ public sealed unsafe class ApprovalPromptTests : IDisposable
 
     private static Vector2 RefuseButton()
     {
-        return CenterOf("###approval", new ThemeValues()[ThemeColor.Accent]);
+        return CenterOf("###approval", new ThemeValues()[ThemeColor.AccentFill]);
     }
 
     private static Vector2 AllowButton()

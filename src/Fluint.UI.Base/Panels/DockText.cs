@@ -76,6 +76,8 @@ internal sealed partial class DockText
             {
                 // Exactly one part is the center: it gives and takes the space when the window gets another size.
                 nodes.Append(ReferenceEquals(tabs, largest) ? " CentralNode=1" : "");
+                // With nothing to choose from, a tab would only take space. See PanelHandle for how it is moved then.
+                nodes.Append(tabs.Panels.Count == 1 ? " NoTabBar=1" : "");
                 nodes.Append(CultureInfo.InvariantCulture, $" Selected=0x{(tabs.Panels.Count > 0 ? TabOf(PanelTree.FrontOf(tabs)) : 0):X8}\n");
                 for (var i = 0; i < tabs.Panels.Count; i++)
                 {
@@ -102,8 +104,7 @@ internal sealed partial class DockText
     /// <param name="text">From ImGui.</param>
     /// <param name="panels">Those that are on the screen. ImGui also remembers all others.</param>
     /// <param name="position">The corner of the space for panels.</param>
-    /// <param name="hasHole">Whether there is a docked part without any panel, which nobody can want.</param>
-    public PanelArrangement Read(string text, IReadOnlyCollection<string> panels, Vector2 position, out bool hasHole)
+    public PanelArrangement Read(string text, IReadOnlyCollection<string> panels, Vector2 position)
     {
         var windows = new Dictionary<string, (Vector2 At, Vector2 Size, uint Node, int Order)>();
         var nodes = new List<Match>();
@@ -142,7 +143,6 @@ internal sealed partial class DockText
             }
         }
 
-        var isHoled = false;
         var children = nodes.Where(node => node.Groups["parent"].Success).ToLookup(node => Id(node, "parent"));
         var main = nodes.FirstOrDefault(node => Id(node, "id") == Space) is { } space ? Area(space) : null;
         var floating = new List<PanelFloating>();
@@ -160,7 +160,6 @@ internal sealed partial class DockText
             Add(new PanelTabs([id]), window.At, window.Size);
         }
 
-        hasHole = isHoled;
         return new PanelArrangement(main) { Floating = floating };
 
         void Add(PanelArea area, Vector2 at, Vector2 size)
@@ -174,7 +173,6 @@ internal sealed partial class DockText
             if (children[id].ToList() is not [var one, var two])
             {
                 string[] tabs = [.. windows.Where(window => window.Value.Node == id).OrderBy(window => window.Value.Order).Select(window => window.Key)];
-                isHoled |= tabs.Length == 0;
                 return tabs.Length == 0 ? null
                     : new PanelTabs(tabs, tabs.FirstOrDefault(tab => node.Groups["front"].Success && TabOf(tab) == Id(node, "front")));
             }

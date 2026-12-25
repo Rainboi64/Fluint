@@ -15,6 +15,8 @@ namespace Fluint.SDK.Commands.Base;
 /// <summary>What the commands for the theme share: who asks, and how an answer or a refusal looks.</summary>
 public abstract class ThemeCommand<TArguments>(ITheme theme) : Command<TArguments> where TArguments : class
 {
+    protected ITheme Theme => theme;
+
     protected CommandResult Change(Func<ITheme, string, ThemeChange> change)
     {
         if (theme is null)
@@ -69,21 +71,21 @@ public sealed class ThemeSet(ITheme theme = null) : ThemeCommand<ThemeSet.Argume
             var parts = entry.Split('=', 2);
             if (parts.Length < 2)
             {
-                return CommandResult.Error($"\"{entry}\" is not name=value, for example accent=#ED6AFF.");
+                return CommandResult.Error($"\"{entry}\" is not name=value, for example accent=#B79CF0.");
             }
 
             values.Add(new(parts[0], parts[1]));
         }
 
         return values.Count == 0
-            ? CommandResult.Error("Give at least one name=value, for example accent=#ED6AFF.")
+            ? CommandResult.Error("Give at least one name=value, for example accent=#B79CF0.")
             : Change((all, by) => all.Set(values, by));
     }
 
     public sealed class Arguments
     {
         [Parameter("One or more name=value: a colour as #RRGGBB, a size as one number or as two for across and down. " +
-                   "For example accent=#ED6AFF frame_rounding=0 window_padding=12,12.")]
+                   "For example accent=#B79CF0 frame_rounding=0 window_padding=12,12.")]
         public required string[] Values
         {
             get;
@@ -108,6 +110,29 @@ public sealed class ThemeReset(ITheme theme = null) : ThemeCommand<ThemeReset.Ar
             get;
             init;
         } = [];
+    }
+}
+
+[Command("theme-use", "Gives all of Fluint one of the looks that come with it, such as the one it had before. theme-undo takes it back. Without a name it says which there are.",
+    Access = CommandAccess.Write)]
+public sealed class ThemeUse(ITheme theme = null) : ThemeCommand<ThemeUse.Arguments>(theme)
+{
+    public override CommandResult Run(Arguments arguments)
+    {
+        return arguments.Name.Length > 0 || Theme is null
+            ? Change((all, by) => all.Use(arguments.Name, by))
+            : CommandResult.Ok(new { looks = Theme.Presets.Select(preset => new { preset.Id, preset.Description, used = preset.Is(Theme.Current) }) },
+                string.Join('\n', Theme.Presets.Select(preset => $"{preset.Id,-20} {preset.Description}{(preset.Is(Theme.Current) ? " It is the one in use." : "")}")));
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Which one, for example purple.")]
+        public string Name
+        {
+            get;
+            init;
+        } = "";
     }
 }
 

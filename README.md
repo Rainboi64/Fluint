@@ -51,6 +51,7 @@ Currently these modules include :
 * [``Fluint.Multiplayer``](docs/articles/multiplayer.md) lets people build a level together, for now between programs on one computer.
 * [``Fluint.Networking.Loopback``](docs/articles/networking.md) carries messages between programs on one computer.
 * [``Fluint.Flows.*``](docs/articles/flows.md) are the modules for automata and simulations: an engine, general boxes to build them of, commands, and the [panel](docs/articles/flow-panel.md) to draw them in.
+* [``Fluint.Scripts.*``](docs/articles/scripts.md) are the modules for scripts, the language that will replace flows: a compiler, boxes and commands.
 * [``Fluint.Machines.*``](docs/articles/machines.md) are the modules for mechanisms that run: an exact engine for joints, gears and cables, operations, commands, and what the map editor shows of them.
 * [``Fluint.Growing``](docs/articles/living-things.md) grows objects such as trees from a flow and keeps them alive. [The brush](docs/articles/brush.md) paints with them.
 * [``Fluint.VirtualFileSystem.Base``](docs/articles/project-files.md) is the module through which everything reads and writes the files of a project.
@@ -105,9 +106,11 @@ Every command has an access level: ``Read`` (only looks), ``Write`` (changes the
 ## Theme
 All of Fluint has one theme: named roles for colours (``accent``, ``panel``, ``text``, ``problem``, the axes, ...) and for sizes (``window_padding``, ``frame_rounding``, ...). It is in ``configs/UI/ThemeConfiguration.json`` next to the program. It only has what differs from the defaults, for example ``{ "Version": 2, "Colors": { "Accent": "#800080" }, "Sizes": { "FrameRounding": 4 } }``; the command ``theme`` shows every name with its value and default. Edit that file while Fluint runs and the window follows; a value that makes no sense is reported and does not count.
 
+There are looks to choose: ``lavender``, which is the default, and ``purple``, which was it before. Choosing one replaces every colour and size.
+
 To play with it, open View > Panels > Theme: every colour with a picker and every size with a slider. The window follows while you drag, what you choose is saved, and Undo takes a whole drag back.
 
-The same from the console, or for an AI agent: ``theme`` lists the roles, ``theme-set accent=#800080 window_padding=12,12`` changes some, ``theme-reset accent`` brings back a default, and ``theme-undo`` takes back the last change. It has its own undo because a colour is not part of a level.
+The same from the console, or for an AI agent: ``theme`` lists the roles, ``theme-set accent=#800080 window_padding=12,12`` changes some, ``theme-reset accent`` brings back a default, ``theme-use purple`` chooses a look, and ``theme-undo`` takes back the last change. It has its own undo because a colour is not part of a level.
 
 A module takes ``ITheme`` in its constructor and asks for a role, never for a colour of its own. Whoever keeps something made from the theme compares ``Current.Version`` and makes it again when the number changed.
 

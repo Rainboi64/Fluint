@@ -14,6 +14,7 @@ using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Levels.Commands;
@@ -171,17 +172,17 @@ public sealed class FileRead(LevelWorkspace? workspace = null, IVirtualFileSyste
     }
 }
 
-[Command("file-write", "Writes a text file into the project: .level, .flow, .prefab, .material, .json, .txt, .md or .csv. To change a level, level-edit is safer, and for a material material-set. " +
+[Command("file-write", "Writes a text file into the project: .level, .flow, .script, .prefab, .material, .json, .txt, .md or .csv. To change a level, level-edit is safer, and for a material material-set. " +
                        "What was there before goes to the trash.", Access = CommandAccess.Write)]
 public sealed class FileWrite(LevelWorkspace? workspace = null, IVirtualFileSystem? project = null, ILevelDocuments? documents = null, IMaterials? materials = null,
-    IFlowRunner? flows = null)
+    IFlowRunner? flows = null, IScriptRunner? scripts = null)
     : FileCommand<FileWrite.Arguments>(workspace, project)
 {
     private const int MostCharacters = 5_000_000;
 
-    // Data only. A script or a library with a harmless name could be started by a person or by another program later.
+    // Data only: a .script is a drawing that only Fluint can run. A program or a library with a harmless name could be started by a person or by another program later.
     private static readonly string[] Endings =
-        [LevelFiles.Extension, LevelFiles.PrefabExtension, FlowFiles.Extension, MaterialFiles.Extension, ".json", ".txt", ".md", ".csv"];
+        [LevelFiles.Extension, LevelFiles.PrefabExtension, FlowFiles.Extension, ScriptFiles.Extension, MaterialFiles.Extension, ".json", ".txt", ".md", ".csv"];
 
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -228,7 +229,7 @@ public sealed class FileWrite(LevelWorkspace? workspace = null, IVirtualFileSyst
 
         if (ProblemOf(path) is { } problem)
         {
-            notes.Add($"But it cannot be {(FlowFiles.IsFlow(path) ? "run" : "opened")}: {problem}");
+            notes.Add($"But it cannot be {(FlowFiles.CanGrow(path) ? "run" : "opened")}: {problem}");
         }
 
         if (MaterialFiles.NameOf(path) is { } material)
@@ -253,7 +254,8 @@ public sealed class FileWrite(LevelWorkspace? workspace = null, IVirtualFileSyst
                 documents?.Open(path);
             }
 
-            return FlowFiles.IsFlow(path) && flows?.Check(path).FirstOrDefault(problem => problem.IsError) is { } problem
+            var problems = FlowFiles.IsFlow(path) ? flows?.Check(path) : ScriptFiles.IsScript(path) ? scripts?.Check(path) : null;
+            return problems?.FirstOrDefault(problem => problem.IsError) is { } problem
                 ? $"{(problem.Box.Length > 0 ? $"{problem.Box}: " : "")}{problem.Message}"
                 : null;
         }

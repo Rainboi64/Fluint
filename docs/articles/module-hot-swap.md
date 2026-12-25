@@ -49,9 +49,9 @@ module-ask    My.SpiralStairs 1 "Adds a tool that draws spiral stairs"
 module-answer 1                                        waiting, refused and why, or how it went
 ```
 
-`module-ask` puts a button in the menu bar of the map editor. Click it to see who asks, what they say the module does, and
+`module-ask` puts a button in the line at the top of the map editor. Click it to see who asks, what they say the module does, and
 which lines differ from the version in use. Nothing opens by itself, so the question cannot take a click or a key that was
-meant for your level. **Allow** tries the version in a separate process and swaps it in; **Undo** stays in the menu bar
+meant for your level. **Allow** tries the version in a separate process and swaps it in; **Undo** stays in the line at the top
 until you choose **Keep it**, and goes back to exactly what was there before.
 
 * A yes is good for one version and one run. If the source or the built files change after the question, nothing runs and
@@ -72,8 +72,8 @@ until you choose **Keep it**, and goes back to exactly what was there before.
   an agent's module before you do that.
 * A version you allowed is loaded again at the next start with the same `--hotswap` folder, like every swapped version.
 
-A tool for the map editor is a class that implements `IMapTool`. It appears in the tool bar when it is swapped in. If it is
-taken away or throws while it is in use, the editor changes to the select tool, and a failure is shown in the status bar. A tool that builds a shape in a box also
+A tool for the map editor is a class that implements `IMapTool`. It appears in the menu Tools when it is swapped in. If it is
+taken away or throws while it is in use, the editor changes to the select tool, and a failure is shown in the line at the bottom. A tool that builds a shape in a box also
 implements `IShapeBuilder`, and the panel Details then shows the shape's settings. [Panels](panels.md), workspaces and [looks for the views](view-looks.md) are modules too.
 
 Other actions that need a person's yes can use the same question: see `IApprovalRequests`.

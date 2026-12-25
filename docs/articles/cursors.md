@@ -9,7 +9,7 @@ An agent that works in the level has a cursor like a person. You see where it is
 - **What it changed glows** in its colour for a moment.
 - **Colours** are chosen so that nobody looks like your own selection or like what you are building, also after you change the theme.
 
-The names are at the right end of the menu bar. Click them to follow an agent in the 3D view, or to hide all of this. Following stops as soon as you move that camera. An agent cannot turn it on.
+The names are at the right end of the line at the top. Click them to follow an agent in the 3D view, or to hide all of this. Following stops as soon as you move that camera. An agent cannot turn it on.
 
 None of this is in the level file or in the undo history, and it does not mark the level as changed.
 

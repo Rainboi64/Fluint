@@ -1,10 +1,10 @@
 # Edit mode
 
-Edit mode works on the corners, edges and faces of **one block**. Select a block and press **Tab**, or use Edit in the tool bar
+Edit mode works on the corners, edges and faces of **one block**. Select a block and press **Tab**, or use Edit > Edit mode in the menu
 or the menu. The rest of the level fades and cannot be clicked. The views get a coloured frame and say which block is open.
 Tab again leaves, and so does Esc when nothing is under way. The panels stay where they are.
 
-With nothing, with several objects, with a group, an entity or a hidden block selected, the status bar says why it does not
+With nothing, with several objects, with a group, an entity or a hidden block selected, the line at the bottom says why it does not
 open, and nothing else happens.
 
 | Key | |
@@ -23,7 +23,7 @@ open, and nothing else happens.
 A corner or a line can be dragged at once. The area of a face has to be picked first, because a drag that begins on it is
 otherwise a box. Deleting, duplicating, grouping and hiding are for whole objects and refused.
 
-G, R, S, E and I are also in the tool bar and in the menu Edit. Each time is one undo step. A bent face stays one face; only `triangulate_faces` cuts it.
+G, R, S, E and I are also in the menu Edit. Each time is one undo step. A bent face stays one face; only `triangulate_faces` cuts it.
 
 ## Inside of a group
 
@@ -61,7 +61,7 @@ screen is out. **I** works the same way: the further the mouse goes, whichever w
 - **New faces have the material and texture settings of the face they grew from.** That face keeps its id. A bent face stays one
   face.
 - **I insets each picked face on its own**, also when they touch.
-- E and I need faces. A block is closed, so a corner or an edge alone cannot come out of it, and the status bar says so.
+- E and I need faces. A block is closed, so a corner or an edge alone cannot come out of it, and the line at the bottom says so.
 - Pushing in a whole side, or pulling out a face beside a wall, is refused: the new sides would lie on the old ones. G moves
   the face instead. For a pit, press I first and then E with the inner face.
 
@@ -125,7 +125,7 @@ map-edit --elements edges --pick 0-1 4-5 --add
 map-edit --leave
 ```
 
-`level-describe crate --geometry` gives the ids. The status bar says who did what, with a button to take it back, and each change is one step in the
+`level-describe crate --geometry` gives the ids. The line at the bottom says who did what, with a button to take it back, and each change is one step in the
 undo history of the person. While the person is dragging, the command answers `busy`. To change a level without showing it,
 use `level-edit` with `move_elements`, `rotate_elements`, `scale_elements`, `extrude_faces` or `inset_faces`.
 
@@ -144,7 +144,7 @@ The block tool (**B**) builds with the mouse. It is not a part of Edit mode, but
 | double click a face, in 3D | pulls that face out, or pushes it in |
 
 Points go to the grid, and to earlier points and corners of the face they are nearly in line with; a thin line then shows to which.
-Cmd/Ctrl switches both off. A shape that crosses itself or has no area stays open, and the status bar says why.
+Cmd/Ctrl switches both off. A shape that crosses itself or has no area stays open, and the line at the bottom says why.
 
 **On a block**, in every view, the shape lies on the surface under the mouse: the top, a wall, a slope. In a flat view that is the nearest
 surface facing you, and what counts is what the shape begins over. Then it is pulled, without a button:
@@ -159,7 +159,7 @@ A flat view cannot show the depth, so there the mouse does not change it, only s
 step, in a thin block with half of its thickness, and after that like the last time. A shape that reaches over the edge of the block cuts what
 there is of it.
 
-Some things cannot be cut: copies of prefabs, what has grown, and nothing can be cut in a shape such as stairs. Then the status bar says why,
+Some things cannot be cut: copies of prefabs, what has grown, and nothing can be cut in a shape such as stairs. Then the line at the bottom says why,
 and nothing is built instead.
 
 **On the ground in 3D** the shape is pulled up, or below the ground: `0.5 m down`.
@@ -196,7 +196,7 @@ A tool that makes something scrolling can change says so with `TakesScroll`, onl
 `IMapContext.Scroll`. `GiveUp` is asked when the right button was clicked. For one number that follows the mouse there is `BeginAmount`, which
 does all of that by itself. Give it a `Start` when it should show something in a view that looks along the direction, and a `Hint` that says what more and less mean.
 
-A tool for Edit mode is an `IMapTool` with `IsForElements`. It is in the tool bar only there, and can be
+A tool for Edit mode is an `IMapTool` with `IsForElements`. It is in the menu Tools only there, and can be
 [swapped in](module-hot-swap.md) while Fluint runs. The editor draws the block and what is picked. This one moves a face
 outwards by one grid step with a click:
 

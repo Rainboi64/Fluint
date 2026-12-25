@@ -18,14 +18,15 @@ namespace Fluint.Layer.Levels.Looks;
 /// <remarks>
 ///     <para>
 ///         <see cref="Draw" /> says which passes make the picture, and the editor carries them out afterwards. So it is quick, never talks
-///         to the graphics card, and when it fails nothing has been drawn: the view shows <see cref="ViewLooks.Materials" /> and says why.
+///         to the graphics card, and when it fails nothing has been drawn: the view shows <see cref="ViewLooks.Plain" /> and says why.
 ///     </para>
 ///     <para>
 ///         It is only called when the picture has to be drawn again, once for the level, and once more for the group or block that the
 ///         person is inside of, over the faded rest. It must not remember anything about a view: several views can have the same look.
 ///     </para>
 ///     <para>
-///         The selection, the grid, handles and everything else that belongs to working are drawn over it, the same way for every look.
+///         The selection, the grid, handles and everything else that belongs to working are drawn over it, the same way for every look,
+///         unless it is a finished picture: see <see cref="ViewLookAttribute.IsFinished" />.
 ///     </para>
 /// </remarks>
 [Initialization(InitializationMethod.Instanced)]
@@ -53,6 +54,24 @@ public sealed class ViewLookAttribute(string name, string title, int order) : At
         get;
         init;
     } = "";
+
+    /// <summary>
+    ///     Whether it shows the level as somebody would see it who does not work on it. Nothing is drawn over it then: no grid, no selection, no
+    ///     handles, no marks of lights and other points, and blocks that mean something to the game have their own materials. The mouse only
+    ///     moves the camera there. Whoever draws or reacts in a view asks <see cref="IMapContext.IsFinished" />.
+    /// </summary>
+    public bool IsFinished
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Whether it is the look for working on what has no shape of its own, such as joints. Marks for that stand out in it, and are quiet in all others.</summary>
+    public bool HasClearMarks
+    {
+        get;
+        init;
+    }
 }
 
 /// <summary>A look that can be chosen.</summary>
@@ -64,16 +83,22 @@ public sealed record ViewLookEntry(ViewLookAttribute About, IViewLook Look)
 /// <summary>What everybody has to know about the looks there are.</summary>
 public static class ViewLooks
 {
-    /// <summary>The look that is always there, and that a view falls back to.</summary>
+    /// <summary>The finished picture. It is always there.</summary>
     public const string Materials = "materials";
+
+    /// <summary>The look the 3D view begins with.</summary>
+    public const string Spatial = "sketch";
 
     /// <summary>The look the flat views begin with.</summary>
     public const string Lines = "lines";
 
+    /// <summary>What a view shows when its own look is missing or broken: the materials with lines, to work on. It is no look of its own, so nobody can choose it.</summary>
+    public const string Plain = "plain";
+
     /// <summary>The look of a view in which nobody has chosen one.</summary>
     public static string DefaultOf(LevelView view)
     {
-        return view == LevelView.Perspective ? Materials : Lines;
+        return view == LevelView.Perspective ? Spatial : Lines;
     }
 
     /// <summary>All looks among some modules, in the order of the list. When two have the same name, the later module replaces the earlier one.</summary>

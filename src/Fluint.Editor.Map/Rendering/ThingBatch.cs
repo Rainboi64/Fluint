@@ -24,7 +24,7 @@ internal enum ThingLook
     /// <summary>From their material, in the light of the 3D view.</summary>
     Materials,
 
-    /// <summary>All the same, in that light.</summary>
+    /// <summary>All the same, in that light. For what means something to the game.</summary>
     Shaded,
 
     /// <summary>All the same, as it is.</summary>
@@ -120,13 +120,13 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory, boo
         _free.Clear();
     }
 
-    /// <summary>The numbers of the materials that are drawn as what they are.</summary>
+    /// <summary>The numbers of the materials that are drawn as what they are, at least in a finished picture.</summary>
     public void AddMaterials(HashSet<int> materials)
     {
         var shapes = new HashSet<StoredShape>(ReferenceEqualityComparer.Instance);
         foreach (var (thing, stored, isUsed) in _things)
         {
-            if (isUsed && thing.Look == ThingLook.Materials && shapes.Add(stored))
+            if (isUsed && thing.Look != ThingLook.Plain && shapes.Add(stored))
             {
                 materials.UnionWith(stored.Materials);
             }
@@ -152,7 +152,8 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory, boo
     /// <param name="fades">Whether short lines far away are not drawn.</param>
     /// <param name="withAll">Whether <see cref="DrawAllFaces" /> will be used.</param>
     /// <param name="withLines">Whether lines are drawn at all.</param>
-    public void Look(in ViewCut cut, IReadOnlyList<bool> hasImage, bool withFaces, bool fades, bool withAll = false, bool withLines = true)
+    /// <param name="isFinished">Whether it is a finished picture, in which <see cref="ThingLook.Shaded" /> is the same as <see cref="ThingLook.Materials" />.</param>
+    public void Look(in ViewCut cut, IReadOnlyList<bool> hasImage, bool withFaces, bool fades, bool withAll = false, bool withLines = true, bool isFinished = false)
     {
         Seen = 0;
         foreach (var lists in (PageLists[])[_faceBoxes, _faceTriangles, _allBoxes, _allTriangles, _lineBoxes, _lineEdges])
@@ -194,7 +195,8 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory, boo
             }
 
             var withImage = 0ul;
-            for (var place = 0; item.Thing.Look == ThingLook.Materials && place < item.Stored.Materials.Length; place++)
+            var isItself = item.Thing.Look == ThingLook.Materials || (isFinished && item.Thing.Look == ThingLook.Shaded);
+            for (var place = 0; isItself && place < item.Stored.Materials.Length; place++)
             {
                 if (hasImage[item.Stored.Materials[place]])
                 {

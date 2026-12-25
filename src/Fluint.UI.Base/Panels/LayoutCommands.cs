@@ -101,6 +101,11 @@ public abstract class LayoutCommand<TArguments>(IPanelLayout layout, IPanelHost 
             data["alone"] = alone;
         }
 
+        if (layout.Glimpse.OnlyViews)
+        {
+            data["only_views"] = true;
+        }
+
         data["closed"] = host.Panels.Where(panel => !panel.IsOverlay && !open.Any(id => PanelId.PanelOf(id) == panel.Id)).Select(panel => panel.Id).ToList();
         return data;
     }
@@ -241,6 +246,27 @@ public sealed class LayoutUndoCommand(IPanelLayout layout, IPanelHost host) : La
     protected override CommandResult Answer(NoArguments arguments)
     {
         return Change(Layout.Undo);
+    }
+}
+
+[Command("layout-only-views", "Hides all panels that are not views, or shows them again where they were. The layout itself stays as it is. The screen belongs to " +
+                              "the person: do it only when they asked for it.", Access = CommandAccess.Write)]
+public sealed class LayoutOnlyViewsCommand(IPanelLayout layout, IPanelHost host) : LayoutCommand<LayoutOnlyViewsCommand.Arguments>(layout, host)
+{
+    protected override CommandResult Answer(Arguments arguments)
+    {
+        Layout.Glimpse = Layout.Glimpse with { OnlyViews = arguments.On ?? !Layout.Glimpse.OnlyViews };
+        return CommandResult.Ok(Describe(), Layout.Glimpse.OnlyViews ? "Only the views are on the screen." : "All panels are back.");
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("true for only the views, false for everything. Without it, the other one than now.")]
+        public bool? On
+        {
+            get;
+            init;
+        }
     }
 }
 

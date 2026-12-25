@@ -18,7 +18,7 @@ namespace Fluint.Layer.Levels.Map;
 
 /// <summary>
 ///     Something the mouse does in the views of the map editor: select, draw a block. Every class that implements this is
-///     found by the module scan and gets a button in the tool bar.
+///     found by the module scan and gets a place in the menu Tools.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -57,13 +57,13 @@ public interface IMapTool : IModule
         get;
     }
 
-    /// <summary>For the tool bar.</summary>
+    /// <summary>For the menu.</summary>
     string Title
     {
         get;
     }
 
-    /// <summary>For the tool bar. Without one, the first letter of the title stands for it.</summary>
+    /// <summary>For the menu. Without one, the first letter of the title stands for it.</summary>
     PanelIcon? Icon => null;
 
     /// <summary>
@@ -75,25 +75,25 @@ public interface IMapTool : IModule
         get;
     }
 
-    /// <summary>Its place in the tool bar, smallest first.</summary>
+    /// <summary>Its place in the menu Tools, smallest first.</summary>
     int Order
     {
         get;
     }
 
     /// <summary>
-    ///     Whether it belongs to Edit mode: it is in the tool bar, and its key works, only there. All others are there
+    ///     Whether it belongs to Edit mode: it is in the menu Tools, and its key works, only there. All others are there
     ///     only outside of it.
     /// </summary>
     bool IsForElements => false;
 
-    /// <summary>What can be done right now, for the status bar.</summary>
+    /// <summary>What can be done right now, for the line at the bottom.</summary>
     string Hint(IMapContext context);
 
     /// <summary>Reacts to one frame of input.</summary>
     void Update(IMapContext context, InputFrame input);
 
-    /// <summary>Draws over one view. Called for every visible view; <see cref="IMapPainter.View" /> says which.</summary>
+    /// <summary>Draws over one view. Called for every visible view that is no finished picture; <see cref="IMapPainter.View" /> says which.</summary>
     void Draw(IMapContext context, IMapPainter painter);
 
     /// <summary>Stops what it is doing, because another tool was chosen or another level is shown.</summary>
@@ -161,6 +161,16 @@ public interface IMapContext
     {
         get;
     }
+
+    /// <summary>
+    ///     Whether a view shows a finished picture, see <see cref="Looks.ViewLookAttribute.IsFinished" />. Nothing is drawn over it and nothing in it
+    ///     can be clicked or dragged. The editor asks this before it calls a tool, so only somebody who draws into other views than the one with
+    ///     the mouse has to ask as well.
+    /// </summary>
+    bool IsFinished(string view);
+
+    /// <summary>Whether marks for what has no shape of its own, such as joints, should stand out in a view. See <see cref="Looks.ViewLookAttribute.HasClearMarks" />.</summary>
+    bool HasClearMarks(string view);
 
     /// <summary>The distance between two places the mouse can put something, in metres; 0 while snapping is off.</summary>
     float GridStep
@@ -257,14 +267,14 @@ public interface IMapContext
 
     /// <summary>
     ///     Runs a request for the person at the screen. The numbers are taken as they are, because the tool has snapped
-    ///     them already. Null when it cannot be done; the reason is then shown in the status bar.
+    ///     them already. Null when it cannot be done; the reason is then shown in the line at the bottom.
     /// </summary>
     EditResult? Execute(object request);
 
     /// <summary>Like <see cref="Execute" />, for operations written as JSON.</summary>
     EditResult? ExecuteJson(string json);
 
-    /// <summary>Shows a sentence in the status bar for a few seconds.</summary>
+    /// <summary>Shows a sentence in the line at the bottom for a few seconds.</summary>
     void Say(string message, bool isProblem = false);
 }
 
