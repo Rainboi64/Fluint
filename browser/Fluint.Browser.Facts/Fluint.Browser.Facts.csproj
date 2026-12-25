@@ -8,7 +8,12 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <WasmBuildNative>true</WasmBuildNative>
         <InvariantGlobalization>true</InvariantGlobalization>
-        <PublishTrimmed>false</PublishTrimmed>
+        <!-- Leaves out what nobody uses of .NET itself, which compiling ahead asks for. Fluint and its libraries stay whole: modules are found
+             by looking through them. -->
+        <PublishTrimmed>true</PublishTrimmed>
+        <TrimMode>partial</TrimMode>
+        <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+        <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
         <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     </PropertyGroup>
 

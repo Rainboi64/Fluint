@@ -1,11 +1,11 @@
 #!/bin/sh
 # Builds Fluint as a page and shows it on this computer only: http://127.0.0.1:47400
 #   browser/run.sh                    quick to build, slow to run: the code is interpreted
-#   browser/run.sh --aot              slow to build, quick to run: the code is compiled to WebAssembly
+#   browser/run.sh --aot              takes minutes to build, quicker to run: the code is compiled to WebAssembly
 #   browser/run.sh --port 47401       another port
 #   browser/run.sh --build-only       without a server
 #
-# The browser needs the wasm-tools workload of .NET. So that nothing else is touched, it belongs into a copy of .NET:
+# The browser needs the wasm-tools workload of .NET, about 400 MB. So that nothing else is touched, it belongs into a copy of .NET:
 #   cp -R ~/.dotnet ~/.dotnet-browser
 #   DOTNET_ROOT=~/.dotnet-browser ~/.dotnet-browser/dotnet workload install wasm-tools
 # FLUINT_BROWSER_DOTNET names another folder.
@@ -30,6 +30,9 @@ if [ ! -x "$DOTNET_ROOT/dotnet" ]; then
 fi
 
 out="$PWD/../output/browser/$([ $aot = true ] && echo aot || echo interpreted)"
+# Files have other names in every build. And the SDK neither notices every change to native code nor that a build with --aot has left DLLs
+# without their code behind. So both folders begin empty.
+rm -rf "$out" Fluint.Browser/obj/Release
 "$DOTNET_ROOT/dotnet" publish Fluint.Browser -c Release -nologo -v quiet -p:RunAOTCompilation=$aot -o "$out"
 echo "Built into $out/wwwroot"
 [ $serve = false ] || exec python3 serve.py "$out/wwwroot" "$port"

@@ -11,8 +11,12 @@
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <WasmBuildNative>true</WasmBuildNative>
         <InvariantGlobalization>true</InvariantGlobalization>
-        <!-- Modules are found by looking through DLLs, so the linker cannot know what is used. -->
-        <PublishTrimmed>false</PublishTrimmed>
+        <!-- Leaves out what nobody uses of .NET itself, which compiling ahead asks for. Fluint and its libraries stay whole: modules are found
+             by looking through them. -->
+        <PublishTrimmed>true</PublishTrimmed>
+        <TrimMode>partial</TrimMode>
+        <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+        <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
     </PropertyGroup>
 
     <Import Project="..\WebGL.props"/>
@@ -43,6 +47,7 @@
             <ModuleFile Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll' and $([System.String]::Copy('%(Filename)').StartsWith('Fluint.')) and '%(Filename)' != 'Fluint.Layer'"/>
             <ShaderFile Include="..\..\src\Fluint.Graphics.API.Common\shaders\*.glsl"/>
             <ProjectFile Include="project\**\*"/>
+            <ProjectFile Include="..\..\samples\materials\**\brick.*;..\..\samples\materials\**\planks.*"/>
         </ItemGroup>
         <RemoveDir Directories="$(FilesFolder)"/>
         <Copy SourceFiles="@(ModuleFile)" DestinationFolder="$(FilesFolder)base"/>

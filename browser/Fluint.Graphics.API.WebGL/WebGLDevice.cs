@@ -54,6 +54,9 @@ public sealed class WebGLDevice(ModulePacket packet) : GLDevice(packet)
 
     public override string GlslPrelude => Prelude;
 
+    // The page waits for another process to answer, which took half of the time of a frame. Browsers write every error into their console by themselves.
+    public override bool ChecksEveryPass => ValidateEveryCommand;
+
     public override void AttachSurface(IWindowSurface surface)
     {
         if (!WebGLCalls.TryCreateContext("#canvas"))

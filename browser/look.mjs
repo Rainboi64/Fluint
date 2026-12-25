@@ -75,7 +75,12 @@ try {
     });
     hearing.set('Log.entryAdded', ({ entry }) => entry.url?.endsWith('/favicon.ico') || console.log(`[${entry.level}] ${entry.text} ${entry.url ?? ''}`));
 
-    await Promise.all([page('Runtime.enable'), page('Log.enable'), page('Page.enable')]);
+    // The threads of a page are programs of their own, and speak for themselves.
+    hearing.set('Target.attachedToTarget', ({ sessionId: worker }) => {
+        send('Runtime.enable', {}, worker).catch(() => { });
+        send('Log.enable', {}, worker).catch(() => { });
+    });
+    await Promise.all([page('Runtime.enable'), page('Log.enable'), page('Page.enable'), page('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true })]);
     await page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     await page('Page.navigate', { url: address });
     if (!await Promise.race([said, new Promise(done => setTimeout(done, patience, false).unref())])) {

@@ -106,7 +106,9 @@ public sealed class ModuleLoader
             }
 
             var (level, reason) = GetLevel(file);
-            var module = level == SwapLevel.Live
+            // In a page a room of its own has no use, because .NET cannot throw it away there. And it costs: what is loaded from memory is
+            // interpreted, also when the program has the same code compiled ahead.
+            var module = level == SwapLevel.Live && !OperatingSystem.IsBrowser()
                 ? LoadIsolated(file, 0, reason)
                 : new LoadedModule(file.Name, level, reason, 0, Assembly.LoadFrom(path), null);
 

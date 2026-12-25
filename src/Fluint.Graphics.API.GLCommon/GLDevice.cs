@@ -118,6 +118,11 @@ public abstract class GLDevice : GraphicsDeviceBase
     }
 
     /// <summary>
+    ///     Whether an error is thrown at the end of the pass that made it. Everywhere except where asking takes long.
+    /// </summary>
+    public virtual bool ChecksEveryPass => true;
+
+    /// <summary>
     ///     The device behind the <see cref="IGraphicsDevice" /> the module system handed out, or a clear error when
     ///     OpenGL code is running without an OpenGL backend.
     /// </summary>

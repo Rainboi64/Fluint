@@ -7,6 +7,7 @@ try {
     runtime.setModuleImports('fluint.window', pageWindow);
     runtime.setModuleImports('fluint.page', {
         address: () => document.baseURI,
+        look: () => new URLSearchParams(location.search).get('look') ?? '',
         firstPicture: () => {
             note.remove();
             window.fluintFirstPicture = performance.now();

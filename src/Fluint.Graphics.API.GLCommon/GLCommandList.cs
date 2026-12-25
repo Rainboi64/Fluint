@@ -38,7 +38,10 @@ public sealed class GLCommandList : CommandRecorder
 
     protected override void Replay(ReadOnlySpan<Command> commands)
     {
-        _device.DiscardStaleErrors();
+        if (_device.ChecksEveryPass)
+        {
+            _device.DiscardStaleErrors();
+        }
 
         Array.Clear(_constantBuffers);
         _depthStencil = null;
@@ -60,7 +63,15 @@ public sealed class GLCommandList : CommandRecorder
             }
         }
 
-        _device.ThrowOnError($"pass '{_passName}'");
+        CheckPass();
+    }
+
+    private void CheckPass()
+    {
+        if (_device.ChecksEveryPass)
+        {
+            _device.ThrowOnError($"pass '{_passName}'");
+        }
     }
 
     private void Execute(in Command command)
@@ -73,7 +84,7 @@ public sealed class GLCommandList : CommandRecorder
 
             case CommandType.End:
                 // One check per pass keeps the cost negligible and still names the pass that went wrong.
-                _device.ThrowOnError($"pass '{_passName}'");
+                CheckPass();
                 break;
 
             case CommandType.SetPipeline:

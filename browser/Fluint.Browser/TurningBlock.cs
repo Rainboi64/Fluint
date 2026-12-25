@@ -11,6 +11,7 @@ using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Windowing;
@@ -23,6 +24,7 @@ internal sealed class TurningBlock(IGraphicsFactory factory, ILevelPicture pictu
     private const float DegreesPerSecond = 40;
 
     private readonly long _began = Stopwatch.GetTimestamp();
+    private readonly string _look = Page.Look() is { Length: > 0 } look ? look : ViewLooks.Materials;
     private LevelDocument? _level;
     private Entity _block;
     private PictureOnScreen? _screen;
@@ -55,7 +57,7 @@ internal sealed class TurningBlock(IGraphicsFactory factory, ILevelPicture pictu
 
         var size = new Vector2(_window!.Size.X, _window.Size.Y);
         var view = new MapView(LevelView.Perspective, new LevelCamera(new Vector3(2.6f, 2.5f, 3.4f), new Vector3(0, 0.75f, 0), 40), size, "page");
-        _screen!.Show(picture.Draw(_level, view, _window.ScaleRate), size * _window.ScaleRate);
+        _screen!.Show(picture.Draw(_level, view, _window.ScaleRate, _look), size * _window.ScaleRate);
         if (++_frames is 1)
         {
             Page.FirstPicture();
