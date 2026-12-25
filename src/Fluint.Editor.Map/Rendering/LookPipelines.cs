@@ -11,6 +11,7 @@ using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels.Looks;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
 
@@ -28,6 +29,10 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
     private readonly Dictionary<(string Pixel, LookBlend Blend, LookDepth Depth, LookFaces Which, bool IsFinished), (PipelineSet Set, Shader Pixel)> _sets = [];
     private readonly Dictionary<object, IDisposable> _shared = [];
     private readonly Dictionary<(string Pass, LookBlend Blend, LookDepth Depth, LookFaces Which, bool IsFinished, string Script), ScriptSet> _scripts = [];
+
+    // The same as above for who asks in every frame: comparing the texts would cost more than drawing. Forgotten whenever something changes.
+    private readonly Dictionary<(ByReference Pass, bool IsFinished, ByReference Script), ScriptSet> _found = [];
+    private bool _isChanged;
 
     // Scripts that are compiled at the same time.
     private const int Workers = 2;
@@ -130,25 +135,41 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
     /// <param name="depth">The same for the depth.</param>
     public PipelineSet? Of(FacePass pass, bool isFinished, ScriptShader script, IReadOnlyList<TextureView> colors, TextureView? depth)
     {
+        var asked = (new ByReference(pass), isFinished, new ByReference(script));
+        if (_found.TryGetValue(asked, out var made))
+        {
+            return made.Set;
+        }
+
         var key = (LookShaders.PixelOf(pass), pass.Blend, pass.Test, pass.Which, isFinished, script.Text);
-        if (!_scripts.TryGetValue(key, out var made))
+        if (!_scripts.TryGetValue(key, out made))
         {
             _scripts.Add(key, made = new ScriptSet(PartsOf(pass, isFinished), LookShaders.PixelOf(pass, script), script.Text, [.. colors], depth));
+            _isChanged = true;
             Start();
         }
 
+        _found.Add(asked, made);
         return made.Set;
     }
 
-    /// <summary>Takes over what was compiled and begins with the next. Call it once per frame.</summary>
-    /// <param name="used">The texts of the scripts that are still drawn.</param>
-    public void Follow(IReadOnlySet<string> used)
+    /// <summary>Something is drawn with other scripts than before, so some may not be needed any more.</summary>
+    public void Notice()
     {
-        if (_scripts.Count == 0)
+        _isChanged = true;
+    }
+
+    /// <summary>Takes over what was compiled and begins with the next. Call it once per frame.</summary>
+    /// <param name="versions">The scripts that are still drawn. Only asked for when something has changed.</param>
+    public void Follow(IEnumerable<MaterialScript> versions)
+    {
+        if (_scripts.Count == 0 || !_isChanged)
         {
             return;
         }
 
+        _found.Clear();
+        var used = versions.Select(script => script.Shader.Text).ToHashSet();
         foreach (var (key, script) in _scripts.ToList())
         {
             if (script is { Work.IsCompleted: true })
@@ -169,6 +190,7 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
         }
 
         Start();
+        _isChanged = _scripts.Values.Any(script => script.Work != null);
     }
 
     // Beside the window where the backend allows it. Otherwise one in each frame, so that the window goes on in between.
@@ -203,6 +225,7 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
         }
 
         _scripts.Clear();
+        _found.Clear();
         foreach (var (set, pixel) in _sets.Values)
         {
             foreach (var pipeline in (IPipeline?[])[set.Hand, set.Boxes, set.Others])
@@ -327,6 +350,27 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
 
             _made.Clear();
             (_compiled, Set) = (null, null);
+        }
+    }
+
+    // Records are the same when all their values are. Here only the very same one is meant, which is quick to see.
+    private readonly struct ByReference(object of) : IEquatable<ByReference>
+    {
+        private readonly object _of = of;
+
+        public bool Equals(ByReference other)
+        {
+            return ReferenceEquals(_of, other._of);
+        }
+
+        public override bool Equals(object? other)
+        {
+            return other is ByReference reference && Equals(reference);
+        }
+
+        public override int GetHashCode()
+        {
+            return RuntimeHelpers.GetHashCode(_of);
         }
     }
 

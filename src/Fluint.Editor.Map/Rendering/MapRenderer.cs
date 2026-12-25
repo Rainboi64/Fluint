@@ -94,6 +94,7 @@ internal sealed class MapRenderer : IDisposable
     private IReadOnlyList<ViewLookEntry>? _knownLooks;
     private int _sceneVersion = -1;
     private int _motions = -1;
+    private int _texturesVersion;
     private readonly List<(SceneObject Item, int Place)> _insideMoving = [];
 
     public MapRenderer(IGraphicsFactory factory, IMaterialPalette materials, Palette palette, IMaterialImages? images = null, IMaterials? library = null, ILevelLights? lights = null, IMaterialScripts? scripts = null)
@@ -233,7 +234,13 @@ internal sealed class MapRenderer : IDisposable
         FollowLooks();
         _geometry.Update(scene, palette);
         _light.Update(scene);
-        _lookPipelines.Follow(_textures.Scripts.SelectMany(script => script.Versions).Select(script => script.Shader.Text).ToHashSet());
+        if (_textures.Version != _texturesVersion)
+        {
+            _texturesVersion = _textures.Version;
+            _lookPipelines.Notice();
+        }
+
+        _lookPipelines.Follow(_textures.Scripts.SelectMany(script => script.Versions));
         var key = $"{palette.Version}|{scene.MaterialVersion}|{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}|{piece}|{inside}{(edited is { } now ? $"|{now.Block.Id}:{string.Join(',', now.Picked.Picked)}|{now.Picked.Editing}|{string.Join(',', now.Hovered)}" : "")}";
         if (scene.Version == _sceneVersion && key == _highlightsOf)
         {
@@ -956,6 +963,8 @@ internal sealed class MapRenderer : IDisposable
             Hand(none, batch => batch.DrawAll(_commands), part.Blocks.Select(blocks => blocks.Plain));
             part.Things.DrawFaces(_commands, () => Things(set.Boxes, of, none), () => Things(set.Others, of, none));
             var usual = (Set: set, Begin: begin);
+            Action<IPipeline>? moving = null;
+            (TextureView[] Colors, TextureView? Depth)? into = null;
             foreach (var material in _geometry.SkinMaterials)
             {
                 var texture = _textures.Of(material);
@@ -991,7 +1000,7 @@ internal sealed class MapRenderer : IDisposable
             // The newest version that is ready. When none ever was, the colour that it has on the whole.
             MaterialTexture Choose(DrawnScript drawn, MaterialTexture texture)
             {
-                var (colors, behind) = TargetsOf(pass, (LookTarget?)pass.Depth ?? LookTarget.Picture);
+                var (colors, behind) = into ??= TargetsOf(pass, (LookTarget?)pass.Depth ?? LookTarget.Picture);
                 foreach (var version in drawn.Versions)
                 {
                     if (_lookPipelines.Of(pass, isFinished, version.Shader, colors, behind) is not { } ready)
@@ -999,8 +1008,14 @@ internal sealed class MapRenderer : IDisposable
                         continue;
                     }
 
-                    (set, script, drawn.Last) = (ready, version, version);
-                    begin = Prepare(pass, (LookTarget?)pass.Depth ?? LookTarget.Picture, version.Shader.UsesTime);
+                    if (!ReferenceEquals(drawn.Last, version))
+                    {
+                        drawn.Last = version;
+                        _lookPipelines.Notice(); // The one before is not needed any more.
+                    }
+
+                    (set, script) = (ready, version);
+                    begin = version.Shader.UsesTime ? moving ??= Prepare(pass, (LookTarget?)pass.Depth ?? LookTarget.Picture, true) : usual.Begin;
                     return texture;
                 }
 

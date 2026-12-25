@@ -61,13 +61,14 @@ internal static class ScriptMaterials
         Console.WriteLine($"{backend}, 400 blocks with 100 materials that fill a 3D view of {Size.X * 2}x{Size.Y * 2} in Render");
         Console.WriteLine($"  {"",-34}{"processor",11}{"card",9}{"both",9}   until all are drawn / longest picture meanwhile / in .NET / shaders");
         Run("no script", 0, 0);
+        Run("100 materials with an image", 0, 0, true);
         Run("10 materials, 1 script", 10, 1);
         Run("100 materials, 1 script", 100, 1);
         Run("10 materials, 10 scripts", 10, 10);
         Run("100 materials, 100 scripts", 100, 100);
         return;
 
-        void Run(string title, int calculated, int scripts)
+        void Run(string title, int calculated, int scripts, bool hasImages = false)
         {
             using var lab = new Lab(backend);
             var steel = Samples.First(sample => sample.Name == "rusty steel").Text;
@@ -79,8 +80,13 @@ internal static class ScriptMaterials
             for (var i = 0; i < 100; i++)
             {
                 Write(lab, $"m{i}", i < calculated
-                    ? $$"""{"fluint_material": 1, "surface": {"script": "scripts/script {{i % scripts}}.script"}, "settings": {"Rust": {{FormattableString.Invariant($"{i % 10 / 10.0}")}}}}"""
-                    : $$"""{"fluint_material": 1, "surface": {"color": "#a0{{i:00}}80", "roughness": 0.4, "metalness": 0.5}}""", ending: "material");
+                    ? $$$"""{"fluint_material": 1, "surface": {"script": "scripts/script {{{i % scripts}}}.script"}, "settings": {"Rust": {{{FormattableString.Invariant($"{i % 10 / 10.0}")}}}}}"""
+                    : $$$"""{"fluint_material": 1, "surface": {"color": "#a0{{{i:00}}}80", {{{(hasImages ? "\"image\": \"textures/brick.png\", " : "")}}}"roughness": 0.4, "metalness": 0.5}}""", ending: "material");
+            }
+
+            if (hasImages)
+            {
+                lab.Get<IVirtualFileSystem>().Write("textures/brick.png", File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "samples", "materials", "textures", "brick.png")));
             }
 
             lab.Do("[" + string.Join(',', Enumerable.Range(0, 400).Select(i => $$"""{"op":"create_box","min":[{{i % 20}},{{i / 20}},0],"max":[{{i % 20 + 1}},{{i / 20 + 1}},{{1 + i % 3}}],"material":"m{{i % 100}}"}""")) + "]");
@@ -106,6 +112,11 @@ internal static class ScriptMaterials
             } while (!isMade || lab.Renderer.LookPipelines.IsCompiling || lab.Renderer.Textures.Scripts.Count() < calculated);
 
             var all = clock.Elapsed;
+            if (hasImages)
+            {
+                Thread.Sleep(300); // Read beside the window.
+            }
+
             for (var i = 0; i < 20; i++)
             {
                 lab.Draw(View(i), 2);
