@@ -13,6 +13,7 @@ using System.IO;
 using System.Linq;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Layer.Flows;
@@ -128,6 +129,18 @@ public static class FlowFiles
     {
         name = name.Trim();
         return (name.Contains('/') ? "" : $"{Folder}/") + name + (IsFlow(name) ? "" : Extension);
+    }
+
+    /// <summary>Whether a living thing can grow from this file: a flow, or a script.</summary>
+    public static bool CanGrow(string path)
+    {
+        return IsFlow(path) || ScriptFiles.IsScript(path);
+    }
+
+    /// <summary>The same for something that grows: <c>tree.script</c> is <c>scripts/tree.script</c>, and <c>tree</c> is a flow.</summary>
+    public static string GrowPathFor(string name)
+    {
+        return ScriptFiles.IsScript(name.Trim()) ? ScriptFiles.PathFor(name) : PathFor(name);
     }
 
     /// <summary>A short name for a flow: <c>life</c>.</summary>

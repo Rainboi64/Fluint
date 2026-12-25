@@ -5,7 +5,6 @@
 //
 
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -28,7 +27,7 @@ namespace Fluint.Flows.Engine;
 ///     </para>
 ///     <para>It is used by one thread at a time; the scheduler brings the others in.</para>
 /// </remarks>
-internal sealed class Simulation
+internal sealed class Simulation : IFlowGrowing
 {
     // Small enough that everything that belongs to a part stays in the cache of a core, large enough that calling a box for it
     // costs nothing. Blocks have more to them, and boxes do more with each.
@@ -64,7 +63,7 @@ internal sealed class Simulation
     private double[] _wireValues = [];
     private List<SpaceForm>?[] _wireForms = [];
 
-    public Simulation(World world, IFlowGridStore? grid, ulong seed, FlowLimits limits, IFlowScheduler scheduler, int cores, CancellationToken stopping)
+    public Simulation(IFlowWorld world, IFlowGridStore? grid, ulong seed, FlowLimits limits, IFlowScheduler scheduler, int cores, CancellationToken stopping)
     {
         World = world;
         Grid = grid;
@@ -75,7 +74,7 @@ internal sealed class Simulation
         _cores = cores;
     }
 
-    public World World
+    public IFlowWorld World
     {
         get;
     }
@@ -98,24 +97,22 @@ internal sealed class Simulation
         init;
     }
 
-    /// <summary>What a living object grows on, or null.</summary>
-    public ISurface? On
+    /// <summary>What a living object grows on.</summary>
+    public FlowSurface On
     {
         get;
         init;
-    }
+    } = new(null, CancellationToken.None);
 
-    /// <summary>What boxes wanted to know about it, from all threads, by the exact numbers of the question.</summary>
-    public ConcurrentDictionary<(float, float, float, float, float, float), SurfaceQuestion> Asked
-    {
-        get;
-    } = [];
+    public IEnumerable<SurfaceQuestion> Asked => On.Asked;
 
     /// <summary>What has grown, in an order that does not depend on the number of cores.</summary>
     public List<GrownPiece> Pieces
     {
         get;
     } = [];
+
+    IReadOnlyList<GrownPiece> IFlowGrowing.Pieces => Pieces;
 
     /// <summary>The box that most of what waits comes from, or null.</summary>
     public string? Fullest => _waiting.Fullest(_plan!);
@@ -151,7 +148,7 @@ internal sealed class Simulation
 
     public long WaitingThings => _waiting.Count;
 
-    public FlowPlan? Plan => _plan;
+    public bool IsReady => _plan != null;
 
     /// <summary>The next moment in which something happens, or null when nothing ever will.</summary>
     public long? Next
@@ -169,9 +166,10 @@ internal sealed class Simulation
     }
 
     /// <summary>Goes on by other rules. Everything that belongs to the run stays.</summary>
-    /// <param name="plan">The new ones, or null to let go of the old ones for a while.</param>
-    public void Use(FlowPlan? plan)
+    /// <param name="program">The new ones, or null to let go of the old ones for a while.</param>
+    public void Use(IFlowProgram? program)
     {
+        var plan = (FlowPlan?)program;
         Remember();
         _results.Clear();
         if (plan == null)
@@ -261,11 +259,11 @@ internal sealed class Simulation
 
     public string Fingerprint()
     {
-        var print = Dice.Mix(Dice.Mix(Seed, (ulong)Now), (ulong)Ticks);
+        var print = FlowDice.Mix(FlowDice.Mix(Seed, (ulong)Now), (ulong)Ticks);
         print = _waiting.AddTo(World.AddTo(print));
         for (var layer = 0; layer < (Grid?.Info.Layers.Length ?? 0); layer++)
         {
-            print = Dice.Mix(print, BitConverter.ToUInt64(SHA256.HashData(Grid!.Save(layer))));
+            print = FlowDice.Mix(print, BitConverter.ToUInt64(SHA256.HashData(Grid!.Save(layer))));
         }
 
         return print.ToString("x16", CultureInfo.InvariantCulture);
@@ -578,24 +576,24 @@ internal sealed class Simulation
     private void Finish(long now)
     {
         var results = _results.GetRange(0, _resultsUsed);
-        var seed = Dice.Mix(Dice.Mix(Seed, (ulong)now), 0x7153);
+        var seed = FlowDice.Mix(FlowDice.Mix(Seed, (ulong)now), 0x7153);
         var requests = results.Sum(result => (long)result.Requests.Count);
         var later = results.Sum(result => (long)result.Later.Count);
         if (requests > Limits.WaitingThings || _waiting.Count + later > Limits.WaitingThings)
         {
-            var most = results.SelectMany(result => result.Requests.Select(request => request.Node.Name).Concat(result.Later.Select(thing => _plan!.Ports[thing.Port].Node.Name)))
+            var most = results.SelectMany(result => result.Requests.Select(request => request.Box).Concat(result.Later.Select(thing => _plan!.Ports[thing.Port].Node.Name)))
                 .GroupBy(name => name).MaxBy(group => group.Count())!.Key;
             throw new FlowException(most, $"More than {Limits.WaitingThings} things would wait for a later moment or for a change.", "The limit is in the settings of flows.");
         }
 
         if (Pieces.Count + results.Sum(result => (long)result.Pieces.Count) > Limits.Pieces)
         {
-            var most = results.SelectMany(result => result.Pieces).GroupBy(piece => piece.Node.Name).MaxBy(group => group.Count())!.Key;
+            var most = results.SelectMany(result => result.Pieces).GroupBy(piece => piece.Box).MaxBy(group => group.Count())!.Key;
             throw new FlowException(most, $"It would grow more than {Limits.Pieces} pieces.", "Let it split less often or stop earlier. The limit is in the settings of flows.");
         }
 
         // Everything that can fail comes first.
-        var decision = World.Decide([.. results.SelectMany(result => result.Requests)], seed, Limits.MadeObjects);
+        var change = World.Decide([.. results.SelectMany(result => result.Requests)], seed, Limits.MadeObjects);
         Stopping.ThrowIfCancellationRequested();
         for (var layer = 0; layer < (Grid?.Info.Layers.Length ?? 0); layer++)
         {
@@ -608,10 +606,10 @@ internal sealed class Simulation
                 }
             }
 
-            Grid!.Write(layer, writes, Dice.Mix(seed, (ulong)layer), Share);
+            Grid!.Write(layer, writes, FlowDice.Mix(seed, (ulong)layer), Share);
         }
 
-        World.Apply(decision);
+        change();
         foreach (var result in results)
         {
             foreach (var thing in result.Later)

@@ -49,6 +49,13 @@ public sealed record FlowGrowth(string Path, int Seed, PropertyMap Settings, Gro
         init;
     }
 
+    /// <summary>The script itself, when it is one that is not saved.</summary>
+    public Scripts.ScriptDocument? Script
+    {
+        get;
+        init;
+    }
+
     /// <summary>What it grows on, relative to it. Null when it grows on nothing.</summary>
     public ISurface? On
     {

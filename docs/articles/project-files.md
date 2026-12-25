@@ -92,7 +92,7 @@ The panel reads folders and pictures on other threads, so a folder with thousand
 |---|---|
 | `files [folder] --all` | lists files with their sizes, at most 300 |
 | `file-read <path> --from 1 --lines 500` | shows a text file, at most about 50,000 characters at once |
-| `file-write <path> <text>` | writes `.level`, `.flow`, `.prefab`, `.material`, `.json`, `.txt`, `.md` or `.csv` |
+| `file-write <path> <text>` | writes `.level`, `.flow`, `.script`, `.prefab`, `.material`, `.json`, `.txt`, `.md` or `.csv` |
 | `file-move <from> <to>` | moves or renames, and brings back from the trash |
 | `file-delete <path>` | moves to the trash |
 | `folder-create <path>` | makes a folder, and those around it |

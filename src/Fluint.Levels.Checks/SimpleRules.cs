@@ -254,7 +254,7 @@ public sealed class GeometryRule(ILevelQueries queries) : ILevelRule
         // All copies of a prefab share one shape, so what is wrong with it is said once.
         var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
         // What a flow grows is made of simple blocks, which are never wrong.
-        return context.Solids.Where(solid => solid.Prefab == null || (!FlowFiles.IsFlow(solid.Prefab) && seen.Add(solid.Solid))).SelectMany(solid => queries.Validate(solid.Solid).Problems.Select(problem =>
+        return context.Solids.Where(solid => solid.Prefab == null || (!FlowFiles.CanGrow(solid.Prefab) && seen.Add(solid.Solid))).SelectMany(solid => queries.Validate(solid.Solid).Problems.Select(problem =>
             new LevelFinding($"{solid.Name}: {problem.Message}{(solid.Prefab == null ? "" : $" This is in \"{solid.Prefab}\", so other copies have it too.")}",
                 [solid.Name], RuleHelpers.Rounded(solid.Bounds.Center))));
     }

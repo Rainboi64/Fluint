@@ -295,7 +295,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
             return (null, "Nothing can grow, because the module that calculates flows is not loaded.");
         }
 
-        if (project != null && path.Length > 0 && FlowFiles.IsFlow(path) && project.Find(path) is not { IsFolder: false } && document.Sharing is { Me: not LevelSharing.HostNumber })
+        if (project != null && path.Length > 0 && FlowFiles.CanGrow(path) && project.Find(path) is not { IsFolder: false } && document.Sharing is { Me: not LevelSharing.HostNumber })
         {
             return (null, $"Your project has no \"{path}\". What it grows is shown as a block until the file is there.");
         }

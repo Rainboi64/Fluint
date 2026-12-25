@@ -1,0 +1,15 @@
+{"fluint_script":1,"about":"Conway's Game of Life with a gun that shoots gliders. Every living cell is shown as a block.","beat":0.15,"grid":{"size":[64,1,48],"at":[-32,0,-24],"cell":1,"edge":"empty"}}
+{"variable":"Alive","type":"truth","per":"cell"}
+{"name":"alive","box":"get:Alive","at":[200,300]}
+{"name":"at first","box":"every-cell-at-start","at":[0,0],"then":"begin"}
+{"name":"beat","box":"every-cell","at":[0,150],"then":"next"}
+{"name":"begin","box":"set:Alive","from":{"to":"gun"},"at":[400,0]}
+{"name":"block","box":"show-cell","set":{"material":"green"},"at":[1000,150]}
+{"name":"count","box":"count-cells-beside","set":{"has":"Alive","within":1},"at":[0,300]}
+{"name":"gun","box":"is-in-pattern","set":{"east":4,"rows":"........................#/......................#.#/............##......##............##/...........#...#....##............##/##........#.....#...##/##........#...#.##....#.#/..........#.....#.......#/...........#...#/............##","south":6},"from":{"cell":"at first.cell"},"at":[200,0]}
+{"name":"is alive","box":"if","from":{"is":"alive"},"at":[800,150],"then":{"yes":"block"}}
+{"name":"lives on","box":"all-of","from":{"a":"alive","b":"two"},"at":[400,300]}
+{"name":"next","box":"set:Alive","from":{"to":"will live"},"at":[600,150],"then":"is alive"}
+{"name":"three","box":"equal","set":{"b":3},"from":{"a":"count"},"at":[200,400]}
+{"name":"two","box":"equal","set":{"b":2},"from":{"a":"count"},"at":[200,500]}
+{"name":"will live","box":"any-of","from":{"a":"three","b":"lives on"},"at":[600,300]}

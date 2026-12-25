@@ -8,6 +8,7 @@
 
 using System;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Flows;
@@ -69,6 +70,19 @@ public readonly record struct FlowPose(Vector3 Position, float Direction)
             _ => Math.SinCos(turned * Math.PI / 180)
         };
         return this with { Position = new Vector3((float)(Position.X - sin * distance), Position.Y, (float)(Position.Z - cos * distance)) };
+    }
+
+    /// <summary>Where the north side of something looks, whatever other way it is tilted.</summary>
+    public static float DirectionOf(Quaternion rotation)
+    {
+        var north = Pose.Rotate(rotation, new Double3(0, 0, -1));
+        if (Math.Abs(north.X) < 1e-9 && Math.Abs(north.Z) < 1e-9)
+        {
+            return 0; // It looks straight up or down.
+        }
+
+        // Rounded, because a quarter turn should be 90 and not 89.99999.
+        return (float)Math.Round(Math.Atan2(-north.X, -north.Z) * 180 / Math.PI, 3) + 0f;
     }
 
     // Vector3.Equals treats nearly equal places as equal. A flow has to give the same result to the last bit.

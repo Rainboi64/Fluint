@@ -30,7 +30,7 @@ internal sealed class PartResult
         get;
     } = [];
 
-    public List<Request> Requests
+    public List<FlowRequest> Requests
     {
         get;
     } = [];
@@ -70,8 +70,6 @@ internal sealed class PartResult
 }
 
 internal readonly record struct LaterThing(int Port, long After, FlowKind Kind, int Id, double Value, FlowPose Pose, SpaceForm? Form);
-
-internal readonly record struct GrownPiece(PlanNode Node, SpaceForm Form, string Prefab, string Material);
 
 /// <summary>A box in use: its view of the run, and its outputs. Each core has its own for every box.</summary>
 internal sealed class FlowCall : IFlow, IFlowChanges, IFlowGrid
@@ -128,22 +126,7 @@ internal sealed class FlowCall : IFlow, IFlowChanges, IFlowGrid
             throw Mistake("It looks for a place on what the object grows on, and needs finite numbers for that.", null);
         }
 
-        if (_run.On == null)
-        {
-            return new SurfacePoint(point, along == Vector3.Zero ? new Vector3(0, 1, 0) : Vector3.Normalize(along));
-        }
-
-        // The same question twice is not only quicker this way: it is also remembered once.
-        var key = (point.X, point.Y, point.Z, along.X, along.Y, along.Z);
-        if (_run.Asked.TryGetValue(key, out var known))
-        {
-            return known.Answer;
-        }
-
-        Stopping.ThrowIfCancellationRequested();
-        var answer = _run.On.Find(point, along);
-        _run.Asked.TryAdd(key, new SurfaceQuestion(point, along, answer));
-        return answer;
+        return _run.On.Find(point, along);
     }
 
     public IFlowGrid Grid => _run.Grid == null ? throw Mistake("The flow has no grid.", "Add one to its first line.") : this;
@@ -161,7 +144,7 @@ internal sealed class FlowCall : IFlow, IFlowChanges, IFlowGrid
     {
         inputs.CopyTo(_inputs);
         _result = result;
-        _seed = Dice.Mix(Dice.Mix(_run.Seed, (ulong)_run.Now), _node.Seed);
+        _seed = FlowDice.Mix(FlowDice.Mix(_run.Seed, (ulong)_run.Now), _node.Seed);
     }
 
     /// <summary>The same with only one input.</summary>
@@ -216,7 +199,7 @@ internal sealed class FlowCall : IFlow, IFlowChanges, IFlowGrid
 
     public double Random(int id, int draw = 0)
     {
-        return Dice.ToFraction(Dice.Mix(Dice.Mix(_seed, (ulong)id), (ulong)draw));
+        return FlowDice.ToFraction(FlowDice.Mix(FlowDice.Mix(_seed, (ulong)id), (ulong)draw));
     }
 
     public FlowObject ObjectOf(int id)
@@ -278,22 +261,22 @@ internal sealed class FlowCall : IFlow, IFlowChanges, IFlowGrid
     void IFlowChanges.Move(int block, FlowPose pose, bool needsRoom)
     {
         CheckPose(pose);
-        Ask(new Request(RequestKind.Move, _node, Existing(block), pose, needsRoom));
+        Ask(new FlowRequest(FlowRequestKind.Move, _node.Name, Existing(block), pose, needsRoom));
     }
 
     void IFlowChanges.Remove(int block)
     {
-        Ask(new Request(RequestKind.Remove, _node, Existing(block)));
+        Ask(new FlowRequest(FlowRequestKind.Remove, _node.Name, Existing(block)));
     }
 
     void IFlowChanges.SetMaterial(int block, string material)
     {
-        Ask(new Request(RequestKind.Material, _node, Existing(block), Text: material));
+        Ask(new FlowRequest(FlowRequestKind.Material, _node.Name, Existing(block), Text: material));
     }
 
     void IFlowChanges.SetClass(int block, string className)
     {
-        Ask(new Request(RequestKind.Class, _node, Existing(block), Text: className));
+        Ask(new FlowRequest(FlowRequestKind.Class, _node.Name, Existing(block), Text: className));
     }
 
     void IFlowChanges.SetProperty(int block, string property, double value)
@@ -303,19 +286,19 @@ internal sealed class FlowCall : IFlow, IFlowChanges, IFlowGrid
             throw Mistake($"The property \"{property}\" cannot be {value.ToString(CultureInfo.InvariantCulture)}.", "It needs a name and a finite number.");
         }
 
-        Ask(new Request(RequestKind.Property, _node, Existing(block), Text: property, Number: value));
+        Ask(new FlowRequest(FlowRequestKind.Property, _node.Name, Existing(block), Text: property, Number: value));
     }
 
     void IFlowChanges.Place(FlowShape shape)
     {
         CheckShape(shape);
-        Ask(new Request(RequestKind.Place, _node, Shape: shape));
+        Ask(new FlowRequest(FlowRequestKind.Place, _node.Name, Shape: shape));
     }
 
     void IFlowChanges.Show(IReadOnlyList<FlowShape> shapes)
     {
         ArgumentNullException.ThrowIfNull(shapes);
-        if (_node.IsParallel || _result.Requests.Exists(request => request.Kind == RequestKind.Show))
+        if (_node.IsParallel || _result.Requests.Exists(request => request.Kind == FlowRequestKind.Show))
         {
             throw Mistake("Show says everything a box shows, so it can be called once in a tick, by a box without [Reach].", "This is a mistake in the box.");
         }
@@ -326,7 +309,7 @@ internal sealed class FlowCall : IFlow, IFlowChanges, IFlowGrid
             CheckShape(shape);
         }
 
-        Ask(new Request(RequestKind.Show, _node, Shapes: [.. shapes]));
+        Ask(new FlowRequest(FlowRequestKind.Show, _node.Name, Shapes: [.. shapes]));
     }
 
     void IFlowChanges.Grow(in Space space, string material, string prefab)
@@ -355,7 +338,7 @@ internal sealed class FlowCall : IFlow, IFlowChanges, IFlowGrid
         }
 
         CheckCount(_result.Pieces.Count);
-        _result.Pieces.Add(new GrownPiece(_node, space.Form, prefab, material));
+        _result.Pieces.Add(new GrownPiece(_node.Name, space.Form, prefab, material));
     }
 
     private static bool IsFinite(Vector3 vector)
@@ -397,7 +380,7 @@ internal sealed class FlowCall : IFlow, IFlowChanges, IFlowGrid
         return ObjectOf(block).Number;
     }
 
-    private void Ask(in Request request)
+    private void Ask(in FlowRequest request)
     {
         if (_run.GrownFrom != null)
         {

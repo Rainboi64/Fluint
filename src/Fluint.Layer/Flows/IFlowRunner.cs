@@ -114,6 +114,13 @@ public sealed record FlowStart
         init;
     }
 
+    /// <summary>What can be set from outside, as JSON by name. What is not in it has its default.</summary>
+    public PropertyMap Settings
+    {
+        get;
+        init;
+    } = PropertyMap.Empty;
+
     /// <summary>Decides everything that is left to chance. The same flow on the same level with the same seed does the same.</summary>
     public long Seed
     {
@@ -244,6 +251,40 @@ public sealed class FlowLimits : IConfiguration
         get;
         set;
     } = 5000;
+
+    /// <summary>Rounds of loops and calls of functions in one run of an event of a script. This is what ends a loop without end.</summary>
+    public int StepsPerRun
+    {
+        get;
+        set;
+    } = 10_000_000;
+
+    /// <summary>Functions of a script inside each other. This is what ends one that calls itself without end.</summary>
+    public int Calls
+    {
+        get;
+        set;
+    } = 1000;
+
+    /// <summary>What counts for a run: its own limits, those of the person, or the defaults. A person can write anything into the file, and with 0 or less nothing would run at all.</summary>
+    public static FlowLimits For(FlowLimits? own, IConfigurationManager? configuration)
+    {
+        var limits = own ?? configuration?.Get<FlowLimits>() ?? new FlowLimits();
+        return new FlowLimits
+        {
+            Cores = limits.Cores, Boxes = Math.Max(1, limits.Boxes), Cells = Math.Max(1, limits.Cells), Depth = Math.Max(1, limits.Depth),
+            MadeObjects = Math.Max(0, limits.MadeObjects), SecondsPerTick = limits.SecondsPerTick > 0 ? limits.SecondsPerTick : 10,
+            ThingsPerWire = Math.Max(1, limits.ThingsPerWire), WaitingThings = Math.Max(1, limits.WaitingThings),
+            Pieces = Math.Max(1, limits.Pieces), SecondsToGrow = limits.SecondsToGrow > 0 ? limits.SecondsToGrow : 30, StepsToGrow = Math.Max(1, limits.StepsToGrow),
+            StepsPerRun = Math.Max(1, limits.StepsPerRun), Calls = Math.Clamp(limits.Calls, 1, 10_000)
+        };
+    }
+
+    /// <summary>How many cores a run uses.</summary>
+    public int CoresFor(int? wanted)
+    {
+        return Math.Clamp((wanted ?? Cores) is > 0 and var cores ? cores : Environment.ProcessorCount, 1, 256);
+    }
 }
 
 public enum FlowState
@@ -389,6 +430,13 @@ public sealed record FlowStatus
     } = [];
 
     public IReadOnlyList<FlowBoxStatus> Boxes
+    {
+        get;
+        init;
+    } = [];
+
+    /// <summary>What a script has in its variables. Empty for a flow, which has none.</summary>
+    public IReadOnlyList<FlowVariableStatus> Variables
     {
         get;
         init;
