@@ -83,8 +83,8 @@ internal sealed record HandPull(Link Link, Double3 AtRest, Double3? Target, Doub
 /// </remarks>
 internal sealed class Dynamics
 {
-    // Everything below is about this point and not about the origin of the world, because a machine can be far away from it.
-    private readonly Double3 _origin;
+    // Everything below is about this point and not about the origin of the world, because a machine can be far away from it. One that is free takes it along from step to step.
+    private Double3 _origin;
     private readonly Mechanism _mechanism;
     private readonly Mass[] _atRest;
     private readonly int _ways, _rows;
@@ -103,6 +103,15 @@ internal sealed class Dynamics
     private readonly ForceJoint[] _starters;
     private double[] _stiff = [];
     private bool _isSplit;
+
+    // It stops there instead of falling for ever. In metres under where it began.
+    private const double Bottomless = 1000;
+
+    // Only for a free machine.
+    private readonly Quiet? _quiet;
+
+    // For a free machine: where its common middle should be after the pushes, and how fast.
+    private (Double3 Place, Double3 Speed)? _common;
     private double[] _free, _reduced;
 
     private struct LinkState
@@ -121,7 +130,7 @@ internal sealed class Dynamics
         _exact = [.. joints.Where(joint => joint.IsExact)];
         _springs = [.. joints.Where(joint => joint.Stiffness > 0)];
         _ways = mechanism.Ways.Length;
-        _origin = _ways == 0 ? default : mechanism.Ways.Aggregate(Double3.Zero, (sum, way) => sum + way.Joint.Point) / _ways;
+        _origin = _ways == 0 ? default : mechanism.Base != null ? mechanism.Base.Point : mechanism.Ways.Aggregate(Double3.Zero, (sum, way) => sum + way.Joint.Point) / _ways;
         _rows = mechanism.Rules.Sum(rule => rule.Count) + _exact.Length;
         _isCurved = mechanism.Rules.Any(rule => rule.Factors == null) || _exact.Any(joint => joint.Joint.Way == null);
         (_links, _twists) = (new LinkState[mechanism.Links.Length], new (Double3, Double3)[_ways]);
@@ -131,6 +140,7 @@ internal sealed class Dynamics
         (Speeds, SpeedChange, Open) = (new double[_ways], new double[_ways], _ways);
         (_free, _reduced) = ([], new double[_ways * _ways]);
         _turning = [.. mechanism.Ways.Where(DoesTurningMatter)];
+        _quiet = mechanism.Base == null ? null : new Quiet(mechanism);
         _starters = [.. joints.Where(joint => joint is { IsExact: false, Strongest: > 0, Joint.Kind: JointKind.Hinge } && (joint.Joint.Way is not { } way || _turning.Contains(way)))];
     }
 
@@ -144,6 +154,11 @@ internal sealed class Dynamics
         }
 
         var (links, own) = (_mechanism.Links, _mechanism.Links[way.Link]);
+        if (_mechanism.Base != null)
+        {
+            return !IsWheel(way);
+        }
+
         if (own.Path.Length > 1 || _mechanism.Rules.Any(rule => rule.Factors == null && rule.Ways.Contains(way)) || Array.Exists(_mechanism.Cams, cam => cam.Ways.Contains(way)))
         {
             return true;
@@ -164,6 +179,38 @@ internal sealed class Dynamics
         }
 
         return Double3.Cross(mass.Middle - way.Joint.Point, way.Joint.Axis).Length > balanced;
+    }
+
+    // On something that moves by itself a wheel is the same machine however far it has turned, when nothing hangs on it and it is as heavy on all sides.
+    private bool IsWheel(Way way)
+    {
+        const double balanced = 1e-4;
+        var links = _mechanism.Links;
+        if (_mechanism.Base!.Ways.Contains(way) || _mechanism.Rules.Any(rule => rule.Factors == null && rule.Ways.Contains(way)) || Array.Exists(_mechanism.Cams, cam => cam.Ways.Contains(way)))
+        {
+            return false;
+        }
+
+        var mass = Mass.None;
+        for (var i = 0; i < links.Length; i++)
+        {
+            if (links[i].Path.Contains(way))
+            {
+                if (links[i].Path[^1] != way)
+                {
+                    return false;
+                }
+
+                mass += _atRest[i];
+            }
+        }
+
+        var axis = way.Joint.Axis;
+        var (u, v) = PolygonMath.PlaneAxes(axis);
+        var (across, other, along) = (mass.Inertia * u, mass.Inertia * v, mass.Inertia * axis);
+        var most = balanced * Math.Max(Double3.Dot(across, u), Double3.Dot(other, v));
+        return Double3.Cross(mass.Middle - way.Joint.Point, axis).Length <= balanced
+               && Math.Abs(Double3.Dot(across, u) - Double3.Dot(other, v)) <= most && Math.Abs(Double3.Dot(across, v)) <= most && Double3.Cross(along, axis).Length <= most;
     }
 
     public Mechanism Mechanism => _mechanism;
@@ -836,10 +883,47 @@ internal sealed class Dynamics
     // One part of a step
     // ---------------------------------------------------------------------------------------------------------
 
+    /// <summary>For a free machine: it has come to rest, and nothing is calculated for it until it is woken.</summary>
+    public bool IsAsleep { get; private set; }
+
+    /// <summary>Whether it has any reason to stay awake, although it does not move.</summary>
+    private bool IsBusy => IsTaken || Hands.Count > 0 || Stuck != null || Array.Exists(Joints, joint => joint.Speed is { } wanted and not 0);
+
+    /// <summary>After a step: falls asleep when it has stayed where it is for a while, or has fallen out of the world.</summary>
+    public void Rest()
+    {
+        if (_quiet == null || IsAsleep)
+        {
+            return;
+        }
+
+        if (IsBusy)
+        {
+            _quiet.Forget();
+        }
+        else if (_quiet.Stays() || _mechanism.Base!.Point.Y < _mechanism.Base.AtRest.Y - Bottomless)
+        {
+            Sleep();
+        }
+    }
+
+    public void Sleep()
+    {
+        IsAsleep = true;
+        Array.Clear(Speeds);
+    }
+
+    public void Wake()
+    {
+        IsAsleep = false;
+        _quiet?.Forget();
+    }
+
     /// <summary>Begins a step.</summary>
     public void Begin()
     {
         Array.Clear(SpeedChange);
+        _origin = _mechanism.Base?.Point ?? _origin;
         for (var i = 0; i < _links.Length; i++)
         {
             (_links[i].Push, _links[i].PushTorque) = (Double3.Zero, Double3.Zero);
@@ -968,9 +1052,16 @@ internal sealed class Dynamics
             open = Limited(open);
         }
 
+        var before = _mechanism.Base == null ? default : Common();
         AddOpen(open, 1, Speeds);
         AddOpen(open, 1, SpeedChange);
         AddOpen(open, time / 2, _mechanism.Values);
+        if (_mechanism.Base != null)
+        {
+            var speed = Common().Speed;
+            _common = (before.Place + (speed - before.Speed) * (time / 2), speed);
+        }
+
         // What stood still and still does has not moved. The last digits of falling and being pushed back would add up in hours.
         const double still = 1e-10;
         for (var i = 0; i < _ways; i++)
@@ -983,6 +1074,26 @@ internal sealed class Dynamics
 
         _start.CopyTo(_mechanism.Values, 0);
         Array.Clear(Speeds);
+        _common = null;
+    }
+
+    // Where the common middle of all links is, and how fast it moves.
+    private (Double3 Place, Double3 Speed) Common()
+    {
+        var (all, place, speed) = (0.0, Double3.Zero, Double3.Zero);
+        for (var i = 0; i < _atRest.Length; i++)
+        {
+            if (_atRest[i].Kilograms > 0)
+            {
+                var link = _mechanism.Links[i];
+                var middle = link.Motion.Moved(_atRest[i].Middle);
+                all += _atRest[i].Kilograms;
+                place += middle * _atRest[i].Kilograms;
+                speed += SpeedAt(link, middle) * _atRest[i].Kilograms;
+            }
+        }
+
+        return (place / all, speed / all);
     }
 
     // Near its axis a hand could make a wheel turn as fast as it likes, and a small gear still faster. What was that fast before may stay so.
@@ -1012,6 +1123,35 @@ internal sealed class Dynamics
         }
 
         return less;
+    }
+
+    /// <summary>After a piece of a step that has succeeded, one that is free counts from where it is now.</summary>
+    public void Settled()
+    {
+        if (_mechanism.Base is not { } free)
+        {
+            return;
+        }
+
+        if (_common is { } wanted)
+        {
+            // The pushes were counted with the places as they were before them. While the joints move by them the common middle would drift a little, always the same way.
+            _mechanism.Place();
+            var now = Common();
+            var (place, speed) = (wanted.Place - now.Place, wanted.Speed - now.Speed);
+            for (var i = 0; i < 3; i++)
+            {
+                var way = free.Ways[i];
+                _mechanism.Values[way.Index] += Double3.Dot(way.Axis, place);
+                Speeds[way.Index] += Double3.Dot(way.Axis, speed);
+            }
+
+            _mechanism.Place();
+            _common = null;
+        }
+
+        free.Settle(_mechanism.Values, Speeds);
+        _mechanism.Place();
     }
 
     /// <summary>It coasts and gets slower.</summary>
@@ -1180,6 +1320,18 @@ internal sealed class Dynamics
         }
 
         return speed;
+    }
+
+    /// <summary>How fast a link turns, as an axis in radians per second.</summary>
+    public Double3 TurningOf(Link link)
+    {
+        var turning = Double3.Zero;
+        foreach (var way in link.Path)
+        {
+            turning += way.Slides ? Double3.Zero : way.Axis * (way.Sign * Speeds[way.Index]);
+        }
+
+        return turning;
     }
 
     /// <summary>Where a link would be after a time if it just went on.</summary>

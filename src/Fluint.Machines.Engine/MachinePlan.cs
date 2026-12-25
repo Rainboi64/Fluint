@@ -207,6 +207,14 @@ internal sealed class MachinePlan
             movers.TryAdd(Entity(joint.Joint.Part), movers.Count + 1);
         }
 
+        // Something loose that carries others is a part too. No joint says how it moves, so everything that hangs on it may move freely.
+        var joined = movers.Count;
+        foreach (var carrier in new LooseMarks(_document).Carriers)
+        {
+            movers.TryAdd(carrier, movers.Count + 1);
+        }
+
+
         var links = Enumerable.Range(0, movers.Count + 1).Select(_ => new Link()).ToArray();
         var ends = new Dictionary<PlannedJoint, (int Part, int On)>();
         foreach (var joint in usable)
@@ -223,9 +231,10 @@ internal sealed class MachinePlan
             ends.Add(joint, (part, on));
         }
 
-        BuildTree(links, ends, [.. movers.Keys]);
+        HashSet<int> marked = [.. movers.Where(pair => IsMarked(pair.Key)).Select(pair => pair.Value)];
+        BuildTree(links, ends, [.. movers.Keys], marked, joined);
         CollectObjects(links, movers);
-        BuildMechanisms(links, ends, [.. movers.Where(pair => IsMarked(pair.Key)).Select(pair => pair.Value)]);
+        BuildMechanisms(links, ends, marked);
         CollectParts(links, movers);
         return;
 
@@ -280,7 +289,7 @@ internal sealed class MachinePlan
     }
 
     // Which joint leads to which part. What closes a loop is left over and becomes a rule.
-    private void BuildTree(Link[] links, Dictionary<PlannedJoint, (int Part, int On)> ends, Entity[] bodies)
+    private void BuildTree(Link[] links, Dictionary<PlannedJoint, (int Part, int On)> ends, Entity[] bodies, HashSet<int> marked, int joined)
     {
         var leader = Enumerable.Range(0, links.Length).ToArray();
         var next = links.Select(_ => new List<(PlannedJoint Joint, int Other)>()).ToArray();
@@ -302,7 +311,8 @@ internal sealed class MachinePlan
         }
 
         var isPlaced = new bool[links.Length];
-        for (var start = 0; start < links.Length; start++)
+        // First what hangs on the level. Of a machine that does not, what carries it comes before all else, or something that is loose.
+        foreach (var start in Enumerable.Range(0, links.Length).OrderBy(index => index == 0 ? 0 : index > joined ? 1 : marked.Contains(index) ? 2 : 3))
         {
             if (isPlaced[start])
             {
@@ -310,11 +320,15 @@ internal sealed class MachinePlan
             }
 
             isPlaced[start] = true;
-            if (start > 0)
+            if (marked.Contains(start))
+            {
+                _ = new FreeBase(links[start], links[0], _document.NameOf(bodies[start - 1]));
+            }
+            else if (start > 0)
             {
                 links[start].Parent = links[0];
                 var circle = ends.Where(pair => pair.Key.Joint.Carries && Find(pair.Value.Part) == Find(start)).Select(pair => pair.Key).ToArray();
-                Problem("nothing_holds", $"{List(circle.Select(joint => joint.PartName).Distinct())} are only joined to each other, and nothing joins them to the level. {_document.NameOf(bodies[start - 1])} stands still so that the others can move.", circle);
+                Problem("nothing_holds", $"{List(circle.Select(joint => joint.PartName).Distinct())} are only joined to each other, and nothing joins them to the level. {_document.NameOf(bodies[start - 1])} stands still so that the others can move. Join it to the level, or mark it as loose so that the machine falls and rolls as a whole.", circle);
             }
 
             var waiting = new Queue<int>([start]);
@@ -403,8 +417,15 @@ internal sealed class MachinePlan
                 joint.Rule = isWeighed ? null : joint.Cam;
             }
 
+            var free = Array.Find(own, link => link.Base != null)?.Base;
+            if (free != null)
+            {
+                free.Use(WeightOf(free.Root) is { Kilograms: > 0 } mass ? mass.Middle : joints.Find(joint => joint.Used != null)?.Used!.Point ?? default);
+                own = [.. free.Between, .. own];
+            }
+
             var mechanism = new Mechanism(links[0], own, [.. own.Select(link => link.Way).OfType<Way>()], [.. joints.Select(joint => joint.Rule).OfType<Rule>()],
-                [.. joints.Select(joint => joint.Used).OfType<MechanismJoint>()], isWeighed ? [.. joints.Select(joint => joint.Cam).OfType<CamRule>()] : []);
+                [.. joints.Select(joint => joint.Used).OfType<MechanismJoint>()], isWeighed ? [.. joints.Select(joint => joint.Cam).OfType<CamRule>()] : [], free);
             foreach (var joint in joints)
             {
                 joint.Mechanism = mechanism;
@@ -482,7 +503,7 @@ internal sealed class MachinePlan
 
         static Double3 OnAxis(Link link, Double3 point)
         {
-            if (link.Path.Length == 0 || link.Path[^1] is not { Slides: false } way)
+            if (link.Path.Length == 0 || link.Base != null || link.Path[^1] is not { Slides: false } way)
             {
                 return point;
             }
@@ -604,7 +625,8 @@ internal sealed class MachinePlan
     {
         foreach (var (entity, index) in movers.OrderBy(pair => pair.Value))
         {
-            Parts.Add((new MovingPart(_document.IdOf(entity), _objectsOf[links[index]]), links[index], Mechanisms.Find(mechanism => mechanism.Links.Contains(links[index]))!));
+            var number = Mechanisms.FindIndex(mechanism => mechanism.Links.Contains(links[index]));
+            Parts.Add((new MovingPart(_document.IdOf(entity), _objectsOf[links[index]]) { Machine = number, IsFree = Mechanisms[number].Base != null }, links[index], Mechanisms[number]));
             // Only what is said about it changes how a machine moves. So that is a different machine, and a motor with another limit is not.
             if (IsMarked(entity))
             {
@@ -625,7 +647,7 @@ internal sealed class MachinePlan
         if (!_masses.TryGetValue(mechanism, out var masses))
         {
             // Something without an inside still moves, so it needs a little.
-            _masses.Add(mechanism, masses = [.. mechanism.Links.Select(link => WeightOf(link) is { Kilograms: > 0 } mass ? mass : new Mass(1e-3, link.Way?.Joint.Point ?? default, new Inertia(1e-6, 1e-6, 1e-6)))]);
+            _masses.Add(mechanism, masses = [.. mechanism.Links.Select(link => mechanism.Base?.Between.Contains(link) == true ? Mass.None : WeightOf(link) is { Kilograms: > 0 } mass ? mass : new Mass(1e-3, link.Way?.Joint.Point ?? default, new Inertia(1e-6, 1e-6, 1e-6)))]);
         }
 
         return masses;
