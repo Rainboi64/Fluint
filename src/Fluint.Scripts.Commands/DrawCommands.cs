@@ -88,7 +88,7 @@ public sealed class ScriptShow(LevelWorkspace? workspace = null, IScriptEditor? 
                         """{"op":"rename_variable","name":"Fire","to":"Flame"} {"op":"remove_variable","name":"Fire"} {"op":"add_function","name":"Branch","takes":[{"name":"Length","type":"number","default":2}],"gives":[]} """ +
                         """{"op":"set_function","name":"Branch","takes":[]} {"op":"rename_function","name":"Branch","to":"Twig"} {"op":"rename_pin","function":"Branch","name":"Length","to":"Long"} {"op":"remove_function","name":"Branch"} """ +
                         """{"op":"make_function","boxes":["x","y"],"into":"Spread"} {"op":"add_comment","text":"…","at":[0,0],"size":[300,200]} {"op":"set_comment","name":"comment","text":"…"} {"op":"remove_comment","name":"comment"} """ +
-                        """{"op":"set_script","about":"…","beat":0.2,"grid":{"size":[32,1,32],"cell":1}} {"op":"tidy"}. "grid":false removes the grid. script-boxes has the boxes and their pins.""", Access = CommandAccess.Write)]
+                        """{"op":"set_script","about":"…","beat":0.2,"grid":{"size":[32,1,32],"cell":1}} {"op":"tidy"}. "grid":false removes the grid. "shared":true in add_variable and set_variable makes it one of the level, which all scripts of the level with that name share, and "grid":{"name":"ground"} takes a grid of the level; with a size too, the script brings it when it is missing. script-boxes has the boxes and their pins.""", Access = CommandAccess.Write)]
 public sealed class ScriptEdit(LevelWorkspace? workspace = null, IScriptEditor? editor = null) : DrawCommand<ScriptEdit.Arguments>(workspace, editor)
 {
     protected override CommandResult Execute(Arguments arguments)

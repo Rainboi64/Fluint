@@ -422,7 +422,7 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
     {
         var name = add.Name?.Trim() ?? "";
         CheckName(name, "a variable", script.Variables.Any(known => known.Name == name));
-        return With(script, null, new ScriptVariable(name, add.Type, add.Per, JsonOf(add.Default)) { IsSetting = add.Setting, Min = add.Min, Max = add.Max, About = add.About ?? "" });
+        return With(script, null, new ScriptVariable(name, add.Type, add.Per, JsonOf(add.Default)) { IsShared = add.Shared, IsSetting = add.Setting, Min = add.Min, Max = add.Max, About = add.About ?? "" });
     }
 
     private static ScriptDocument Set(ScriptDocument script, SetScriptVariable set)
@@ -431,7 +431,7 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
         var unset = set.Unset ?? [];
         var next = old with
         {
-            Type = set.Type ?? old.Type, Per = set.Per ?? old.Per, Default = unset.Contains("default") ? null : JsonOf(set.Default) ?? old.Default, IsSetting = set.Setting ?? old.IsSetting,
+            Type = set.Type ?? old.Type, Per = set.Per ?? old.Per, IsShared = set.Shared ?? old.IsShared, Default = unset.Contains("default") ? null : JsonOf(set.Default) ?? old.Default, IsSetting = set.Setting ?? old.IsSetting,
             Min = unset.Contains("min") ? null : set.Min ?? old.Min, Max = unset.Contains("max") ? null : set.Max ?? old.Max, About = set.About ?? old.About
         };
         if (next.Type != old.Type && ScriptTypes.Find(next.Type) is { } type)
@@ -444,7 +444,9 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
             };
         }
 
-        return With(script, old, set.Per is { } per && per != ScriptPer.Script && set.Setting != true ? next with { IsSetting = false } : next);
+        // The same for what a setting cannot be, and for one that is new each time and so cannot belong to the level.
+        next = next with { IsSetting = next.IsSetting && (set.Setting == true || (set.Shared != true && set.Per is null or ScriptPer.Script)) };
+        return With(script, old, next with { IsShared = next.IsShared && (set.Shared == true || (set.Setting != true && set.Per != ScriptPer.Run)) });
     }
 
     private static ScriptDocument With(ScriptDocument script, ScriptVariable? old, ScriptVariable next)
@@ -454,6 +456,16 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
         if (next.Per == ScriptPer.Cell && !type.FitsInCell)
         {
             throw new LevelEditException("does_not_fit", $"A cell cannot have a {type}.", "It can have a truth, a whole number, or a number.");
+        }
+
+        if (next.IsShared && (next.Per == ScriptPer.Run || !type.CanBeTyped))
+        {
+            throw new LevelEditException("does_not_fit", $"\"{next.Name}\" cannot belong to the level.", next.Per == ScriptPer.Run ? "It is new each time something happens. The script or every cell can have it." : $"The level cannot have a {type}, only something that can be typed.");
+        }
+
+        if (next is { IsShared: true, IsSetting: true })
+        {
+            throw new LevelEditException("does_not_fit", $"\"{next.Name}\" cannot be a setting.", "It belongs to the level, so it is the same for every object.");
         }
 
         if (next.IsSetting && (next.Per != ScriptPer.Script || !type.CanBeTyped))
@@ -666,31 +678,29 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
             throw new LevelEditException("invalid_beat", "The beat cannot be this long.", "It is the time between two beats in seconds, more than 0.");
         }
 
-        return script with
+        var (grid, name) = set.Grid switch
         {
-            About = set.About ?? script.About, Beat = set.Beat ?? script.Beat,
-            Grid = set.Grid switch
-            {
-                null => script.Grid,
-                { ValueKind: JsonValueKind.False or JsonValueKind.Null } => null,
-                { } grid => ReadGrid(grid)
-            }
+            null => (script.Grid, script.GridName),
+            { ValueKind: JsonValueKind.False or JsonValueKind.Null } => (null, ""),
+            { } wanted => ReadGrid(wanted)
         };
+        return script with { About = set.About ?? script.About, Beat = set.Beat ?? script.Beat, Grid = grid, GridName = name };
     }
 
     /// <summary>A grid as it is written in the file. Only the format knows how, so it reads a file with nothing else in it.</summary>
-    private FlowGridInfo ReadGrid(JsonElement grid)
+    private (FlowGridInfo? Grid, string Name) ReadGrid(JsonElement grid)
     {
         try
         {
-            return format.Read(path, Encoding.UTF8.GetBytes($"{{\"fluint_script\":1,\"grid\":{JsonSerializer.Serialize(grid)}}}")).Grid!;
+            var read = format.Read(path, Encoding.UTF8.GetBytes($"{{\"fluint_script\":1,\"grid\":{JsonSerializer.Serialize(grid)}}}"));
+            return (read.Grid, read.GridName);
         }
         catch (LevelEditException exception)
         {
             const string where = "Line 1: ";
             var start = exception.Message.IndexOf(where, StringComparison.Ordinal);
             throw new LevelEditException("invalid_grid", $"This cannot be the grid: {(start < 0 ? exception.Message : exception.Message[(start + where.Length)..])}",
-                "It looks like {\"size\":[64,1,64],\"cell\":1,\"edge\":\"wrap\"}.");
+                "It looks like {\"size\":[64,1,64],\"cell\":1,\"edge\":\"wrap\"}, or {\"name\":\"ground\"} for one of the level.");
         }
     }
 

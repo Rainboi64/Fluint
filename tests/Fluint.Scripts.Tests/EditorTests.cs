@@ -251,6 +251,45 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
     }
 
     [Fact]
+    public void AVariableCanBelongToTheLevel()
+    {
+        Open("");
+        Change(new AddScriptVariable("Water", "number", Shared: true), new AddScriptVariable("Catch", "number", Setting: true), new AddScriptVariable("Way", "place"));
+        Assert.Contains("""{"variable":"Water","type":"number","of":"level"}""", File());
+        Assert.True(Look("Catch", new SetScriptVariable("Catch", Shared: true)) is { IsShared: true, IsSetting: false });
+        Assert.True(Look("Catch", new SetScriptVariable("Catch", Setting: true)) is { IsShared: false, IsSetting: true });
+        Assert.True(Look("Water", new SetScriptVariable("Water", Per: ScriptPer.Cell)) is { IsShared: true, Per: ScriptPer.Cell });
+        Assert.Contains("every object", Refused(new SetScriptVariable("Water", Per: ScriptPer.Script, Shared: true, Setting: true)));
+        Assert.Contains("cannot belong to the level", Refused(new SetScriptVariable("Water", Per: ScriptPer.Run, Shared: true)));
+        Assert.Contains("cannot belong to the level", Refused(new SetScriptVariable("Water", "block", ScriptPer.Script)));
+        Assert.False(Look("Water", new SetScriptVariable("Water", Per: ScriptPer.Run)).IsShared);
+
+        ScriptVariable Look(string name, SetScriptVariable set)
+        {
+            return Change(set).Script.Variables.Single(variable => variable.Name == name);
+        }
+    }
+
+    [Fact]
+    public void AGridCanBeOneOfTheLevel()
+    {
+        Open("");
+        var script = Grid("""{"name":"ground"}""");
+        Assert.Equal(("ground", null), (script.GridName, script.Grid));
+        Assert.Contains("\"grid\":{\"name\":\"ground\"}", File());
+        script = Grid("""{"name":"ground","size":[8,1,8],"cell":2}""");
+        Assert.Equal(("ground", 8, 2f), (script.GridName, script.Grid!.East, script.Grid.CellSize));
+        Assert.Equal("ground", Change(new SetScript("It rains.")).Script.GridName);
+        script = Grid("false");
+        Assert.False(script.HasGrid);
+
+        ScriptDocument Grid(string json)
+        {
+            return Change(new SetScript(Grid: System.Text.Json.JsonDocument.Parse(json).RootElement)).Script;
+        }
+    }
+
+    [Fact]
     public void SomeBoxesBecomeAFunction_AndTheScriptDoesTheSame()
     {
         const string text = """

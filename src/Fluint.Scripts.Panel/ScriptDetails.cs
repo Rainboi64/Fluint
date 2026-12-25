@@ -256,6 +256,16 @@ public sealed class ScriptDetails : ISelectionDetails
             _board.Do(new SetScriptVariable(variable.Name, Per: pers[Array.IndexOf(whose, per)]));
         }
 
+        if (variable.IsShared || (variable.Per != ScriptPer.Run && ScriptTypes.Find(variable.Type) is { CanBeTyped: true }))
+        {
+            var isShared = variable.IsShared;
+            if (ui.Checkbox($"variable.shared.{variable.Name}", ref isShared, Text("shared", "Shared in the level"),
+                    Text("shared.hint", "All scripts of the level that share a variable of this name have the same one. Details of the level says which they are, when nothing is selected.")))
+            {
+                _board.Do(new SetScriptVariable(variable.Name, Shared: isShared));
+            }
+        }
+
         if (ScriptFields.Of(variable.Type, "default", Text("default", "Starts with"), "", variable.Default) is { } info)
         {
             var known = ScriptTypes.Find(variable.Type);
@@ -266,7 +276,7 @@ public sealed class ScriptDetails : ISelectionDetails
                     : new SetScriptVariable(variable.Name, Default: Element(ScriptFields.Read(variable.Type, json))), ui.IsContinuing);
             }
 
-            if (variable.Per == ScriptPer.Script)
+            if (variable is { Per: ScriptPer.Script, IsShared: false })
             {
                 var isSetting = variable.IsSetting;
                 if (ui.Checkbox($"variable.setting.{variable.Name}", ref isSetting, Text("setting", "A setting"), Text("setting.hint", "It can be set for every object that the script is on, without opening the script.")))
@@ -461,11 +471,33 @@ public sealed class ScriptDetails : ISelectionDetails
         }
 
         ui.Heading(Text("grid", "Grid"));
-        var hasGrid = script.Grid != null;
+        var hasGrid = script.HasGrid;
         if (ui.Checkbox($"grid.{drawing.Path}", ref hasGrid, Text("grid.has", "Has a grid"), Text("grid.hint", "Cells in the level, each with its own variables.")))
         {
-            SetGrid(hasGrid ? new FlowGridInfo(32, 1, 32, new Vector3(-16, 0, -16), 1, false, []) : null);
+            SetGrid(hasGrid ? FirstGrid : null, "");
             return;
+        }
+
+        if (!hasGrid)
+        {
+            return;
+        }
+
+        var called = script.GridName;
+        if (ui.TextField($"grid.name.{drawing.Path}", ref called, Text("grid.name", "Name in the level"), Text("grid.name.none", "Only this script")) && called.Trim() != script.GridName)
+        {
+            SetGrid(called.Trim().Length == 0 ? script.Grid ?? FirstGrid : script.Grid, called.Trim());
+            return;
+        }
+
+        if (script.GridName.Length > 0)
+        {
+            var brings = script.Grid != null;
+            if (ui.Checkbox($"grid.brings.{drawing.Path}", ref brings, Text("grid.brings", "Brings it along"), Text("grid.brings.hint", "When the level has no grid of this name yet, this script makes it. Otherwise the one of the level is used.")))
+            {
+                SetGrid(brings ? FirstGrid : null, script.GridName);
+                return;
+            }
         }
 
         if (script.Grid is not { } grid)
@@ -476,35 +508,48 @@ public sealed class ScriptDetails : ISelectionDetails
         var size = new Vector3(grid.East, grid.Up, grid.South);
         if (ui.Vector($"grid.size.{drawing.Path}", ref size, Text("grid.size", "Cells"), 1, 1))
         {
-            SetGrid(grid with { East = (int)MathF.Round(size.X), Up = (int)MathF.Round(size.Y), South = (int)MathF.Round(size.Z) }, ui.IsContinuing);
+            SetGrid(grid with { East = (int)MathF.Round(size.X), Up = (int)MathF.Round(size.Y), South = (int)MathF.Round(size.Z) }, script.GridName, ui.IsContinuing);
         }
 
         var at = grid.At;
         if (ui.Vector($"grid.at.{drawing.Path}", ref at, Text("grid.at", "From"), unit: "m"))
         {
-            SetGrid(grid with { At = at }, ui.IsContinuing);
+            SetGrid(grid with { At = at }, script.GridName, ui.IsContinuing);
         }
 
         var cell = grid.CellSize;
         if (ui.Number($"grid.cell.{drawing.Path}", ref cell, 0.001f, 1000, Text("grid.cell", "Size of a cell"), null, 0.05f, "m"))
         {
-            SetGrid(grid with { CellSize = cell }, ui.IsContinuing);
+            SetGrid(grid with { CellSize = cell }, script.GridName, ui.IsContinuing);
         }
 
         var wraps = grid.Wraps;
         if (ui.Checkbox($"grid.wraps.{drawing.Path}", ref wraps, Text("grid.wraps", "Goes around"), Text("grid.wraps.hint", "What leaves on one side comes back on the other.")))
         {
-            SetGrid(grid with { Wraps = wraps });
+            SetGrid(grid with { Wraps = wraps }, script.GridName);
         }
     }
 
-    private void SetGrid(FlowGridInfo? grid, bool isContinuing = false)
+    private static FlowGridInfo FirstGrid => new(32, 1, 32, new Vector3(-16, 0, -16), 1, false, []);
+
+    /// <param name="grid">Null for one that somebody else brings, or without a name, for none.</param>
+    /// <param name="name">Empty for a grid that only this script has.</param>
+    /// <param name="isContinuing">Whether the mouse is still dragging it.</param>
+    private void SetGrid(FlowGridInfo? grid, string name, bool isContinuing = false)
     {
-        var json = grid == null ? "false" : JsonSerializer.Serialize(new Dictionary<string, object>
+        Dictionary<string, object> parts = [];
+        if (name.Length > 0)
         {
-            ["size"] = new[] { grid.East, grid.Up, grid.South }, ["at"] = new[] { grid.At.X, grid.At.Y, grid.At.Z }, ["cell"] = grid.CellSize, ["edge"] = grid.Wraps ? "wrap" : "empty"
-        });
-        _board.Drag("grid", new SetScript(Grid: Element(json)), isContinuing);
+            parts["name"] = name;
+        }
+
+        if (grid != null)
+        {
+            (parts["size"], parts["at"]) = (new[] { grid.East, grid.Up, grid.South }, new[] { grid.At.X, grid.At.Y, grid.At.Z });
+            (parts["cell"], parts["edge"]) = (grid.CellSize, grid.Wraps ? "wrap" : "empty");
+        }
+
+        _board.Drag("grid", new SetScript(Grid: Element(parts.Count == 0 ? "false" : JsonSerializer.Serialize(parts))), isContinuing);
     }
 
     private static JsonElement Element(string json)

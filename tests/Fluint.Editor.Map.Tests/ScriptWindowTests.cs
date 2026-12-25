@@ -100,6 +100,34 @@ public sealed class ScriptWindowTests : IDisposable
     }
 
     [Fact]
+    public void AVariableAndTheGridAreSharedFromTheDetails()
+    {
+        Open();
+        Set("grid.name.", "ground");
+        Assert.Equal(("ground", 8), (Script().GridName, Script().Grid!.East));
+        Set("grid.brings.", "false");
+        Assert.Equal(("ground", null), (Script().GridName, Script().Grid));
+        Assert.DoesNotContain("grid.size.", Details());
+
+        _lab.Panels.Press("script", "variable.Heat");
+        _lab.Frame(3);
+        Set("variable.shared.", "true");
+        Assert.True(Assert.Single(Script().Variables) is { IsShared: true, Per: ScriptPer.Cell });
+        Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));
+
+        ScriptDocument Script()
+        {
+            return _lab.Packet.GetSingleton<IScriptEditor>().Look(Path).Script;
+        }
+
+        void Set(string control, string value)
+        {
+            _lab.Panels.Set("map.details", _lab.Panels.Read("map.details").Controls.First(one => one.Id?.StartsWith(control, StringComparison.Ordinal) == true).Id!, value);
+            _lab.Frame(3);
+        }
+    }
+
+    [Fact]
     public void AMaterialIsOpenedLikeEveryScript_ButIsNotPlayed()
     {
         const string rust = "materials/rust.script";

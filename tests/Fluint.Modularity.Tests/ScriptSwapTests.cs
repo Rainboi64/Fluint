@@ -213,6 +213,55 @@ public class ScriptSwapTests
     }
 
     [Fact]
+    public void SharedValuesStayWhenABoxIsReplaced_AndEndWithTheirEngine()
+    {
+        using var lab = CreateLab(new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-shared-").FullName));
+        FlowSwapTests.Load(lab, "Fluint.Machines.Runner");
+        lab.Swap(Box(3));
+        foreach (var name in new[] { "a", "b" })
+        {
+            lab.Packet.GetSingleton<IVirtualFileSystem>().Write($"scripts/{name}.script", Encoding.UTF8.GetBytes("""
+                {"fluint_script":1,"beat":0.1,"grid":{"name":"ground","size":[64,1,64],"cell":1}}
+                {"variable":"Water","type":"number","per":"cell","of":"level"}
+                {"variable":"Sum","type":"number","of":"level"}
+                {"name":"all","box":"every-cell","then":"more"}
+                {"name":"own","box":"test-own"}
+                {"name":"more","box":"increase:Water","from":{"by":"own"}}
+                {"name":"beat","box":"beat","then":"sum"}
+                {"name":"sum","box":"increase:Sum","from":{"by":"own"}}
+                """));
+        }
+
+        var level = new LevelDocument();
+        var stone = level.Registry.Create();
+        level.Registry.Set(stone, new ObjectName("stone"));
+        level.Registry.Set(stone, Pose.Identity);
+        level.Registry.Set(stone, new SolidShape(Growth.BoxOf(new Piece(new PieceName("box"), Pose.Identity, new Vector3(1, 1, 1), "", ""))));
+        level.Registry.Set(stone, new ObjectScripts([new ObjectScript("scripts/a.script", PropertyMap.Empty), new ObjectScript("scripts/b.script", PropertyMap.Empty)]));
+        Assert.Equal((12, "12"), At(0.25));
+
+        lab.Swap(Box(1));
+        Assert.Equal((16, "16"), At(0.45)); // What was there is kept, and grows by the new box.
+
+        FlowSwapTests.Load(lab, Engine, "2"); // This checks that the old one is gone.
+        lab.Packet.GetSingleton<ILevelRunner>().Update(level);
+        Assert.Null(level.Values.FieldOf("Water"));
+        Assert.Null(level.Values.ValueOf("Sum"));
+        Assert.Equal((4, "4"), At(0.25));
+
+        lab.Packet.GetSingleton<ILevelRunner>().Stop(level);
+        Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
+
+        (float Water, string? Sum) At(double time)
+        {
+            lab.Packet.GetSingleton<ILevelRunner>().RunTo(level, time);
+            var cells = (float[])level.Values.FieldOf("Water")!.Cells;
+            Assert.Equal(cells.Min(), cells.Max());
+            return (cells[0], level.Values.ValueOf("Sum"));
+        }
+    }
+
+    [Fact]
     public void WhatHasGrownGrowsWithTheNewBox()
     {
         using var lab = CreateLab(new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-growing-").FullName));

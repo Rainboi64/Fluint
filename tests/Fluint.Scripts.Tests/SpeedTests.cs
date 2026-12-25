@@ -155,6 +155,89 @@ public class SpeedTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>One million cells whose values are shared, with one script and with five that change the same two.</summary>
+    [Fact]
+    public void SharedValues()
+    {
+        if (!IsAsked)
+        {
+            return;
+        }
+
+        const string head = """
+            {"fluint_script":1,"beat":0.1,"grid":{"name":"ground","size":[1000,1,1000],"cell":1}}
+            {"variable":"Height","type":"number","per":"cell","of":"level"}
+            {"variable":"Water","type":"number","per":"cell","of":"level"}
+            {"name":"beat","box":"every-cell","then":"do"}
+
+            """;
+        string[] scripts =
+        [
+            """{"name":"do","box":"increase:Water","set":{"by":0.01}}""",
+            """
+            {"name":"do","box":"set:Water","from":{"to":"less"}}
+            {"name":"less","box":"times","from":{"a":"water"},"set":{"b":0.99}}
+            {"name":"water","box":"get:Water"}
+            """,
+            """
+            {"name":"do","box":"increase:Height","from":{"by":"bit"}}
+            {"name":"bit","box":"random","set":{"from":-0.1,"to":0.1}}
+            """,
+            """
+            {"name":"do","box":"increase:Height","from":{"by":"part"}}
+            {"name":"part","box":"times","from":{"a":"off"},"set":{"b":0.25}}
+            {"name":"off","box":"minus","from":{"a":"around","b":"height"}}
+            {"name":"around","box":"cells-beside","set":{"of":"Height","what":"average"}}
+            {"name":"height","box":"get:Height"}
+            """,
+            """
+            {"name":"do","box":"if","from":{"is":"wet"},"then":{"yes":"carve"}}
+            {"name":"wet","box":"more-than","from":{"a":"water"},"set":{"b":0.05}}
+            {"name":"water","box":"get:Water"}
+            {"name":"carve","box":"increase:Height","set":{"by":-0.001}}
+            """
+        ];
+
+        output.WriteLine("| scripts | 1 core | all cores |");
+        for (var i = 0; i < scripts.Length; i++)
+        {
+            Line($"only number {i + 1}", scripts[i]);
+        }
+
+        Line("all five", scripts);
+
+        void Line(string name, params string[] which)
+        {
+            output.WriteLine($"| {name} | {Beat(which, 1)} | {Beat(which, 0)} |");
+        }
+
+        static string Beat(string[] which, int cores)
+        {
+            const int beats = 20;
+            ScriptHost.Cores = cores;
+            using var host = new ScriptHost();
+            ScriptHost.Cores = 0;
+            host.Do("""{"op":"create_box","name":"one","min":[0,50,0],"max":[1,51,1]}""");
+            for (var i = 0; i < which.Length; i++)
+            {
+                host.Write($"scripts/s{i}.script", head + which[i]);
+                host.Do($$"""{"op":"add_script","script":"s{{i}}","objects":["one"]}""");
+            }
+
+            var clock = host.Packet.GetSingleton<Layer.Machines.ILevelRunner>();
+            clock.RunTo(host.Level, 2.05);
+            var best = double.MaxValue;
+            for (var round = 1; round <= 3; round++)
+            {
+                var watch = Stopwatch.StartNew();
+                clock.RunTo(host.Level, 2.05 + round * beats * 0.1);
+                best = Math.Min(best, watch.Elapsed.TotalMilliseconds / beats);
+            }
+
+            return $"{best.ToString("0.0", CultureInfo.InvariantCulture)} ms a beat";
+        }
+    }
+
     private static ScriptHost Begin(string text, int cores)
     {
         var host = new ScriptHost();
