@@ -50,11 +50,12 @@ internal static class Drawing
         }
 
         // How much of a corner is left between two sides of the same block that nearly look the same way. Nobody draws lines on a round pillar, although its
-        // roundness is made of flat sides here: up to 24 degrees between two of them count as round.
+        // roundness is made of flat sides here: up to 24 degrees between two of them count as round. The places are written as in before(), so that they are
+        // read only once.
         float sharpness(sampler2D seen)
         {
-            Surface one = surface_at(seen, ivec2(floor(pixel + across * (1.3 - side))));
-            Surface other = surface_at(seen, ivec2(floor(pixel - across * (1.3 + side))));
+            Surface one = surface_at(seen, ivec2(floor(pixel + across * (1.0 * 1.3 - side))));
+            Surface other = surface_at(seen, ivec2(floor(pixel + across * (-1.0 * 1.3 - side))));
             bool is_same = one.depth < nothing && other.depth < nothing && one.part == other.part && one.whole == other.whole;
             float turned = dot(one.normal, other.normal);
             return is_same && turned > 0.9135 && turned < 0.9999 ? 0.0 : 1.0;
