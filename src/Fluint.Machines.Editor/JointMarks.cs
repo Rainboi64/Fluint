@@ -182,6 +182,15 @@ internal sealed class JointMarks
             return;
         }
 
+        if (mark.Kind == JointKind.Cam)
+        {
+            // A round thing and what lies on it, which is farther away while it does not touch.
+            var top = center - new Vector2(0, radius * (motion.Joints.TryGetValue(mark.Id, out var state) && state.Forces is { Gap: > 0 } ? 1.9f : 1));
+            Ring(painter, center, radius, color, Wide(1.2f));
+            painter.Line(top - new Vector2(radius * 1.5f, 0), top + new Vector2(radius * 1.5f, 0), color, Wide(1.5f));
+            return;
+        }
+
         // As long on the screen as the axis lies across the view: a hinge that is looked at along its axis is only a circle.
         var metres = view.MetresPerPoint(from.ToVector3());
         var axis = Turned(motion, mark.Mover, mark.Axis) * metres;

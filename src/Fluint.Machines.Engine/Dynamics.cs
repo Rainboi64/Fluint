@@ -144,7 +144,7 @@ internal sealed class Dynamics
         }
 
         var (links, own) = (_mechanism.Links, _mechanism.Links[way.Link]);
-        if (own.Path.Length > 1 || _mechanism.Rules.Any(rule => rule.Factors == null && rule.Ways.Contains(way)))
+        if (own.Path.Length > 1 || _mechanism.Rules.Any(rule => rule.Factors == null && rule.Ways.Contains(way)) || Array.Exists(_mechanism.Cams, cam => cam.Ways.Contains(way)))
         {
             return true;
         }
@@ -849,6 +849,11 @@ internal sealed class Dynamics
         {
             (joint.MotorPush, joint.AllPush) = (0, 0);
         }
+
+        foreach (var cam in _mechanism.Cams)
+        {
+            cam.AllPush = 0;
+        }
     }
 
     /// <summary>Moves on as if nothing pushed and nothing held it back. The rules are not solved yet.</summary>
@@ -862,6 +867,16 @@ internal sealed class Dynamics
 
         numbers.CopyTo(_start, 0);
         Accelerate(Speeds, _stages[0], true);
+        foreach (var cam in _mechanism.Cams)
+        {
+            (cam.Start, cam.Pushes) = (cam.Look() > 0 && cam.Place(0) is { Gap: < CamRule.Touching } place ? place : null, false);
+            if (cam.Start is { } start)
+            {
+                cam.StartSlope = cam.StartSlope.Length == _ways ? cam.StartSlope : new double[_ways];
+                cam.SlopeAt(start, cam.StartSlope);
+            }
+        }
+
         Speeds.CopyTo(_startSpeeds, 0);
         foreach (var joint in Joints)
         {
@@ -915,6 +930,18 @@ internal sealed class Dynamics
             {
                 var (value, next) = (_mechanism.ValueOf(joint.Joint), joint.Before + SpeedOf(joint.Joint) * time);
                 if (Math.Min(value, next) < limits.Least || Math.Max(value, next) > limits.Most)
+                {
+                    return true;
+                }
+            }
+        }
+
+        if (_mechanism.Cams.Length > 0)
+        {
+            _mechanism.Place();
+            foreach (var cam in _mechanism.Cams)
+            {
+                if (cam.Look() > 0 && cam.Place(0).Gap < 0)
                 {
                     return true;
                 }
@@ -1022,6 +1049,11 @@ internal sealed class Dynamics
     /// <summary>Notes a push from outside on a link, for the loads.</summary>
     public void Note(Link link, Double3 at, Double3 push)
     {
+        if (link.Index < 0)
+        {
+            return; // The level holds everything.
+        }
+
         ref var state = ref _links[link.Index];
         state.Push += push;
         state.PushTorque += Double3.Cross(at - _origin, push);
@@ -1046,6 +1078,88 @@ internal sealed class Dynamics
 
         AddOpen(open, by / Dot(own[..Open], open[..Open]), _mechanism.Values);
         return true;
+    }
+
+    /// <summary>The same for the ends of joints and for what rides on outlines, all at once, because each can push the others away. It does so again until everything fits.</summary>
+    /// <param name="drives">Where the exact motors are.</param>
+    /// <returns>Null when it fits, or what does not give way: the end of a joint, a rule, or what rides on an outline.</returns>
+    public (MechanismJoint? Joint, Rule? Rule)? BackTogether(IReadOnlyList<(MechanismJoint, double)> drives)
+    {
+        const double enough = 1e-11, most = 1e-6;
+        const int tries = 16;
+        var ends = new List<(MechanismJoint Joint, double Value)>();
+        var rows = new List<(double[] Own, double[] Answer, double Missing, MechanismJoint? Joint, CamRule? Cam)>();
+        for (var round = 0;; round++)
+        {
+            if (!_mechanism.MoveTo(drives))
+            {
+                return (null, _mechanism.Broken);
+            }
+
+            rows.Clear();
+            foreach (var joint in Joints)
+            {
+                if (joint.Joint.Limits is { } limits && _mechanism.ValueOf(joint.Joint) is var value && Math.Clamp(value, limits.Least, limits.Most) is var end && Math.Abs(end - value) > 1e-12
+                    && !ends.Exists(one => one.Joint == joint.Joint))
+                {
+                    ends.Add((joint.Joint, end));
+                }
+            }
+
+            foreach (var (joint, value) in ends)
+            {
+                var slope = new double[_ways];
+                AddSlope(joint, 1, slope);
+                Add(slope, value - _mechanism.ValueOf(joint), joint, null);
+            }
+
+            foreach (var cam in _mechanism.Cams)
+            {
+                if (cam.Look() > 0 && cam.Place(0) is var place && (cam.Pushes || place.Gap < 0))
+                {
+                    cam.Pushes = true;
+                    var slope = new double[_ways];
+                    cam.SlopeAt(place, slope);
+                    Add(slope, -place.Gap, null, cam);
+                }
+            }
+
+            var worst = rows.Count == 0 ? default : rows.MaxBy(row => Math.Abs(row.Missing));
+            if (rows.Count == 0 || Math.Abs(worst.Missing) <= enough || round == tries)
+            {
+                // When the end of a joint is in the way of an outline, that end is what one has to know.
+                return rows.Count == 0 || Math.Abs(worst.Missing) <= most ? null : (ends.Count > 0 ? ends[0].Joint : null, worst.Cam);
+            }
+
+            var count = rows.Count;
+            var (table, push) = (new double[count * count], new double[count]);
+            for (var i = 0; i < count; i++)
+            {
+                push[i] = rows[i].Missing;
+                for (var j = 0; j < count; j++)
+                {
+                    table[j * count + i] = Dot(rows[i].Own, rows[j].Answer);
+                }
+            }
+
+            var with = new double[count];
+            LeastSquares.Solve(table, count, count, push, with);
+            for (var i = 0; i < count; i++)
+            {
+                AddOpen(rows[i].Answer, with[i], _mechanism.Values);
+            }
+
+            _mechanism.Place();
+        }
+
+        void Add(double[] slope, double missing, MechanismJoint? joint, CamRule? cam)
+        {
+            var own = new double[Open];
+            ToOpen(slope, own);
+            var answer = (double[])own.Clone();
+            Give(answer);
+            rows.Add((own, answer, missing, joint, cam));
+        }
     }
 
     /// <summary>Back to the beginning of the part of a step, and at rest.</summary>
@@ -1151,6 +1265,11 @@ internal sealed class Dynamics
         for (var i = 0; i < _links.Length; i++)
         {
             _links[i].Force = _links[i].Push * (-1 / step);
+        }
+
+        foreach (var cam in _mechanism.Cams)
+        {
+            ruleLoads[cam] = cam.AllPush / step;
         }
 
         var row = 0;

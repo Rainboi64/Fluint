@@ -90,9 +90,26 @@ public readonly record struct Double3(double X, double Y, double Z)
 /// <summary>A point in a face's own plane.</summary>
 public readonly record struct Double2(double X, double Y)
 {
+    public double Length => Math.Sqrt(X * X + Y * Y);
+
+    public static Double2 operator +(Double2 a, Double2 b)
+    {
+        return new Double2(a.X + b.X, a.Y + b.Y);
+    }
+
     public static Double2 operator -(Double2 a, Double2 b)
     {
         return new Double2(a.X - b.X, a.Y - b.Y);
+    }
+
+    public static Double2 operator *(Double2 a, double s)
+    {
+        return new Double2(a.X * s, a.Y * s);
+    }
+
+    public static double Dot(Double2 a, Double2 b)
+    {
+        return a.X * b.X + a.Y * b.Y;
     }
 
     /// <summary>Positive when <paramref name="b" /> is counter-clockwise from <paramref name="a" />.</summary>

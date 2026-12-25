@@ -168,6 +168,8 @@ public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines =
         {
             { HasLetGo: true } => texts.Text("row.let_go", "motor has let go"),
             { MotorForce: { } motor, MostMotorForce: { } most } => texts.Text("row.motor", "motor {0}, most {1}", Texts.ForceOf(joint, motor), Texts.ForceOf(joint, most)),
+            { Kind: JointKind.Cam, Gap: > 0 } => texts.Text("row.off", "has lifted off"),
+            { Kind: JointKind.Cam, LoadInNewtons: { } push } => texts.Text("row.push", "pushed with {0}", Texts.LoadOf(push)),
             { LoadInNewtons: { } load } => texts.Text("row.load", "holds {0}", Texts.LoadOf(load)),
             _ => null
         };

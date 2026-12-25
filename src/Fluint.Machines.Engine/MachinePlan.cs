@@ -51,6 +51,9 @@ internal sealed class PlannedJoint(Entity entity, StableId id, string name, Join
     /// <summary>What it demands, for all that is not simply a way to move.</summary>
     public Rule? Rule;
 
+    /// <summary>For a cam. It is also the <see cref="Rule" />, unless the machine feels its weight.</summary>
+    public CamRule? Cam;
+
     public string PartName = "", OnName = "";
 
     public string Unit => joint.Kind == JointKind.Slider ? "m" : "°";
@@ -65,6 +68,8 @@ internal sealed class MachinePlan
     private readonly IMatter? _matter;
     private readonly Dictionary<Link, List<Entity>> _objectsOf = [];
     private readonly Dictionary<Mechanism, Mass[]> _masses = [];
+    private readonly Dictionary<Entity, int> _bodyOf = [];
+    private ILookup<Entity, Entity>? _membersOf;
     private readonly List<Double3> _directions = [new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)];
     private readonly List<(StableId Id, object Value)> _signature = [];
 
@@ -219,7 +224,8 @@ internal sealed class MachinePlan
         }
 
         BuildTree(links, ends, [.. movers.Keys]);
-        BuildMechanisms(links, ends);
+        CollectObjects(links, movers);
+        BuildMechanisms(links, ends, [.. movers.Where(pair => IsMarked(pair.Key)).Select(pair => pair.Value)]);
         CollectParts(links, movers);
         return;
 
@@ -364,7 +370,7 @@ internal sealed class MachinePlan
         return axis;
     }
 
-    private void BuildMechanisms(Link[] links, Dictionary<PlannedJoint, (int Part, int On)> ends)
+    private void BuildMechanisms(Link[] links, Dictionary<PlannedJoint, (int Part, int On)> ends, HashSet<int> marked)
     {
         // What stands still joins nothing: two machines on the same floor do not depend on each other.
         var leader = Enumerable.Range(0, links.Length).ToArray();
@@ -384,13 +390,21 @@ internal sealed class MachinePlan
                 joint.Rule = joint.Used!.Loop = new Loop(joint.Used, joint.Used.Part, joint.Used.On);
             }
 
-            foreach (var joint in joints.Where(joint => !joint.Joint.Carries))
+            foreach (var joint in joints.Where(joint => !joint.Joint.Carries && joint.Joint.Kind != JointKind.Cam))
             {
                 joint.Rule = RuleOf(joint, links[ends[joint].Part], links[ends[joint].On]);
             }
 
+            // What feels its weight can lift off from an outline, so there it is no rule.
+            var isWeighed = group.Any(marked.Contains) || joints.Exists(MakesHeavy);
+            foreach (var joint in joints.Where(joint => joint.Joint.Kind == JointKind.Cam))
+            {
+                joint.Cam = CamOf(joint, links, ends[joint].Part, ends[joint].On);
+                joint.Rule = isWeighed ? null : joint.Cam;
+            }
+
             var mechanism = new Mechanism(links[0], own, [.. own.Select(link => link.Way).OfType<Way>()], [.. joints.Select(joint => joint.Rule).OfType<Rule>()],
-                [.. joints.Select(joint => joint.Used).OfType<MechanismJoint>()]);
+                [.. joints.Select(joint => joint.Used).OfType<MechanismJoint>()], isWeighed ? [.. joints.Select(joint => joint.Cam).OfType<CamRule>()] : []);
             foreach (var joint in joints)
             {
                 joint.Mechanism = mechanism;
@@ -479,20 +493,90 @@ internal sealed class MachinePlan
         }
     }
 
-    private void CollectParts(Link[] links, Dictionary<Entity, int> movers)
+    private static bool MakesHeavy(PlannedJoint joint)
+    {
+        return joint is { Strongest: > 0 } or { Stiffness: > 0, Used: not null };
+    }
+
+    private CamRule? CamOf(PlannedJoint joint, Link[] links, int part, int on)
+    {
+        var axis = AxisOf(joint);
+        var (u, v) = PolygonMath.PlaneAxes(axis);
+        var (own, other) = (OutlineOf(joint.Joint.Part, part), OutlineOf(joint.Joint.On, on));
+        if (own == null || other == null)
+        {
+            Problem("cam_outline", $"The plane of {joint.Name} does not cut {(own == null ? joint.PartName : joint.OnName)}, so there is no outline. Its position has to be where both are, and its axis at right angles to the outline.", joint);
+            return null;
+        }
+
+        var cam = new CamRule(new MechanismJoint { Name = joint.Name, Kind = JointKind.Cam, Point = joint.Pose.Position, Axis = axis }, links[part], links[on], own, other);
+        if (cam.IsFlat)
+        {
+            return cam;
+        }
+
+        Problem("cam_axes", $"{joint.PartName} cannot ride on {joint.OnName}, because they do not stay in one plane: hinges have to turn about the axis of {joint.Name}, and sliders go at right angles to it.", joint);
+        return null;
+
+        // Of what is named and moves with that link. A wheel in a group can have a hinge of its own.
+        Outline? OutlineOf(StableId id, int body)
+        {
+            if (!_document.Registry.TryGetEntity(id, out var entity))
+            {
+                return null;
+            }
+
+            _membersOf ??= _document.Objects().Where(one => _document.GroupOf(one) != null).ToLookup(one => _document.GroupOf(one)!.Value);
+            var all = new List<Entity> { entity };
+            for (var i = 0; i < all.Count; i++)
+            {
+                all.AddRange(_membersOf[all[i]].Except(all));
+            }
+
+            all.RemoveAll(one => _bodyOf.GetValueOrDefault(one) != body);
+            foreach (var one in body == 0 ? all : [])
+            {
+                SignObject(one, 0); // What stands still is not in the machine otherwise.
+            }
+
+            return Outline.Of(Outlines.BlocksOf(_document, all), joint.Pose.Position, u, v);
+        }
+    }
+
+    private void SignObject(Entity entity, int body)
+    {
+        var id = _document.IdOf(entity);
+        _signature.Add((id, (body, _document.PoseOf(entity))));
+        Sign<SolidShape>(id, entity);
+        Sign<PrefabLink>(id, entity);
+        Sign<Repeat>(id, entity);
+    }
+
+    // Itself, or a group that it is in.
+    private bool IsMarked(Entity entity)
+    {
+        var seen = new HashSet<Entity>();
+        for (Entity? current = entity; current is { } item && seen.Add(item); current = _document.GroupOf(item))
+        {
+            if (_document.Registry.Has<Loose>(item))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private void CollectObjects(Link[] links, Dictionary<Entity, int> movers)
     {
         var objects = links.Select(_ => new List<Entity>()).ToArray();
-        var bodyOf = new Dictionary<Entity, int>();
         foreach (var entity in _document.Objects())
         {
             var index = Body(entity, 0);
             if (index > 0 && _document.KindOf(entity) is not (LevelObjectKind.Group or LevelObjectKind.Layer or LevelObjectKind.Joint))
             {
                 objects[index].Add(entity);
-                _signature.Add((_document.IdOf(entity), (index, _document.PoseOf(entity))));
-                Sign<SolidShape>(_document.IdOf(entity), entity);
-                Sign<PrefabLink>(_document.IdOf(entity), entity);
-                Sign<Repeat>(_document.IdOf(entity), entity);
+                SignObject(entity, index);
             }
         }
 
@@ -501,9 +585,26 @@ internal sealed class MachinePlan
             _objectsOf.Add(links[i], objects[i]);
         }
 
+        return;
+
+        int Body(Entity entity, int depth)
+        {
+            if (_bodyOf.TryGetValue(entity, out var known))
+            {
+                return known;
+            }
+
+            var index = movers.TryGetValue(entity, out var own) ? own : _document.Registry.Has<Loose>(entity) ? 0 : depth < 64 && _document.GroupOf(entity) is { } group ? Body(group, depth + 1) : 0;
+            _bodyOf[entity] = index;
+            return index;
+        }
+    }
+
+    private void CollectParts(Link[] links, Dictionary<Entity, int> movers)
+    {
         foreach (var (entity, index) in movers.OrderBy(pair => pair.Value))
         {
-            Parts.Add((new MovingPart(_document.IdOf(entity), objects[index]), links[index], Mechanisms.Find(mechanism => mechanism.Links.Contains(links[index]))!));
+            Parts.Add((new MovingPart(_document.IdOf(entity), _objectsOf[links[index]]), links[index], Mechanisms.Find(mechanism => mechanism.Links.Contains(links[index]))!));
             // Only what is said about it changes how a machine moves. So that is a different machine, and a motor with another limit is not.
             if (IsMarked(entity))
             {
@@ -512,38 +613,9 @@ internal sealed class MachinePlan
             }
         }
 
-        foreach (var joint in Joints.Where(joint => joint is { Mechanism: not null } and ({ Strongest: > 0 } or { Stiffness: > 0, Used: not null })))
+        foreach (var joint in Joints.Where(joint => joint is { Mechanism: not null } && MakesHeavy(joint)))
         {
             Weighed.Add(joint.Mechanism!);
-        }
-
-        return;
-
-        // Itself, or a group that it is in.
-        bool IsMarked(Entity entity)
-        {
-            var seen = new HashSet<Entity>();
-            for (Entity? current = entity; current is { } item && seen.Add(item); current = _document.GroupOf(item))
-            {
-                if (_document.Registry.Has<Loose>(item))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        int Body(Entity entity, int depth)
-        {
-            if (bodyOf.TryGetValue(entity, out var known))
-            {
-                return known;
-            }
-
-            var index = movers.TryGetValue(entity, out var own) ? own : _document.Registry.Has<Loose>(entity) ? 0 : depth < 64 && _document.GroupOf(entity) is { } group ? Body(group, depth + 1) : 0;
-            bodyOf[entity] = index;
-            return index;
         }
     }
 
