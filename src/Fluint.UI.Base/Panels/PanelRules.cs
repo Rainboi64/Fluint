@@ -37,6 +37,8 @@ internal abstract class PanelRules(string panel, ILocalizationManager language, 
 
     public string Panel => panel;
 
+    protected ILocalizationManager Language => language;
+
     public JsonElement? State => layout()?.StateOf(panel);
 
     public JsonElement? Note

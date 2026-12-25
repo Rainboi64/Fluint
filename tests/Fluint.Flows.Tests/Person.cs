@@ -9,6 +9,7 @@ using System.Text.Json;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Input;
 using Fluint.Layer.UI;
+using Fluint.Layer.UI.Nodes;
 using Fluint.Layer.UI.Panels;
 using Vector2 = Fluint.Layer.Mathematics.Vector2;
 using Vector3 = Fluint.Layer.Mathematics.Vector3;
@@ -307,6 +308,11 @@ internal sealed class Person : IPanelUi
     public PanelDrop? Accept(Func<PanelDrop, DropAnswer?> ask)
     {
         return null;
+    }
+
+    public IReadOnlyList<NodeAction> Nodes(string id, NodeGraph graph, NodeView view, NodeLive? live = null)
+    {
+        throw new NotSupportedException();
     }
 
     public void Canvas(string id, float height, Action<ICanvas> draw, string? description = null)

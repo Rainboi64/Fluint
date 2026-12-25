@@ -14,6 +14,8 @@ using Fluint.Layer.Commands;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Scripts;
+using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Layer.Levels;
 
@@ -70,6 +72,18 @@ public sealed class LevelWorkspace
 
     /// <summary>The flows that are open for drawing. Change them through <see cref="IFlowEditor" />.</summary>
     public FlowDesk Flows
+    {
+        get;
+    } = new();
+
+    /// <summary>The scripts that are open for drawing. Change them through <see cref="IScriptEditor" />.</summary>
+    public ScriptDesk Scripts
+    {
+        get;
+    } = new();
+
+    /// <summary>Where the person has selected something last, which is what the Details panel shows.</summary>
+    public SelectionDesk Selection
     {
         get;
     } = new();

@@ -13,7 +13,9 @@ using System.Linq;
 using System.Numerics;
 using Fluint.Layer.Localization;
 using Fluint.Layer.UI;
+using Fluint.Layer.UI.Nodes;
 using Fluint.Layer.UI.Panels;
+using Fluint.UI.Base.Panels.Nodes;
 
 namespace Fluint.UI.Base.Panels;
 
@@ -307,6 +309,53 @@ internal sealed class PanelReader(string panel, ILocalizationManager language, F
 
         Last = PanelControlKind.Canvas;
         AllowOn();
+    }
+
+    public IReadOnlyList<NodeAction> Nodes(string id, NodeGraph graph, NodeView view, NodeLive? live = null)
+    {
+        var actions = new List<NodeAction>();
+        Canvas(id, 0, _ => { }, NodeBoard.DescriptionOf(graph));
+        var drawing = _last;
+        foreach (var (name, shape) in NodeShape.Of(graph))
+        {
+            var box = shape.Box;
+            var row = $"{id}.{name}";
+            var hint = $"{box.Problem?.Text} {box.Hint}".Trim();
+            switch (Row(row, box.Title, 0, view.Selected.Contains(name), hint: hint.Length == 0 ? null : hint))
+            {
+                case RowAction.Activate:
+                    actions.Add(new NodeOpened(name));
+                    break;
+                case RowAction.Add or RowAction.Extend:
+                    view.Select([.. view.Selected, name]);
+                    actions.Add(new NodeSelected());
+                    break;
+                case not RowAction.None:
+                    view.Select(name);
+                    actions.Add(new NodeSelected());
+                    break;
+            }
+
+            for (var i = 0; i < shape.Inputs.Length; i++)
+            {
+                var (pin, json) = (shape.Inputs[i], shape.Inputs[i].Json);
+                if (!shape.HasValue[i])
+                {
+                    continue;
+                }
+
+                using (Disabled(graph.IsLocked))
+                {
+                    if (this.Value($"{row}.{pin.Id}", pin.Value!, ref json, pin.Label) && json != null)
+                    {
+                        actions.Add(new NodeTyped(name, pin.Id, json));
+                    }
+                }
+            }
+        }
+
+        (_last, Last) = (drawing, PanelControlKind.Canvas);
+        return actions;
     }
 
     public void Scroll(string id, Action content, Action below, string? end = null)
