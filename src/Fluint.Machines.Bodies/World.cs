@@ -12,6 +12,7 @@ using BepuPhysics;
 using BepuPhysics.Collidables;
 using BepuPhysics.Constraints;
 using BepuUtilities.Memory;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Materials;
@@ -53,6 +54,10 @@ internal sealed class World : IDisposable
     private readonly ISolidTriangulator? _triangulator;
     private readonly Dictionary<Solid, List<Convex>> _shapes = [];
     private readonly List<Body> _bodies = [];
+
+    // Which object or part a body or something fixed is, by the numbers of the library.
+    private readonly List<StableId> _whoMoves = [], _whoStands = [];
+    private readonly LevelMotion _motion;
     private readonly List<Body?> _byHandle = [];
     private readonly List<Body> _moved = [];
     private readonly List<Driven> _driven = [];
@@ -82,9 +87,9 @@ internal sealed class World : IDisposable
         public bool WasMoving;
     }
 
-    public World(LevelMotion motion, LoosePlan plan, ConvexParts forms, ISolidTriangulator? triangulator, Func<string, MaterialMatter> matterOf)
+    public World(LevelMotion motion, LoosePlan plan, ConvexParts forms, ISolidTriangulator? triangulator, Func<string, MaterialMatter> matterOf, Func<Entity, StableId> idOf)
     {
-        (_forms, _matterOf, _triangulator) = (forms, matterOf, triangulator);
+        (_forms, _matterOf, _triangulator, _motion) = (forms, matterOf, triangulator, motion);
         _simulation = Simulation.Create(_pool, new Contacts(_book), new Falling(), new SolveDescription(Rounds, Substeps));
         _simulation.Deterministic = true;
         try
@@ -104,7 +109,7 @@ internal sealed class World : IDisposable
                 }
                 else
                 {
-                    AddFixed(piece);
+                    AddFixed(piece, idOf(entity));
                     lowest = Math.Min(lowest, piece.Bounds()?.Min.Y ?? 0);
                 }
             }
@@ -149,7 +154,7 @@ internal sealed class World : IDisposable
     // Building
     // ---------------------------------------------------------------------------------------------------------
 
-    private void AddFixed(LevelPiece piece)
+    private void AddFixed(LevelPiece piece, StableId who)
     {
         var matter = MatterOf(piece);
         if (ShapesOf(piece, true) is { Count: > 0 } shapes)
@@ -168,6 +173,7 @@ internal sealed class World : IDisposable
         {
             var handle = _simulation.Statics.Add(new StaticDescription(pose, shape));
             Put(_book.Fixed, handle.Value, matter);
+            Put(_whoStands, handle.Value, who);
         }
     }
 
@@ -202,6 +208,7 @@ internal sealed class World : IDisposable
         {
             var handle = _simulation.Bodies.Add(BodyDescription.CreateKinematic(PoseOf(part.Motion, middle, Quaternion.Identity), new CollidableDescription(shape), new BodyActivityDescription(Slow)));
             Put(_book.Bodies, handle.Value, MatterOf(pieces[0]));
+            Put(_whoMoves, handle.Value, part.Id);
             _driven.Add(new Driven(part, handle, middle));
         }
     }
@@ -261,6 +268,7 @@ internal sealed class World : IDisposable
             inertia, new CollidableDescription(form), new BodyActivityDescription(Slow));
         var handle = _simulation.Bodies.Add(description);
         Put(_book.Bodies, handle.Value, matter);
+        Put(_whoMoves, handle.Value, part.Id);
         var body = new Body(part, handle, middle.ToDouble(), atRest, all);
         _bodies.Add(body);
         while (_byHandle.Count <= handle.Value)
@@ -402,12 +410,17 @@ internal sealed class World : IDisposable
 
     private static void Put(List<(float, float)> list, int index, MaterialMatter matter)
     {
+        Put(list, index, (matter.Friction, matter.Bounciness));
+    }
+
+    private static void Put<T>(List<T> list, int index, T value) where T : struct
+    {
         while (list.Count <= index)
         {
             list.Add(default);
         }
 
-        list[index] = (matter.Friction, matter.Bounciness);
+        list[index] = value;
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -417,8 +430,14 @@ internal sealed class World : IDisposable
     public void Step()
     {
         MoveDriven();
+        _book.IsNoticing = _motion.AreTouchesWanted;
         _simulation.Timestep((float)LevelMotion.TimeStep);
         _book.Bounce();
+        foreach (var (a, b, place, speed) in _book.Begun)
+        {
+            _motion.Add(new Touch(WhoIs(a), WhoIs(b), new Layer.Mathematics.Vector3(place.X, place.Y, place.Z), speed));
+        }
+
         ref var active = ref _simulation.Bodies.ActiveSet;
         for (var i = active.Count - 1; i >= 0; i--)
         {
@@ -453,6 +472,11 @@ internal sealed class World : IDisposable
                 body.Activity.SleepThreshold = SlowInPlace;
             }
         }
+    }
+
+    private StableId WhoIs(CollidableReference one)
+    {
+        return one.Mobility == CollidableMobility.Static ? _whoStands[one.StaticHandle.Value] : _whoMoves[one.BodyHandle.Value];
     }
 
     // What joints move has a place at the beginning of the step and one at its end, and goes from one to the other as fast as that takes.

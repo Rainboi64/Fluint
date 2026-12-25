@@ -67,8 +67,10 @@ internal sealed class MachineRun
     private bool TakeUp(MachinePlan plan)
     {
         var states = _motion.Joints;
-        var parts = _motion.Parts.Where(part => !part.IsLoose).ToArray();
-        if (!plan.Parts.Select(one => one.Part.Id).SequenceEqual(parts.Select(part => part.Id)) || !plan.Joints.TrueForAll(joint => states.ContainsKey(joint.Id)))
+        // Scripts move parts too, and those are none of its own.
+        var moving = _motion.Parts.Where(part => !part.IsLoose).ToDictionary(part => part.Id);
+        MovingPart[] parts = [.. plan.Parts.Select(one => moving.GetValueOrDefault(one.Part.Id)).OfType<MovingPart>()];
+        if (parts.Length != plan.Parts.Count || states.Count != plan.Joints.Count || !plan.Joints.TrueForAll(joint => states.ContainsKey(joint.Id)))
         {
             return false;
         }

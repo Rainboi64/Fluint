@@ -23,14 +23,32 @@ internal sealed class ContactBook
     // Slower than this, nothing bounces. Otherwise everything would tremble for ever.
     private const float LeastBounce = 0.4f;
 
+    // Nearer than this is touching. What bounces is not always any nearer at the end of a step.
+    private const float Near = 0.002f;
+
     // Something that lies on something else is a little inside of it. More than this at the beginning was like that in the level.
     private const float Touching = 0.0005f;
 
     private readonly Dictionary<ulong, float> _inside = [];
     private readonly Dictionary<ulong, Impact> _impacts = [];
     private readonly List<ulong> _finished = [];
+    private readonly Dictionary<ulong, Meeting> _meetings = [];
+    private readonly HashSet<ulong> _together = [];
     private Simulation _simulation = null!;
     private long _step;
+
+    /// <summary>Two that are near each other in this step.</summary>
+    private readonly record struct Meeting(CollidablePair Pair, bool Touches, Vector3 Place, float Speed);
+
+    /// <summary>What has begun to touch in the last step. Only when <see cref="IsNoticing" />.</summary>
+    public List<(CollidableReference A, CollidableReference B, Vector3 Place, float Speed)> Begun { get; } = [];
+
+    /// <summary>Whether <see cref="Begun" /> is kept.</summary>
+    public bool IsNoticing
+    {
+        get;
+        set;
+    }
 
     private struct Impact
     {
@@ -63,6 +81,13 @@ internal sealed class ContactBook
         for (var i = 0; i < manifold.Count; i++)
         {
             deepest = Math.Max(deepest, manifold.GetDepth(ref manifold, i));
+        }
+
+        if (IsNoticing && manifold.Count > 0)
+        {
+            var (offset, normal) = MiddleOf(ref manifold);
+            var at = PlaceOf(pair.A) + offset;
+            _meetings[key] = new Meeting(pair, deepest > -Near, at, Math.Max(0, Approach(pair, offset, normal)));
         }
 
         LetBeInside(key, deepest, ref manifold);
@@ -115,6 +140,19 @@ internal sealed class ContactBook
 
     private void Notice<TManifold>(ulong key, CollidablePair pair, float bounciness, ref TManifold manifold) where TManifold : unmanaged, IContactManifold<TManifold>
     {
+        var (offset, normal) = MiddleOf(ref manifold);
+        if (normal == Vector3.Zero)
+        {
+            return;
+        }
+
+        var speed = Approach(pair, offset, normal);
+        ref var impact = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_impacts, key, out var isKnown);
+        impact = new Impact { Pair = pair, Offset = offset, Normal = normal, Bounciness = bounciness, Step = _step, Speed = isKnown ? Math.Max(impact.Speed, speed) : speed };
+    }
+
+    private static (Vector3 Offset, Vector3 Normal) MiddleOf<TManifold>(ref TManifold manifold) where TManifold : unmanaged, IContactManifold<TManifold>
+    {
         var (offset, normal) = (Vector3.Zero, Vector3.Zero);
         for (var i = 0; i < manifold.Count; i++)
         {
@@ -122,20 +160,43 @@ internal sealed class ContactBook
             (offset, normal) = (offset + own, normal + direction);
         }
 
-        if (normal.LengthSquared() < 1e-6f)
+        return (offset / manifold.Count, normal.LengthSquared() < 1e-6f ? Vector3.Zero : Vector3.Normalize(normal));
+    }
+
+    // A pair that is not there in a step has come apart, or both of them sleep.
+    private void CompareMeetings()
+    {
+        Begun.Clear();
+        foreach (var (key, meeting) in _meetings)
         {
-            return;
+            if (!meeting.Touches)
+            {
+                _together.Remove(key);
+            }
+            else if (_together.Add(key) && _step > 0)
+            {
+                Begun.Add((meeting.Pair.A, meeting.Pair.B, meeting.Place, meeting.Speed));
+            }
         }
 
-        (offset, normal) = (offset / manifold.Count, Vector3.Normalize(normal));
-        var speed = Approach(pair, offset, normal);
-        ref var impact = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_impacts, key, out var isKnown);
-        impact = new Impact { Pair = pair, Offset = offset, Normal = normal, Bounciness = bounciness, Step = _step, Speed = isKnown ? Math.Max(impact.Speed, speed) : speed };
+        _together.RemoveWhere(key => !_meetings.ContainsKey(key) && (IsAwake((uint)(key >> 32)) || IsAwake((uint)key)));
+        _meetings.Clear();
+    }
+
+    private bool IsAwake(uint packed)
+    {
+        var one = new CollidableReference { Packed = packed };
+        return one.Mobility == CollidableMobility.Dynamic && _simulation.Bodies[one.BodyHandle].Awake;
     }
 
     /// <summary>Called after each step.</summary>
     public void Bounce()
     {
+        if (IsNoticing)
+        {
+            CompareMeetings();
+        }
+
         foreach (var (key, impact) in _impacts)
         {
             if (impact.Step != _step || impact.Speed < LeastBounce)
