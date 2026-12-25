@@ -85,6 +85,7 @@ public class CommandRunner : ICommandRunner
         {
             // Bound here, on the caller's thread: a call with bad arguments is answered at once and never
             // takes a slot in the main thread's queue.
+            context = context.For(descriptor.Name);
             arguments = bind(descriptor).WithContext(context);
         }
         catch (CommandBindingException e)
@@ -98,21 +99,31 @@ public class CommandRunner : ICommandRunner
             // command that is the editor's thread, not the caller's, so it is set inside the queued work.
             CommandResult Execute()
             {
+                // It may have waited in the queue behind others.
+                context.Cancellation.ThrowIfCancellationRequested();
                 using (CommandContext.Enter(context))
                 {
                     return command.Run(arguments);
                 }
             }
 
-            var result = _dispatcher is null || descriptor.Thread == CommandThread.Caller
-                ? Execute()
-                : _dispatcher.Invoke(Execute);
+            CommandResult result;
+
+            // Also here, so that the queue knows whose work it is given.
+            using (CommandContext.Enter(context))
+            {
+                result = _dispatcher is null || descriptor.Thread == CommandThread.Caller
+                    ? Execute()
+                    : _dispatcher.Invoke(Execute);
+            }
 
             return PlainData.Detach(command, result) ?? CommandResult.Unknown;
         }
         catch (OperationCanceledException)
         {
-            return CommandResult.Error("The window closed before the command could run.");
+            return CommandResult.Error(context.Cancellation.IsCancellationRequested
+                ? "The command was cancelled."
+                : "The window closed before the command could run.");
         }
         catch (Exception e)
         {

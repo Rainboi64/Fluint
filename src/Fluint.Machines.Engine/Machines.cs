@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
@@ -124,9 +125,9 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         return result;
     }
 
-    public IReadOnlyList<PartOverlap> Overlaps(LevelDocument document)
+    public IReadOnlyList<PartOverlap> Overlaps(LevelDocument document, CancellationToken stop = default)
     {
-        return queries == null ? [] : OverlapCheck.Look(document, Present(document).Plan, queries);
+        return queries == null ? [] : OverlapCheck.Look(document, Present(document).Plan, queries, stop);
     }
 
     private void TakeInHand(LevelDocument document)

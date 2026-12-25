@@ -5,6 +5,7 @@
 //
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Ecs;
@@ -86,6 +87,9 @@ internal sealed class MachinePlan
         get;
         set;
     }
+
+    /// <summary>What two solids share where they are at rest. A pin that is in its hole stays there, so <see cref="OverlapCheck" /> asks for the same again and again.</summary>
+    public ConcurrentDictionary<(Solid, Pose, Solid, Pose), double> SharedAtRest { get; } = [];
 
     public static MachinePlan Read(LevelDocument document, IMatter? matter)
     {

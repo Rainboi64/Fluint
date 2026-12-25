@@ -444,6 +444,34 @@ public class McpTests
     }
 
     [Fact]
+    public async Task ACancelledRequest_CancelsItsCommand()
+    {
+        var packet = Packets.Create(typeof(WaitsForCancel));
+        var (client, _, _) = await ConnectInProcessAsync(packet, HandshakeEra);
+        var command = packet.GetInstances<WaitsForCancel>().Single();
+        using var cancel = new CancellationTokenSource();
+        var call = client.CallToolAsync("waits-for-cancel", cancellationToken: cancel.Token).AsTask();
+        await Patient.UntilAsync(() => command.HasBegun);
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => call);
+        await Patient.UntilAsync(() => command.HasEnded);
+    }
+
+    [Command("waits-for-cancel", "Ends when nobody wants the answer any more.", Access = CommandAccess.Read)]
+    [CommandThread(CommandThread.Caller)]
+    public class WaitsForCancel : Command<NoArguments>
+    {
+        public volatile bool HasBegun, HasEnded;
+
+        public override CommandResult Run(NoArguments arguments)
+        {
+            HasBegun = true;
+            HasEnded = Context.Cancellation.WaitHandle.WaitOne(Patient.Limit);
+            return CommandResult.Success;
+        }
+    }
+
+    [Fact]
     public async Task Http_WhoeverFollowsACaller_StandsAroundItsCommands_AndHearsWhenItLeaves()
     {
         var packet = Packets.Create(Commands);

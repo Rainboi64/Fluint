@@ -6,6 +6,8 @@
 
 #nullable enable
 
+using System;
+using System.Threading;
 using Fluint.Layer.Levels;
 
 namespace Fluint.Layer.Machines;
@@ -53,8 +55,20 @@ public interface ILevelRunner : IModule
     /// <summary>Runs to a time on the level's clock and stands still there. An earlier time begins from the start.</summary>
     /// <param name="document">The level.</param>
     /// <param name="seconds">Rounded to a whole step.</param>
+    /// <param name="stop">Ends it on the way. The parts stay where they are then.</param>
     /// <exception cref="LevelEditException">As <see cref="Play" />; or something got stuck on the way, and the parts are where that happened.</exception>
-    void RunTo(LevelDocument document, double seconds);
+    /// <exception cref="OperationCanceledException"><paramref name="stop" /> was cancelled.</exception>
+    void RunTo(LevelDocument document, double seconds, CancellationToken stop = default);
+
+    /// <summary>
+    ///     A piece of <see cref="RunTo" />, for a far time in a window that has to go on drawing: ask again until it is there. The result is the same.
+    /// </summary>
+    /// <param name="document">The level.</param>
+    /// <param name="seconds">As for <see cref="RunTo" />.</param>
+    /// <param name="atMost">After so long it stands still where it is. At least one step is made.</param>
+    /// <returns>Whether it is there.</returns>
+    /// <exception cref="LevelEditException">As <see cref="RunTo" />.</exception>
+    bool RunTowards(LevelDocument document, double seconds, TimeSpan atMost);
 
     /// <summary>Makes sure that the level has begun to run, with time standing still. For whoever moves parts by hand.</summary>
     void Begin(LevelDocument document);

@@ -6,20 +6,30 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
+using Fluint.Layer.Commands;
+using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Threading;
 
 namespace Fluint.Tasks.Base;
 
-public sealed class MainThreadDispatcher : IMainThreadDispatcher
+/// <param name="logger">Is told which command kept the window from drawing. Null when no loaded module provides it.</param>
+public sealed class MainThreadDispatcher(ILogger logger = null) : IMainThreadDispatcher
 {
+    // Everybody notices that the window stands still for so long.
+    private static readonly TimeSpan TooLong = TimeSpan.FromMilliseconds(500);
+
     // Guards _pump and _pending. It is only held to add to or swap the list, never while user code runs,
     // so a slow or re-entrant action cannot block the threads that are queueing work.
     private readonly object _gate = new();
 
     private List<WorkItem> _pending = [];
     private Pump _pump;
+
+    // How many commands were named in the log. Only the main thread has it.
+    private int _named;
 
     public bool IsBound => Volatile.Read(ref _pump) is not null;
 
@@ -54,14 +64,15 @@ public sealed class MainThreadDispatcher : IMainThreadDispatcher
 
         if (IsMainThread)
         {
-            return RunInline(function);
+            return RunInline(() => Watched(function, CommandContext.Current));
         }
 
         // Without RunContinuationsAsynchronously, code awaiting this task would resume inside SetResult,
         // which means on the main thread in the middle of the frame's drain.
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var context = CommandContext.Current;
         var item = new WorkItem(
-            () => completion.TrySetResult(function()),
+            () => completion.TrySetResult(Watched(function, context)),
             exception => completion.TrySetException(exception),
             () => completion.TrySetCanceled());
 
@@ -93,6 +104,30 @@ public sealed class MainThreadDispatcher : IMainThreadDispatcher
             var pump = new Pump(this, Environment.CurrentManagedThreadId, onUnhandledException);
             Volatile.Write(ref _pump, pump);
             return pump;
+        }
+    }
+
+    /// <summary>Runs something on the main thread, and leaves a warning when it is a command that takes too long: the next time the window stands still, the log says why.</summary>
+    private T Watched<T>(Func<T> function, CommandContext context)
+    {
+        if (logger is null || context?.Command is not { } command)
+        {
+            return function();
+        }
+
+        var (started, named) = (Stopwatch.GetTimestamp(), _named);
+        try
+        {
+            return function();
+        }
+        finally
+        {
+            // One warning for each time: when it ran another command that took so long, that one was named already.
+            if (Stopwatch.GetElapsedTime(started) is var took && took > TooLong && named == _named)
+            {
+                _named++;
+                logger.Warning("[{0}] The window stood still for {1} ms, because the command '{2}' ran on the main thread.", "Commands", (long)took.TotalMilliseconds, command);
+            }
         }
     }
 

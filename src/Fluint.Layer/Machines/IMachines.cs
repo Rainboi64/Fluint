@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
@@ -71,7 +72,9 @@ public interface IMachines : IModule, IMover
     string? StepTogether(LevelDocument document, Touching touching);
 
     /// <summary>Parts that are inside each other where they are now, but are not at rest. The largest first.</summary>
-    IReadOnlyList<PartOverlap> Overlaps(LevelDocument document);
+    /// <remarks>In a large machine this takes long. Ask about a <see cref="LevelDocument.CopyToRead" /> on another thread then.</remarks>
+    /// <exception cref="System.OperationCanceledException"><paramref name="stop" /> was cancelled.</exception>
+    IReadOnlyList<PartOverlap> Overlaps(LevelDocument document, CancellationToken stop = default);
 }
 
 /// <summary>All machines of a level.</summary>

@@ -9,16 +9,18 @@ using System.Linq;
 using System.Text;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Levels.Commands;
 
+[CommandThread(CommandThread.Caller)]
 [Command("level", "Shows which levels are open, which one is current, what you can undo, your grid, the project files, and who else works here: " +
                   "what they have selected, where they point and what they look at. " +
                   "Start here. All level commands work on the current level, in metres: x points east, y up and z south.",
     Access = CommandAccess.Read)]
-public sealed class LevelStatus(LevelWorkspace? workspace = null, IVirtualFileSystem? project = null, ILevelDocuments? documents = null, IPrefabs? prefabs = null)
-    : LevelCommand<NoArguments>(workspace, prefabs)
+public sealed class LevelStatus(LevelWorkspace? workspace = null, IVirtualFileSystem? project = null, ILevelDocuments? documents = null, IPrefabs? prefabs = null, IMainThreadDispatcher? dispatcher = null)
+    : LevelCommand<NoArguments>(workspace, prefabs, dispatcher)
 {
     protected override CommandResult Execute(NoArguments arguments)
     {

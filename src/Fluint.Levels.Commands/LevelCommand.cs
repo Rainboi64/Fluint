@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -29,11 +30,21 @@ namespace Fluint.Levels.Commands;
 /// </remarks>
 /// <param name="workspace">The open levels. Registered by the host, so it outlives every module.</param>
 /// <param name="prefabs">For commands that look at what is in copies: it is up to date then, also after a Git checkout.</param>
-public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefabs? prefabs = null) : Command<TArguments> where TArguments : class
+/// <param name="dispatcher">For commands on the thread of their caller. They wait there for what still grows, and <see cref="Execute" /> is on the main thread again unless <see cref="IsSlow" /> says otherwise.</param>
+public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefabs? prefabs = null, IMainThreadDispatcher? dispatcher = null) : Command<TArguments> where TArguments : class
 {
     // Most things are grown by then, and whoever asks for a picture of a tree does not want half of one.
     // Not longer, because this can be the main thread of a window.
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
+
+    // About a picture of a window.
+    private static readonly TimeSpan Look = TimeSpan.FromMilliseconds(15);
+
+    /// <summary>
+    ///     True for a command on the thread of its caller that takes long: <see cref="Execute" /> stays on that thread, and takes what it needs from
+    ///     the level with <see cref="OnMain" />, best a <see cref="LevelDocument.CopyToRead" />.
+    /// </summary>
+    protected virtual bool IsSlow => false;
 
     protected LevelWorkspace Workspace => Need(workspace);
 
@@ -59,6 +70,12 @@ public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefa
     {
         try
         {
+            if (dispatcher is { IsBound: true, IsMainThread: false })
+            {
+                WaitForGrowth(dispatcher);
+                return IsSlow ? Execute(arguments) : OnMain(() => Execute(arguments));
+            }
+
             if (workspace?.Current is { } level)
             {
                 prefabs?.Update(level, Patience);
@@ -69,6 +86,34 @@ public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefa
         catch (LevelEditException exception)
         {
             return Failed(LevelError.From(exception));
+        }
+    }
+
+    // The window goes on meanwhile, and takes over what has grown.
+    private void WaitForGrowth(IMainThreadDispatcher main)
+    {
+        if (prefabs == null)
+        {
+            return;
+        }
+
+        var clock = Stopwatch.StartNew();
+        while (main.Invoke(IsGrowing) && clock.Elapsed < Patience)
+        {
+            Context.Cancellation.WaitHandle.WaitOne(Look);
+            Context.Cancellation.ThrowIfCancellationRequested();
+        }
+
+        bool IsGrowing()
+        {
+            if (workspace?.Current is not { } level)
+            {
+                return false;
+            }
+
+            prefabs.Update(level);
+            // Something may live in the prefabs too.
+            return level.Growths.Unfinished.Count > 0 || level.Prefabs.Contents.Values.Any(content => content.Source?.Growths.Unfinished.Count > 0);
         }
     }
 
@@ -95,14 +140,16 @@ public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefa
     ///     For a command that needs the images and scripts of the level and runs on the caller's thread: waits for them here, so that the
     ///     window goes on meanwhile, and does the rest on the main thread.
     /// </summary>
-    protected CommandResult WithImages(IMaterialImages? images, IMainThreadDispatcher? dispatcher, Func<CommandResult> execute, IMaterialScripts? scripts = null)
+    protected CommandResult WithImages(IMaterialImages? images, Func<CommandResult> execute, IMaterialScripts? scripts = null)
     {
-        if (dispatcher == null || dispatcher.IsMainThread)
-        {
-            return execute();
-        }
+        LoadImages(images, scripts);
+        return OnMain(execute);
+    }
 
-        if (images != null || scripts != null)
+    /// <summary>Waits on the thread of the caller until the images and scripts of the level are there. Does nothing on the main thread, which must not wait.</summary>
+    protected void LoadImages(IMaterialImages? images, IMaterialScripts? scripts)
+    {
+        if (dispatcher is { IsMainThread: false } && (images != null || scripts != null))
         {
             foreach (var name in dispatcher.Invoke(() => MaterialFiles.NamesIn(Level)))
             {
@@ -110,20 +157,12 @@ public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefa
                 scripts?.Load(name);
             }
         }
-
-        return OnMain(dispatcher, execute);
     }
 
     /// <summary>Runs something on the main thread that needs to know who is calling. Here when there is no such thread.</summary>
-    protected T OnMain<T>(IMainThreadDispatcher? dispatcher, Func<T> function)
+    protected T OnMain<T>(Func<T> function)
     {
-        return dispatcher == null || dispatcher.IsMainThread ? function() : dispatcher.Invoke(() =>
-        {
-            using (CommandContext.Enter(Context))
-            {
-                return function();
-            }
-        });
+        return Context.OnMain(dispatcher, function);
     }
 
     protected static T Need<T>(T? module) where T : class

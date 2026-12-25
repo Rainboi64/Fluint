@@ -13,15 +13,18 @@ using System.Text;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Levels.Commands;
 
+[CommandThread(CommandThread.Caller)]
 [Command("level-describe", "Describes the current level. Without parameters: a summary with the size, counts, groups, materials and problems. " +
                            "With problems, group, name or kind: one line per object that fits. With objects: everything about those. " +
                            "Set geometry to get their face and vertex ids for editing them.",
     Access = CommandAccess.Read)]
-public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQueries? queries = null, ILevelEditor? editor = null, IPrefabs? prefabs = null)
-    : LevelCommand<LevelDescribe.Arguments>(workspace, prefabs)
+public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQueries? queries = null, ILevelEditor? editor = null, IPrefabs? prefabs = null,
+    IMainThreadDispatcher? dispatcher = null)
+    : LevelCommand<LevelDescribe.Arguments>(workspace, prefabs, dispatcher)
 {
     private const int MostWithGeometry = 10;
     private const int MostInSummary = 40;
@@ -41,21 +44,35 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
         Dimension
     }
 
+    protected override bool IsSlow => true;
+
     protected override CommandResult Execute(Arguments arguments)
     {
         var filtered = arguments.Problems || arguments.Group != null || arguments.Name != null || arguments.Kind != Kinds.Any;
-        if (arguments.Objects.Length == 0 && !filtered && !arguments.Full && !arguments.Geometry)
+        if (arguments.Objects.Length > 0)
         {
-            return Summary();
+            return OnMain(() =>
+            {
+                var chosen = Need(editor).Find(Session, arguments.Objects);
+                PointAt(chosen);
+                return Describe(Level, chosen, arguments.Group is { } name ? Need(editor).Find(Session, name)[0] : null, arguments);
+            });
         }
 
-        var chosen = arguments.Objects.Length > 0 ? Need(editor).Find(Session, arguments.Objects) : Level.Objects();
-        if (arguments.Objects.Length > 0 || arguments.Group != null)
+        // All of a large level takes long, and the window does not wait for it. An object has another handle in the copy, but the same id.
+        var (level, groupId) = OnMain(() =>
         {
-            PointAt(arguments.Objects.Length > 0 ? chosen : Need(editor).Find(Session, arguments.Group!));
-        }
+            var group = arguments.Group is { } name ? Need(editor).Find(Session, name) : [];
+            PointAt(group);
+            return (Level.CopyToRead(), group.Count > 0 ? Level.IdOf(group[0]) : (StableId?)null);
+        });
+        return !filtered && !arguments.Full && !arguments.Geometry ? Summary(level)
+            : Describe(level, level.Objects(), groupId is { } id && level.Registry.TryGetEntity(id, out var entity) ? entity : null, arguments);
+    }
 
-        var infos = Filter(chosen, arguments).Select(entity => Need(queries).Describe(Level, entity)).ToList();
+    private CommandResult Describe(LevelDocument level, IReadOnlyList<Entity> chosen, Entity? group, Arguments arguments)
+    {
+        var infos = Filter(level, chosen, group, arguments).Select(entity => Need(queries).Describe(level, entity)).ToList();
         if (arguments.Problems)
         {
             infos = infos.Where(info => ProblemOf(info) != null).ToList();
@@ -83,52 +100,51 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
                     "Name the objects you need, or leave geometry off.");
             }
 
-            infos = infos.Select(info => Level.Registry.TryGetEntity(info.Id, out var entity)
-                ? Need(queries).Describe(Level, entity, true)
+            infos = infos.Select(info => level.Registry.TryGetEntity(info.Id, out var entity)
+                ? Need(queries).Describe(level, entity, true)
                 : info).ToList();
         }
 
         return Answer(new { Objects = infos }, TextFor(headline, () => $"{Table(infos)}{headline}"));
     }
 
-    private IEnumerable<Entity> Filter(IReadOnlyList<Entity> objects, Arguments arguments)
+    private static IEnumerable<Entity> Filter(LevelDocument level, IReadOnlyList<Entity> objects, Entity? group, Arguments arguments)
     {
         IEnumerable<Entity> found = objects;
-        if (arguments.Group is { } name)
+        if (group is { } holder)
         {
-            var group = Need(editor).Find(Session, name)[0];
-            if (Level.KindOf(group) is not (LevelObjectKind.Group or LevelObjectKind.Repeat))
+            if (level.KindOf(holder) is not (LevelObjectKind.Group or LevelObjectKind.Repeat))
             {
-                throw new LevelEditException("not_a_group", $"{name} is not a group.", "To see one object, give its name as objects.");
+                throw new LevelEditException("not_a_group", $"{arguments.Group} is not a group.", "To see one object, give its name as objects.");
             }
 
-            found = found.Intersect(Level.AllMembersOf(group));
+            found = found.Intersect(level.AllMembersOf(holder));
         }
 
         if (arguments.Name is { } pattern)
         {
             // A word without a star is a part of a name: "door" finds front-door.frame.
             var whole = pattern.Contains('*') || pattern.Contains('?') ? pattern : $"*{pattern}*";
-            found = found.Where(entity => FileSystemName.MatchesSimpleExpression(whole, Level.NameOf(entity)));
+            found = found.Where(entity => FileSystemName.MatchesSimpleExpression(whole, level.NameOf(entity)));
         }
 
         return arguments.Kind == Kinds.Any
             ? found
-            : found.Where(entity => Level.KindOf(entity).ToString() == arguments.Kind.ToString());
+            : found.Where(entity => level.KindOf(entity).ToString() == arguments.Kind.ToString());
     }
 
-    private CommandResult Summary()
+    private CommandResult Summary(LevelDocument document)
     {
-        var level = Need(queries).Describe(Level);
+        var level = Need(queries).Describe(document);
         var byId = level.Objects.ToDictionary(info => info.Id);
         var groups = new List<GroupLine>();
         var single = new List<string>();
         foreach (var info in level.Objects.Where(info => info.Group == null && info.Kind != LevelObjectKind.Layer))
         {
-            if (info.Kind is LevelObjectKind.Group or LevelObjectKind.Repeat && Level.Registry.TryGetEntity(info.Id, out var group))
+            if (info.Kind is LevelObjectKind.Group or LevelObjectKind.Repeat && document.Registry.TryGetEntity(info.Id, out var group))
             {
-                groups.Add(new GroupLine(info.Name, Level.AllMembersOf(group).Count(member =>
-                    byId[Level.IdOf(member)].Kind != LevelObjectKind.Group), info.Bounds));
+                groups.Add(new GroupLine(info.Name, document.AllMembersOf(group).Count(member =>
+                    byId[document.IdOf(member)].Kind != LevelObjectKind.Group), info.Bounds));
             }
             else
             {
@@ -138,12 +154,12 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
 
         var counts = level.Objects.GroupBy(info => info.Kind).OrderBy(kind => kind.Key)
             .ToDictionary(kind => kind.Key.ToString().ToLowerInvariant(), kind => kind.Count());
-        var colors = level.Materials.Keys.Where(name => Level.ColorSetFor(name) != null).ToDictionary(name => name, name => Level.ColorSetFor(name)!.Value.ToString());
+        var colors = level.Materials.Keys.Where(name => document.ColorSetFor(name) != null).ToDictionary(name => name, name => document.ColorSetFor(name)!.Value.ToString());
         var problems = level.Objects.Where(info => info.Problems != null).Select(info => new { info.Name, Problem = info.Problems![0].Message }).ToList();
         var prefabFiles = new SortedDictionary<string, int>(level.Objects.Select(info => info.Prefab).OfType<string>().GroupBy(path => path)
             .ToDictionary(group => group.Key, group => group.Count()), StringComparer.Ordinal);
-        var prefabProblems = Level.PrefabProblems().Select(item => item.Problem)
-            .Concat(Level.Objects().Where(Level.Registry.Has<Grown>).Select(Level.Growths.LostText).OfType<string>()).Distinct().ToList();
+        var prefabProblems = document.PrefabProblems().Select(item => item.Problem)
+            .Concat(document.Objects().Where(document.Registry.Has<Grown>).Select(document.Growths.LostText).OfType<string>()).Distinct().ToList();
         var headline = $"{level.Objects.Count} objects ({string.Join(", ", counts.Select(pair => $"{pair.Value} {pair.Key}"))}), {problems.Count} with geometry problems.";
         return Answer(new
         {

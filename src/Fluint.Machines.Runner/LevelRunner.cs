@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
@@ -218,8 +219,24 @@ public sealed class LevelRunner(ModulePacket packet) : ILevelRunner
         }
     }
 
-    public void RunTo(LevelDocument document, double seconds)
+    public void RunTo(LevelDocument document, double seconds, CancellationToken stop = default)
     {
+        Run(document, seconds, TimeSpan.MaxValue, stop);
+    }
+
+    public bool RunTowards(LevelDocument document, double seconds, TimeSpan atMost)
+    {
+        return Run(document, seconds, atMost, default);
+    }
+
+    private static bool IsOver(long since, TimeSpan atMost)
+    {
+        return atMost != TimeSpan.MaxValue && Stopwatch.GetElapsedTime(since) > atMost;
+    }
+
+    private bool Run(LevelDocument document, double seconds, TimeSpan atMost, CancellationToken stop)
+    {
+        var began = Stopwatch.GetTimestamp();
         if (!(seconds >= 0) || seconds > 1e7)
         {
             throw new LevelEditException("out_of_range", string.Create(CultureInfo.InvariantCulture, $"The time is {seconds} s."), "Use 0 or more seconds.");
@@ -236,7 +253,7 @@ public sealed class LevelRunner(ModulePacket packet) : ILevelRunner
         Prepare(document, movers);
         motion.Continue(false);
         var step = motion.Step;
-        while (step < target)
+        while (step < target && !stop.IsCancellationRequested)
         {
             if (Advance(document, movers, ref step) is { } stuck)
             {
@@ -244,9 +261,16 @@ public sealed class LevelRunner(ModulePacket packet) : ILevelRunner
                 motion.Continue(false, stuck);
                 throw new LevelEditException("stuck", stuck, "Stop puts everything back.");
             }
+
+            if (IsOver(began, atMost))
+            {
+                break;
+            }
         }
 
         Show(document, movers, step);
+        stop.ThrowIfCancellationRequested();
+        return step >= target;
     }
 
     private static string? Advance(LevelDocument document, IReadOnlyList<IMover> movers, ref long step)

@@ -16,6 +16,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Machines.Commands;
 
@@ -30,6 +31,12 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
     protected LevelSession Session => workspace!.SessionFor(Level, Context.Caller);
 
     protected LevelDocument Level => workspace?.Current ?? throw new LevelEditException("no_level", "No level is open.", "Use level-new or level-open first.");
+
+    /// <summary>For a command on the thread of its caller. See <see cref="CommandContext.OnMain{T}" />.</summary>
+    protected T OnMain<T>(IMainThreadDispatcher? dispatcher, Func<T> function)
+    {
+        return Context.OnMain(dispatcher, function);
+    }
 
     public sealed override CommandResult Run(TArguments arguments)
     {

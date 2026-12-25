@@ -7,14 +7,16 @@
 using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Levels.Commands;
 
+[CommandThread(CommandThread.Caller)]
 [Command("level-point", "Moves your cursor to objects or to a place, with a few words beside it if you like, such as \"stairs here?\". Everybody who looks at the level sees it. " +
                         "It goes by itself to what you edit or describe, so use this only to show something. Nothing in the level changes, and nobody's camera moves.",
     Access = CommandAccess.Write)]
-public sealed class LevelPoint(LevelWorkspace? workspace = null, ILevelEditor? editor = null, IPrefabs? prefabs = null)
-    : LevelCommand<LevelPoint.Arguments>(workspace, prefabs)
+public sealed class LevelPoint(LevelWorkspace? workspace = null, ILevelEditor? editor = null, IPrefabs? prefabs = null, IMainThreadDispatcher? dispatcher = null)
+    : LevelCommand<LevelPoint.Arguments>(workspace, prefabs, dispatcher)
 {
     protected override CommandResult Execute(Arguments arguments)
     {

@@ -21,8 +21,10 @@ namespace Fluint.Levels.Commands;
 [CommandThread(CommandThread.Caller)]
 public sealed class LevelCheck(LevelWorkspace? workspace = null, ILevelChecker? checker = null, ILevelEditor? editor = null, IPrefabs? prefabs = null,
     IMainThreadDispatcher? dispatcher = null)
-    : LevelCommand<LevelCheck.Arguments>(workspace, prefabs)
+    : LevelCommand<LevelCheck.Arguments>(workspace, prefabs, dispatcher)
 {
+    protected override bool IsSlow => true;
+
     protected override CommandResult Execute(Arguments arguments)
     {
         if (arguments.Explain)
@@ -34,7 +36,7 @@ public sealed class LevelCheck(LevelWorkspace? workspace = null, ILevelChecker? 
         }
 
         // In a large level the rules take seconds. The window does not wait for them: they look at a copy, on the thread of the caller.
-        var (level, wanted) = OnMain(dispatcher, () => (Level.CopyToRead(), arguments.Objects.Length == 0 ? null : Need(editor).Find(Session, arguments.Objects)
+        var (level, wanted) = OnMain(() => (Level.CopyToRead(), arguments.Objects.Length == 0 ? null : Need(editor).Find(Session, arguments.Objects)
             .SelectMany(entity => Level.AllMembersOf(entity).Prepend(entity)).Select(Level.NameOf).ToHashSet()));
         var report = Need(checker).Check(level, arguments.Rules, Settings(arguments.Set));
         var findings = report.Findings;

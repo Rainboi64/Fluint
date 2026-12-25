@@ -172,7 +172,7 @@ public sealed class McpToolServer : IDisposable
         // On another thread: Invoke blocks until the editor's main thread has run the command, and the
         // thread that reads this connection's messages should not be held up meanwhile.
         // The gateway is called even for a tool that is not offered, so that the attempt is in the audit log.
-        var result = await Task.Run(() => _gateway.Invoke(caller, name, arguments), cancellation);
+        var result = await Task.Run(() => _gateway.Invoke(caller, name, arguments, cancellation), cancellation);
 
         if (!offered)
         {
