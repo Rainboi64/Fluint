@@ -55,11 +55,9 @@ internal sealed partial class World : IDisposable
     private readonly IMatter _matter;
     private readonly MachineTouches _touches;
     private readonly ISolidTriangulator? _triangulator;
-    private readonly Dictionary<Solid, List<Convex>> _shapes = [];
+    private readonly ShapeStore _shapes;
     private readonly List<Body> _bodies = [];
 
-    // Which object or part a body or something fixed is, by the numbers of the library.
-    private readonly List<StableId> _whoMoves = [], _whoStands = [];
     private readonly LevelMotion _motion;
     private readonly List<Body?> _byHandle = [];
     private readonly List<Body> _moved = [];
@@ -68,11 +66,19 @@ internal sealed partial class World : IDisposable
     private (Body Body, Vector3 Offset, Vector3 Target, ConstraintHandle Pull, ConstraintHandle Calm)? _held;
     private bool _isDisposed;
 
-    /// <summary>A shape in the library, with its middle relative to the block's origin.</summary>
-    private readonly record struct Convex(TypedIndex Shape, Vector3 Middle);
-
-    private sealed record Body(MovingPart Part, BodyHandle Handle, Double3 Middle, Quaternion AtRest, float Mass)
+    /// <summary>One loose piece: a part of the level, or things that fall together.</summary>
+    /// <param name="Part">The part, or null.</param>
+    /// <param name="Number">The number by which the things fall, or -1.</param>
+    /// <param name="Handle">The number in the library.</param>
+    /// <param name="Shapes">What it uses.</param>
+    /// <param name="Middle">Its centre of mass, for a part as it is in the level at rest, for things as the first of them sees it.</param>
+    /// <param name="AtRest">How its axes are turned there.</param>
+    /// <param name="Mass">In kilograms.</param>
+    private sealed record Body(MovingPart? Part, int Number, BodyHandle Handle, ShapeUse Shapes, Double3 Middle, Quaternion AtRest, float Mass)
     {
+        /// <summary>The things, and where each is as the first of them sees it.</summary>
+        public List<(StageThing Thing, Pose From)> Things = [];
+
         /// <summary>It is in the list of those that have to be shown.</summary>
         public bool HasMoved;
 
@@ -85,51 +91,64 @@ internal sealed partial class World : IDisposable
         public (bool IsAbove, float Height)[] Under = [];
     }
 
-    private sealed record Driven(MovingPart Part, BodyHandle Handle, Double3 Middle)
+    private sealed record Driven(MovingPart Part, BodyHandle Handle, ShapeUse Shapes, Double3 Middle)
     {
         public bool WasMoving;
+        public Pace Pace;
     }
 
-    public World(LevelMotion motion, LoosePlan plan, ConvexParts forms, ISolidTriangulator? triangulator, IMatter matter, Func<Entity, StableId> idOf, Func<Entity, HeightField?> surfaceOf,
+    public World(LevelMotion motion, LoosePlan plan, ConvexParts forms, ISolidTriangulator? triangulator, IMatter matter, Func<Entity, StableId> idOf, Func<Entity, IReadOnlyList<LevelPiece>> piecesOf, Func<Entity, HeightField?> surfaceOf,
         Func<Touching, string?> stepTogether)
     {
         (_forms, _matter, _triangulator, _motion) = (forms, matter, triangulator, motion);
         _touches = new MachineTouches(stepTogether);
+        (_idOf, _piecesOf) = (idOf, piecesOf);
         _simulation = Simulation.Create(_pool, new Contacts(_book, _touches), new Falling(_touches), new SolveDescription(Rounds, Substeps));
         _touches.Use(_simulation);
         _simulation.Deterministic = true;
+        _shapes = new ShapeStore(_simulation.Shapes, _pool);
         try
         {
             var lowest = 0f;
-            var driven = new List<(MovingPart Part, List<LevelPiece> Pieces)>();
+            FindGone();
             foreach (var (entity, piece) in plan.Others)
+            {
+                if (!_others.TryGetValue(entity, out var pieces))
+                {
+                    _others.Add(entity, pieces = []);
+                    _order.Add(entity);
+                }
+
+                pieces.Add(piece);
+            }
+
+            var driven = new List<MovingPart>();
+            foreach (var entity in _order)
             {
                 if (motion.PartOf(entity) is { IsLoose: false } part)
                 {
-                    if (driven.Count == 0 || driven[^1].Part != part)
+                    if (!driven.Contains(part))
                     {
-                        driven.Add((part, []));
+                        driven.Add(part);
                     }
-
-                    driven[^1].Pieces.Add(piece);
                 }
                 else
                 {
-                    AddFixed(piece, idOf(entity));
-                    lowest = Math.Min(lowest, piece.Bounds()?.Min.Y ?? 0);
+                    AddFixed(entity);
+                    lowest = Math.Min(lowest, _others[entity].Min(piece => piece.Bounds()?.Min.Y ?? 0));
                 }
             }
 
-            foreach (var part in driven.GroupBy(one => one.Part))
-            {
-                AddDriven(part.Key, [.. part.SelectMany(one => one.Pieces)]);
-            }
-
+            driven.ForEach(AddDriven);
+            _known = motion.Parts.Count;
             var parts = motion.Parts.Where(part => part.IsLoose).ToDictionary(part => part.Id);
             foreach (var thing in plan.Things)
             {
-                AddLoose(parts[thing.Id], thing);
+                _loose.Add(thing.Id, thing);
+                AddLoose(parts[thing.Id]);
             }
+
+            FollowThings();
 
             _surfaceOf = surfaceOf;
             foreach (var (id, entity, material) in plan.Grounds)
@@ -168,17 +187,34 @@ internal sealed partial class World : IDisposable
     // Building
     // ---------------------------------------------------------------------------------------------------------
 
-    private void AddFixed(LevelPiece piece, StableId who)
+    private void AddFixed(Entity entity)
+    {
+        if (_gone.Contains(entity))
+        {
+            return;
+        }
+
+        var (use, handles) = (new ShapeUse(), new List<StaticHandle>());
+        var who = _book.NumberOf(new MotionId(_idOf(entity)));
+        foreach (var piece in _others[entity])
+        {
+            AddFixed(piece, who, use, handles);
+        }
+
+        _fixed.Add(entity, (use, handles));
+    }
+
+    private void AddFixed(LevelPiece piece, int who, ShapeUse use, List<StaticHandle> handles)
     {
         var matter = _matter.Of(piece);
-        if (ShapesOf(piece, true) is { Count: > 0 } shapes)
+        if (ShapesOf(piece, true, use) is { Count: > 0 } shapes)
         {
             foreach (var shape in shapes)
             {
                 Add(new RigidPose(ToNumerics(piece.Pose.ToWorld(shape.Middle.ToDouble())), ToNumerics(piece.Pose.Rotation)), shape.Shape);
             }
         }
-        else if (SurfaceOf([(piece, piece.Pose)], default) is { } surface)
+        else if (SurfaceOf([(piece, piece.Pose)], default, use) is { } surface)
         {
             Add(RigidPose.Identity, surface);
         }
@@ -186,19 +222,33 @@ internal sealed partial class World : IDisposable
         void Add(RigidPose pose, TypedIndex shape)
         {
             var handle = _simulation.Statics.Add(new StaticDescription(pose, shape));
-            Put(_book.Fixed, handle.Value, matter);
-            Put(_whoStands, handle.Value, who);
+            handles.Add(handle);
+            Put(_book.Fixed, handle.Value, matter, who);
         }
     }
 
-    private void AddDriven(MovingPart part, List<LevelPiece> pieces)
+    private void AddDriven(MovingPart part)
     {
+        AddDriven(part, false);
+    }
+
+    /// <param name="part">The part.</param>
+    /// <param name="begins">Whether it was moved for the first time in this step, so that it still is where it was before.</param>
+    private void AddDriven(MovingPart part, bool begins)
+    {
+        List<LevelPiece> pieces = [.. _order.Where(entity => _motion.PartOf(entity) == part && !_gone.Contains(entity)).SelectMany(entity => _others[entity])];
+        if (pieces.Count == 0)
+        {
+            return;
+        }
+
+        var use = new ShapeUse();
         var middle = pieces.Aggregate((LevelBounds?)null, (box, piece) => LevelBounds.Union(box, piece.Bounds()))!.Value.Center;
         var children = new List<(TypedIndex Shape, RigidPose Pose)>();
         var open = new List<(LevelPiece, Pose)>();
         foreach (var piece in pieces)
         {
-            var shapes = ShapesOf(piece, true);
+            var shapes = ShapesOf(piece, true, use);
             if (shapes.Count == 0)
             {
                 open.Add((piece, piece.Pose));
@@ -210,31 +260,49 @@ internal sealed partial class World : IDisposable
         // Something jagged such as a gear is only its surface, and a surface cannot be in a compound. So it is a body of its own that goes along.
         if (children.Count > 0)
         {
-            Add(CompoundOf(children));
+            Add(CompoundOf(children, use));
         }
 
-        if (open.Count > 0 && SurfaceOf(open, middle) is { } surface)
+        if (open.Count > 0 && SurfaceOf(open, middle, use) is { } surface)
         {
             Add(surface);
         }
 
         void Add(TypedIndex shape)
         {
-            var handle = _simulation.Bodies.Add(BodyDescription.CreateKinematic(PoseOf(part.Motion, middle, Quaternion.Identity), new CollidableDescription(shape), new BodyActivityDescription(Slow)));
-            Put(_book.Bodies, handle.Value, _matter.Of(pieces[0]));
-            Put(_whoMoves, handle.Value, part.Id);
-            _driven.Add(new Driven(part, handle, middle));
+            var handle = _simulation.Bodies.Add(BodyDescription.CreateKinematic(PoseOf(begins ? part.Before : part.Motion, middle, Quaternion.Identity), new CollidableDescription(shape), new BodyActivityDescription(Slow)));
+            Put(_book.Bodies, handle.Value, _matter.Of(pieces[0]), _book.NumberOf(new MotionId(part.Id)));
+            _driven.Add(new Driven(part, handle, use, middle) { Pace = new Pace(begins ? -1 : part.Version, _step) });
             _touches.Add(handle, part);
         }
     }
 
-    private void AddLoose(MovingPart part, LooseThing thing)
+    private void AddLoose(MovingPart part)
     {
+        var thing = _loose[part.Id];
+        // Most have not lost anything.
+        var pieces = _gone.Count == 0 || !thing.Objects.Exists(_gone.Contains) ? thing.Pieces : [.. thing.Objects.Where(entity => !_gone.Contains(entity)).SelectMany(entity => _piecesOf(entity))];
+        if (pieces.Count > 0)
+        {
+            AddLoose(part, -1, new MotionId(part.Id), pieces, part.Motion, middle => (pieces == thing.Pieces ? part.Speed : part.SpeedOf(middle), part.Turning));
+        }
+    }
+
+    /// <summary>Adds something that falls.</summary>
+    /// <param name="part">The part that it is, or null for things.</param>
+    /// <param name="number">The number of the things.</param>
+    /// <param name="who">Who it is when it touches something.</param>
+    /// <param name="pieces">What it consists of.</param>
+    /// <param name="motion">From where the pieces are to where they are now.</param>
+    /// <param name="speedOf">How fast it moves at a place in the world, and how it turns.</param>
+    private Body AddLoose(MovingPart? part, int number, MotionId who, List<LevelPiece> pieces, in RigidMotion motion, Func<Double3, (Double3 Speed, Double3 Turning)> speedOf)
+    {
+        var use = new ShapeUse();
         var found = new List<(TypedIndex Shape, RigidPose Pose)>();
         var (heaviest, matter, all) = (0.0, MaterialMatter.Usual, Mass.None);
-        foreach (var piece in thing.Pieces)
+        foreach (var piece in pieces)
         {
-            found.AddRange(ShapesOf(piece, false).Select(shape => (shape.Shape, new RigidPose(ToNumerics(piece.Pose.ToWorld(shape.Middle.ToDouble())), ToNumerics(piece.Pose.Rotation)))));
+            found.AddRange(ShapesOf(piece, false, use).Select(shape => (shape.Shape, new RigidPose(ToNumerics(piece.Pose.ToWorld(shape.Middle.ToDouble())), ToNumerics(piece.Pose.Rotation)))));
             var mass = _matter.MassOf(piece);
             all += mass;
             if (mass.Kilograms > heaviest)
@@ -249,25 +317,25 @@ internal sealed partial class World : IDisposable
         BepuUtilities.Symmetric3x3 ease;
         TypedIndex form;
         // A single block keeps its own axes. The library is quickest with that.
-        if (found.Count == 1 && thing.Pieces.Count == 1 && Vector3.Distance(found[0].Pose.Position, ToNumerics(all.Middle)) < 1e-5f)
+        if (found.Count == 1 && pieces.Count == 1 && Vector3.Distance(found[0].Pose.Position, ToNumerics(all.Middle)) < 1e-5f)
         {
             (form, (atRest, middle)) = (found[0].Shape, (found[0].Pose.Orientation, found[0].Pose.Position));
-            ease = EaseOf(_matter.MassOf(thing.Pieces[0] with { Pose = Pose.Identity }), kilograms);
+            ease = EaseOf(_matter.MassOf(pieces[0] with { Pose = Pose.Identity }), kilograms);
         }
         else
         {
             (middle, atRest) = (ToNumerics(all.Middle), Quaternion.Identity);
             ease = EaseOf(all, kilograms);
-            form = CompoundOf([.. found.Select(one => (one.Shape, one.Pose with { Position = one.Pose.Position - middle }))]);
+            form = CompoundOf([.. found.Select(one => (one.Shape, one.Pose with { Position = one.Pose.Position - middle }))], use);
         }
 
         var inertia = new BodyInertia { InverseMass = 1 / kilograms, InverseInertiaTensor = ease };
-        var description = BodyDescription.CreateDynamic(PoseOf(part.Motion, middle.ToDouble(), atRest), new BodyVelocity(part.Speed.ToVector3().ToNumerics(), part.Turning.ToVector3().ToNumerics()),
+        var (speed, turning) = speedOf(motion.Moved(middle.ToDouble()));
+        var description = BodyDescription.CreateDynamic(PoseOf(motion, middle.ToDouble(), atRest), new BodyVelocity(speed.ToVector3().ToNumerics(), turning.ToVector3().ToNumerics()),
             inertia, new CollidableDescription(form), new BodyActivityDescription(Slow));
         var handle = _simulation.Bodies.Add(description);
-        Put(_book.Bodies, handle.Value, matter);
-        Put(_whoMoves, handle.Value, part.Id);
-        var body = new Body(part, handle, middle.ToDouble(), atRest, kilograms);
+        Put(_book.Bodies, handle.Value, matter, _book.NumberOf(who));
+        var body = new Body(part, number, handle, use, middle.ToDouble(), atRest, kilograms);
         _bodies.Add(body);
         while (_byHandle.Count <= handle.Value)
         {
@@ -275,6 +343,7 @@ internal sealed partial class World : IDisposable
         }
 
         _byHandle[handle.Value] = body;
+        return body;
     }
 
     // The inverse of the inertia.
@@ -296,7 +365,7 @@ internal sealed partial class World : IDisposable
         }
     }
 
-    private TypedIndex CompoundOf(List<(TypedIndex Shape, RigidPose Pose)> children)
+    private TypedIndex CompoundOf(List<(TypedIndex Shape, RigidPose Pose)> children, ShapeUse use)
     {
         _pool.Take<CompoundChild>(children.Count, out var buffer);
         for (var i = 0; i < children.Count; i++)
@@ -304,11 +373,11 @@ internal sealed partial class World : IDisposable
             buffer[i] = new CompoundChild { ShapeIndex = children[i].Shape, LocalPose = children[i].Pose };
         }
 
-        return children.Count <= MostInSmallCompound ? _simulation.Shapes.Add(new Compound(buffer)) : _simulation.Shapes.Add(new BigCompound(buffer, _simulation.Shapes, _pool));
+        return use.Keep(children.Count <= MostInSmallCompound ? _simulation.Shapes.Add(new Compound(buffer)) : _simulation.Shapes.Add(new BigCompound(buffer, _simulation.Shapes, _pool)));
     }
 
     // What stands still and is too jagged is not filled in: the exact surface costs little there.
-    private List<Convex> ShapesOf(LevelPiece piece, bool isFixed)
+    private List<Convex> ShapesOf(LevelPiece piece, bool isFixed, ShapeUse use)
     {
         var form = _forms.Of(piece);
         if (!form.HasInside || (form.IsRough && isFixed))
@@ -318,26 +387,13 @@ internal sealed partial class World : IDisposable
 
         if (form.Box is { } bounds)
         {
-            var size = bounds.Size;
-            var box = new Box(size.X, size.Y, size.Z);
-            return [new Convex(_simulation.Shapes.Add(box), bounds.Center.ToNumerics())];
+            return [new Convex(_shapes.Box(bounds.Size.ToNumerics(), use), bounds.Center.ToNumerics())];
         }
 
-        if (!_shapes.TryGetValue(piece.Solid!, out var shapes))
-        {
-            _shapes.Add(piece.Solid!, shapes = []);
-            foreach (var part in form.Parts)
-            {
-                var points = part.Select(point => point.ToNumerics()).ToArray();
-                var hull = new ConvexHull(points, _pool, out var middle);
-                shapes.Add(new Convex(_simulation.Shapes.Add(hull), middle));
-            }
-        }
-
-        return shapes;
+        return _shapes.Of(piece.Solid!, form, use);
     }
 
-    private TypedIndex? SurfaceOf(List<(LevelPiece Piece, Pose Pose)> pieces, Double3 middle)
+    private TypedIndex? SurfaceOf(List<(LevelPiece Piece, Pose Pose)> pieces, Double3 middle, ShapeUse use)
     {
         var triangles = new List<Triangle>();
         foreach (var (piece, pose) in _triangulator == null ? [] : pieces)
@@ -370,22 +426,17 @@ internal sealed partial class World : IDisposable
             buffer[i] = triangles[i];
         }
 
-        return _simulation.Shapes.Add(new Mesh(buffer, Vector3.One, _pool));
+        return use.Keep(_simulation.Shapes.Add(new Mesh(buffer, Vector3.One, _pool)));
     }
 
-    private static void Put(List<(float, float)> list, int index, MaterialMatter matter)
-    {
-        Put(list, index, (matter.Friction, matter.Bounciness));
-    }
-
-    private static void Put<T>(List<T> list, int index, T value) where T : struct
+    private static void Put(List<(float, float, int)> list, int index, MaterialMatter matter, int who)
     {
         while (list.Count <= index)
         {
             list.Add(default);
         }
 
-        list[index] = value;
+        list[index] = (matter.Friction, matter.Bounciness, who);
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -395,6 +446,7 @@ internal sealed partial class World : IDisposable
     /// <summary>Makes one step, and says why time cannot go on, or null.</summary>
     public string? Step()
     {
+        Follow();
         MoveDriven();
         FollowGrounds(false);
         _touches.Begin(_driven.Exists(driven => driven.Part.FeelsWeight));
@@ -403,7 +455,7 @@ internal sealed partial class World : IDisposable
         _book.Bounce();
         foreach (var (a, b, place, speed) in _book.Begun)
         {
-            _motion.Add(new Touch(WhoIs(a), WhoIs(b), new Layer.Mathematics.Vector3(place.X, place.Y, place.Z), speed));
+            _motion.Add(new Touch(a, b, new Layer.Mathematics.Vector3(place.X, place.Y, place.Z), speed));
         }
 
         ref var active = ref _simulation.Bodies.ActiveSet;
@@ -445,12 +497,13 @@ internal sealed partial class World : IDisposable
             }
         }
 
-        return _touches.Stuck;
-    }
+        _step++;
+        if (_motion.ArePlacesWanted)
+        {
+            Show();
+        }
 
-    private StableId WhoIs(CollidableReference one)
-    {
-        return one.Mobility == CollidableMobility.Static ? _whoStands[one.StaticHandle.Value] : _whoMoves[one.BodyHandle.Value];
+        return _touches.Stuck;
     }
 
     // What joints move has a place at the beginning of the step and one at its end, and goes from one to the other as fast as that takes.
@@ -458,6 +511,12 @@ internal sealed partial class World : IDisposable
     {
         foreach (var driven in _driven)
         {
+            if (driven.Part.GoesEvenly)
+            {
+                GoEvenly(driven);
+                continue;
+            }
+
             var (from, to) = (driven.Part.Before, driven.Part.Motion);
             var isMoving = from != to;
             // What feels its weight can have moved without having a speed now.
@@ -469,7 +528,7 @@ internal sealed partial class World : IDisposable
             if (isMoving && !driven.WasMoving && !driven.Part.FeelsWeight)
             {
                 // What lies on it has gone to sleep and would not notice that it goes away.
-                WakeAll();
+                WakeAround(_simulation.Bodies[driven.Handle].BoundingBox);
             }
 
             driven.WasMoving = isMoving;
@@ -496,14 +555,6 @@ internal sealed partial class World : IDisposable
         return sin < 1e-9f ? Vector3.Zero : axis / sin * (float)(2 * Math.Atan2(sin, turn.W) / LevelMotion.TimeStep);
     }
 
-    private void WakeAll()
-    {
-        foreach (var body in _bodies)
-        {
-            _simulation.Awakener.AwakenBody(body.Handle);
-        }
-    }
-
     /// <summary>Writes where everything is into the parts. What sleeps costs nothing.</summary>
     public void Show()
     {
@@ -524,7 +575,19 @@ internal sealed partial class World : IDisposable
         var length = Math.Sqrt((double)turn.X * turn.X + (double)turn.Y * turn.Y + (double)turn.Z * turn.Z + (double)turn.W * turn.W);
         var motion = new RigidMotion(turn.X / length, turn.Y / length, turn.Z / length, turn.W / length, Double3.Zero);
         motion = motion with { Shift = pose.Position.ToDouble() - motion.Turned(body.Middle) };
-        body.Part.Move(motion, isAsleep ? default : speed.Linear.ToDouble(), isAsleep ? default : speed.Angular.ToDouble(), isAsleep);
+        if (body.Part != null)
+        {
+            body.Part.Move(motion, isAsleep ? default : speed.Linear.ToDouble(), isAsleep ? default : speed.Angular.ToDouble(), isAsleep, pose.Position.ToDouble());
+            return;
+        }
+
+        var first = new Pose(motion.Shift.ToVector3(), new Layer.Mathematics.Quaternion((float)motion.X, (float)motion.Y, (float)motion.Z, (float)motion.W));
+        foreach (var (thing, from) in body.Things)
+        {
+            var place = from == Pose.Identity ? first : first.ToWorld(from);
+            var linear = speed.Linear + Vector3.Cross(speed.Angular, place.Position.ToNumerics() - pose.Position);
+            thing.Fall(place, isAsleep ? default : ToLayer(linear), isAsleep ? default : ToLayer(speed.Angular), isAsleep);
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -589,6 +652,11 @@ internal sealed partial class World : IDisposable
     private static Vector3 ToNumerics(Double3 point)
     {
         return new Vector3((float)point.X, (float)point.Y, (float)point.Z);
+    }
+
+    private static Layer.Mathematics.Vector3 ToLayer(Vector3 point)
+    {
+        return new Layer.Mathematics.Vector3(point.X, point.Y, point.Z);
     }
 
     private static Quaternion ToNumerics(Layer.Mathematics.Quaternion turn)

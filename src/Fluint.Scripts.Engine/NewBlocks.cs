@@ -44,6 +44,8 @@ internal static class NewBlocks
             WorldRequestKind.Material => making with { Shape = shape with { Material = change.Text } },
             WorldRequestKind.Class => making with { Shape = shape with { Class = change.Text } },
             WorldRequestKind.Property => making with { Shape = shape with { Class = shape.Class.Length == 0 ? "thing" : shape.Class, Properties = shape.Properties.WithNumber(change.Text, change.Number) } },
+            WorldRequestKind.Loose => making with { Shape = shape with { Loose = change.Loose } },
+            WorldRequestKind.Push => making with { Shape = shape with { Push = shape.Push + change.Push } },
             _ => making
         };
     }

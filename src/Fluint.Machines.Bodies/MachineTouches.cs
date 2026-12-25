@@ -89,6 +89,22 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
         _partOf[handle.Value] = part;
     }
 
+    /// <summary>A body goes away, and its number can be given to another one.</summary>
+    public void Remove(BodyHandle handle)
+    {
+        if (_touched.Remove(handle.Value, out var constraint))
+        {
+            _simulation.Solver.Remove(constraint);
+        }
+
+        _together.Remove(handle.Value);
+        _pushed.Remove(handle.Value);
+        if (handle.Value < _partOf.Count)
+        {
+            _partOf[handle.Value] = null;
+        }
+    }
+
     private MovingPart? HeavyPart(CollidableReference one)
     {
         return one.Mobility == CollidableMobility.Kinematic && one.BodyHandle.Value < _partOf.Count && _partOf[one.BodyHandle.Value] is { FeelsWeight: true } part ? part : null;

@@ -338,10 +338,10 @@ public interface IPlayWorld
     /// <summary>Works out what the requests of a moment lead to. Nothing is changed yet, so a limit that is reached leaves nothing half done.</summary>
     /// <param name="requests">In an order that does not depend on the number of cores.</param>
     /// <param name="seed">Decides when two want something different.</param>
-    /// <param name="mostMade">How many made objects there may be.</param>
+    /// <param name="limits">How many made objects and loose pieces there may be.</param>
     /// <returns>Carries it out.</returns>
     /// <exception cref="ScriptException">There would be too many.</exception>
-    Action Decide(IReadOnlyList<WorldRequest> requests, ulong seed, int mostMade);
+    Action Decide(IReadOnlyList<WorldRequest> requests, ulong seed, RunLimits limits);
 
     /// <summary>The number of the object that a request of the last <see cref="Decide" /> has made, once it was carried out. -1 when it has made none.</summary>
     /// <param name="request">Its place in the list.</param>
@@ -361,13 +361,19 @@ public enum WorldRequestKind
     Place,
 
     /// <summary>What a box shows now: what it made earlier and is not in the list disappears, the same ones stay, new ones are made.</summary>
-    Show
+    Show,
+
+    /// <summary>It falls and collides from now on, or no longer does.</summary>
+    Loose,
+
+    /// <summary>Something loose is pushed.</summary>
+    Push
 }
 
 /// <summary>Something a box wants to change. All of them are carried out together at the end of the moment.</summary>
 /// <param name="Kind">What.</param>
 /// <param name="Box">Who wants it. New objects are named after it.</param>
-/// <param name="Block">Which object, for all but the last two kinds.</param>
+/// <param name="Block">Which object, for all but <see cref="WorldRequestKind.Place" /> and <see cref="WorldRequestKind.Show" />.</param>
 /// <param name="Pose">Where to move it.</param>
 /// <param name="NeedsRoom">Only when nothing is there.</param>
 /// <param name="Text">The material, the class, or the name of the property.</param>
@@ -379,6 +385,19 @@ public readonly record struct WorldRequest(WorldRequestKind Kind, string Box, in
 {
     /// <summary>For a move that can also tilt: how it is turned in the end. Null keeps the tilt and only looks at the direction.</summary>
     public Quaternion? Turn
+    {
+        get;
+        init;
+    }
+
+    public WorldLoose Loose
+    {
+        get;
+        init;
+    }
+
+    /// <summary>All pushes of a moment add up.</summary>
+    public WorldPush Push
     {
         get;
         init;

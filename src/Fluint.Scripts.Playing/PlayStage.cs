@@ -52,8 +52,16 @@ internal sealed class PlayStage : IPlayStage
     // What there is to know about an object besides what scripts see. By number, and nothing for what a script has made.
     private readonly List<Origin?> _origins = [];
     private readonly HashSet<int> _split = [];
+
+    // As which piece an object of the level falls that is loose from the start, and the things that are loose, with what was seen of them.
+    private readonly Dictionary<Entity, int> _fallsAtRest = [];
+    private readonly SortedDictionary<int, long> _falling = [];
     private readonly Dictionary<int, (StageThing Thing, WorldObject Shown)> _things = [];
     private readonly World _world;
+    private readonly HashSet<int> _looks = [];
+
+    // Objects that have gone their own way once. They do not go back into what falls in the level.
+    private readonly HashSet<Entity> _left = [];
     private readonly Queue<(int Number, PrefabContent Content)> _made = [];
     private readonly HashSet<Entity> _acts = [];
     private long _prefabVersion;
@@ -64,7 +72,7 @@ internal sealed class PlayStage : IPlayStage
     {
         (_document, _isActor, _prefabs) = (document, isActor, prefabs);
         var entries = LevelWriter.Read(document).Where(entry => document.Registry.TryGetEntity(entry.Id, out var entity) && !document.IsHidden(entity)).Select((entry, i) => entry with { Shown = entry.Shown with { Number = i } }).ToList();
-        _world = new World([.. entries.Select(entry => entry.Shown)], document.Objects().Select(document.NameOf), true);
+        _world = new World([.. entries.Select(entry => entry.Shown)], document.Objects().Select(document.NameOf), true) { TakeApart = TakeApart };
         foreach (var entry in entries)
         {
             document.Registry.TryGetEntity(entry.Id, out var entity);
@@ -165,7 +173,7 @@ internal sealed class PlayStage : IPlayStage
             _new.Add(new StageActor(number, name, source, entity, owner, copies, links));
         }
 
-        if (source.Registry.Has<PrefabLink>(entity) && source.ContentOf(entity) is { } content && HasActors(content))
+        if (source.Registry.Has<PrefabLink>(entity) && source.ContentOf(entity) is { } content && (HasActors(content) || (owner == null && MarkedLoose.Of(content).NeedsParts)))
         {
             Open(number, content, name, owner, copies.Add(number), links.Add((source, entity)));
         }
@@ -272,6 +280,47 @@ internal sealed class PlayStage : IPlayStage
         {
             Act(source, entity, numbers, $"{name}/{source.NameOf(entity)}", owner, copies, links);
         }
+
+        // A copy in the level has marks of its own, which say how it falls.
+        if (owner == null)
+        {
+            Loosen(source, numbers);
+        }
+    }
+
+    /// <summary>What is marked in a prefab is loose in a copy that was made from the moment it is there.</summary>
+    private void Loosen(LevelDocument source, Dictionary<Entity, int> numbers)
+    {
+        var marks = new LooseMarks(source);
+        var pieces = new List<(Entity Piece, List<int> Parts)>();
+        foreach (var entity in source.Objects())
+        {
+            if (!numbers.TryGetValue(entity, out var number) || source.Registry.Has<GroupMarker>(entity))
+            {
+                continue;
+            }
+
+            var piece = marks.PieceOf(entity) ?? (source.ContentOf(entity) is { } inner && !_world.IsOpened(number) && MarkedLoose.Of(inner).IsWhole ? entity : null);
+            if (piece is not { } with)
+            {
+                continue;
+            }
+
+            var known = pieces.FindIndex(one => one.Piece == with);
+            if (known < 0)
+            {
+                pieces.Add((with, [number]));
+            }
+            else
+            {
+                pieces[known].Parts.Add(number);
+            }
+        }
+
+        foreach (var (piece, parts) in pieces)
+        {
+            _world.Loosen([.. parts.SelectMany(_world.LeavesOf)], numbers.GetValueOrDefault(piece, parts[0]));
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -280,8 +329,20 @@ internal sealed class PlayStage : IPlayStage
 
     public void Follow()
     {
+        foreach (var number in _falling.Keys.ToList())
+        {
+            var thing = _things[number].Thing;
+            if (_falling[number] != thing.Version)
+            {
+                _falling[number] = thing.Version;
+                _world.Follow(number, thing.Pose, thing.Speed, thing.Turning, thing.IsAsleep);
+                _world.Dirty.Remove(number);
+            }
+        }
+
         foreach (var part in _document.Motion.Parts)
         {
+            var with = -1;
             foreach (var entity in part.Objects)
             {
                 if (_moving.TryGetValue(entity, out var own) && ReferenceEquals(own, part))
@@ -294,21 +355,105 @@ internal sealed class PlayStage : IPlayStage
                     continue;
                 }
 
+                with = with < 0 ? number : with;
                 if (_followed.TryAdd(entity, -1))
                 {
-                    _world.Hold(number, part.IsLoose ? "It is loose, so it falls and collides" : "A joint moves it");
+                    if (part.IsLoose)
+                    {
+                        _fallsAtRest.Add(entity, with);
+                        _world.Fall(number, with);
+                    }
+                    else
+                    {
+                        _world.Hold(number, "A joint moves it");
+                    }
                 }
 
-                if (_followed[entity] != part.Version)
+                if (IsTaken(entity, number))
+                {
+                    continue; // A script has taken it out of what falls in the level.
+                }
+
+                // A loose one can be asleep in the same place where it was seen before.
+                if (_followed[entity] != part.Version || (part.IsLoose && _world.Find(number) is { } known && known.IsAsleep != part.IsAsleep))
                 {
                     _followed[entity] = part.Version;
-                    _world.Follow(number, part.Motion.Moved(_origins[number]!.AtRest.Place));
+                    var atRest = _origins[number]!.AtRest.Place;
+                    var place = part.Motion.Moved(atRest);
+                    if (part.IsLoose)
+                    {
+                        _world.Follow(number, place, part.SpeedOf(place.Position).ToVector3(), part.Turning.ToVector3(), part.IsAsleep);
+                    }
+                    else
+                    {
+                        _world.Follow(number, place, part.SpeedAt(atRest.Position).ToVector3());
+                    }
+
                     if (!_things.ContainsKey(number))
                     {
                         _world.Dirty.Remove(number);
                     }
                 }
             }
+        }
+    }
+
+    // Whether the thing in place of an object of the level goes its own way, and is not only another look of it.
+    private bool IsTaken(Entity entity, int number)
+    {
+        return _document.Motion.IsCovered(entity) && !IsOnlyLook(entity, _world.Find(number)?.FallsWith);
+    }
+
+    private bool IsOnlyLook(Entity entity, int? with)
+    {
+        return !_left.Contains(entity) && _followed.ContainsKey(entity) && (_fallsAtRest.TryGetValue(entity, out var atRest) ? with == atRest : with == null);
+    }
+
+    public IReadOnlyList<int> TouchedWith(int number)
+    {
+        var all = new SortedSet<int>(_world.FallingWith(number));
+        foreach (var one in all.ToList())
+        {
+            all.UnionWith(_world.WholesAround(one));
+        }
+
+        return [.. all];
+    }
+
+    /// <summary>Makes the parts of a copy known, so that each can fall for itself.</summary>
+    private void TakeApart(int number)
+    {
+        OpenMade();
+        if (_world.IsOpened(number) || _origins[number] is not { } origin || _world.Find(number) is not { In: null } item)
+        {
+            return;
+        }
+
+        if (origin.Owner is not { } owner)
+        {
+            if (_known.TryGetValue(item.Prefab, out var made) && made.Source != null)
+            {
+                _split.Add(number);
+                _document.Motion.Take(number);
+                _things.Remove(number);
+                _falling.Remove(number);
+                Open(number, made, item.Name, null, [number], [null]);
+            }
+        }
+        else if (_document.Registry.IsAlive(owner) && _document.ContentOf(owner) is { Source: not null } content)
+        {
+            Open(number, content, origin.AtRest.Name, owner, [number], [(_document, owner)]);
+            _things.Remove(number);
+            _falling.Remove(number);
+            _looks.Remove(number);
+            _document.Motion.Take(number);
+        }
+
+        // Something that flies goes on flying when it breaks.
+        foreach (var leaf in item.FallsWith == null ? [] : _world.LeavesOf(number))
+        {
+            var place = _world.Find(leaf)!.Place;
+            _world.Follow(leaf, place, (item.Speed + Double3.Cross(item.Turning, (Double3)place.Position - item.Pose.Position)).ToVector3(), item.Turning);
         }
     }
 
@@ -396,7 +541,12 @@ internal sealed class PlayStage : IPlayStage
 
     public void Show()
     {
-        if (_world.Dirty.Count == 0)
+        if (_looks.Count > 0)
+        {
+            Follow(); // What only looks different goes where the object in the level goes.
+        }
+
+        if (_world.Dirty.Count == 0 && _world.Pushes.Count == 0)
         {
             return;
         }
@@ -409,23 +559,57 @@ internal sealed class PlayStage : IPlayStage
         }
 
         _world.Dirty.Clear();
+        foreach (var (block, push) in _world.Pushes)
+        {
+            Push(motion, block, push);
+        }
+
+        _world.Pushes.Clear();
+    }
+
+    private void Push(LevelMotion motion, int block, in WorldPush push)
+    {
+        var pushed = new HashSet<MotionId>();
+        foreach (var leaf in _world.LeavesOf(block))
+        {
+            MotionId? who = _things.TryGetValue(leaf, out var known) && known.Thing is { IsLoose: true, FallsWith: { } with } ? MotionId.Of(with)
+                : leaf < _origins.Count && _origins[leaf]?.Owner is { } owner && motion.PartOf(owner) is { IsLoose: true } part ? new MotionId(part.Id) : null;
+            if (who is { } one && pushed.Add(one))
+            {
+                motion.Add(new Push(one, push.Speed, push.Turning));
+            }
+        }
     }
 
     /// <summary>What is in the copies that were made is known one by one, when something in them acts.</summary>
     private void OpenMade()
     {
+        var wishes = new List<(int Number, WorldLoose Wish)>();
         while (_origins.Count < _world.Objects.Count)
         {
             var number = _origins.Count;
             var item = _world.Find(number);
+            var wish = _world.TakeWish(number);
             if (item is not { Prefab.Length: > 0 } || !_known.TryGetValue(item.Prefab, out var content))
             {
                 _origins.Add(null);
+                if (wish is { } own && item != null)
+                {
+                    _world.Loosen(number, own);
+                }
+
                 continue;
             }
 
             _origins.Add(new Origin(null, item, item.Name, content.Pieces));
-            if (HasActors(content))
+            var marks = MarkedLoose.Of(content);
+            wish ??= marks.IsWhole ? new WorldLoose(true) : null;
+            if (wish is { } wanted)
+            {
+                wishes.Add((number, wanted));
+            }
+
+            if (HasActors(content) || (wish == null && marks.NeedsParts))
             {
                 _split.Add(number);
                 _made.Enqueue((number, content));
@@ -436,6 +620,11 @@ internal sealed class PlayStage : IPlayStage
         while (_made.TryDequeue(out var made))
         {
             Open(made.Number, made.Content, _world.Find(made.Number)!.Name, null, [made.Number], [null]);
+        }
+
+        foreach (var (number, wish) in wishes)
+        {
+            _world.Loosen(number, wish);
         }
     }
 
@@ -460,6 +649,8 @@ internal sealed class PlayStage : IPlayStage
         {
             motion.Take(number);
             _things.Remove(number);
+            _falling.Remove(number);
+            _looks.Remove(number);
             if (isInLevel)
             {
                 motion.Cover(origin!.Owner!.Value);
@@ -470,12 +661,21 @@ internal sealed class PlayStage : IPlayStage
 
         if (_things.TryGetValue(number, out var known) && LooksLike(item, known.Shown))
         {
-            known.Thing.MoveTo(item.Place);
+            if (!known.Thing.IsLoose)
+            {
+                known.Thing.MoveTo(item.Place);
+            }
+
             return;
         }
 
-        if (isInLevel && known.Thing == null && LooksLike(item, origin!.AtRest))
+        if (isInLevel && known.Thing == null && LooksLike(item, origin!.AtRest with { FallsWith = _fallsAtRest.TryGetValue(origin.Owner!.Value, out var atRest) ? atRest : null }))
         {
+            if (_followed.ContainsKey(origin.Owner!.Value))
+            {
+                return; // Something else moves it.
+            }
+
             Move(motion, origin.Owner!.Value, origin.AtRest, item);
             return;
         }
@@ -485,9 +685,38 @@ internal sealed class PlayStage : IPlayStage
             motion.Cover(origin!.Owner!.Value);
         }
 
-        var thing = new StageThing(number, origin?.Owner, origin?.Name ?? item.Name, PiecesFor(item, origin)).MoveTo(item.Place);
+        Put(motion, item, origin);
+    }
+
+    private void Put(LevelMotion motion, WorldObject item, Origin? origin)
+    {
+        var number = item.Number;
+        var thing = new StageThing(number, origin?.Owner, origin?.Name ?? item.Name, PiecesFor(item, origin)) { FallsWith = item.FallsWith, IsOnlyLook = origin?.Owner is { } owner && IsOnlyLook(owner, item.FallsWith) }
+            .Fall(item.Place, item.Speed, item.Turning, item.IsAsleep);
+        if (thing is { Owner: { } left, IsOnlyLook: false })
+        {
+            _left.Add(left);
+        }
+
         _things[number] = (thing, item);
         motion.Put(thing);
+        if (thing.IsLoose)
+        {
+            _falling[number] = thing.Version;
+        }
+        else
+        {
+            _falling.Remove(number);
+        }
+
+        if (thing.IsOnlyLook)
+        {
+            _looks.Add(number);
+        }
+        else
+        {
+            _looks.Remove(number);
+        }
     }
 
     private bool IsInMade(WorldObject item)
@@ -520,9 +749,7 @@ internal sealed class PlayStage : IPlayStage
                     continue;
                 }
 
-                var thing = new StageThing(number, owner, origin.Name!, PiecesFor(item, origin)).MoveTo(item.Place);
-                _things[number] = (thing, item);
-                motion.Put(thing);
+                Put(motion, item, origin);
             }
         }
     }
@@ -535,7 +762,7 @@ internal sealed class PlayStage : IPlayStage
         {
             if (one < _origins.Count && _origins[one] is { Owner: { } entity, Pieces.IsDefault: true } && !MovesOtherwise(entity) && !_moving.ContainsKey(entity))
             {
-                var part = new MovingPart(_document.IdOf(entity), Only(entity));
+                var part = new MovingPart(_document.IdOf(entity), Only(entity)) { GoesEvenly = true };
                 _moving.Add(entity, part);
                 parts.Add(part);
             }
@@ -574,7 +801,7 @@ internal sealed class PlayStage : IPlayStage
     {
         if (!_moving.TryGetValue(entity, out var part))
         {
-            _moving.Add(entity, part = new MovingPart(_document.IdOf(entity), Only(entity)));
+            _moving.Add(entity, part = new MovingPart(_document.IdOf(entity), Only(entity)) { GoesEvenly = true });
             motion.Add(part);
         }
 
@@ -591,7 +818,7 @@ internal sealed class PlayStage : IPlayStage
 
     private static bool LooksLike(WorldObject item, WorldObject other)
     {
-        return item.Material == other.Material && item.Class == other.Class && item.Properties.Equals(other.Properties);
+        return item.Material == other.Material && item.Class == other.Class && item.FallsWith == other.FallsWith && item.Properties.Equals(other.Properties);
     }
 
     private ImmutableArray<LevelPiece> PiecesFor(WorldObject item, Origin? origin)

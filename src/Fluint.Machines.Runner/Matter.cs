@@ -27,7 +27,12 @@ public sealed class Matter(IMaterials? materials = null) : IMatter
 
     public IReadOnlyList<LevelPiece> PiecesOf(LevelDocument document, Entity entity)
     {
-        return document.IsHidden(entity) ? [] : [.. document.PiecesOf(entity).Where(piece => piece is { IsPoint: false, IsPlaceholder: false } && !IsTrigger(piece))];
+        return document.IsHidden(entity) ? [] : [.. document.PiecesOf(entity).Where(IsThere)];
+    }
+
+    public bool IsThere(LevelPiece piece)
+    {
+        return piece is { IsPoint: false, IsPlaceholder: false } && !IsTrigger(piece);
     }
 
     // People walk through it, so stones fall through it.

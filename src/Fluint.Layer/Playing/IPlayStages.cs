@@ -43,6 +43,9 @@ public interface IPlayStage
     /// <summary>The copies that something is in, from the outermost to the innermost.</summary>
     ImmutableArray<int> CopiesAround(int number);
 
+    /// <summary>Everybody who is touched when something touches this one: all that fall with it, and the groups and copies that they are in. From the lowest number up.</summary>
+    IReadOnlyList<int> TouchedWith(int number);
+
     /// <summary>Lets copies of a prefab be made.</summary>
     /// <exception cref="LevelEditException">It cannot be shown.</exception>
     void Know(string prefab);

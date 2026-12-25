@@ -79,6 +79,13 @@ public sealed record MovingPart(StableId Id, IReadOnlyList<Entity> Objects, bool
         set;
     }
 
+    /// <summary>A script moves it, maybe only every few steps. Loose things meet it as if it went evenly from one place to the next.</summary>
+    public bool GoesEvenly
+    {
+        get;
+        init;
+    }
+
     /// <summary>Goes up when it has moved.</summary>
     public long Version
     {
@@ -92,8 +99,21 @@ public sealed record MovingPart(StableId Id, IReadOnlyList<Entity> Objects, bool
         return (Motion.Moved(atRest) - Before.Moved(atRest)) / LevelMotion.TimeStep;
     }
 
+    /// <summary>For a loose part: how fast a point of it moves. The point is in the world, where it is now.</summary>
+    public Double3 SpeedOf(Double3 point)
+    {
+        return Speed + Double3.Cross(Turning, point - Middle);
+    }
+
+    /// <summary>For a loose part: where its centre of mass is now, in the world.</summary>
+    public Double3 Middle
+    {
+        get;
+        private set;
+    }
+
     /// <summary>Says where it is now. Only for the <see cref="IMover" /> whose part it is.</summary>
-    public void Move(in RigidMotion motion, Double3 speed = default, Double3 turning = default, bool isAsleep = false)
+    public void Move(in RigidMotion motion, Double3 speed = default, Double3 turning = default, bool isAsleep = false, Double3 middle = default)
     {
         if (motion != Motion)
         {
@@ -101,7 +121,7 @@ public sealed record MovingPart(StableId Id, IReadOnlyList<Entity> Objects, bool
             Version++;
         }
 
-        (Speed, Turning, IsAsleep) = (speed, turning, isAsleep);
+        (Speed, Turning, IsAsleep, Middle) = (speed, turning, isAsleep, middle);
     }
 
     internal void Settle()
@@ -110,12 +130,29 @@ public sealed record MovingPart(StableId Id, IReadOnlyList<Entity> Objects, bool
     }
 }
 
+/// <summary>Who moves or stands somewhere while a level runs.</summary>
+/// <param name="Object">An object or a group of the level. None for a thing.</param>
+/// <param name="Thing">Otherwise the number of a <see cref="StageThing" />, or that by which several of them fall as one piece.</param>
+public readonly record struct MotionId(StableId Object, int Thing = -1)
+{
+    public static MotionId Of(int thing)
+    {
+        return new MotionId(StableId.None, thing);
+    }
+}
+
+/// <summary>Somebody pushes something loose.</summary>
+/// <param name="What">Which one.</param>
+/// <param name="Speed">How much faster it gets, whatever it weighs, in metres per second.</param>
+/// <param name="Turning">How much faster it turns, as an axis in radians per second.</param>
+public readonly record struct Push(MotionId What, Vector3 Speed, Vector3 Turning);
+
 /// <summary>Two things have begun to touch. One of them at least is loose.</summary>
-/// <param name="One">An object or a group of the level.</param>
+/// <param name="One">An object or a group of the level, or a thing.</param>
 /// <param name="Other">The other one.</param>
 /// <param name="Place">Where, in the world.</param>
 /// <param name="Speed">How fast they came together, in metres per second.</param>
-public readonly record struct Touch(StableId One, StableId Other, Vector3 Place, double Speed);
+public readonly record struct Touch(MotionId One, MotionId Other, Vector3 Place, double Speed);
 
 /// <summary>What a joint does at the moment. All in radians, metres and steps, in the direction of the joint's axis.</summary>
 /// <param name="Value">How far it has turned or moved since the machine stood still. A hinge keeps counting after a whole turn.</param>
@@ -157,6 +194,7 @@ public sealed class LevelMotion
     private readonly Dictionary<string, LevelField> _fields = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
 
+    private readonly List<Push> _pushes = [];
     private List<Touch> _touches = [], _touchesBefore = [];
 
     // The versions of all parts together, when they were shown last.
@@ -255,6 +293,35 @@ public sealed class LevelMotion
         _touches.Add(touch);
     }
 
+    /// <summary>
+    ///     Whether somebody has to know after each step where what is loose is, and not only when a picture is drawn. Otherwise what they do would depend on how fast
+    ///     that happens.
+    /// </summary>
+    public bool ArePlacesWanted
+    {
+        get;
+        set;
+    }
+
+    /// <summary>What was pushed in the step that is being made. The mover that lets things fall carries it out.</summary>
+    public IReadOnlyList<Push> Pushes => _pushes;
+
+    /// <summary>Pushes something loose, in this step. What is not loose does not notice.</summary>
+    public void Add(in Push push)
+    {
+        _pushes.Add(push);
+    }
+
+    /// <summary>How many of <see cref="Things" /> are loose.</summary>
+    public int LooseThings
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>The objects that <see cref="IsCovered" /> is true for.</summary>
+    public IReadOnlyCollection<Entity> Covered => _covered;
+
     /// <summary>Whether an object of the level is not to be seen now, because it is gone or things are there in its place.</summary>
     public bool IsCovered(Entity entity)
     {
@@ -306,6 +373,7 @@ public sealed class LevelMotion
     /// <summary>Puts a thing there, in place of the one with the same number.</summary>
     public void Put(StageThing thing)
     {
+        LooseThings += (thing.IsLoose ? 1 : 0) - (_things.GetValueOrDefault(thing.Number)?.IsLoose == true ? 1 : 0);
         _things[thing.Number] = thing;
         PartsVersion++;
     }
@@ -313,8 +381,9 @@ public sealed class LevelMotion
     /// <summary>Takes a thing away.</summary>
     public void Take(int number)
     {
-        if (_things.Remove(number))
+        if (_things.Remove(number, out var thing))
         {
+            LooseThings -= thing.IsLoose ? 1 : 0;
             PartsVersion++;
         }
     }
@@ -337,7 +406,9 @@ public sealed class LevelMotion
         _values.Clear();
         _touches.Clear();
         _touchesBefore.Clear();
-        AreTouchesWanted = false;
+        _pushes.Clear();
+        LooseThings = 0;
+        (AreTouchesWanted, ArePlacesWanted) = (false, false);
     }
 
     /// <summary>What each joint does now. Only for the mover that has joints.</summary>
@@ -351,6 +422,7 @@ public sealed class LevelMotion
     {
         (_touches, _touchesBefore) = (_touchesBefore, _touches);
         _touches.Clear();
+        _pushes.Clear();
         foreach (var part in Parts)
         {
             // What is loose knows its speed, and says where it is only after the last of several steps.

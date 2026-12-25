@@ -47,6 +47,9 @@ internal sealed class ActorRun : IDisposable
     private readonly SharedHub _shared;
     private readonly IMachines? _machines;
     private readonly List<ScriptSignal> _news = [];
+
+    // Of touches everybody hears by themselves whom they are for, and not all in a copy.
+    private readonly List<ScriptSignal> _touches = [];
     private readonly ICoreScheduler _scheduler;
     private readonly ScriptFinder _scripts;
     private readonly Func<bool> _hasScripts;
@@ -285,8 +288,10 @@ internal sealed class ActorRun : IDisposable
         if (_actors.Count == 0)
         {
             // Nobody hears it. One that comes later begins at this time.
-            (_now, _document.Motion.AreTouchesWanted) = (TimeAt(step), false);
+            _now = TimeAt(step);
+            (_document.Motion.AreTouchesWanted, _document.Motion.ArePlacesWanted) = (false, false);
             _news.Clear();
+            _touches.Clear();
             _stage?.Show();
             return null;
         }
@@ -472,40 +477,65 @@ internal sealed class ActorRun : IDisposable
         actor.Simulation!.Tell(signal, _now - actor.Born);
     }
 
-    // For the one that is touched, and for the groups that it is in.
+    // For the one that is touched, for all that fall as one piece with it, and for the groups that it is in.
     private void NoticeTouches()
     {
         var motion = _document.Motion;
         motion.AreTouchesWanted = _actors.Exists(actor => actor.Hears(ScriptSignal.Touched));
+        motion.ArePlacesWanted = true;
         foreach (var touch in motion.Touches)
         {
             Say(touch.One, touch.Other, touch);
             Say(touch.Other, touch.One, touch);
         }
 
-        void Say(StableId to, StableId from, in Touch touch)
+        void Say(in MotionId to, in MotionId from, in Touch touch)
         {
-            if (!_document.Registry.TryGetEntity(to, out var entity))
+            var number = NumberOf(from);
+            var signal = new ScriptSignal(ScriptSignal.Touched) { From = number < 0 ? ScriptBlock.None : new ScriptBlock(number), Place = Pose.At(touch.Place), Number = touch.Speed };
+            if (to.Object.IsNone)
             {
+                _touches.AddRange(Stage.TouchedWith(to.Thing).Select(one => signal with { To = new ScriptBlock(one) }));
                 return;
             }
 
-            var number = Stage.NumberOf(from);
-            for (Entity? at = entity; at is { } one; at = _document.GroupOf(one))
+            for (Entity? at = _document.Registry.TryGetEntity(to.Object, out var entity) ? entity : null; at is { } one; at = _document.GroupOf(one))
             {
                 if (Stage.NumberOf(_document.IdOf(one)) is var it and >= 0)
                 {
-                    _news.Add(new ScriptSignal(ScriptSignal.Touched)
-                    {
-                        To = new ScriptBlock(it), From = number < 0 ? ScriptBlock.None : new ScriptBlock(number), Place = Pose.At(touch.Place), Number = touch.Speed
-                    });
+                    _news.Add(signal with { To = new ScriptBlock(it) });
                 }
             }
         }
     }
 
+    // Of a group that nobody knows as a whole it is the first object in it.
+    private int NumberOf(in MotionId who)
+    {
+        if (who.Object.IsNone)
+        {
+            return who.Thing;
+        }
+
+        var number = Stage.NumberOf(who.Object);
+        return number >= 0 || !_document.Registry.TryGetEntity(who.Object, out var entity) ? number
+            : _document.AllMembersOf(entity).Select(member => Stage.NumberOf(_document.IdOf(member))).FirstOrDefault(member => member >= 0, -1);
+    }
+
     private void Deliver(long now)
     {
+        foreach (var signal in _touches)
+        {
+            foreach (var actor in _actors)
+            {
+                if (actor.Simulation != null && actor.Who?.Number == signal.To.Number)
+                {
+                    actor.Simulation.Tell(signal with { From = SeenBy(actor, signal.From) }, now - actor.Born);
+                }
+            }
+        }
+
+        _touches.Clear();
         if (_news.Count == 0)
         {
             return;

@@ -12,6 +12,7 @@ using BepuPhysics.Collidables;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Machines;
 
 namespace Fluint.Machines.Bodies;
 
@@ -209,8 +210,7 @@ internal sealed partial class World
         patch.Shape = _simulation.Shapes.Add(new Mesh(triangles, Vector3.One, _pool));
         patch.Handle = _simulation.Statics.Add(new StaticDescription(RigidPose.Identity, patch.Shape));
         patch.IsThere = true;
-        Put(_book.Fixed, patch.Handle.Value, ground.Matter);
-        Put(_whoStands, patch.Handle.Value, ground.Id);
+        Put(_book.Fixed, patch.Handle.Value, ground.Matter, _book.NumberOf(new MotionId(ground.Id)));
 
         Vector3 Corner(int x, int z)
         {

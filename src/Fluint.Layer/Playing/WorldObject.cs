@@ -29,6 +29,20 @@ public readonly record struct WorldShape(UprightPose Pose, Vector3 Size, string 
         init;
     }
 
+    /// <summary>Whether it is loose from the beginning. Null for what the marks in its prefab say, and nothing without them.</summary>
+    public WorldLoose? Loose
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What it is pushed with at the beginning.</summary>
+    public WorldPush Push
+    {
+        get;
+        init;
+    }
+
     /// <summary>A prefab to put a copy of there instead of a block, or empty. Its origin comes to the place, and the size does not count. The player has to know it, see <see cref="IPlaySource.Prefabs" />.</summary>
     public string Prefab
     {
@@ -44,12 +58,28 @@ public readonly record struct WorldShape(UprightPose Pose, Vector3 Size, string 
 
     public bool Equals(WorldShape other)
     {
-        return Prefab == other.Prefab && Properties.Equals(other.Properties) && (Turn is { } turn ? other.Turn is { } otherTurn && Exact.Same(turn, otherTurn) : other.Turn == null) && Pose.Equals(other.Pose) && Exact.Same(Size, other.Size) && Material == other.Material && Class == other.Class && NeedsRoom == other.NeedsRoom;
+        return Prefab == other.Prefab && Loose == other.Loose && Push == other.Push && Properties.Equals(other.Properties) && (Turn is { } turn ? other.Turn is { } otherTurn && Exact.Same(turn, otherTurn) : other.Turn == null) && Pose.Equals(other.Pose) && Exact.Same(Size, other.Size) && Material == other.Material && Class == other.Class && NeedsRoom == other.NeedsRoom;
     }
 
     public override int GetHashCode()
     {
         return HashCode.Combine(Pose, Exact.Hash(Size), Material, Class, Prefab);
+    }
+}
+
+/// <param name="IsLoose">It falls and collides from now on. Otherwise it stays where it is.</param>
+/// <param name="Apart">Each piece of a group or a copy falls for itself. Otherwise all of it is one piece.</param>
+public readonly record struct WorldLoose(bool IsLoose, bool Apart = false);
+
+/// <param name="Speed">How much faster it gets, in metres per second.</param>
+/// <param name="Turning">How much faster it turns, as an axis in radians per second.</param>
+public readonly record struct WorldPush(Vector3 Speed, Vector3 Turning)
+{
+    public bool IsNothing => Exact.Same(Speed, Vector3.Zero) && Exact.Same(Turning, Vector3.Zero);
+
+    public static WorldPush operator +(in WorldPush one, in WorldPush other)
+    {
+        return new WorldPush(one.Speed + other.Speed, one.Turning + other.Turning);
     }
 }
 
@@ -97,6 +127,34 @@ public sealed record WorldObject
 
     /// <summary>For something in a copy of a prefab whose parts are known one by one: the number of the copy. It can only be seen from inside of that. Otherwise null.</summary>
     public int? In
+    {
+        get;
+        init;
+    }
+
+    /// <summary>When it is loose: the number of the object that is the piece it falls with, which can be itself, a group or a copy. Otherwise null.</summary>
+    public int? FallsWith
+    {
+        get;
+        init;
+    }
+
+    /// <summary>For something loose: how fast its place moves, in metres per second.</summary>
+    public Vector3 Speed
+    {
+        get;
+        init;
+    }
+
+    /// <summary>For something loose: the axis it turns about, as long as it is fast, in radians per second.</summary>
+    public Vector3 Turning
+    {
+        get;
+        init;
+    }
+
+    /// <summary>For something loose: it lies still until something touches it.</summary>
+    public bool IsAsleep
     {
         get;
         init;

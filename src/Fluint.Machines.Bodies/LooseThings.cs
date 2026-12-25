@@ -26,8 +26,17 @@ public sealed class LooseThings(ILevelRunner runner, IMatter matter, ISolidSplit
     {
         ArgumentNullException.ThrowIfNull(document);
         runner.Update(document);
-        var plan = RunOf(document).Plan;
-        return new LooseReport(plan.Things.Count, document.Motion.Parts.Count(part => part is { IsLoose: true, IsAsleep: false }), plan.Problems);
+        var (run, motion) = (RunOf(document), document.Motion);
+        if (motion.State == MotionState.Stopped)
+        {
+            return new LooseReport(run.Plan.Things.Count, 0, run.Plan.Problems);
+        }
+
+        // Of the parts those that scripts have not taken out of the level, and all that scripts have made loose.
+        var looks = motion.Things.Where(thing => thing is { IsOnlyLook: true, Owner: not null }).Select(thing => thing.Owner!.Value).ToHashSet();
+        var parts = motion.Parts.Where(part => part.IsLoose && !part.Objects.All(entity => motion.IsCovered(entity) && !looks.Contains(entity))).ToList();
+        var things = motion.Things.Where(thing => thing.IsLoose).GroupBy(thing => thing.FallsWith).ToList();
+        return new LooseReport(parts.Count + things.Count, parts.Count(part => !part.IsAsleep) + things.Count(piece => !piece.First().IsAsleep), [.. run.Plan.Problems, .. run.Problems]);
     }
 
     public string? Update(LevelDocument document)

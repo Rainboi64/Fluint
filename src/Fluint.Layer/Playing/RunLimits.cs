@@ -46,6 +46,13 @@ public sealed class RunLimits : IConfiguration
         set;
     } = 10_000;
 
+    /// <summary>Pieces that scripts have made loose in a level that plays and that still exist, whether or not they lie still.</summary>
+    public int LoosePieces
+    {
+        get;
+        set;
+    } = 3_000;
+
     /// <summary>Cells of the grid, all layers together.</summary>
     public int Cells
     {
@@ -123,7 +130,7 @@ public sealed class RunLimits : IConfiguration
         return new RunLimits
         {
             Cores = limits.Cores, Boxes = Math.Max(1, limits.Boxes), Cells = Math.Max(1, limits.Cells), Depth = Math.Max(1, limits.Depth),
-            MadeObjects = Math.Max(0, limits.MadeObjects), SecondsPerTick = limits.SecondsPerTick > 0 ? limits.SecondsPerTick : 10,
+            MadeObjects = Math.Max(0, limits.MadeObjects), LoosePieces = Math.Max(0, limits.LoosePieces), SecondsPerTick = limits.SecondsPerTick > 0 ? limits.SecondsPerTick : 10,
             ThingsPerWire = Math.Max(1, limits.ThingsPerWire), WaitingThings = Math.Max(1, limits.WaitingThings),
             Pieces = Math.Max(1, limits.Pieces), SecondsToGrow = limits.SecondsToGrow > 0 ? limits.SecondsToGrow : 30, SecondsToTry = limits.SecondsToTry > 0 ? limits.SecondsToTry : 3, StepsToGrow = Math.Max(1, limits.StepsToGrow),
             StepsPerRun = Math.Max(1, limits.StepsPerRun), Calls = Math.Clamp(limits.Calls, 1, 10_000)

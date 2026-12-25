@@ -104,6 +104,12 @@ internal sealed class ScriptPart
     /// <summary>Of two changes that one run makes to the same thing, the later one counts.</summary>
     public void Ask(int run, in WorldRequest request)
     {
+        if (request.Kind == WorldRequestKind.Push)
+        {
+            Requests.Add(request); // Every push counts.
+            return;
+        }
+
         var key = (run, request.Block, request.Kind, request.Kind == WorldRequestKind.Property ? request.Text : "");
         if (_latest.TryGetValue(key, out var index))
         {
@@ -120,6 +126,9 @@ internal sealed class ScriptPart
 /// <remarks>The fields are read and written by the code that <see cref="BodyCompiler" /> makes.</remarks>
 internal sealed class ScriptFrame : IScript, IScriptChanges
 {
+    // Metres in a second, and as a turn radians.
+    private const float HardestPush = 1000;
+
     /// <summary>For variables of the level: what is added to the cells, by variable.</summary>
     public readonly Array?[] Adds;
 
@@ -479,6 +488,31 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         }
 
         Part.Speeds.Add((joint, speed));
+    }
+
+    void IScriptChanges.SetLoose(ScriptBlock block, bool isLoose, bool apart)
+    {
+        CheckPlays("make something loose");
+        Ask(block, number => new WorldRequest(WorldRequestKind.Loose, Label, number) { Loose = new WorldLoose(isLoose, isLoose && apart) });
+    }
+
+    void IScriptChanges.Push(ScriptBlock block, Vector3 speed, Vector3 turning)
+    {
+        CheckPlays("push something");
+        if (!IsFinite(speed) || !IsFinite(turning) || Math.Max(speed.Length(), turning.Length()) > HardestPush)
+        {
+            throw Mistake("It pushes too hard.", string.Create(CultureInfo.InvariantCulture, $"Use at most {HardestPush} metres in a second."));
+        }
+
+        Ask(block, number => new WorldRequest(WorldRequestKind.Push, Label, number) { Push = new WorldPush(speed, turning) });
+    }
+
+    private void CheckPlays(string what)
+    {
+        if (_run.Home == null)
+        {
+            throw Mistake($"Only a script on an object can {what}, because things only fall while the level plays.", "Put the script on an object with the operation add_script of level-edit.");
+        }
     }
 
     void IScriptChanges.Show(ScriptShape shape)

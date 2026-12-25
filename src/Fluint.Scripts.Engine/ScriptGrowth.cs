@@ -195,7 +195,7 @@ public sealed class ScriptGrowth(ModulePacket packet, IScriptChecker checker, IS
             return [];
         }
 
-        public Action Decide(IReadOnlyList<WorldRequest> requests, ulong seed, int mostMade)
+        public Action Decide(IReadOnlyList<WorldRequest> requests, ulong seed, RunLimits limits)
         {
             return static () => { };
         }

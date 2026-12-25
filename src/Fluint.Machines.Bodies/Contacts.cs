@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using BepuPhysics;
@@ -13,6 +14,7 @@ using BepuPhysics.Collidables;
 using BepuPhysics.CollisionDetection;
 using BepuPhysics.Constraints;
 using BepuUtilities;
+using Fluint.Layer.Machines;
 
 namespace Fluint.Machines.Bodies;
 
@@ -33,16 +35,76 @@ internal sealed class ContactBook
     private readonly Dictionary<ulong, Impact> _impacts = [];
     private readonly List<ulong> _finished = [];
     private readonly Dictionary<ulong, Meeting> _meetings = [];
-    private readonly HashSet<ulong> _together = [];
+    // Two that come apart for less than this and meet again as gently as nothing would bounce are still in the same hit: what comes to rest trembles a little.
+    private const long Apart = 12;
+
+    private readonly Dictionary<ulong, CollidablePair> _together = [];
+
+    // When those that have come apart did so.
+    private readonly Dictionary<ulong, long> _parted = [];
+    private readonly Dictionary<MotionId, int> _numbers = [];
+    private readonly List<MotionId> _whos = [];
     private readonly Dictionary<ulong, float> _coming = [];
     private Simulation _simulation = null!;
     private long _step;
 
+    /// <summary>What is new in this step. What it is inside of from the start counts as at the beginning of the run, and is no hit.</summary>
+    public HashSet<uint> Fresh { get; } = [];
+
+    /// <summary>The number of somebody, for <see cref="Bodies" /> and <see cref="Fixed" />.</summary>
+    public int NumberOf(MotionId who)
+    {
+        if (!_numbers.TryGetValue(who, out var number))
+        {
+            _numbers.Add(who, number = _whos.Count);
+            _whos.Add(who);
+        }
+
+        return number;
+    }
+
+    /// <summary>Forgets everything about bodies and fixed pieces that are gone.</summary>
+    public void Forget(HashSet<uint> gone)
+    {
+        if (gone.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var key in _inside.Keys.Where(IsGone))
+        {
+            _inside.Remove(key);
+        }
+
+        foreach (var key in _impacts.Keys.Where(IsGone))
+        {
+            _impacts.Remove(key);
+        }
+
+        foreach (var (key, pair) in _together)
+        {
+            if (gone.Contains(pair.A.Packed) || gone.Contains(pair.B.Packed))
+            {
+                _loosely.Add(key);
+            }
+        }
+
+        Fresh.ExceptWith(gone);
+
+        bool IsGone(ulong key)
+        {
+            return gone.Contains((uint)(key >> 32)) || gone.Contains((uint)key);
+        }
+    }
+
+    // Those that touched before one of them got another body. They still do if they are met again in the next step.
+    private readonly HashSet<ulong> _loosely = [];
+
     /// <summary>Two that are near each other in this step.</summary>
-    private readonly record struct Meeting(CollidablePair Pair, bool Touches, Vector3 Place, float Speed);
+    private readonly record struct Meeting(CollidablePair Pair, bool Touches, Vector3 Place, float Speed, bool IsNew);
 
     /// <summary>What has begun to touch in the last step. Only when <see cref="IsNoticing" />.</summary>
-    public List<(CollidableReference A, CollidableReference B, Vector3 Place, float Speed)> Begun { get; } = [];
+    public List<(MotionId A, MotionId B, Vector3 Place, float Speed)> Begun { get; } = [];
 
     /// <summary>Whether <see cref="Begun" /> is kept.</summary>
     public bool IsNoticing
@@ -59,17 +121,17 @@ internal sealed class ContactBook
         public long Step;
     }
 
-    /// <summary>By the number of the body and of the fixed piece.</summary>
-    public List<(float Friction, float Bounciness)> Bodies { get; } = [];
+    /// <summary>By the number of the body and of the fixed piece, with who it is, see <see cref="NumberOf" />.</summary>
+    public List<(float Friction, float Bounciness, int Who)> Bodies { get; } = [];
 
-    public List<(float Friction, float Bounciness)> Fixed { get; } = [];
+    public List<(float Friction, float Bounciness, int Who)> Fixed { get; } = [];
 
     public void Use(Simulation simulation)
     {
         _simulation = simulation;
     }
 
-    private (float Friction, float Bounciness) MatterOf(CollidableReference one)
+    private (float Friction, float Bounciness, int Who) MatterOf(CollidableReference one)
     {
         return one.Mobility == CollidableMobility.Static ? Fixed[one.StaticHandle.Value] : Bodies[one.BodyHandle.Value];
     }
@@ -88,10 +150,10 @@ internal sealed class ContactBook
         {
             var (offset, normal) = MiddleOf(ref manifold);
             var at = PlaceOf(pair.A) + offset;
-            _meetings[key] = new Meeting(pair, deepest > -Near, at, Math.Max(0, Approach(pair, offset, normal)));
+            Meet(pair, a.Who, b.Who, deepest > -Near, at, Math.Max(0, Approach(pair, offset, normal)));
         }
 
-        LetBeInside(key, deepest, ref manifold);
+        LetBeInside(key, IsFresh(pair), deepest, ref manifold);
         bounciness = Math.Max(a.Bounciness, b.Bounciness);
         friction = MathF.Sqrt(a.Friction * b.Friction);
         if (!isOurs && bounciness > 0 && manifold.Count > 0)
@@ -105,11 +167,32 @@ internal sealed class ContactBook
         return new PairMaterialProperties(friction * (manifold.Convex ? Math.Max(1, manifold.Count) : 1), 0.3f, new SpringSettings(90, 1));
     }
 
+    // Somebody can consist of several bodies, and a ground of many patches. It is one hit all the same, where it is hardest.
+    private void Meet(CollidablePair pair, int a, int b, bool touches, Vector3 at, float speed)
+    {
+        var who = a < b ? ((ulong)a << 32) | (uint)b : ((ulong)b << 32) | (uint)a;
+        ref var meeting = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_meetings, who, out var isKnown);
+        var isNew = IsFresh(pair) && (!isKnown || meeting.IsNew);
+        if (!isKnown || (touches, speed).CompareTo((meeting.Touches, meeting.Speed)) > 0)
+        {
+            meeting = new Meeting(pair, touches, at, speed, isNew);
+        }
+        else
+        {
+            meeting = meeting with { IsNew = isNew };
+        }
+    }
+
+    private bool IsFresh(CollidablePair pair)
+    {
+        return _step == 0 || (Fresh.Count > 0 && (Fresh.Contains(pair.A.Packed) || Fresh.Contains(pair.B.Packed)));
+    }
+
     // Walls that share a corner, and all else that is inside each other when the run begins, is taken to be just touching that deep. It stays as it is until
     // something moves it apart, and then it counts as everything else.
-    private void LetBeInside<TManifold>(ulong key, float deepest, ref TManifold manifold) where TManifold : unmanaged, IContactManifold<TManifold>
+    private void LetBeInside<TManifold>(ulong key, bool isNew, float deepest, ref TManifold manifold) where TManifold : unmanaged, IContactManifold<TManifold>
     {
-        if (_step == 0 && deepest > Touching)
+        if (isNew && deepest > Touching)
         {
             _inside[key] = deepest;
         }
@@ -172,20 +255,52 @@ internal sealed class ContactBook
         {
             if (!meeting.Touches)
             {
-                _together.Remove(key);
+                Part(key);
                 _coming[key] = meeting.Speed;
+                continue;
             }
-            else if (_together.Add(key) && _step > 0)
+
+            var isKnown = !_together.TryAdd(key, meeting.Pair);
+            _together[key] = meeting.Pair;
+            _loosely.Remove(key);
+            if (!isKnown && !meeting.IsNew)
             {
                 // When they touch, the contact may already have stopped them. How hard it was is what they had just before.
-                Begun.Add((meeting.Pair.A, meeting.Pair.B, meeting.Place, Math.Max(meeting.Speed, _coming.GetValueOrDefault(key))));
+                var speed = Math.Max(meeting.Speed, _coming.GetValueOrDefault(key));
+                if (speed >= LeastBounce || !_parted.TryGetValue(key, out var parted) || _step - parted > Apart)
+                {
+                    Begun.Add((_whos[(int)(key >> 32)], _whos[(int)(uint)key], meeting.Place, speed));
+                }
+            }
+
+            _parted.Remove(key);
+        }
+
+        foreach (var key in _loosely)
+        {
+            _together.Remove(key);
+        }
+
+        _loosely.Clear();
+        foreach (var (key, pair) in _together)
+        {
+            if (!_meetings.ContainsKey(key) && (IsAwake(pair.A) || IsAwake(pair.B)))
+            {
+                Part(key);
             }
         }
 
-        _together.RemoveWhere(key => !_meetings.ContainsKey(key) && (IsAwake((uint)(key >> 32)) || IsAwake((uint)key)));
+        foreach (var (key, step) in _parted)
+        {
+            if (_step - step > Apart)
+            {
+                _parted.Remove(key);
+            }
+        }
+
         foreach (var key in _coming.Keys)
         {
-            if (_together.Contains(key) || !_meetings.ContainsKey(key))
+            if (_together.ContainsKey(key) || !_meetings.ContainsKey(key))
             {
                 _coming.Remove(key);
             }
@@ -194,9 +309,16 @@ internal sealed class ContactBook
         _meetings.Clear();
     }
 
-    private bool IsAwake(uint packed)
+    private void Part(ulong key)
     {
-        var one = new CollidableReference { Packed = packed };
+        if (_together.Remove(key))
+        {
+            _parted[key] = _step;
+        }
+    }
+
+    private bool IsAwake(CollidableReference one)
+    {
         return one.Mobility == CollidableMobility.Dynamic && _simulation.Bodies[one.BodyHandle].Awake;
     }
 
@@ -236,6 +358,7 @@ internal sealed class ContactBook
         }
 
         _finished.Clear();
+        Fresh.Clear();
         _step++;
     }
 

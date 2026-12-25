@@ -26,13 +26,13 @@ namespace Fluint.Scripts.Playing;
 ///         apart (<see cref="Edit" />), in the order in which it happened. So one run can end, and be kept or taken back, without what the others did.
 ///     </para>
 /// </remarks>
-internal sealed class World
+internal sealed partial class World
 {
     // What was done to an object, and what it was before. Only for those that a run has changed.
     private readonly Dictionary<int, Changed> _changed = [];
     private readonly SpatialIndex _index;
     private readonly Dictionary<string, int> _names;
-    private readonly ConcurrentDictionary<string, (LevelBounds Bounds, EntityClass? Class)> _prefabs = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (LevelBounds Bounds, EntityClass? Class, int Loose, int Pieces)> _prefabs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _nextName = new(StringComparer.Ordinal);
     private readonly List<WorldObject?> _objects;
 
@@ -45,6 +45,7 @@ internal sealed class World
     // Several objects that move as one: the parts of each, and which of them are copies whose parts are known.
     private readonly Dictionary<int, List<int>> _parts = [];
     private readonly HashSet<int> _opened = [];
+    private readonly Dictionary<int, List<int>> _wholesOf = [];
 
     // Many threads look for things at once, and each needs a list for it.
     private readonly ConcurrentBag<List<int>> _lists = [];
@@ -123,6 +124,15 @@ internal sealed class World
         {
             _index.Remove(whole, item.Bounds);
             _all = null;
+            foreach (var part in parts)
+            {
+                if (!_wholesOf.TryGetValue(part, out var wholes))
+                {
+                    _wholesOf.Add(part, wholes = []);
+                }
+
+                wholes.Add(whole);
+            }
         }
 
         if (isCopy)
@@ -152,11 +162,12 @@ internal sealed class World
     }
 
     /// <summary>Puts an object where something else has moved it.</summary>
-    public void Follow(int id, Pose place)
+    public void Follow(int id, Pose place, Vector3 speed = default, Vector3 turning = default, bool isAsleep = false)
     {
         if (Find(id) is { } item)
         {
-            Put(id, Changed.Moved(item, MoveTo(id, place)));
+            Put(id, Changed.Moved(item, MoveTo(id, place)) with { Speed = speed, Turning = turning, IsAsleep = isAsleep });
+            FollowWholes(id);
         }
     }
 
@@ -198,7 +209,7 @@ internal sealed class World
     /// <param name="content">What is in it.</param>
     public void Know(string path, PrefabContent content)
     {
-        _prefabs[path] = (content.Pieces.Where(piece => !piece.IsHidden).Aggregate((LevelBounds?)null, (box, piece) => LevelBounds.Union(box, piece.Bounds())) ?? default, ClassOf(content));
+        _prefabs[path] = (content.Pieces.Where(piece => !piece.IsHidden).Aggregate((LevelBounds?)null, (box, piece) => LevelBounds.Union(box, piece.Bounds())) ?? default, ClassOf(content), MarkedLoose.In(content), content.Pieces.Count(piece => piece is { IsHidden: false, IsPoint: false }));
     }
 
     /// <summary>What a copy is for those that see it as one object: what the first thing in it is that has a class.</summary>
@@ -340,7 +351,8 @@ internal sealed class World
         {
             foreach (var part in parts!)
             {
-                if (Find(part) is { } own)
+                // What is loose has left the whole, unless all of it falls as one piece.
+                if (Find(part) is { } own && (item == null || own.FallsWith == null || own.FallsWith == item.FallsWith))
                 {
                     // Where the part is seen from the whole stays the same.
                     Put(part, item == null || old == null ? null : Changed.Moved(own, MoveTo(part, item.Place.ToWorld(old.Place.ToLocal(own.Place)))));
@@ -373,13 +385,17 @@ internal sealed class World
         Alive += (item == null ? 0 : 1) - (old == null ? 0 : 1);
         _objects[id] = item;
         Dirty.Add(id);
+        if (item == null && old!.FallsWith != null)
+        {
+            Lose(id, old);
+        }
     }
 
     // ---------------------------------------------------------------------------------------------------------
     // Requests
     // ---------------------------------------------------------------------------------------------------------
 
-    private Decision Compare(int run, IReadOnlyList<WorldRequest> requests, ulong seed, int mostMade)
+    private Decision Compare(int run, IReadOnlyList<WorldRequest> requests, ulong seed, RunLimits limits)
     {
         var decision = new Decision();
         if (requests.Count == 0)
@@ -388,7 +404,7 @@ internal sealed class World
         }
 
         // By far the most common: a script on an object moves it. There is nothing to compare it with.
-        if (requests is [{ Kind: WorldRequestKind.Move, NeedsRoom: false } only] && Find(only.Block) != null && !_held.ContainsKey(only.Block))
+        if (requests is [{ Kind: WorldRequestKind.Move, NeedsRoom: false } only] && Find(only.Block) != null && !_held.ContainsKey(only.Block) && !IsLoose(only.Block))
         {
             decision.Moves.Add(new Candidate(0, 0, only));
             return decision;
@@ -396,6 +412,7 @@ internal sealed class World
 
         var best = new Dictionary<(int Block, WorldRequestKind Kind, string What), Candidate>();
         var places = new List<Candidate>();
+        var held = HeldBy(requests);
         for (var i = 0; i < requests.Count; i++)
         {
             var request = requests[i];
@@ -409,8 +426,21 @@ internal sealed class World
                 throw new ScriptException(request.Box, $"\"{Find(request.Block)!.Name}\" cannot be moved. {by} already.", "Move something else, or let the script set the speed of the motor.");
             }
 
+            if (request.Kind == WorldRequestKind.Move && IsLoose(request.Block) && !LeavesOf(request.Block).Exists(held.Contains))
+            {
+                throw new ScriptException(request.Box, $"\"{Find(request.Block)!.Name}\" cannot be moved. It is loose, so it falls and collides already.", "Use \"push\", or take hold of it first: \"set-loose\" with loose off.");
+            }
+
+            if (request is { Kind: WorldRequestKind.Loose, Loose.IsLoose: true } && LeavesOf(request.Block).Append(request.Block).Select(_held.GetValueOrDefault).FirstOrDefault(by => by != null) is { } holder)
+            {
+                throw new ScriptException(request.Box, $"\"{Find(request.Block)!.Name}\" cannot be loose. {holder}.", "Something in a joint stays in it.");
+            }
+
             switch (request.Kind)
             {
+                case WorldRequestKind.Push:
+                    decision.Pushes.Add((request.Block, request.Push));
+                    break;
                 case WorldRequestKind.Remove:
                     decision.Removed.Add(request.Block);
                     break;
@@ -440,9 +470,10 @@ internal sealed class World
         decision.Places = [.. places.OrderBy(place => place.Order)];
 
         var made = TallyOf(run).Made + places.Count - decision.Removed.Count(id => MakerOf(id) == run);
-        if (made > mostMade)
+        CheckLoose(decision, limits.LoosePieces);
+        if (made > limits.MadeObjects)
         {
-            throw new ScriptException(places[^1].Request.Box, $"It would have made {made} objects. At most {mostMade} are allowed.",
+            throw new ScriptException(places[^1].Request.Box, $"It would have made {made} objects. At most {limits.MadeObjects} are allowed.",
                 $"Remove some on the way, or make fewer larger ones. {RunLimits.Hint}");
         }
 
@@ -479,7 +510,13 @@ internal sealed class World
             Put(id, null);
         }
 
-        foreach (var (_, _, request) in decision.Moves.Concat(decision.Changes))
+        // Who takes hold of something can move it in the same moment.
+        foreach (var (_, _, request) in decision.Changes.Where(change => change.Request is { Kind: WorldRequestKind.Loose, Loose.IsLoose: false }))
+        {
+            Loosen(request.Block, request.Loose);
+        }
+
+        foreach (var (_, _, request) in decision.Moves.Concat(decision.Changes.Where(change => change.Request.Kind != WorldRequestKind.Loose)))
         {
             if (Find(request.Block) is not { } old || Changed.With(old, request) is not { } item || item == old)
             {
@@ -503,6 +540,12 @@ internal sealed class World
             Put(request.Block, item);
         }
 
+        foreach (var (_, _, request) in decision.Changes.Where(change => change.Request is { Kind: WorldRequestKind.Loose, Loose.IsLoose: true }))
+        {
+            Loosen(request.Block, request.Loose);
+        }
+
+        Pushes.AddRange(decision.Pushes);
         foreach (var (_, order, request) in decision.Places)
         {
             var id = _objects.Count;
@@ -518,6 +561,15 @@ internal sealed class World
             made[order] = id;
             Put(id, item);
             tally.Made++;
+            if (request.Shape is { Loose: { IsLoose: true } } or { Prefab.Length: > 0 })
+            {
+                _wishes.Add(id, request.Shape.Loose);
+            }
+
+            if (!request.Shape.Push.IsNothing)
+            {
+                Pushes.Add((id, request.Shape.Push));
+            }
         }
     }
 
@@ -553,6 +605,7 @@ internal sealed class World
             print = Mix(Mix(print, item.Shape.Min), item.Shape.Max);
             print = SeededDice.Mix(print, item.ShapeDirection);
             print = item.Prefab.Length == 0 ? print : SeededDice.Mix(print, item.Prefab);
+            print = item.FallsWith is { } whole ? Mix(Mix(SeededDice.Mix(print, (ulong)whole), item.Speed), item.Turning) : print;
             foreach (var (name, json) in item.Properties)
             {
                 print = SeededDice.Mix(SeededDice.Mix(print, name), json);
@@ -596,7 +649,7 @@ internal sealed class World
             return item;
         }
 
-        var (bounds, role) = _prefabs.GetValueOrDefault(shape.Prefab);
+        var (bounds, role, _, _) = _prefabs.GetValueOrDefault(shape.Prefab);
         item = item with { Prefab = shape.Prefab, Shape = bounds, ShapeTurn = Quaternion.Identity };
         return item.Class.Length > 0 || role is not { } own ? item : item with { Class = own.ClassName, Properties = own.Properties };
     }
@@ -727,6 +780,11 @@ internal sealed class World
             set;
         } = [];
 
+        public List<(int Block, WorldPush Push)> Pushes
+        {
+            get;
+        } = [];
+
         public List<Candidate> Places
         {
             get;
@@ -797,6 +855,7 @@ internal sealed class World
                 WorldRequestKind.Move => Moved(item, request),
                 WorldRequestKind.Material => item with { Material = request.Text },
                 WorldRequestKind.Class => item with { Class = request.Text },
+                WorldRequestKind.Loose or WorldRequestKind.Push => item,
                 _ => item with { Class = item.Class.Length == 0 ? "thing" : item.Class, Properties = item.Properties.WithNumber(request.Text, request.Number) }
             };
         }
@@ -930,9 +989,9 @@ internal sealed class World
             return copies.IsEmpty ? world.All() : [.. world.All().Concat(copies.SelectMany(copy => world._parts[copy]).Where(id => world.Find(id) != null)).Where(id => !copies.Contains(id)).Order()];
         }
 
-        public Action Decide(IReadOnlyList<WorldRequest> requests, ulong seed, int mostMade)
+        public Action Decide(IReadOnlyList<WorldRequest> requests, ulong seed, RunLimits limits)
         {
-            var decision = world.Compare(run, requests, seed, mostMade);
+            var decision = world.Compare(run, requests, seed, limits);
             return () =>
             {
                 _made = new int[requests.Count];

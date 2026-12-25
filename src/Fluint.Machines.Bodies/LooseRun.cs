@@ -20,10 +20,15 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
     private LoosePlan _plan = LoosePlan.Read(document, forms, matter);
     private long _revision = document.ContentRevision;
     private bool _isNew = true;
+    // Scripts have made something loose, so what stands still has to be known too.
+    private bool _isWanted;
     private World? _world;
     private (MovingPart Part, Double3 AtRest, Double3 Target)? _held;
 
     public LoosePlan Plan => _plan;
+
+    /// <summary>What of the things that scripts have made loose does not work.</summary>
+    public IReadOnlyList<LooseProblem> Problems => _world?.Problems ?? [];
 
     public string? Update()
     {
@@ -44,7 +49,7 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
 
         _revision = document.ContentRevision;
         var before = _plan;
-        _plan = LoosePlan.Read(document, forms, matter);
+        _plan = LoosePlan.Read(document, forms, matter, _isWanted);
         if (_motion.State == MotionState.Stopped)
         {
             return null;
@@ -74,7 +79,16 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
     /// <summary>Makes one step, and says why time cannot go on, or null.</summary>
     public string? Step()
     {
-        return _plan.Things.Count > 0 ? Present().Step() : null;
+        if (_motion.LooseThings > 0 && !_isWanted)
+        {
+            _isWanted = true;
+            if (_plan.Things.Count == 0)
+            {
+                _plan = LoosePlan.Read(document, forms, matter, true);
+            }
+        }
+
+        return _plan.Things.Count > 0 || _motion.LooseThings > 0 ? Present().Step() : null;
     }
 
     public void Show()
@@ -84,7 +98,7 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
 
     public void End()
     {
-        _held = null;
+        (_held, _isWanted) = (null, false);
         Forget();
     }
 
@@ -116,7 +130,7 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
     {
         if (_world == null)
         {
-            _world = new World(_motion, _plan, forms, triangulator, matter, document.IdOf, document.Values.SurfaceOf, touching => machines?.StepTogether(document, touching));
+            _world = new World(_motion, _plan, forms, triangulator, matter, document.IdOf, entity => matter.PiecesOf(document, entity), document.Values.SurfaceOf, touching => machines?.StepTogether(document, touching));
             if (_held is { } held)
             {
                 _world.Hold(held.Part, held.AtRest, held.Target);

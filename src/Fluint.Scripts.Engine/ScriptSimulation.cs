@@ -622,7 +622,7 @@ internal sealed partial class ScriptSimulation(IPlayWorld world, ICellGridStore?
         CheckCount(parts, requests.Count);
         var shown = Shown(events, requests);
         var seedOfEnd = SeededDice.Mix(SeededDice.Mix(seed, (ulong)now), 0x7153);
-        var change = world.Decide(requests, seedOfEnd, limits.MadeObjects);
+        var change = world.Decide(requests, seedOfEnd, limits);
         Stopping.ThrowIfCancellationRequested();
 
         // Nothing fails from here on.

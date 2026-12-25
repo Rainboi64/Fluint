@@ -304,6 +304,18 @@ public interface IScriptChanges
     /// <param name="speed">Turns in a minute for a hinge, metres in a second for a slider.</param>
     void SetSpeed(string joint, double speed);
 
+    /// <summary>Lets something fall and collide from now on, or no longer. Only while a level plays.</summary>
+    /// <param name="block">An object, a group or a copy.</param>
+    /// <param name="isLoose">Whether it is loose. One that no longer is stays where it is then.</param>
+    /// <param name="apart">Whether each piece of a group or a copy falls for itself.</param>
+    void SetLoose(ScriptBlock block, bool isLoose, bool apart = false);
+
+    /// <summary>Pushes something loose. What is not loose does not notice. Several pushes add up.</summary>
+    /// <param name="block">An object, or a group or a copy, and then each piece of it.</param>
+    /// <param name="speed">How much faster it gets, whatever it weighs, in metres per second.</param>
+    /// <param name="turning">How much faster it turns, as an axis in radians per second.</param>
+    void Push(ScriptBlock block, Vector3 speed, Vector3 turning = default);
+
     /// <summary>Something that is there as long as this box shows it whenever its event happens.</summary>
     void Show(ScriptShape shape);
 }

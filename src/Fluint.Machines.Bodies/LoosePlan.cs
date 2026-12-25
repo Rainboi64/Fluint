@@ -44,34 +44,22 @@ internal sealed class LoosePlan
         return _fixedSignature.SequenceEqual(other._fixedSignature);
     }
 
-    public static LoosePlan Read(LevelDocument document, ConvexParts forms, IMatter matter)
+    /// <param name="document">The level.</param>
+    /// <param name="forms">Knows the shapes.</param>
+    /// <param name="matter">Knows the weights.</param>
+    /// <param name="withOthers">Read what stands still also when nothing is marked, because scripts make things loose.</param>
+    public static LoosePlan Read(LevelDocument document, ConvexParts forms, IMatter matter, bool withOthers = false)
     {
         var plan = new LoosePlan();
         var registry = document.Registry;
-        var hasLoose = false;
-        foreach (var _ in registry.View<Loose>())
-        {
-            hasLoose = true;
-            break;
-        }
+        var marks = new LooseMarks(document);
 
         // Most levels have nothing loose, and then nobody needs to know what stands still.
-        if (!hasLoose)
+        if (!marks.HasAny && !withOthers)
         {
             return plan;
         }
 
-        var joined = new Dictionary<Entity, Entity>();
-        foreach (var row in registry.View<Joint>())
-        {
-            var joint = row.Item1;
-            if (joint.Carries && registry.TryGetEntity(joint.Part, out var part) && (joint.On.IsNone || registry.TryGetEntity(joint.On, out _)))
-            {
-                joined.TryAdd(part, row.Entity);
-            }
-        }
-
-        var owners = new Dictionary<Entity, (Entity? Root, bool Apart)>();
         var things = new Dictionary<Entity, LooseThing>();
         foreach (var entity in document.Objects())
         {
@@ -89,17 +77,10 @@ internal sealed class LoosePlan
             }
 
             var pieces = matter.PiecesOf(document, entity);
-            var (root, apart) = Owner(entity, 0);
-            if (root is not { } around)
+            if (marks.PieceOf(entity) is not { } around)
             {
                 plan.Others.AddRange(pieces.Select(piece => (entity, piece)));
                 continue;
-            }
-
-            if (apart)
-            {
-                // What somebody has changed on something living stays with it.
-                around = registry.Has<ByHand>(entity) && document.GroupOf(entity) is { } living ? living : entity;
             }
 
             if (!things.TryGetValue(around, out var thing))
@@ -134,7 +115,7 @@ internal sealed class LoosePlan
         foreach (var row in registry.View<Joint>())
         {
             var joint = row.Item1;
-            if (joint.Carries && registry.TryGetEntity(joint.On, out var on) && Owner(on, 0).Root != null && registry.TryGetEntity(joint.Part, out var part))
+            if (joint.Carries && registry.TryGetEntity(joint.On, out var on) && marks.PieceOf(on) != null && registry.TryGetEntity(joint.Part, out var part))
             {
                 plan.Problem("joint_on_loose", $"{document.NameOf(row.Entity)} joins {document.NameOf(part)} with {document.NameOf(on)}, which is loose. {document.NameOf(on)} falls alone, because joints cannot hold loose things yet.", document.IdOf(on));
             }
@@ -154,22 +135,6 @@ internal sealed class LoosePlan
         }
 
         return plan;
-
-        // The nearest thing around an object that says how it moves: a joint, a mark, or nothing.
-        (Entity? Root, bool Apart) Owner(Entity entity, int depth)
-        {
-            if (owners.TryGetValue(entity, out var known))
-            {
-                return known;
-            }
-
-            var own = joined.ContainsKey(entity) ? (null, false)
-                : registry.TryGet<Loose>(entity, out var loose) ? (entity, loose.Apart && registry.Has<GroupMarker>(entity))
-                : depth < 64 && document.GroupOf(entity) is { } group ? Owner(group, depth + 1)
-                : ((Entity?)null, false);
-            owners[entity] = own;
-            return own;
-        }
 
         void Sign(List<(StableId, object)> signature, StableId thing, Entity entity)
         {

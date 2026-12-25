@@ -23,6 +23,9 @@ public interface IMatter : IModule
     /// <summary>The pieces of an object that can be touched and have a weight. None for what is hidden, for points and for triggers, which one walks through.</summary>
     IReadOnlyList<LevelPiece> PiecesOf(LevelDocument document, Entity entity);
 
+    /// <summary>Whether a piece can be touched and has a weight. Hidden ones are up to whoever asks.</summary>
+    bool IsThere(LevelPiece piece);
+
     /// <summary>What a piece is like. When it has several materials, that of the one that covers most of it.</summary>
     MaterialMatter Of(LevelPiece piece);
 
