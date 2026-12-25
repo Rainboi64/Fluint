@@ -105,6 +105,7 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --solids 
 
 ```bash
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --loose 1000 --made
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --loose 1000 --begin --most 5
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --loose 1000 --most 8 --beside samples/machines/engine.json
 ```
 
