@@ -57,6 +57,31 @@ grid. A curve is many short lines. Both refuse an outline that crosses itself, h
 
 The hole has one wall for each line and one floor.
 
+### Turned around an axis, or pulled along a line
+
+`spin` turns an outline around an axis, `follow` pulls one along a line:
+
+```json
+{"op": "spin", "points": [[0,0,0], [1,0,0], [0.5,2,0], [0,2,0]], "from": [0,0,0], "to": [0,1,0], "steps": 32}
+{"op": "spin", "object": "beam", "face": 5, "from": [2,0,0], "to": [2,1,0], "angle": 90}
+{"op": "follow", "radius": 0.1, "path": [[0,1,0], [3,1,0], [3,1,2], [3,3,2]]}
+{"op": "follow", "points": [[0,0,0], [0.2,0,0], [0.2,0.3,0], [0,0.3,0]], "path": [[0,3,0], [4,3,0], [4,3,4], [0,3,4]], "closed": true}
+```
+
+Both take `points`, or a face of a block with `object` and `face`. The face keeps its holes and its material, and the block it belongs to stays as it is.
+What comes out is a new closed block.
+
+- **`spin`**: the axis goes through `from` and `to`. It lies in the plane of the outline and may touch it, but not go through it. A side on the axis disappears: a
+  vase has a proper bottom, a cone one point. What is square to the axis stays one flat face. `angle` is 360 at first; from `from` to `to` it turns like a screw
+  that goes in. `steps` is about one for every 15 degrees when nobody says it.
+- **`follow`**: with a `radius` it is a pipe with `sides` sides, and only the line is needed. An outline is put upright at the beginning of the line: what was up
+  when it was drawn is up on every level piece. `stay` leaves it where it is, as for a face that is pulled out. `on` says which of its points runs on the line,
+  `scale` how large it is. A bend is many short pieces.
+
+Corners are cut halfway between both directions, so all sides are flat, and nothing twists. That is also the limit: a piece must be longer than what both of its corners take
+away. Otherwise `follow` refuses and says what would fit. It also refuses a line that turns straight back or whose sides would touch each other, and a closed line in space
+that would bring the outline back turned to where it began.
+
 ## Bent faces
 
 A face stays the one face that was made, whatever its number of corners, also when a corner is moved out of its plane. That is not a problem and nothing reports it as one. A bent face is drawn with a crease: `ISolidTriangulator` decides where, and drawing, measuring and exporting all ask it, so the crease is in the same place everywhere.
