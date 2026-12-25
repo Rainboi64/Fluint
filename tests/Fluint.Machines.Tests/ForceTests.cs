@@ -376,6 +376,56 @@ public class ForceTests(ITestOutputHelper output)
         Assert.Equal(push.Value!.Value, host.Value("push"), 1e-3);
     }
 
+    // The sample: the same three crates, and motors of 1000 and 2000 N·m. Each crate has 180 kg and hangs on a drum of 0.2 m, so three need 1150 N·m.
+    [Fact]
+    public void TheWeakWinchGivesUpAtTheThirdCrate_AndTheStrongOneLiftsAllThree()
+    {
+        using var host = new MachineHost();
+        host.Do(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "two-winches.json")));
+        Assert.Empty(host.Machines.Inspect(host.Level).Problems);
+        host.Runner.RunTo(host.Level, 4);
+        Assert.Equal(12, Read(host, "winch-weak").Speed!.Value, 1e-6);
+        Assert.Equal(12, Read(host, "winch-strong").Speed!.Value, 1e-6);
+        host.Runner.RunTo(host.Level, 8);
+
+        var (weak, strong) = (Read(host, "winch-weak"), Read(host, "winch-strong"));
+        Assert.Equal(0, weak.Speed!.Value, 1e-6);
+        Assert.Equal(0, strong.Speed!.Value, 1e-6);
+        Assert.Equal(1000, weak.MotorForce!.Value, 1e-6);
+        Assert.Equal(2000, strong.MotorForce!.Value, 1e-6);
+        // The second crate has just come to the third one, which begins to be carried, and the strong one is at its end.
+        Assert.InRange(Read(host, "lift-weak").Value!.Value, 1.18, 1.21);
+        Assert.Equal(1.55, Read(host, "lift-strong").Value!.Value, 1e-6);
+
+        // What the motor has too much is what the end holds: 2000 N·m on 0.2 m, without the three crates and the fork of 45 kg. It stays the same however long it stands there.
+        var end = Read(host, "lift-strong").LoadInNewtons!.Value;
+        Assert.InRange(end, 4200, 4320);
+        host.Runner.RunTo(host.Level, 11);
+        Assert.Equal(end, Read(host, "lift-strong").LoadInNewtons!.Value, 0.5);
+    }
+
+    // Nothing can be right here. But it must not end the run, throw the crate away or say numbers that nobody can read.
+    [Fact]
+    public void AnExactMotorPressesACrateAgainstAWall()
+    {
+        using var host = new MachineHost();
+        host.Do("""
+                [{"op": "create_box", "name": "wall", "min": [2, 0, -1], "max": [2.2, 1, 1]}, {"op": "create_box", "name": "floor", "min": [-1, 0.3, -1], "max": [2, 0.4, 1]}]
+                """);
+        host.Block("ram", 0, 0.5);
+        host.Block("crate", 1, 0.5);
+        host.Block("arm", 0, 3);
+        host.Joint("slider", "push", "ram", null, "\"at\": [0, 0.5, 0], \"axis\": [1, 0, 0], \"speed\": 0.5");
+        host.Joint("hinge", "swing", "arm", "ram", "\"at\": [0, 1, 0], \"axis\": [0, 0, 1], \"friction\": 5");
+        host.Do("""{"op": "set_loose", "objects": ["crate", "arm"]}""");
+        host.Runner.RunTo(host.Level, 4);
+        Assert.Null(host.Motion.Message);
+        Assert.Equal(2, Read(host, "push").Value!.Value, 1e-9);
+        Assert.InRange(Read(host, "push").MostMotorForce!.Value, 1e4, 1e10);
+        var crate = host.Motion.Parts.Single(part => part.Id == host.Id("crate"));
+        Assert.InRange(crate.Motion.Shift.Length, 0.8, 1.2);
+    }
+
     // ---------------------------------------------------------------------------------------------------------
     // The run itself
     // ---------------------------------------------------------------------------------------------------------
@@ -462,6 +512,7 @@ public class ForceTests(ITestOutputHelper output)
         // Without a motor nothing in it has a weight any more.
         host.Do("""{"op": "set_motor", "joint": "motor"}""");
         Assert.Null(Read(host, "motor").LoadInNewtons);
+        Assert.False(Read(host, "motor").FeelsWeight);
         Assert.False(host.Motion.Parts[0].FeelsWeight);
         host.Do("""[{"op": "set_motor", "joint": "motor", "speed": 60}, {"op": "set_motor", "joint": "motor", "strongest": 0}]""");
         host.Runner.RunTo(host.Level, 3);

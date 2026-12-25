@@ -210,6 +210,7 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         return new JointReading(joint.Id, joint.Name, joint.Joint.Kind, joint.PartName, joint.Joint.On.IsNone ? null : joint.OnName,
             isMovable ? state.Value * value : null, isMovable ? now * speed : null, (state.IsSet ? state.Speed : joint.Motor) * speed)
         {
+            FeelsWeight = joint.Mechanism is { } its && run.Plan.Weighed.Contains(its),
             Strongest = joint.Strongest > 0 ? joint.Strongest : null,
             MotorForce = state is { Forces: { } forces, Speed: not null } ? forces.Motor : null,
             MostMotorForce = state is { Forces: { } most, Speed: not null } ? most.Most : null,

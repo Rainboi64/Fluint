@@ -42,6 +42,24 @@ internal static class Texts
         };
     }
 
+    /// <summary>What a motor gives: 39.2 N·m or 240 N.</summary>
+    public static string ForceOf(JointReading joint, double force)
+    {
+        return $"{Short(force)} {joint.ForceUnit}";
+    }
+
+    public static string LoadOf(double newtons)
+    {
+        return $"{Short(newtons)} N";
+    }
+
+    // Four digits are what one can read while it changes. No 0.0001 for what is really nothing.
+    private static string Short(double value)
+    {
+        var size = Math.Abs(value);
+        return value.ToString(size >= 1000 ? "0" : size >= 100 ? "0.0" : "0.00;-0.00;0.00", CultureInfo.InvariantCulture);
+    }
+
     /// <summary>Where a joint is now: 12.5° or 0.35 m.</summary>
     public static string ValueOf(JointKind kind, double value)
     {

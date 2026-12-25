@@ -95,6 +95,8 @@ Pictures of a level that runs, exact steps of its own clock, however long each t
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --film-run folder --level level.json --seconds 10 --rate 30
 ```
 
+`--near 100` shows all of the level, and 160, unless said, is nearer: percent.
+
 With `--project` a folder that has the scripts, prefabs and materials, and with `--hold scripts/plant.script` a script that is held as a brush and goes round over the level.
 
 Objects with scripts, and copies of a prefab with one, while the level plays:

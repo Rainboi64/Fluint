@@ -21,8 +21,9 @@ internal static class RunFilm
     /// <param name="level">Operations as JSON.</param>
     /// <param name="seconds">How long it runs.</param>
     /// <param name="rate">Pictures per second.</param>
+    /// <param name="near">How much larger the level is than when all of it just fits, so that 1 is all of it.</param>
     /// <param name="held">A script that is held as a brush meanwhile and goes round over the ground, which is at height 0.</param>
-    public static void Take(Lab lab, string folder, string level, int seconds, int rate, string? held = null)
+    public static void Take(Lab lab, string folder, string level, int seconds, int rate, float near, string? held = null)
     {
         Directory.CreateDirectory(folder);
         lab.Session.Grid = lab.Session.Grid with { Snap = false };
@@ -31,7 +32,7 @@ internal static class RunFilm
         var bounds = lab.Document.Bounds()!.Value;
         var view = new MapView(LevelView.Perspective, new LevelCamera(bounds.Center + new Vector3(-0.25f, 0.5f, 1) * bounds.Size.Length(), bounds.Center, 40), size);
         view = new MapView(LevelView.Perspective, view.Framing(bounds), size);
-        view = new MapView(LevelView.Perspective, view.ZoomedAt(size / 2, 0.62f), size);
+        view = new MapView(LevelView.Perspective, view.ZoomedAt(size / 2, 1 / near), size);
         var runner = lab.Get<ILevelRunner>();
         for (var i = 0; i <= seconds * rate; i++)
         {

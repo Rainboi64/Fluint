@@ -31,7 +31,7 @@ public sealed class LooseDetails(ILocalizationManager? texts = null) : IObjectDe
             ui.Text(texts.Text("loose.around", "Loose together with {0}", document.NameOf(around)), ThemeColor.Muted);
         }
 
-        if (ui.Checkbox($"loose.{id}", ref isLoose, texts.Text("loose", "Loose"), texts.Text("loose.hint", "It falls when the level runs, and can be pushed over. What is not loose stands still.")))
+        if (ui.Checkbox($"loose.{id}", ref isLoose, texts.Text("loose", "Loose"), texts.Text("loose.hint", "It falls when the level runs, and can be pushed over. What is not loose stands still. A part of a machine stays in its joints, and its whole machine feels its weight.")))
         {
             context.Execute(new { op = "set_loose", objects = new[] { id }, loose = isLoose });
             return;

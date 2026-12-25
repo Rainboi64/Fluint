@@ -34,8 +34,17 @@ internal sealed class Pushes
 
     private const int MostRounds = 40;
 
+    private const int BrakeKind = 1;
+
     // In metres or radians per second.
     private const double Enough = 1e-10;
+
+    // In newtons, at one point. Only what an exact motor presses against something that cannot move gets there, and nothing would stop it.
+    private const double Hardest = 1e9;
+
+    // Slower than this, nothing pulls a motor backwards. Where a joint is at its end already, its brake must not begin to push against that: only rounding would
+    // say how hard, a little more at each step.
+    private const double Backwards = 1e-9;
 
     private struct Row
     {
@@ -91,7 +100,16 @@ internal sealed class Pushes
             changes[i] = Reserve(machines[i].Open);
             foreach (var joint in machines[i].Joints)
             {
-                AddJoint(machines[i], changes[i], joint, time);
+                AddJoint(machines[i], changes[i], joint, false, time);
+            }
+        }
+
+        // The brakes come after everything else in the machines, so that they only hold what the ends of the joints do not.
+        for (var i = 0; i < machines.Count; i++)
+        {
+            foreach (var joint in machines[i].Joints)
+            {
+                AddJoint(machines[i], changes[i], joint, true, time);
             }
         }
 
@@ -190,17 +208,23 @@ internal sealed class Pushes
         return ref row;
     }
 
-    private void AddJoint(Dynamics machine, int change, ForceJoint joint, double time)
+    private void AddJoint(Dynamics machine, int change, ForceJoint joint, bool isBrake, double time)
     {
         var speed = machine.SpeedOf(joint.Joint);
+        if (isBrake)
+        {
+            // What is too heavy for a motor stands still and does not pull it backwards.
+            if (joint is { Speed: { } way and not 0, IsExact: false } && joint.SpeedBefore * Math.Sign(way) > -1e-7)
+            {
+                Add(BrakeKind, 0, way > 0 ? 0 : double.NegativeInfinity, way > 0 ? double.PositiveInfinity : 0);
+            }
+
+            return;
+        }
+
         if (joint is { Speed: { } wanted, IsExact: false })
         {
             Add(0, wanted, -joint.Strongest * time, joint.Strongest * time);
-            // It has a brake: what is too heavy stands still and does not pull it backwards.
-            if (wanted != 0 && joint.SpeedBefore * Math.Sign(wanted) > -1e-7)
-            {
-                Add(1, 0, wanted > 0 ? 0 : double.NegativeInfinity, wanted > 0 ? double.PositiveInfinity : 0);
-            }
         }
 
         if (joint.Friction > 0)
@@ -215,13 +239,14 @@ internal sealed class Pushes
 
         if (joint.Joint.Limits is { } limits)
         {
-            // Only one of them can be near.
+            // Always, because the motors and what touches it can push it there. Only one of the two can be near.
             var (now, value) = (joint.Before, machine.Mechanism.ValueOf(joint.Joint));
-            if (Math.Min(value, now + speed * time) < limits.Least)
+            var (first, last) = (Math.Min(value, now + speed * time), Math.Max(value, now + speed * time));
+            if (first - limits.Least < limits.Most - last)
             {
                 Add(4, Math.Min(0, (limits.Least - now) / time), 0, double.PositiveInfinity);
             }
-            else if (Math.Max(value, now + speed * time) > limits.Most)
+            else
             {
                 Add(4, Math.Max(0, (limits.Most - now) / time), double.NegativeInfinity, 0);
             }
@@ -246,7 +271,8 @@ internal sealed class Pushes
                 return;
             }
 
-            row.Push = Math.Clamp(joint.Last[kind], low, high);
+            // A brake lets go by half each time and takes hold again of what nothing else holds. Otherwise it would stay clamped against the end of a joint.
+            row.Push = Math.Clamp(joint.Last[kind] * (kind == BrakeKind ? 0.5 : 1), low, high);
         }
     }
 
@@ -329,7 +355,7 @@ internal sealed class Pushes
         {
             ref var row = ref this.Add();
             (row.Along, row.Speed, row.Target, row.Normal, row.Grip, row.Thing, row.Other) = (along, speed, target, contact, grip, point.Thing, point.Other);
-            (row.IsContact, row.High) = (contact < 0, contact < 0 ? double.PositiveInfinity : 0);
+            (row.IsContact, row.High) = (contact < 0, contact < 0 ? Hardest * time : 0);
             if (side is { } known)
             {
                 var ways = known.Machine.Mechanism.Ways.Length;
@@ -470,7 +496,13 @@ internal sealed class Pushes
             }
 
             Limit(ref row);
-            var change = Math.Clamp(row.Push - Missing(row) / (row.Ease + row.Soft), row.Low, row.High) - row.Push;
+            var missing = Missing(row);
+            if (row is { Kind: BrakeKind, Joint: not null, Push: 0 } && Math.Abs(missing) < Backwards)
+            {
+                continue;
+            }
+
+            var change = Math.Clamp(row.Push - missing / (row.Ease + row.Soft), row.Low, row.High) - row.Push;
             if (change != 0)
             {
                 row.Push += change;

@@ -102,6 +102,13 @@ public sealed record MachineReport(MotionState State, double Time, int Parts, in
 /// <param name="Motor">The speed of its motor, or null when it has none.</param>
 public sealed record JointReading(StableId Id, string Name, JointKind Kind, string Part, string? On, double? Value, double? Speed, double? Motor)
 {
+    /// <summary>Whether it is in a machine that feels its weight, see <see cref="IMachines" />.</summary>
+    public bool FeelsWeight
+    {
+        get;
+        init;
+    }
+
     /// <summary>The most that its motor can give, in <see cref="ForceUnit" />, or null when that is as much as it takes.</summary>
     public double? Strongest
     {
