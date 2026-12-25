@@ -21,7 +21,7 @@ press, move, let go, without waiting for the picture.
 | down | Brush | Material | | Material |
 | down left | Light | Cut, or Combine with several blocks | | Fit image |
 | left | Arch | Group | | Inset |
-| up left | Wedge | Edit | | Delete |
+| up left | [Walk](moving-around.md#walking) | Edit | | Delete |
 
 The same edit is always in the same place, so the hand can learn it. A place with nothing that fits stays empty; nothing else moves there.
 What does not work just now is faint, and says why.

@@ -12,6 +12,7 @@ Top, 3D, Front and Left.
 | See inside | **C** cuts the view open, see [Cutting a view open](view-looks.md#cutting-a-view-open) |
 | Another view | **Split right** or **Split below**. The new half begins with what the old one shows |
 | Close it | **Close**. One place always stays |
+| Move around in it | see [Moving around in a level](moving-around.md) |
 | One for a moment | **Space**, or **Fill the space of the views** in the menu. The same again brings all back |
 | As in the beginning | **Back to four views**. Panels outside of the views stay where they are |
 | Sizes and places | drag the line between two, a tab, or the short line at the top of a place |
@@ -32,6 +33,7 @@ Every view has a number, which stays when it is turned. `map` lists them:
 |---|---|---|
 | `map` | Read | the views with number, direction, place and camera, and what the person is doing |
 | `map-camera <view>` | Write | moves the camera of one view |
+| `map-walk [mode] [--view <view>]` | Write | lets the person [walk](moving-around.md#walking) through a 3D view: `Flying`, `OnFoot` or `Off` |
 | `map-frame [objects] [--view <view>]` | Write | shows objects in one view or in all |
 | `map-screenshot [--view <view>]` | Write | a picture of what is on the screen |
 | `map-look [view] [look] [--hidden]` | Write | how a view draws the level, and whether Lines shows hidden edges; alone it lists all looks |

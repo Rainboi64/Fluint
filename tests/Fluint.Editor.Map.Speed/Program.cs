@@ -70,6 +70,12 @@ internal static class Program
             return 0;
         }
 
+        if (args.Contains("--walk"))
+        {
+            WalkTimes.Run(backend, Number("--pieces", 100_000), Number("--frames", 200));
+            return 0;
+        }
+
         if (args.Contains("--ground"))
         {
             GroundTimes.Run(backend, Number("--ground", 1000));

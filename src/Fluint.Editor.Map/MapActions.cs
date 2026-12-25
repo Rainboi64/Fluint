@@ -501,6 +501,12 @@ public sealed class MapActions(MapController map)
 
     private IEnumerable<(string Action, Action Run)> ByName()
     {
+        yield return (MapKeys.Walk, map.Walk.Toggle);
+        if (map.Walk.IsOn(map.State.ActiveView))
+        {
+            yield return (MapKeys.Cancel, map.Walk.Leave); // Before it selects nothing. What a tool was doing has been given up by now.
+        }
+
         yield return (MapKeys.Undo, Undo);
         yield return (MapKeys.Redo, Redo);
         yield return (MapKeys.Duplicate, Duplicate);
