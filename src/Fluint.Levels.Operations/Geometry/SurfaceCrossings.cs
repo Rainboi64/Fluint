@@ -53,6 +53,26 @@ internal static class SurfaceCrossings
                + near.Count(face => face.IsFlat && IsCovered(solid, face));
     }
 
+    /// <summary>
+    ///     Whether two parts of the surface that are not neighbours touch or go through each other. Quicker than <see cref="Count" /> when it
+    ///     is known which parts could.
+    /// </summary>
+    public static bool Meet(Solid solid, IReadOnlyList<int> faces, IReadOnlyList<int> others, ISolidTriangulator triangulator)
+    {
+        var (one, other) = (SurfacesOf(faces), SurfacesOf(others));
+        return EdgesOf(faces).Any(edge => Pierced(solid, edge, other) > 0) || EdgesOf(others).Any(edge => Pierced(solid, edge, one) > 0);
+
+        List<Surface> SurfacesOf(IReadOnlyList<int> ids)
+        {
+            return [.. ids.Select(id => new Surface(solid, solid.Face(id), triangulator, true))];
+        }
+
+        IEnumerable<SolidEdge> EdgesOf(IReadOnlyList<int> ids)
+        {
+            return ids.SelectMany(id => solid.Topology.Around(id)).Select(half => new SolidEdge(half.From, half.To)).Distinct();
+        }
+    }
+
     private static int Pierced(Solid solid, SolidEdge edge, List<Surface> faces)
     {
         Double3 from = solid.Position(edge.A), to = solid.Position(edge.B);
