@@ -260,6 +260,36 @@ public class LooseShapeTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void WhatRollsSlowlyRollsOn()
+    {
+        using var host = new MachineHost();
+        Box(host, "floor", new(-1, -1, -5), new(60, 0, 20));
+        // Each rolls down from the edge of a low step and is slow then.
+        // They have 128 flat sides, so the first two come to rest on one of them. How far they roll until then is the same when nothing at all may sleep.
+        (string Name, float Size, float Up, float Way)[] rollers = [("a", 0.4f, 0.004f, 0.625f), ("b", 1, 0.004f, 2.76f), ("c", 1, 0.02f, 4.66f), ("d", 3, 0.01f, 7.33f)];
+        foreach (var (place, (name, size, up, _)) in rollers.Index())
+        {
+            var z = place * 4;
+            Box(host, $"step-{name}", new(-0.9f, 0, z - 1), new(0, up, z + 2));
+            Put(host, name, Lying(Prism(Circle(128), 1)), size, new Vector3(size * 0.02f, up, z));
+        }
+
+        host.Runner.RunTo(host.Level, 4);
+        var before = rollers.Select(one => (Speed: Part(host, one.Name).Speed.X, Part(host, one.Name).Motion.Shift.X)).ToArray();
+        host.Runner.RunTo(host.Level, 24);
+        foreach (var (place, (name, _, _, far)) in rollers.Index())
+        {
+            var (speed, x) = before[place];
+            var way = Part(host, name).Motion.Shift.X - x;
+            output.WriteLine($"{name}: {speed * 1000:0.0} mm/s, then {way * 1000:0} mm in 20 s{(Part(host, name).IsAsleep ? ", asleep" : "")}");
+            Assert.Equal(far, way, far * 0.03);
+        }
+
+        Assert.False(Part(host, "c").IsAsleep);
+        Assert.False(Part(host, "d").IsAsleep);
+    }
+
+    [Fact]
     public void WhatFallsOnStairsIsNeverInThem()
     {
         using var host = new MachineHost();

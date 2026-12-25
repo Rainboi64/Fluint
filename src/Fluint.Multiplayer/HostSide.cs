@@ -7,7 +7,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -37,6 +36,7 @@ internal sealed class HostSide
         "#c39bff", "#ff8fc2", "#5ad1c8", "#d9a066", "#8fa8ff", "#a3f0b5", "#ffb3a0", "#cfd8dc"
     ];
 
+    private readonly TimeProvider _clock;
     private readonly List<Guest> _guests = [];
     private readonly Dictionary<long, LocalDrag> _localDrags = [];
     private readonly MapState _map;
@@ -49,8 +49,9 @@ internal sealed class HostSide
     private int _lastNumber = LevelSharing.HostNumber;
     private int _next;
 
-    public HostSide(LevelDocument document, MapState map, string name, IPrefabs? prefabs = null)
+    public HostSide(LevelDocument document, MapState map, string name, IPrefabs? prefabs = null, TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         Document = document;
         _map = map;
         _prefabs = prefabs;
@@ -252,9 +253,9 @@ internal sealed class HostSide
     // One message of each guest after the other, so that nobody has to wait for somebody who sends a lot.
     private void Listen(long now)
     {
-        var time = Stopwatch.StartNew();
+        var begin = _clock.GetTimestamp();
         var quiet = 0;
-        while (quiet < _guests.Count && time.ElapsedMilliseconds < Limits.TimePerFrame)
+        while (quiet < _guests.Count && _clock.GetElapsedTime(begin).TotalMilliseconds < Limits.TimePerFrame)
         {
             _next = (_next + 1) % _guests.Count;
             var guest = _guests[_next];
@@ -265,7 +266,7 @@ internal sealed class HostSide
             }
 
             quiet = 0;
-            var start = time.ElapsedMilliseconds;
+            var start = _clock.GetTimestamp();
             try
             {
                 Handle(guest, message, now);
@@ -283,7 +284,7 @@ internal sealed class HostSide
             }
 
             // Somebody whose requests take long gets at most half of the time.
-            guest.NotBefore = now + 2 * (time.ElapsedMilliseconds - start);
+            guest.NotBefore = now + 2 * (long)_clock.GetElapsedTime(start).TotalMilliseconds;
         }
     }
 

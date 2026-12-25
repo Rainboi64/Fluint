@@ -40,6 +40,12 @@ internal static class Program
             return LookPictures.CheckWhite(lab);
         }
 
+        if (args.Contains("--tint"))
+        {
+            using var lab = new Lab(backend);
+            return LookPictures.CheckTint(lab, Text("--tint"));
+        }
+
         if (Text("--script-pictures") is { } scripts)
         {
             ScriptMaterials.Pictures(backend, scripts, Text("--look") ?? "materials,sketch");
@@ -66,7 +72,7 @@ internal static class Program
 
         if (args.Contains("--loose"))
         {
-            LooseTimes.Run(backend, Number("--loose", 1000), Number("--most", 20), Text("--beside"), Text("--project"), args.Contains("--made"));
+            LooseTimes.Run(backend, Number("--loose", 1000), Number("--most", 20), Text("--beside"), Text("--project"), args.Contains("--made"), args.Contains("--begin"));
             return 0;
         }
 

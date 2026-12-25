@@ -87,10 +87,10 @@ public readonly record struct JointResistance(
 /// <param name="Other">From the middle of the part's gear to that of the other one, along the joint's own axes.</param>
 [Component("fluint.gears")]
 public readonly record struct GearPair(
-    [property: Value("How many teeth the part's gear has.", Min = 1, Step = 1)] int Teeth,
-    [property: Value("How many teeth the other gear has.", Min = 1, Step = 1)] int OnTeeth,
-    [property: Value("The other gear is a ring with its teeth inside.")] bool Inside,
-    Vector3 Other);
+    [property: Value("How many teeth the part's gear has.", Min = 1, Step = 1)] int Teeth = 1,
+    [property: Value("How many teeth the other gear has.", Min = 1, Step = 1)] int OnTeeth = 1,
+    [property: Value("The other gear is a ring with its teeth inside.")] bool Inside = false,
+    Vector3 Other = default);
 
 /// <summary>
 ///     One straight piece of a cable, from the part to the other one. At each end is a wheel that the cable lies on without slipping, or a

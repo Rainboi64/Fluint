@@ -284,6 +284,33 @@ public sealed class PrefabTests : IDisposable
     }
 
     [Fact]
+    public void AGuestWhoseRequestsTakeLong_WaitsTwiceAsLong()
+    {
+        // The host looks when it begins, whether there is time left, and before and after a request. So the first one takes half a second.
+        new long[] { 0, 0, 0, 500 }.ToList().ForEach(_world.Clock.Next.Enqueue);
+        Send(Create(1, """{"path":"prefabs/door.prefab"}"""));
+        Send(Create(2, """{"path":"prefabs/door.prefab"}"""));
+        var begin = _world.Now;
+        _world.Host.Pump(begin);
+        Assert.Equal(1, Answers());
+        _world.Host.Pump(begin + 999);
+        Assert.Equal(0, Answers());
+        _world.Host.Pump(begin + 1000);
+        Assert.Equal(1, Answers());
+
+        int Answers()
+        {
+            var count = 0;
+            while (_ann.AtHost.TryTake(out var bytes))
+            {
+                count += Message.Read(bytes) is Accepted ? 1 : 0;
+            }
+
+            return count;
+        }
+    }
+
+    [Fact]
     public void AGuestCannotPutAPrefabIntoItself()
     {
         _world.Level.Path = Door;

@@ -21,7 +21,7 @@ What is marked as **loose** falls when the level runs. It collides, stacks, topp
 
 The nearest mark counts. A loose cup in a loose cupboard is a thing of its own. What a joint moves stays in its joint, even if it is marked. Then its whole machine feels its [weight](machines.md#weight-and-forces).
 
-The mark is part of the level: it is saved, copied, undone and shared, and a [prefab](prefabs.md) can have it. When a loose group is taken apart, its objects take the mark over.
+The mark is part of the level: it is saved, copied, undone and shared, and a [prefab](prefabs.md) can have it. A group that falls as one piece stays one piece in its prefab. When a loose group is taken apart, its objects take the mark over.
 
 ## How heavy, how smooth, how bouncy
 
@@ -130,7 +130,9 @@ It is a beta version, because 2.4.0, the last finished one, has a fault that can
 
 It uses one thread, because its result depends on the number of threads. Each step is divided into four, which keeps a stack of ten standing. Bouncing is added after each step, because the library only has springs.
 
-What has stayed within 2 mm and half a degree for a second may fall asleep even while it trembles.
+What has stayed within 2 mm and half a degree for a second may fall asleep even while it trembles. A block that rocks between others goes a little further to and fro: within 8 mm and two degrees it may fall asleep after four seconds. What moves or rolls on, however slowly, leaves these places before that and stays awake.
+
+The first seconds with many things are slower, because .NET first translates the library quickly and makes the code fast only where it is used a lot. With 1000 blocks on an Apple M4 a step takes about 5.5 ms while they land, and about 1.4 ms from 1.8 seconds after Play on. A step may take 8.3 ms, so the level still runs in real time. A library that was translated before (ReadyToRun) takes 3.3 ms in this time. It is not used: it would be three and a half times as large and need its own file for each kind of computer. `--loose 1000 --begin` of `tests/Fluint.Editor.Map.Speed` measures it.
 
 How close it is to the formulas, from the tests:
 

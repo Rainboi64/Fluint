@@ -2,7 +2,8 @@
 
     <!-- A console program, not an xunit project: GLFW insists on creating windows on the process's main thread,
          and test runners execute tests on worker threads. How to run it is described in README.md next to this
-         file. It is not part of Fluint.sln because it needs a display and a GPU driver to mean anything. -->
+         file. It needs a display and a GPU driver, so nothing starts it by itself, but it is built with
+         Fluint.sln and with tests/Fluint.Editor.Map.Tests, so that a change that breaks it is noticed. -->
     <PropertyGroup>
         <OutputType>Exe</OutputType>
         <TargetFramework>net11.0</TargetFramework>

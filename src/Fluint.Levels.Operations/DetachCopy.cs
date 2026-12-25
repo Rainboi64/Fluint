@@ -105,6 +105,7 @@ public sealed class DetachCopy(ILevelScripts? scripts = null) : LevelOperation<D
 
         // A prefab of a single thing becomes that thing. A group with one member would only be in the way.
         var isSingle = parts.Count == 1 && source.KindOf(parts[0]) != LevelObjectKind.Group;
+        var around = isSingle ? null : AroundAll();
         if (!isSingle)
         {
             context.Remove<Pose>(copy);
@@ -114,6 +115,12 @@ public sealed class DetachCopy(ILevelScripts? scripts = null) : LevelOperation<D
         var ids = new Dictionary<StableId, Entity>();
         foreach (var part in parts)
         {
+            if (part == around)
+            {
+                ids.Add(source.IdOf(part), copy);
+                continue;
+            }
+
             var entity = isSingle ? copy : NewPart(document.IdOf(copy), $"{name}.{source.NameOf(part)}");
             ids.Add(source.IdOf(part), entity);
             Fill(entity, part);
@@ -122,7 +129,7 @@ public sealed class DetachCopy(ILevelScripts? scripts = null) : LevelOperation<D
 
         foreach (var part in parts)
         {
-            if (source.KindOf(part) != LevelObjectKind.Joint && source.GroupOf(part) is { } group)
+            if (part != around && source.KindOf(part) != LevelObjectKind.Joint && source.GroupOf(part) is { } group)
             {
                 context.Set(ids[source.IdOf(part)], new GroupMember(document.IdOf(ids[source.IdOf(group)])));
             }
@@ -132,6 +139,14 @@ public sealed class DetachCopy(ILevelScripts? scripts = null) : LevelOperation<D
         foreach (var entity in ids.Values)
         {
             context.MapOn(entity, copied);
+        }
+
+        // A group with everything in it, such as one that falls as one piece, becomes the group that the copy becomes. When more than its mark is on it, it stays a part.
+        Entity? AroundAll()
+        {
+            var outer = parts.Where(part => source.KindOf(part) != LevelObjectKind.Joint && source.GroupOf(part) == null).ToList();
+            return outer is [var one] && source.KindOf(one) == LevelObjectKind.Group && isLoose && !source.Registry.Has<HiddenMarker>(one) && !source.Registry.Has<ObjectScripts>(one)
+                ? one : null;
         }
 
         Entity NewPart(StableId group, string wanted)

@@ -128,6 +128,36 @@ public sealed class LooseScriptTests : IDisposable
         Assert.Equal(0, lowest, 0.01);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AGroupThatFallsAsOnePiece_IsOnePieceInItsPrefabToo(bool isPushed)
+    {
+        // Only together they stand on the leg.
+        Do("""{"op":"create_box","name":"leg","min":[-0.5,0,-0.5],"max":[0.5,1,0.5]}""", """{"op":"create_box","name":"top","min":[-0.5,1,-0.5],"max":[1.2,1.2,0.5]}""",
+            """{"op":"group","objects":["leg","top"],"name":"all"}""", """{"op":"set_loose","objects":["all"]}""",
+            """{"op":"make_prefab","prefab":"table","objects":["all"],"name":"table"}""", """{"op":"delete","objects":["table"]}""");
+        Script("fall", "post", $$$"""{"name":"start","box":"start","then":"fall"}""",
+            $$$"""{"name":"fall","box":"place-prefab","set":{"prefab":"prefabs/table.prefab","at":{{{Place(0, 0.5, 0)}}}}{{{(isPushed ? ""","then":"push" """ : "")}}}}""",
+            """{"name":"push","box":"push","from":{"block":"fall","along":"up"},"set":{"strength":3}}""", """{"name":"up","box":"turn","set":{"from":[0,0,0],"tilt":-90}}""");
+        Clock.RunTo(Level, 5);
+        Assert.Null(Motion.Message);
+        Assert.Equal("fall-1", Assert.Single(Motion.Things).Name);
+        Assert.Equal((1, 0), (Loose.Inspect(Level).Things, Loose.Inspect(Level).Awake));
+
+        // And it is kept as what it was: one loose copy, that lies as it lay when it plays again.
+        var before = Place("fall-1");
+        Assert.Equal(0, before.Position.Y, 0.01);
+        _host.Do(KeepRequest.For(Level, Scripts));
+        Clock.Stop(Level);
+        _host.Do("""{"op":"remove_script","objects":["post"],"script":"fall"}""");
+        var kept = Assert.Single(Level.Objects(), Level.Registry.Has<Loose>);
+        Assert.True(Level.Registry.Has<PrefabLink>(kept));
+        Clock.RunTo(Level, 1);
+        Assert.Equal(1, Loose.Inspect(Level).Things);
+        Assert.InRange((Place(Level.NameOf(kept)).Position - before.Position).Length(), 0, 0.003);
+    }
+
     [Fact]
     public void WhatIsTakenAway_HoldsNothingAnyMore()
     {

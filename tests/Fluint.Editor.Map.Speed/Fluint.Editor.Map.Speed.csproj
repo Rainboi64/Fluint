@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-    <!-- A console program like tests/Fluint.Graphics.Backend.Smoke, and for the same reasons not in Fluint.sln: it needs a
+    <!-- A console program like tests/Fluint.Graphics.Backend.Smoke, and for the same reasons started by hand: it needs a
          graphics card and the main thread. README.md next to this file says how to use it. -->
     <PropertyGroup>
         <OutputType>Exe</OutputType>

@@ -33,7 +33,7 @@ public sealed class LooseDetails(ILocalizationManager? texts = null) : IObjectDe
 
         if (ui.Checkbox($"loose.{id}", ref isLoose, texts.Text("loose", "Loose"), texts.Text("loose.hint", "It falls when the level runs, and can be pushed over. What is not loose stands still. A part of a machine stays in its joints, and its whole machine feels its weight.")))
         {
-            context.Execute(new { op = "set_loose", objects = new[] { id }, loose = isLoose });
+            context.ExecuteJson(LevelJson.Serialize(new { op = "set_loose", objects = new[] { id }, loose = isLoose }));
             return;
         }
 
@@ -41,7 +41,7 @@ public sealed class LooseDetails(ILocalizationManager? texts = null) : IObjectDe
         if (isLoose && document.KindOf(entity) is LevelObjectKind.Group or LevelObjectKind.Repeat
                     && ui.Checkbox($"apart.{id}", ref isApart, texts.Text("apart", "Falls apart"), texts.Text("apart.hint", "Every object in the group falls by itself, like the bricks of a wall. Otherwise the group is one piece.")))
         {
-            context.Execute(new { op = "set_loose", objects = new[] { id }, apart = isApart });
+            context.ExecuteJson(LevelJson.Serialize(new { op = "set_loose", objects = new[] { id }, apart = isApart }));
         }
     }
 

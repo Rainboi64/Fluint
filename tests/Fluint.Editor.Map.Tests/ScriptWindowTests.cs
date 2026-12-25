@@ -219,6 +219,30 @@ public sealed class ScriptWindowTests : IDisposable
     }
 
     [Fact]
+    public void AScriptIsAddedAndRemovedInTheDetailsOfAnObject()
+    {
+        _lab.Project.Write(Path, Encoding.UTF8.GetBytes("""{"fluint_script":1,"beat":0.1}"""));
+        Assert.NotNull(Map.ExecuteJson("""{"op":"create_box","name":"one","min":[0,0,0],"max":[1,1,1]}"""));
+        var one = Map.Document.FindByName("one").Single();
+        Map.Session.Selection = LevelSelection.Of(Map.Document.IdOf(one));
+        _lab.Frame(6);
+
+        _lab.Panels.Set("map.details", Control("script.add."), "heat");
+        _lab.Frame(2);
+        Assert.True(Map.Document.Registry.TryGet<ObjectScripts>(one, out var scripts), Map.Message.Text);
+        Assert.Equal(Path, Assert.Single(scripts.Items).Path);
+
+        _lab.Panels.Press("map.details", Control("script.remove."));
+        _lab.Frame(2);
+        Assert.False(Map.Document.Registry.TryGet(one, out scripts) && scripts.Items.Length > 0, Map.Message.Text);
+
+        string Control(string start)
+        {
+            return _lab.Panels.Read("map.details").Controls.Single(control => control.Id?.StartsWith(start, StringComparison.Ordinal) == true).Id!;
+        }
+    }
+
+    [Fact]
     public void ADrawingStaysInSightWhenAPanelTakesSomeOfItsSpace()
     {
         Open();

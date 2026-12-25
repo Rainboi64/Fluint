@@ -76,8 +76,8 @@ public sealed class GLShader : Shader
         TextureSlots = ShaderText.FindTextureSlots(shaderText);
 
         var handle = GL.CreateShader(shaderStage.ToOpenTK());
-        GL.ShaderSource(handle, ShaderText.Assemble(_device.GlslVersionDirective, ShaderText.OpenGLPrelude, Macros,
-            shaderText));
+        GL.ShaderSource(handle, ShaderText.Assemble(_device.GlslVersionDirective, ShaderText.OpenGLPrelude, shaderStage,
+            Macros, shaderText));
         GL.CompileShader(handle);
 
         GL.GetShader(handle, ShaderParameter.CompileStatus, out var compiled);

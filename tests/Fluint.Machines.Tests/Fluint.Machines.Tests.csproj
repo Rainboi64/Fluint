@@ -12,6 +12,8 @@
             <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
         </PackageReference>
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0"/>
+        <!-- The file itself, because it is internal to a module that is loaded like in the program. -->
+        <Compile Include="..\..\src\Fluint.Machines.Bodies\Stillness.cs" Link="Stillness.cs"/>
     </ItemGroup>
     <ItemGroup>
         <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>

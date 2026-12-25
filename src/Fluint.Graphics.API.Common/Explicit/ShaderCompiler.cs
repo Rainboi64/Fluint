@@ -94,7 +94,7 @@ public static unsafe class ShaderCompiler
     public static CompiledShader Compile(string backendName, string shaderName, ShaderStage stage, string shaderText,
         IReadOnlyDictionary<string, string> macros)
     {
-        var source = ShaderText.Assemble(VersionLine, Prelude, macros, shaderText);
+        var source = ShaderText.Assemble(VersionLine, Prelude, stage, macros, shaderText);
         var spirV = CompileToSpirV(backendName, shaderName, stage, source);
         return Reflect(backendName, shaderName, spirV);
     }

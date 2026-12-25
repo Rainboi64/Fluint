@@ -82,6 +82,66 @@ internal sealed class Suite
         void main() { o_color = fs_color; }
         """;
 
+    // Every attribute of a face with an image, and what the map editor does with them.
+    private const string SkinVertexText =
+        """
+        layout(location = 0) in vec3 i_position;
+        layout(location = 1) in vec2 i_uv;
+        layout(location = 2) in vec3 i_normal;
+        layout(location = 3) in vec3 i_tangent;
+        UNIFORM_BLOCK(0, SkinConstants) { mat4 model; mat4 view; mat4 projection; vec4 u_tint; vec4 u_light; };
+        VARYING(0) out vec2 v_uv;
+        VARYING(1) out vec3 v_color;
+        void main()
+        {
+            v_uv = i_uv + i_tangent.xy;
+            v_color = u_tint.rgb * (u_light.w + max(dot(i_normal, u_light.xyz), 0.0));
+            gl_Position = projection * view * model * vec4(i_position, 1.0);
+        }
+        """;
+
+    private const string SkinPixelText =
+        """
+        TEXTURE_2D(0, u_image);
+        VARYING(0) in vec2 v_uv;
+        VARYING(1) in vec3 v_color;
+        layout(location = 0) out vec4 o_color;
+        void main() { o_color = vec4(texture(u_image, v_uv).rgb * v_color, 1.0); }
+        """;
+
+    // The place only, and the same place together with other things that a compiler can calculate with parts of it.
+    private const string PlaceVertex =
+        """
+        layout(location = 0) in vec3 i_position;
+        UNIFORM_BLOCK(0, PlaceConstants) { mat4 model; mat4 view; mat4 projection; };
+        void main() { gl_Position = projection * view * model * vec4(i_position, 1.0); }
+        """;
+
+    private const string PlaceAndMoreVertex =
+        """
+        layout(location = 0) in vec3 i_position;
+        UNIFORM_BLOCK(0, PlaceConstants) { mat4 model; mat4 view; mat4 projection; };
+        VARYING(0) out float v_depth;
+        void main()
+        {
+            v_depth = -(view * vec4(i_position, 1.0)).z;
+            gl_Position = v_depth > -1000.0 ? projection * view * model * vec4(i_position, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+        }
+        """;
+
+    private const string GreenPixel =
+        """
+        layout(location = 0) out vec4 o_color;
+        void main() { o_color = vec4(0.0, 1.0, 0.0, 1.0); }
+        """;
+
+    private const string RedPixel =
+        """
+        VARYING(0) in float v_depth;
+        layout(location = 0) out vec4 o_color;
+        void main() { o_color = vec4(1.0, 0.0, min(v_depth, 0.0), 1.0); }
+        """;
+
     [StructLayout(LayoutKind.Sequential)]
     private struct FlatConstants
     {
@@ -100,14 +160,13 @@ internal sealed class Suite
         public Vector4 Short;
     }
 
-    // The same for its faces with an image.
+    // The block of SkinVertexText.
     [StructLayout(LayoutKind.Sequential)]
     private struct SkinConstants
     {
         public ModelViewProjection Matrices;
         public Vector4 Tint;
         public Vector4 Light;
-        public Vector4 Shades;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -165,6 +224,7 @@ internal sealed class Suite
         Check("short texture data is rejected instead of read out of bounds", ShortTextureDataRejected);
         Check("line shaders: structured buffer, blending", LineShaders);
         Check("shaders for faces with an image: place, repeat, tint and light", SkinShaders);
+        Check("shaders that calculate the same place agree about the depth", SamePlaceSameDepth);
         Check("debug shaders: coloured line list", DebugShaders);
         Check("a constant buffer smaller than the shader block is reported", SmallConstantBufferReported);
         Check("a draw without its constant buffer is reported", MissingConstantBufferReported);
@@ -651,8 +711,8 @@ internal sealed class Suite
 
     private void SkinShaders()
     {
-        using var vertexShader = _factory.CreateShader(ShaderStage.Vertex, MapShaders.SkinVertex, VertexType.PositionTextureNormalTangent, []);
-        using var pixelShader = _factory.CreateShader(ShaderStage.Pixel, MapShaders.SkinPixel, VertexType.PositionTextureNormalTangent, []);
+        using var vertexShader = _factory.CreateShader(ShaderStage.Vertex, SkinVertexText, VertexType.PositionTextureNormalTangent, []);
+        using var pixelShader = _factory.CreateShader(ShaderStage.Pixel, SkinPixelText, VertexType.PositionTextureNormalTangent, []);
         using var rasterizer = _factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, false, false, false);
         using var pipeline = _factory.CreatePipeline(vertexShader, pixelShader, vertexShader.InputLayout, null, null,
             rasterizer, _viewport, PrimitiveTopology.TriangleList);
@@ -664,7 +724,7 @@ internal sealed class Suite
         var settings = new SkinConstants
         {
             Matrices = new ModelViewProjection(Matrix.Identity, Matrix.Identity, Matrix.Identity),
-            Tint = new Vector4(0.8f, 1, 1, 1), Light = new Vector4(0, 0, 1, 0.5f), Shades = new Vector4(0, 0, 0.1f, 0)
+            Tint = new Vector4(0.8f, 1, 1, 1), Light = new Vector4(0, 0, -1, 0.5f)
         };
         using var constants = _factory.CreateConstantBuffer(settings);
 
@@ -697,6 +757,45 @@ internal sealed class Suite
         static SkinVertex Corner(float x, float y)
         {
             return new SkinVertex { Position = new Vector3(x, y, 0), Uv = new Vector2(x + 1, (1 - y) / 2), Normal = new Vector3(0, 0, 1) };
+        }
+    }
+
+    private void SamePlaceSameDepth()
+    {
+        using var firstVertex = _factory.CreateShader(ShaderStage.Vertex, PlaceAndMoreVertex, VertexType.Position, []);
+        using var firstPixel = _factory.CreateShader(ShaderStage.Pixel, RedPixel, VertexType.Position, []);
+        using var secondVertex = _factory.CreateShader(ShaderStage.Vertex, PlaceVertex, VertexType.Position, []);
+        using var secondPixel = _factory.CreateShader(ShaderStage.Pixel, GreenPixel, VertexType.Position, []);
+        using var rasterizer = _factory.CreateRasterizerState(CullMode.None, FillMode.Solid, true, false, false, false);
+        using var depth = _factory.CreateDepthStencilState(true, true, ComparisonFunction.LessEqual);
+        using var first = _factory.CreatePipeline(firstVertex, firstPixel, firstVertex.InputLayout, null, depth, rasterizer, _viewport, PrimitiveTopology.TriangleList);
+        using var second = _factory.CreatePipeline(secondVertex, secondPixel, secondVertex.InputLayout, null, depth, rasterizer, _viewport, PrimitiveTopology.TriangleList);
+
+        // Walls far away from the origin, seen at an angle: there the last digits matter.
+        for (var i = 0; i < 12; i++)
+        {
+            var wall = new Vector3(-170.3f + i * 31.7f, 90.1f - i * 17.3f, -7.1f);
+            var eye = wall + new Vector3(1.3f + i * 0.21f, 0.7f, 4.1f);
+            var place = new ModelViewProjection(Matrix.Identity, Matrix.LookAtRH(eye, wall, Vector3.UnitY), Matrix.PerspectiveFovRH(0.9f, 1, 0.05f, 1000));
+            using var constants = _factory.CreateConstantBuffer(place);
+            using var vertices = _factory.CreateVertexBuffer(Quad(wall.X - 40, wall.Y - 40, wall.X + 40, wall.Y + 40, wall.Z));
+            var list = BeginFrame(Blue);
+            foreach (var pipeline in new[] { first, second })
+            {
+                list.Begin("Same place", pipeline);
+                list.SetConstantBuffer(constants, 0);
+                list.UpdateConstantBuffer(constants, place);
+                list.SetVertexBuffer(vertices);
+                list.Draw(6);
+                list.End();
+            }
+
+            list.Submit();
+            var pixels = ReadTarget();
+            for (var at = 0; at < Size * Size; at++)
+            {
+                Expect(pixels, at % Size, at / Size, 0, 255, 0, 255, $"wall {i}: the second one covers all of the first");
+            }
         }
     }
 
