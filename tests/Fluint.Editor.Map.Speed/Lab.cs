@@ -37,6 +37,7 @@ internal sealed class Lab : IDisposable
     private readonly ITexture _small;
     private readonly InstancedView<IReadOnlyList<ViewLookEntry>> _looks;
     private readonly NativeWindow _window;
+    private long _scripts;
 
     public Lab(string backend, string? project = null, Action<ModuleCollection>? more = null)
     {
@@ -142,6 +143,12 @@ internal sealed class Lab : IDisposable
     public TextureView Draw(MapView view, float scale, IReadOnlyCollection<StableId>? selected = null, IReadOnlyCollection<StableId>? others = null,
         StableId hovered = default, (SceneObject, LevelSelection, IReadOnlyList<SolidElement>)? edited = null, (StableId, PieceName)? piece = null)
     {
+        if (Get<IMaterialScripts>().Version is var made && made != _scripts)
+        {
+            _scripts = made;
+            Scene.NoticeMaterials(); // As the editor does.
+        }
+
         Scene.Update(Document);
         Renderer.Update(Scene, new Palette(new ThemeValues()), selected ?? [], others ?? [], hovered, edited, piece);
         return Renderer.Draw(view, new Vector2(scale, scale), 1, Look ?? (view.IsFlat ? "wireframe" : ViewLooks.Materials));
@@ -176,9 +183,10 @@ internal sealed class Lab : IDisposable
 
     private MapRenderer NewRenderer()
     {
-        return new MapRenderer(_factory, Get<IMaterialPalette>(), new Palette(new ThemeValues()), Get<IMaterialImages>(), Get<IMaterials>(), Get<ILevelLights>())
+        return new MapRenderer(_factory, Get<IMaterialPalette>(), new Palette(new ThemeValues()), Get<IMaterialImages>(), Get<IMaterials>(), Get<ILevelLights>(), Get<IMaterialScripts>())
         {
             Looks = () => _looks.Value,
+            ScriptFailed = (path, exception) => throw new InvalidOperationException($"The script '{path}' cannot be drawn: {exception.Message}", exception),
             Failed = (look, exception) => throw new InvalidOperationException($"The look '{look.Name}' cannot be drawn: {exception.Message}", exception)
         };
     }
