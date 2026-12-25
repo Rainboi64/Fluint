@@ -43,7 +43,7 @@ public class WalkTests
         var pane = map.Map.State.Panes[Spatial];
         map.Input.MouseLocation = pane.Position + pane.Size / 2;
         map.Frame();
-        map.Press(Key.U);
+        map.Press(Key.GraveAccent);
         Assert.Equal(MapWalk.Flying, How(map));
         return map;
     }

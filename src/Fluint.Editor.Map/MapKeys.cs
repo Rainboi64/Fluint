@@ -124,7 +124,7 @@ public sealed class MapKeys
         (NudgeCloser, [Key.PageUp], []), (NudgeAway, [Key.PageDown], []),
         (FlyForward, [Key.W], []), (FlyBack, [Key.S], []), (FlyLeft, [Key.A], []), (FlyRight, [Key.D], []),
         (FlyUp, [Key.E], []), (FlyDown, [Key.Q], []),
-        (Walk, [Key.U], []), (WalkUp, [Key.Space], []), (WalkDown, [Key.LeftShift], []),
+        (Walk, [Key.GraveAccent], []), (WalkUp, [Key.Space], []), (WalkDown, [Key.LeftShift], []),
         (Build, [Key.Enter], [Key.KeyPadEnter]), (Cancel, [Key.Escape], []), (EditMode, [Key.Tab], []),
         (Corners, [Key.D1], []), (Edges, [Key.D2], []), (Faces, [Key.D3], []),
         (Extrude, [Key.E], []), (Inset, [Key.I], [])
@@ -403,6 +403,7 @@ public sealed class MapKeys
             Key.Equal => "=",
             Key.Slash => "/",
             Key.Semicolon => ";",
+            Key.GraveAccent => "`",
             Key.Escape => "Esc",
             Key.PageUp => "Page Up",
             Key.PageDown => "Page Down",

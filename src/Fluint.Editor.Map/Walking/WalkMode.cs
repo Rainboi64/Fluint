@@ -310,7 +310,7 @@ public sealed class WalkMode(MapController map, ILocalizationManager? texts)
             return;
         }
 
-        var (name, leaves) = (IsOnFoot(id) ? Text("sign.foot", "On foot") : Text("sign.air", "Flying"), Text("sign.leave", "{0} leaves", map.Keys.NameOf(MapKeys.Walk)));
+        var (name, leaves) = (IsOnFoot(id) ? Text("sign.foot", "On foot") : Text("sign.air", "Flying"), Text("sign.leave", "{0} leaves", map.Keys.NameOf(MapKeys.Cancel)));
         painter.Label(new Vector2(painter.View.Size.X / 2, map.Edit.IsOn || map.Inside.Current != null ? 46 : 20), $"{name}   {leaves}", ThemeColor.Accent);
         if (_holds?.HeldAt is not { } held || map.State.ActiveView != id || !map.State.Panes.TryGetValue(id, out var pane))
         {

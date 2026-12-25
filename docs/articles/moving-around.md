@@ -20,7 +20,7 @@ shortly before a wall; one more turn of the wheel goes through the wall.
 
 ## Walking
 
-**U** begins, and **U** or **Esc** ends. It is also in the menu **View**, in the wheel (hold **Q**, up left, with nothing selected) and in the
+The key **`` ` ``** begins, and the same key or **Esc** ends. It is left of the 1, or beside the left Shift on some keyboards. Walking is also in the menu **View**, in the wheel (hold **Q**, up left, with nothing selected) and in the
 commander. The camera stays where you left it.
 
 You begin **flying**. Nothing stops you: walls, floors and the ground let you through. Inside of something solid you see out.
