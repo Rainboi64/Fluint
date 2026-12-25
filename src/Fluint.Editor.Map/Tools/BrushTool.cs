@@ -18,6 +18,7 @@ using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.Values;
@@ -33,7 +34,11 @@ namespace Fluint.Editor.Map.Tools;
 /// <param name="strokes">Null when no loaded module plans strokes.</param>
 /// <param name="flows">Knows what a flow takes. Null when no loaded module does.</param>
 /// <param name="project">Where the flows are.</param>
-public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows = null, IVirtualFileSystem? project = null) : IMapTool, IToolSettings
+/// <param name="runner">Starts a script that is held.</param>
+/// <param name="player">Tells it where it is held.</param>
+/// <param name="scripts">The same while the level plays.</param>
+public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows = null, IVirtualFileSystem? project = null, IScriptRunner? runner = null, IFlowPlayer? player = null,
+    ILevelScripts? scripts = null) : IMapTool, IToolSettings
 {
     public const string ToolId = "brush";
 
@@ -47,6 +52,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
     private const float MostMetres = 1000;
 
     private readonly List<Vector3> _hand = [];
+    private readonly HeldScript _held = new(runner, player, scripts);
     private MapHit _first;
     private (long Project, IReadOnlyList<string> Names) _flowNames = (-1, []);
     private MapHit? _hover;
@@ -74,10 +80,15 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
         var brush = context.State.Brush;
         if (brush.Flow.Length == 0)
         {
-            return "Choose a flow in the panel Details";
+            return "Choose a flow or a script in the panel Details";
         }
 
         var keys = MapKeys.Of(context);
+        if (ScriptFiles.IsScript(brush.Flow))
+        {
+            return _isDown ? $"Let go to end   {keys.NameOf(MapKeys.Cancel)}: give up" : $"Hold the button down to use {ShortOf(brush.Flow)}   Scroll: size {Snapping.Metres(brush.Width)}";
+        }
+
         var (name, cancel) = (FlowFiles.NameOf(brush.Flow), keys.NameOf(MapKeys.Cancel));
         return _isDown ? _problem ?? $"{(brush.Kind == StrokeKind.Point && _points.Length > 0 ? $"{_plan.Length} × {name}   Scroll: {(brush.Width > 0 ? "width" : "distance")} {Snapping.Metres(brush.Width > 0 ? brush.Width : brush.Spacing)}   " : "")}Shift: straight   {cancel}: give up"
             : brush.Kind switch
@@ -115,6 +126,12 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
 
         var brush = context.State.Brush;
         _hover = context.HasPointer && (input.MouseAvailable || _isDown) && brush.Flow.Length > 0 ? Surface(context, input.Pointer, brush) : null;
+        if (ScriptFiles.IsScript(brush.Flow))
+        {
+            UpdateHeld(context, input, brush);
+            return;
+        }
+
         if (!_isDown)
         {
             if (context.HasPointer && input.IsMouseButtonJustPressed(MouseButton.Left))
@@ -148,7 +165,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
     public void Draw(IMapContext context, IMapPainter painter)
     {
         var brush = context.State.Brush;
-        if (!_isDown)
+        if (!_isDown || ScriptFiles.IsScript(brush.Flow))
         {
             DrawHover(painter, brush);
             return;
@@ -169,7 +186,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
 
     public bool TakesScroll(IMapContext context)
     {
-        return _isDown && context.State.Brush.Kind == StrokeKind.Point;
+        return ScriptFiles.IsScript(context.State.Brush.Flow) || (_isDown && context.State.Brush.Kind == StrokeKind.Point);
     }
 
     public void Cancel(IMapContext context)
@@ -195,6 +212,39 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
         _hand.Add(Surface(context, pointer, brush).Point);
         (_isDown, _isStraight, _pressed, _last, _points) = (true, false, pointer, pointer, [_first.Point]);
         Plan(context);
+    }
+
+    // A script does what it does while the button is down, wherever the mouse is, also when it does not move.
+    private void UpdateHeld(IMapContext context, InputFrame input, Brush brush)
+    {
+        if (context.Scroll != 0)
+        {
+            var step = Snapping.ScrollStep(context, false);
+            context.State.Brush = brush = brush with { Width = Math.Clamp(Snapping.Next(brush.Width, 0, step, context.Scroll), step, MostMetres) };
+        }
+
+        if (!_isDown)
+        {
+            if (!context.HasPointer || !input.IsMouseButtonJustPressed(MouseButton.Left))
+            {
+                return;
+            }
+
+            input.ConsumeMouse();
+            _isDown = _held.Begin(context, brush.Flow);
+            if (!_isDown)
+            {
+                return;
+            }
+        }
+
+        if (!input.Raw.IsMouseButtonHeld(MouseButton.Left) || (_hover is { } hover && !_held.Hold(context, brush, hover)))
+        {
+            _held.End();
+            Forget();
+        }
+
+        input.ConsumeMouse();
     }
 
     private void Follow(IMapContext context, InputFrame input)
@@ -278,6 +328,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
 
     private void Forget()
     {
+        _held.End(false); // One that was finished has ended already.
         (_isDown, _points, _plan, _problem, _hover) = (false, [], [], null, null);
         _planOf = default;
         _hand.Clear();
@@ -315,7 +366,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
 
     private MapHit Surface(IMapContext context, Vector2 pointer, Brush brush)
     {
-        return context.PickSurface(pointer, thing => strokes?.CanPaintOn(context.Document, thing, brush.Flow) != false);
+        return context.PickSurface(pointer, thing => ScriptFiles.IsScript(brush.Flow) || strokes?.CanPaintOn(context.Document, thing, brush.Flow) != false);
     }
 
     // On the grid, but still on the surface. Something smaller than the grid is hit where the mouse is.
@@ -412,7 +463,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
         }
 
         DrawPlanted(painter, hover.Point, brush.Upright ? Vector3.UnitY : hover.Direction, ThemeColor.Pending);
-        if (brush.Kind != StrokeKind.Point || brush.Width <= 0)
+        if ((brush.Kind != StrokeKind.Point && !ScriptFiles.IsScript(brush.Flow)) || brush.Width <= 0)
         {
             return;
         }
@@ -453,7 +504,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
     public IReadOnlyList<ToolSetting> SettingsOf(IMapContext context)
     {
         var brush = context.State.Brush;
-        var takes = TakesOf(brush.Flow);
+        ImmutableArray<StrokeKind> takes = ScriptFiles.IsScript(brush.Flow) ? [] : TakesOf(brush.Flow);
         var values = DescribedValues.Of(typeof(Brush), source => source == "flow" ? Flows() : null);
         var found = new List<ToolSetting>();
         foreach (var info in values.Values)
@@ -462,6 +513,9 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
             {
                 case "flow":
                     found.Add(new ToolSetting(info, JsonSerializer.Serialize(ShortOf(brush.Flow))));
+                    break;
+                case "width" or "upright" or "strength" when ScriptFiles.IsScript(brush.Flow):
+                    found.Add(new ToolSetting(info, values.Get(brush, info.Name)));
                     break;
                 case "kind" when takes.Length > 1:
                     // Only what fits the flow.
@@ -489,7 +543,13 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
 
         if (name == "flow")
         {
-            brush = brush with { Flow = FlowFiles.PathFor(brush.Flow) };
+            brush = brush with { Flow = ScriptFiles.IsScript(brush.Flow) ? ScriptFiles.PathFor(brush.Flow) : FlowFiles.PathFor(brush.Flow) };
+            if (ScriptFiles.IsScript(brush.Flow))
+            {
+                context.State.Brush = brush with { Width = brush.Width > 0 ? brush.Width : 2 };
+                return null;
+            }
+
             var takes = TakesOf(brush.Flow);
             brush = takes.Length == 0 || takes.Contains(brush.Kind) ? brush : brush with { Kind = takes[0] };
         }
@@ -504,6 +564,11 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
         if (flow.Length == 0)
         {
             return Flows().Count > 0 ? null : $"There is no flow in the folder {FlowFiles.Folder} yet.";
+        }
+
+        if (ScriptFiles.IsScript(flow))
+        {
+            return scripts?.ThatHear(ScriptSignal.Held).Contains(flow) != false ? null : $"{flow} cannot be a brush. It needs the event \"held\".";
         }
 
         try
@@ -534,7 +599,7 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
     {
         if (project != null && _flowNames.Project != project.Revision)
         {
-            _flowNames = (project.Revision, [.. FlowFiles.In(project).Select(entry => ShortOf(entry.Path)).Order(StringComparer.OrdinalIgnoreCase)]);
+            _flowNames = (project.Revision, [.. (scripts?.ThatHear(ScriptSignal.Held) ?? []).Select(ShortOf), .. FlowFiles.In(project).Select(entry => ShortOf(entry.Path)).Order(StringComparer.OrdinalIgnoreCase)]);
         }
 
         return _flowNames.Names;
@@ -543,6 +608,12 @@ public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? flows =
     // "tree" for flows/tree.flow, and what FlowFiles.PathFor makes the same path of for any other.
     private static string ShortOf(string path)
     {
+        if (ScriptFiles.IsScript(path))
+        {
+            // With its ending, because a flow can have the same name.
+            return ScriptFiles.NameOf(path) is var script && ScriptFiles.IsScript(script) ? script : script + ScriptFiles.Extension;
+        }
+
         var name = FlowFiles.NameOf(path);
         return path.Length > 0 && FlowFiles.PathFor(name) == path ? name : path;
     }

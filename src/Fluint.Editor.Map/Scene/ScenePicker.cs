@@ -33,7 +33,7 @@ public static class ScenePicker
 
     public static List<MapHit> At(MapScene scene, MapView view, Vector2 point)
     {
-        return view.IsFlat ? AtFlat(scene, view, point) : AtSpatial(Visible(scene), view.RayAt(point));
+        return view.IsFlat ? AtFlat(scene, view, point) : AtSpatial(Selectable(scene), view.RayAt(point));
     }
 
     /// <summary>What is seen under a point and has a surface. See <see cref="IMapContext.PickSurface" />.</summary>
@@ -75,7 +75,7 @@ public static class ScenePicker
         var (min, max) = (Vector2.Min(from, to), Vector2.Max(from, to));
         var found = new List<StableId>();
         var points = new Vector2[8];
-        foreach (var item in Visible(scene))
+        foreach (var item in Selectable(scene))
         {
             if (item.Shape is { } shape)
             {
@@ -118,7 +118,7 @@ public static class ScenePicker
         var towardsViewer = -view.Forward[depth];
         var at = new Vector2(world[across], world[along]);
         var hits = new List<(MapHit Hit, float Order)>();
-        foreach (var item in Visible(scene))
+        foreach (var item in Selectable(scene))
         {
             var box = item.DrawnBounds;
             if (at.X < box.Min[across] - reach || at.X > box.Max[across] + reach
@@ -557,7 +557,13 @@ public static class ScenePicker
 
     private static IEnumerable<SceneObject> Visible(MapScene scene)
     {
-        return scene.Objects.Where(item => item is { HasGeometry: true, IsHidden: false });
+        return scene.Shown.Where(item => item is { HasGeometry: true, IsHidden: false });
+    }
+
+    // What a script has just made is not in the level, so there is nothing to select.
+    private static IEnumerable<SceneObject> Selectable(MapScene scene)
+    {
+        return Visible(scene).Where(item => !item.Id.IsNone);
     }
 
     private static bool AllInside(ReadOnlySpan<Vector2> points, Vector2 min, Vector2 max)

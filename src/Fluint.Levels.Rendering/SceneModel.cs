@@ -70,7 +70,7 @@ internal sealed class SceneModel
         foreach (var entity in document.Objects())
         {
             var kind = document.KindOf(entity);
-            if (kind is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece) || document.IsHidden(entity))
+            if (kind is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece) || document.IsHidden(entity) || document.Motion.IsCovered(entity))
             {
                 continue;
             }
@@ -81,23 +81,54 @@ internal sealed class SceneModel
             scene.Bounds = LevelBounds.Union(scene.Bounds, moving != null && bounds is { } box ? LevelBounds.Around(box.Corners().Select(corner => moving.Motion.Moved(corner).ToVector3())) : bounds);
             foreach (var piece in document.PiecesOf(entity))
             {
-                var pose = moving?.Motion.Moved(piece.Pose) ?? piece.Pose;
+                Add(piece, moving?.Motion.Moved(piece.Pose) ?? piece.Pose, () => OwnerOf(entity));
+            }
+        }
+
+        // What is only there while the level runs. What is new has no owner, and all of it no name that would help anybody.
+        var made = -1;
+        foreach (var thing in document.Motion.Things)
+        {
+            foreach (var piece in thing.Pieces.Where(piece => !piece.IsHidden))
+            {
+                var pose = thing.Pose.ToWorld(piece.Pose);
                 if (piece.Solid != null)
                 {
-                    scene.AddSolid(piece.Solid, pose, piece.TexturePose, section, () => OwnerOf(entity), MaterialOf, splitter, triangulator);
+                    scene.Bounds = LevelBounds.Union(scene.Bounds, (piece with { Pose = pose }).Bounds());
                 }
-                else if (section is { } plane && plane.DistanceTo(pose.Position) > 0)
-                {
-                    scene.CutAway.Add(piece.Name);
-                }
-                else
-                {
-                    scene.Markers.Add(new SceneMarker(pose.Position, pose.DirectionToWorld(new Double3(0, 0, -1)), OwnerOf(entity)));
-                }
+
+                Add(piece, pose, thing.Owner is { } owner && document.Registry.IsAlive(owner) ? () => OwnerOf(owner) : NumberOfMade);
             }
         }
 
         return scene;
+
+        int NumberOfMade()
+        {
+            if (made < 0)
+            {
+                made = scene._names.Count;
+                scene._names.Add("made while playing");
+            }
+
+            return made;
+        }
+
+        void Add(LevelPiece piece, Pose pose, Func<int> owner)
+        {
+            if (piece.Solid != null)
+            {
+                scene.AddSolid(piece.Solid, pose, piece.TexturePose, section, owner, MaterialOf, splitter, triangulator);
+            }
+            else if (section is { } plane && plane.DistanceTo(pose.Position) > 0)
+            {
+                scene.CutAway.Add(piece.Name);
+            }
+            else
+            {
+                scene.Markers.Add(new SceneMarker(pose.Position, pose.DirectionToWorld(new Double3(0, 0, -1)), owner()));
+            }
+        }
 
         SceneMaterial MaterialOf(string name)
         {
