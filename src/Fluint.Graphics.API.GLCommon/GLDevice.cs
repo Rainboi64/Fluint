@@ -145,7 +145,7 @@ public abstract class GLDevice : GraphicsDeviceBase
     /// <summary>
     ///     Checks that the context of the window is new enough and turns on the driver's debug output where it exists.
     /// </summary>
-    public void AttachSurface(IWindowSurface surface)
+    public override void AttachSurface(IWindowSurface surface)
     {
         _surface = surface;
         surface.MakeCurrent();
@@ -401,7 +401,7 @@ public abstract class GLDevice : GraphicsDeviceBase
         CurrentDepthTarget = depth;
     }
 
-    internal int GetFramebuffer(GLTextureView[] colors, GLTextureView depth)
+    protected internal int GetFramebuffer(GLTextureView[] colors, GLTextureView depth)
     {
         foreach (var entry in _framebuffers)
         {

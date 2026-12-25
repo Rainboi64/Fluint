@@ -1,0 +1,177 @@
+//
+// BrowserWindowProvider.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+
+using System;
+using Fluint.Graphics.API.Common;
+using Fluint.Graphics.API.Common.Windowing;
+using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Diagnostics;
+using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Jobs;
+using Fluint.Layer.Mathematics;
+using Fluint.Layer.Threading;
+using Fluint.Layer.UI;
+using Fluint.Layer.Windowing;
+
+namespace Fluint.Windowing.Browser;
+
+/// <summary>
+///     The canvas of a page as the window of Fluint. The page owns the loop and calls once per frame, so nothing here may wait.
+/// </summary>
+public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
+{
+    private readonly GraphicsDeviceBase _device;
+    private readonly IJobManager _jobs;
+    private readonly ILogger _logger;
+    private readonly ModulePacket _packet;
+    private readonly IMainThreadPump? _pump;
+    private Vector2i _pixels;
+    private double _last = -1;
+    private string _title = "";
+
+    public BrowserWindowProvider(ModulePacket packet, ILogger logger, IJobManager jobs, IMainThreadDispatcher dispatcher)
+    {
+        (_packet, _logger, _jobs, Dispatcher) = (packet, logger, jobs, dispatcher);
+        _pump = dispatcher.IsBound ? null : dispatcher.BindToCurrentThread(exception => _logger.Error(exception, "[{0}] An action queued for the main thread failed", "Page"));
+        FitCanvas();
+        _device = GraphicsDeviceBase.From(packet.GetSingleton<IGraphicsDevice>());
+        _device.AttachSurface(this);
+    }
+
+    public IWindow? Client
+    {
+        get;
+        private set;
+    }
+
+    public IntPtr NativeWindowHandle => IntPtr.Zero;
+
+    public string WindowTitle
+    {
+        get => _title;
+        set => Page.SetTitle(_title = value);
+    }
+
+    /// <summary>A page always waits for the screen.</summary>
+    public bool WindowVSync
+    {
+        get => true;
+        set
+        {
+        }
+    }
+
+    bool IWindowSurface.VSync
+    {
+        set
+        {
+        }
+    }
+
+    /// <summary>In points. The page decides about it.</summary>
+    public Vector2i WindowSize
+    {
+        get => new(Page.Width(), Page.Height());
+        set
+        {
+        }
+    }
+
+    public Vector2i WindowLocation
+    {
+        get => default;
+        set
+        {
+        }
+    }
+
+    public Vector2i ScreenSize => new(Page.ScreenWidth(), Page.ScreenHeight());
+
+    public Vector2 ScaleRate => new((float)Page.Scale(), (float)Page.Scale());
+
+    public Vector2i FramebufferSize => _pixels;
+
+    public IMainThreadDispatcher Dispatcher
+    {
+        get;
+    }
+
+    public bool IsPointerHeld
+    {
+        get;
+        set;
+    }
+
+    // A page cannot move the pointer.
+    public void SetMouseLocation(Vector2 location)
+    {
+    }
+
+    public void Adopt(IWindow window)
+    {
+        Client = window;
+        window.SetProvider(this);
+        _packet.GetSingleton<IGuiInstanceManager>()?.Adopt(window);
+    }
+
+    /// <summary>Returns at once: the page calls <see cref="Frame" /> from now on.</summary>
+    public void Start()
+    {
+        Client!.OnStart();
+        _jobs.Invoke(JobSchedule.WindowReady, new JobArgs(Client));
+        Client.OnLoad();
+        Page.Start(Frame);
+    }
+
+    public void Close()
+    {
+        Page.Stop();
+        _jobs.Invoke(JobSchedule.WindowDisposing, new JobArgs(Client));
+        _pump?.Dispose();
+    }
+
+    // There is one context, and the page shows what was drawn when the frame is over.
+    void IWindowSurface.MakeCurrent()
+    {
+    }
+
+    void IWindowSurface.Present()
+    {
+    }
+
+    private void Frame(double milliseconds)
+    {
+        var time = _last < 0 ? 0 : (milliseconds - _last) / 1000;
+        _last = milliseconds;
+        if (FitCanvas())
+        {
+            _jobs.Invoke(JobSchedule.WindowResize, new JobArgs(Client));
+            Client!.OnResize(_pixels.X, _pixels.Y, ScaleRate);
+        }
+
+        _jobs.Invoke(JobSchedule.WindowUpdate, new JobArgs(Client));
+        _pump?.RunPending();
+        Client!.OnUpdate(time);
+
+        _device.BeginFrame(new Color(12, 12, 12, 255));
+        _jobs.Invoke(JobSchedule.WindowRender, new JobArgs(Client));
+        Client.OnRender(time);
+        _device.EndFrame();
+    }
+
+    private bool FitCanvas()
+    {
+        var scale = Page.Scale();
+        var pixels = new Vector2i(Math.Max((int)Math.Round(Page.Width() * scale), 1), Math.Max((int)Math.Round(Page.Height() * scale), 1));
+        if (pixels.X == _pixels.X && pixels.Y == _pixels.Y)
+        {
+            return false;
+        }
+
+        _pixels = pixels;
+        Page.Resize(pixels.X, pixels.Y);
+        return true;
+    }
+}

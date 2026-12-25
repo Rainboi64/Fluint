@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+
+    <!--
+        Fluint as a page. It needs the wasm-tools workload of .NET, which the program for the desktop does not. So it is not in
+        src and not in Fluint.sln, and build.sh never sees it. Build and look at it with browser/run.sh.
+    -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <WasmBuildNative>true</WasmBuildNative>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <!-- Modules are found by looking through DLLs, so the linker cannot know what is used. -->
+        <PublishTrimmed>false</PublishTrimmed>
+        <EmccExtraLDFlags>-sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sGL_ENABLE_GET_PROC_ADDRESS=1 -lGL -lhtml5</EmccExtraLDFlags>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
+    </ItemGroup>
+
+    <!-- The modules of the page. They are the same DLLs as on the desktop, apart from the last two. -->
+    <ItemGroup>
+        <FluintModule Include="Configuration.Base;Diagnostics.Base;Jobs.Base;Input.Base;Windowing.Base;Graphics.API.GLCommon;Editor.Map"/>
+        <FluintModule Include="Levels.Editor;Levels.Queries;Levels.Looks;Levels.Operations;Levels.Blocks;Levels.Rendering;VirtualFileSystem.Base"/>
+        <ProjectReference Include="@(FluintModule->'..\..\src\Fluint.%(Identity)\Fluint.%(Identity).csproj')"/>
+        <ProjectReference Include="..\Fluint.Graphics.API.WebGL\Fluint.Graphics.API.WebGL.csproj"/>
+        <ProjectReference Include="..\Fluint.Windowing.Browser\Fluint.Windowing.Browser.csproj"/>
+        <NativeFileReference Include="..\Fluint.Graphics.API.WebGL\native\fluint_webgl.c"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <WasmFilesToIncludeInFileSystem Include="project\**\*" TargetPath="project/%(RecursiveDir)%(Filename)%(Extension)"/>
+    </ItemGroup>
+
+</Project>

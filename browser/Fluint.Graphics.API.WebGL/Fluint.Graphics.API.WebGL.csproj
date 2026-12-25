@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- The backend for pages. It is not in src and not in Fluint.sln, because the program for the desktop has no use for it. -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\src\Fluint.Graphics.API.GLCommon\Fluint.Graphics.API.GLCommon.csproj"/>
+    </ItemGroup>
+
+</Project>
