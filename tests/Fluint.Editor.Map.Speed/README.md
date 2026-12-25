@@ -61,6 +61,13 @@ Materials that are [scripts](../../docs/articles/scripts.md): everything that a 
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --surfaces
 ```
 
+The samples of [materials that are scripts](../../docs/articles/materials.md#a-script-as-a-material) as pictures, and what 10 and 100 of them cost in a view:
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --script-pictures <folder> --look materials,sketch
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --script-times
+```
+
 What a call costs while an agent [still writes it](../../docs/articles/chat.md), and how long a `level-check` and the copy it looks at take:
 
 ```bash
