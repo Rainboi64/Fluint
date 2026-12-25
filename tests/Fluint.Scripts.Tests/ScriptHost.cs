@@ -26,7 +26,13 @@ internal sealed class ScriptHost : IDisposable
     private static readonly Lazy<ModuleManifest> Manifest = new(() => ModulesManager.GenerateManifest(Path.Combine(AppContext.BaseDirectory, "base")));
     private readonly string _folder = Directory.CreateTempSubdirectory("fluint-scripts-").FullName;
 
-    public ScriptHost(params Type[] boxes)
+    public ScriptHost(params Type[] boxes) : this(null, boxes)
+    {
+    }
+
+    /// <param name="services">More than the modules, such as a main loop.</param>
+    /// <param name="boxes">Boxes that only this test has.</param>
+    public ScriptHost(Action<ModuleCollection>? services, params Type[] boxes)
     {
         Workspace = new LevelWorkspace(_folder);
         Modules = LoadedOnce.LoadManifest(Manifest.Value, configure: collection =>
@@ -38,6 +44,8 @@ internal sealed class ScriptHost : IDisposable
             {
                 collection.AddModule(type);
             }
+
+            services?.Invoke(collection);
         });
         Packet = Modules.GenerateModulePacket(null);
         Level = Packet.GetSingleton<ILevelDocuments>().Create();

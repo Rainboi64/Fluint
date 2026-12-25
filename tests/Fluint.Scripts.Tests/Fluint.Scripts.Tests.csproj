@@ -17,6 +17,7 @@
         <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Storage\Fluint.Storage.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Jobs.Base\Fluint.Jobs.Base.csproj"/>
+        <ProjectReference Include="..\..\src\Fluint.Tasks.Base\Fluint.Tasks.Base.csproj"/>
         <!-- Compiles the shaders of surfaces, as Vulkan and Metal do. -->
         <ProjectReference Include="..\..\src\Fluint.Graphics.API.Common\Fluint.Graphics.API.Common.csproj"/>
         <!--
