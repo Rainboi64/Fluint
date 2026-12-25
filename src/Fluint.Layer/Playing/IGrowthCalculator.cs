@@ -38,6 +38,25 @@ public interface IGrowthCalculator : IModule
     /// <exception cref="ScriptException">A box failed or a limit was reached.</exception>
     /// <exception cref="OperationCanceledException">It was given up, also because a module in use is being replaced. Then it can be tried again.</exception>
     GrowthResult Grow(GrowthStart start, Action<ImmutableArray<Piece>, double>? show, CancellationToken stopping);
+
+    /// <summary>The same for whoever does it in the background, step by step.</summary>
+    /// <inheritdoc cref="Grow" />
+    IGrowing Begin(GrowthStart start, Action<ImmutableArray<Piece>, double>? show, CancellationToken stopping);
+}
+
+/// <summary>Something that is being calculated. Throwing it away gives it up.</summary>
+public interface IGrowing : IDisposable
+{
+    /// <summary>Null until it is done.</summary>
+    GrowthResult? Result
+    {
+        get;
+    }
+
+    /// <summary>Goes on for a moment.</summary>
+    /// <returns>Whether there is more to do. When not, there is a <see cref="Result" />.</returns>
+    /// <remarks>Throws what <see cref="IGrowthCalculator.Grow" /> throws.</remarks>
+    bool GoOn();
 }
 
 public sealed record GrowthStart(string Path, int Seed, PropertyMap Settings, GrownFrom From)

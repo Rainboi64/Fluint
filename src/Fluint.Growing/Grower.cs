@@ -18,6 +18,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
+using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Growing;
@@ -28,26 +29,22 @@ namespace Fluint.Growing;
 ///     <see cref="Update" />, which the main thread calls, takes it from there.
 /// </remarks>
 /// <param name="packet">To notice when boxes were replaced.</param>
+/// <param name="background">Where they grow.</param>
 /// <param name="calculator">Null when no loaded module has it.</param>
 /// <param name="project">Where the scripts are.</param>
 /// <param name="surfaces">For what grows on other things. Null when no loaded module has it.</param>
-public sealed class Grower(ModulePacket packet, IGrowthCalculator? calculator = null, IVirtualFileSystem? project = null,
+public sealed class Grower(ModulePacket packet, IBackground background, IGrowthCalculator? calculator = null, IVirtualFileSystem? project = null,
     ISurfaces? surfaces = null) : IGrower, IDisposable
 {
-    // Each one already uses all cores. With two, a small object does not have to wait for a large one.
-    private const int MostThreads = 2;
-
     // Undo, and copies of the same object, get what is already known. That many pieces of it.
     private const int MostKept = 200_000;
 
-    private readonly Lock _gate = new();
+    // Also those that nobody waits for any more.
+    private readonly List<Job> _begun = [];
     private readonly ConditionalWeakTable<LevelDocument, Garden> _gardens = [];
     private readonly Dictionary<string, Growth> _kept = new(StringComparer.Ordinal);
     private readonly Queue<string> _keptOrder = [];
     private long _keptPieces;
-    private readonly LinkedList<Job> _queue = [];
-    private readonly List<Thread> _threads = [];
-    private bool _isDisposed;
 
     public bool Update(LevelDocument document)
     {
@@ -77,8 +74,7 @@ public sealed class Grower(ModulePacket packet, IGrowthCalculator? calculator = 
         var clock = Stopwatch.StartNew();
         foreach (var job in garden.Jobs.Values)
         {
-            var left = patience == TimeSpan.MaxValue ? Timeout.InfiniteTimeSpan : patience - clock.Elapsed;
-            if (!job.HasEnded.Wait(left == Timeout.InfiniteTimeSpan || left > TimeSpan.Zero ? left : TimeSpan.Zero))
+            if (!job.Work.Wait(patience == TimeSpan.MaxValue ? patience : patience - clock.Elapsed))
             {
                 return false;
             }
@@ -89,27 +85,16 @@ public sealed class Grower(ModulePacket packet, IGrowthCalculator? calculator = 
 
     public void Dispose()
     {
-        Thread[] threads;
-        lock (_gate)
+        foreach (var job in _begun)
         {
-            _isDisposed = true;
-            _queue.Clear();
-            threads = [.. _threads];
+            job.Cancel();
         }
 
-        foreach (var (_, garden) in _gardens)
-        {
-            foreach (var job in garden.Jobs.Values)
-            {
-                job.Cancel();
-            }
-        }
-
-        // When this module is replaced, the old one can only leave the memory without its threads. The calculator gives up a box
+        // When this module is replaced, the old one can only leave the memory without its work. The calculator gives up a box
         // that hangs by itself, so this never takes long.
-        foreach (var thread in threads)
+        foreach (var job in _begun)
         {
-            thread.Join(TimeSpan.FromSeconds(2));
+            job.Work.Wait(TimeSpan.FromSeconds(2));
         }
     }
 
@@ -121,7 +106,7 @@ public sealed class Grower(ModulePacket packet, IGrowthCalculator? calculator = 
         foreach (var (id, job) in garden.Jobs.ToList())
         {
             var growth = document.Growths.Of(id);
-            if (!job.HasEnded.IsSet)
+            if (!job.Work.HasEnded)
             {
                 var (soFar, progress) = job.Look();
                 if (progress != growth.Progress)
@@ -350,45 +335,9 @@ public sealed class Grower(ModulePacket packet, IGrowthCalculator? calculator = 
 
     private void Start(Job job)
     {
-        lock (_gate)
-        {
-            if (_isDisposed)
-            {
-                return;
-            }
-
-            _queue.AddLast(job);
-            if (_threads.Count < MostThreads)
-            {
-                var thread = new Thread(Work) { IsBackground = true, Name = "Grower", Priority = ThreadPriority.BelowNormal };
-                _threads.Add(thread);
-                thread.Start();
-            }
-        }
-    }
-
-    // A thread ends when there is nothing to do, so a program in which nothing grows has none.
-    private void Work()
-    {
-        while (true)
-        {
-            Job job;
-            lock (_gate)
-            {
-                if (_queue.First is not { } first)
-                {
-                    _threads.Remove(Thread.CurrentThread);
-                    return;
-                }
-
-                job = first.Value;
-                _queue.RemoveFirst();
-            }
-
-            // While something is dragged, most of them are out of date before it is their turn.
-
-            job.Run(calculator!);
-        }
+        _begun.RemoveAll(begun => begun.Work.HasEnded);
+        _begun.Add(job);
+        job.Work = background.Start("Grower", () => job.Step(calculator!), BackgroundKind.Patient);
     }
 
     /// <summary>What is known about the living objects of one level.</summary>
@@ -473,6 +422,7 @@ public sealed class Grower(ModulePacket packet, IGrowthCalculator? calculator = 
     {
         private readonly CancellationTokenSource _cancel = new();
         private readonly Lock _gate = new();
+        private IGrowing? _growing;
         private Growth? _soFar;
         private double _progress = 0.01;
 
@@ -480,10 +430,11 @@ public sealed class Grower(ModulePacket packet, IGrowthCalculator? calculator = 
 
         public bool IsCancelled => _cancel.IsCancellationRequested;
 
-        public ManualResetEventSlim HasEnded
+        public IBackgroundWork Work
         {
             get;
-        } = new();
+            set;
+        } = null!;
 
         public Growth? Result
         {
@@ -510,12 +461,25 @@ public sealed class Grower(ModulePacket packet, IGrowthCalculator? calculator = 
             }
         }
 
-        public void Run(IGrowthCalculator calculator)
+        /// <summary>One piece of the work.</summary>
+        /// <returns>Whether there is more.</returns>
+        public bool Step(IGrowthCalculator calculator)
         {
             try
             {
-                _cancel.Token.ThrowIfCancellationRequested();
-                var grown = calculator.Grow(start, Show, _cancel.Token);
+                if (_growing == null)
+                {
+                    // While something is dragged, most of them are out of date before it is their turn.
+                    _cancel.Token.ThrowIfCancellationRequested();
+                    _growing = calculator.Begin(start, Show, _cancel.Token);
+                }
+
+                if (_growing.GoOn())
+                {
+                    return true;
+                }
+
+                var grown = _growing.Result!;
                 Result = new Growth { Pieces = grown.Pieces, Asked = grown.Asked }.Prepare();
             }
             catch (ScriptException exception)
@@ -534,10 +498,10 @@ public sealed class Grower(ModulePacket packet, IGrowthCalculator? calculator = 
             {
                 Problem = $"\"{start.Path}\" could not grow. {exception.GetType().Name}: {exception.Message}";
             }
-            finally
-            {
-                HasEnded.Set();
-            }
+
+            _growing?.Dispose();
+            _growing = null;
+            return false;
         }
 
         private void Show(ImmutableArray<Piece> pieces, double progress)

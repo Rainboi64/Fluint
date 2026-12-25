@@ -7,14 +7,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
+using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Scripts.Materials;
@@ -25,6 +24,7 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
     // Materials that are compiled at the same time for a view. Who waits for one does not queue.
     private const int Workers = 2;
 
+    private readonly IBackground _background;
     private readonly MaterialCompiler? _compiler;
     private readonly Dictionary<string, Work> _known = new(StringComparer.Ordinal);
     private readonly IMaterials? _materials;
@@ -33,6 +33,7 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
     private (long Files, long Materials)? _seen;
 
     /// <param name="workspace">Keeps what was made, so that this module can be replaced.</param>
+    /// <param name="background">Where they are compiled.</param>
     /// <param name="materials">Says which material has which script and settings.</param>
     /// <param name="project">Where the scripts are.</param>
     /// <param name="format">Reads them.</param>
@@ -41,10 +42,10 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
     /// <param name="surfaces">Calculates them in .NET.</param>
     /// <param name="images">The pictures they look into.</param>
     /// <param name="configuration">The limits of scripts.</param>
-    public MaterialScripts(LevelWorkspace workspace, IMaterials? materials = null, IVirtualFileSystem? project = null, IScriptFormat? format = null, IScriptChecker? checker = null,
+    public MaterialScripts(LevelWorkspace workspace, IBackground background, IMaterials? materials = null, IVirtualFileSystem? project = null, IScriptFormat? format = null, IScriptChecker? checker = null,
         IScriptShaders? shaders = null, IScriptSurfaces? surfaces = null, IMaterialImages? images = null, IConfigurationManager? configuration = null)
     {
-        (_workspace, _materials, _project) = (workspace, materials, project);
+        (_workspace, _background, _materials, _project) = (workspace, background, materials, project);
         if (project != null && format != null && checker != null && shaders != null && surfaces != null)
         {
             _compiler = new MaterialCompiler(project, format, checker, shaders, surfaces, images, configuration);
@@ -151,13 +152,17 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
     public void Dispose()
     {
         // Compiling runs code of this module, which can only be unloaded once it has ended.
-        Task[] working;
+        IBackgroundWork[] working;
         lock (Library.Gate)
         {
-            working = [.. _known.Values.Select(work => work.Task).OfType<Task>()];
+            working = [.. _known.Values.Select(work => work.Task).OfType<IBackgroundWork>()];
         }
 
-        Task.WaitAll(working);
+        foreach (var work in working)
+        {
+            work.Wait(TimeSpan.MaxValue);
+        }
+
         lock (Library.Gate)
         {
             _known.Clear();
@@ -169,7 +174,7 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
         ArgumentNullException.ThrowIfNull(material);
         while (true)
         {
-            Task? task;
+            IBackgroundWork? task;
             lock (Library.Gate)
             {
                 task = Look(material, true);
@@ -180,7 +185,7 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
                 return;
             }
 
-            task.Wait();
+            task.Wait(TimeSpan.MaxValue);
         }
     }
 
@@ -212,7 +217,7 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
     }
 
     /// <returns>The work that has to end before the newest version is known, or null when it is.</returns>
-    private Task? Look(string material, bool isUrgent)
+    private IBackgroundWork? Look(string material, bool isUrgent)
     {
         var now = Now();
         if (_known.TryGetValue(material, out var work))
@@ -252,7 +257,11 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
         var settings = found.TryGet<MaterialSettings>(out var part) ? part.Values : PropertyMap.Empty;
         var key = work.Looks == null ? "" : Library.Entries.GetValueOrDefault(material)?.Key ?? "";
         work.Seen = now; // Asked for before the files are read: what changes meanwhile is seen the next time.
-        work.Task = Task.Run(() => Compile(material, work, script, settings, key));
+        work.Task = _background.Start("Material script", () =>
+        {
+            Compile(material, work, script, settings, key);
+            return false;
+        });
         return work.Task;
     }
 
@@ -307,6 +316,6 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
         /// <summary>What was there when it was last looked at.</summary>
         public (long, long)? Seen;
 
-        public Task? Task;
+        public IBackgroundWork? Task;
     }
 }

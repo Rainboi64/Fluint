@@ -91,6 +91,7 @@ public sealed class Lab : IDisposable
             configureServices: services =>
             {
                 Database.RegisterWith(services);
+                services.AddModule(typeof(Fluint.Tasks.Base.Background));
                 _services?.Invoke(services);
             });
         Packet = Manager.Instances[Manager.CreateInstance<TestRuntime>()].Packet;
