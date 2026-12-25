@@ -388,12 +388,12 @@ public class LooseTests(ITestOutputHelper output)
         host.Runner.RunTo(host.Level, 0.5);
         for (var i = 1; i <= 60; i++)
         {
-            Assert.True(host.Loose.Hold(host.Level, host.Find("stone"), Center(host, "stone"), new Vector3(i * 0.05f, 1 + i * 0.05f, 0)));
+            Assert.True(host.Hand.Hold(host.Level, host.Mover("stone"), Center(host, "stone"), new Vector3(i * 0.05f, 1 + i * 0.05f, 0)));
             host.Runner.RunTo(host.Level, 0.5 + i / 60.0);
         }
 
         Assert.InRange(Center(host, "stone").Y, 3, 4.2);
-        host.Loose.LetGo(host.Level);
+        host.Hand.LetGo(host.Level);
         var speed = Part(host, "stone").Speed;
         output.WriteLine($"Let go at {Center(host, "stone")} with {speed.X:0.00}, {speed.Y:0.00} m/s.");
         Assert.InRange(speed.X, 2.4, 3.6);

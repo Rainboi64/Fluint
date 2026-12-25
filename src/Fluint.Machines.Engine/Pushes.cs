@@ -13,7 +13,7 @@ using Fluint.Layer.Machines;
 namespace Fluint.Machines.Engine;
 
 /// <summary>
-///     Finds what works suddenly or only up to a limit: motors with a strongest force, friction, the ends of joints, and loose things that touch a part. All of
+///     Finds what works suddenly or only up to a limit: motors with a strongest force, friction, the ends of joints, hands, and loose things that touch a part. All of
 ///     them at once, because each depends on the others: a crate that is pressed against a wall stops the motor behind it in the same moment.
 /// </summary>
 /// <remarks>
@@ -41,6 +41,13 @@ internal sealed class Pushes
 
     // In newtons, at one point. Only what an exact motor presses against something that cannot move gets there, and nothing would stop it.
     private const double Hardest = 1e9;
+
+    // How much faster a motor makes its joint in a second when it takes it back from a hand, in metres or radians per second. More than any weight takes, but the end of
+    // the joint is stronger.
+    private const double Return = 5000;
+
+    // A throw is as good as exact. It has to give way a little, because a point on a hinge cannot go in all three directions.
+    private const double ThrowGives = 1e-6;
 
     // Slower than this, nothing pulls a motor backwards. Where a joint is at its end already, its brake must not begin to push against that: only rounding would
     // say how hard, a little more at each step.
@@ -74,6 +81,9 @@ internal sealed class Pushes
 
         /// <summary>For something in a joint.</summary>
         public ForceJoint? Joint;
+
+        /// <summary>For a hand. <see cref="Kind" /> is the axis then.</summary>
+        public HandPull? Hand;
 
         public int Kind;
     }
@@ -110,6 +120,14 @@ internal sealed class Pushes
             foreach (var joint in machines[i].Joints)
             {
                 AddJoint(machines[i], changes[i], joint, true, time);
+            }
+        }
+
+        for (var i = 0; i < machines.Count; i++)
+        {
+            foreach (var hand in machines[i].Hands)
+            {
+                AddHand(machines[i], changes[i], hand, time);
             }
         }
 
@@ -155,6 +173,11 @@ internal sealed class Pushes
                 joint.Last[row.Kind] = row.Push;
                 joint.AllPush += row.Push;
                 joint.MotorPush += row.Kind == 0 ? row.Push : 0;
+            }
+            else if (row is { Hand: { } hand, Machine: { } held })
+            {
+                hand.Last[row.Kind] = row.Push;
+                held.Note(hand.Link, hand.Link.Motion.Moved(hand.AtRest), row.Along * row.Push);
             }
         }
 
@@ -213,8 +236,8 @@ internal sealed class Pushes
         var speed = machine.SpeedOf(joint.Joint);
         if (isBrake)
         {
-            // What is too heavy for a motor stands still and does not pull it backwards.
-            if (joint is { Speed: { } way and not 0, IsExact: false } && joint.SpeedBefore * Math.Sign(way) > -1e-7)
+            // What is too heavy for a motor stands still and does not pull it backwards. A hand may.
+            if (machine.Hands.Count == 0 && !joint.IsReturning && joint is { Speed: { } way and not 0, IsExact: false } && joint.SpeedBefore * Math.Sign(way) > -1e-7)
             {
                 Add(BrakeKind, 0, way > 0 ? 0 : double.NegativeInfinity, way > 0 ? double.PositiveInfinity : 0);
             }
@@ -224,7 +247,8 @@ internal sealed class Pushes
 
         if (joint is { Speed: { } wanted, IsExact: false })
         {
-            Add(0, wanted, -joint.Strongest * time, joint.Strongest * time);
+            var most = joint.IsReturning ? double.PositiveInfinity : joint.Strongest * time;
+            Add(0, wanted, -most, most);
         }
 
         if (joint.Friction > 0)
@@ -271,8 +295,64 @@ internal sealed class Pushes
                 return;
             }
 
+            if (double.IsInfinity(high) && joint.IsReturning && kind == 0)
+            {
+                (low, high) = (-Return * time / row.Ease, Return * time / row.Ease);
+                (row.Low, row.High) = (low, high);
+            }
+
             // A brake lets go by half each time and takes hold again of what nothing else holds. Otherwise it would stay clamped against the end of a joint.
             row.Push = Math.Clamp(joint.Last[kind] * (kind == BrakeKind ? 0.5 : 1), low, high);
+        }
+    }
+
+    // A spring that is as strong in all three directions as what is held needs in the one where it is lightest. In the others the joints hold it.
+    private void AddHand(Dynamics machine, int change, HandPull hand, double time)
+    {
+        var at = hand.Link.Motion.Moved(hand.AtRest);
+        var ways = machine.Mechanism.Ways.Length;
+        var slope = ways <= 128 ? stackalloc double[ways] : new double[ways];
+        var (first, lightest) = (_count, 0.0);
+        for (var axis = 0; axis < 3; axis++)
+        {
+            ref var row = ref Add();
+            (row.Hand, row.Kind, row.Along) = (hand, axis, new Double3(axis == 0 ? 1 : 0, axis == 1 ? 1 : 0, axis == 2 ? 1 : 0));
+            slope.Clear();
+            foreach (var way in hand.Link.Path)
+            {
+                slope[way.Index] = Double3.Dot(row.Along, way.Pull(at));
+                row.Speed += slope[way.Index] * machine.Speeds[way.Index];
+            }
+
+            Connect(ref row, machine, change, slope);
+            lightest = Math.Max(lightest, row.Ease);
+        }
+
+        if (lightest <= 0)
+        {
+            return; // Held on its axis, or by something that no hand can move.
+        }
+
+        var (soft, target, most) = (lightest * ThrowGives, hand.Speed, double.PositiveInfinity);
+        if (hand.Target is { } wanted)
+        {
+            // With the force that it has at the end of this part of the step, so that it never trembles.
+            const double beat = HandFeel.Quickness * Math.Tau;
+            var (stiff, calm) = (beat * beat / lightest, 2 * beat / lightest);
+            soft = 1 / (time * (calm + time * stiff));
+            target = (wanted - at) * (stiff / (calm + time * stiff));
+            target = target.Length > HandFeel.Fastest ? target * (HandFeel.Fastest / target.Length) : target;
+            most = HandFeel.Strength / lightest * time;
+        }
+
+        for (var axis = 0; axis < 3; axis++)
+        {
+            ref var row = ref _rows[first + axis];
+            if (row.Machine != null)
+            {
+                (row.Target, row.Soft, row.Low, row.High) = (Double3.Dot(row.Along, target), soft, -most, most);
+                row.Push = Math.Clamp(hand.Last[axis], -most, most);
+            }
         }
     }
 

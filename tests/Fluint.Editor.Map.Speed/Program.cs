@@ -107,6 +107,13 @@ internal static class Program
             return 0;
         }
 
+        if (Text("--film-hand") is { } thrown)
+        {
+            using var lab = new Lab(backend);
+            HandFilm.Take(lab, thrown);
+            return 0;
+        }
+
         if (Text("--film-keep") is { } kept)
         {
             using var lab = new Lab(backend, Text("--project"));

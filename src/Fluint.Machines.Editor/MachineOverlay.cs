@@ -21,19 +21,16 @@ namespace Fluint.Machines.Editor;
 
 /// <summary>
 ///     Quiet marks for the joints of the level, and Play, Pause, Stop and Keep at the top of the 3D view. A level where nothing can move and no script runs looks as ever. While it
-///     runs, a loose thing can be dragged and thrown.
+///     runs, everything that moves can be dragged and thrown: with Select, with Joint, and in a finished picture.
 /// </summary>
 /// <remarks>
 ///     The marks stand out in a look that is for mechanisms, see <see cref="IMapContext.HasClearMarks" />. A finished picture has none of them, but
 ///     to watch a level run is what it is for: there the buttons come when the mouse is near them. It also gives the time to the level that is on
 ///     the screen.
 /// </remarks>
-public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? loose = null, ILocalizationManager? texts = null, ILevelScripts? scripts = null) : IMapOverlay
+public sealed class MachineOverlay(ILevelRunner? runner = null, ILevelHand? hand = null, ILocalizationManager? texts = null, ILevelScripts? scripts = null, TimeProvider? clock = null) : IMapOverlay
 {
     private const float Button = 26, Top = 8, Padding = 8, TimeWidth = 52;
-
-    // A hand that shakes a little while it clicks does not mean to drag.
-    private const float Shake = 4;
 
     // How close the mouse has to be before a finished picture shows the buttons.
     private const float Near = 60;
@@ -53,7 +50,10 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
 
     // Whether a run can leave something behind that is not in the level.
     private bool _canKeep;
-    private (LevelDocument Document, Entity Object, Vector3 Plane, Vector2 From, bool IsMoving)? _hand;
+    private readonly MouseHand? _hand = hand == null ? null : new MouseHand(hand, clock ?? TimeProvider.System);
+
+    // With another version of this module nobody knows any more what the mouse held.
+    private bool _isNew = true;
 
     private enum Part
     {
@@ -69,6 +69,12 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
     public void Update(IMapContext context)
     {
         var document = context.Document;
+        if (_isNew)
+        {
+            _isNew = false;
+            hand?.LetGo(document);
+        }
+
         try
         {
             runner?.Follow(document);
@@ -106,6 +112,7 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
         }
 
         var motion = context.Document.Motion;
+        _hand?.Draw(painter, motion);
         if (context.IsFinished(painter.View.Id))
         {
             if (painter.Pointer is { } near && IsNearBar(motion, painter.View, near))
@@ -134,11 +141,6 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
         {
             DrawBar(context, painter);
         }
-
-        if (_hand is { IsMoving: true } hand && motion.PartOf(hand.Object) != null && painter.Pointer is { } end)
-        {
-            painter.Line(hand.Plane, TargetOf(painter.View, end, hand.Plane), ThemeColor.Accent, 1.5f);
-        }
     }
 
     private bool IsShown => _marks.All.Count > 0 || _canKeep;
@@ -162,7 +164,7 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
 
     public bool TakesClick(IMapContext context, Vector2 point)
     {
-        return IsShown && (PartAt(context, point) != Part.None || MarkAt(context, point) != null || LooseAt(context, point) != null);
+        return IsShown && (PartAt(context, point) != Part.None || MarkAt(context, point) != null || MoverAt(context, point) != null);
     }
 
     public void Click(IMapContext context, Vector2 point)
@@ -181,69 +183,34 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
             case Part.None when MarkAt(context, point) is { } mark:
                 context.Session.Selection = LevelSelection.Of(mark.Id);
                 break;
-            case Part.None when LooseAt(context, point) is { } hit && context.Document.Registry.TryGetEntity(hit.Id, out var entity):
-                _hand = (context.Document, entity, hit.Point, point, false);
+            case Part.None when MoverAt(context, point) is { } hit:
+                _hand!.Press(context, hit, point);
                 break;
         }
     }
 
     // ---------------------------------------------------------------------------------------------------------
-    // Loose things by hand
+    // By hand
     // ---------------------------------------------------------------------------------------------------------
 
-    // Only while it runs. When it stands still, nothing would follow the hand, and a click means the block.
-    private MapHit? LooseAt(IMapContext context, Vector2 point)
+    // Only while it runs. When it stands still, nothing would follow the hand, and a drag means the level or, with Joint, an exact place. A finished picture is there to be
+    // watched and played with, so there it does not matter which tool one works with elsewhere.
+    private MapHit? MoverAt(IMapContext context, Vector2 point)
     {
-        if (loose == null || context.Document.Motion.State != MotionState.Playing || IsBusy(context) || context.IsFinished(context.View.Id))
-        {
-            return null;
-        }
-
-        var hits = context.Pick(point);
-        return hits.Count > 0 && context.Document.Registry.TryGetEntity(hits[0].Id, out var entity) && context.Document.Motion.PartOf(entity) is { IsLoose: true } ? hits[0] : null;
-    }
-
-    // The thing stays as far away from the viewer as it was.
-    private static Vector3 TargetOf(MapView view, Vector2 pointer, Vector3 plane)
-    {
-        var ray = view.RayAt(pointer);
-        return ray.At(Vector3.Dot(plane - ray.Origin, view.Forward) / Vector3.Dot(ray.Direction, view.Forward));
+        var isForHand = context.IsFinished(context.View.Id) || !IsBusy(context) || context.State.Tool == JointTool.ToolId;
+        return _hand != null && isForHand && context.Document.Motion.State == MotionState.Playing ? context.PickMover(point) : null;
     }
 
     public void Drag(IMapContext context, Vector2 point)
     {
-        if (_hand is not { } hand || loose == null || (!hand.IsMoving && Vector2.Distance(point, hand.From) < Shake))
-        {
-            return;
-        }
-
-        try
-        {
-            // The point it is held at is the one of the first call.
-            _hand = loose.Hold(hand.Document, hand.Object, hand.Plane, TargetOf(context.View, point, hand.Plane)) ? hand with { IsMoving = true } : null;
-        }
-        catch (LevelEditException exception)
-        {
-            _hand = null;
-            context.Say(exception.Message, true);
-        }
+        _hand?.Drag(context, point);
     }
 
     public void Release(IMapContext context, Vector2 point)
     {
-        if (_hand is not { } hand)
+        if (_hand?.Release(context, point) is { } hit && !context.IsFinished(context.View.Id) && !IsBusy(context) && context.Document.Registry.TryGetEntity(hit.Id, out var entity))
         {
-            return;
-        }
-
-        _hand = null;
-        if (hand.IsMoving)
-        {
-            loose?.LetGo(hand.Document);
-        }
-        else if (hand.Document == context.Document && context.Document.Motion.PartOf(hand.Object) != null)
-        {
-            context.Session.Selection = LevelSelection.Of(OuterOf(context.Document, hand.Object));
+            context.Session.Selection = LevelSelection.Of(OuterOf(context.Document, entity));
         }
     }
 

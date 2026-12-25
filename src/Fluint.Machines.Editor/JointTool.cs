@@ -34,7 +34,10 @@ public sealed record JointChoice
     public float? Motor { get; init; }
 }
 
-/// <summary>Joins two parts: a click on the round edge or the hole of what moves, then one on what it moves on. Dragging moves a machine by hand.</summary>
+/// <summary>
+///     Joins two parts: a click on the round edge or the hole of what moves, then one on what it moves on. While time stands still, dragging moves a machine by hand; while
+///     it goes on, that is for the <see cref="MachineOverlay" />, which pulls and throws.
+/// </summary>
 /// <remarks>
 ///     It only finds out what is meant. The operation <c>create_joint</c> makes the joint, and <see cref="IMachines" /> moves the parts, which
 ///     never changes the level.
@@ -77,6 +80,11 @@ public sealed class JointTool(IMachines? machines = null, IRoundEdges? edges = n
         if (_isPulling)
         {
             return texts.Text("hint.pull", "The machine follows the hand. Stop puts everything back.");
+        }
+
+        if (context.Document.Motion.State == MotionState.Playing)
+        {
+            return texts.Text("hint.playing", "Drag a part to pull it, and let go to throw it. Stop the machine to join parts.");
         }
 
         if (context.Document.Motion.State != MotionState.Stopped)
@@ -372,7 +380,7 @@ public sealed class JointTool(IMachines? machines = null, IRoundEdges? edges = n
     private (Entity, Double3, Vector3)? Grab(IMapContext context, Vector2 pointer)
     {
         var hits = context.Pick(pointer);
-        if (machines == null || hits.Count == 0 || !context.Document.Registry.TryGetEntity(hits[0].Id, out var entity))
+        if (machines == null || context.Document.Motion.State == MotionState.Playing || hits.Count == 0 || !context.Document.Registry.TryGetEntity(hits[0].Id, out var entity))
         {
             return null;
         }
@@ -386,6 +394,12 @@ public sealed class JointTool(IMachines? machines = null, IRoundEdges? edges = n
     {
         if (_hand is not { } hand || machines == null)
         {
+            return;
+        }
+
+        if (context.Document.Motion.State == MotionState.Playing)
+        {
+            _hand = null; // Somebody else has begun to play it, and this would stop that.
             return;
         }
 

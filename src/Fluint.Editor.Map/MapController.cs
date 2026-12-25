@@ -503,6 +503,12 @@ public sealed partial class MapController : IMapContext
         return ScenePicker.Surface(Scene, View, point, counts);
     }
 
+    public MapHit? PickMover(Vector2 point)
+    {
+        Scene.Update(Document);
+        return ScenePicker.Mover(Scene, View, point);
+    }
+
     public IReadOnlyList<StableId> PickInside(Vector2 from, Vector2 to, bool whole)
     {
         Scene.Update(Document);

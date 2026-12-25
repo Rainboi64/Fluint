@@ -81,6 +81,30 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
     /// <param name="Asleep">Whether a loose thing has come to rest.</param>
     protected sealed record Whereabouts(string Name, Vector3 Center, Vector3 Moved, double Turned, Vector3 About, Vector3 Speed, Vector3? Turning, string? By, bool? Asleep);
 
+    /// <summary>What something that <see cref="PlaceOf(string)" /> has found moves with, or null when no hand can move it.</summary>
+    protected MotionId? MoverOf(string reference)
+    {
+        var (level, motion) = (Level, Level.Motion);
+        var named = level.FindByName(reference);
+        if (named.Count == 0 && motion.Things.FirstOrDefault(thing => thing.Name == reference) is { } made)
+        {
+            return motion.MoverOf(made);
+        }
+
+        if (named.Count == 0 && StableId.TryParse(reference, out var id) && level.Registry.TryGetEntity(id, out var found))
+        {
+            named = [found];
+        }
+
+        if (named.Any(entity => motion.CopiesOf(entity).Any()))
+        {
+            throw new LevelEditException("many_parts", $"The copies in {reference} move by themselves.", "Name the block that is repeated. The others have no names, and only the mouse can take one of them.");
+        }
+
+        return named.SelectMany(entity => level.AllMembersOf(entity).Prepend(entity))
+            .Select(entity => motion.Things.FirstOrDefault(thing => thing.Owner == entity) is { } thing ? motion.MoverOf(thing) : motion.MoverOf(entity)).FirstOrDefault(what => what != null);
+    }
+
     protected Whereabouts PlaceOf(string reference)
     {
         var level = Level;

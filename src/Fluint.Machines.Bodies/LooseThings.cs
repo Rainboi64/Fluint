@@ -8,11 +8,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
-using Fluint.Layer.Mathematics;
 
 namespace Fluint.Machines.Bodies;
 
@@ -67,18 +65,6 @@ public sealed class LooseThings(ILevelRunner runner, IMatter matter, ISolidSplit
     public void End(LevelDocument document)
     {
         RunOf(document).End();
-    }
-
-    public bool Hold(LevelDocument document, Entity entity, Vector3 point, Vector3 target)
-    {
-        ArgumentNullException.ThrowIfNull(document);
-        runner.Update(document);
-        return document.Motion.PartOf(entity) is { IsLoose: true } part && RunOf(document).Hold(part, point, target);
-    }
-
-    public void LetGo(LevelDocument document)
-    {
-        RunOf(document).LetGo();
     }
 
     public void Dispose()

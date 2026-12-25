@@ -14,7 +14,7 @@ What is marked as **loose** falls when the level runs. It collides, stacks, topp
 | A group | is one piece. Tick "Falls apart" too, and each object in it falls for itself, like the bricks of a wall |
 | A [repeat](repeat.md) | each of its copies falls for itself |
 | Play, Pause, Stop | the same ones as for machines, at the top of the 3D view and in the panel "Machine" |
-| Throw something | while the level plays, drag a loose thing with the Select tool. Let go while the mouse moves, and it flies on |
+| Throw something | while the level plays, drag it. Let go while the mouse moves, and it flies on [as fast as the mouse](machines.md#a-hand-on-a-running-machine). Off its middle it spins too. This also works in Render, and with what scripts have made |
 | Keep it like this | the button next to Stop. Everything loose stays where it lies now, as one undo step. So does [what scripts have done](shared-values.md#play-stop-and-keeping-it) |
 
 "Keep it like this" is also a way to build: let a heap of stones fall once, and keep it. What joints move is not kept.
@@ -97,6 +97,7 @@ At 60 pictures a second, 3000 blocks that all fall onto each other play a little
 | `machine-run --to 5` | to an exact time, as fast as the computer can |
 | `machine-read --object crate` | where it is now, how it is turned and how fast it moves. It finds what scripts have made by its name too |
 | `machine-keep` | writes where the loose things lie, and what scripts have done, into the level and ends the run. With names, only those |
+| `machine-fling crate --speed 3 5 0` | throws it. `--at` says at which point, and beside the middle it also gets a spin |
 | `machine-stop` | everything goes back |
 
 `level-picture` shows the things where they are now. `samples/loose/bricks-and-dominoes.json` is the level above as operations for `level-edit`.
@@ -106,7 +107,7 @@ At 60 pictures a second, 3000 blocks that all fall onto each other play a little
 ```csharp
 runner.RunTo(level, 2);                                  // Machines and loose things together.
 var place = level.Motion.PoseOf(crate, level.PoseOf(crate));
-loose.Hold(level, crate, corner, corner + up);           // As with a hand. LetGo throws it.
+hand.Hold(level, level.Motion.MoverOf(crate)!.Value, corner, corner + up);   // LetGo throws it with the speed of the hand.
 runner.Stop(level);
 ```
 
@@ -115,6 +116,7 @@ runner.Stop(level);
 | `ILevelRunner` | `Fluint.Machines.Runner` | the one clock with Play, Pause and Stop |
 | `IMachines` | `Fluint.Machines.Engine` | moves what has joints |
 | `ILooseThings` | `Fluint.Machines.Bodies` | moves what is loose |
+| `ILevelHand` | `Fluint.Machines.Runner` | holds and throws whatever moves: loose things, parts on joints, and what scripts let fall |
 | `IMatter` | `Fluint.Machines.Runner` | how heavy something is, for loose things and machines alike |
 | `Loose`, `MaterialMatter` | `Fluint.Layer` | the mark, and the values of a material |
 
@@ -146,7 +148,7 @@ How close it is to the formulas, from the tests:
 
 ## What it does not do yet
 
-- What scripts have made cannot be thrown with the mouse.
+- What a script moves itself, without letting it fall, cannot be taken by hand.
 - Only machines that feel their [weight](machines.md#weight-and-forces) are pushed back. The motor of any other goes on however heavy the thing in its way is, and what is caught between it and a wall can be pressed into the wall.
 - A joint cannot hang on a loose thing that has no joint of its own. That thing falls alone, and `machine-status` says so.
 - A thing made of several blocks slides about 11 % too easily once it moves. At rest it holds as it should.
