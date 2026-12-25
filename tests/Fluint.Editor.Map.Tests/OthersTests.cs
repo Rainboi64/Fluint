@@ -365,6 +365,14 @@ public sealed class OthersTests : IDisposable
         Assert.Equal(0, Draw(LevelView.Perspective).Lines);
         _map.Map.State.Others.AreHidden = false;
 
+        // Half of the box is cut away in this view: four edges are gone, four are shorter, and four are as they were.
+        var info = _map.Map.State.Views[_map.Of(LevelView.Perspective)];
+        _map.Map.State.Views[_map.Of(LevelView.Perspective)] = info with { Section = ViewSection.Through(V(0, 0.5f, 0), Vector3.UnitY) };
+        var cut = Draw(LevelView.Perspective);
+        Assert.Equal(8, cut.Lines);
+        Assert.All(cut.InLevel, line => Assert.True(Math.Max(line.From.Y, line.To.Y) <= 0.5f));
+        _map.Map.State.Views[_map.Of(LevelView.Perspective)] = info;
+
         sharing.Release(_ => true);
         _map.Frame();
         Assert.Equal(0, Draw(LevelView.Perspective).Lines);

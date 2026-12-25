@@ -60,7 +60,7 @@ internal static class Program
 
         if (args.Contains("--times"))
         {
-            Measure.Looks(backend, Text("--project"), Text("--level"), Number("--pieces", 100_000), Number("--frames", 40), Text("--look"));
+            Measure.Looks(backend, Text("--project"), Text("--level"), Number("--pieces", 100_000), Number("--frames", 40), Text("--look"), args.Contains("--cut"));
             return 0;
         }
 
