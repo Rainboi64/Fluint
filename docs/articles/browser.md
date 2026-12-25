@@ -6,6 +6,8 @@ level editor, and the renderer of the map editor draws it, with its own shaders.
 
 ![A block of bricks in a page](images/browser/block.png)
 
+Every [look](view-looks.md) works there: <http://127.0.0.1:47400/?look=sketch>.
+
 Nothing is published. The page runs on your computer, and only there.
 
 ## Try it
@@ -18,7 +20,7 @@ cp -R ~/.dotnet ~/.dotnet-browser
 DOTNET_ROOT=~/.dotnet-browser ~/.dotnet-browser/dotnet workload install wasm-tools
 
 browser/run.sh            # http://127.0.0.1:47400
-browser/run.sh --aot      # takes minutes to build, and runs faster
+browser/run.sh --aot      # takes about eight minutes to build. What calculates a lot runs two to four times as fast
 ```
 
 `build.sh` and `run.sh` know nothing of it. The projects are in `browser`, not in `src` and not in `Fluint.sln`.
@@ -41,6 +43,8 @@ the page calls for every frame. Nothing may wait: while .NET waits, the page sta
 memory, and from then on Fluint reads files as always. The modules are there twice: their code is part of the program, because only there it
 can be compiled ahead and call native functions, and the DLL in the archive is what the scan for modules reads.
 
+**Modules** that come with the page are loaded like on the desktop, only not into a room of their own. .NET cannot unload anything in a page.
+
 **OpenGL.** WebGL2 is close to OpenGL 3.3, so the backend is `GLCommon` with a few calls replaced. OpenTK's class with the functions cannot start
 in a page. So `GLCommon` has a class `GL` of its own with the ninety functions Fluint uses, looked up by name. The desktop uses the same one.
 
@@ -57,6 +61,9 @@ in a page. So `GLCommon` has a class `GL` of its own with the ninety functions F
 There is nothing to translate beforehand, because only Metal and Vulkan need Shaderc and SPIRV-Cross. One rule is stricter: values in different
 constant buffers of one pipeline need different names. A test checks that.
 
+**Errors** of OpenGL are not asked for after every pass, because the page waits for another process each time. The browser writes them into its
+console. `FLUINT_GL_VALIDATE=1` asks after every command, as on the desktop.
+
 ## When something ends the page without a clear message
 
 - **`aot-runtime-wasm.c`** or `cookie`: .NET calls a native function with a shape that it did not know when the program was built. Add one to
@@ -65,3 +72,27 @@ constant buffers of one pipeline need different names. A test checks that.
   arguments, such as `ImGui.Text` and `ImGui.SetTooltip`, cannot be called. And a pointer has 32 bits here, so Dear ImGui has to be
   built with `#define ImTextureID void*`.
 - **`PlatformNotSupportedException`**: something starts a thread or waits.
+
+## What a page can do
+
+Measured on an Apple M4 with Chrome and .NET 11.0.1, on the same computer that serves the page.
+
+| | Interpreted | Compiled ahead | Desktop |
+|---|---|---|---|
+| Sent to the browser | 7.0 MB | 16 MB | |
+| Until the first picture | 0.7 to 1.0 s | 0.9 to 1.0 s | |
+| Work for one frame of the block | 1.6 to 2.7 ms | 1.4 ms | |
+| BepuPhysics, one step with 1000 boxes that touch | 29 to 33 ms | 14 ms, without SIMD | 0.66 ms, one thread |
+| Roslyn, first small module, then each one more | 480 ms, 65 to 100 ms | 400 ms, 15 to 21 ms | 1000 to 2000 ms, 46 to 82 ms |
+
+- **Threads.** Without more work there are none. `Task.Run` works, but on the one thread there is, so the page stands still meanwhile. `new Thread` and
+  everything that waits throws a `PlatformNotSupportedException`: `Task.Wait`, `Monitor.Wait`, `SemaphoreSlim.Wait`. A build with `WasmEnableThreads`, which is
+  experimental and needs the `wasm-experimental` workload, has all of it. The page has to be sent with the headers `Cross-Origin-Opener-Policy: same-origin` and
+  `Cross-Origin-Embedder-Policy: require-corp`, as `serve.py` does. And it has to prepare enough threads (`pthreadPoolInitialSize`), or
+  `Parallel.For` waits for ever. The block does not draw there yet: .NET then runs on a thread beside the page. WebGL starts when its calls are
+  sent over, but the page may not call .NET for a frame and wait for it.
+- **Modules from bytes** load and run. They are interpreted, and never go away again.
+- **Roslyn** runs. It needs reference DLLs to compile against, which the page has to bring.
+- **Dear ImGui** runs, and Fluint's own renderer for it draws it in the page.
+- **BepuPhysics** runs. .NET's compiler for pages crashes on it unless SIMD is switched off for the whole program (`WasmEnableSIMD=false`).
+- **CoreCLR** instead of Mono (`UseMonoRuntime=false`) is new in .NET 11 and could not build a program with Roslyn in it.

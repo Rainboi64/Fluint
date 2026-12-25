@@ -10,6 +10,8 @@
         <Nullable>enable</Nullable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <WasmBuildNative>true</WasmBuildNative>
+        <!-- It only ever runs in a page. -->
+        <NoWarn>$(NoWarn);CA1416</NoWarn>
         <InvariantGlobalization>true</InvariantGlobalization>
         <!-- Leaves out what nobody uses of .NET itself, which compiling ahead asks for. Fluint and its libraries stay whole: modules are found
              by looking through them. -->
