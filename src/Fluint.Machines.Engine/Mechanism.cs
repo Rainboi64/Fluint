@@ -605,6 +605,12 @@ internal sealed class Mechanism
     public double[][] Freedom(IReadOnlyList<Rule>? rules = null)
     {
         rules ??= Rules;
+        return LeastSquares.Freedom(Slopes(rules), rules.Sum(rule => rule.Count), Ways.Length);
+    }
+
+    /// <summary>How much every expression of some rules changes with every number, column after column as in <see cref="LeastSquares" />.</summary>
+    public double[] Slopes(IReadOnlyList<Rule> rules)
+    {
         var rows = rules.Sum(rule => rule.Count);
         var a = new double[rows * Ways.Length];
         var row = 0;
@@ -618,7 +624,7 @@ internal sealed class Mechanism
             row += rule.Count;
         }
 
-        return LeastSquares.Freedom(a, rows, Ways.Length);
+        return a;
     }
 
     /// <summary>How fast a joint moves when the ways have these speeds.</summary>

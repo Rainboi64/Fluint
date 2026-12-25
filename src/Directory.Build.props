@@ -1,8 +1,19 @@
 <Project>
 
-    <!-- .NET does this by itself only for the configuration that is called "Release". Without it the whole program runs several times slower. -->
-    <PropertyGroup Condition="'$(Configuration)'=='Release With Modules Setup'">
+    <!--
+        .NET optimises by itself only for the configuration that is called "Release". Without it the whole program runs several times slower.
+        FluintOptimised is for the debug build that ./run.sh starts.
+    -->
+    <PropertyGroup Condition="'$(Configuration)'=='Release With Modules Setup' or '$(FluintOptimised)'=='true'">
         <Optimize>true</Optimize>
+    </PropertyGroup>
+
+    <!--
+        MSBuild does not notice when only Optimize has changed, and would keep the DLLs that were compiled the other way. So each way has its own
+        folder for what is compiled, and both put it into the same program. After a switch only files are copied.
+    -->
+    <PropertyGroup Condition="'$(FluintOptimised)'=='true'">
+        <IntermediateOutputPath>obj\$(Configuration) Optimised\</IntermediateOutputPath>
     </PropertyGroup>
 
 </Project>

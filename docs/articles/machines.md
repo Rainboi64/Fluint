@@ -43,6 +43,7 @@ While the level is stopped or paused, a drag with the Select tool changes the le
 - Gears and cables only say how two parts depend on each other. Each part still needs its hinge or slider.
 - Angles and places count from where the part is at rest. An angle goes on after a whole turn: 720 is two turns. Turning is positive counter-clockwise when the axis points at you.
 - The teeth do not push. The ratio is exact, and the teeth are only for the eye. `machine-check` says when they run into each other.
+- The editor draws a [spring](#springs) as a thin zigzag that gets longer and shorter with it, and the spring of a hinge as a spiral around the axis that is wound up and let go. A spring in the level is only a force, so the zigzag ends at the nearest thing along the axis that the part moves on. Render and exports do not have it.
 - A cable does not get longer and never hangs loose. The editor draws a thin line for it, but pictures and exports only have the blocks of the level.
 
 A joint is an object with a name. It belongs to its part, so it is moved, turned, copied and deleted with it. A copy of a machine is a machine of its own. When something is deleted that a joint holds on to, the joint goes too, and the answer says so. The same happens to the joints of a group that is taken apart. In a [shared level](multiplayer.md) one person can delete what another one joins at the same moment: then the joint stays and says what is missing.
@@ -156,7 +157,7 @@ A hinge without `at` and `axis` goes where both parts have something round on on
 | `machine-fling <object> --speed 0 4 0` | Write | [throws](#a-hand-on-a-running-machine) a part, a loose thing or what a script has made, while the run goes on. `--at` says at which point |
 | `machine-speed <joint> <speed>` | Write | another speed until Stop, without changing the level |
 
-`level-picture` shows the parts where they are now. `level-check` has the problems of joints too: gears that are too far apart for their teeth, joints with a missing part, and joints that hold each other so that nothing can turn, and parts without a weight in a machine that needs it.
+`level-picture` shows the parts where they are now. `level-check` has the problems of joints too: gears that are too far apart for their teeth, joints with a missing part, and joints that hold each other so that nothing can turn, and parts without a weight in a machine that needs it. A joint that only stands at its turning point, such as a piston at the end of its way, is not one of them. An exact motor on that joint cannot start from there, and Play says so.
 
 ### Checking a machine
 

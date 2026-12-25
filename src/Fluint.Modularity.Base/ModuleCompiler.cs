@@ -6,8 +6,10 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Text;
 using System.Threading;
 using System.Xml;
@@ -52,6 +54,9 @@ internal static class ModuleCompiler
     // Reading the .NET libraries is the slow part of the first build, so they are kept.
     private static readonly Lazy<IReadOnlyList<MetadataReference>> PlatformReferences = new(FindPlatformReferences);
 
+    // As Fluint itself. Whoever starts one that is not wants to go through the code with a debugger.
+    private static readonly bool IsOptimised = typeof(IModule).Assembly.GetCustomAttribute<DebuggableAttribute>()?.IsJITOptimizerDisabled != true;
+
     /// <param name="module">The assembly's name.</param>
     /// <param name="folder">Where the module is, for its libraries and for the paths in messages.</param>
     /// <param name="sources">
@@ -95,7 +100,7 @@ internal static class ModuleCompiler
 
         // Deterministic: the same source gives the same bytes, which is how an unchanged module is recognised.
         var options = new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary,
-            optimizationLevel: OptimizationLevel.Release, allowUnsafe: project.AllowUnsafe, deterministic: true,
+            optimizationLevel: IsOptimised ? OptimizationLevel.Release : OptimizationLevel.Debug, allowUnsafe: project.AllowUnsafe, deterministic: true,
             nullableContextOptions: project.Nullable);
 
         var compilation = CSharpCompilation.Create(module, trees,

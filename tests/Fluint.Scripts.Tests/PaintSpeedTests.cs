@@ -45,7 +45,7 @@ public class PaintSpeedTests(ITestOutputHelper output)
         host.Write("scripts/small.script", Small);
         host.Do("""{"op":"paint","script":"ground","points":[[0,0,0],[50,0,0],[50,0,100],[0,0,100]]}""");
         var ground = host.Level.IdOf(host.Level.FindByName("ground-1")[0]);
-        Grow("the ground grows");
+        Grow("the ground grows", 1_000);
         Assert.Equal(20000, host.Level.Growths.Of(ground).Pieces.Length);
 
         var stroke = new Stroke(new Brush("scripts/small.script", StrokeKind.Point, 1, 4, 0.5f), [new Vector3(5, 0.5f, 5), new Vector3(45, 0.5f, 50), new Vector3(8, 0.5f, 90)]);
@@ -55,13 +55,13 @@ public class PaintSpeedTests(ITestOutputHelper output)
         var count = strokes.Plan(host.Level, stroke).Length;
         Assert.InRange(count, 400, 600);
         Time($"paint {count} things", () => host.Do("""{"op":"paint","script":"small","points":[[5,0.5,5],[45,0.5,50],[8,0.5,90]],"spacing":1,"width":4,"chance":0.5}"""), 5000, 170_000);
-        Grow($"{count} things grow");
+        Grow($"{count} things grow", 10_000);
         var before = Recipes();
         Time("move the ground", () => host.Do("""{"op":"translate","objects":["ground-1"],"by":[3,1,0]}"""), 5000, 180_000);
-        Grow("after moving");
+        Grow("after moving", 1_000);
         Assert.Equal(before, Recipes()); // They went along, and none of them had to grow.
         host.Do("""{"op":"set_growth","objects":["ground-1"],"settings":{"high":0.8}}""");
-        Grow("the ground gets another form and everything grows again");
+        Grow("the ground gets another form and everything grows again", 40_000);
         Assert.NotEqual(before, Recipes());
         var things = host.Level.Objects().Where(entity => host.Level.NameOf(entity).StartsWith("small", StringComparison.Ordinal)).ToList();
         Assert.All(things, thing => Assert.Equal(1.8, host.Level.PoseOf(thing).ToWorld((Double3)host.Level.Growths.Of(host.Level.IdOf(thing)).Pieces.Single(piece => piece.Name.Path == "stem").Pose.Position).Y, 2));
@@ -71,14 +71,17 @@ public class PaintSpeedTests(ITestOutputHelper output)
             return [.. host.Level.Objects().Select(entity => host.Level.Growths.Of(host.Level.IdOf(entity)).Recipe)];
         }
 
-        void Grow(string what)
+        void Grow(string what, long kilobytes)
         {
-            var (prefabs, longest) = (host.Packet.GetSingleton<IPrefabs>(), 0.0);
+            var (prefabs, grower, longest) = (host.Packet.GetSingleton<IPrefabs>(), host.Packet.GetSingleton<IGrower>(), 0.0);
+            // It looks again when something is ready and not all the time, so it costs the same however long the threads take.
             Time(what, () =>
             {
-                Update();
-                Patient.Until(() => host.Level.Growths.Unfinished.Count == 0, Update);
-            }, 30000, 240_000);
+                for (Update(); host.Level.Growths.Unfinished.Count > 0; Update())
+                {
+                    Assert.True(grower.Wait(host.Level, Patient.Limit), $"{what}: this did not happen in {Patient.Limit.TotalMinutes} minutes.");
+                }
+            }, 30000, kilobytes);
             Assert.Empty(host.Level.Growths.Unfinished);
             output.WriteLine($"    the longest pause for the window: {longest:0.0} ms");
 
