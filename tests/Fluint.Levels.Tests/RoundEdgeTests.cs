@@ -107,6 +107,19 @@ public class RoundEdgeTests
         Assert.All(level.Solid("a").Vertices, vertex => Assert.Equal(1, vertex.Position.Length(), 3));
     }
 
+    [Theory]
+    [InlineData(-0.9, 1.6, -0.5)]
+    [InlineData(0.1, 0.7, 12.3)]
+    [InlineData(-101.7, 33.1, 0.3)]
+    public void HalfOfTheWidthAlwaysFits_WhereverTheBlockIs(double x, double y, double z)
+    {
+        using var level = With(FormattableString.Invariant($$"""{"op": "create_box", "name": "a", "min": [{{x}},{{y}},{{z}}], "max": [{{x + 1}},{{y + 1}},{{z + 1}}]}"""));
+        var result = level.Do("""{"op": "round_edges", "object": "a", "size": 0.5, "steps": 6}""");
+        Assert.Empty(result.Warnings);
+        IsSound(level);
+        Assert.All(level.Solid("a").Vertices, vertex => Assert.Equal(0.5, vertex.Position.Length(), 3));
+    }
+
     [Fact]
     public void ALongBlockCanBecomeAPill()
     {

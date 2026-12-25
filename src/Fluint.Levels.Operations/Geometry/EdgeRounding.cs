@@ -730,8 +730,9 @@ internal sealed class EdgeRounding
                 {
                     var next = (i + 1) % corners.Length;
                     var (from, to) = (PointsAt(outline, i), PointsAt(outline, next));
-                    if ((from != null || to != null) && Double3.Dot((to == null ? _of.At(corners[next]) : _points[to[0]]) - (from == null ? _of.At(corners[i]) : _points[from[^1]]),
-                            _of.At(corners[next]) - _of.At(corners[i])) < -1e-7)
+                    var way = _of.At(corners[next]) - _of.At(corners[i]);
+                    // Corners are floats: a block that is 1 m wide is a hair less, and half a metre still fits. Such points become one.
+                    if ((from != null || to != null) && Double3.Dot((to == null ? _of.At(corners[next]) : _points[to[0]]) - (from == null ? _of.At(corners[i]) : _points[from[^1]]), way) < -0.1 * Solid.Tolerance * way.Length)
                     {
                         return false;
                     }
