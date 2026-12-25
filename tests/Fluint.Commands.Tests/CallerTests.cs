@@ -34,19 +34,8 @@ public class CallerTests
 
     private static CommandAuditEntry WaitForAudit(ModulePacket packet, string command)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-
-        while (DateTime.UtcNow < deadline)
-        {
-            if (AuditOf(packet, command) is [var entry, ..])
-            {
-                return entry;
-            }
-
-            Thread.Sleep(10);
-        }
-
-        throw new TimeoutException($"No audit entry for '{command}' appeared.");
+        Patient.Until(() => AuditOf(packet, command).Length > 0, what: $"an audit entry for '{command}'");
+        return AuditOf(packet, command)[0];
     }
 
     // ---- the caller reaches the command ----
@@ -183,7 +172,7 @@ public class CallerTests
         var who = packet.GetInstances<WhoCalled>().Single();
 
         Assert.Equal(CommandStatus.Success, gateway.Invoke(Agent, "async", (string[])["who-called"]).Status);
-        Assert.True(who.Ran.Wait(TimeSpan.FromSeconds(10)));
+        Assert.True(who.Ran.Wait(Patient.Limit));
         Assert.Equal(Agent, who.LastCaller);
 
         Assert.Equal(CommandStatus.Success, gateway.Invoke(Agent, "async", (string[])["forward", "exit"]).Status);

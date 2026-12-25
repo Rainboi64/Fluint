@@ -111,7 +111,7 @@ internal sealed class ScriptHost : IDisposable
 
     public FlowStatus Wait()
     {
-        var status = Player.Wait(Level, TimeSpan.FromSeconds(60));
+        var status = Player.Wait(Level, Patient.Limit);
         Assert.True(status.HasEnded || status.State == FlowState.Paused, $"It is still {status.State}.");
         return status;
     }

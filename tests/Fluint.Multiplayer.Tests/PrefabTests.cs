@@ -237,12 +237,7 @@ public sealed class PrefabTests : IDisposable
         // The file arrives, by whatever way, and is seen without doing anything.
         Directory.CreateDirectory(Path.Combine(_folder, "ann", "prefabs"));
         File.Copy(Path.Combine(_folder, "hana", Door), Path.Combine(_folder, "ann", Door));
-        var time = System.Diagnostics.Stopwatch.StartNew();
-        while (ProblemAtAnn() != null)
-        {
-            Assert.True(time.Elapsed.TotalSeconds < 20, "The file was not noticed.");
-            Thread.Sleep(20);
-        }
+        Patient.Until(() => ProblemAtAnn() == null);
 
         Must("""{"op":"place_copy","prefab":"door","name":"door-2","position":[0,0,9]}""");
         Must("""{"op":"detach_copy","objects":["door-1"]}""");

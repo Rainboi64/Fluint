@@ -158,7 +158,7 @@ public sealed class ClaudeTests : IDisposable
             return true;
         });
         await _program.Finished(answer);
-        await isGone.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await isGone.Task.WaitAsync(Patient.Limit);
         Assert.Equal("Stopped.", _program.Failure(answer));
         Assert.Equal(4m, _program.Do(() => _program.World.Get<Cost>(answer)?.Dollars));
     }

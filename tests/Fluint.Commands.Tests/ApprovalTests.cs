@@ -25,7 +25,7 @@ public class ApprovalTests
 
     private ApprovalRequest WaitFor(int id, ApprovalState state)
     {
-        Assert.True(SpinWait.SpinUntil(() => _requests.Find(id)!.State == state, TimeSpan.FromSeconds(10)), _requests.Find(id)!.ToString());
+        Patient.Until(() => _requests.Find(id)!.State == state, now: () => _requests.Find(id)!.ToString(), what: $"question {id} is {state}");
         return _requests.Find(id)!;
     }
 
@@ -185,11 +185,11 @@ public class ApprovalTests
                 isDone.Set();
                 return result;
             });
-            Assert.True(SpinWait.SpinUntil(() =>
+            Patient.Until(() =>
             {
                 script.NextFrame();
                 return script.Current is { Buttons.Count: > 0 };
-            }, TimeSpan.FromSeconds(10)));
+            });
             var count = 0;
             while (!isDone.IsSet && count < 1000)
             {
@@ -222,11 +222,11 @@ public class ApprovalTests
             return new WindowInput(script).Run(new WindowInput.Arguments { Steps = steps });
         });
 
-        Assert.True(SpinWait.SpinUntil(() =>
+        Patient.Until(() =>
         {
             script.NextFrame();
             return script.Current is { Gestures.IsEmpty: false };
-        }, TimeSpan.FromSeconds(10)));
+        });
         do
         {
             Assert.False(requests.Allow(id));

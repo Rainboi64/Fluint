@@ -426,7 +426,7 @@ public class SwapTests
                  + "public static class Gate { public static void Wait() { while (Journal.Take() is not [\"go\"]) Thread.Sleep(5); } }");
         var greeter = lab.Packet.GetSingleton<IGreeter>();
         var running = Task.Run(() => greeter.Greet("wait"));
-        SpinWait.SpinUntil(() => greeter.Calls == 1);
+        Patient.Until(() => greeter.Calls == 1);
 
         var report = lab.Swapper.Swap(Lab.Module, lab.Add(Greeter("Hi")));
 
