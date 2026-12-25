@@ -22,7 +22,7 @@ internal sealed class MachineHost : IDisposable
     private readonly string _folder;
     private readonly bool _isOwner;
 
-    public MachineHost(MachineHost? before = null)
+    public MachineHost(MachineHost? before = null, Action<ModuleCollection>? add = null)
     {
         (_folder, _isOwner) = (before?._folder ?? Directory.CreateTempSubdirectory("fluint-machines-").FullName, before == null);
         Workspace = before?.Workspace ?? new LevelWorkspace(_folder);
@@ -43,6 +43,7 @@ internal sealed class MachineHost : IDisposable
         {
             collection.AddInstance<ILevelFileStore>(new LevelFileStore());
             collection.AddInstance(Workspace);
+            add?.Invoke(collection);
         }
     }
 
