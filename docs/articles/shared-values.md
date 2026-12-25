@@ -94,6 +94,8 @@ Playing changes nothing in the level, and Stop puts it back. `machine-keep`, or 
 | Loose things | stay where they lie |
 | Copies that scripts have made | stay linked copies of their [prefab](prefabs.md), called `house-1`, `house-2` and so on |
 | Blocks that scripts have made | become blocks with their material and class, called after the box that made them |
+| Copies that fell apart | their pieces become blocks that lie where they lay, in one group with the name of the copy. The copy is gone, and its scripts with it |
+| What scripts have made loose | is marked loose. The marks of things of the level stay as they were |
 | Things of the level | what scripts have moved, painted, given another class or removed is so in the level too |
 
 What one script has made is in one group with the name of the script. When you play and keep once more, what is new comes into the same group.
@@ -116,7 +118,7 @@ Everything else goes back, as with Stop. In `level-edit` the same is `keep_thing
 
 - **What joints move** goes back. Where a joint stands is not a part of the level.
 - **Variables of a single object.** What is kept has its settings and begins again with fresh variables. Nothing hidden is stored that you could not see. What has to last belongs into a shared value.
-- **Single parts of a copy.** A copy is always as its prefab says, so a door that a script has opened halfway is closed again. The answer to `machine-keep` names such copies. Use `detach_copy` before you play to keep them part by part. When everything in a copy has moved together, the copy is where its parts are.
+- **Single parts of a whole copy.** A copy that has not fallen apart is always as its prefab says, so a door that a script has opened halfway is closed again. The answer to `machine-keep` names such copies. Use `detach_copy` before you play to keep them part by part. When everything in a copy has moved together, the copy is where its parts are.
 
 ### When you play again
 
@@ -150,9 +152,10 @@ Values, grids and cells are lines like all others, and no objects:
 | `scripts/dry.script` | sets `Water`, takes from `Rain` and `Burnt` | what is wet dries slowly, clouds go away, and what was burnt grows over |
 | `scripts/slide.script` | reads and adds to `Height` | ground that is too steep slides |
 | `scripts/settlers.script` | reads `Height`, `Water`, `Burnt`, `Sea`; sets `Road` | looks at a few random places in every beat. The best one that is flat, dry and near water gets a house, and a road to the nearest one |
-| `scripts/house.script`, in `prefabs/house.prefab` | reads `Height`, `Water`, `Burnt` | takes its house away when it is flooded, burnt, or the ground has gone from under it |
+| `scripts/house.script`, in `prefabs/house.prefab` | reads `Height`, `Water`, `Burnt` | takes its house away when it is flooded, burnt, or the ground has gone from under it. When something hits near it, or hits it hard, the house falls apart: walls, roof and door fly away and lie there for a while |
 | `scripts/asteroids.script` | | a brush: one falls where it is held |
-| `scripts/asteroid.script`, in `prefabs/asteroid.prefab` | reads and adds to `Height`, adds to `Burnt`, sets `Water` | falls, and where it hits, there is a crater with a rim |
+| `scripts/asteroid.script`, in `prefabs/asteroid.prefab` | reads and adds to `Height`, adds to `Burnt`, sets `Water` | falls, and where it hits, there is a crater with a rim. It tells everybody `hit`, how large and where, and throws hot stones |
+| `scripts/cools.script`, in `prefabs/stone.prefab` | | a [loose](loose-things.md#together-with-scripts) stone that glows, goes dark and is gone after a while |
 | `materials/land.script` | reads `Height`, `Water`, `Road`, `Burnt`, `Sea` | sand, grass, rock and snow by height and slope; wet, worn or burnt on top |
 
 `rain` does not know that there are people, and `settlers` does not know that there is rain. Take one of them away, and the others go on. Open `levels/world.level`, press Play, and hold the brush (`P`) with `clouds` or `asteroids` over the land.
@@ -190,5 +193,4 @@ The rules for several changes are in `SharedHub` in `Fluint.Scripts.Engine`.
 
 - A function that is called from another script cannot use the shared variables of its own script.
 - A script can write to one grid only.
-- What scripts make while the level plays is not there for loose things. The asteroid of the example moves itself.
 - A large surface is drawn with all its cells also when it is far away.

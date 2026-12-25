@@ -187,6 +187,7 @@ A person changes them in the settings of `Scripts` (the file `RunLimits.json`). 
 | cells that are set at once from elsewhere | 20 million |
 | things that change at once | 2 million |
 | objects that a run has made | 10 000 |
+| pieces that scripts have made loose, also those that lie still | 3000 |
 | cells, all variables together | 64 million |
 | time for one moment | 10 seconds |
 | boxes | 5000 in all |
@@ -304,7 +305,7 @@ told  message: "open"                       in the script that listens
 | `beat` | again and again |
 | `when` | something becomes true that was not: somebody comes near (`is-something-at` with a `class`), a joint has turned far enough (`joint`), a variable is large enough |
 | `told` | a script says something with `tell`, or somebody does with `script-tell` |
-| `touched` | something touches the object: which one, where, and how hard. One of the two has to be loose |
+| `touched` | something hits the object: which one, where, and how hard, in m/s. One of the two has to be [loose](#letting-things-fall). Both hear it, once for each hit; lying on something is none |
 | `held` | the script is held as a [brush](brush.md#a-script-as-a-brush) |
 | `after` | the end of a moment in which the script did something. It sees what is new |
 
@@ -324,6 +325,30 @@ A copy is moved by its origin, a block by its middle.
 
 `ground-below` is the place straight below or above on a [surface](shared-values.md#a-surface), so that a thing can stand on it. `cell-at` in a grid of the level that is one cell high finds the cell of a place at any height; in a grid of its own a script finds only what is in it. `cell-beside-with` is the neighbour that has the most or the least of something: with `Height`, the way downhill.
 
+### Letting things fall
+
+What is [loose](loose-things.md#together-with-scripts) falls and collides. What scripts make and move is solid for it, and scripts can let things fall themselves:
+
+| Box | |
+|---|---|
+| `set-loose` | lets a thing fall from now on. With `apart`, each piece of a group or a copy falls for itself. With `loose` off it takes hold of it again |
+| `push` | makes it faster in the direction in which a place looks. `strength` is how much faster, in m/s, whatever it weighs. `tumble` turns it |
+| `speed-of` | how fast it is, where to, how fast it turns, and whether it is loose and rests |
+
+A copy whose prefab has the mark is loose as soon as `place-prefab` has made it.
+
+**A script moves something, or it is loose, never both.** `move-block` on something loose is an error. Take hold of it first; both can happen in the same moment. `push` on something that is not loose does nothing.
+
+A house that falls apart when it is hit hard:
+
+```json
+{"name":"hit","box":"touched","set":{"hard":7},"then":"apart"}
+{"name":"apart","box":"set-loose","set":{"apart":true},"then":"up"}
+{"name":"up","box":"push","from":{"along":"steep"},"set":{"strength":4,"tumble":0.5}}
+{"name":"steep","box":"turn","from":{"from":"itself"},"set":{"tilt":-70}}
+{"name":"itself","box":"own-block"}
+```
+
 ### Order
 
 Time goes in the steps of the level, 1/120 s. In each, first the scripts run, then the machines, then the loose things. A motor with a [strongest force](machines.md#weight-and-forces) does not become stronger when a script sets its speed.
@@ -338,7 +363,7 @@ The same run gives the same result on any number of cores.
 
 An error stops the time and says which script, on which object, in which box. A script that is changed while the level plays counts at once and keeps its variables. One that is broken goes on as it was before, until it is whole again. A new setting or a new script lets that object begin anew.
 
-### Three levels to try
+### Four levels to try
 
 They are in `samples/scripts`, as operations for `level-edit`. Copy the `.script` files into the folder `scripts` first.
 
@@ -346,6 +371,7 @@ They are in `samples/scripts`, as operations for `level-edit`. Copy the `.script
 |---|---|
 | `doors.json` | three copies of a door with different speeds, and people who walk through |
 | `lamps.json` | two levers, and lamps that listen to one of them |
+| `drums.json` | drums that a script lets fall, a paddle that pushes them down three ramps, and bells that ring when they are hit. It uses `drop`, `bell` and `walk` |
 | `meadow.json` | the prefab of a flower, for the brush `plant` |
 
 ### Commands
@@ -375,7 +401,6 @@ One checked and compiled script serves all objects that have it. Only the variab
 
 ### What it does not do yet
 
-- What a script makes, and parts of a copy that is moved from inside, are not there for loose things: these fall through them.
 - When a prefab is changed while the level plays, the level stops.
 - It cannot change a setting of the [material](materials.md#a-script-as-a-material) on its own object alone. It can give it another material, as `lamp.script` does.
 

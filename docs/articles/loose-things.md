@@ -1,6 +1,6 @@
 # Loose things
 
-What is marked as **loose** falls when the level runs. It collides, stacks, topples and slides, and [machines](machines.md) push it. Everything else stands still and is what it falls on. Stop puts everything back. Running never changes the level.
+What is marked as **loose** falls when the level runs. It collides, stacks, topples and slides, and [machines](machines.md) and [scripts](#together-with-scripts) push it. Everything else stands still and is what it falls on. Stop puts everything back. Running never changes the level.
 
 ![A wall of bricks, a weight that a motor swings and dominoes on a table, at rest](images/loose-rest.png)
 
@@ -49,6 +49,36 @@ A block with several materials has the values of the one that covers most of it.
 - What falls out of the level stops 1000 m below it.
 - In a [shared level](multiplayer.md) everyone runs it for themselves.
 
+## Together with scripts
+
+What [scripts](scripts.md#letting-things-fall) make and move is there for loose things like everything else. A door that a script opens pushes the crate behind it, and a stone lands on a block that a script has just made.
+
+**A script moves something, or it is loose. Never both at once.**
+
+| | Who says where it is | How a script acts on it |
+|---|---|---|
+| not loose | the script | `move-block`. It pushes what is loose, and nothing pushes it back |
+| loose | gravity and what it hits | `push`, or `set-loose` with loose off, which takes hold of it |
+
+`move-block` on something loose stops the time with a message that says so. When a script would move its own object and that is marked loose, `script-objects` and `level-check` say it before anybody plays.
+
+- **A copy that a script makes** is loose from the first moment when its prefab has the mark. Copies that are in the level go by the mark they have there.
+- **Falls apart** works for copies too: each piece of it falls for itself from then on, with its own weight.
+- **What a script moves goes evenly** from one of its places to the next, also when it is moved only ten times a second. So it pushes, and does not hit like a hammer. For loose things it is one beat behind. A jump of more than 2.5 m in one step is a jump: what is in between is not hit.
+- **A hit reaches the scripts of both**, once for each hit and not in every step: [`touched`](scripts.md#what-happens-to-it).
+- Scripts can have at most 3000 loose pieces at once. The [limit](scripts.md#limits) can be changed.
+
+What a script lets fall in one moment, in milliseconds for a step of 1/120 s, on a Mac with 10 cores. `tests/Fluint.Editor.Map.Speed -- Metal --loose 1000 --made` measures it.
+
+| Blocks | in the air | falling onto each other | lying still |
+|---|---|---|---|
+| 1000 | 1.0 | 2.7 | 0.05 |
+| 3000 | 2.7 | 5.1 | 0.09 |
+
+At 60 pictures a second, 3000 blocks that all fall onto each other play a little slower than real time.
+
+`samples/scripts/drums.json` is a small level for it: a script lets drums fall, a paddle pushes them, they roll down three ramps, and bells ring when they are hit. In [`samples/world`](shared-values.md#an-example-a-small-world) an asteroid breaks houses into their pieces.
+
 ## For agents
 
 ```json
@@ -64,7 +94,7 @@ A block with several materials has the values of the one that covers most of it.
 |---|---|
 | `machine-status` | how many things are loose, how many still move, and what is wrong |
 | `machine-run --to 5` | to an exact time, as fast as the computer can |
-| `machine-read --object crate` | where it is now, how it is turned and how fast it moves |
+| `machine-read --object crate` | where it is now, how it is turned and how fast it moves. It finds what scripts have made by its name too |
 | `machine-keep` | writes where the loose things lie, and what scripts have done, into the level and ends the run. With names, only those |
 | `machine-stop` | everything goes back |
 
@@ -111,6 +141,7 @@ How close it is to the formulas, from the tests:
 
 ## What it does not do yet
 
+- What scripts have made cannot be thrown with the mouse.
 - Only machines that feel their [weight](machines.md#weight-and-forces) are pushed back. The motor of any other goes on however heavy the thing in its way is, and what is caught between it and a wall can be pressed into the wall.
 - A joint cannot hang on a loose thing that has no joint of its own. That thing falls alone, and `machine-status` says so.
 - A thing made of several blocks slides about 11 % too easily once it moves. At rest it holds as it should.
