@@ -467,6 +467,7 @@ internal sealed class MachinePlan
                 _signature.Add((_document.IdOf(entity), (index, _document.PoseOf(entity))));
                 Sign<SolidShape>(_document.IdOf(entity), entity);
                 Sign<PrefabLink>(_document.IdOf(entity), entity);
+                Sign<Repeat>(_document.IdOf(entity), entity);
             }
         }
 

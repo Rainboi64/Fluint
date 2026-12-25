@@ -19,7 +19,7 @@ public sealed class LooseDetails(ILocalizationManager? texts = null) : IObjectDe
 {
     public bool Knows(LevelDocument document, Entity entity)
     {
-        return document.KindOf(entity) is LevelObjectKind.Solid or LevelObjectKind.Copy or LevelObjectKind.Group or LevelObjectKind.Living;
+        return document.KindOf(entity) is LevelObjectKind.Solid or LevelObjectKind.Copy or LevelObjectKind.Group or LevelObjectKind.Repeat or LevelObjectKind.Living;
     }
 
     public void Draw(IPanelUi ui, IMapContext context, Entity entity)
@@ -38,7 +38,7 @@ public sealed class LooseDetails(ILocalizationManager? texts = null) : IObjectDe
         }
 
         var isApart = mark.Apart;
-        if (isLoose && document.KindOf(entity) == LevelObjectKind.Group
+        if (isLoose && document.KindOf(entity) is LevelObjectKind.Group or LevelObjectKind.Repeat
                     && ui.Checkbox($"apart.{id}", ref isApart, texts.Text("apart", "Falls apart"), texts.Text("apart.hint", "Every object in the group falls by itself, like the bricks of a wall. Otherwise the group is one piece.")))
         {
             context.Execute(new { op = "set_loose", objects = new[] { id }, apart = isApart });

@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Lights;
@@ -30,6 +31,12 @@ public sealed class LevelLights : ILevelLights
         {
             var hasRole = document.Registry.TryGet<EntityClass>(entity, out var role) && IsLight(role.ClassName);
             LevelPiece[] inside = [];
+            if (document.Repeats.Of(entity) is { } repeated)
+            {
+                AddRepeated(entity, repeated);
+                continue;
+            }
+
             if (document.ContentOf(entity) is { } content && !lit.TryGetValue(content, out inside!))
             {
                 lit.Add(content, inside = [.. content.Pieces.Where(piece => piece is { IsHidden: false, Role: { } own } && IsLight(own.ClassName))]);
@@ -65,6 +72,22 @@ public sealed class LevelLights : ILevelLights
         }
 
         return sun == null && lamps.Count == 0 ? LevelLighting.Default : new LevelLighting(sun ?? LevelSun.Default, sun != null, lamps);
+
+        void AddRepeated(Entity entity, RepeatContent repeated)
+        {
+            foreach (var piece in repeated.Shape)
+            {
+                if (piece is not { IsHidden: false, Role: { } own } || !IsLight(own.ClassName) || document.IsHidden(entity) || document.Motion.IsCovered(entity))
+                {
+                    continue;
+                }
+
+                foreach (var place in repeated.Places)
+                {
+                    Add(own, document.Motion.PoseOf(entity, place.ToWorld(piece.Pose)));
+                }
+            }
+        }
 
         void Add(EntityClass role, Pose pose)
         {

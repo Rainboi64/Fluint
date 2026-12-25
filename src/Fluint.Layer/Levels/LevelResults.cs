@@ -139,6 +139,13 @@ public sealed record LevelObjectInfo
         init;
     }
 
+    /// <summary>For a repeat: how often it shows what is in it, and where.</summary>
+    public RepeatInfo? Repeat
+    {
+        get;
+        init;
+    }
+
     /// <summary>For a copy: the prefab it is linked to.</summary>
     public string? Prefab
     {

@@ -25,6 +25,11 @@ public class RepeatTests
         return level;
     }
 
+    private static void AssertNear(Vector3 expected, Vector3 found)
+    {
+        Assert.True(Vector3.Distance(expected, found) < 1e-3f, $"Expected {expected}, found {found}.");
+    }
+
     private static void AssertBounds(LevelBounds? found, Vector3 min, Vector3 max)
     {
         var bounds = found!.Value;
@@ -156,6 +161,20 @@ public class RepeatTests
         AssertBounds(level.Info("all").Bounds, new Vector3(2, 0, 0), new Vector3(4, 2, 1));
     }
 
+    [Fact]
+    public void AnAnswerAboutItHasTheNumbersThatSetRepeatTakes()
+    {
+        using var level = With("""{"op": "repeat", "objects": ["post"], "count": 1000, "step": [1.5, 0, 0], "name": "all"}""");
+        level.Do("""{"op": "rotate", "objects": ["all"], "degrees": 90, "axis": "y"}""");
+        var info = level.Info("all");
+        Assert.Equal((LevelObjectKind.Repeat, 1000), (info.Kind, info.Repeat!.Total));
+        Assert.Equal(["post"], info.Members);
+        Assert.Null(info.Parts);
+        AssertNear(new Vector3(0, 0, -1.5f), info.Repeat.Step!.Value);
+        level.Do(LevelJson.Serialize(new { op = "set_repeat", @object = "all", step = info.Repeat.Step }));
+        AssertNear(new Vector3(0, 0, -1.5f), level.Info("all").Repeat!.Step!.Value);
+    }
+
     public static TheoryData<string> Arrangements =>
     [
         """{"op": "repeat", "objects": ["post", "turned", "lamp"], "count": 4, "step": [2, 0.5, 0], "name": "all"}""",
@@ -178,12 +197,12 @@ public class RepeatTests
     {
         using var level = With(repeat, Several);
         var before = Looks(level);
-        var total = level.Info("all").Parts!.Count;
+        var total = level.Info("all").Repeat!.Total;
         level.Do("""{"op": "make_plain", "objects": ["all"]}""");
         Assert.Equal(LevelObjectKind.Group, level.Info("all").Kind);
         Assert.Empty(level.Document.PiecesOf(level.Document.FindByName("all")[0]));
         Assert.Equal(before, Looks(level));
-        Assert.Equal(total + 3, level.Info("all").Members!.Count);
+        Assert.Equal(total * 3, level.Info("all").Members!.Count);
     }
 
     [Theory]

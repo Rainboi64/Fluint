@@ -166,7 +166,10 @@ public sealed class LevelRepeats
 
             if (known == null || known.IsRefused || known.Repeat != repeat || known.Frame != frame || !known.Parts.AsSpan().SequenceEqual(parts.ToArray()))
             {
-                known = new Made([.. parts], repeat, frame, Make(entity, repeat, frame, parts));
+                // With other numbers the first is still the same, and whoever has drawn it need not do so again.
+                var shape = known is { IsRefused: false, Content.Problem: null } && known.Repeat.Kind != RepeatKind.Mirror && known.Parts.AsSpan().SequenceEqual(parts.ToArray())
+                    ? known.Content.Shape : (ImmutableArray<LevelPiece>?)null;
+                known = new Made([.. parts], repeat, frame, Make(entity, repeat, frame, parts, shape));
                 _made[entity] = known;
             }
 
@@ -196,7 +199,7 @@ public sealed class LevelRepeats
         return new Part(member, form, _document.PoseOf(member), _document.NameOf(member), registry.TryGet<EntityClass>(member, out var role) ? role : null);
     }
 
-    private RepeatContent Make(Entity entity, Repeat repeat, Pose frame, List<Part> parts)
+    private RepeatContent Make(Entity entity, Repeat repeat, Pose frame, List<Part> parts, ImmutableArray<LevelPiece>? known)
     {
         var name = _document.NameOf(entity);
         if (repeat.Problem is { } problem)
@@ -212,7 +215,7 @@ public sealed class LevelRepeats
             return Refused(frame, string.Create(CultureInfo.InvariantCulture, $"{name} shows only the first, because it would have {weight * others:#,0} objects."));
         }
 
-        var shape = parts.SelectMany(part => _document.PiecesOf(part.Entity)).ToImmutableArray();
+        var shape = known ?? parts.SelectMany(part => _document.PiecesOf(part.Entity)).ToImmutableArray();
         if (repeat.Kind == RepeatKind.Mirror)
         {
             return new RepeatContent(frame, [.. shape.Select(piece => RepeatContent.Mirror(piece, frame))], [Pose.Identity], null);

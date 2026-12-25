@@ -499,6 +499,11 @@ internal static class LevelParts
                 RequireText(look.Material, "The material");
                 Require(MaterialColor.TryParse(look.Color, out _), "The colour is not a colour.");
                 break;
+            case Repeat repeat:
+                Require(repeat.Problem == null, "A repeat has numbers that cannot be shown.");
+                RequireNear(repeat.Step);
+                RequireNear(new Vector3(0, repeat.Rise, 0));
+                break;
             case PrefabLink link:
                 Require(link.Path.Length <= LevelFiles.LongestPrefabPath && LevelFiles.IsPrefab(link.Path), "A copy names something that is not a prefab.");
                 ProjectPaths.Split(link.Path);

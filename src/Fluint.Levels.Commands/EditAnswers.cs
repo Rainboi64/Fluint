@@ -111,7 +111,7 @@ internal static class EditAnswers
 
             if (seen.Add(shown))
             {
-                _ = info.Kind == LevelObjectKind.Group && IsWhole(shown); // Counts what is in it.
+                _ = info.Kind is LevelObjectKind.Group or LevelObjectKind.Repeat && IsWhole(shown); // Counts what is in it.
                 items.Add(new Item(document.IdOf(shown), document.NameOf(shown), members.GetValueOrDefault(shown)));
             }
         }

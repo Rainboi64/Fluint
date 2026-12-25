@@ -34,6 +34,7 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
         Group,
         Layer,
         Copy,
+        Repeat,
         Living,
         Joint
     }
@@ -94,7 +95,7 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
         if (arguments.Group is { } name)
         {
             var group = Need(editor).Find(Session, name)[0];
-            if (Level.KindOf(group) != LevelObjectKind.Group)
+            if (Level.KindOf(group) is not (LevelObjectKind.Group or LevelObjectKind.Repeat))
             {
                 throw new LevelEditException("not_a_group", $"{name} is not a group.", "To see one object, give its name as objects.");
             }
@@ -122,7 +123,7 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
         var single = new List<string>();
         foreach (var info in level.Objects.Where(info => info.Group == null && info.Kind != LevelObjectKind.Layer))
         {
-            if (info.Kind == LevelObjectKind.Group && Level.Registry.TryGetEntity(info.Id, out var group))
+            if (info.Kind is LevelObjectKind.Group or LevelObjectKind.Repeat && Level.Registry.TryGetEntity(info.Id, out var group))
             {
                 groups.Add(new GroupLine(info.Name, Level.AllMembersOf(group).Count(member =>
                     byId[Level.IdOf(member)].Kind != LevelObjectKind.Group), info.Bounds));
@@ -199,6 +200,7 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
             info.Group,
             info.Hidden,
             info.Prefab,
+            info.Repeat,
             Script = info.Living?.Script,
             info.Living?.Growing,
             info.Height,
@@ -215,7 +217,7 @@ public sealed class LevelDescribe(LevelWorkspace? workspace = null, ILevelQuerie
         var text = new StringBuilder();
         foreach (var info in objects)
         {
-            text.Append($"{info.Name} ({info.Kind.ToString().ToLowerInvariant()}{(info.Class == null ? "" : " " + info.Class)}{(info.Prefab == null ? "" : " of " + info.Prefab)}{(info.Height == null ? "" : $", as high as \"{info.Height}\"")}{(info.Living == null ? "" : " from " + info.Living.Script + (info.Living.Growing is { } done ? string.Create(CultureInfo.InvariantCulture, $", growing, {done:0%}") : ""))}{(info.Piece == null ? "" : $" \"{info.Piece}\" of {info.Group}{(info.PieceState == null ? "" : ", " + info.PieceState)}")}{(info.Hidden == true ? ", hidden" : "")})");
+            text.Append($"{info.Name} ({info.Kind.ToString().ToLowerInvariant()}{(info.Class == null ? "" : " " + info.Class)}{(info.Prefab == null ? "" : " of " + info.Prefab)}{(info.Repeat == null ? "" : string.Create(CultureInfo.InvariantCulture, $", {info.Repeat.Kind.ToString().ToLowerInvariant()}, {info.Repeat.Total} times"))}{(info.Height == null ? "" : $", as high as \"{info.Height}\"")}{(info.Living == null ? "" : " from " + info.Living.Script + (info.Living.Growing is { } done ? string.Create(CultureInfo.InvariantCulture, $", growing, {done:0%}") : ""))}{(info.Piece == null ? "" : $" \"{info.Piece}\" of {info.Group}{(info.PieceState == null ? "" : ", " + info.PieceState)}")}{(info.Hidden == true ? ", hidden" : "")})");
             if (info.Bounds is { } box)
             {
                 text.Append($"  {Corners(box)}");

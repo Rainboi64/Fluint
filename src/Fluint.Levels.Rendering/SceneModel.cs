@@ -77,7 +77,7 @@ internal sealed class SceneModel
                 continue;
             }
 
-            if (kind is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece) || document.IsHidden(entity) || document.Motion.IsCovered(entity))
+            if (kind is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece or LevelObjectKind.Repeat) || document.IsHidden(entity) || document.Motion.IsCovered(entity))
             {
                 continue;
             }
