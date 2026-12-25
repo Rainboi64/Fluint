@@ -136,6 +136,12 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --project
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --walk --pieces 100000
 ```
 
+A [repeat](../../docs/articles/repeat.md) of 1000, beside as many objects of their own: at rest, selected, and while its numbers and its first change.
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --repeats 1000
+```
+
 A [surface](../../docs/articles/shared-values.md#a-surface) of 1000 × 1000 cells: at rest, while one cell changes, and while all do.
 
 ```bash

@@ -76,6 +76,12 @@ internal static class Program
             return 0;
         }
 
+        if (args.Contains("--repeats"))
+        {
+            RepeatTimes.Run(backend, Number("--repeats", 1000), Number("--frames", 60));
+            return 0;
+        }
+
         if (args.Contains("--ground"))
         {
             GroundTimes.Run(backend, Number("--ground", 1000));
