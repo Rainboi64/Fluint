@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using Fluint.Layer.Ecs;
@@ -72,6 +73,14 @@ internal sealed record ModuleFile(
         {
             return null;
         }
+    }
+
+    /// <summary>The same about code that is part of the program and is in no file.</summary>
+    public static ModuleFile Of(Assembly assembly, string path)
+    {
+        var swap = assembly.GetCustomAttribute<ModuleSwapAttribute>();
+        return new ModuleFile(assembly.GetName().Name!, path, assembly.GetReferencedAssemblies().Select(reference => reference.Name!).ToHashSet(StringComparer.OrdinalIgnoreCase),
+            swap?.Level, swap?.Reason, true);
     }
 
     /// <summary>Whether the DLL carries an assembly attribute of one of these types.</summary>

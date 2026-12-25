@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -72,8 +73,12 @@ public class InstanceManager
     ///     Use exactly these modules instead of scanning the modules folder. For programs that embed Fluint, and
     ///     for tests.
     /// </param>
+    /// <param name="builtIn">
+    ///     Modules that are part of the program itself, besides those in the modules folder. In a page all of them are, so that they are not
+    ///     sent twice.
+    /// </param>
     public InstanceManager(StartupManifest manifest, Action<ModuleManifest> configureModules = null,
-        Action<ModuleCollection> configureServices = null, ModuleManifest modules = null)
+        Action<ModuleCollection> configureServices = null, ModuleManifest modules = null, IReadOnlyCollection<Assembly> builtIn = null)
     {
         _manifest = manifest;
         _options = HotSwapOptions.Parse(manifest.CommandLineArguments);
@@ -97,6 +102,7 @@ public class InstanceManager
         }
 
         Loader = new ModuleLoader(modulesFolder);
+        var included = (builtIn ?? []).Select(Loader.Include).ToArray();
         Collection.AddInstance<IModuleSwapper>(new ModuleSwapper(this));
         var swapped = OpenStore(storage);
 
@@ -106,7 +112,7 @@ public class InstanceManager
         }
 
         var disabledNow = ParseDisabledModules(manifest.CommandLineArguments ?? []).ToArray();
-        Manifest = modules ?? ScanModules(modulesFolder, swapped, _overrides.DisabledAssemblies.Concat(disabledNow));
+        Manifest = modules ?? ScanModules(modulesFolder, included, swapped, _overrides.DisabledAssemblies.Concat(disabledNow));
 
         foreach (var name in _overrides.DisabledAssemblies)
         {
@@ -133,7 +139,7 @@ public class InstanceManager
         // Last, so that a backend switched off by any of the above is not a candidate any more.
         GraphicsBackend = GraphicsBackendSelector.Select(Manifest,
             ParseValues(manifest.CommandLineArguments ?? [], BackendArgument, "a backend name").LastOrDefault(),
-            _baseDirectory);
+            _baseDirectory, Loader);
 
         foreach (var (abstraction, implementation) in _overrides.PreferredImplementations)
         {
@@ -412,17 +418,17 @@ public class InstanceManager
         return session.Active.ToArray();
     }
 
-    private ModuleManifest ScanModules(string modulesFolder, IReadOnlyCollection<KeyValuePair<string, int>> swapped,
+    private ModuleManifest ScanModules(string modulesFolder, IReadOnlyCollection<string> included, IReadOnlyCollection<KeyValuePair<string, int>> swapped,
         IEnumerable<string> disabled)
     {
         var off = new ModuleManifest([]) { InactiveAssemblies = disabled };
-        var paths = new List<string>();
+        var paths = new List<string>(included);
 
         if (Directory.Exists(modulesFolder))
         {
             paths.AddRange(Directory.GetFiles(modulesFolder, "*.dll"));
         }
-        else
+        else if (included.Count == 0)
         {
             ConsoleHelper.WriteWarning(
                 $"The modules folder \"{modulesFolder}\" does not exist, so no modules were found.");
