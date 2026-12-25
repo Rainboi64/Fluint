@@ -41,7 +41,7 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
         yield return map.FormOf(LevelLighting.LampClass) == null ? null
             : Slice(LevelLighting.LampClass, WheelPlace.DownLeft, Text("light", "Light"), () => map.Actions.AddEntity(LevelLighting.LampClass), map.WhyNotWork());
         yield return Shape(map, "create_arch", WheelPlace.Left, Text("arch", "Arch"));
-        yield return Shape(map, "create_wedge", WheelPlace.UpLeft, Text("wedge", "Wedge"));
+        yield return Slice("walk", WheelPlace.UpLeft, map.Walk.IsOnNow ? Text("walk.end", "Stop walking") : Text("walk", "Walk"), map.Walk.Toggle);
     }
 
     private IEnumerable<WheelSlice?> OfObjects(MapController map)

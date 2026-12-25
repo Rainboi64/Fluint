@@ -76,6 +76,23 @@ public class ExportTests
         }
     }
 
+    [Theory]
+    [InlineData("glb")]
+    [InlineData("gltf")]
+    public void EvenShapesAndDividedOnesArriveWhole(string format)
+    {
+        using var level = new Level();
+        foreach (var corners in new[] { 1, 2, 3, 5, 8, 128 })
+        {
+            level.Do($$"""[{"op":"create_prism","name":"a{{corners}}","points":[[0,0,0],[0,0,2],[3,0,2],[3,0,0]],"by":[0,1.3,0],"corners":{{corners}}},{"op":"divide","objects":["@created"],"parts":[4,3,2]}]""");
+        }
+
+        foreach (var node in Read(level, format).LogicalNodes.Where(node => node.Mesh != null))
+        {
+            Assert.Equal(level.Check(node.Name).Volume!.Value, Measure(node).Volume, 3);
+        }
+    }
+
     private static (V3 Min, V3 Max, double Volume) Measure(Node node)
     {
         var (min, max, volume) = (new V3(float.MaxValue), new V3(float.MinValue), 0.0);

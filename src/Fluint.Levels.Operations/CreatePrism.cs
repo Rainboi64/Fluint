@@ -29,6 +29,13 @@ public sealed record CreatePrismRequest
         init;
     }
 
+    [Description("For an even shape, 1 to 128: points are then the four corners of a rectangle, and the outline is the shape with this many corners that fills it, with one side on the line between the first two points. 3 is a triangle, 6 a hexagon, 1 a circle, 2 a lens.")]
+    public int? Corners
+    {
+        get;
+        init;
+    }
+
     [Description("The new object's name, unique in the level. Chosen automatically when left out.")]
     public string? Name
     {
@@ -61,7 +68,7 @@ public sealed class CreatePrism : LevelOperation<CreatePrismRequest>
 
     protected override void Execute(CreatePrismRequest request, IEditContext context)
     {
-        var shape = PulledOutline.Of(request.Points, request.By).ToSolid(request.Material);
+        var shape = PulledOutline.Of(request.Points, request.By, request.Corners).ToSolid(request.Material);
         context.PutInGroup(context.CreateSolid(request.Name, "block", shape), request.Group);
     }
 }

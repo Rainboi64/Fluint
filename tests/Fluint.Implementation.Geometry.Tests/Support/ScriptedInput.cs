@@ -25,10 +25,33 @@ public sealed class ScriptedInput : IInputManager
         set;
     }
 
+    // Where the hand is. Held, the pointer is somewhere else.
+    private Vector2 _hand;
+
     public Vector2 MouseLocation
     {
+        get => HeldAt ?? _hand;
+        set => _hand = value;
+    }
+
+    public Vector2? HeldAt
+    {
         get;
-        set;
+        set
+        {
+            if (value == null && field is { } last)
+            {
+                _hand = LastMouseLocation = last;
+            }
+
+            field = value;
+        }
+    }
+
+    /// <summary>Moves the mouse by some points, wherever it is.</summary>
+    public void Move(Vector2 by)
+    {
+        _hand += by;
     }
 
     public Vector2 LastMouseLocation
@@ -37,7 +60,7 @@ public sealed class ScriptedInput : IInputManager
         private set;
     }
 
-    public Vector2 MouseMovementDelta => MouseLocation - LastMouseLocation;
+    public Vector2 MouseMovementDelta => _hand - LastMouseLocation;
 
     public void Load(IWindowProvider bindingContext)
     {
@@ -82,7 +105,7 @@ public sealed class ScriptedInput : IInputManager
         _previousKeys.UnionWith(_keys);
         _previousButtons.Clear();
         _previousButtons.UnionWith(_buttons);
-        LastMouseLocation = MouseLocation;
+        LastMouseLocation = _hand;
     }
 
     private ButtonState StateOf(Key key) => new(_keys.Contains(key), _previousKeys.Contains(key));

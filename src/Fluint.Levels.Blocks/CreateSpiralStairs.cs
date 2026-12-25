@@ -38,6 +38,7 @@ public sealed record CreateSpiralStairsRequest
         init;
     } = 1.2f;
 
+    [Count(3, 200)]
     [Description("Number of steps, 3 to 200. Chosen for steps of about 0.18 m when left out.")]
     public int? Steps
     {

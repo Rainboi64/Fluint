@@ -40,7 +40,7 @@ public sealed class MapController : IMapContext
     // Fingers that rest for this many seconds have finished; what comes next may be for another view.
     private const double TouchPause = 0.25;
 
-    private readonly Navigation _navigation = new();
+    private readonly Navigation _navigation;
     private readonly ScrollSteps _scroll = new();
     private readonly IMaterialImages? _images;
     private readonly IMaterialScripts? _scripts;
@@ -87,6 +87,7 @@ public sealed class MapController : IMapContext
         ISolidTriangulator triangulator, Func<IEnumerable<IMapTool>> tools, MapKeys? keys = null, IPrefabs? prefabs = null,
         ILocalizationManager? texts = null, IMaterials? materials = null, IMaterialImages? images = null, IMaterialScripts? scripts = null, ISolidRounder? rounder = null)
     {
+        _navigation = new Navigation(this);
         _workspace = workspace;
         _tools = tools;
         _prefabs = prefabs;
@@ -105,6 +106,7 @@ public sealed class MapController : IMapContext
         Texts = texts;
         Edit = new EditMode(this, texts);
         Inside = new InsideGroup(this, texts);
+        Walk = new Walking.WalkMode(this, texts);
         Transform = new KeyTransform(texts);
         Others = new OthersHere(this, texts);
         Drafts = new Drafts(this, prefabs);
@@ -159,6 +161,12 @@ public sealed class MapController : IMapContext
     {
         get;
         set;
+    }
+
+    /// <summary>Going through the 3D view with the keys, in the air or on foot.</summary>
+    public Walking.WalkMode Walk
+    {
+        get;
     }
 
     /// <summary>Working inside of one block.</summary>
@@ -520,9 +528,9 @@ public sealed class MapController : IMapContext
         return Run(() => Editor.Execute(Session, request));
     }
 
-    public EditResult? ExecuteJson(string json)
+    public EditResult? ExecuteJson(string json, string? label = null)
     {
-        return Run(() => Editor.ExecuteJson(Session, json));
+        return Run(() => Editor.ExecuteJson(Session, json, label));
     }
 
     public void Say(string message, bool isProblem = false)
@@ -674,6 +682,8 @@ public sealed class MapController : IMapContext
                 }
             });
             Section?.Draw(painter, true);
+            _navigation.Draw(painter);
+            Walk.Draw(painter);
             return;
         }
 
@@ -690,6 +700,8 @@ public sealed class MapController : IMapContext
             Ask(tool => { tool.Draw(this, painter); return ""; });
         }
 
+        _navigation.Draw(painter);
+        Walk.Draw(painter);
         Inside.Draw(painter); // Last, so that no arrow or handle covers it.
     }
 
@@ -760,6 +772,7 @@ public sealed class MapController : IMapContext
             Transform.Cancel(this); // A command shows other views.
         }
 
+        Walk.Hold(input, IsWaiting || !keyboard ? null : over, time);
         if (IsWaiting)
         {
             (_captured, PointedView, HasPointer, Cursor, Hovered, HoveredElements, MenuView) = (null, null, false, null, StableId.None, [], null);
@@ -811,6 +824,8 @@ public sealed class MapController : IMapContext
         HoveredElements = [];
         (MenuView, LookMenuView) = (null, null);
 
+        Walk.Notice(input, fingers);
+
         // With Command, scrolling always zooms. While flying, the wheel sets the speed.
         var takesScroll = HasPointer && under == View.Id && keyboard && !input.IsCommandHeld() && !_navigation.IsBusy
                           && (Transform.IsRunning || Ask(tool => tool.TakesScroll(this) ? "yes" : "") == "yes");
@@ -825,7 +840,9 @@ public sealed class MapController : IMapContext
         if (!IsDragging || (Transform.IsRunning && Transform.LeavesView))
         {
             var isIn = PointedView != null && (!Transform.IsRunning || under == View.Id);
-            _navigation.Update(State, Session, View, isIn, SelectionBounds?.Center ?? View.Camera.Target, frame, Keys, fingers.IsTouchpadScroll);
+            Walk.Update(View, frame);
+            View = ViewOf(State.ActiveView, pane.Size);
+            _navigation.Update(View, isIn, frame, fingers.IsTouchpadScroll);
             Follow(fingers, input, time, under, pointer, isHeld);
             View = ViewOf(State.ActiveView, pane.Size);
             if (_navigation.WasClicked && Transform.IsRunning)
@@ -943,6 +960,7 @@ public sealed class MapController : IMapContext
         Transform.Cancel(this);
         _activeTool?.Cancel(this);
         _activeTool = null;
+        Walk.Close();
         State.Panes.Clear();
     }
 
@@ -951,6 +969,7 @@ public sealed class MapController : IMapContext
     private void Follow(GestureSnapshot fingers, IInputManager input, double time, string? under, Vector2 pointer, bool isHeld)
     {
         _sinceTouch += time;
+        var isNew = fingers.HasBegun || _sinceTouch > TouchPause;
         if (isHeld)
         {
             _touched = null; // A click stops the inertia.
@@ -961,7 +980,7 @@ public sealed class MapController : IMapContext
             return;
         }
 
-        if (fingers.HasBegun || _sinceTouch > TouchPause)
+        if (isNew)
         {
             _touched = isHeld ? null : under;
         }
@@ -973,7 +992,7 @@ public sealed class MapController : IMapContext
         }
 
         var view = ViewOf(kind, pane.Size);
-        Navigation.Follow(Session, view, pointer - pane.Position, SelectionBounds?.Center ?? view.Camera.Target, fingers, input);
+        _navigation.Follow(view, pointer - pane.Position, fingers, input, isNew);
         if (fingers.IsDoubleTap)
         {
             Actions.Frame();

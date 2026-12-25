@@ -272,7 +272,9 @@ public interface IMapContext
     EditResult? Execute(object request);
 
     /// <summary>Like <see cref="Execute" />, for operations written as JSON.</summary>
-    EditResult? ExecuteJson(string json);
+    /// <param name="json">One operation or a list, see <see cref="ILevelEditor" />.</param>
+    /// <param name="label">What the undo step is called. The name of the operation when it is left out.</param>
+    EditResult? ExecuteJson(string json, string? label = null);
 
     /// <summary>Shows a sentence in the line at the bottom for a few seconds.</summary>
     void Say(string message, bool isProblem = false);

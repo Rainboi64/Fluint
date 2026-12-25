@@ -67,6 +67,9 @@ internal sealed class MapDriver : IDisposable
 
     public ScriptedInput Input { get; } = new();
 
+    /// <summary>How long a frame takes, in seconds.</summary>
+    public double Time { get; set; } = 1 / 60.0;
+
     /// <summary>For the next frame.</summary>
     public GestureSnapshot Fingers { get; set; }
 
@@ -134,7 +137,7 @@ internal sealed class MapDriver : IDisposable
         for (var i = 0; i < count; i++)
         {
             Arrange();
-            Map.Update(Input, 1 / 60.0, Over, true, Fingers);
+            Map.Update(Input, Time, Over, true, Fingers);
             Fingers = default;
             Input.NextFrame();
             Input.MouseScrollDelta = Vector2.Zero;

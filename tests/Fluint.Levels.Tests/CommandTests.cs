@@ -594,6 +594,26 @@ public sealed class CommandTests : IDisposable
         Assert.False(_host.Workspace.Map.Views["3"].ShowsHidden);
     }
 
+    [Fact]
+    public void AnAgentLetsThePersonWalk_AndSetsHowLargeTheyAre()
+    {
+        Do("level-new");
+        var map = _host.Workspace.Map;
+        map.IsOpen = true;
+        var view = map.FindView("3d")!;
+        Assert.Contains("Nobody walks", Text("map-walk"));
+        Do("map-walk", new { mode = "Flying" });
+        Assert.Equal(MapWalk.Flying, map.Walks[view]);
+        Do("map-walk", new { mode = "OnFoot", eyes = 1.2, step = 0.2 });
+        Assert.Equal((MapWalk.OnFoot, 1.2f, 0.2f, 1.1f), (map.Walks[view], map.Walker.Eyes, map.Walker.StepHeight, map.Walker.JumpHeight));
+        Assert.Contains("on foot", Text("map-walk")); // Asking changes nothing.
+        Assert.Contains("cannot be", Fail("map-walk", new { eyes = 90 }));
+        Assert.Contains("flat", Fail("map-walk", new { view = "top", mode = "Flying" }));
+        Assert.Equal(1.2f, map.Walker.Eyes);
+        Do("map-walk", new { mode = "Off" });
+        Assert.Empty(map.Walks);
+    }
+
     private string Text(string command)
     {
         return Call(command).Message;

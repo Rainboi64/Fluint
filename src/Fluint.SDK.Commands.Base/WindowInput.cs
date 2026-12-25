@@ -218,6 +218,7 @@ public sealed class WindowInput(IInputScript script = null) : Command<WindowInpu
                 "esc" => Key.Escape,
                 "[" => Key.LeftBracket,
                 "]" => Key.RightBracket,
+                "`" => Key.GraveAccent,
                 _ => Enum.TryParse<Key>(name, true, out var key) ? key : throw new FormatException($"There is no key \"{name}\".")
             });
         }

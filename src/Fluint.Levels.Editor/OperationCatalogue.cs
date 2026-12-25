@@ -152,7 +152,7 @@ internal static class OperationCatalogue
                     property.GetCustomAttribute<DescriptionAttribute>()?.Description ?? "",
                     element.IsEnum
                         ? Enum.GetNames(element).Select(JsonNamingPolicy.SnakeCaseLower.ConvertName).ToList()
-                        : null);
+                        : null) { Count = property.GetCustomAttribute<CountAttribute>() is { } count ? (count.Least, count.Most) : null };
             }).ToList();
     }
 
