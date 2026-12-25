@@ -78,9 +78,10 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
         var inside = found.SelectMany(document.AllMembersOf).ToHashSet();
         var chosen = found.Where(entity => !inside.Contains(entity)).ToList();
         context.RefusePieces(chosen);
-        // A copy is one thing already, so it needs no group around its parts.
+        // A copy is one thing already, so it needs no group around its parts. Only the group knows when they fall as one piece.
         var group = chosen is [var only] && document.KindOf(only) == LevelObjectKind.Group ? only : (Entity?)null;
-        var all = chosen.SelectMany(entity => document.AllMembersOf(entity).Prepend(entity)).Where(entity => entity != group).ToList();
+        var isPiece = group is { } whole && HoldsTogether(document, whole);
+        var all = chosen.SelectMany(entity => document.AllMembersOf(entity).Prepend(entity)).Where(entity => isPiece || entity != group).ToList();
         if (all.Find(entity => document.KindOf(entity) == LevelObjectKind.Surface) is { IsNull: false } surface)
         {
             throw new LevelEditException("not_groupable", $"{document.NameOf(surface)} is a surface and cannot be in a prefab, because its grid belongs to this level.", "Leave it out.");
@@ -140,6 +141,12 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
         }
     }
 
+    // Whether a loose group has several members that fall because of its mark, and together.
+    private static bool HoldsTogether(LevelDocument document, Entity group)
+    {
+        return document.Registry.TryGet<Loose>(group, out var mark) && !mark.Apart && document.MembersOf(group).Count(member => document.MarkFor(member, mark) != null) > 1;
+    }
+
     private void Save(LevelDocument prefab, string path)
     {
         try
@@ -180,8 +187,8 @@ public sealed class MakePrefab(ILevelDocuments documents, IPrefabs prefabs) : Le
             }
         }
 
-        // The group is not in the file, and with it the mark would be lost.
-        if (group is { } loose && document.Registry.TryGet<Loose>(loose, out var mark))
+        // When the group is not in the file, the mark would be lost with it.
+        if (group is { } loose && !objects.Contains(loose) && document.Registry.TryGet<Loose>(loose, out var mark))
         {
             foreach (var entity in objects.Where(entity => document.GroupOf(entity) == loose))
             {

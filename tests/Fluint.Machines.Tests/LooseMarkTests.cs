@@ -93,6 +93,40 @@ public class LooseMarkTests
     }
 
     [Fact]
+    public void APrefabOfOnePiece_StaysOnePiece()
+    {
+        using var host = Built();
+        host.Do("""[{"op": "set_loose", "objects": ["g"], "apart": false}, {"op": "make_prefab", "objects": ["g"], "prefab": "pair"}]""");
+        Assert.Equal(("g", 1), (Marks(host), Things(host)));
+        var prefab = host.Packet.GetSingleton<ILevelDocuments>().Open("prefabs/pair.prefab");
+        Assert.Equal(1, host.Loose.Inspect(prefab).Things);
+        Assert.Equal(["a", "b", "g"], prefab.Objects().Select(prefab.NameOf).Order());
+
+        // Taken out of the prefab again it is as it was, and not a group in a group.
+        host.Do("""{"op": "place_copy", "prefab": "pair", "position": [0, 2, 5], "name": "second"}""");
+        host.Do("""{"op": "detach_copy", "objects": ["second"]}""");
+        Assert.Equal(("g, second", 2), (Marks(host), Things(host)));
+        Assert.Equal(["second.a", "second.b"], host.Level.MembersOf(host.Find("second")).Select(host.Level.NameOf).Order());
+
+        // A copy that is not loose stands still, whatever its prefab says, but its parts fall as one piece when it is detached.
+        host.Do("""[{"op": "place_copy", "prefab": "pair", "position": [0, 2, 9], "name": "third"}, {"op": "set_loose", "objects": ["third"], "loose": false}]""");
+        Assert.Equal(2, Things(host));
+        host.Do("""{"op": "detach_copy", "objects": ["third"]}""");
+        Assert.Equal(3, Things(host));
+    }
+
+    [Fact]
+    public void WhatHasAMarkOfItsOwnInALooseGroup_StaysAPieceOfItsOwnInThePrefab()
+    {
+        using var host = Built();
+        host.Block("c", 2, 5);
+        host.Do("""[{"op": "group", "objects": ["a", "b", "c"], "name": "all"}, {"op": "set_loose", "objects": ["c", "all"]}, {"op": "set_loose", "objects": ["g"], "loose": false}]""");
+        Assert.Equal(2, Things(host));
+        host.Do("""{"op": "make_prefab", "objects": ["all"], "prefab": "all"}""");
+        Assert.Equal(2, host.Loose.Inspect(host.Packet.GetSingleton<ILevelDocuments>().Open("prefabs/all.prefab")).Things);
+    }
+
+    [Fact]
     public void TheNearestMarkCounts()
     {
         using var host = Built();
