@@ -617,6 +617,7 @@ internal sealed class BodyCompiler
             ScriptOperation.Place => Static(nameof(ScriptMath.Place), inputs),
             ScriptOperation.PartsOfColor or ScriptOperation.PartsOfPlace => Static(nameof(ScriptMath.Parts), inputs),
             ScriptOperation.Distance => Static(nameof(ScriptMath.Distance), inputs),
+            ScriptOperation.Image => Call(_frame, nameof(ScriptFrame.ImageAt), inputs),
             _ => throw new InvalidOperationException($"{box.Operation} does not only calculate.")
         };
     }

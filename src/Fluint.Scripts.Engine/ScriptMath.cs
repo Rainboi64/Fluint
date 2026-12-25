@@ -8,6 +8,7 @@ using System;
 using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Flows;
+using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
@@ -133,6 +134,27 @@ internal static class ScriptMath
             h = (h ^ (h >> 12)) * 0x297A2D39u;
             h ^= h >> 15;
             return h * (1.0 / 4294967296.0);
+        }
+    }
+
+    /// <param name="image">The picture. Its first row is at the top.</param>
+    /// <param name="across">1 is the picture once, to the right.</param>
+    /// <param name="up">1 is the picture once.</param>
+    public static ScriptColor Image(ImagePixels image, double across, double up)
+    {
+        var (x, y) = ((across - Math.Floor(across)) * image.Width - 0.5, (Math.Ceiling(up) - up) * image.Height - 0.5);
+        var (left, top) = ((int)Math.Floor(x), (int)Math.Floor(y));
+        return new ScriptColor(Part(0), Part(1), Part(2));
+
+        float Part(int color)
+        {
+            var shown = Mix(Mix(At(left, top), At(left + 1, top), x - left), Mix(At(left, top + 1), At(left + 1, top + 1), x - left), y - top) / 255;
+            return (float)(shown <= 0.04045 ? shown / 12.92 : Math.Pow((shown + 0.055) / 1.055, 2.4));
+
+            double At(int column, int row)
+            {
+                return image.Data[((row + image.Height) % image.Height * image.Width + (column + image.Width) % image.Width) * 4 + color];
+            }
         }
     }
 

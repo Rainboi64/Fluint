@@ -69,6 +69,11 @@ internal sealed class ScriptCompiler
     {
         var compiler = new ScriptCompiler(script);
         var events = script.Events.Select(compiler.Compile).ToList();
+        if (script.Surface >= 0)
+        {
+            compiler.FunctionFor(new FunctionUse(script.Surface, ScriptEach.Once, false)); // The first one, because there are no events.
+        }
+
         var functions = new List<Delegate>();
         while (functions.Count < compiler._functions.Count)
         {

@@ -35,7 +35,8 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
     public CheckedScript? Run(out IReadOnlyList<FlowProblem> problems)
     {
         problems = _problems;
-        var unit = new Unit(path, script, "");
+        var isSurface = ScriptSurfaces.IsSurface(script);
+        var unit = new Unit(path, isSurface ? WithPoint(script) : script, "");
         _units.Add(path, unit);
         AddVariables(unit, true);
         Look(unit);
@@ -43,6 +44,8 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         {
             FunctionOf(unit, function.Name);
         }
+
+        var surface = isSurface ? FunctionOf(unit, ScriptSurfaces.Function) : -1;
 
         var events = new List<CheckedEvent>();
         foreach (var box in unit.In("").Values.Where(box => box.Method?.Event != null))
@@ -55,7 +58,12 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
         BuildFunctions();
         SayWhatNeverRuns(unit);
-        if (events.Count == 0 && script.Functions.Length == 0)
+        if (isSurface && events.Count > 0)
+        {
+            Say(events[0].Name, "A script is either a material or something that happens, and this one has a surface.", "Take the events or the surface into a script of its own.");
+        }
+
+        if (events.Count == 0 && script.Functions.Length == 0 && !isSurface)
         {
             Say("", "Nothing starts it.", "It needs an event, such as \"start\", \"beat\" or \"every-cell\".", false);
         }
@@ -76,11 +84,33 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             Follow(one, functions);
         }
 
+        if (isSurface)
+        {
+            FollowSurface(functions, surface);
+        }
+
         return HasErrors ? null : new CheckedScript
         {
             Path = path, Beat = script.Beat, Grid = script.Grid is { } grid ? grid with { Layers = LayersOf(_variables) } : null, Variables = [.. _variables], Functions = functions,
-            Events = [.. events.OrderBy(one => one.Name, StringComparer.Ordinal)]
+            Events = [.. events.OrderBy(one => one.Name, StringComparer.Ordinal)], Surface = surface
         };
+    }
+
+    // A surface that is the same everywhere does not need to know where it is.
+    private static ScriptDocument WithPoint(ScriptDocument script)
+    {
+        if (script.Boxes.Any(box => box is { Kind: ScriptKinds.Point, In: "" }))
+        {
+            return script;
+        }
+
+        var name = ScriptKinds.Point;
+        while (script.Boxes.Any(box => box.Name == name && box.In.Length == 0))
+        {
+            name += "_";
+        }
+
+        return script with { Boxes = script.Boxes.Add(new ScriptBox(name, "", ScriptKinds.Point, PropertyMap.Empty, [], [], default)) };
     }
 
     /// <summary>The layers that the grid needs for the variables of a script.</summary>
@@ -200,14 +230,17 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             return index;
         }
 
-        if (unit.Script.Functions.FirstOrDefault(function => function.Name == name) is not { } found)
+        var isSurface = name == ScriptSurfaces.Function;
+        var found = isSurface ? new ScriptFunction(name, ScriptSurfaces.Takes, [.. ScriptSurfaces.Gives.Select(input => new ScriptPin(input.Name, input.Type, input.Default, input.About))])
+            : unit.Script.Functions.FirstOrDefault(function => function.Name == name);
+        if (found == null)
         {
             return -1;
         }
 
         var label = unit.Prefix + name;
         var built = new BuiltFunction(unit, found) { Takes = PinsOf(label, found.Takes), Gives = PinsOf(label, found.Gives) };
-        built.OnlyCalculates = unit.Script.Boxes.FirstOrDefault(box => box.In == name && box.Kind == ScriptKinds.Function) is not { Then.IsEmpty: false };
+        built.OnlyCalculates = unit.Script.Boxes.FirstOrDefault(box => box.In == name && box.Kind == (isSurface ? ScriptKinds.Point : ScriptKinds.Function)) is not { Then.IsEmpty: false };
         if (found.Takes.Length > 12 || found.Gives.Length > 7)
         {
             Say(label, "A function takes at most 12 things and gives at most 7.", "Put some of them into a list.");
@@ -245,6 +278,15 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             var boxes = function.Unit.In(function.Function.Name).Values;
             var entries = boxes.Where(box => box.Kind == CheckedKind.Function).ToList();
             var returns = boxes.Where(box => box.Kind == CheckedKind.Return).ToList();
+            var isSurface = function.Function.Name == ScriptSurfaces.Function;
+            if (isSurface && (entries.Count != 1 || returns.Count == 0 || (function.OnlyCalculates && returns.Count != 1)))
+            {
+                var many = entries.Count > 1 ? entries[1] : returns.Count > 1 ? returns[1] : null;
+                Say(many?.Label ?? entries.FirstOrDefault()?.Label ?? label, entries.Count > 1 ? $"There is more than one box \"{ScriptKinds.Point}\"." : many != null ? $"There is more than one box \"{ScriptKinds.Surface}\", but no order."
+                    : $"It begins at a point, but nothing says what it looks like there.", many != null ? "Take one of them away, or let a white wire lead from the point to one of them each time." : $"Add a box \"{ScriptKinds.Surface}\".");
+                continue;
+            }
+
             if (entries.Count != 1)
             {
                 Say(label, entries.Count == 0 ? "The function has no beginning." : "The function has more than one beginning.", "It needs one box \"function\".");
@@ -360,6 +402,16 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         {
             RecognizeEnd(box, kind == ScriptKinds.Function);
         }
+        else if (kind is ScriptKinds.Point or ScriptKinds.Surface)
+        {
+            if (box.Box.In.Length > 0)
+            {
+                Say(box.Label, $"\"{kind}\" cannot be in a function.", "A function takes what it needs, and gives something back.");
+                return;
+            }
+
+            RecognizeEnd(box, kind == ScriptKinds.Point);
+        }
         else if (kind.StartsWith(ScriptKinds.Call, StringComparison.Ordinal))
         {
             RecognizeCall(box, box.Unit, kind[ScriptKinds.Call.Length..]);
@@ -383,7 +435,8 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
     private void RecognizeEnd(BoxState box, bool isBeginning)
     {
-        var index = FunctionOf(box.Unit, box.Box.In);
+        var isSurface = box.Box.Kind is ScriptKinds.Point or ScriptKinds.Surface;
+        var index = isSurface || box.Box.In.Length > 0 ? FunctionOf(box.Unit, box.Box.In) : -1;
         if (index < 0)
         {
             Say(box.Label, $"\"{box.Box.Kind}\" belongs into a function.", "Say in which with \"in\".");
@@ -392,7 +445,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
         var function = _functions[index];
         box.Kind = isBeginning ? CheckedKind.Function : CheckedKind.Return;
-        box.SetPins(isBeginning ? [] : [.. function.Function.Gives.Select(pin => new ScriptInput(pin.Name, pin.Type, pin.About) { IsNeeded = true })], isBeginning ? function.Function.Takes : [],
+        box.SetPins(isBeginning ? [] : isSurface ? ScriptSurfaces.Gives : [.. function.Function.Gives.Select(pin => new ScriptInput(pin.Name, pin.Type, pin.About) { IsNeeded = true })], isBeginning ? function.Function.Takes : [],
             isBeginning ? [""] : [], !isBeginning && !function.OnlyCalculates);
     }
 
@@ -969,8 +1022,50 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         }
     }
 
+    /// <summary>What a surface may do: it is calculated for every point by itself, and nobody knows how often.</summary>
+    private void FollowSurface(ImmutableArray<CheckedFunction> functions, int surface)
+    {
+        var seen = new HashSet<int> { surface };
+        var waiting = new Queue<int>(seen);
+        while (waiting.TryDequeue(out var index))
+        {
+            foreach (var box in functions[index].Body.Boxes)
+            {
+                if (box.Inputs.FirstOrDefault(input => IsOwn(input.Value)) is { } own)
+                {
+                    Say(box.Label, $"It does not say which {own.Value.Type}, and a surface is not calculated for one.");
+                }
+
+                if (box.Kind is CheckedKind.Set or CheckedKind.Increase && _variables[box.Variable].Per != ScriptPer.Run)
+                {
+                    Say(box.Label, "A surface is calculated for every point by itself, so it cannot change something that all of them have.", "A variable with \"per\":\"run\" can be changed.");
+                }
+
+                if (box is { Kind: CheckedKind.Operation, Operation: ScriptOperation.Chance or ScriptOperation.Random })
+                {
+                    Say(box.Label, "There is no chance in a surface: the same point has to look the same every time.", "\"noise\" gives every place its own number.");
+                }
+
+                if (box is { Kind: CheckedKind.Operation, Operation: ScriptOperation.Image } && box.Inputs[0].Value is not CheckedValue.Typed { Value: string { Length: > 0 } })
+                {
+                    Say(box.Label, "The file of a picture has to be typed, because it is read before.", "Set \"file\" to something like \"textures/wood.png\".");
+                }
+
+                if (box.Kind == CheckedKind.Call && seen.Add(box.Function))
+                {
+                    waiting.Enqueue(box.Function);
+                }
+            }
+        }
+    }
+
     private void Follow(CheckedEvent one, CheckedBox box)
     {
+        if (box is { Kind: CheckedKind.Operation, Operation: ScriptOperation.Image })
+        {
+            Say(box.Label, "Only a surface can look into a picture.", $"A script with a box \"{ScriptKinds.Surface}\" is a material.");
+        }
+
         foreach (var input in box.Inputs)
         {
             if (IsOwn(input.Value) && one.Each != (input.Value.Type == ScriptTypes.Cell ? ScriptEach.Cell : ScriptEach.Block))
