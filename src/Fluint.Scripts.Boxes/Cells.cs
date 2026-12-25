@@ -19,14 +19,14 @@ public sealed class Cells : IScriptBoxes
     private const string Which = "Whether those count that only share a corner or an edge, or just those at its sides.";
     private const string Within = "How many cells away they may be.";
 
-    [ScriptBox("any-cell-beside", "Whether a cell beside this one has something.")]
+    [ScriptBox("any-cell-beside", "Whether a cell beside this one has something.", Title = "Any cell beside it")]
     public static bool AnyBeside([Value("A variable that every cell has: something is any number but 0, or true.")] ScriptCells<double> has, ScriptCell cell,
         [Value(Within, Min = 1, Max = 16)] int within = 1, [Value(Which)] FlowNeighbours which = FlowNeighbours.All)
     {
         return has.Around(cell, FlowAround.Count, which, within) != 0;
     }
 
-    [ScriptBox("count-cells-beside", "How many cells beside this one have something.", Output = "count")]
+    [ScriptBox("count-cells-beside", "How many cells beside this one have something.", Output = "count", Title = "Count cells beside it")]
     public static int CountBeside([Value("A variable that every cell has: something is any number but 0, or true.")] ScriptCells<double> has, ScriptCell cell,
         [Value(Within, Min = 1, Max = 16)] int within = 1, [Value(Which)] FlowNeighbours which = FlowNeighbours.All)
     {

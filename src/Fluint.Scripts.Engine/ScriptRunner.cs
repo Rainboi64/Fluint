@@ -101,6 +101,12 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
         }
     }
 
+    public ScriptReading Read(string path, ScriptDocument script)
+    {
+        ArgumentNullException.ThrowIfNull(script);
+        return _scripts.Read(path, script, _scripts.LimitsOf(null));
+    }
+
     public FlowStatus Start(LevelSession session, FlowStart start, ScriptDocument? script = null)
     {
         ArgumentNullException.ThrowIfNull(start);

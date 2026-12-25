@@ -28,6 +28,9 @@ public interface IScriptRunner : IModule
     /// <summary>The same for one that is not saved.</summary>
     IReadOnlyList<FlowProblem> Check(string path, ScriptDocument script);
 
+    /// <summary>The same for one that is being drawn, with the pins of its boxes. It does not try to grow it, so it is fast enough after every change.</summary>
+    ScriptReading Read(string path, ScriptDocument script);
+
     /// <param name="session">Who starts it.</param>
     /// <param name="start">How, and with which settings.</param>
     /// <param name="script">The script itself, when it is not saved. Otherwise it is read from the path in <paramref name="start" />.</param>

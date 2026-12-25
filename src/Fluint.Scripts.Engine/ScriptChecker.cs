@@ -36,4 +36,24 @@ public sealed class ScriptChecker(ModulePacket packet) : IScriptChecker
         ArgumentNullException.ThrowIfNull(limits);
         return new Checking(_methods.Value, path, script, load, limits).Run(out problems);
     }
+
+    public ScriptReading Read(string path, ScriptDocument script, Func<string, ScriptDocument> load, FlowLimits limits)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        ArgumentNullException.ThrowIfNull(script);
+        ArgumentNullException.ThrowIfNull(load);
+        ArgumentNullException.ThrowIfNull(limits);
+        var checking = new Checking(_methods.Value, path, script, load, limits);
+        IReadOnlyList<FlowProblem> problems;
+        try
+        {
+            checking.Run(out problems);
+        }
+        catch (InsufficientExecutionStackException)
+        {
+            problems = [new FlowProblem("", "Its boxes go too deep into each other.", "Put some of them into a function, or keep a value in a variable.")];
+        }
+
+        return new ScriptReading(problems.ToArray(), checking.Pins());
+    }
 }

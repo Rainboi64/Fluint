@@ -329,4 +329,7 @@ public interface IScriptChecker : IModule
     /// <param name="problems">Everything that is wrong with it.</param>
     /// <returns>Null when there is an error.</returns>
     CheckedScript? Check(string path, ScriptDocument script, Func<string, ScriptDocument> load, FlowLimits limits, out IReadOnlyList<FlowProblem> problems);
+
+    /// <summary>What is known about a script that is still being drawn: what is wrong, and which pins every box has. It takes the same work as a check.</summary>
+    ScriptReading Read(string path, ScriptDocument script, Func<string, ScriptDocument> load, FlowLimits limits);
 }

@@ -21,38 +21,38 @@ public sealed class Events : IScriptBoxes
     // As often as time in a run can tell apart.
     private const double Shortest = 0.000001;
 
-    [ScriptEvent("start", "Once, when the script starts.")]
+    [ScriptEvent("start", "Once, when the script starts.", Title = "At the start")]
     public static double? Start(ScriptClock clock)
     {
         return clock.Once;
     }
 
-    [ScriptEvent("beat", "Again and again.", Repeats = true)]
-    public static double? Beat(ScriptClock clock, [Value(Seconds, Min = 0)] double every = 0)
+    [ScriptEvent("beat", "Again and again.", Repeats = true, Title = "Each beat")]
+    public static double? Beat(ScriptClock clock, [Value(Seconds, Min = 0, Unit = "s")] double every = 0)
     {
         return Again(clock, every);
     }
 
-    [ScriptEvent("every-cell-at-start", "Once for every cell of the grid, when the script starts.", Each = ScriptEach.Cell)]
+    [ScriptEvent("every-cell-at-start", "Once for every cell of the grid, when the script starts.", Each = ScriptEach.Cell, Title = "Every cell, at the start")]
     public static double? EveryCellAtStart(ScriptClock clock)
     {
         return clock.Once;
     }
 
-    [ScriptEvent("every-cell", "Again and again for every cell of the grid. All of them see what was before, and change together.", Each = ScriptEach.Cell, Repeats = true)]
-    public static double? EveryCell(ScriptClock clock, [Value(Seconds, Min = 0)] double every = 0)
+    [ScriptEvent("every-cell", "Again and again for every cell of the grid. All of them see what was before, and change together.", Each = ScriptEach.Cell, Repeats = true, Title = "Every cell, each beat")]
+    public static double? EveryCell(ScriptClock clock, [Value(Seconds, Min = 0, Unit = "s")] double every = 0)
     {
         return Again(clock, every);
     }
 
-    [ScriptEvent("every-block-at-start", "Once for every object of the level, when the script starts.", Each = ScriptEach.Block)]
+    [ScriptEvent("every-block-at-start", "Once for every object of the level, when the script starts.", Each = ScriptEach.Block, Title = "Every block, at the start")]
     public static double? EveryBlockAtStart(ScriptClock clock)
     {
         return clock.Once;
     }
 
-    [ScriptEvent("every-block", "Again and again for every object of the level. All of them see what was before, and change together.", Each = ScriptEach.Block, Repeats = true)]
-    public static double? EveryBlock(ScriptClock clock, [Value(Seconds, Min = 0)] double every = 0)
+    [ScriptEvent("every-block", "Again and again for every object of the level. All of them see what was before, and change together.", Each = ScriptEach.Block, Repeats = true, Title = "Every block, each beat")]
+    public static double? EveryBlock(ScriptClock clock, [Value(Seconds, Min = 0, Unit = "s")] double every = 0)
     {
         return Again(clock, every);
     }
