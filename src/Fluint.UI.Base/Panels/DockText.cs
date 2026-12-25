@@ -11,11 +11,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using Fluint.Layer.UI.Panels;
-using ImGuiNET;
 
 namespace Fluint.UI.Base.Panels;
 
@@ -30,13 +28,6 @@ internal sealed partial class DockText
     public const uint Space = 0x0F100000;
 
     private const string Prefix = "###panel/";
-
-    // ImGui marks the front tab with a hash of its name.
-    private readonly HashFunction _hash = Marshal.GetDelegateForFunctionPointer<HashFunction>(
-        NativeLibrary.GetExport(NativeLibrary.Load("cimgui", typeof(ImGui).Assembly, null), "igImHashStr"));
-
-    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate uint HashFunction(byte[] text, nuint length, uint seed);
 
     /// <summary>What ImGui has to call the window of a panel. Everything before ### can change without it being another window.</summary>
     public static string WindowOf(string panel, string title)
@@ -189,15 +180,10 @@ internal sealed partial class DockText
         }
     }
 
-    private uint TabOf(string panel)
+    // ImGui marks the front tab with a hash of its name.
+    private static uint TabOf(string panel)
     {
-        return Hash("#TAB", Hash(Prefix + panel, 0));
-
-        uint Hash(string text, uint seed)
-        {
-            var bytes = Encoding.UTF8.GetBytes(text);
-            return _hash(bytes, (nuint)bytes.Length, seed);
-        }
+        return Internals.Hash("#TAB", Internals.Hash(Prefix + panel, 0));
     }
 
     private static (PanelTabs? Tabs, float Space) Largest(PanelArea area, Vector2 size)

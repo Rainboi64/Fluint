@@ -206,7 +206,7 @@ internal sealed class PlaceMenu(PanelLayout layout, IPanelHost host, ITheme them
                 Item($"{line.Label}###{line.Id}", () => memory!.PlaceChoice = line.Id, line.IsChosen, line.IsEnabled);
                 if (line.Hint != null && ImGui.IsItemHovered(ImGuiHoveredFlags.DelayNormal | ImGuiHoveredFlags.AllowWhenDisabled))
                 {
-                    ImGui.SetTooltip(line.Hint);
+                    PanelDrawing.Tooltip(line.Hint);
                 }
             }
 
@@ -274,7 +274,7 @@ internal sealed class PlaceMenu(PanelLayout layout, IPanelHost host, ITheme them
         if (isHot)
         {
             list.AddRectFilled(min, max, ImGuiTheme.PackedColorOf(values[ThemeColor.Hover]), values[ThemeSize.FrameRounding].X);
-            ImGui.SetTooltip(isAlone ? Text("panel.place.back", "Bring everything back") : Text("panel.place.alone", "Fill the space of the views"));
+            PanelDrawing.Tooltip(isAlone ? Text("panel.place.back", "Bring everything back") : Text("panel.place.alone", "Fill the space of the views"));
         }
 
         PanelDrawing.Icon(list, isAlone ? Smaller : Larger, (min + max) / 2, ImGuiTheme.PackedColorOf(values[isHot ? ThemeColor.Text : ThemeColor.Muted]), side * 0.5f);

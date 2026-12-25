@@ -16,6 +16,17 @@ namespace Fluint.UI.Base.Panels;
 
 internal static class PanelDrawing
 {
+    /// <summary>
+    ///     What is under the mouse, beside it. Instead of <c>ImGui.SetTooltip</c>, which takes its text as a pattern with any number of values: a page cannot call
+    ///     such functions of C, and a percent sign in a hint would be read as one.
+    /// </summary>
+    public static void Tooltip(string text)
+    {
+        ImGui.BeginTooltip();
+        ImGui.TextUnformatted(text);
+        ImGui.EndTooltip();
+    }
+
     /// <summary>A small open arrow: down for what is open or opens a list, and to the right for what is closed.</summary>
     /// <param name="list">What to draw into.</param>
     /// <param name="center">The middle of it.</param>
