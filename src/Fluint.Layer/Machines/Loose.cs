@@ -16,7 +16,8 @@ namespace Fluint.Layer.Machines;
 ///     still and is what loose things fall on.
 /// </summary>
 /// <remarks>
-///     <para>The nearest mark counts: a loose cup in a loose cupboard is a thing of its own. What a joint moves goes where its joint says.</para>
+///     <para>The nearest mark counts: a loose cup in a loose cupboard is a thing of its own.</para>
+///     <para>What a joint moves falls only as its joint lets it, such as a pendulum. Then everything that is joined with it feels its weight too.</para>
 ///     <para>How heavy something is, how it slides and how it bounces are values of its material, see <see cref="Levels.Materials.MaterialMatter" />.</para>
 /// </remarks>
 /// <param name="Apart">For a group: its objects are not held together, and each falls for itself.</param>

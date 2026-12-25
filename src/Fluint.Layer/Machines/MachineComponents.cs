@@ -6,6 +6,7 @@
 
 #nullable enable
 
+using System.Text.Json.Serialization;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Values;
@@ -59,10 +60,25 @@ public readonly record struct JointLimits(
     [property: Value("The most it goes to: degrees for a hinge, metres for a slider.", Step = 1)] float Most);
 
 /// <summary>Moves a hinge or a slider while the machine runs.</summary>
+/// <remarks>
+///     With a <paramref name="Strongest" /> force the whole machine feels its weight, and the motor becomes slower when it has too much to do. It never runs backwards:
+///     what is too heavy for it stands still.
+/// </remarks>
 /// <param name="Speed">Turns per minute for a hinge, metres per second for a slider. Negative for the other way.</param>
+/// <param name="Strongest">The most it can give: the turning force in N·m of a hinge, the force in N of a slider. 0 is as much as it takes, so that it always keeps its speed.</param>
 [Component("fluint.motor")]
 public readonly record struct Motor(
-    [property: Value("Turns per minute for a hinge, metres per second for a slider. Negative for the other way.", Step = 1)] float Speed);
+    [property: Value("Turns per minute for a hinge, metres per second for a slider. Negative for the other way.", Step = 1)] float Speed,
+    [property: Value("The most it can give: N·m for a hinge, N for a slider. With more to do it becomes slower or stands still. 0 is as much as it takes.", Title = "Strongest", Min = 0, Step = 1)]
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] float Strongest = 0);
+
+/// <summary>What holds a hinge or a slider back when it moves. It only matters where the machine feels its weight.</summary>
+/// <param name="Friction">Always the same, and what it takes to begin to move: N·m for a hinge, N for a slider.</param>
+/// <param name="Damping">Grows with the speed: N·m for each turn per minute, or N for each metre per second.</param>
+[Component("fluint.joint_resistance")]
+public readonly record struct JointResistance(
+    [property: Value("Always the same against the movement, and what it takes to begin to move.", Min = 0, Step = 1)] float Friction,
+    [property: Value("Grows with the speed, like in oil.", Min = 0, Step = 0.1)] float Damping);
 
 /// <summary>The gears of a joint. The position of the joint is the middle of the part's gear.</summary>
 /// <param name="Teeth">Of the part's gear.</param>

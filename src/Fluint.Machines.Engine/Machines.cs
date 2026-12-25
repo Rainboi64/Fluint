@@ -17,7 +17,7 @@ using Fluint.Layer.Mathematics;
 namespace Fluint.Machines.Engine;
 
 /// <summary>Keeps one <see cref="MachineRun" /> per open level.</summary>
-public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null, IRoundEdges? edges = null) : IMachines
+public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null, IRoundEdges? edges = null, IMatter? matter = null) : IMachines
 {
     private readonly ConditionalWeakTable<LevelDocument, MachineRun> _runs = [];
 
@@ -62,6 +62,16 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
     public string? Step(LevelDocument document, long step)
     {
         return RunOf(document).Advance(step);
+    }
+
+    public string? StepTogether(LevelDocument document, Touching touching)
+    {
+        return RunOf(document).StepTogether(touching);
+    }
+
+    public string? Finish(LevelDocument document, long step)
+    {
+        return RunOf(document).Finish(step);
     }
 
     public void Show(LevelDocument document)
@@ -147,6 +157,12 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
                 [.. plan.Joints.Where(joint => joint.Used is { } used && one.Joints.Contains(used)).Select(joint => joint.Id)])));
         }
 
+        foreach (var (_, link, mechanism) in plan.Parts.Where(part => plan.Weighed.Contains(part.Mechanism) && plan.WeightOf(part.Link).Kilograms <= 0))
+        {
+            var own = plan.Joints.Where(joint => joint.Mechanism == mechanism && joint.Used is { } used && used.Part == link).ToList();
+            problems.Add(new MachineProblem("no_weight", $"{own.FirstOrDefault()?.PartName ?? "Something"} is open or as thin as nothing, so it has no weight in a machine that feels its weight.", [.. own.Select(joint => joint.Id)]));
+        }
+
         if (edges != null)
         {
             problems.AddRange(GearCheck.Look(document, plan, edges));
@@ -164,7 +180,7 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
 
     private MachineRun RunOf(LevelDocument document)
     {
-        return _runs.GetValue(document, static key => new MachineRun(key));
+        return _runs.GetValue(document, key => new MachineRun(key, matter));
     }
 
     private static PlannedJoint Find(LevelDocument document, MachineRun run, StableId id)
@@ -179,9 +195,7 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         var speeds = new Dictionary<Mechanism, double[]>();
         foreach (var mechanism in run.Plan.Mechanisms.Where(mechanism => only == null || mechanism == only))
         {
-            var own = new double[mechanism.Ways.Length];
-            mechanism.Speeds(run.SpeedsNow(mechanism), own);
-            speeds.Add(mechanism, own);
+            speeds.Add(mechanism, run.SpeedsNow(mechanism));
         }
 
         return speeds;
@@ -194,6 +208,14 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         var (value, speed) = joint.Joint.Kind == JointKind.Slider ? (1.0, 1.0) : (180 / Math.PI, 60 / Math.Tau);
         var now = joint is { Used: { } used, Mechanism: { } mechanism } && speeds.TryGetValue(mechanism, out var own) ? mechanism.SpeedOf(used, own) : 0;
         return new JointReading(joint.Id, joint.Name, joint.Joint.Kind, joint.PartName, joint.Joint.On.IsNone ? null : joint.OnName,
-            isMovable ? state.Value * value : null, isMovable ? now * speed : null, (state.IsSet ? state.Speed : joint.Motor) * speed);
+            isMovable ? state.Value * value : null, isMovable ? now * speed : null, (state.IsSet ? state.Speed : joint.Motor) * speed)
+        {
+            FeelsWeight = joint.Mechanism is { } its && run.Plan.Weighed.Contains(its),
+            Strongest = joint.Strongest > 0 ? joint.Strongest : null,
+            MotorForce = state is { Forces: { } forces, Speed: not null } ? forces.Motor : null,
+            MostMotorForce = state is { Forces: { } most, Speed: not null } ? most.Most : null,
+            ForceUnit = !isMovable ? null : joint.Joint.Kind == JointKind.Slider ? "N" : "N·m",
+            LoadInNewtons = state.Forces?.Load
+        };
     }
 }

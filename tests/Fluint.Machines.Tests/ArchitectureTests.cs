@@ -55,7 +55,7 @@ public class ArchitectureTests
     {
         var contracts = typeof(IMachines).Assembly.GetExportedTypes()
             .Where(type => type.IsInterface && type.Namespace == typeof(IMachines).Namespace && typeof(IModule).IsAssignableFrom(type)).ToList();
-        Assert.Equal(["ILevelRunner", "ILooseThings", "IMachines", "IRoundEdges"], contracts.Select(contract => contract.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["ILevelRunner", "ILooseThings", "IMachines", "IMatter", "IRoundEdges"], contracts.Select(contract => contract.Name).Order(StringComparer.Ordinal));
         foreach (var contract in contracts)
         {
             Assert.NotNull(contract.GetCustomAttribute<InitializationAttribute>());

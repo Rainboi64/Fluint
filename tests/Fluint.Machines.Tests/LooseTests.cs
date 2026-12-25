@@ -387,7 +387,7 @@ public class LooseTests(ITestOutputHelper output)
         host.Block("open", 1, 1);
         host.Joint("hinge", "turn", "door", null, "\"at\": [0, 1, 0], \"axis\": [0, 0, 1], \"speed\": 10");
         host.Do("""[{"op": "set_loose", "objects": ["door", "open"]}, {"op": "delete_faces", "object": "open", "faces": ["up"]}]""");
-        Assert.Equal(["joined", "no_volume"], host.Loose.Inspect(host.Level).Problems.Select(problem => problem.Code).Order());
+        Assert.Equal(["no_volume"], host.Loose.Inspect(host.Level).Problems.Select(problem => problem.Code));
         host.Runner.RunTo(host.Level, 0.5);
         Assert.Equal(1, Center(host, "open").Y, 6);
         Assert.Equal(30, host.Value("turn"), 9);

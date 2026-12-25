@@ -66,7 +66,7 @@ internal static class Program
 
         if (args.Contains("--loose"))
         {
-            LooseTimes.Run(backend, Number("--loose", 1000), Number("--most", 20));
+            LooseTimes.Run(backend, Number("--loose", 1000), Number("--most", 20), Text("--beside"), Text("--project"));
             return 0;
         }
 
@@ -79,7 +79,7 @@ internal static class Program
         if (Text("--film-run") is { } run)
         {
             using var lab = new Lab(backend, Text("--project"));
-            RunFilm.Take(lab, run, Text("--level")!, Number("--seconds", 10), Number("--rate", 30), Text("--hold"));
+            RunFilm.Take(lab, run, Text("--level")!, Number("--seconds", 10), Number("--rate", 30), Number("--near", 160) / 100f, Text("--hold"));
             return 0;
         }
 

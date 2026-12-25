@@ -292,7 +292,12 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         if (document.ContentOf(entity) is { } content)
         {
             var kind = document.KindOf(entity);
-            var shape = _shapes.GetValue(content, inside => ShapeOf(inside, kind));
+            // Not GetValue with a function: that would be a new object for everything in the level, also for what is no copy.
+            if (!_shapes.TryGetValue(content, out var shape))
+            {
+                _shapes.Add(content, shape = ShapeOf(content, kind));
+            }
+
             if (!shape.IsCompleted)
             {
                 waiting.Add(shape);

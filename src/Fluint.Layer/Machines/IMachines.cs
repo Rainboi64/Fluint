@@ -20,6 +20,11 @@ namespace Fluint.Layer.Machines;
 /// </summary>
 /// <remarks>
 ///     <para>Angles are in degrees and speeds of hinges in turns per minute; sliders are in metres and metres per second.</para>
+///     <para>
+///         A machine, which is everything that is joined with each other, feels its weight as soon as one of its parts is marked as <see cref="Loose" /> or one of its
+///         motors has a strongest force. Then all joints in it that no motor moves give way to it. All other machines only move as their motors say, and nothing
+///         holds them back.
+///     </para>
 /// </remarks>
 /// <example>
 ///     <code>
@@ -56,6 +61,15 @@ public interface IMachines : IModule, IMover
     /// <param name="target">Where that point should go.</param>
     MoveResult Drag(LevelDocument document, Entity entity, Vector3 point, Vector3 target);
 
+    /// <summary>
+    ///     Moves the parts that feel their weight by one of the <see cref="LevelMotion.PartsOfStep" /> parts of a step, together with the loose things that touch
+    ///     them, so that both feel each other at once. Only for the <see cref="ILooseThings" />, between <see cref="IMover.Step" /> and <see cref="IMover.Finish" />.
+    /// </summary>
+    /// <param name="document">The level.</param>
+    /// <param name="touching">What touches them, and what touches that. The speeds and the pushes in it are changed.</param>
+    /// <returns>Why time cannot go on, as a sentence, or null.</returns>
+    string? StepTogether(LevelDocument document, Touching touching);
+
     /// <summary>Parts that are inside each other where they are now, but are not at rest. The largest first.</summary>
     IReadOnlyList<PartOverlap> Overlaps(LevelDocument document);
 }
@@ -86,10 +100,53 @@ public sealed record MachineReport(MotionState State, double Time, int Parts, in
 /// <param name="Value">Degrees of a hinge or metres of a slider since it stood still. Null for the other kinds.</param>
 /// <param name="Speed">Turns per minute or metres per second at this moment.</param>
 /// <param name="Motor">The speed of its motor, or null when it has none.</param>
-public sealed record JointReading(StableId Id, string Name, JointKind Kind, string Part, string? On, double? Value, double? Speed, double? Motor);
+public sealed record JointReading(StableId Id, string Name, JointKind Kind, string Part, string? On, double? Value, double? Speed, double? Motor)
+{
+    /// <summary>Whether it is in a machine that feels its weight, see <see cref="IMachines" />.</summary>
+    public bool FeelsWeight
+    {
+        get;
+        init;
+    }
+
+    /// <summary>The most that its motor can give, in <see cref="ForceUnit" />, or null when that is as much as it takes.</summary>
+    public double? Strongest
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What its motor gives at this moment, in <see cref="ForceUnit" />. Null without a motor, and where the machine does not feel its weight.</summary>
+    public double? MotorForce
+    {
+        get;
+        init;
+    }
+
+    /// <summary>The most that its motor has given in this run.</summary>
+    public double? MostMotorForce
+    {
+        get;
+        init;
+    }
+
+    /// <summary>N·m for a hinge and N for a slider. Null for the other kinds.</summary>
+    public string? ForceUnit
+    {
+        get;
+        init;
+    }
+
+    /// <summary>In newtons, see <see cref="JointForces.Load" />. Null where the machine does not feel its weight.</summary>
+    public double? LoadInNewtons
+    {
+        get;
+        init;
+    }
+}
 
 /// <summary>Something that is wrong with a machine.</summary>
-/// <param name="Code">Always the same for the same kind of problem: <c>missing_part</c>, <c>same_part</c>, <c>nothing_holds</c>, <c>locked</c>, <c>gears_apart</c>, <c>gear_axes</c>.</param>
+/// <param name="Code">Always the same for the same kind of problem: <c>missing_part</c>, <c>same_part</c>, <c>nothing_holds</c>, <c>locked</c>, <c>gears_apart</c>, <c>gear_axes</c>, <c>no_weight</c>.</param>
 /// <param name="Message">As a sentence.</param>
 /// <param name="Joints">The joints it is about.</param>
 public sealed record MachineProblem(string Code, string Message, IReadOnlyList<StableId> Joints);

@@ -152,7 +152,7 @@ public sealed class LevelRunner(ModulePacket packet) : ILevelRunner
             if (!canMove)
             {
                 throw HasJoints(document)
-                    ? new LevelEditException("nothing_moves", "Nothing drives this machine, nothing in the level is loose, and no object has a script.", "Give a hinge or a slider a motor (set_motor), or mark something that should fall (set_loose).")
+                    ? new LevelEditException("nothing_moves", "Nothing drives this machine, nothing in the level is loose, and no object has a script.", "Give a hinge or a slider a motor (set_motor), or mark one of its parts as loose (set_loose), so that it moves by its weight.")
                     : new LevelEditException("nothing_moves", "Nothing in this level would move.", "Mark something that should fall (set_loose), join two parts and give the joint a motor (create_joint), or give something a script (add_script).");
             }
         }
@@ -256,12 +256,25 @@ public sealed class LevelRunner(ModulePacket packet) : ILevelRunner
         {
             if (mover.Step(document, step + 1) is { } stuck)
             {
-                return string.Create(CultureInfo.InvariantCulture, $"After {(step + 1) * LevelMotion.TimeStep:0.###} s: {stuck}");
+                return After(step + 1, stuck);
+            }
+        }
+
+        foreach (var mover in movers)
+        {
+            if (mover.Finish(document, step + 1) is { } stuck)
+            {
+                return After(step + 1, stuck);
             }
         }
 
         step++;
         return null;
+
+        static string After(long step, string stuck)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"After {step * LevelMotion.TimeStep:0.###} s: {stuck}");
+        }
     }
 
     private static void Show(LevelDocument document, IReadOnlyList<IMover> movers, long step)

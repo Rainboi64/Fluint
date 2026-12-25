@@ -21,10 +21,12 @@ internal static class RunFilm
     /// <param name="level">A file of the project, or operations as JSON.</param>
     /// <param name="seconds">How long it runs.</param>
     /// <param name="rate">Pictures per second.</param>
+    /// <param name="near">How much larger the level is than when all of it just fits, so that 1 is all of it.</param>
     /// <param name="held">
-    ///     Scripts that are held as a brush meanwhile and go round over the ground: "plant", or several with the seconds from which and to which: "clouds@2-8,asteroids@9-12".
+    ///     Scripts that are held as a brush meanwhile. "plant" goes round over the ground once. With the seconds from which and to which, as in "clouds@2-8,asteroids@9-12",
+    ///     each goes from the west to the east through the front half.
     /// </param>
-    public static void Take(Lab lab, string folder, string level, int seconds, int rate, string? held = null)
+    public static void Take(Lab lab, string folder, string level, int seconds, int rate, float near, string? held = null)
     {
         Directory.CreateDirectory(folder);
         LookPictures.Open(lab, level, 0);
@@ -38,7 +40,7 @@ internal static class RunFilm
         var bounds = grounds.Count > 0 ? grounds[0].Bounds : lab.Document.Bounds()!.Value;
         var view = new MapView(LevelView.Perspective, new LevelCamera(bounds.Center + new Vector3(-0.25f, 0.5f, 1) * bounds.Size.Length(), bounds.Center, 40), size);
         view = new MapView(LevelView.Perspective, view.Framing(bounds), size);
-        view = new MapView(LevelView.Perspective, view.ZoomedAt(size / 2, 0.62f), size);
+        view = new MapView(LevelView.Perspective, view.ZoomedAt(size / 2, 1 / near), size);
         var brushes = (held ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(text =>
         {
             var parts = text.Split('@', '-');
@@ -52,7 +54,8 @@ internal static class RunFilm
                 var time = i / (double)rate;
                 foreach (var brush in brushes.Where(brush => time >= brush.From && time <= brush.To))
                 {
-                    var (sine, cosine) = MathF.SinCos(MathF.Tau * i / (seconds * rate));
+                    var isRound = !held!.Contains('@', StringComparison.Ordinal);
+                    var (sine, cosine) = MathF.SinCos(isRound ? MathF.Tau * i / (seconds * rate) : MathF.PI * (0.9f - 0.8f * (float)((time - brush.From) / Math.Max(brush.To - brush.From, 0.001))));
                     var place = new Vector3(bounds.Center.X + bounds.Size.X * 0.33f * cosine, 0, bounds.Center.Z + bounds.Size.Z * 0.33f * sine);
                     place = grounds.Count > 0 ? grounds[0].Under(place)!.Value.Position : place;
                     lab.Get<ILevelScripts>().Hold(lab.Document, ScriptFiles.PathFor(brush.Path), PropertyMap.Empty, new ScriptSignal(ScriptSignal.Held) { Place = Pose.At(place), Size = 1, Number = 1 });

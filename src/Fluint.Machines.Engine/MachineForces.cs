@@ -1,0 +1,329 @@
+//
+// MachineForces.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Fluint.Layer.Machines;
+
+namespace Fluint.Machines.Engine;
+
+/// <summary>All machines of a level that feel their weight, one part of a step after the other.</summary>
+/// <remarks>
+///     A step has <see cref="LevelMotion.PartsOfStep" /> parts. When there are loose things, whoever moves them calls <see cref="Move" /> for each, with what touches the
+///     machines. What is left of the step is made at its end.
+/// </remarks>
+internal sealed class MachineForces
+{
+    private const double Part = LevelMotion.TimeStep / LevelMotion.PartsOfStep;
+
+    private readonly MachinePlan _plan;
+    private readonly List<Dynamics> _machines = [];
+    private readonly Dictionary<Mechanism, Dynamics> _of = [];
+    private readonly Dictionary<PlannedJoint, ForceJoint> _joints = [];
+    private readonly Dictionary<Rule, double> _loads = [];
+    // By which one it is. What is in it changes at every step.
+    private readonly Dictionary<MovingPart, (Dynamics Machine, Link Link)> _parts = new(ReferenceEqualityComparer.Instance);
+    private readonly List<Dynamics> _together = [];
+    private readonly Dynamics[] _alone = new Dynamics[1];
+    private readonly Pushes _pushes = new();
+    private Func<Dynamics, double, IReadOnlyList<(MechanismJoint, double)>> _drives = (_, _) => [];
+    private int _made = LevelMotion.PartsOfStep;
+
+    /// <param name="plan">What there is.</param>
+    /// <param name="parts">The moving parts of the run, in the order of the plan.</param>
+    /// <param name="motorOf">The speed of a motor as it is now.</param>
+    public MachineForces(MachinePlan plan, IReadOnlyList<MovingPart> parts, Func<PlannedJoint, double?> motorOf)
+    {
+        _plan = plan;
+        foreach (var mechanism in plan.Mechanisms.Where(plan.Weighed.Contains))
+        {
+            var joints = new List<ForceJoint>();
+            foreach (var joint in plan.Joints.Where(joint => joint.Mechanism == mechanism && joint is { Used: not null, Joint.Kind: JointKind.Hinge or JointKind.Slider }))
+            {
+                var own = new ForceJoint(joint.Used!) { Speed = motorOf(joint), Strongest = joint.Strongest, Friction = joint.Friction, Damping = joint.Damping };
+                _joints.Add(joint, own);
+                joints.Add(own);
+            }
+
+            var machine = new Dynamics(mechanism, plan.MassesOf(mechanism), [.. joints]);
+            _machines.Add(machine);
+            _of.Add(mechanism, machine);
+        }
+
+        for (var i = 0; i < parts.Count; i++)
+        {
+            parts[i].FeelsWeight = _of.TryGetValue(plan.Parts[i].Mechanism, out var machine);
+            if (machine != null)
+            {
+                _parts.Add(parts[i], (machine, plan.Parts[i].Link));
+            }
+        }
+    }
+
+    /// <summary>Gives a motor another speed.</summary>
+    /// <returns>False when more than that changes, because a joint is given now that was free before, or the other way around. Then <see cref="With" /> does it.</returns>
+    public bool Drive(PlannedJoint joint, double? speed)
+    {
+        var own = _joints[joint];
+        if (own.Strongest <= 0 && own.Speed == null != (speed == null))
+        {
+            return false;
+        }
+
+        own.Speed = speed;
+        return true;
+    }
+
+    /// <summary>The same in the same movement, with other motors.</summary>
+    public MachineForces With(IReadOnlyList<MovingPart> parts, Func<PlannedJoint, double?> motorOf)
+    {
+        var next = new MachineForces(_plan, parts, motorOf);
+        foreach (var joint in _plan.Joints)
+        {
+            next.Continue(joint, RateOf(joint), ForcesOf(joint));
+        }
+
+        return next;
+    }
+
+    public bool Has(Mechanism mechanism)
+    {
+        return _of.ContainsKey(mechanism);
+    }
+
+    public bool IsEmpty => _machines.Count == 0;
+
+    /// <summary>How fast the numbers of a machine change.</summary>
+    public double[] SpeedsOf(Mechanism mechanism)
+    {
+        return _of[mechanism].Speeds;
+    }
+
+    public double RateOf(PlannedJoint joint)
+    {
+        return joint is { Mechanism: { } mechanism, Used: { } used } && _of.TryGetValue(mechanism, out var machine) ? machine.SpeedOf(used) : 0;
+    }
+
+    /// <summary>Goes on with the speeds and forces that a joint had.</summary>
+    public void Continue(PlannedJoint joint, double rate, JointForces? forces)
+    {
+        if (joint is not { Mechanism: { } mechanism } || !_of.TryGetValue(mechanism, out var machine))
+        {
+            return;
+        }
+
+        if (joint.Used?.Way is { } way)
+        {
+            machine.Speeds[way.Index] = rate;
+        }
+
+        if (forces is { } before)
+        {
+            if (_joints.TryGetValue(joint, out var own))
+            {
+                (own.Motor, own.Most) = (before.Motor, before.Most);
+            }
+
+            SetLoad(joint, before.Load);
+        }
+    }
+
+    public JointForces? ForcesOf(PlannedJoint joint)
+    {
+        if (joint.Mechanism is not { } mechanism || !_of.ContainsKey(mechanism))
+        {
+            return null;
+        }
+
+        var own = _joints.GetValueOrDefault(joint);
+        return new JointForces(own?.Motor ?? 0, own?.Most ?? 0, joint.Rule is { } rule ? _loads.GetValueOrDefault(rule) : FartherOf(joint)?.Load ?? 0);
+    }
+
+    private void SetLoad(PlannedJoint joint, double load)
+    {
+        if (joint.Rule is { } rule)
+        {
+            _loads[rule] = load;
+        }
+        else if (FartherOf(joint) is { } link)
+        {
+            link.Load = load;
+        }
+    }
+
+    // The link that hangs on the joint.
+    private static Link? FartherOf(PlannedJoint joint)
+    {
+        return joint.Used is not { } used ? null : used.Part.Parent == used.On && used.Part.Way == used.Way ? used.Part : used.On;
+    }
+
+    /// <summary>Somebody has moved it by hand, so it is at rest.</summary>
+    public void Rest(Mechanism mechanism)
+    {
+        if (_of.TryGetValue(mechanism, out var machine))
+        {
+            Array.Clear(machine.Speeds);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Time
+    // ---------------------------------------------------------------------------------------------------------
+
+    /// <summary>Begins a step.</summary>
+    /// <param name="drivesAt">Where the exact motors of a machine are, a number of steps before the end of this one.</param>
+    public void Begin(Func<Dynamics, double, IReadOnlyList<(MechanismJoint, double)>> drivesAt)
+    {
+        (_drives, _made) = (drivesAt, 0);
+        foreach (var machine in _machines)
+        {
+            machine.Begin();
+        }
+
+        foreach (var (part, (machine, link)) in _parts)
+        {
+            part.Move(machine.Ahead(link, LevelMotion.TimeStep));
+        }
+    }
+
+    /// <summary>Makes one part of the step, and says what is stuck, or null.</summary>
+    public string? Move(Touching? touching)
+    {
+        if (_made >= LevelMotion.PartsOfStep)
+        {
+            return null;
+        }
+
+        _made++;
+        foreach (var machine in _machines)
+        {
+            machine.Fall(Part);
+        }
+
+        _together.Clear();
+        if (touching is { Points.Count: > 0 })
+        {
+            foreach (var point in touching.Points)
+            {
+                if (point.Part is { } part && _parts.TryGetValue(part, out var found) && !_together.Contains(found.Machine))
+                {
+                    _together.Add(found.Machine);
+                }
+            }
+
+            // The order of the machines and not of the points, which may be another one after a swap.
+            _together.Sort((a, b) => _machines.IndexOf(a).CompareTo(_machines.IndexOf(b)));
+            foreach (var machine in _together)
+            {
+                machine.Settle();
+            }
+
+            _pushes.Solve(_together, touching, LinkOf, Part);
+        }
+
+        string? stuck = null;
+        foreach (var machine in _machines)
+        {
+            if (!_together.Contains(machine) && machine.NeedsPushes(Part))
+            {
+                machine.Settle();
+                _alone[0] = machine;
+                _pushes.Solve(_alone, null, LinkOf, Part);
+            }
+
+            stuck ??= Fit(machine);
+        }
+
+        if (stuck != null)
+        {
+            _made = LevelMotion.PartsOfStep;
+        }
+
+        foreach (var (part, (_, link)) in _parts)
+        {
+            part.Move(link.Motion);
+        }
+
+        return stuck;
+    }
+
+    private (Dynamics, Link)? LinkOf(MovingPart part)
+    {
+        return _parts.TryGetValue(part, out var found) ? found : null;
+    }
+
+    // The numbers are nearly right. Now the rules, the exact motors and the ends of the joints say what they are exactly.
+    private string? Fit(Dynamics machine)
+    {
+        const double least = 1e-12, most = 1e-6;
+        var mechanism = machine.Mechanism;
+        MechanismJoint? held = null;
+        mechanism.StopsAtLimits = false;
+        try
+        {
+            foreach (var joint in machine.Joints)
+            {
+                if (joint.Joint.Limits is { } limits && mechanism.ValueOf(joint.Joint) is var value && Math.Clamp(value, limits.Least, limits.Most) - value is var by && Math.Abs(by) > least
+                    && !machine.Back(joint.Joint, by) && Math.Abs(by) > most)
+                {
+                    held = joint.Joint;
+                }
+            }
+
+            if (held != null || !mechanism.MoveTo(_drives(machine, (LevelMotion.PartsOfStep - _made) / (double)LevelMotion.PartsOfStep)))
+            {
+                var why = held != null ? AtLimit(held, held.Limits!.Value is var (low, high) && mechanism.ValueOf(held) > high ? high : held.Limits!.Value.Least) : WhyStuck(mechanism);
+                machine.Undo();
+                return why;
+            }
+        }
+        finally
+        {
+            mechanism.StopsAtLimits = true;
+        }
+
+        return null;
+    }
+
+    public static string WhyStuck(Mechanism mechanism)
+    {
+        return $"The machine got stuck, because {mechanism.Broken?.Joint.Name ?? "something"} cannot follow.";
+    }
+
+    public static string AtLimit(MechanismJoint joint, double value)
+    {
+        return joint.Kind == JointKind.Slider
+            ? string.Create(CultureInfo.InvariantCulture, $"{joint.Name} is at its limit of {value:0.###} m.")
+            : string.Create(CultureInfo.InvariantCulture, $"{joint.Name} is at its limit of {value * 180 / Math.PI:0.#}°.");
+    }
+
+    /// <summary>Makes what is left of the step, and finds the forces in the joints.</summary>
+    public string? Finish()
+    {
+        if (_machines.Count == 0)
+        {
+            return null;
+        }
+
+        string? stuck = null;
+        while (_made < LevelMotion.PartsOfStep && stuck == null)
+        {
+            stuck = Move(null);
+        }
+
+        if (stuck == null)
+        {
+            foreach (var machine in _machines)
+            {
+                machine.Weigh(_loads);
+            }
+        }
+
+        return stuck;
+    }
+}

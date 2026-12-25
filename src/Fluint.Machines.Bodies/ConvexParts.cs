@@ -57,7 +57,7 @@ internal sealed class ConvexParts(ISolidSplitter? splitter)
             return new Form([], 0);
         }
 
-        if (IsBox(solid) is { } box)
+        if (solid.AsBox() is { } box)
         {
             return new Form([], volume, box);
         }
@@ -73,17 +73,6 @@ internal sealed class ConvexParts(ISolidSplitter? splitter)
     private static Vector3[] Corners(Solid solid)
     {
         return [.. solid.Vertices.Select(vertex => vertex.Position)];
-    }
-
-    private static LevelBounds? IsBox(Solid solid)
-    {
-        if (solid.Vertices.Length != 8 || solid.Bounds() is not { } box)
-        {
-            return null;
-        }
-
-        var corners = new HashSet<Vector3>(box.Corners());
-        return solid.Vertices.All(vertex => corners.Remove(vertex.Position)) ? box : null;
     }
 
     private List<Vector3[]>? Cut(Solid solid)

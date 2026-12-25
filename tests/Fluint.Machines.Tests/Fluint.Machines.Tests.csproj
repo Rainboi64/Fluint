@@ -22,6 +22,7 @@
         -->
         <ProjectReference Include="..\..\src\Fluint.Machines.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="MachineModule"/>
         <ProjectReference Include="..\..\src\Fluint.Growing\Fluint.Growing.csproj" ReferenceOutputAssembly="false" OutputItemType="MachineModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Scripts.Operations\Fluint.Scripts.Operations.csproj" ReferenceOutputAssembly="false" OutputItemType="MachineModule"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="MachineModule"/>
         <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="MachineModule"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="MachineModule"/>

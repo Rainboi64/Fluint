@@ -137,22 +137,24 @@ public sealed class GroundTests : IDisposable
         Ground();
         var surfaces = _host.Packet.GetSingleton<ISurfaces>();
         var land = Level.IdOf(Assert.Single(Level.FindByName("land")));
+        var top = Level.Values.SurfaceOf(Assert.Single(Level.FindByName("land")))!.Under(new Vector3(10, 0, 10))!.Value.Position.Y;
+        Assert.InRange(top, 4.5f, 5); // The top is where four cells meet, and none of them is raised by all of it.
         var before = surfaces.Of(Level, [land], Pose.Identity);
-        Assert.Equal(5, before.Surface.Find(new Vector3(10, 20, 10), new Vector3(0, 1, 0))!.Value.Position.Y, 0.05f);
+        Assert.Equal(top, before.Surface.Find(new Vector3(10, 20, 10), new Vector3(0, 1, 0))!.Value.Position.Y, 1e-3f);
         Assert.Equal(before.Fingerprint, surfaces.Of(Level, [land], Pose.Identity).Fingerprint);
 
         // Relative to something else, and turned.
-        var frame = new Pose(new Vector3(10, 5, 10), Pose.About(LevelAxis.Z, 90));
+        var frame = new Pose(new Vector3(10, top, 10), Pose.About(LevelAxis.Z, 90));
         var found = surfaces.Of(Level, [land], frame).Surface.Find(Vector3.Zero)!.Value;
         Assert.True(found.Position.Length() < 0.1f, $"{found.Position}");
         Assert.True(((Vector3)frame.DirectionToWorld(found.Direction).ToVector3()).Y > 0.95f);
 
         // It answers as it was, whatever happens to the level then.
         _host.Do("""{"op":"shape_surface","surface":"land","how":"raise","points":[[10,0,10]],"size":12,"strength":4}""");
-        Assert.Equal(5, before.Surface.Find(new Vector3(10, 20, 10), new Vector3(0, 1, 0))!.Value.Position.Y, 0.05f);
+        Assert.Equal(top, before.Surface.Find(new Vector3(10, 20, 10), new Vector3(0, 1, 0))!.Value.Position.Y, 1e-3f);
         var after = surfaces.Of(Level, [land], Pose.Identity);
         Assert.NotEqual(before.Fingerprint, after.Fingerprint);
-        Assert.Equal(9, after.Surface.Find(new Vector3(10, 20, 10), new Vector3(0, 1, 0))!.Value.Position.Y, 0.1f);
+        Assert.Equal(top + top - 1, after.Surface.Find(new Vector3(10, 20, 10), new Vector3(0, 1, 0))!.Value.Position.Y, 1e-2f);
     }
 
     [Fact]

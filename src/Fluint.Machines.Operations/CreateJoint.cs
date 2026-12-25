@@ -77,6 +77,27 @@ public sealed record CreateJointRequest
         init;
     }
 
+    [Description("The most that the motor can give: the turning force in N·m for a hinge, the force in N for a slider. With it the whole machine feels its weight, and the motor becomes slower or stands still when it has too much to do. 0 is as much as it takes, so that it always keeps its speed. Needs speed.")]
+    public float? Strongest
+    {
+        get;
+        init;
+    }
+
+    [Description("Friction in a hinge in N·m, in a slider in N: always the same against the movement, and what it takes to begin to move. It only matters where the machine feels its weight. 0 for none.")]
+    public float? Friction
+    {
+        get;
+        init;
+    }
+
+    [Description("Damping, which grows with the speed: N·m for each turn per minute, or N for each metre per second. It only matters where the machine feels its weight. 0 for none.")]
+    public float? Damping
+    {
+        get;
+        init;
+    }
+
     [Description("The least it goes to, counted from where it is now: degrees for a hinge, metres for a slider.")]
     public float? Least
     {
@@ -173,7 +194,16 @@ public sealed class CreateJoint(IRoundEdges? edges = null) : LevelOperation<Crea
         if (request.Speed is { } speed)
         {
             JointParts.CheckSpeed(speed);
-            context.Set(joint, new Motor(speed));
+            context.Set(joint, new Motor(speed, JointParts.CheckForce("strongest", request.Strongest ?? 0)));
+        }
+        else if (request.Strongest != null)
+        {
+            throw new LevelEditException("missing_parameter", "strongest is about a motor, so it needs speed too.", "For example speed: 30.");
+        }
+
+        if (request.Friction != null || request.Damping != null)
+        {
+            JointParts.SetResistance(context, joint, request.Kind, request.Friction, request.Damping);
         }
 
         if (request.Least != null || request.Most != null)

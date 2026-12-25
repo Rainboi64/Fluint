@@ -74,7 +74,7 @@ internal sealed class ContactBook
         return one.Mobility == CollidableMobility.Static ? Fixed[one.StaticHandle.Value] : Bodies[one.BodyHandle.Value];
     }
 
-    public PairMaterialProperties Meet<TManifold>(CollidablePair pair, ref TManifold manifold) where TManifold : unmanaged, IContactManifold<TManifold>
+    public PairMaterialProperties Meet<TManifold>(CollidablePair pair, ref TManifold manifold, bool isOurs, out float bounciness, out float friction) where TManifold : unmanaged, IContactManifold<TManifold>
     {
         var (a, b) = (MatterOf(pair.A), MatterOf(pair.B));
         var key = ((ulong)pair.A.Packed << 32) | pair.B.Packed;
@@ -92,8 +92,9 @@ internal sealed class ContactBook
         }
 
         LetBeInside(key, deepest, ref manifold);
-        var bounciness = Math.Max(a.Bounciness, b.Bounciness);
-        if (bounciness > 0 && manifold.Count > 0)
+        bounciness = Math.Max(a.Bounciness, b.Bounciness);
+        friction = MathF.Sqrt(a.Friction * b.Friction);
+        if (!isOurs && bounciness > 0 && manifold.Count > 0)
         {
             Notice(key, pair, bounciness, ref manifold);
         }
@@ -101,8 +102,7 @@ internal sealed class ContactBook
         // Stiff, but slower than the parts of a step. What gets into something else on the way is not shot out of it.
         // Between two convex shapes the library divides the friction by the number of contacts and multiplies it with the force of all of them together, so a
         // box would slide four times as easily as it should.
-        var friction = MathF.Sqrt(a.Friction * b.Friction) * (manifold.Convex ? Math.Max(1, manifold.Count) : 1);
-        return new PairMaterialProperties(friction, 0.3f, new SpringSettings(90, 1));
+        return new PairMaterialProperties(friction * (manifold.Convex ? Math.Max(1, manifold.Count) : 1), 0.3f, new SpringSettings(90, 1));
     }
 
     // Walls that share a corner, and all else that is inside each other when the run begins, is taken to be just touching that deep. It stays as it is until
@@ -302,7 +302,7 @@ internal sealed class ContactBook
 }
 
 /// <summary>Hands the questions of the library on to the book.</summary>
-internal readonly struct Contacts(ContactBook book) : INarrowPhaseCallbacks
+internal readonly struct Contacts(ContactBook book, MachineTouches touches) : INarrowPhaseCallbacks
 {
     public void Initialize(Simulation simulation)
     {
@@ -323,8 +323,10 @@ internal readonly struct Contacts(ContactBook book) : INarrowPhaseCallbacks
     public bool ConfigureContactManifold<TManifold>(int worker, CollidablePair pair, ref TManifold manifold, out PairMaterialProperties material)
         where TManifold : unmanaged, IContactManifold<TManifold>
     {
-        material = book.Meet(pair, ref manifold);
-        return true;
+        var isOurs = touches.Handles(pair);
+        material = book.Meet(pair, ref manifold, isOurs, out var bounciness, out var friction);
+        touches.Meet(pair, ref manifold, isOurs, friction, bounciness);
+        return !isOurs;
     }
 
     public bool ConfigureContactManifold(int worker, CollidablePair pair, int childA, int childB, ref ConvexContactManifold manifold)
@@ -338,7 +340,7 @@ internal readonly struct Contacts(ContactBook book) : INarrowPhaseCallbacks
 }
 
 /// <summary>Weight. There is no air.</summary>
-internal struct Falling : IPoseIntegratorCallbacks
+internal struct Falling(MachineTouches touches) : IPoseIntegratorCallbacks
 {
     public const float Gravity = 9.81f;
 
@@ -364,5 +366,9 @@ internal struct Falling : IPoseIntegratorCallbacks
         int workerIndex, Vector<float> dt, ref BodyVelocityWide velocity)
     {
         velocity.Linear.Y += _change;
+        if (touches.IsPushing)
+        {
+            touches.Push(bodyIndices, ref velocity);
+        }
     }
 }

@@ -144,6 +144,33 @@ internal static class JointParts
         }
     }
 
+    /// <summary>A force, a friction or a damping.</summary>
+    public static float CheckForce(string parameter, float value)
+    {
+        return float.IsFinite(value) && value is >= 0 and <= 1e9f ? value
+            : throw new LevelEditException("out_of_range", string.Create(CultureInfo.InvariantCulture, $"{parameter} is {value}."), "Use 0 or more, and at most 1000000000.");
+    }
+
+    /// <summary>Changes what holds a hinge or a slider back. What is null stays as it is.</summary>
+    public static void SetResistance(IEditContext context, Entity entity, JointKind kind, float? friction, float? damping)
+    {
+        if (!CanBeDriven(kind))
+        {
+            throw new LevelEditException("wrong_kind", $"{context.Document.NameOf(entity)} is not a hinge or a slider, so it has no friction and no damping.");
+        }
+
+        context.Document.Registry.TryGet<JointResistance>(entity, out var before);
+        var next = new JointResistance(CheckForce("friction", friction ?? before.Friction), CheckForce("damping", damping ?? before.Damping));
+        if (next == default)
+        {
+            context.Remove<JointResistance>(entity);
+        }
+        else
+        {
+            context.Set(entity, next);
+        }
+    }
+
     public static void CheckTeeth(int teeth)
     {
         if (teeth is < 1 or > 100000)

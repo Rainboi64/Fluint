@@ -30,6 +30,12 @@ internal sealed class PlannedJoint(Entity entity, StableId id, string name, Join
     /// <summary>In radians or metres per second, or null without a motor.</summary>
     public double? Motor;
 
+    /// <summary>The most that the motor can give in N·m or N, or 0 when it always keeps its speed.</summary>
+    public double Strongest;
+
+    /// <summary>In N·m or N, and for each radian or metre per second.</summary>
+    public double Friction, Damping;
+
     public Mechanism? Mechanism;
 
     /// <summary>Its part in the calculation of a hinge, slider or fixed joint. Null when it is not used.</summary>
@@ -49,12 +55,15 @@ internal sealed class MachinePlan
     private const double SameDirection = 1e-4;
 
     private readonly LevelDocument _document;
+    private readonly IMatter? _matter;
+    private readonly Dictionary<Link, List<Entity>> _objectsOf = [];
+    private readonly Dictionary<Mechanism, Mass[]> _masses = [];
     private readonly List<Double3> _directions = [new(1, 0, 0), new(0, 1, 0), new(0, 0, 1)];
     private readonly List<(StableId Id, object Value)> _signature = [];
 
-    private MachinePlan(LevelDocument document)
+    private MachinePlan(LevelDocument document, IMatter? matter)
     {
-        _document = document;
+        (_document, _matter) = (document, matter);
     }
 
     public List<PlannedJoint> Joints { get; } = [];
@@ -66,6 +75,9 @@ internal sealed class MachinePlan
 
     public List<Mechanism> Mechanisms { get; } = [];
 
+    /// <summary>Those that feel their weight: with a part that is marked as loose, or a motor that has a strongest force.</summary>
+    public HashSet<Mechanism> Weighed { get; } = [];
+
     public List<MachineProblem> Problems { get; } = [];
 
     /// <summary>In how many ways the machines can move and all that is wrong with them, when somebody has asked for that already.</summary>
@@ -75,9 +87,9 @@ internal sealed class MachinePlan
         set;
     }
 
-    public static MachinePlan Read(LevelDocument document)
+    public static MachinePlan Read(LevelDocument document, IMatter? matter)
     {
-        var plan = new MachinePlan(document);
+        var plan = new MachinePlan(document, matter);
         plan.ReadJoints();
         plan.Build();
         return plan;
@@ -108,6 +120,13 @@ internal sealed class MachinePlan
             if (registry.TryGet<Motor>(entity, out var motor) && joint.Kind is JointKind.Hinge or JointKind.Slider && float.IsFinite(motor.Speed))
             {
                 planned.Motor = ToOwn(joint.Kind, motor.Speed);
+                planned.Strongest = motor.Strongest > 0 && float.IsFinite(motor.Strongest) ? motor.Strongest : 0;
+            }
+
+            if (registry.TryGet<JointResistance>(entity, out var resistance))
+            {
+                planned.Friction = float.IsFinite(resistance.Friction) ? Math.Max(0, resistance.Friction) : 0;
+                planned.Damping = float.IsFinite(resistance.Damping) ? Math.Max(0, resistance.Damping) / ToOwn(joint.Kind, 1) : 0;
             }
 
             Joints.Add(planned);
@@ -451,9 +470,42 @@ internal sealed class MachinePlan
             }
         }
 
+        for (var i = 1; i < links.Length; i++)
+        {
+            _objectsOf.Add(links[i], objects[i]);
+        }
+
         foreach (var (entity, index) in movers.OrderBy(pair => pair.Value))
         {
             Parts.Add((new MovingPart(_document.IdOf(entity), objects[index]), links[index], Mechanisms.Find(mechanism => mechanism.Links.Contains(links[index]))!));
+            // Only what is said about it changes how a machine moves. So that is a different machine, and a motor with another limit is not.
+            if (IsMarked(entity))
+            {
+                _signature.Add((_document.IdOf(entity), typeof(Loose)));
+                Weighed.Add(Parts[^1].Mechanism);
+            }
+        }
+
+        foreach (var joint in Joints.Where(joint => joint is { Strongest: > 0, Mechanism: not null }))
+        {
+            Weighed.Add(joint.Mechanism!);
+        }
+
+        return;
+
+        // Itself, or a group that it is in.
+        bool IsMarked(Entity entity)
+        {
+            var seen = new HashSet<Entity>();
+            for (Entity? current = entity; current is { } item && seen.Add(item); current = _document.GroupOf(item))
+            {
+                if (_document.Registry.Has<Loose>(item))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         int Body(Entity entity, int depth)
@@ -467,6 +519,24 @@ internal sealed class MachinePlan
             bodyOf[entity] = index;
             return index;
         }
+    }
+
+    /// <summary>The mass of each link of a mechanism, where it is at rest.</summary>
+    public Mass[] MassesOf(Mechanism mechanism)
+    {
+        if (!_masses.TryGetValue(mechanism, out var masses))
+        {
+            // Something without an inside still moves, so it needs a little.
+            _masses.Add(mechanism, masses = [.. mechanism.Links.Select(link => WeightOf(link) is { Kilograms: > 0 } mass ? mass : new Mass(1e-3, link.Way?.Joint.Point ?? default, new Inertia(1e-6, 1e-6, 1e-6)))]);
+        }
+
+        return masses;
+    }
+
+    /// <summary>The mass of all that moves with a link.</summary>
+    public Mass WeightOf(Link link)
+    {
+        return _matter == null ? Mass.None : _objectsOf[link].SelectMany(entity => _matter.PiecesOf(_document, entity)).Aggregate(Mass.None, (sum, piece) => sum + _matter.MassOf(piece));
     }
 
     public void Problem(string code, string message, params ReadOnlySpan<PlannedJoint> joints)
