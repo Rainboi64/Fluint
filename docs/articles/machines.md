@@ -177,6 +177,19 @@ A motor can go to an angle or a place and stay there: "Goes to a place" in Detai
 
 A brake is friction in a hinge or a slider that changes while the machine runs: `set-joint-friction` in a script, `machine-friction`, or `IMachines.SetFriction`. 0 lets go. With enough of it the wheel stops turning and slides, and then the ground brakes and not the hinge. A motor with speed 0 and a strongest force does the same for good.
 
+### A cart that drives itself
+
+![A cart with springs climbs a hill, and bumps and ice lie on the way back](images/course.png)
+
+`samples/machines` is a project, and `course.json` in it has all of this in one cart. Its script `drive` goes from marker to marker, over a hill, around a bend, over bumps, over ice and around the other bend.
+
+- **Springs.** Each wheel at the back and the beam at the front sits on a slider with a spring and damping, so the bumps lift the wheels and hardly the bed.
+- **Steering.** One motor goes to an angle. A rod joins both front wheels, and the arms that it holds point to the middle of the back axle. So the wheel on the inside turns further than the other, as the smaller circle needs it.
+- **Brakes.** The script puts friction into all four axles when the cart is faster than the marker says.
+- **Grip.** Rubber, asphalt and ice are [materials](loose-things.md#how-heavy-how-smooth-how-bouncy) of the project and differ in `friction`. Set `Hurry` of the script to 2.2, and the cart slides out of the first bend and into the crates.
+
+Wide wheels are hard to turn: both edges have to slide on the ground. Up to grip × weight on the wheel × half its width is needed, so give the motor that steers enough force. When it is too weak the cart goes straight on.
+
 ## A hand on a running machine
 
 While the level plays, you can take everything that moves: a crank, a pendulum, a [loose crate](loose-things.md), and what a script has made and let fall. Drag it with Select or with Joint, in any view and any look, also in [Render](view-looks.md#the-finished-picture). Time never stops for that, and nothing in the level changes.
@@ -259,7 +272,7 @@ A hinge with `on` but without `at` and `axis` goes where both parts have somethi
 
 An engine with 13 moving parts and 21 joints takes about a second for this.
 
-`samples/machines/engine.json` is the engine above as operations for `level-edit`, `samples/machines/two-winches.json` the two winches, `samples/machines/springs-and-flywheel.json` the springs and the flywheel, `samples/machines/cam-shaft.json` the cams, `samples/machines/four-pistons.json` an engine with four pistons, eight valves on cams and springs, and `samples/machines/cart-on-a-hill.json` and `samples/machines/cart-with-a-motor.json` the two [free machines](#free-machines).
+`samples/machines/engine.json` is the engine above as operations for `level-edit`, `samples/machines/two-winches.json` the two winches, `samples/machines/springs-and-flywheel.json` the springs and the flywheel, `samples/machines/cam-shaft.json` the cams, `samples/machines/four-pistons.json` an engine with four pistons, eight valves on cams and springs, and `samples/machines/cart-on-a-hill.json` and `samples/machines/cart-with-a-motor.json` the two [free machines](#free-machines). `samples/machines/course.json` is [the cart that drives itself](#a-cart-that-drives-itself), and needs the materials and the script beside it: open the folder as a project.
 
 ## For code
 
@@ -386,6 +399,15 @@ From the tests:
 | Two bodies on a spring in the air, how far apart after 1 s | 176.365 mm | 176.365 mm |
 | Two free machines and a crate collide, momentum | stays | 0.00003 of 1812 kg·m/s off |
 | Free machine bounces with 0.6, from 2 m | 0.720 m | 0.726 m |
+| Cart drives off with two wheels, speed after 1.5 s | 1.9771 m/s | 1.9771 m/s |
+| The same with wheels that spin; the weight goes to the back | 2.6680 m/s² | 2.6680 m/s² |
+| Way to stand from 7.96 m/s with locked wheels | 4.6092 m | 4.6092 m |
+| Steepest slope it climbs with two wheels | 19.98° | goes up at 95% of that, slides back at 105% |
+| Drives with 90% and is pushed sideways with 70% of its grip, slides with | 0.0395 m/s | 0.0389 m/s |
+| Most that it holds in a bend of 8 m | 100% of its grip | 94%, and it goes wider before that: 8.3 m at 73%, 9.7 m at 92% |
+| Rolls to rest with 0.01 | 13.1348 m | 13.1354 m |
+| Brakes of 80 N·m | 3.5149 m/s² | 3.5149 m/s² |
+| Motor goes to 60° with a weight | 60° | never more than 60.0000° |
 
 ### With a hand
 
@@ -416,6 +438,9 @@ So a library is the wrong tool for machines and the right one for [loose things]
 
 - Parts of one machine do not touch each other, except where a cam says so. A machine that is joined to the level touches only loose things and free machines, not the level.
 - A free machine that pushes into a heap touches so much at once that a step can take ten times as long as before. A cart in fifty crates takes 3 ms, and 6 ms in the moment of the hit. With more than 53 points at once the pushes are only found nearly.
+- A wheel grips fully or slides. Rubber that creeps a little before it slides, and grips a little less when it does, is not there.
+- What holds back rolling is only felt by round parts of free machines, not by loose things.
+- Hard wheels without springs jump over steps when they are fast, as they would. A cart that drives with 10 m/s over steps of 2 cm goes up by 40 cm.
 - What rides on a cam has no friction there, does not bounce, and touches in one plane only.
 - Nothing bends or breaks. Springs are only in joints.
 - A stack of more than twelve things on a machine is not felt all at once: the ones further away are felt a quarter of a step later.

@@ -103,7 +103,7 @@ internal static class Program
         if (Text("--film-run") is { } run)
         {
             using var lab = new Lab(backend, Text("--project"));
-            RunFilm.Take(lab, run, Text("--level")!, Number("--seconds", 10), Number("--rate", 30), Number("--near", 160) / 100f, Text("--hold"));
+            RunFilm.Take(lab, run, Text("--level")!, Number("--seconds", 10), Number("--rate", 30), Number("--near", 160) / 100f, Text("--hold"), Text("--follow"));
             return 0;
         }
 

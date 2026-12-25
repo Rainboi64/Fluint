@@ -27,7 +27,8 @@ internal static class RunFilm
     ///     Scripts that are held as a brush meanwhile. "plant" goes round over the ground once. With the seconds from which and to which, as in "clouds@2-8,asteroids@9-12",
     ///     each goes from the west to the east through the front half.
     /// </param>
-    public static void Take(Lab lab, string folder, string level, int seconds, int rate, float near, string? held = null)
+    /// <param name="followed">The name of an object that the view goes along with, always from the same side. <paramref name="near" /> counts as without it.</param>
+    public static void Take(Lab lab, string folder, string level, int seconds, int rate, float near, string? held = null, string? followed = null)
     {
         Directory.CreateDirectory(folder);
         LookPictures.Open(lab, level, 0);
@@ -38,6 +39,7 @@ internal static class RunFilm
             return (Path: parts[0], From: parts.Length > 1 ? double.Parse(parts[1], CultureInfo.InvariantCulture) : 0, To: parts.Length > 2 ? double.Parse(parts[2], CultureInfo.InvariantCulture) : seconds);
         }).ToList();
         var runner = lab.Get<ILevelRunner>();
+        var along = followed == null ? default : lab.Document.FindByName(followed).Single();
         for (var i = 0; i <= seconds * rate; i++)
         {
             if (i > 0)
@@ -59,6 +61,12 @@ internal static class RunFilm
                 }
 
                 runner.RunTo(lab.Document, time);
+            }
+
+            if (followed != null)
+            {
+                var middle = lab.Document.Motion.PartOf(along) is { } part ? part.Middle.ToVector3() : lab.Document.BoundsOf(along)!.Value.Center;
+                view = new MapView(LevelView.Perspective, new LevelCamera(middle + view.Camera.Position - view.Camera.Target, middle, view.Camera.Zoom), view.Size);
             }
 
             LookPictures.Save(lab, lab.Draw(view, 1), Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"{i:0000}.png")));

@@ -141,7 +141,7 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --film-ru
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --film-hand folder        # a hand flings the crank of the sample engine and a crate
 ```
 
-`--near 100` shows all of the level, and 160, unless said, is nearer: percent.
+`--near 100` shows all of the level, and 160, unless said, is nearer: percent. With `--follow bed` the view goes along with the object of that name.
 
 With `--project` a folder that has the scripts, prefabs and materials, and with `--hold scripts/plant.script` a script that is held as a brush and goes round over the level.
 
