@@ -4,7 +4,7 @@ A script is a program that is drawn: boxes joined by wires. It can make and move
 
 **White wires are order, coloured wires are values.** A box with a white wire does something, and then the next one does. A box without one only calculates, whenever somebody needs its result.
 
-> Scripts are going to replace [flows](flows.md). Until everything is moved over, both work side by side. A person draws scripts in the [script panel](script-panel.md), and puts them [on objects](#on-objects-and-in-prefabs) in Details.
+A person draws scripts in the [script panel](script-panel.md), and puts them [on objects](#on-objects-and-in-prefabs) in Details. Files of the older language, `.flow`, can be [turned into scripts](old-flows.md).
 
 ```
 script-boxes                    what a script can be built of
@@ -13,7 +13,7 @@ script-check life               what is wrong with it
 script-start life               play it on the open level
 script-status                   how it is doing, and what its variables are now
 script-step, script-pause, script-play, script-change, script-restart, script-stop
-level-edit {"op": "grow", "flow": "tree.script", "position": [4,0,2]}
+level-edit {"op": "grow", "script": "tree", "position": [4,0,2]}
 ```
 
 ## Three examples
@@ -145,18 +145,52 @@ A script can have many of them, also the same one several times.
 
 The same script on the same level with the same seed gives the same result to the last bit, on one core and on all of them. **Chance** depends on the seed, the moment, the cell or block, the box, and the round of the loop, so a `chance` box gives the same answer to everybody who asks it in the same round.
 
-Any number of scripts can play on a level at once, also the same one twice with other settings. They have names, they all see how it was before the beat, and each is its own undo step. See [Several at once](flows.md#several-at-once).
+## What a run does to the level
+
+`script-start` runs a script **into** the level. It works on a copy that is made at the start, on threads of its own, so the window stays smooth. What it does is shown in the level about twelve times a second. These intermediate states are in nobody's undo list. When it ends they are taken back, and the result is made in the same moment as **one undo step** of whoever started it. New blocks are in a group with the name of the script.
+
+- A script does not see what people build while it plays.
+- What somebody else changes meanwhile stays as they leave it, and a note in the status names it. In a shared level this includes what somebody holds.
+- A script can do no more than whoever started it. Boxes get no commands, files, network or modules from Fluint. A box in C# comes in through the approval for modules only, and like every module it is a program and not in a cage.
+- Saving while a script plays saves what is shown.
+
+A change in the [script panel](script-panel.md) or with `script-edit` counts from the next moment on, never in the middle of one. The cells, the objects, the time and the variables stay. After the file was changed in another way, `script-change` reads it again. With a mistake in it, the run goes on with the last rules that worked, and the status says what is wrong. The size, the place and the edge of the grid cannot change this way, because the cells would lose their places. `script-restart` puts the level back to how it was before the run and starts again.
+
+### Several at once
+
+Any number of scripts can play on a level at once, also the same one twice with other settings. Each has a name: that of its file, and a number for the next one, or what `--name` says.
 
 ```
 script-start fire                          "fire"
 script-start fire --settings {"Catch":0.1}  "fire 2"
+script-pause --name "fire 2"               only that one
 script-stop --name "fire 2" --undo         takes back only what that one did
-script-stop --all                          ends all of them
+script-play --all, script-stop --all       all of them, in one go
 ```
+
+Without a name a command means the only one that plays. If there are several, it says which ones, and does nothing.
+
+- **They live in the same world.** What one makes, the others can see and change. All that do something at the same moment first calculate, from how everything was before, and then what they want is carried out in the order in which they were started. So if two of them paint the same block, the later one counts, every time. One that is started again keeps its place.
+- **They share the clock.** When the computer is too slow, all of them get slower alike. Those with speed 0, which are as fast as possible, have a clock of their own.
+- **Each is its own undo step.** `script-stop --undo` takes away only what that one did. If another one has changed the same block, that change stays. What was made by a script that is taken back goes away with it, also if another one has painted it.
+- **A mistake in one** ends only that one. A box that hangs holds up all of them until the limit for a moment is reached, and then the others go on.
 
 ## Limits
 
-They are those of flows, with two more: 10 million steps in one run of an event (rounds of loops and calls), and 1000 functions inside each other. What reaches a limit ends with a message that names the box, and the level is as before. So a loop without end can neither hang Fluint nor crash it.
+A person changes them in the settings of `Scripts` (the file `RunLimits.json`). A script that reaches one ends with a message that names the box, and the level is as before, or keeps what was made with `script-start --keep_on_error`. So a loop without end can neither hang Fluint nor crash it.
+
+| | |
+|---|---|
+| steps in one run of an event: rounds of loops, and calls | 10 million |
+| functions inside each other | 1000 |
+| cells that are set at once from elsewhere | 20 million |
+| things that change at once | 2 million |
+| objects that a run has made | 10 000 |
+| cells, all variables together | 64 million |
+| time for one moment | 10 seconds |
+| boxes | 5000 in all |
+
+`script-stop` works in the middle of a moment. .NET cannot end a thread from outside, so a C# box that hangs and never looks up is left behind: the run ends and the level is fine, but that box uses a core until Fluint is closed. A note says so. Living things have [limits of their own](living-things.md#when-something-is-wrong).
 
 ## Making things
 
@@ -196,7 +230,13 @@ public sealed class MyBoxes : IScriptBoxes
 - A box for any type is a generic method: `static int Count<T>(ScriptList<T> list)`.
 - An event is a static method with `[ScriptEvent]` that says when it is next.
 
-Boxes keep nothing in static fields, for the same reasons as [boxes of flows](flows.md#writing-a-box-in-c).
+The rules:
+
+1. **Change things only through `script.Change`.** It happens when everybody in the moment is done.
+2. **Keep nothing in static fields.** One method serves every script and every core. What has to be remembered belongs in a variable.
+3. **Chance is `ScriptDice`**, time is `script.Time`. `Random`, `DateTime` and `Guid.NewGuid` give something else every time.
+
+**When a module with boxes is replaced while a script runs**, the run waits between two moments and goes on with the new one. If something it needs is gone, it stays paused and says so. When what plays the scripts is itself replaced, runs end and keep what they have made.
 
 ## From the file to the computer
 
@@ -313,7 +353,7 @@ They are in `samples/scripts`, as operations for `level-edit`. Copy the `.script
 | `script-tell --message open --to back-door` | says something to one object, or to all scripts |
 | `machine-play`, `machine-run`, `machine-pause`, `machine-stop` | the clock |
 
-`script-start` is something else: it runs a script **into** the level, as one undo step. See [flows](flows.md).
+`script-start` is something else: it runs a script [**into** the level](#what-a-run-does-to-the-level), as one undo step.
 
 ### For code
 
@@ -337,14 +377,14 @@ One checked and compiled script serves all objects that have it. Only the variab
 
 ## Speed
 
-Millions of cells in a second, on a Mac with 10 cores that was busy with other work, so they are only rough. "All cores" are 4, because tests get no more. `FLUINT_SPEED=1 fluint-queue --alone dotnet test tests/Fluint.Scripts.Tests -c Release --filter SpeedTests` measures again.
+Millions of cells in a second, on a Mac with 10 cores that was busy with other work, so they are only rough. Tests get no more than 4 cores. `FLUINT_SPEED=1 fluint-queue --alone dotnet test tests/Fluint.Scripts.Tests -c Release --filter SpeedTests` measures again.
 
-| | simple loop in C# | careful loop in C# | script, 1 core | script, 4 cores | flow, 1 core | flow, 4 cores |
-|---|---|---|---|---|---|---|
-| Game of Life, 512² cells | 30 | 590 | 194 | 279 | 61 | 103 |
-| Game of Life, 1024² cells | 33 | 972 | 192 | 368 | 74 | 183 |
-| Game of Life, 4096² cells | 36 | 562 | 124 | 329 | 69 | 216 |
-| Fire, 128 × 32 × 128 cells | 23 | | 73 | 142 | 5.5 | 6.9 |
+| | simple loop in C# | careful loop in C# | script, 1 core | script, 4 cores |
+|---|---|---|---|---|
+| Game of Life, 512² cells | 30 | 590 | 194 | 279 |
+| Game of Life, 1024² cells | 33 | 972 | 192 | 368 |
+| Game of Life, 4096² cells | 36 | 562 | 124 | 329 |
+| Fire, 128 × 32 × 128 cells | 23 | | 73 | 142 |
 
 The simple loop is what one writes first, and it looks at every neighbour of every cell. A script is faster than that because counting neighbours is made with care in C# (`ScriptCells`). Whoever writes the whole rule with the same care is 3 to 5 times faster than a script on one core.
 
@@ -370,7 +410,9 @@ At 60 pictures a second the first one needs 8.5 ms for every picture, a little m
 | `IScriptShaders` | turns a surface into code for graphics cards |
 | `IScriptSurfaces` | calculates a surface in .NET |
 | `IScriptGrowth` | prepares scripts that grow living things |
-| `IRunPlayer`, in `Fluint.Layer.Playing` | plays flows and scripts on a level: time, pause, showing, the undo step |
+| `IRunPlayer`, in `Fluint.Layer.Playing` | plays scripts on a level: time, pause, showing, the undo step |
+| `IGrowthCalculator`, there too | works out a living thing |
+| `ICellGridFactory`, `ICoreScheduler`, `IPlayStages`, there too | the cells, sharing work between cores, and the objects of a level that plays |
 
 ## Easy to change
 

@@ -15,7 +15,7 @@ One box to find anything in Fluint, run any command, or ask the AI agent.
 | a command | runs |
 | something from a menu | does what the menu does |
 | a tool | is in your hand |
-| a file or a flow | opens |
+| a file or a script | opens |
 | a panel | opens, or comes to the front |
 
 Before you type, the box has what you used last, and the panels where most work begins. What you used last also comes first when you search. That is remembered for each project on this computer, not in the level.
