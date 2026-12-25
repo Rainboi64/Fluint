@@ -22,12 +22,17 @@ internal sealed partial class Pushes
     // A brake gives way much more, so that it only holds what nothing else does.
     private const double BrakeGives = 1e-3;
 
-    private const int MostTogether = 30, Circles = 6, Sweeps = 4;
+    private const int Tries = 6;
 
-    // In metres or radians per second.
-    private const double EnoughTogether = 1e-9;
+    // Where that goes in circles: how often it goes on more carefully, with how much more giving way, how many times each, and how often it goes through the rows one by one.
+    private const int CarefulTries = 5, CarefulRounds = 4, Sweeps = 2;
 
-    private double[] _all = [], _start = [], _pushes = [];
+    private const double CarefulGives = 0.03;
+
+    // In metres or radians per second. The second is for what has no better answer after all tries: within one part of a step that is two thousandths of a millimetre.
+    private const double EnoughTogether = 1e-9, NearlyEnough = 1e-3;
+
+    private double[] _all = [], _start = [], _pushes = [], _best = [], _careful = [];
     private sbyte[] _places = [];
 
     private static bool IsFree(IReadOnlyList<Dynamics> machines)
@@ -54,7 +59,8 @@ internal sealed partial class Pushes
 
         if (_start.Length < size)
         {
-            (_all, _start, _pushes, _places) = (new double[size * size * 4], new double[size * 2], new double[size * 2], new sbyte[size * 2]);
+            (_all, _start, _places) = (new double[size * size * 4], new double[size * 2], new sbyte[size * 2]);
+            (_pushes, _best, _careful) = (new double[size * 2], new double[size * 2], new double[size * 2]);
         }
 
         var all = _all.AsSpan(0, size * size);
@@ -73,32 +79,98 @@ internal sealed partial class Pushes
             all[i * size + i] += row.Soft + row.Ease * (row is { Kind: BrakeKind, Joint: not null } ? BrakeGives : Gives);
         }
 
-        for (var round = 0; round < MostTogether; round++)
+        if (!Find(all, size))
         {
-            if (Sort(all, size) <= EnoughTogether)
-            {
-                for (var i = 0; i < size; i++)
-                {
-                    ref var row = ref _rows[i];
-                    if (row.Ease > 0 && _pushes[i] != row.Push)
-                    {
-                        Apply(row, _pushes[i] - row.Push, things);
-                        row.Push = _pushes[i];
-                    }
-                }
+            return false;
+        }
 
-                return true;
-            }
-
-            SolveOpen(all, size);
-            // It can go in circles between two ways to sort them. Going through them one by one leads out of that.
-            for (var sweep = 0; round >= Circles && sweep < Sweeps; sweep++)
+        for (var i = 0; i < size; i++)
+        {
+            ref var row = ref _rows[i];
+            if (row.Ease > 0 && _pushes[i] != row.Push)
             {
-                Sweep(all, size);
+                Apply(row, _pushes[i] - row.Push, things);
+                row.Push = _pushes[i];
             }
         }
 
-        return false;
+        return true;
+    }
+
+    // Finds _pushes. Sorting can go in circles, or jump away from what was nearly right: where many points share a weight, a tiny change of one means a big one of another.
+    // So then each row may at first only move away from what it was at against a resistance, which makes the way there smooth, and from there it is tried again without.
+    // (A proximal point method around the Newton method.)
+    private bool Find(Span<double> all, int size)
+    {
+        var pushes = _pushes.AsSpan(0, size);
+        var best = _best.AsSpan(0, size);
+        var careful = _careful.AsSpan(0, size);
+        pushes.CopyTo(careful);
+        var least = double.PositiveInfinity;
+        if (Try(all, size, Tries, ref least))
+        {
+            return true;
+        }
+
+        for (var i = 0; i < CarefulTries; i++)
+        {
+            careful.CopyTo(pushes);
+            Resist(all, size, 1);
+            for (var round = 0; round < CarefulRounds && Sort(all, size) > EnoughTogether; round++)
+            {
+                SolveOpen(all, size);
+            }
+
+            Resist(all, size, -1);
+            for (var sweep = 0; sweep < Sweeps; sweep++)
+            {
+                Sweep(all, size);
+            }
+
+            pushes.CopyTo(careful);
+            if (Try(all, size, 2, ref least))
+            {
+                return true;
+            }
+        }
+
+        best.CopyTo(pushes);
+        return least <= NearlyEnough;
+    }
+
+    // Remembers the best on the way.
+    private bool Try(ReadOnlySpan<double> all, int size, int rounds, ref double least)
+    {
+        for (var round = 0; ; round++)
+        {
+            var away = Sort(all, size);
+            if (away < least)
+            {
+                least = away;
+                _pushes.AsSpan(0, size).CopyTo(_best);
+            }
+
+            if (away <= EnoughTogether || round == rounds)
+            {
+                return away <= EnoughTogether;
+            }
+
+            SolveOpen(all, size);
+        }
+    }
+
+    // Lets each row give way more, but around what it is in _careful instead of around nothing. Or takes that away again.
+    private void Resist(Span<double> all, int size, int way)
+    {
+        for (var i = 0; i < size; i++)
+        {
+            var more = _rows[i].Ease * CarefulGives;
+            if (more > 0)
+            {
+                all[i * size + i] += way * more;
+                _start[i] -= way * more * _careful[i];
+            }
+        }
     }
 
     private void Sweep(ReadOnlySpan<double> all, int size)
