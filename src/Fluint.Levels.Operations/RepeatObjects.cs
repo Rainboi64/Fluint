@@ -115,10 +115,26 @@ internal static class Repeats
     /// <param name="first">The box around the first.</param>
     public static void SetRepeat(this IEditContext context, Entity entity, RepeatNumbers said, Repeat? old, LevelBounds first)
     {
+        var (frame, result) = Choose(said, old, context.Document.PoseOf(entity), first);
+        context.Set(entity, frame);
+        context.Set(entity, result);
+        if (context.Document.Repeats.Of(entity)?.Problem is { } problem)
+        {
+            throw new LevelEditException("too_large", problem, "Use fewer.");
+        }
+    }
+
+    /// <summary>The numbers and the place that somebody means, checked.</summary>
+    /// <param name="said">What somebody wants.</param>
+    /// <param name="old">What it was, or null when it is new.</param>
+    /// <param name="place">Where it was then.</param>
+    /// <param name="first">The box around the first.</param>
+    public static (Pose Frame, Repeat Numbers) Choose(RepeatNumbers said, Repeat? old, Pose place, LevelBounds first)
+    {
         var (kind, size) = (said.Kind, first.Size);
         var same = old is { } was && was.Kind == kind ? was : (Repeat?)null;
         RefuseWhatHasNoMeaning(said);
-        var frame = old != null ? context.Document.PoseOf(entity) : Pose.At(first.Center);
+        var frame = old != null ? place : Pose.At(first.Center);
         if (same == null)
         {
             // An axis of a circle says nothing about a row, and the other way round.
@@ -155,12 +171,7 @@ internal static class Repeats
             _ => new Repeat(kind)
         };
         Check(result);
-        context.Set(entity, frame);
-        context.Set(entity, result);
-        if (context.Document.Repeats.Of(entity)?.Problem is { } problem)
-        {
-            throw new LevelEditException("too_large", problem, "Use fewer.");
-        }
+        return (frame, result);
     }
 
     private static Vector3 Neat(Double3 step)

@@ -182,3 +182,77 @@ public sealed record SetRepeatRequest
         init;
     }
 }
+
+/// <summary>Cuts a hole again in other places of the same solid.</summary>
+public sealed record RepeatHolesRequest
+{
+    [Description("Name or id of the solid.")]
+    public required string Object
+    {
+        get;
+        init;
+    }
+
+    [Description("A wall of the hole, by its id.")]
+    public required FaceSelector Faces
+    {
+        get;
+        init;
+    }
+
+    [Description("How the holes are arranged. Around an axis is what most round things need.")]
+    public RepeatKind Kind
+    {
+        get;
+        init;
+    }
+
+    [Description("How many holes there are then, with the first: at most 500 in all. In a grid: from west to east. 3 in a row or grid and 6 around an axis when left out.")]
+    public int? Count
+    {
+        get;
+        init;
+    }
+
+    [Description("In a grid: how many above each other. 1 when left out.")]
+    public int? CountY
+    {
+        get;
+        init;
+    }
+
+    [Description("In a grid: how many from north to south. 3 when left out.")]
+    public int? CountZ
+    {
+        get;
+        init;
+    }
+
+    [Description("In a row: the way from one to the next, in metres. In a grid: the distances from west to east, upwards and from north to south.")]
+    public Vector3? Step
+    {
+        get;
+        init;
+    }
+
+    [Description("Around an axis: the degrees from the first to the last. 360, a full circle, when left out.")]
+    public float? Angle
+    {
+        get;
+        init;
+    }
+
+    [Description("A point on the axis or on the mirror. Left out, the axis goes through the middle of the solid, and the mirror touches the hole.")]
+    public Vector3? At
+    {
+        get;
+        init;
+    }
+
+    [Description("The direction of the axis, or the one that the mirror looks in. Left out, the axis is the direction of the hole, and the mirror looks east.")]
+    public Vector3? Axis
+    {
+        get;
+        init;
+    }
+}
