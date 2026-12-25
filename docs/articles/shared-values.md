@@ -132,7 +132,7 @@ One beat for **1000 × 1000 cells** with numbers, in milliseconds, on a Mac with
 | one that asks before it adds | 2.2 | 1.0 |
 | all five, which change the same two values | 35 | 12.5 |
 
-A surface of as many cells at 3200 × 1800 pixels, from the start of a picture until the graphics card is done: 4.7 ms at rest while the camera moves, 5.4 ms while one cell changes, and 12.7 ms while every cell does. The first picture takes 0.8 s. `tests/Fluint.Editor.Map.Speed -- Metal --ground 1000` measures it.
+A surface of as many cells at 3200 × 1800 pixels, from the start of a picture until the graphics card is done: 4 to 5 ms at rest while the camera moves, 5 to 8 ms while one cell changes, and 8 to 13 ms while every cell does. The first picture takes 0.8 s. `tests/Fluint.Editor.Map.Speed -- Metal --ground 1000` measures it.
 
 A level without shared values pays nothing for them.
 
