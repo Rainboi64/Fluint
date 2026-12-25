@@ -39,6 +39,9 @@ public abstract class OutlineTool(ILocalizationManager? texts) : IMapTool, ITool
 
     private string _asked = "";
     private Vector3? _dot;
+
+    // A click could not end it, and why is still written at the bottom.
+    private bool _hasRefused;
     private ShapePreview? _preview;
     private string _previewOf = "";
     private string? _problem;
@@ -183,11 +186,12 @@ public abstract class OutlineTool(ILocalizationManager? texts) : IMapTool, ITool
         if (IsAdjusting)
         {
             var next = !CanCount(context) ? "" : IsCounting ? Text("outline.hint.back", "{0}: back", keys.NameOf(MapKeys.Counts)) + "   " : CountHint(keys.NameOf(MapKeys.Counts)) + "   ";
-            return $"{(_problem is { } why ? why + "   " : "")}{HintAtNumber(context)}   {next}"
-                   + Text("outline.hint.end", "Click or {0}: done   Right click or {1}: take it back", keys.NameOf(MapKeys.Build), keys.NameOf(MapKeys.Cancel));
+            // What is wrong needs the room of the keys.
+            return _problem ?? $"{HintAtNumber(context)}   {next}"
+                + Text("outline.hint.end", "Click or {0}: done   Right click or {1}: take it back", keys.NameOf(MapKeys.Build), keys.NameOf(MapKeys.Cancel));
         }
 
-        return Drawing != null ? $"{(_preview?.Problem is { } problem ? problem + "   " : "")}{Drawing.Hint(context)}" : Source != null ? HintBetween(context) : HintAtRest(context);
+        return Drawing != null ? _preview?.Problem ?? Drawing.Hint(context) : Source != null ? HintBetween(context) : HintAtRest(context);
     }
 
     private protected abstract string CountHint(string key);
@@ -496,6 +500,7 @@ public abstract class OutlineTool(ILocalizationManager? texts) : IMapTool, ITool
         input.ConsumeAll();
         if (_problem != null)
         {
+            _hasRefused = true;
             context.Say(_problem, true); // Never something else than what the number says.
             return;
         }
@@ -526,6 +531,12 @@ public abstract class OutlineTool(ILocalizationManager? texts) : IMapTool, ITool
             return;
         }
 
+        if (_hasRefused)
+        {
+            _hasRefused = false;
+            context.Say(""); // It fits now.
+        }
+
         _step = session.History.Undo[^1];
         session.Selection = SelectTool.Outermost(context, _step.Changes.Where(change => change.Kind == ChangeKind.EntityCreated).Select(change => change.EntityId));
     }
@@ -543,7 +554,7 @@ public abstract class OutlineTool(ILocalizationManager? texts) : IMapTool, ITool
     private void Forget()
     {
         (Drawing, Source, IsAdjusting, IsCounting, _step, _asked, _problem, _dot) = (null, null, false, false, null, "", null, null);
-        (_preview, _previewOf) = (null, "");
+        (_preview, _previewOf, _hasRefused) = (null, "", false);
         _typed.Clear();
         Reset();
     }

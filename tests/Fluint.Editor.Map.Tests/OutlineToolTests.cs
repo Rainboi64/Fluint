@@ -70,7 +70,7 @@ public class OutlineToolTests
     /// <summary>A square of one metre, whose west side becomes the axis. It is there and can be adjusted.</summary>
     private static MapDriver Turned()
     {
-        var map = With(Key.O);
+        var map = With(Key.K);
         Clicks(map, Top, V(1, 0, 0), V(2, 0, 0), V(2, 0, 1), V(1, 0, 1), V(1, 0, 0));
         Assert.Empty(map.Document.Objects());
         Clicks(map, Top, V(1, 0, 0.5f));
@@ -134,7 +134,7 @@ public class OutlineToolTests
     [Fact]
     public void TheAxisCanBeDrawnBesideTheOutline()
     {
-        using var map = With(Key.O);
+        using var map = With(Key.K);
         Clicks(map, Top, V(1, 0, 0), V(2, 0, 0), V(2, 0, 1), V(1, 0, 1), V(1, 0, 0), V(0, 0, -1), V(0, 0, 2));
         Assert.Equal(Pi24 * 3, Volume(map, "spin-1"), 3); // A ring.
         map.Press(Key.Escape);
@@ -146,7 +146,7 @@ public class OutlineToolTests
     [Fact]
     public void AnAxisThroughTheOutlineIsRefused_AndAnotherOneCanBeChosen()
     {
-        using var map = With(Key.O);
+        using var map = With(Key.K);
         Clicks(map, Top, V(1, 0, 0), V(2, 0, 0), V(2, 0, 1), V(1, 0, 1), V(1, 0, 0), V(1.5f, 0, -1), V(1.5f, 0, 2));
         Assert.Empty(map.Document.Objects());
         Assert.True(map.Map.Message.IsProblem);
@@ -157,7 +157,7 @@ public class OutlineToolTests
     [Fact]
     public void ADoubleClickTurnsAFace_AndTheBlockStays()
     {
-        using var map = With(Key.O);
+        using var map = With(Key.K);
         map.Box("a", V(-1, 0, -1), V(1, 1, 1));
         DoubleClick(map, Space, V(0.3f, 1, 0.3f));
         map.Click(Space, V(1, 1, 0.2f));
@@ -220,6 +220,7 @@ public class OutlineToolTests
         map.Press(Key.Period);
         map.Press(Key.D2);
         Assert.DoesNotContain("tight", map.Map.Hint);
+        Assert.False(map.Map.Message.IsProblem); // What the click said is gone too.
         map.Press(Key.Enter);
         Assert.Single(map.Session.History.Undo);
         IsWell(map);
@@ -278,7 +279,7 @@ public class OutlineToolTests
 
     [Theory]
     [InlineData(Key.U, "follow-1")]
-    [InlineData(Key.O, "spin-1")]
+    [InlineData(Key.K, "spin-1")]
     public void InEditModeTheChosenFaceIsTaken(Key key, string name)
     {
         using var map = With(Key.V);

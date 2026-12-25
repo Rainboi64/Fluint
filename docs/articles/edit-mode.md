@@ -180,7 +180,7 @@ the same results from the operations `create_prism` and `subtract`, see [outline
 
 Two more tools make a block from lines. Both are in the menu Tools and in the [commander](commander.md).
 
-**Spin (O)** turns an outline around an axis: a vase, a wheel, a dome, a bend.
+**Spin (K)** turns an outline around an axis: a vase, a wheel, a dome, a bend.
 
 1. Click the corners of the outline and close it, as with the block tool. Scrolling bends the last line.
 2. Click the axis: one of the lines of the outline, or two points beside it. The result is shown before you click.
@@ -195,7 +195,7 @@ Two more tools make a block from lines. Both are in the menu Tools and in the [c
 
 For a rail or a cornice, choose *outline* in the details of the tool. You draw the outline first, and then the line it goes along; scrolling changes its size.
 
-**A face instead of an outline**: double click it with one of the two tools, or pick it in Edit mode and press O or U. The line then begins in the middle of the face.
+**A face instead of an outline**: double click it with one of the two tools, or pick it in Edit mode and press K or U. The line then begins in the middle of the face.
 The block it belongs to stays as it is, and the new one is a block of its own.
 
 Until the last click it can still be changed, also in the details. The click or Enter keeps it, Esc takes it back, and all of it is one undo step. When a pipe is too thick for a

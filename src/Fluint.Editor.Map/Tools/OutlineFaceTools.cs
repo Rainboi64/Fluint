@@ -93,7 +93,7 @@ public sealed class SpinFaceTool(ILocalizationManager? texts = null) : OutlineFa
 
     public override PanelIcon Icon => OutlineIcons.Spin;
 
-    public override Key Shortcut => Key.O;
+    public override Key Shortcut => Key.K;
 
     public override int Order => 12;
 
