@@ -117,6 +117,41 @@ public class CommandTests
     }
 
     [Fact]
+    public void AnAgentJoinsACamWithTheTwoPartsAlone_AndNoCheckCallsWhatRestsOnItLocked()
+    {
+        using var host = new MachineHost();
+        // A stadium: half of it is round about the hinge, so the plate rests on it for half a turn.
+        var points = string.Join(", ", Enumerable.Range(0, 33).Select(i => Math.PI * i / 32).Select(angle => FormattableString.Invariant($"[{Math.Round(0.1 * Math.Cos(angle), 7)}, {Math.Round(0.1 * Math.Sin(angle), 7)}, 0]"))
+            .Concat(Enumerable.Range(0, 33).Select(i => Math.PI * (1 + i / 32.0)).Select(angle => FormattableString.Invariant($"[{Math.Round(0.1 * Math.Cos(angle), 7)}, {Math.Round(0.1 * Math.Sin(angle) - 0.05, 7)}, 0]"))));
+        Ask(host, "level-edit", new
+        {
+            operations = JsonSerializer.Deserialize<JsonElement>($$"""
+            [
+                {"op": "create_prism", "name": "egg", "points": [{{points}}], "by": [0, 0, 0.1]},
+                {"op": "create_box", "name": "plate", "min": [-0.2, 0.1, 0], "max": [0.2, 0.12, 0.1]},
+                {"op": "create_joint", "kind": "hinge", "name": "turn", "part": "egg", "at": [0, 0, 0], "axis": [0, 0, 1], "speed": 60},
+                {"op": "create_joint", "kind": "slider", "name": "slide", "part": "plate", "axis": [0, 1, 0]},
+                {"op": "create_joint", "kind": "cam", "name": "ride", "part": "plate", "on": "egg"}
+            ]
+            """)
+        });
+        Assert.DoesNotContain("problem", Ask(host, "machine-status").Message);
+        Assert.Contains("1 independent movement.", Ask(host, "machine-status").Message);
+        Assert.Contains("fit together", Ask(host, "machine-check").Message);
+        Assert.DoesNotContain("cannot move", Ask(host, "level-check").Message);
+        Ask(host, "machine-run", new { to = 0.5 });
+        Assert.Equal(0.05, host.Value("slide"), 1e-6);
+        Assert.Contains("ride: cam, plate on egg, touches", Ask(host, "machine-read", new { joint = "ride" }).Message);
+        Ask(host, "machine-stop");
+
+        // On a weak spring and with a fast motor it lifts off, and that is in the answer too.
+        Ask(host, "level-edit", new { operations = JsonSerializer.Deserialize<JsonElement>("""[{"op": "set_joint", "joint": "slide", "stiffness": 1}, {"op": "set_motor", "joint": "turn", "speed": 300}]""") });
+        var texts = Enumerable.Range(1, 24).Select(_ => Ask(host, "machine-run", new { @for = LevelMotion.TimeStep }).Message + Ask(host, "machine-read", new { joint = "ride" }).Message).ToList();
+        Assert.Contains(texts, text => text.Contains("has lifted off by 0.", StringComparison.Ordinal));
+        Assert.Contains(texts, text => text.Contains("touches, pushes with ", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void LooseThingsAreMarkedRunReadAndKept()
     {
         using var host = new MachineHost();

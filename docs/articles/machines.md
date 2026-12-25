@@ -268,6 +268,7 @@ Loose things that touch such a machine go along with it piece by piece. Among th
 | at 6000 | 152 | 3.1 ms |
 | at 6000, and eight stiff springs beside it | 152 | 3.4 ms |
 | at 10,000 and more | up to 256 | 4.5 ms |
+| The sample with three cams at 120 | 4 | 0.25 ms |
 
 (On an Apple computer, release build.)
 
