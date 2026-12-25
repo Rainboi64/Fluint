@@ -4,7 +4,9 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Reflection;
 using Fluint.Editor.Map;
+using Fluint.Editor.Map.Others;
 using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
@@ -59,7 +61,7 @@ public class RoundActionTests
         map.MoveTo(LevelView.Front, new Vector3(1, 1, 0));
         map.Press(Key.O);
         Assert.True(map.Map.Transform.IsRunning);
-        Assert.Contains("exact size", map.Map.Hint);
+        Assert.Contains("how round it is", map.Map.Hint);
         map.MoveTo(LevelView.Front, new Vector3(1.5f, 1, 0));
         Assert.Equal(10, Block(map).Faces.Length);
         Type(map, Key.Period, Key.D2, Key.Enter);
@@ -153,6 +155,22 @@ public class RoundActionTests
         }
     }
 
+    [Theory]
+    [InlineData(LevelView.Front)]
+    [InlineData(LevelView.Perspective)]
+    public void MarksOfOthersGoAroundWhatIsRound_AndNotAlongEveryPartOfIt(LevelView view)
+    {
+        using var map = new MapDriver();
+        map.Box("a", Vector3.Zero, new Vector3(2, 2, 2));
+        map.Map.ExecuteJson("""{"op": "round_edges", "object": "a", "size": 1, "steps": 8}""");
+        map.Frame();
+        var item = map.Map.Scene.Objects.Single(item => item.Name == "a");
+        var painter = DispatchProxy.Create<IMapPainter, LineCounter>();
+        ((LineCounter)(object)painter).Shown = map.Map.ViewOf(map.Of(view))!;
+        Assert.Single(Outline.Of(map.Map.Scene, [item.Id])).Draw(painter, default, 1);
+        Assert.InRange(((LineCounter)(object)painter).Lines, 24, item.Edges.Length / 8);
+    }
+
     [Fact]
     public void APackedNormalComesBack()
     {
@@ -167,6 +185,19 @@ public class RoundActionTests
         {
             Assert.Equal(axis, PackedNormal.Read(PackedNormal.Of(axis)));
             Assert.True(PackedNormal.Of(axis) + SceneEdge.Soft < 1 << 24); // So that a float has it exactly.
+        }
+    }
+
+    public class LineCounter : DispatchProxy
+    {
+        public MapView? Shown;
+
+        public int Lines { get; private set; }
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            Lines += method!.Name == nameof(IMapPainter.Line) ? 1 : 0;
+            return method.Name == "get_View" ? Shown : null;
         }
     }
 }

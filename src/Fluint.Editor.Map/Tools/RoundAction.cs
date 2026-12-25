@@ -80,7 +80,7 @@ public sealed class RoundAction(MapController map, ISolidRounder? rounder, ILoca
             Text = size => size > 0 && size >= most
                 ? texts.Text("round.most", "{0} · {1} · no more fits", Snapping.Metres(size), StepsText)
                 : $"{Snapping.Metres(size)} · {StepsText}",
-            Hint = texts.Text("round.hint", "Scroll: larger or smaller, with Shift finer   Digits: exact size"),
+            Hint = texts.Text("round.hint", "Scroll or digits: how round it is"),
             Request = size => new RoundEdgesRequest { Object = selection.Objects[0].ToString(), Edges = edges, Faces = faces, Size = size, Steps = Steps }
         }, map.Pointer);
     }
