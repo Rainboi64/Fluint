@@ -139,6 +139,7 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
         session.Grid = session.Grid with { Snap = false }; // The numbers are meant as they are.
         var made = editor.ExecuteJson(session, operations);
         level.CloseSession(session); // Or the person would see somebody else in their level.
+        level.SavedRevision = level.Revision; // Nobody has done anything yet that could be lost.
         return made.Ok ? level : throw new LevelEditException("operations", $"{made.Error?.Message} {made.Error?.Hint}");
     }
 

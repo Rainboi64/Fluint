@@ -8,7 +8,7 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #define IMGUI_DISABLE_DEMO_WINDOWS
 
-// The library of the desktop has no such checks at all. Here one would end the page without a word, so it only says what is wrong, once for each place.
+// On the desktop a check that fails ends the program and says why. A page would end without a word, so here it only says why, once for each place.
 #include <emscripten/console.h>
 #define IM_ASSERT(condition) do { static bool said; if (!(condition) && !said) { said = true; emscripten_console_error("ImGui: not so: " #condition); } } while (0)
 

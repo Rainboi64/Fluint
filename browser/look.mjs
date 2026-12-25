@@ -97,10 +97,9 @@ try {
     };
     const take = async file => writeFileSync(file, Buffer.from((await page('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     const wait = milliseconds => new Promise(done => setTimeout(done, milliseconds));
-    let at = [0, 0], held = 0;
-    const mouse = (type, x, y, more = {}) => page('Input.dispatchMouseEvent', { type, x, y, buttons: held, ...more });
+    let at = [0, 0], held = 0, modifiers = 0;
+    const mouse = (type, x, y, more = {}) => page('Input.dispatchMouseEvent', { type, x, y, buttons: held, modifiers, ...more });
     const names = ['left', 'right', 'middle'];
-    const codeOf = { ' ': 'Space' };
     const hands = {
         wait, look, picture: take,
         /** A part of the page as it is now, to compare with another one. */
@@ -138,11 +137,68 @@ try {
             await hands.up();
         },
         wheel: (x, y, notches) => page('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX: 0, deltaY: -100 * notches }),
-        async key(code, milliseconds = 60) {
-            const event = { code, key: code.startsWith('Key') ? code[3].toLowerCase() : code, windowsVirtualKeyCode: code.startsWith('Key') ? code.charCodeAt(3) : ({ Space: 32, Escape: 27, Backquote: 192 })[code] };
-            await page('Input.dispatchKeyEvent', { type: 'keyDown', ...event });
+        async press(code, isDown) {
+            const flag = { Alt: 1, Control: 2, Meta: 4, Shift: 8 }[code] ?? 0;
+            modifiers = isDown ? modifiers | flag : modifiers & ~flag;
+            const letter = code.match(/^(?:Key|Digit)(.)$/)?.[1];
+            const key = letter ? (modifiers & 8 ? letter : letter.toLowerCase()) : ({ Space: ' ', BracketLeft: '[', BracketRight: ']', Backquote: '`' })[code] ?? code;
+            const windowsVirtualKeyCode = letter ? letter.charCodeAt(0) : ({ Space: 32, Escape: 27, Backquote: 192, Enter: 13, Tab: 9, Backspace: 8, Delete: 46, Shift: 16, Control: 17, Alt: 18, Meta: 91 })[code];
+            await page('Input.dispatchKeyEvent', { type: isDown ? 'keyDown' : 'keyUp', code: flag ? `${code}Left` : code, key, windowsVirtualKeyCode, modifiers });
+        },
+        /** With "Meta+KeyZ" the first one is held meanwhile. */
+        async key(keys, milliseconds = 60) {
+            const codes = keys.split('+');
+            for (const code of codes) await hands.press(code, true);
             await wait(milliseconds);
-            await page('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+            for (const code of codes.reverse()) await hands.press(code, false);
+        },
+        /** Letters, one after the other. */
+        async type(text) {
+            for (const letter of text) {
+                await page('Input.dispatchKeyEvent', { type: 'keyDown', key: letter, code: /[0-9]/.test(letter) ? `Digit${letter}` : /[a-z]/i.test(letter) ? `Key${letter.toUpperCase()}` : '' });
+                await page('Input.dispatchKeyEvent', { type: 'keyUp', key: letter, code: /[0-9]/.test(letter) ? `Digit${letter}` : /[a-z]/i.test(letter) ? `Key${letter.toUpperCase()}` : '' });
+                await wait(40);
+            }
+        },
+        /** Until the page has shown this many pictures more. */
+        frames: count => look(`new Promise(done => { let left = ${count}; const next = () => left-- > 0 ? requestAnimationFrame(next) : done(); next(); })`),
+        /** The steps of the command "window-input", played with the hands of a person. The desktop plays the same text, see steps.py.
+            "picture NAME" and "level NAME" keep how it looks and what is in the level then; the second is what the caller gives. */
+        async play(steps, level) {
+            const keyNames = { ctrl: 'Control', cmd: 'Meta', shift: 'Shift', alt: 'Alt', esc: 'Escape', '[': 'BracketLeft', ']': 'BracketRight', '`': 'Backquote' };
+            const keysOf = words => words.slice(1).flatMap(word => word.split('+')).map(name => keyNames[name.toLowerCase()] ?? (/^[a-z]$/i.test(name) ? `Key${name.toUpperCase()}` : /^D[0-9]$/.test(name) ? `Digit${name[1]}` : name));
+            for (const step of steps.split(/[;\n]/).map(line => line.trim()).filter(line => line && !line.startsWith('#'))) {
+                const words = step.split(/ +/), [what] = words, number = at => Number(words[at]);
+                switch (what) {
+                    case 'move': await hands.move(number(1), number(2)); await hands.frames(2); break;
+                    case 'down': await hands.down(words[1]); await hands.frames(2); break;
+                    case 'up': await hands.up(words[1]); await hands.frames(2); break;
+                    case 'click':
+                        await hands.move(number(1), number(2)); await hands.frames(2);
+                        await hands.down(words[3]); await hands.frames(2);
+                        await hands.up(words[3]); await hands.frames(2);
+                        break;
+                    case 'drag':
+                        await hands.move(number(1), number(2)); await hands.frames(2);
+                        await hands.down(words[5]); await hands.frames(2);
+                        for (let part = 1; part <= 12; part++) {
+                            await hands.move(number(1) + (number(3) - number(1)) * part / 12, number(2) + (number(4) - number(2)) * part / 12);
+                            await hands.frames(1);
+                        }
+                        await hands.frames(2);
+                        await hands.up(words[5]); await hands.frames(2);
+                        break;
+                    case 'wheel': await hands.wheel(...at, number(1)); await hands.frames(3); break;
+                    case 'key': await hands.key(keysOf(words).join('+')); await hands.frames(2); break;
+                    case 'hold': for (const key of keysOf(words)) await hands.press(key, true); await hands.frames(2); break;
+                    case 'release': for (const key of keysOf(words)) await hands.press(key, false); await hands.frames(2); break;
+                    case 'text': await hands.type(step.slice(5)); await hands.frames(2); break;
+                    case 'wait': await hands.frames(number(1)); break;
+                    case 'picture': if (process.env.PICTURES) await take(join(process.env.PICTURES, `${words[1]}.png`)); break;
+                    case 'level': await level(words[1]); break;
+                    default: throw new Error(`There is no step "${step}".`);
+                }
+            }
         },
         /** One path for each finger, [from, to]. */
         async fingers(paths, milliseconds = 300) {
