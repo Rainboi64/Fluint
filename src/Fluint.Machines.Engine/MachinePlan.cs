@@ -89,7 +89,10 @@ internal sealed class MachinePlan
     }
 
     /// <summary>What two solids share where they are at rest. A pin that is in its hole stays there, so <see cref="OverlapCheck" /> asks for the same again and again.</summary>
-    public ConcurrentDictionary<(Solid, Pose, Solid, Pose), double> SharedAtRest { get; } = [];
+    public ConcurrentDictionary<(SolidSurface, Pose, SolidSurface, Pose), double> SharedAtRest { get; } = [];
+
+    /// <summary>The blocks as triangles. They only move while the machine runs.</summary>
+    public ConcurrentDictionary<Solid, SolidSurface> Surfaces { get; } = new(ReferenceEqualityComparer.Instance);
 
     public static MachinePlan Read(LevelDocument document, IMatter? matter)
     {

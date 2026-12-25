@@ -7,7 +7,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
@@ -18,9 +17,6 @@ namespace Fluint.Levels.Queries;
 /// <summary>Reads documents and answers questions about them.</summary>
 public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQueries
 {
-    // A solid never changes. So it is cut into triangles once, where it is relative to itself, whatever happens to the level.
-    private readonly ConditionalWeakTable<Solid, Triangle[]> _known = [];
-
     public LevelDescription Describe(LevelDocument document, bool withGeometry = false)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -239,7 +235,31 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
     {
         ArgumentNullException.ThrowIfNull(first);
         ArgumentNullException.ThrowIfNull(second);
-        return first.Topology.IsClosed && second.Topology.IsClosed && SharedVolume(Triangles(first, firstPose), Triangles(second, secondPose)) is { } volume ? Math.Round(volume, 6) : 0;
+        return first.Topology.IsClosed && second.Topology.IsClosed ? SharedVolume(SurfaceOf(first), firstPose, SurfaceOf(second), secondPose) : 0;
+    }
+
+    public double SharedVolume(SolidSurface first, Pose firstPose, SolidSurface second, Pose secondPose)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        return first.IsClosed && second.IsClosed && SharedVolume(Placed(first, firstPose), Placed(second, secondPose)) is { } volume ? Math.Round(volume, 6) : 0;
+    }
+
+    public SolidSurface SurfaceOf(Solid solid)
+    {
+        ArgumentNullException.ThrowIfNull(solid);
+        var triangles = new List<SurfaceTriangle>();
+        foreach (var face in solid.Faces)
+        {
+            var corners = solid.Corners(face);
+            var indices = triangulator.Triangulate(solid, face);
+            for (var i = 0; i < indices.Length; i += 3)
+            {
+                triangles.Add(new SurfaceTriangle(corners[indices[i]], corners[indices[i + 1]], corners[indices[i + 2]], face.Id));
+            }
+        }
+
+        return new SolidSurface([.. triangles], solid.Topology.IsClosed);
     }
 
     private static double? SharedVolume(IReadOnlyList<Triangle> a, IReadOnlyList<Triangle> b)
@@ -411,31 +431,19 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
 
     private Triangle[] Triangles(Solid solid, Pose pose)
     {
-        var own = _known.GetValue(solid, OwnTriangles);
-        var result = new Triangle[own.Length];
-        for (var i = 0; i < own.Length; i++)
+        return Placed(SurfaceOf(solid), pose);
+    }
+
+    private static Triangle[] Placed(SolidSurface surface, Pose pose)
+    {
+        var result = new Triangle[surface.Triangles.Count];
+        for (var i = 0; i < result.Length; i++)
         {
-            var (a, b, c, face) = own[i];
+            var (a, b, c, face) = surface.Triangles[i];
             result[i] = new Triangle(pose.ToWorld(a), pose.ToWorld(b), pose.ToWorld(c), face);
         }
 
         return result;
-    }
-
-    private Triangle[] OwnTriangles(Solid solid)
-    {
-        var result = new List<Triangle>();
-        foreach (var face in solid.Faces)
-        {
-            var corners = solid.Corners(face);
-            var indices = triangulator.Triangulate(solid, face);
-            for (var i = 0; i < indices.Length; i += 3)
-            {
-                result.Add(new Triangle(corners[indices[i]], corners[indices[i + 1]], corners[indices[i + 2]], face.Id));
-            }
-        }
-
-        return [.. result];
     }
 
     /// <summary>What two things are compared by.</summary>

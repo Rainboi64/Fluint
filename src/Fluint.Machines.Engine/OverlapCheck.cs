@@ -59,14 +59,14 @@ internal static class OverlapCheck
         Parallel.For(0, pairs.Count, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2), CancellationToken = stop }, index =>
         {
             var (a, b) = (pieces[pairs[index].A], pieces[pairs[index].B]);
-            var now = Shared(a.Now, b.Now);
+            var (first, second) = (SurfaceOf(a.Piece), SurfaceOf(b.Piece));
+            var now = queries.SharedVolume(first, a.Now.Pose, second, b.Now.Pose);
             if (now <= 1e-7)
             {
                 return;
             }
 
-            var before = plan.SharedAtRest.GetOrAdd((a.Piece.Solid!, a.Piece.Pose, b.Piece.Solid!, b.Piece.Pose),
-                static (_, pair) => pair.queries.SharedVolume(pair.a.Solid!, pair.a.Pose, pair.b.Solid!, pair.b.Pose), (queries, a: a.Piece, b: b.Piece));
+            var before = plan.SharedAtRest.GetOrAdd((first, a.Piece.Pose, second, b.Piece.Pose), static (pair, queries) => queries.SharedVolume(pair.Item1, pair.Item2, pair.Item3, pair.Item4), queries);
             var isJoined = joined.Contains((LinkOf(a.Part)!, LinkOf(b.Part)!));
             if (now > (isJoined ? before * 2 + 1e-5 : before * 1.5 + 1e-7))
             {
@@ -81,9 +81,9 @@ internal static class OverlapCheck
             return part == null ? ground : linkOf.GetValueOrDefault(part.Id);
         }
 
-        double Shared(LevelPiece a, LevelPiece b)
+        SolidSurface SurfaceOf(LevelPiece piece)
         {
-            return queries.SharedVolume(a.Solid!, a.Pose, b.Solid!, b.Pose);
+            return plan.Surfaces.GetOrAdd(piece.Solid!, static (solid, queries) => queries.SurfaceOf(solid), queries);
         }
     }
 }
