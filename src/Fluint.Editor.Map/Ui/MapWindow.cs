@@ -446,6 +446,7 @@ public sealed class MapWindow : IDisposable
             var others = map.Others.All.Where(_ => !map.State.Others.AreHidden).SelectMany(other => other.Selected).ToList();
             _renderer.Update(map.Scene, Palette, map.Session.Selection.Objects, others, map.IsDragging ? default : map.Hovered,
                 map.Edit.Block is { } block ? (block, map.Session.Selection, map.IsDragging ? [] : map.HoveredElements) : null, map.ChosenPiece, map.Session.Inside);
+            _renderer.Show(map.Drafts.Ghosts, map.Drafts.Version);
             return map.IsDragging;
         }
     }

@@ -25,10 +25,14 @@
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Machines.Engine\Fluint.Machines.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Machines.Operations\Fluint.Machines.Operations.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Chat\Fluint.Chat.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Jobs.Base\Fluint.Jobs.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
     </ItemGroup>
 
     <ItemGroup>
+        <Content Include="levels\house-calls.json" CopyToOutputDirectory="PreserveNewest"/>
         <Content Include="..\..\samples\**\*" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
 

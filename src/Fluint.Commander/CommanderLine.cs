@@ -263,8 +263,9 @@ public sealed class CommanderLine : IPanelOverlay
                 changes.Count, changes.Any(change => change!.Value.Step != null), failure == null && (text.EndsWith('?') || text.EndsWith('؟')));
         }
 
-        var call = children.Select(child => World.Get<ToolCall>(child)).LastOrDefault(call => call is { State: ToolCallState.Running });
-        var doing = call is { } running ? _texts.Text("line.runs", "The agent runs {0}…", running.Command) : _texts.Text("line.thinks", "The agent is thinking…");
+        var busy = children.LastOrDefault(child => World.Get<ToolCall>(child) is { State: ToolCallState.Running });
+        var doing = World.Get<Writing>(busy) is { Label.Length: > 0 } writing ? _texts.Text("line.writes", "{0}, {1} so far…", writing.Label, writing.Count)
+            : World.Get<ToolCall>(busy) is { } running ? _texts.Text("line.runs", "The agent runs {0}…", running.Command) : _texts.Text("line.thinks", "The agent is thinking…");
         return new Shown(true, World.Has<StopRequested>(_chat), doing, null, false, changes.Count, false, false);
     }
 

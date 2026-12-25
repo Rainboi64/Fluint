@@ -43,7 +43,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(request);
         var operation = OperationCatalogue.ByRequest(Operations(), request.GetType());
-        return Run(session, operation.Name, context => operation.Execute(request, context));
+        return Run(session, operation.Name, context => Do(operation, request, context));
     }
 
     public EditResult ExecuteJson(LevelSession session, string json, string? label = null)
@@ -73,7 +73,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
             {
                 var (operation, request) = OperationCatalogue.Read(Operations(), root);
                 name = operation.Name;
-                return run(session, name, context => operation.Execute(request, context));
+                return run(session, name, context => Do(operation, request, context));
             }
 
             if (root.GetArrayLength() == 0)
@@ -87,7 +87,7 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
                 foreach (var step in root.EnumerateArray())
                 {
                     var (operation, request) = OperationCatalogue.Read(Operations(), step);
-                    operation.Execute(request, context);
+                    Do(operation, request, context);
                     current++;
                 }
             });
@@ -112,6 +112,16 @@ public sealed class LevelEditor(ILevelQueries queries, ModulePacket packet, IPre
                 InTransaction = session.History.Transaction != null
             };
         }
+    }
+
+    private static void Do(ILevelOperation operation, object request, IEditContext context)
+    {
+        if (operation.ReachesOutside && context.Document.IsCopy)
+        {
+            throw new LevelEditException("only_a_copy", $"{operation.Name} also changes something outside of the level, so it cannot be tried out on a copy.");
+        }
+
+        operation.Execute(request, context);
     }
 
     public EditResult Edit(LevelSession session, string label, Action<IEditContext> edit)

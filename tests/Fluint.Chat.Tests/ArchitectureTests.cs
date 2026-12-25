@@ -58,7 +58,7 @@ public class ArchitectureTests
         var components = new[]
         {
             typeof(ChildOf), typeof(Player), typeof(Agent), typeof(Model), typeof(StopRequested), typeof(Message), typeof(Author), typeof(Attached), typeof(LookingAt),
-            typeof(Answering), typeof(Cost), typeof(Failed), typeof(ToolCall), typeof(LevelChange), typeof(ChatFile)
+            typeof(Answering), typeof(Cost), typeof(Failed), typeof(ToolCall), typeof(Writing), typeof(LevelChange), typeof(ChatFile)
         };
         Assert.All(components, type => Assert.StartsWith("chat.", type.GetCustomAttribute<Fluint.Layer.Ecs.ComponentAttribute>()!.Name));
         Assert.Equal(components.Length, typeof(ChatWorld).Assembly.GetExportedTypes().Count(type => type is { IsValueType: true, IsEnum: false, Namespace: "Fluint.Layer.Chat" }));

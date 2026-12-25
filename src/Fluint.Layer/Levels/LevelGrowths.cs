@@ -164,6 +164,15 @@ public sealed class LevelGrowths
         }
     }
 
+    /// <summary>What has grown in the level that this one is a copy of. A <see cref="Growth" /> never changes, so both can have the same.</summary>
+    internal void TakeOver(LevelGrowths other)
+    {
+        foreach (var (thing, growth) in other._growths)
+        {
+            _growths[thing] = growth;
+        }
+    }
+
     /// <summary>The living object that an object with <see cref="Levels.ByHand" /> belongs to and the piece it stands for. False when it is lost.</summary>
     public bool TryGetPiece(Entity changed, out Entity thing, out Piece piece)
     {

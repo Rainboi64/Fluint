@@ -23,7 +23,7 @@ namespace Fluint.Layer.Chat;
 //       Agent, Model, StopRequested                    one chat
 //         Message, Author, Attached, LookingAt         a question
 //         Message, Author, Cost, Failed, Answering     an answer
-//           ToolCall
+//           ToolCall, Writing
 //           LevelChange
 
 /// <summary>What the entity belongs to, and its place among the others there.</summary>
@@ -134,6 +134,12 @@ public enum ToolCallState
 /// <param name="State">How it went.</param>
 [Component("chat.tool-call")]
 public readonly record struct ToolCall(string Command, string Input, string Answer, ToolCallState State);
+
+/// <summary>On a call that the agent is still writing. It has not run yet, and it is not saved.</summary>
+/// <param name="Label">What the agent calls it, when that is written already and the command has such a parameter. Otherwise empty.</param>
+/// <param name="Count">How many things its list has so far: operations, objects or whatever the command takes. 0 when it takes no list.</param>
+[Component("chat.writing")]
+public readonly record struct Writing(string Label, int Count);
 
 /// <summary>Something the agent changed in a level: one undo step.</summary>
 /// <param name="Step">

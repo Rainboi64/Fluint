@@ -23,6 +23,7 @@ internal sealed class RunningAnswer(Chats chats, StableId chat, StableId id, Com
     private readonly SemaphoreSlim _oneAtATime = new(1, 1);
     private readonly CancellationTokenSource _stop = new();
     private readonly StringBuilder _text = new();
+    private readonly List<WrittenCall> _written = [];
     private bool _isOver;
     private int _isPosted;
     private decimal _spent;
@@ -109,6 +110,45 @@ internal sealed class RunningAnswer(Chats chats, StableId chat, StableId id, Com
         Post();
     }
 
+    public ICallDraft Draft(string command)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(command);
+        var call = new WrittenCall(this, _gate, new CommandDraft(caller, command));
+        lock (_gate)
+        {
+            if (_isOver)
+            {
+                return call;
+            }
+
+            _written.Add(call);
+        }
+
+        Post();
+        return call;
+    }
+
+    /// <summary>The calls that are being written, oldest first.</summary>
+    public IReadOnlyList<WrittenCall> Written
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _written];
+            }
+        }
+    }
+
+    /// <summary>The call has come or never will.</summary>
+    public void Forget(WrittenCall call)
+    {
+        lock (_gate)
+        {
+            _written.Remove(call);
+        }
+    }
+
     public async Task<string> Run(string command, string input)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(command);
@@ -168,7 +208,7 @@ internal sealed class RunningAnswer(Chats chats, StableId chat, StableId id, Com
     }
 
     // However many pieces arrive in a frame, the text is changed once.
-    private void Post()
+    internal void Post()
     {
         if (Interlocked.Exchange(ref _isPosted, 1) == 0)
         {

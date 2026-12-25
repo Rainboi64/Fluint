@@ -110,11 +110,17 @@ public abstract class LevelCommand<TArguments>(LevelWorkspace? workspace, IPrefa
             }
         }
 
-        return dispatcher.Invoke(() =>
+        return OnMain(dispatcher, execute);
+    }
+
+    /// <summary>Runs something on the main thread that needs to know who is calling. Here when there is no such thread.</summary>
+    protected T OnMain<T>(IMainThreadDispatcher? dispatcher, Func<T> function)
+    {
+        return dispatcher == null || dispatcher.IsMainThread ? function() : dispatcher.Invoke(() =>
         {
             using (CommandContext.Enter(Context))
             {
-                return execute();
+                return function();
             }
         });
     }

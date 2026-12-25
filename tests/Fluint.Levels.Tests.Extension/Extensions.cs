@@ -11,6 +11,7 @@ using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Threading;
 using Fluint.Layer.Values;
 
 namespace Fluint.Levels.Tests.Extension;
@@ -95,6 +96,21 @@ public sealed class BrokenRule : ILevelRule
     public IEnumerable<LevelFinding> Check(LevelRuleContext context)
     {
         throw new System.InvalidOperationException("This rule has a mistake.");
+    }
+}
+
+/// <summary>Finds something only when it runs on the main thread of a window, which would stand still meanwhile.</summary>
+public sealed class ThreadRule(IMainThreadDispatcher? dispatcher = null) : ILevelRule
+{
+    public string Name => "thread";
+
+    public string Description => "Being on the main thread. Not noticed: anything else.";
+
+    public IReadOnlyList<LevelRuleSetting> Settings => [];
+
+    public IEnumerable<LevelFinding> Check(LevelRuleContext context)
+    {
+        return dispatcher?.IsMainThread == true ? [new LevelFinding("The window stands still.", [], null)] : [];
     }
 }
 

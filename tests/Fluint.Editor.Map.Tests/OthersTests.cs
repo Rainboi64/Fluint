@@ -405,7 +405,13 @@ public sealed class OthersTests : IDisposable
         {
         }
 
-        public void Triangle(Vector2 a, Vector2 b, Vector2 c, CanvasColor color) => Triangles++;
+        public List<Vector2> Corners { get; } = [];
+
+        public void Triangle(Vector2 a, Vector2 b, Vector2 c, CanvasColor color)
+        {
+            Triangles++;
+            Corners.AddRange([a, b, c]);
+        }
 
         public int Handles { get; private set; }
 
