@@ -7,10 +7,14 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using Fluint.Layer.Configuration;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
+using Fluint.Layer.VirtualFileSystem;
+using Fluint.Tests;
 
 namespace Fluint.Editor.Map.Speed;
 
@@ -25,17 +29,25 @@ internal static class LooseTimes
     /// <param name="most">When they are not still after so many seconds, it does not wait for them.</param>
     /// <param name="beside">A file with operations that build something next to them, such as a machine, or null.</param>
     /// <param name="project">A folder with the scripts of that, or null.</param>
-    public static void Run(string backend, int count, double most, string? beside = null, string? project = null)
+    /// <param name="isMade">Whether a script makes the blocks when the level begins, and lets them fall.</param>
+    public static void Run(string backend, int count, double most, string? beside = null, string? project = null, bool isMade = false)
     {
-        using var lab = new Lab(backend, project);
+        var limits = new PatientLimits();
+        limits.Get<RunLimits>().LoosePieces = int.MaxValue;
+        using var lab = new Lab(backend, project, services => services.AddInstance<IConfigurationManager>(limits));
         lab.Session.Grid = lab.Session.Grid with { Snap = false };
-        lab.Do(Heap(count));
+        if (isMade)
+        {
+            lab.Get<IVirtualFileSystem>().Write("scripts/heap.script", Encoding.UTF8.GetBytes(MadeHeap(count)));
+        }
+
+        lab.Do(isMade ? Ground(count, """, {"op": "add_script", "objects": ["ground"], "script": "heap"}]""") : Heap(count));
         if (beside != null)
         {
             lab.Do(File.ReadAllText(beside));
         }
 
-        Console.WriteLine($"{backend}, {count} loose blocks"
+        Console.WriteLine($"{backend}, {count} loose blocks{(isMade ? ", made by a script" : "")}"
 #if DEBUG
                           + ", debug build"
 #endif
@@ -104,9 +116,9 @@ internal static class LooseTimes
     // Layers of boxes above each other, a little turned from layer to layer so that they do not land as a neat pile.
     private static string Heap(int count)
     {
-        var across = Math.Max(3, (int)Math.Ceiling(Math.Cbrt(count) * 1.2));
+        var across = Across(count);
         var half = across * 0.7f;
-        var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $$"""[{"op": "create_box", "name": "ground", "min": [{{-half - 10}}, -1, {{-half - 10}}], "max": [{{half + 10}}, 0, {{half + 10}}]}"""));
+        var text = new StringBuilder(Ground(count, ""));
         for (var i = 0; i < count; i++)
         {
             var layer = i / (across * across);
@@ -115,5 +127,43 @@ internal static class LooseTimes
         }
 
         return text.Append(""", {"op": "set_loose", "objects": ["heap"], "apart": true}]""").ToString();
+    }
+
+    private static int Across(int count)
+    {
+        return Math.Max(3, (int)Math.Ceiling(Math.Cbrt(count) * 1.2));
+    }
+
+    private static string Ground(int count, string more)
+    {
+        var half = Across(count) * 0.7f;
+        return string.Create(CultureInfo.InvariantCulture, $$"""[{"op": "create_box", "name": "ground", "min": [{{-half - 10}}, -1, {{-half - 10}}], "max": [{{half + 10}}, 0, {{half + 10}}]}{{more}}""");
+    }
+
+    // The same heap, but it is only there while the level plays.
+    private static string MadeHeap(int count)
+    {
+        var across = Across(count);
+        var half = across * 0.35f;
+        return string.Create(CultureInfo.InvariantCulture, $$$"""
+            {"fluint_script":1,"beat":1}
+            {"name":"start","box":"start","then":"all"}
+            {"name":"all","box":"repeat","set":{"times":{{{count}}}},"then":{"each":"make"}}
+            {"name":"column","box":"remainder","from":{"a":"all"},"set":{"b":{{{across}}}}}
+            {"name":"rows","box":"divided-by","from":{"a":"all"},"set":{"b":{{{across}}}}}
+            {"name":"whole rows","box":"round-down","from":{"a":"rows"}}
+            {"name":"row","box":"remainder","from":{"a":"whole rows"},"set":{"b":{{{across}}}}}
+            {"name":"layers","box":"divided-by","from":{"a":"all"},"set":{"b":{{{across * across}}}}}
+            {"name":"layer","box":"round-down","from":{"a":"layers"}}
+            {"name":"right","box":"times","from":{"a":"column"},"set":{"b":0.7}}
+            {"name":"ahead","box":"times","from":{"a":"row"},"set":{"b":0.7}}
+            {"name":"up","box":"times","from":{"a":"layer"},"set":{"b":0.7}}
+            {"name":"third","box":"remainder","from":{"a":"layer"},"set":{"b":3}}
+            {"name":"aside","box":"times","from":{"a":"third"},"set":{"b":0.11}}
+            {"name":"corner","box":"go","from":{"right":"aside","ahead":"aside"},"set":{"from":[{{{-half}}},0.5,{{{half}}}]}}
+            {"name":"at","box":"go","from":{"from":"corner","right":"right","ahead":"ahead","up":"up"}}
+            {"name":"make","box":"make-block","from":{"at":"at"},"set":{"long":0.4,"thick":0.45},"then":"loose"}
+            {"name":"loose","box":"set-loose","from":{"block":"make.block"}}
+            """);
     }
 }

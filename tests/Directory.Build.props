@@ -3,7 +3,7 @@
         <Compile Include="$(MSBuildThisFileDirectory)Patient.cs" Link="Patient.cs"/>
         <Compile Include="$(MSBuildThisFileDirectory)Measured.cs" Link="Measured.cs"/>
     </ItemGroup>
-    <ItemGroup Condition="'$(MSBuildProjectName)' == 'Fluint.Scripts.Tests'">
+    <ItemGroup Condition="'$(MSBuildProjectName)' == 'Fluint.Scripts.Tests' or '$(MSBuildProjectName)' == 'Fluint.Editor.Map.Speed'">
         <Compile Include="$(MSBuildThisFileDirectory)PatientLimits.cs" Link="PatientLimits.cs"/>
     </ItemGroup>
     <ItemGroup Condition="'$(MSBuildProjectName)' == 'Fluint.Levels.Tests' or '$(MSBuildProjectName)' == 'Fluint.Editor.Map.Tests' or '$(MSBuildProjectName)' == 'Fluint.Scripts.Tests' or '$(MSBuildProjectName)' == 'Fluint.Machines.Tests' or '$(MSBuildProjectName)' == 'Fluint.Multiplayer.Tests'">

@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using Fluint.Layer.Configuration;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
@@ -296,7 +297,8 @@ public sealed class LooseScriptTests : IDisposable
     public void ThereIsALimit_WithAClearMessage()
     {
         Fountain(20, 0.05);
-        var most = new RunLimits().LoosePieces;
+        const int most = 200;
+        _host.Packet.GetSingleton<IConfigurationManager>().Get<RunLimits>().LoosePieces = most;
         var exception = Assert.Throws<LevelEditException>(() => Clock.RunTo(Level, 60));
         Assert.Contains($"At most {most}", exception.Message, StringComparison.Ordinal);
         Assert.True(Motion.LooseThings <= most);
