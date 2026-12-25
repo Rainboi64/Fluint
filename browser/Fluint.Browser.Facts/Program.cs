@@ -132,9 +132,9 @@ internal static class Program
                 }
             }
             """;
-        var references = Directory.Exists("/refs") ? Directory.GetFiles("/refs") : ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator)
-            .Where(path => Path.GetFileName(path).StartsWith("System.", StringComparison.Ordinal)).ToArray();
-        var compilation = CSharpCompilation.Create(name, [CSharpSyntaxTree.ParseText(code)], references.Select(path => MetadataReference.CreateFromFile(path)),
+        var own = typeof(Program).Assembly;
+        var references = own.GetManifestResourceNames().Where(file => file.EndsWith(".dll", StringComparison.Ordinal)).Select(file => MetadataReference.CreateFromStream(own.GetManifestResourceStream(file)!)).ToList();
+        var compilation = CSharpCompilation.Create(name, [CSharpSyntaxTree.ParseText(code)], references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, concurrentBuild: false));
         using var result = new MemoryStream();
         var emitted = compilation.Emit(result);

@@ -6,6 +6,7 @@
 using System;
 using Fluint.Graphics.API.GLCommon;
 using OpenTK.Graphics.OpenGL4;
+using GL = Fluint.Graphics.API.GLCommon.GL;
 
 namespace Fluint.Graphics.API.WebGL;
 

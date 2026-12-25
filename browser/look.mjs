@@ -73,7 +73,7 @@ try {
         console.log(`[exception] ${exceptionDetails.exception?.description ?? exceptionDetails.text}`);
         saidIt(false);
     });
-    hearing.set('Log.entryAdded', ({ entry }) => console.log(`[${entry.level}] ${entry.text} ${entry.url ?? ''}`));
+    hearing.set('Log.entryAdded', ({ entry }) => entry.url?.endsWith('/favicon.ico') || console.log(`[${entry.level}] ${entry.text} ${entry.url ?? ''}`));
 
     await Promise.all([page('Runtime.enable'), page('Log.enable'), page('Page.enable')]);
     await page('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
@@ -117,7 +117,9 @@ try {
     const gone = new Promise(done => chrome.on('exit', done));
     chrome.kill();
     await gone;
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    // Its helpers write a moment longer.
+    await new Promise(done => setTimeout(done, 300));
+    rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 
 process.exit(failed ? 1 : 0);

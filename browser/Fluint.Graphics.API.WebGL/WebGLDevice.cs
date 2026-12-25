@@ -12,6 +12,7 @@ using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
 using OpenTK.Graphics.OpenGL4;
+using GL = Fluint.Graphics.API.GLCommon.GL;
 
 namespace Fluint.Graphics.API.WebGL;
 
@@ -60,10 +61,15 @@ public sealed class WebGLDevice(ModulePacket packet) : GLDevice(packet)
             throw new EngineApiException(BackendName, "this browser gives the page no WebGL2");
         }
 
-        GL.LoadBindings(new WebGLCalls());
         base.AttachSurface(surface);
         _canClampDepth = HasExtension("GL_EXT_depth_clamp");
         _canDrawEdges = HasExtension("GL_WEBGL_polygon_mode");
+    }
+
+    // The only one that is there under another name is the first.
+    protected override nint FindFunction(string name)
+    {
+        return WebGLCalls.Find(name == "glPolygonMode" ? "glPolygonModeWEBGL" : name);
     }
 
     // A buffer that was bound once as something else can never hold indices, and the other way round. So a new one is not bound at all.

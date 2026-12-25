@@ -23,3 +23,21 @@ void *fluint_webgl_find(const char *name)
 {
     return emscripten_webgl_get_proc_address(name);
 }
+
+// Never called: see WebGLShapes.cs. A linked program has to have what it declares.
+int fluint_webgl_shape_0(void) { return 0; }
+int fluint_webgl_shape_1(int a) { return 0; }
+int fluint_webgl_shape_2(int a, int b) { return 0; }
+void fluint_webgl_shape_3(double a) { }
+void fluint_webgl_shape_4(float a) { }
+void fluint_webgl_shape_5(int a) { }
+void fluint_webgl_shape_6(float a, float b) { }
+void fluint_webgl_shape_7(int a, int b) { }
+void fluint_webgl_shape_8(int a, int b, float c) { }
+void fluint_webgl_shape_9(int a, int b, int c) { }
+void fluint_webgl_shape_10(float a, float b, float c, float d) { }
+void fluint_webgl_shape_11(int a, int b, int c, int d) { }
+void fluint_webgl_shape_12(int a, int b, int c, int d, int e) { }
+void fluint_webgl_shape_13(int a, int b, int c, int d, int e, int f) { }
+void fluint_webgl_shape_14(int a, int b, int c, int d, int e, int f, int g) { }
+void fluint_webgl_shape_15(int a, int b, int c, int d, int e, int f, int g, int h, int i) { }

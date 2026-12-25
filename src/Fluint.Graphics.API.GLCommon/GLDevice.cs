@@ -15,6 +15,7 @@ using Fluint.Layer.Mathematics;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Windowing.Common;
 using OpenTK.Windowing.Desktop;
+using OpenTK.Windowing.GraphicsLibraryFramework;
 using ErrorCode = OpenTK.Graphics.OpenGL4.ErrorCode;
 
 namespace Fluint.Graphics.API.GLCommon;
@@ -149,6 +150,7 @@ public abstract class GLDevice : GraphicsDeviceBase
     {
         _surface = surface;
         surface.MakeCurrent();
+        GL.Load(FindFunction);
 
         ActualVersion = new Version(GL.GetInteger(GetPName.MajorVersion), GL.GetInteger(GetPName.MinorVersion));
 
@@ -185,6 +187,14 @@ public abstract class GLDevice : GraphicsDeviceBase
             Logger?.Debug("[{0}] No driver debug output on this context; checking glGetError once per pass",
                 BackendName);
         }
+    }
+
+    /// <summary>
+    ///     Where a function of OpenGL is, or 0 when there is none with this name.
+    /// </summary>
+    protected virtual nint FindFunction(string name)
+    {
+        return GLFW.GetProcAddress(name);
     }
 
     public override void BeginFrame(Color4 clearColor)

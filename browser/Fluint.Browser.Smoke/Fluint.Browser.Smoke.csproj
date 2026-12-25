@@ -18,7 +18,7 @@
         <Compile Include="..\..\tests\Fluint.Graphics.Backend.Smoke\*.cs" Exclude="..\..\tests\Fluint.Graphics.Backend.Smoke\Program.cs"/>
         <Compile Include="..\..\src\Fluint.Levels.Rendering\PngWriter.cs"/>
         <Compile Include="..\..\src\Fluint.Editor.Map\Rendering\MapShaders.cs"/>
-        <WasmFilesToIncludeInFileSystem Include="..\..\src\Fluint.Graphics.API.Common\shaders\*.glsl" TargetPath="shaders/%(Filename)%(Extension)"/>
+        <EmbeddedResource Include="..\..\src\Fluint.Graphics.API.Common\shaders\*.glsl" LogicalName="%(Filename)%(Extension)"/>
     </ItemGroup>
 
     <!-- One check draws panels. It fails without Dear ImGui: -p:CimguiFolder=<a folder with cimgui.cpp and imgui/>. -->

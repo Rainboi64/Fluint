@@ -11,6 +11,8 @@ using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
 using OpenTK.Graphics.OpenGL4;
+// What only OpenGL 4.6 has is called through OpenTK.
+using GL = OpenTK.Graphics.OpenGL4.GL;
 using OpenTK.Windowing.Common;
 
 // macOS never went past OpenGL 4.1, so this backend cannot start there. Nobody has run it on real hardware yet, hence

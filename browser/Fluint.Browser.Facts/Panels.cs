@@ -19,13 +19,19 @@ internal static class Panels
         ImGui.CreateContext();
         var io = ImGui.GetIO();
         io.DisplaySize = new Vector2(800, 600);
+        io.DeltaTime = 1 / 60f;
         io.Fonts.GetTexDataAsRGBA32(out IntPtr _, out var width, out var height);
-        ImGui.NewFrame();
-        ImGui.Begin("Fluint");
-        ImGui.Text("Hello");
-        ImGui.Button("A button");
-        ImGui.End();
-        ImGui.Render();
+        // A new window is measured in its first frame and seen from the second one on.
+        for (var frame = 0; frame < 3; frame++)
+        {
+            ImGui.NewFrame();
+            ImGui.Begin("Fluint");
+            ImGui.TextUnformatted("Hello"); // Not Text: a function with a list of arguments of any length ends the program, see browser.md.
+            ImGui.Button("A button");
+            ImGui.End();
+            ImGui.Render();
+        }
+
         var data = ImGui.GetDrawData();
         return $"version {ImGui.GetVersion()}, letters in {width}x{height}, {data.TotalVtxCount} corners in {data.CmdListsCount} lists";
     }

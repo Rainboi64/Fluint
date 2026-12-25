@@ -5,15 +5,33 @@
 //
 
 using System;
+using System.IO;
 using Fluint.Graphics.API.Common.Windowing;
 using Fluint.Graphics.API.GLCommon;
 using Fluint.Graphics.API.WebGL;
 using Fluint.Graphics.Backend.Smoke;
 using Fluint.Layer.Mathematics;
 
+// The files of a page are in memory, and at the beginning there are none.
+Directory.CreateDirectory(Fluint.Graphics.API.Common.GraphicsFactoryBase.ShaderDirectory);
+foreach (var name in typeof(Canvas).Assembly.GetManifestResourceNames())
+{
+    using var shader = File.Create(Path.Combine(Fluint.Graphics.API.Common.GraphicsFactoryBase.ShaderDirectory, name));
+    typeof(Canvas).Assembly.GetManifestResourceStream(name)!.CopyTo(shader);
+}
+
 var logger = new CollectingLogger();
 var device = new WebGLDevice(null) { Logger = logger };
-device.AttachSurface(new Canvas());
+try
+{
+    device.AttachSurface(new Canvas());
+}
+catch (Exception exception)
+{
+    Console.WriteLine($"{exception}\nThe end.");
+    return;
+}
+
 foreach (var line in logger.Lines)
 {
     Console.WriteLine(line);

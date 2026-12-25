@@ -17,9 +17,9 @@
         <PackageReference Include="BepuPhysics" Version="2.5.0-beta.33"/>
         <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0"/>
         <!-- What Roslyn compiles against. -->
-        <WasmFilesToIncludeInFileSystem Include="$(NetCoreTargetingPackRoot)\Microsoft.NETCore.App.Ref\$(BundledNETCoreAppPackageVersion)\ref\net11.0\System.Runtime.dll" TargetPath="refs/System.Runtime.dll"/>
-        <WasmFilesToIncludeInFileSystem Include="$(NetCoreTargetingPackRoot)\Microsoft.NETCore.App.Ref\$(BundledNETCoreAppPackageVersion)\ref\net11.0\System.Linq.dll" TargetPath="refs/System.Linq.dll"/>
-        <WasmFilesToIncludeInFileSystem Include="$(NetCoreTargetingPackRoot)\Microsoft.NETCore.App.Ref\$(BundledNETCoreAppPackageVersion)\ref\net11.0\System.Collections.dll" TargetPath="refs/System.Collections.dll"/>
+        <EmbeddedResource Include="$(NetCoreTargetingPackRoot)\Microsoft.NETCore.App.Ref\$(BundledNETCoreAppPackageVersion)\ref\net11.0\System.Runtime.dll" LogicalName="System.Runtime.dll"/>
+        <EmbeddedResource Include="$(NetCoreTargetingPackRoot)\Microsoft.NETCore.App.Ref\$(BundledNETCoreAppPackageVersion)\ref\net11.0\System.Linq.dll" LogicalName="System.Linq.dll"/>
+        <EmbeddedResource Include="$(NetCoreTargetingPackRoot)\Microsoft.NETCore.App.Ref\$(BundledNETCoreAppPackageVersion)\ref\net11.0\System.Collections.dll" LogicalName="System.Collections.dll"/>
     </ItemGroup>
 
     <!-- Dear ImGui, when its source is given: -p:CimguiFolder=<a folder with cimgui.cpp and imgui/>. -->
