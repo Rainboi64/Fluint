@@ -3,6 +3,9 @@
 const canvas = document.getElementById('canvas');
 let request = 0;
 
+// How long each frame took, for whoever measures: window.fluintTimes = [] begins.
+const times = { push: time => window.fluintTimes?.push(time) };
+
 // The numbers of PageEvent and Key in C#.
 const Move = 1, ButtonDown = 2, ButtonUp = 3, KeyDown = 4, KeyUp = 5, Wheel = 6, Slide = 7, Pinch = 8, LetGoOfAll = 9;
 const Escape = 256;
@@ -147,6 +150,7 @@ document.addEventListener('pointerlockchange', () => {
         tell(KeyUp, Escape);
     }
     wasLocked = isLocked();
+    document.body.classList.toggle('held', wasLocked);
 });
 
 export const pageWindow = {
@@ -164,13 +168,16 @@ export const pageWindow = {
     },
     holdPointer: isHeld => {
         isHeldWanted = isHeld;
+        document.body.classList.toggle('wants', isHeld);
         if (isHeld) hold(); else if (isLocked()) document.exitPointerLock();
     },
     start: frame => {
         const next = time => {
             request = requestAnimationFrame(next);
             try {
+                const began = performance.now();
                 frame(time);
+                times.push(performance.now() - began);
             } catch (error) {
                 cancelAnimationFrame(request);
                 const note = document.getElementById('note');

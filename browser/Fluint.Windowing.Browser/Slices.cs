@@ -79,6 +79,14 @@ public sealed class Slices(TimeProvider? time) : IBackground
         return null;
     }
 
+    // Whoever comes next stays the next one.
+    private void Remove(Work work)
+    {
+        var at = _works.IndexOf(work);
+        _works.RemoveAt(at);
+        _next -= at < _next ? 1 : 0;
+    }
+
     private bool IsTurnOf(Work wanted)
     {
         var before = 0;
@@ -133,7 +141,7 @@ public sealed class Slices(TimeProvider? time) : IBackground
             if (!goesOn)
             {
                 _step = null;
-                owner._works.Remove(this);
+                owner.Remove(this);
             }
         }
 

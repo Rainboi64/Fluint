@@ -1,0 +1,19 @@
+<Project>
+
+    <!--
+        The modules of the page. They are the same as on the desktop, apart from those that the page brings itself. The program finds their names
+        in its own attributes and hands them over as built in: a page has no folder with DLLs.
+    -->
+    <ItemGroup>
+        <FluintModule Include="Configuration.Base;Diagnostics.Base;Jobs.Base;SDK.Base;Localization.Base;VirtualFileSystem.Base"/>
+        <FluintModule Include="Levels.Editor;Levels.Queries;Levels.Operations;Levels.Blocks;Growing;Measuring"/>
+        <FluintModule Include="Machines.Engine;Machines.Bodies;Machines.Runner;Machines.Operations"/>
+        <FluintModule Include="Scripts.Boxes;Scripts.Engine;Scripts.Operations;Scripts.Playing;Scripts.Shaders;Scripts.Materials"/>
+        <!-- What has to do with pictures and hands. -->
+        <FluintModule Include="Input.Base;Windowing.Base;Graphics.API.GLCommon;Levels.Looks;Levels.Rendering;Editor.Map;Machines.Editor" Condition="'$(WithoutWindow)' != 'true'"/>
+        <ProjectReference Include="@(FluintModule->'$(MSBuildThisFileDirectory)..\src\Fluint.%(Identity)\Fluint.%(Identity).csproj')"/>
+        <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Fluint.Layer\Fluint.Layer.csproj"/>
+        <AssemblyMetadata Include="@(FluintModule->'Fluint.%(Identity)')" Value="Module"/>
+    </ItemGroup>
+
+</Project>

@@ -17,6 +17,9 @@ public sealed class PageInput : IInputManager
     private PageEvents _events = new();
     private IWindowProvider? _window;
 
+    /// <summary>Whether the pointer was last a finger on the screen.</summary>
+    public bool IsTouch => _events.IsTouch;
+
     public Vector2 MouseScroll
     {
         get;
