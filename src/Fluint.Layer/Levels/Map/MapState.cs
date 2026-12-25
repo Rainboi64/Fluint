@@ -182,6 +182,13 @@ public sealed class MapState
         set;
     }
 
+    /// <summary>Whether tools catch corners, edges and the like of what is there, see <see cref="IMapContext.Catch" />. The grid is another matter, see <see cref="LevelGrid.Snap" />.</summary>
+    public bool CatchesObjects
+    {
+        get;
+        set;
+    } = true;
+
     /// <summary>In metres per second, for flying through the 3D view.</summary>
     public float FlySpeed
     {

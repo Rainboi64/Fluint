@@ -306,7 +306,7 @@ public static class ScenePicker
 
     // Where a ray meets an object first. When it comes through a section it can begin inside of something solid. Then it has met the cut face, which looks
     // to no side that the object itself knows.
-    private static (MapHit Hit, float Distance)? HitOn(SceneObject item, MapRay ray, bool isThrough)
+    internal static (MapHit Hit, float Distance)? HitOn(SceneObject item, MapRay ray, bool isThrough)
     {
         isThrough &= !item.IsMark;
         if (item.Shape is { } shape)
@@ -787,6 +787,36 @@ public static class ScenePicker
         {
             return (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
         }
+    }
+
+    /// <summary>Whether nothing is between the viewer and a point. In a flat view everything counts as seen.</summary>
+    /// <param name="counts">Which objects can hide it.</param>
+    internal static bool IsSeen(MapScene scene, MapView view, Vector3 point, Func<SceneObject, bool> counts)
+    {
+        if (view.IsFlat)
+        {
+            return true;
+        }
+
+        var away = Vector3.Distance(point, view.Camera.Position);
+        var ray = new MapRay(view.Camera.Position, (point - view.Camera.Position) / Math.Max(away, 1e-6f));
+        var isThrough = false;
+        if (view.Section?.Clip(ref ray, out _, out isThrough) == false)
+        {
+            return false;
+        }
+
+        away = Vector3.Distance(point, ray.Origin);
+        var enough = away * (1 - 1e-3f) - 1e-3f; // The faces that the point itself is on do not hide it.
+        foreach (var item in Visible(scene))
+        {
+            if (!item.IsMark && counts(item) && MeetsBox(ray, item.DrawnBounds.Min, item.DrawnBounds.Max) && HitOn(item, ray, isThrough) is var (_, distance) && distance < enough)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool MeetsBox(MapRay ray, Vector3 min, Vector3 max)

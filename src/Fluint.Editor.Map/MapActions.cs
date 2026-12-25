@@ -413,7 +413,14 @@ public sealed class MapActions(MapController map)
     {
         var grid = map.Session.Grid;
         map.Session.Grid = grid with { Snap = !grid.Snap };
-        map.Say(grid.Snap ? "Snapping is off" : "Snapping is on");
+        map.Say(grid.Snap ? "Snapping to the grid is off" : "Snapping to the grid is on");
+    }
+
+    /// <summary>Whether tools catch corners, edges and the like. See <see cref="IMapContext.Catch" />.</summary>
+    public void ToggleCatching()
+    {
+        map.State.CatchesObjects = !map.State.CatchesObjects;
+        map.Say(map.State.CatchesObjects ? map.Texts.Text("catch.on", "Snapping to objects is on") : map.Texts.Text("catch.off", "Snapping to objects is off"));
     }
 
     /// <summary>Shows the selection, or the whole level, in every view.</summary>
@@ -482,6 +489,7 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.GridSmaller, () => SetGrid(map.Session.Grid.Size / 2));
         yield return (MapKeys.GridLarger, () => SetGrid(map.Session.Grid.Size * 2));
         yield return (MapKeys.Snap, ToggleSnap);
+        yield return (MapKeys.SnapObjects, ToggleCatching);
         yield return (MapKeys.EditMode, map.Edit.Toggle);
         // What is picked in Edit mode always has the same arrows.
         foreach (var gizmo in map.Edit.IsOn ? [] : Enum.GetValues<MapGizmo>())

@@ -123,8 +123,15 @@ public sealed partial class BlockTool
                 keys.NameOf(MapKeys.Build), MapKeys.Command, keys.NameOf(MapKeys.Cancel));
     }
 
-    private static Vector2? FirstPoint(IMapContext context, SketchPlane plane, Vector2 pointer)
+    /// <param name="marks">Whether to mark what the point has caught. Not when it is the place where the button went down.</param>
+    private static Vector2? FirstPoint(IMapContext context, SketchPlane plane, Vector2 pointer, bool marks = false)
     {
+        if (CatchOn(context, plane, pointer) is { } caught)
+        {
+            context.Caught = marks ? caught : context.Caught;
+            return plane.ToPlane(caught.Point);
+        }
+
         if (plane.At(context.View, pointer) is not { } at)
         {
             return null;
@@ -134,6 +141,13 @@ public sealed partial class BlockTool
         var corner = plane.Corners.Where(_ => context.GridStep > 0).Select(point => (Vector2?)point)
             .MinBy(point => Vector2.Distance(context.View.ToScreen(plane.ToWorld(point!.Value)), pointer));
         return corner is { } near && Vector2.Distance(context.View.ToScreen(plane.ToWorld(near)), pointer) <= DoubleClickReach ? near : SketchPlane.Snap(at, context.GridStep);
+    }
+
+    /// <summary>What the mouse catches in the plane that is drawn on.</summary>
+    /// <param name="from">Where the line begins that is being drawn.</param>
+    private static MapCatch? CatchOn(IMapContext context, SketchPlane plane, Vector2 pointer, Vector2? from = null)
+    {
+        return context.Catch(pointer, new CatchOptions { Plane = (plane.Origin, plane.Normal), From = from is { } start ? plane.ToWorld(start) : null });
     }
 
     private void BeginSketch(IMapContext context)
@@ -189,7 +203,7 @@ public sealed partial class BlockTool
         if (isHere)
         {
             _pointer = input.Pointer;
-            sketch.Follow(context.View, input.Pointer, context.GridStep, input.Raw.IsCommandHeld(), _length.Value);
+            context.Caught = sketch.Follow(context.View, input.Pointer, context.GridStep, input.Raw.IsCommandHeld(), _length.Value, CatchOn(context, sketch.Plane, input.Pointer, sketch.Last));
             sketch.Bend += context.Scroll * Snapping.ScrollStep(context, input.Raw.IsShiftHeld()) / 2;
         }
 
@@ -361,7 +375,8 @@ public sealed partial class BlockTool
             return;
         }
 
-        var to = SketchPlane.Snap(at, context.GridStep);
+        context.Caught = CatchOn(context, _plane, input.Pointer);
+        var to = context.Caught is { } caught ? _plane.ToPlane(caught.Point) : SketchPlane.Snap(at, context.GridStep);
         var least = context.GridStep > 0 ? context.GridStep * 0.5f : 0.01f;
         _pointer = input.Pointer;
         _rectangle = Math.Abs(to.X - from.X) < least || Math.Abs(to.Y - from.Y) < least ? null : (from, to);

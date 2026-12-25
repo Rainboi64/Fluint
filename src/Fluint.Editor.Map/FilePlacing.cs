@@ -161,13 +161,19 @@ public sealed class FilePlacing(MapController map, Func<IReadOnlyList<IFilePlace
 
     private Vector3 PositionIn(MapView view, Vector2 point)
     {
+        var made = _result?.Created.Select(info => info.Id).ToHashSet() ?? [];
+        if (map.CatchIn(view, point, new CatchOptions { Except = made }) is { } caught)
+        {
+            map.Caught = caught;
+            return caught.Point;
+        }
+
         if (view.IsFlat)
         {
             return Snapping.Snap(ScenePicker.Ground(view, point), map.GridStep);
         }
 
         map.Scene.Update(map.Document);
-        var made = _result?.Created.Select(info => info.Id).ToHashSet() ?? [];
         if (ScenePicker.At(map.Scene, view, point).Where(hit => !made.Contains(hit.Id) && !made.Contains(map.RootOf(hit.Id))).Cast<MapHit?>().FirstOrDefault() is { } hit)
         {
             // What is put on a table stands on it, whatever the grid says about its height.

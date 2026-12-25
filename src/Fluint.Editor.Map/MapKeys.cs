@@ -63,7 +63,7 @@ public sealed class MapKeys
         Hide = "map.hide", ShowAll = "map.show_all";
 
     public const string Frame = "map.show_selection", Maximise = "map.one_view", GridSmaller = "map.grid.smaller",
-        GridLarger = "map.grid.larger", Snap = "map.grid.snap";
+        GridLarger = "map.grid.larger", Snap = "map.grid.snap", SnapObjects = "map.snap_objects";
 
     /// <summary>The view under the mouse gets the next look in the list.</summary>
     public const string NextLook = "map.look.next";
@@ -105,7 +105,7 @@ public sealed class MapKeys
         (NextWorkspace, [Key.LeftControl, Key.D9], []),
         // No keys, but a person can give them some.
         (NewPrefab, [], []), (SaveAsPrefab, [], []), (Back, [], []), (MakePrefab, [], []), (OpenPrefab, [], []), (DetachCopy, [], []),
-        (MakePlain, [], []),
+        (MakePlain, [], []), (SnapObjects, [], []),
         (Undo, [Key.LeftControl, Key.Z], []), (Redo, [Key.LeftControl, Key.LeftShift, Key.Z], [Key.LeftControl, Key.Y]),
         (Duplicate, [Key.LeftControl, Key.D], [Key.LeftShift, Key.D]), (Delete, [Key.Delete], [Key.X]),
         (SelectAll, [Key.LeftControl, Key.A], []), (SelectNothing, [Key.Escape], []),

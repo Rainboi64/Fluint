@@ -500,7 +500,9 @@ internal readonly struct SceneEdge(Vector3 from, Vector3 to, bool isMark, float 
 /// <param name="Faces">With corners that are positions in <paramref name="Points" />.</param>
 /// <param name="Middle">For the diamond that stands for an entity: where that is.</param>
 /// <param name="Turns">See <see cref="SceneObject.Turns" />.</param>
-internal sealed record SceneMesh(int Part, Vector3[] Points, (int From, int To)[] Edges, SceneFace[] Faces, Vector3? Middle, float[]? Turns)
+/// <param name="Solid">Its own form, with corners, edges and faces in the same order. Null for that diamond.</param>
+/// <param name="Place">Where that is.</param>
+internal sealed record SceneMesh(int Part, Vector3[] Points, (int From, int To)[] Edges, SceneFace[] Faces, Vector3? Middle, float[]? Turns, Solid? Solid, Pose Place)
 {
     public static SceneMesh Of(LevelPiece piece, int number, ISolidTriangulator triangulator)
     {
@@ -508,7 +510,7 @@ internal sealed record SceneMesh(int Part, Vector3[] Points, (int From, int To)[
         part.Update(piece.IsPoint ? LevelObjectKind.Entity : LevelObjectKind.Solid, piece.Solid, piece.Pose, triangulator);
         var isMarker = piece.Role != null;
         return new SceneMesh(number, part.Points, part.Edges,
-            Array.ConvertAll(part.Faces, face => face with { IsMarker = isMarker, Skin = face.Skin with { Pose = piece.TexturePose } }), piece.IsPoint ? piece.Pose.Position : null, part.Turns);
+            Array.ConvertAll(part.Faces, face => face with { IsMarker = isMarker, Skin = face.Skin with { Pose = piece.TexturePose } }), piece.IsPoint ? piece.Pose.Position : null, part.Turns, piece.IsPoint ? null : piece.Solid, piece.Pose);
     }
 }
 

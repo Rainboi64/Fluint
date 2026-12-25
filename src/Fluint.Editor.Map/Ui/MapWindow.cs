@@ -24,6 +24,7 @@ using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Storage;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
@@ -83,7 +84,7 @@ public sealed class MapWindow : IDisposable
         IPanelLayout layout, IPanelHost panels, IVirtualFileSystem? project = null, ILevelExport? export = null,
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
-        IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null, IWheel? wheel = null)
+        IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null, IWheel? wheel = null, IRoundEdges? rounds = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -106,6 +107,9 @@ public sealed class MapWindow : IDisposable
         _dialogs = new Dialogs(_controller, _files, layout, _theme, texts);
         var overlaid = packet.ViewInstances<IReadOnlyList<IMapOverlay>>(modules => [.. modules.OfType<IMapOverlay>()]);
         _controller.Overlays = () => overlaid.Value;
+        var sources = packet.ViewInstances<IReadOnlyList<ICatchSource>>(modules => [.. modules.OfType<ICatchSource>()]);
+        _controller.CatchSources = () => sources.Value;
+        _controller.Rounds = () => rounds;
         (_controller.OpenFile, _controller.Fill) = (_files.Open, Fill);
         _views = new OpenViews(_controller, layout);
         _controller.Remembered = _views.CameraOf;

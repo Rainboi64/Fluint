@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using Fluint.Editor.Map.Catching;
 using Fluint.Editor.Map.Others;
 using Fluint.Editor.Map.Scene;
 using Fluint.Editor.Map.Tools;
@@ -32,7 +33,7 @@ namespace Fluint.Editor.Map;
 ///     Input goes to one consumer: a move, turn or scale that was started with a key, then the cameras, then the active tool,
 ///     then keyboard shortcuts. Whoever uses it marks it as used, and the ones after it see nothing.
 /// </remarks>
-public sealed class MapController : IMapContext
+public sealed partial class MapController : IMapContext
 {
     // How often the list of operations is asked for again, in frames. A new module shows up within half a second.
     private const int OperationsRefresh = 30;
@@ -689,6 +690,11 @@ public sealed class MapController : IMapContext
             Ask(tool => { tool.Draw(this, painter); return ""; });
         }
 
+        if (Caught is { } caught)
+        {
+            CatchMark.Draw(painter, caught, painter.View.Id == View.Id, Texts);
+        }
+
         Inside.Draw(painter); // Last, so that no arrow or handle covers it.
     }
 
@@ -762,6 +768,7 @@ public sealed class MapController : IMapContext
         if (IsWaiting)
         {
             (_captured, PointedView, HasPointer, Cursor, Hovered, HoveredElements, MenuView) = (null, null, false, null, StableId.None, [], null);
+            Caught = null;
             // Whoever is waited for may begin something at the mouse, such as a move from the wheel.
             Pointer = State.Panes.TryGetValue(State.ActiveView, out var last) ? input.MouseLocation - last.Position : Pointer;
             return;
@@ -806,6 +813,8 @@ public sealed class MapController : IMapContext
         Pointer = pointer - pane.Position;
         var frame = new InputFrame(input, Pointer, time, PointedView != null, keyboard);
         GridStep = Session.Grid.Snap && !(keyboard && input.IsCommandHeld()) ? Session.Grid.Size : 0;
+        Catches = State.CatchesObjects && !(keyboard && input.IsCommandHeld());
+        Caught = null;
         Hovered = StableId.None;
         HoveredElements = [];
         (MenuView, LookMenuView) = (null, null);

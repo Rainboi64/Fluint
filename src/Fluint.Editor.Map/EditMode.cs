@@ -48,9 +48,15 @@ public sealed class EditMode(MapController map, ILocalizationManager? texts)
                 return null;
             }
 
-            var corners = map.Session.Selection.Existing(solid).Picked.SelectMany(element => element.CornersIn(solid)).ToHashSet();
+            var corners = PickedCorners();
             return LevelBounds.Around(block.Points.Where((_, i) => corners.Contains(solid.Vertices[i].Id)));
         }
+    }
+
+    /// <summary>The corners of everything that is picked, by id.</summary>
+    internal HashSet<int> PickedCorners()
+    {
+        return Block is { Solid: { } solid } ? [.. map.Session.Selection.Existing(solid).Picked.SelectMany(element => element.CornersIn(solid))] : [];
     }
 
     // ---------------------------------------------------------------------------------------------------------
