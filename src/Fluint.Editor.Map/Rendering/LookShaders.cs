@@ -451,6 +451,9 @@ internal static class LookShaders
             mat4 view;
             mat4 projection;
             vec4 u_tint; // a colour instead of its own, when there is a 1 at the end
+            #ifdef CUT
+            vec4 u_cut;    // the plane at which the view is cut: its direction, and how far away it is
+            #endif
         };
 
         STRUCTURED_BUFFER(3, u_looks); // see Things in MapShaders
@@ -461,9 +464,15 @@ internal static class LookShaders
         VARYING(3) out float v_depth;
         VARYING(4) flat out vec2 v_numbers;
         VARYING(5) flat out vec4 v_values;
+        #ifdef CUT
+        VARYING(8) out float v_cut;
+        #endif
 
         void main()
         {
+            #ifdef CUT
+            v_cut = dot(i_position, u_cut.xyz) - u_cut.w;
+            #endif
             float red = floor(i_facts.x / 65536.0);
             float green = floor((i_facts.x - red * 65536.0) / 256.0);
             float blue = i_facts.x - red * 65536.0 - green * 256.0;
@@ -488,6 +497,9 @@ internal static class LookShaders
             vec4 u_count; // cells to the east and to the south, number of the material
             vec4 u_image; // width and height of an image in metres, or 0
             vec4 u_tint;  // a colour instead of that of the material, when there is a 1 at the end
+            #ifdef CUT
+            vec4 u_cut;    // the plane at which the view is cut: its direction, and how far away it is
+            #endif
         };
 
         STRUCTURED_BUFFER(0, u_corners); // height, where it looks (x, z); then the values of the level, four in one
@@ -501,6 +513,9 @@ internal static class LookShaders
         VARYING(5) flat out vec4 v_values;
         VARYING(6) out vec4 v_shared0;
         VARYING(7) out vec4 v_shared1;
+        #ifdef CUT
+        VARYING(8) out float v_cut;
+        #endif
 
         void main()
         {
@@ -515,6 +530,9 @@ internal static class LookShaders
             vec2 number = u_tile.xy + vec2(float(VERTEX_ID % row), float(VERTEX_ID / row));
             vec2 on = clamp(number - 0.5, vec2(0.0), u_count.xy) * u_grid.z;
             vec3 at = vec3(u_grid.x + on.x, corner.x, u_grid.y + on.y);
+            #ifdef CUT
+            v_cut = dot(at, u_cut.xyz) - u_cut.w;
+            #endif
             vec4 seen = view * vec4(at, 1.0);
             v_normal = vec3(corner.y, sqrt(max(1.0 - corner.y * corner.y - corner.z * corner.z, 0.0)), corner.z);
             v_depth = -seen.z;
@@ -652,8 +670,10 @@ internal static class LookShaders
     /// <param name="pass">The pass.</param>
     /// <param name="script">For the faces that this script calculates, instead of those with an image.</param>
     /// <param name="isSurface">Whether for grounds, see <see cref="SurfaceVertex" />.</param>
-    public static string PixelOf(LookPass pass, ScriptShader? script = null, bool isSurface = false)
+    /// <param name="isCut">Whether for a view that is cut, see <see cref="MapShaders.Cut" />.</param>
+    public static string PixelOf(LookPass pass, ScriptShader? script = null, bool isSurface = false, bool isCut = false)
     {
+        isCut &= pass is not ScreenPass;
         if (pass.Inputs.Count > MostInputs || pass.Values.Count > MostValues || pass.Into.Count > MostTargets)
         {
             throw new ArgumentException($"The pass '{pass.Name}' has more than {MostInputs} inputs, {MostValues} values or {MostTargets} targets.");
@@ -684,7 +704,7 @@ internal static class LookShaders
         }
 
         // The numbers of lines in messages are those of the look's own text.
-        return text.Append(parts).Append(Lined(pass.Functions)).Append("\nvoid look()\n{\n").Append(Lined(pass.Shader!)).Append("\n}\n\nvoid main()\n{\n")
+        return text.Append(parts).Append(isCut ? MapShaders.CutIn : "").Append(Lined(pass.Functions)).Append("\nvoid look()\n{\n").Append(Lined(pass.Shader!)).Append("\n}\n\nvoid main()\n{\n").Append(isCut ? MapShaders.LeaveOut : "")
             .Append("pixel = gl_FragCoord.xy; place = pixel / u_target.xy;\n").Append(start).Append("look();\n}\n").ToString();
 
         static string Lined(string own)

@@ -33,25 +33,30 @@ public static class ScenePicker
 
     public static List<MapHit> At(MapScene scene, MapView view, Vector2 point)
     {
-        return view.IsFlat ? AtFlat(scene, view, point) : AtSpatial(Selectable(scene), view.RayAt(point));
+        return view switch
+        {
+            { IsFlat: true, Section: { } section } => AtFlat(scene, view, point, section),
+            { IsFlat: true } => AtFlat(scene, view, point),
+            _ => AtSpatial(Selectable(scene), view.RayAt(point), view.Section)
+        };
     }
 
     /// <summary>What is seen under a point and has a surface. See <see cref="IMapContext.PickSurface" />.</summary>
     public static MapHit Surface(MapScene scene, MapView view, Vector2 point, Func<StableId, bool>? counts)
     {
         var objects = Visible(scene).ToList();
-        var ray = view.RayAt(point);
-        if (view.IsFlat)
-        {
-            // From just in front of everything. From as far away as a flat view really looks, a float would be out by centimetres.
-            var depth = (int)view.Depth;
-            var nearest = objects.Count == 0 ? 0 : view.Forward[depth] < 0 ? objects.Max(item => item.DrawnBounds.Max[depth]) : objects.Min(item => item.DrawnBounds.Min[depth]);
-            var from = ray.Origin;
-            from[depth] = nearest - view.Forward[depth];
-            ray = new MapRay(from, view.Forward);
-        }
+        var ray = view.IsFlat ? FlatRay(objects, view, point) : view.RayAt(point);
+        return AtSpatial(objects, ray, view.Section, counts) is [var first, ..] ? first : new MapHit(StableId.None, Ground(view, point), false) { Direction = view.IsFlat ? -view.Forward : Vector3.UnitY };
+    }
 
-        return AtSpatial(objects, ray, counts) is [var first, ..] ? first : new MapHit(StableId.None, Ground(view, point), false) { Direction = view.IsFlat ? -view.Forward : Vector3.UnitY };
+    // From just in front of everything. From as far away as a flat view really looks, a float would be out by centimetres.
+    private static MapRay FlatRay(List<SceneObject> objects, MapView view, Vector2 point)
+    {
+        var depth = (int)view.Depth;
+        var nearest = objects.Count == 0 ? 0 : view.Forward[depth] < 0 ? objects.Max(item => item.DrawnBounds.Max[depth]) : objects.Min(item => item.DrawnBounds.Min[depth]);
+        var from = view.RayAt(point).Origin;
+        from[depth] = nearest - view.Forward[depth];
+        return new MapRay(from, view.Forward);
     }
 
     /// <summary>Where something goes that is put on nothing: on the ground, or in a view from the side as deep as the middle of what is looked at.</summary>
@@ -77,6 +82,21 @@ public static class ScenePicker
         var points = new Vector2[8];
         foreach (var item in Selectable(scene))
         {
+            if (view.Section is { } section && section.Cuts(item.DrawnBounds))
+            {
+                if (IsLeftInside(item, view, section, min, max, whole))
+                {
+                    found.Add(item.Id);
+                }
+
+                continue;
+            }
+
+            if (view.Section?.CutsAway(item.DrawnBounds) == true)
+            {
+                continue;
+            }
+
             if (item.Shape is { } shape)
             {
                 if (IsInside(shape, item.Pose, view, min, max, whole))
@@ -108,6 +128,70 @@ public static class ScenePicker
         }
 
         return found;
+    }
+
+    // Only what the section has left of it counts, with the lines around its cut faces.
+    private static bool IsLeftInside(SceneObject item, MapView view, ViewSection section, Vector2 min, Vector2 max, bool whole)
+    {
+        var isAny = false;
+        foreach (var (_, from, to) in SectionCutter.LinesLeft(item, section))
+        {
+            if (!view.TryToScreen(from, out var a) || !view.TryToScreen(to, out var b))
+            {
+                return false;
+            }
+
+            if (whole && !AllInside([a, b], min, max))
+            {
+                return false;
+            }
+
+            isAny |= whole || Crosses(a, b, min, max);
+        }
+
+        return isAny;
+    }
+
+    // As without a section: lines first, and then areas, the smallest one first. But only those that are left, and a cut face is an area like all others.
+    private static List<MapHit> AtFlat(MapScene scene, MapView view, Vector2 point, ViewSection section)
+    {
+        var world = view.ToWorld(point);
+        var reach = Reach * view.Camera.Zoom;
+        var (across, along) = ((int)view.Across, (int)view.Along);
+        var at = new Vector2(world[across], world[along]);
+        var objects = Selectable(scene).Where(item => !section.CutsAway(item.DrawnBounds)).ToList();
+        var ray = FlatRay(objects, view, point);
+        var isLeft = section.Clip(ref ray, out var end, out var isThrough);
+        var hits = new List<(MapHit Hit, float Order)>();
+        foreach (var item in objects)
+        {
+            var box = item.DrawnBounds;
+            if (at.X < box.Min[across] - reach || at.X > box.Max[across] + reach || at.Y < box.Min[along] - reach || at.Y > box.Max[along] + reach)
+            {
+                continue;
+            }
+
+            var (part, nearest) = (-1, float.PositiveInfinity);
+            foreach (var (of, from, to) in SectionCutter.LinesLeft(item, section))
+            {
+                if (Distance(at, new Vector2(from[across], from[along]), new Vector2(to[across], to[along])) <= reach
+                    && Math.Min(Vector3.Dot(from, view.Forward), Vector3.Dot(to, view.Forward)) is var depth && depth < nearest)
+                {
+                    (part, nearest) = (of, depth);
+                }
+            }
+
+            if (part >= 0)
+            {
+                hits.Add((new MapHit(item.Id, world, true) { Piece = item.PieceAt(part) }, nearest));
+            }
+            else if (isLeft && HitOn(item, ray, isThrough) is var (hit, distance) && distance <= end)
+            {
+                hits.Add((new MapHit(item.Id, world, false) { Piece = hit.Piece }, box.Size[across] * box.Size[along]));
+            }
+        }
+
+        return hits.OrderBy(hit => hit.Hit.OnLine ? 0 : 1).ThenBy(hit => hit.Order).Select(hit => hit.Hit).ToList();
     }
 
     private static List<MapHit> AtFlat(MapScene scene, MapView view, Vector2 point)
@@ -195,9 +279,15 @@ public static class ScenePicker
         return place;
     }
 
-    private static List<MapHit> AtSpatial(IEnumerable<SceneObject> objects, MapRay ray, Func<StableId, bool>? counts = null)
+    private static List<MapHit> AtSpatial(IEnumerable<SceneObject> objects, MapRay ray, ViewSection? section, Func<StableId, bool>? counts = null)
     {
         var hits = new List<(MapHit Hit, float Distance)>();
+        var (end, isThrough) = (float.PositiveInfinity, false);
+        if (section?.Clip(ref ray, out end, out isThrough) == false)
+        {
+            return [];
+        }
+
         foreach (var item in objects)
         {
             if (!MeetsBox(ray, item.DrawnBounds.Min, item.DrawnBounds.Max) || counts?.Invoke(item.Id) == false)
@@ -205,54 +295,78 @@ public static class ScenePicker
                 continue;
             }
 
-            if (item.Shape is { } shape)
+            if (HitOn(item, ray, isThrough) is var (hit, distance) && distance <= end)
             {
-                if (FindSpatial(shape, item.Pose, ray) is var (part, distance, normal))
-                {
-                    hits.Add((new MapHit(item.Id, ray.At(distance), false) { Piece = item.PieceAt(part), Direction = normal }, distance));
-                }
-
-                continue;
-            }
-
-            if (item.Surface is { } ground)
-            {
-                if (ground.Raycast(ray.Origin, ray.Direction, out var away, out var up))
-                {
-                    hits.Add((new MapHit(item.Id, ray.At(away), false) { Direction = up }, away));
-                }
-
-                continue;
-            }
-
-            var nearest = float.PositiveInfinity;
-            var (direction, skin) = (Vector3.Zero, default(SceneSkin));
-            foreach (var face in item.Faces)
-            {
-                // The back of a face is not drawn, so it cannot be clicked: one looks through it.
-                if (Vector3.Dot(face.Normal, ray.Direction) >= 0)
-                {
-                    continue;
-                }
-
-                for (var i = 0; i < face.Triangles.Length; i += 3)
-                {
-                    var distance = Distance(ray, item.Points[face.Corners[face.Triangles[i]]],
-                        item.Points[face.Corners[face.Triangles[i + 1]]], item.Points[face.Corners[face.Triangles[i + 2]]]);
-                    if (distance < nearest)
-                    {
-                        (nearest, direction, skin) = (distance, face.Normal, face.Skin);
-                    }
-                }
-            }
-
-            if (float.IsFinite(nearest))
-            {
-                hits.Add((new MapHit(item.Id, ray.At(nearest), false) { Direction = direction, Face = item.Solid == null ? null : skin.Solid?.Faces[skin.Face].Id }, nearest));
+                hits.Add((hit.Direction == Vector3.Zero ? hit with { Direction = section!.Value.Normal } : hit, distance));
             }
         }
 
         return hits.OrderBy(hit => hit.Distance).Select(hit => hit.Hit).ToList();
+    }
+
+    // Where a ray meets an object first. When it comes through a section it can begin inside of something solid. Then it has met the cut face, which looks
+    // to no side that the object itself knows.
+    private static (MapHit Hit, float Distance)? HitOn(SceneObject item, MapRay ray, bool isThrough)
+    {
+        isThrough &= !item.IsMark;
+        if (item.Shape is { } shape)
+        {
+            return FindSpatial(shape, item.Pose, ray, isThrough) is var (part, distance, normal)
+                ? (new MapHit(item.Id, ray.At(distance), false) { Piece = item.PieceAt(part), Direction = normal }, distance) : null;
+        }
+
+        if (item.Surface is { } ground)
+        {
+            return ground.Raycast(ray.Origin, ray.Direction, out var away, out var up) ? (new MapHit(item.Id, ray.At(away), false) { Direction = up }, away) : null;
+        }
+
+        if (isThrough && IsInside(item.Points, item.Faces, ray))
+        {
+            return (new MapHit(item.Id, ray.Origin, false), 0);
+        }
+
+        var nearest = float.PositiveInfinity;
+        var (direction, skin) = (Vector3.Zero, default(SceneSkin));
+        foreach (var face in item.Faces)
+        {
+            // The back of a face is not drawn, so it cannot be clicked: one looks through it.
+            if (Vector3.Dot(face.Normal, ray.Direction) >= 0)
+            {
+                continue;
+            }
+
+            for (var i = 0; i < face.Triangles.Length; i += 3)
+            {
+                var distance = Distance(ray, item.Points[face.Corners[face.Triangles[i]]],
+                    item.Points[face.Corners[face.Triangles[i + 1]]], item.Points[face.Corners[face.Triangles[i + 2]]]);
+                if (distance < nearest)
+                {
+                    (nearest, direction, skin) = (distance, face.Normal, face.Skin);
+                }
+            }
+        }
+
+        return float.IsFinite(nearest)
+            ? (new MapHit(item.Id, ray.At(nearest), false) { Direction = direction, Face = item.Solid == null ? null : skin.Solid?.Faces[skin.Face].Id }, nearest) : null;
+    }
+
+    /// <summary>Whether a ray begins inside of a closed shape: then the first face on its way is one that it leaves through.</summary>
+    internal static bool IsInside(Vector3[] points, SceneFace[] faces, MapRay ray)
+    {
+        var (nearest, leaves) = (float.PositiveInfinity, false);
+        foreach (var face in faces)
+        {
+            for (var i = 0; i < face.Triangles.Length; i += 3)
+            {
+                var distance = Distance(ray, points[face.Corners[face.Triangles[i]]], points[face.Corners[face.Triangles[i + 1]]], points[face.Corners[face.Triangles[i + 2]]]);
+                if (distance < nearest)
+                {
+                    (nearest, leaves) = (distance, Vector3.Dot(face.Normal, ray.Direction) > 0);
+                }
+            }
+        }
+
+        return leaves;
     }
 
     // The first part with a line close by, or else the first one with a face there.
@@ -345,7 +459,7 @@ public static class ScenePicker
     }
 
     // Everything relative to the shape, so that only the ray has to be turned.
-    private static (int Part, float Distance, Vector3 Normal)? FindSpatial(SceneShape shape, Pose pose, MapRay ray)
+    private static (int Part, float Distance, Vector3 Normal)? FindSpatial(SceneShape shape, Pose pose, MapRay ray, bool isThrough)
     {
         ray = new MapRay(Turned.Back(pose.Rotation, ray.Origin - pose.Position), Turned.Back(pose.Rotation, ray.Direction));
         var (nearest, part, normal) = (float.PositiveInfinity, -1, Vector3.Zero);
@@ -358,12 +472,18 @@ public static class ScenePicker
 
             foreach (ref readonly var box in BlockOf(shape.Boxes, i, SceneShape.BoxesInBlock))
             {
-                Take(DistanceToBox(ray, box, out var side), (int)box.Part, side);
+                Take(DistanceToBox(ray, box, isThrough, out var side), (int)box.Part, side);
             }
         }
 
         foreach (var mesh in shape.Meshes)
         {
+            if (isThrough && mesh.Middle == null && IsInside(mesh.Points, mesh.Faces, ray))
+            {
+                Take(0, mesh.Part, Vector3.Zero);
+                continue;
+            }
+
             foreach (var face in mesh.Faces)
             {
                 // The back of a face is not drawn, so it cannot be clicked: one looks through it.
@@ -391,8 +511,8 @@ public static class ScenePicker
         }
     }
 
-    // Where a ray enters a box. From inside one looks through its sides.
-    private static float DistanceToBox(MapRay ray, in SceneBox box, out Vector3 side)
+    // Where a ray enters a box. From inside one looks through its sides, except when the inside is a cut face.
+    private static float DistanceToBox(MapRay ray, in SceneBox box, bool isThrough, out Vector3 side)
     {
         side = default;
         var origin = Turned.Back(box.Rotation, ray.Origin - box.Center);
@@ -419,6 +539,12 @@ public static class ScenePicker
                 side = default;
                 side[axis] = direction[axis] > 0 ? -1 : 1;
             }
+        }
+
+        if (isThrough && enter < 0 && leave > 0)
+        {
+            side = default;
+            return 0;
         }
 
         side = Turned.By(box.Rotation, side);

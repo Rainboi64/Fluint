@@ -959,7 +959,7 @@ public sealed class MapController : IMapContext
             Session.Cameras[id] = before;
         }
 
-        var view = MapView.Of(Session, id, State.DirectionOf(id), size);
+        var view = MapView.Of(Session, id, State.DirectionOf(id), size, State.Views.GetValueOrDefault(id)?.Section);
         // Kept, so that a new level does not zoom out by itself with every block that is added.
         Session.Cameras[id] = view.Camera;
         return view;

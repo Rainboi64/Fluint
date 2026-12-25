@@ -114,7 +114,7 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
             DrawGrid(canvas, view, step);
         }
 
-        canvas.Image(window.Renderer.Draw(view, canvas.Scale, step, map.State.LookOf(id)), Vector2.Zero, canvas.Size);
+        canvas.Image(window.Renderer.Draw(view, canvas.Scale, step, map.State.LookOf(id), map.State.Views.GetValueOrDefault(id)?.ShowsHidden == true), Vector2.Zero, canvas.Size);
         if (isFinished)
         {
             map.Draw(new MapPainter(canvas, view));

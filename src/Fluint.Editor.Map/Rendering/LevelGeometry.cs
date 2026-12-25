@@ -316,7 +316,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
     }
 
     // The colour of a material belongs to the level; only what has no material looks as the theme says.
-    private Vector3 ColorOf(MapScene scene, Palette palette, string material)
+    internal Vector3 ColorOf(MapScene scene, Palette palette, string material)
     {
         if (material.Length == 0 || scene.Document == null)
         {

@@ -6,6 +6,7 @@
 
 using System.Collections.Generic;
 using Fluint.Layer.Levels.Looks;
+using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map.Rendering;
 
@@ -37,6 +38,8 @@ public sealed class MaterialsLook : IViewLook
     public void Draw(IViewFrame frame)
     {
         frame.DrawFaces(new FacePass());
+        // The material itself, but darker than any light would make it, so that nobody takes a cut face for a surface.
+        frame.StyleSection(new SectionStyle(new Vector4(0, 0, 0, 1), new Vector4(0, 0, 0, 1), 0.5f, 0, 0.8f));
     }
 }
 
