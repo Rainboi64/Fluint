@@ -114,7 +114,7 @@ public sealed class ScriptFormat : IScriptFormat
             throw new FormatException($"it has version {number} of the format, and this Fluint knows version {Version}");
         }
 
-        var beat = fields.Number("beat", FlowDocument.DefaultBeat);
+        var beat = fields.Number("beat", ScriptDocument.DefaultBeat);
         return new ScriptDocument
         {
             About = fields.Text("about") ?? "",
@@ -225,14 +225,14 @@ public sealed class ScriptFormat : IScriptFormat
     private static string Named(string? name, string what)
     {
         return name == null ? throw new FormatException($"{what} needs a name")
-            : FlowFiles.IsBoxName(name) ? name : throw new FormatException($"\"{name}\" is no name for {what}; it may have letters, digits, spaces, - and _");
+            : ScriptBox.IsName(name) ? name : throw new FormatException($"\"{name}\" is no name for {what}; it may have letters, digits, spaces, - and _");
     }
 
     private static void WriteHeader(Utf8JsonWriter writer, ScriptDocument script)
     {
         writer.WriteNumber(Header, Version);
         WriteText(writer, "about", script.About);
-        if (script.Beat != FlowDocument.DefaultBeat)
+        if (script.Beat != ScriptDocument.DefaultBeat)
         {
             writer.WriteNumber("beat", script.Beat);
         }

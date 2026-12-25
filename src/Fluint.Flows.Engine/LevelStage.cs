@@ -329,7 +329,7 @@ internal sealed class LevelStage : IDisposable
     private void StartThread()
     {
         var generation = _generation;
-        new Thread(() => Loop(generation), FlowScheduler.StackSize) { IsBackground = true, Name = "Flow" }.Start();
+        new Thread(() => Loop(generation), FlowScheduler.StackSize) { IsBackground = true, Name = "Script" }.Start();
     }
 
     private void Loop(int generation)

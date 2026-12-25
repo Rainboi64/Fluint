@@ -19,14 +19,34 @@ namespace Fluint.Layer.Flows;
 
 /// <summary>
 ///     Plays something on a level: its thread, its pace, pausing, stopping in the middle, showing what happens, and the one undo
-///     step at the end. What is played is an <see cref="IFlowSource" />, so flows and scripts share all of this.
+///     step at the end. What is played is an <see cref="IFlowSource" />.
 /// </summary>
-/// <remarks>See <see cref="IFlowRunner" /> for what a run does to the level and which thread may call what. Any number of runs can play on a level, whatever they play.</remarks>
+/// <remarks>
+///     <para>
+///         <b>What a run does to the level.</b> It works on a copy that is taken at the start, on threads of its own.
+///         While it plays, what has changed is shown in the level a few times a second as the edits of a session of its own.
+///         At the end these are taken back and the result is made at once as <b>one undo step</b> of whoever started it,
+///         all of it through <see cref="ILevelEditor" />. An object that somebody else changed in the meantime stays as they
+///         left it, and the status says so.
+///     </para>
+///     <para>
+///         <b>Several at once.</b> Any number of runs can play on a level, also the same script twice. They have names, see <see cref="FlowTarget" />. All of
+///         them live in the same world and on the same clock. In a moment in which several of them do something, all see how it was before, and what they
+///         changed is carried out in the order in which they were started. When two change the same thing, the later one counts. What each has done stays
+///         apart: every one becomes its own undo step, and one that is stopped and taken back leaves what the others did.
+///     </para>
+///     <para>
+///         <b>Threads.</b> Every member can be called from any thread, except that <see cref="Start" />,
+///         <see cref="Stop" /> and <see cref="Restart" /> read and change the level and therefore belong on the main thread. When no main loop is running,
+///         the level is brought up to date inside of these calls.
+///     </para>
+///     <para>After a run ended, its status stays as long as others go on, and until the next start after that.</para>
+/// </remarks>
 [Initialization(InitializationMethod.Singleton)]
 public interface IFlowPlayer : IModule
 {
     /// <param name="session">Who starts it.</param>
-    /// <param name="start">How. <see cref="FlowStart.Flow" /> is not looked at.</param>
+    /// <param name="start">How.</param>
     /// <param name="source">What to play.</param>
     /// <exception cref="LevelEditException">It has errors, or another run has the name.</exception>
     FlowStatus Start(LevelSession session, FlowStart start, IFlowSource source);
@@ -34,16 +54,18 @@ public interface IFlowPlayer : IModule
     /// <summary>What a run plays, or null when there is none.</summary>
     IFlowSource? SourceOf(FlowTarget run);
 
-    /// <inheritdoc cref="IFlowRunner.Step" />
+    /// <summary>Runs some ticks and pauses. Returns at once; see <see cref="Wait" />.</summary>
     FlowStatus Step(FlowTarget run, int ticks);
 
-    /// <inheritdoc cref="IFlowRunner.Pause" />
     FlowStatus Pause(FlowTarget run);
 
-    /// <inheritdoc cref="IFlowRunner.Play" />
+    /// <param name="run">Which run.</param>
+    /// <param name="speed">Another speed, or null to keep it. See <see cref="FlowStart.Speed" />.</param>
     FlowStatus Play(FlowTarget run, double? speed = null);
 
-    /// <inheritdoc cref="IFlowRunner.Stop" />
+    /// <summary>Ends the run. Works within a moment, also when a box hangs.</summary>
+    /// <param name="run">Which run.</param>
+    /// <param name="keep">False puts the level back to how it was before.</param>
     FlowStatus Stop(FlowTarget run, bool keep = true);
 
     /// <summary>Tells runs that something has happened. Their events for it happen in the next moment, see <see cref="ScriptWhen.Signal" />.</summary>
@@ -57,10 +79,15 @@ public interface IFlowPlayer : IModule
     /// <param name="read">Gets the new ones. When it throws a <see cref="LevelEditException" />, that is what is wrong with them.</param>
     FlowStatus Change(FlowTarget run, Func<IFlowSource> read);
 
-    /// <inheritdoc cref="IFlowRunner.Restart" />
+    /// <summary>
+    ///     Puts the level back to how it was before the run and starts again with the rules of now. A run that
+    ///     has ended can be restarted as long as its undo step is the newest one of whoever started it.
+    /// </summary>
+    /// <param name="target">Which run.</param>
+    /// <param name="seed">Another seed, or null for the same one.</param>
     FlowStatus Restart(FlowTarget run, long? seed = null);
 
-    /// <inheritdoc cref="IFlowRunner.GetStatus" />
+    /// <summary>How a run is doing, or null when there is none.</summary>
     FlowStatus? GetStatus(FlowTarget run);
 
     /// <summary>All runs of a level in the order in which they were started, which is also the order in which their changes count. Those that have ended are in it until the next start.</summary>
@@ -72,14 +99,11 @@ public interface IFlowPlayer : IModule
     /// <param name="withEnded">Whether also for those that have ended.</param>
     IReadOnlyList<FlowStatus> All(FlowTarget runs, Func<FlowTarget, FlowStatus> action, bool withEnded = false);
 
-    /// <inheritdoc cref="IFlowRunner.Wait" />
+    /// <summary>Waits until the run is paused or has ended, but not longer than this. Not for the main thread.</summary>
     FlowStatus Wait(FlowTarget run, TimeSpan patience);
 
-    /// <inheritdoc cref="IFlowRunner.ReadGrid" />
+    /// <summary>A copy of a layer of the grid of a run that is paused or ended: a value for each cell, in the order of <see cref="FlowGridInfo" />.</summary>
     double[] ReadGrid(FlowTarget run, string layer);
-
-    /// <inheritdoc cref="IFlowRunner.Look" />
-    FlowPicture? Look(FlowTarget run, string layer, int most = 48);
 
     /// <summary>Ends all runs of an engine that goes away, keeps what they have made, and forgets them.</summary>
     /// <param name="owner">See <see cref="IFlowSource.Owner" />.</param>
@@ -107,7 +131,7 @@ public readonly record struct FlowTarget(LevelDocument Level, string? Name = nul
 /// </summary>
 public interface IFlowSource
 {
-    /// <summary>The word for it in messages, which is also the beginning of its commands: <c>flow</c>.</summary>
+    /// <summary>The word for it in messages, which is also the beginning of its commands: <c>script</c>.</summary>
     string Kind
     {
         get;
@@ -249,11 +273,6 @@ public interface IFlowSimulation
 
     string Fingerprint();
 
-    IReadOnlyList<FlowWireStatus> Wires()
-    {
-        return [];
-    }
-
     IReadOnlyList<FlowBoxStatus> Boxes()
     {
         return [];
@@ -313,8 +332,8 @@ public interface IFlowWorld
     /// <param name="found">Gets the numbers in a fixed order, or null to only ask whether there is any.</param>
     bool FindIn(in LevelBounds bounds, int except, List<int>? found);
 
-    /// <summary>Every object.</summary>
-    FlowBatch All();
+    /// <summary>The numbers of all objects, from the lowest up.</summary>
+    IReadOnlyList<int> All();
 
     /// <summary>Works out what the requests of a moment lead to. Nothing is changed yet, so a limit that is reached leaves nothing half done.</summary>
     /// <param name="requests">In an order that does not depend on the number of cores.</param>
@@ -341,7 +360,7 @@ public enum FlowRequestKind
     Property,
     Place,
 
-    /// <summary>See <see cref="IFlowChanges.Show" />.</summary>
+    /// <summary>What a box shows now: what it made earlier and is not in the list disappears, the same ones stay, new ones are made.</summary>
     Show
 }
 

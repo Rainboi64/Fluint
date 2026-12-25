@@ -1,9 +1,0 @@
-{"fluint_flow":1,"about":"A fractal from the boxes of the tree: every arm has smaller arms on both sides, and those again.","beat":1,"settings":{"levels":3,"material":"ice","size":4}}
-{"name":"arm","box":"piece","set":{"material":"$material"},"at":[1000,0]}
-{"name":"arms","box":"split","set":{"count":6,"from":0,"lean":90,"length":0.5,"name":"arm","thickness":0.03,"to":0},"at":[400,200],"to":{"out":["arm.in","one further.in"]}}
-{"name":"go on","box":"if","set":{"is":"less","than":"$levels"},"at":[800,300],"to":{"yes":["next.in"]}}
-{"name":"middle","box":"grown-from","at":[0,200],"to":{"out":["size.in"]}}
-{"name":"next","box":"wait","set":{"seconds":0.001},"at":[1000,300],"to":{"out":["side arms.in"]}}
-{"name":"one further","box":"calculate","at":[600,300],"to":{"out":["go on.in"]}}
-{"name":"side arms","box":"split","set":{"around":1080,"count":6,"from":0.35,"lean":60,"length":0.38,"name":"side","thickness":0.7,"to":0.85,"turn":90},"at":[600,100],"to":{"out":["arm.in","one further.in"]}}
-{"name":"size","box":"size","set":{"depth":"$size","height":"$size","width":"$size"},"at":[200,200],"to":{"out":["arms.in"]}}

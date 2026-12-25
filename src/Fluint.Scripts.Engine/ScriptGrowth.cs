@@ -161,7 +161,7 @@ public sealed class ScriptGrowth(ModulePacket packet, IScriptChecker checker, IS
         // An area does not mind that it also has a height.
         return kind == StrokeKind.Volume && takes.Contains(StrokeKind.Area) ? StrokeKind.Area
             : takes.Count == 0 ? throw new LevelEditException("script_grows_nothing", $"\"{start.Path}\" has no event that grows something, such as \"grow-from-point\".", "Start it on the level with script-start instead.")
-            : throw new LevelEditException("flow_takes", $"\"{start.Path}\" grows from {string.Join(" or ", takes.Select(NameOf))}, and this is {NameOf(kind)}.", "Paint it another way, or use a script that takes this.");
+            : throw new LevelEditException("script_takes", $"\"{start.Path}\" grows from {string.Join(" or ", takes.Select(NameOf))}, and this is {NameOf(kind)}.", "Paint it another way, or use a script that takes this.");
 
         static string NameOf(StrokeKind kind)
         {
@@ -190,9 +190,9 @@ public sealed class ScriptGrowth(ModulePacket packet, IScriptChecker checker, IS
             return false;
         }
 
-        public FlowBatch All()
+        public IReadOnlyList<int> All()
         {
-            return new FlowBatch(FlowKind.Block, 0, 0);
+            return [];
         }
 
         public Action Decide(IReadOnlyList<FlowRequest> requests, ulong seed, int mostMade)

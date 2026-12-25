@@ -50,6 +50,20 @@ public sealed class PlaceTests : IDisposable
     }
 
     [Fact]
+    public void ALineDrawnByHandHasNoPlaceAtEveryPoint_AndTheyClimbWithIt()
+    {
+        var points = Enumerable.Range(0, 101).Select(i => new Vector3(i * 0.1f, i * 0.05f, MathF.Sin(i * 0.1f) * 0.3f)).ToArray();
+        var posts = Grow("""
+            {"name":"line","box":"grow-from-line","then":"posts"}
+            {"name":"along","box":"points-along","from":{"points":"line.points"},"set":{"every":2,"corners":true}}
+            {"name":"posts","box":"for-each","from":{"list":"along"},"then":{"each":"post"}}
+            {"name":"post","box":"make-block","from":{"at":"posts.item"},"set":{"thick":0.1}}
+            """, new GrownFrom([.. points], 0, true)).Pieces.Select(piece => piece.Pose.Position).ToList();
+        Assert.InRange(posts.Count, 6, 7);
+        Assert.All(posts.Zip(posts.Skip(1)), pair => Assert.InRange(pair.Second.Y - pair.First.Y, 0.5, 1.2));
+    }
+
+    [Fact]
     public void WhatLiesInAnAreaStays_WhenItsOutlineChanges()
     {
         const string stones = """

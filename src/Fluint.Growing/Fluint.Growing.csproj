@@ -2,7 +2,7 @@
 
     <!--
         A module: the loader finds its classes in the "base" folder. It references Fluint.Layer and nothing else
-        of Fluint; what it needs from other modules it asks the container for. tests/Fluint.Flows.Tests checks this.
+        of Fluint; what it needs from other modules it asks the container for. tests/Fluint.Scripts.Tests checks this.
     -->
 
     <PropertyGroup>

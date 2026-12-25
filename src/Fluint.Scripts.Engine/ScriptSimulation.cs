@@ -463,7 +463,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
             }
             else
             {
-                blocks ??= BlockNumbers();
+                blocks ??= [.. world.All()];
                 Share(one, news, blocks.Length, BlocksPerPart, blocks);
             }
 
@@ -485,18 +485,6 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
                 parts.Add((one, from, _partsUsed));
             }
         }
-    }
-
-    private int[] BlockNumbers()
-    {
-        var all = world.All();
-        var numbers = new int[all.Count];
-        for (var i = 0; i < numbers.Length; i++)
-        {
-            numbers[i] = all.IdOf(i);
-        }
-
-        return numbers;
     }
 
     /// <summary>Runs an event for everything it is for, on as many cores as are worth it.</summary>
@@ -691,7 +679,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
         if (requests + parts.Sum(part => (long)part.Shows.Count) > limits.WaitingThings)
         {
             var most = parts.SelectMany(part => part.Requests.Select(request => request.Box).Concat(part.Shows.Select(show => show.Box))).GroupBy(name => name).MaxBy(group => group.Count())!.Key;
-            throw new FlowException(most, $"More than {limits.WaitingThings} things would change at once.", "The limit is in the settings of flows.");
+            throw new FlowException(most, $"More than {limits.WaitingThings} things would change at once.", FlowLimits.Hint);
         }
 
         if (_pieces.Count + parts.Sum(part => (long)part.Pieces.Count) > limits.Pieces)
@@ -786,7 +774,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
 
     private void WriteElsewhere(int variable, int layer, List<ScriptPart> parts, ulong seedOfEnd)
     {
-        var writes = new List<FlowBatch>();
+        var writes = new List<CellBatch>();
         foreach (var part in parts)
         {
             if (part.Cells.TryGetValue(variable, out var output) && output.Count > 0)

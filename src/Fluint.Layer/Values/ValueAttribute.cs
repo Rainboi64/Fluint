@@ -13,7 +13,7 @@ namespace Fluint.Layer.Values;
 
 /// <summary>
 ///     Says what one value of a record or class means and what it may be. It is the one way in Fluint to describe a value that
-///     somebody can set: a part of a material, the setting of a box in a flow, the setting of a tool.
+///     somebody can set: a part of a material, the setting of a tool.
 /// </summary>
 /// <remarks>
 ///     It goes on a property, or on the parameter of a record, which is the same thing. The type and the default are those in
@@ -92,7 +92,7 @@ public sealed class ValueAttribute(string description, [CallerLineNumber] int li
     } = DescribedValues.LongestText;
 
     /// <summary>
-    ///     For a text that names something only the owner of the value knows, such as <c>"layer"</c> for a layer of a flow. The
+    ///     For a text that names something only the owner of the value knows, such as <c>"layer"</c>. The
     ///     owner tells <see cref="DescribedValues.Of" /> what there is at the moment.
     /// </summary>
     public string? ChoicesFrom

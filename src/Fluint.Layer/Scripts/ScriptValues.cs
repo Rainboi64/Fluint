@@ -245,7 +245,7 @@ public sealed class ScriptCells<T>(IFlowGrid grid, int layer) where T : struct
         _last = number;
         if (_streak < Row)
         {
-            grid.Around(layer, new FlowBatch(FlowKind.Cell, number, 1), what, which, within, _one);
+            grid.Around(layer, new CellBatch(number, 1), what, which, within, _one);
             return _one[0];
         }
 
@@ -253,7 +253,7 @@ public sealed class ScriptCells<T>(IFlowGrid grid, int layer) where T : struct
         _count = Math.Min(Together - number % Together, count - number);
         _last = number + _count - 1;
         _counted = _counted.Length == 0 ? new double[Together] : _counted;
-        grid.Around(layer, new FlowBatch(FlowKind.Cell, number, _count), what, which, within, _counted.AsSpan(0, _count));
+        grid.Around(layer, new CellBatch(number, _count), what, which, within, _counted.AsSpan(0, _count));
         return _counted[0];
     }
 

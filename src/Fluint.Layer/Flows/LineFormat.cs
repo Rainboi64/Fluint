@@ -17,8 +17,8 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Flows;
 
-/// <summary>Files with one JSON object in each line, as flows and scripts are saved: reading them with messages that name the line, and writing them.</summary>
-/// <param name="kind">What the file is, for the messages: <c>flow</c>.</param>
+/// <summary>Files with one JSON object in each line, as scripts are saved: reading them with messages that name the line, and writing them.</summary>
+/// <param name="kind">What the file is, for the messages: <c>script</c>.</param>
 public sealed class LineFormat(string kind)
 {
     // What Git writes into a file that it could not merge, always at the start of a line.

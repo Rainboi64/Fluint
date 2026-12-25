@@ -142,4 +142,74 @@ public sealed class GrowthTests : IDisposable
     {
         Assert.Contains("never be fully grown", _host.Problems(ScriptHost.Sample("tree") + """{"name":"b","box":"beat"}""" + "\n"));
     }
+
+    [Fact]
+    public void APieceKeepsItsNameAndItsChance_WhenThereIsOneMoreBesideIt()
+    {
+        _host.Write("scripts/leafy.script", ScriptHost.Sample("leafy-tree"));
+        var three = Grow("leafy", 3).ToDictionary(piece => piece.Name);
+        var four = Grow("leafy", 4).ToDictionary(piece => piece.Name);
+        Assert.True(four.Count > three.Count);
+        Assert.All(three.Keys, name => Assert.Contains(name, four.Keys));
+
+        // How large a leaf is is left to chance, and it stays what it was with one more branch on the tree.
+        Assert.All(three, one => Assert.Equal(one.Value.Size, four[one.Key].Size));
+        Assert.True(three.Values.Select(piece => piece.Size).Distinct().Count() > three.Count / 2);
+
+        List<Piece> Grow(string name, int branches)
+        {
+            var settings = PropertyMap.Empty.WithNumber("Branches", branches).WithNumber("Levels", 2);
+            return [.. _host.Packet.GetSingleton<IFlowCalculator>().Grow(new FlowGrowth($"scripts/{name}.script", 1, settings, GrownFrom.Point), null, CancellationToken.None).Pieces];
+        }
+    }
+
+    [Fact]
+    public void ItGrowsAgain_WhenAFunctionOfAnotherScriptChanges()
+    {
+        const string shapes = """
+            {"fluint_script":1}
+            {"function":"Post","takes":[{"name":"at","type":"place"}]}
+            {"name":"function","in":"Post","box":"function","then":"block"}
+            {"name":"block","in":"Post","box":"make-block","from":{"at":"function.at"},"set":{"long":2}}
+            """;
+        _host.Write("scripts/shapes.script", shapes);
+        _host.Write("scripts/outer.script", """
+            {"fluint_script":1}
+            {"name":"grow","box":"grow-from-point","then":"post"}
+            {"name":"post","box":"scripts/shapes.script:Post","from":{"at":"grow.place"}}
+            """);
+        var calculator = _host.Packet.GetSingleton<IFlowCalculator>();
+        var before = calculator.FingerprintOf("scripts/outer.script");
+        Assert.Equal(before, calculator.FingerprintOf("scripts/outer.script"));
+        _host.Write("scripts/shapes.script", shapes.Replace("\"long\":2", "\"long\":3"));
+        Assert.NotEqual(before, calculator.FingerprintOf("scripts/outer.script"));
+        Assert.Equal(3, Assert.Single(Grow("outer").Pieces).Size.Y);
+    }
+
+    [Fact]
+    public void PiecesWithTheSameNameAreNumbered_AndThatIsSaid()
+    {
+        _host.Write("scripts/same.script", """
+            {"fluint_script":1}
+            {"name":"grow","box":"grow-from-point","then":"each"}
+            {"name":"each","box":"for-each","set":{"list":[1,2,3],"called":"x"},"then":{"each":"post"}}
+            {"name":"post","box":"make-block","from":{"at":"grow.place"}}
+            """);
+        var grown = Grow("same");
+        Assert.Equal(["post x", "post x (2)", "post x (3)"], grown.Pieces.Select(piece => piece.Name.Path));
+        var warning = Assert.Single(grown.Warnings);
+        Assert.Equal(("post", false), (warning.Box, warning.IsError));
+    }
+
+    [Fact]
+    public void WhatGrowsNothingIsSaid()
+    {
+        _host.Write("scripts/plain.script", "{\"fluint_script\":1}\n{\"name\":\"go\",\"box\":\"start\"}");
+        Assert.Equal("script_grows_nothing", Assert.Throws<LevelEditException>(() => Grow("plain")).Code);
+    }
+
+    private FlowGrown Grow(string name)
+    {
+        return _host.Packet.GetSingleton<IFlowCalculator>().Grow(new FlowGrowth($"scripts/{name}.script", 1, PropertyMap.Empty, GrownFrom.Point), null, CancellationToken.None);
+    }
 }

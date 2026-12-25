@@ -40,7 +40,7 @@ internal sealed class World
     private readonly Dictionary<int, int> _maker = [];
     private readonly Dictionary<(int Run, string Key), SortedSet<int>> _madeBy = [];
     private readonly Dictionary<int, Tally> _tallies = [];
-    private Tuple<int[], FlowPose[]>? _all; // One reference, because several may ask at once.
+    private int[]? _all;
 
     // Several objects that move as one: the parts of each, and which of them are copies whose parts are known.
     private readonly Dictionary<int, List<int>> _parts = [];
@@ -215,31 +215,10 @@ internal sealed class World
         return null;
     }
 
-    /// <summary>Every object, for ports that get everything.</summary>
-    private FlowBatch All()
+    /// <summary>The numbers of all objects that somebody outside of copies knows.</summary>
+    private int[] All()
     {
-        if (_all is not var (ids, poses))
-        {
-            ids = new int[Alive];
-            poses = new FlowPose[Alive];
-            var count = 0;
-            foreach (var item in _objects)
-            {
-                if (item is { In: null } && (!_parts.ContainsKey(item.Number) || _opened.Contains(item.Number)))
-                {
-                    (ids[count], poses[count++]) = (item.Number, item.Pose);
-                }
-            }
-
-            if (count < ids.Length)
-            {
-                (ids, poses) = (ids[..count], poses[..count]);
-            }
-
-            _all = Tuple.Create(ids, poses);
-        }
-
-        return new FlowBatch(FlowKind.Block, ids, null, poses, 0, 0, ids.Length);
+        return _all ??= [.. _objects.Where(item => item is { In: null } && (!_parts.ContainsKey(item.Number) || _opened.Contains(item.Number))).Select(item => item!.Number)];
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -354,7 +333,7 @@ internal sealed class World
                 _index.Add(id, item.Bounds);
             }
 
-            _all = null;
+            _all = old == null || item == null ? null : _all;
         }
 
         if (isWhole)
@@ -463,8 +442,8 @@ internal sealed class World
         var made = TallyOf(run).Made + places.Count - decision.Removed.Count(id => MakerOf(id) == run);
         if (made > mostMade)
         {
-            throw new FlowException(places[^1].Request.Box, $"The flow would have made {made} objects. At most {mostMade} are allowed.",
-                "Remove some on the way, make fewer larger ones, or raise the limit in the settings of flows.");
+            throw new FlowException(places[^1].Request.Box, $"It would have made {made} objects. At most {mostMade} are allowed.",
+                $"Remove some on the way, or make fewer larger ones. {FlowLimits.Hint}");
         }
 
         return decision;
@@ -945,27 +924,10 @@ internal sealed class World
             return last >= 0;
         }
 
-        public FlowBatch All()
+        public IReadOnlyList<int> All()
         {
-            var all = world.All();
-            if (copies.IsEmpty)
-            {
-                return all;
-            }
-
             // Its own copies are not objects among others for it, but what is in them.
-            var ids = new List<int>(all.Count);
-            for (var i = 0; i < all.Count; i++)
-            {
-                if (!copies.Contains(all.IdOf(i)))
-                {
-                    ids.Add(all.IdOf(i));
-                }
-            }
-
-            ids.AddRange(copies.SelectMany(copy => world._parts[copy]).Where(id => !copies.Contains(id) && world.Find(id) != null));
-            ids.Sort();
-            return new FlowBatch(FlowKind.Block, [.. ids], null, [.. ids.Select(id => world.Find(id)!.Pose)], 0, 0, ids.Count);
+            return copies.IsEmpty ? world.All() : [.. world.All().Concat(copies.SelectMany(copy => world._parts[copy]).Where(id => world.Find(id) != null)).Where(id => !copies.Contains(id)).Order()];
         }
 
         public Action Decide(IReadOnlyList<FlowRequest> requests, ulong seed, int mostMade)

@@ -761,7 +761,7 @@ internal sealed class ScriptEdits(string path, ScriptDrawing drawing, IReadOnlyL
 
     public static void CheckName(string name, string what, bool isTaken)
     {
-        if (!FlowFiles.IsBoxName(name))
+        if (!ScriptBox.IsName(name))
         {
             throw new LevelEditException("invalid_name", $"\"{name}\" is no name for {what}.", "It has up to 100 letters, digits, spaces, - and _.");
         }

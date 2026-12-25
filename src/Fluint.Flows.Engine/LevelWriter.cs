@@ -16,21 +16,21 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Flows.Engine;
 
-/// <summary>What the level holds for one object of a flow.</summary>
+/// <summary>What the level holds for one object of a run.</summary>
 /// <param name="Id">Which entity it is.</param>
-/// <param name="Shown">What the flow thinks it looks like there.</param>
+/// <param name="Shown">What the run thinks it looks like there.</param>
 /// <param name="Pose">Its place, as it was last read or written.</param>
 /// <param name="Solid">Its shape, or null.</param>
 /// <param name="Class">Its class and properties, or null.</param>
 internal sealed record LevelEntry(StableId Id, FlowObject Shown, Pose Pose, Solid? Solid, EntityClass? Class);
 
-/// <summary>Brings what a flow has done into the level, object by object, through an edit of the level editor.</summary>
+/// <summary>Brings what a run has done into the level, object by object, through an edit of the level editor.</summary>
 /// <remarks>
-///     Before it touches an object it checks that nobody else did: what a person or an agent changed while the flow was playing
+///     Before it touches an object it checks that nobody else did: what a person or an agent changed while it was playing
 ///     stays as they left it. Belongs to the main thread, like the level.
 /// </remarks>
 /// <param name="level">The level.</param>
-/// <param name="start">What was in the level when the flow started, by number.</param>
+/// <param name="start">What was in the level when the run started, by number.</param>
 /// <param name="group">The name of the group for new objects.</param>
 /// <param name="isPreview">
 ///     Whether <see cref="Restore" /> comes later. Then objects that are gone are only hidden, because one that is deleted and
@@ -275,7 +275,7 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyDictionary<int, 
         var shown = entry.Shown;
         if (wanted.Pose != shown.Pose || wanted.Place != shown.Place)
         {
-            // The shape of an object need not be around its zero point, and a flow counts from the middle.
+            // The shape of an object need not be around its zero point, and a run counts from the middle.
             var turn = (double)wanted.Pose.Direction - shown.Pose.Direction;
             var isTilted = wanted.ShapeTurn != null;
             var rotation = isTilted ? wanted.Turn * Quaternion.Conjugate(shown.Turn) : turn == 0 ? Quaternion.Identity : Pose.About(LevelAxis.Y, turn);

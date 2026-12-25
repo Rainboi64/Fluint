@@ -12,7 +12,7 @@ using Fluint.Layer.Flows;
 
 namespace Fluint.Tests;
 
-/// <summary>Settings in which a flow may take as long as it wants, because the limits in seconds are for people and not for a busy computer.</summary>
+/// <summary>Settings in which a script may take as long as it wants, because the limits in seconds are for people and not for a busy computer.</summary>
 /// <param name="waitingThings">As in <see cref="FlowLimits" />.</param>
 public sealed class PatientLimits(int waitingThings = 2_000_000) : IConfigurationManager
 {

@@ -694,7 +694,7 @@ internal sealed class ActorRun : IDisposable
             }
             catch (OperationCanceledException)
             {
-                Fault = new FlowProblem(Simulation!.Running ?? "", string.Create(CultureInfo.InvariantCulture, $"One step took longer than {run._limits.SecondsPerTick} seconds."), "The limit is in the settings of flows.");
+                Fault = new FlowProblem(Simulation!.Running ?? "", string.Create(CultureInfo.InvariantCulture, $"One step took longer than {run._limits.SecondsPerTick} seconds."), FlowLimits.Hint);
             }
             catch (FlowException exception)
             {

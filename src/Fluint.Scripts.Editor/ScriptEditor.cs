@@ -86,7 +86,7 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
                 return open.Drawing;
             }
 
-            step = new ScriptEditStep(new FlowStepInfo(label ?? ScriptLabels.Of(changes), by, DateTime.UtcNow), before, after, open.Bytes, stroke);
+            step = new ScriptEditStep(new ScriptStepInfo(label ?? ScriptLabels.Of(changes), by, DateTime.UtcNow), before, after, open.Bytes, stroke);
             var isSameStroke = stroke != null && open.Undo.LastOrDefault() is { } last && last.Stroke == stroke && last.Info.By == by;
             Write(path, open, format.Write(after), before, () =>
             {
@@ -135,7 +135,7 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
     public ScriptDrawing Make(string path, string by)
     {
         ArgumentNullException.ThrowIfNull(path);
-        if (!ScriptFiles.IsScript(path) || string.IsNullOrWhiteSpace(FlowFiles.NameOf(path)))
+        if (!ScriptFiles.IsScript(path) || string.IsNullOrWhiteSpace(ScriptFiles.TitleOf(path)))
         {
             throw new LevelEditException("invalid_path", $"\"{path}\" cannot be the path of a script.", $"It ends in {ScriptFiles.Extension}, such as \"scripts/life.script\".");
         }
@@ -209,7 +209,7 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
                 var script = format.Read(path, bytes);
                 if (!Same(script, drawing.Script))
                 {
-                    Keep(open, new ScriptEditStep(new FlowStepInfo("Changed outside", ScriptDesk.Outside, DateTime.UtcNow), drawing.Script, script, open.Bytes));
+                    Keep(open, new ScriptEditStep(new ScriptStepInfo("Changed outside", ScriptDesk.Outside, DateTime.UtcNow), drawing.Script, script, open.Bytes));
                     hasChanged = true;
                 }
 

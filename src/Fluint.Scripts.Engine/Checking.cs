@@ -71,7 +71,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
         if (_boxes > limits.Boxes)
         {
-            Say("", $"It has {_boxes} boxes with those of its functions. At most {limits.Boxes} are allowed.", "The limit is in the settings of flows.");
+            Say("", $"It has {_boxes} boxes with those of its functions. At most {limits.Boxes} are allowed.", FlowLimits.Hint);
         }
 
         if (HasErrors)
@@ -216,7 +216,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
         if (isOwn && unit.Script.Grid is { } grid && grid.CellCount * Math.Max(1, layers) > limits.Cells)
         {
-            Say("", $"The grid has {grid.CellCount} cells with {layers} variables each. At most {limits.Cells} are allowed in all.", "Make it smaller, or the cells larger. The limit is in the settings of flows.");
+            Say("", $"The grid has {grid.CellCount} cells with {layers} variables each. At most {limits.Cells} are allowed in all.", $"Make it smaller, or the cells larger. {FlowLimits.Hint}");
         }
     }
 

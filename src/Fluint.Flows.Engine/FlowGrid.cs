@@ -75,12 +75,12 @@ internal sealed class FlowGrid : IFlowGridStore
         return _layers[layer].Read(cell);
     }
 
-    public void Read(int layer, in FlowBatch cells, Span<double> values)
+    public void Read(int layer, in CellBatch cells, Span<double> values)
     {
         _layers[layer].Read(cells, values);
     }
 
-    public void Around(int layer, in FlowBatch cells, FlowAround what, FlowNeighbours which, int reach, Span<double> values)
+    public void Around(int layer, in CellBatch cells, FlowAround what, FlowNeighbours which, int reach, Span<double> values)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(reach, 1);
         if (cells is { IsRange: true, Count: > 0 } && which == FlowNeighbours.All && what is FlowAround.Count or FlowAround.Sum
@@ -96,7 +96,7 @@ internal sealed class FlowGrid : IFlowGridStore
         }
     }
 
-    public void Write(int layer, IReadOnlyList<FlowBatch> writes, ulong seed, Action<int, Action<int, int>> run)
+    public void Write(int layer, IReadOnlyList<CellBatch> writes, ulong seed, Action<int, Action<int, int>> run)
     {
         ArgumentNullException.ThrowIfNull(writes);
         ArgumentNullException.ThrowIfNull(run);
@@ -334,7 +334,7 @@ internal sealed class FlowGrid : IFlowGridStore
     /// <summary>Which cells a list of writes touches, and whether their numbers go up, so that a piece can be found quickly.</summary>
     private readonly record struct Span(int Least, int Most, bool IsSorted)
     {
-        public static Span Of(in FlowBatch batch)
+        public static Span Of(in CellBatch batch)
         {
             if (batch.Count == 0)
             {
@@ -376,9 +376,9 @@ internal sealed class FlowGrid : IFlowGridStore
 
         double Read(int cell);
 
-        void Read(in FlowBatch cells, Span<double> values);
+        void Read(in CellBatch cells, Span<double> values);
 
-        void Write(in FlowBatch writes, Span span, int from, int to, byte[] claimed, byte stamp, ulong seed);
+        void Write(in CellBatch writes, Span span, int from, int to, byte[] claimed, byte stamp, ulong seed);
     }
 
     private sealed class Layer<T>(int count, Func<double, T> into) : ILayer where T : unmanaged, INumber<T>
@@ -402,7 +402,7 @@ internal sealed class FlowGrid : IFlowGridStore
             return ToDouble(Cells[cell]);
         }
 
-        public void Read(in FlowBatch cells, Span<double> values)
+        public void Read(in CellBatch cells, Span<double> values)
         {
             if (cells.IsRange)
             {
@@ -422,7 +422,7 @@ internal sealed class FlowGrid : IFlowGridStore
             }
         }
 
-        public void Write(in FlowBatch writes, Span span, int from, int to, byte[] claimed, byte stamp, ulong seed)
+        public void Write(in CellBatch writes, Span span, int from, int to, byte[] claimed, byte stamp, ulong seed)
         {
             var (start, end) = (0, writes.Count);
             if (writes.IsRange)

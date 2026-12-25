@@ -216,7 +216,7 @@ public sealed class FlowCalculator(IConfigurationManager? configuration = null, 
                     if (_clock.Elapsed.TotalSeconds > limits.SecondsToGrow)
                     {
                         throw new FlowException(simulation.Fullest ?? "", string.Create(CultureInfo.InvariantCulture, $"It was not fully grown after {limits.SecondsToGrow} seconds."),
-                            "Let it stop earlier. The limit is in the settings of flows.");
+                            $"Let it stop earlier. {FlowLimits.Hint}");
                     }
 
                     Volatile.Write(ref _tickStarted, _clock.ElapsedMilliseconds);
@@ -236,7 +236,6 @@ public sealed class FlowCalculator(IConfigurationManager? configuration = null, 
                     $"{pair.Value} of its pieces have the same name as another one. They get numbers, and what is changed by hand can jump to another piece when a setting changes.",
                     "Call the function that makes them by another name in each place, or use \"called\" of the loop.", false))])
                 {
-                    Wires = simulation.Wires(),
                     Asked = [.. simulation.Asked]
                 };
             }
@@ -268,7 +267,7 @@ public sealed class FlowCalculator(IConfigurationManager? configuration = null, 
                 if (slow == null)
                 {
                     slow = new FlowException(Running, string.Create(CultureInfo.InvariantCulture, $"One step took longer than {Math.Min(limits.SecondsPerTick, limits.SecondsToGrow)} seconds."),
-                        "The limit is in the settings of flows.");
+                        FlowLimits.Hint);
                     _cancel.Cancel();
                     _ended.Wait(1000);
                 }

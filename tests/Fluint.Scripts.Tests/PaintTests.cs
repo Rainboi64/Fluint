@@ -280,4 +280,38 @@ public sealed class PaintTests : IDisposable
             return [.. growth.Pieces.Select(piece => (piece.Name, pose.ToWorld(piece.Pose).Position))];
         }
     }
+
+    [Fact]
+    public void ALineInAFileIsReadBackAndAnOldOutlineStaysWhatItWas()
+    {
+        const string old = """{"height":2,"outline":[[0,0,0],[4,0,0],[4,0,4]]}""";
+        var area = LevelJson.Deserialize<GrownFrom>(old);
+        Assert.Equal(StrokeKind.Volume, area.Kind);
+        Assert.Equal(old, LevelJson.Serialize(area));
+        var line = new GrownFrom(area.Points, 0, true);
+        Assert.Equal(StrokeKind.Line, line.Kind);
+        Assert.Equal(line, LevelJson.Deserialize<GrownFrom>(LevelJson.Serialize(line)));
+        Assert.NotEqual(line, line with { IsLine = false });
+    }
+
+    [Fact]
+    public void AxesBecomeTheRotationThatHasThem()
+    {
+        var random = new Random(5);
+        for (var i = 0; i < 1000; i++)
+        {
+            var (up, east) = (Any(), Any());
+            var pose = new Pose(Vector3.Zero, Pose.RotationFromAxes(up, east));
+            Assert.InRange((pose.DirectionToWorld(new Double3(0, 1, 0)) - up.Normalized()).Length, 0, 1e-5);
+            Assert.InRange(Math.Abs(Double3.Dot(pose.DirectionToWorld(new Double3(0, 0, 1)), east)), 0, 1e-5);
+            Assert.True(Double3.Dot(pose.DirectionToWorld(new Double3(1, 0, 0)), east) > 0);
+        }
+
+        Assert.Equal(Quaternion.Identity, Pose.RotationFromAxes(new Double3(0, 1, 0), new Double3(1, 0, 0)));
+
+        Double3 Any()
+        {
+            return new Double3(random.NextDouble() - 0.5, random.NextDouble() - 0.5, random.NextDouble() - 0.5);
+        }
+    }
 }

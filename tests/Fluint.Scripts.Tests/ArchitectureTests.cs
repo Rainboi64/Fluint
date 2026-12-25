@@ -19,7 +19,7 @@ namespace Fluint.Scripts.Tests;
 /// <summary>The rules that keep every part of the scripts replaceable. The map editor and the levels have the same ones.</summary>
 public class ArchitectureTests
 {
-    private static readonly string[] Modules = ["Fluint.Scripts.Engine", "Fluint.Scripts.FromFlows", "Fluint.Scripts.Boxes", "Fluint.Scripts.Commands", "Fluint.Scripts.Operations", "Fluint.Scripts.Editor", "Fluint.Scripts.Panel", "Fluint.Scripts.Shaders", "Fluint.Scripts.Materials"];
+    private static readonly string[] Modules = ["Fluint.Scripts.Engine", "Fluint.Scripts.FromFlows", "Fluint.Scripts.Boxes", "Fluint.Scripts.Commands", "Fluint.Scripts.Operations", "Fluint.Scripts.Editor", "Fluint.Scripts.Panel", "Fluint.Scripts.Shaders", "Fluint.Scripts.Materials", "Fluint.Flows.Engine", "Fluint.Growing"];
 
     public static TheoryData<string> Names => new(Modules);
 

@@ -115,7 +115,7 @@ public sealed class ScriptPanel : IEditorPanel
             for (var i = 0; i < trail.Count; i++)
             {
                 ui.Text(">", ThemeColor.Faint);
-                if (ui.Button($"way.{i}", trail[i].Function.Length > 0 ? trail[i].Function : FlowFiles.NameOf(trail[i].Path), hint: trail[i].Path))
+                if (ui.Button($"way.{i}", trail[i].Function.Length > 0 ? trail[i].Function : ScriptFiles.TitleOf(trail[i].Path), hint: trail[i].Path))
                 {
                     if (i == trail.Count - 1)
                     {
@@ -191,7 +191,7 @@ public sealed class ScriptPanel : IEditorPanel
 
         ui.List("scripts", scripts.Count, i =>
         {
-            if (ui.Row($"script.{scripts[i].Path}", FlowFiles.NameOf(scripts[i].Path), hint: scripts[i].Path) is RowAction.Select or RowAction.Activate)
+            if (ui.Row($"script.{scripts[i].Path}", ScriptFiles.TitleOf(scripts[i].Path), hint: scripts[i].Path) is RowAction.Select or RowAction.Activate)
             {
                 _board.Open(scripts[i].Path);
             }

@@ -30,7 +30,7 @@ public enum FlowLayerType
 /// <summary>A named layer of the grid, such as <c>heat</c>.</summary>
 public sealed record FlowLayerInfo(string Name, FlowLayerType Type);
 
-/// <summary>The grid of a flow: its size, where it is in the level, and its layers.</summary>
+/// <summary>The grid of a script: its size, where it is in the level, and its layers.</summary>
 /// <remarks>
 ///     This also says what the number of a cell means: first along x (east), then along z (south), then up. A grid that is
 ///     one cell thin in some direction is flat, and cells have no neighbours in that direction.
@@ -212,7 +212,7 @@ public interface IFlowGrid
     double Read(int layer, int cell);
 
     /// <summary>The values of many cells at once.</summary>
-    void Read(int layer, in FlowBatch cells, Span<double> values);
+    void Read(int layer, in CellBatch cells, Span<double> values);
 
     /// <summary>What is around each of these cells, without the cell itself. Fastest for a batch that is a range.</summary>
     /// <param name="layer">Which layer.</param>
@@ -221,7 +221,7 @@ public interface IFlowGrid
     /// <param name="which">Which ones count.</param>
     /// <param name="reach">How many steps away they may be: 1 for those that touch it.</param>
     /// <param name="values">Gets the answer for each cell.</param>
-    void Around(int layer, in FlowBatch cells, FlowAround what, FlowNeighbours which, int reach, Span<double> values);
+    void Around(int layer, in CellBatch cells, FlowAround what, FlowNeighbours which, int reach, Span<double> values);
 }
 
 /// <summary>The grid as the engine uses it: it can also be written, between two ticks.</summary>
@@ -235,7 +235,7 @@ public interface IFlowGridStore : IFlowGrid
     /// <param name="writes">Cells with their new values. A number that is no cell is left out: it was outside of the grid.</param>
     /// <param name="seed">Another one for every tick.</param>
     /// <param name="run">Runs work on several cores. See <see cref="IFlowScheduler.Run" />, without the number of cores.</param>
-    void Write(int layer, IReadOnlyList<FlowBatch> writes, ulong seed, Action<int, Action<int, int>> run);
+    void Write(int layer, IReadOnlyList<CellBatch> writes, ulong seed, Action<int, Action<int, int>> run);
 
     /// <summary>All cells of a layer as bytes, in the order of their numbers and the byte order of this computer.</summary>
     byte[] Save(int layer);

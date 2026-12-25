@@ -76,12 +76,6 @@ public sealed class LevelWorkspace
         get;
     } = new();
 
-    /// <summary>The flows that are open for drawing. Change them through <see cref="IFlowEditor" />.</summary>
-    public FlowDesk Flows
-    {
-        get;
-    } = new();
-
     /// <summary>The scripts that are open for drawing. Change them through <see cref="IScriptEditor" />.</summary>
     public ScriptDesk Scripts
     {

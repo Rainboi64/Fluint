@@ -84,13 +84,6 @@ public sealed record Growth
         init;
     } = [];
 
-    /// <summary>How many things went through every wire of the script while it grew, to look at.</summary>
-    public IReadOnlyList<FlowWireStatus> Wires
-    {
-        get;
-        init;
-    } = [];
-
     /// <summary>What <see cref="Pieces" /> has grown from, as a short text, or null when it was never whole.</summary>
     public string? Recipe
     {

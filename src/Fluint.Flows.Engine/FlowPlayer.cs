@@ -174,7 +174,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
     {
         if (dispatcher is { IsBound: true, IsMainThread: true })
         {
-            throw new InvalidOperationException("The main thread shows what the flow does. It cannot wait for it.");
+            throw new InvalidOperationException("The main thread shows what the run does. It cannot wait for it.");
         }
 
         return Do(run, found => found.Wait(patience, dispatcher is { IsBound: true }));
@@ -184,12 +184,6 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
     {
         ArgumentNullException.ThrowIfNull(layer);
         return Need(run).ReadGrid(layer);
-    }
-
-    public FlowPicture? Look(FlowTarget run, string layer, int most = 48)
-    {
-        ArgumentNullException.ThrowIfNull(layer);
-        return Find(run)?.Look(layer, Math.Clamp(most, 1, 512));
     }
 
     public void End(IModule owner)
@@ -262,7 +256,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         if (stage.Hold(Patience) is not { } hold)
         {
             var busy = stage.Busy ?? level.All.First();
-            throw new LevelEditException("flow_busy", $"The {busy.Source.Kind} \"{busy.Name}\" is in the middle of a moment that takes long.", $"Try again, or pause it first with {busy.Source.Kind}-pause.");
+            throw new LevelEditException("run_busy", $"The {busy.Source.Kind} \"{busy.Name}\" is in the middle of a moment that takes long.", $"Try again, or pause it first with {busy.Source.Kind}-pause.");
         }
 
         using (hold)
@@ -297,7 +291,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
             return !IsTaken(wanted) ? wanted : throw new LevelEditException("name_taken", $"\"{wanted}\" is running on this level.", "Give the new one another name, or stop that one first.");
         }
 
-        var name = FlowFiles.NameOf(start.Path);
+        var name = ScriptFiles.TitleOf(start.Path);
         return !IsTaken(name) ? name : Enumerable.Range(2, int.MaxValue - 2).Select(number => $"{name} {number}").First(other => !IsTaken(other));
     }
 
@@ -314,7 +308,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
                 return;
             }
 
-            using (stage.Hold(Patience) ?? throw new LevelEditException("flow_busy", "Another one is in the middle of a moment that takes long.", "Try again, or pause it first."))
+            using (stage.Hold(Patience) ?? throw new LevelEditException("run_busy", "Another one is in the middle of a moment that takes long.", "Try again, or pause it first."))
             {
                 stage.Without(changed, undo);
             }
@@ -406,7 +400,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         var other = others.FirstOrDefault(other => target.Name == null || string.Equals(other.Name, target.Name, StringComparison.OrdinalIgnoreCase));
         throw (target.Kind, other) switch
         {
-            (null, _) => new LevelEditException("no_flow", "Nothing was started on this level.", "Use script-start or flow-start."),
+            (null, _) => new LevelEditException("not_started", "Nothing was started on this level.", "Use script-start."),
             (var kind, null) => new LevelEditException($"no_{kind}", $"No {kind} was started on this level.", $"Use {kind}-start."),
             var (kind, _) => new LevelEditException($"no_{kind}", $"What runs on this level is the {other.Source.Kind} \"{other.Name}\".", $"Use {other.Source.Kind}-change and the other commands that begin with {other.Source.Kind}-.")
         };
