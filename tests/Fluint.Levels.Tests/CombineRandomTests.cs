@@ -87,7 +87,7 @@ public class CombineRandomTests
                 2 => $$"""{"op": "create_wedge", "rises": "{{side}}", {{box}}}""",
                 3 => $$"""{"op": "create_stairs", "rises": "{{side}}", "steps": {{random.Next(2, 6)}}, {{box}}}""",
                 4 => $$"""{"op": "create_cylinder", "axis": "{{"xyz"[random.Next(3)]}}", "sides": {{(random.Next(4) == 0 ? 128 : random.Next(3, 24))}}, {{box}}}""",
-                _ => $$"""{"op": "create_arch", "segments": {{random.Next(3, 16)}}, "thickness": 0.25, {{box}}}"""
+                _ => $$"""{"op": "create_arch", "segments": {{random.Next(3, 16)}}, "thickness": 0.2, {{box}}}"""
             };
         }
 

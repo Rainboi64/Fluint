@@ -130,10 +130,16 @@ internal static class FaceRegions
 
         var (u, v) = PolygonMath.PlaneAxes(normal);
         var origin = positions[outline[0]];
+        var places = new Dictionary<int, Double2>();
         Double2 Flat(int vertex)
         {
-            var offset = positions[vertex] - origin;
-            return new Double2(Double3.Dot(offset, u), Double3.Dot(offset, v));
+            if (!places.TryGetValue(vertex, out var place))
+            {
+                var offset = positions[vertex] - origin;
+                places.Add(vertex, place = new Double2(Double3.Dot(offset, u), Double3.Dot(offset, v)));
+            }
+
+            return place;
         }
 
         while (waiting.Count > 0)
@@ -304,23 +310,42 @@ internal static class FaceRegions
     // The shortest line between a corner of a hole and one of the outline that touches nothing else.
     private static (int At, int Hole, int Corner)? FindBridge(List<int> loop, List<IReadOnlyList<int>> holes, Func<int, Double2> flat)
     {
-        var candidates = from at in Enumerable.Range(0, loop.Count)
-            from hole in Enumerable.Range(0, holes.Count)
-            from corner in Enumerable.Range(0, holes[hole].Count)
-            let d = flat(loop[at]) - flat(holes[hole][corner])
-            orderby d.X * d.X + d.Y * d.Y, at, hole, corner
-            select (at, hole, corner);
+        // The first one is nearly always free, so the next shortest is only looked for when it is needed.
+        var from = loop.ConvertAll(vertex => flat(vertex));
+        var to = holes.ConvertAll(hole => hole.Select(flat).ToArray());
         var rings = holes.Append(loop).ToArray();
-        foreach (var candidate in candidates)
+        for (var last = (Length: -1.0, At: -1, Hole: -1, Corner: -1);;)
         {
-            var (a, b) = (flat(loop[candidate.at]), flat(holes[candidate.hole][candidate.corner]));
-            if (a != b && !rings.Any(ring => Blocks(ring, a, b, flat)) && LeavesInwards(loop, candidate.at, b, flat))
+            var next = (Length: double.PositiveInfinity, At: 0, Hole: 0, Corner: 0);
+            for (var at = 0; at < from.Count; at++)
             {
-                return candidate;
+                for (var hole = 0; hole < to.Count; hole++)
+                {
+                    for (var corner = 0; corner < to[hole].Length; corner++)
+                    {
+                        var d = from[at] - to[hole][corner];
+                        var length = d.X * d.X + d.Y * d.Y;
+                        if (length < next.Length && length >= last.Length && (length > last.Length || (at, hole, corner).CompareTo((last.At, last.Hole, last.Corner)) > 0))
+                        {
+                            next = (length, at, hole, corner);
+                        }
+                    }
+                }
             }
-        }
 
-        return null;
+            if (double.IsPositiveInfinity(next.Length))
+            {
+                return null;
+            }
+
+            var (a, b) = (from[next.At], to[next.Hole][next.Corner]);
+            if (a != b && !rings.Any(ring => Blocks(ring, a, b, flat)) && LeavesInwards(loop, next.At, b, flat))
+            {
+                return (next.At, next.Hole, next.Corner);
+            }
+
+            last = next;
+        }
     }
 
     private static bool Blocks(IReadOnlyList<int> ring, Double2 a, Double2 b, Func<int, Double2> flat)

@@ -50,7 +50,7 @@ internal static class SolidTimes
         void Measure(string what, string before, string operation)
         {
             var taken = new List<double>();
-            for (var i = 0; i < times + 3; i++)
+            for (var i = 0; i < times + 10; i++)
             {
                 lab.Document = lab.Get<ILevelDocuments>().Create();
                 var session = lab.Document.OpenSession("speed");
@@ -69,7 +69,7 @@ internal static class SolidTimes
                     return;
                 }
 
-                if (i >= 3)
+                if (i >= 10)
                 {
                     taken.Add(watch.Elapsed.TotalMilliseconds);
                 }

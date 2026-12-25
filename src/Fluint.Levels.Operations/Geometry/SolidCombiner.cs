@@ -391,8 +391,6 @@ public sealed class SolidCombiner(ILevelQueries queries, ISolidTriangulator tria
                     : "Make it a little larger or smaller, so that it overlaps the other opening or leaves some material between them.");
         }
 
-        var report = queries.Validate(solid);
-        var known = report.Problems.Concat(queries.Validate(other).Problems).Select(problem => problem.Kind).ToHashSet();
         var area = after.Faces.Sum(face => PolygonMath.AreaVector(after.Corners(face)).Length);
 
         // The pieces enclose the volume that is right. Putting them together must not have changed it.
@@ -408,10 +406,17 @@ public sealed class SolidCombiner(ILevelQueries queries, ISolidTriangulator tria
             SolidCombining.Overlap => volume < Math.Min(one, two) + slack,
             _ => volume < one + slack && volume > one - two - slack
         };
-        if (!isPossible || Math.Abs(volume - expected) > slack || queries.Validate(after).Problems.Any(problem => !known.Contains(problem.Kind)))
+        var problems = queries.Validate(after).Problems;
+        if (isPossible && Math.Abs(volume - expected) <= slack && problems.IsEmpty)
+        {
+            return;
+        }
+
+        SolidReport[] reports = [queries.Validate(solid), queries.Validate(other)];
+        if (!isPossible || Math.Abs(volume - expected) > slack || problems.Any(problem => !reports.Any(report => report.Problems.Any(known => known.Kind == problem.Kind))))
         {
             throw new LevelEditException("cannot_cut", how == SolidCombining.Join ? "The result would have a broken surface." : "This cut would leave a broken surface.",
-                report.IsPlanar && queries.Validate(other).IsPlanar
+                reports.All(report => report.IsPlanar)
                     ? "Move one of them a little. If that does not help, one passes through itself: build it from simpler blocks."
                     : "A bent face cannot be cut everywhere. Cut it into triangles with triangulate_faces first, or move one of them.");
         }
