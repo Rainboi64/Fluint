@@ -115,20 +115,21 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
         return _player.Start(session, start, SourceOf(start.Path, found, script != null));
     }
 
-    public FlowStatus Change(LevelDocument level, ScriptDocument? script = null)
+    public FlowStatus Change(FlowTarget run, ScriptDocument? script = null)
     {
-        return _player.SourceOf(level) switch
+        run = run with { Kind = ScriptSource.KindName };
+        return _player.Change(run, () =>
         {
-            null => throw new LevelEditException("no_script", "No script was started on this level.", "Start one with script-start."),
-            ScriptSource source => _player.Change(level, () => SourceOf(source.Path, script ?? _scripts.Load(source.Path), script != null, source.Tracer)),
-            var other => throw new LevelEditException("no_script", $"What runs on this level is the {other.Kind} \"{other.Path}\".", $"Use {other.Kind}-change.")
-        };
+            var source = (ScriptSource)_player.SourceOf(run)!;
+            var path = source.Path;
+            return SourceOf(path, script ?? _scripts.Load(path), script != null, source.Tracer);
+        });
     }
 
-    public ScriptTrace? Watch(LevelDocument level, ScriptWatch watch)
+    public ScriptTrace? Watch(FlowTarget run, ScriptWatch watch)
     {
         ArgumentNullException.ThrowIfNull(watch);
-        return (_player.SourceOf(level) as ScriptSource)?.Tracer.Look(watch);
+        return (_player.SourceOf(run with { Kind = ScriptSource.KindName }) as ScriptSource)?.Tracer.Look(watch);
     }
 
     public void Dispose()

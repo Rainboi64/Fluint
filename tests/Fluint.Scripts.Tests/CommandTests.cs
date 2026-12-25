@@ -72,6 +72,45 @@ public sealed class CommandTests : IDisposable
     }
 
     [Fact]
+    public void SeveralPlayAtOnce_AndEachIsAddressedByItsName()
+    {
+        Do("level-edit", new { operations = new[] { new { op = "create_box", min = new[] { 0, 0, 0 }, max = new[] { 1, 1, 1 } } } });
+        Do("file-write", new { path = "scripts/paint.script", content = """
+            {"fluint_script":1,"beat":0.1}
+            {"variable":"with","type":"text","setting":true,"default":"stone"}
+            {"name":"beat","box":"every-block","then":"paint"}
+            {"name":"with","box":"get:with"}
+            {"name":"paint","box":"set-material","from":{"material":"with"}}
+            """ });
+        Assert.Equal("paint", Do("script-start", new { script = "paint", speed = 0, ticks = 0 }).GetProperty("name").GetString());
+        Assert.Equal("paint 2", Do("script-start", new { script = "paint", speed = 0, ticks = 0, settings = new { with = "brick" } }).GetProperty("name").GetString());
+        Assert.Equal("glass", Do("script-start", new { script = "paint", speed = 0, ticks = 0, settings = new { with = "glass" }, name = "glass" }).GetProperty("name").GetString());
+        Assert.Equal(["paint", "paint 2", "glass"], Names(Do("script-status")));
+
+        // Without a name it is not clear which one is meant, and the answer says which there are.
+        var unclear = Call("script-stop");
+        Assert.Equal(CommandStatus.Failure, unclear.Status);
+        Assert.Contains("\"paint\", \"paint 2\", \"glass\"", unclear.Message);
+        Assert.Equal(CommandStatus.Failure, Call("script-pause", new { name = "wood" }).Status);
+
+        Do("script-step", new { name = "paint 2" });
+        Assert.Equal(1, Do("script-status", new { name = "paint 2", wait = 30 }).GetProperty("ticks").GetInt32());
+        Assert.Equal(0, Do("script-status", new { name = "paint" }).GetProperty("ticks").GetInt32());
+        Do("script-stop", new { name = "glass", undo = true });
+        Assert.Equal("stopped", Do("script-stop", new { name = "paint 2" }).GetProperty("state").GetString());
+        Assert.Contains("brick", _host.State());
+
+        Do("script-start", new { script = "paint", speed = 0, ticks = 0, name = "again" });
+        Assert.Equal(["paint", "again"], Names(Do("script-stop", new { all = true })));
+        Assert.Contains("brick", _host.State()); // Those two have not done anything.
+
+        static IEnumerable<string?> Names(JsonElement data)
+        {
+            return data.GetProperty("scripts").EnumerateArray().Select(script => script.GetProperty("name").GetString());
+        }
+    }
+
+    [Fact]
     public void AMistakeIsSaidWhenTheFileIsWritten()
     {
         var written = Call("file-write", new { path = "scripts/bad.script", content = "{\"fluint_script\":1}\n{\"name\":\"a\",\"box\":\"strt\"}\n" });

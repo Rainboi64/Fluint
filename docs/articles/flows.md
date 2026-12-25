@@ -67,6 +67,27 @@ A flow works on a copy of the level that is made at the start, on threads of its
 - A flow can do no more than whoever started it. Boxes get no commands, files, network or modules from Fluint. A box in C# comes in through the approval for modules only, and like every module it is a program and not in a cage.
 - Saving while a flow plays saves what is shown.
 
+### Several at once
+
+Any number of flows and [scripts](scripts.md) can play on one level, also the same one twice. Each has a name: that of its file, `life`, and `life 2` for the next one, or what `--name` says.
+
+```
+flow-start life                 "life"
+flow-start life --seed 5        "life 2"
+flow-pause --name "life 2"      only that one
+flow-play --all                 all of them, in one go
+flow-status                     all of them
+```
+
+Without a name a command means the only one that plays. If there are several, it says which ones, and does nothing.
+
+- **They live in the same world.** What one makes, the others can see and change. A moment is a point on the clock. All that do something at that point first calculate, from how everything was before, and then what they want is carried out in the order in which they were started. So if two of them paint the same block, the later one counts, every time. One that is started again keeps its place.
+- **They share the clock.** When the computer is too slow, all of them get slower alike. Flows with speed 0, which are as fast as possible, have a clock of their own.
+- **Each is its own undo step.** When one is stopped, the level gets what that one did, and the others go on.
+- **Taking one back leaves the others alone.** `flow-stop --undo` takes away only what that one did. If another one has changed the same block, that change stays, and what was covered shows again. Two cases follow from this. What was made by a flow that is taken back goes away with it, also if another one has painted it. And a change that was already covered by a later one that is kept does not come back.
+- **What people change** stays as they left it. The flows that play go on with it as soon as the next one is started.
+- **A mistake in one** ends only that one. A box that hangs holds up all of them until the limit for a tick is reached, and then the others go on.
+
 ## Writing a box in C#
 
 Every class that implements `IFlowNode` is found by the module scan. The built-in boxes are in the module `Fluint.Flows.Boxes` and have no other rights.

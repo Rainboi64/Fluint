@@ -371,18 +371,16 @@ public sealed class FlowEditor(ModulePacket packet, LevelWorkspace workspace, IF
     {
         foreach (var level in workspace.Documents.ToArray())
         {
-            if (runner.GetStatus(level) is not { HasEnded: false } status || !IsIn(path, status.Flow))
+            foreach (var status in runner.GetAll(new FlowTarget(level, Kind: "flow")).Where(status => !status.HasEnded && IsIn(path, status.Flow)))
             {
-                continue;
-            }
-
-            try
-            {
-                runner.Change(level);
-            }
-            catch (LevelEditException)
-            {
-                // It ended in the meantime.
+                try
+                {
+                    runner.Change(new FlowTarget(level, status.Name));
+                }
+                catch (LevelEditException)
+                {
+                    // It ended in the meantime.
+                }
             }
         }
     }

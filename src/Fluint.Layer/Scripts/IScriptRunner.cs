@@ -34,20 +34,20 @@ public interface IScriptRunner : IModule
     /// <param name="session">Who starts it.</param>
     /// <param name="start">How, and with which settings.</param>
     /// <param name="script">The script itself, when it is not saved. Otherwise it is read from the path in <paramref name="start" />.</param>
-    /// <exception cref="LevelEditException">It has errors, or something is running on this level already.</exception>
+    /// <exception cref="LevelEditException">It has errors, or another run has the name.</exception>
     FlowStatus Start(LevelSession session, FlowStart start, ScriptDocument? script = null);
 
     /// <summary>Gives the run new rules, from the next moment on.</summary>
-    /// <param name="level">Which run.</param>
+    /// <param name="run">Which run.</param>
     /// <param name="script">The changed script, or null to read its file again.</param>
-    FlowStatus Change(LevelDocument level, ScriptDocument? script = null);
+    FlowStatus Change(FlowTarget run, ScriptDocument? script = null);
 
     /// <summary>
     ///     Which way the run went for one cell and one object, and what the values were. Ask again on every frame: it is only written down while
     ///     somebody asks, and the run is the same in any case.
     /// </summary>
     /// <returns>Null when there is no run, or nothing has happened since somebody began to look there. A run that is paused has to take a step first.</returns>
-    ScriptTrace? Watch(LevelDocument level, ScriptWatch watch);
+    ScriptTrace? Watch(FlowTarget run, ScriptWatch watch);
 }
 
 /// <summary>Prepares scripts that grow living things, for <see cref="IFlowCalculator" />.</summary>

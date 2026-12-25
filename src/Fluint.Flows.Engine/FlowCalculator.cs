@@ -180,7 +180,7 @@ public sealed class FlowCalculator(ModulePacket packet, IFlowFormat format, IFlo
             throw new FlowException(beat.Name, "It is called on every beat of a clock, so the object would never be fully grown.", "Give it a wire that says when.");
         }
 
-        var simulation = new Simulation(new World([], []), plan.Flow.Grid is { } grid ? grids.Create(grid) : null, FlowDice.Mix(0x47524F57, (ulong)start.Seed), limits, scheduler,
+        var simulation = new Simulation(new World([], []).For(1), plan.Flow.Grid is { } grid ? grids.Create(grid) : null, FlowDice.Mix(0x47524F57, (ulong)start.Seed), limits, scheduler,
             limits.CoresFor(start.Cores), stopping) { GrownFrom = start.From, On = new FlowSurface(start.On, stopping) };
         simulation.Use(plan);
         return simulation;

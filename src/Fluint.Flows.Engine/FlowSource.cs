@@ -18,7 +18,9 @@ internal sealed class FlowSource(FlowRunner owner, FlowFinder flows, IFlowSchedu
 {
     private readonly Dictionary<string, FlowDocument> _inside = new(StringComparer.Ordinal);
 
-    public string Kind => "flow";
+    public const string KindName = "flow";
+
+    public string Kind => KindName;
 
     public string Path => path;
 

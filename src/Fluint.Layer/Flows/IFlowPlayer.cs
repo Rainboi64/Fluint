@@ -20,54 +20,78 @@ namespace Fluint.Layer.Flows;
 ///     Plays something on a level: its thread, its pace, pausing, stopping in the middle, showing what happens, and the one undo
 ///     step at the end. What is played is an <see cref="IFlowSource" />, so flows and scripts share all of this.
 /// </summary>
-/// <remarks>See <see cref="IFlowRunner" /> for what a run does to the level and which thread may call what. There is one run per level, whatever it plays.</remarks>
+/// <remarks>See <see cref="IFlowRunner" /> for what a run does to the level and which thread may call what. Any number of runs can play on a level, whatever they play.</remarks>
 [Initialization(InitializationMethod.Singleton)]
 public interface IFlowPlayer : IModule
 {
     /// <param name="session">Who starts it.</param>
     /// <param name="start">How. <see cref="FlowStart.Flow" /> is not looked at.</param>
     /// <param name="source">What to play.</param>
-    /// <exception cref="LevelEditException">It has errors, or something is running on this level already.</exception>
+    /// <exception cref="LevelEditException">It has errors, or another run has the name.</exception>
     FlowStatus Start(LevelSession session, FlowStart start, IFlowSource source);
 
-    /// <summary>What was started on the level, or null.</summary>
-    IFlowSource? SourceOf(LevelDocument level);
+    /// <summary>What a run plays, or null when there is none.</summary>
+    IFlowSource? SourceOf(FlowTarget run);
 
     /// <inheritdoc cref="IFlowRunner.Step" />
-    FlowStatus Step(LevelDocument level, int ticks);
+    FlowStatus Step(FlowTarget run, int ticks);
 
     /// <inheritdoc cref="IFlowRunner.Pause" />
-    FlowStatus Pause(LevelDocument level);
+    FlowStatus Pause(FlowTarget run);
 
     /// <inheritdoc cref="IFlowRunner.Play" />
-    FlowStatus Play(LevelDocument level, double? speed = null);
+    FlowStatus Play(FlowTarget run, double? speed = null);
 
     /// <inheritdoc cref="IFlowRunner.Stop" />
-    FlowStatus Stop(LevelDocument level, bool keep = true);
+    FlowStatus Stop(FlowTarget run, bool keep = true);
 
     /// <summary>Gives the run new rules, from the next tick on.</summary>
-    /// <param name="level">Which run.</param>
+    /// <param name="run">Which run.</param>
     /// <param name="read">Gets the new ones. When it throws a <see cref="LevelEditException" />, that is what is wrong with them.</param>
-    FlowStatus Change(LevelDocument level, Func<IFlowSource> read);
+    FlowStatus Change(FlowTarget run, Func<IFlowSource> read);
 
     /// <inheritdoc cref="IFlowRunner.Restart" />
-    FlowStatus Restart(LevelDocument level, long? seed = null);
+    FlowStatus Restart(FlowTarget run, long? seed = null);
 
     /// <inheritdoc cref="IFlowRunner.GetStatus" />
-    FlowStatus? GetStatus(LevelDocument level);
+    FlowStatus? GetStatus(FlowTarget run);
+
+    /// <summary>All runs of a level in the order in which they were started, which is also the order in which their changes count. Those that have ended are in it until the next start.</summary>
+    IReadOnlyList<FlowStatus> GetAll(FlowTarget runs);
+
+    /// <summary>Does the same to all of them in one go: nothing moves in between, so those that go on together stay together.</summary>
+    /// <param name="runs">Which level, and only which kind.</param>
+    /// <param name="action">For example <see cref="Play" />. It is called for one after the other.</param>
+    /// <param name="withEnded">Whether also for those that have ended.</param>
+    IReadOnlyList<FlowStatus> All(FlowTarget runs, Func<FlowTarget, FlowStatus> action, bool withEnded = false);
 
     /// <inheritdoc cref="IFlowRunner.Wait" />
-    FlowStatus Wait(LevelDocument level, TimeSpan patience);
+    FlowStatus Wait(FlowTarget run, TimeSpan patience);
 
     /// <inheritdoc cref="IFlowRunner.ReadGrid" />
-    double[] ReadGrid(LevelDocument level, string layer);
+    double[] ReadGrid(FlowTarget run, string layer);
 
     /// <inheritdoc cref="IFlowRunner.Look" />
-    FlowPicture? Look(LevelDocument level, string layer, int most = 48);
+    FlowPicture? Look(FlowTarget run, string layer, int most = 48);
 
     /// <summary>Ends all runs of an engine that goes away, keeps what they have made, and forgets them.</summary>
     /// <param name="owner">See <see cref="IFlowSource.Owner" />.</param>
     void End(IModule owner);
+}
+
+/// <summary>Which run is meant.</summary>
+/// <param name="Level">On which level.</param>
+/// <param name="Name">
+///     See <see cref="FlowStart.Name" />. Null means the only one that is going on, or the last one when all have ended. When there are several, that is an
+///     error which names them.
+/// </param>
+/// <param name="Kind">Only those of this <see cref="IFlowSource.Kind" />, or null for all.</param>
+public readonly record struct FlowTarget(LevelDocument Level, string? Name = null, string? Kind = null)
+{
+    public static implicit operator FlowTarget(LevelDocument level)
+    {
+        return new FlowTarget(level);
+    }
 }
 
 /// <summary>
@@ -173,12 +197,6 @@ public interface IFlowSimulation
         get;
     }
 
-    /// <summary>Whether the results are being put together. That never hangs and must not be interrupted.</summary>
-    bool IsFinishing
-    {
-        get;
-    }
-
     /// <summary>A box that is running right now, or null. For a message when one does not come back.</summary>
     string? Running
     {
@@ -189,8 +207,27 @@ public interface IFlowSimulation
     /// <param name="program">The new ones, or null to let go of the old ones for a while.</param>
     void Use(IFlowProgram? program);
 
-    /// <summary>Calculates the next moment. When this throws, the objects are as they were after the one before.</summary>
-    void Tick();
+    /// <summary>
+    ///     Calculates the next moment from how everything is. Nobody else can see anything of it yet, because others may be calculating the same moment.
+    ///     When this throws, everything is as it was.
+    /// </summary>
+    void Calculate();
+
+    /// <summary>Carries out what was calculated. When this throws, everything is as it was after the moment before.</summary>
+    void Finish();
+
+    /// <summary>Whether something is left to do in the same moment, now that all have finished it. Then <see cref="Calculate" /> comes again.</summary>
+    bool HasMore => false;
+
+    /// <summary>Calculates and finishes the next moment. For one that has the world for itself.</summary>
+    void Tick()
+    {
+        do
+        {
+            Calculate();
+            Finish();
+        } while (HasMore);
+    }
 
     string Fingerprint();
 
@@ -265,6 +302,10 @@ public interface IFlowWorld
     /// <returns>Carries it out.</returns>
     /// <exception cref="FlowException">There would be too many.</exception>
     Action Decide(IReadOnlyList<FlowRequest> requests, ulong seed, int mostMade);
+
+    /// <summary>The number of the object that a request of the last <see cref="Decide" /> has made, once it was carried out. -1 when it has made none.</summary>
+    /// <param name="request">Its place in the list.</param>
+    int MadeFor(int request);
 
     /// <summary>Mixes everything about the objects into a fingerprint.</summary>
     ulong AddTo(ulong print);

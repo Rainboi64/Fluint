@@ -19,7 +19,9 @@ internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFl
 {
     private readonly Dictionary<string, ScriptDocument> _inside = new(StringComparer.Ordinal);
 
-    public string Kind => "script";
+    public const string KindName = "script";
+
+    public string Kind => KindName;
 
     public string Path => path;
 

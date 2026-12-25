@@ -141,6 +141,13 @@ public sealed class ScriptView
         set;
     } = true;
 
+    /// <summary>The name of the run that was chosen, when the script runs more than once. Null for the last one that goes on.</summary>
+    public string? Run
+    {
+        get;
+        set;
+    }
+
     public NodeView Of(ScriptPlace place)
     {
         if (!Views.TryGetValue(place, out var view))
@@ -161,7 +168,7 @@ public sealed class ScriptView
             Trail.Add(new ScriptPlace(path, function));
         }
 
-        Picked = null;
+        (Picked, Run) = (null, null);
         Opened++;
     }
 }

@@ -7,6 +7,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
@@ -22,18 +23,20 @@ using Fluint.Layer.UI.Panels;
 namespace Fluint.Scripts.Panel;
 
 /// <summary>Runs the script that is open on the level that is open, or grows it there.</summary>
-/// <remarks>Everything here is about the run of this script. <see cref="Find" /> is the only place that knows how to tell it from others.</remarks>
+/// <remarks>Many can run on a level. Everything here is about the one run that <see cref="Find" /> gives.</remarks>
 internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player, IScriptGrowth? growth, ILevelEditor? levels, ILocalizationManager? texts)
 {
     // More often nobody can read a number.
     private static readonly TimeSpan LookEvery = TimeSpan.FromMilliseconds(100);
+
+    private const string Kind = "script";
 
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private (string Path, long Version)? _grownOf;
     private bool _grows;
     private TimeSpan? _looked;
     private object? _lookedAt;
-    private string? _other;
+    private IReadOnlyList<FlowStatus> _all = [];
     private double _speed = 1;
 
     /// <summary>Which script runs: the one that was opened, also when one looks at a function of another one that it calls.</summary>
@@ -47,6 +50,9 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
     }
 
     private LevelDocument? Level => board.Workspace.Current;
+
+    /// <summary>The run as others know it, or null when it was not started.</summary>
+    public FlowTarget? Target => Level is { } level && Status is { } status ? new FlowTarget(level, status.Name, Kind) : null;
 
     private bool IsRunning => Status is { HasEnded: false };
 
@@ -94,22 +100,11 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
         }
     }
 
+    /// <summary>The run of this script that one steers: the one that was chosen, or else the last that goes on.</summary>
     private FlowStatus? Find()
     {
-        _other = null;
-        if (Level is not { } level || player.SourceOf(level) is not { } source)
-        {
-            return null;
-        }
-
-        var status = player.GetStatus(level);
-        if (source.Kind == "script" && string.Equals(source.Path, Path, StringComparison.OrdinalIgnoreCase))
-        {
-            return status;
-        }
-
-        _other = status is { HasEnded: false } ? FlowFiles.NameOf(source.Path) : null;
-        return null;
+        _all = Level is not { } level ? [] : [.. player.GetAll(new FlowTarget(level, Kind: Kind)).Where(status => string.Equals(status.Flow, Path, StringComparison.OrdinalIgnoreCase))];
+        return _all.FirstOrDefault(status => status.Name == board.View.Run) ?? _all.LastOrDefault(status => !status.HasEnded) ?? _all.LastOrDefault();
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -138,16 +133,16 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
         }
 
         var isPlaying = Status?.State == FlowState.Playing;
-        using (ui.Disabled(_other != null || Status?.State == FlowState.Ending))
+        using (ui.Disabled(Status?.State == FlowState.Ending))
         {
             if (ui.Button("run.play", isPlaying ? texts.Text("pause", "Pause") : texts.Text("play", "Play"), icon: isPlaying ? Icons.Pause : Icons.Play))
             {
-                Do(() => _ = isPlaying ? player.Pause(level) : IsRunning ? player.Play(level, _speed) : Start(level, null));
+                Do(() => _ = isPlaying ? player.Pause(Target!.Value) : IsRunning ? player.Play(Target!.Value, _speed) : Start(level, null));
             }
 
             if (ui.Button("run.step", texts.Text("step", "One moment further, and then a pause"), icon: Icons.Step))
             {
-                Do(() => _ = IsRunning ? player.Step(level, 1) : Start(level, 1));
+                Do(() => _ = IsRunning ? player.Step(Target!.Value, 1) : Start(level, 1));
             }
         }
 
@@ -155,7 +150,7 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
         {
             if (ui.Button("run.stop", texts.Text("stop", "Stop. What it did stays in the level as one step, which undo takes back"), icon: Icons.Stop))
             {
-                Do(() => _ = player.Stop(level));
+                Do(() => _ = player.Stop(Target!.Value));
             }
         }
 
@@ -163,7 +158,7 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
         {
             if (ui.Button("run.restart", texts.Text("restart", "From the beginning, with the level as it was before"), icon: Icons.Restart))
             {
-                Do(() => _ = player.Restart(level));
+                Do(() => _ = player.Restart(Target!.Value));
             }
         }
 
@@ -173,7 +168,18 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
             _speed = SpeedOf(choice);
             if (isPlaying)
             {
-                Do(() => _ = player.Play(level, _speed));
+                Do(() => _ = player.Play(Target!.Value, _speed));
+            }
+        }
+
+        if (_all.Count > 1 && Status is { } shown)
+        {
+            var name = shown.Name;
+            if (ui.Choice("run.which", ref name, [.. _all.Select(one => one.Name)], "", hint: texts.Text("which.hint", "This script runs several times here. The buttons and what is shown are for this one.")))
+            {
+                board.View.Run = name;
+                _looked = null;
+                Update();
             }
         }
 
@@ -258,11 +264,6 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
 
     private string? TextOf()
     {
-        if (_other != null)
-        {
-            return texts.Text("other_runs", "{0} is running here.", _other);
-        }
-
         return Status is not { } status ? null : status.State switch
         {
             FlowState.Stopped or FlowState.Finished => texts.Text("state.ended", "Ended after {0} s", Seconds(status)),
