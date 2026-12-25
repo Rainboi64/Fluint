@@ -22,9 +22,7 @@ public class SpeedTests(ITestOutputHelper output)
     public void ADragInALargeLevelIsFast(int count)
     {
         using var map = new MapDriver();
-        var boxes = Enumerable.Range(0, count).Select(i => new Vector3(i % 100 * 2 - 100, 0, i / 100 * 2 + 10))
-            .Select((at, i) => new { op = "create_box", name = $"b{i}", min = at, max = at + Vector3.One });
-        Assert.True(map.Host.Editor.ExecuteJson(map.Session, LevelJson.Serialize(boxes)).Ok);
+        MapDriver.Fill(map.Host.Editor, map.Session, count, i => ($"b{i}", new Vector3(i % 100 * 2 - 100, 0, i / 100 * 2 + 10)));
         map.Box("moved", new(-1, 0, -1), new(1, 2, 1));
         map.Click(LevelView.Top, new(-1, 0, 0));
         Assert.Equal(["moved"], map.Selected());

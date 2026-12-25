@@ -224,7 +224,7 @@ public sealed class MachineViewTests : IDisposable
         for (var i = 0; i < 40; i++)
         {
             _map.Input.MouseLocation = _map.On(Front, new(2.4f, Math.Min(2, i * 0.1f), 0.5f));
-            Thread.Sleep(10);
+            Run(1);
             _map.Frame();
         }
 
@@ -236,12 +236,7 @@ public sealed class MachineViewTests : IDisposable
         Assert.Empty(_map.Selected());
         _map.Input.Release(MouseButton.Left);
         _map.Frame();
-        for (var i = 0; i < 20; i++)
-        {
-            Thread.Sleep(10);
-            _map.Frame();
-        }
-
+        Run(20);
         Assert.True(part.Speed.Y < -0.5, $"{part.Speed}");
         Assert.Equal(MotionState.Playing, Motion.State);
 
@@ -249,6 +244,13 @@ public sealed class MachineViewTests : IDisposable
         _map.Click(Front, new(0.5f, 0.3f, 0));
         Assert.Equal(["wheel"], _map.Selected());
         _runner.Stop(_map.Document);
+
+        // At least so many steps, whatever the clock says. While it plays, a frame does more of them when time has passed.
+        void Run(int count)
+        {
+            _runner.RunTo(_map.Document, (Motion.Step + count) * LevelMotion.TimeStep);
+            _runner.Play(_map.Document);
+        }
     }
 
     [Fact]

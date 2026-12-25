@@ -250,9 +250,7 @@ public sealed class CommanderTests : IDisposable
             File.WriteAllBytes(Directory.CreateDirectory(Path.Combine(_lab.Workspace.ProjectFolder, $"folder{i % 50}")).FullName + $"/picture{i}.png", []);
         }
 
-        var boxes = Enumerable.Range(0, count).Select(i => new V3(i % 250 * 2, 0, i / 250 * 2))
-            .Select((at, i) => new { op = "create_box", name = $"{(i % 2 == 0 ? "brick" : "stone")}-{i}", min = at, max = at + V3.One });
-        Assert.True(Map.Editor.ExecuteJson(Map.Session, LevelJson.Serialize(boxes)).Ok);
+        MapDriver.Fill(Map.Editor, Map.Session, count, i => ($"{(i % 2 == 0 ? "brick" : "stone")}-{i}", new V3(i % 250 * 2, 0, i / 250 * 2)));
         _lab.Frame(5);
         var plain = new List<double>();
         for (var i = 0; i < 60; i++)
