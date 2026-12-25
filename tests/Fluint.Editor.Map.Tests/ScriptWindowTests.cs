@@ -99,6 +99,27 @@ public sealed class ScriptWindowTests : IDisposable
     }
 
     [Fact]
+    public void AMaterialIsOpenedLikeEveryScript_ButIsNotPlayed()
+    {
+        const string rust = "materials/rust.script";
+        _lab.Project.Write(rust, Encoding.UTF8.GetBytes("""
+                                                       {"fluint_script":1}
+                                                       {"name":"surface","box":"surface","set":{"color":"#ff0000"},"at":[0,0]}
+                                                       """));
+        Assert.Equal(Layer.Commands.CommandStatus.Success, _lab.Ask("script-open", new { script = rust }).Status);
+        _lab.Frame(10);
+        Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));
+        Assert.DoesNotContain(_lab.Panels.Read("script").Controls, control => control.Id?.StartsWith("run.", StringComparison.Ordinal) == true);
+        Assert.DoesNotContain("beat", Details());
+
+        // What is changed there is the material a moment later.
+        var materials = _lab.Packet.GetSingleton<Layer.Levels.Materials.IMaterialScripts>();
+        var before = materials.Load("rust")!.Average;
+        _lab.Packet.GetSingleton<IScriptEditor>().Change(rust, [new SetScriptBox("surface", PropertyMap.Empty.With("color", "\"#0000ff\""))], "You");
+        Assert.NotEqual(before, materials.Load("rust")!.Average);
+    }
+
+    [Fact]
     public void ARunShowsWhatHappensInTheCellThatIsClicked()
     {
         Assert.NotNull(Map.ExecuteJson("""{"op":"create_box","name":"floor","min":[0,-1,0],"max":[8,0,8]}"""));

@@ -85,6 +85,32 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
     }
 
     [Fact]
+    public void AMaterialIsDrawnLikeEveryScript_AndAMistakeIsAtItsBox()
+    {
+        Open("""
+             {"variable":"Top","type":"color","default":"#c0392b","setting":true}
+             {"name":"point","box":"point","at":[0,0]}
+             {"name":"way","box":"parts-of-place","from":{"place":"point.facing"},"at":[200,0]}
+             {"name":"surface","box":"surface","set":{"roughness":0.4},"at":[600,0]}
+             """);
+        Assert.Empty(Editor.Look(Test).Problems);
+        Assert.Equal(["at", "on", "facing", "time"], Drawn("point").Outputs.Where(pin => !pin.IsOrder).Select(pin => pin.Id));
+        Assert.Contains(Drawn("surface").Inputs, pin => pin.Id == "roughness");
+        Assert.Contains("Where a surface begins", Editor.Look(Test).Reading.PinsOf(Box("point"))!.About);
+
+        Assert.Contains(Editor.Choices(Editor.Look(Test), "", new NodeEnd("way", "up", true)), choice => choice is { Kind: "surface", Pin: "roughness" });
+        Change(new AddScriptFunction("Inner"));
+        Assert.DoesNotContain(Editor.Choices(Editor.Look(Test), "Inner", null), choice => choice.Kind is "point" or "surface");
+        Change(new RemoveScriptFunction("Inner"));
+
+        // A graphics card has no chance, and the box that wants it is named.
+        Change(new AddScriptBox("chance", "dice", new Vector2(200, 200)), new AddScriptBox("choose", "either", new Vector2(400, 200), PropertyMap.Empty.With("yes", "1").With("no", "0")),
+            new ConnectScript("dice", "either.is"), new ConnectScript("either", "surface.metalness"));
+        Assert.Contains(Editor.Look(Test).Problems, problem => problem is { Box: "dice", IsError: true });
+        Assert.NotNull(Drawn("dice").Problem);
+    }
+
+    [Fact]
     public void ABoxReadsLikeInThePicture()
     {
         Open(ScriptHost.Sample("fire"));

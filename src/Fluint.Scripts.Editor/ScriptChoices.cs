@@ -20,9 +20,14 @@ namespace Fluint.Scripts.Editor;
 /// <summary>Everything that can be added to a script, and for a wire that is held only what it fits to.</summary>
 internal sealed class ScriptChoices(ILocalizationManager? texts, IScriptRunner runner)
 {
+    private static readonly string Picture = ScriptOperations.All.First(operation => operation.Operation == ScriptOperation.Image).Name;
+
     public IReadOnlyList<ScriptChoice> Of(ScriptDrawing drawing, string function, IReadOnlyList<ScriptBoxInfo> boxes, NodeEnd? pulled)
     {
-        var all = Variables(drawing.Script).Concat(Functions(drawing, function, boxes)).Concat(boxes.Where(box => !IsFunction(box) && (function.Length == 0 || !box.IsEvent)).Select(Named));
+        // A script is a material or something that happens, never both.
+        var isSurface = ScriptSurfaces.IsSurface(drawing.Script);
+        var hasEvents = drawing.Script.Boxes.Any(box => boxes.Any(info => info.IsEvent && info.Name == box.Kind));
+        var all = Variables(drawing.Script).Concat(Functions(drawing, function, boxes)).Concat(boxes.Where(box => !IsFunction(box) && (function.Length == 0 || (!box.IsEvent && !IsEnd(box))) && !(isSurface && box.IsEvent) && !(hasEvents && IsEnd(box))).Select(Named));
         if (pulled is not { } end)
         {
             return [.. all.Select(one => Choice(one, ""))];
@@ -30,7 +35,7 @@ internal sealed class ScriptChoices(ILocalizationManager? texts, IScriptRunner r
 
         if (end.Pin.StartsWith('@'))
         {
-            return end.IsOutput ? [.. all.Where(one => !one.Info.IsEvent && !one.Info.OnlyCalculates).Select(one => Choice(one, ""))]
+            return end.IsOutput ? [.. all.Where(one => !one.Info.IsEvent && !one.Info.OnlyCalculates && one.Info.Name != ScriptKinds.Point).Select(one => Choice(one, ""))]
                 : [.. all.Where(one => one.Info.Then.Count > 0).Select(one => Choice(one, one.Info.Then[0]))];
         }
 
@@ -90,7 +95,8 @@ internal sealed class ScriptChoices(ILocalizationManager? texts, IScriptRunner r
 
     private Found Named(ScriptBoxInfo box)
     {
-        var group = box.IsEvent ? ScriptWords.Fetch(texts, "group.events", "When it happens")
+        var group = IsEnd(box) || box.Name == Picture ? ScriptWords.Fetch(texts, "group.surface", "What it looks like")
+            : box.IsEvent ? ScriptWords.Fetch(texts, "group.events", "When it happens")
             : box.Then.Count > 1 ? ScriptWords.Fetch(texts, "group.order", "Which way it goes")
             : !box.OnlyCalculates ? ScriptWords.Fetch(texts, "group.acts", "Do something")
             : box.NeedsDotNet ? ScriptWords.Fetch(texts, "group.finds", "Find something out") : ScriptWords.Fetch(texts, "group.maths", "Work something out");
@@ -142,6 +148,12 @@ internal sealed class ScriptChoices(ILocalizationManager? texts, IScriptRunner r
                 yield return new Found(box, name, path);
             }
         }
+    }
+
+    /// <summary>Where a surface begins and ends. Both are only in the script itself.</summary>
+    private static bool IsEnd(ScriptBoxInfo box)
+    {
+        return box.Name is ScriptKinds.Point or ScriptKinds.Surface;
     }
 
     /// <summary>A function of a script, or a file that cannot be read and so has none.</summary>

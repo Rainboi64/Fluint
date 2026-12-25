@@ -83,6 +83,9 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
         }
     }
 
+    /// <summary>Whether it says what something looks like. Such a script is a material: nothing starts it, and the views show it as soon as it is written.</summary>
+    private bool IsSurface => Path is { } path && board.Drawing is { } drawing && ScriptSurfaces.IsSurface(drawing.Path == path ? drawing.Script : board.Editor.Look(path).Script);
+
     public void Update()
     {
         var at = (Level, Path);
@@ -114,6 +117,12 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
     /// <summary>Shows the buttons, in a line that has been begun.</summary>
     public void Draw(IPanelUi ui)
     {
+        if (IsSurface)
+        {
+            ui.Text(texts.Text("surface", "Material"), ThemeColor.Muted);
+            return;
+        }
+
         if (Level is not { } level)
         {
             return;

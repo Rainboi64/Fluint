@@ -448,6 +448,12 @@ public sealed class ScriptDetails : ISelectionDetails
             _board.Do(new SetScript(about.Trim()));
         }
 
+        if (ScriptSurfaces.IsSurface(script))
+        {
+            ui.Text(Text("surface.about", "This script is a material. What you change here shows at once wherever it is used."), ThemeColor.Muted);
+            return; // It has no beat and no cells.
+        }
+
         var beat = script.Beat;
         if (ui.Number($"beat.{drawing.Path}", ref beat, 0.000001, 1e6, Text("beat", "Beat"), Text("beat.hint", "The time between two beats."), 0.01, "s"))
         {

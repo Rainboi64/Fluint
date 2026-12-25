@@ -44,6 +44,8 @@ Play, one moment, Stop, and From the beginning are for the script that is open, 
 
 A script that grows [living things](living-things.md) has no Play. "Grow one" puts one into the level, and all of them grow again with every change.
 
+A script that is a [material](materials.md#a-script-as-a-material) has no Play either: every change shows at once on whatever is made of it. A mistake is written at its box, and the last version without one stays in the views.
+
 ## For agents
 
 | Command | Access | |
