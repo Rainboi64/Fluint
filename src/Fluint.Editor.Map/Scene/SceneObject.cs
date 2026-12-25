@@ -73,6 +73,7 @@ public sealed class SceneObject
     private (int From, int To)[] _edges = [];
     private SceneFace[]? _faces = [];
     private Vector3[]? _points = [];
+    private string[]? _materials;
     private Pose _pose;
     private bool _hasDirection;
     private Solid? _solid;
@@ -178,7 +179,7 @@ public sealed class SceneObject
     internal Pose Pose => _pose;
 
     /// <summary>The materials of its faces, each once.</summary>
-    public IReadOnlyList<string> Materials => _copied?.Materials ?? [.. Faces.Select(face => face.Material).Distinct()];
+    public IReadOnlyList<string> Materials => _copied?.Materials ?? (_materials ??= [.. Faces.Select(face => face.Material).Distinct()]);
 
     /// <summary>Around what is drawn. For a marker that is more than the point the entity is at.</summary>
     public LevelBounds DrawnBounds
@@ -226,6 +227,7 @@ public sealed class SceneObject
         (Kind, _pose, _hasDirection) = (kind, pose, hasDirection);
         Version++;
         _copied = null;
+        _materials = sameShape ? _materials : null;
         if (solid != null)
         {
             Place(solid, pose, sameShape, triangulator);

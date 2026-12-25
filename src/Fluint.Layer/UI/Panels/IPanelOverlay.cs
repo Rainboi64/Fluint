@@ -63,6 +63,13 @@ public sealed record OverlayPlace(OverlayEdge Edge, float Distance, float Width,
         init;
     }
 
+    /// <summary>Whether it is only there to be read, so that the mouse goes through to what is below.</summary>
+    public bool LetsThrough
+    {
+        get;
+        init;
+    }
+
     /// <summary>What it says now. The time begins again whenever this is another text.</summary>
     public string News
     {

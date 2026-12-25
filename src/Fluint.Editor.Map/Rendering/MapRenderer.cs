@@ -10,6 +10,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Fluint.Editor.Map.Others;
 using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Graphics.API;
@@ -62,6 +63,7 @@ internal sealed class MapRenderer : IDisposable
     private readonly LookPipelines _lookPipelines;
     private readonly ISampler _clamped;
     private readonly LevelGeometry _geometry;
+    private readonly GhostBatch _ghosts;
     private readonly LineBatch _highlights;
     private readonly PipelineSet _hiddenLines;
     private readonly IConstantBuffer _lineConstants;
@@ -99,6 +101,7 @@ internal sealed class MapRenderer : IDisposable
         _factory = factory;
         _textures = Own(new MaterialTextures(factory, materials, images));
         _geometry = new LevelGeometry(factory, materials, _textures, library);
+        _ghosts = new GhostBatch(_geometry.Shapes, factory);
         _highlights = new LineBatch(factory);
         _block = new BlockBatch(factory);
         _insideThings = new ThingBatch(_geometry.Shapes, factory);
@@ -329,6 +332,17 @@ internal sealed class MapRenderer : IDisposable
         _insideThings.Upload();
         _marks.Upload();
         _outlined.Upload();
+    }
+
+    /// <summary>What is not in the level yet and drawn over it. Call it once per frame, after <see cref="Update" />.</summary>
+    /// <param name="ghosts">All of them.</param>
+    /// <param name="version">Another one when they are others.</param>
+    public void Show(IReadOnlyList<Ghost> ghosts, int version)
+    {
+        if (_ghosts.Update(ghosts, version))
+        {
+            _highlightVersion++;
+        }
     }
 
     // What a machine moves inside of the group that somebody works in.
@@ -668,6 +682,7 @@ internal sealed class MapRenderer : IDisposable
         _geometry.Dispose();
         _block.Dispose();
         _boxes.Dispose();
+        _ghosts.Dispose();
         _highlights.Dispose();
         foreach (var resource in Enumerable.Reverse(_owned))
         {
@@ -704,6 +719,7 @@ internal sealed class MapRenderer : IDisposable
             _insideThings.Look(cut, _geometry.HasImage, closer != null, false, closer != null);
             _marks.Look(cut, _geometry.HasImage, true, false);
             _outlined.Look(cut, _geometry.HasImage, view.IsFlat, false);
+            _ghosts.Things.Look(cut, _geometry.HasImage, true, false);
         }
 
         var cleared = new HashSet<LookTarget>();
@@ -718,6 +734,21 @@ internal sealed class MapRenderer : IDisposable
             Weaken(_isEditing);
             cleared.Clear();
             hasDepth = Run(closer.Steps, new Part([_block], _insideThings));
+        }
+
+        if (!_ghosts.IsEmpty)
+        {
+            if (hasDepth || !view.IsFlat)
+            {
+                Faces("Map: faces being written", _tint, [_ghosts.Blocks], _ghosts.Things, true);
+            }
+
+            if (!view.IsFlat)
+            {
+                Lines("Map: hidden lines being written", _hiddenLines, 0.22f, Pull, [_ghosts.Blocks], _ghosts.Things);
+            }
+
+            Lines("Map: lines being written", view.IsFlat ? _lines : _spatialLines, 1, view.IsFlat ? 0 : Pull * 1.5f, [_ghosts.Blocks], _ghosts.Things);
         }
 
         if (view.IsFlat)
@@ -1052,9 +1083,12 @@ internal sealed class MapRenderer : IDisposable
             things?.DrawLines(_commands, () => BeginThings(name, pipelines.Boxes, of), () => BeginThings(name, pipelines.Others, of));
         }
 
-        void Faces(string name, PipelineSet pipelines, IEnumerable<LineBatch> batches, ThingBatch? things = null)
+        // Something in front is drawn a little nearer to the viewer, at the same place in the picture. Otherwise it would be mixed in stripes with a face
+        // of the level that it lies in and that has other corners.
+        void Faces(string name, PipelineSet pipelines, IEnumerable<LineBatch> batches, ThingBatch? things = null, bool isInFront = false)
         {
-            var matrices = new ModelViewProjection(Matrix.Identity, constants.View, constants.Projection);
+            var seen = !isInFront ? constants.View : constants.View * (view.IsFlat ? Matrix.Translation(0, 0, 2 * view.Camera.Zoom) : Matrix.Scaling(1 - Pull));
+            var matrices = new ModelViewProjection(Matrix.Identity, seen, constants.Projection);
             Begin(name, pipelines.Hand);
             _commands.SetConstantBuffer(_faceConstants, 0);
             _commands.UpdateConstantBuffer(_faceConstants, in matrices);
@@ -1064,7 +1098,7 @@ internal sealed class MapRenderer : IDisposable
             }
 
             _commands.End();
-            var of = ConstantsOf(default);
+            var of = ConstantsOf(default) with { View = seen };
             things?.DrawFaces(_commands, () => BeginThings(name, pipelines.Boxes, of, true), () => BeginThings(name, pipelines.Others, of, true));
         }
 

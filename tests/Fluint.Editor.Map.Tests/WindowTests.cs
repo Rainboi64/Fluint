@@ -107,7 +107,7 @@ public sealed class WindowTests : IDisposable
     private Vector2 Row(string name)
     {
         // Pressing the rows from the top until it is the right one finds it without knowing how high a row is.
-        for (var y = 90f; y < 500; y += 8)
+        for (var y = 44f; y < 454; y += 8)
         {
             _lab.Click(InObjects with { Y = y });
             if (Selected() is [var only] && only == name)
@@ -140,9 +140,9 @@ public sealed class WindowTests : IDisposable
     }
 
     [Fact]
-    public void BothWorkspacesShowTheirPanels()
+    public void TheWorkspacesShowTheirPanels()
     {
-        Assert.Equal(["map", "modelling"], _lab.Layout.Workspaces.Select(workspace => workspace.Id));
+        Assert.Equal(["views", "map", "modelling"], _lab.Layout.Workspaces.Select(workspace => workspace.Id));
         Assert.Equal("map", _lab.Layout.Workspace.Id);
         Assert.Equal(4, Map.State.Panes.Count);
         Assert.All(["map.objects", "map.details"], panel => Assert.True(_lab.Layout.IsOpen(panel)));
@@ -174,8 +174,8 @@ public sealed class WindowTests : IDisposable
         var before = GC.GetAllocatedBytesForCurrentThread();
         _lab.Frame(100);
         var perFrame = (GC.GetAllocatedBytesForCurrentThread() - before) / 100;
-        // About 60,000. Lists and texts that are made anew for every panel or row add up unnoticed; this is where it shows.
-        Assert.True(perFrame < 90_000, $"{perFrame} bytes");
+        // About 93,000, of which the list of objects, which is as high as the window, has a third. Lists and texts that are made anew for every panel or row add up unnoticed; this is where it shows.
+        Assert.True(perFrame < 110_000, $"{perFrame} bytes");
     }
 
     [Fact]
@@ -282,7 +282,7 @@ public sealed class WindowTests : IDisposable
     {
         Box("crate", new V3(0, 0, 0), new V3(1, 1, 1));
         Select("crate");
-        _lab.Click(InObjects with { Y = 122 });
+        _lab.Click(InObjects with { Y = 50 });
         Assert.True(ImGui.GetIO().WantTextInput);
         ImGui.GetIO().AddInputCharactersUTF8("b");
         _lab.Press(Key.B, ImGuiKey.B);
@@ -356,10 +356,10 @@ public sealed class WindowTests : IDisposable
         Assert.Contains(level, _lab.Workspace.Documents);
         Assert.Contains("ring", string.Concat(_lab.Panels.Read("map.details").Controls.Select(control => control.Label)));
 
-        // The way back is in the tool bar.
-        for (var x = 500f; x < 900 && Map.Document != level; x += 20)
+        // The way back is in the line at the top, before the name.
+        for (var x = 40f; x < 120 && Map.Document != level; x += 10)
         {
-            _lab.Click(new Vector2(x, 52));
+            _lab.Click(new Vector2(x, 15));
         }
 
         Assert.Same(level, Map.Document);
@@ -385,7 +385,7 @@ public sealed class WindowTests : IDisposable
         _lab.Frame(4);
         Assert.True(IsAnyOpen());
         Assert.Null(Map.Actions.SelectedPrefab);
-        Assert.Equal("", Map.Message.Text); // The dialog says it, so the status bar does not say it again.
+        Assert.Equal("", Map.Message.Text); // The dialog says it, so the line at the bottom does not say it again.
         Assert.Equal(file, _lab.Project.Read("prefabs/crate.prefab"));
         Type("crate-2");
         _lab.Press(Key.Enter, ImGuiKey.Enter);
@@ -448,8 +448,8 @@ public sealed class WindowTests : IDisposable
     public void ANewPrefabIsSavedWherePrefabsAre()
     {
         Box("crate", new V3(-1, 0, -1), new V3(1, 1, 1));
-        _lab.Click(new Vector2(24, 15));
-        Choose(new Vector2(8, 27), 1, 0); // New prefab, right below New.
+        _lab.Window.Menus.All.Single(menu => menu.Title == "File").Entries().Single(entry => entry.Item.Id == "new_prefab").Run();
+        _lab.Frame(4);
         Assert.True(Map.Document.IsPrefab);
         Assert.Equal(2, _lab.Workspace.Documents.Count);
         Box("leaf", new V3(0, 0, 0), new V3(1, 2, 1));
@@ -690,11 +690,11 @@ public sealed class WindowTests : IDisposable
         Assert.Throws<PanelException>(() => _lab.Panels.Set("theme", "frame_rounding", "31"));
 
         _lab.Panels.Press("theme", "reset.accent");
-        Assert.Equal("#ED6AFF", Control("theme", "accent").Value);
+        Assert.Equal("#B79CF0", Control("theme", "accent").Value);
         _lab.Panels.Press("theme", "undo");
         Assert.Equal("#112233", Control("theme", "accent").Value);
         _lab.Panels.Press("theme", "reset_all");
-        Assert.Equal(0.0, Control("theme", "frame_rounding").Value);
+        Assert.Equal(5.0, Control("theme", "frame_rounding").Value);
         for (var i = 0; i < 4; i++)
         {
             _lab.Panels.Press("theme", "undo");

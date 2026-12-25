@@ -39,6 +39,7 @@ public sealed class ThemePanel(ITheme theme, ILocalizationManager texts) : IEdit
     public void Draw(IPanelUi ui)
     {
         ui.Text(Text("about", "Changes show at once and are saved. The undo here is not the one of the level."), ThemeColor.Muted);
+        DrawPresets(ui);
         using (ui.Columns(2))
         {
             if (ui.Button("undo", Text("undo", "Undo"), hint: Text("undo.hint", "Takes back the newest change of the theme, whoever made it.")))
@@ -76,6 +77,23 @@ public sealed class ThemePanel(ITheme theme, ILocalizationManager texts) : IEdit
             }
 
             DrawRole(ui, role);
+        }
+    }
+
+    // Several of them are one choice, and what somebody made from them is none of them.
+    private void DrawPresets(IPanelUi ui)
+    {
+        var titles = theme.Presets.ToDictionary(TitleOf, preset => preset.Id);
+        var look = theme.Presets.FirstOrDefault(preset => preset.Is(theme.Current)) is { } used ? TitleOf(used) : "";
+        if (ui.Choice("look", ref look, [.. titles.Keys], Text("look", "Look"), placeholder: Text("look.own", "Your own"),
+                hint: Text("look.hint", "Gives everything the values of a look that comes with Fluint. It can be undone.")))
+        {
+            Try(by => theme.Use(titles[look], by));
+        }
+
+        string TitleOf(ThemePreset preset)
+        {
+            return Text($"look.{preset.Id}", preset.Title);
         }
     }
 

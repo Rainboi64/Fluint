@@ -17,7 +17,10 @@ using ImGuiNET;
 
 namespace Fluint.UI.Base.Panels;
 
-/// <summary>What the name in the corner of every place opens: what the place shows, and how to divide and close it. And the button that lets it fill the space.</summary>
+/// <summary>
+///     The one menu of every place: what it shows, and how to divide and close it. It opens on a tab, on the handle of a panel without one, and
+///     on the name that a view has in its corner. And the button at the end of the tabs that lets it fill the space.
+/// </summary>
 internal sealed class PlaceMenu(PanelLayout layout, IPanelHost host, ITheme theme, ILocalizationManager? texts)
 {
     private const string Popup = "##place";
@@ -32,14 +35,25 @@ internal sealed class PlaceMenu(PanelLayout layout, IPanelHost host, ITheme them
         [new(0.42f, 0.88f), new(0.42f, 0.58f), new(0.12f, 0.58f)], [new(0.42f, 0.58f), new(0.08f, 0.92f)]]);
 
     private readonly Dictionary<string, (Vector2 Min, Vector2 Max)> _tabs = [];
-    private string? _asked;
+    private (string Panel, Vector2 At)? _asked;
+    private Vector2 _at;
     private bool _hadPopup;
+    private bool _isOnButton;
+    private bool _isOnButtonNow;
     private (string Panel, Vector2 At)? _pressed;
     private Action? _todo;
+
+    /// <summary>The panel whose tab the mouse holds.</summary>
+    public string? Pressed => _pressed?.Panel;
+
+    /// <summary>Whether the mouse was on the button in the last frame, which may lie on a panel.</summary>
+    public bool IsTaken => _isOnButton;
 
     /// <summary>Before the panels of a frame.</summary>
     public void Begin()
     {
+        _isOnButton = _isOnButtonNow;
+        _isOnButtonNow = false;
         _tabs.Clear();
         _hadPopup = ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup);
         if (!IsDown && !IsUp)
@@ -71,33 +85,55 @@ internal sealed class PlaceMenu(PanelLayout layout, IPanelHost host, ITheme them
         }
         else if (IsUp && _pressed is { } pressed && pressed.Panel == panel && Vector2.Distance(pressed.At, ImGui.GetMousePos()) < ClickReach)
         {
-            _asked = panel;
+            Ask(panel, new Vector2(tab.Min.X, tab.Max.Y + 2));
         }
+    }
+
+    /// <summary>Opens it as soon as the panel is drawn.</summary>
+    /// <param name="panel">The panel.</param>
+    /// <param name="at">The upper left corner of the menu.</param>
+    public void Ask(string panel, Vector2 at)
+    {
+        _asked = (panel, at);
     }
 
     /// <summary>In the window of a panel, after what is in it.</summary>
     public void Draw(string panel, bool isVisible, bool isHeld)
     {
-        if (_asked == panel)
+        var memory = (host as PanelHost)?.MemoryOf(panel);
+        var lines = memory?.Place;
+        if (memory != null)
+        {
+            // Said again on every frame, because it is code of a module that may be gone on the next one.
+            memory.Place = null;
+        }
+
+        if (lines?.Opens == true)
+        {
+            Ask(panel, ImGui.GetMousePos() + new Vector2(-8, 12));
+        }
+
+        if (_asked is { } asked && asked.Panel == panel)
         {
             _asked = null;
             if (isVisible && !isHeld)
             {
+                _at = asked.At;
                 ImGui.OpenPopup(Popup);
             }
         }
 
-        if (!isVisible || !_tabs.TryGetValue(panel, out var tab))
+        if (!isVisible)
         {
             return;
         }
 
-        ImGui.SetNextWindowPos(new Vector2(tab.Min.X, tab.Max.Y + 2));
+        ImGui.SetNextWindowPos(_at, ImGuiCond.Appearing);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8, 8));
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(12, 8));
         if (ImGui.BeginPopup(Popup, ImGuiWindowFlags.NoMove))
         {
-            Items(panel);
+            Items(panel, lines, memory);
             if (ImGui.IsKeyPressed(ImGuiKey.Escape, false))
             {
                 ImGui.CloseCurrentPopup();
@@ -107,9 +143,15 @@ internal sealed class PlaceMenu(PanelLayout layout, IPanelHost host, ITheme them
         }
 
         ImGui.PopStyleVar(2);
-        if (!isHeld)
+        if (!isHeld && _tabs.TryGetValue(panel, out var tab))
         {
             Fill(panel, tab);
+        }
+        else if (!isHeld && layout.Alone == panel)
+        {
+            // It has no tab now. The button is where it was, so that a second click brings everything back.
+            var at = ImGui.GetWindowPos();
+            Fill(panel, (at, at + new Vector2(0, ImGui.GetFrameHeight())));
         }
     }
 
@@ -134,7 +176,7 @@ internal sealed class PlaceMenu(PanelLayout layout, IPanelHost host, ITheme them
 
     private static bool IsUp => ImGui.IsMouseReleased(ImGuiMouseButton.Left) || ImGui.IsMouseReleased(ImGuiMouseButton.Right);
 
-    private void Items(string panel)
+    private void Items(string panel, PlaceLines? lines, PanelMemory? memory)
     {
         var id = PanelId.PanelOf(panel);
         var state = layout.StateOf(panel);
@@ -152,12 +194,39 @@ internal sealed class PlaceMenu(PanelLayout layout, IPanelHost host, ITheme them
             ImGui.Separator();
         }
 
-        foreach (var one in all.Where(one => one.Variants.Count == 0).OrderBy(one => one.Title, StringComparer.CurrentCultureIgnoreCase))
+        if (lines != null && ImGui.BeginMenu($"{lines.Title}###lines"))
         {
-            Item($"{one.Title}###{one.Id}", () => layout.Show(panel, one.Id, PanelLayout.Person), one.Id == id);
+            foreach (var line in lines.Items())
+            {
+                if (line.StartsGroup)
+                {
+                    ImGui.Separator();
+                }
+
+                Item($"{line.Label}###{line.Id}", () => memory!.PlaceChoice = line.Id, line.IsChosen, line.IsEnabled);
+                if (line.Hint != null && ImGui.IsItemHovered(ImGuiHoveredFlags.DelayNormal | ImGuiHoveredFlags.AllowWhenDisabled))
+                {
+                    ImGui.SetTooltip(line.Hint);
+                }
+            }
+
+            ImGui.EndMenu();
+        }
+
+        // Behind one line, because there are many and people seldom change that.
+        if (ImGui.BeginMenu($"{Text("panel.place.panels", "Another panel")}###panels"))
+        {
+            foreach (var one in all.Where(one => one.Variants.Count == 0).OrderBy(one => one.Title, StringComparer.CurrentCultureIgnoreCase))
+            {
+                Item($"{one.Title}###{one.Id}", () => layout.Show(panel, one.Id, PanelLayout.Person), one.Id == id);
+            }
+
+            ImGui.EndMenu();
         }
 
         ImGui.Separator();
+        var isAlone = layout.Alone == panel;
+        Item(isAlone ? Text("panel.place.back", "Bring everything back") : Text("panel.place.alone", "Fill the space of the views"), () => layout.ShowAlone(isAlone ? null : panel));
         Item(Text("panel.place.split_right", "Split right"), () => layout.Split(panel, PanelSide.Right, null, PanelLayout.Person));
         Item(Text("panel.place.split_below", "Split below"), () => layout.Split(panel, PanelSide.Below, null, PanelLayout.Person));
         Item(Text("panel.place.close", "Close"), () => layout.Close(panel, PanelLayout.Person), false, !layout.IsOnly(panel));
@@ -199,7 +268,7 @@ internal sealed class PlaceMenu(PanelLayout layout, IPanelHost host, ITheme them
         }
 
         var isAlone = layout.Alone == panel;
-        var isHot = ImGui.IsMouseHoveringRect(min, max, false);
+        var isHot = _isOnButtonNow = ImGui.IsMouseHoveringRect(min, max, false);
         var values = theme.Current;
         var list = ImGui.GetForegroundDrawList();
         if (isHot)

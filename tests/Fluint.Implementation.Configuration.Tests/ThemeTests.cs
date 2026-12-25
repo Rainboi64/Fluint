@@ -78,7 +78,7 @@ public class ThemeTests : IDisposable
         Assert.Empty(_log.Lines);
 
         // What was not there has its default, and stays out of the file, so that it follows when the default changes.
-        Assert.Equal(0xCCCCCCu, theme[ThemeColor.Text]);
+        Assert.Equal(0xECECEEu, theme[ThemeColor.Text]);
         Assert.Null(InFile("Colors", "Text"));
         Assert.Equal("#112233", InFile("Colors", "Accent"));
     }
@@ -92,16 +92,15 @@ public class ThemeTests : IDisposable
     }
 
     [Fact]
-    public void TheDefaultsAreGreyWithPurpleAndSquare()
+    public void TheDefaultsAreGreyWithLavenderAndHardlyRound()
     {
         var theme = new ThemeValues();
-        Assert.Equal(0xED6AFFu, theme[ThemeColor.Accent]);
-        Assert.Equal(0xF2B155u, theme[ThemeColor.Other]);
-        Assert.All(ThemeRole.All.Where(role => role.Name.EndsWith("Rounding")), role => Assert.Equal("0", role.Default));
+        Assert.Equal((0xB79CF0u, 0x7D62C4u), (theme[ThemeColor.Accent], theme[ThemeColor.AccentFill]));
+        Assert.All(ThemeRole.All.Where(role => role.Name.EndsWith("Rounding")), role => Assert.Equal("5", role.Default));
         foreach (var color in Enum.GetValues<ThemeColor>().Where(color => color <= ThemeColor.Faint))
         {
-            var rgb = theme[color];
-            Assert.True((rgb & 255) == ((rgb >> 8) & 255) && (rgb & 255) == rgb >> 16, $"{color} is not grey.");
+            var parts = new[] { theme[color] >> 16, (theme[color] >> 8) & 255, theme[color] & 255 };
+            Assert.True(parts.Max() - parts.Min() <= 8, $"{color} is not grey.");
         }
     }
 
@@ -109,29 +108,65 @@ public class ThemeTests : IDisposable
     [InlineData(ThemeColor.Text)]
     [InlineData(ThemeColor.Muted)]
     [InlineData(ThemeColor.Accent)]
+    [InlineData(ThemeColor.AccentHover)]
     [InlineData(ThemeColor.Problem)]
-    public void TheDefaultsCanBeRead(ThemeColor text)
+    public void EveryLookCanBeRead(ThemeColor text)
     {
         // 4.5 is what the web asks for. The question whether code may run is drawn with these too.
-        var theme = new ThemeValues();
-        foreach (var behind in new[] { ThemeColor.Backdrop, ThemeColor.Panel, ThemeColor.Raised })
+        foreach (var preset in Start().Presets)
         {
-            var contrast = (Light(theme[text]) + 0.05) / (Light(theme[behind]) + 0.05);
-            Assert.True(contrast >= 4.5, $"{text} on {behind}: {contrast:0.0}");
+            foreach (var behind in new[] { ThemeColor.Backdrop, ThemeColor.Field, ThemeColor.Pane, ThemeColor.Panel, ThemeColor.Raised })
+            {
+                var contrast = ThemeValues.Contrast(preset.Values[text], preset.Values[behind]);
+                Assert.True(contrast >= 4.5, $"{preset.Id}: {text} on {behind}: {contrast:0.0}");
+            }
+        }
+    }
+
+    [Fact]
+    public void WhatIsWrittenOnAFilledButtonCanBeReadWhateverItsColourIs()
+    {
+        foreach (var fill in new[] { ThemeColor.AccentFill, ThemeColor.AccentPressed })
+        {
+            Assert.All(Start().Presets, preset => Assert.True(ThemeValues.Contrast(preset.Values[preset.Values.TextOn(fill)], preset.Values[fill]) >= 4.5, $"{preset.Id}: {fill}"));
         }
 
-        return;
+        var theme = Start();
+        Assert.Equal(ThemeColor.Hovered, theme.Current.TextOn(ThemeColor.AccentFill));
+        Set(theme, "accent_fill", "#FFFFAA");
+        Assert.Equal(ThemeColor.Backdrop, theme.Current.TextOn(ThemeColor.AccentFill));
+    }
 
-        static double Light(uint rgb)
-        {
-            return 0.2126 * Part(rgb >> 16) + 0.7152 * Part(rgb >> 8) + 0.0722 * Part(rgb);
-        }
+    // ---- looks to choose from ----
 
-        static double Part(uint color)
-        {
-            var part = (color & 255) / 255.0;
-            return part <= 0.04045 ? part / 12.92 : Math.Pow((part + 0.055) / 1.055, 2.4);
-        }
+    [Fact]
+    public void TheFormerLookCanBeChosenAndTakenBack()
+    {
+        var theme = Start();
+        Set(theme, "text", "#112233");
+        Assert.Equal("tester chose the look Purple.", theme.Use("Purple", "tester")!.Text);
+        Assert.Equal((0xED6AFFu, 0xCCCCCCu, 0x242424u), (theme.Current[ThemeColor.Accent], theme.Current[ThemeColor.Text], theme.Current[ThemeColor.Panel]));
+        Assert.Equal((0f, 0x1A1A1Au), (theme.Current[ThemeSize.FrameRounding].X, theme.Current[ThemeColor.Field]));
+        Assert.Null(theme.Use("purple", "tester"));
+        Assert.Equal("purple", Assert.Single(theme.Presets, preset => preset.Is(theme.Current)).Id);
+
+        // It is saved like everything else that was chosen, and is one step to take back.
+        Assert.Equal(0xED6AFFu, Start().Current[ThemeColor.Accent]);
+        theme.Undo("tester");
+        Assert.Equal((0x112233u, 0xB79CF0u), (theme.Current[ThemeColor.Text], theme.Current[ThemeColor.Accent]));
+
+        theme.Use("lavender", "tester");
+        Assert.All(ThemeRole.All, role => Assert.Equal(role.Default, theme.Current[role]));
+        Assert.Contains("lavender, purple", Assert.Throws<ThemeException>(() => theme.Use("pink", "tester")).Message);
+    }
+
+    [Fact]
+    public void WhatAPersonSavedBeforeTheNewLookStaysTheirs()
+    {
+        // As the version before wrote it: only what somebody chose.
+        var theme = Start("""{ "Version": 2, "Colors": { "Accent": "#ED6AFF", "Panel": "#101010" }, "Sizes": { "FrameRounding": 3 } }""").Current;
+        Assert.Equal((0xED6AFFu, 0x101010u, 3f), (theme[ThemeColor.Accent], theme[ThemeColor.Panel], theme[ThemeSize.FrameRounding].X));
+        Assert.Equal(0xECECEEu, theme[ThemeColor.Text]);
     }
 
     // As the version before this one wrote it: every value, also those that nobody changed.
@@ -171,7 +206,7 @@ public class ThemeTests : IDisposable
         Assert.Equal("#112233", theme[ThemeRole.Find("text")!]);
         Assert.Equal("6", theme[ThemeRole.Find("frame_rounding")!]);
         Assert.Equal("3 4", theme[ThemeRole.Find("item_spacing")!]);
-        Assert.Equal(0xED6AFFu, theme[ThemeColor.Accent]);
+        Assert.Equal(0xB79CF0u, theme[ThemeColor.Accent]);
         Assert.True(JToken.DeepEquals(JObject.Parse("""
             { "Version": 2, "Colors": { "Text": "#112233", "Other": "#ED6AFF", "AxisX": "#FF0000" }, "Sizes": { "FrameRounding": 6, "ItemSpacing": [3, 4] } }
             """), JObject.Parse(File.ReadAllText(FilePath))), File.ReadAllText(FilePath));
@@ -198,7 +233,7 @@ public class ThemeTests : IDisposable
         var theme = Start();
         File.WriteAllText(FilePath, Complete.Replace("#DDE1E8", "#112233"));
         Set(theme, "muted", "#445566");
-        Assert.Equal((0x112233u, 0xED6AFFu), (theme.Current[ThemeColor.Text], theme.Current[ThemeColor.Accent]));
+        Assert.Equal((0x112233u, 0xB79CF0u), (theme.Current[ThemeColor.Text], theme.Current[ThemeColor.Accent]));
         Assert.Equal(["Text", "Muted"], ((JObject)JObject.Parse(File.ReadAllText(FilePath))["Colors"])!.Properties().Select(entry => entry.Name));
     }
 
@@ -221,7 +256,7 @@ public class ThemeTests : IDisposable
         // The default was 0 then, so somebody wrote this 4.
         var theme = Start("""{ "FrameRounding": 4.0, "WindowRounding": 0.0, "Map": { "Accent": "#F2B155" } }""").Current;
         Assert.Equal(4, theme[ThemeSize.FrameRounding].X);
-        Assert.Equal(0xED6AFFu, theme[ThemeColor.Accent]);
+        Assert.Equal(0xB79CF0u, theme[ThemeColor.Accent]);
         Assert.Equal(4, Start().Current[ThemeSize.FrameRounding].X);
     }
 
@@ -264,8 +299,8 @@ public class ThemeTests : IDisposable
     public void AWrongValueInTheFileOnlyAffectsItself()
     {
         var theme = Start("""{ "Colors": { "Accent": "purple", "Text": "#112233", "Acent": "#112233" }, "Sizes": { "FrameRounding": 400 } }""");
-        Assert.Equal(0xED6AFFu, theme.Current[ThemeColor.Accent]);
-        Assert.Equal(0, theme.Current[ThemeSize.FrameRounding].X);
+        Assert.Equal(0xB79CF0u, theme.Current[ThemeColor.Accent]);
+        Assert.Equal(5, theme.Current[ThemeSize.FrameRounding].X);
         Assert.Equal(0x112233u, theme.Current[ThemeColor.Text]);
         Assert.Contains(_log.Lines, line => line.Contains("Accent: \"purple\""));
         Assert.Contains(_log.Lines, line => line.Contains("\"400\" is outside of 0 to 30"));
@@ -283,7 +318,7 @@ public class ThemeTests : IDisposable
     {
         const string broken = """{ "Colors": { "Accent": "#112233" """;
         var theme = Start(broken);
-        Assert.Equal(0xED6AFFu, theme.Current[ThemeColor.Accent]);
+        Assert.Equal(0xB79CF0u, theme.Current[ThemeColor.Accent]);
         Assert.Contains("cannot be read", Assert.Throws<ThemeException>(() => Set(theme, "accent", "#800080")).Message);
         Assert.Equal(broken, File.ReadAllText(FilePath));
 
@@ -336,7 +371,7 @@ public class ThemeTests : IDisposable
         Assert.Equal("tester changed Accent, WindowPadding, FrameRounding.", change.Text);
         Assert.Same(change, theme.LastChange);
         Assert.True(theme.Current.Version > before.Version);
-        Assert.Equal(0xED6AFFu, before[ThemeColor.Accent]); // Whoever holds the old values keeps them.
+        Assert.Equal(0xB79CF0u, before[ThemeColor.Accent]); // Whoever holds the old values keeps them.
         Assert.Equal("10 8.5", InFile("Sizes", "WindowPadding"));
         Assert.Equal(new Vector2(10, 8.5f), new Theme(_root, _logger, 0).Current[ThemeSize.WindowPadding]);
 
@@ -370,7 +405,7 @@ public class ThemeTests : IDisposable
         }
 
         Assert.Null(Drag("#900000", true));
-        Assert.Equal("tester changed Accent, #ED6AFF to #900000.", theme.LastChange!.Text);
+        Assert.Equal("tester changed Accent, #B79CF0 to #900000.", theme.LastChange!.Text);
         Assert.Equal(0x900000u, theme.Current[ThemeColor.Accent]);
         Assert.Equal("#100000", InFile("Colors", "Accent"));
         Assert.True(SpinWait.SpinUntil(() => theme.Current != null && InFile("Colors", "Accent") == "#900000", 5000));
@@ -378,7 +413,7 @@ public class ThemeTests : IDisposable
         Assert.Equal(2, _log.Told.Count); // Where it began and where it ended.
 
         theme.Undo("tester");
-        Assert.Equal(0xED6AFFu, theme.Current[ThemeColor.Accent]);
+        Assert.Equal(0xB79CF0u, theme.Current[ThemeColor.Accent]);
         Assert.Equal(0x112233u, theme.Current[ThemeColor.Text]);
 
         // What does not go on with the newest change is one of its own.

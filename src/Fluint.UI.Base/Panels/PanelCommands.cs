@@ -63,6 +63,7 @@ public abstract class PanelCommand<TArguments> : Command<TArguments> where TArgu
         Add("mark", control.Look?.Mark?.Text);
         Add("note", control.Look?.Note);
         Add("end", control.Look?.End);
+        Add("swatch", control.Look?.Swatch is { } swatch ? $"#{swatch:X6}" : null);
         Add("button", control.Look?.Button?.Label);
         Add("hint", control.Hint);
         Add("offers", control.Offers is { } item ? $"{item.Kind} {item.Value}" : null);

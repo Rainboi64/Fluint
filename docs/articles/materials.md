@@ -52,7 +52,7 @@ A face whose material has an image shows it, repeated every `width` × `height` 
 
 **Where it lies** is said by each face, see [Images on faces](levels.md#images-on-faces).
 
-**When the file changes**, the image does too, within about a second. A damaged, missing or far too large one leaves the colour, with a sentence in the status bar and in `level-check`. Files are read in the background; a view never waits.
+**When the file changes**, the image does too, within about a second. A damaged, missing or far too large one leaves the colour, with a sentence in the line at the bottom and in `level-check`. Files are read in the background; a view never waits.
 
 **Limits**, all in `MaterialImages`:
 
@@ -138,7 +138,7 @@ described.Parse("seconds", "12 s");                   // "12", from what a perso
 | `material-undo` | takes back the newest change, whoever made it |
 | `materials-from-level` | see above |
 
-Materials have an undo of their own, like the theme and the layout, because they belong to no single level. It holds the last 100 changes until Fluint is closed. Whatever an agent changes is said in the status bar, with a button to take it back. Undo never overwrites what another program has written since: it refuses and says so.
+Materials have an undo of their own, like the theme and the layout, because they belong to no single level. It holds the last 100 changes until Fluint is closed. Whatever an agent changes is said in the line at the bottom, with a button to take it back. Undo never overwrites what another program has written since: it refuses and says so.
 
 `file-move` and `file-delete` also refuse files, and folders with files, that are in use. Renaming a material with all faces that use it does not exist yet.
 
@@ -153,7 +153,7 @@ A file from outside can hold anything, so nothing in it can break a level:
 - **An image is missing:** it is mentioned, and the colour still works.
 - **More than 1000 files:** only the first 1000 are read.
 
-The reason is in the status bar, in the answers of `level-open`, `materials` and `material`, and in `level-check` (rule `material`).
+The reason is in the line at the bottom, in the answers of `level-open`, `materials` and `material`, and in `level-check` (rule `material`).
 
 The file is written the same way every time: `surface` first, then the other parts by name, one value in each line. What you did not change keeps its text, down to `0.70`. JSON has no comments, so a file with comments is damaged.
 

@@ -16,6 +16,21 @@ namespace Fluint.UI.Base.Panels;
 
 internal static class PanelDrawing
 {
+    /// <summary>A small open arrow: down for what is open or opens a list, and to the right for what is closed.</summary>
+    /// <param name="list">What to draw into.</param>
+    /// <param name="center">The middle of it.</param>
+    /// <param name="half">Half of its longer side, in points.</param>
+    /// <param name="isDown">Where it points.</param>
+    /// <param name="color">Its colour.</param>
+    public static void Chevron(ImDrawListPtr list, Vector2 center, float half, bool isDown, uint color)
+    {
+        list.PathClear();
+        list.PathLineTo(center + (isDown ? new Vector2(-half, -half / 2) : new Vector2(-half / 2, -half)));
+        list.PathLineTo(center + (isDown ? new Vector2(0, half / 2) : new Vector2(half / 2, 0)));
+        list.PathLineTo(center + (isDown ? new Vector2(half, -half / 2) : new Vector2(-half / 2, half)));
+        list.PathStroke(color, ImDrawFlags.None, 1.3f);
+    }
+
     /// <param name="list">What to draw into.</param>
     /// <param name="icon">The icon.</param>
     /// <param name="center">The middle of it.</param>

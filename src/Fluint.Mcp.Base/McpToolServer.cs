@@ -115,6 +115,9 @@ public sealed class McpToolServer : IDisposable
                 "other level-… tools: level-operations lists what can be done, level-edit does it, level-describe " +
                 "and level-picture show the result. You and the person work on the same level at the same time: they see your cursor " +
                 "where you work, 'level' says where they point and look, and level-point shows them a place. " +
+                "They cannot see what you are still writing, only what a level-edit has done. So build in small steps, first the rough " +
+                "shape of the whole and then the details, with one part in each level-edit, for example the walls, then the roof, then " +
+                "the windows, and give each a label. " +
                 "'map' and the map-… tools control and photograph the map editor they are looking at. " +
                 "Tools marked read-only change nothing. " +
                 "When you are asked to answer the chat in Fluint, call chat-wait: it brings you what the person writes there. " +

@@ -115,6 +115,7 @@ public sealed class AreaWindowTests : IDisposable
     public void SpaceFillsTheViewsWithWhatIsUnderTheMouse_AndBringsThemBack()
     {
         var panes = State.Panes.ToDictionary();
+        var change = _lab.Layout.LastChange;
         _lab.Move(Middle("3"));
         _lab.Press(Key.Space, ImGuiKey.Space);
         _lab.Frame(6);
@@ -125,7 +126,7 @@ public sealed class AreaWindowTests : IDisposable
         _lab.Press(Key.Space, ImGuiKey.Space);
         _lab.Frame(6);
         Assert.Equal(panes, State.Panes);
-        Assert.False(_lab.Layout.CanUndo); // Nothing was changed.
+        Assert.Same(change, _lab.Layout.LastChange);
 
         // A panel that is no view does the same.
         _lab.Move(new Vector2(60, 400));
@@ -141,7 +142,7 @@ public sealed class AreaWindowTests : IDisposable
     [Xunit.Fact]
     public void TheLastPlaceStays_AndTheFourViewsComeBack()
     {
-        foreach (var panel in _lab.Panels.Panels.Select(panel => panel.Id).Where(id => id != MapViews.Panel).Concat(["map.view", "map.view#3", "map.view#4", "chat"]))
+        foreach (var panel in _lab.Panels.Panels.Where(panel => !panel.IsOverlay).Select(panel => panel.Id).Where(id => id != MapViews.Panel).Concat(["map.view", "map.view#3", "map.view#4", "chat"]))
         {
             _lab.Layout.Close(panel, Person);
         }
@@ -216,7 +217,7 @@ public sealed class AreaWindowTests : IDisposable
             """;
         _lab.Dispose();
         _states.Set("editor.panels", "layout", JsonDocument.Parse(old).RootElement);
-        _lab = new WindowLab(states: _states, folder: _folder);
+        _lab = new WindowLab(states: _states, folder: _folder, workspace: null);
         Assert.Equal("mine", _lab.Layout.Workspace.Id);
         Assert.Equal("1:top 2:3d 4:left", Directions());
         Assert.Equal(["1", "2"], State.Panes.Keys.Order());

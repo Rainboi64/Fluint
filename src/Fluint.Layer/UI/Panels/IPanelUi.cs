@@ -74,7 +74,8 @@ public interface IPanelUi
     /// <summary>A small heading above a group of controls.</summary>
     /// <param name="text">What it says.</param>
     /// <param name="main">True for the name of what the whole panel shows, at the top of it.</param>
-    void Heading(string text, bool main = false);
+    /// <param name="note">A few quieter words behind it, such as where it belongs.</param>
+    void Heading(string text, bool main = false, string? note = null);
 
     /// <summary>Text that wraps at the edge. <see cref="ThemeColor.Muted" /> is for hints, <see cref="ThemeColor.Problem" /> for what is wrong.</summary>
     void Text(string text, ThemeColor color = ThemeColor.Text);
@@ -88,7 +89,7 @@ public interface IPanelUi
 
     bool Checkbox(string id, ref bool value, string? label = null, string? hint = null);
 
-    /// <summary>A field for a number. An integer type takes only whole numbers. With a step, dragging the label changes the value too.</summary>
+    /// <summary>A field for a number, or a sum such as <c>2.5+0.25</c>. An integer type takes only whole numbers. With a step, dragging the label changes the value too.</summary>
     /// <param name="id">Unique in the panel.</param>
     /// <param name="value">The number.</param>
     /// <param name="min">The lowest it can be.</param>
@@ -103,6 +104,19 @@ public interface IPanelUi
     /// </returns>
     bool Number<T>(string id, ref T value, T? min = null, T? max = null, string? label = null, string? hint = null, T? step = null, string? unit = null)
         where T : struct, INumber<T>;
+
+    /// <summary>
+    ///     Numbers side by side in one line, each with a letter in front that it can be dragged by. They can belong to several things at
+    ///     once: where those differ there is a dash, and <c>+1</c> or <c>*2</c> changes each from where it is.
+    /// </summary>
+    /// <param name="id">Unique in the panel, for the whole line.</param>
+    /// <param name="numbers">What stands in it, from left to right.</param>
+    /// <param name="label">What is written above it, or an empty text for nothing.</param>
+    /// <returns>
+    ///     The one that was used, by its place from 0, and what to do to the value of each thing; or null. While it is dragged that comes
+    ///     again and again; see <see cref="IsContinuing" />. Limits are for whoever applies it to things that differ.
+    /// </returns>
+    (int Number, NumberChange Change)? Numbers(string id, IReadOnlyList<PanelNumber> numbers, string? label = null);
 
     /// <summary>Three numbers in one line, with x, y and z in the colours of their axes. Each can be dragged by its letter.</summary>
     /// <remarks>An agent sees three numbers with the ids <c>id.x</c>, <c>id.y</c> and <c>id.z</c>.</remarks>
@@ -150,7 +164,8 @@ public interface IPanelUi
     /// <param name="text">What is written so far, always up to date.</param>
     /// <param name="placeholder">Shown while the field is empty.</param>
     /// <param name="focus">True on the one frame on which the person should be able to type into it at once.</param>
-    SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false);
+    /// <param name="small">True for one as high as other fields, above a list that is there also without a search.</param>
+    SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false, bool small = false);
 
     /// <summary>Words that can be clicked, without the look of a button.</summary>
     /// <param name="id">Unique in the panel.</param>
@@ -176,8 +191,9 @@ public interface IPanelUi
     /// <param name="allowOther">True for a text field with suggestions, such as a material that may also be new.</param>
     /// <param name="placeholder">Shown for the empty word: "None", or "Several" when the selected things differ.</param>
     /// <param name="hint">Shown when the mouse rests on it.</param>
+    /// <param name="open">True for a few short words that all stand beside each other, instead of a list that opens.</param>
     bool Choice(string id, ref string value, IReadOnlyList<string> choices, string? label = null, bool allowOther = false,
-        string? placeholder = null, string? hint = null);
+        string? placeholder = null, string? hint = null, bool open = false);
 
     /// <summary>A colour: a square that opens a picker, and a field to type or paste #RRGGBB into.</summary>
     /// <remarks>An agent sees its value as #RRGGBB and sets it the same way.</remarks>
@@ -239,6 +255,21 @@ public interface IPanelUi
     string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items, string? search = null);
 
     /// <summary>
+    ///     Lines of the panel in the menu of the place it is in, which says what the place shows and divides and closes it. For a panel
+    ///     that has a name of its own in its corner, so that there is one menu there and not two.
+    /// </summary>
+    /// <remarks>Call it on every frame: the person can open the menu without the panel. An agent sees the lines as those of a <see cref="Menu" />.</remarks>
+    /// <param name="id">Unique in the panel.</param>
+    /// <param name="title">What the lines are about, in a word. They are behind it.</param>
+    /// <param name="open">True on the frame on which the panel itself opens the menu.</param>
+    /// <param name="items">See <see cref="Menu" />.</param>
+    /// <returns>The <see cref="PanelMenuItem.Id" /> of the item of the panel that was chosen, or null.</returns>
+    string? PlaceMenu(string id, string title, bool open, Func<IReadOnlyList<PanelMenuItem>> items)
+    {
+        return Menu(id, open, items);
+    }
+
+    /// <summary>
     ///     Controls and texts of any height that scroll, with others below that always stay in sight. Takes the rest of the panel, so
     ///     it comes last. While the person is at the end, it stays at the end when more is added.
     /// </summary>
@@ -290,6 +321,14 @@ public interface IPanelUi
     /// <param name="description">What it shows now, in words, for those who cannot see it.</param>
     void Canvas(string id, float height, Action<ICanvas> draw, string? description = null);
 
+    /// <summary>
+    ///     Puts the control that follows onto the canvas that was shown last, until the result is disposed: a number that belongs to a
+    ///     line of a drawing. It looks like a part of the drawing until the mouse is on it. An agent sees it like any other control.
+    /// </summary>
+    /// <param name="center">Where its middle is on the canvas, in points.</param>
+    /// <param name="width">How wide it is.</param>
+    IDisposable On(Mathematics.Vector2 center, float width);
+
     /// <summary>Puts what follows side by side, all equally wide, until the result is disposed.</summary>
     /// <example><c>using (ui.Columns(2)) { ... }</c></example>
     IDisposable Columns(int count);
@@ -298,7 +337,8 @@ public interface IPanelUi
     IDisposable Columns(params ReadOnlySpan<float> parts);
 
     /// <summary>What is shown until it is disposed belongs together, and has a thin line around it.</summary>
-    IDisposable Card();
+    /// <param name="filled">On a plate of its own and a little to the right, as for what somebody has said.</param>
+    IDisposable Card(bool filled = false);
 
     /// <summary>
     ///     Puts what follows side by side, each as wide as it needs, until the result is disposed. What does not fit goes to the next

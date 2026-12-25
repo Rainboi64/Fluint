@@ -65,6 +65,16 @@ public interface IPanelLayout : IModule
         get;
     }
 
+    /// <summary>What the screen shows differently from <see cref="Arrangement" /> for now.</summary>
+    PanelGlimpse Glimpse
+    {
+        get;
+        set;
+    }
+
+    /// <summary>Whether a panel is open, not behind another one, and not away for now.</summary>
+    bool IsInFront(string panel);
+
     /// <param name="panel">
     ///     The id of a copy, or a variant such as <c>map.view:front</c>, which is any copy that shows it. All methods here take both. Of
     ///     several copies a variant means the one that the mouse was in last.

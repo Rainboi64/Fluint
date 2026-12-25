@@ -347,7 +347,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         var before = Current(context);
         if ((before == null ? context.ExecuteJson(request) : Amend(context, request)) == null)
         {
-            // The status bar says why. A new box stays, to be corrected; one that is built stays as it is.
+            // The line at the bottom says why. A new box stays, to be corrected; one that is built stays as it is.
             if (before != null)
             {
                 Finish(context);

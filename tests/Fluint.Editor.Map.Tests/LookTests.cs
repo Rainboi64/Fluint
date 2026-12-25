@@ -473,8 +473,10 @@ public sealed class LookWindowTests : IDisposable
         Assert.Single(_lab.Map.Session.Selection.Objects); // A click into the empty view would have ended it.
         Assert.All(_lab.Map.State.Views.Values, view => Assert.Null(view.Look));
 
-        // The first line of the menu is right below the mouse.
-        _lab.Click(Over(pane, 50, 32));
+        // The menu is below the mouse: the seven directions, then the looks behind one line.
+        var line = 26 + 8 + 7 * (ImGuiNET.ImGui.GetTextLineHeight() + 8) + 9 + 6;
+        _lab.Click(Over(pane, 40, line));
+        _lab.Click(Over(pane, 300, line));
         Assert.Equal(ViewLooks.Materials, _lab.Map.State.LookOf(LevelView.Top.Id()));
         Assert.Equal(ViewLooks.Lines, _lab.Map.State.LookOf(LevelView.Front.Id()));
         Assert.Single(_lab.Map.Session.Selection.Objects);
