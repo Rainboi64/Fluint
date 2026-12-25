@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
@@ -326,6 +327,18 @@ public sealed class LevelMotion
     public bool IsCovered(Entity entity)
     {
         return _covered.Contains(entity);
+    }
+
+    /// <summary>The objects that are gone, or in whose place things go their own way. What only looks different is still there, and is not among them.</summary>
+    public HashSet<Entity> Replaced()
+    {
+        HashSet<Entity> replaced = [.. _covered];
+        if (replaced.Count > 0)
+        {
+            replaced.ExceptWith(_things.Values.Where(thing => thing is { IsOnlyLook: true, Owner: not null }).Select(thing => thing.Owner!.Value));
+        }
+
+        return replaced;
     }
 
     /// <summary>The part that an object moves with, or null.</summary>

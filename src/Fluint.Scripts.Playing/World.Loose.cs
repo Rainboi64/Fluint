@@ -27,6 +27,9 @@ internal sealed partial class World
     // Which objects fall as each piece, and which of the pieces scripts have made loose.
     private readonly Dictionary<int, SortedSet<int>> _members = [];
     private readonly HashSet<int> _byScripts = [];
+
+    // What has been loose at some time.
+    private readonly HashSet<int> _haveFallen = [];
     private readonly Dictionary<int, WorldLoose?> _wishes = [];
 
     /// <summary>Makes what is in a copy known one by one, so that each piece can fall for itself.</summary>
@@ -72,6 +75,12 @@ internal sealed partial class World
     public IEnumerable<int> WholesAround(int id)
     {
         return _wholesOf.TryGetValue(id, out var wholes) ? wholes.Concat(wholes.SelectMany(WholesAround)).Distinct() : [];
+    }
+
+    /// <summary>Whether it is loose, or was until somebody took hold of it.</summary>
+    public bool HasFallen(int id)
+    {
+        return _haveFallen.Contains(id);
     }
 
     /// <summary>Whether all of it is loose, so that nothing is left to move.</summary>
@@ -166,6 +175,7 @@ internal sealed partial class World
             }
 
             members.Add(leaf);
+            _haveFallen.Add(leaf);
         }
     }
 

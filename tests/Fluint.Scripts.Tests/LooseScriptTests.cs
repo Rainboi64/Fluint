@@ -86,7 +86,7 @@ public sealed class LooseScriptTests : IDisposable
     }
 
     // Two bricks that are marked, and a base that is not.
-    private void WriteBricks(string more = "")
+    private void WriteBricks(string more = "", string bricks = "\"left\",\"right\"")
     {
         Do("""{"op":"create_box","name":"base","min":[-1,0,-0.5],"max":[1,0.5,0.5]}""", """{"op":"create_box","name":"left","min":[-0.9,0.5,-0.25],"max":[-0.1,1,0.25]}""",
             """{"op":"create_box","name":"right","min":[0.1,0.5,-0.25],"max":[0.9,1,0.25]}""", """{"op":"set_loose","objects":["left","right"]}""");
@@ -95,7 +95,7 @@ public sealed class LooseScriptTests : IDisposable
             _host.Do(more);
         }
 
-        Do("""{"op":"make_prefab","prefab":"bricks","objects":["base","left","right"],"name":"bricks"}""", """{"op":"delete","objects":["bricks"]}""");
+        Do($$$"""{"op":"make_prefab","prefab":"bricks","objects":["base",{{{bricks}}}],"name":"bricks"}""", """{"op":"delete","objects":["bricks"]}""");
     }
 
     [Fact]
@@ -316,5 +316,97 @@ public sealed class LooseScriptTests : IDisposable
             var (pose, speed) = before[thing.Name];
             Assert.InRange((thing.Pose.Position - pose.Position).Length(), 0, speed.Length() * 0.01 + 0.002);
         });
+    }
+
+    // A copy that falls apart: a base, and two bricks of which each is a piece, or both together one.
+    private void Break(bool isApart, bool isInLevel, double strength = 3)
+    {
+        WriteBricks(isApart ? "" : """[{"op":"group","objects":["left","right"],"name":"pair"},{"op":"set_loose","objects":["left","right"],"loose":false},{"op":"set_loose","objects":["pair"]}]""", isApart ? "\"left\",\"right\"" : "\"pair\"");
+        if (isInLevel)
+        {
+            _host.Do("""{"op":"place_copy","prefab":"bricks","name":"mine","position":[0,0,0]}""");
+        }
+
+        Script("break", "post", """{"variable":"It","type":"block"}""", $$$"""{"name":"start","box":"start","then":"{{{(isInLevel ? "keep" : "put")}}}"}""",
+            """{"name":"put","box":"place-prefab","set":{"prefab":"prefabs/bricks.prefab","at":[0,0,0]},"then":"keep"}""", """{"name":"mine","box":"find-block","set":{"name":"mine"}}""",
+            $$$"""{"name":"keep","box":"set:It","from":{"to":"{{{(isInLevel ? "mine" : "put")}}}"},"then":"wait"}""", """{"name":"wait","box":"tell","set":{"message":"now","itself":true,"after":0.2}}""",
+            """{"name":"it","box":"get:It"}""", $$$"""{"name":"now","box":"told","set":{"message":"now"},"then":"{{{(isInLevel ? "apart" : "push")}}}"}""",
+            """{"name":"apart","box":"set-loose","from":{"block":"it"},"set":{"apart":true},"then":"push"}""",
+            $$$"""{"name":"push","box":"push","from":{"block":"it","along":"up"},"set":{"strength":{{{strength.ToString(CultureInfo.InvariantCulture)}}},"tumble":0.4}}""", """{"name":"up","box":"turn","set":{"from":[0,0,0],"tilt":-60}}""");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ACopyThatFellApart_IsKeptAsItsPieces_InOneStep(bool isInLevel)
+    {
+        Break(true, isInLevel);
+        Clock.RunTo(Level, 6);
+        var places = Motion.Things.ToDictionary(thing => thing.Name, thing => thing.Pose);
+        Assert.Equal(3, places.Count);
+        var report = Scripts.ChangesIn(Level);
+        Assert.Equal(isInLevel ? 4 : 3, report.Count);
+        Assert.Equal(3, KeepRequest.Count(Level, Scripts).Things);
+        var steps = _host.Session.History.Undo.Count;
+        _host.Do(KeepRequest.For(Level, Scripts));
+        Clock.Stop(Level);
+        Assert.Equal(steps + 1, _host.Session.History.Undo.Count);
+        var name = isInLevel ? "mine" : "put-1";
+        foreach (var piece in new[] { "base", "left", "right" })
+        {
+            var kept = Assert.Single(Level.FindByName($"{piece}-1"));
+            var (pose, before) = (Level.PoseOf(kept), places[$"{name}/{piece}"]);
+            Assert.InRange((pose.Position - before.Position).Length(), 0, 1e-5);
+            Assert.Equal(1, Math.Abs(Quaternion.Dot(pose.Rotation, before.Rotation)), 1e-5);
+            Assert.Equal(isInLevel || piece != "base", Level.Registry.Has<Loose>(kept));
+        }
+
+        Assert.Empty(Level.FindByName("mine"));
+        Assert.DoesNotContain(Level.Objects(), entity => Level.Registry.Has<PrefabLink>(entity));
+        Assert.True(_host.Editor.Undo(_host.Session).Ok);
+        Assert.Empty(Level.FindByName("left-1"));
+        Assert.Equal(isInLevel ? 1 : 0, Level.FindByName("mine").Count);
+    }
+
+    [Fact]
+    public void WhatFallsAsOnePiece_IsKeptAsALooseGroup()
+    {
+        Break(false, false);
+        Clock.RunTo(Level, 6);
+        _host.Do(KeepRequest.For(Level, Scripts));
+        Clock.Stop(Level);
+        var pair = Assert.Single(Level.FindByName("pair-1"));
+        Assert.True(Level.Registry.Has<Loose>(pair));
+        Assert.Equal(["left-1", "right-1"], Level.MembersOf(pair).Select(Level.NameOf).Order());
+        Assert.All(Level.MembersOf(pair), member => Assert.False(Level.Registry.Has<Loose>(member)));
+
+        // It lies as it lay, also when it plays again.
+        _host.Do("""{"op":"remove_script","objects":["post"],"script":"break"}""");
+        var before = Height("left-1");
+        Clock.RunTo(Level, 1);
+        Assert.Equal(before, Height("left-1"), 0.003);
+    }
+
+    [Fact]
+    public void SomethingLooseThatAScriptHasPutElsewhere_IsKeptWhereItIs()
+    {
+        Box("crate", -0.5f, 5, -0.5f, 0.5f, 6, 0.5f);
+        _host.Do("""{"op":"set_loose","objects":["crate"]}""");
+        Script("hold", "crate", """{"name":"later","box":"beat","set":{"every":0.5},"then":"hold"}""", """{"name":"hold","box":"set-loose","set":{"loose":false},"then":"move"}""", """{"name":"move","box":"move-block","set":{"to":[3,4,0]}}""");
+        Clock.RunTo(Level, 1.2);
+        _host.Do(KeepRequest.For(Level, Scripts));
+        Clock.Stop(Level);
+        Assert.Equal(new Vector3(3, 4, 0), Place("crate").Position);
+    }
+
+    [Fact]
+    public void AScriptThatMovesItsOwnLooseObject_IsFoundBeforeItPlays()
+    {
+        Box("crate", -0.5f, 5, -0.5f, 0.5f, 6, 0.5f);
+        Script("mover", "crate", """{"name":"beat","box":"beat","then":"move"}""", """{"name":"move","box":"move-block","set":{"to":[3,4,0]}}""");
+        Assert.Empty(Assert.Single(Scripts.Inspect(Level).Actors).Problems);
+        _host.Do("""{"op":"set_loose","objects":["crate"]}""");
+        var problem = Assert.Single(Assert.Single(Scripts.Inspect(Level).Actors).Problems);
+        Assert.Contains("which is loose", problem.Message, StringComparison.Ordinal);
     }
 }

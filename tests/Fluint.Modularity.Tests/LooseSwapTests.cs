@@ -23,7 +23,7 @@ public class LooseSwapTests
 {
     private const string Bodies = "Fluint.Machines.Bodies", Runner = "Fluint.Machines.Runner";
 
-    private static void Load(Lab lab, string module, string note)
+    internal static void Load(Lab lab, string module, string note)
     {
         var files = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "swapped"), module == Bodies ? "Bepu*.dll" : "none").Append(Path.Combine(AppContext.BaseDirectory, "swapped", $"{module}.dll"))
             .ToDictionary(file => Path.GetFileName(file), File.ReadAllBytes);

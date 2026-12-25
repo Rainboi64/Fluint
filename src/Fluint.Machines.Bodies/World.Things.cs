@@ -174,23 +174,13 @@ internal sealed partial class World
     // Objects of the level
     // ---------------------------------------------------------------------------------------------------------
 
-    private void FindGone()
-    {
-        // Something that only looks different is still there.
-        _gone = [.. _motion.Covered];
-        if (_gone.Count > 0)
-        {
-            _gone.ExceptWith(_motion.Things.Where(thing => thing is { IsOnlyLook: true, Owner: not null }).Select(thing => thing.Owner!.Value));
-        }
-    }
-
     private void FollowObjects()
     {
         var changed = new HashSet<MovingPart>();
         if (_gone.Count > 0 || _motion.Covered.Count > 0)
         {
             var before = _gone;
-            FindGone();
+            _gone = _motion.Replaced();
             foreach (var entity in before.Except(_gone).Concat(_gone.Except(before)).ToList())
             {
                 if (_motion.PartOf(entity) is { } part)

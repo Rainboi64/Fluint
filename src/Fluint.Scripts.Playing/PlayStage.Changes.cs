@@ -27,18 +27,32 @@ internal sealed partial class PlayStage
     public IReadOnlyList<StageChange> Changes()
     {
         OpenMade();
+        Follow(); // What is loose has moved since a script last had something to do.
         var changes = new List<StageChange>();
         foreach (var (entity, number) in _numbers.OrderBy(pair => pair.Value))
         {
             if (_document.Registry.IsAlive(entity) && ChangeOf(entity, number) is { } change)
             {
                 changes.Add(change);
+                if (change.IsGone && _world.Find(number) != null && _world.IsOpened(number))
+                {
+                    AddPieces(changes, number, change);
+                }
             }
         }
 
         foreach (var item in _world.Objects)
         {
-            if (item is { MadeBy: not null, In: null } && NewOne(item) is { } made)
+            if (item is not { MadeBy: not null, In: null } || NewOne(item) is not { } made)
+            {
+                continue;
+            }
+
+            if (made.IsGone)
+            {
+                AddPieces(changes, item.Number, made with { IsGone = false });
+            }
+            else
             {
                 changes.Add(made);
             }
@@ -58,14 +72,14 @@ internal sealed partial class PlayStage
         }
 
         var inside = item != null && _world.IsOpened(number) ? Inside(item) : null;
-        if (item == null || inside is { IsEmpty: true })
+        if (item == null || inside is { IsEmpty: true } or { IsBroken: true })
         {
             return new StageChange(name, entity) { IsGone = true };
         }
 
         // What is loose or joined is moved by somebody else, who knows better where it is.
         var place = inside?.Place ?? item.Place;
-        var isMoved = !_followed.ContainsKey(entity) && place != atRest.Place;
+        var isMoved = (!_followed.ContainsKey(entity) || _left.Contains(entity)) && place != atRest.Place;
         var isPainted = item.Material != atRest.Material;
         var isBlock = _document.Registry.Has<SolidShape>(entity);
         var change = new StageChange(name, entity)
@@ -78,6 +92,23 @@ internal sealed partial class PlayStage
         return change.CanKeep || change.IsOtherInside ? change : null;
     }
 
+    // What a copy that fell apart consists of now. The parts of it that nobody has let go are among them, because the copy is no longer there to hold them.
+    private void AddPieces(List<StageChange> changes, int copy, StageChange whole)
+    {
+        foreach (var number in _world.LeavesOf(copy))
+        {
+            var (item, origin) = (_world.Find(number)!, _origins[number]!);
+            foreach (var piece in PiecesFor(item, origin).Where(piece => !piece.IsHidden && (!piece.IsPoint || piece.Role != null)))
+            {
+                changes.Add(new StageChange(origin.Name ?? item.Name, null)
+                {
+                    Place = item.Place.ToWorld(piece.Pose), Piece = piece with { Pose = Pose.Identity }, Role = piece.Role, By = whole.By, FallsWith = item.FallsWith, Whole = whole, Group = item.Group
+                });
+            }
+        }
+    }
+
+    /// <returns>A copy that fell apart is one that is gone.</returns>
     private StageChange? NewOne(WorldObject item)
     {
         var by = _makers.GetValueOrDefault(_world.MakerOf(item.Number), "");
@@ -87,7 +118,7 @@ internal sealed partial class PlayStage
             var own = _known.TryGetValue(item.Prefab, out var content) ? World.ClassOf(content) : null;
             return inside is { IsEmpty: true } ? null : new StageChange(item.Name, null)
             {
-                Place = inside?.Place ?? item.Place, Prefab = item.Prefab, By = by, IsOtherInside = inside is { IsOther: true } || item.Material.Length > 0,
+                Place = inside?.Place ?? item.Place, Prefab = item.Prefab, By = by, FallsWith = item.FallsWith, IsGone = inside is { IsBroken: true }, IsOtherInside = inside is { IsOther: true } || item.Material.Length > 0,
                 Role = item.Class != (own?.ClassName ?? "") || !item.Properties.Equals(own?.Properties ?? PropertyMap.Empty) ? new EntityClass(item.Class, item.Properties) : null
             };
         }
@@ -96,7 +127,7 @@ internal sealed partial class PlayStage
         var isPoint = item.Shape.Size.X <= 0;
         return isPoint && item.Class.Length == 0 ? null : new StageChange(item.Name, null)
         {
-            Place = item.Place, Piece = isPoint ? piece with { Solid = null } : piece, Role = piece.Role, By = by
+            Place = item.Place, Piece = isPoint ? piece with { Solid = null } : piece, Role = piece.Role, By = by, FallsWith = item.FallsWith
         };
     }
 
@@ -109,8 +140,10 @@ internal sealed partial class PlayStage
         // Nearly always all of them agree. The place that most of them stand for counts, and of two that of the copy itself.
         var places = new List<(Pose Place, int Count)> { (copy.Place, 0) };
         var (alive, isOther) = (0, false);
+        var falls = new HashSet<int?>();
         foreach (var (atRest, now, before) in parts)
         {
+            falls.Add(now?.FallsWith);
             if (now == null)
             {
                 isOther = true;
@@ -118,7 +151,7 @@ internal sealed partial class PlayStage
             }
 
             alive++;
-            isOther |= !LooksLike(now, before);
+            isOther |= !LooksLike(now, before with { FallsWith = now.FallsWith });
             var known = places.FindIndex(one => IsAt(one.Place.ToWorld(atRest), now.Place));
             if (known >= 0)
             {
@@ -132,7 +165,10 @@ internal sealed partial class PlayStage
         }
 
         var (place, count) = places.MaxBy(one => one.Count);
-        return new Insides(place, isOther || count < alive, alive == 0);
+        isOther |= count < alive;
+        // As one piece it falls as it is. Otherwise its prefab does not say any more how it is, once something loose in it lies elsewhere.
+        var isBroken = isOther && (falls.Count > 1 || falls.Contains(null)) && _world.LeavesOf(copy.Number).Exists(_world.HasFallen);
+        return new Insides(place, isOther, alive == 0, isBroken);
 
         void Collect(int whole, Pose at)
         {
@@ -160,5 +196,6 @@ internal sealed partial class PlayStage
     /// <param name="Place">Where the copy would have to be for most of its parts to be where they are.</param>
     /// <param name="IsOther">Whether something in it is not as the prefab says.</param>
     /// <param name="IsEmpty">Whether nothing is left of it.</param>
-    private sealed record Insides(Pose Place, bool IsOther, bool IsEmpty);
+    /// <param name="IsBroken">Whether it fell apart.</param>
+    private sealed record Insides(Pose Place, bool IsOther, bool IsEmpty, bool IsBroken);
 }

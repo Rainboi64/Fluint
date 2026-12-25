@@ -41,7 +41,7 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
     public override string Name => "keep_things";
 
     public override string Description =>
-        "Writes what this moment of a run has made of things into the level: where loose things lie, what scripts have moved, changed or removed, and what they have made. A copy of a prefab stays a copy, and what one script has made is in one group with its name. "
+        "Writes what this moment of a run has made of things into the level: where loose things lie, what scripts have moved, changed or removed, and what they have made. A copy of a prefab stays a copy, and what one script has made is in one group with its name. A copy that fell apart becomes a group of blocks. What is new and loose stays loose. "
         + "What joints move is left as it is. machine-keep does this and ends the run.";
 
     protected override void Execute(KeepThingsRequest request, IEditContext context)
@@ -53,7 +53,9 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
         }
 
         var changes = scripts?.ChangesIn(document) ?? [];
-        var loose = motion.Parts.Where(part => part.IsLoose).ToList();
+        // What a script has taken out of it is among the changes.
+        var replaced = motion.Replaced();
+        var loose = motion.Parts.Where(part => part.IsLoose && !part.Objects.All(replaced.Contains)).ToList();
         if (request.Objects is { } names)
         {
             (loose, changes) = Choose(context, names, loose, changes);
@@ -68,7 +70,7 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
         CheckRoom(document, changes);
         foreach (var part in loose.Where(part => part.Motion != RigidMotion.None))
         {
-            Move(context, [.. part.Objects.Where(entity => document.Registry.TryGetEntity(document.IdOf(entity), out _))], part.Motion.Moved, part.Motion.Moved);
+            Move(context, [.. part.Objects.Where(entity => document.Registry.TryGetEntity(document.IdOf(entity), out _) && !replaced.Contains(entity))], part.Motion.Moved, part.Motion.Moved);
         }
 
         foreach (var change in changes.Where(change => change is { Of: not null, IsGone: false }))
@@ -91,7 +93,7 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
         var others = new List<string>();
         foreach (var name in names)
         {
-            var found = changes.Where(change => change.Of == null && (change.Name == name || change.By == name || TitleOf(change) == name || change.Prefab == name || (change.Prefab.Length > 0 && LevelFiles.PrefabNameOf(change.Prefab) == name))).ToList();
+            var found = changes.Where(change => change.Of == null && (IsCalled(change, name) || (change.Whole is { Of: null } whole && IsCalled(whole, name)))).ToList();
             made.UnionWith(found);
             if (found.Count == 0 || context.Document.FindByName(name).Count > 0)
             {
@@ -105,7 +107,12 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
             objects.UnionWith(others.Where(name => context.FindAll([name]).Any(entity => context.Document.KindOf(entity) == LevelObjectKind.Layer)).SelectMany(name => context.FindMembers([name])));
         }
 
-        return ([.. loose.Where(part => part.Objects.Any(objects.Contains))], [.. changes.Where(change => change.Of is { } of ? objects.Contains(of) : made.Contains(change))]);
+        return ([.. loose.Where(part => part.Objects.Any(objects.Contains))], [.. changes.Where(change => (change.Of ?? change.Whole?.Of) is { } of ? objects.Contains(of) : made.Contains(change))]);
+
+        static bool IsCalled(StageChange change, string name)
+        {
+            return change.Name == name || change.By == name || TitleOf(change) == name || change.Prefab == name || (change.Prefab.Length > 0 && LevelFiles.PrefabNameOf(change.Prefab) == name);
+        }
     }
 
     private static void CheckRoom(LevelDocument document, IReadOnlyList<StageChange> changes)
@@ -176,40 +183,37 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
         var document = context.Document;
         var names = new NewNames(document);
         var groups = new Dictionary<string, StableId>(StringComparer.Ordinal);
-        var areLoose = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var broken = new Dictionary<StageChange, StableId>(ReferenceEqualityComparer.Instance);
+        var pieces = made.Where(change => change is { Whole: not null, FallsWith: not null }).CountBy(change => change.FallsWith!.Value).Where(pair => pair.Value > 1).ToDictionary(pair => pair.Key, _ => StableId.None);
 
         // On a layer that is hidden nobody would see any more what was there a moment ago.
         var isUnseen = document.Registry.TryGetEntity(context.Session.ActiveLayer, out var layer) && document.IsHidden(layer);
         foreach (var change in made)
         {
-            var title = TitleOf(change);
-            if (!groups.TryGetValue(title, out var group))
+            var isPieceOfMany = change is { Whole: not null, FallsWith: { } with } && pieces.ContainsKey(with);
+            var place = change.Place!.Value;
+            var entity = New(names.Numbered(change.Prefab.Length > 0 ? LevelFiles.PrefabNameOf(change.Prefab) : WithoutNumber(change.Name[(change.Name.LastIndexOf('/') + 1)..])));
+            context.Set(entity, new GroupMember(isPieceOfMany ? PieceFor(change) : change.Whole is { } whole ? BrokenFor(whole) : MadeBy(change)));
+            if (change.Whole?.Of is { } from)
             {
-                groups.Add(title, group = document.IdOf(GroupFor(title)));
+                StayOnLayer(entity, from);
             }
 
-            var place = change.Place!.Value;
-            var entity = New(names.Numbered(change.Prefab.Length > 0 ? LevelFiles.PrefabNameOf(change.Prefab) : WithoutNumber(change.Name)));
-            context.Set(entity, new GroupMember(group));
+            if (change.FallsWith != null && !isPieceOfMany)
+            {
+                context.Set(entity, new Loose());
+            }
+
             context.Set(entity, place);
             if (change.Prefab.Length > 0)
             {
                 context.Set(entity, new PrefabLink(change.Prefab));
-                if (!areLoose.TryGetValue(change.Prefab, out var isLoose))
-                {
-                    areLoose.Add(change.Prefab, isLoose = document.ContentOf(entity)?.Source?.IsLoose() == true);
-                }
-
-                if (isLoose)
-                {
-                    context.Set(entity, new Loose());
-                }
             }
             else if (change.Piece is { Solid: { } solid } piece)
             {
                 // Its place is the middle of it, as for every block, and its texture stays as it was seen.
                 var inside = solid.WithPositions(vertex => piece.Pose.ToWorld(vertex.Position).ToVector3());
-                context.Set(entity, new SolidShape(inside.KeepTextures(Pose.Identity, place)));
+                context.Set(entity, new SolidShape(inside.KeepTextures(piece.TexturePose.ToWorld(piece.Pose.ToLocal(Pose.Identity)), place)));
             }
 
             if (change.Role is { ClassName.Length: > 0 } role)
@@ -227,6 +231,77 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
             }
 
             return entity;
+        }
+
+        StableId MadeBy(StageChange change)
+        {
+            var title = TitleOf(change);
+            if (!groups.TryGetValue(title, out var group))
+            {
+                groups.Add(title, group = document.IdOf(GroupFor(title)));
+            }
+
+            return group;
+        }
+
+        // The pieces of a copy stay together, where the copy was.
+        StableId BrokenFor(StageChange whole)
+        {
+            if (broken.TryGetValue(whole, out var known))
+            {
+                return known;
+            }
+
+            var group = New(names.Numbered(whole.Of is { } copy ? WithoutNumber(document.NameOf(copy)) : LevelFiles.PrefabNameOf(whole.Prefab)));
+            context.Set(group, new GroupMarker());
+            if (whole.Of is not { } of)
+            {
+                context.Set(group, new GroupMember(MadeBy(whole)));
+            }
+            else
+            {
+                StayOnLayer(group, of);
+                if (document.GroupOf(of) is { } around)
+                {
+                    context.Set(group, new GroupMember(document.IdOf(around)));
+                }
+            }
+
+            broken.Add(whole, known = document.IdOf(group));
+            return known;
+        }
+
+        void StayOnLayer(Entity entity, Entity copy)
+        {
+            if (document.Registry.TryGet<OnLayer>(copy, out var on))
+            {
+                context.Set(entity, on);
+            }
+            else
+            {
+                context.Remove<OnLayer>(entity);
+            }
+        }
+
+        // Several blocks that fall as one.
+        StableId PieceFor(StageChange change)
+        {
+            var with = change.FallsWith!.Value;
+            if (pieces[with].IsNone)
+            {
+                var group = New(names.Numbered(change.Group.Length > 0 ? WithoutNumber(change.Group) : "piece"));
+                context.Set(group, new GroupMarker());
+                context.Set(group, new Loose());
+                context.Set(group, new GroupMember(BrokenFor(change.Whole!)));
+                if (change.Whole!.Of is { } of)
+                {
+                    StayOnLayer(group, of);
+                }
+
+                pieces[with] = document.IdOf(group);
+            }
+
+            return pieces[with];
         }
 
         // The second time a run is kept, what it has made comes to the rest, unless somebody has given that group a meaning of its own.

@@ -70,7 +70,7 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
     /// <param name="About">The axis of that turn.</param>
     /// <param name="Speed">Of the centre, or for a loose thing of its centre of mass, in metres per second.</param>
     /// <param name="Turning">In degrees per second about each axis. Only for loose things.</param>
-    /// <param name="By">loose, joint, or null when nothing moves it.</param>
+    /// <param name="By">loose, joint, script, or null when nothing moves it.</param>
     /// <param name="Asleep">Whether a loose thing has come to rest.</param>
     protected sealed record Whereabouts(string Name, Vector3 Center, Vector3 Moved, double Turned, Vector3 About, Vector3 Speed, Vector3? Turning, string? By, bool? Asleep);
 
@@ -78,9 +78,26 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
     {
         var level = Level;
         var named = level.FindByName(reference);
+        if (named.Count == 0 && level.Motion.Things.Where(thing => thing.Name == reference).ToList() is { Count: > 0 } made)
+        {
+            return made.Count == 1 ? PlaceOf(reference, made[0], null) : throw new LevelEditException("unknown_object", $"There are {made.Count} things with the name \"{reference}\".");
+        }
+
         var entity = named.Count == 1 ? named[0]
             : named.Count == 0 && StableId.TryParse(reference, out var id) && level.Registry.TryGetEntity(id, out var found) ? found
             : throw new LevelEditException("unknown_object", $"There {(named.Count == 0 ? "is no object" : $"are {named.Count} objects")} with the name \"{reference}\".");
+        if (level.Motion.IsCovered(entity) && level.Motion.Replaced().Contains(entity))
+        {
+            // A script has made something else of it.
+            var things = level.Motion.Things.Where(thing => thing.Owner == entity).ToList();
+            return things.Count switch
+            {
+                0 => throw new LevelEditException("gone", $"{reference} is gone. A script has taken it away.", "Stop brings it back."),
+                1 => PlaceOf(level.NameOf(entity), things[0], level.BoundsOf(entity)?.Center),
+                _ => throw new LevelEditException("many_parts", $"{reference} has {things.Count} parts that move by themselves.", $"Name one of them: {string.Join(", ", things.Take(8).Select(thing => thing.Name))}.")
+            };
+        }
+
         var center = (Double3)(level.BoundsOf(entity) ?? throw new LevelEditException("empty_group", $"There is nothing in {reference}.")).Center;
         var parts = level.AllMembersOf(entity).Prepend(entity).Select(level.Motion.PartOf).Distinct().ToList();
         // Of a group the marker itself is in no part, so it says nothing about the rest.
@@ -100,12 +117,24 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
         var turned = 2 * Math.Atan2(axis.Length, Math.Abs(motion.W)) * 180 / Math.PI;
         return new Whereabouts(level.NameOf(entity), now.ToVector3(), (now - center).ToVector3(), Math.Round(turned, 6), axis.Length > 1e-12 ? (axis / axis.Length).ToVector3() : default,
             (part.IsLoose ? part.Speed : part.SpeedAt(center)).ToVector3(),
-            part.IsLoose ? (part.Turning * (180 / Math.PI)).ToVector3() : null, part.IsLoose ? "loose" : "joint", part.IsLoose ? part.IsAsleep : null);
+            part.IsLoose ? (part.Turning * (180 / Math.PI)).ToVector3() : null, part.IsLoose ? "loose" : part.GoesEvenly ? "script" : "joint", part.IsLoose ? part.IsAsleep : null);
+    }
+
+    // A block is at rest upright and in the middle of itself, so what is new has only moved when it is an object of the level.
+    private static Whereabouts PlaceOf(string name, StageThing thing, Vector3? before)
+    {
+        var bounds = thing.Pieces.Where(piece => !piece.IsHidden).Aggregate((LevelBounds?)null, (box, piece) => LevelBounds.Union(box, piece.Bounds()));
+        var (inside, turn) = ((Double3)(bounds?.Center ?? default), thing.Pose.Rotation);
+        var now = thing.Pose.ToWorld(inside);
+        var axis = new Double3(turn.X, turn.Y, turn.Z) * (turn.W < 0 ? -1 : 1);
+        var speed = (Double3)thing.Speed + Double3.Cross(thing.Turning, now - thing.Pose.Position);
+        return new Whereabouts(name, now.ToVector3(), before is { } from ? (now - from).ToVector3() : default, Math.Round(2 * Math.Atan2(axis.Length, Math.Abs(turn.W)) * 180 / Math.PI, 6),
+            axis.Length > 1e-12 ? (axis / axis.Length).ToVector3() : default, speed.ToVector3(), thing.IsLoose ? ((Double3)thing.Turning * (180 / Math.PI)).ToVector3() : null, thing.IsLoose ? "loose" : "script", thing.IsLoose ? thing.IsAsleep : null);
     }
 
     protected static string TextOf(Whereabouts place)
     {
-        var text = string.Create(CultureInfo.InvariantCulture, $"{place.Name}: {(place.By == null ? "nothing moves it" : place.By == "joint" ? "a joint moves it" : place.Asleep == true ? "loose, at rest" : "loose")}, at [{place.Center.X:0.####}, {place.Center.Y:0.####}, {place.Center.Z:0.####}]");
+        var text = string.Create(CultureInfo.InvariantCulture, $"{place.Name}: {(place.By == null ? "nothing moves it" : place.By is "joint" or "script" ? $"a {place.By} moves it" : place.Asleep == true ? "loose, at rest" : "loose")}, at [{place.Center.X:0.####}, {place.Center.Y:0.####}, {place.Center.Z:0.####}]");
         return place.By == null ? text : text + string.Create(CultureInfo.InvariantCulture, $", moved by [{place.Moved.X:0.####}, {place.Moved.Y:0.####}, {place.Moved.Z:0.####}], turned by {place.Turned:0.##}°, speed [{place.Speed.X:0.###}, {place.Speed.Y:0.###}, {place.Speed.Z:0.###}] m/s");
     }
 

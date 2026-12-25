@@ -107,9 +107,24 @@ internal sealed class ActorRun : IDisposable
     {
         return
         [
-            .. _actors.Select(actor => new ActorStatus(actor.Who?.Owner is { } owner ? _document.IdOf(owner) : StableId.None, actor.Who?.Name ?? "", actor.Path, actor.Settings, actor.Problems,
+            .. _actors.Select(actor => new ActorStatus(actor.Who?.Owner is { } owner ? _document.IdOf(owner) : StableId.None, actor.Who?.Name ?? "", actor.Path, actor.Settings, Moves(actor) is { } problem ? [.. actor.Problems, problem] : actor.Problems,
                 plays && actor.Simulation is { } simulation ? simulation.Variables(true) : []))
         ];
+    }
+
+    // Either a script moves something, or it is loose. What a script moves is only known when it plays, but its own object can be looked at before.
+    private ScriptProblem? Moves(Actor actor)
+    {
+        if (actor.Who is not { } who || who.Copies.Length > 0 || _rules.GetValueOrDefault(actor.Path)?.Document is not { } script || !script.Boxes.Any(box => box.Kind == "move-block"))
+        {
+            return null;
+        }
+
+        var own = script.Boxes.Where(box => box.Kind == "own-block").Select(box => (box.In, box.Name)).ToHashSet();
+        var move = script.Boxes.FirstOrDefault(box => box.Kind == "move-block" && (box.From.FirstOrDefault(wire => wire.Input == "block") is not { } from ? box.Set["block"] == null : own.Contains((box.In, from.Box))));
+        return move != null && !script.Boxes.Any(box => box.Kind == "set-loose") && (new LooseMarks(who.Source).PieceOf(who.Entity) != null)
+            ? new ScriptProblem(move.Name, $"It moves {who.Name}, which is loose. What is loose falls and collides, and a script cannot move it as well.", "Take the mark away, or take hold of it with \"set-loose\" (loose off) before. \"push\" pushes what is loose.")
+            : null;
     }
 
     public IReadOnlyList<SharedGrid> Grids => _shared.Grids;

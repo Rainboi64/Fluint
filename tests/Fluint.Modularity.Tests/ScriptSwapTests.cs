@@ -213,6 +213,49 @@ public class ScriptSwapTests
     }
 
     [Fact]
+    public void WhatScriptsLetFall_GoesOnFalling_WhenTheCollisionsOrTheBoxesAreReplaced()
+    {
+        const string bodies = "Fluint.Machines.Bodies";
+        using var lab = CreateLab(new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-falling-").FullName));
+        GrowingSwapTests.Load(lab, "Fluint.Machines.Runner");
+        LooseSwapTests.Load(lab, bodies, "1");
+        lab.Packet.GetSingleton<IVirtualFileSystem>().Write("scripts/drop.script", Encoding.UTF8.GetBytes("""
+            {"fluint_script":1}
+            {"name":"start","box":"start","then":"table"}
+            {"name":"table","box":"make-block","set":{"at":[0,0,0],"long":1,"thick":4},"then":"stone"}
+            {"name":"stone","box":"make-block","set":{"at":[0,10,0],"long":1,"thick":1},"then":"loose"}
+            {"name":"loose","box":"set-loose","from":{"block":"stone.block"}}
+            """));
+        var level = new LevelDocument();
+        var post = level.Registry.Create();
+        level.Registry.Set(post, new ObjectName("post"));
+        level.Registry.Set(post, Pose.At(new Vector3(20, 0, 0)));
+        level.Registry.Set(post, new SolidShape(Growth.BoxOf(new Piece(new PieceName("box"), Pose.Identity, new Vector3(1, 1, 1), "", ""))));
+        level.Registry.Set(post, new ObjectScripts([new ObjectScript("scripts/drop.script", PropertyMap.Empty)]));
+        var before = Height(0.5);
+        Assert.InRange(before, 8, 10);
+
+        LooseSwapTests.Load(lab, bodies, "2");
+        Assert.Equal(before - 9.81 * 0.75 * 0.5, Height(1), 0.1);
+        GrowingSwapTests.Load(lab, "Fluint.Scripts.Boxes", "2");
+        var rest = Height(4);
+        Assert.Equal(MotionState.Paused, level.Motion.State);
+        Assert.Equal(0, level.Motion.Things.Single(thing => thing.IsLoose).Speed.Length(), 0.01);
+        LooseSwapTests.Load(lab, bodies, "3");
+        Assert.Equal(rest, Height(5), 0.002);
+        lab.Packet.GetSingleton<ILevelRunner>().Stop(level);
+        Assert.Empty(level.Motion.Things);
+        Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
+
+        float Height(double time)
+        {
+            lab.Packet.GetSingleton<ILevelRunner>().RunTo(level, time);
+            Assert.Null(level.Motion.Message);
+            return level.Motion.Things.Single(thing => thing.IsLoose).Pose.Position.Y;
+        }
+    }
+
+    [Fact]
     public void SharedValuesStayWhenABoxIsReplaced_AndEndWithTheirEngine()
     {
         using var lab = CreateLab(new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-shared-").FullName));

@@ -74,6 +74,30 @@ public sealed record StageChange(string Name, Entity? Of)
         init;
     }
 
+    /// <summary>For something new: whether it is loose, and by which number it falls. All with the same one are one piece.</summary>
+    public int? FallsWith
+    {
+        get;
+        init;
+    }
+
+    /// <summary>
+    ///     For a piece of a copy that fell apart: that copy. Nobody puts it together again, so its pieces are blocks of their own from then on. When it was in the
+    ///     level, it is also among the changes, as gone.
+    /// </summary>
+    public StageChange? Whole
+    {
+        get;
+        init;
+    }
+
+    /// <summary>For such a piece: the name of the group that it was in inside the prefab, or empty.</summary>
+    public string Group
+    {
+        get;
+        init;
+    } = "";
+
     /// <summary>Whether a level can say what is different about it.</summary>
     public bool CanKeep => IsGone || Of == null || Place != null || Material != null || Role != null;
 }

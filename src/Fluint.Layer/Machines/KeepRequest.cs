@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Layer.Machines;
@@ -90,8 +91,11 @@ public static class KeepRequest
 
         // A group that is gone is no thing beside those that were in it, and a loose thing that was painted is one.
         var changes = (scripts?.ChangesIn(document) ?? []).Where(change => change.CanKeep && (change.Of is not { } of || document.KindOf(of) != LevelObjectKind.Group)).ToList();
+        // A copy that fell apart is its pieces now.
+        changes.RemoveAll(changes.Select(change => change.Whole).OfType<StageChange>().ToHashSet(ReferenceEqualityComparer.Instance).Contains);
         var changed = changes.Where(change => change.Of != null).Select(change => change.Of!.Value).ToHashSet();
-        var fallen = motion.Parts.Count(part => part.IsLoose && part.Motion != RigidMotion.None && !part.Objects.Any(changed.Contains));
+        var replaced = motion.Replaced();
+        var fallen = motion.Parts.Count(part => part.IsLoose && part.Motion != RigidMotion.None && !part.Objects.Any(changed.Contains) && !part.Objects.All(replaced.Contains));
         var values = motion.Fields.Values.Count(field => field.Version > 0 || !known.ContainsKey(field.Name))
                      + motion.Values.Count(value => !known.TryGetValue(value.Key, out var before) || before.Value.Default != value.Value);
         return new KeepCount(changes.Count + fallen, values);

@@ -4,10 +4,13 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Collections.Immutable;
 using System.Text.Json;
 using Fluint.Layer.Commands;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Mathematics;
 using Xunit;
 
 namespace Fluint.Machines.Tests;
@@ -104,6 +107,33 @@ public class CommandTests
         Assert.Equal(4.905f, host.Level.BoundsOf(host.Find("stone"))!.Value.Min.Y, 4);
         Ask(host, "machine-run", new { to = 0.1 });
         Assert.Contains("nothing_to_keep", Ask(host, "machine-keep", new { objects = new[] { "floor" } }, false).Data!.ToString());
+    }
+
+    [Fact]
+    public void WhatScriptsMadeOrTookOver_IsReadByItsName()
+    {
+        using var host = new MachineHost();
+        Ask(host, "level-edit", new
+        {
+            operations = JsonSerializer.Deserialize<JsonElement>("""
+            [
+                {"op": "create_box", "name": "crate", "min": [0, 0, 0], "max": [1, 1, 1]},
+                {"op": "create_box", "name": "stone", "min": [5, 5, 5], "max": [6, 6, 6]},
+                {"op": "set_loose", "objects": ["stone"]}
+            ]
+            """)
+        });
+        Ask(host, "machine-run", new { to = 0.1 });
+        var pose = Pose.At(new Vector3(0, 0, 0));
+        ImmutableArray<LevelPiece> box = [new LevelPiece(StableId.None, "", null, pose, pose) { Box = new PieceBox(new Vector3(1, 1, 1), "") }];
+        host.Motion.Put(new StageThing(100, null, "make-1", box) { FallsWith = 100 }.Fall(Pose.At(new Vector3(3, 9, 0)), new Vector3(0, -2, 0), default));
+        Assert.Contains("make-1: loose, at [3, 9.5, 0]", Ask(host, "machine-read", new { @object = "make-1" }).Message);
+        Assert.Contains("2 loose things", Ask(host, "machine-status").Message);
+        host.Motion.Cover(host.Find("crate"));
+        host.Motion.Put(new StageThing(101, host.Find("crate"), "crate", box).MoveTo(Pose.At(new Vector3(0.5f, 4, 0.5f))));
+        Assert.Contains("crate: a script moves it, at [0.5, 4.5, 0.5], moved by [0, 4, 0]", Ask(host, "machine-read", new { @object = "crate" }).Message);
+        host.Motion.Take(101);
+        Assert.Contains("is gone", Ask(host, "machine-read", new { @object = "crate" }, false).Message);
     }
 
     [Fact]

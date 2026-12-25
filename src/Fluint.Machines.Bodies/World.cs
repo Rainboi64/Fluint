@@ -110,7 +110,7 @@ internal sealed partial class World : IDisposable
         try
         {
             var lowest = 0f;
-            FindGone();
+            _gone = motion.Replaced();
             foreach (var (entity, piece) in plan.Others)
             {
                 if (!_others.TryGetValue(entity, out var pieces))
