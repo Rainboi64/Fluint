@@ -83,6 +83,13 @@ internal static class Program
             return 0;
         }
 
+        if (Text("--make") is { } make)
+        {
+            using var lab = new Lab(backend, Text("--project"));
+            RunFilm.Make(lab, Text("--level")!, 0.2, Text("--then")!, make);
+            return 0;
+        }
+
         if (Text("--film") is { } film)
         {
             Film.Take(backend, film);

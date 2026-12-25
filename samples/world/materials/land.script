@@ -1,0 +1,52 @@
+{"fluint_script":1,"about":"Ground that shows what is on it: sand at the sea, grass, rock where it is steep, snow on top, and over that rivers, roads and what is burnt."}
+{"variable":"Burnt","type":"number","per":"cell","of":"level","min":0,"max":1}
+{"variable":"Height","type":"number","per":"cell","of":"level"}
+{"variable":"Road","type":"number","per":"cell","of":"level","min":0,"max":1}
+{"variable":"Sea","type":"number","of":"level","default":3}
+{"variable":"Snow","type":"number","default":15,"setting":true,"min":0,"max":10000,"about":"How high it is where the snow begins, in metres."}
+{"variable":"Water","type":"number","per":"cell","of":"level","min":0,"max":60}
+{"name":"above","box":"minus","from":{"a":"height","b":"sea"},"at":[380,480]}
+{"name":"beach","box":"limit","set":{"least":0,"most":1},"from":{"value":"up from the beach"},"at":[950,370]}
+{"name":"burnt","box":"get:Burnt","at":[1330,370]}
+{"name":"color","box":"mix","set":{"b":"#3f78a8"},"from":{"by":"is water","a":"with road"},"at":[2090,150]}
+{"name":"facing","box":"parts-of-place","from":{"place":"point.facing"},"at":[190,260]}
+{"name":"flatness","box":"times","set":{"b":-8},"from":{"a":"facing.up"},"at":[380,370]}
+{"name":"grain","box":"noise","set":{"size":0.6},"from":{"at":"point.at"},"at":[570,590]}
+{"name":"grass","box":"mix","set":{"a":"#5d7a3c","b":"#7f9a4e"},"from":{"by":"patches"},"at":[760,590]}
+{"name":"grass and grain","box":"mix","set":{"b":"#4f6b34"},"from":{"by":"half grain","a":"grass"},"at":[950,590]}
+{"name":"half grain","box":"times","set":{"b":0.45},"from":{"a":"grain"},"at":[760,480]}
+{"name":"half steep","box":"times","set":{"b":0.6},"from":{"a":"is rock"},"at":[950,260]}
+{"name":"height","box":"get:Height","at":[190,150]}
+{"name":"is burnt","box":"times","set":{"b":0.85},"from":{"a":"burnt"},"at":[1520,370]}
+{"name":"is road","box":"limit","set":{"least":0,"most":1},"from":{"value":"road part"},"at":[1710,260]}
+{"name":"is rock","box":"limit","set":{"least":0,"most":1},"from":{"value":"steepness"},"at":[760,260]}
+{"name":"is snow","box":"limit","set":{"least":0,"most":1},"from":{"value":"snow part"},"at":[1140,260]}
+{"name":"is water","box":"limit","set":{"least":0,"most":0.92},"from":{"value":"water part"},"at":[1900,150]}
+{"name":"low land","box":"mix","from":{"by":"beach","a":"sand","b":"grass and grain"},"at":[1140,480]}
+{"name":"not steep","box":"minus","set":{"a":1},"from":{"b":"half steep"},"at":[1140,370]}
+{"name":"over snow line","box":"minus","from":{"a":"height","b":"snow line"},"at":[570,150]}
+{"name":"over the sand","box":"minus","set":{"b":0.5},"from":{"a":"above"},"at":[570,480]}
+{"name":"patches","box":"noise","set":{"size":4},"from":{"at":"point.at"},"at":[380,260]}
+{"name":"point","box":"point","at":[0,150]}
+{"name":"ragged","box":"times","set":{"b":5},"from":{"a":"patches"},"at":[570,260]}
+{"name":"road","box":"get:Road","at":[1140,150]}
+{"name":"road over","box":"minus","set":{"b":0.35},"from":{"a":"road"},"at":[1330,260]}
+{"name":"road part","box":"times","set":{"b":3},"from":{"a":"road over"},"at":[1520,260]}
+{"name":"rock","box":"mix","set":{"a":"#8b8378","b":"#6f685f"},"from":{"by":"grain"},"at":[1140,590]}
+{"name":"sand","box":"mix","set":{"a":"#cbb98a","b":"#b9a677"},"from":{"by":"grain"},"at":[950,480]}
+{"name":"sea","box":"get:Sea","at":[190,370]}
+{"name":"shine","box":"mix","set":{"a":0.92,"b":0.25},"from":{"by":"is water"},"at":[2090,260]}
+{"name":"snow amount","box":"minus","from":{"a":"over snow line","b":"ragged"},"at":[760,150]}
+{"name":"snow lies","box":"times","from":{"a":"is snow","b":"not steep"},"at":[1330,480]}
+{"name":"snow line","box":"get:Snow","at":[380,150]}
+{"name":"snow part","box":"divided-by","set":{"b":2},"from":{"a":"snow amount"},"at":[950,150]}
+{"name":"steepness","box":"plus","set":{"b":6.4},"from":{"a":"flatness"},"at":[570,370]}
+{"name":"surface","box":"surface","from":{"color":"color","roughness":"shine"},"at":[0,0]}
+{"name":"up from the beach","box":"divided-by","set":{"b":0.6},"from":{"a":"over the sand"},"at":[760,370]}
+{"name":"water","box":"get:Water","at":[1330,150]}
+{"name":"water over","box":"minus","set":{"b":3},"from":{"a":"water"},"at":[1520,150]}
+{"name":"water part","box":"divided-by","set":{"b":7},"from":{"a":"water over"},"at":[1710,150]}
+{"name":"with burnt","box":"mix","set":{"b":"#2c2826"},"from":{"by":"is burnt","a":"with snow"},"at":[1710,370]}
+{"name":"with road","box":"mix","set":{"b":"#b3a184"},"from":{"by":"is road","a":"with burnt"},"at":[1900,260]}
+{"name":"with rock","box":"mix","from":{"by":"is rock","a":"low land","b":"rock"},"at":[1330,590]}
+{"name":"with snow","box":"mix","set":{"b":"#e6e8ec"},"from":{"by":"snow lies","a":"with rock"},"at":[1520,480]}

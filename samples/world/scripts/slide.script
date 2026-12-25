@@ -1,0 +1,13 @@
+{"fluint_script":1,"about":"Ground that is too steep slides down, so there are slopes and no towers.","beat":0.1,"grid":{"name":"ground","size":[128,1,128],"at":[-64,0,-64],"cell":1}}
+{"variable":"Height","type":"number","per":"cell","of":"level"}
+{"variable":"Steep","type":"number","default":1.4,"setting":true,"min":0.05,"max":50,"about":"How much higher than the ground around it a cell can be, in metres."}
+{"name":"a part","box":"times","set":{"b":0.25},"from":{"a":"off"},"at":[570,260]}
+{"name":"around","box":"cells-beside","set":{"of":"Height","what":"average"},"at":[0,150]}
+{"name":"every cell","box":"every-cell","then":"moves","at":[0,0]}
+{"name":"height","box":"get:Height","at":[0,260]}
+{"name":"how far off","box":"absolute","from":{"a":"off"},"at":[380,150]}
+{"name":"moves","box":"if","from":{"is":"too much"},"then":{"yes":"slides"},"at":[190,0]}
+{"name":"off","box":"minus","from":{"a":"around","b":"height"},"at":[190,150]}
+{"name":"slides","box":"increase:Height","from":{"by":"a part"},"at":[380,0]}
+{"name":"steep","box":"get:Steep","at":[380,260]}
+{"name":"too much","box":"more-than","from":{"a":"how far off","b":"steep"},"at":[570,150]}

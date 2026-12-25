@@ -1,0 +1,25 @@
+{"fluint_script":1,"about":"Makes an island with hills out of noise, once. Play it, keep it with machine-keep, and take the script away again.","beat":1,"grid":{"name":"ground","size":[128,1,128],"at":[-64,0,-64],"cell":1}}
+{"variable":"Height","type":"number","per":"cell","of":"level"}
+{"variable":"Tall","type":"number","default":27,"setting":true,"min":0,"max":1000,"about":"How high the highest mountains can be, in metres."}
+{"variable":"Wide","type":"number","default":46,"setting":true,"min":1,"max":1000,"about":"How wide a hill is, in metres."}
+{"name":"above the bottom","box":"larger-of","set":{"b":0.2},"from":{"a":"metres"},"at":[1520,150]}
+{"name":"at first","box":"every-cell-at-start","then":"raise","at":[0,0]}
+{"name":"far out","box":"power","set":{"b":2.6},"from":{"a":"part of the way"},"at":[760,370]}
+{"name":"from the middle","box":"distance","from":{"a":"middle","b":"at first.cell"},"at":[380,370]}
+{"name":"half as wide","box":"times","set":{"b":0.42},"from":{"a":"wide"},"at":[190,150]}
+{"name":"hills","box":"plus","from":{"a":"large","b":"smaller and small"},"at":[950,150]}
+{"name":"island","box":"minus","from":{"a":"hills","b":"sinks"},"at":[1140,150]}
+{"name":"large","box":"times","set":{"b":0.68},"from":{"a":"noise of hills"},"at":[760,150]}
+{"name":"metres","box":"times","from":{"a":"island","b":"tall"},"at":[1330,150]}
+{"name":"middle","box":"place","set":{"east":0,"up":0.5,"south":0},"at":[190,260]}
+{"name":"noise of bumps","box":"noise","set":{"size":5},"from":{"at":"at first.cell"},"at":[380,260]}
+{"name":"noise of hills","box":"noise","from":{"at":"at first.cell","size":"wide"},"at":[570,150]}
+{"name":"noise of ridges","box":"noise","from":{"at":"at first.cell","size":"half as wide"},"at":[380,150]}
+{"name":"part of the way","box":"divided-by","set":{"b":68},"from":{"a":"from the middle"},"at":[570,480]}
+{"name":"raise","box":"set:Height","from":{"to":"above the bottom"},"at":[190,0]}
+{"name":"sinks","box":"times","set":{"b":0.85},"from":{"a":"far out"},"at":[950,260]}
+{"name":"small","box":"times","set":{"b":0.05},"from":{"a":"noise of bumps"},"at":[570,370]}
+{"name":"smaller","box":"times","set":{"b":0.27},"from":{"a":"noise of ridges"},"at":[570,260]}
+{"name":"smaller and small","box":"plus","from":{"a":"smaller","b":"small"},"at":[760,260]}
+{"name":"tall","box":"get:Tall","at":[1140,260]}
+{"name":"wide","box":"get:Wide","at":[0,150]}

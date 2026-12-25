@@ -1,0 +1,15 @@
+{"fluint_script":1,"about":"What is wet dries slowly, clouds go away, and grass grows over what was burnt.","beat":0.1,"grid":{"name":"ground","size":[128,1,128],"at":[-64,0,-64],"cell":1}}
+{"variable":"Burnt","type":"number","per":"cell","of":"level","min":0,"max":1}
+{"variable":"Rain","type":"number","per":"cell","of":"level","min":0,"max":0.2}
+{"variable":"Water","type":"number","per":"cell","of":"level","min":0,"max":60}
+{"name":"burnt cells","box":"every-cell","set":{"near":"Burnt"},"then":"less burnt","at":[0,750]}
+{"name":"cloudy cells","box":"every-cell","set":{"near":"Rain"},"then":"less cloud","at":[0,540]}
+{"name":"less burnt","box":"increase:Burnt","set":{"by":-0.001},"at":[190,750]}
+{"name":"less cloud","box":"increase:Rain","set":{"by":-0.002},"at":[190,540]}
+{"name":"less water","box":"set:Water","from":{"to":"water left"},"at":[190,0]}
+{"name":"most of it","box":"times","set":{"b":0.985},"from":{"a":"water"},"at":[190,370]}
+{"name":"nearly dry","box":"less-than","set":{"b":0.05},"from":{"a":"water"},"at":[190,150]}
+{"name":"nothing","box":"minus","set":{"a":0,"b":0},"at":[190,260]}
+{"name":"water","box":"get:Water","at":[0,150]}
+{"name":"water left","box":"choose","from":{"is":"nearly dry","yes":"nothing","no":"most of it"},"at":[380,150]}
+{"name":"wet cells","box":"every-cell","set":{"near":"Water"},"then":"less water","at":[0,0]}

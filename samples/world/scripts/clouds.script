@@ -1,0 +1,14 @@
+{"fluint_script":1,"about":"A brush: it rains where it is held. All it does is to raise the value Rain, and rain.script does the rest.","beat":0.1,"grid":{"name":"ground","size":[128,1,128],"at":[-64,0,-64],"cell":1}}
+{"variable":"Rain","type":"number","per":"cell","of":"level","min":0,"max":0.2}
+{"variable":"Size","type":"number","default":26,"setting":true,"min":2,"max":60,"about":"How wide the cloud is, in metres."}
+{"name":"ahead","box":"random","from":{"from":"back","to":"half"},"at":[380,150]}
+{"name":"back","box":"times","set":{"b":-0.5},"from":{"a":"size"},"at":[190,150]}
+{"name":"cell","box":"cell-at","from":{"at":"there"},"at":[760,260]}
+{"name":"half","box":"times","set":{"b":0.5},"from":{"a":"size"},"at":[190,260]}
+{"name":"held","box":"held","then":"over the cells","at":[0,0]}
+{"name":"how many","box":"times","from":{"a":"size","b":"size"},"at":[760,150]}
+{"name":"over the cells","box":"repeat","from":{"times":"how many"},"then":{"each":"rains"},"at":[190,0]}
+{"name":"rains","box":"increase:Rain","set":{"by":0.01},"from":{"cell":"cell"},"at":[380,0]}
+{"name":"right","box":"random","from":{"from":"back","to":"half"},"at":[380,260]}
+{"name":"size","box":"get:Size","at":[0,150]}
+{"name":"there","box":"go","from":{"from":"held.place","ahead":"ahead","right":"right"},"at":[570,150]}

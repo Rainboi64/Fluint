@@ -1,0 +1,69 @@
+{"fluint_script":1,"about":"Falls to the west, and where it meets the ground it leaves a hole with a rim, burnt all around.","beat":0.05,"grid":{"name":"ground","size":[128,1,128],"at":[-64,0,-64],"cell":1}}
+{"variable":"Burnt","type":"number","per":"cell","of":"level","min":0,"max":1}
+{"variable":"Cell","type":"cell","per":"run"}
+{"variable":"Deep","type":"number","default":5,"setting":true,"min":0,"max":100,"about":"How deep the hole is, in metres."}
+{"variable":"Far","type":"number","per":"run"}
+{"variable":"Height","type":"number","per":"cell","of":"level"}
+{"variable":"Size","type":"number","default":7,"setting":true,"min":1,"max":40,"about":"How far the hole goes from its middle, in metres."}
+{"variable":"Speed","type":"number","default":45,"setting":true,"min":1,"max":1000,"about":"In metres in a second."}
+{"variable":"Water","type":"number","per":"cell","of":"level","min":0,"max":60}
+{"name":"above","box":"minus","from":{"a":"here.up","b":"ground.up"},"at":[1900,410]}
+{"name":"all around","box":"repeat","from":{"times":"cells"},"then":{"each":"which","after":"gone"},"at":[380,130]}
+{"name":"beat","box":"beat","then":"has it hit","at":[0,0]}
+{"name":"beside","box":"cell-beside","from":{"cell":"middle","east":"east","south":"south"},"at":[2090,740]}
+{"name":"bowl","box":"minus","set":{"a":1},"from":{"b":"squared"},"at":[1520,740]}
+{"name":"bowl deep","box":"times","from":{"a":"bowl","b":"deep"},"at":[1710,850]}
+{"name":"burns","box":"increase:Burnt","from":{"cell":"cell","by":"how burnt"},"then":"dries","at":[1520,130]}
+{"name":"cell","box":"get:Cell","at":[1900,850]}
+{"name":"cells","box":"times","from":{"a":"side","b":"side"},"at":[2090,630]}
+{"name":"change","box":"choose","from":{"is":"in the hole","yes":"hole","no":"rim"},"at":[2090,1180]}
+{"name":"column","box":"remainder","from":{"a":"number","b":"side"},"at":[1140,410]}
+{"name":"deep","box":"get:Deep","at":[1520,850]}
+{"name":"double reach","box":"times","set":{"b":2},"from":{"a":"reach"},"at":[570,410]}
+{"name":"down","box":"times","set":{"b":-0.0428},"from":{"a":"speed"},"at":[1900,520]}
+{"name":"dries","box":"set:Water","set":{"to":0},"from":{"cell":"cell"},"at":[1710,130]}
+{"name":"east","box":"minus","from":{"a":"column","b":"reach"},"at":[1330,520]}
+{"name":"east squared","box":"times","from":{"a":"east","b":"east"},"at":[1520,520]}
+{"name":"fall","box":"move-block","from":{"block":"itself","to":"further"},"at":[380,0]}
+{"name":"far","box":"get:Far","at":[950,520]}
+{"name":"far out","box":"divided-by","from":{"a":"metres","b":"size"},"at":[2090,960]}
+{"name":"further","box":"go","from":{"from":"itself","up":"down","right":"west"},"at":[2090,520]}
+{"name":"gone","box":"remove-block","from":{"block":"itself"},"at":[570,260]}
+{"name":"ground","box":"parts-of-place","from":{"place":"on the ground.place"},"at":[1710,520]}
+{"name":"half as far","box":"times","set":{"b":0.65},"from":{"a":"far"},"at":[1900,1400]}
+{"name":"has it hit","box":"if","from":{"is":"low"},"then":{"no":"fall","yes":"all around"},"at":[190,0]}
+{"name":"here","box":"parts-of-place","from":{"place":"itself"},"at":[1710,410]}
+{"name":"high","box":"times","set":{"b":0.3},"from":{"a":"deep"},"at":[1710,1070]}
+{"name":"hole","box":"times","set":{"b":-1},"from":{"a":"bowl deep"},"at":[1900,1180]}
+{"name":"how burnt","box":"minus","set":{"a":1.3},"from":{"b":"half as far"},"at":[2090,1290]}
+{"name":"how far","box":"set:Far","from":{"to":"far out"},"then":"within","at":[950,130]}
+{"name":"in the hole","box":"less-than","set":{"b":1},"from":{"a":"far"},"at":[1900,1070]}
+{"name":"inwards","box":"minus","set":{"a":1},"from":{"b":"part of the rim"},"at":[1520,960]}
+{"name":"inwards squared","box":"times","from":{"a":"inwards","b":"inwards"},"at":[1710,960]}
+{"name":"is a cell","box":"is-a-cell","from":{"cell":"cell"},"at":[2090,850]}
+{"name":"is there one","box":"if","from":{"is":"is a cell"},"then":{"yes":"how far"},"at":[760,130]}
+{"name":"itself","box":"own-block","at":[1330,410]}
+{"name":"low","box":"at-most","set":{"b":0.5},"from":{"a":"above"},"at":[2090,410]}
+{"name":"metres","box":"square-root","from":{"a":"squares"},"at":[1900,960]}
+{"name":"middle","box":"cell-at","from":{"at":"on the ground.place"},"at":[1900,740]}
+{"name":"moves","box":"increase:Height","from":{"cell":"cell","by":"change"},"then":"burns","at":[1330,130]}
+{"name":"near enough","box":"less-than","set":{"b":1.8},"from":{"a":"far"},"at":[2090,1070]}
+{"name":"number","box":"minus","set":{"b":1},"from":{"a":"all around"},"at":[760,520]}
+{"name":"on the ground","box":"ground-below","from":{"at":"itself"},"at":[1520,410]}
+{"name":"part of the rim","box":"divided-by","set":{"b":0.8},"from":{"a":"past the hole"},"at":[1330,850]}
+{"name":"past the hole","box":"minus","set":{"b":1},"from":{"a":"far"},"at":[1140,630]}
+{"name":"reach","box":"round-up","from":{"a":"twice"},"at":[380,410]}
+{"name":"rim","box":"times","from":{"a":"inwards squared","b":"high"},"at":[1900,1290]}
+{"name":"row","box":"round-down","from":{"a":"rows"},"at":[1140,520]}
+{"name":"rows","box":"divided-by","from":{"a":"number","b":"side"},"at":[950,410]}
+{"name":"side","box":"plus","set":{"b":1},"from":{"a":"double reach"},"at":[760,410]}
+{"name":"size","box":"get:Size","at":[0,410]}
+{"name":"south","box":"minus","from":{"a":"row","b":"reach"},"at":[1330,630]}
+{"name":"south squared","box":"times","from":{"a":"south","b":"south"},"at":[1520,630]}
+{"name":"speed","box":"get:Speed","at":[1710,630]}
+{"name":"squared","box":"times","from":{"a":"far","b":"far"},"at":[1330,740]}
+{"name":"squares","box":"plus","from":{"a":"east squared","b":"south squared"},"at":[1710,740]}
+{"name":"twice","box":"times","set":{"b":1.8},"from":{"a":"size"},"at":[190,410]}
+{"name":"west","box":"times","set":{"b":-0.0257},"from":{"a":"speed"},"at":[1900,630]}
+{"name":"which","box":"set:Cell","from":{"to":"beside"},"then":"is there one","at":[570,130]}
+{"name":"within","box":"if","from":{"is":"near enough"},"then":{"yes":"moves"},"at":[1140,130]}

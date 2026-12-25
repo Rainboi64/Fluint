@@ -1,0 +1,54 @@
+{"fluint_script":1,"about":"Drops fall on random cells and run downhill. A fast one takes soil along and a slow one leaves it, so valleys form, and rivers in them. It rains where the value Rain is, and a little everywhere.","beat":0.1,"grid":{"name":"ground","size":[128,1,128],"at":[-64,0,-64],"cell":1}}
+{"variable":"Drizzle","type":"number","default":0.002,"setting":true,"min":0,"max":1,"about":"How often a drop falls on a cell without any cloud, from 0 to 1 in every beat."}
+{"variable":"Hard","type":"number","default":1,"setting":true,"min":0,"max":10,"about":"How fast the ground is carried away."}
+{"variable":"Height","type":"number","per":"cell","of":"level"}
+{"variable":"Rain","type":"number","per":"cell","of":"level","min":0,"max":0.2}
+{"variable":"Runs","type":"truth","per":"run","default":true}
+{"variable":"Sea","type":"number","of":"level","default":3}
+{"variable":"Soil","type":"number","per":"run","about":"What the drop carries, in metres of one cell."}
+{"variable":"Water","type":"number","per":"cell","of":"level","min":0,"max":60}
+{"variable":"Where","type":"cell","per":"run"}
+{"name":"a drop falls","box":"if","from":{"is":"lucky"},"then":{"yes":"begins"},"at":[190,0]}
+{"name":"begins","box":"set:Where","from":{"to":"every cell.cell"},"then":"downhill","at":[380,0]}
+{"name":"by speed","box":"times","from":{"a":"fall","b":"hard"},"at":[570,410]}
+{"name":"can carry","box":"limit","set":{"least":0.02,"most":0.6},"from":{"value":"by speed"},"at":[760,520]}
+{"name":"carries less","box":"increase:Soil","from":{"by":"lost"},"then":"goes on too","at":[1710,260]}
+{"name":"carries more","box":"increase:Soil","from":{"by":"taken"},"then":"goes on","at":[1710,130]}
+{"name":"cloud","box":"get:Rain","at":[1140,520]}
+{"name":"downhill","box":"repeat","set":{"times":70},"then":{"each":"still runs"},"at":[570,0]}
+{"name":"drizzle","box":"get:Drizzle","at":[1140,410]}
+{"name":"drops some","box":"increase:Height","from":{"cell":"where","by":"left"},"then":"carries less","at":[1520,260]}
+{"name":"ends here","box":"any-of","from":{"a":"in a hollow","b":"in the sea"},"at":[1520,630]}
+{"name":"every cell","box":"every-cell","then":"a drop falls","at":[0,0]}
+{"name":"fall","box":"minus","from":{"a":"height","b":"lower.number"},"at":[380,410]}
+{"name":"fits","box":"smaller-of","from":{"a":"room","b":"half the fall"},"at":[1140,740]}
+{"name":"goes on","box":"set:Where","from":{"to":"lower.cell"},"at":[1900,130]}
+{"name":"goes on too","box":"set:Where","from":{"to":"lower.cell"},"at":[1900,260]}
+{"name":"half the fall","box":"times","set":{"b":0.5},"from":{"a":"fall"},"at":[950,520]}
+{"name":"hard","box":"times","set":{"b":0.5},"from":{"a":"setting hard"},"at":[380,520]}
+{"name":"has room","box":"more-than","set":{"b":0},"from":{"a":"room"},"at":[1520,850]}
+{"name":"height","box":"get:Height","from":{"cell":"where"},"at":[190,410]}
+{"name":"how often","box":"plus","from":{"a":"drizzle","b":"cloud"},"at":[1330,410]}
+{"name":"in a hollow","box":"at-most","set":{"b":0},"from":{"a":"fall"},"at":[1330,520]}
+{"name":"in the sea","box":"less-than","from":{"a":"height","b":"sea"},"at":[1330,630]}
+{"name":"is it over","box":"if","from":{"is":"ends here"},"then":{"yes":"leaves all","no":"too much"},"at":[1140,0]}
+{"name":"leaves all","box":"increase:Height","from":{"cell":"where","by":"settles"},"then":"stops","at":[1330,0]}
+{"name":"left","box":"times","set":{"b":-0.3},"from":{"a":"room"},"at":[1520,1070]}
+{"name":"lost","box":"times","set":{"b":0.3},"from":{"a":"room"},"at":[1520,1180]}
+{"name":"lower","box":"cell-beside-with","set":{"of":"Height"},"from":{"cell":"where"},"at":[190,520]}
+{"name":"lucky","box":"chance","from":{"of":"how often"},"at":[1520,410]}
+{"name":"not taken","box":"times","set":{"b":-1},"from":{"a":"taken"},"at":[1520,960]}
+{"name":"part taken","box":"times","set":{"b":0.12},"from":{"a":"setting hard"},"at":[1140,850]}
+{"name":"room","box":"minus","from":{"a":"can carry","b":"soil"},"at":[950,410]}
+{"name":"runs","box":"get:Runs","at":[1520,520]}
+{"name":"sea","box":"get:Sea","at":[1140,630]}
+{"name":"setting hard","box":"get:Hard","at":[190,630]}
+{"name":"settles","box":"smaller-of","set":{"b":0.15},"from":{"a":"soil"},"at":[1520,740]}
+{"name":"soil","box":"get:Soil","at":[760,410]}
+{"name":"still runs","box":"if","from":{"is":"runs"},"then":{"yes":"wet"},"at":[760,0]}
+{"name":"stops","box":"set:Runs","set":{"to":false},"at":[1520,0]}
+{"name":"taken","box":"times","from":{"a":"fits","b":"part taken"},"at":[1330,740]}
+{"name":"takes","box":"increase:Height","from":{"cell":"where","by":"not taken"},"then":"carries more","at":[1520,130]}
+{"name":"too much","box":"if","from":{"is":"has room"},"then":{"yes":"takes","no":"drops some"},"at":[1330,130]}
+{"name":"wet","box":"increase:Water","set":{"by":0.5},"from":{"cell":"where"},"then":"is it over","at":[950,0]}
+{"name":"where","box":"get:Where","at":[0,410]}

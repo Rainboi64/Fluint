@@ -18,36 +18,78 @@ internal static class RunFilm
 {
     /// <param name="lab">Where the level is drawn.</param>
     /// <param name="folder">Where the pictures go: 0000.png, 0001.png and so on.</param>
-    /// <param name="level">Operations as JSON.</param>
+    /// <param name="level">A file of the project, or operations as JSON.</param>
     /// <param name="seconds">How long it runs.</param>
     /// <param name="rate">Pictures per second.</param>
-    /// <param name="held">A script that is held as a brush meanwhile and goes round over the ground, which is at height 0.</param>
+    /// <param name="held">
+    ///     Scripts that are held as a brush meanwhile and go round over the ground: "plant", or several with the seconds from which and to which: "clouds@2-8,asteroids@9-12".
+    /// </param>
     public static void Take(Lab lab, string folder, string level, int seconds, int rate, string? held = null)
     {
         Directory.CreateDirectory(folder);
-        lab.Session.Grid = lab.Session.Grid with { Snap = false };
-        lab.Do(File.ReadAllText(level));
+        LookPictures.Open(lab, level, 0);
         var size = new Vector2(960, 540);
-        var bounds = lab.Document.Bounds()!.Value;
+        var grounds = new List<HeightField>();
+        foreach (var row in lab.Document.Registry.View<HeightSurface>())
+        {
+            grounds.Add(lab.Document.Values.SurfaceOf(row.Entity)!);
+        }
+
+        var bounds = grounds.Count > 0 ? grounds[0].Bounds : lab.Document.Bounds()!.Value;
         var view = new MapView(LevelView.Perspective, new LevelCamera(bounds.Center + new Vector3(-0.25f, 0.5f, 1) * bounds.Size.Length(), bounds.Center, 40), size);
         view = new MapView(LevelView.Perspective, view.Framing(bounds), size);
         view = new MapView(LevelView.Perspective, view.ZoomedAt(size / 2, 0.62f), size);
+        var brushes = (held ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(text =>
+        {
+            var parts = text.Split('@', '-');
+            return (Path: parts[0], From: parts.Length > 1 ? double.Parse(parts[1], CultureInfo.InvariantCulture) : 0, To: parts.Length > 2 ? double.Parse(parts[2], CultureInfo.InvariantCulture) : seconds);
+        }).ToList();
         var runner = lab.Get<ILevelRunner>();
         for (var i = 0; i <= seconds * rate; i++)
         {
             if (i > 0)
             {
-                if (held != null)
+                var time = i / (double)rate;
+                foreach (var brush in brushes.Where(brush => time >= brush.From && time <= brush.To))
                 {
                     var (sine, cosine) = MathF.SinCos(MathF.Tau * i / (seconds * rate));
                     var place = new Vector3(bounds.Center.X + bounds.Size.X * 0.33f * cosine, 0, bounds.Center.Z + bounds.Size.Z * 0.33f * sine);
-                    lab.Get<ILevelScripts>().Hold(lab.Document, held, PropertyMap.Empty, new ScriptSignal(ScriptSignal.Held) { Place = Pose.At(place), Size = 1, Number = 1 });
+                    place = grounds.Count > 0 ? grounds[0].Under(place)!.Value.Position : place;
+                    lab.Get<ILevelScripts>().Hold(lab.Document, ScriptFiles.PathFor(brush.Path), PropertyMap.Empty, new ScriptSignal(ScriptSignal.Held) { Place = Pose.At(place), Size = 1, Number = 1 });
                 }
 
-                runner.RunTo(lab.Document, i / (double)rate);
+                runner.Update(lab.Document); // Otherwise it would begin again, and only the picture would tell.
+                if (lab.Document.Motion.Message is { } message)
+                {
+                    throw new InvalidOperationException(message);
+                }
+
+                runner.RunTo(lab.Document, time);
             }
 
             LookPictures.Save(lab, lab.Draw(view, 1), Path.Combine(folder, string.Create(CultureInfo.InvariantCulture, $"{i:0000}.png")));
         }
+
+        // What there is at the end, for whoever looks for a mistake in a script.
+        foreach (var kind in lab.Get<ILevelScripts>().Inspect(lab.Document).Actors.GroupBy(actor => actor.Script))
+        {
+            Console.WriteLine($"{kind.Count(),4} × {kind.Key}: {string.Join(", ", kind.First().Variables.Select(variable => $"{variable.Name} = {variable.Value}"))}{string.Concat(kind.First().Problems.Select(problem => $" {problem.Message}"))}");
+        }
+    }
+
+    /// <summary>Makes a level as a person would: does something, lets it play for a moment, keeps what came of it, and goes on.</summary>
+    /// <param name="lab">With the project.</param>
+    /// <param name="first">Operations as JSON.</param>
+    /// <param name="seconds">How long it plays after them.</param>
+    /// <param name="then">Operations for what was kept.</param>
+    /// <param name="file">Where the level goes, in the project.</param>
+    public static void Make(Lab lab, string first, double seconds, string then, string file)
+    {
+        LookPictures.Open(lab, first, 0);
+        lab.Get<ILevelRunner>().RunTo(lab.Document, seconds);
+        lab.Do(KeepRequest.For(lab.Document));
+        lab.Get<ILevelRunner>().Stop(lab.Document);
+        lab.Do(File.ReadAllText(then));
+        lab.Get<ILevelDocuments>().Save(lab.Document, file, true);
     }
 }

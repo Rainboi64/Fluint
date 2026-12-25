@@ -1,0 +1,86 @@
+{"fluint_script":1,"about":"People look at a few places in every beat. The best one that is flat, dry and near water gets a house, and a road to the house beside it. When there is none, they wander on.","beat":0.5,"grid":{"name":"ground","size":[128,1,128],"at":[-64,0,-64],"cell":1}}
+{"variable":"Around","type":"place","about":"Where they are: at the last house that they have built, or on the way."}
+{"variable":"Best","type":"number","per":"run"}
+{"variable":"Burnt","type":"number","per":"cell","of":"level","min":0,"max":1}
+{"variable":"Far","type":"number","default":11,"setting":true,"min":1,"max":60,"about":"How far they go to look, in metres."}
+{"variable":"Height","type":"number","per":"cell","of":"level"}
+{"variable":"House","type":"text","default":"prefabs/house.prefab","setting":true,"about":"The prefab that they build."}
+{"variable":"Looking","type":"place","per":"run"}
+{"variable":"Neighbour","type":"block","per":"run"}
+{"variable":"Road","type":"number","per":"cell","of":"level","min":0,"max":1}
+{"variable":"Sea","type":"number","of":"level","default":3}
+{"variable":"Start","type":"place","default":[0,0.5,0],"setting":true,"about":"Where the first ones look."}
+{"variable":"There","type":"place","per":"run"}
+{"variable":"Tries","type":"whole","default":24,"setting":true,"min":1,"max":200,"about":"How many places they look at in every beat."}
+{"variable":"Water","type":"number","per":"cell","of":"level","min":0,"max":60}
+{"name":"about neighbour","box":"about-block","from":{"block":"neighbour"},"at":[1330,1500]}
+{"name":"above the sea","box":"minus","from":{"a":"height","b":"sea"},"at":[760,1390]}
+{"name":"ahead","box":"random","from":{"from":"back","to":"far"},"at":[1140,840]}
+{"name":"any","box":"more-than","set":{"b":0},"from":{"a":"best"},"at":[1330,1060]}
+{"name":"around","box":"get:Around","at":[1140,730]}
+{"name":"at a river","box":"more-than","set":{"b":6},"from":{"a":"river near"},"at":[570,730]}
+{"name":"at first","box":"start","then":"begin","at":[0,0]}
+{"name":"at the sea","box":"less-than","from":{"a":"deepest near","b":"sea"},"at":[570,840]}
+{"name":"back","box":"times","set":{"b":-1},"from":{"a":"far"},"at":[950,730]}
+{"name":"beat","box":"beat","then":"look around","at":[0,320]}
+{"name":"begin","box":"set:Around","from":{"to":"start"},"at":[190,0]}
+{"name":"best","box":"get:Best","at":[950,950]}
+{"name":"better","box":"if","from":{"is":"is better"},"then":{"yes":"remember how good"},"at":[570,320]}
+{"name":"between","box":"mix","from":{"a":"there","b":"neighbour","by":"part"},"at":[1140,1610]}
+{"name":"build","box":"place-prefab","from":{"prefab":"house","at":"turned"},"then":"next time","at":[760,450]}
+{"name":"burnt","box":"get:Burnt","from":{"cell":"cell"},"at":[760,1610]}
+{"name":"can go on","box":"if","from":{"is":"is a cell"},"then":{"yes":"wander"},"at":[570,580]}
+{"name":"cell","box":"cell-at","from":{"at":"looking"},"at":[190,730]}
+{"name":"deepest near","box":"cells-beside","set":{"of":"Height","what":"smallest","within":7},"from":{"cell":"cell"},"at":[380,840]}
+{"name":"far","box":"get:Far","at":[760,730]}
+{"name":"found one","box":"if","from":{"is":"any"},"then":{"yes":"who is near","no":"can go on"},"at":[380,450]}
+{"name":"free","box":"not","from":{"a":"taken"},"at":[950,1610]}
+{"name":"height","box":"get:Height","from":{"cell":"cell"},"at":[570,950]}
+{"name":"highest","box":"cells-beside","set":{"of":"Height","what":"largest"},"from":{"cell":"cell"},"at":[760,1170]}
+{"name":"house","box":"get:House","at":[1330,1280]}
+{"name":"how good","box":"choose","from":{"is":"near water","yes":"luck","no":"nothing"},"at":[950,840]}
+{"name":"is a cell","box":"is-a-cell","from":{"cell":"cell"},"at":[950,1500]}
+{"name":"is better","box":"all-of","from":{"a":"nearer to water","b":"is flat","c":"is dry","d":"is free"},"at":[1330,950]}
+{"name":"is dry","box":"all-of","from":{"a":"on land","b":"no river","c":"not burnt","d":"is a cell"},"at":[1140,1280]}
+{"name":"is flat","box":"less-than","set":{"b":1.1},"from":{"a":"steep"},"at":[1140,1170]}
+{"name":"is free","box":"all-of","from":{"a":"free","b":"no road"},"at":[1140,1390]}
+{"name":"look around","box":"repeat","from":{"times":"tries"},"then":{"each":"look at","after":"found one"},"at":[190,320]}
+{"name":"look at","box":"set:Looking","from":{"to":"somewhere"},"then":"better","at":[380,320]}
+{"name":"looking","box":"get:Looking","at":[0,730]}
+{"name":"lowest","box":"cells-beside","set":{"of":"Height","what":"smallest"},"from":{"cell":"cell"},"at":[760,1280]}
+{"name":"luck","box":"random","set":{"from":0.1,"to":1},"at":[760,950]}
+{"name":"near water","box":"any-of","from":{"a":"at a river","b":"at the sea"},"at":[760,840]}
+{"name":"nearer to water","box":"more-than","from":{"a":"how good","b":"best"},"at":[1140,1060]}
+{"name":"nearest","box":"nearest-block","set":{"within":40,"class":"house"},"from":{"at":"there"},"at":[1330,1170]}
+{"name":"neighbour","box":"get:Neighbour","at":[380,1170]}
+{"name":"next time","box":"set:Around","from":{"to":"there"},"then":"road","at":[950,450]}
+{"name":"no river","box":"less-than","set":{"b":2.5},"from":{"a":"water here"},"at":[950,1280]}
+{"name":"no road","box":"less-than","set":{"b":0.5},"from":{"a":"road here"},"at":[950,1720]}
+{"name":"not burnt","box":"less-than","set":{"b":0.2},"from":{"a":"burnt"},"at":[950,1390]}
+{"name":"nothing","box":"minus","set":{"a":0,"b":0},"at":[760,1060]}
+{"name":"on land","box":"more-than","set":{"b":0.5},"from":{"a":"above the sea"},"at":[950,1170]}
+{"name":"on the ground","box":"ground-below","from":{"at":"looking"},"at":[570,1060]}
+{"name":"on the way","box":"cell-at","from":{"at":"between"},"at":[1330,1610]}
+{"name":"part","box":"divided-by","from":{"a":"step by step","b":"steps"},"at":[950,1830]}
+{"name":"remember how good","box":"set:Best","from":{"to":"how good"},"then":"remember where","at":[760,320]}
+{"name":"remember where","box":"set:There","from":{"to":"on the ground.place"},"at":[950,320]}
+{"name":"right","box":"random","from":{"from":"back","to":"far"},"at":[1140,950]}
+{"name":"river near","box":"cells-beside","set":{"of":"Water","what":"largest","within":7},"from":{"cell":"cell"},"at":[380,730]}
+{"name":"road","box":"if","from":{"is":"about neighbour.exists"},"then":{"yes":"step by step"},"at":[1140,450]}
+{"name":"road here","box":"get:Road","from":{"cell":"cell"},"at":[760,1830]}
+{"name":"sea","box":"get:Sea","at":[380,950]}
+{"name":"some way","box":"random","set":{"from":0,"to":360},"at":[1140,1500]}
+{"name":"somewhere","box":"go","from":{"from":"around","ahead":"ahead","right":"right"},"at":[1330,840]}
+{"name":"start","box":"get:Start","at":[0,150]}
+{"name":"steep","box":"minus","from":{"a":"highest","b":"lowest"},"at":[950,1060]}
+{"name":"step by step","box":"repeat","from":{"times":"steps"},"then":{"each":"trodden"},"at":[1330,450]}
+{"name":"steps","box":"times","set":{"b":2},"from":{"a":"way"},"at":[760,1940]}
+{"name":"taken","box":"is-something-at","set":{"class":"house","within":1.7},"from":{"at":"on the ground.place"},"at":[760,1720]}
+{"name":"there","box":"get:There","at":[380,1060]}
+{"name":"tries","box":"get:Tries","at":[1330,730]}
+{"name":"trodden","box":"set:Road","set":{"to":1},"from":{"cell":"on the way"},"at":[1520,450]}
+{"name":"turned","box":"turn","from":{"from":"there","around":"some way"},"at":[1330,1390]}
+{"name":"wander","box":"set:Around","from":{"to":"looking"},"at":[760,580]}
+{"name":"water here","box":"get:Water","from":{"cell":"cell"},"at":[760,1500]}
+{"name":"way","box":"distance","from":{"a":"there","b":"neighbour"},"at":[570,1170]}
+{"name":"who is near","box":"set:Neighbour","from":{"to":"nearest"},"then":"build","at":[570,450]}

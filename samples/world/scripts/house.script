@@ -1,0 +1,23 @@
+{"fluint_script":1,"about":"Takes its house away when it is flooded, when it burns, or when the ground has gone from under it.","beat":0.5,"grid":{"name":"ground","size":[128,1,128],"at":[-64,0,-64],"cell":1}}
+{"variable":"Built at","type":"number","about":"How high the ground was when it was built."}
+{"variable":"Burnt","type":"number","per":"cell","of":"level","min":0,"max":1}
+{"variable":"Height","type":"number","per":"cell","of":"level"}
+{"variable":"Holds","type":"number","default":1,"setting":true,"min":0.01,"max":100,"about":"How much the ground can change under it, in metres."}
+{"variable":"Water","type":"number","per":"cell","of":"level","min":0,"max":60}
+{"name":"at first","box":"start","then":"remember","at":[0,0]}
+{"name":"before","box":"get:Built at","at":[0,470]}
+{"name":"burns","box":"more-than","set":{"b":0.5},"from":{"a":"burnt"},"at":[570,580]}
+{"name":"burnt","box":"get:Burnt","from":{"cell":"cell"},"at":[380,580]}
+{"name":"cell","box":"cell-at","from":{"at":"itself"},"at":[190,150]}
+{"name":"flooded","box":"more-than","set":{"b":14},"from":{"a":"water"},"at":[570,470]}
+{"name":"gone","box":"remove-block","from":{"block":"itself"},"at":[190,320]}
+{"name":"ground is gone","box":"more-than","from":{"a":"how much","b":"holds"},"at":[570,690]}
+{"name":"height","box":"get:Height","from":{"cell":"cell"},"at":[380,150]}
+{"name":"holds","box":"get:Holds","at":[380,800]}
+{"name":"how much","box":"absolute","from":{"a":"moved"},"at":[380,690]}
+{"name":"it is over","box":"when","from":{"is":"something is wrong"},"then":"gone","at":[0,320]}
+{"name":"itself","box":"own-block","at":[0,150]}
+{"name":"moved","box":"minus","from":{"a":"height","b":"before"},"at":[190,470]}
+{"name":"remember","box":"set:Built at","from":{"to":"height"},"at":[190,0]}
+{"name":"something is wrong","box":"any-of","from":{"a":"flooded","b":"burns","c":"ground is gone"},"at":[760,470]}
+{"name":"water","box":"get:Water","from":{"cell":"cell"},"at":[380,470]}

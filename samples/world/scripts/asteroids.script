@@ -1,0 +1,15 @@
+{"fluint_script":1,"about":"A brush: an asteroid falls where it is held, again and again.","beat":0.1}
+{"variable":"Every","type":"number","default":1,"setting":true,"min":0.1,"max":60,"about":"How many seconds from one to the next."}
+{"variable":"Next","type":"number"}
+{"variable":"What","type":"text","default":"prefabs/asteroid.prefab","setting":true,"about":"The prefab that falls."}
+{"name":"due","box":"at-least","from":{"a":"time","b":"next"},"at":[190,150]}
+{"name":"every","box":"get:Every","at":[0,370]}
+{"name":"held","box":"held","then":"now","at":[0,0]}
+{"name":"in the sky","box":"go","set":{"up":60,"right":36},"from":{"from":"held.place"},"at":[190,370]}
+{"name":"later","box":"plus","from":{"a":"time","b":"every"},"at":[190,480]}
+{"name":"next","box":"get:Next","at":[0,260]}
+{"name":"now","box":"if","from":{"is":"due"},"then":{"yes":"one more"},"at":[190,0]}
+{"name":"one more","box":"place-prefab","from":{"prefab":"what","at":"in the sky"},"then":"wait","at":[380,0]}
+{"name":"time","box":"time","at":[0,150]}
+{"name":"wait","box":"set:Next","from":{"to":"later"},"at":[570,0]}
+{"name":"what","box":"get:What","at":[190,260]}
