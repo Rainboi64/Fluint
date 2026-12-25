@@ -69,6 +69,29 @@ internal sealed class OpenViews(MapController map, IPanelLayout layout)
         return CameraIn(Read(layout.NoteOf(MapViews.PanelOf(id))));
     }
 
+    /// <summary>The space of all views that are side by side in the window, or null when there is none.</summary>
+    public (Vector2 Position, Vector2 Size)? Space()
+    {
+        var panes = FrontOf(layout.Arrangement.Main).Select(MapViews.ViewIn).OfType<string>().Where(map.State.Panes.ContainsKey).Select(id => map.State.Panes[id]).ToList();
+        if (panes.Count == 0)
+        {
+            return null;
+        }
+
+        var from = panes.Select(pane => pane.Position).Aggregate(Vector2.Min);
+        return (from, panes.Select(pane => pane.Position + pane.Size).Aggregate(Vector2.Max) - from);
+
+        static IEnumerable<string> FrontOf(PanelArea? area)
+        {
+            return area switch
+            {
+                PanelTabs { Panels: [var first, ..] } tabs => [tabs.Front ?? first],
+                PanelSplit split => FrontOf(split.First).Concat(FrontOf(split.Second)),
+                _ => []
+            };
+        }
+    }
+
     private void Follow(string id)
     {
         var panel = MapViews.PanelOf(id);

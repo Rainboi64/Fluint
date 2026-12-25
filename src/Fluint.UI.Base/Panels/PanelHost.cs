@@ -77,17 +77,17 @@ public sealed class PanelHost : IPanelHost
 
     public void Draw(string panel, GestureSnapshot fingers = default)
     {
-        Draw(panel, fingers, false);
+        Draw(panel, fingers, null);
     }
 
     /// <param name="panel">The id of the panel.</param>
     /// <param name="fingers">What happens on the touchpad in this frame.</param>
-    /// <param name="isFree">Whether the window becomes as wide as what is in it, so that a line never has to break.</param>
-    internal void Draw(string panel, GestureSnapshot fingers, bool isFree)
+    /// <param name="widest">See <see cref="ImGuiPanelUi.Widest" />.</param>
+    internal void Draw(string panel, GestureSnapshot fingers, float? widest)
     {
         _hand.Begin(_theme.Current);
         var ui = UiFor(panel, panel, fingers);
-        ui.IsFree = isFree;
+        ui.Widest = widest;
         if (FoundOf(panel) is not { } found)
         {
             // Its module was removed a moment ago. Whoever arranges the panels will notice on the next frame.

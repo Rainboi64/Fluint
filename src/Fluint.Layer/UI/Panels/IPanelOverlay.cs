@@ -40,9 +40,9 @@ public interface IPanelOverlay : IEditorPanel
 }
 
 /// <summary>Where an overlay is and how it behaves.</summary>
-/// <param name="Edge">The edge of the window it is at, in the middle of it.</param>
+/// <param name="Edge">The edge of the window it is at, in the middle of it. For one that does not take the keyboard: of the space the window leaves for it.</param>
 /// <param name="Distance">How far it is from that edge, in points.</param>
-/// <param name="Width">How wide it is, in points, or 0 for as wide as it needs.</param>
+/// <param name="Width">How wide it is, in points, or 0 for as wide as it needs and can be.</param>
 /// <param name="TakesKeyboard">
 ///     True for one that the person types into. Nothing else hears the keyboard and the mouse while it is open, a click outside or Esc
 ///     closes it, and then the keyboard goes back to where it was.

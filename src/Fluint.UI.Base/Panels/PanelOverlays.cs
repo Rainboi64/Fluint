@@ -28,6 +28,9 @@ public sealed class PanelOverlays : IPanelOverlays
     // How long the last part of fading away takes, in seconds.
     private const float FadeTime = 0.5f;
 
+    // At the left and the right of a line.
+    private const float Padding = 12;
+
     private readonly IPanelHost _host;
     private readonly ILogger _logger;
     private readonly Dictionary<string, (string News, double Age)> _news = new(StringComparer.Ordinal);
@@ -72,14 +75,16 @@ public sealed class PanelOverlays : IPanelOverlays
         return true;
     }
 
-    public void Draw(Layer.Mathematics.Vector2 position, Layer.Mathematics.Vector2 size, bool isHeld = false, bool fades = true)
+    public void Draw(Layer.Mathematics.Vector2 position, Layer.Mathematics.Vector2 size, bool isHeld = false, bool fades = true,
+        (Layer.Mathematics.Vector2 Position, Layer.Mathematics.Vector2 Size)? free = null)
     {
         var (corner, space) = (new Vector2(position.X, position.Y), new Vector2(size.X, size.Y));
+        var (lines, linesSpace) = free is var (at, room) ? (new Vector2(at.X, at.Y), new Vector2(room.X, room.Y)) : (corner, space);
         var open = _overlays.Value.Where(IsOpen).Select(overlay => (Overlay: overlay, Place: PlaceOf(overlay))).ToList();
         _taken.Clear();
         foreach (var (overlay, place) in open.Where(entry => !entry.Place.TakesKeyboard))
         {
-            DrawLine(overlay, place, corner, space, isHeld, fades);
+            DrawLine(overlay, place, lines, linesSpace, isHeld, fades);
         }
 
         foreach (var id in _news.Keys.Except(open.Select(entry => entry.Overlay.Id)).ToList())
@@ -187,7 +192,7 @@ public sealed class PanelOverlays : IPanelOverlays
 
         var theme = _theme.Current;
         ImGui.PushStyleVar(ImGuiStyleVar.Alpha, Math.Clamp(left / FadeTime, 0.02f, 1));
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(12, 7));
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(Padding, 7));
         ImGui.PushStyleVar(ImGuiStyleVar.WindowRounding, theme[ThemeSize.PopupRounding].X);
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, theme[ThemeSize.PopupBorderSize].X);
         ImGui.PushStyleColor(ImGuiCol.WindowBg, ImGui.GetStyle().Colors[(int)ImGuiCol.PopupBg]);
@@ -213,7 +218,7 @@ public sealed class PanelOverlays : IPanelOverlays
         ImGui.BeginDisabled(isHeld);
         if (_host is PanelHost host)
         {
-            host.Draw(overlay.Id, default, place.Width <= 0);
+            host.Draw(overlay.Id, default, place.Width > 0 ? null : MathF.Max(size.X - 32 - 2 * Padding, 80));
         }
         else
         {

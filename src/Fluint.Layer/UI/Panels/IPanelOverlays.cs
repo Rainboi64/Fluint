@@ -43,5 +43,8 @@ public interface IPanelOverlays : IModule
     ///     False while something waits for the person, such as the question whether code may run. The window says so, because no panel
     ///     may know these questions: it could answer one.
     /// </param>
-    void Draw(Vector2 position, Vector2 size, bool isHeld = false, bool fades = true);
+    /// <param name="free">
+    ///     Where the overlays without the keyboard can be, so that they cover no button of another panel. The whole window when it is null.
+    /// </param>
+    void Draw(Vector2 position, Vector2 size, bool isHeld = false, bool fades = true, (Vector2 Position, Vector2 Size)? free = null);
 }

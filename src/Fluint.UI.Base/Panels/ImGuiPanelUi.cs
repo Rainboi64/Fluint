@@ -82,8 +82,8 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         private set;
     }
 
-    /// <summary>Whether the window becomes as wide as what is in it, so that a line never has to break.</summary>
-    public bool IsFree
+    /// <summary>When the window becomes as wide as what is in it: how wide that can be before a line has to break. Null when it has its own width.</summary>
+    public float? Widest
     {
         get;
         set;
@@ -1612,14 +1612,14 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
         if (IsLine)
         {
-            var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X - _inset;
-            if (!_isLineEmpty && (IsFree || ImGui.GetItemRectMax().X + Gap + (needed ?? LeastField * 1.5f) <= right))
+            var right = ImGui.GetCursorScreenPos().X + (Widest ?? ImGui.GetContentRegionAvail().X - _inset);
+            if (!_isLineEmpty && ImGui.GetItemRectMax().X + Gap + (needed ?? LeastField * 1.5f) <= right)
             {
                 ImGui.SameLine(0, Gap);
             }
 
             _isLineEmpty = false;
-            return needed ?? Math.Clamp(ImGui.GetContentRegionAvail().X - _inset, 1, WidestField);
+            return needed is { } width ? MathF.Min(width, Widest ?? width) : Math.Clamp(ImGui.GetContentRegionAvail().X - _inset, 1, WidestField);
         }
 
         if (ColumnCount == 0)

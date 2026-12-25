@@ -394,7 +394,7 @@ public sealed class MapWindow : IDisposable
         ImGui.PopStyleVar();
 
         _overlays?.Draw(new Layer.Mathematics.Vector2(screen.Pos.X, screen.Pos.Y), new Layer.Mathematics.Vector2(screen.Size.X, screen.Size.Y), IsAsking,
-            !_approval.IsWaiting);
+            !_approval.IsWaiting, _views.Space());
         DrawWheel(window.InputManager, io);
 
         // Closing the window with unsaved changes first asks here.

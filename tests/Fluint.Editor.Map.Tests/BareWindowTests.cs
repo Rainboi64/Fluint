@@ -260,6 +260,30 @@ public sealed class BareWindowTests : IDisposable
         Assert.Contains("Drag: a", Words());
     }
 
+    [Theory]
+    [InlineData(1600)]
+    [InlineData(1000)] // Too narrow for the words: they go on in a second line.
+    public void TheLineStaysInsideOfTheViews(int width)
+    {
+        Box();
+        ImGui.GetIO().DisplaySize = new Vector2(width, 900);
+        _lab.Layout.Open(ObjectsPanel.PanelId, "You");
+        _lab.Layout.Open(DetailsPanel.PanelId, "You");
+        _lab.Frame(6);
+        Map.Say(string.Join(' ', Enumerable.Repeat("word", 25)));
+        _lab.Frame(4);
+        var views = Views.Select(MapViews.ViewIn).Select(id => Map.State.Panes[id!]).ToList();
+        ImGui.NewFrame();
+        ImGui.Begin("###overlay/map.line");
+        var (at, size) = (ImGui.GetWindowPos(), ImGui.GetWindowSize());
+        ImGui.End();
+        ImGui.Render();
+        Assert.InRange(at.X, views.Min(pane => pane.Position.X), width);
+        Assert.InRange(at.X + size.X, at.X + 300, views.Max(pane => pane.Position.X + pane.Size.X));
+        Assert.InRange(at.Y + size.Y, 0, views.Max(pane => pane.Position.Y + pane.Size.Y));
+        Assert.Equal(width == 1000, size.Y > 38);
+    }
+
     [Fact]
     public void WhileSomethingIsDragged_ItsSizeIsThere_AndTheMouseGoesThrough()
     {
