@@ -202,9 +202,10 @@ internal sealed class JointMarks
             return;
         }
 
-        if (mark.Kind == JointKind.Fixed)
+        // The spring of a slider already shows which way it goes, and arrows would hide it.
+        if (mark.Kind == JointKind.Fixed || mark is { Kind: JointKind.Slider, Spring: not null })
         {
-            Diamond(center, radius);
+            Diamond(center, mark.Kind == JointKind.Fixed ? radius : 3 * size);
             return;
         }
 

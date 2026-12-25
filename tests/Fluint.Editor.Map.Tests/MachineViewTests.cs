@@ -227,8 +227,6 @@ public sealed class MachineViewTests : IDisposable
         Do("""{"op": "create_box", "name": "weight", "min": [6, 0, 6], "max": [7, 1, 7]}""");
         Do("""{"op": "create_box", "name": "ceiling", "min": [5, 4, 5], "max": [8, 5, 8]}""");
         Do("""{"op": "create_joint", "kind": "slider", "name": "hang", "part": "weight", "at": [6.5, 1, 6.5], "axis": [0, 1, 0]}""");
-        _map.Session.Selection = LevelSelection.Empty;
-        var without = Drawn(Front).OnScreen.Count;
         Do("""{"op": "set_joint", "joint": "hang", "stiffness": 5000}""");
         _map.Session.Selection = LevelSelection.Empty;
         var view = _map.Map.ViewOf(_map.Of(Front))!;
@@ -245,9 +243,8 @@ public sealed class MachineViewTests : IDisposable
 
         List<(Vector2 From, Vector2 To)> Spring()
         {
-            // The spring comes first, and then what the joint has without it.
-            var all = Drawn(Front).OnScreen;
-            return all[..^without];
+            // Behind it comes the small diamond at the part.
+            return Drawn(Front).OnScreen[..^4];
         }
     }
 
