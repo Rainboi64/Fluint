@@ -52,6 +52,13 @@ internal struct FrameConstants
     private readonly Vector4 _b, _c, _d, _e, _f, _g, _h;
 }
 
+/// <summary>The settings of a material that is a script, see <see cref="Layer.Scripts.ScriptShader" />.</summary>
+[InlineArray(Layer.Scripts.ScriptShader.MostSettings)]
+internal struct ScriptConstants
+{
+    private Vector4 _first;
+}
+
 /// <summary>The light of a level, see <see cref="LookShaders" />.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal struct LightConstants

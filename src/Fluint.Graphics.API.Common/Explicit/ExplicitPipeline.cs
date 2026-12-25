@@ -110,13 +110,28 @@ public abstract class ExplicitPipeline : BackendPipeline
 
     public ulong GetVariant(in PipelineKey key)
     {
-        if (!_variants.TryGetValue(key, out var variant))
+        lock (_variants)
         {
-            variant = CreateVariant(key);
-            _variants.Add(key, variant);
-        }
+            if (!_variants.TryGetValue(key, out var variant))
+            {
+                variant = CreateVariant(key);
+                _variants.Add(key, variant);
+            }
 
-        return variant;
+            return variant;
+        }
+    }
+
+    public override void Prepare(IReadOnlyList<TextureView> colors, TextureView depth, int vertexStride)
+    {
+        ArgumentNullException.ThrowIfNull(colors);
+        GetVariant(new PipelineKey(Blend, DepthStencil, Rasterizer, PrimitiveTopology, Layout, Layout.Elements.Count == 0 ? 0 : vertexStride, colors.Count, At(0), At(1), At(2), At(3),
+            (depth as ExplicitTextureView)?.NativeFormat ?? 0));
+
+        uint At(int index)
+        {
+            return index < colors.Count ? ((ExplicitTextureView)colors[index]).NativeFormat : 0;
+        }
     }
 
     protected abstract ulong CreateVariant(in PipelineKey key);

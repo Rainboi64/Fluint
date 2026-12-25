@@ -46,6 +46,7 @@ depend on looks.
 ## The light
 
 **Render** shows what [the values of a material](materials.md#how-it-reflects-light) say: metal mirrors, glass lets through, plaster is dull.
+It is also the look that runs [materials that are scripts](materials.md#a-script-as-a-material). The others show the colour that such a material has on the whole.
 The other looks stay simple and quick and do not know the light of the level.
 
 ![Steel, brass, glass and paint](images/looks/materials-metal.png)

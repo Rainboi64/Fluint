@@ -267,8 +267,8 @@ public sealed class MaterialTests : IDisposable
     public void ThePartsOfModulesAreDescribed()
     {
         var parts = Materials.Parts;
-        Assert.Equal(["surface", "fire", "matter"], parts.Select(part => part.Name));
-        Assert.Equal(["image", "color", "width", "height", "normal", "roughness", "metalness", "glow", "transparency"], parts[0].Values.Select(value => value.Name));
+        Assert.Equal(["surface", "fire", "matter", "settings"], parts.Select(part => part.Name));
+        Assert.Equal(["image", "color", "width", "height", "normal", "roughness", "metalness", "glow", "transparency", "script"], parts[0].Values.Select(value => value.Name));
         var fire = parts[1];
         Assert.Equal(("Fire", "How it behaves in a fire.", "Fluint.Levels.Tests.Extension", null), (fire.Title, fire.Description, fire.Module, fire.Problem));
         Assert.Equal((ValueKind.WholeNumber, "3", 1, "s"), (fire.Values[1].Kind, fire.Values[1].Default, fire.Values[1].Min, fire.Values[1].Unit));
@@ -624,8 +624,8 @@ public sealed class MaterialTests : IDisposable
     {
         var access = _gateway.List(Ann).Where(command => command.Descriptor.Name.StartsWith("material", StringComparison.Ordinal))
             .ToDictionary(command => command.Descriptor.Name, command => command.Descriptor.Access);
-        Assert.Equal(["material", "material-parts", "materials"], access.Where(item => item.Value == CommandAccess.Read).Select(item => item.Key).Order(StringComparer.Ordinal));
-        Assert.Equal(["material-delete", "material-make", "material-remove-part", "material-set", "material-undo", "materials-from-level"],
+        Assert.Equal(["material", "material-check", "material-parts", "materials"], access.Where(item => item.Value == CommandAccess.Read).Select(item => item.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["material-delete", "material-make", "material-picture", "material-remove-part", "material-set", "material-undo", "materials-from-level"],
             access.Where(item => item.Value == CommandAccess.Write).Select(item => item.Key).Order(StringComparer.Ordinal));
     }
 

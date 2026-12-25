@@ -82,20 +82,20 @@ public sealed class MaterialPartSwapTests : IDisposable
         const string text = "{\n  \"fluint_material\": 1,\n  \"swapped\": { \"burns\": 0.70, \"seconds\": 9 }\n}\n";
         _project.Write(Path, System.Text.Encoding.UTF8.GetBytes(text));
         Assert.Empty(_materials.Find("wood")!.Problems); // Nobody knows the part, which is no mistake.
-        Assert.Equal(["surface", "matter"], _materials.Parts.Select(part => part.Name));
+        Assert.Equal(["surface", "matter", "settings"], _materials.Parts.Select(part => part.Name));
         Assert.Contains("0.70", _materials.Find("wood")!.Parts["swapped"]);
 
         // It comes. It does not know one of the values yet.
         _lab.Swap(Module(First));
         Assert.Equal("Burnable { Burns = 0.7 }", Component());
         Assert.Contains("seconds", Assert.Single(_materials.Find("wood")!.Problems));
-        Assert.Equal(["surface", "matter", "swapped"], _materials.Parts.Select(part => part.Name));
+        Assert.Equal(["surface", "matter", "settings", "swapped"], _materials.Parts.Select(part => part.Name));
 
         // It is replaced by one that does.
         _lab.Swap(Module(Second));
         Assert.Equal("Burnable { Burns = 0.7, Seconds = 9 }", Component());
         Assert.Empty(_materials.Find("wood")!.Problems);
-        Assert.Equal(2, _materials.Parts[2].Values.Count);
+        Assert.Equal(2, _materials.Parts[3].Values.Count);
         _materials.Set("wood", [new("swapped.seconds", "4")], "Ann");
         Assert.Equal("Burnable { Burns = 0.7, Seconds = 4 }", Component());
 
@@ -107,7 +107,7 @@ public sealed class MaterialPartSwapTests : IDisposable
         Assert.True(report.Unload?.Collected != false, report.ToString());
         Assert.NotEqual(version, _materials.Version);
         Assert.Null(Component());
-        Assert.Equal(["surface", "matter"], _materials.Parts.Select(part => part.Name));
+        Assert.Equal(["surface", "matter", "settings"], _materials.Parts.Select(part => part.Name));
         Assert.Contains("0.70", _materials.Find("wood")!.Parts["swapped"]);
         _materials.Set("wood", [new("surface.width", "2")], "Ann");
         Assert.Contains("\"burns\": 0.70,\n    \"seconds\": 4", Text);

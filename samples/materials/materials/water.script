@@ -1,0 +1,22 @@
+{"fluint_script":1,"about":"Water that moves. The setting Waves says how high they are, in metres."}
+{"variable":"Color","type":"color","default":"#1f6f78","setting":true,"about":"What it looks like where it is deep."}
+{"variable":"Waves","type":"number","default":0.04,"setting":true,"min":0,"max":0.5,"about":"How high the waves are, in metres."}
+{"name":"bumps","box":"times","from":{"a":"height","b":"waves"},"at":[1400,0]}
+{"name":"change","box":"times","set":{"b":0.25},"from":{"a":"point.time"},"at":[200,0]}
+{"name":"color","box":"mix","set":{"b":"#7fc4c0"},"from":{"a":"water color","by":"light"},"at":[1600,0]}
+{"name":"east","box":"plus","from":{"a":"on.east","b":"wind"},"at":[400,0]}
+{"name":"height","box":"plus","from":{"a":"large","b":"ripples"},"at":[1200,0]}
+{"name":"large","box":"noise","set":{"size":0.7},"from":{"at":"place of waves"},"at":[800,0]}
+{"name":"light","box":"times","set":{"b":0.5},"from":{"a":"height"},"at":[1400,200]}
+{"name":"on","box":"parts-of-place","from":{"place":"point.at"},"at":[200,200]}
+{"name":"other wind","box":"times","set":{"b":-0.2},"from":{"a":"point.time"},"at":[200,400]}
+{"name":"place of ripples","box":"place","from":{"east":"on.east","south":"south","up":"change"},"at":[600,0]}
+{"name":"place of waves","box":"place","from":{"east":"east","south":"on.south","up":"change"},"at":[600,200]}
+{"name":"point","box":"point","at":[0,0]}
+{"name":"ripples","box":"times","set":{"b":0.3},"from":{"a":"small"},"at":[1000,0]}
+{"name":"small","box":"noise","set":{"size":0.22},"from":{"at":"place of ripples"},"at":[800,200]}
+{"name":"south","box":"plus","from":{"a":"on.south","b":"other wind"},"at":[400,200]}
+{"name":"surface","box":"surface","set":{"roughness":0.06,"transparency":0.45},"from":{"bumps":"bumps","color":"color"},"at":[1800,0]}
+{"name":"water color","box":"get:Color","at":[0,200]}
+{"name":"waves","box":"get:Waves","at":[0,400]}
+{"name":"wind","box":"times","set":{"b":0.35},"from":{"a":"point.time"},"at":[200,600]}

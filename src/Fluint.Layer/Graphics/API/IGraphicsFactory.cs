@@ -15,6 +15,15 @@ namespace Fluint.Layer.Graphics.API;
 [Initialization(InitializationMethod.Scoped)]
 public interface IGraphicsFactory : IModule
 {
+    /// <summary>
+    ///     Whether <see cref="CreateShader" />, <see cref="CreatePipeline" /> and <see cref="IPipeline.Prepare" /> may be called on any
+    ///     thread, so that a window goes on while something is compiled. Everything else belongs to the main thread, also disposing.
+    /// </summary>
+    bool CanCompileAnywhere
+    {
+        get;
+    }
+
     IBlendState CreateBlendState(bool isBlendEnabled, Blend sourceBlend, Blend destinationBlend,
         BlendOperation blendOperation, Blend sourceAlphaBlend, Blend destinationAlphaBlend,
         BlendOperation blendOperationAlpha);

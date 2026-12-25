@@ -321,6 +321,12 @@ internal sealed class ThingBatch(ShapeStore store, IGraphicsFactory factory, boo
         Draw(list, second, 3, others);
     }
 
+    /// <summary>Whether the last <see cref="Look" /> has seen something of a material with an image.</summary>
+    public bool Sees(int material)
+    {
+        return _images.TryGetValue(material, out var lists) && (lists.Boxes.Draws.Count > 0 || lists.Triangles.Draws.Count > 0);
+    }
+
     /// <summary>Draws all faces, with and without an image, like <see cref="DrawFaces" />.</summary>
     public void DrawAllFaces(ICommandList list, Func<Action<int>> boxes, Func<Action<int>> others)
     {

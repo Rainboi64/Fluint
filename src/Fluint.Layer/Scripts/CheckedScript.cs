@@ -62,6 +62,16 @@ public sealed record CheckedScript
         get;
         init;
     }
+
+    /// <summary>
+    ///     For a script that says what something looks like: the function in <see cref="Functions" /> that does. It takes
+    ///     <see cref="ScriptSurfaces.Takes" /> and gives <see cref="ScriptSurfaces.Gives" />. Otherwise -1.
+    /// </summary>
+    public int Surface
+    {
+        get;
+        init;
+    } = -1;
 }
 
 /// <param name="Name">Its name.</param>

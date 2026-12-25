@@ -313,12 +313,13 @@ public sealed class LivingRule : ILevelRule
 
 /// <param name="materials">Null when no loaded module reads them: then there is nothing to find.</param>
 /// <param name="images">The same for their images.</param>
-public sealed class MaterialRule(IMaterials? materials = null, IMaterialImages? images = null) : ILevelRule
+/// <param name="scripts">The same for their scripts.</param>
+public sealed class MaterialRule(IMaterials? materials = null, IMaterialImages? images = null, IMaterialScripts? scripts = null) : ILevelRule
 {
     public string Name => "material";
 
     public string Description =>
-        "Materials whose file is damaged, has a value that is not allowed, or whose image is not there or cannot be read. Until it is corrected they show their colour. " +
+        "Materials whose file is damaged, has a value that is not allowed, whose image is not there or cannot be read, or whose script has a mistake. Until it is corrected they show their colour. " +
         "Not noticed: a material that has no file at all, because it does not need one.";
 
     public IReadOnlyList<LevelRuleSetting> Settings => [];
@@ -327,7 +328,7 @@ public sealed class MaterialRule(IMaterials? materials = null, IMaterialImages? 
     {
         foreach (var material in materials?.All ?? [])
         {
-            if (material is { Problems.Count: 0, Surface: { Image: null, Normal: null } })
+            if (material is { Problems.Count: 0, Script: null, Surface: { Image: null, Normal: null } })
             {
                 continue;
             }
@@ -342,6 +343,8 @@ public sealed class MaterialRule(IMaterials? materials = null, IMaterialImages? 
                 }
             }
 
+            problems.AddRange((users.Count > 0 && material.Script != null ? scripts?.ProblemsOf(material.Name) ?? [] : []).Where(problem => problem.IsError)
+                .Select(problem => $"\"{material.Script}\"{(problem.Box.Length > 0 ? $", box \"{problem.Box}\"" : "")}: {problem.Message}"));
             if (problems.Count > 0)
             {
                 yield return new LevelFinding(string.Join(" ", problems), [.. users.Select(solid => solid.Name).Distinct()], RuleHelpers.Rounded(users[0].Bounds.Center));

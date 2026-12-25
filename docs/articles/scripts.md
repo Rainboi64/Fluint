@@ -200,8 +200,8 @@ Boxes keep nothing in static fields, for the same reasons as [boxes of flows](fl
 ## From the file to the computer
 
 ```
-.script ──IScriptFormat──▶ ScriptDocument ──IScriptChecker──▶ CheckedScript ──▶ .NET code
-           (text)            (as written)     (types, names)     (the contract)    later also: the graphics card
+.script ──IScriptFormat──▶ ScriptDocument ──IScriptChecker──▶ CheckedScript ─┬─▶ .NET code
+           (text)            (as written)     (types, names)     (the contract)    └─▶ a shader (IScriptShaders)
 ```
 
 **`CheckedScript` is the contract for everybody who turns a script into something that runs.** Every name in it is found, every input has a type and either a value or a wire, every conversion is written down, and there is no mistake left in it. Of each box it says:
@@ -212,7 +212,9 @@ Boxes keep nothing in static fields, for the same reasons as [boxes of flows](fl
 | `OnlyCalculates` | whether it has no white wire and changes nothing |
 | `NeedsDotNet` | whether it, or anything in the function that it calls, is made in C#. Only .NET can run that |
 
-Maths, comparing, choosing, mixing, colours and noise are **operations** (`ScriptOperations`): the language knows them, and each compiler makes its own code for them. They are not methods in C#. So a script that only uses those can also be turned into a shader. That is how materials will become scripts: a material is a script that only calculates, and whose end is what a surface looks like.
+Maths, comparing, choosing, mixing, colours and noise are **operations** (`ScriptOperations`): the language knows them, and each compiler makes its own code for them. They are not methods in C#. So a script that only uses those can also be turned into a shader. That is how [materials can be scripts](materials.md#a-script-as-a-material): such a script only calculates, and its end is what a surface looks like (`CheckedScript.Surface`).
+
+`Fluint.Scripts.Shaders` writes the shader. It is a module of its own, so another one can take its place. `IScriptSurfaces` calculates the same surface in .NET, for pictures and exports without a graphics card. Both give the same numbers, noise included: `tests/Fluint.Editor.Map.Speed -- Metal --surfaces` compares them on a real card, for every operation and all samples.
 
 The compiler for .NET is in `Fluint.Scripts.Engine`. It makes one piece of machine code for each event, with the loop over all cells in it, so nothing is interpreted. [How fast it is](#speed).
 
@@ -247,6 +249,8 @@ The simple loop is what one writes first, and it looks at every neighbour of eve
 | `IScriptChecker` | finds mistakes, and makes a `CheckedScript` |
 | `IScriptRunner` | checks, starts and changes scripts |
 | `IScriptEditor` | changes scripts step by step, with undo; see [The script panel](script-panel.md) |
+| `IScriptShaders` | turns a surface into code for graphics cards |
+| `IScriptSurfaces` | calculates a surface in .NET |
 | `IScriptGrowth` | prepares scripts that grow living things |
 | `IFlowPlayer`, in `Fluint.Layer.Flows` | plays flows and scripts on a level: time, pause, showing, the undo step |
 

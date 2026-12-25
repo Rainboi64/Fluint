@@ -11,6 +11,7 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Fluint.Layer.Flows;
+using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
@@ -227,6 +228,19 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
     public Pose PlaceOf(ScriptBlock block)
     {
         return Find(block)?.Place ?? Pose.Identity;
+    }
+
+    /// <summary>For a surface: the pictures of the project.</summary>
+    public Func<string, ImagePixels?> Images
+    {
+        get;
+        init;
+    } = _ => null;
+
+    /// <summary>The colour of a picture, mixed from the four pixels around the place.</summary>
+    public ScriptColor ImageAt(string file, Pose on, double width, double height)
+    {
+        return Images(file) is { } image ? ScriptMath.Image(image, on.Position.X / width, on.Position.Y / height) : new ScriptColor(1, 1, 1);
     }
 
     /// <summary>Sets another cell than the own one, when everybody else has run.</summary>

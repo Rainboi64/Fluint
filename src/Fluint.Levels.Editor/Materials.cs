@@ -12,6 +12,8 @@ using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Scripts;
+using Fluint.Layer.Values;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Levels.Editor;
@@ -20,7 +22,8 @@ namespace Fluint.Levels.Editor;
 /// <param name="workspace">Keeps what was read, and the history.</param>
 /// <param name="project">Where the files are. Null when no loaded module provides it: then there are no materials.</param>
 /// <param name="logger">Is told about every change, so that nothing an agent does goes unseen.</param>
-public sealed class Materials(LevelWorkspace workspace, IVirtualFileSystem? project = null, ILogger? logger = null) : IMaterials
+/// <param name="scripts">Reads which settings a script has. Null when no loaded module does: then they are not checked.</param>
+public sealed class Materials(LevelWorkspace workspace, IVirtualFileSystem? project = null, ILogger? logger = null, IScriptFormat? scripts = null) : IMaterials
 {
     private const long LargestFile = 64 * 1024;
     private const int MostFiles = 1000;
@@ -39,6 +42,12 @@ public sealed class Materials(LevelWorkspace workspace, IVirtualFileSystem? proj
     public string? Problem => Look(library => library.Problem);
 
     public IReadOnlyList<MaterialPartInfo> Parts => new MaterialParts().Infos;
+
+    public IReadOnlyList<MaterialPartInfo> PartsOf(string name)
+    {
+        var script = Find(name)?.Script;
+        return [.. Parts.Where(part => part.Name != MaterialSettings.Name || script != null).Select(part => part.Name == MaterialSettings.Name ? part with { Values = SettingsOf(script!) } : part)];
+    }
 
     public MaterialChange? LastChange => Library.LastChange;
 
@@ -103,11 +112,23 @@ public sealed class Materials(LevelWorkspace workspace, IVirtualFileSystem? proj
         var parts = new Lazy<MaterialParts>(() => new MaterialParts());
         var entries = ImmutableSortedDictionary.CreateBuilder<string, KnownMaterial>(StringComparer.Ordinal);
         var hasChanged = problem != Library.Problem;
-        foreach (var file in files)
+        var values = files.Where(file => MaterialFiles.IsMaterial(file.Path)).ToDictionary(file => MaterialFiles.NameOf(file.Path)!);
+        var calculated = files.Where(file => !MaterialFiles.IsMaterial(file.Path)).Select(file => MaterialFiles.NameOf(file.Path)!).ToHashSet();
+        foreach (var name in values.Keys.Union(calculated))
         {
-            var name = MaterialFiles.NameOf(file.Path)!;
             var known = arePartsNew ? null : Library.Entries.GetValueOrDefault(name);
-            var next = known != null && known.File == file && known.ReadAt - file.Changed > CoarsestClock && HasSameFiles(known) ? known : Read(name, file, known, parts);
+            KnownMaterial next;
+            if (!values.TryGetValue(name, out var file))
+            {
+                next = known?.Material.IsOnlyScript == true ? known : OfScript(name);
+            }
+            else
+            {
+                var script = calculated.Contains(name) ? MaterialFiles.ScriptFor(name) : null;
+                known = known?.Material.IsOnlyScript == true || known?.Beside != script ? null : known;
+                next = known != null && known.File == file && known.ReadAt - file.Changed > CoarsestClock && HasSameFiles(known) ? known : Read(name, file, known, parts, script);
+            }
+
             hasChanged |= !ReferenceEquals(next.Material, known?.Material);
             entries[name] = next;
         }
@@ -128,7 +149,16 @@ public sealed class Materials(LevelWorkspace workspace, IVirtualFileSystem? proj
         }
     }
 
-    private KnownMaterial Read(string name, FileEntry file, KnownMaterial? known, Lazy<MaterialParts> parts)
+    // What the script says is for whoever compiles it. Here only counts that it is there.
+    private KnownMaterial OfScript(string name)
+    {
+        var entity = Library.Registry.Create();
+        var script = MaterialFiles.ScriptFor(name);
+        var material = new Material(name, PropertyMap.Empty, [], Library.Registry, entity) { Script = script, IsOnlyScript = true };
+        return new KnownMaterial(material, new FileEntry(script, false, 0, default), DateTime.UtcNow, "", entity, new Dictionary<string, bool>(), script);
+    }
+
+    private KnownMaterial Read(string name, FileEntry file, KnownMaterial? known, Lazy<MaterialParts> parts, string? script)
     {
         var (now, fingerprint, isDamaged) = (DateTime.UtcNow, "", false);
         var (texts, problems, files) = (PropertyMap.Empty, new List<string>(), new Dictionary<string, bool>());
@@ -166,8 +196,8 @@ public sealed class Materials(LevelWorkspace workspace, IVirtualFileSystem? proj
         }
 
         // The messages about a whole file name it already.
-        var material = new Material(name, texts, [.. problems.Select(problem => isDamaged ? problem : $"\"{file.Path}\": {problem}")], registry, entity) { IsDamaged = isDamaged };
-        return new KnownMaterial(material, file, now, fingerprint, entity, files);
+        var material = new Material(name, texts, [.. problems.Select(problem => isDamaged ? problem : $"\"{file.Path}\": {problem}")], registry, entity) { IsDamaged = isDamaged, Script = script };
+        return new KnownMaterial(material, file, now, fingerprint, entity, files, script);
     }
 
     private static void CheckSize(FileEntry file)
@@ -225,12 +255,12 @@ public sealed class Materials(LevelWorkspace workspace, IVirtualFileSystem? proj
                 {
                     CheckName(name);
                     var path = MaterialFiles.PathFor(name);
-                    if (Project.Find(path) != null)
+                    if (Project.Find(path) != null || Project.Find(MaterialFiles.ScriptFor(name)) != null)
                     {
                         throw new LevelEditException("material_exists", $"There is a material \"{name}\" already.", "material-set changes it.");
                     }
 
-                    var content = MaterialText.Write(With(PropertyMap.Empty, values, parts));
+                    var content = MaterialText.Write(With(name, PropertyMap.Empty, values, parts));
                     CheckFits(path, content);
                     Project.Write(path, content);
                     files.Add(path, (null, content));
@@ -256,7 +286,7 @@ public sealed class Materials(LevelWorkspace workspace, IVirtualFileSystem? proj
         return Commit(() =>
         {
             var (path, before, texts) = Current(name);
-            var after = With(texts, values, new MaterialParts());
+            var after = With(name, texts, values, new MaterialParts());
             return after.Equals(texts) ? null
                 : Write(path, before, MaterialText.Write(after), what => $"{by} changed {what}: {string.Join(", ", values.Select(value => value.Key).Take(4))}{(values.Count > 4 ? ", …" : "")}.");
         });
@@ -279,11 +309,24 @@ public sealed class Materials(LevelWorkspace workspace, IVirtualFileSystem? proj
     {
         return Commit(() =>
         {
-            var file = Existing(name);
-            CheckSize(file); // It is kept in memory to bring it back.
-            var before = Project.Read(file.Path);
-            Project.Delete(file.Path);
-            return Keep(new Dictionary<string, (byte[]?, byte[]?)> { [file.Path] = (before, null) }, what => $"{by} deleted {what}.");
+            var gone = new Dictionary<string, (byte[]? Before, byte[]? After)>();
+            try
+            {
+                foreach (var file in Existing(name))
+                {
+                    CheckSize(file); // It is kept in memory to bring it back.
+                    var before = Project.Read(file.Path);
+                    Project.Delete(file.Path);
+                    gone.Add(file.Path, (before, null));
+                }
+            }
+            catch (LevelEditException)
+            {
+                TakeBack(gone);
+                throw;
+            }
+
+            return Keep(gone, what => $"{by} deleted {what}.");
         })!;
     }
 
@@ -352,9 +395,14 @@ public sealed class Materials(LevelWorkspace workspace, IVirtualFileSystem? proj
     }
 
     /// <summary>A file as it is at this moment, so that nothing somebody wrote just now is lost.</summary>
-    private (string Path, byte[] Bytes, PropertyMap Parts) Current(string name)
+    /// <returns>No bytes when it is only a script and has no file yet.</returns>
+    private (string Path, byte[]? Bytes, PropertyMap Parts) Current(string name)
     {
-        var file = Existing(name);
+        if (Existing(name).FirstOrDefault(file => MaterialFiles.IsMaterial(file.Path)) is not { } file)
+        {
+            return (MaterialFiles.PathFor(name), null, PropertyMap.Empty);
+        }
+
         CheckSize(file);
         var bytes = Project.Read(file.Path);
         try
@@ -367,11 +415,13 @@ public sealed class Materials(LevelWorkspace workspace, IVirtualFileSystem? proj
         }
     }
 
-    private FileEntry Existing(string name)
+    /// <summary>The files of a material: one, or two when there is a script beside it.</summary>
+    private List<FileEntry> Existing(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
         CheckName(name);
-        return Project.Find(MaterialFiles.PathFor(name)) is { IsFolder: false } file ? file
+        List<FileEntry> files = [.. new[] { MaterialFiles.PathFor(name), MaterialFiles.ScriptFor(name) }.Select(Project.Find).OfType<FileEntry>().Where(file => !file.IsFolder)];
+        return files.Count > 0 ? files
             : throw new LevelEditException("unknown_material", $"There is no material \"{name}\", or only its name is used and it has no file.",
                 Library.Entries.IsEmpty ? "The project has none yet. material-make makes one."
                     : $"There are: {string.Join(", ", Library.Entries.Keys.Take(20))}{(Library.Entries.Count > 20 ? ", …" : "")}. material-make makes one.");
@@ -394,7 +444,7 @@ public sealed class Materials(LevelWorkspace workspace, IVirtualFileSystem? proj
         }
     }
 
-    private PropertyMap With(PropertyMap texts, IReadOnlyList<KeyValuePair<string, string>> values, MaterialParts parts)
+    private PropertyMap With(string name, PropertyMap texts, IReadOnlyList<KeyValuePair<string, string>> values, MaterialParts parts)
     {
         var changes = values.Select(value =>
         {
@@ -408,8 +458,15 @@ public sealed class Materials(LevelWorkspace workspace, IVirtualFileSystem? proj
             throw new LevelEditException("invalid_value", $"{twice.Key.Part}.{twice.Key.Value} was given twice.");
         }
 
-        foreach (var group in changes.GroupBy(change => change.Part))
+        // First what the material looks like: that decides which script it has, and so which settings.
+        foreach (var group in changes.GroupBy(change => change.Part).OrderBy(group => group.Key == MaterialSettings.Name))
         {
+            if (group.Key == MaterialSettings.Name)
+            {
+                texts = texts.With(group.Key, WithSettings(name, texts, group.Where(change => change.Value != null).Select(change => (change.Value!, change.Text))));
+                continue;
+            }
+
             texts = texts.With(group.Key, parts.Change(group.Key, texts[group.Key],
                 [.. group.Where(change => change.Value != null).Select(change => new KeyValuePair<string, string>(change.Value!, change.Text))], Check));
         }
@@ -417,7 +474,51 @@ public sealed class Materials(LevelWorkspace workspace, IVirtualFileSystem? proj
         return texts;
     }
 
-    private MaterialChange Write(string path, byte[] before, byte[] after, Func<string, string> describe)
+    /// <summary>The part with the settings. Only the script knows which there are, so they are checked with it.</summary>
+    private string WithSettings(string name, PropertyMap texts, IEnumerable<(string Name, string Text)> changes)
+    {
+        var path = MaterialParts.ScriptIn(texts) ?? (Project.Find(MaterialFiles.ScriptFor(name)) != null ? MaterialFiles.ScriptFor(name)
+            : throw new LevelEditException("no_script", $"The material \"{name}\" has no script, so it has no settings.", $"Set {MaterialSurface.Name}.script first, or write {MaterialFiles.ScriptFor(name)}."));
+        var script = scripts == null ? null : ReadScript(path);
+        var values = MaterialParts.SettingsIn(texts[MaterialSettings.Name]);
+        foreach (var (setting, text) in changes)
+        {
+            if (text.Trim().Length == 0)
+            {
+                values.Remove(setting);
+                continue;
+            }
+
+            var json = ScriptSettings.ToJson(text);
+            if (script != null && ScriptSettings.ProblemWith(path, script, setting, json) is { } problem)
+            {
+                throw problem;
+            }
+
+            values[setting] = json;
+        }
+
+        return MaterialText.WritePart(values.OrderBy(value => value.Key, StringComparer.Ordinal));
+    }
+
+    private IReadOnlyList<ValueInfo> SettingsOf(string script)
+    {
+        try
+        {
+            return scripts == null ? [] : ScriptSettings.Of(ReadScript(script));
+        }
+        catch (LevelEditException)
+        {
+            return []; // The script is not there or damaged, and that is said where it is compiled.
+        }
+    }
+
+    private ScriptDocument ReadScript(string path)
+    {
+        return scripts!.Read(path, Project.Read(path));
+    }
+
+    private MaterialChange Write(string path, byte[]? before, byte[] after, Func<string, string> describe)
     {
         CheckFits(path, after);
         Project.Write(path, after);
@@ -467,6 +568,6 @@ public sealed class Materials(LevelWorkspace workspace, IVirtualFileSystem? proj
 
     private static IReadOnlyList<string> NamesOf(IEnumerable<string> paths)
     {
-        return [.. paths.Select(path => MaterialFiles.NameOf(path)!).Order(StringComparer.Ordinal)];
+        return [.. paths.Select(path => MaterialFiles.NameOf(path)!).Distinct().Order(StringComparer.Ordinal)];
     }
 }

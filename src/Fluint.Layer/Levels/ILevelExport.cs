@@ -133,6 +133,23 @@ public sealed record ExportScene(IReadOnlyList<ExportNode> Nodes, IReadOnlyList<
         init;
     } = new Dictionary<string, ExportImage>();
 
+    /// <summary>
+    ///     Pictures of how rough and metallic those are where that is not the same everywhere, like <see cref="Images" />: green is the
+    ///     roughness and blue the metalness. <see cref="Surfaces" /> has what they are on average.
+    /// </summary>
+    public IReadOnlyDictionary<string, ExportImage> Reflections
+    {
+        get;
+        init;
+    } = new Dictionary<string, ExportImage>();
+
+    /// <summary>What is only nearly right in this scene, in sentences for whoever exports it.</summary>
+    public IReadOnlyList<string> Notes
+    {
+        get;
+        init;
+    } = [];
+
     /// <summary>How rough, metallic, glowing and see-through those are that have a file. The others have the defaults.</summary>
     public IReadOnlyDictionary<string, MaterialSurface> Surfaces
     {

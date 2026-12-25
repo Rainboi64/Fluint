@@ -54,7 +54,10 @@ public enum ScriptOperation
     If,
     Repeat,
     RepeatWhile,
-    ForEach
+    ForEach,
+
+    /// <summary>Only in a surface: see <see cref="ScriptSurfaces" />.</summary>
+    Image
 }
 
 /// <summary>An operation as a box.</summary>
@@ -81,6 +84,7 @@ public sealed record ScriptOperationInfo(ScriptOperation Operation, string Name,
 ///         <c>h = x * 0x8DA6B343 ^ y * 0xD8163841 ^ z * 0xCB1AB31F; h = (h ^ h >> 15) * 0x2C1B3C6D; h = (h ^ h >> 12) * 0x297A2D39; h ^= h >> 15</c>.
 ///         Between the corners it is mixed in all three directions by <c>t * t * (3 - 2 * t)</c>.
 ///     </para>
+///     <para><see cref="ScriptOperation.Image" /> repeats the picture in both directions and mixes the four pixels around the place. It gives amounts of light.</para>
 /// </remarks>
 public static class ScriptOperations
 {
@@ -271,7 +275,14 @@ public static class ScriptOperations
         new(ScriptOperation.ForEach, "for-each", "Does something with everything in a list, one after the other.",
             [
                 new ScriptInput("list", "list of any", "The list.") { IsNeeded = true }
-            ], [new ScriptPin("item", "any", null, "What it is about in this round."), new ScriptPin("number", "whole", null, "Which round it is. The first is 1.")], ["each", "after"])
+            ], [new ScriptPin("item", "any", null, "What it is about in this round."), new ScriptPin("number", "whole", null, "Which round it is. The first is 1.")], ["each", "after"]),
+        new(ScriptOperation.Image, "image", "The colour of a picture at a place on a face. The picture goes on in all directions. Only for a surface.",
+            [
+                new ScriptInput("file", "text", "A picture in the project, such as \"textures/wood.png\".") { IsNeeded = true },
+                new ScriptInput("on", "place", "Where on the face: \"on\" of the box \"point\".") { IsNeeded = true },
+                new ScriptInput("width", "number", "How many metres the picture covers.") { Default = "1", Min = 0.001 },
+                new ScriptInput("height", "number", "How many metres the picture covers.") { Default = "1", Min = 0.001 }
+            ], [new ScriptPin("result", "color")])
     ];
 
     public static ScriptOperationInfo? Find(string name)

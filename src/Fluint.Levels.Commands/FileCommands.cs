@@ -175,7 +175,7 @@ public sealed class FileRead(LevelWorkspace? workspace = null, IVirtualFileSyste
 [Command("file-write", "Writes a text file into the project: .level, .flow, .script, .prefab, .material, .json, .txt, .md or .csv. To change a level, level-edit is safer, and for a material material-set. " +
                        "What was there before goes to the trash.", Access = CommandAccess.Write)]
 public sealed class FileWrite(LevelWorkspace? workspace = null, IVirtualFileSystem? project = null, ILevelDocuments? documents = null, IMaterials? materials = null,
-    IFlowRunner? flows = null, IScriptRunner? scripts = null)
+    IFlowRunner? flows = null, IScriptRunner? scripts = null, IMaterialScripts? surfaces = null)
     : FileCommand<FileWrite.Arguments>(workspace, project)
 {
     private const int MostCharacters = 5_000_000;
@@ -235,6 +235,7 @@ public sealed class FileWrite(LevelWorkspace? workspace = null, IVirtualFileSyst
         if (MaterialFiles.NameOf(path) is { } material)
         {
             notes.AddRange(materials?.Find(material)?.Problems ?? []);
+            notes.AddRange(ProblemOf(path) == null ? (surfaces?.ProblemsOf(material) ?? []).Select(found => found.Message).Take(1) : []);
         }
         else if (MaterialFiles.IsMaterial(path))
         {

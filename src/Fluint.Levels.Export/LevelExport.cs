@@ -27,8 +27,10 @@ namespace Fluint.Levels.Export;
 /// <param name="library">Has the parts of materials. Null when no loaded module reads them.</param>
 /// <param name="images">Has their images. Null when no loaded module reads them.</param>
 /// <param name="prefabs">Makes sure that everything is grown.</param>
+/// <param name="scripts">Calculates the materials that are scripts. Null when no loaded module does.</param>
+/// <param name="renderer">Writes pictures of those.</param>
 public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries queries, IMaterialPalette palette, ModulePacket packet, IMaterials? library = null,
-    IMaterialImages? images = null, IPrefabs? prefabs = null)
+    IMaterialImages? images = null, IPrefabs? prefabs = null, IMaterialScripts? scripts = null, ILevelViewRenderer? renderer = null)
     : ILevelExport
 {
     public IReadOnlyList<LevelExportFormat> GetFormats()
@@ -66,6 +68,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             var problems = document.PrefabProblems().Where(item => options.IncludeHidden || !document.IsHidden(item.Copy))
                 .GroupBy(item => item.Problem).Select(group => $"{group.Count()} {(group.Count() == 1 ? "copy is" : "copies are")} not complete in the file. {group.Key}").ToList();
             problems.AddRange(scene.Materials.SelectMany(name => new[] { scene.Images.ContainsKey(name) ? null : images?.Load(name)?.Problem, scene.Normals.ContainsKey(name) ? null : images?.Load(name, MaterialImageKind.Normal)?.Problem }).OfType<string>().Distinct());
+            problems.AddRange(scene.Notes);
             return problems.Count > 0 ? result with { Warnings = [.. problems, .. result.Warnings] } : result;
         }
     }
@@ -80,6 +83,10 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
         var added = new HashSet<Entity>();
         var shared = new Dictionary<Solid, (Pose Texture, ExportMesh Mesh)>(ReferenceEqualityComparer.Instance);
         var skins = new Dictionary<(string, MaterialImageKind), (MaterialImage Image, MaterialImageFile File)?>();
+
+        // Scripts become pictures. A material that looks different on floors than on walls becomes several.
+        var drawing = scripts == null || renderer == null ? null : new ScriptPictures(scripts);
+        var drawn = new Dictionary<string, (string Of, ScriptPicture Picture)?>(StringComparer.Ordinal);
 
         // Objects outside of any group first, and the members of a group right after it.
         var children = document.Objects().ToLookup(document.GroupOf);
@@ -96,16 +103,62 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
 
         var materials = nodes.Where(node => node.Mesh != null).SelectMany(node => node.Mesh!.Polygons)
             .Select(polygon => polygon.Material).Distinct().Order(StringComparer.Ordinal).ToList();
-        var pictures = PicturesOf(Enum.GetValues<MaterialImageKind>().SelectMany(kind => materials.Where(name => SkinOf(name, kind) != null).Select(name => ((name, kind), SkinOf(name, kind)!.Value.File))));
+        var own = materials.Where(name => drawn.GetValueOrDefault(name) != null).SelectMany(name =>
+        {
+            var made = drawn[name]!.Value.Picture;
+            return new[] { (MaterialImageKind.Color, "", made.Color), (MaterialImageKind.Normal, "-bumps", made.Normals), ((MaterialImageKind)(-1), "-reflections", made.Reflections) }
+                .Where(one => one.Item3 != null).Select(one => ((name, one.Item1), new MaterialImageFile(name.Replace('/', '-') + one.Item2, ".png", renderer!.ToPng(one.Item3!))));
+        });
+        var pictures = PicturesOf(own.Concat(Enum.GetValues<MaterialImageKind>().SelectMany(kind => materials.Where(name => SkinOf(name, kind) != null).Select(name => ((name, kind), SkinOf(name, kind)!.Value.File)))));
+        var calculated = materials.Where(name => drawn.GetValueOrDefault(name) != null).ToDictionary(name => name, name => drawn[name]!.Value);
         return new ExportScene(nodes, materials)
         {
-            Colors = materials.ToDictionary(name => name, name => SkinOf(name) == null ? palette.ColorOf(document, name) : palette.TintOf(document, name)),
+            Colors = materials.ToDictionary(name => name, name => calculated.TryGetValue(name, out var made) ? palette.TintOf(document, made.Of) : SkinOf(name) == null ? palette.ColorOf(document, name) : palette.TintOf(document, name)),
             Images = PicturesOfKind(MaterialImageKind.Color),
             Normals = PicturesOfKind(MaterialImageKind.Normal),
-            Surfaces = materials.Select(name => library?.Find(name)).OfType<Material>().ToDictionary(material => material.Name, material => material.Surface),
-            Parts = materials.Select(name => library?.Find(name)).OfType<Material>().Where(material => material.Parts.Count > 0)
-                .ToDictionary(material => material.Name, material => material.Parts)
+            Reflections = PicturesOfKind((MaterialImageKind)(-1)),
+            Surfaces = materials.Select(name => (Name: name, Surface: calculated.TryGetValue(name, out var made) ? made.Picture.Surface : library?.Find(name)?.Surface)).Where(one => one.Surface != null)
+                .ToDictionary(one => one.Name, one => one.Surface!.Value),
+            Parts = materials.Select(name => (Name: name, library?.Find(calculated.TryGetValue(name, out var made) ? made.Of : name)?.Parts)).Where(one => one.Parts?.Count > 0)
+                .ToDictionary(one => one.Name, one => one.Parts!),
+            Notes = NotesOn()
         };
+
+        List<string> NotesOn()
+        {
+            var notes = new List<string>();
+            foreach (var (material, picture) in calculated.Values.DistinctBy(made => made.Of).OrderBy(made => made.Of, StringComparer.Ordinal))
+            {
+                var script = scripts!.Load(material)!.Shader;
+                notes.Add($"\"{material}\" is calculated by a script, which other programs cannot run. The file has pictures of {ScriptPictures.Size} x {ScriptPictures.Size} m of it instead, and they repeat."
+                          + (script.UsesTime ? " It does not move in them." : "") + (picture.Surface is { Glow: > 0 } or { Transparency: > 0 } ? " How much it glows and how see-through it is, is the same everywhere." : ""));
+            }
+
+            foreach (var material in materials.Where(name => library?.Find(name)?.Script != null && !calculated.ContainsKey(name)))
+            {
+                notes.Add($"\"{material}\" is calculated by a script that does not work, so the file has only its colour. material-check says what is wrong.");
+            }
+
+            return notes;
+        }
+
+        // What a face is called in the file, and where its corners are in the pictures.
+        (string Material, MaterialImage? Image) LookOf(string material, Vector3 normal)
+        {
+            if (drawing == null || library?.Find(material)?.Script == null)
+            {
+                return (material, ImageOf(material));
+            }
+
+            var way = drawing.WayOf(material, normal);
+            var name = $"{material} {ScriptPictures.Ways[way].Name}".TrimEnd();
+            if (!drawn.TryGetValue(name, out var made))
+            {
+                drawn.Add(name, made = drawing.Draw(material, way) is { } picture ? (material, picture) : null);
+            }
+
+            return made == null ? (material, null) : (name, new MaterialImage(name, ScriptPictures.Size, ScriptPictures.Size));
+        }
 
         Dictionary<string, ExportImage> PicturesOfKind(MaterialImageKind kind)
         {
@@ -141,7 +194,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
                 Layer = document.LayerOf(entity) is { } layer ? document.NameOf(layer) : null,
                 EntityClass = isEntity ? data.ClassName : null,
                 Properties = isEntity ? data.Properties : PropertyMap.Empty,
-                Mesh = content == null && document.TryGetSolid(entity, out var solid) ? BuildMesh(solid, pose, ImageOf) : null
+                Mesh = content == null && document.TryGetSolid(entity, out var solid) ? BuildMesh(solid, pose, LookOf) : null
             });
 
             var index = nodes.Count - 1;
@@ -189,7 +242,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
         {
             if (!shared.TryGetValue(solid, out var known) || known.Texture != texture)
             {
-                shared[solid] = known = (texture, BuildMesh(solid, texture, ImageOf));
+                shared[solid] = known = (texture, BuildMesh(solid, texture, LookOf));
             }
 
             return known.Mesh;
@@ -222,7 +275,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
         return images;
     }
 
-    private ExportMesh BuildMesh(Solid solid, Pose pose, Func<string, MaterialImage?> imageOf)
+    private ExportMesh BuildMesh(Solid solid, Pose pose, Func<string, Vector3, (string Material, MaterialImage? Image)> lookOf)
     {
         var polygons = new List<ExportPolygon>();
         foreach (var face in solid.Faces)
@@ -235,8 +288,8 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
             }
 
             var corners = solid.Corners(face);
-            var image = imageOf(face.Material);
-            polygons.Add(new ExportPolygon(face.Material, normal.ToVector3(),
+            var (material, image) = lookOf(face.Material, pose.DirectionToWorld(normal).ToVector3());
+            polygons.Add(new ExportPolygon(material, normal.ToVector3(),
                 [
                     .. corners.Select(corner =>
                     {

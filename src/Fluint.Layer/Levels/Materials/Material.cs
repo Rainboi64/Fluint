@@ -37,7 +37,25 @@ public sealed class Material
         get;
     }
 
-    public string Path => MaterialFiles.PathFor(Name);
+    /// <summary>Its file. A material that is only a script has none for its values, but a change makes one.</summary>
+    public string Path => IsOnlyScript ? MaterialFiles.ScriptFor(Name) : MaterialFiles.PathFor(Name);
+
+    /// <summary>
+    ///     The script that calculates what it looks like, or null: the one that <see cref="Surface" /> names, or else the one beside it
+    ///     with the same name, <c>materials/wood.script</c>. See <see cref="IMaterialScripts" />.
+    /// </summary>
+    public string? Script
+    {
+        get => string.IsNullOrEmpty(Surface.Script) ? field : Surface.Script;
+        init;
+    }
+
+    /// <summary>Whether there is a script with its name, but no file with values.</summary>
+    public bool IsOnlyScript
+    {
+        get;
+        init;
+    }
 
     /// <summary>Every part as JSON, by name, also those that no loaded module knows.</summary>
     public PropertyMap Parts

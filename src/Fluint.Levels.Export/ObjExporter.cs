@@ -124,6 +124,11 @@ public sealed class ObjExporter : ILevelExporter
             warnings.Add($"OBJ cannot hold a face with a hole in it, such as a wall around a doorway; {cut} {(cut == 1 ? "face was" : "faces were")} cut into triangles.");
         }
 
+        if (scene.Reflections.Count > 0)
+        {
+            warnings.Add($"OBJ cannot hold how rough and metallic a material is at each place, so these are the same everywhere: {string.Join(", ", scene.Reflections.Keys.Order(StringComparer.Ordinal))}. Use glb to keep it.");
+        }
+
         return new LevelExportResult(
             [
                 new LevelExportFile(options.Name + ".obj", Encoding.UTF8.GetBytes(text.ToString())),

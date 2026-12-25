@@ -8,6 +8,7 @@ using System;
 using System.Linq;
 using System.Text;
 using Fluint.Layer.Levels.Looks;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Editor.Map.Rendering;
 
@@ -21,6 +22,12 @@ internal static class LookShaders
 
     /// <summary>The image of a material, and that of its bumps.</summary>
     public const int Image = 4, Bumps = FirstInput + MostInputs;
+
+    /// <summary>The constant buffer for the settings of a material that is a script.</summary>
+    public const int Settings = 3;
+
+    /// <summary>The slots of the images that such a material looks into. It has no image of its own, and no pass that draws materials has as many inputs.</summary>
+    public static readonly int[] ScriptImages = [Image, Bumps, Bumps - 1, Bumps - 2];
 
     /// <summary>The shadows of the lamps, those of the sun in the whole level, and those of the sun near the camera.</summary>
     public const int LampShadows = Bumps + 1, AllShadows = Bumps + 2, NearShadows = Bumps + 3;
@@ -520,6 +527,40 @@ internal static class LookShaders
 
         """;
 
+    // Between what a script calculates and what a look asks for. Bumps are heights here, so how they lean follows from how the height changes
+    // from pixel to pixel (Mikkelsen).
+    private const string Calculated =
+        """
+        vec3 shown(vec3 light)
+        {
+            light = clamp(light, 0.0, 1.0);
+            return mix(light * 12.92, 1.055 * pow(max(light, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), light));
+        }
+
+        vec3 bent_by_height(float height)
+        {
+            vec3 right = dFdx(point);
+            vec3 down = dFdy(point);
+            vec3 a = cross(down, normal);
+            vec3 b = cross(normal, right);
+            float size = dot(right, a);
+            vec3 slope = (a * dFdx(height) + b * dFdy(height)) * (size < 0.0 ? -1.0 : 1.0);
+            return abs(size) < 1e-20 ? normal : normalize(abs(size) * normal - slope);
+        }
+
+        void calculate()
+        {
+            vec3 light;
+            float height;
+            script_surface(point, vec3(v_uv.x, -v_uv.y, 0.0), normal, frame_time, light, roughness, metalness, height, glow, transparency);
+            color *= shown(light);
+            roughness = clamp(roughness, 0.0, 1.0);
+            metalness = clamp(metalness, 0.0, 1.0);
+            glow = max(glow, 0.0);
+            transparency = clamp(transparency, 0.0, 1.0);
+
+        """;
+
     private const string Lines =
         """
         VARYING(0) in vec4 v_color;
@@ -545,7 +586,9 @@ internal static class LookShaders
         """;
 
     /// <summary>The whole pixel shader of a pass.</summary>
-    public static string PixelOf(LookPass pass)
+    /// <param name="pass">The pass.</param>
+    /// <param name="script">For the faces that this script calculates, instead of those with an image.</param>
+    public static string PixelOf(LookPass pass, ScriptShader? script = null)
     {
         if (pass.Inputs.Count > MostInputs || pass.Values.Count > MostValues || pass.Into.Count > MostTargets)
         {
@@ -565,13 +608,13 @@ internal static class LookShaders
 
         var (parts, start) = pass switch
         {
-            FacePass faces => (Faces + (faces.WithImages ? Bent : ""), "color = v_color.rgb; normal = v_normal; depth = v_depth; part = v_numbers.x; whole = v_numbers.y; point = world(pixel, depth);\n"
+            FacePass faces => (Faces + (script != null ? CalculatedBy(script) : faces.WithImages ? Bent : ""), "color = v_color.rgb; normal = v_normal; depth = v_depth; part = v_numbers.x; whole = v_numbers.y; point = world(pixel, depth);\n"
                                       + "roughness = v_values.x; metalness = v_values.y; glow = v_values.z; transparency = v_values.w; bent_normal = normal;\n"
-                                      + (faces.WithImages ? "color *= texture(u_image, v_uv).rgb; bent_normal = bent_by(texture(u_bumps, v_uv).rgb);\n" : "")),
+                                      + (script != null ? "calculate();\n" : faces.WithImages ? "color *= texture(u_image, v_uv).rgb; bent_normal = bent_by(texture(u_bumps, v_uv).rgb);\n" : "")),
             LinePass => (Lines, "color = v_color.rgb; strength = v_color.a; side = v_side; across = v_across; depth = v_depth; whole = v_whole; point = world(pixel - across * side, depth);\n"),
             _ => ("", "")
         };
-        if (pass is FacePass { WithImages: true })
+        if (pass is FacePass { WithImages: true } && script == null)
         {
             text.Append($"TEXTURE_2D({Image}, u_image);\nTEXTURE_2D({Bumps}, u_bumps);\n");
         }
@@ -584,5 +627,21 @@ internal static class LookShaders
         {
             return own.Length == 0 ? "" : "#line 1\n" + own;
         }
+    }
+
+    private static string CalculatedBy(ScriptShader script)
+    {
+        var text = new StringBuilder();
+        if (script.Settings.Length > 0)
+        {
+            text.Append($"UNIFORM_BLOCK({Settings}, ScriptConstants) {{ vec4 script_settings[{ScriptShader.MostSettings}]; }};\n");
+        }
+
+        for (var i = 0; i < script.Images.Length; i++)
+        {
+            text.Append($"TEXTURE_2D({ScriptImages[i]}, script_image{i});\n");
+        }
+
+        return text.Append(script.Text).Append('\n').Append(Calculated).Append(script.HasBumps ? "bent_normal = bent_by_height(height);\n}\n" : "}\n").ToString();
     }
 }

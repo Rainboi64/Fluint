@@ -1,0 +1,17 @@
+{"fluint_script":1,"about":"Steel that rusts in spots. The setting Rust says how much of it, from none to all."}
+{"variable":"Rust","type":"number","default":0.4,"setting":true,"min":0,"max":1,"about":"How much of it is rusty."}
+{"name":"bumps","box":"choose","set":{"no":0},"from":{"is":"is rusty","yes":"rough bumps"},"at":[1000,500]}
+{"name":"clean","box":"minus","from":{"a":"grain"},"set":{"b":0.5},"at":[600,700]}
+{"name":"color","box":"choose","set":{"no":"#a9adb0"},"from":{"is":"is rusty","yes":"rust color"},"at":[1000,0]}
+{"name":"edge","box":"plus","from":{"a":"spots","b":"torn"},"at":[600,200]}
+{"name":"grain","box":"noise","from":{"at":"point.at"},"set":{"size":0.02},"at":[200,600]}
+{"name":"is rusty","box":"less-than","from":{"a":"edge","b":"rust"},"at":[800,200]}
+{"name":"metalness","box":"choose","set":{"yes":0,"no":1},"from":{"is":"is rusty"},"at":[1000,400]}
+{"name":"point","box":"point","at":[0,200]}
+{"name":"rough bumps","box":"times","from":{"a":"grain"},"set":{"b":0.004},"at":[800,500]}
+{"name":"roughness","box":"choose","set":{"yes":0.9,"no":0.3},"from":{"is":"is rusty"},"at":[1000,200]}
+{"name":"rust","box":"get:Rust","at":[600,300]}
+{"name":"rust color","box":"mix","from":{"by":"grain"},"set":{"a":"#6b2f14","b":"#a8592a"},"at":[800,0]}
+{"name":"spots","box":"noise","from":{"at":"point.at"},"set":{"size":0.3},"at":[200,200]}
+{"name":"surface","box":"surface","from":{"bumps":"bumps","color":"color","metalness":"metalness","roughness":"roughness"},"at":[1300,200]}
+{"name":"torn","box":"times","from":{"a":"clean"},"set":{"b":0.15},"at":[800,700]}

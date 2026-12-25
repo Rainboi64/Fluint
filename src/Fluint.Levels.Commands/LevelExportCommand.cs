@@ -18,12 +18,12 @@ namespace Fluint.Levels.Commands;
     Access = CommandAccess.Write)]
 [CommandThread(CommandThread.Caller)]
 public sealed class LevelExportCommand(LevelWorkspace? workspace = null, ILevelExport? export = null, IVirtualFileSystem? project = null, IPrefabs? prefabs = null,
-    IMaterialImages? images = null, IMainThreadDispatcher? dispatcher = null)
+    IMaterialImages? images = null, IMainThreadDispatcher? dispatcher = null, IMaterialScripts? scripts = null)
     : LevelCommand<LevelExportCommand.Arguments>(workspace, prefabs)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        return WithImages(images, dispatcher, () => Export(arguments));
+        return WithImages(images, dispatcher, () => Export(arguments), scripts);
     }
 
     private CommandResult Export(Arguments arguments)

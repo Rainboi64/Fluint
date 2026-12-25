@@ -11,6 +11,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Levels.Rendering;
 
@@ -19,10 +20,11 @@ internal sealed record ScenePolygon(Double3[] Corners, int[] Triangles, Double3 
 
 /// <summary>The image on a polygon.</summary>
 /// <param name="Coordinates">The place in the image for each corner, in repeats.</param>
-internal sealed record SceneSkin(Texture Texture, Color Tint, (double U, double V)[] Coordinates);
+/// <param name="Script">Calculates the colour instead of a texture. Then the coordinates are metres.</param>
+internal sealed record SceneSkin(Texture? Texture, Color Tint, (double U, double V)[] Coordinates, ScriptLooks? Script = null);
 
 /// <summary>What a material looks like. The texture is null when it has no image, or it cannot be shown.</summary>
-internal sealed record SceneMaterial(Color Color, Color Tint, MaterialImage? Image = null, Texture? Texture = null);
+internal sealed record SceneMaterial(Color Color, Color Tint, MaterialImage? Image = null, Texture? Texture = null, ScriptLooks? Script = null);
 
 /// <summary>An edge between two faces. The normals are null where a face is missing.</summary>
 internal sealed record SceneEdge(Double3 A, Double3 B, Double3? Left, Double3? Right);
@@ -155,9 +157,9 @@ internal sealed class SceneModel
             normals.Add(face.Id, normal);
             var isCut = cut.Contains(face.Id);
             var material = materialOf(face.Material);
-            var skin = material.Texture == null || isCut ? null
+            var skin = (material.Texture == null && material.Script == null) || isCut ? null
                 : new SceneSkin(material.Texture, material.Tint, solid.Corners(face)
-                    .Select(corner => material.Image!.CoordinateAt(face.Mapping.Project(corner, solid.Normal(face), texturePose))).ToArray());
+                    .Select(corner => face.Mapping.Project(corner, solid.Normal(face), texturePose)).Select(at => material.Image?.CoordinateAt(at) ?? at).ToArray(), material.Script);
             Polygons.Add(new ScenePolygon(solid.Corners(face).Select(pose.ToWorld).ToArray(),
                 triangulator.Triangulate(solid, face), normal, material.Color, isCut, owner, skin));
         }

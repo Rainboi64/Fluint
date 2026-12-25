@@ -18,7 +18,29 @@ namespace Fluint.Editor.Map.Rendering;
 /// <param name="Image">Its image, or white.</param>
 /// <param name="Bumps">The image of its bumps, or a flat one.</param>
 /// <param name="Tint">The colour that the image is multiplied with.</param>
-internal readonly record struct MaterialTexture(TextureView Image, TextureView Bumps, Vector4 Tint);
+/// <param name="Script">What calculates it instead of an image, or null.</param>
+internal readonly record struct MaterialTexture(TextureView Image, TextureView Bumps, Vector4 Tint, DrawnScript? Script = null);
+
+/// <summary>A material that is a script, as it is drawn.</summary>
+/// <param name="Wanted">The newest version.</param>
+internal sealed class DrawnScript(MaterialScript wanted)
+{
+    public MaterialScript Wanted
+    {
+        get;
+        set;
+    } = wanted;
+
+    /// <summary>The last version that was really drawn. It stays until the shader of the newest one is ready.</summary>
+    public MaterialScript? Last
+    {
+        get;
+        set;
+    }
+
+    /// <summary>All versions that are still needed, the newest first.</summary>
+    public IEnumerable<MaterialScript> Versions => Last == null || ReferenceEquals(Last, Wanted) ? [Wanted] : [Wanted, Last];
+}
 
 /// <summary>The images of materials on the graphics card: those that the level shows, and no others.</summary>
 /// <remarks>As long as an image is not there, and when it cannot be read, its material has a white texture and its colour.</remarks>
@@ -34,12 +56,37 @@ internal sealed class MaterialTextures : IDisposable
     private readonly Dictionary<ImagePixels, ITexture> _textures = [];
     private readonly ITexture _flat;
     private readonly ITexture _white;
+    private readonly IMaterialScripts? _scripts;
 
-    public MaterialTextures(IGraphicsFactory factory, IMaterialPalette palette, IMaterialImages? images)
+    public MaterialTextures(IGraphicsFactory factory, IMaterialPalette palette, IMaterialImages? images, IMaterialScripts? scripts = null)
     {
-        (_factory, _palette, _images) = (factory, palette, images);
+        (_factory, _palette, _images, _scripts) = (factory, palette, images, scripts);
         _white = Create(new ImagePixels(1, 1, [255, 255, 255, 255]));
         _flat = Create(new ImagePixels(1, 1, [128, 128, 255, 255]));
+    }
+
+    /// <summary>
+    ///     What materials that are scripts have instead of an image: one of a metre by a metre. So whatever sorts faces by their image sorts those as
+    ///     well, and their places in it are metres.
+    /// </summary>
+    public static MaterialImage Calculated
+    {
+        get;
+    } = new("", 1, 1, null, null);
+
+    /// <summary>The scripts that something is drawn with.</summary>
+    public IEnumerable<DrawnScript> Scripts => _skins.Values.Select(skin => skin.Script).OfType<DrawnScript>();
+
+    /// <summary>What a material is on the whole when a script calculates it, or null.</summary>
+    public MaterialSurface? AverageOf(string material)
+    {
+        return _scripts?.Find(material)?.Average;
+    }
+
+    /// <summary>The picture at a path that a script looks into. White as long as it is not there.</summary>
+    public TextureView PictureOf(string path)
+    {
+        return (_images?.FindPicture(path).Pixels is { } pixels && _textures.TryGetValue(pixels, out var texture) ? texture : _white).View;
     }
 
     /// <summary>Another number whenever something is to be drawn differently.</summary>
@@ -55,7 +102,7 @@ internal sealed class MaterialTextures : IDisposable
     /// <summary>The image of a material, or that of its bumps when it has only that, or null when it has none and is drawn in its colour.</summary>
     public MaterialImage? ImageOf(string material)
     {
-        return material.Length == 0 ? null : _images?.Find(material) ?? _images?.Find(material, MaterialImageKind.Normal);
+        return material.Length == 0 ? null : _scripts?.Find(material) != null ? Calculated : _images?.Find(material) ?? _images?.Find(material, MaterialImageKind.Normal);
     }
 
     /// <summary>Follows the images, once per frame.</summary>
@@ -74,19 +121,33 @@ internal sealed class MaterialTextures : IDisposable
         foreach (var material in used.Where(_ => document != null))
         {
             var isNew = !_skins.TryGetValue(material, out var skin);
+            if (_scripts?.Find(material) is { } script)
+            {
+                var pictures = script.Shader.Images.Select((path, i) => Copied(_images?.FindPicture(path).Pixels, skin?.Pictures.ElementAtOrDefault(i))).ToArray();
+                if (isNew || isRecoloured || skin!.Script == null || !ReferenceEquals(skin.Script.Wanted, script) || !skin.Pictures.SequenceEqual(pictures))
+                {
+                    var drawn = skin?.Script ?? new DrawnScript(script);
+                    drawn.Wanted = script;
+                    _skins[material] = new Skin(null, null, Color(_palette.TintOf(document!, material)), drawn, pictures);
+                    Version++;
+                }
+
+                continue;
+            }
+
             var pixels = Copied(_images?.Find(material)?.Pixels, skin?.Pixels);
             var bumps = Copied(_images?.Find(material, MaterialImageKind.Normal)?.Pixels, skin?.Bumps);
-            if (isNew || isRecoloured || skin!.Pixels != pixels || skin.Bumps != bumps)
+            if (isNew || isRecoloured || skin!.Script != null || skin.Pixels != pixels || skin.Bumps != bumps)
             {
                 var color = pixels != null ? _palette.TintOf(document!, material) : _palette.ColorOf(document!, material);
-                _skins[material] = new Skin(pixels, bumps, new Vector4(color.R, color.G, color.B, 255) / 255f);
+                _skins[material] = new Skin(pixels, bumps, Color(color), null, []);
                 Version++;
             }
         }
 
         if (_textures.Count > 0)
         {
-            var shown = _skins.Values.SelectMany(skin => new[] { skin.Pixels, skin.Bumps }).OfType<ImagePixels>().ToHashSet();
+            var shown = _skins.Values.SelectMany(skin => skin.Pictures.Append(skin.Pixels).Append(skin.Bumps)).OfType<ImagePixels>().ToHashSet();
             foreach (var (pixels, texture) in _textures.Where(pair => !shown.Contains(pair.Key)).ToList())
             {
                 texture.Dispose();
@@ -95,6 +156,11 @@ internal sealed class MaterialTextures : IDisposable
         }
 
         return;
+
+        static Vector4 Color(MaterialColor color)
+        {
+            return new Vector4(color.R, color.G, color.B, 255) / 255f;
+        }
 
         ImagePixels? Copied(ImagePixels? pixels, ImagePixels? before)
         {
@@ -116,7 +182,7 @@ internal sealed class MaterialTextures : IDisposable
 
     public MaterialTexture Of(string material)
     {
-        return _skins.TryGetValue(material, out var skin) ? new MaterialTexture(ViewOf(skin.Pixels, _white), ViewOf(skin.Bumps, _flat), skin.Tint) : new MaterialTexture(_white.View, _flat.View, Vector4.One);
+        return _skins.TryGetValue(material, out var skin) ? new MaterialTexture(ViewOf(skin.Pixels, _white), ViewOf(skin.Bumps, _flat), skin.Tint, skin.Script) : new MaterialTexture(_white.View, _flat.View, Vector4.One);
 
         TextureView ViewOf(ImagePixels? pixels, ITexture other)
         {
@@ -143,5 +209,5 @@ internal sealed class MaterialTextures : IDisposable
         return texture;
     }
 
-    private sealed record Skin(ImagePixels? Pixels, ImagePixels? Bumps, Vector4 Tint);
+    private sealed record Skin(ImagePixels? Pixels, ImagePixels? Bumps, Vector4 Tint, DrawnScript? Script, ImagePixels?[] Pictures);
 }

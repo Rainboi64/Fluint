@@ -277,7 +277,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         {
             var material = _shapes.Materials[i];
             _hasImage.Add(material != null && ImageOf(material) != null);
-            var surface = (material == null ? null : library?.Find(material)?.Surface) ?? new MaterialSurface(null);
+            var surface = (material == null ? null : textures.AverageOf(material) ?? library?.Find(material)?.Surface) ?? new MaterialSurface(null);
             HasSeeThrough |= surface.Transparency > 0;
             looks[i * 2 + 1] = new Vector4(surface.Roughness, surface.Metalness, surface.Glow, surface.Transparency);
             looks[i * 2] = new Vector4(material == null ? Palette.Rgb(palette.Entity) : ColorOf(scene, palette, material), _hasImage[i] ? 1 : 0);

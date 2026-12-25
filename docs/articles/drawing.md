@@ -21,7 +21,7 @@ What a selection adds, a tint, an outline or a lit piece, is drawn from the same
 
 What a view shows of all this is up to its [look](view-looks.md), which can come from any module. `ViewFrame` writes down the passes that a look asks for, `LookPipelines` compiles their shaders, each once, and `MapRenderer.Record` carries them out: with the same blocks, the same culling and the same draw calls for every look. Then it draws the selection on top.
 
-Faces are drawn in two ways. Render sorts them by image. A look with a shader of its own gets all of them at once, with the number of the block in every corner.
+Faces are drawn in two ways. Render sorts them by image. A [material that is a script](materials.md#a-script-as-a-material) is sorted like one with an image of a metre by a metre, so it has the same blocks, culling and draw calls; only its pixel shader is another one (`LookPipelines.Of` with a `ScriptShader`), compiled beside the window and shared by all materials with the same script. A look with a shader of its own gets all of them at once, with the number of the block in every corner.
 
 ## Rules
 

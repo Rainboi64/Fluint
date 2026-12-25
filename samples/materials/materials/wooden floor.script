@@ -1,0 +1,35 @@
+{"fluint_script":1,"about":"Boards of wood without an image: rings, fibres and the gaps between the boards are all calculated."}
+{"variable":"Board","type":"number","default":0.16,"setting":true,"min":0.02,"max":2,"about":"How wide a board is, in metres."}
+{"variable":"Dark","type":"color","default":"#7d4f28","setting":true,"about":"The rings."}
+{"variable":"Light","type":"color","default":"#c79a63","setting":true,"about":"The wood between the rings."}
+{"name":"across","box":"minus","from":{"a":"boards","b":"board"},"at":[800,0]}
+{"name":"along","box":"times","set":{"b":0.09},"from":{"a":"on.east"},"at":[400,0]}
+{"name":"board","box":"round-down","from":{"a":"boards"},"at":[600,0]}
+{"name":"boards","box":"divided-by","from":{"a":"on.up","b":"width"},"at":[400,200]}
+{"name":"bumps","box":"choose","set":{"no":-0.003},"from":{"is":"in the board","yes":"height"},"at":[1600,0]}
+{"name":"color","box":"choose","set":{"no":"#1d120a"},"from":{"is":"in the board","yes":"wood"},"at":[2600,0]}
+{"name":"dark","box":"get:Dark","at":[0,0]}
+{"name":"darkness","box":"plus","from":{"a":"ring part","b":"fibres"},"at":[2200,0]}
+{"name":"fibre","box":"noise","set":{"size":0.0035},"from":{"at":"place of a fibre"},"at":[1200,0]}
+{"name":"fibres","box":"times","set":{"b":0.35},"from":{"a":"fibre"},"at":[1400,0]}
+{"name":"from the middle","box":"minus","set":{"b":0.5},"from":{"a":"across"},"at":[1000,0]}
+{"name":"height","box":"times","set":{"b":0.0006},"from":{"a":"fibre"},"at":[1400,200]}
+{"name":"in the board","box":"less-than","set":{"b":0.488},"from":{"a":"to the middle"},"at":[1400,400]}
+{"name":"light","box":"get:Light","at":[0,200]}
+{"name":"on","box":"parts-of-place","from":{"place":"point.on"},"at":[200,0]}
+{"name":"other wood","box":"times","set":{"b":7.31},"from":{"a":"board"},"at":[800,200]}
+{"name":"place in the tree","box":"place","from":{"east":"along","south":"other wood","up":"on.up"},"at":[1000,200]}
+{"name":"place of a fibre","box":"place","from":{"east":"thin","south":"other wood","up":"on.up"},"at":[1000,400]}
+{"name":"point","box":"point","at":[0,400]}
+{"name":"ring","box":"remainder","set":{"b":1},"from":{"a":"rings"},"at":[1600,200]}
+{"name":"ring part","box":"times","set":{"b":0.65},"from":{"a":"soft ring"},"at":[2000,0]}
+{"name":"rings","box":"times","set":{"b":9},"from":{"a":"wave"},"at":[1400,600]}
+{"name":"rough wood","box":"mix","set":{"a":0.42,"b":0.7},"from":{"by":"fibre"},"at":[1400,800]}
+{"name":"roughness","box":"choose","set":{"no":1},"from":{"is":"in the board","yes":"rough wood"},"at":[1600,400]}
+{"name":"soft ring","box":"power","set":{"b":2.5},"from":{"a":"ring"},"at":[1800,0]}
+{"name":"surface","box":"surface","from":{"bumps":"bumps","color":"color","roughness":"roughness"},"at":[2800,0]}
+{"name":"thin","box":"times","set":{"b":0.03},"from":{"a":"on.east"},"at":[400,400]}
+{"name":"to the middle","box":"absolute","from":{"a":"from the middle"},"at":[1200,200]}
+{"name":"wave","box":"noise","set":{"size":0.07},"from":{"at":"place in the tree"},"at":[1200,400]}
+{"name":"width","box":"get:Board","at":[0,600]}
+{"name":"wood","box":"mix","from":{"a":"light","b":"dark","by":"darkness"},"at":[2400,0]}

@@ -175,6 +175,12 @@ public static class ScriptKinds
     /// <summary>Where a function gives something back.</summary>
     public const string Return = "return";
 
+    /// <summary>Where a surface begins: see <see cref="ScriptSurfaces" />.</summary>
+    public const string Point = "point";
+
+    /// <summary>What a surface looks like, which is the end of it.</summary>
+    public const string Surface = "surface";
+
     /// <summary>The name of the variable that a box reads or changes, or null.</summary>
     public static string? VariableOf(string kind)
     {

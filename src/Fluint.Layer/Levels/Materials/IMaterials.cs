@@ -41,7 +41,7 @@ public interface IMaterials : IModule
         get;
     }
 
-    /// <summary>Every material that has a file, sorted by name.</summary>
+    /// <summary>Every material that has a file or is a script, sorted by name.</summary>
     IReadOnlyList<Material> All
     {
         get;
@@ -59,13 +59,17 @@ public interface IMaterials : IModule
         get;
     }
 
+    /// <summary>The same for one material, whether it has a file or not: with the settings of its script as the values of the part <c>settings</c>.</summary>
+    /// <returns>Without the part <c>settings</c> when it has no script.</returns>
+    IReadOnlyList<MaterialPartInfo> PartsOf(string name);
+
     /// <summary>The newest change that was made here, to tell the person at the screen and offer to take it back.</summary>
     MaterialChange? LastChange
     {
         get;
     }
 
-    /// <summary>The material for the name on a face, or null when it has no file.</summary>
+    /// <summary>The material for the name on a face, or null when it has no file and no script.</summary>
     Material? Find(string name);
 
     /// <summary>What is wrong with the materials that a level uses, in sentences.</summary>
@@ -81,11 +85,11 @@ public interface IMaterials : IModule
     /// <exception cref="LevelEditException">One of them exists, or a name or value is not allowed, and there is no list for that.</exception>
     MaterialChange? Make(IReadOnlyDictionary<string, IReadOnlyList<KeyValuePair<string, string>>> materials, string by, IList<string>? refused = null);
 
-    /// <summary>Changes values of a material, all or none.</summary>
+    /// <summary>Changes values of a material, all or none. One that is only a script gets a file for them.</summary>
     /// <param name="name">The material.</param>
     /// <param name="values">
     ///     <c>fire.burns</c> and what a person would type, such as <c>0.7</c>. An empty text takes an optional value away. The name
-    ///     of a part alone, with an empty text, adds the part with its defaults.
+    ///     of a part alone, with an empty text, adds the part with its defaults. A setting of its script is <c>settings.Rust</c>.
     /// </param>
     /// <param name="by">Who does it, for the message.</param>
     /// <returns>Null when nothing is different.</returns>
@@ -96,7 +100,7 @@ public interface IMaterials : IModule
     /// <exception cref="LevelEditException">It has no such part.</exception>
     MaterialChange RemovePart(string name, string part, string by);
 
-    /// <summary>Deletes the file of a material. Ask <see cref="ILevelLinks" /> first who uses it; this does not.</summary>
+    /// <summary>Deletes the file of a material, and the script that is the same material. Ask <see cref="ILevelLinks" /> first who uses it; this does not.</summary>
     /// <exception cref="LevelEditException">There is no such material.</exception>
     MaterialChange Delete(string name, string by);
 

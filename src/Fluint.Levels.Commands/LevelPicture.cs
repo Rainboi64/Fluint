@@ -22,11 +22,11 @@ namespace Fluint.Levels.Commands;
 [CommandThread(CommandThread.Caller)]
 public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRenderer? renderer = null,
     ILevelEditor? editor = null, IVirtualFileSystem? project = null, IPrefabs? prefabs = null,
-    IMaterialImages? images = null, IMainThreadDispatcher? dispatcher = null) : LevelCommand<LevelPicture.Arguments>(workspace, prefabs)
+    IMaterialImages? images = null, IMainThreadDispatcher? dispatcher = null, IMaterialScripts? scripts = null) : LevelCommand<LevelPicture.Arguments>(workspace, prefabs)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        return WithImages(images, dispatcher, () => Draw(arguments));
+        return WithImages(images, dispatcher, () => Draw(arguments), scripts);
     }
 
     private CommandResult Draw(Arguments arguments)

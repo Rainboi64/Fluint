@@ -20,7 +20,8 @@ namespace Fluint.Levels.Queries;
 ///     else gets one of many quiet colours, chosen by a <i>hash</i>: a number calculated from the letters.
 /// </remarks>
 /// <param name="materials">The files of materials. Null when no loaded module reads them.</param>
-public sealed class MaterialPalette(IMaterials? materials = null) : IMaterialPalette
+/// <param name="scripts">The materials that a script calculates. Null when no loaded module compiles them.</param>
+public sealed class MaterialPalette(IMaterials? materials = null, IMaterialScripts? scripts = null) : IMaterialPalette
 {
     private static readonly MaterialColor Unnamed = new(0xd2, 0xd2, 0xd0);
     private static readonly MaterialColor White = new(255, 255, 255);
@@ -35,12 +36,12 @@ public sealed class MaterialPalette(IMaterials? materials = null) : IMaterialPal
     public MaterialColor TintOf(LevelDocument document, string material)
     {
         ArgumentNullException.ThrowIfNull(document);
-        return Chosen(document, material) ?? White;
+        return document.ColorSetFor(material) ?? (scripts?.Find(material) != null ? null : materials?.Find(material)?.Surface.Color) ?? White;
     }
 
     private MaterialColor? Chosen(LevelDocument document, string material)
     {
-        return document.ColorSetFor(material) ?? materials?.Find(material)?.Surface.Color;
+        return document.ColorSetFor(material) ?? scripts?.Find(material)?.Average.Color ?? materials?.Find(material)?.Surface.Color;
     }
 
     public MaterialColor Guess(string material)

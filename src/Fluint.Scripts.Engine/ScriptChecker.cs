@@ -22,7 +22,7 @@ public sealed class ScriptChecker(ModulePacket packet) : IScriptChecker
     {
         // Arrays, because others keep this while the engine is replaced: the compiler gives [..] a type of the module it is in.
         return ScriptOperations.All.Select(operation => new ScriptBoxInfo(operation.Name, operation.About, operation.Inputs, operation.Outputs, operation.Then ?? [], operation.OnlyCalculates, false))
-            .Concat(_methods.Value.Values.Select(method => method.Info)).Select(info => info with
+            .Concat(ScriptSurfaces.Boxes).Concat(_methods.Value.Values.Select(method => method.Info)).Select(info => info with
             {
                 Inputs = info.Inputs.Select(input => input with { Choices = input.Choices?.ToArray() }).ToArray(), Outputs = info.Outputs.ToArray(), Then = info.Then.ToArray()
             }).OrderBy(info => info.Name, StringComparer.Ordinal).ToArray();

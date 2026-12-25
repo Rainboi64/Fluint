@@ -31,6 +31,8 @@ A face holds a name, as it always did. The name leads to exactly one file:
 | `wood` | `materials/wood.material` |
 | `roof/tiles` | `materials/roof/tiles.material` |
 
+| `rust` | or `materials/rust.script`, see [A script as a material](#a-script-as-a-material) |
+
 A `.material` file outside of `materials/` is not used. A name without a file is fine: most levels have no such files and stay valid without being changed. The same goes for a name that cannot be the name of a file, such as `what?`.
 
 A face is shown in the first of these that there is:
@@ -85,6 +87,83 @@ What says nothing is rough and no metal, so levels and materials from before loo
 
 **A name alone never makes metal.** `steel` without a file is a grey colour, as it has always been. That it reflects is said in one place only, the file. Otherwise a level would look different because of a word in it, and nobody could see why or change it.
 
+## A script as a material
+
+A material can be calculated instead of being an image: a [script](scripts.md) whose end is the box `surface`. Put it into `materials/`, and it is a material like every other one. It can be chosen, painted, checked and exported, and shows up in the Materials panel.
+
+| | |
+|---|---|
+| ![Rusty steel](images/script-materials/rusty-steel.png) `rusty steel` | ![Boards](images/script-materials/wooden-floor.png) `wooden floor` |
+| ![Moss on what faces up](images/script-materials/mossy-stone.png) `mossy stone` | ![Water](images/script-materials/water.png) `water`, which moves |
+
+All four are in `samples/materials/materials`, are made of boxes only, and use no image. Fluint itself knows nothing about rust or water.
+
+```json
+{"fluint_script":1,"about":"Red on top, blue on the sides."}
+{"variable":"Top","type":"color","default":"#c0392b","setting":true}
+{"name":"point","box":"point"}
+{"name":"way","box":"parts-of-place","from":{"place":"point.facing"}}
+{"name":"top","box":"get:Top"}
+{"name":"color","box":"mix","set":{"a":"#2c3e90"},"from":{"b":"top","by":"way.up"}}
+{"name":"surface","box":"surface","set":{"roughness":0.4},"from":{"color":"color"}}
+```
+
+**`point` is where it is asked**, once for every point that is seen:
+
+| Output | |
+|---|---|
+| `at` | the place in the level, in metres. The pattern goes on from one block to the next, but stays behind when the block moves |
+| `on` | the place on the face, in metres, turned and moved like an [image](levels.md#images-on-faces) on it. For what has to move along |
+| `facing` | the direction that the face looks in |
+| `time` | seconds. Only a material that uses it makes a view draw again and again, and only while it is seen |
+
+**`surface` is what it looks like there:** `color`, `roughness`, `metalness`, `glow` and `transparency` as in [How it reflects light](#how-it-reflects-light), and `bumps`, which is how far the point sticks out, in metres. Fluint works out the slopes itself. The box `image` looks into an image of the project.
+
+### Settings, and other parts
+
+A variable with `"setting":true` can be set for each material. They are in the part `settings`, in a `.material` file beside the script, together with parts of modules:
+
+```json
+{
+  "fluint_material": 1,
+  "settings": { "Rust": 0.7 },
+  "matter": { "density": 7850 }
+}
+```
+
+`material-set "rusty steel" settings.Rust=0.7` makes that file when it is not there. For the same script in another variant, name it: `material-make "old steel" surface.script="materials/rusty steel.script" settings.Rust=0.9`. All variants share one shader, so another setting shows at once and compiles nothing.
+
+`SurfaceSettings` is the contract for one object that wants other values than its material, also while a level plays. **Nothing uses it yet**; it is for scripts on objects.
+
+### When something is wrong
+
+The last version that worked stays on the screen, and the line at the bottom, `material-check` and `level-check` name the box. One that never worked is shown in its plain colour. A surface is refused when it
+
+- uses a box made in C#, because a graphics card can only do the maths of the language,
+- changes a variable of the whole script, or uses chance: the same point has to look the same each time (`noise` is the way to something irregular),
+- has lists, or a function that calls itself,
+- has more than 32 settings or 4 images.
+
+### Where it shows
+
+| | |
+|---|---|
+| Render | everything |
+| other looks | the colour that it has on the whole |
+| shadows | as for other materials: what can be looked through throws none |
+| `level-picture`, `material-picture` | the calculated colours, without bumps and reflections |
+| exports | images, see [In exports](#in-exports) |
+
+A script that is transparent somewhere is drawn with the transparent things, also where it is solid.
+
+### What it costs
+
+A view with 400 blocks and 100 materials on an M-series Mac: 0.3 ms of the processor for 100 materials with scripts, 0.4 to 0.9 ms for 100 with images, 0.1 ms for plain ones. The graphics card needs 0.2 to 0.3 ms more for a full view of 1800 × 1200. Materials with the same script differ only in a few numbers.
+
+Compiling happens beside the window, two at a time, and takes about 0.1 to 0.3 s for each script the first time; the driver remembers it afterwards. OpenGL cannot compile on another thread, so there it is one script in each frame, about 10 ms each. Without a script in the level nothing of this runs.
+
+Fine patterns are not smoothed far away, as an image is, so they can flicker there.
+
 ## How heavy it is
 
 The part `matter` has `density`, `friction` and `bounciness`, for [loose things](loose-things.md#how-heavy-how-smooth-how-bouncy) and what they fall on.
@@ -138,6 +217,8 @@ described.Parse("seconds", "12 s");                   // "12", from what a perso
 | `material-make wood surface.color=#a9774a` | makes a file; without a colour it gets the one the name has had so far |
 | `material-set wood fire.burns=0.7 surface.width=2` | changes values, all or none. `fire` alone adds the part, `surface.image=` takes an optional value away |
 | `material-remove-part wood fire` | |
+| `material-check rust` | whether it is right, and what is wrong with its script |
+| `material-picture rust` | draws it into `pictures/rust.png` |
 | `material-delete wood` | refused while a level or prefab uses it, unless `--break-links` |
 | `material-undo` | takes back the newest change, whoever made it |
 | `materials-from-level` | see above |
@@ -167,6 +248,8 @@ OBJ and glTF have the images, placed as in the 3D view, each picture once howeve
 
 glTF also has roughness, metalness, bumps, glow (above 1 with `KHR_materials_emissive_strength`) and transparency. OBJ has them under the names that Blender reads: `Pr`, `Pm`, `norm`, `Ke` and `d`. Nothing is read back. glTF has the sun and the lamps too, with `KHR_lights_punctual`; the default sun is not in it, because it is not in the level.
 
+Other programs cannot run a [script](#a-script-as-a-material), so it becomes images of 4 × 4 m with 1024 × 1024 pixels: colour, roughness and metalness, and bumps. They repeat without a seam. When a script looks different on floors, walls and ceilings, there are three materials: `moss`, `moss up` and `moss down`. What moves is shown at its first moment, and glow and transparency are the same everywhere, as they are on the whole. OBJ gets one number for roughness and one for metalness. The answer of the export says what was left out.
+
 In glTF each material with a file also has its parts as `extras`: `fluint_surface`, and the others under their own names. Unity, Godot and Blender hand those to scripts.
 
 ## Who does what
@@ -176,6 +259,7 @@ In glTF each material with a file also has its parts as `extras`: `fluint_surfac
 | `IMaterials` | reads, follows, changes, takes back (`Fluint.Levels.Editor`) |
 | `IMaterialPalette` | decides on the colour (`Fluint.Levels.Queries`) |
 | `IMaterialImages` | reads the images, keeps them small enough, follows the files (`Fluint.Levels.Rendering`) |
+| `IMaterialScripts` | the materials that are scripts: compiles them, keeps the last version that worked, calculates points in .NET (`Fluint.Scripts.Materials`) |
 | `ILevelLinks` | finds the levels and prefabs that use a file: a prefab, a material, or a folder (`Fluint.Levels.Editor`) |
 | `MaterialImageLibrary` | the images that were read, held by the host in `LevelWorkspace.MaterialImages`, so they stay when the module is replaced |
 | `MaterialLibrary` | what was read and the history, held by the host in `LevelWorkspace.Materials`. A `Registry` of its own has one entity for each material. It is `IsDerived`: when a module goes, its components are dropped and read again |
