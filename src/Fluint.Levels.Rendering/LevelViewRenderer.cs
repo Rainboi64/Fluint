@@ -132,10 +132,9 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
         {
             if (polygon.Triangles.Length > 0 && camera.Faces(polygon.Corners[0], polygon.Normal))
             {
-                var light = Light(polygon.Normal);
-                rasterizer.Fill(polygon, polygon.IsCut ? _ => Cut
-                    : options.View == LevelView.Perspective ? color => color.Shade(light)
-                    : color => color.Mix(Color.White, options.Section == null ? 0.55f : 0.25f));
+                rasterizer.Fill(polygon, polygon.IsCut ? (_, _) => Cut
+                    : options.View == LevelView.Perspective ? (color, normal) => color.Shade(Light(normal))
+                    : (color, _) => color.Mix(Color.White, options.Section == null ? 0.55f : 0.25f));
             }
         }
 
@@ -166,7 +165,7 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
         }
     }
 
-    // A line where the surface bends clearly, and along the outline. The facets of a round pillar get none.
+    // A line where the surface bends clearly, and along the outline. The facets of a round pillar get none, nor does a round edge.
     private static bool IsDrawn(SceneEdge edge, Camera camera, bool showHidden)
     {
         if (edge.Left is not { } left || edge.Right is not { } right)
@@ -176,7 +175,7 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
 
         var (facesLeft, facesRight) = (camera.Faces(edge.A, left), camera.Faces(edge.A, right));
         var bend = Double3.Dot(left, right);
-        return (facesLeft || facesRight || showHidden) && (bend < 0.85 || (facesLeft != facesRight && bend < 0.9999));
+        return (facesLeft || facesRight || showHidden) && ((bend < 0.85 && !edge.IsSoft) || (facesLeft != facesRight && bend < 0.9999));
     }
 
     // ---------------------------------------------------------------------------------------------------------
