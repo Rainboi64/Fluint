@@ -47,12 +47,12 @@ public sealed class WritingTests : IDisposable
         public async Task Agent()
         {
             _test.Release();
-            await _agent.WaitAsync(TimeSpan.FromSeconds(20));
+            await _agent.WaitAsync(Patient.Limit);
         }
 
         public Task Arrived()
         {
-            return _test.WaitAsync(TimeSpan.FromSeconds(20));
+            return _test.WaitAsync(Patient.Limit);
         }
 
         public void Go()

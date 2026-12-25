@@ -193,8 +193,7 @@ public sealed class BoxTests : IDisposable
         Assert.True(Box.IsOpen);
         Assert.Empty(_program.Script.Answers);
         await Program.Until(() => Look().All.Contains("Nothing in Fluint has this name."));
-        await Task.Delay(400);
-        Press(SearchKey.Enter);
+        Patient.Until(() => !Box.IsOpen, () => Press(SearchKey.Enter)); // Whoever presses again and again is asked once there was time to read it.
         await Answered();
         Assert.Equal("make the xylophone taller", Assert.Single(_program.Script.Answers).Question);
     }

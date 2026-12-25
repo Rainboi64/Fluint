@@ -43,6 +43,24 @@ internal sealed class MapDriver : IDisposable
         Frame();
     }
 
+    /// <summary>Thousands of boxes of one metre. They are copies of the first one, which is much quicker than an operation for each.</summary>
+    public static void Fill(ILevelEditor editor, LevelSession session, int count, Func<int, (string Name, Vector3 At)> box)
+    {
+        var result = editor.Edit(session, "fill", context =>
+        {
+            var (name, at) = box(0);
+            context.Do("create_box", new { Name = name, Min = at, Max = at + Vector3.One });
+            var first = context.Find(name);
+            var pose = context.Document.PoseOf(first);
+            for (var i = 1; i < count; i++)
+            {
+                var (own, there) = box(i);
+                context.Set(context.Copy(first, own), pose with { Position = pose.Position + there - at });
+            }
+        });
+        Assert.True(result.Ok, result.Error?.Message);
+    }
+
     public TestHost Host { get; }
 
     public MapController Map { get; }

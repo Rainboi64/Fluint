@@ -26,11 +26,8 @@ internal sealed class MachineHost : IDisposable
     {
         (_folder, _isOwner) = (before?._folder ?? Directory.CreateTempSubdirectory("fluint-machines-").FullName, before == null);
         Workspace = before?.Workspace ?? new LevelWorkspace(_folder);
-        Modules = ModulesManager.LoadManifest(Manifest.Value, configure: collection =>
-        {
-            collection.AddInstance<ILevelFileStore>(new LevelFileStore());
-            collection.AddInstance(Workspace);
-        });
+        // Modules that replace others have to be really new.
+        Modules = before == null ? LoadedOnce.LoadManifest(Manifest.Value, Configure) : ModulesManager.LoadManifest(Manifest.Value, configure: Configure);
         Packet = Modules.GenerateModulePacket(null);
         Level = before?.Level ?? Packet.GetSingleton<ILevelDocuments>().Create();
         if (before == null)
@@ -41,6 +38,12 @@ internal sealed class MachineHost : IDisposable
 
         Session = before?.Session ?? Level.OpenSession("tester", LevelUserKind.Agent);
         Session.Grid = Session.Grid with { Snap = false };
+
+        void Configure(ModuleCollection collection)
+        {
+            collection.AddInstance<ILevelFileStore>(new LevelFileStore());
+            collection.AddInstance(Workspace);
+        }
     }
 
     public LevelWorkspace Workspace { get; }

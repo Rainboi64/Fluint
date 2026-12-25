@@ -144,7 +144,7 @@ public sealed class WorkshopTests : IDisposable
     [InlineData("throw new InvalidOperationException(\"broken\");", "broken")]
     public void AModuleThatCrashesOrHangs_OnlyTakesTheTrialProcessWithIt(string code, string problem)
     {
-        Workshop.TrialTimeout = TimeSpan.FromSeconds(5);
+        Workshop.TrialTimeout = code.Contains("Sleep", StringComparison.Ordinal) ? TimeSpan.FromSeconds(5) : Patient.Limit;
         Workshop.Create(Module);
         Edit(CommandFile, "public override", $"public HelloWorldCommand() {{ {code} }}\n    public override");
 

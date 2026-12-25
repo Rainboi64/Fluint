@@ -5,6 +5,7 @@
 //
 
 using System.Text;
+using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
@@ -25,13 +26,15 @@ internal sealed class FlowHost : IDisposable
     private readonly string _folder = Directory.CreateTempSubdirectory("fluint-flows-").FullName;
 
     /// <param name="services">More modules, such as boxes that only a test has.</param>
-    public FlowHost(Action<ModuleCollection>? services = null)
+    /// <param name="limits">Those of the settings, for whoever does not say others.</param>
+    public FlowHost(Action<ModuleCollection>? services = null, PatientLimits? limits = null)
     {
         Workspace = new LevelWorkspace(_folder);
-        Modules = ModulesManager.LoadManifest(Manifest.Value, configure: collection =>
+        Modules = LoadedOnce.LoadManifest(Manifest.Value, configure: collection =>
         {
             collection.AddInstance<ILevelFileStore>(new LevelFileStore());
             collection.AddInstance(Workspace);
+            collection.AddInstance<IConfigurationManager>(limits ?? new PatientLimits());
             services?.Invoke(collection);
         });
         Packet = Modules.GenerateModulePacket(null);

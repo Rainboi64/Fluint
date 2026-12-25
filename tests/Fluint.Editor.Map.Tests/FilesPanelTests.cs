@@ -645,7 +645,7 @@ public sealed class FilesPanelTests : IDisposable
         var before = GC.GetAllocatedBytesForCurrentThread();
         var clock = Stopwatch.StartNew();
         _lab.Frame(60);
-        Assert.InRange(clock.Elapsed.TotalMilliseconds / 60, 0, 15);
+        Measured.Under(15, clock.Elapsed.TotalMilliseconds / 60, "a frame");
         // What is drawn is what can be seen. With all of them it would be megabytes.
         Assert.InRange((GC.GetAllocatedBytesForCurrentThread() - before) / 60, 0, 150_000);
     }

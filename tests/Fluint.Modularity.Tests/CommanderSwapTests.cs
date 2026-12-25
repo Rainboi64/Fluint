@@ -77,23 +77,27 @@ public class CommanderSwapTests
             services.AddModule(typeof(SlowSource));
         });
         using var finder = new Finder(lab.Packet, lab.Packet.Resolve<LevelWorkspace>());
+        SlowSource.Began.Reset();
         finder.Find("wall");
+        Assert.True(SlowSource.Began.Wait(Patient.Limit)); // One that has not begun would simply not begin.
         Assert.Throws<ModuleException>(() => finder.StopUsing([], TimeSpan.FromMilliseconds(50)));
 
         gate.Set();
-        Assert.Single(finder.FindNow("wall").Groups);
+        Assert.Single(FindAll(finder).Groups);
         using (finder.StopUsing([], Patient.Limit))
         {
             Assert.Empty(finder.Find("wall").Groups);
             Assert.False(finder.Find("wall").IsDone);
         }
 
-        Assert.Single(finder.FindNow("wall").Groups);
+        Assert.Single(FindAll(finder).Groups);
     }
 
     /// <summary>Does not listen when it is asked to stop.</summary>
     public sealed class SlowSource(ManualResetEventSlim gate) : IFindSource
     {
+        public static readonly ManualResetEventSlim Began = new();
+
         public string Id => "slow";
 
         public string Title => "Slow";
@@ -110,6 +114,7 @@ public class CommanderSwapTests
 
         private System.Collections.Generic.IReadOnlyList<Found> Search(FindRequest request)
         {
+            Began.Set();
             gate.Wait(Patient.Limit);
             return [new Found("wall", "wall", 1)];
         }
@@ -128,17 +133,25 @@ public class CommanderSwapTests
         return lab.Packet.GetInstances<IEditorPanel>().OfType<IPanelOverlay>().OfType<CommanderBox>().Single().IsOpen;
     }
 
+    // FindNow gives up after a second.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static FindResults FindAll(IFinder finder)
+    {
+        Patient.Until(() => finder.FindNow("wall").IsDone);
+        return finder.FindNow("wall");
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static string? Find(Lab lab)
     {
-        return lab.Packet.GetSingleton<IFinder>().FindNow("wall").Groups.Where(group => group.Title == "Test").SelectMany(group => group.Items).SingleOrDefault()?.Item.Title;
+        return FindAll(lab.Packet.GetSingleton<IFinder>()).Groups.Where(group => group.Title == "Test").SelectMany(group => group.Items).SingleOrDefault()?.Item.Title;
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static string Choose(Lab lab)
     {
         var finder = lab.Packet.GetSingleton<IFinder>();
-        var found = finder.FindNow("wall").Groups.Single(group => group.Title == "Test").Items.Single();
+        var found = FindAll(finder).Groups.Single(group => group.Title == "Test").Items.Single();
         return finder.Choose(found, new FoundChoice(CommandCaller.Console, new System.Collections.Generic.Dictionary<string, string>())).Result.Text;
     }
 }

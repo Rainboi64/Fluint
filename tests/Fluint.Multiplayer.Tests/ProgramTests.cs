@@ -80,7 +80,7 @@ public sealed class ProgramTests(ITestOutputHelper output) : IDisposable
 
         times.Sort();
         output.WriteLine($"median {times[25]:0.0} ms, worst {times[^1]:0.0} ms");
-        Assert.True(times[25] < 250);
+        Measured.Under(250, times[25], "until a change arrives");
     }
 
     [Fact]

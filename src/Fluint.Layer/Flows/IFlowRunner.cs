@@ -257,6 +257,13 @@ public sealed class FlowLimits : IConfiguration
         set;
     } = 30;
 
+    /// <summary>How long it may grow when somebody only looks whether it grows at all.</summary>
+    public double SecondsToTry
+    {
+        get;
+        set;
+    } = 3;
+
     /// <summary>In how many steps it may grow. This is what ends a flow that goes around in a circle.</summary>
     public int StepsToGrow
     {
@@ -294,7 +301,7 @@ public sealed class FlowLimits : IConfiguration
             Cores = limits.Cores, Boxes = Math.Max(1, limits.Boxes), Cells = Math.Max(1, limits.Cells), Depth = Math.Max(1, limits.Depth),
             MadeObjects = Math.Max(0, limits.MadeObjects), SecondsPerTick = limits.SecondsPerTick > 0 ? limits.SecondsPerTick : 10,
             ThingsPerWire = Math.Max(1, limits.ThingsPerWire), WaitingThings = Math.Max(1, limits.WaitingThings),
-            Pieces = Math.Max(1, limits.Pieces), SecondsToGrow = limits.SecondsToGrow > 0 ? limits.SecondsToGrow : 30, StepsToGrow = Math.Max(1, limits.StepsToGrow),
+            Pieces = Math.Max(1, limits.Pieces), SecondsToGrow = limits.SecondsToGrow > 0 ? limits.SecondsToGrow : 30, SecondsToTry = limits.SecondsToTry > 0 ? limits.SecondsToTry : 3, StepsToGrow = Math.Max(1, limits.StepsToGrow),
             StepsPerRun = Math.Max(1, limits.StepsPerRun), Calls = Math.Clamp(limits.Calls, 1, 10_000)
         };
     }

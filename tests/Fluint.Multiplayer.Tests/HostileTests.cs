@@ -281,16 +281,31 @@ public sealed class HostileTests : IDisposable
     [Fact]
     public void SendingFastMakesTheSenderWait()
     {
-        var allowance = new Connection.Allowance();
+        var clock = new StoppedClock();
+        var allowance = new Connection.Allowance(clock);
         var wait = TimeSpan.Zero;
         for (var i = 0; i < Limits.MessagesPerSecond * 3; i++)
         {
             wait = allowance.Use(10);
         }
 
-        Assert.InRange(wait.TotalSeconds, 1.5, 2.1);
-        Assert.Equal(TimeSpan.Zero, new Connection.Allowance().Use(1000));
-        Assert.True(new Connection.Allowance().Use(Limits.BytesPerSecond * 3) > TimeSpan.FromSeconds(1.9));
+        Assert.Equal(2, wait.TotalSeconds, 6);
+        clock.Seconds = 2; // Whoever has waited may go on.
+        Assert.Equal(1.0 / Limits.MessagesPerSecond, allowance.Use(10).TotalSeconds, 6);
+        Assert.Equal(TimeSpan.Zero, new Connection.Allowance(clock).Use(1000));
+        Assert.Equal(2, new Connection.Allowance(clock).Use(Limits.BytesPerSecond * 3).TotalSeconds, 6);
+    }
+
+    private sealed class StoppedClock : TimeProvider
+    {
+        public long Seconds { get; set; }
+
+        public override long TimestampFrequency => 1;
+
+        public override long GetTimestamp()
+        {
+            return Seconds;
+        }
     }
 
     [Fact]

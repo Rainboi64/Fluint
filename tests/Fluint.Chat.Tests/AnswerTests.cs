@@ -158,7 +158,7 @@ public sealed class AnswerTests : IDisposable
 
         mayGoOn.Set();
         Assert.IsAssignableFrom<OperationCanceledException>(await after.Task);
-        await Task.Delay(50);
+        _program.Do(() => true); // Whatever it has left for the main thread is done by now.
         Assert.Equal("before", _program.Text(id));
         Assert.Empty(_program.Names());
         Assert.Empty(_program.Below<ToolCall>(id));
