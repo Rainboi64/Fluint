@@ -85,8 +85,10 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
     public string Hint(IMapContext context)
     {
         var keys = MapKeys.Of(context);
-        return _amount?.Hint is { } hint
-            ? $"{hint}   " + texts.Text("follow.hint.keys", "Shift: finer   {0}: no snapping   Click or {1}: done   Right click or {2}: take it back",
+        return _amount?.Counts is { IsOn: true } counts
+            ? $"{counts.Hint(context)}   " + texts.Text("follow.hint.end", "Click or {0}: done   Right click or {1}: take it back", keys.NameOf(MapKeys.Build), keys.NameOf(MapKeys.Cancel))
+            : _amount?.Hint is { } hint
+            ? $"{hint}   {(_amount.Counts is { } off ? off.Hint(context) + "   " : "")}" + texts.Text("follow.hint.keys", "Shift: finer   {0}: no snapping   Click or {1}: done   Right click or {2}: take it back",
                 MapKeys.Command, keys.NameOf(MapKeys.Build), keys.NameOf(MapKeys.Cancel))
             : _amount != null
             ? texts.Text("follow.hint.amount", "Scroll: more or less, with Shift finer   Digits: exact amount, - for the other way   {0}: no snapping   Click or {1}: done   Right click or {2}: take it back",
@@ -197,10 +199,16 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
             }
         }
 
-        _typed.Take(input);
-        if (context.Scroll != 0)
+        // The number that was typed stays while something else is counted.
+        var counts = _amount?.Counts;
+        counts?.Update(context, input);
+        if (counts?.IsOn != true)
         {
-            Scroll(context, input);
+            _typed.Take(input);
+            if (context.Scroll != 0)
+            {
+                Scroll(context, input);
+            }
         }
 
         Apply(context, input.Pointer);
@@ -238,12 +246,13 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
             painter.Line(from, to, ThemeColor.Accent, 2);
         }
 
+        _amount?.Counts?.Draw(context, painter);
         if (painter.View.Id == View)
         {
             var at = _amount != null ? _last + new Vector2(0, 34) : painter.View.IsFlat
                 ? BoxHandles.Rectangle(painter.View, box).Max + new Vector2(0, 42)
                 : painter.View.ToScreen(box.Center) + new Vector2(0, 110);
-            painter.Label(at, _progress, _axis is { } axis ? SpatialGizmo.ColorOf(axis) : ThemeColor.Accent);
+            painter.Label(at, _amount?.Counts is { IsOn: true } counts ? counts.Text : _progress, _axis is { } axis ? SpatialGizmo.ColorOf(axis) : ThemeColor.Accent);
         }
     }
 
@@ -327,7 +336,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
 
     private static float Limited(MapAmount of, float amount)
     {
-        return Math.Min(Math.Max(amount, of.Least ?? (of.Along == null ? 0 : float.MinValue)), of.Most ?? float.MaxValue);
+        return Math.Min(Math.Max(amount, of.Least?.Invoke() ?? (of.Along == null ? 0 : float.MinValue)), of.Most ?? float.MaxValue);
     }
 
     private void Apply(IMapContext context, Vector2 pointer)

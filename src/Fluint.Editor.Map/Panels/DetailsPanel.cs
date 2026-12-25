@@ -16,6 +16,7 @@ using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
@@ -159,6 +160,11 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             }
         }
 
+        if (builder.CountsOf(map) is { } counts)
+        {
+            DrawCounts(ui, map, builder, counts);
+        }
+
         var material = state.Material;
         if (ui.Choice("material", ref material, MaterialMenu.NamesIn(map), Text("details.material", "Material"), true, Text("details.none", "None")))
         {
@@ -201,6 +207,15 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         if (ui.Button("discard", Text("details.discard", "Discard"), hint: map.Keys.NameOf(MapKeys.Cancel)))
         {
             map.ActiveTool?.Cancel(map);
+        }
+    }
+
+    private void DrawCounts(IPanelUi ui, MapController map, IShapeBuilder builder, BlockCounts counts)
+    {
+        if (counts.Corners is { } corners && ui.Number("corners", ref corners, 1, EvenOutline.Most, Text("details.corners", "Corners"),
+                Text("details.corners.hint", "3 is a triangle, 6 a hexagon. 1 is round, 2 a lens. {0} while drawing: scroll to change it.", map.Keys.NameOf(MapKeys.Counts)), 1))
+        {
+            builder.Change(map, counts with { Corners = corners });
         }
     }
 

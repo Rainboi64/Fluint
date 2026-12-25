@@ -80,6 +80,9 @@ public sealed class MapKeys
     /// <summary>While the selection follows the mouse: along or around this axis only.</summary>
     public const string AxisX = "map.axis.x", AxisY = "map.axis.y", AxisZ = "map.axis.z";
 
+    /// <summary>While a block is drawn, pulled or just built: scrolling and digits say how many corners it has. Once more: back.</summary>
+    public const string Counts = "map.counts";
+
     public const string NudgeLeft = "map.nudge.left", NudgeRight = "map.nudge.right", NudgeUp = "map.nudge.up",
         NudgeDown = "map.nudge.down", NudgeCloser = "map.nudge.closer", NudgeAway = "map.nudge.away";
 
@@ -116,7 +119,7 @@ public sealed class MapKeys
         (GridSmaller, [Key.LeftBracket], []), (GridLarger, [Key.RightBracket], []), (Snap, [Key.LeftShift, Key.Tab], []),
         (Move, [Key.G], []), (Rotate, [Key.R], []), (Scale, [Key.S], []),
         (ArrowsMove, [Key.LeftShift, Key.G], []), (ArrowsRotate, [Key.LeftShift, Key.R], []), (ArrowsResize, [Key.LeftShift, Key.S], []),
-        (AxisX, [Key.X], []), (AxisY, [Key.Y], []), (AxisZ, [Key.Z], []),
+        (AxisX, [Key.X], []), (AxisY, [Key.Y], []), (AxisZ, [Key.Z], []), (Counts, [Key.N], []),
         (NudgeLeft, [Key.Left], []), (NudgeRight, [Key.Right], []), (NudgeUp, [Key.Up], []), (NudgeDown, [Key.Down], []),
         (NudgeCloser, [Key.PageUp], []), (NudgeAway, [Key.PageDown], []),
         (FlyForward, [Key.W], []), (FlyBack, [Key.S], []), (FlyLeft, [Key.A], []), (FlyRight, [Key.D], []),
