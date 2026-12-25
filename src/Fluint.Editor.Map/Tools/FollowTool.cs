@@ -146,7 +146,7 @@ public sealed class FollowTool(ILocalizationManager? texts = null) : OutlineTool
 
         input.ConsumeMouse();
         var plane = SketchPlane.Under(context, input.Pointer);
-        if (LineDrawing.FirstPoint(context, plane, input.Pointer) is { } first)
+        if (plane.FirstPoint(context, input.Pointer, true) is { } first)
         {
             BeginLines(context, plane, first, input.Pointer);
         }

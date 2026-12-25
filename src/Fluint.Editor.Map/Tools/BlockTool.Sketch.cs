@@ -123,37 +123,10 @@ public sealed partial class BlockTool
                 keys.NameOf(MapKeys.Build), MapKeys.Command, keys.NameOf(MapKeys.Cancel));
     }
 
-    /// <param name="marks">Whether to mark what the point has caught. Not when it is the place where the button went down.</param>
-    private static Vector2? FirstPoint(IMapContext context, SketchPlane plane, Vector2 pointer, bool marks = false)
-    {
-        if (CatchOn(context, plane, pointer) is { } caught)
-        {
-            context.Caught = marks ? caught : context.Caught;
-            return plane.ToPlane(caught.Point);
-        }
-
-        if (plane.At(context.View, pointer) is not { } at)
-        {
-            return null;
-        }
-
-        // On a face that is not on the grid, its corners are what one wants to begin at.
-        var corner = plane.Corners.Where(_ => context.GridStep > 0).Select(point => (Vector2?)point)
-            .MinBy(point => Vector2.Distance(context.View.ToScreen(plane.ToWorld(point!.Value)), pointer));
-        return corner is { } near && Vector2.Distance(context.View.ToScreen(plane.ToWorld(near)), pointer) <= DoubleClickReach ? near : SketchPlane.Snap(at, context.GridStep);
-    }
-
-    /// <summary>What the mouse catches in the plane that is drawn on.</summary>
-    /// <param name="from">Where the line begins that is being drawn.</param>
-    private static MapCatch? CatchOn(IMapContext context, SketchPlane plane, Vector2 pointer, Vector2? from = null)
-    {
-        return context.Catch(pointer, new CatchOptions { Plane = (plane.Origin, plane.Normal), From = from is { } start ? plane.ToWorld(start) : null });
-    }
-
     private void BeginSketch(IMapContext context)
     {
         var plane = _plane ?? SketchPlane.Under(context, _pressed);
-        var first = FirstPoint(context, plane, _pressed);
+        var first = plane.FirstPoint(context, _pressed);
         Finish(context);
         if (first is not { } start)
         {
@@ -203,7 +176,7 @@ public sealed partial class BlockTool
         if (isHere)
         {
             _pointer = input.Pointer;
-            context.Caught = sketch.Follow(context.View, input.Pointer, context.GridStep, input.Raw.IsCommandHeld(), _length.Value, CatchOn(context, sketch.Plane, input.Pointer, sketch.Last));
+            context.Caught = sketch.Follow(context.View, input.Pointer, context.GridStep, input.Raw.IsCommandHeld(), _length.Value, sketch.Plane.Catch(context, input.Pointer, sketch.Last));
             sketch.Bend += context.Scroll * Snapping.ScrollStep(context, input.Raw.IsShiftHeld()) / 2;
         }
 
@@ -370,12 +343,12 @@ public sealed partial class BlockTool
 
     private void DrawOnPlane(IMapContext context, InputFrame input)
     {
-        if (FirstPoint(context, _plane!, _pressed) is not { } from || _plane!.At(context.View, input.Pointer) is not { } at)
+        if (_plane!.FirstPoint(context, _pressed) is not { } from || _plane!.At(context.View, input.Pointer) is not { } at)
         {
             return;
         }
 
-        context.Caught = CatchOn(context, _plane, input.Pointer);
+        context.Caught = _plane.Catch(context, input.Pointer);
         var to = context.Caught is { } caught ? _plane.ToPlane(caught.Point) : SketchPlane.Snap(at, context.GridStep);
         var least = context.GridStep > 0 ? context.GridStep * 0.5f : 0.01f;
         _pointer = input.Pointer;

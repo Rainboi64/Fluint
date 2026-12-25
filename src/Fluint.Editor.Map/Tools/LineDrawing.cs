@@ -79,19 +79,6 @@ internal sealed class LineDrawing
 
     private bool Closes => _isAtStart || (_legs.Count == 1 && _legs[0].Closes);
 
-    /// <summary>The point to begin at: a corner of what it is drawn on when one is near, or a place on the grid. Null above the horizon.</summary>
-    public static Vector2? FirstPoint(IMapContext context, SketchPlane plane, Vector2 pointer)
-    {
-        if (plane.At(context.View, pointer) is not { } at)
-        {
-            return null;
-        }
-
-        var corner = plane.Corners.Where(_ => context.GridStep > 0).Select(point => (Vector2?)point)
-            .MinBy(point => Vector2.Distance(context.View.ToScreen(plane.ToWorld(point!.Value)), pointer));
-        return corner is { } near && Vector2.Distance(context.View.ToScreen(plane.ToWorld(near)), pointer) <= DoubleClickReach ? near : SketchPlane.Snap(at, context.GridStep);
-    }
-
     /// <summary>The points in the world, those of bends too.</summary>
     /// <param name="withNext">Also the line that follows the mouse.</param>
     public ImmutableArray<Vector3> Points(bool withNext)
@@ -255,7 +242,12 @@ internal sealed class LineDrawing
             pointer = view.TryToScreen(last + ((LevelAxis)axis).ToVector() * by, out var there) ? there : pointer;
         }
 
-        leg.Follow(view, pointer, context.GridStep, input.Raw.IsCommandHeld(), _length.Value);
+        // At the first point the shape closes, whatever else is there.
+        var caught = _isAtStart ? null : _axis is { } only
+            // It stays on the axis, and goes as far as the point that is caught.
+            ? context.Catch(input.Pointer, new CatchOptions { Line = (leg.Plane.ToWorld(leg.Last), ((LevelAxis)only).ToVector()), PointsOnly = true })
+            : leg.Plane.Catch(context, pointer, leg.Last);
+        context.Caught = leg.Follow(view, pointer, context.GridStep, input.Raw.IsCommandHeld(), _length.Value, caught);
         leg.Bend += context.Scroll * Snapping.ScrollStep(context, input.Raw.IsShiftHeld()) / 2;
     }
 

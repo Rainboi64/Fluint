@@ -225,20 +225,11 @@ public sealed class DimensionTests : IDisposable
         _host.Do("""{"op": "create_guide", "name": "line", "at": [100, 0, 0], "along": [0, 1, 0]}""");
         Assert.Equal(new Vector3(2, 1, 3), _host.Level.Bounds()!.Value.Max);
 
-        var documents = _host.Packet.GetSingleton<ILevelDocuments>();
-        var path = Path.Combine(Path.GetTempPath(), $"fluint-measure-{Guid.NewGuid():N}.level");
-        try
-        {
-            documents.Save(_host.Level, path);
-            var opened = documents.Open(path);
-            opened.Registry.TryGet<Dimension>(Assert.Single(opened.FindByName("measure")), out var dimension);
-            Assert.Equal(_host.Dimension(), dimension);
-            opened.Registry.TryGet<Guide>(Assert.Single(opened.FindByName("line")), out var guide);
-            Assert.False(guide.IsPlane);
-        }
-        finally
-        {
-            File.Delete(path);
-        }
+        _host.Packet.GetSingleton<ILevelDocuments>().Save(_host.Level, "measure.level");
+        var opened = _host.Packet.GetSingleton<ILevelDocuments>().Open("measure.level");
+        opened.Registry.TryGet<Dimension>(Assert.Single(opened.FindByName("measure")), out var dimension);
+        Assert.Equal(_host.Dimension(), dimension);
+        opened.Registry.TryGet<Guide>(Assert.Single(opened.FindByName("line")), out var guide);
+        Assert.False(guide.IsPlane);
     }
 }

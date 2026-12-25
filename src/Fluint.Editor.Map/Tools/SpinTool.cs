@@ -125,11 +125,11 @@ public sealed class SpinTool(ILocalizationManager? texts = null) : OutlineTool(t
         {
             _hover = source.Lines().Select(line => (Line: line, Away: Away(view, input.Pointer, line))).Where(line => line.Away <= Reach)
                 .OrderBy(line => line.Away).Select(line => ((Vector3, Vector3)?)line.Line).FirstOrDefault();
-            _dot = _hover == null && LineDrawing.FirstPoint(context, source.Plane, input.Pointer) is { } first ? source.Plane.ToWorld(first) : null;
+            _dot = _hover == null && source.Plane.FirstPoint(context, input.Pointer, true) is { } first ? source.Plane.ToWorld(first) : null;
         }
         else
         {
-            _line.Follow(view, input.Pointer, context.GridStep, input.Raw.IsCommandHeld(), null);
+            context.Caught = _line.Follow(view, input.Pointer, context.GridStep, input.Raw.IsCommandHeld(), null, _line.Plane.Catch(context, input.Pointer, _line.Last));
             _dot = source.Plane.ToWorld(_line.Aim);
             _hover = Vector2.Distance(_line.Start, _line.Aim) > 1e-3f ? (source.Plane.ToWorld(_line.Start), _dot.Value) : null;
         }

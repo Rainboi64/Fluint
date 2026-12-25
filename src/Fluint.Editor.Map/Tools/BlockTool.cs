@@ -503,7 +503,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
 
         if (context.HasPointer && input.MouseAvailable && _hotHandle == null && _hotPart == null && SketchPlane.Under(context, input.Pointer) is var plane)
         {
-            _dot = FirstPoint(context, plane, input.Pointer, true) is { } first ? plane.ToWorld(first) : null;
+            _dot = plane.FirstPoint(context, input.Pointer, true) is { } first ? plane.ToWorld(first) : null;
             _isOverBlock = plane.Block != StableId.None;
         }
     }
