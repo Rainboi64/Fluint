@@ -57,6 +57,12 @@ internal static class ObjectMapping
                 context.Place(entity, place, objects);
                 context.Set(entity, link.WithFactor(factor));
             }
+            else if (registry.TryGet<Repeat>(entity, out var repeat))
+            {
+                var (frame, numbers) = Repeats.Map(pose, repeat, map, mirrors);
+                context.Set(entity, frame);
+                context.Set(entity, numbers);
+            }
             else if (registry.Has<Joint>(entity))
             {
                 MapJoint(context, entity, pose, map, mirrors);
@@ -70,6 +76,27 @@ internal static class ObjectMapping
             else
             {
                 context.Place(entity, pose with { Position = map(pose.Position).ToVector3() }, objects);
+            }
+        }
+
+        ends.Keep();
+    }
+
+    /// <summary>Moves objects as a whole, and what lies on them along with them, also what is otherwise fixed to the world.</summary>
+    public static void MoveWithTextures(this IEditContext context, IReadOnlyList<Entity> objects, Func<Double3, Double3> map, Func<Pose, Pose> place)
+    {
+        var document = context.Document;
+        var ends = new JointEnds(context, objects, map);
+        foreach (var entity in objects)
+        {
+            var before = document.PoseOf(entity);
+            var now = place(before);
+            context.Place(entity, now, objects);
+
+            // While it moved, its texture moved along.
+            if (now != before && document.Registry.TryGet<SolidShape>(entity, out var shape))
+            {
+                context.Set(entity, new SolidShape(shape.Solid.KeepTextures(before, now)));
             }
         }
 

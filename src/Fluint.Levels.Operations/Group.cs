@@ -84,7 +84,7 @@ public sealed class Ungroup : LevelOperation<UngroupRequest>
     public override string Name => "ungroup";
 
     public override string Description =>
-        "Removes groups and keeps their members, which move to the group around it or to the top level.";
+        "Removes groups and keeps their members, which move to the group around it or to the top level. Of a repeat only the first stays; make_plain keeps all.";
 
     protected override void Execute(UngroupRequest request, IEditContext context)
     {
@@ -96,7 +96,7 @@ public sealed class Ungroup : LevelOperation<UngroupRequest>
                 throw LevelPrefabs.RefuseInside(document, group);
             }
 
-            if (document.KindOf(group) != LevelObjectKind.Group)
+            if (document.KindOf(group) is not (LevelObjectKind.Group or LevelObjectKind.Repeat))
             {
                 throw new LevelEditException("not_a_group", $"{document.NameOf(group)} is not a group.");
             }

@@ -14,10 +14,10 @@ using Fluint.Layer.Levels.Operations;
 
 namespace Fluint.Levels.Operations;
 
-/// <summary>Turns living objects into normal ones.</summary>
+/// <summary>Turns living objects and repeats into normal ones.</summary>
 public sealed record MakePlainRequest
 {
-    [Description("Names or ids of living objects. A group stands for those in it; \"@selection\" for what is selected.")]
+    [Description("Names or ids of living objects or repeats. A group stands for those in it; \"@selection\" for what is selected.")]
     public required IReadOnlyList<string> Objects
     {
         get;
@@ -30,13 +30,20 @@ public sealed class MakePlain(IPrefabs prefabs) : LevelOperation<MakePlainReques
     public override string Name => "make_plain";
 
     public override string Description =>
-        "Turns living objects into normal blocks and copies of prefabs that can be edited one by one. Each becomes a group with the same name and no longer grows. Waits until they are fully grown.";
+        "Turns living objects into normal blocks and copies of prefabs that can be edited one by one. Each becomes a group with the same name and no longer grows. Waits until they are fully grown. A repeat becomes a group too, with a normal copy of the first for each of the others.";
 
     protected override void Execute(MakePlainRequest request, IEditContext context)
     {
         var document = context.Document;
-        var things = context.FindAllLiving(request.Objects);
+        var repeats = context.FindRepeats(request.Objects);
+        var repeated = repeats.SelectMany(document.AllMembersOf).ToHashSet();
+        var things = repeats.Count == 0 ? context.FindAllLiving(request.Objects) : [.. context.FindMembers(request.Objects).Where(document.Registry.Has<Grown>).Where(thing => !repeated.Contains(thing))];
         prefabs.Update(document, TimeSpan.MaxValue);
+        foreach (var repeat in repeats)
+        {
+            PlainRepeats.Convert(context, repeat);
+        }
+
         foreach (var thing in things)
         {
             Convert(context, thing);

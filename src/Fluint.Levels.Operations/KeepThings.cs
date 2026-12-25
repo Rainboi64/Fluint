@@ -70,7 +70,7 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
         CheckRoom(document, changes);
         foreach (var part in loose.Where(part => part.Motion != RigidMotion.None))
         {
-            Move(context, [.. part.Objects.Where(entity => document.Registry.TryGetEntity(document.IdOf(entity), out _) && !replaced.Contains(entity))], part.Motion.Moved, part.Motion.Moved);
+            context.MoveWithTextures([.. part.Objects.Where(entity => document.Registry.TryGetEntity(document.IdOf(entity), out _) && !replaced.Contains(entity))], part.Motion.Moved, part.Motion.Moved);
         }
 
         foreach (var change in changes.Where(change => change is { Of: not null, IsGone: false }))
@@ -130,32 +130,12 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
         }
     }
 
-    private static void Move(IEditContext context, IReadOnlyList<Entity> objects, Func<Double3, Double3> map, Func<Pose, Pose> place)
-    {
-        var document = context.Document;
-        var ends = new JointEnds(context, objects, map);
-        foreach (var entity in objects)
-        {
-            var before = document.PoseOf(entity);
-            var now = place(before);
-            context.Place(entity, now, objects);
-
-            // While it moved, its texture moved along.
-            if (now != before && document.Registry.TryGet<SolidShape>(entity, out var shape))
-            {
-                context.Set(entity, new SolidShape(shape.Solid.KeepTextures(before, now)));
-            }
-        }
-
-        ends.Keep();
-    }
-
     private static void Change(IEditContext context, Entity entity, StageChange change)
     {
         if (change.Place is { } place)
         {
             var before = context.Document.PoseOf(entity);
-            Move(context, [entity], point => place.ToWorld(before.ToLocal(point)), _ => place);
+            context.MoveWithTextures([entity], point => place.ToWorld(before.ToLocal(point)), _ => place);
         }
 
         if (change.Material is { } material && context.Document.TryGetSolid(entity, out var solid))
@@ -367,30 +347,5 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
     private static string Some(List<string> names)
     {
         return string.Join(", ", names.Take(3)) + (names.Count > 3 ? string.Create(CultureInfo.InvariantCulture, $" and {names.Count - 3} more") : "");
-    }
-
-    /// <summary>Names for thousands of things. To ask the context for each would look through all of them every time.</summary>
-    private sealed class NewNames(LevelDocument document)
-    {
-        private readonly Dictionary<string, int> _last = new(StringComparer.Ordinal);
-        private readonly HashSet<string> _taken = [.. document.Objects().Select(document.NameOf)];
-
-        public string Numbered(string name)
-        {
-            var number = _last.GetValueOrDefault(name);
-            string numbered;
-            do
-            {
-                numbered = string.Create(CultureInfo.InvariantCulture, $"{name}-{++number}");
-            } while (!_taken.Add(numbered));
-
-            _last[name] = number;
-            return numbered;
-        }
-
-        public string Free(string name)
-        {
-            return _taken.Add(name) ? name : Numbered(name);
-        }
     }
 }
