@@ -821,7 +821,7 @@ public sealed class MapController : IMapContext
         }
 
         // What follows the mouse with no button held leaves the buttons to the view.
-        if (!IsDragging || (Transform.IsRunning && Transform.LeavesView))
+        if (!IsDragging || (Transform.IsRunning ? Transform.LeavesView : Ask(tool => tool.FollowsMouse(this) ? "yes" : "") == "yes"))
         {
             var isIn = PointedView != null && (!Transform.IsRunning || under == View.Id);
             _navigation.Update(State, Session, View, isIn, SelectionBounds?.Center ?? View.Camera.Target, frame, Keys, fingers.IsTouchpadScroll);
@@ -853,9 +853,15 @@ public sealed class MapController : IMapContext
         {
             frame.ConsumeMouse();
             var isDown = input.IsMouseButtonHeld(MouseButton.Left);
+            var isCancelled = isDown && Keys.IsPressed(frame, MapKeys.Cancel, true);
             ForOverlays(overlay =>
             {
-                if (overlay == held && isDown)
+                if (overlay == held && isCancelled && overlay.GiveUp(this))
+                {
+                    isDown = false; // The rest of the drag is for nobody.
+                    frame.ConsumeKeyboard();
+                }
+                else if (overlay == held && isDown)
                 {
                     overlay.Drag(this, Pointer);
                 }

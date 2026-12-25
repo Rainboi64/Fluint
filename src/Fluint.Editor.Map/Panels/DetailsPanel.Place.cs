@@ -283,14 +283,18 @@ internal sealed record SelectedThings(IReadOnlyList<SelectedThing> Things, IRead
         var ids = selection.Objects.ToHashSet();
         var found = new Dictionary<StableId, (LevelBounds Bounds, Quaternion Turn, bool IsAlike, bool CanStretch)>();
         var objects = new List<SceneObject>();
-        foreach (var item in scene.Objects)
+        foreach (var item in scene.Objects.Concat(scene.Repeats))
         {
             if (!item.HasGeometry || scene.OwnerOf(item, ids) is not { } owner)
             {
                 continue;
             }
 
-            objects.Add(item);
+            if (item.Kind != LevelObjectKind.Repeat)
+            {
+                objects.Add(item);
+            }
+
             // Something that grows from a point has no size of its own, and an entity has none at all.
             var canStretch = !document.Registry.TryGet<GrownFrom>(item.Entity, out var from) || from.Points.Length >= 2;
             found[owner] = found.TryGetValue(owner, out var known)

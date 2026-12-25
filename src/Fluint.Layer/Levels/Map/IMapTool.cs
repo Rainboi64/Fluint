@@ -106,6 +106,11 @@ public interface IMapTool : IModule
     bool TakesScroll(IMapContext context) => false;
 
     /// <summary>
+    ///     Whether something follows the mouse with no button held. The view can then still be moved, although nothing is finished yet.
+    /// </summary>
+    bool FollowsMouse(IMapContext context) => false;
+
+    /// <summary>
     ///     The right mouse button was clicked in the view: gives up what the tool is making. False when there is nothing to
     ///     give up; the menu of the selection then opens.
     /// </summary>

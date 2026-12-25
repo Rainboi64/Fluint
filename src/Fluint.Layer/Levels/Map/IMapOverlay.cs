@@ -48,6 +48,12 @@ public interface IMapOverlay : IModule
     {
     }
 
+    /// <summary>Esc was pressed while the button is held: puts back what <see cref="Drag" /> did. False when there is nothing to put back; then nothing happens.</summary>
+    bool GiveUp(IMapContext context)
+    {
+        return false;
+    }
+
     /// <summary>The button was let go after <see cref="Click" />, or the editor has to stop what is under way.</summary>
     void Release(IMapContext context, Vector2 point)
     {

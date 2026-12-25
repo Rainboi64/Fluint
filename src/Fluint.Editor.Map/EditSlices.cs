@@ -55,7 +55,10 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
         var blocks = HasBlocks(map) ? null : Text("only_blocks", "Only blocks have that.");
         yield return Material(map, blocks);
         yield return Slice("cut", WheelPlace.DownLeft, Text("cut", "Cut"), map.Actions.Cut, map.WhyNotWork() ?? blocks);
-        yield return Slice("group", WheelPlace.Left, Text("group", "Group"), map.Actions.Group);
+        // One thing alone is no group, so that place is free then.
+        yield return map.Session.Selection.Objects.Length == 1 && map.Tools.OfType<RepeatTool>().FirstOrDefault() is { } repeat
+            ? Slice(RepeatTool.ToolId, WheelPlace.Left, Text("repeat", "Repeat"), () => map.Choose(repeat), map.WhyNotWork())
+            : Slice("group", WheelPlace.Left, Text("group", "Group"), map.Actions.Group);
         yield return Slice("edit", WheelPlace.UpLeft, Text("edit", "Edit"), map.Edit.Enter, map.Edit.WhyNotEnter());
     }
 

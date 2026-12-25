@@ -109,6 +109,7 @@ public sealed class SelectTool : IMapTool
             _ when context.Session.Selection.Objects.IsEmpty => "Click or drag a box to select   Shift: add or remove   Double click: go inside of a group",
             _ when context is MapController { Actions.SelectedPrefab: not null } => $"{ByKey()}   Double click: open the prefab, to change all copies",
             _ when Selected(context) is { Kind: LevelObjectKind.Group } => $"{ByKey()}   Double click: go inside, to select one item   Alt+click: only that one",
+            _ when Selected(context) is { Kind: LevelObjectKind.Repeat } => $"{ByKey()}   {keys.NameOf(MapKeys.Counts)}: how many   Drag a round or square handle: how far apart   Double click: go inside, to change the first and with it all others",
             _ when Inside(context) is { Kind: LevelObjectKind.Living } thing => $"Inside of {thing.Name}   Click: choose a piece   {keys.NameOf(MapKeys.SelectNothing)} or a click beside it: out",
             _ when Selected(context) is { Kind: LevelObjectKind.Living } => $"{ByKey()}   Double click: go inside, to choose one piece",
             _ when Inside(context) is { } inside => $"{ByKey()}   {keys.NameOf(MapKeys.SelectNothing)} or a click beside it: out of {inside.Name}",
