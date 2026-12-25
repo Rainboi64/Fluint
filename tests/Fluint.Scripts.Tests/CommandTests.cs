@@ -44,9 +44,10 @@ public sealed class CommandTests : IDisposable
     public void AgentsAreOfferedEveryScriptCommand()
     {
         var offered = _gateway.List(Ann).Select(command => command.Descriptor).Where(command => command.Name.StartsWith("script", StringComparison.Ordinal)).ToList();
-        Assert.Equal(["script-boxes", "script-change", "script-check", "script-pause", "script-play", "script-restart", "script-start", "script-status", "script-step", "script-stop"],
+        Assert.Equal(["script-boxes", "script-change", "script-check", "script-edit", "script-new", "script-open", "script-pause", "script-play", "script-redo", "script-restart", "script-show", "script-start", "script-status", "script-step", "script-stop",
+                "script-undo"],
             offered.Select(command => command.Name).Order(StringComparer.Ordinal));
-        Assert.Equal(["script-boxes", "script-check", "script-status"], offered.Where(command => command.Access == CommandAccess.Read).Select(command => command.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["script-boxes", "script-check", "script-show", "script-status"], offered.Where(command => command.Access == CommandAccess.Read).Select(command => command.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]
