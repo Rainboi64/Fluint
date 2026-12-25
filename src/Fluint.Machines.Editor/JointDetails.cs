@@ -95,7 +95,7 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
         var has = context.Document.Registry.TryGet<Motor>(entity, out var motor);
         if (ui.Checkbox($"motor.{id}", ref has, texts.Text("motor", "Motor"), texts.Text("motor.hint", "Moves it while the machine runs.")))
         {
-            context.Execute(has ? new { op = "set_motor", joint = id, speed = kind == JointKind.Hinge ? 60f : 0.1f } : (object)new { op = "set_motor", joint = id });
+            context.ExecuteJson(LevelJson.Serialize(has ? new { op = "set_motor", joint = id, speed = kind == JointKind.Hinge ? 60f : 0.1f } : (object)new { op = "set_motor", joint = id }));
             return;
         }
 
@@ -159,7 +159,7 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
         if (ui.Checkbox($"limits.{id}", ref has, texts.Text("limits", "Limits"), texts.Text("limits.hint", "How far it can go. The machine stands still when it gets there.")))
         {
             var reach = kind == JointKind.Hinge ? 90f : 0.5f;
-            context.Execute(has ? new { op = "set_joint", joint = id, least = -reach, most = reach } : (object)new { op = "set_joint", joint = id, unlimited = true });
+            context.ExecuteJson(LevelJson.Serialize(has ? new { op = "set_joint", joint = id, least = -reach, most = reach } : (object)new { op = "set_joint", joint = id, unlimited = true }));
             return;
         }
 

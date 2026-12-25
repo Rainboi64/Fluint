@@ -56,7 +56,7 @@ public sealed class ScriptsOfObject(LevelWorkspace workspace, IScriptEditor edit
 
                 if (ui.Button($"script.remove.{id}.{i}", texts.Text("object.remove", "Remove"), hint: texts.Text("object.remove.hint", "Takes the script away from this object. The file stays.")))
                 {
-                    context.Execute(new { op = "remove_script", objects = new[] { id }, script = path, number });
+                    context.ExecuteJson(LevelJson.Serialize(new { op = "remove_script", objects = new[] { id }, script = path, number }));
                     return;
                 }
             }
@@ -81,7 +81,7 @@ public sealed class ScriptsOfObject(LevelWorkspace workspace, IScriptEditor edit
         var chosen = "";
         if (Files().Count > 0 && ui.Choice($"script.add.{id}", ref chosen, [.. Files().Select(ScriptFiles.NameOf)], texts.Text("object.add", "Add a script")) && chosen.Length > 0)
         {
-            context.Execute(new { op = "add_script", objects = new[] { id }, script = chosen });
+            context.ExecuteJson(LevelJson.Serialize(new { op = "add_script", objects = new[] { id }, script = chosen }));
         }
     }
 
