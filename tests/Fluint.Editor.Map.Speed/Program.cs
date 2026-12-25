@@ -72,7 +72,7 @@ internal static class Program
 
         if (args.Contains("--loose"))
         {
-            LooseTimes.Run(backend, Number("--loose", 1000), Number("--most", 20), Text("--beside"), Text("--project"), args.Contains("--made"));
+            LooseTimes.Run(backend, Number("--loose", 1000), Number("--most", 20), Text("--beside"), Text("--project"), args.Contains("--made"), args.Contains("--begin"));
             return 0;
         }
 

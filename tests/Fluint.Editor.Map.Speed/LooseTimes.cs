@@ -30,7 +30,8 @@ internal static class LooseTimes
     /// <param name="beside">A file with operations that build something next to them, such as a machine, or null.</param>
     /// <param name="project">A folder with the scripts of that, or null.</param>
     /// <param name="isMade">Whether a script makes the blocks when the level begins, and lets them fall.</param>
-    public static void Run(string backend, int count, double most, string? beside = null, string? project = null, bool isMade = false)
+    /// <param name="isBegin">Only the first seconds, as fast as in the program and not as fast as possible: how long steps take while .NET is still translating.</param>
+    public static void Run(string backend, int count, double most, string? beside = null, string? project = null, bool isMade = false, bool isBegin = false)
     {
         var limits = new PatientLimits();
         limits.Get<RunLimits>().LoosePieces = int.MaxValue;
@@ -58,6 +59,12 @@ internal static class LooseTimes
         var view = new MapView(LevelView.Perspective, new MapView(LevelView.Perspective, new LevelCamera(box.Center + new Vector3(10, 10, 14), box.Center, 50), Size).Framing(box), Size);
         lab.Draw(view, Scale);
         lab.Finish();
+        if (isBegin)
+        {
+            Begin(lab, runner, most);
+            return;
+        }
+
         var clock = Stopwatch.StartNew();
         runner.RunTo(lab.Document, LevelMotion.TimeStep);
         lab.Draw(view, Scale);
@@ -100,6 +107,29 @@ internal static class LooseTimes
             }
 
             Console.WriteLine($"  {name,-24} step {Middle(steps),8:0.000} ms (95%: {Late(steps),7:0.000}), picture {Middle(pictures),7:0.00} ms, with the card {Middle(all),7:0.00} ms, {loose.Inspect(lab.Document).Awake} awake");
+        }
+    }
+
+    private static void Begin(Lab lab, ILevelRunner runner, double most)
+    {
+        var (clock, times, behind) = (Stopwatch.StartNew(), new List<double>(), 0.0);
+        for (var step = 1; step * LevelMotion.TimeStep <= most; step++)
+        {
+            var due = step * LevelMotion.TimeStep + behind;
+            while (clock.Elapsed.TotalSeconds < due)
+            {
+                Thread.SpinWait(100); // The processor becomes slower when it has nothing to do, and that is not what is measured here.
+            }
+
+            var start = Stopwatch.GetTimestamp();
+            runner.RunTo(lab.Document, step * LevelMotion.TimeStep);
+            times.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+            behind += Math.Max(0, clock.Elapsed.TotalSeconds - due - LevelMotion.TimeStep); // The program does not catch up either.
+            if (step % 30 == 0)
+            {
+                Console.WriteLine($"  {step * LevelMotion.TimeStep,5:0.00} s, after {clock.Elapsed.TotalSeconds,5:0.00} s: step {Middle(times),7:0.00} ms (95%: {Late(times),7:0.00}, longest {times.Max(),7:0.00}), all {times.Sum(),6:0} ms");
+                times.Clear();
+            }
         }
     }
 
