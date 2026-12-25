@@ -391,7 +391,7 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
 
     public SurfacePoint? On(Vector3 point, Vector3 along = default)
     {
-        return IsFinite(point) && IsFinite(along) ? _run.On.Find(point, along) : throw Mistake("It looks for a place on something, and needs finite numbers for that.", null);
+        return IsFinite(point) && IsFinite(along) ? _run.Home is { } home ? home.On(point, along) : _run.On.Find(point, along) : throw Mistake("It looks for a place on something, and needs finite numbers for that.", null);
     }
 
     void IScriptChanges.Move(ScriptBlock block, Pose place, bool needsRoom)

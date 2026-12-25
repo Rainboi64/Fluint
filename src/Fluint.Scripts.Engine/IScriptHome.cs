@@ -4,6 +4,8 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using Fluint.Layer.Levels;
+using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -19,6 +21,9 @@ internal interface IScriptHome
 
     /// <summary>What a joint does now, or null. Several may ask at once.</summary>
     ScriptJoint? Joint(string name);
+
+    /// <summary>A place on a surface of the level as it was before the moment, see <see cref="ISurface.Find" />. Several may ask at once.</summary>
+    SurfacePoint? On(Vector3 point, Vector3 along);
 
     /// <summary>Sets the speed of a motor. Called when the moment is carried out.</summary>
     void SetSpeed(string joint, double speed);

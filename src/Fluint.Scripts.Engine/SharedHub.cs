@@ -207,6 +207,34 @@ internal sealed class SharedHub(LevelDocument document, IFlowGridFactory grids, 
         return value.Store = store;
     }
 
+    /// <summary>The surfaces of the level, as high as the values are now.</summary>
+    public IReadOnlyList<HeightField> Surfaces()
+    {
+        List<HeightField>? found = null;
+        foreach (var row in document.Registry.View<HeightSurface>())
+        {
+            if (document.IsHidden(row.Entity))
+            {
+                continue;
+            }
+
+            if (_values.TryGetValue(row.Item1.Value, out var value) && value.Field != null)
+            {
+                StoreOf(value);
+                if (value.Cells!.Info.Up == 1)
+                {
+                    (found ??= []).Add(value.Height ??= new HeightField(value.Cells));
+                }
+            }
+            else if (document.Values.SurfaceOf(row.Entity) is { } still)
+            {
+                (found ??= []).Add(still);
+            }
+        }
+
+        return found ?? (IReadOnlyList<HeightField>)[];
+    }
+
     private static FlowLayerInfo LayerOf(HubValue value)
     {
         return new FlowLayerInfo(value.Name, value.Type == ScriptTypes.Truth ? FlowLayerType.Small : value.Type == ScriptTypes.Whole ? FlowLayerType.Whole : FlowLayerType.Number);
@@ -646,6 +674,13 @@ internal sealed class HubValue(SharedValue value, ScriptType type, string who)
     }
 
     public LevelField? Cells
+    {
+        get;
+        set;
+    }
+
+    /// <summary>The cells as a surface, when somebody has asked for it.</summary>
+    public HeightField? Height
     {
         get;
         set;

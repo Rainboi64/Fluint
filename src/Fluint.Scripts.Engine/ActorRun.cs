@@ -14,6 +14,7 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -47,6 +48,7 @@ internal sealed class ActorRun : IDisposable
     private readonly IFlowStage _stage;
     private CancellationTokenSource _cancel = new();
     private long _files;
+    private IReadOnlyList<HeightField> _grounds = [];
     private long _now;
     private long _revision;
 
@@ -299,6 +301,7 @@ internal sealed class ActorRun : IDisposable
 
                 do
                 {
+                    _grounds = _shared.Surfaces();
                     due.ForEach(actor => actor.Simulation!.Links?.Prepare());
                     Calculate(due);
                     if (due.Find(actor => actor.Fault != null) is { } failed)
@@ -723,6 +726,20 @@ internal sealed class ActorRun : IDisposable
         public ScriptJoint? Joint(string name)
         {
             return run.JointNamed(name);
+        }
+
+        public SurfacePoint? On(Vector3 point, Vector3 along)
+        {
+            SurfacePoint? nearest = null;
+            foreach (var ground in run._grounds)
+            {
+                if (ground.Find(point, along) is { } found && (nearest is not { } other || (found.Position - point).LengthSquared() < (other.Position - point).LengthSquared()))
+                {
+                    nearest = found;
+                }
+            }
+
+            return nearest;
         }
 
         public void SetSpeed(string joint, double speed)

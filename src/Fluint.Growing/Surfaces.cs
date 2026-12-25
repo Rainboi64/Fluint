@@ -8,6 +8,8 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
@@ -26,6 +28,7 @@ public sealed class Surfaces(ISolidTriangulator triangulator) : ISurfaces
     private const double TurnStep = 1.0 / 1048576;
 
     private readonly ShapeCache _shapes = new(triangulator);
+    private readonly ConditionalWeakTable<LevelField, Copied> _fields = [];
 
     public PlacedSurface Of(LevelDocument document, IReadOnlyList<StableId> things, Pose frame, GrownOnGone gone = default, GrowthLinks? links = null)
     {
@@ -33,6 +36,7 @@ public sealed class Surfaces(ISolidTriangulator triangulator) : ISurfaces
         ArgumentNullException.ThrowIfNull(things);
         links ??= new GrowthLinks(document);
         var parts = new List<Part>();
+        var grounds = new List<Ground>();
         var remembered = new List<Remembered>();
         var hash = new Fingerprint();
         for (var i = 0; i < things.Count; i++)
@@ -65,10 +69,25 @@ public sealed class Surfaces(ISolidTriangulator triangulator) : ISurfaces
             }
         }
 
-        return new PlacedSurface(new Surface([.. parts], [.. remembered]), hash.ToString());
+        return new PlacedSurface(new Surface([.. parts], [.. grounds], [.. remembered]), hash.ToString());
 
         void Add(Entity entity, int thing)
         {
+            // As it is at rest: what scripts make of it while they play is gone again after Stop, and nothing should have grown on that.
+            if (document.Registry.TryGet<HeightSurface>(entity, out var made))
+            {
+                if (document.Values.AtRest(made.Value) is { Info.Up: 1 } field)
+                {
+                    var (height, print) = CopyOf(field);
+                    var from = Round(frame);
+                    grounds.Add(new Ground(height, from, thing));
+                    hash.Add(print);
+                    hash.Add(from);
+                }
+
+                return;
+            }
+
             var content = document.ContentOf(entity);
             var shape = content != null ? _shapes.Of(content) : document.TryGetSolid(entity, out var solid) ? _shapes.OfSingle(solid) : null;
             if (shape == null)
@@ -90,6 +109,49 @@ public sealed class Surfaces(ISolidTriangulator triangulator) : ISurfaces
         }
     }
 
+    // Things grow on other threads while the cells can be changed. So they get their own, made again only after a change.
+    private (HeightField Height, ulong Fingerprint) CopyOf(LevelField field)
+    {
+        lock (_fields)
+        {
+            if (!_fields.TryGetValue(field, out var known) || known.Version != field.Version)
+            {
+                var cells = (Array)field.Cells.Clone();
+                var hash = new Fingerprint();
+                hash.Add(((ulong)field.Info.East << 32) | (uint)field.Info.South);
+                hash.Add(field.Info.At);
+                hash.Add(BitConverter.SingleToUInt32Bits(field.Info.CellSize));
+                var bytes = MemoryMarshal.CreateReadOnlySpan(ref MemoryMarshal.GetArrayDataReference(cells), Buffer.ByteLength(cells));
+                var numbers = MemoryMarshal.Cast<byte, ulong>(bytes);
+                foreach (var number in numbers)
+                {
+                    hash.Add(number);
+                }
+
+                foreach (var rest in bytes[(numbers.Length * sizeof(ulong))..])
+                {
+                    hash.Add(rest);
+                }
+
+                _fields.AddOrUpdate(field, known = new Copied(field.Version, new HeightField(new LevelField(field.Name, field.Info, cells, field.Default)), hash.Value));
+            }
+
+            return (known.Height, known.Fingerprint);
+        }
+    }
+
+    private sealed record Copied(long Version, HeightField Height, ulong Fingerprint);
+
+    private readonly record struct Ground(HeightField Height, Pose Frame, int Thing)
+    {
+        public SurfacePoint? Find(Vector3 point, Vector3 along)
+        {
+            return Height.Find(Frame.ToWorld((Double3)point).ToVector3(), along == Vector3.Zero ? along : Frame.DirectionToWorld(along).ToVector3()) is { } found
+                ? new SurfacePoint(Frame.ToLocal((Double3)found.Position).ToVector3(), Frame.DirectionToLocal(found.Direction).ToVector3()) { Thing = Thing }
+                : null;
+        }
+    }
+
     private static Pose Round(Pose pose)
     {
         var (p, r) = (pose.Position, pose.Rotation);
@@ -107,7 +169,7 @@ public sealed class Surfaces(ISolidTriangulator triangulator) : ISurfaces
 
     private readonly record struct Part(Shape Shape, Pose Place, int Thing);
 
-    private sealed class Surface(ImmutableArray<Part> parts, ImmutableArray<Remembered> remembered) : ISurface
+    private sealed class Surface(ImmutableArray<Part> parts, ImmutableArray<Ground> grounds, ImmutableArray<Remembered> remembered) : ISurface
     {
         // Only a few things are under one object, but the brush asks about a whole level.
         private readonly Lazy<BoxTree> _tree = new(() => new BoxTree([.. parts.Select(part =>
@@ -130,6 +192,14 @@ public sealed class Surfaces(ISolidTriangulator triangulator) : ISurfaces
             SurfacePoint? answer = double.IsFinite(best.Distance)
                 ? new SurfacePoint(best.Position.ToVector3(), best.Direction.ToVector3()) { Thing = parts[best.From.Part].Thing }
                 : null;
+            foreach (var ground in grounds)
+            {
+                if (ground.Find(point, along) is { } on && ((Double3)on.Position - point).Length is var away && away < best.Distance)
+                {
+                    (answer, best.Distance) = (on, away);
+                }
+            }
+
             foreach (var one in remembered)
             {
                 // The one that was deleted answers as it did then, when it is nearer.

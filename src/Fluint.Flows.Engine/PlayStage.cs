@@ -123,7 +123,10 @@ internal sealed class PlayStage : IFlowStage
     {
         if (!_known.ContainsKey(prefab))
         {
+            // Reading one that nobody has asked for yet, such as that of a brush, changes none of those that are there.
+            var isCurrent = _document.Prefabs.Version == _prefabVersion;
             var content = (_prefabs ?? throw new LevelEditException("not_loaded", $"This needs {nameof(IPrefabs)}, which no loaded module provides.")).Require(_document, prefab);
+            _prefabVersion = isCurrent ? _document.Prefabs.Version : _prefabVersion;
             _known.Add(prefab, content);
             _world.Know(prefab, content);
         }

@@ -46,6 +46,18 @@ public sealed class Places : IScriptBoxes
         return turn ? place.Upright(found.Direction) : place;
     }
 
+    [ScriptBox("ground-below", "The place straight below or above on a surface of the level, or on what a living thing grows on. Of several the nearest one.")]
+    public static (Pose Place, bool Exists, double Slope) GroundBelow(IScript script, [Value("Where to look from.")] Pose at, [Value("Whether it stands straight on the surface then, instead of staying turned as it is.")] bool turn = false)
+    {
+        if (script.On(at.Position, new Vector3(0, 1, 0)) is not { } found)
+        {
+            return (at, false, 0);
+        }
+
+        var place = at with { Position = found.Position };
+        return (turn ? place.Upright(found.Direction) : place, true, Math.Acos(Math.Clamp(found.Direction.Y, -1, 1)) * 180 / Math.PI);
+    }
+
     [ScriptBox("points-along", "Places along a line, all equally far from each other. They look along it.", Output = "places")]
     public static ScriptList<Pose> Along([Value("The points of the line.")] ScriptList<Pose> points, [Value("How far from one to the next, in metres. It is changed a little, so that it comes out even.", Min = 0.001, Unit = "m")] double every = 1,
         [Value("Whether it leads back from the last point to the first.")] bool closed = false)

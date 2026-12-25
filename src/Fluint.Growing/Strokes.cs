@@ -43,7 +43,7 @@ public sealed class Strokes(ISurfaces surfaces, IFlowCalculator? flows = null) :
         ArgumentNullException.ThrowIfNull(document);
         return document.Registry.TryGetEntity(thing, out var entity) && !document.IsHidden(entity) && document.KindOf(entity) switch
         {
-            LevelObjectKind.Solid or LevelObjectKind.Copy => true,
+            LevelObjectKind.Solid or LevelObjectKind.Copy or LevelObjectKind.Surface => true,
             LevelObjectKind.Living => document.Registry.TryGet<Grown>(entity, out var grown) && grown.Flow != flow,
             LevelObjectKind.Piece => document.GroupOf(entity) is { } whole && document.Registry.TryGet<Grown>(whole, out var from) && from.Flow != flow,
             _ => false

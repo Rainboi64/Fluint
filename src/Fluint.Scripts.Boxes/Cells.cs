@@ -40,10 +40,47 @@ public sealed class Cells : IScriptBoxes
         return of.Around(cell, what, which, within);
     }
 
-    [ScriptBox("cell-at", "The cell that a place is in, or none outside of the grid.", Output = "cell")]
+    [ScriptBox("cell-beside-with", "The cell beside this one that has the most or the least of something, and how much. Of several the first one, from the north-west on.", Title = "Cell beside it with")]
+    public static (ScriptCell Cell, double Number) BesideWith(IScript script, [Value("A variable that every cell has.")] ScriptCells<double> of, ScriptCell cell,
+        [Value("The most of it, or the least.")] bool most = false, [Value(Which)] FlowNeighbours which = FlowNeighbours.All)
+    {
+        var (best, number) = (ScriptCell.None, 0.0);
+        if (cell.IsNone)
+        {
+            return (best, number);
+        }
+
+        var grid = script.Grid;
+        var floors = grid.Up > 1 ? 1 : 0;
+        for (var up = -floors; up <= floors; up++)
+        {
+            for (var south = -1; south <= 1; south++)
+            {
+                for (var east = -1; east <= 1; east++)
+                {
+                    var steps = Math.Abs(up) + Math.Abs(south) + Math.Abs(east);
+                    if (steps == 0 || (which == FlowNeighbours.Sides && steps > 1) || new ScriptCell(grid.Neighbour(cell.Number, east, up, south)) is not { IsNone: false } next)
+                    {
+                        continue;
+                    }
+
+                    var has = of[next];
+                    if (best.IsNone || (most ? has > number : has < number))
+                    {
+                        (best, number) = (next, has);
+                    }
+                }
+            }
+        }
+
+        return (best, number);
+    }
+
+    [ScriptBox("cell-at", "The cell that a place is in, or none outside of the grid. In a grid that is one cell high it does not matter how high the place is.", Output = "cell")]
     public static ScriptCell At(IScript script, Pose at)
     {
-        return new ScriptCell(script.Grid.CellAt(at.Position));
+        var grid = script.Grid;
+        return new ScriptCell(grid.CellAt(grid.Up == 1 ? at.Position with { Y = grid.At.Y + grid.CellSize / 2 } : at.Position));
     }
 
     [ScriptBox("cell-beside", "The cell some steps away, or none outside of the grid.", Output = "cell")]

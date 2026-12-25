@@ -7,6 +7,7 @@
 #nullable enable
 
 using System;
+using System.Threading;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Levels;
@@ -23,7 +24,9 @@ public sealed class HeightField
 {
     private readonly float _bottom;
     private readonly float[]? _numbers;
-    private (long Version, float Least, float Most) _range = (-1, 0, 0);
+    private readonly (long Version, float Least, float Most)[] _ranges;
+    private readonly Lock _gate = new(); // Several scripts can ask at once.
+    private Range? _range;
 
     /// <param name="field">Of a flat grid.</param>
     public HeightField(LevelField field)
@@ -35,6 +38,8 @@ public sealed class HeightField
         }
 
         (Field, _bottom, _numbers) = (field, field.Info.At.Y, field.Cells as float[]);
+        _ranges = new (long, float, float)[field.Tiles.Count];
+        Array.Fill(_ranges, (-1, 0, 0));
     }
 
     public LevelField Field
@@ -88,19 +93,45 @@ public sealed class HeightField
     {
         get
         {
-            if (_range.Version != Field.Version)
+            var range = Volatile.Read(ref _range);
+            if (range?.Version != Field.Version)
             {
                 var (least, most) = (float.MaxValue, float.MinValue);
-                for (var cell = 0; cell < Field.Cells.Length; cell++)
+                for (var tile = 0; tile < _ranges.Length; tile++)
                 {
-                    var height = _numbers != null ? _numbers[cell] : (float)Field[cell];
-                    (least, most) = (Math.Min(least, height), Math.Max(most, height));
+                    var (low, high) = RangeOf(tile);
+                    (least, most) = (Math.Min(least, low), Math.Max(most, high));
                 }
 
-                _range = (Field.Version, least, most);
+                Volatile.Write(ref _range, range = new Range(Field.Version, least, most));
             }
 
-            return new LevelBounds(new Vector3(XOf(0), _bottom + _range.Least, ZOf(0)), new Vector3(XOf(East), _bottom + _range.Most, ZOf(South)));
+            return new LevelBounds(new Vector3(XOf(0), range.Least, ZOf(0)), new Vector3(XOf(East), range.Most, ZOf(South)));
+        }
+    }
+
+    /// <summary>The lowest and the highest cell of a tile, in metres in the level. Calculated again only when something in the tile has changed.</summary>
+    public (float Least, float Most) RangeOf(int tile)
+    {
+        lock (_gate)
+        {
+            if (_ranges[tile].Version != Field.Tiles[tile])
+            {
+                var (least, most) = (float.MaxValue, float.MinValue);
+                var (east, south, width, depth) = Field.RangeOf(tile);
+                for (var z = south; z < south + depth; z++)
+                {
+                    for (var cell = east + Field.Info.East * z; cell < east + width + Field.Info.East * z; cell++)
+                    {
+                        var height = _numbers != null ? _numbers[cell] : (float)Field[cell];
+                        (least, most) = (Math.Min(least, height), Math.Max(most, height));
+                    }
+                }
+
+                _ranges[tile] = (Field.Tiles[tile], _bottom + least, _bottom + most);
+            }
+
+            return (_ranges[tile].Least, _ranges[tile].Most);
         }
     }
 
@@ -117,6 +148,112 @@ public sealed class HeightField
         var b = isEast ? HeightOf(east + 1, south) : HeightOf(east, south + 1);
         var height = isEast ? a + (b - a) * right + (d - b) * down : a + (b - a) * down + (d - b) * right;
         return new SurfacePoint(new Vector3(point.X, height, point.Z), FaceNormal(east, south, isEast));
+    }
+
+    /// <summary>As <see cref="ISurface.Find" />: the nearest place, or the one straight ahead or behind that faces a direction.</summary>
+    public SurfacePoint? Find(Vector3 point, Vector3 along)
+    {
+        if (along == Vector3.Zero)
+        {
+            return Nearest(point);
+        }
+
+        var direction = Vector3.Normalize(along);
+        if (Math.Abs(direction.X) + Math.Abs(direction.Z) < 1e-6f)
+        {
+            return direction.Y > 0 ? Under(point) : null;
+        }
+
+        // Behind it is met from the front. Ahead it is met from the back, so there it is looked for on the way back from the other side.
+        SurfacePoint? found = Raycast(point, -direction, out var behind, out var normal) ? new SurfacePoint(point - direction * behind, normal) : null;
+        var far = Bounds is var box ? (box.Center - point).Length() + box.Size.Length() : 0;
+        if (Raycast(point + direction * far, -direction, out var back, out var facing) && far - back is >= 0 and var ahead && (found == null || ahead < behind))
+        {
+            found = new SurfacePoint(point + direction * ahead, facing);
+        }
+
+        return found;
+    }
+
+    /// <summary>The place that is nearest to a point.</summary>
+    public SurfacePoint Nearest(Vector3 point)
+    {
+        // Straight above or below there is one, or at the edge. Nothing farther away than that has to be looked at.
+        var inside = new Vector3(Math.Clamp(point.X, XOf(0), XOf(East)), point.Y, Math.Clamp(point.Z, ZOf(0), ZOf(South)));
+        var best = Under(inside)!.Value;
+        var distance = (best.Position - point).Length();
+        TryCorner(inside.X, Field.Info.At.X, Field.Info.East, out var middle, out _);
+        TryCorner(inside.Z, Field.Info.At.Z, Field.Info.South, out var row, out _);
+        for (var ring = 0; ring <= Math.Max(East, South) && (ring - 1.5f) * Field.Info.CellSize < distance; ring++)
+        {
+            for (var south = Math.Max(0, row - ring); south <= Math.Min(South - 1, row + ring); south++)
+            {
+                var isEnd = south == row - ring || south == row + ring;
+                for (var east = middle - ring; east <= middle + ring; east += isEnd || ring == 0 ? 1 : 2 * ring)
+                {
+                    if (east < 0 || east >= East)
+                    {
+                        continue;
+                    }
+
+                    for (var half = 0; half < 2; half++)
+                    {
+                        var isEast = half == 0;
+                        var at = NearestIn(point, CornerAt(east, south), isEast ? CornerAt(east + 1, south) : CornerAt(east, south + 1), CornerAt(east + 1, south + 1));
+                        if ((at - point).Length() is var away && away < distance)
+                        {
+                            (best, distance) = (new SurfacePoint(at, FaceNormal(east, south, isEast)), away);
+                        }
+                    }
+                }
+            }
+        }
+
+        return best;
+    }
+
+    // In a triangle.
+    private static Vector3 NearestIn(Vector3 point, Vector3 a, Vector3 b, Vector3 c)
+    {
+        var (side, other, from) = (b - a, c - a, point - a);
+        var (d1, d2) = (Vector3.Dot(side, from), Vector3.Dot(other, from));
+        if (d1 <= 0 && d2 <= 0)
+        {
+            return a;
+        }
+
+        var (d3, d4) = (Vector3.Dot(side, point - b), Vector3.Dot(other, point - b));
+        if (d3 >= 0 && d4 <= d3)
+        {
+            return b;
+        }
+
+        var ofC = d1 * d4 - d3 * d2;
+        if (ofC <= 0 && d1 >= 0 && d3 <= 0)
+        {
+            return a + side * (d1 / (d1 - d3));
+        }
+
+        var (d5, d6) = (Vector3.Dot(side, point - c), Vector3.Dot(other, point - c));
+        if (d6 >= 0 && d5 <= d6)
+        {
+            return c;
+        }
+
+        var ofB = d5 * d2 - d1 * d6;
+        if (ofB <= 0 && d2 >= 0 && d6 <= 0)
+        {
+            return a + other * (d2 / (d2 - d6));
+        }
+
+        var ofA = d3 * d6 - d5 * d4;
+        if (ofA <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0)
+        {
+            return b + (c - b) * ((d4 - d3) / (d4 - d3 + (d5 - d6)));
+        }
+
+        var all = ofA + ofB + ofC;
+        return a + side * (ofB / all) + other * (ofC / all);
     }
 
     /// <summary>The first place where a ray meets the upper side.</summary>
@@ -228,4 +365,6 @@ public sealed class HeightField
     {
         return Math.Abs(along) < 1e-12 ? double.MaxValue : ((along > 0 ? most : least) - from) / along;
     }
+
+    private sealed record Range(long Version, float Least, float Most);
 }
