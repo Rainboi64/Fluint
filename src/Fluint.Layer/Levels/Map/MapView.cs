@@ -52,9 +52,10 @@ public sealed class MapView
     /// <param name="camera">What is in the middle, and how large. Numbers that the view cannot show are brought into its range.</param>
     /// <param name="size">In points.</param>
     /// <param name="id">See <see cref="Id" />.</param>
-    public MapView(LevelView direction, LevelCamera camera, Vector2 size, string id = "")
+    /// <param name="section">See <see cref="Section" />.</param>
+    public MapView(LevelView direction, LevelCamera camera, Vector2 size, string id = "", ViewSection? section = null)
     {
-        (Direction, Id) = (direction, id);
+        (Direction, Id, Section) = (direction, id, section);
         Size = new Vector2(Math.Max(size.X, 1), Math.Max(size.Y, 1));
         (_right, _up, _forward) = IsFlat ? LevelViews.Axes(direction) : Basis(camera);
         camera = camera with { View = direction };
@@ -76,6 +77,12 @@ public sealed class MapView
     }
 
     public LevelCamera Camera
+    {
+        get;
+    }
+
+    /// <summary>Where the view cuts the level open, or null when it shows all of it. What is cut away cannot be seen or clicked.</summary>
+    public ViewSection? Section
     {
         get;
     }
@@ -115,15 +122,16 @@ public sealed class MapView
     /// <param name="id">Which, for <see cref="LevelSession.Cameras" />.</param>
     /// <param name="direction">Where it looks from now. When the camera is from another direction, it goes on showing the same place equally large.</param>
     /// <param name="size">In points.</param>
-    public static MapView Of(LevelSession session, string id, LevelView direction, Vector2 size)
+    /// <param name="section">See <see cref="Section" />.</param>
+    public static MapView Of(LevelSession session, string id, LevelView direction, Vector2 size, ViewSection? section = null)
     {
         if (session.Cameras.TryGetValue(id, out var camera))
         {
-            return camera.View is { } before && before != direction ? new MapView(before, camera, size, id).From(direction) : new MapView(direction, camera, size, id);
+            return camera.View is { } before && before != direction ? new MapView(before, camera, size, id, section).From(direction) : new MapView(direction, camera, size, id, section);
         }
 
         // Nothing built yet: about 16 metres, a comfortable room and its surroundings.
-        var first = new MapView(direction, FirstCamera(direction), size, id);
+        var first = new MapView(direction, FirstCamera(direction), size, id, section);
         var bounds = session.Document.Bounds() ?? new LevelBounds(new Vector3(-6, 0, -6), new Vector3(6, 4, 6));
         return first.With(first.Framing(bounds));
     }
@@ -131,7 +139,7 @@ public sealed class MapView
     /// <summary>The same view with another camera.</summary>
     public MapView With(LevelCamera camera)
     {
-        return new MapView(Direction, camera, Size, Id);
+        return new MapView(Direction, camera, Size, Id, Section);
     }
 
     /// <summary>The same place from another direction, and as large as it is now.</summary>
@@ -145,10 +153,10 @@ public sealed class MapView
         var (target, scale) = (Camera.Target, MetresPerPoint(Camera.Target));
         if (direction != LevelView.Perspective)
         {
-            return new MapView(direction, new LevelCamera(target, target, scale), Size, Id);
+            return new MapView(direction, new LevelCamera(target, target, scale), Size, Id, Section);
         }
 
-        var first = new MapView(direction, FirstCamera(direction), Size, Id);
+        var first = new MapView(direction, FirstCamera(direction), Size, Id, Section);
         var distance = scale * Size.Y * 0.5f / first._slope;
         return first.With(first.Camera with { Position = target - first._forward * distance, Target = target });
     }

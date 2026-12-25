@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
@@ -40,7 +41,7 @@ public abstract class MapCommand<TArguments>(LevelWorkspace? workspace) : LevelC
     /// <summary>A view with the size it has on the screen, or a usual one while it is not shown.</summary>
     protected MapView ViewOf(string id)
     {
-        return MapView.Of(Person, id, Map.DirectionOf(id), Map.Panes.TryGetValue(id, out var pane) ? pane.Size : new Vector2(800, 600));
+        return MapView.Of(Person, id, Map.DirectionOf(id), Map.Panes.TryGetValue(id, out var pane) ? pane.Size : new Vector2(800, 600), Map.Views.GetValueOrDefault(id)?.Section);
     }
 }
 

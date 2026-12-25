@@ -14,7 +14,7 @@ using Fluint.Layer.UI.Panels;
 namespace Fluint.Layer.Levels.Map;
 
 /// <summary>How the views of the map editor and the layout of the panels belong together: a view is a copy of one panel, and its number is the id of the view.</summary>
-/// <remarks>The direction and the look are the state of the copy, so whoever wants to change them does it with <see cref="IPanelLayout.Change" /> or <see cref="IPanelLayout.Show" />.</remarks>
+/// <remarks>The direction, the look and the section are the state of the copy, so whoever wants to change them does it with <see cref="IPanelLayout.Change" /> or <see cref="IPanelLayout.Show" />.</remarks>
 public static class MapViews
 {
     /// <summary>The panel that every view is a copy of.</summary>
@@ -56,13 +56,24 @@ public static class MapViews
             state["look"] = view.Look;
         }
 
+        if (view.Section is { } section)
+        {
+            state["section"] = section.ToString();
+        }
+
+        if (view.ShowsHidden)
+        {
+            state["hidden_lines"] = "shown";
+        }
+
         return JsonSerializer.SerializeToElement(state);
     }
 
     /// <summary>A view from the state of its panel. Without one that makes sense it is the 3D view.</summary>
     public static MapViewInfo From(JsonElement? state)
     {
-        return new MapViewInfo(LevelViews.TryParse(Read("direction"), out var direction) ? direction : LevelView.Perspective, Read("look"));
+        return new MapViewInfo(LevelViews.TryParse(Read("direction"), out var direction) ? direction : LevelView.Perspective, Read("look"),
+            ViewSection.TryParse(Read("section"), out var section) ? section : null, Read("hidden_lines") == "shown");
 
         string? Read(string name)
         {
