@@ -681,11 +681,14 @@ public sealed class CommandTests : IDisposable
         Assert.Equal([face], person.Selection.Faces.ToArray());
         Assert.Equal(["inset_faces", "extrude_faces", "scale_elements", "rotate_elements"], person.History.Undo.Select(step => step.Label));
 
+        Do("map-edit", new { block = "crate", elements = "faces", pick = new[] { "up" }, round = 0.05, steps = 1 });
+        Assert.Contains("no corners", Fail("map-edit", new { elements = "corners", round = 0.1 }));
+        Do("map-edit", new { elements = "faces" });
         Assert.Contains("2 changes at once", Fail("map-edit", new { extrude = 1, inset = 0.1 }));
         Assert.Contains("does not fit", Fail("map-edit", new { inset = 5 }));
         Assert.Contains("Only faces", Fail("map-edit", new { elements = "corners", extrude = 1 }));
         Assert.Equal(ElementKind.Faces, person.Selection.Editing);
-        Assert.Equal(4, person.History.Undo.Count);
+        Assert.Equal(5, person.History.Undo.Count);
     }
 
     [Fact]

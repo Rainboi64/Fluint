@@ -19,7 +19,7 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Commands;
 
-[Command("map-edit", "Edit mode of the person at the screen: opens the corners, edges and faces of one block, picks some and moves, turns, scales, extrudes or insets them. They see it, " +
+[Command("map-edit", "Edit mode of the person at the screen: opens the corners, edges and faces of one block, picks some and moves, turns, scales, extrudes, insets or rounds them. They see it, " +
                      "and can take it back. level-describe with geometry gives the ids. To change a level without showing it, use level-edit with move_elements, extrude_faces and the like.",
     Access = CommandAccess.Write)]
 public sealed class MapEdit(LevelWorkspace? workspace = null, ILevelEditor? editor = null, ILocalizationManager? texts = null)
@@ -40,7 +40,7 @@ public sealed class MapEdit(LevelWorkspace? workspace = null, ILevelEditor? edit
             return Answer(new { Editing = (string?)null }, "Not in Edit mode.");
         }
 
-        var change = ChangeOf(arguments);
+        var (change, warnings) = (ChangeOf(arguments), "");
         var selection = Enter(arguments, before);
         if (!Level.TryGetEdited(selection, out var block, out var solid))
         {
@@ -55,7 +55,7 @@ public sealed class MapEdit(LevelWorkspace? workspace = null, ILevelEditor? edit
 
         if (change != null)
         {
-            Run(person, selection, change);
+            warnings = string.Concat(Run(person, selection, change).Select(warning => $" {warning}"));
         }
 
         // Only now, so that a change that is refused changes nothing at all.
@@ -74,7 +74,7 @@ public sealed class MapEdit(LevelWorkspace? workspace = null, ILevelEditor? edit
             Note(before, count == 0 ? "opened {1} in Edit mode" : "picked {0} of {1}", count == 0 ? "edit.did.opened" : "edit.did.picked", Count(selection), name);
         }
 
-        return Answer(Describe(Level, selection)!, $"Edit mode in {name}, {(count == 0 ? "nothing" : Count(selection))} picked{(change == null ? "" : $" and {change.Did}")}.");
+        return Answer(Describe(Level, selection)!, $"Edit mode in {name}, {(count == 0 ? "nothing" : Count(selection))} picked{(change == null ? "" : $" and {change.Did}")}.{warnings}");
     }
 
     // The change is in the person's history, but the agent did it, so it is the agent's pointer that goes there.
@@ -206,9 +206,24 @@ public sealed class MapEdit(LevelWorkspace? workspace = null, ILevelEditor? edit
             changes.Add(new Change("inset", selection => new InsetFacesRequest { Object = Block(selection), Faces = Faces(selection), Distance = width }));
         }
 
+        if (arguments.Round is { } size)
+        {
+            changes.Add(new Change("rounded", selection => new RoundEdgesRequest
+            {
+                Object = Block(selection), Size = size, Steps = arguments.Steps,
+                Edges = selection.Editing == ElementKind.Edges ? [.. selection.Edges] : [],
+                Faces = selection.Editing switch
+                {
+                    ElementKind.Edges => null,
+                    ElementKind.Faces => FaceSelector.Of(selection.Faces.AsSpan()),
+                    _ => throw new LevelEditException("only_edges", "Edges can be rounded, and those around faces, but no corners.", "Say elements edges, and what to pick.")
+                }
+            }));
+        }
+
         return changes.Count <= 1 ? changes.FirstOrDefault()
             : throw new LevelEditException("several_changes", $"These are {changes.Count} changes at once: {string.Join(", ", changes.Select(change => change.Did))}.",
-                "Give one of by, rotate, scale, extrude and inset, and call again for the next. What is picked stays picked.");
+                "Give one of by, rotate, scale, extrude, inset and round, and call again for the next. What is picked stays picked.");
 
         static string Block(LevelSelection selection)
         {
@@ -224,7 +239,7 @@ public sealed class MapEdit(LevelWorkspace? workspace = null, ILevelEditor? edit
     }
 
     // In the person's own history, so that their undo takes it back.
-    private void Run(LevelSession person, LevelSelection selection, Change change)
+    private IReadOnlyList<string> Run(LevelSession person, LevelSelection selection, Change change)
     {
         if (!selection.Picked.Any())
         {
@@ -235,7 +250,7 @@ public sealed class MapEdit(LevelWorkspace? workspace = null, ILevelEditor? edit
         person.Grid = grid with { Snap = false }; // These numbers were typed, and are meant.
         try
         {
-            Need(editor).Execute(person, change.Request(selection));
+            return Need(editor).Execute(person, change.Request(selection)).Warnings;
         }
         finally
         {
@@ -334,6 +349,20 @@ public sealed class MapEdit(LevelWorkspace? workspace = null, ILevelEditor? edit
             get;
             init;
         }
+
+        [Parameter("Round the picked edges, or those around the picked faces, with this radius in metres. The edges are gone then. What does not fit becomes the largest size that does.")]
+        public float? Round
+        {
+            get;
+            init;
+        }
+
+        [Parameter("How many flat parts each edge becomes, with round. 1 is a bevel.")]
+        public int Steps
+        {
+            get;
+            init;
+        } = RoundEdgesRequest.UsualSteps;
 
         [Parameter("Leave Edit mode. The block stays selected.")]
         public bool Leave
