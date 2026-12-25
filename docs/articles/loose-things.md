@@ -129,7 +129,7 @@ It is a beta version, because 2.4.0, the last finished one, has a fault that can
 
 It uses one thread, because its result depends on the number of threads. Each step is divided into four, which keeps a stack of ten standing. Bouncing is added after each step, because the library only has springs.
 
-What has stayed within 2 mm and half a degree for a second may fall asleep even while it trembles.
+What has stayed within 2 mm and half a degree for a second may fall asleep even while it trembles. A block that rocks between others goes a little further to and fro: within 8 mm and two degrees it may fall asleep after four seconds. What moves or rolls on, however slowly, leaves these places before that and stays awake.
 
 How close it is to the formulas, from the tests:
 

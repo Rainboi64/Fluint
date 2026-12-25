@@ -38,15 +38,10 @@ internal sealed partial class World : IDisposable
     private const int MostInSmallCompound = 8;
 
     // The library lets sleep what is slow. Two blocks that lie on each other's edges can tremble for minutes, too fast for that and without going anywhere. So
-    // what has stayed in the same place for a second may be a little faster. The values are the squares of a speed, in m/s and turns in radians per second.
+    // what stays in its place may be a little faster: see Stillness. The values are the squares of a speed, in m/s and turns in radians per second.
     public const float Slow = 0.01f;
 
     private const float SlowInPlace = 0.25f;
-
-    private const int StepsInPlace = 120;
-
-    // 2 mm, and half a degree as the cosine of half of it.
-    private const float SamePlace = 0.002f * 0.002f, SameTurn = 0.99999f;
 
     private readonly BufferPool _pool = new();
     private readonly ContactBook _book = new();
@@ -82,10 +77,7 @@ internal sealed partial class World : IDisposable
         /// <summary>It is in the list of those that have to be shown.</summary>
         public bool HasMoved;
 
-        /// <summary>Where it was when it last went somewhere, and for how many steps it has been there.</summary>
-        public RigidPose Place;
-
-        public int InPlace;
+        public Stillness Stillness;
 
         /// <summary>By ground, whether it is above it, and how high that was under it when it was last looked at. Not known as long as nobody has looked.</summary>
         public (bool IsKnown, bool IsAbove, float Height)[] Under = [];
@@ -484,16 +476,11 @@ internal sealed partial class World : IDisposable
 
             if (_touches.Has(handle))
             {
-                own.InPlace = 0; // A machine may give way under it at any time, so it stays awake.
+                own.Stillness.Forget(); // A machine may give way under it at any time, so it stays awake.
             }
-            else if (Vector3.DistanceSquared(body.Pose.Position, own.Place.Position) > SamePlace || Math.Abs(Quaternion.Dot(body.Pose.Orientation, own.Place.Orientation)) < SameTurn)
+            else
             {
-                (own.Place, own.InPlace) = (body.Pose, 0);
-                body.Activity.SleepThreshold = Slow;
-            }
-            else if (++own.InPlace == StepsInPlace)
-            {
-                body.Activity.SleepThreshold = SlowInPlace;
+                body.Activity.SleepThreshold = own.Stillness.Stays(body.Pose.Position, body.Pose.Orientation) ? SlowInPlace : Slow;
             }
         }
 
