@@ -13,9 +13,6 @@ using Fluint.Layer.Runtime;
 using Fluint.Storage;
 using Xunit;
 
-// Some tests measure time.
-[assembly: CollectionBehavior(DisableTestParallelization = true)]
-
 namespace Fluint.Machines.Tests;
 
 /// <summary>Machines as the program sees them: found by scanning a folder of DLLs and reached through contracts only.</summary>
@@ -60,14 +57,37 @@ internal sealed class MachineHost : IDisposable
 
     public IMachines Machines => Packet.GetSingleton<IMachines>();
 
+    public ILevelRunner Runner => Packet.GetSingleton<ILevelRunner>();
+
+    public ILooseThings Loose => Packet.GetSingleton<ILooseThings>();
+
     public ILevelEditor Editor => Packet.GetSingleton<ILevelEditor>();
 
     public static string Engine => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "engine.json"));
 
+    // Cutting all its teeth takes seconds, and nearly every test needs it. So it is built once, and each test gets a copy with the same ids.
+    private static readonly Lazy<IReadOnlyList<Change>> Built = new(() =>
+    {
+        using var host = new MachineHost();
+        host.Do(Engine);
+        return [.. host.Level.Registry.Entities.ToArray().Select(entity => host.Level.Registry.GetStableId(entity)).Where(id => !id.IsNone)
+            .SelectMany(id => host.Level.Registry.TryGetEntity(id, out var entity)
+                ? host.Level.Registry.GetComponents(entity).Select(record => Change.ComponentAdded(id, record.TypeName, record.Value)) : [])];
+    });
+
     public static MachineHost WithEngine()
     {
         var host = new MachineHost();
-        host.Do(Engine);
+        foreach (var change in Built.Value)
+        {
+            if (!host.Level.Registry.TryGetEntity(change.EntityId, out _))
+            {
+                host.Level.Registry.Create(change.EntityId);
+            }
+
+            host.Level.Registry.Apply(change);
+        }
+
         return host;
     }
 

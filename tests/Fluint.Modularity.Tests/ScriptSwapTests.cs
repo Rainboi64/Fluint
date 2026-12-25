@@ -7,6 +7,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using Fluint.Layer.Flows;
@@ -87,9 +88,9 @@ public class ScriptSwapTests
         return lab.Packet.GetSingleton<IFlowPlayer>().GetStatus(level)!.Variables.Single(variable => variable.Name == "n").Value;
     }
 
-    private static void Until(Func<bool> isSo)
+    private static void Until(Func<bool> isSo, [CallerArgumentExpression(nameof(isSo))] string what = "")
     {
-        Assert.True(SpinWait.SpinUntil(isSo, TimeSpan.FromSeconds(10)));
+        Patient.Until(isSo, what: what);
     }
 
     [Fact]
@@ -111,7 +112,7 @@ public class ScriptSwapTests
 
         // One that no longer fits pauses the run until it fits again.
         lab.Swap(Box(5, "string"));
-        status = player.Wait(level, TimeSpan.FromSeconds(10));
+        status = player.Wait(level, Patient.Limit);
         Assert.Equal(FlowState.Paused, status.State);
         Assert.Contains(status.Rejected, problem => problem.Message.Contains("needs a number", StringComparison.Ordinal));
 

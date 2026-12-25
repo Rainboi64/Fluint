@@ -10,7 +10,7 @@ namespace Fluint.Layer.Tests;
 public class ConcurrencyTests
 {
     private const int Threads = 16;
-    private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan Deadline = Patient.Limit;
 
     /// <summary>
     ///     Runs <paramref name="work" /> on <see cref="Threads" /> real threads that all start at the same

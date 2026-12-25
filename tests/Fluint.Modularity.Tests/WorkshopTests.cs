@@ -217,7 +217,7 @@ public sealed class WorkshopTests : IDisposable
         {
             Edit("HelloWorldCommandTests.cs", "Hello, ", "Hey, ");
             Edit(CommandFile, "Hello, ", "Hey, ");
-            Assert.True(reports.TryTake(out var report, TimeSpan.FromSeconds(30)));
+            Assert.True(reports.TryTake(out var report, Patient.Limit));
             Assert.True(report.Succeeded, report.ToString());
         }
 

@@ -9,6 +9,7 @@
 using System.Collections.Generic;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
 
 namespace Fluint.Layer.Machines;
 
@@ -20,21 +21,80 @@ public enum MotionState
     /// <summary>Time goes on.</summary>
     Playing,
 
-    /// <summary>The parts are where the machine or a person has moved them, and time stands still.</summary>
+    /// <summary>The parts are where the run or a person has moved them, and time stands still.</summary>
     Paused
 }
 
 /// <summary>A part that moves: one object, or a group with all that is in it.</summary>
 /// <param name="Id">Of the object or the group.</param>
 /// <param name="Objects">Everything with a place of its own that moves with it.</param>
-public sealed record MovingPart(StableId Id, IReadOnlyList<Entity> Objects)
+/// <param name="IsLoose">It falls and collides, see <see cref="Loose" />. Otherwise joints move it.</param>
+public sealed record MovingPart(StableId Id, IReadOnlyList<Entity> Objects, bool IsLoose = false)
 {
     /// <summary>From where it is in the level to where it is now.</summary>
     public RigidMotion Motion
     {
         get;
-        internal set;
+        private set;
     } = RigidMotion.None;
+
+    /// <summary>For a part that joints move: <see cref="Motion" /> before the step that is being made, or the last one that was made.</summary>
+    public RigidMotion Before
+    {
+        get;
+        private set;
+    } = RigidMotion.None;
+
+    /// <summary>For a loose part: how fast its centre of mass moves, in metres per second.</summary>
+    public Double3 Speed
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>For a loose part: the axis it turns about, as long as it is fast, in radians per second.</summary>
+    public Double3 Turning
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>For a loose part: it has come to rest, and nothing is calculated for it until something touches it.</summary>
+    public bool IsAsleep
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>Goes up when it has moved.</summary>
+    public long Version
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>For a part that joints move: how fast a point of it moves, from the last step. The point is where it is in the level at rest.</summary>
+    public Double3 SpeedAt(Double3 atRest)
+    {
+        return (Motion.Moved(atRest) - Before.Moved(atRest)) / LevelMotion.TimeStep;
+    }
+
+    /// <summary>Says where it is now. Only for the <see cref="IMover" /> whose part it is.</summary>
+    public void Move(in RigidMotion motion, Double3 speed = default, Double3 turning = default, bool isAsleep = false)
+    {
+        if (motion != Motion)
+        {
+            Motion = motion;
+            Version++;
+        }
+
+        (Speed, Turning, IsAsleep) = (speed, turning, isAsleep);
+    }
+
+    internal void Settle()
+    {
+        Before = Motion;
+    }
 }
 
 /// <summary>What a joint does at the moment. All in radians, metres and steps, in the direction of the joint's axis.</summary>
@@ -47,17 +107,20 @@ public sealed record MovingPart(StableId Id, IReadOnlyList<Entity> Objects)
 public readonly record struct JointState(double Value, double Around = 0, double From = 0, long Since = 0, double? Speed = null, bool IsSet = false);
 
 /// <summary>
-///     Where the moving parts of a level are while its machines run. It is not part of the level: never saved, never undone, and it does not
+///     Where the moving parts of a level are while it runs, joined ones and loose ones. It is not part of the level: never saved, never undone, and it does not
 ///     mark the level as changed. <see cref="LevelDocument.PoseOf" /> always tells where something is at rest, and
 ///     <see cref="PoseOf" /> where it is now.
 /// </summary>
-/// <remarks>It is plain data, so a machine goes on when the module that runs it is replaced. Whoever runs the level changes it, everyone else only reads it. A part needs no joint to be in it.</remarks>
+/// <remarks>It is plain data, so the level goes on running when the modules that move it are replaced. <see cref="ILevelRunner" /> and the movers change it, everyone else only reads it.</remarks>
 public sealed class LevelMotion
 {
     /// <summary>The time from one step to the next in seconds. It never depends on the computer or on how fast pictures are drawn.</summary>
     public const double TimeStep = 1.0 / 120;
 
     private readonly Dictionary<Entity, MovingPart> _partOf = [];
+
+    // The versions of all parts together, when they were shown last.
+    private long _moved;
 
     internal LevelMotion()
     {
@@ -69,14 +132,14 @@ public sealed class LevelMotion
         private set;
     }
 
-    /// <summary>How many steps have gone by since the machine stood still.</summary>
+    /// <summary>How many steps have gone by since the level stood still.</summary>
     public long Step
     {
         get;
         private set;
     }
 
-    /// <summary>The time on the machine's own clock, in seconds.</summary>
+    /// <summary>The time on the level's own clock, in seconds.</summary>
     public double Time => Step * TimeStep;
 
     /// <summary>Goes up when a part has moved. Whoever draws compares this.</summary>
@@ -93,21 +156,21 @@ public sealed class LevelMotion
         private set;
     }
 
-    /// <summary>All parts that move, whether or not they do so at the moment. None while the machines are stopped.</summary>
+    /// <summary>All parts that move, whether or not they do so at the moment. None while the level is stopped.</summary>
     public IReadOnlyList<MovingPart> Parts
     {
         get;
         private set;
     } = [];
 
-    /// <summary>By joint. Empty while the machines are stopped.</summary>
+    /// <summary>By joint. Empty while the level is stopped.</summary>
     public IReadOnlyDictionary<StableId, JointState> Joints
     {
         get;
         private set;
     } = new Dictionary<StableId, JointState>();
 
-    /// <summary>Why the machines were paused or stopped by themselves, as a sentence, or null.</summary>
+    /// <summary>Why the level was paused or stopped by themselves, as a sentence, or null.</summary>
     public string? Message
     {
         get;
@@ -138,24 +201,47 @@ public sealed class LevelMotion
             }
         }
 
+        _moved = 0;
         (Parts, Joints, Step, State, Message) = (parts, new Dictionary<StableId, JointState>(), 0, MotionState.Paused, null);
         Version++;
         PartsVersion++;
     }
 
-    /// <summary>Says where everything is after some steps.</summary>
-    /// <param name="step">See <see cref="Step" />.</param>
-    /// <param name="motions">For each of <see cref="Parts" />.</param>
-    /// <param name="joints">See <see cref="Joints" />.</param>
-    public void Show(long step, IReadOnlyList<RigidMotion> motions, IReadOnlyDictionary<StableId, JointState> joints)
+    /// <summary>What each joint does now. Only for the mover that has joints.</summary>
+    public void SetJoints(IReadOnlyDictionary<StableId, JointState> joints)
     {
-        for (var i = 0; i < Parts.Count; i++)
+        Joints = joints;
+    }
+
+    /// <summary>Called before each step: from here on <see cref="MovingPart.Before" /> is where everything is now.</summary>
+    public void BeginStep()
+    {
+        foreach (var part in Parts)
         {
-            Parts[i].Motion = motions[i];
+            // What is loose knows its speed, and says where it is only after the last of several steps.
+            if (!part.IsLoose)
+            {
+                part.Settle();
+            }
+        }
+    }
+
+    /// <summary>Lets everybody see where the parts are now.</summary>
+    /// <param name="step">See <see cref="Step" />.</param>
+    public void Show(long step)
+    {
+        Step = step;
+        var moved = 0L;
+        foreach (var part in Parts)
+        {
+            moved += part.Version;
         }
 
-        (Step, Joints) = (step, joints);
-        Version++;
+        if (moved != _moved)
+        {
+            _moved = moved;
+            Version++;
+        }
     }
 
     /// <summary>Lets time go on or stand still.</summary>

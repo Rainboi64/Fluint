@@ -1,0 +1,5 @@
+<Project>
+    <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
+        <Compile Include="$(MSBuildThisFileDirectory)Patient.cs" Link="Patient.cs"/>
+    </ItemGroup>
+</Project>

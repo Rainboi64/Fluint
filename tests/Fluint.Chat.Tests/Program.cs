@@ -5,6 +5,7 @@
 //
 
 using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Fluint.Layer.Chat;
@@ -256,13 +257,8 @@ internal sealed class Program : IDisposable
         return Encoding.UTF8.GetString(await File.ReadAllBytesAsync(ChatFiles()[0]));
     }
 
-    public static async Task Until(Func<bool> condition, int seconds = 15)
+    public static Task Until(Func<bool> condition, [CallerArgumentExpression(nameof(condition))] string what = "")
     {
-        var end = DateTime.UtcNow.AddSeconds(seconds);
-        while (!condition())
-        {
-            Assert.True(DateTime.UtcNow < end, "It did not happen in time.");
-            await Task.Delay(5);
-        }
+        return Patient.UntilAsync(condition, what: what);
     }
 }

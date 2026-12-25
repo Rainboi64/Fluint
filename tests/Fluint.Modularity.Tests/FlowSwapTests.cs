@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using Fluint.Layer.Ecs;
@@ -191,7 +192,7 @@ public class FlowSwapTests
             do
             {
                 grower.Update(level);
-                Assert.True(grower.Wait(level, TimeSpan.FromSeconds(10)));
+                Assert.True(grower.Wait(level, Patient.Limit));
             } while (grower.Update(level));
 
             var growth = level.Growths.Of(level.IdOf(level.Objects()[0]));
@@ -258,7 +259,7 @@ public class FlowSwapTests
             do
             {
                 grower.Update(level);
-                Assert.True(grower.Wait(level, TimeSpan.FromSeconds(10)));
+                Assert.True(grower.Wait(level, Patient.Limit));
             } while (grower.Update(level));
 
             var things = level.Objects().Where(level.Registry.Has<Grown>).Select(entity => level.Growths.Of(level.IdOf(entity))).ToList();
@@ -293,7 +294,7 @@ public class FlowSwapTests
         // The grid can be read between two ticks only. A run that was paused already stays paused.
         var isPlaying = runner.GetStatus(level)!.State == FlowState.Playing;
         runner.Pause(level);
-        runner.Wait(level, TimeSpan.FromSeconds(10));
+        runner.Wait(level, Patient.Limit);
         var cell = runner.ReadGrid(level, "a")[100];
         if (isPlaying)
         {
@@ -303,8 +304,8 @@ public class FlowSwapTests
         return cell;
     }
 
-    private static void Until(Func<bool> isSo)
+    private static void Until(Func<bool> isSo, [CallerArgumentExpression(nameof(isSo))] string what = "")
     {
-        Assert.True(SpinWait.SpinUntil(isSo, TimeSpan.FromSeconds(10)));
+        Patient.Until(isSo, what: what);
     }
 }

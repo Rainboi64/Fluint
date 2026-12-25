@@ -243,6 +243,6 @@ public class EndlessJob : IJob
     public void Start(JobArgs args)
     {
         Started.Set();
-        Release.Wait(TimeSpan.FromSeconds(30));
+        Release.Wait(Patient.Limit);
     }
 }

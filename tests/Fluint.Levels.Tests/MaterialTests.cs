@@ -4,7 +4,6 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Fluint.Layer.Commands;
@@ -91,17 +90,7 @@ public sealed class MaterialTests : IDisposable
             File.WriteAllBytes(path, content);
         }
 
-        WaitFor(() => Materials.Version != version);
-    }
-
-    private static void WaitFor(Func<bool> condition)
-    {
-        var time = Stopwatch.StartNew();
-        while (!condition())
-        {
-            Assert.True(time.Elapsed.TotalSeconds < 20, "The change was not noticed.");
-            Thread.Sleep(20);
-        }
+        Patient.Until(() => Materials.Version != version, what: $"the change of {path} is noticed");
     }
 
     private static string File1(string rest)
@@ -278,7 +267,7 @@ public sealed class MaterialTests : IDisposable
     public void ThePartsOfModulesAreDescribed()
     {
         var parts = Materials.Parts;
-        Assert.Equal(["surface", "fire"], parts.Select(part => part.Name));
+        Assert.Equal(["surface", "fire", "matter"], parts.Select(part => part.Name));
         Assert.Equal(["image", "color", "width", "height", "normal", "roughness", "metalness", "glow", "transparency"], parts[0].Values.Select(value => value.Name));
         var fire = parts[1];
         Assert.Equal(("Fire", "How it behaves in a fire.", "Fluint.Levels.Tests.Extension", null), (fire.Title, fire.Description, fire.Module, fire.Problem));
@@ -322,11 +311,11 @@ public sealed class MaterialTests : IDisposable
 
         // Missing: the colour still works.
         File.Delete(Full("textures/wood.png"));
-        WaitFor(() => Materials.Find("wood")!.Problems.Count > 0);
+        Patient.Until(() => Materials.Find("wood")!.Problems.Count > 0);
         Assert.Contains("textures/wood.png", Assert.Single(Materials.Find("wood")!.Problems));
         Assert.Equal("#112233", Materials.Find("wood")!.Surface.Color.ToString());
         File.WriteAllBytes(Full("textures/wood.png"), [1]);
-        WaitFor(() => Materials.Find("wood")!.Problems.Count == 0);
+        Patient.Until(() => Materials.Find("wood")!.Problems.Count == 0);
     }
 
     // ---- files from outside ----
@@ -451,7 +440,7 @@ public sealed class MaterialTests : IDisposable
             File.WriteAllText(Full($"materials/m{i:0000}.material"), File1(""));
         }
 
-        WaitFor(() => Materials.All.Count == 1000);
+        Patient.Until(() => Materials.All.Count == 1000);
         Assert.Contains("1000", Materials.Problem);
         Assert.Contains("1000", Do("materials").GetProperty("problem").GetString());
     }

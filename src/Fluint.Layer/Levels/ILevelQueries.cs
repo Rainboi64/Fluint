@@ -47,6 +47,12 @@ public interface ILevelQueries : IModule
 
     /// <summary>The same for two shapes, such as parts of copies, that are not objects of their own.</summary>
     SolidRelationInfo Compare(Solid first, Pose firstPose, Solid second, Pose secondPose);
+
+    /// <summary>
+    ///     Only <see cref="SolidRelationInfo.OverlapVolume" />, and 0 when they touch, are apart or are open. Much quicker for shapes with many faces, because
+    ///     nobody has to find out how far apart they are. May be called on several threads.
+    /// </summary>
+    double SharedVolume(Solid first, Pose firstPose, Solid second, Pose secondPose);
 }
 
 /// <summary>A place where a ray meets a face.</summary>
