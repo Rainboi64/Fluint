@@ -44,6 +44,23 @@ public sealed record MovingPart(StableId Id, IReadOnlyList<Entity> Objects, bool
         init;
     }
 
+    /// <summary>For a part that joints move: the number of its machine, which is everything that is joined with it. Parts of one machine never touch each other. -1 for all others.</summary>
+    public int Machine
+    {
+        get;
+        init;
+    } = -1;
+
+    /// <summary>
+    ///     For a part that joints move: nothing joins its machine to the level, so it falls and rolls as a whole and touches everything. Such a part has a <see cref="Speed" />, like a
+    ///     loose one, and can be <see cref="IsAsleep" />.
+    /// </summary>
+    public bool IsFree
+    {
+        get;
+        init;
+    }
+
     /// <summary>From where it is in the level to where it is now.</summary>
     public RigidMotion Motion
     {
@@ -58,21 +75,21 @@ public sealed record MovingPart(StableId Id, IReadOnlyList<Entity> Objects, bool
         private set;
     } = RigidMotion.None;
 
-    /// <summary>For a loose part: how fast its centre of mass moves, in metres per second.</summary>
+    /// <summary>For a loose part and one that <see cref="IsFree" />: how fast its centre of mass moves, in metres per second.</summary>
     public Double3 Speed
     {
         get;
         private set;
     }
 
-    /// <summary>For a loose part: the axis it turns about, as long as it is fast, in radians per second.</summary>
+    /// <summary>For the same: the axis it turns about, as long as it is fast, in radians per second.</summary>
     public Double3 Turning
     {
         get;
         private set;
     }
 
-    /// <summary>For a loose part: it has come to rest, and nothing is calculated for it until something touches it.</summary>
+    /// <summary>For the same: it has come to rest, and nothing is calculated for it until something touches it.</summary>
     public bool IsAsleep
     {
         get;
@@ -110,13 +127,13 @@ public sealed record MovingPart(StableId Id, IReadOnlyList<Entity> Objects, bool
         return (Motion.Moved(atRest) - Before.Moved(atRest)) / LevelMotion.TimeStep;
     }
 
-    /// <summary>For a loose part: how fast a point of it moves. The point is in the world, where it is now.</summary>
+    /// <summary>For the same: how fast a point of it moves. The point is in the world, where it is now.</summary>
     public Double3 SpeedOf(Double3 point)
     {
         return Speed + Double3.Cross(Turning, point - Middle);
     }
 
-    /// <summary>For a loose part: where its centre of mass is now, in the world.</summary>
+    /// <summary>For the same: where its centre of mass is now, in the world.</summary>
     public Double3 Middle
     {
         get;
@@ -133,6 +150,14 @@ public sealed record MovingPart(StableId Id, IReadOnlyList<Entity> Objects, bool
         }
 
         (Speed, Turning, IsAsleep, Middle) = (speed, turning, isAsleep, middle);
+    }
+
+    /// <summary>
+    ///     For one that <see cref="IsFree" />: something comes near it, or what it stood on goes away, so its machine has to be calculated again. For whoever knows what is around it.
+    /// </summary>
+    public void Wake()
+    {
+        IsAsleep = false;
     }
 
     internal void Settle()
