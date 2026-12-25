@@ -6,9 +6,13 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels.Looks;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Editor.Map.Rendering;
 
@@ -23,6 +27,10 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
 
     private readonly Dictionary<(string Pixel, LookBlend Blend, LookDepth Depth, LookFaces Which, bool IsFinished), (PipelineSet Set, Shader Pixel)> _sets = [];
     private readonly Dictionary<object, IDisposable> _shared = [];
+    private readonly Dictionary<(string Pass, LookBlend Blend, LookDepth Depth, LookFaces Which, bool IsFinished, string Script), ScriptSet> _scripts = [];
+
+    // Scripts that are compiled at the same time.
+    private const int Workers = 2;
 
     /// <summary>How many different passes there are. For tests.</summary>
     public int Count => _sets.Count;
@@ -44,16 +52,8 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
         var pixel = factory.CreateShader(ShaderStage.Pixel, text, pass is FacePass ? VertexType.PositionTextureNormalTangent : VertexType.Unknown, []);
         try
         {
-            var set = pass switch
-            {
-                FacePass { WithImages: var withImages } => new PipelineSet(
-                    Faces(LookShaders.FaceVertex(which, withImages, isFinished) + LookShaders.HandFaceVertex, VertexType.PositionTextureNormalTangent),
-                    Faces(LookShaders.FaceVertex(which, withImages, isFinished) + MapShaders.BoxFaceVertex, VertexType.Unknown),
-                    Faces(LookShaders.FaceVertex(which, withImages, isFinished) + MapShaders.TriangleFaceVertex, VertexType.Unknown)),
-                LinePass => new PipelineSet(Flat(LookShaders.LookVertex(isFinished) + MapShaders.LineVertex), Flat(LookShaders.LookVertex(isFinished) + MapShaders.BoxLineVertex),
-                    Flat(LookShaders.LookVertex(isFinished) + MapShaders.EdgeLineVertex)),
-                _ => new PipelineSet(Flat(LookShaders.ScreenVertex), null!, null!)
-            };
+            var parts = PartsOf(pass, isFinished);
+            var set = new PipelineSet(parts[0](pixel), parts.ElementAtOrDefault(1)?.Invoke(pixel)!, parts.ElementAtOrDefault(2)?.Invoke(pixel)!);
             _sets.Add((text, pass.Blend, depth, which, isFinished), (set, pixel));
             return set;
         }
@@ -62,28 +62,147 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
             pixel.Dispose();
             throw;
         }
+    }
 
-        IPipeline Faces(string vertex, VertexType type)
+    // What makes the pipelines of a pass from its pixel shader. Everything else that they need is there already, so any thread can call them.
+    private Func<Shader, IPipeline>[] PartsOf(LookPass pass, bool isFinished)
+    {
+        var depth = DepthOf(pass switch { FacePass faces => faces.Test, LinePass lines => lines.Test, _ => LookDepth.Any });
+        var blend = BlendOf(pass.Blend);
+        return pass switch
+        {
+            FacePass { WithImages: var withImages, Which: var which } =>
+            [
+                Faces(LookShaders.FaceVertex(which, withImages, isFinished) + LookShaders.HandFaceVertex, VertexType.PositionTextureNormalTangent),
+                Faces(LookShaders.FaceVertex(which, withImages, isFinished) + MapShaders.BoxFaceVertex, VertexType.Unknown),
+                Faces(LookShaders.FaceVertex(which, withImages, isFinished) + MapShaders.TriangleFaceVertex, VertexType.Unknown)
+            ],
+            LinePass =>
+            [
+                Flat(LookShaders.LookVertex(isFinished) + MapShaders.LineVertex), Flat(LookShaders.LookVertex(isFinished) + MapShaders.BoxLineVertex), Flat(LookShaders.LookVertex(isFinished) + MapShaders.EdgeLineVertex)
+            ],
+            _ => [Flat(LookShaders.ScreenVertex)]
+        };
+
+        Func<Shader, IPipeline> Faces(string vertex, VertexType type)
         {
             return Create(vertex, type, CullMode.Back);
         }
 
-        IPipeline Flat(string vertex)
+        Func<Shader, IPipeline> Flat(string vertex)
         {
             return Create(vertex, VertexType.Unknown, CullMode.None);
         }
 
-        IPipeline Create(string vertex, VertexType type, CullMode cull)
+        Func<Shader, IPipeline> Create(string vertex, VertexType type, CullMode cull)
         {
             var stage = Shared(vertex, () => factory.CreateShader(ShaderStage.Vertex, vertex, type, []));
-            return factory.CreatePipeline(stage, pixel, stage.InputLayout, BlendOf(pass.Blend), DepthOf(depth),
-                Shared(cull, () => factory.CreateRasterizerState(cull, FillMode.Solid, true, false, false, false)), new Viewport(0, 0, 1, 1), PrimitiveTopology.TriangleList);
+            var sides = Shared(cull, () => factory.CreateRasterizerState(cull, FillMode.Solid, true, false, false, false));
+            return pixel => factory.CreatePipeline(stage, pixel, stage.InputLayout, blend, depth, sides, new Viewport(0, 0, 1, 1), PrimitiveTopology.TriangleList);
+        }
+    }
+
+    /// <summary>How many scripts are compiled for how many passes. For tests and measuring.</summary>
+    public int ScriptCount => _scripts.Values.Count(script => script.Set != null);
+
+    /// <summary>Whether some script is still being compiled. For tests and measuring.</summary>
+    public bool IsCompiling => _scripts.Values.Any(script => script is { Set: null, Problem: null });
+
+    /// <summary>Another number whenever a script has become ready to draw with.</summary>
+    public int Version
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>Hears about the shader of a script that a graphics card refuses. Then what was drawn before stays. The first is the text of the script.</summary>
+    public Action<string, Exception>? ScriptFailed
+    {
+        get;
+        init;
+    }
+
+    /// <summary>The pipelines for the faces that a script calculates, or null as long as they are not ready. Never waits for them.</summary>
+    /// <param name="pass">What to draw.</param>
+    /// <param name="isFinished">See <see cref="Of(LookPass, bool)" />.</param>
+    /// <param name="script">The script.</param>
+    /// <param name="colors">What is drawn into.</param>
+    /// <param name="depth">The same for the depth.</param>
+    public PipelineSet? Of(FacePass pass, bool isFinished, ScriptShader script, IReadOnlyList<TextureView> colors, TextureView? depth)
+    {
+        var key = (LookShaders.PixelOf(pass), pass.Blend, pass.Test, pass.Which, isFinished, script.Text);
+        if (!_scripts.TryGetValue(key, out var made))
+        {
+            _scripts.Add(key, made = new ScriptSet(PartsOf(pass, isFinished), LookShaders.PixelOf(pass, script), script.Text, [.. colors], depth));
+            Start();
+        }
+
+        return made.Set;
+    }
+
+    /// <summary>Takes over what was compiled and begins with the next. Call it once per frame.</summary>
+    /// <param name="used">The texts of the scripts that are still drawn.</param>
+    public void Follow(IReadOnlySet<string> used)
+    {
+        if (_scripts.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var (key, script) in _scripts.ToList())
+        {
+            if (script is { Work.IsCompleted: true })
+            {
+                script.Finish();
+                Version++;
+                if (script.Problem != null)
+                {
+                    ScriptFailed?.Invoke(script.Text, script.Problem);
+                }
+            }
+
+            if (script.Work == null && !used.Contains(script.Text))
+            {
+                script.Dispose();
+                _scripts.Remove(key);
+            }
+        }
+
+        Start();
+    }
+
+    // Beside the window where the backend allows it. Otherwise one in each frame, so that the window goes on in between.
+    private void Start()
+    {
+        foreach (var script in _scripts.Values.Where(script => script is { Work: null, Set: null, Problem: null }))
+        {
+            if (_scripts.Values.Count(other => other.Work != null) >= (factory.CanCompileAnywhere ? Workers : 1))
+            {
+                return;
+            }
+
+            if (factory.CanCompileAnywhere)
+            {
+                script.Work = Task.Run(() => script.Compile(factory));
+                continue;
+            }
+
+            script.Compile(factory);
+            script.Work = Task.CompletedTask;
         }
     }
 
     /// <summary>Forgets all passes, because looks have come or gone. What is still needed is compiled again.</summary>
     public void Clear()
     {
+        foreach (var script in _scripts.Values)
+        {
+            script.Work?.Wait(); // It uses the vertex shaders of the others.
+            script.Finish();
+            script.Dispose();
+        }
+
+        _scripts.Clear();
         foreach (var (set, pixel) in _sets.Values)
         {
             foreach (var pipeline in (IPipeline?[])[set.Hand, set.Boxes, set.Others])
@@ -131,6 +250,84 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
             LookDepth.Behind => factory.CreateDepthStencilState(true, false, ComparisonFunction.Greater),
             _ => factory.CreateDepthStencilState(false, false, ComparisonFunction.Always)
         });
+    }
+
+    /// <summary>The pipelines of a pass for one script. They differ from those of the pass only in the pixel shader.</summary>
+    private sealed class ScriptSet(Func<Shader, IPipeline>[] parts, string pixel, string text, TextureView[] colors, TextureView? depth) : IDisposable
+    {
+        private readonly List<IDisposable> _made = [];
+        private PipelineSet? _compiled;
+        private Exception? _failed;
+
+        /// <summary>The text of the script itself.</summary>
+        public string Text => text;
+
+        /// <summary>Set while somebody else compiles.</summary>
+        public Task? Work
+        {
+            get;
+            set;
+        }
+
+        /// <summary>Set when it can be drawn with.</summary>
+        public PipelineSet? Set
+        {
+            get;
+            private set;
+        }
+
+        public Exception? Problem
+        {
+            get;
+            private set;
+        }
+
+        // On any thread. Nobody else reads the fields until the work is done.
+        public void Compile(IGraphicsFactory factory)
+        {
+            try
+            {
+                var shader = factory.CreateShader(ShaderStage.Pixel, pixel, VertexType.PositionTextureNormalTangent, []);
+                _made.Add(shader);
+                _compiled = new PipelineSet(Make(parts[0]), Make(parts[1]), Make(parts[2]));
+
+                IPipeline Make(Func<Shader, IPipeline> part)
+                {
+                    var pipeline = part(shader);
+                    _made.Add(pipeline);
+                    pipeline.Prepare(colors, depth!, Unsafe.SizeOf<SkinBatch.Vertex>());
+                    return pipeline;
+                }
+            }
+            catch (Exception exception)
+            {
+                _failed = exception;
+            }
+        }
+
+        // On the main thread, after the work.
+        public void Finish()
+        {
+            (Work, Problem) = (null, _failed);
+            if (_failed == null)
+            {
+                Set = _compiled;
+                return;
+            }
+
+            Dispose();
+        }
+
+        public void Dispose()
+        {
+            foreach (var made in Enumerable.Reverse(_made))
+            {
+                made.Dispose();
+            }
+
+            _made.Clear();
+            (_compiled, Set) = (null, null);
+        }
     }
 
     private T Shared<T>(object key, Func<T> create) where T : IDisposable

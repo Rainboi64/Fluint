@@ -29,7 +29,7 @@ internal sealed class MapDriver : IDisposable
         Host = host ?? new TestHost(workspace: new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-map-").FullName));
         tools ??= [new SelectTool(), new BlockTool(), new ElementTool()];
         Map = new MapController(Host.Workspace, Host.Editor, Host.Documents, Host.Packet.GetSingleton<ISolidTriangulator>(), () => tools, prefabs: Host.Packet.GetSingleton<IPrefabs>(),
-            materials: Host.Packet.GetSingleton<IMaterials>(), images: Host.Packet.GetSingleton<IMaterialImages>());
+            materials: Host.Packet.GetSingleton<IMaterials>(), images: Host.Packet.GetSingleton<IMaterialImages>(), scripts: Host.Packet.GetSingleton<IMaterialScripts>());
 
         Map.Fill = () => Alone = Alone == null ? Map.State.ActiveView : null;
 

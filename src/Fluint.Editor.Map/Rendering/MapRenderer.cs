@@ -60,6 +60,7 @@ internal sealed class MapRenderer : IDisposable
     private readonly LevelLight _light;
     private readonly IConstantBuffer _frameConstants;
     private readonly IConstantBuffer _handConstants;
+    private readonly IConstantBuffer _scriptConstants;
     private readonly LookPipelines _lookPipelines;
     private readonly ISampler _clamped;
     private readonly LevelGeometry _geometry;
@@ -95,11 +96,11 @@ internal sealed class MapRenderer : IDisposable
     private int _motions = -1;
     private readonly List<(SceneObject Item, int Place)> _insideMoving = [];
 
-    public MapRenderer(IGraphicsFactory factory, IMaterialPalette materials, Palette palette, IMaterialImages? images = null, IMaterials? library = null, ILevelLights? lights = null)
+    public MapRenderer(IGraphicsFactory factory, IMaterialPalette materials, Palette palette, IMaterialImages? images = null, IMaterials? library = null, ILevelLights? lights = null, IMaterialScripts? scripts = null)
     {
         _palette = palette;
         _factory = factory;
-        _textures = Own(new MaterialTextures(factory, materials, images));
+        _textures = Own(new MaterialTextures(factory, materials, images, scripts));
         _geometry = new LevelGeometry(factory, materials, _textures, library);
         _ghosts = new GhostBatch(_geometry.Shapes, factory);
         _highlights = new LineBatch(factory);
@@ -113,7 +114,10 @@ internal sealed class MapRenderer : IDisposable
         _lineConstants = Own(factory.CreateConstantBuffer(new LineConstants()));
         _frameConstants = Own(factory.CreateConstantBuffer(new FrameConstants()));
         _handConstants = Own(factory.CreateConstantBuffer(new HandConstants()));
-        _lookPipelines = Own(new LookPipelines(factory));
+        _scriptConstants = Own(factory.CreateConstantBuffer(new ScriptConstants()));
+        _lookPipelines = Own(new LookPipelines(factory) {
+            ScriptFailed = (text, exception) => ScriptFailed?.Invoke(_textures.Scripts.FirstOrDefault(script => script.Wanted.Shader.Text == text)?.Wanted.Path ?? "", exception)
+        });
         _light = Own(new LevelLight(factory, _geometry, _lookPipelines, lights));
         _clamped = Own(factory.CreateSampler(TextureAddressMode.Clamp, TextureAddressMode.Clamp, Filter.Linear, ComparisonFunction.Never));
         _thingConstants = Own(factory.CreateConstantBuffer(new ThingConstants()));
@@ -186,6 +190,13 @@ internal sealed class MapRenderer : IDisposable
         init;
     }
 
+    /// <summary>Hears about a script of a material that the graphics card refuses, although nothing is wrong with the script itself: its path, and why.</summary>
+    public Action<string, Exception>? ScriptFailed
+    {
+        get;
+        init;
+    }
+
     /// <summary>What the passes of looks are drawn with. For tests.</summary>
     internal LookPipelines LookPipelines => _lookPipelines;
 
@@ -222,6 +233,7 @@ internal sealed class MapRenderer : IDisposable
         FollowLooks();
         _geometry.Update(scene, palette);
         _light.Update(scene);
+        _lookPipelines.Follow(_textures.Scripts.SelectMany(script => script.Versions).Select(script => script.Shader.Text).ToHashSet());
         var key = $"{palette.Version}|{scene.MaterialVersion}|{string.Join(',', selected)}|{string.Join(',', others)}|{hovered}|{piece}|{inside}{(edited is { } now ? $"|{now.Block.Id}:{string.Join(',', now.Picked.Picked)}|{now.Picked.Editing}|{string.Join(',', now.Hovered)}" : "")}";
         if (scene.Version == _sceneVersion && key == _highlightsOf)
         {
@@ -554,7 +566,7 @@ internal sealed class MapRenderer : IDisposable
             var isFinished = entry?.About.IsFinished == true;
             // Colours and images of materials come from files, so they can change while the level stays the same.
             // What is selected and how large the grid is cannot be seen in a finished picture.
-            var shows = (view.Camera, view.Size, _sceneVersion, isFinished ? 0 : _highlightVersion, Palette.Version, _geometry.Changes, _textures.Version, isFinished ? 0 : gridSize, number);
+            var shows = (view.Camera, view.Size, _sceneVersion, isFinished ? 0 : _highlightVersion, Palette.Version, _geometry.Changes, _textures.Version + _lookPipelines.Version, isFinished ? 0 : gridSize, number);
             if (target.Shows == shows && !target.IsMoving)
             {
                 return target.Picture.TextureView;
@@ -618,7 +630,7 @@ internal sealed class MapRenderer : IDisposable
         // Their pictures come first and on their own: the lists of what is seen are one for all.
         LightInView? shadows = all.Any(step => step.Pass is { WithLight: true }) ? _light.DrawShadows(_commands, target.NearShadows, view) : null;
         _commands.Clear();
-        Record(view, target, new Viewport(0, 0, width, height), scale, frame, closer, shadows, isFinished);
+        Record(view, target, new Viewport(0, 0, width, height), scale, frame, closer, shadows, isFinished, time);
         _commands.Begin("Map: back to the window", null);
         _commands.SetRenderTarget(null, null);
         _commands.End();
@@ -690,7 +702,7 @@ internal sealed class MapRenderer : IDisposable
         }
     }
 
-    private void Record(MapView view, Target target, Viewport viewport, float scale, ViewFrame frame, ViewFrame? closer, LightInView? light, bool isFinished)
+    private void Record(MapView view, Target target, Viewport viewport, float scale, ViewFrame frame, ViewFrame? closer, LightInView? light, bool isFinished, float time)
     {
         var picture = target.Picture;
         var background = view.IsFlat ? new Color4(0, 0, 0, 0) : new Color4(Palette.Rgb(Palette.Pane), 1);
@@ -887,13 +899,11 @@ internal sealed class MapRenderer : IDisposable
         }
 
         // Selects the targets, the numbers and the inputs of a pass. What it gives back does the same for the next pipeline.
-        Action<IPipeline> Prepare(LookPass pass, LookTarget? depth)
+        Action<IPipeline> Prepare(LookPass pass, LookTarget? depth, bool isMoving = false)
         {
-            var into = pass.Into.Count == 0 ? [LookTarget.Picture] : pass.Into.Cast<LookTarget>().ToArray();
-            var colors = into.Select(Use).ToArray();
+            var (colors, behind) = TargetsOf(pass, depth);
             var inputs = pass.Inputs.Select(input => Use((LookTarget)input)).ToArray();
-            var behind = depth == null ? null : depth.IsDepth ? Use(depth) : picture.DepthStencilView;
-            var numbers = FrameOf(pass, colors[0].Width, colors[0].Height);
+            var numbers = FrameOf(pass, colors[0].Width, colors[0].Height, isMoving);
             return pipeline =>
             {
                 _commands.Begin($"Look: {pass.Name}", pipeline);
@@ -914,6 +924,12 @@ internal sealed class MapRenderer : IDisposable
             };
         }
 
+        (TextureView[] Colors, TextureView? Depth) TargetsOf(LookPass pass, LookTarget? depth)
+        {
+            var into = pass.Into.Count == 0 ? [LookTarget.Picture] : pass.Into.Cast<LookTarget>().ToArray();
+            return (into.Select(Use).ToArray(), depth == null ? null : depth.IsDepth ? Use(depth) : picture.DepthStencilView);
+        }
+
         void Screen(ScreenPass pass)
         {
             // The same depth buffer as before, where that is possible, lets a graphics card go on without writing the picture to memory.
@@ -927,6 +943,7 @@ internal sealed class MapRenderer : IDisposable
             var set = _lookPipelines.Of(pass, isFinished);
             var begin = Prepare(pass, (LookTarget?)pass.Depth ?? LookTarget.Picture);
             var of = ConstantsOf(default);
+            MaterialScript? script = null;
             var hand = new HandConstants { Matrices = new ModelViewProjection(Matrix.Identity, constants.View, constants.Projection) };
             if (!pass.WithImages)
             {
@@ -938,20 +955,58 @@ internal sealed class MapRenderer : IDisposable
             var none = _textures.Of("");
             Hand(none, batch => batch.DrawAll(_commands), part.Blocks.Select(blocks => blocks.Plain));
             part.Things.DrawFaces(_commands, () => Things(set.Boxes, of, none), () => Things(set.Others, of, none));
+            var usual = (Set: set, Begin: begin);
             foreach (var material in _geometry.SkinMaterials)
             {
                 var texture = _textures.Of(material);
+                (set, begin, script) = (usual.Set, usual.Begin, null);
+                if (texture.Script is { } drawn)
+                {
+                    // It is in only one of both passes: what can be looked through somewhere is drawn after everything else.
+                    if (pass.Which != LookFaces.All && pass.Which == LookFaces.SeeThrough != drawn.Wanted.Average.Transparency > 0)
+                    {
+                        continue;
+                    }
+
+                    texture = Choose(drawn, texture);
+                }
+
+                var hands = part.Blocks.Select(blocks => blocks.Skins).Where(batch => batch.Has(material)).ToList();
                 hand.Tint = texture.Tint with { W = 1 };
-                Hand(texture, batch => batch.Draw(_commands, material), part.Blocks.Select(blocks => blocks.Skins));
+                Hand(texture, batch => batch.Draw(_commands, material), hands);
+                var isSeen = hands.Count > 0;
                 if (_geometry.ImageFor(material) is (> 0 and var number, { } image))
                 {
                     var own = ConstantsOf(texture.Tint);
                     own.First = new Vector4(0, number, image.Width, image.Height);
                     part.Things.DrawFaces(_commands, () => Things(set.Boxes, own, texture), () => Things(set.Others, own, texture), number);
+                    isSeen |= part.Things.Sees(number);
                 }
+
+                target.IsMoving |= isSeen && script?.Shader.UsesTime == true;
             }
 
             return;
+
+            // The newest version that is ready. When none ever was, the colour that it has on the whole.
+            MaterialTexture Choose(DrawnScript drawn, MaterialTexture texture)
+            {
+                var (colors, behind) = TargetsOf(pass, (LookTarget?)pass.Depth ?? LookTarget.Picture);
+                foreach (var version in drawn.Versions)
+                {
+                    if (_lookPipelines.Of(pass, isFinished, version.Shader, colors, behind) is not { } ready)
+                    {
+                        continue;
+                    }
+
+                    (set, script, drawn.Last) = (ready, version, version);
+                    begin = Prepare(pass, (LookTarget?)pass.Depth ?? LookTarget.Picture, version.Shader.UsesTime);
+                    return texture;
+                }
+
+                var color = drawn.Wanted.Average.Color is { } average ? new Vector4(average.R, average.G, average.B, 255) / 255f : Vector4.One;
+                return texture with { Tint = texture.Tint * color };
+            }
 
             void Hand(MaterialTexture? image, Action<SkinBatch> draw, IEnumerable<SkinBatch> batches)
             {
@@ -979,7 +1034,23 @@ internal sealed class MapRenderer : IDisposable
 
             void Bind(MaterialTexture? image)
             {
-                if (image is { } shown)
+                if (script != null)
+                {
+                    if (script.Settings.Length > 0)
+                    {
+                        var settings = new ScriptConstants();
+                        script.Settings.CopyTo(settings);
+                        _commands.SetConstantBuffer(_scriptConstants, LookShaders.Settings);
+                        _commands.UpdateConstantBuffer(_scriptConstants, in settings);
+                    }
+
+                    for (var i = 0; i < script.Shader.Images.Length; i++)
+                    {
+                        _commands.SetSampler(_repeating, LookShaders.ScriptImages[i]);
+                        _commands.SetTexture(_textures.PictureOf(script.Shader.Images[i]), LookShaders.ScriptImages[i]);
+                    }
+                }
+                else if (image is { } shown)
                 {
                     _commands.SetSampler(_repeating, LookShaders.Image);
                     _commands.SetTexture(shown.Image, LookShaders.Image);
@@ -1037,13 +1108,13 @@ internal sealed class MapRenderer : IDisposable
             return new Vector4(view.IsFlat ? 1e-7f : FarAway.X, view.IsFlat ? 1e-6f : FarAway.Y, wanted.Gone * away / width, wanted.Whole * away / width);
         }
 
-        FrameConstants FrameOf(LookPass pass, float width, float height)
+        FrameConstants FrameOf(LookPass pass, float width, float height, bool isMoving)
         {
             var eye = view.IsFlat ? view.Camera.Target + view.Forward * nearest : view.Camera.Position;
             var result = new FrameConstants
             {
                 Right = new Vector4(view.Right, 1 / projection.M11), Up = new Vector4(view.Up, 1 / projection.M22), Forward = new Vector4(view.Forward, view.IsFlat ? 1 : 0),
-                Eye = new Vector4(eye, frame.IsMoving ? frame.Time : 0), Size = new Vector4(viewport.Width, viewport.Height, scale, 0),
+                Eye = new Vector4(eye, frame.IsMoving || isMoving ? time : 0), Size = new Vector4(viewport.Width, viewport.Height, scale, 0),
                 Target = new Vector4(width, height, view.IsFlat ? 0 : nearest, view.IsFlat ? farthest - nearest : farthest), Light = Palette.Light, Shade = Palette.Shades,
                 Pane = Color(Palette.Pane), Wire = Color(Palette.Wire), Surface = Color(Palette.Surface), Text = Color(Palette.Text), Accent = Color(Palette.Accent)
             };

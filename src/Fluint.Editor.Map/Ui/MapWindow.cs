@@ -82,7 +82,7 @@ public sealed class MapWindow : IDisposable
         IPanelLayout layout, IPanelHost panels, IVirtualFileSystem? project = null, ILevelExport? export = null,
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
-        IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null)
+        IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -93,7 +93,7 @@ public sealed class MapWindow : IDisposable
         _tools = packet.ViewInstances<IReadOnlyList<IMapTool>>(modules => [.. modules.OfType<IMapTool>()]);
         _entities = packet.ViewInstances<IReadOnlyList<string>>(modules =>
             [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Classes).Distinct(StringComparer.Ordinal)]);
-        _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings), prefabs, texts, library, images);
+        _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings), prefabs, texts, library, images, scripts);
         var forms = packet.ViewInstances<IReadOnlyList<EntityForm>>(modules => [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms)]);
         _controller.FormOf = name => forms.Value.FirstOrDefault(form => form.ClassName == name);
         _controller.Others.Theme = _theme.Values;
@@ -103,7 +103,6 @@ public sealed class MapWindow : IDisposable
         _dialogs = new Dialogs(_controller, _files, layout, _theme, texts);
         var overlaid = packet.ViewInstances<IReadOnlyList<IMapOverlay>>(modules => [.. modules.OfType<IMapOverlay>()]);
         _controller.Overlays = () => overlaid.Value;
-        _controller.Scene.HasImage = images == null ? null : material => material.Length > 0 && images.Find(material) != null;
         (_controller.OpenFile, _controller.Fill) = (_files.Open, Fill);
         _views = new OpenViews(_controller, layout);
         _controller.Remembered = _views.CameraOf;
@@ -116,7 +115,11 @@ public sealed class MapWindow : IDisposable
         _approval = new ApprovalPrompt(_controller, _theme, approvals, texts);
         var looks = packet.ViewInstances<IReadOnlyList<ViewLookEntry>>(ViewLooks.Among);
         _controller.Looks = Looks = new LookChoice(_controller, () => looks.Value, (id, view) => layout.Change(MapViews.PanelOf(id), MapViews.StateOf(view), Person), texts);
-        _renderer = new MapRenderer(factory, materials, _theme.Palette, images, library, lights) { Looks = () => looks.Value, Failed = Looks.Report };
+        _renderer = new MapRenderer(factory, materials, _theme.Palette, images, library, lights, scripts)
+        {
+            Looks = () => looks.Value, Failed = Looks.Report,
+            ScriptFailed = (script, exception) => _controller.Say(texts.Text("look.script_failed", "The graphics card cannot draw {0}, so it stays as it was. {1}", script, exception.Message.Split('\n')[0]), true)
+        };
         workspace.Map.IsOpen = true;
         _note = workspace.Map.Note;
     }

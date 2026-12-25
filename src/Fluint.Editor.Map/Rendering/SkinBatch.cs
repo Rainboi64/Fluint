@@ -66,7 +66,8 @@ internal sealed class SkinBatch(IGraphicsFactory factory) : IDisposable
         }
 
         // A graphics card calculates with few digits. Whole repeats make no difference, and far from the origin there are many.
-        (left, bottom) = (Math.Floor(left), Math.Floor(bottom));
+        // But a script knows where it is, and does not have to repeat.
+        (left, bottom) = ReferenceEquals(image, MaterialTextures.Calculated) ? (0, 0) : (Math.Floor(left), Math.Floor(bottom));
         foreach (var corner in face.Triangles)
         {
             // Images have their first row at the top, and there v grows upwards.
@@ -88,6 +89,11 @@ internal sealed class SkinBatch(IGraphicsFactory factory) : IDisposable
             part.Buffer ??= factory.CreateVertexBuffer(Array.Empty<Vertex>());
             part.Buffer.Initialize<Vertex>(CollectionsMarshal.AsSpan(part.Corners));
         }
+    }
+
+    public bool Has(string material)
+    {
+        return _parts.TryGetValue(material, out var part) && part.Corners.Count > 0;
     }
 
     public void Draw(ICommandList list, string material)

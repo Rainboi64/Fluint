@@ -42,6 +42,8 @@ public sealed class MapController : IMapContext
     private readonly Navigation _navigation = new();
     private readonly ScrollSteps _scroll = new();
     private readonly IMaterialImages? _images;
+    private readonly IMaterialScripts? _scripts;
+    private long _scriptVersion;
     private readonly IMaterials? _materials;
     private readonly IPrefabs? _prefabs;
     private readonly Func<IEnumerable<IMapTool>> _tools;
@@ -77,17 +79,22 @@ public sealed class MapController : IMapContext
     /// <param name="materials">Notices when the files of materials change. Null when no loaded module does.</param>
     public MapController(LevelWorkspace workspace, ILevelEditor editor, ILevelDocuments documents,
         ISolidTriangulator triangulator, Func<IEnumerable<IMapTool>> tools, MapKeys? keys = null, IPrefabs? prefabs = null,
-        ILocalizationManager? texts = null, IMaterials? materials = null, IMaterialImages? images = null)
+        ILocalizationManager? texts = null, IMaterials? materials = null, IMaterialImages? images = null, IMaterialScripts? scripts = null)
     {
         _workspace = workspace;
         _tools = tools;
         _prefabs = prefabs;
         _materials = materials;
         _images = images;
+        _scripts = scripts;
         Keys = keys ?? new MapKeys();
         Editor = editor;
         Documents = documents;
-        Scene = new MapScene(triangulator) { FormOf = name => FormOf(name) };
+        Scene = new MapScene(triangulator)
+        {
+            FormOf = name => FormOf(name), HasImage = images == null && scripts == null ? null
+                : material => material.Length > 0 && (materials?.Find(material)?.Script != null || images?.Find(material) != null)
+        };
         Actions = new MapActions(this);
         Texts = texts;
         Edit = new EditMode(this, texts);
@@ -461,7 +468,7 @@ public sealed class MapController : IMapContext
 
     private void SayMaterialProblem(IMaterials materials)
     {
-        List<string> problems = [.. materials.ProblemsIn(Document), .. _images?.ProblemsIn(Document) ?? []];
+        List<string> problems = [.. materials.ProblemsIn(Document), .. _images?.ProblemsIn(Document) ?? [], .. _scripts?.ProblemsIn(Document) ?? []];
         var problem = problems.Count == 0 ? null : problems[0] + (problems.Count > 1 ? $" ({problems.Count - 1} more like this: level-check lists them.)" : "");
         if (problem != null && problem != _materialProblem)
         {
@@ -638,6 +645,14 @@ public sealed class MapController : IMapContext
         if (_materials != null && (_materials.Version, Document) != (_materialVersion, _materialDocument))
         {
             (_materialVersion, _materialDocument) = (_materials.Version, Document);
+            Scene.NoticeMaterials();
+            _imageVersion = -1;
+        }
+
+        // A script is ready, or shows something else: its materials are other ones now, not only their images.
+        if (_materials != null && _scripts?.Version is { } made && made != _scriptVersion)
+        {
+            _scriptVersion = made;
             Scene.NoticeMaterials();
             _imageVersion = -1;
         }
