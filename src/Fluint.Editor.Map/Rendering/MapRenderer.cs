@@ -729,7 +729,7 @@ internal sealed class MapRenderer : IDisposable
         {
             if (hasDepth || !view.IsFlat)
             {
-                Faces("Map: faces being written", _tint, [_ghosts.Blocks], _ghosts.Things);
+                Faces("Map: faces being written", _tint, [_ghosts.Blocks], _ghosts.Things, true);
             }
 
             if (!view.IsFlat)
@@ -1072,9 +1072,12 @@ internal sealed class MapRenderer : IDisposable
             things?.DrawLines(_commands, () => BeginThings(name, pipelines.Boxes, of), () => BeginThings(name, pipelines.Others, of));
         }
 
-        void Faces(string name, PipelineSet pipelines, IEnumerable<LineBatch> batches, ThingBatch? things = null)
+        // Something in front is drawn a little nearer to the viewer, at the same place in the picture. Otherwise it would be mixed in stripes with a face
+        // of the level that it lies in and that has other corners.
+        void Faces(string name, PipelineSet pipelines, IEnumerable<LineBatch> batches, ThingBatch? things = null, bool isInFront = false)
         {
-            var matrices = new ModelViewProjection(Matrix.Identity, constants.View, constants.Projection);
+            var seen = !isInFront ? constants.View : constants.View * (view.IsFlat ? Matrix.Translation(0, 0, 2 * view.Camera.Zoom) : Matrix.Scaling(1 - Pull));
+            var matrices = new ModelViewProjection(Matrix.Identity, seen, constants.Projection);
             Begin(name, pipelines.Hand);
             _commands.SetConstantBuffer(_faceConstants, 0);
             _commands.UpdateConstantBuffer(_faceConstants, in matrices);
@@ -1084,7 +1087,7 @@ internal sealed class MapRenderer : IDisposable
             }
 
             _commands.End();
-            var of = ConstantsOf(default);
+            var of = ConstantsOf(default) with { View = seen };
             things?.DrawFaces(_commands, () => BeginThings(name, pipelines.Boxes, of, true), () => BeginThings(name, pipelines.Others, of, true));
         }
 
