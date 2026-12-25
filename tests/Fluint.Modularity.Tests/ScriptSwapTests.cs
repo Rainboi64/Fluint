@@ -123,6 +123,30 @@ public class ScriptSwapTests
     }
 
     [Fact]
+    public void SeveralRunsGoOnTogether()
+    {
+        using var lab = CreateLab();
+        lab.Swap(Box(3));
+        var player = lab.Packet.GetSingleton<IFlowPlayer>();
+        var level = Start(lab);
+        var script = lab.Packet.GetSingleton<IScriptFormat>().Read("scripts/a.script", Encoding.UTF8.GetBytes(Script));
+        lab.Packet.GetSingleton<IScriptRunner>().Start(level.Sessions.First(), new FlowStart { Path = "scripts/a.script", Speed = 1 }, script);
+        Until(() => Values() is ["3", "3"]);
+
+        lab.Swap(Box(8));
+
+        Until(() => Values() is ["8", "8"]);
+        Assert.All(player.GetAll(level), status => Assert.Equal(FlowState.Playing, status.State));
+        player.All(level, run => player.Stop(run));
+        Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
+
+        string[] Values()
+        {
+            return [.. player.GetAll(level).Select(status => status.Variables.Single(variable => variable.Name == "n").Value)];
+        }
+    }
+
+    [Fact]
     public void TheCompilerIsReplaced()
     {
         using var lab = CreateLab();

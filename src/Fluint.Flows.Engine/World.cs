@@ -13,17 +13,30 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Flows.Engine;
 
-/// <summary>The objects of the level while a flow runs. The level itself only gets to see what comes out.</summary>
+/// <summary>The objects of the level while something runs on it. The level itself only gets to see what comes out.</summary>
 /// <remarks>
-///     Not the registry of the level: that belongs to one thread, and here many of them read at once. The objects are never
-///     changed but replaced, so whoever shows them in the level can take them without waiting.
+///     <para>
+///         Not the registry of the level: that belongs to one thread, and here many of them read at once. The objects are never
+///         changed but replaced, so whoever shows them in the level can take them without waiting.
+///     </para>
+///     <para>
+///         <b>Several runs at once.</b> All of them see and change the same objects. What each one did to an object that it did not make is also kept
+///         apart (<see cref="Edit" />), in the order in which it happened. So one run can end, and be kept or taken back, without what the others did.
+///     </para>
 /// </remarks>
-internal sealed class World : IFlowWorld
+internal sealed class World
 {
+    // What was done to an object, and what it was before. Only for those that a run has changed.
+    private readonly Dictionary<int, Changed> _changed = [];
     private readonly SpatialIndex _index;
     private readonly HashSet<string> _names;
     private readonly Dictionary<string, int> _nextName = new(StringComparer.Ordinal);
     private readonly List<FlowObject?> _objects;
+
+    // Which run has made an object, as long as that run goes on.
+    private readonly Dictionary<int, int> _maker = [];
+    private readonly Dictionary<(int Run, string Key), SortedSet<int>> _madeBy = [];
+    private readonly Dictionary<int, Tally> _tallies = [];
     private (int[] Ids, FlowPose[] Poses)? _all;
 
     public World(IReadOnlyList<FlowObject> objects, IEnumerable<string> names)
@@ -31,7 +44,6 @@ internal sealed class World : IFlowWorld
         _objects = [.. objects];
         _names = new HashSet<string>(names, StringComparer.Ordinal);
         Alive = _objects.Count;
-        AtStart = _objects.Count;
 
         var sizes = objects.Select(item => (double)Math.Max(item.Bounds.Size.X, item.Bounds.Size.Z)).Where(size => size > 0).Order().ToList();
         _index = new SpatialIndex(sizes.Count == 0 ? 2 : Math.Clamp(sizes[sizes.Count / 2] * 1.5, 0.5, 32));
@@ -44,25 +56,7 @@ internal sealed class World : IFlowWorld
     /// <summary>All of them by number; null for those that were removed.</summary>
     public IReadOnlyList<FlowObject?> Objects => _objects;
 
-    /// <summary>How many there were when the flow started. Those with higher numbers were made by it.</summary>
-    public int AtStart
-    {
-        get;
-    }
-
     public int Alive
-    {
-        get;
-        private set;
-    }
-
-    public int Made
-    {
-        get;
-        private set;
-    }
-
-    public int Removed
     {
         get;
         private set;
@@ -74,18 +68,37 @@ internal sealed class World : IFlowWorld
         get;
     } = [];
 
+    /// <summary>The world as one run sees it. Everything that is changed through it belongs to that run.</summary>
+    /// <param name="run">Its number, from 1.</param>
+    public IFlowWorld For(int run)
+    {
+        return new Seen(this, run);
+    }
+
+    /// <summary>What a run has done so far.</summary>
+    public Tally TallyOf(int run)
+    {
+        if (!_tallies.TryGetValue(run, out var tally))
+        {
+            _tallies.Add(run, tally = new Tally());
+        }
+
+        return tally;
+    }
+
+    /// <summary>The run that has made an object and still goes on, or 0.</summary>
+    public int MakerOf(int id)
+    {
+        return _maker.GetValueOrDefault(id);
+    }
+
     public FlowObject? Find(int id)
     {
         return (uint)id < (uint)_objects.Count ? _objects[id] : null;
     }
 
-    public bool FindIn(in LevelBounds bounds, int except, List<int>? found)
-    {
-        return _index.Find(bounds, except, found);
-    }
-
     /// <summary>Every object, for ports that get everything.</summary>
-    public FlowBatch All()
+    private FlowBatch All()
     {
         if (_all is not var (ids, poses))
         {
@@ -106,14 +119,143 @@ internal sealed class World : IFlowWorld
         return new FlowBatch(FlowKind.Block, ids, null, poses, 0, 0, ids.Length);
     }
 
-    /// <inheritdoc />
-    public Action Decide(IReadOnlyList<FlowRequest> requests, ulong seed, int mostMade)
+    // ---------------------------------------------------------------------------------------------------------
+    // Somebody else changes the level, or a run ends
+    // ---------------------------------------------------------------------------------------------------------
+
+    /// <summary>Takes over how an object is in the level now.</summary>
+    /// <param name="id">Its number, or the next free one for a new object.</param>
+    /// <param name="item">Null when it is gone.</param>
+    /// <param name="keepsEdits">Whether what runs have done to it is done to the new one too. Otherwise it does not count any more.</param>
+    public void TakeOver(int id, FlowObject? item, bool keepsEdits = false)
     {
-        var decision = Compare(requests, seed, mostMade);
-        return () => Apply(decision);
+        if (id == _objects.Count)
+        {
+            _objects.Add(null);
+        }
+
+        if (keepsEdits && item != null && _changed.TryGetValue(id, out var changed))
+        {
+            changed.Before = item;
+            Put(id, changed.Now());
+            return;
+        }
+
+        Forget(id);
+        Put(id, item);
+        Dirty.Remove(id);
     }
 
-    private Decision Compare(IReadOnlyList<FlowRequest> requests, ulong seed, int mostMade)
+    /// <summary>Lets what a run did become a part of the level, or takes it back. What the others did stays in any case.</summary>
+    /// <returns>What the run has touched, in a fixed order.</returns>
+    public IReadOnlyList<Outcome> End(int run, bool keep)
+    {
+        var numbers = _changed.Where(pair => pair.Value.Edits.Exists(edit => edit.Run == run)).Select(pair => pair.Key).Concat(_maker.Where(pair => pair.Value == run).Select(pair => pair.Key))
+            .Distinct().Order().ToList();
+        var outcomes = new List<Outcome>(numbers.Count);
+        foreach (var id in numbers)
+        {
+            var maker = _maker.GetValueOrDefault(id);
+            var changed = _changed.GetValueOrDefault(id);
+            if (maker == run && !keep)
+            {
+                // With it goes what others did to it.
+                Forget(id);
+                Put(id, null);
+                outcomes.Add(new Outcome(id, null, false));
+                continue;
+            }
+
+            var result = changed == null ? _objects[id] : changed.Before;
+            if (changed != null)
+            {
+                result = keep ? changed.Take(run) : result;
+                changed.Edits.RemoveAll(edit => edit.Run == run);
+                changed.Before = result;
+                Put(id, changed.Now());
+                if (changed.Edits.Count == 0 || result == null)
+                {
+                    _changed.Remove(id);
+                }
+            }
+
+            if (maker == run)
+            {
+                Unmake(id);
+                maker = 0;
+            }
+
+            // What another run has made is not in the level yet. It goes there together with this change, when that one ends.
+            if (maker == 0)
+            {
+                outcomes.Add(new Outcome(id, result, _changed.ContainsKey(id)));
+            }
+        }
+
+        return outcomes;
+    }
+
+    private void Forget(int id)
+    {
+        _changed.Remove(id);
+        Unmake(id);
+    }
+
+    private void Unmake(int id)
+    {
+        if (_maker.Remove(id, out var run) && Find(id)?.MadeBy is { } key && _madeBy.TryGetValue((run, key), out var made))
+        {
+            made.Remove(id);
+        }
+    }
+
+    /// <summary>Puts another object where this one was, whatever it was before.</summary>
+    private void Put(int id, FlowObject? item)
+    {
+        var old = _objects[id];
+        if (old == item)
+        {
+            return;
+        }
+
+        if (old == null || item == null || item.Place != old.Place || item.Pose != old.Pose || !item.Shape.Equals(old.Shape))
+        {
+            if (old != null)
+            {
+                _index.Remove(id, old.Bounds);
+            }
+
+            if (item != null)
+            {
+                _index.Add(id, item.Bounds);
+            }
+
+            _all = null;
+        }
+
+        if (old?.Name != item?.Name)
+        {
+            if (old != null)
+            {
+                _names.Remove(old.Name);
+            }
+
+            if (item != null)
+            {
+                _names.Add(item.Name);
+            }
+        }
+
+        Alive += (item == null ? 0 : 1) - (old == null ? 0 : 1);
+        _objects[id] = item;
+        Dirty.Add(id);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Requests
+    // ---------------------------------------------------------------------------------------------------------
+
+    private Decision Compare(int run, IReadOnlyList<FlowRequest> requests, ulong seed, int mostMade)
     {
         var decision = new Decision();
         if (requests.Count == 0)
@@ -126,6 +268,11 @@ internal sealed class World : IFlowWorld
         for (var i = 0; i < requests.Count; i++)
         {
             var request = requests[i];
+            if (request.Kind is not (FlowRequestKind.Place or FlowRequestKind.Show) && Find(request.Block) == null)
+            {
+                continue; // Another run has removed it in this moment.
+            }
+
             switch (request.Kind)
             {
                 case FlowRequestKind.Remove:
@@ -135,7 +282,7 @@ internal sealed class World : IFlowWorld
                     places.Add(new Candidate(WeightOf(seed, request), i, request));
                     break;
                 case FlowRequestKind.Show:
-                    Compare(request, decision, places, i);
+                    Compare(run, request, decision, places, i);
                     break;
                 default:
                     var key = (request.Block, request.Kind, request.Kind == FlowRequestKind.Property ? request.Text : "");
@@ -155,7 +302,7 @@ internal sealed class World : IFlowWorld
         decision.Moves = [.. moves.OrderBy(move => move.Order)];
         decision.Places = [.. places.OrderBy(place => place.Order)];
 
-        var made = Made + places.Count - decision.Removed.Count(id => Find(id)?.MadeBy != null);
+        var made = TallyOf(run).Made + places.Count - decision.Removed.Count(id => MakerOf(id) == run);
         if (made > mostMade)
         {
             throw new FlowException(places[^1].Request.Box, $"The flow would have made {made} objects. At most {mostMade} are allowed.",
@@ -165,57 +312,79 @@ internal sealed class World : IFlowWorld
         return decision;
     }
 
-    private void Apply(Decision decision)
+    private void Apply(int run, Decision decision, int[] made)
     {
+        var tally = TallyOf(run);
         foreach (var id in decision.Removed)
         {
-            if (Find(id) is { } item)
+            if (Find(id) == null)
             {
-                _index.Remove(id, item.Bounds);
-                _objects[id] = null;
-                _names.Remove(item.Name);
-                Alive--;
-                Dirty.Add(id);
-                if (item.MadeBy != null)
-                {
-                    Made--;
-                }
-                else
-                {
-                    Removed++;
-                }
+                continue;
             }
-        }
 
-        foreach (var (_, _, request) in decision.Moves)
-        {
-            Replace(request.Block, item => Moved(item, request));
-        }
-
-        foreach (var (_, _, request) in decision.Changes)
-        {
-            Replace(request.Block, item => request.Kind switch
+            var maker = MakerOf(id);
+            if (maker == run)
             {
-                FlowRequestKind.Material => item with { Material = request.Text },
-                FlowRequestKind.Class => item with { Class = request.Text },
-                _ => item with { Class = item.Class.Length == 0 ? "thing" : item.Class, Properties = item.Properties.WithNumber(request.Text, request.Number) }
-            });
+                tally.Made--;
+                Forget(id);
+            }
+            else
+            {
+                Note(run, new FlowRequest(FlowRequestKind.Remove, "", id));
+                tally.Touched.Add(id);
+                tally.Removed++;
+            }
+
+            Put(id, null);
         }
 
-        foreach (var (_, _, request) in decision.Places)
+        foreach (var (_, _, request) in decision.Moves.Concat(decision.Changes))
         {
-            var made = Make(request.Shape, _objects.Count, NameFor(request.Box), request.Key);
-            _objects.Add(made);
-            _index.Add(made.Number, made.Bounds);
-            Dirty.Add(made.Number);
-            Alive++;
-            Made++;
+            if (Find(request.Block) is not { } old || Changed.With(old, request) is not { } item || item == old)
+            {
+                continue;
+            }
+
+            if (MakerOf(request.Block) != run)
+            {
+                tally.Touched.Add(request.Block);
+                Note(run, request);
+            }
+            else if (_changed.ContainsKey(request.Block))
+            {
+                Note(run, request); // Another run has changed it too, so the order counts.
+            }
+
+            Put(request.Block, item);
         }
 
-        if (decision.Removed.Count + decision.Moves.Count + decision.Places.Count > 0)
+        foreach (var (_, order, request) in decision.Places)
         {
-            _all = null;
+            var id = _objects.Count;
+            var item = Make(request.Shape, id, NameFor(request.Box), request.Key);
+            _objects.Add(null);
+            _maker.Add(id, run);
+            if (!_madeBy.TryGetValue((run, request.Key), out var same))
+            {
+                _madeBy.Add((run, request.Key), same = []);
+            }
+
+            same.Add(id);
+            made[order] = id;
+            Put(id, item);
+            tally.Made++;
         }
+    }
+
+    // What a run did last to an object comes last, also when it did the same before.
+    private void Note(int run, in FlowRequest request)
+    {
+        if (!_changed.TryGetValue(request.Block, out var changed))
+        {
+            _changed.Add(request.Block, changed = new Changed { Before = _objects[request.Block] });
+        }
+
+        changed.Note(new Edit(run, request));
     }
 
     public ulong AddTo(ulong print)
@@ -284,17 +453,6 @@ internal sealed class World : IFlowWorld
         return turn is { } tilt ? (tilt.X, tilt.Y, tilt.Z, tilt.W) : null;
     }
 
-    private static FlowObject Moved(FlowObject item, in FlowRequest request)
-    {
-        if (request.Turn is { } turn)
-        {
-            return item with { Pose = request.Pose, Turn = turn, ShapeTurn = item.ShapeTurn ?? Quaternion.Conjugate(TurnOf((double)item.Pose.Direction - item.ShapeDirection)) * item.Turn };
-        }
-
-        var by = (double)request.Pose.Direction - item.Pose.Direction;
-        return item with { Pose = request.Pose, Turn = by == 0 ? item.Turn : Quaternion.Normalize(TurnOf(by) * item.Turn) };
-    }
-
     private static ulong WeightOf(ulong seed, in FlowRequest request)
     {
         var weight = FlowDice.Mix(FlowDice.Mix(seed, (ulong)request.Block), (ulong)request.Kind);
@@ -311,10 +469,10 @@ internal sealed class World : IFlowWorld
     }
 
     /// <summary>What a box shows now against what it showed before.</summary>
-    private void Compare(in FlowRequest request, Decision decision, List<Candidate> places, int order)
+    private void Compare(int run, in FlowRequest request, Decision decision, List<Candidate> places, int order)
     {
         var (box, key) = (request.Box, request.Key);
-        var before = _objects.Where(item => item?.MadeBy == key).GroupBy(item => (item!.Pose, Tilt: TiltOf(item.ShapeTurn == null ? null : item.Turn), Size: (item.Shape.Size.X, item.Shape.Size.Y, item.Shape.Size.Z), item.Material, item.Class))
+        var before = (_madeBy.GetValueOrDefault((run, key)) ?? []).Select(id => _objects[id]).Where(item => item != null).GroupBy(item => (item!.Pose, Tilt: TiltOf(item.ShapeTurn == null ? null : item.Turn), Size: (item.Shape.Size.X, item.Shape.Size.Y, item.Shape.Size.Z), item.Material, item.Class))
             .ToDictionary(group => group.Key, group => new Queue<int>(group.Select(item => item!.Number)));
         foreach (var shape in request.Shapes!)
         {
@@ -345,7 +503,7 @@ internal sealed class World : IFlowWorld
         {
             var request = wanting[i].Request;
             var isMove = request.Kind == FlowRequestKind.Move;
-            var item = isMove ? Moved(Find(request.Block)!, request) : Make(request.Shape, -1, "", "");
+            var item = isMove ? Changed.Moved(Find(request.Block)!, request) : Make(request.Shape, -1, "", "");
             var bounds = item.Bounds;
             if (_index.Find(bounds, isMove ? request.Block : -1, null) || given.Find(bounds, -1, null))
             {
@@ -361,34 +519,11 @@ internal sealed class World : IFlowWorld
         places.RemoveAll(place => refused.Contains(place.Order));
     }
 
-    private void Replace(int id, Func<FlowObject, FlowObject> change)
-    {
-        if (Find(id) is not { } old)
-        {
-            return;
-        }
-
-        var item = change(old);
-        if (item == old)
-        {
-            return;
-        }
-
-        if (item.Place != old.Place || item.Pose != old.Pose)
-        {
-            _index.Remove(id, old.Bounds);
-            _index.Add(id, item.Bounds);
-        }
-
-        _objects[id] = item;
-        Dirty.Add(id);
-    }
-
     private string NameFor(string box)
     {
         var prefix = box.Replace('/', ' ');
         var number = _nextName.GetValueOrDefault(prefix, 1);
-        while (!_names.Add($"{prefix}-{number}"))
+        while (_names.Contains($"{prefix}-{number}"))
         {
             number++;
         }
@@ -429,5 +564,154 @@ internal sealed class World : IFlowWorld
             get;
             set;
         } = [];
+    }
+
+    /// <summary>What a run did to an object that it did not make.</summary>
+    private readonly record struct Edit(int Run, FlowRequest Request)
+    {
+        public bool IsAbout(in FlowRequest other)
+        {
+            return Request.Kind == other.Kind && (Request.Kind != FlowRequestKind.Property || Request.Text == other.Text);
+        }
+    }
+
+    private sealed class Changed
+    {
+        /// <summary>How it is without any of the edits.</summary>
+        public FlowObject? Before
+        {
+            get;
+            set;
+        }
+
+        public List<Edit> Edits
+        {
+            get;
+        } = [];
+
+        public void Note(Edit edit)
+        {
+            Edits.RemoveAll(other => other.Run == edit.Run && other.IsAbout(edit.Request));
+            Edits.Add(edit);
+        }
+
+        public FlowObject? Now()
+        {
+            return Edits.Aggregate(Before, With);
+        }
+
+        /// <summary>How it is with what one run did. Older edits of others that it has covered are forgotten.</summary>
+        public FlowObject? Take(int run)
+        {
+            var result = Edits.Where(edit => edit.Run == run).Aggregate(Before, With);
+            for (var i = Edits.Count - 1; i >= 0; i--)
+            {
+                var edit = Edits[i];
+                if (edit.Run != run && Edits.FindIndex(i, later => later.Run == run && later.IsAbout(edit.Request)) >= 0)
+                {
+                    Edits.RemoveAt(i);
+                }
+            }
+
+            return result;
+        }
+
+        private static FlowObject? With(FlowObject? item, Edit edit)
+        {
+            return item == null ? null : With(item, edit.Request);
+        }
+
+        public static FlowObject? With(FlowObject item, in FlowRequest request)
+        {
+            return request.Kind switch
+            {
+                FlowRequestKind.Remove => null,
+                FlowRequestKind.Move => Moved(item, request),
+                FlowRequestKind.Material => item with { Material = request.Text },
+                FlowRequestKind.Class => item with { Class = request.Text },
+                _ => item with { Class = item.Class.Length == 0 ? "thing" : item.Class, Properties = item.Properties.WithNumber(request.Text, request.Number) }
+            };
+        }
+
+        public static FlowObject Moved(FlowObject item, in FlowRequest request)
+        {
+            if (request.Turn is { } turn)
+            {
+                return item with { Pose = request.Pose, Turn = turn, ShapeTurn = item.ShapeTurn ?? Quaternion.Conjugate(TurnOf((double)item.Pose.Direction - item.ShapeDirection)) * item.Turn };
+            }
+
+            var by = (double)request.Pose.Direction - item.Pose.Direction;
+            return item with { Pose = request.Pose, Turn = by == 0 ? item.Turn : Quaternion.Normalize(TurnOf(by) * item.Turn) };
+        }
+    }
+
+    /// <summary>What one run has done so far.</summary>
+    public sealed class Tally
+    {
+        public HashSet<int> Touched
+        {
+            get;
+        } = [];
+
+        /// <summary>How many of those that it made are still there.</summary>
+        public int Made
+        {
+            get;
+            set;
+        }
+
+        public int Removed
+        {
+            get;
+            set;
+        }
+    }
+
+    /// <param name="Id">Which object.</param>
+    /// <param name="Result">How it is without the others that go on. Null when it is gone.</param>
+    /// <param name="IsShared">Whether another run that goes on has changed it too.</param>
+    public readonly record struct Outcome(int Id, FlowObject? Result, bool IsShared);
+
+    private sealed class Seen(World world, int run) : IFlowWorld
+    {
+        private int[] _made = [];
+
+        public int Alive => world.Alive;
+
+        public FlowObject? Find(int id)
+        {
+            return world.Find(id);
+        }
+
+        public bool FindIn(in LevelBounds bounds, int except, List<int>? found)
+        {
+            return world._index.Find(bounds, except, found);
+        }
+
+        public FlowBatch All()
+        {
+            return world.All();
+        }
+
+        public Action Decide(IReadOnlyList<FlowRequest> requests, ulong seed, int mostMade)
+        {
+            var decision = world.Compare(run, requests, seed, mostMade);
+            return () =>
+            {
+                _made = new int[requests.Count];
+                Array.Fill(_made, -1);
+                world.Apply(run, decision, _made);
+            };
+        }
+
+        public int MadeFor(int request)
+        {
+            return (uint)request < (uint)_made.Length ? _made[request] : -1;
+        }
+
+        public ulong AddTo(ulong print)
+        {
+            return world.AddTo(print);
+        }
     }
 }

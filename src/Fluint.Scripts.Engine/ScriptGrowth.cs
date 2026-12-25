@@ -200,6 +200,11 @@ public sealed class ScriptGrowth(ModulePacket packet, IScriptChecker checker, IS
             return static () => { };
         }
 
+        public int MadeFor(int request)
+        {
+            return -1;
+        }
+
         public ulong AddTo(ulong print)
         {
             return print;

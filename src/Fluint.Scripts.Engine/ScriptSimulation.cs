@@ -42,14 +42,16 @@ internal sealed class ScriptSimulation(IFlowWorld world, IFlowGridStore? grid, u
     private object?[] _before = [];
     private Array?[] _cells = [];
     private ScriptFrame?[] _frames = [];
+    private List<(EventCode Event, int From, int To)> _due = [];
     private bool _hasVanished;
-    private volatile bool _isFinishing;
     private Dictionary<string, Kept> _kept = new(StringComparer.Ordinal);
     private long?[] _next = [];
     private Array?[] _nextCells = [];
+    private long _nowBefore;
     private int _partsUsed;
     private ScriptProgram? _program;
     private Slot?[] _slots = [];
+    private List<int> _written = [];
 
     public IFlowWorld World => world;
 
@@ -105,8 +107,6 @@ internal sealed class ScriptSimulation(IFlowWorld world, IFlowGridStore? grid, u
 
     public long WaitingThings => 0;
 
-    public bool IsFinishing => _isFinishing;
-
     public string? Running => _frames.Where(frame => frame is { IsWorking: true }).Select(frame => frame!.Label).FirstOrDefault();
 
     public long? Next
@@ -126,6 +126,7 @@ internal sealed class ScriptSimulation(IFlowWorld world, IFlowGridStore? grid, u
     {
         Remember();
         _program = null;
+        _due = []; // It knows the code.
         _frames = [];
         _next = [];
         if (program is not ScriptProgram next)
@@ -245,42 +246,57 @@ internal sealed class ScriptSimulation(IFlowWorld world, IFlowGridStore? grid, u
     // A moment
     // ---------------------------------------------------------------------------------------------------------
 
-    public void Tick()
+    public void Calculate()
     {
-        var program = _program!;
-        var now = Next!.Value;
-        var before = Now;
+        _nowBefore = Now;
         _before = [.. _slots.Select(slot => slot?.Boxed)];
         try
         {
-            Now = now;
-            Calculate(program, now);
+            Now = Next!.Value;
+            Calculate(_program!, Now);
         }
         catch
         {
-            // As it was after the last whole moment.
-            Now = before;
-            for (var i = 0; i < _slots.Length; i++)
-            {
-                if (_slots[i] is { } slot)
-                {
-                    slot.Boxed = _before[i]!;
-                }
-            }
+            GoBack();
+            throw;
+        }
+    }
 
+    public void Finish()
+    {
+        try
+        {
+            Finish(_due, _written, Now);
+        }
+        catch
+        {
+            GoBack();
             throw;
         }
 
         Ticks++;
         for (var i = 0; i < _next.Length; i++)
         {
-            if (_next[i] == now)
+            if (_next[i] == Now)
             {
-                _last[program.Events[i].Event.Name] = now;
+                _last[_program!.Events[i].Event.Name] = Now;
             }
         }
 
-        _next = [.. program.Events.Select(NextOf)];
+        _next = [.. _program!.Events.Select(NextOf)];
+    }
+
+    /// <summary>Makes everything as it was after the last whole moment.</summary>
+    private void GoBack()
+    {
+        Now = _nowBefore;
+        for (var i = 0; i < _slots.Length; i++)
+        {
+            if (_slots[i] is { } slot)
+            {
+                slot.Boxed = _before[i]!;
+            }
+        }
     }
 
     private void Calculate(ScriptProgram program, long now)
@@ -330,7 +346,7 @@ internal sealed class ScriptSimulation(IFlowWorld world, IFlowGridStore? grid, u
             parts.Add((one, from, _partsUsed));
         }
 
-        Finish(parts, written, now);
+        (_due, _written) = (parts, written);
     }
 
     private int[] BlockNumbers()
@@ -431,49 +447,41 @@ internal sealed class ScriptSimulation(IFlowWorld world, IFlowGridStore? grid, u
         stopping.ThrowIfCancellationRequested();
 
         // Nothing fails from here on.
-        _isFinishing = true;
-        try
+        var variables = _program!.Script.Variables;
+        foreach (var variable in written)
         {
-            var variables = _program!.Script.Variables;
-            foreach (var variable in written)
-            {
-                _nextCells[variable] = Grid!.Exchange(variables[variable].Layer, _nextCells[variable]!);
-            }
-
-            for (var i = 0; i < variables.Length; i++)
-            {
-                if (variables[i].Layer >= 0)
-                {
-                    WriteElsewhere(i, variables[i].Layer, parts, seedOfEnd);
-                }
-
-                // In the order of the parts, because sums of numbers depend on it in the last bit.
-                foreach (var part in parts.Where(part => part.Adds[i] != 0))
-                {
-                    _slots[i]!.Add(part.Adds[i]);
-                }
-            }
-
-            change();
-            foreach (var (key, isShown) in shown)
-            {
-                if (isShown)
-                {
-                    _shown[key] = true;
-                }
-                else
-                {
-                    _shown.Remove(key);
-                }
-            }
-
-            _hasVanished = false;
-            _pieces.AddRange(parts.SelectMany(part => part.Pieces));
+            _nextCells[variable] = Grid!.Exchange(variables[variable].Layer, _nextCells[variable]!);
         }
-        finally
+
+        for (var i = 0; i < variables.Length; i++)
         {
-            _isFinishing = false;
+            if (variables[i].Layer >= 0)
+            {
+                WriteElsewhere(i, variables[i].Layer, parts, seedOfEnd);
+            }
+
+            // In the order of the parts, because sums of numbers depend on it in the last bit.
+            foreach (var part in parts.Where(part => part.Adds[i] != 0))
+            {
+                _slots[i]!.Add(part.Adds[i]);
+            }
         }
+
+        change();
+        foreach (var (key, isShown) in shown)
+        {
+            if (isShown)
+            {
+                _shown[key] = true;
+            }
+            else
+            {
+                _shown.Remove(key);
+            }
+        }
+
+        _hasVanished = false;
+        _pieces.AddRange(parts.SelectMany(part => part.Pieces));
     }
 
     private void CheckCount(List<ScriptPart> parts, int requests)

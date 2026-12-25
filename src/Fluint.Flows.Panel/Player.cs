@@ -39,7 +39,7 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
 
     private LevelDocument? Level => workspace.Current;
 
-    /// <summary>The run on the level, whichever flow it is.</summary>
+    /// <summary>The run of this flow on the level. The latest one, when there are several.</summary>
     private FlowStatus? Status
     {
         get;
@@ -49,7 +49,9 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
     /// <summary>The flow that runs is the one that was opened first, also when the person looks at a box inside of it.</summary>
     private string? Path => board.View.Trail.FirstOrDefault()?.Path;
 
-    private bool IsMine => Status != null && string.Equals(Status.Flow, Path, StringComparison.OrdinalIgnoreCase);
+    private bool IsMine => Status != null;
+
+    private FlowTarget Run => new(Level!, Status!.Name, "flow");
 
     private bool Grows => Path != null && board.Editor.Nodes.GetValueOrDefault(Path)?.Grows == true;
 
@@ -66,7 +68,7 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
 
         (_looked, _lookedAt) = (_clock.Elapsed, at);
         var before = Status;
-        Status = Level == null ? null : runner.GetStatus(Level);
+        Status = Level == null ? null : runner.GetAll(new FlowTarget(Level, Kind: "flow")).Where(status => string.Equals(status.Flow, Path, StringComparison.OrdinalIgnoreCase)).MaxBy(status => !status.HasEnded);
         _things = Level is { } level && Grows ? ThingsIn(level) : [];
         var wires = Grows ? _things.FirstOrDefault(thing => thing.Wires.Count > 0)?.Wires ?? [] : IsMine ? Status!.Wires : [];
         _wires = wires.GroupBy(wire => (wire.From, wire.To)).ToDictionary(same => same.Key, same => same.First());
@@ -107,7 +109,7 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
 
     public FlowPicture? PictureOf(string layer, int most)
     {
-        return Level is { } level && IsMine && !Grows ? runner.Look(level, layer, most) : null;
+        return Level != null && IsMine && !Grows ? runner.Look(Run, layer, most) : null;
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -129,22 +131,21 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
         }
 
         var running = Status is { HasEnded: false };
-        var isOther = running && !IsMine;
         var isPlaying = IsMine && Status!.State == FlowState.Playing;
-        var isOpen = IsMine && running;
+        var isOpen = running;
         using (ui.Line())
         {
-            using (ui.Disabled(isOther || Status?.State == FlowState.Ending))
+            using (ui.Disabled(Status?.State == FlowState.Ending))
             {
                 if (ui.Button("run.play", isPlaying ? texts.Text("pause", "Pause") : texts.Text("play", "Play"), !isPlaying))
                 {
-                    board.Try(() => _ = isPlaying ? runner.Pause(level) : isOpen ? runner.Play(level, _speed) : Start(level, null));
+                    board.Try(() => _ = isPlaying ? runner.Pause(Run) : isOpen ? runner.Play(Run, _speed) : Start(level, null));
                     _looked = null;
                 }
 
                 if (ui.Button("run.step", texts.Text("step", "Step"), hint: texts.Text("step.hint", "One moment in which something happens, and then a pause.")))
                 {
-                    board.Try(() => _ = isOpen ? runner.Step(level, 1) : Start(level, 1));
+                    board.Try(() => _ = isOpen ? runner.Step(Run, 1) : Start(level, 1));
                     _looked = null;
                 }
             }
@@ -153,7 +154,7 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
             {
                 if (ui.Button("run.restart", texts.Text("restart", "Restart"), hint: texts.Text("restart.hint", "Puts the level back to how it was before, and starts from the beginning.")))
                 {
-                    board.Try(() => _ = runner.Restart(level, _seed));
+                    board.Try(() => _ = runner.Restart(Run, _seed));
                     _looked = null;
                 }
             }
@@ -162,7 +163,7 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
             {
                 if (ui.Button("run.stop", texts.Text("stop", "Stop"), hint: texts.Text("stop.hint", "Ends it. What it did stays in the level as one step, which undo in the level takes back.")))
                 {
-                    board.Try(() => _ = runner.Stop(level));
+                    board.Try(() => _ = runner.Stop(Run));
                     _looked = null;
                 }
             }
@@ -172,11 +173,11 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
         {
             if (ui.Number("run.speed", ref _speed, 0, MostSpeed, texts.Text("speed", "Speed"), texts.Text("speed.hint", "1 is the speed of the clock, 2 twice that, and 0 is as fast as possible."), 0.05) && isPlaying)
             {
-                board.Try(() => _ = runner.Play(level, _speed));
+                board.Try(() => _ = runner.Play(Run, _speed));
             }
 
             ui.Number("run.seed", ref _seed, 0, int.MaxValue, texts.Text("seed", "Seed"), texts.Text("seed.hint", "Decides everything that is left to chance. It counts from the next start."), 1);
-            ui.Text(isOther ? texts.Text("other_runs", "{0} is running on this level. Stop it first.", FlowFiles.NameOf(Status!.Flow)) : IsMine ? TextOf(Status!) : texts.Text("not_started", "Not started."), ThemeColor.Muted);
+            ui.Text(IsMine ? TextOf(Status!) : texts.Text("not_started", "Not started."), ThemeColor.Muted);
         }
 
         if (!IsMine)
