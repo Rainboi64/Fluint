@@ -135,7 +135,7 @@ public sealed class WheelTests : IDisposable
         LetGo();
         Assert.True(Map.Transform.IsRunning);
         _lab.Frame(3);
-        Assert.Equal(0, Map.Document.Transforms.GetWorld(Map.Document.FindByName("a").Single()).Translation.X, 3); // It has not jumped.
+        Assert.Equal(0, Map.Scene.Objects.Single().Bounds.Min.X, 3); // It has not jumped.
         _lab.Press(Key.Escape, ImGuiKey.Escape);
         Assert.False(Map.Transform.IsRunning);
     }

@@ -22,6 +22,8 @@ public class SliceTests
     {
         var map = new MapDriver(tools: [new SelectTool(), new BlockTool(), new ElementTool(), new BrushTool()]);
         map.Map.Slices = () => [.. more, new EditSlices()];
+        var forms = map.Host.Packet.GetInstances().OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms).ToList();
+        map.Map.FormOf = name => forms.Find(form => form.ClassName == name);
         return map;
     }
 
@@ -210,7 +212,7 @@ public class SliceTests
         int Faces()
         {
             Assert.True(map.Document.TryGetSolid(map.Document.FindByName("a").Single(), out var solid));
-            return solid.Faces.Count;
+            return solid.Faces.Count();
         }
     }
 

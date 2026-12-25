@@ -329,7 +329,7 @@ public sealed class PanelWheelCommand(IPanelHost host) : PanelCommand<PanelWheel
 
     public sealed class Arguments
     {
-        [Parameter("The id of the panel, from the command panels, such as map.view:3d.")]
+        [Parameter("The id of the panel, from the command panels, such as map.view#2.")]
         public required string Panel
         {
             get;

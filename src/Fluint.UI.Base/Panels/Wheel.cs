@@ -124,7 +124,10 @@ public sealed class Wheel(IPanelHost host, ITheme theme, ILogger logger) : IWhee
 
         if (chosen != null)
         {
-            Write(list, middle, chosen.Title, values[chosen.Problem != null ? ThemeColor.Muted : ThemeColor.Text], NameSize, WheelShape.Inner * 2 - 8);
+            // On a plate, because below it can be anything, also something light.
+            var half = new Vector2(MathF.Min(ImGui.CalcTextSize(chosen.Title).X * NameSize / ImGui.GetFontSize() / 2 + 8, WheelShape.Inner - 4), 11);
+            list.AddRectFilled(middle - half, middle + half, ImGuiTheme.PackedColorOf(values[ThemeColor.Raised], 0.95f), values[ThemeSize.PopupRounding].X);
+            Write(list, middle, chosen.Title, values[chosen.Problem != null ? ThemeColor.Muted : ThemeColor.Text], NameSize, half.X * 2 - 8);
         }
 
         if (chosen?.Problem is { } problem)
