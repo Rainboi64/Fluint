@@ -104,6 +104,47 @@ public class RoundActionTests
     }
 
     [Fact]
+    public void NMakesScrollingAndDigitsSetTheSteps_AndTheSizeStays()
+    {
+        using var map = Editing(ElementKind.Edges);
+        PickEdge(map);
+        map.MoveTo(LevelView.Front, new Vector3(1, 1, 0));
+        map.Press(Key.O);
+        Assert.Contains("N: how many steps", map.Map.Hint);
+        Type(map, Key.Period, Key.D2);
+        Assert.Equal(6 + 4, Block(map).Faces.Length);
+        map.Press(Key.N);
+        Assert.Contains("1 is a bevel", map.Map.Hint);
+        map.Wheel(2);
+        Assert.Equal(6 + 6, Block(map).Faces.Length);
+        Type(map, Key.D1);
+        Assert.Equal(6 + 1, Block(map).Faces.Length);
+        Type(map, Key.D2);
+        Assert.Equal(6 + 12, Block(map).Faces.Length);
+        map.Wheel(-20);
+        Assert.Equal(6 + 1, Block(map).Faces.Length);
+        Assert.Equal(8 - 2 * 0.2 * 0.2 / 2, Block(map).SignedVolume(), 4); // Still 0.2 m.
+        map.Press(Key.N);
+        Type(map, Key.Backspace, Key.D4, Key.Enter);
+        Assert.False(map.Map.Transform.IsRunning);
+        Assert.Equal(8 - 2 * 0.4 * 0.4 / 2, Block(map).SignedVolume(), 4);
+        Assert.Equal(["create_box", "round edges"], map.Session.History.Undo.Select(step => step.Label));
+        Assert.Equal(1, map.Map.Follows.Round.Steps); // The next ones begin with it.
+    }
+
+    [Fact]
+    public void EscWhileCountingLeavesNothing()
+    {
+        using var map = Editing(ElementKind.Edges);
+        PickEdge(map);
+        var before = Level.State(map.Document);
+        map.Press(Key.O);
+        Type(map, Key.Period, Key.D2, Key.N, Key.D8, Key.Escape);
+        Assert.False(map.Map.Transform.IsRunning);
+        Assert.Equal(before, Level.State(map.Document));
+    }
+
+    [Fact]
     public void ItSaysWhyNot()
     {
         using var map = Editing(ElementKind.Corners);

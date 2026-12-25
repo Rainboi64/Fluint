@@ -76,7 +76,8 @@ follows the mouse. The further it goes, whichever way, the rounder. Scroll and d
 
 - **The size is the radius**: the edge looks as if a ball of that size had rolled along it. At square edges that is also how far the faces beside it
   become shorter.
-- **Steps** say how many flat parts an edge becomes. 1 is a bevel. More are round, and are shaded smoothly. Details has the number.
+- **Steps** say how many flat parts an edge becomes. 1 is a bevel. More are round, and are shaded smoothly. While the size follows the mouse, **N**
+  makes scrolling and digits set them, and N again goes back to the size. Details has the number too.
 - **Outer edges lose something, inner ones are filled up.** At a corner where several meet, the surface goes on. At a cube that is a part of a ball.
 - **What does not fit stops** at the largest size that does, and the text beside the mouse says so. There a face can be used up completely: a cube
   whose edges are half as round as it is wide is a ball.
