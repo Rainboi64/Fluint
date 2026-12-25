@@ -45,6 +45,11 @@ public sealed class GrowthLinks(LevelDocument document)
                 {
                     waiting.Enqueue(document.IdOf(member));
                 }
+
+                if (document.Registry.Has<Repeat>(entity))
+                {
+                    found.Add(entity); // The others, beside the first.
+                }
             }
             else if (document.Registry.Has<ByHand>(entity) && document.GroupOf(entity) is { } whole)
             {

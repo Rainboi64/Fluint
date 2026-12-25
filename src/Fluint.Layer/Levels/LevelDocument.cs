@@ -48,6 +48,7 @@ public sealed class LevelDocument
         Registry = new Registry(peerId);
         Growths = new LevelGrowths(this);
         Values = new LevelValues(this);
+        Repeats = new LevelRepeats(this);
 
         // The registry belongs to this document alone, so both are collected together.
         Registry.ChangeEmitted += (in Change _) => Revision++;
@@ -107,6 +108,12 @@ public sealed class LevelDocument
 
     /// <summary>What the living objects in this level have grown into. Like <see cref="Prefabs" />, it is not part of the level.</summary>
     public LevelGrowths Growths
+    {
+        get;
+    }
+
+    /// <summary>What the repeats in this level show. Like <see cref="Prefabs" />, it is not part of the level.</summary>
+    public LevelRepeats Repeats
     {
         get;
     }
@@ -267,7 +274,7 @@ public sealed class LevelDocument
             : Registry.Has<PrefabLink>(entity) ? LevelObjectKind.Copy
             : Registry.Has<SolidShape>(entity) ? LevelObjectKind.Solid
             : Registry.Has<HeightSurface>(entity) ? LevelObjectKind.Surface // Also when it has a class, like a block.
-            : Registry.Has<GroupMarker>(entity) ? LevelObjectKind.Group
+            : Registry.Has<GroupMarker>(entity) ? Registry.Has<Repeat>(entity) ? LevelObjectKind.Repeat : LevelObjectKind.Group
             : Registry.Has<LayerMarker>(entity) ? LevelObjectKind.Layer
             : Registry.Has<Joint>(entity) ? LevelObjectKind.Joint
             : Registry.Has<EntityClass>(entity) ? LevelObjectKind.Entity
@@ -313,13 +320,14 @@ public sealed class LevelDocument
     }
 
     /// <summary>
-    ///     What is in the prefab that this object is a copy of, in its size, or what a living object has grown into. Null when it is
-    ///     neither.
+    ///     What is in the prefab that this object is a copy of, in its size, what a living object has grown into, or what a repeat
+    ///     shows beside the first. Null when it is none of them.
     /// </summary>
     public PrefabContent? ContentOf(Entity entity)
     {
         return Registry.Has<Grown>(entity) || Registry.Has<ByHand>(entity) ? Growths.ContentOf(entity)
-            : Registry.TryGet<PrefabLink>(entity, out var link) ? Prefabs.ContentOf(IdOf(entity), link) : null;
+            : Registry.TryGet<PrefabLink>(entity, out var link) ? Prefabs.ContentOf(IdOf(entity), link)
+            : Registry.Has<GroupMarker>(entity) ? Repeats.Of(entity)?.Content : null;
     }
 
     /// <summary>
@@ -361,6 +369,15 @@ public sealed class LevelDocument
         {
             var entity = row.Entity;
             found.AddRange(Growths.ContentOf(entity)!.Problems.Select(problem => (entity, problem)));
+        }
+
+        foreach (var row in Registry.View<Repeat>())
+        {
+            var entity = row.Entity;
+            if (Repeats.Of(entity)?.Problem is { } problem)
+            {
+                found.Add((entity, problem));
+            }
         }
 
         return [.. found.OrderBy(item => IdOf(item.Copy))];
@@ -438,7 +455,7 @@ public sealed class LevelDocument
     }
 
     /// <summary>
-    ///     The box around the object in world space. A group's box is around its members, a copy's around what is in
+    ///     The box around the object in world space. A group's box is around its members, a repeat's around all of them, a copy's around what is in
     ///     the prefab, an entity's is a point,
     ///     and a layer or an empty group has none.
     /// </summary>
@@ -471,8 +488,7 @@ public sealed class LevelDocument
 
         if (Registry.Has<GroupMarker>(entity))
         {
-            return AllMembersOf(entity).Where(member => !Registry.Has<GroupMarker>(member) && !Registry.Has<Joint>(member))
-                .Select(BoundsOf).Aggregate((LevelBounds?)null, LevelBounds.Union);
+            return AllMembersOf(entity).Where(member => !Registry.Has<Joint>(member)).Select(OwnBounds).Aggregate(Repeats.Of(entity)?.Bounds, LevelBounds.Union);
         }
 
         return Registry.TryGet<Pose>(entity, out var point)
@@ -483,7 +499,12 @@ public sealed class LevelDocument
     /// <summary>The box around the whole level, or null when it is empty.</summary>
     public LevelBounds? Bounds()
     {
-        return Objects().Where(entity => !Registry.Has<GroupMarker>(entity) && !Registry.Has<Joint>(entity)).Select(BoundsOf)
-            .Aggregate((LevelBounds?)null, LevelBounds.Union);
+        return Objects().Where(entity => !Registry.Has<Joint>(entity)).Select(OwnBounds).Aggregate((LevelBounds?)null, LevelBounds.Union);
+    }
+
+    // Without what is in a group, which is looked at by itself.
+    private LevelBounds? OwnBounds(Entity entity)
+    {
+        return Registry.Has<GroupMarker>(entity) ? Repeats.Of(entity)?.Bounds : BoundsOf(entity);
     }
 }

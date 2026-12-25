@@ -122,6 +122,9 @@ public enum LevelObjectKind
     /// <summary>A copy of a prefab. See <see cref="PrefabLink" />.</summary>
     Copy,
 
+    /// <summary>A group that is shown several times. See <see cref="Levels.Repeat" />.</summary>
+    Repeat,
+
     /// <summary>It has none of the components that would say, for example because they were removed by hand.</summary>
     Other,
 

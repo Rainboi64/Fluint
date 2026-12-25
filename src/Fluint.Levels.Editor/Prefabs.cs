@@ -390,6 +390,11 @@ public sealed class Prefabs(IVirtualFileSystem? project = null, IGrower? grower 
             weight += source.Growths.WeightOf(source.IdOf(row.Entity), contents);
         }
 
+        foreach (var row in source.Registry.View<Repeat>())
+        {
+            weight += Math.Min(source.Repeats.WeightOf(row.Entity, contents), MostInPrefab + 1);
+        }
+
         return weight + source.Registry.EntityCount;
     }
 

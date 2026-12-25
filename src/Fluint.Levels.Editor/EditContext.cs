@@ -404,6 +404,9 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
     {
         switch (Document.KindOf(entity))
         {
+            case LevelObjectKind.Repeat:
+                members.Add(entity);
+                goto case LevelObjectKind.Group;
             case LevelObjectKind.Group:
                 members.AddRange(Document.AllMembersOf(entity)
                     .Where(member => Document.KindOf(member) != LevelObjectKind.Group));
@@ -457,7 +460,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
     {
         for (var slash = reference.LastIndexOf('/'); slash > 0; slash = reference.LastIndexOf('/', slash - 1))
         {
-            if (Document.FindByName(reference[..slash]).FirstOrDefault(IsWhole) is { IsNull: false } copy)
+            if (Document.FindByName(reference[..slash]).FirstOrDefault(entity => IsWhole(entity) || Registry.Has<Repeat>(entity)) is { IsNull: false } copy)
             {
                 return copy;
             }
