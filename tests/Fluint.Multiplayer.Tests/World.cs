@@ -62,7 +62,7 @@ internal sealed class World : IDisposable
         _modules = new TestHost(project);
         Level = new LevelDocument(peer);
         HostSession = Level.OpenSession("host");
-        Host = new HostSide(Level, new MapState(), "Hana", _modules.Prefabs);
+        Host = new HostSide(Level, new MapState(), "Hana", _modules.Prefabs, Clock);
     }
 
     public TestHost Modules => _modules;
@@ -78,6 +78,9 @@ internal sealed class World : IDisposable
     public List<Player> Players { get; } = [];
 
     public long Now { get; set; } = 1000;
+
+    /// <summary>With this the host measures how long requests take: no time at all, however busy the computer is, unless a test says otherwise.</summary>
+    public HostClock Clock { get; } = new();
 
     public void Dispose()
     {
@@ -202,5 +205,20 @@ internal sealed class Player(string name, MapState map)
         {
             to.Receive(bytes);
         }
+    }
+}
+
+internal sealed class HostClock : TimeProvider
+{
+    private long _time;
+
+    /// <summary>What goes by before each of the next looks at the clock, in milliseconds. Nothing after that.</summary>
+    public Queue<long> Next { get; } = [];
+
+    public override long TimestampFrequency => 1000;
+
+    public override long GetTimestamp()
+    {
+        return _time += Next.TryDequeue(out var more) ? more : 0;
     }
 }

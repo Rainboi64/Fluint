@@ -62,9 +62,7 @@ public sealed class CommanderTests : IDisposable
         Tap(Key.Delete, ImGuiKey.Delete);
         Assert.Equal(("select", 1), (Map.State.Tool, Map.Document.FindByName("tower").Count));
         Type("ate");
-        Wait("crate");
-        Tap(Key.Enter, ImGuiKey.Enter);
-        Assert.False(Commander.IsOpen);
+        ChooseFirst("crate", "crate");
         Assert.Equal(["crate"], Selected());
         Assert.True(Vector2.Distance(_lab.On(LevelView.Top, new V3(30.5f, 1, 30.5f)), Middle(LevelView.Top)) < 60);
 
@@ -117,8 +115,7 @@ public sealed class CommanderTests : IDisposable
         Assert.True(Map.Transform.IsRunning);
         OpenBox();
         Type("block");
-        Wait("Block");
-        Tap(Key.Enter, ImGuiKey.Enter);
+        ChooseFirst("block", "Block");
 
         // Refused in words, and still in the middle of it.
         Assert.True(Map.Transform.IsRunning);
@@ -188,8 +185,7 @@ public sealed class CommanderTests : IDisposable
         Box("crate", new V3(0, 0, 0), new V3(1, 1, 1)); // An empty level has a line of its own.
         OpenBox();
         Type("level-grid --size 0.5");
-        Wait("level-grid");
-        Tap(Key.Enter, ImGuiKey.Enter);
+        ChooseFirst("level-grid --size 0.5", "level-grid");
         _lab.Frame(5);
         Assert.True(Line.IsOpen);
         Assert.Contains("0.5 m", string.Join(" ", Texts("commander.line")));
@@ -361,13 +357,19 @@ public sealed class CommanderTests : IDisposable
         Assert.True(Commander.IsOpen);
     }
 
-    // Until the results are on the screen. The searches run beside the frames.
-    private void Wait(string title)
+    // Enter waits until everything has been searched, because something better can still come. The searches run beside the frames.
+    private void ChooseFirst(string words, string title)
     {
-        _lab.Frame();
-        Patient.Until(() => Finder.Find(Finder.Find(title).IsFor).Groups.SelectMany(group => group.Items).Any(item => item.Item.Title == title),
+        Patient.Until(() => Finder.Find(words) is { IsDone: true } results && results.Groups.SelectMany(group => group.Items).Any(item => item.Item.Title == title),
             () => _lab.Frame(), what: $"{title} is found");
         _lab.Frame(2);
+        Enter();
+    }
+
+    private void Enter()
+    {
+        Tap(Key.Enter, ImGuiKey.Enter);
+        Patient.Until(() => !Commander.IsOpen, () => _lab.Frame());
     }
 
     private void Choose(string words, string start)
@@ -385,9 +387,8 @@ public sealed class CommanderTests : IDisposable
             Tap(Key.Down, ImGuiKey.DownArrow);
         }
 
-        Tap(Key.Enter, ImGuiKey.Enter);
+        Enter();
         _lab.Frame(4);
-        Assert.False(Commander.IsOpen);
     }
 }
 

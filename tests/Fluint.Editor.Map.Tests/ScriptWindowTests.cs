@@ -77,9 +77,9 @@ public sealed class ScriptWindowTests : IDisposable
                                                                   {"name":"red","box":"find","at":[200,0],"set":{"material":"red"}}
                                                                   """));
         _lab.Panels.Set("map.files", "kind", "Scripts");
-        _lab.Frame(10);
-        var file = Assert.Single(_lab.Panels.Read("map.files").Controls, control => control.Id == "file.flows/old.flow");
-        Assert.Contains("(old)", file.Label);
+        PanelControl? file = null; // The files are read beside the frames.
+        Patient.Until(() => (file = _lab.Panels.Read("map.files").Controls.SingleOrDefault(control => control.Id == "file.flows/old.flow")) != null, () => _lab.Frame());
+        Assert.Contains("(old)", file!.Label);
         _lab.Panels.Press("map.files", "file.flows/old.flow", Layer.UI.Panels.RowAction.Activate);
         Patient.Until(() => _lab.Project.Find("scripts/old.script") != null, () => _lab.Frame());
         Assert.NotNull(_lab.Project.Find("flows/old.flow"));
