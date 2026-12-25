@@ -152,8 +152,11 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
     // In the views
     // ---------------------------------------------------------------------------------------------------------
 
-    /// <summary>The name of the view and of its look, in the corner. In a finished picture only while the mouse is near, because the menu is there.</summary>
-    internal void Draw(ICanvas canvas, string view, string title)
+    /// <summary>
+    ///     The name of the view and of its look, in the corner. That of the view that the keys work in is brighter. In a finished picture only
+    ///     while the mouse is near, because the menu is there.
+    /// </summary>
+    internal void Draw(ICanvas canvas, string view, string title, bool isActive)
     {
         var look = TitleOf(ShownIn(view));
         var (first, second) = (canvas.WidthOf(title), canvas.WidthOf(look));
@@ -167,7 +170,7 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
         // The plate makes the words readable over a bright wall as well.
         canvas.Fill(new Vector2(Left, Top), new Vector2(end, Top + Height), isHot ? ThemeColor.Hover : ThemeColor.Backdrop, isHot ? 0.95f : 0.6f, 1);
         var isWrong = map.State.LookOf(view) != ShownIn(view) && map.State.Views.GetValueOrDefault(view)?.Look != null;
-        canvas.Text(new Vector2(Left + 7, Top + 3), title, ThemeColor.Text);
+        canvas.Text(new Vector2(Left + 7, Top + 3), title, isActive || isHot ? ThemeColor.Text : ThemeColor.Muted);
         canvas.Text(new Vector2(Left + 7 + first + Gap, Top + 3), look, isWrong ? ThemeColor.Problem : isHot ? ThemeColor.Text : ThemeColor.Muted);
     }
 
@@ -183,10 +186,10 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
         return _words.GetValueOrDefault(view);
     }
 
-    /// <summary>The menu with all looks, for the panel of a view.</summary>
+    /// <summary>All looks, in the menu of the place that a view is in. The words in its corner open it.</summary>
     internal void Show(IPanelUi ui, string view, bool open)
     {
-        if (ui.Menu("look", open, () => Items(view)) is { } chosen)
+        if (ui.PlaceMenu("look", texts.Text("look.title", "Look"), open, () => Items(view)) is { } chosen)
         {
             Choose(view, chosen);
         }

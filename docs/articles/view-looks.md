@@ -37,7 +37,7 @@ In **Render** there is only the level: no grid, axes, handles, outlines, edges, 
 no areas that only the game knows about (`trigger`). Doors and other things with a class have their own materials there. The name of the view and
 the buttons that let a [machine](machines.md) run come when the mouse is near them.
 
-The mouse only moves the camera there. A click or a key that would change something does nothing, and the status bar says once where one can
+The mouse only moves the camera there. A click or a key that would change something does nothing, and the line at the bottom says once where one can
 work: "Render only shows. L goes to Sketch." A drag that began in another view goes on.
 
 `map-screenshot` takes what is on the screen, so of a view in Render it has only the level in it. `level-picture` draws on its own and does not
@@ -159,7 +159,7 @@ Rules:
   always is.
 - While the person is inside of a group or block, `Draw` is called a second time with `IsInside`, for what is inside.
 
-When a look throws or its shader does not compile, the view shows the materials with all edges and the status bar says what is wrong; `map-look` keeps
+When a look throws or its shader does not compile, the view shows the materials with all edges and the line at the bottom says what is wrong; `map-look` keeps
 saying it. The look is tried again as soon as its module is replaced. Without the module `Fluint.Levels.Looks`, only Render
 is left, and a view that has nothing else shows the materials with all edges, so that one can still work.
 

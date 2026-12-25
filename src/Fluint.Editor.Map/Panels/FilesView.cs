@@ -9,7 +9,9 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Editor.Map.Panels;
@@ -17,24 +19,36 @@ namespace Fluint.Editor.Map.Panels;
 /// <summary>What the Files panel shows, looked up on another thread. Nothing in it changes.</summary>
 /// <param name="For">What it is the answer to.</param>
 /// <param name="Folder">The folder that is shown. Another one than was asked for when that is gone.</param>
-/// <param name="Folders">The tree.</param>
 /// <param name="Files">What is in the folder, or what was found.</param>
 /// <param name="HasMore">Whether more was found than is listed.</param>
 /// <param name="InTrash">How many deletions are in the trash.</param>
 /// <param name="Problem">Why there is nothing, or null.</param>
-internal sealed record FilesView(FilesQuestion For, string Folder, IReadOnlyList<FolderRow> Folders, IReadOnlyList<FileEntry> Files,
+internal sealed record FilesView(FilesQuestion For, string Folder, IReadOnlyList<FileEntry> Files,
     bool HasMore = false, int InTrash = 0, string? Problem = null);
-
-/// <param name="Path">Empty for the project itself.</param>
-/// <param name="Depth">How far below the project it is.</param>
-/// <param name="IsExpanded">Null when there are no folders in it.</param>
-internal sealed record FolderRow(string Path, int Depth, bool? IsExpanded);
 
 /// <param name="Revision">Of the project.</param>
 /// <param name="Folder">What to list.</param>
 /// <param name="Search">Something in the names, anywhere in the project. Empty for what is in the folder.</param>
-/// <param name="Expanded">The folders of the tree whose folders are shown. Never changed, so that it can be compared by reference.</param>
-internal sealed record FilesQuestion(long Revision, string Folder, string Search, IReadOnlySet<string> Expanded);
+/// <param name="Kind">Only files of this kind, anywhere in the project. <see cref="FileKind.Folders" /> for what is in the folder.</param>
+internal sealed record FilesQuestion(long Revision, string Folder, string Search, FileKind Kind)
+{
+    /// <summary>Whether the answer is not one folder, but comes from the whole project.</summary>
+    public bool IsEverywhere => Search.Length > 0 || Kind != FileKind.Folders;
+}
+
+/// <summary>What a person looks for in a project, whatever folder it is in.</summary>
+internal enum FileKind
+{
+    /// <summary>Of all kinds that Fluint knows. A search finds every other file too.</summary>
+    All,
+    Levels,
+    Flows,
+    Prefabs,
+    Materials,
+
+    /// <summary>Everything there is, one folder at a time.</summary>
+    Folders
+}
 
 /// <summary>Keeps a <see cref="FilesView" /> up to date without a frame waiting for a disk. For the main thread.</summary>
 internal sealed class FilesLookup(IVirtualFileSystem project) : IDisposable
@@ -49,20 +63,20 @@ internal sealed class FilesLookup(IVirtualFileSystem project) : IDisposable
     {
         get;
         private set;
-    } = new(new FilesQuestion(-1, "", "", new HashSet<string>()), "", [], []);
+    } = new(new FilesQuestion(-1, "", "", FileKind.Folders), "", []);
 
     /// <summary>Whether <see cref="Current" /> answers something older than what was asked last.</summary>
     public bool IsLooking => _look != null;
 
     /// <param name="folder">See <see cref="FilesQuestion" />.</param>
     /// <param name="search">See <see cref="FilesQuestion" />.</param>
-    /// <param name="expanded">See <see cref="FilesQuestion" />.</param>
+    /// <param name="kind">See <see cref="FilesQuestion" />.</param>
     /// <param name="wait">For an agent, which reads only once and has to get the truth.</param>
     /// <returns>Whether there is another answer than before.</returns>
-    public bool Update(string folder, string search, IReadOnlySet<string> expanded, bool wait)
+    public bool Update(string folder, string search, FileKind kind, bool wait)
     {
         var isNew = false;
-        var question = new FilesQuestion(project.Revision, folder, search, expanded);
+        var question = new FilesQuestion(project.Revision, folder, search, kind);
         for (var i = 0; i < 2; i++)
         {
             if (_look != null && (wait || _look.IsCompleted))
@@ -70,7 +84,7 @@ internal sealed class FilesLookup(IVirtualFileSystem project) : IDisposable
                 (Current, _look, isNew) = (_look.GetAwaiter().GetResult(), null, true);
             }
 
-            if (_look == null && !IsSame(Current.For, question))
+            if (_look == null && Current.For != question)
             {
                 _look = Task.Run(() => Look(question));
             }
@@ -92,11 +106,6 @@ internal sealed class FilesLookup(IVirtualFileSystem project) : IDisposable
         _end.Dispose();
     }
 
-    private static bool IsSame(FilesQuestion one, FilesQuestion other)
-    {
-        return one.Revision == other.Revision && one.Folder == other.Folder && one.Search == other.Search && ReferenceEquals(one.Expanded, other.Expanded);
-    }
-
     // Never throws: the answer may also be that it did not work.
     private FilesView Look(FilesQuestion question)
     {
@@ -108,50 +117,40 @@ internal sealed class FilesLookup(IVirtualFileSystem project) : IDisposable
                 folder = FilePaths.FolderOf(folder);
             }
 
-            var rows = new List<FolderRow>();
-            var children = Folders("");
-            rows.Add(new FolderRow("", 0, children.Count == 0 ? null : question.Expanded.Contains("")));
-            Add(children, 1, question.Expanded.Contains(""));
-            var isSearch = question.Search.Length > 0;
-            var files = isSearch ? Found("", question.Search).Take(MostFound + 1).ToList() : project.List(folder);
-            return new FilesView(question, folder, rows,
-                [.. files.Take(isSearch ? MostFound : int.MaxValue).OrderBy(file => file.IsFolder ? 0 : 1)], isSearch && files.Count > MostFound, project.CountTrash());
-
-            void Add(IReadOnlyList<FileEntry> folders, int depth, bool isShown)
-            {
-                foreach (var entry in isShown ? folders : [])
-                {
-                    var below = Folders(entry.Path);
-                    var isExpanded = question.Expanded.Contains(entry.Path);
-                    rows.Add(new FolderRow(entry.Path, depth, below.Count == 0 ? null : isExpanded));
-                    Add(below, depth + 1, isExpanded);
-                }
-            }
+            var isSearch = question.IsEverywhere;
+            var files = isSearch ? Found("", question).Take(MostFound + 1).ToList() : project.List(folder);
+            return new FilesView(question, folder,
+                [.. files.Take(isSearch ? MostFound : int.MaxValue).OrderBy(file => file.IsFolder ? 0 : 1).ThenBy(file => isSearch ? FilePaths.KindOf(file.Name) ?? FileKind.Folders : 0)], isSearch && files.Count > MostFound, project.CountTrash());
         }
         catch (Exception exception)
         {
-            return new FilesView(question, question.Folder, [], [], Problem: exception.Message);
+            return new FilesView(question, question.Folder, [], Problem: exception.Message);
         }
     }
 
-    private IReadOnlyList<FileEntry> Folders(string folder)
-    {
-        return [.. project.List(folder).Where(entry => entry.IsFolder)];
-    }
-
-    private IEnumerable<FileEntry> Found(string folder, string search)
+    private IEnumerable<FileEntry> Found(string folder, FilesQuestion question)
     {
         foreach (var entry in _end.IsCancellationRequested ? [] : project.List(folder))
         {
-            if (entry.Name.Contains(search, StringComparison.OrdinalIgnoreCase))
+            if (entry.Name.Contains(question.Search, StringComparison.OrdinalIgnoreCase) && IsWanted(entry))
             {
                 yield return entry;
             }
 
-            foreach (var below in entry.IsFolder ? Found(entry.Path, search) : [])
+            foreach (var below in entry.IsFolder ? Found(entry.Path, question) : [])
             {
                 yield return below;
             }
+        }
+
+        bool IsWanted(FileEntry entry)
+        {
+            return question.Kind switch
+            {
+                FileKind.Folders => true,
+                FileKind.All => question.Search.Length > 0 || (!entry.IsFolder && FilePaths.KindOf(entry.Name) != null),
+                _ => !entry.IsFolder && FilePaths.KindOf(entry.Name) == question.Kind
+            };
         }
     }
 }
@@ -184,6 +183,15 @@ internal static class FilePaths
     public static string After(string path, string from, string to)
     {
         return from != "" && IsIn(path, from) ? to + path[from.Length..] : path;
+    }
+
+    /// <summary>What a file is, or null when it is something else.</summary>
+    public static FileKind? KindOf(string name)
+    {
+        return LevelFiles.IsLevel(name) || LevelFiles.IsOld(name) ? FileKind.Levels
+            : LevelFiles.IsPrefab(name) ? FileKind.Prefabs
+            : FlowFiles.IsFlow(name) ? FileKind.Flows
+            : MaterialFiles.IsMaterial(name) ? FileKind.Materials : null;
     }
 
     /// <summary>The ending with its dot, which a new name has to keep. None for a folder, and for a name that only begins with a dot.</summary>

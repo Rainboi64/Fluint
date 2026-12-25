@@ -87,7 +87,7 @@ public sealed record MapAmount
         init;
     }
 
-    /// <summary>For the status bar: what more and less mean here. When null it says that in general words.</summary>
+    /// <summary>For the line at the bottom: what more and less mean here. When null it says that in general words.</summary>
     public string? Hint
     {
         get;

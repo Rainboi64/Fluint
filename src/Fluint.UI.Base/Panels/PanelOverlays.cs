@@ -34,6 +34,7 @@ public sealed class PanelOverlays : IPanelOverlays
     private readonly Dictionary<string, (string News, double Age)> _news = new(StringComparer.Ordinal);
     private readonly InstancedView<IReadOnlyList<IPanelOverlay>> _overlays;
     private readonly ITheme _theme;
+    private readonly Dictionary<OverlayEdge, float> _taken = [];
     private string? _box;
 
     public PanelOverlays(ModulePacket packet, IPanelHost host, ITheme theme, ILogger logger)
@@ -76,6 +77,7 @@ public sealed class PanelOverlays : IPanelOverlays
     {
         var (corner, space) = (new Vector2(position.X, position.Y), new Vector2(size.X, size.Y));
         var open = _overlays.Value.Where(IsOpen).Select(overlay => (Overlay: overlay, Place: PlaceOf(overlay))).ToList();
+        _taken.Clear();
         foreach (var (overlay, place) in open.Where(entry => !entry.Place.TakesKeyboard))
         {
             DrawLine(overlay, place, corner, space, isHeld, fades);
@@ -175,7 +177,9 @@ public sealed class PanelOverlays : IPanelOverlays
             return;
         }
 
-        SetPlace(place, corner, size);
+        // Several at the same edge stand one behind the other, the first nearest to it.
+        var taken = _taken.GetValueOrDefault(place.Edge);
+        SetPlace(place with { Distance = place.Distance + taken }, corner, size);
         if (place.Width > 0)
         {
             var width = MathF.Min(place.Width, size.X - 32);
@@ -189,7 +193,9 @@ public sealed class PanelOverlays : IPanelOverlays
         ImGui.PushStyleVar(ImGuiStyleVar.WindowBorderSize, theme[ThemeSize.PopupBorderSize].X);
         ImGui.PushStyleColor(ImGuiCol.WindowBg, ImGui.GetStyle().Colors[(int)ImGuiCol.PopupBg]);
         ImGui.Begin(NameOf(overlay.Id), ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoDocking | ImGuiWindowFlags.NoSavedSettings
-                                        | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.AlwaysAutoResize);
+                                        | ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav | ImGuiWindowFlags.AlwaysAutoResize
+                                        | (place.LetsThrough ? ImGuiWindowFlags.NoMouseInputs : ImGuiWindowFlags.None));
+        _taken[place.Edge] = taken + ImGui.GetWindowHeight() + 8;
         ImGui.PopStyleColor();
         ImGui.PopStyleVar(3);
         if (!ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopup))

@@ -38,7 +38,7 @@ internal sealed class Lab : IDisposable
     private readonly InstancedView<IReadOnlyList<ViewLookEntry>> _looks;
     private readonly NativeWindow _window;
 
-    public Lab(string backend, string? project = null)
+    public Lab(string backend, string? project = null, Action<ModuleCollection>? more = null)
     {
         _device = backend.ToUpperInvariant() switch
         {
@@ -66,6 +66,7 @@ internal sealed class Lab : IDisposable
             services.AddInstance<ILevelFileStore>(new LevelFileStore());
             services.AddInstance(Workspace);
             services.AddInstance<IImageReader>(new ImageReader());
+            more?.Invoke(services);
         });
         Packet = modules.GenerateModulePacket(null);
         _looks = Packet.ViewInstances(modules => ViewLooks.Among([.. modules, new MaterialsLook()])); // The editor itself is not among the modules here.

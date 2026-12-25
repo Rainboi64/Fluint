@@ -131,6 +131,18 @@ internal sealed class FakeClaude : IDisposable
             return Block(new { type = "thinking", thinking = "", signature = "" }, new { type = "signature_delta", signature });
         }
 
+        /// <summary>A call that is written piece by piece. What is returned ends it.</summary>
+        public async Task<Func<Task>> Writes(string id, string name, params string[] parts)
+        {
+            await Event("content_block_start", new { type = "content_block_start", index = _block, content_block = new { type = "tool_use", id, name, input = new { } } });
+            foreach (var part in parts)
+            {
+                await Event("content_block_delta", new { type = "content_block_delta", index = _block, delta = new { type = "input_json_delta", partial_json = part } });
+            }
+
+            return () => Event("content_block_stop", new { type = "content_block_stop", index = _block++ });
+        }
+
         public Task Tool(string id, string name, string input)
         {
             return Block(new { type = "tool_use", id, name, input = new { } }, new { type = "input_json_delta", partial_json = input });

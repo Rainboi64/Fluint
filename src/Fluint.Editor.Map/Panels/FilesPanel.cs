@@ -11,16 +11,20 @@ using System.Text.Json;
 using Fluint.Editor.Map.Ui;
 using Fluint.Layer.Commands;
 using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Flows;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Editor.Map.Panels;
 
-/// <summary>The files of the project: folders on the left, what is in one of them on the right. From here they are dragged into the views.</summary>
+/// <summary>What the project is made of, as pictures: its levels, flows, prefabs and materials, or one folder after the other. From here they are dragged into the views.</summary>
 /// <remarks>It changes files only with the commands for files, so that the same rules hold for everybody.</remarks>
 public sealed class FilesPanel : MapPanel, IDisposable
 {
@@ -33,26 +37,31 @@ public sealed class FilesPanel : MapPanel, IDisposable
     private readonly FilesLookup? _files;
     private readonly InstancedView<IReadOnlyList<IFileOpener>> _openers;
     private readonly IVirtualFileSystem? _project;
-    private readonly Thumbnails? _thumbnails;
-    private IReadOnlySet<string> _expanded = new HashSet<string> { "" };
+    private readonly Thumbnails _thumbnails;
     private string _folder = "";
     private bool _hadKeyboard;
     private bool _isNewField;
-    private FileEntry? _menuFor;
     private string _newName = "";
     private string? _problem;
     private FileEntry? _renaming;
-    private int _reveals;
+    private FileKind _kind;
+    private readonly LevelPictures? _levels;
+    private readonly FlowPictures? _flows;
+    private readonly MaterialColors _colors;
     private string _search = "";
     private string? _selected;
 
     public FilesPanel(ModulePacket packet, ILocalizationManager texts, IVirtualFileSystem? project = null, ICommandRunner? commands = null,
-        IImageReader? images = null) : base(packet, texts)
+        IImageReader? images = null, ILevelDocuments? documents = null, IPrefabs? prefabs = null, ISolidTriangulator? triangulator = null,
+        IMaterialPalette? palette = null, IFlowFormat? flows = null) : base(packet, texts)
     {
         (_project, _commands) = (project, commands);
         _openers = packet.ViewInstances<IReadOnlyList<IFileOpener>>(modules => [.. modules.OfType<IFileOpener>()]);
         _files = project == null ? null : new FilesLookup(project);
-        _thumbnails = images == null ? null : new Thumbnails(images);
+        _thumbnails = new Thumbnails(images);
+        _levels = documents == null || triangulator == null ? null : new LevelPictures(documents, prefabs, triangulator);
+        _flows = project == null || flows == null ? null : new FlowPictures(flows, project);
+        _colors = new MaterialColors(palette);
     }
 
     public override string Id => PanelId;
@@ -65,7 +74,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
     public void Dispose()
     {
         _files?.Dispose();
-        _thumbnails?.Dispose();
+        _thumbnails.Dispose();
     }
 
     internal override void Draw(IPanelUi ui, MapWindow window)
@@ -78,7 +87,9 @@ public sealed class FilesPanel : MapPanel, IDisposable
 
         if (!IsForAgent)
         {
-            _thumbnails?.Begin(window.Graphics);
+            _thumbnails.Begin(window.Graphics);
+            _levels?.Begin();
+            _flows?.Begin();
         }
 
         Follow();
@@ -98,12 +109,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
         // What was done is done afterwards, because it can change what is just being shown.
         Action? then = null;
         var opensMenu = false;
-        using (ui.Columns(1, 4))
-        {
-            DrawFolders(ui, window, view, action => then = action, ref opensMenu);
-            DrawFiles(ui, window, view, action => then = action, ref opensMenu);
-        }
-
+        DrawFiles(ui, window, view, action => then = action, ref opensMenu);
         then?.Invoke();
         if (ui.Menu("menu", opensMenu, MenuItems) is { } chosen)
         {
@@ -117,7 +123,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
 
     private void Follow()
     {
-        if (!_files!.Update(_folder, _search.Trim(), _expanded, IsForAgent))
+        if (!_files!.Update(_folder, _search.Trim(), _kind, IsForAgent))
         {
             return;
         }
@@ -132,31 +138,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
 
     private void GoTo(string folder)
     {
-        (_folder, _selected, _menuFor, _search, _problem) = (folder, null, null, "", null);
-        Expand(FilePaths.FolderOf(folder));
-        _reveals++;
-    }
-
-    // A new set and not another one in the same, because the thread that looks reads it.
-    private void Expand(string folder)
-    {
-        var all = new HashSet<string>(_expanded) { "" };
-        for (; folder != ""; folder = FilePaths.FolderOf(folder))
-        {
-            all.Add(folder);
-        }
-
-        if (all.Count != _expanded.Count)
-        {
-            _expanded = all;
-        }
-    }
-
-    private void Toggle(string folder)
-    {
-        var all = new HashSet<string>(_expanded);
-        _ = all.Remove(folder) || all.Add(folder);
-        _expanded = all;
+        (_folder, _selected, _search, _kind, _problem) = (folder, null, "", FileKind.Folders, null);
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -167,25 +149,29 @@ public sealed class FilesPanel : MapPanel, IDisposable
     {
         using (ui.Line())
         {
+            var kinds = Enum.GetValues<FileKind>();
+            var names = Array.ConvertAll(kinds, NameOf);
+            var kind = NameOf(_kind);
+            if (ui.Choice("kind", ref kind, names, open: true))
+            {
+                (_kind, _selected, _problem) = (kinds[Array.IndexOf(names, kind)], null, null);
+            }
+
+            if (ui.TextField("search", ref _search, "", Text("files.search", "Search the project"), true))
+            {
+                (_selected, _problem) = (null, null);
+            }
+
+            // What is about folders is only there with them.
+            if (_kind != FileKind.Folders)
+            {
+                return;
+            }
+
+            DrawPath(ui, window);
             if (ui.Button("new_folder", Text("files.new_folder", "New folder")))
             {
                 NewFolder(window);
-            }
-
-            using (ui.Disabled(SelectedIn(view) == null))
-            {
-                if (ui.Button("rename", Text("files.rename", "Rename")))
-                {
-                    BeginRename(SelectedIn(view)!);
-                }
-
-                using (ui.PersonOnly())
-                {
-                    if (ui.Button("delete", Text("files.delete", "Delete"), hint: Text("files.delete.hint", "Moves it to the trash of the project")))
-                    {
-                        AskToDelete(_selected!, window);
-                    }
-                }
             }
 
             // Where a trash that is empty cannot be emptied, the button would only be in the way.
@@ -199,30 +185,29 @@ public sealed class FilesPanel : MapPanel, IDisposable
                     }
                 }
             }
+        }
+    }
 
-            if (ui.TextField("search", ref _search, "", Text("files.search", "Search the project"), true))
+    // The way to here, from the project down. Each part is a place to go and to drop something.
+    private void DrawPath(IPanelUi ui, MapWindow window)
+    {
+        string? wanted = null;
+        for (var end = 0; end >= 0;)
+        {
+            var part = _folder[..end];
+            var isLast = end == _folder.Length;
+            if (ui.Link($"path.{part}", isLast ? NameOf(part, window) : $"{NameOf(part, window)}  /", isLast ? ThemeColor.Text : ThemeColor.Muted))
             {
-                (_selected, _menuFor, _problem) = (null, null, null);
+                wanted = part;
             }
 
-            // The way to here, from the project down. Each part is a place to go and to drop something.
-            string? wanted = null;
-            for (var end = 0; end >= 0;)
-            {
-                var part = _folder[..end];
-                if (ui.Button($"path.{part}", $"{NameOf(part, window)} /"))
-                {
-                    wanted = part;
-                }
+            AcceptInto(ui, part, window);
+            end = isLast ? -1 : _folder.IndexOf('/', end == 0 ? 0 : end + 1) is >= 0 and var next ? next : _folder.Length;
+        }
 
-                AcceptInto(ui, part, window);
-                end = end == _folder.Length ? -1 : _folder.IndexOf('/', end == 0 ? 0 : end + 1) is >= 0 and var next ? next : _folder.Length;
-            }
-
-            if (wanted != null)
-            {
-                GoTo(wanted);
-            }
+        if (wanted != null)
+        {
+            GoTo(wanted);
         }
     }
 
@@ -262,53 +247,21 @@ public sealed class FilesPanel : MapPanel, IDisposable
         }
     }
 
-    private void DrawFolders(IPanelUi ui, MapWindow window, FilesView view, Action<Action> then, ref bool opensMenu)
-    {
-        var menu = false;
-        var here = 0;
-        while (here < view.Folders.Count && view.Folders[here].Path != _folder)
-        {
-            here++;
-        }
-
-        ui.List("folders", view.Folders.Count, i =>
-        {
-            var row = view.Folders[i];
-            var action = ui.Row($"folder.{row.Path}", NameOf(row.Path, window), row.Depth, row.Path == _folder && _search.Length == 0, row.IsExpanded,
-                look: new RowLook(Icons.Group));
-            Offer(ui, row.Path);
-            AcceptInto(ui, row.Path, window);
-            switch (action)
-            {
-                case RowAction.Toggle:
-                    then(() => Toggle(row.Path));
-                    break;
-                case RowAction.Activate when row.IsExpanded != null:
-                    then(() => Toggle(row.Path));
-                    break;
-                case RowAction.Menu when row.Path != "":
-                    (_menuFor, menu) = (new FileEntry(row.Path, true, 0, default), true);
-                    break;
-                case RowAction.None or RowAction.Activate or RowAction.Menu:
-                    break;
-                default:
-                    then(() => GoTo(row.Path));
-                    break;
-            }
-        }, (here, $"{_reveals}"));
-        opensMenu |= menu;
-    }
-
     private void DrawFiles(IPanelUi ui, MapWindow window, FilesView view, Action<Action> then, ref bool opensMenu)
     {
         var menu = false;
         var files = view.Files;
-        var isSearch = view.For.Search.Length > 0;
+        var isSearch = view.For.IsEverywhere;
+        if (files.Count == 0 && isSearch && view.For.Revision >= 0 && view.Problem == null)
+        {
+            ui.Text(Text("files.nothing", "Nothing of this kind is in the project."), ThemeColor.Muted);
+        }
+
         SelectedIn(view);
         var isFree = ui.List("files", files.Count, i =>
         {
             var file = files[i];
-            var action = ui.Row($"file.{file.Path}", LabelOf(file), selected: file.Path == _selected, hint: HintOf(file, isSearch), look: LookOf(file));
+            var action = ui.Row($"file.{file.Path}", LabelOf(file), selected: file.Path == _selected, hint: HintOf(file, isSearch), look: LookOf(file, window.Controller));
             Offer(ui, file.Path);
             if (file.IsFolder)
             {
@@ -323,10 +276,10 @@ public sealed class FilesPanel : MapPanel, IDisposable
                     then(() => Open(file, window));
                     break;
                 case RowAction.Menu:
-                    (_selected, _menuFor, menu) = (file.Path, null, true);
+                    (_selected, menu) = (file.Path, true);
                     break;
                 default:
-                    (_selected, _menuFor, _problem) = (file.Path, null, null);
+                    (_selected, _problem) = (file.Path, null);
                     break;
             }
         }, (_chosen.Index, _selected ?? ""), TileWidth);
@@ -337,7 +290,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
 
         if (isFree)
         {
-            (_selected, _menuFor, _problem) = (null, null, null);
+            (_selected, _problem) = (null, null);
         }
 
         opensMenu |= menu;
@@ -365,9 +318,25 @@ public sealed class FilesPanel : MapPanel, IDisposable
         return folder == "" ? window.ProjectName : FilePaths.NameOf(folder);
     }
 
+    private string NameOf(FileKind kind)
+    {
+        return kind switch
+        {
+            FileKind.Levels => Text("files.kind.levels", "Levels"),
+            FileKind.Flows => Text("files.kind.flows", "Flows"),
+            FileKind.Prefabs => Text("files.kind.prefabs", "Prefabs"),
+            FileKind.Materials => Text("files.kind.materials", "Materials"),
+            FileKind.Folders => Text("files.kind.folders", "Folders"),
+            _ => Text("files.kind.all", "All")
+        };
+    }
+
+    // The picture says already what kind it is, where Fluint knows it.
     private string LabelOf(FileEntry file)
     {
-        return !file.IsFolder && LevelFiles.IsOld(file.Name) ? Text("files.old", "{0} (old)", file.Name) : file.Name;
+        return file.IsFolder ? file.Name
+            : LevelFiles.IsOld(file.Name) ? Text("files.old", "{0} (old)", file.Name)
+            : FilePaths.KindOf(file.Name) != null ? file.Name[..^FilePaths.EndingOf(file).Length] : file.Name;
     }
 
     private string? HintOf(FileEntry file, bool isSearch)
@@ -377,13 +346,27 @@ public sealed class FilesPanel : MapPanel, IDisposable
             : Text("files.old.hint", "A level of an older version of Fluint. It can be opened, and is saved as a .level file.");
     }
 
-    private RowLook LookOf(FileEntry file)
+    private RowLook LookOf(FileEntry file, MapController map)
     {
-        var color = !file.IsFolder && MapFiles.CanOpen(file.Name) ? ThemeColor.Text : ThemeColor.Muted;
-        return new RowLook(Icons.Of(file), color, !file.IsFolder && LevelFiles.IsOld(file.Name))
+        var look = new RowLook(Icons.Of(file), ThemeColor.Muted, !file.IsFolder && LevelFiles.IsOld(file.Name));
+        if (file.IsFolder || IsForAgent)
         {
-            Picture = file.IsFolder || IsForAgent ? null : _thumbnails?.Of(file, _project!)
-        };
+            return look;
+        }
+
+        if (MaterialFiles.NameOf(file.Path) is { } material)
+        {
+            return look with { Picture = map.Images?.Find(material)?.Pixels is { } pixels ? _thumbnails.Of(pixels) : null, Swatch = _colors.Of(map, material) };
+        }
+
+        if (_flows?.Of(file) is { } flow)
+        {
+            return look with { Drawing = canvas => flow.Draw(canvas, new Vector2(8, 7), canvas.Size - new Vector2(8, 7)) };
+        }
+
+        return _levels?.Of(file) is { } drawing
+            ? look with { Drawing = canvas => drawing.Draw(canvas, new Vector2(6, 5), canvas.Size - new Vector2(6, 5)) }
+            : look with { Picture = _thumbnails.Of(file, _project!) };
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -423,10 +406,11 @@ public sealed class FilesPanel : MapPanel, IDisposable
 
     private IReadOnlyList<PanelMenuItem> MenuItems()
     {
-        var file = _menuFor ?? SelectedIn(_files!.Current);
+        var file = SelectedIn(_files!.Current);
         return
         [
             new PanelMenuItem("open", Text("files.open", "Open"), IsEnabled: file != null && CanOpen(file)),
+            new PanelMenuItem("show_in_folder", Text("files.show_in_folder", "Show in its folder"), IsEnabled: file != null && _files.Current.For.IsEverywhere),
             new PanelMenuItem("rename", Text("files.rename", "Rename"), IsEnabled: file != null, StartsGroup: true),
             new PanelMenuItem("delete", Text("files.delete", "Delete"), IsEnabled: file != null, IsPersonOnly: true),
             new PanelMenuItem("new_folder", Text("files.new_folder", "New folder"), StartsGroup: true)
@@ -435,12 +419,15 @@ public sealed class FilesPanel : MapPanel, IDisposable
 
     private void Choose(string item, MapWindow window)
     {
-        var file = _menuFor ?? SelectedIn(_files!.Current);
-        _menuFor = null;
+        var file = SelectedIn(_files!.Current);
         switch (item)
         {
             case "open" when file != null:
                 Open(file, window);
+                break;
+            case "show_in_folder" when file != null:
+                GoTo(FilePaths.FolderOf(file.Path));
+                _selected = file.Path;
                 break;
             case "rename" when file != null:
                 BeginRename(file);
@@ -509,7 +496,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
 
         if (Run("folder-create", new { path }, window))
         {
-            (_selected, _search) = (path, "");
+            (_selected, _search, _kind) = (path, "", FileKind.Folders);
             BeginRename(new FileEntry(path, true, 0, default));
         }
     }
@@ -542,10 +529,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
             return;
         }
 
-        // Where the person is may have moved with it.
-        _folder = FilePaths.After(_folder, from, to);
         _selected = _selected == null ? null : FilePaths.After(_selected, from, to);
-        _expanded = _expanded.Select(folder => FilePaths.After(folder, from, to)).ToHashSet();
     }
 
     private void AskToDelete(string path, MapWindow window)

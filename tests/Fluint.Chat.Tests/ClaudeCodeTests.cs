@@ -82,6 +82,59 @@ public sealed class ClaudeCodeTests : IDisposable
     }
 
     [Fact]
+    public async Task ACallIsShownWhileItIsWritten_AndGoesWhenItNeverArrives()
+    {
+        const string call = """{"label":"Crates","operations":[{"op":"create_box","name":"a","min":[0,0,0],"max":[1,1,1]},{"op":"create_box","name":"b","min":[2,0,0],"max":[3,1,1]}]}""";
+        var half = call.IndexOf("},", StringComparison.Ordinal) + 2;
+        File.WriteAllLines(Path.Combine(_folder.FullName, "one"), [Starts(0, "use_1", "mcp__fluint__level-edit"), Writes(0, call[..20]), Writes(0, call[20..half])]);
+        File.WriteAllLines(Path.Combine(_folder.FullName, "two"), [Writes(0, call[half..])]);
+        File.WriteAllLines(Path.Combine(_folder.FullName, "three"), [Starts(1, "use_2", "mcp__fluint__level-edit"), Writes(1, call[..half].Replace("\"a\"", "\"c\"") + " oh")]);
+        File.WriteAllLines(Path.Combine(_folder.FullName, "four"),
+            ["""{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"use_2","is_error":true,"content":"InputValidationError"}]}}"""]);
+        Script($"cat > /dev/null; echo '{Init}'; " + string.Concat(new[] { "one", "two", "three", "four", "five" }.Select(step =>
+            $"cat {_folder.FullName}/{step}; while [ ! -f {_folder.FullName}/{step}.seen ]; do sleep 0.02; done; ")) + $"echo '{Done}'");
+        File.WriteAllText(Path.Combine(_folder.FullName, "five"), "");
+        var answer = Send("Two crates");
+        await Program.Until(() => _program.Below<Writing>(answer) is [{ Label: "Crates", Count: 1 }] && Shown() == 1);
+        Seen("one");
+        await Program.Until(() => _program.Below<Writing>(answer) is [{ Count: 2 }] && Shown() == 2);
+
+        // It comes from the program itself, over MCP.
+        Assert.Equal(CommandStatus.Success, _program.Command("level-edit", JsonDocument.Parse(call).RootElement, _door.Guest!).Status);
+        Assert.Equal((0, 1, 0), (Shown(), _program.Below<ToolCall>(answer).Count, _program.Below<Writing>(answer).Count));
+        Seen("two");
+        await Program.Until(() => Shown() == 1);
+        Seen("three");
+        await Program.Until(() => Shown() == 0 && _program.Below<Writing>(answer).Count == 0);
+        Seen("four");
+        Seen("five");
+        await _program.Finished(answer);
+        Assert.Null(_program.Failure(answer));
+        Assert.Equal(["a", "b"], _program.Names());
+        Assert.Single(_program.Below<ToolCall>(answer));
+
+        void Seen(string step)
+        {
+            File.WriteAllText(Path.Combine(_folder.FullName, step + ".seen"), "");
+        }
+
+        int Shown()
+        {
+            return _program.Do(() => _program.Level.Sessions.Sum(session => session.Preview?.Changed.Count() ?? 0));
+        }
+
+        static string Starts(int index, string id, string name)
+        {
+            return JsonSerializer.Serialize(new { type = "stream_event", @event = new { type = "content_block_start", index, content_block = new { type = "tool_use", id, name, input = new { } } } });
+        }
+
+        static string Writes(int index, string more)
+        {
+            return JsonSerializer.Serialize(new { type = "stream_event", @event = new { type = "content_block_delta", index, delta = new { type = "input_json_delta", partial_json = more } } });
+        }
+    }
+
+    [Fact]
     public async Task StopEndsTheProgram_AndShutsItOut()
     {
         Script($"echo $$ > {_folder.FullName}/id; echo '{Init}'; {Say("So far.")}; sleep 60");

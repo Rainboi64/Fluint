@@ -7,6 +7,7 @@
 using System.Text.Json;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Threading;
 using Xunit;
 
 namespace Fluint.Levels.Tests;
@@ -194,6 +195,34 @@ public sealed class CommandTests : IDisposable
         Assert.Equal(1, Do("level-check", new { set = new[] { "overlap.volume=0.6" } }).GetProperty("count").GetInt32());
         Assert.Contains("name=value", Fail("level-check", new { set = new[] { "overlap.volume" } }));
         Assert.Contains("door.min_width", Do("level-check", new { explain = true }).GetRawText());
+    }
+
+    [Fact]
+    public async Task TheWindowGoesOnWhileALevelIsChecked()
+    {
+        using var host = new TestHost("base-materials", new LevelWorkspace(_folder));
+        var gateway = host.Packet.GetSingleton<ICommandGateway>();
+        var dispatcher = host.Packet.GetSingleton<IMainThreadDispatcher>();
+        using var pump = dispatcher.BindToCurrentThread();
+        var checking = Task.Run(() =>
+        {
+            Assert.Equal(CommandStatus.Success, gateway.Invoke(Ann, "level-new", default(JsonElement)).Status);
+            Assert.Equal(CommandStatus.Success, gateway.Invoke(Ann, "level-edit", JsonSerializer.SerializeToElement(new
+            {
+                operations = """[{"op":"create_box","name":"a","min":[0,0,0],"max":[2,2,2]},{"op":"create_box","name":"b","min":[1,0,0],"max":[3,2,2]}]"""
+            })).Status);
+            return gateway.Invoke(Ann, "level-check", JsonSerializer.SerializeToElement(new { objects = (string[])["a"], rules = (string[])["thread", "overlap"] }));
+        });
+        while (!checking.IsCompleted)
+        {
+            pump.RunPending();
+            Thread.Sleep(1);
+        }
+
+        var result = await checking;
+        Assert.True(result.Status == CommandStatus.Success, result.Message);
+        Assert.Equal("overlap", Assert.IsType<JsonElement>(result.Data).GetProperty("findings").EnumerateArray().Select(finding => finding.GetProperty("rule").GetString()).Single());
+        Assert.False(host.Workspace.Current!.IsCopy);
     }
 
     [Fact]

@@ -31,6 +31,9 @@ public abstract class MapPanel : IEditorPanel
         get;
     }
 
+    /// <summary>The map editor on the screen, or null.</summary>
+    internal Ui.MapWindow? Window => _screens.Value.Select(screen => screen.Map).FirstOrDefault(window => window != null);
+
     public abstract string Id
     {
         get;
@@ -45,7 +48,7 @@ public abstract class MapPanel : IEditorPanel
 
     public void Draw(IPanelUi ui)
     {
-        if (_screens.Value.Select(screen => screen.Map).FirstOrDefault(window => window != null) is { } window)
+        if (Window is { } window)
         {
             Draw(ui, window);
         }

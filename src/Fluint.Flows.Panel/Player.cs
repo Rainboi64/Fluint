@@ -35,6 +35,7 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
     private long _seed;
     private double _speed = 1;
     private Dictionary<(string From, string To), FlowWireStatus> _wires = [];
+    private IReadOnlyList<FlowWireStatus>? _wiresOf;
     private IReadOnlyList<Growth> _things = [];
 
     private LevelDocument? Level => workspace.Current;
@@ -69,7 +70,12 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
         Status = Level == null ? null : runner.GetStatus(Level);
         _things = Level is { } level && Grows ? ThingsIn(level) : [];
         var wires = Grows ? _things.FirstOrDefault(thing => thing.Wires.Count > 0)?.Wires ?? [] : IsMine ? Status!.Wires : [];
-        _wires = wires.GroupBy(wire => (wire.From, wire.To)).ToDictionary(same => same.Key, same => same.First());
+        if (!ReferenceEquals(wires, _wiresOf))
+        {
+            _wiresOf = wires;
+            _wires = wires.GroupBy(wire => (wire.From, wire.To)).ToDictionary(same => same.Key, same => same.First());
+        }
+
         if (IsMine && (before == null || before.StartedBy != Status!.StartedBy || before.Seed != Status.Seed))
         {
             // Also when somebody else has started it.
@@ -102,6 +108,21 @@ internal sealed class Player(LevelWorkspace workspace, Board board, IFlowRunner 
         string End(string box, string end, string port)
         {
             return board.Prefix + (board.Drawing!.Flow.Find(box) is { IsFlow: true } ? $"{box}/{end[(box.Length + 1)..]}.{port}" : end);
+        }
+    }
+
+    /// <summary>Another object when anything has gone through the wires since.</summary>
+    public object? Seen => _wiresOf;
+
+    /// <summary>Some of what a box has sent, or of what arrived when it sends nothing on, such as one that makes pieces.</summary>
+    public IReadOnlyList<SpaceForm> SpacesOf(string box)
+    {
+        var sent = Forms(board.Strands.Where(strand => strand.FromBox == box).DistinctBy(strand => strand.Ends.From));
+        return sent.Count > 0 ? sent : Forms(board.Strands.Where(strand => strand.ToBox == box));
+
+        List<SpaceForm> Forms(IEnumerable<Strand> strands)
+        {
+            return [.. strands.SelectMany(strand => StatusOf(strand)?.Forms ?? [])];
         }
     }
 

@@ -28,45 +28,57 @@ public sealed record FlowBoxShape(FlowBox Box, FlowNodeInfo? Info, IReadOnlyList
     public const string LayerChoices = "layer";
 
     public const float Width = 150;
-    public const float TitleHeight = 18;
-    public const float RowHeight = 14;
+    public const float TitleHeight = 20;
+    public const float RowHeight = 15;
     public const int MostSettings = 4;
 
-    /// <summary>How high the picture of a layer is that a box shows which works with the grid.</summary>
-    public const float PictureHeight = 40;
+    /// <summary>How high the picture is that a box has, unless it has many ports: they are at its sides.</summary>
+    public const float PictureHeight = 44;
 
     private const float Margin = 4;
 
-    /// <summary>The layer of the grid that the box works with, or null. While the flow runs, the box shows a small picture of it below its rows.</summary>
+    /// <summary>The layer of the grid that the box works with, or null. While the flow runs, the box shows a small picture of it.</summary>
     public string? Layer
     {
         get;
         init;
     }
 
+    /// <summary>Whether spaces go in or come out, of which the box shows a small picture when something has grown.</summary>
+    public bool HasSpaces => Info != null && Info.Inputs.Concat(Info.Outputs).Any(port => port.Kind == FlowKind.Space);
+
+    /// <summary>Whether it has a picture between its name and its settings.</summary>
+    public bool HasPicture => Layer != null || HasSpaces;
+
     public int PortRows => Math.Max(Inputs.Count, Outputs.Count);
 
-    /// <summary>The upper edge of what is below the rows of the settings.</summary>
-    public float PictureAt => SettingAt(Settings.Count + (Hidden > 0 ? 1 : 0));
+    /// <summary>How high the part with the ports is, which is also the one with the picture.</summary>
+    public float PortsHeight => Math.Max(PortRows * RowHeight + 2 * Margin, HasPicture ? PictureHeight : 0);
 
-    public Vector2 Size => new(Width, PictureAt + (Layer == null ? 0 : PictureHeight) + Margin);
+    public Vector2 Size => new(Width, SettingAt(Settings.Count + (Hidden > 0 ? 1 : 0)) + (Settings.Count > 0 ? Margin : 0));
 
     /// <summary>The middle of an input, on the left edge.</summary>
     public Vector2 InputAt(int index)
     {
-        return new Vector2(0, TitleHeight + Margin + (index + 0.5f) * RowHeight);
+        return new Vector2(0, PortAt(index));
     }
 
     /// <summary>The middle of an output, on the right edge.</summary>
     public Vector2 OutputAt(int index)
     {
-        return new Vector2(Width, TitleHeight + Margin + (index + 0.5f) * RowHeight);
+        return new Vector2(Width, PortAt(index));
     }
 
     /// <summary>The upper edge of the row of a setting. The one behind the last is where the hidden ones are counted.</summary>
     public float SettingAt(int index)
     {
-        return TitleHeight + Margin + (PortRows + index) * RowHeight;
+        return TitleHeight + PortsHeight + index * RowHeight;
+    }
+
+    // In the middle of the picture, or from the top when there is none.
+    private float PortAt(int index)
+    {
+        return TitleHeight + (HasPicture ? (PortsHeight - PortRows * RowHeight) / 2 : Margin) + (index + 0.5f) * RowHeight;
     }
 
     /// <summary>The shapes of all boxes, by name.</summary>

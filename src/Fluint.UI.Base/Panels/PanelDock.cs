@@ -25,18 +25,28 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
 
     private const float Smallest = 16;
 
+    private readonly PanelHandle _handle = new(theme);
     private readonly PlaceMenu _menu = new(layout, host, theme, texts);
     private readonly DockText _text = new();
-    private readonly List<(string Id, string Name, bool IsView)> _windows = [];
+    private readonly List<(string Id, string Name, bool IsView, bool IsTall)> _windows = [];
     private PanelArrangement? _applied;
-    private (PanelArrangement Of, string? Alone, PanelArrangement Shown)? _alone;
+    private (PanelArrangement Of, string? Alone, PanelGlimpse Glimpse, PanelArrangement Shown)? _alone;
     private PanelArrangement? _before;
     private bool _appliesAgain;
     private Vector2 _corner;
     private string? _focused;
+
+    // What the mouse took last. Without it, one panel that goes past another looks the same as the other going past it.
+    private string? _held;
     private int _readIn;
     private int _sinceApplied;
     private Vector2 _size;
+
+    // The panel that is tall because the person types in it, or has done so and still has the mouse there.
+    private string? _tall;
+
+    // The whole arrangement, when only a part of it was applied.
+    private PanelArrangement? _whole;
 
     public void Draw(PanelFrame frame)
     {
@@ -49,7 +59,7 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         ImGui.DockSpace(DockText.Space, size);
         if (_applied is { } applied)
         {
-            Follow(layout.Alone != null);
+            Follow(_whole != null);
             applied = _applied ?? applied;
             Draw(frame, applied);
         }
@@ -74,20 +84,25 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         foreach (var id in PanelTree.PanelsOf(applied))
         {
             var panel = host.Find(id);
-            _windows.Add((id, DockText.WindowOf(id, layout.TitleOf(id, panel)), panel?.IsView == true));
+            _windows.Add((id, DockText.WindowOf(id, layout.TitleOf(id, panel)), panel?.IsView == true, panel?.IsTallWhileTyping == true));
         }
 
         // Twice: what the mouse is on has to be known before the first panel is drawn. To ImGui the second time costs almost nothing.
         // ImGui says only the first time that the person has clicked the cross on a tab.
         string? pointed = null;
         string? closed = null;
+        string? typed = null;
         _focused = null;
         _menu.Begin();
-        foreach (var (id, name, isView) in _windows)
+        foreach (var (id, name, isView, _) in _windows)
         {
             // A menu of the panel is a child of it for ImGui, but what is clicked there is not meant for what lies below.
             var isShown = Window(id, name, isView, out var isOpen);
-            _menu.Watch(id, isShown);
+            if (!IsSingle(id))
+            {
+                _menu.Watch(id, isShown);
+            }
+
             if (isShown && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows | ImGuiHoveredFlags.NoPopupHierarchy
                                                                                                     | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem))
             {
@@ -104,10 +119,20 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
             layout.Use(pointed);
         }
 
-        var isBlocked = frame.Update?.Invoke(pointed) ?? false;
-        foreach (var (id, name, isView) in _windows)
+        // What is below the handle is not meant when somebody takes it.
+        var isBlocked = frame.Update?.Invoke(_handle.IsTaken || _menu.IsTaken ? null : pointed) ?? false;
+        _handle.Begin();
+        foreach (var (id, name, isView, isTall) in _windows)
         {
             var isVisible = Window(id, name, isView, out var isOpen);
+            var isSingle = isVisible && IsSingle(id);
+            if (isSingle && _handle.Take())
+            {
+                _menu.Ask(id, _handle.Below);
+            }
+
+            _held = _handle.IsHeld && isSingle ? id : _held;
+
             // A new window has no size yet in its first frame, and a view would fit the level into nothing.
             if (isVisible && ImGui.GetContentRegionAvail() is { X: > Smallest, Y: > Smallest })
             {
@@ -116,8 +141,14 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
                 ImGui.PushStyleVar(ImGuiStyleVar.DisabledAlpha, isDisabled ? 1 : ImGui.GetStyle().DisabledAlpha);
                 ImGui.BeginDisabled(isDisabled);
                 host.Draw(id, frame.Fingers);
+                typed = isTall && ImGui.GetIO().WantTextInput && ImGui.IsWindowFocused(ImGuiFocusedFlags.ChildWindows) ? id : typed;
                 ImGui.EndDisabled();
                 ImGui.PopStyleVar();
+            }
+
+            if (isSingle)
+            {
+                _handle.Draw();
             }
 
             _menu.Draw(id, isVisible, frame.IsHeld || isBlocked);
@@ -128,8 +159,16 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
             }
         }
 
+        _held = _menu.Pressed ?? _held;
         _menu.End();
+        Grow(typed, pointed);
         return;
+
+        // Alone in its place, so that it has no tab.
+        bool IsSingle(string id)
+        {
+            return ImGui.IsWindowDocked() && PanelTree.TabsOf(applied, id) is { Panels.Count: 1 };
+        }
 
         bool Window(string id, string name, bool isView, out bool isOpen)
         {
@@ -153,18 +192,32 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         }
     }
 
+    // Not small again while the mouse is on it: what the person is about to click would move away.
+    private void Grow(string? typed, string? pointed)
+    {
+        if (typed != null)
+        {
+            (_tall, layout.Glimpse) = (typed, layout.Glimpse with { Tall = typed });
+        }
+        else if (_tall is { } tall && pointed != tall)
+        {
+            _tall = null;
+            layout.Glimpse = layout.Glimpse.Tall == tall ? layout.Glimpse with { Tall = null } : layout.Glimpse;
+        }
+    }
+
     // What to show now. Kept, because "is this another one" is asked on every frame.
     private PanelArrangement WantedFor(string? alone)
     {
         var all = layout.Arrangement;
-        if (alone == null)
+        if (alone == null && layout.Glimpse == PanelGlimpse.None)
         {
             return all;
         }
 
-        if (_alone is not { } known || !PanelTree.HasSamePlaces(known.Of, all) || known.Alone != alone)
+        if (_alone is not { } known || !PanelTree.HasSamePlaces(known.Of, all) || known.Alone != alone || known.Glimpse != layout.Glimpse)
         {
-            _alone = known = (all, alone, PanelTree.Alone(all, alone, panel => layout.IsAmong(all, panel)));
+            _alone = known = (all, alone, layout.Glimpse, layout.Seen(alone == null ? all : PanelTree.Alone(all, alone, panel => layout.IsAmong(all, panel))));
         }
 
         return known.Shown;
@@ -178,14 +231,15 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
             ImGui.SetWindowFocus(null);
         }
 
-        ImGui.LoadIniSettingsFromMemory(_text.Write(Inside(wanted, out _), _corner, _size, theme.Current[ThemeSize.WindowBorderSize].X + 1));
+        ImGui.LoadIniSettingsFromMemory(_text.Write(Inside(wanted, out _), _corner, _size, ImGuiTheme.SeparatorOf(theme.Current)));
         // A tab that ImGui has not drawn before comes behind those it knows, even if the text says that it is in front. The next frame it knows all.
         _appliesAgain = _applied != null && !_appliesAgain && PanelTree.PanelsOf(wanted).Except(PanelTree.PanelsOf(_applied)).Any();
         (_applied, _before, _readIn, _sinceApplied) = (wanted, null, 0, 0);
+        _whole = ReferenceEquals(wanted, layout.Arrangement) ? null : layout.Arrangement;
     }
 
     // The mouse button went down: this is how it was before. It came up: is it different now?
-    private void Follow(bool isAlone)
+    private void Follow(bool isPart)
     {
         if (++_sinceApplied <= Settling)
         {
@@ -194,8 +248,8 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
 
         if (ImGui.IsMouseClicked(ImGuiMouseButton.Left))
         {
-            _before = Read(out _);
-            if (!isAlone && PanelTree.HasSamePlaces(_applied!, layout.Arrangement) && PanelTree.IsAlike(_before, _applied!, true))
+            _before = Read();
+            if (!isPart && PanelTree.HasSamePlaces(_applied!, layout.Arrangement) && PanelTree.IsAlike(_before, _applied!, true))
             {
                 // Only sizes, because the window got another one.
                 Adopt(_before, false);
@@ -213,17 +267,21 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         }
 
         // The layout was changed by somebody else meanwhile. That one counts.
-        if (!isAlone && !PanelTree.HasSamePlaces(_applied!, layout.Arrangement))
+        if (!isPart && !PanelTree.HasSamePlaces(_applied!, layout.Arrangement))
         {
             return;
         }
 
-        var now = Read(out var hasHole);
-        if (isAlone)
+        var now = Read();
+        if (isPart)
         {
             if (!PanelTree.IsAlike(now, before, false))
             {
-                _applied = Outdated; // One view alone is for a moment, so nothing can be moved in it.
+                _applied = Outdated; // What is shown only for now cannot be rearranged.
+            }
+            else if (PanelTree.HasSamePlaces(_whole!, layout.Arrangement) && PanelTree.Updated(layout.Arrangement, before, now) is var next && !ReferenceEquals(next, layout.Arrangement))
+            {
+                layout.Adopt(next, true);
             }
 
             return;
@@ -231,10 +289,12 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
 
         if (!PanelTree.IsAlike(now, before, false))
         {
-            now = Inside(now, out var isOutside);
-            var isDone = layout.Follow(now, MovedIn(before, now));
-            // A hole that a panel left behind closes when the layout is applied once more.
-            _applied = hasHole || isOutside || !isDone ? Outdated : layout.Arrangement;
+            now = Inside(now, out _);
+            // A place that had no tabs does not know that the new one is in front.
+            var moved = MovedIn(before, now, _held);
+            layout.Follow(PanelTree.Front(now, moved), moved);
+            // Applied once more: a hole that a panel left behind closes, and tabs come and go with the number of panels in a place.
+            _applied = Outdated;
         }
         else if (IsResized(before, now))
         {
@@ -257,15 +317,15 @@ internal sealed class PanelDock(PanelLayout layout, IPanelHost host, ITheme them
         _applied = layout.Arrangement;
     }
 
-    private PanelArrangement Read(out bool hasHole)
+    private PanelArrangement Read()
     {
-        return _text.Read(ImGui.SaveIniSettingsToMemory(), [.. PanelTree.PanelsOf(_applied!)], _corner, out hasHole);
+        return _text.Read(ImGui.SaveIniSettingsToMemory(), [.. PanelTree.PanelsOf(_applied!)], _corner);
     }
 
     // The one panel without which both are the same. With several tabs at once it is the first.
-    private static string MovedIn(PanelArrangement before, PanelArrangement now)
+    private static string MovedIn(PanelArrangement before, PanelArrangement now, string? held)
     {
-        var all = PanelTree.PanelsOf(now).ToList();
+        var all = PanelTree.PanelsOf(now).OrderBy(panel => panel == held ? 0 : 1).ToList();
         return all.FirstOrDefault(panel => PanelTree.IsAlike(PanelTree.Without(before, panel), PanelTree.Without(now, panel), false))
                ?? all.First(panel => PanelTree.SpotOf(before, panel) != PanelTree.SpotOf(now, panel));
     }

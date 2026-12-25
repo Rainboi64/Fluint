@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
 using Fluint.Layer.Flows;
@@ -60,6 +61,7 @@ internal sealed class Simulation : IFlowGrowing
     private long[] _wireLast = [];
     private long[] _wireTotals = [];
     private double[] _wireValues = [];
+    private List<SpaceForm>?[] _wireForms = [];
 
     public Simulation(IFlowWorld world, IFlowGridStore? grid, ulong seed, FlowLimits limits, IFlowScheduler scheduler, int cores, CancellationToken stopping)
     {
@@ -193,6 +195,7 @@ internal sealed class Simulation : IFlowGrowing
         {
             _wireLast = new long[plan.Wires.Length];
             _wireValues = new double[plan.Wires.Length];
+            _wireForms = new List<SpaceForm>?[plan.Wires.Length];
             Array.Fill(_wireValues, double.NaN);
             _wireTotals = [.. plan.Wires.Select(wire => _oldTotals.GetValueOrDefault((wire.From.Label, wire.Target)))];
         }
@@ -239,7 +242,10 @@ internal sealed class Simulation : IFlowGrowing
         {
             return _plan is not { } plan || _wireLast.Length != plan.Wires.Length
                 ? [.. _oldTotals.Select(wire => new FlowWireStatus(wire.Key.From, wire.Key.To, 0, wire.Value))]
-                : [.. plan.Wires.Select((wire, index) => new FlowWireStatus(wire.From.Label, wire.Target, _wireLast[index], _wireTotals[index]) { Value = double.IsNaN(_wireValues[index]) ? null : _wireValues[index] })];
+                : [.. plan.Wires.Select((wire, index) => new FlowWireStatus(wire.From.Label, wire.Target, _wireLast[index], _wireTotals[index]) 
+                {
+                    Value = double.IsNaN(_wireValues[index]) ? null : _wireValues[index], Forms = _wireForms[index]?.ToArray()
+                })];
         }
     }
 
@@ -626,7 +632,7 @@ internal sealed class Simulation : IFlowGrowing
             Array.Clear(_wireLast);
             foreach (var worker in _workers)
             {
-                worker.Report(_wireLast, _wireValues, _boxTicks);
+                worker.Report(_wireLast, _wireValues, _wireForms, _boxTicks);
             }
 
             for (var i = 0; i < _wireLast.Length; i++)
@@ -682,6 +688,19 @@ internal sealed class Simulation : IFlowGrowing
         }
     }
 
+    /// <summary>The first ones, as many as can be told apart on a small picture.</summary>
+    private static void Keep(ref List<SpaceForm>? kept, ReadOnlySpan<SpaceForm> forms)
+    {
+        const int Most = 64;
+        if (forms.IsEmpty || kept?.Count >= Most)
+        {
+            return;
+        }
+
+        kept ??= [];
+        kept.AddRange(forms[..Math.Min(forms.Length, Most - kept.Count)]);
+    }
+
     private readonly record struct Part(PlanNode Node, int Input, FlowBatch Things);
 
     private readonly record struct Scratch(FlowKind Kind, FlowOutput Output);
@@ -707,10 +726,17 @@ internal sealed class Simulation : IFlowGrowing
         // Only to look at, so one value is enough and no other core has to be asked.
         private readonly double[] _wireValues = new double[plan.Wires.Length];
 
+        // What grows is small and grows once. A run goes on for hours, and what it does is seen in the level.
+        private readonly List<SpaceForm>?[]? _wireForms = run.GrownFrom == null ? null : new List<SpaceForm>?[plan.Wires.Length];
+
         public void Count(int wire, in FlowBatch things)
         {
             _wireCounts[wire] += things.Count;
             _wireValues[wire] = things.Values.IsEmpty ? double.NaN : things.Values[^1];
+            if (_wireForms != null)
+            {
+                Keep(ref _wireForms[wire], things.Forms);
+            }
         }
 
         /// <summary>Calls a box with a part of what arrived, and then every box behind it that can go on with what came out.</summary>
@@ -763,12 +789,17 @@ internal sealed class Simulation : IFlowGrowing
         }
 
         /// <summary>Adds up what was counted and starts again at zero.</summary>
-        public void Report(long[] wires, double[] values, Dictionary<string, long> boxes)
+        public void Report(long[] wires, double[] values, List<SpaceForm>?[] forms, Dictionary<string, long> boxes)
         {
             for (var i = 0; i < wires.Length; i++)
             {
                 wires[i] += _wireCounts[i];
                 values[i] = _wireCounts[i] > 0 ? _wireValues[i] : values[i];
+                if (_wireForms?[i] is { } kept)
+                {
+                    Keep(ref forms[i], CollectionsMarshal.AsSpan(kept));
+                    kept.Clear();
+                }
             }
 
             Array.Clear(_wireCounts);

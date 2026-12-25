@@ -69,6 +69,12 @@ public sealed class PanelHost : IPanelHost
     /// <summary>For the overlays, which borrow the keyboard and give it back.</summary>
     internal PanelHand Hand => _hand;
 
+    /// <summary>What a panel on the screen remembers, or null when it was not drawn yet.</summary>
+    internal PanelMemory? MemoryOf(string panel)
+    {
+        return _memories.GetValueOrDefault(panel);
+    }
+
     public void Draw(string panel, GestureSnapshot fingers = default)
     {
         Draw(panel, fingers, false);
@@ -239,12 +245,12 @@ public sealed class PanelHost : IPanelHost
     private PanelInfo InfoOf(Found found, string? copy = null)
     {
         string? title = null;
-        var (isView, allowsCopies) = (false, false);
+        var (isView, allowsCopies, isTall) = (false, false, false);
         IReadOnlyList<PanelVariant> variants = [];
         try
         {
             var panel = found.Panels[0];
-            (isView, allowsCopies, variants) = (panel.IsView, panel.AllowsCopies, panel.Variants);
+            (isView, allowsCopies, variants, isTall) = (panel.IsView, panel.AllowsCopies, panel.Variants, panel.IsTallWhileTyping);
             title = copy != null && (allowsCopies || variants.Count > 0) && Layout()?.StateOf(copy) is { } state ? panel.TitleOf(state) : panel.Title;
         }
         catch (Exception exception)
@@ -252,7 +258,10 @@ public sealed class PanelHost : IPanelHost
             StateOf(found).Problem ??= $"{exception.GetType().Name}: {exception.Message}";
         }
 
-        return new PanelInfo(copy ?? found.Id, title ?? found.Id, ProblemOf(found), isView, found.Panels[0] is IPanelOverlay) { AllowsCopies = allowsCopies, Variants = variants };
+        return new PanelInfo(copy ?? found.Id, title ?? found.Id, ProblemOf(found), isView, found.Panels[0] is IPanelOverlay)
+        {
+            AllowsCopies = allowsCopies, Variants = variants, IsTallWhileTyping = isTall
+        };
     }
 
     // Asked for when a panel wants to know it: the layout itself needs this host to be there first.

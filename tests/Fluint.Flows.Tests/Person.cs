@@ -168,7 +168,7 @@ internal sealed class Person : IPanelUi
 
     public bool HasKeyboard => false;
 
-    public void Heading(string text, bool main = false)
+    public void Heading(string text, bool main = false, string? note = null)
     {
         Show(null, text);
     }
@@ -195,6 +195,16 @@ internal sealed class Person : IPanelUi
         return Take(id, ref value, number => T.CreateChecked(Convert.ToDouble(number)));
     }
 
+    public (int Number, NumberChange Change)? Numbers(string id, IReadOnlyList<PanelNumber> numbers, string? label = null)
+    {
+        throw new NotSupportedException();
+    }
+
+    public IDisposable On(Vector2 center, float width)
+    {
+        throw new NotSupportedException();
+    }
+
     public bool Vector(string id, ref Vector3 value, string? label = null, float? min = null, float step = 0.05f, string? unit = null, string? hint = null)
     {
         return Take(id, ref value, vector => (Vector3)vector!);
@@ -215,7 +225,7 @@ internal sealed class Person : IPanelUi
         return Take(id, ref text, typed => (string)typed!);
     }
 
-    public SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false)
+    public SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false, bool small = false)
     {
         return Take(id, ref text, typed => (string)typed!) ? SearchKey.Typed : SearchKey.None;
     }
@@ -231,7 +241,7 @@ internal sealed class Person : IPanelUi
         return Show(id, id);
     }
 
-    public bool Choice(string id, ref string value, IReadOnlyList<string> choices, string? label = null, bool allowOther = false, string? placeholder = null, string? hint = null)
+    public bool Choice(string id, ref string value, IReadOnlyList<string> choices, string? label = null, bool allowOther = false, string? placeholder = null, string? hint = null, bool open = false)
     {
         return Take(id, ref value, text => choices.Contains(text) || allowOther ? (string)text! : throw new InvalidOperationException($"\"{text}\" is no choice of {id}."));
     }
@@ -315,7 +325,7 @@ internal sealed class Person : IPanelUi
         return new Scope(() => { });
     }
 
-    public IDisposable Card()
+    public IDisposable Card(bool filled = false)
     {
         return new Scope(() => { });
     }

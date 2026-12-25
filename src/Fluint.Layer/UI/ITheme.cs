@@ -7,6 +7,7 @@
 #nullable enable
 
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Fluint.Layer.UI;
 
@@ -47,9 +48,36 @@ public interface ITheme : IModule
     /// <exception cref="ThemeException">A name is wrong, or it cannot be saved. Nothing has changed.</exception>
     ThemeChange? Reset(IReadOnlyCollection<string> roles, string by);
 
+    /// <summary>Whole looks to choose from. The first one is what the defaults say.</summary>
+    IReadOnlyList<ThemePreset> Presets
+    {
+        get;
+    }
+
+    /// <summary>Gives every role the value it has in a preset. What was there before comes back with <see cref="Undo" />.</summary>
+    /// <param name="preset">Its id.</param>
+    /// <param name="by">Who does it, for the message.</param>
+    /// <returns>What changed, or null when everything looks like that already.</returns>
+    /// <exception cref="ThemeException">There is no such preset, or it cannot be saved. Nothing has changed.</exception>
+    ThemeChange? Use(string preset, string by);
+
     /// <summary>Takes back the newest change that is still there, whoever made it. Call it again for the one before.</summary>
     /// <exception cref="ThemeException">There is nothing to take back, or it cannot be saved.</exception>
     ThemeChange Undo(string by);
+}
+
+/// <summary>A look with a name, which somebody can go back to.</summary>
+/// <param name="Id">What commands call it. Never translated.</param>
+/// <param name="Title">What a person sees.</param>
+/// <param name="Description">What it looks like, in a sentence.</param>
+/// <param name="Values">All of its values.</param>
+public sealed record ThemePreset(string Id, string Title, string Description, ThemeValues Values)
+{
+    /// <summary>Whether everything looks like this.</summary>
+    public bool Is(ThemeValues values)
+    {
+        return ThemeRole.All.All(role => values[role] == Values[role]);
+    }
 }
 
 /// <param name="Text">What happened, as a sentence.</param>

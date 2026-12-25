@@ -283,7 +283,7 @@ public sealed class OthersTests : IDisposable
         Assert.Equal((revision, undo), (_map.Document.Revision, _map.Session.History.Undo.Count));
     }
 
-    private static LevelPerson Ann(LevelPointer? pointer = null, LevelPointer? agent = null, string color = "#4c9ffe")
+    private static LevelPerson Ann(LevelPointer? pointer = null, LevelPointer? agent = null, string color = "#3ea2ff")
     {
         return new LevelPerson
         {
@@ -294,7 +294,7 @@ public sealed class OthersTests : IDisposable
     private LevelSharing Share(params LevelPerson[] others)
     {
         var sharing = _map.Document.Sharing ??= new LevelSharing(LevelSharingState.Hosting, LevelSharing.HostNumber);
-        sharing.SetPeople([new LevelPerson { Number = 1, Name = "Hana", Color = "#4c9ffe", Access = LevelAccess.Build, AgentAccess = LevelAccess.Build }, .. others], false);
+        sharing.SetPeople([new LevelPerson { Number = 1, Name = "Hana", Color = "#3ea2ff", Access = LevelAccess.Build, AgentAccess = LevelAccess.Build }, .. others], false);
         _map.Frame();
         return sharing;
     }
@@ -306,7 +306,7 @@ public sealed class OthersTests : IDisposable
         Assert.Equal(["Ann"], Others.All.Select(other => other.Name)); // Her agent has done nothing yet, and nobody sees themselves.
         Share(Ann(new LevelPointer(V(1, 0, 1), LevelWork.Now), new LevelPointer(V(2, 0, 2), LevelWork.Now)));
         Assert.Equal(["Ann", "Ann's agent"], Draw(LevelView.Perspective).Texts);
-        Assert.Equal(0x4C9FFEu, Others.All[0].Rgb);
+        Assert.Equal(0x3EA2FFu, Others.All[0].Rgb);
         Assert.Equal(Others.All[0].Rgb, Others.All[1].Rgb);
         Assert.Equal((false, true), (Others.All[0].IsAgent, Others.All[1].IsAgent));
 
@@ -405,7 +405,13 @@ public sealed class OthersTests : IDisposable
         {
         }
 
-        public void Triangle(Vector2 a, Vector2 b, Vector2 c, CanvasColor color) => Triangles++;
+        public List<Vector2> Corners { get; } = [];
+
+        public void Triangle(Vector2 a, Vector2 b, Vector2 c, CanvasColor color)
+        {
+            Triangles++;
+            Corners.AddRange([a, b, c]);
+        }
 
         public int Handles { get; private set; }
 

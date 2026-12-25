@@ -49,10 +49,10 @@ public sealed class PanelTests : IDisposable
         await Answered();
 
         var seen = Look();
-        Assert.Contains("Ann\nWith: wall\nCopy it", seen.All);
+        Assert.Contains("wall\nCopy it", seen.All);
         Assert.Contains("I made two.", seen.All);
         Assert.Contains("Ran level-edit ×2", seen.All);
-        Assert.Contains("Changed: b", seen.All);
+        Assert.Contains("b  changed", seen.All);
         Assert.Contains("$0.125 in this chat", seen.All);
         Assert.Equal("", seen.Seen.Single(control => control.Id == "message").Text);
 
@@ -65,7 +65,7 @@ public sealed class PanelTests : IDisposable
 
         Use(seen.Seen.First(control => control.Text == "Undo").Id!);
         Assert.Equal(["c", "wall"], _program.Names());
-        Assert.Contains("Taken back", Look().All);
+        Assert.Contains("Undone", Look().All);
     }
 
     [Fact]
@@ -96,6 +96,23 @@ public sealed class PanelTests : IDisposable
         await Answered();
         Assert.Contains("Stopped.", Look().All);
         Assert.Single(_program.Script.Answers);
+    }
+
+    [Fact]
+    public async Task WhatIsBeingWrittenIsSeen_WithHowMuchThereIs()
+    {
+        const string unfinished = """{"label":"Colosseum seats","operations":[{"op":"create_box","name":"a","min":[0,0,0],"max":[1,1,1]},{"op":""";
+        _program.Script.Answer = async (answer, stop) =>
+        {
+            answer.Draft("level-edit").Write(unfinished);
+            await Task.Delay(Timeout.Infinite, stop);
+        };
+        Use("message", "Build it");
+        await Program.Until(() => Look().All.Contains("Colosseum seats, 1 so far"));
+        Assert.DoesNotContain("Ran level-edit", Look().All);
+        Use("stop");
+        await Answered();
+        Assert.DoesNotContain("so far", Look().All);
     }
 
     [Fact]

@@ -177,9 +177,9 @@ public class AreaTests
         Assert.False(IsMenuOpen);
         Assert.Equal("You changed Top to Front.", lab.Layout.LastChange!.Text);
 
-        // Below the directions are the panels: 3D, Details, Extra, List, Top.
+        // Below the directions are the panels, behind one line: Details, Extra, List.
         lab.Click(lab.TabOf(One));
-        Choose(lab, One, 5);
+        ChoosePanel(lab, One, 1);
         Assert.Equal("You put Extra in the place of Front.", lab.Layout.LastChange!.Text);
 
         // The same menu on a panel. A drag of the tab opens nothing.
@@ -198,10 +198,12 @@ public class AreaTests
     public void TheButtonAtTheEndOfTheTabsFillsTheSpace()
     {
         using var lab = Lab();
-        var (min, size) = lab.Places[One];
+        lab.Layout.Move(Extra, PanelSide.Tab, One, "You");
+        lab.Frames(6);
+        var (min, size) = lab.Places[Extra];
         var at = min + new Vector2(size.X - 36, -14);
         lab.Click(at);
-        Assert.Equal(One, lab.Layout.Alone);
+        Assert.Equal(Extra, lab.Layout.Alone);
         lab.Click(at);
         Assert.Null(lab.Layout.Alone);
     }
@@ -250,9 +252,20 @@ public class AreaTests
     // Lines are as high as the text and the space between two of them.
     private static void Choose(DockLab lab, string panel, int item)
     {
-        var line = ImGui.GetTextLineHeight() + 8;
-        var separators = item < 3 ? 0 : 9;
-        lab.Click(lab.Places[panel].Min + new Vector2(30, 6 + 4 + item * line + separators));
+        lab.Click(Line(lab, panel, item));
+    }
+
+    private static void ChoosePanel(DockLab lab, string panel, int item)
+    {
+        var line = Line(lab, panel, 3);
+        lab.Click(line);
+        lab.Click(line + new Vector2(250, 10 + item * (ImGui.GetTextLineHeight() + 8))); // The other menu is beside it.
+    }
+
+    // The menu is right below the handle.
+    private static Vector2 Line(DockLab lab, string panel, int item)
+    {
+        return lab.TabOf(panel) + new Vector2(0, 4 + 8 + 6 + item * (ImGui.GetTextLineHeight() + 8) + (item < 3 ? 0 : 9));
     }
 }
 
@@ -273,6 +286,7 @@ public sealed class PicturePanel(DockLab lab) : IEditorPanel
 
     public void Draw(IPanelUi ui)
     {
+        lab.Corners[ui.Panel] = ImGui.GetWindowPos();
         lab.Places[ui.Panel] = (ImGui.GetCursorScreenPos(), ImGui.GetWindowSize());
         ui.Text(ui.State?.GetProperty("shows").GetString() ?? "");
     }

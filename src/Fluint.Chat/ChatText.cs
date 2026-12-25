@@ -89,6 +89,11 @@ internal static class ChatText
             {
                 if (world.Get<ToolCall>(child) is { } call)
                 {
+                    if (world.Has<Writing>(child))
+                    {
+                        continue; // Nobody has run it yet, and when it comes it has more to say.
+                    }
+
                     Line(new JsonObject
                     {
                         ["call"] = child.ToString(), ["command"] = call.Command, ["input"] = call.Input, ["answer"] = call.Answer,

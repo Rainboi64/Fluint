@@ -10,7 +10,6 @@ using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
-using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Threading;
 
 namespace Fluint.Levels.Commands;
@@ -21,15 +20,10 @@ namespace Fluint.Levels.Commands;
     Access = CommandAccess.Read)]
 [CommandThread(CommandThread.Caller)]
 public sealed class LevelCheck(LevelWorkspace? workspace = null, ILevelChecker? checker = null, ILevelEditor? editor = null, IPrefabs? prefabs = null,
-    IMaterialImages? images = null, IMainThreadDispatcher? dispatcher = null, IMaterialScripts? scripts = null)
+    IMainThreadDispatcher? dispatcher = null)
     : LevelCommand<LevelCheck.Arguments>(workspace, prefabs)
 {
     protected override CommandResult Execute(Arguments arguments)
-    {
-        return WithImages(images, dispatcher, () => Check(arguments), scripts);
-    }
-
-    private CommandResult Check(Arguments arguments)
     {
         if (arguments.Explain)
         {
@@ -39,11 +33,13 @@ public sealed class LevelCheck(LevelWorkspace? workspace = null, ILevelChecker? 
                     $"\n    {setting.Name}={setting.Default?.ToString(CultureInfo.InvariantCulture) ?? "automatic"}  {setting.Description}")))}"))));
         }
 
-        var report = Need(checker).Check(Level, arguments.Rules, Settings(arguments.Set));
+        // In a large level the rules take seconds. The window does not wait for them: they look at a copy, on the thread of the caller.
+        var (level, wanted) = OnMain(dispatcher, () => (Level.CopyToRead(), arguments.Objects.Length == 0 ? null : Need(editor).Find(Session, arguments.Objects)
+            .SelectMany(entity => Level.AllMembersOf(entity).Prepend(entity)).Select(Level.NameOf).ToHashSet()));
+        var report = Need(checker).Check(level, arguments.Rules, Settings(arguments.Set));
         var findings = report.Findings;
-        if (arguments.Objects.Length > 0)
+        if (wanted != null)
         {
-            var wanted = Need(editor).Find(Session, arguments.Objects).SelectMany(entity => Level.AllMembersOf(entity).Prepend(entity)).Select(Level.NameOf).ToHashSet();
             findings = findings.Where(finding => finding.Objects.Any(wanted.Contains)).ToList();
         }
 
