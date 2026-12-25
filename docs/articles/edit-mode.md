@@ -17,6 +17,7 @@ open, and nothing else happens.
 | G, R, S, then X, Y, Z or a number | move, turn, scale, exactly as with objects |
 | E | extrude: the picked faces come out along their normal, with new sides |
 | I | inset: a smaller face inside of each picked one |
+| M | [repeat a hole](repeat.md#holes): pick one of its walls first |
 | O, or Cmd/Ctrl+B | round the picked edges, or all around the picked faces |
 | Drag something | move it: along the view, in 3D along the ground, or with an arrow along its axis |
 | Arrow keys | move by one grid step |
