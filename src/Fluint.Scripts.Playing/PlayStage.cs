@@ -34,7 +34,7 @@ public sealed class PlayStages(IPrefabs? prefabs = null) : IPlayStages
 ///     one that is new, is a <see cref="StageThing" />. A copy of a prefab whose parts move by themselves becomes a thing for each of its parts, but only when the first of them
 ///     has moved. Until then it is drawn like all other copies.
 /// </remarks>
-internal sealed class PlayStage : IPlayStage
+internal sealed partial class PlayStage : IPlayStage
 {
     private static readonly WorldObject Nothing = new() { Number = -1, Name = "", Pose = default, Shape = default };
 
@@ -45,6 +45,9 @@ internal sealed class PlayStage : IPlayStage
     private readonly Func<LevelDocument, Entity, bool> _isActor;
     private readonly Dictionary<Entity, long> _followed = [];
     private readonly Dictionary<Entity, MovingPart> _moving = [];
+
+    // By the number of the run.
+    private readonly Dictionary<int, string> _makers = [];
     private readonly List<StageActor> _new = [];
     private readonly Dictionary<string, PrefabContent> _known = new(StringComparer.Ordinal);
     private readonly IPrefabs? _prefabs;
@@ -98,9 +101,10 @@ internal sealed class PlayStage : IPlayStage
         return all;
     }
 
-    public IPlayWorld From(ImmutableArray<int> copies)
+    public IPlayWorld From(ImmutableArray<int> copies, string who)
     {
-        return _world.For(++_runs, copies);
+        _makers.Add(++_runs, who);
+        return _world.For(_runs, copies);
     }
 
     public int NumberOf(StableId id)
@@ -262,7 +266,7 @@ internal sealed class PlayStage : IPlayStage
                 Shape = new LevelBounds(local.Min - center, local.Max - center), ShapeTurn = Quaternion.Identity, Material = MaterialOf(own[0]), Class = role.ClassName,
                 Properties = role.Properties, Group = source.GroupOf(entity) is { } group ? source.NameOf(group) : ""
             });
-            _origins.Add(new Origin(owner, _world.Find(number)!, $"{name}/{source.NameOf(entity)}", [.. own.Select(piece => piece with { Pose = back.ToLocal(piece.Pose) })]));
+            _origins.Add(new Origin(owner, _world.Find(number)!, $"{name}/{source.NameOf(entity)}", [.. own.Select(piece => piece with { Pose = back.ToLocal(piece.Pose) })]) { InCopy = back });
             numbers.Add(entity, number);
             parts.Add(number);
         }
@@ -642,5 +646,13 @@ internal sealed class PlayStage : IPlayStage
     /// <param name="AtRest">How it was at the beginning.</param>
     /// <param name="Name">For a part of a copy, with the copies in front.</param>
     /// <param name="Pieces">For a copy that was made, and for a part of a copy: what it consists of, relative to its place.</param>
-    private sealed record Origin(Entity? Owner, WorldObject AtRest, string? Name, ImmutableArray<LevelPiece> Pieces);
+    private sealed record Origin(Entity? Owner, WorldObject AtRest, string? Name, ImmutableArray<LevelPiece> Pieces)
+    {
+        /// <summary>For a part of a copy: where it is at rest, seen from the copy.</summary>
+        public Pose InCopy
+        {
+            get;
+            init;
+        } = Pose.Identity;
+    }
 }

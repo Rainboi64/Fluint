@@ -52,6 +52,12 @@ public interface ILevelScripts : IModule, IMover
     /// <summary>Whether a script is on an object of the level, or on one in a copy of a prefab.</summary>
     bool IsOn(LevelDocument document, string path);
 
+    /// <summary>Whether any script is on an object of the level, or on one in a copy of a prefab. Cheap enough to ask for every picture.</summary>
+    bool HasAny(LevelDocument document);
+
+    /// <summary>What scripts have made while the level plays, and which of its objects they have moved, removed or changed. Nothing when it is stopped.</summary>
+    IReadOnlyList<StageChange> ChangesIn(LevelDocument document);
+
     /// <summary>The values that belong to the level, those that it has and those that its scripts bring, each with everybody who reads or changes it. Sorted by name.</summary>
     IReadOnlyList<SharedValueReport> ValuesOf(LevelDocument document);
 

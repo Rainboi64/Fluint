@@ -35,7 +35,8 @@ public interface IPlayStage
 
     /// <summary>The objects as somebody inside of these copies sees them: their own parts, and everything outside of copies.</summary>
     /// <param name="copies">From the outermost to the innermost. Empty for somebody outside.</param>
-    IPlayWorld From(ImmutableArray<int> copies);
+    /// <param name="who">Who that is, for <see cref="StageChange.By" />.</param>
+    IPlayWorld From(ImmutableArray<int> copies, string who);
 
     /// <summary>The number of an object of the level, or -1.</summary>
     int NumberOf(StableId id);
@@ -56,6 +57,9 @@ public interface IPlayStage
 
     /// <summary>Lets everybody see how things are now, in <see cref="LevelDocument.Motion" />.</summary>
     void Show();
+
+    /// <summary>What is not as the level says, by what was done from here: first the objects of the level, then what is new. What joints move and what falls is only in <see cref="LevelDocument.Motion" />.</summary>
+    IReadOnlyList<StageChange> Changes();
 
     /// <summary>Takes over what somebody has changed in the level.</summary>
     /// <returns>Why it cannot go on, as a sentence, or null.</returns>

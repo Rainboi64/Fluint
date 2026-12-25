@@ -111,6 +111,8 @@ internal sealed class ActorRun : IDisposable
 
     public IReadOnlyList<SharedGrid> Grids => _shared.Grids;
 
+    public IReadOnlyList<StageChange> Changes => _stage?.Changes() ?? [];
+
     /// <summary>Every value of the level, with everybody who has to do with it.</summary>
     /// <param name="surfaces">The scripts of materials that surfaces are made of.</param>
     public IReadOnlyList<SharedValueReport> Values(IEnumerable<(string Path, CheckedScript Script, StableId Object, string Name)> surfaces)
@@ -217,7 +219,7 @@ internal sealed class ActorRun : IDisposable
         }
 
         var grid = links != null ? links.Grid : program.Script.Grid;
-        actor.Simulation = new ScriptSimulation(Stage.From(who?.Copies ?? []), grid == null ? null : _grids.Create(grid), SeededDice.Mix(SeededDice.Mix((ulong)index, path), who?.Name ?? ""), actor.Settings, _limits,
+        actor.Simulation = new ScriptSimulation(Stage.From(who?.Copies ?? [], path), grid == null ? null : _grids.Create(grid), SeededDice.Mix(SeededDice.Mix((ulong)index, path), who?.Name ?? ""), actor.Settings, _limits,
             _scheduler, HasCells(program) ? _limits.CoresFor(null) : 1, _cancel.Token) { Home = actor, Links = links };
         actor.Simulation.Use(program);
         return actor;
