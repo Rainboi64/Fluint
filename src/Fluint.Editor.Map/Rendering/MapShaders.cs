@@ -35,6 +35,21 @@ internal static class MapShaders
         VARYING(8) out float v_cut;
         #endif
 
+        // Whether the viewer sees only one of two faces that meet in a line at this place.
+        bool is_outline(vec3 at, vec3 left, vec3 right)
+        {
+            vec3 to_eye = u_screen.w > 0.0 ? -(view * vec4(at, 1.0)).xyz : vec3(0.0, 0.0, 1.0);
+            return dot((view * vec4(left, 0.0)).xyz, to_eye) > 0.0 != dot((view * vec4(right, 0.0)).xyz, to_eye) > 0.0;
+        }
+
+        void no_line()
+        {
+            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+            v_color = vec4(0.0);
+            v_side = 0.0;
+            v_half = 0.0;
+        }
+
         void draw_line(vec3 start, vec3 end, float width, float packed_color, int corner)
         {
             float at_end = (corner == 2 || corner == 4 || corner == 5) ? 1.0 : 0.0;
@@ -136,7 +151,7 @@ internal static class MapShaders
 
         """;
 
-    /// <summary>Per line two entries: (start, colour) and (end, width). The colour is packed into one number.</summary>
+    /// <summary>Per line two entries: (start, colour) and (end, width). The colour is packed into one number. With a width below 0 the next two are where the faces beside it look, see <see cref="LineBatch.Outline" />.</summary>
     public const string LineVertex =
         """
         UNIFORM_BLOCK(0, LineConstants) {
@@ -159,7 +174,11 @@ internal static class MapShaders
             int line_index = VERTEX_ID / 6;
             vec4 a = STRUCTURED_LOAD(u_lines, line_index * 2);
             vec4 b = STRUCTURED_LOAD(u_lines, line_index * 2 + 1);
-            draw_line(a.xyz, b.xyz, b.w, a.w, VERTEX_ID % 6);
+            if (b.w == 0.0 || (b.w < 0.0 && !is_outline(a.xyz, STRUCTURED_LOAD(u_lines, line_index * 2 + 2).xyz, STRUCTURED_LOAD(u_lines, line_index * 2 + 3).xyz))) {
+                no_line();
+                return;
+            }
+            draw_line(a.xyz, b.xyz, abs(b.w), a.w, VERTEX_ID % 6);
         }
         """;
 
@@ -220,6 +239,18 @@ internal static class MapShaders
             return turn(vec4(-q.xyz, q.w), v);
         }
 
+        // See PackedNormal.
+        vec3 unpack_normal(float number)
+        {
+            float rows = floor(number / 4096.0);
+            vec2 at = vec2(number - rows * 4096.0, rows) / 4094.0 * 2.0 - 1.0;
+            vec3 n = vec3(at, 1.0 - abs(at.x) - abs(at.y));
+            if (n.z < 0.0) {
+                n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+            }
+            return normalize(n);
+        }
+
         """;
 
     // The colour of a face, for things that have one. It gives a face that this draw call is not about no size at all.
@@ -230,7 +261,7 @@ internal static class MapShaders
         VARYING(0) out vec2 v_uv;
         VARYING(1) flat out vec4 v_color;
         #ifdef LOOK
-        VARYING(2) flat out vec3 v_normal;
+        VARYING(2) out vec3 v_normal;
         VARYING(3) out float v_depth;
         VARYING(4) flat out vec2 v_numbers;
         VARYING(5) flat out vec4 v_values;
@@ -394,9 +425,11 @@ internal static class MapShaders
 
             vec4 a = STRUCTURED_LOAD(u_items, entry);
             float material = floor(a.w / 128.0);
+            float flags = a.w - material * 128.0;
+            bool is_round = flags > 1.5;
             bool is_there = true;
             #ifndef FINISHED
-            is_there = a.w - material * 128.0 < 0.5; // The others are only for a finished picture.
+            is_there = flags - (is_round ? 2.0 : 0.0) < 0.5; // The others are only for a finished picture.
             #endif
             if (!is_there || !has_color(thing, material)) {
                 return;
@@ -409,7 +442,8 @@ internal static class MapShaders
             vec4 place = STRUCTURED_LOAD(u_things, thing);
             vec4 thing_turn = STRUCTURED_LOAD(u_things, thing + 1);
             vec3 at = corner == 0 ? a.xyz : corner == 1 ? b.xyz : c.xyz;
-            v_color = color_of(thing, material, turn(thing_turn, normal.xyz));
+            vec3 own_normal = is_round ? unpack_normal(normal[corner]) : normal.xyz;
+            v_color = color_of(thing, material, turn(thing_turn, own_normal));
             if (u_first.y > 0.5) {
                 v_uv = corner == 0 ? vec2(b.w, c.w) : corner == 1 ? vec2(normal.w, places.x) : places.yz;
                 v_uv = vec2(v_uv.x / u_first.z, -v_uv.y / u_first.w);
@@ -419,7 +453,7 @@ internal static class MapShaders
             v_cut = dot(turn(thing_turn, at) + place.xyz, u_cut.xyz) - u_cut.w;
             #endif
             #ifdef LOOK
-            v_normal = turn(thing_turn, normal.xyz);
+            v_normal = turn(thing_turn, own_normal);
             v_depth = -(view * vec4(turn(thing_turn, at) + place.xyz, 1.0)).z;
             v_numbers = vec2(places.w, block.y + 1.0);
             #endif
@@ -495,7 +529,7 @@ internal static class MapShaders
             int item = VERTEX_ID / 6;
             bool is_there = item < int(block.z);
             #ifdef FINISHED
-            is_there = is_there && STRUCTURED_LOAD(u_items, (int(block.x) + item) * 2).w < 0.5; // No marks.
+            is_there = is_there && STRUCTURED_LOAD(u_items, (int(block.x) + item) * 2).w != 1.0; // No marks.
             #endif
             if (!is_there) {
                 gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -509,8 +543,14 @@ internal static class MapShaders
             int entry = (int(block.x) + item) * 2;
             vec4 place = STRUCTURED_LOAD(u_things, thing);
             vec4 thing_turn = STRUCTURED_LOAD(u_things, thing + 1);
-            vec3 from = turn(thing_turn, STRUCTURED_LOAD(u_items, entry).xyz) + place.xyz;
-            vec3 to = turn(thing_turn, STRUCTURED_LOAD(u_items, entry + 1).xyz) + place.xyz;
+            vec4 a = STRUCTURED_LOAD(u_items, entry);
+            vec4 b = STRUCTURED_LOAD(u_items, entry + 1);
+            vec3 from = turn(thing_turn, a.xyz) + place.xyz;
+            vec3 to = turn(thing_turn, b.xyz) + place.xyz;
+            if (a.w > 1.5 && !is_outline(from, turn(thing_turn, unpack_normal(a.w - 2.0)), turn(thing_turn, unpack_normal(b.w)))) {
+                no_line();
+                return;
+            }
             #ifdef LOOK
             line_whole = block.y + 1.0;
             #endif

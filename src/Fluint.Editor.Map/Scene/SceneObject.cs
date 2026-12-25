@@ -28,6 +28,23 @@ public sealed record SceneFace(Vector3 Normal, int[] Corners, int[] Triangles, s
         get;
         init;
     }
+
+    /// <summary>Where the surface looks at each of its corners, when it is a part of something round. Null when that is the same everywhere.</summary>
+    public Vector3[]? Normals
+    {
+        get;
+        init;
+    }
+
+    /// <summary>The same face of something that is turned.</summary>
+    internal SceneFace TurnedBy(Pose pose)
+    {
+        return this with
+        {
+            Normal = pose.DirectionToWorld(Normal).ToVector3(),
+            Normals = Normals == null ? null : Array.ConvertAll(Normals, normal => pose.DirectionToWorld(normal).ToVector3())
+        };
+    }
 }
 
 /// <summary>What the place in an image is calculated from. Only faces that show one need it, so it is done when somebody asks.</summary>
@@ -77,6 +94,8 @@ public sealed class SceneObject
     private Pose _pose;
     private bool _hasDirection;
     private Solid? _solid;
+    private SolidShading? _shading;
+    private (Vector3 Left, Vector3 Right)?[]? _softEdges;
     private long _surfaceShown = -1;
 
     public required StableId Id
@@ -171,7 +190,14 @@ public sealed class SceneObject
     public (int From, int To)[] Edges => _copied?.Details.Edges ?? _edges;
 
     public SceneFace[] Faces => _faces ??= _pose.Rotation == Quaternion.Identity ? _copied!.Details.Faces
-        : Array.ConvertAll(_copied!.Details.Faces, face => face with { Normal = _pose.DirectionToWorld(face.Normal).ToVector3() });
+        : Array.ConvertAll(_copied!.Details.Faces, face => face.TurnedBy(_pose));
+
+    /// <summary>
+    ///     For each of the <see cref="Edges" /> where something round goes on: where the faces beside it look. Such an edge is only seen when it is the outline.
+    ///     Null for every other edge, and null altogether when there is nothing round.
+    /// </summary>
+    internal (Vector3 Left, Vector3 Right)?[]? SoftEdges => _copied == null ? _softEdges : _copied.Details.SoftEdges is not { } soft ? null
+        : Array.ConvertAll(soft, sides => sides is var (left, right) ? (_pose.DirectionToWorld(left).ToVector3(), _pose.DirectionToWorld(right).ToVector3()) : default((Vector3, Vector3)?));
 
     /// <summary>For the ground over a grid: its form now. Its <see cref="Points" /> and <see cref="Edges" /> are only its border, and it has no <see cref="Faces" />.</summary>
     public HeightField? Surface
@@ -243,6 +269,8 @@ public sealed class SceneObject
         Version++;
         _copied = null;
         _materials = sameShape ? _materials : null;
+        _softEdges = null;
+        _shading = sameShape ? _shading : null;
         if (solid != null)
         {
             Place(solid, pose, sameShape, triangulator);
@@ -387,7 +415,8 @@ public sealed class SceneObject
         if (sameShape)
         {
             // Only moved or turned: which corners belong together stays, and that is the expensive part.
-            _faces = Faces.Select((face, i) => face with { Normal = Normal(solid, i, pose), Skin = new SceneSkin(solid, i, pose) }).ToArray();
+            _faces = Faces.Select((face, i) => face with { Normal = Normal(solid, i, pose), Normals = NormalsOf(solid, i, pose), Skin = new SceneSkin(solid, i, pose) }).ToArray();
+            _softEdges = SoftEdgesOf(solid, pose);
             return;
         }
 
@@ -397,9 +426,36 @@ public sealed class SceneObject
             index.Add(solid.Vertices[i].Id, i);
         }
 
+        _shading = SolidShading.Of(solid);
+        _softEdges = SoftEdgesOf(solid, pose);
         _edges = solid.Topology.Edges.Select(edge => (index[edge.A], index[edge.B])).ToArray();
         _faces = solid.Faces.Select((face, i) => new SceneFace(Normal(solid, i, pose),
-            face.Vertices.Select(id => index[id]).ToArray(), triangulator.Triangulate(solid, face), face.Material) { Skin = new SceneSkin(solid, i, pose) }).ToArray();
+            face.Vertices.Select(id => index[id]).ToArray(), triangulator.Triangulate(solid, face), face.Material) { Normals = NormalsOf(solid, i, pose), Skin = new SceneSkin(solid, i, pose) }).ToArray();
+    }
+
+    private Vector3[]? NormalsOf(Solid solid, int face, Pose pose)
+    {
+        return _shading?.NormalsOf(solid.Faces[face]) is { } normals ? [.. normals.Select(normal => pose.DirectionToWorld(normal).ToVector3())] : null;
+    }
+
+    private (Vector3 Left, Vector3 Right)?[]? SoftEdgesOf(Solid solid, Pose pose)
+    {
+        if (_shading == null)
+        {
+            return null;
+        }
+
+        var normals = solid.Faces.ToDictionary(face => face.Id, face => pose.DirectionToWorld(solid.Normal(face)).ToVector3());
+        var sides = new Dictionary<SolidEdge, (Vector3, Vector3)>();
+        foreach (var half in solid.Topology.HalfEdges)
+        {
+            if (half.Twin >= 0 && new SolidEdge(half.From, half.To) is var edge && _shading.IsSoft(edge))
+            {
+                sides[edge] = (normals[half.FaceId], normals[solid.Topology.HalfEdges[half.Twin].FaceId]);
+            }
+        }
+
+        return [.. solid.Topology.Edges.Select(edge => sides.TryGetValue(edge, out var found) ? found : default((Vector3, Vector3)?))];
     }
 
     private static Vector3 Normal(Solid solid, int face, Pose pose)

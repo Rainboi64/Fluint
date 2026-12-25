@@ -175,7 +175,7 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
 
         var (facesLeft, facesRight) = (camera.Faces(edge.A, left), camera.Faces(edge.A, right));
         var bend = Double3.Dot(left, right);
-        return (facesLeft || facesRight || showHidden) && ((bend < 0.85 && !edge.IsSoft) || (facesLeft != facesRight && bend < 0.9999));
+        return (facesLeft || facesRight || showHidden) && ((bend < 0.85 && !edge.IsSoft) || (facesLeft != facesRight && (edge.IsSoft || bend < 0.9999)));
     }
 
     // ---------------------------------------------------------------------------------------------------------
