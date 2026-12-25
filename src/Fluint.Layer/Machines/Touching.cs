@@ -37,6 +37,9 @@ public struct TouchingThing
 
     /// <summary>In radians per second, as <see cref="Speed" />.</summary>
     public Double3 Turning;
+
+    /// <summary>What both were before its weight and everything else have worked in this part of a step. A machine that makes it in several pieces lets that work evenly.</summary>
+    public Double3 SpeedBefore, TurningBefore;
 }
 
 /// <summary>A point in which a loose thing touches something, or soon will.</summary>

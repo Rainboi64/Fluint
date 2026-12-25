@@ -503,6 +503,9 @@ internal static class LevelParts
             case JointLimits limits:
                 Require(float.IsFinite(limits.Least) && float.IsFinite(limits.Most), "The joint has no limits.");
                 break;
+            case JointSpring spring:
+                Require(float.IsFinite(spring.Stiffness) && float.IsFinite(spring.Relaxed), "The joint has a spring without numbers.");
+                break;
             case EntityClass entity:
                 RequireText(entity.ClassName, "The class");
                 Require(entity.Properties.Count <= Limits.Properties && text.Length <= Limits.TextBytes, "The entity has too many properties.");

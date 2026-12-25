@@ -9,7 +9,6 @@
 using System.Collections.Generic;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
-using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Machines;
 
@@ -23,17 +22,6 @@ public interface ILooseThings : IModule, IMover
 {
     /// <summary>What is loose, and what about it does not work.</summary>
     LooseReport Inspect(LevelDocument document);
-
-    /// <summary>Holds a loose thing by one point, as with a hand, and pulls it to a place while time goes on. Call it again to pull it elsewhere.</summary>
-    /// <param name="document">The level. It has to be running.</param>
-    /// <param name="entity">An object in the thing.</param>
-    /// <param name="point">Where it is held, in the world as it is shown now. Only counts when the thing was not held before.</param>
-    /// <param name="target">Where that point should go.</param>
-    /// <returns>False when it is not a loose thing that moves.</returns>
-    bool Hold(LevelDocument document, Entity entity, Vector3 point, Vector3 target);
-
-    /// <summary>Lets go of what is held. It flies on with the speed it has.</summary>
-    void LetGo(LevelDocument document);
 }
 
 /// <summary>The loose things of a level.</summary>

@@ -8,14 +8,16 @@ using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Levels.Commands;
 
+[CommandThread(CommandThread.Caller)]
 [Command("level-raycast", "Follows a straight line through the level and lists the solids it goes into, nearest first, with the face and the point " +
                           "in metres. Good for questions like \"how high is the ceiling here\" or \"can this lamp see the door\".",
     Access = CommandAccess.Read)]
-public sealed class LevelRaycast(LevelWorkspace? workspace = null, ILevelQueries? queries = null, IPrefabs? prefabs = null)
-    : LevelCommand<LevelRaycast.Arguments>(workspace, prefabs)
+public sealed class LevelRaycast(LevelWorkspace? workspace = null, ILevelQueries? queries = null, IPrefabs? prefabs = null, IMainThreadDispatcher? dispatcher = null)
+    : LevelCommand<LevelRaycast.Arguments>(workspace, prefabs, dispatcher)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -44,9 +46,10 @@ public sealed class LevelRaycast(LevelWorkspace? workspace = null, ILevelQueries
     }
 }
 
+[CommandThread(CommandThread.Caller)]
 [Command("level-in-box", "Lists the objects that reach into a box given by two corners.", Access = CommandAccess.Read)]
-public sealed class LevelInBox(LevelWorkspace? workspace = null, ILevelQueries? queries = null, IPrefabs? prefabs = null)
-    : LevelCommand<LevelInBox.Arguments>(workspace, prefabs)
+public sealed class LevelInBox(LevelWorkspace? workspace = null, ILevelQueries? queries = null, IPrefabs? prefabs = null, IMainThreadDispatcher? dispatcher = null)
+    : LevelCommand<LevelInBox.Arguments>(workspace, prefabs, dispatcher)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -81,9 +84,10 @@ public sealed class LevelInBox(LevelWorkspace? workspace = null, ILevelQueries? 
     }
 }
 
+[CommandThread(CommandThread.Caller)]
 [Command("level-compare", "Tells whether two solids are apart (and how far), touch, or overlap (and by how much).", Access = CommandAccess.Read)]
-public sealed class LevelCompare(LevelWorkspace? workspace = null, ILevelQueries? queries = null, ILevelEditor? editor = null, IPrefabs? prefabs = null)
-    : LevelCommand<LevelCompare.Arguments>(workspace, prefabs)
+public sealed class LevelCompare(LevelWorkspace? workspace = null, ILevelQueries? queries = null, ILevelEditor? editor = null, IPrefabs? prefabs = null, IMainThreadDispatcher? dispatcher = null)
+    : LevelCommand<LevelCompare.Arguments>(workspace, prefabs, dispatcher)
 {
     protected override CommandResult Execute(Arguments arguments)
     {

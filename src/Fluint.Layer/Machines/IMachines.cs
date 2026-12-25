@@ -8,6 +8,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
@@ -22,7 +23,7 @@ namespace Fluint.Layer.Machines;
 ///     <para>Angles are in degrees and speeds of hinges in turns per minute; sliders are in metres and metres per second.</para>
 ///     <para>
 ///         A machine, which is everything that is joined with each other, feels its weight as soon as one of its parts is marked as <see cref="Loose" /> or one of its
-///         motors has a strongest force. Then all joints in it that no motor moves give way to it. All other machines only move as their motors say, and nothing
+///         motors has a strongest force or one of its joints a <see cref="JointSpring" />. Then all joints in it that no motor moves give way to it. All other machines only move as their motors say, and nothing
 ///         holds them back.
 ///     </para>
 /// </remarks>
@@ -50,11 +51,17 @@ public interface IMachines : IModule, IMover
     /// <param name="speed">Null goes back to what the level says.</param>
     void SetSpeed(LevelDocument document, StableId joint, double? speed);
 
-    /// <summary>Turns a hinge to an angle, or moves a slider to a place, and everything that is joined goes along. The motors let go meanwhile.</summary>
+    /// <summary>
+    ///     Turns a hinge to an angle, or moves a slider to a place, and everything that is joined goes along. It is an exact place and has no speed, so time stands still
+    ///     afterwards. To push a machine that goes on, use <see cref="ILevelHand" />.
+    /// </summary>
     /// <returns>Whether it got there, or what is in the way.</returns>
     MoveResult Drive(LevelDocument document, StableId joint, double value);
 
-    /// <summary>Pulls a part by one point, as with a hand. It goes as near to the target as the joints allow, and everything that is joined goes along.</summary>
+    /// <summary>
+    ///     Moves a part by one point while time stands still, and pauses it if it does not. The part goes as near to the target as the joints allow, and everything that is
+    ///     joined goes along. <see cref="ILevelHand" /> pulls while time goes on.
+    /// </summary>
     /// <param name="document">The level.</param>
     /// <param name="entity">An object in the part.</param>
     /// <param name="point">Where it is held, in the world as it is shown now.</param>
@@ -71,7 +78,9 @@ public interface IMachines : IModule, IMover
     string? StepTogether(LevelDocument document, Touching touching);
 
     /// <summary>Parts that are inside each other where they are now, but are not at rest. The largest first.</summary>
-    IReadOnlyList<PartOverlap> Overlaps(LevelDocument document);
+    /// <remarks>In a large machine this takes long. Ask about a <see cref="LevelDocument.CopyToRead" /> on another thread then.</remarks>
+    /// <exception cref="System.OperationCanceledException"><paramref name="stop" /> was cancelled.</exception>
+    IReadOnlyList<PartOverlap> Overlaps(LevelDocument document, CancellationToken stop = default);
 }
 
 /// <summary>All machines of a level.</summary>
@@ -130,6 +139,37 @@ public sealed record JointReading(StableId Id, string Name, JointKind Kind, stri
         init;
     }
 
+    /// <summary>Above this speed its motor lets go, or null when it never does. See <see cref="Machines.Motor.LetsGo" />.</summary>
+    public double? LetsGo
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Its motor has let go and does nothing any more.</summary>
+    public bool HasLetGo
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What its spring gives where the joint is now, in <see cref="ForceUnit" />, positive in the direction of the joint. Null without a spring, and while the level is stopped.</summary>
+    public double? SpringForce
+    {
+        get;
+        init;
+    }
+
+    /// <summary>
+    ///     Into how many parts its machine divides each step at the moment. <see cref="LevelMotion.PartsOfStep" />, or more when it is fast or has a stiff spring. Null where the
+    ///     machine does not feel its weight.
+    /// </summary>
+    public int? PartsOfStep
+    {
+        get;
+        init;
+    }
+
     /// <summary>N·m for a hinge and N for a slider. Null for the other kinds.</summary>
     public string? ForceUnit
     {
@@ -146,7 +186,7 @@ public sealed record JointReading(StableId Id, string Name, JointKind Kind, stri
 }
 
 /// <summary>Something that is wrong with a machine.</summary>
-/// <param name="Code">Always the same for the same kind of problem: <c>missing_part</c>, <c>same_part</c>, <c>nothing_holds</c>, <c>locked</c>, <c>gears_apart</c>, <c>gear_axes</c>, <c>no_weight</c>.</param>
+/// <param name="Code">Always the same for the same kind of problem: <c>missing_part</c>, <c>same_part</c>, <c>nothing_holds</c>, <c>locked</c>, <c>gears_apart</c>, <c>gear_axes</c>, <c>no_weight</c>, <c>too_fast</c>.</param>
 /// <param name="Message">As a sentence.</param>
 /// <param name="Joints">The joints it is about.</param>
 public sealed record MachineProblem(string Code, string Message, IReadOnlyList<StableId> Joints);

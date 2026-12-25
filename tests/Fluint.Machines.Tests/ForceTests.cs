@@ -314,9 +314,9 @@ public class ForceTests(ITestOutputHelper output)
         Assert.Equal(strongest, stalled.MotorForce!.Value, 0.01);
         foreach (var crate in (string[])["crate-2", "crate-3"])
         {
-            host.Loose.Hold(host.Level, host.Find(crate), host.Shown(crate).Position, new Fluint.Layer.Mathematics.Vector3(3, 2, 0));
+            host.Hand.Hold(host.Level, host.Mover(crate), host.Shown(crate).Position, new Fluint.Layer.Mathematics.Vector3(3, 2, 0));
             host.Runner.RunTo(host.Level, host.Motion.Time + 2);
-            host.Loose.LetGo(host.Level);
+            host.Hand.LetGo(host.Level);
         }
 
         host.Runner.RunTo(host.Level, 8);

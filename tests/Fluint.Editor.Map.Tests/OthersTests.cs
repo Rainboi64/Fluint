@@ -413,7 +413,14 @@ public sealed class OthersTests : IDisposable
             InLevel.Add((from, to));
         }
 
-        public void Line(Vector2 from, Vector2 to, CanvasColor color, float width = 1.5f) => Lines++;
+        /// <summary>The lines on the screen, in points of the view.</summary>
+        public List<(Vector2 From, Vector2 To)> OnScreen { get; } = [];
+
+        public void Line(Vector2 from, Vector2 to, CanvasColor color, float width = 1.5f)
+        {
+            Lines++;
+            OnScreen.Add((from, to));
+        }
 
         public void Rectangle(Vector2 from, Vector2 to, CanvasColor color, bool dashed = false)
         {

@@ -23,7 +23,6 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
     // Scripts have made something loose, so what stands still has to be known too.
     private bool _isWanted;
     private World? _world;
-    private (MovingPart Part, Double3 AtRest, Double3 Target)? _held;
 
     public LoosePlan Plan => _plan;
 
@@ -98,21 +97,8 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
 
     public void End()
     {
-        (_held, _isWanted) = (null, false);
+        _isWanted = false;
         Forget();
-    }
-
-    public bool Hold(MovingPart part, Double3 point, Double3 target)
-    {
-        var atRest = _held is { } held && held.Part == part ? held.AtRest : part.Motion.Back(point);
-        _held = (part, atRest, target);
-        return Present().Hold(part, atRest, target);
-    }
-
-    public void LetGo()
-    {
-        _held = null;
-        _world?.LetGo();
     }
 
     public void Dispose()
@@ -128,15 +114,6 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
 
     private World Present()
     {
-        if (_world == null)
-        {
-            _world = new World(_motion, _plan, forms, triangulator, matter, document.IdOf, entity => matter.PiecesOf(document, entity), document.Values.SurfaceOf, touching => machines?.StepTogether(document, touching));
-            if (_held is { } held)
-            {
-                _world.Hold(held.Part, held.AtRest, held.Target);
-            }
-        }
-
-        return _world;
+        return _world ??= new World(_motion, _plan, forms, triangulator, matter, document.IdOf, entity => matter.PiecesOf(document, entity), document.Values.SurfaceOf, touching => machines?.StepTogether(document, touching));
     }
 }

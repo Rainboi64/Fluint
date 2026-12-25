@@ -19,16 +19,16 @@ namespace Fluint.Levels.Commands;
 [CommandThread(CommandThread.Caller)]
 public sealed class LevelExportCommand(LevelWorkspace? workspace = null, ILevelExport? export = null, IVirtualFileSystem? project = null, IPrefabs? prefabs = null,
     IMaterialImages? images = null, IMainThreadDispatcher? dispatcher = null, IMaterialScripts? scripts = null)
-    : LevelCommand<LevelExportCommand.Arguments>(workspace, prefabs)
+    : LevelCommand<LevelExportCommand.Arguments>(workspace, prefabs, dispatcher)
 {
+    protected override bool IsSlow => true;
+
     protected override CommandResult Execute(Arguments arguments)
     {
-        return WithImages(images, dispatcher, () => Export(arguments), scripts);
-    }
-
-    private CommandResult Export(Arguments arguments)
-    {
-        var result = Need(export).Export(Level, arguments.Format, new LevelExportOptions(arguments.Name, arguments.IncludeHidden, arguments.Triangulate));
+        LoadImages(images, scripts);
+        // Large levels take seconds. The window does not wait for them.
+        var level = OnMain(() => Level.CopyToRead());
+        var result = Need(export).Export(level, arguments.Format, new LevelExportOptions(arguments.Name, arguments.IncludeHidden, arguments.Triangulate));
 
         // All of them first, so that nothing is written when one is in the way.
         var files = result.Files.Select(file => (Path: $"exports/{file.Name}", file.Content)).ToList();

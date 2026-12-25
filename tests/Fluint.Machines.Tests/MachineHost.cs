@@ -64,6 +64,8 @@ internal sealed class MachineHost : IDisposable
 
     public ILooseThings Loose => Packet.GetSingleton<ILooseThings>();
 
+    public ILevelHand Hand => Packet.GetSingleton<ILevelHand>();
+
     public ILevelEditor Editor => Packet.GetSingleton<ILevelEditor>();
 
     public static string Engine => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "engine.json"));
@@ -136,6 +138,14 @@ internal sealed class MachineHost : IDisposable
     public StableId Id(string name)
     {
         return Level.IdOf(Find(name));
+    }
+
+    /// <summary>What an object moves with.</summary>
+    public MotionId Mover(string name)
+    {
+        var what = Motion.MoverOf(Find(name));
+        Assert.NotNull(what);
+        return what.Value;
     }
 
     public double Value(string joint)

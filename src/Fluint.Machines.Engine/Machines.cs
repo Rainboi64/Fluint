@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
@@ -27,7 +28,7 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         var motion = document.Motion;
         var (freedom, problems) = run.Plan.Findings ??= Look(document, run.Plan);
         var speeds = SpeedsOf(run);
-        return new MachineReport(motion.State, motion.Time, run.Plan.Parts.Count, freedom, [.. run.Plan.Joints.Select(joint => Reading(run, joint, speeds))], problems)
+        return new MachineReport(motion.State, motion.Time, run.Plan.Parts.Count, freedom, [.. run.Plan.Joints.Select(joint => Reading(run, joint, speeds))], [.. problems, .. run.TooFast()])
         {
             Message = motion.Message
         };
@@ -124,9 +125,9 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         return result;
     }
 
-    public IReadOnlyList<PartOverlap> Overlaps(LevelDocument document)
+    public IReadOnlyList<PartOverlap> Overlaps(LevelDocument document, CancellationToken stop = default)
     {
-        return queries == null ? [] : OverlapCheck.Look(document, Present(document).Plan, queries);
+        return queries == null ? [] : OverlapCheck.Look(document, Present(document).Plan, queries, stop);
     }
 
     private void TakeInHand(LevelDocument document)
@@ -214,6 +215,10 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
             Strongest = joint.Strongest > 0 ? joint.Strongest : null,
             MotorForce = state is { Forces: { } forces, Speed: not null } ? forces.Motor : null,
             MostMotorForce = state is { Forces: { } most, Speed: not null } ? most.Most : null,
+            LetsGo = joint.LetsGo > 0 ? joint.LetsGo * speed : null,
+            HasLetGo = state.HasLetGo,
+            SpringForce = joint.Stiffness > 0 && state.Forces != null ? joint.Stiffness * (joint.Relaxed - state.Value) : null,
+            PartsOfStep = run.PartsOfStep(joint),
             ForceUnit = !isMovable ? null : joint.Joint.Kind == JointKind.Slider ? "N" : "N·m",
             LoadInNewtons = state.Forces?.Load
         };

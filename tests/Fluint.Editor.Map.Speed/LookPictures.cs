@@ -192,7 +192,11 @@ internal static class LookPictures
     }
 
     /// <summary>On the colour of the pane, as in the editor.</summary>
-    public static void Save(Lab lab, TextureView view, string file)
+    /// <param name="lab">Where it was drawn.</param>
+    /// <param name="view">The picture.</param>
+    /// <param name="file">Where it goes.</param>
+    /// <param name="mark">Draws something over it: gets red, green, blue and one more byte for each point.</param>
+    public static void Save(Lab lab, TextureView view, string file, Action<byte[]>? mark = null)
     {
         var pixels = lab.Read(view);
         var pane = Palette.Rgb(new Palette(new ThemeValues()).Pane) * 255;
@@ -206,6 +210,7 @@ internal static class LookPictures
             pixels[i + 3] = 255;
         }
 
+        mark?.Invoke(pixels);
         File.WriteAllBytes(file, lab.Get<ILevelViewRenderer>().ToPng(new LevelImage(view.Width, view.Height, pixels, [])));
     }
 }

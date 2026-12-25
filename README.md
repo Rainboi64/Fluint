@@ -28,6 +28,8 @@ These two configurations, and so ``./build.sh`` and ``./run.sh``, build everythi
 ## Running 
 `./run.sh` builds Fluint and starts the editor. Nothing has to be copied by hand: native libraries are found inside the modules folder. It opens the map editor.
 
+It starts an optimised program from `output/debug/AnyCPU`. To go through the code step by step with a debugger, start it with `./run.sh --unoptimised`: the same place with the same projects, but several times slower. Modules that are compiled while Fluint runs are optimised when Fluint itself is.
+
 ### AI agents
 Start Fluint with `--mcp` and point the agent at `tools/fluint-mcp.py`, for example `claude mcp add fluint -- python3 "$PWD/tools/fluint-mcp.py"`. It reads the access token by itself and reconnects when Fluint is restarted.
 

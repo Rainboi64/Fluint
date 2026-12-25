@@ -5,6 +5,7 @@
 //
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Ecs;
@@ -200,7 +201,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
 
             // The boxes overlap; a slanted or hollow solid may still miss.
             return piece.IsPoint ? box.Contains(bounds)
-                : !piece.Solid!.Topology.IsClosed || SolidComparison.SharedVolume(Triangles(piece.Solid, piece.Pose), boxSurface) > 1e-6;
+                : !piece.Solid!.Topology.IsClosed || SharedSpace.Volume(Triangles(piece.Solid, piece.Pose), boxSurface) > 1e-6;
         }
     }
 
@@ -213,7 +214,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         {
             var pieces = document.PiecesOf(entity).Where(piece => piece.Solid != null).ToList();
             return pieces.Count > 0
-                ? new Surface(pieces.SelectMany(piece => Triangles(piece.Solid!, piece.Pose)).ToList(), pieces.TrueForAll(piece => piece.Solid!.Topology.IsClosed))
+                ? new Surface(pieces.SelectMany(piece => Triangles(piece.Solid!, piece.Pose)).ToArray(), pieces.TrueForAll(piece => piece.Solid!.Topology.IsClosed))
                 : throw new LevelEditException("not_a_solid", $"{document.NameOf(entity)} is not a solid.", "Only blocks can be compared.");
         }
     }
@@ -235,17 +236,67 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
     {
         ArgumentNullException.ThrowIfNull(first);
         ArgumentNullException.ThrowIfNull(second);
-        return first.Topology.IsClosed && second.Topology.IsClosed && SharedVolume(Triangles(first, firstPose), Triangles(second, secondPose)) is { } volume ? Math.Round(volume, 6) : 0;
+        return first.Topology.IsClosed && second.Topology.IsClosed ? SharedVolume(SurfaceOf(first), firstPose, SurfaceOf(second), secondPose) : 0;
     }
 
-    private static double? SharedVolume(IReadOnlyList<Triangle> a, IReadOnlyList<Triangle> b)
+    public double SharedVolume(SolidSurface first, Pose firstPose, SolidSurface second, Pose secondPose)
     {
-        var shared = SolidComparison.SharedVolume(a, b);
+        ArgumentNullException.ThrowIfNull(first);
+        ArgumentNullException.ThrowIfNull(second);
+        if (!first.IsClosed || !second.IsClosed)
+        {
+            return 0;
+        }
+
+        var pool = ArrayPool<Triangle>.Shared;
+        var (a, b) = (pool.Rent(first.Triangles.Count), pool.Rent(second.Triangles.Count));
+        try
+        {
+            return SharedVolume(Placed(first, firstPose, a), Placed(second, secondPose, b)) is { } volume ? Math.Round(volume, 6) : 0;
+        }
+        finally
+        {
+            pool.Return(a);
+            pool.Return(b);
+        }
+    }
+
+    public SolidSurface SurfaceOf(Solid solid)
+    {
+        ArgumentNullException.ThrowIfNull(solid);
+        var triangles = new List<SurfaceTriangle>();
+        foreach (var face in solid.Faces)
+        {
+            var corners = solid.Corners(face);
+            var indices = triangulator.Triangulate(solid, face);
+            for (var i = 0; i < indices.Length; i += 3)
+            {
+                triangles.Add(new SurfaceTriangle(corners[indices[i]], corners[indices[i + 1]], corners[indices[i + 2]], face.Id));
+            }
+        }
+
+        return new SolidSurface([.. triangles], solid.Topology.IsClosed);
+    }
+
+    private static double? SharedVolume(ReadOnlySpan<Triangle> a, ReadOnlySpan<Triangle> b)
+    {
+        var shared = SharedSpace.Volume(a, b);
 
         // Walls that touch can overlap by a rounding error. Spread over their whole surface that is a volume, so
         // compare with the volume of a layer as thin as the tolerance.
-        var smaller = Math.Min(a.Sum(t => t.AreaVector.Length), b.Sum(t => t.AreaVector.Length));
+        var smaller = Math.Min(AreaOf(a), AreaOf(b));
         return shared > smaller / 2 * Solid.Tolerance ? shared : null;
+    }
+
+    private static double AreaOf(ReadOnlySpan<Triangle> triangles)
+    {
+        var area = 0.0;
+        foreach (ref readonly var triangle in triangles)
+        {
+            area += triangle.AreaVector.Length;
+        }
+
+        return area;
     }
 
     private static SolidRelationInfo Compare(Surface a, Surface b, Func<LevelBounds?> common)
@@ -392,7 +443,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         return bounds is { } box ? new LevelBounds(Rounded(box.Min), Rounded(box.Max)) : null;
     }
 
-    private static List<Triangle> BoxSurface(LevelBounds box)
+    private static Triangle[] BoxSurface(LevelBounds box)
     {
         var c = box.Corners();
         var surface = new List<Triangle>();
@@ -402,25 +453,28 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
             surface.Add(new Triangle(c[quad[0]], c[quad[2]], c[quad[3]], 0));
         }
 
-        return surface;
+        return [.. surface];
     }
 
-    private List<Triangle> Triangles(Solid solid, Pose pose)
+    private Triangle[] Triangles(Solid solid, Pose pose)
     {
-        var result = new List<Triangle>();
-        foreach (var face in solid.Faces)
-        {
-            var corners = solid.Corners(face).Select(pose.ToWorld).ToArray();
-            var indices = triangulator.Triangulate(solid, face);
-            for (var i = 0; i < indices.Length; i += 3)
-            {
-                result.Add(new Triangle(corners[indices[i]], corners[indices[i + 1]], corners[indices[i + 2]], face.Id));
-            }
-        }
-
+        var surface = SurfaceOf(solid);
+        var result = new Triangle[surface.Triangles.Count];
+        Placed(surface, pose, result);
         return result;
     }
 
+    private static ReadOnlySpan<Triangle> Placed(SolidSurface surface, Pose pose, Span<Triangle> result)
+    {
+        for (var i = 0; i < surface.Triangles.Count; i++)
+        {
+            var (a, b, c, face) = surface.Triangles[i];
+            result[i] = new Triangle(pose.ToWorld(a), pose.ToWorld(b), pose.ToWorld(c), face);
+        }
+
+        return result[..surface.Triangles.Count];
+    }
+
     /// <summary>What two things are compared by.</summary>
-    private sealed record Surface(List<Triangle> Triangles, bool Closed);
+    private sealed record Surface(Triangle[] Triangles, bool Closed);
 }

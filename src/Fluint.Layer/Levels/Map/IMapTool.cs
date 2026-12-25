@@ -11,6 +11,7 @@ using System.Collections.Generic;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Editor.Tools;
 using Fluint.Layer.Input;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.UI.Panels;
 
@@ -248,6 +249,12 @@ public interface IMapContext
     /// <param name="counts">Which objects count. One looks through all others.</param>
     MapHit PickSurface(Vector2 point, Func<StableId, bool>? counts = null);
 
+    /// <summary>
+    ///     What a hand can take under a point of <see cref="View" /> while the level runs, or null: <see cref="MapHit.Mover" /> says what it is. Also what only a script has
+    ///     made. In 3D it has to be what one sees there; in a flat view it is the nearest one that moves.
+    /// </summary>
+    MapHit? PickMover(Vector2 point);
+
     /// <summary>The visible objects in a rectangle of <see cref="View" />.</summary>
     /// <param name="from">One corner.</param>
     /// <param name="to">The opposite corner.</param>
@@ -310,6 +317,13 @@ public readonly record struct MapHit(StableId Id, Vector3 Point, bool OnLine)
 {
     /// <summary>For something that has grown: the name of the <see cref="Levels.Piece" /> there. Null for everything else.</summary>
     public string? Piece
+    {
+        get;
+        init;
+    }
+
+    /// <summary>What it moves with, when a hand can move it. Only known from <see cref="IMapContext.PickMover" />.</summary>
+    public MotionId? Mover
     {
         get;
         init;

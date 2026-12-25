@@ -107,6 +107,13 @@ internal static class Program
             return 0;
         }
 
+        if (Text("--film-hand") is { } thrown)
+        {
+            using var lab = new Lab(backend);
+            HandFilm.Take(lab, thrown);
+            return 0;
+        }
+
         if (Text("--film-keep") is { } kept)
         {
             using var lab = new Lab(backend, Text("--project"));
@@ -136,6 +143,12 @@ internal static class Program
         if (args.Contains("--solids"))
         {
             SolidTimes.Run(backend, Number("--times-each", 30));
+            return 0;
+        }
+
+        if (args.Contains("--commands"))
+        {
+            CommandTimes.Run(backend, Number("--pieces", 0), Text("--only"), args.Contains("--draw"));
             return 0;
         }
 

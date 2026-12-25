@@ -166,6 +166,7 @@ public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines =
         var place = joint.Value is { } value ? Texts.ValueOf(joint.Kind, value) : null;
         var force = joint switch
         {
+            { HasLetGo: true } => texts.Text("row.let_go", "motor has let go"),
             { MotorForce: { } motor, MostMotorForce: { } most } => texts.Text("row.motor", "motor {0}, most {1}", Texts.ForceOf(joint, motor), Texts.ForceOf(joint, most)),
             { LoadInNewtons: { } load } => texts.Text("row.load", "holds {0}", Texts.LoadOf(load)),
             _ => null

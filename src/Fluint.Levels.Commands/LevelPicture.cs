@@ -9,6 +9,7 @@ using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -22,14 +23,19 @@ namespace Fluint.Levels.Commands;
 [CommandThread(CommandThread.Caller)]
 public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRenderer? renderer = null,
     ILevelEditor? editor = null, IVirtualFileSystem? project = null, IPrefabs? prefabs = null,
-    IMaterialImages? images = null, IMainThreadDispatcher? dispatcher = null, IMaterialScripts? scripts = null) : LevelCommand<LevelPicture.Arguments>(workspace, prefabs)
+    IMaterialImages? images = null, IMainThreadDispatcher? dispatcher = null, IMaterialScripts? scripts = null) : LevelCommand<LevelPicture.Arguments>(workspace, prefabs, dispatcher)
 {
+    protected override bool IsSlow => true;
+
     protected override CommandResult Execute(Arguments arguments)
     {
-        return WithImages(images, dispatcher, () => Draw(arguments), scripts);
+        LoadImages(images, scripts);
+        // What runs is only in the level itself, where it changes all the time. A level at rest is drawn from a copy, and the window goes on.
+        var (level, focus) = OnMain(() => (Level.Motion.State == MotionState.Stopped ? Level.CopyToRead() : null, FocusOf(arguments)));
+        return level != null ? Draw(level, focus, arguments) : OnMain(() => Draw(Level, focus, arguments));
     }
 
-    private CommandResult Draw(Arguments arguments)
+    private LevelBounds? FocusOf(Arguments arguments)
     {
         LevelBounds? focus = null;
         var chosen = arguments.Focus.Length == 0 ? [] : Need(editor).Find(Session, arguments.Focus);
@@ -39,10 +45,15 @@ public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRen
             focus = LevelBounds.Union(focus, Level.BoundsOf(entity));
         }
 
+        return focus;
+    }
+
+    private CommandResult Draw(LevelDocument level, LevelBounds? focus, Arguments arguments)
+    {
         var name = string.IsNullOrEmpty(arguments.File) ? $"{arguments.View.ToString().ToLowerInvariant()}.png" : arguments.File;
         var path = "pictures/" + WithEnding(name, ".png", "plan.png");
         Need(project).Find(path); // Refuses a bad name before the work is done.
-        var image = Need(renderer).Render(Level, new LevelViewOptions
+        var image = Need(renderer).Render(level, new LevelViewOptions
         {
             View = arguments.View,
             Width = arguments.Width,
@@ -56,7 +67,7 @@ public sealed class LevelPicture(LevelWorkspace? workspace = null, ILevelViewRen
         // Pictures are for looking at once, so the previous one of the same name is replaced without asking.
         var png = Need(renderer).ToPng(image);
         project!.Write(path, png);
-        List<string> notes = [.. image.Notes, .. Level.Growths.Unfinished.Select(name => $"{name} is still growing, so the picture shows an older form of it, or a part. Ask again in a moment.")];
+        List<string> notes = [.. image.Notes, .. level.Growths.Unfinished.Select(name => $"{name} is still growing, so the picture shows an older form of it, or a part. Ask again in a moment.")];
         return Answer(new { File = path, FullPath = FullPath(path), image.Width, image.Height, Notes = notes },
             string.Join('\n', [$"Drew {FullPath(path)}.", .. notes]), new CommandImage(png));
     }

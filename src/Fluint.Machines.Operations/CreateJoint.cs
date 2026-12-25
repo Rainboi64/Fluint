@@ -84,6 +84,13 @@ public sealed record CreateJointRequest
         init;
     }
 
+    [Description("Above this speed the motor lets go: it no longer drives and no longer brakes, so that something else can go on faster. It takes hold again at the next Play or with another speed. In turns per minute for a hinge, metres per second for a slider. Only for a motor with strongest. 0 is never. Needs speed.")]
+    public float? LetsGo
+    {
+        get;
+        init;
+    }
+
     [Description("Friction in a hinge in N·m, in a slider in N: always the same against the movement, and what it takes to begin to move. It only matters where the machine feels its weight. 0 for none.")]
     public float? Friction
     {
@@ -93,6 +100,20 @@ public sealed record CreateJointRequest
 
     [Description("Damping, which grows with the speed: N·m for each turn per minute, or N for each metre per second. It only matters where the machine feels its weight. 0 for none.")]
     public float? Damping
+    {
+        get;
+        init;
+    }
+
+    [Description("Gives it a spring: how much harder it pulls the farther it is away, in N·m for each degree of a hinge or N for each metre of a slider. With it the whole machine feels its weight.")]
+    public float? Stiffness
+    {
+        get;
+        init;
+    }
+
+    [Description("Where the spring is relaxed, counted like the limits: degrees for a hinge, metres for a slider. 0 is where it is at rest. Beyond a limit, the spring presses the part against that end. Needs stiffness.")]
+    public float? Relaxed
     {
         get;
         init;
@@ -194,16 +215,21 @@ public sealed class CreateJoint(IRoundEdges? edges = null) : LevelOperation<Crea
         if (request.Speed is { } speed)
         {
             JointParts.CheckSpeed(speed);
-            context.Set(joint, new Motor(speed, JointParts.CheckForce("strongest", request.Strongest ?? 0)));
+            context.Set(joint, new Motor(speed, JointParts.CheckForce("strongest", request.Strongest ?? 0), JointParts.CheckLetsGo(request.LetsGo, request.Strongest ?? 0)));
         }
-        else if (request.Strongest != null)
+        else if (request.Strongest != null || request.LetsGo != null)
         {
-            throw new LevelEditException("missing_parameter", "strongest is about a motor, so it needs speed too.", "For example speed: 30.");
+            throw new LevelEditException("missing_parameter", $"{(request.Strongest != null ? "strongest" : "lets_go")} is about a motor, so it needs speed too.", "For example speed: 30.");
         }
 
         if (request.Friction != null || request.Damping != null)
         {
             JointParts.SetResistance(context, joint, request.Kind, request.Friction, request.Damping);
+        }
+
+        if (request.Stiffness != null || request.Relaxed != null)
+        {
+            JointParts.SetSpring(context, joint, request.Kind, request.Stiffness, request.Relaxed);
         }
 
         if (request.Least != null || request.Most != null)

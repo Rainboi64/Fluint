@@ -35,6 +35,13 @@ internal readonly record struct JointMark(StableId Id, JointKind Kind, Double3 A
         init;
     }
 
+    /// <summary>The spring in it, or null.</summary>
+    public SpringMark? Spring
+    {
+        get;
+        init;
+    }
+
     public bool IsLine => Kind is JointKind.Gears or JointKind.Cable;
 }
 
@@ -65,6 +72,7 @@ internal sealed class JointMarks
         _of = (document, document.Revision);
         var marks = new List<JointMark>();
         var movers = new Dictionary<StableId, Entity?>();
+        SpringEnds? ends = null;
         foreach (var row in document.Registry.View<Joint>())
         {
             var (entity, joint) = (row.Entity, row.Item1);
@@ -79,7 +87,11 @@ internal sealed class JointMarks
             Vector3 other = joint.Kind == JointKind.Cable ? cable.Other : document.Registry.TryGet<GearPair>(entity, out var gears) ? gears.Other : Vector3.Zero;
             marks.Add(new JointMark(document.IdOf(entity), joint.Kind, at, axis, at + pose.DirectionToWorld(other), MoverOf(joint.Part), MoverOf(joint.On))
             {
-                Radii = (cable.Radius, cable.OnRadius)
+                Radii = (cable.Radius, cable.OnRadius),
+                Spring = document.Registry.TryGet<JointSpring>(entity, out var spring) && spring.Stiffness > 0
+                    ? joint.Kind == JointKind.Hinge ? new SpringMark(at, spring.Relaxed * Math.PI / 180)
+                    : joint.Kind == JointKind.Slider ? new SpringMark((ends ??= new SpringEnds(document)).Of(joint, at, axis, spring.Relaxed), spring.Relaxed) : null
+                    : null
             });
         }
 
@@ -171,14 +183,29 @@ internal sealed class JointMarks
             return;
         }
 
+        if (mark.Spring is { } spring)
+        {
+            var (value, on) = (motion.Joints.TryGetValue(mark.Id, out var state) ? state.Value : 0, Moved(motion, mark.OtherMover, spring.End));
+            if (mark.Kind == JointKind.Hinge)
+            {
+                var (u, v) = PolygonMath.PlaneAxes(mark.Axis);
+                SpringMarks.Turning(painter, from, Turned(motion, mark.OtherMover, u), Turned(motion, mark.OtherMover, v), value - spring.Relaxed, color, size, Wide(1));
+            }
+            else
+            {
+                SpringMarks.Straight(painter, on, from, (mark.At - spring.End).Length / view.MetresPerPoint(mark.At.ToVector3()), color, size, Wide(1.2f));
+            }
+        }
+
         if (!view.TryToScreen(from.ToVector3(), out var center) || center.X < -length || center.Y < -length || center.X > view.Size.X + length || center.Y > view.Size.Y + length)
         {
             return;
         }
 
-        if (mark.Kind == JointKind.Fixed)
+        // The spring of a slider already shows which way it goes, and arrows would hide it.
+        if (mark.Kind == JointKind.Fixed || mark is { Kind: JointKind.Slider, Spring: not null })
         {
-            Diamond(center, radius);
+            Diamond(center, mark.Kind == JointKind.Fixed ? radius : 3 * size);
             return;
         }
 

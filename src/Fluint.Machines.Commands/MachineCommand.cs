@@ -16,6 +16,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Threading;
 
 namespace Fluint.Machines.Commands;
 
@@ -30,6 +31,12 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
     protected LevelSession Session => workspace!.SessionFor(Level, Context.Caller);
 
     protected LevelDocument Level => workspace?.Current ?? throw new LevelEditException("no_level", "No level is open.", "Use level-new or level-open first.");
+
+    /// <summary>For a command on the thread of its caller. See <see cref="CommandContext.OnMain{T}" />.</summary>
+    protected T OnMain<T>(IMainThreadDispatcher? dispatcher, Func<T> function)
+    {
+        return Context.OnMain(dispatcher, function);
+    }
 
     public sealed override CommandResult Run(TArguments arguments)
     {
@@ -73,6 +80,30 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
     /// <param name="By">loose, joint, script, or null when nothing moves it.</param>
     /// <param name="Asleep">Whether a loose thing has come to rest.</param>
     protected sealed record Whereabouts(string Name, Vector3 Center, Vector3 Moved, double Turned, Vector3 About, Vector3 Speed, Vector3? Turning, string? By, bool? Asleep);
+
+    /// <summary>What something that <see cref="PlaceOf(string)" /> has found moves with, or null when no hand can move it.</summary>
+    protected MotionId? MoverOf(string reference)
+    {
+        var (level, motion) = (Level, Level.Motion);
+        var named = level.FindByName(reference);
+        if (named.Count == 0 && motion.Things.FirstOrDefault(thing => thing.Name == reference) is { } made)
+        {
+            return motion.MoverOf(made);
+        }
+
+        if (named.Count == 0 && StableId.TryParse(reference, out var id) && level.Registry.TryGetEntity(id, out var found))
+        {
+            named = [found];
+        }
+
+        if (named.Any(entity => motion.CopiesOf(entity).Any()))
+        {
+            throw new LevelEditException("many_parts", $"The copies in {reference} move by themselves.", "Name the block that is repeated. The others have no names, and only the mouse can take one of them.");
+        }
+
+        return named.SelectMany(entity => level.AllMembersOf(entity).Prepend(entity))
+            .Select(entity => motion.Things.FirstOrDefault(thing => thing.Owner == entity) is { } thing ? motion.MoverOf(thing) : motion.MoverOf(entity)).FirstOrDefault(what => what != null);
+    }
 
     protected Whereabouts PlaceOf(string reference)
     {
@@ -188,6 +219,9 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
         text += joint.Motor is { } motor ? string.Create(CultureInfo.InvariantCulture, $", motor {motor:0.####} {speed}") : "";
         text += joint.Strongest is { } strongest ? string.Create(CultureInfo.InvariantCulture, $" with at most {strongest:0.####} {joint.ForceUnit}") : "";
         text += joint.MotorForce is { } force ? string.Create(CultureInfo.InvariantCulture, $", gives {force:0.####} {joint.ForceUnit}, most so far {joint.MostMotorForce:0.####} {joint.ForceUnit}") : "";
+        text += joint.HasLetGo ? ", has let go" : joint.LetsGo is { } fast ? string.Create(CultureInfo.InvariantCulture, $", lets go above {fast:0.####} {speed}") : "";
+        text += joint.SpringForce is { } spring ? string.Create(CultureInfo.InvariantCulture, $", spring {spring:0.####} {joint.ForceUnit}") : "";
+        text += joint.PartsOfStep is { } parts and > LevelMotion.PartsOfStep ? string.Create(CultureInfo.InvariantCulture, $", {parts} parts in a step") : "";
         return text + (joint.LoadInNewtons is { } load ? string.Create(CultureInfo.InvariantCulture, $", load {load:0.####} N") : "");
     }
 

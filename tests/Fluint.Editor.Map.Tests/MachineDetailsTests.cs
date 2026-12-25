@@ -74,6 +74,31 @@ public sealed class MachineDetailsTests : IDisposable
         Near([reading.LoadInNewtons!.Value], @"The joint holds ([\d.]+) N", TextOf(Details));
     }
 
+    [Fact]
+    public void ASpringAndAMotorThatLetsGoAreInDetails()
+    {
+        Assert.DoesNotContain(Controls(Details), control => control.Id!.StartsWith("stiffness.", StringComparison.Ordinal));
+        Set("strongest.", "100000");
+        Set("lets_go.", "4");
+        Set("spring.", "true");
+        Set("stiffness.", "500");
+        Set("relaxed.", "20");
+        Assert.True(Document.Registry.TryGet<Motor>(Document.FindByName("shoulder").Single(), out var motor));
+        Assert.Equal(new Motor(5, 100000, 4), motor);
+        Assert.True(Document.Registry.TryGet<JointSpring>(Document.FindByName("shoulder").Single(), out var spring));
+        Assert.Equal(new JointSpring(500, 20), spring);
+        Assert.Contains("The whole machine feels its weight", TextOf(Details));
+
+        _lab.Packet.GetSingleton<ILevelRunner>().RunTo(Document, 0.5);
+        _lab.Layout.Open("machine", "You");
+        _lab.Frame(4);
+        Assert.Contains("The motor has let go", TextOf(Details));
+        Assert.Matches(@"The spring gives -?[\d.]+ N·m", TextOf(Details));
+        Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));
+        Set("spring.", "false");
+        Assert.False(Document.Registry.Has<JointSpring>(Document.FindByName("shoulder").Single()));
+    }
+
     private static void Near(double[] expected, string pattern, string text)
     {
         var match = Regex.Match(text, pattern);

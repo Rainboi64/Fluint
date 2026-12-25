@@ -158,6 +158,18 @@ public readonly record struct MotionId(StableId Object, int Thing = -1)
 /// <param name="Turning">How much faster it turns, as an axis in radians per second.</param>
 public readonly record struct Push(MotionId What, Vector3 Speed, Vector3 Turning);
 
+/// <summary>A hand that holds something while the level runs. See <see cref="ILevelHand" />.</summary>
+/// <param name="What">What it holds.</param>
+/// <param name="AtRest">Where it holds it: the place from which <see cref="LevelMotion.WayOf" /> leads to where that point is now.</param>
+/// <param name="Target">Where that point should go, in the world.</param>
+public sealed record MotionHand(MotionId What, Double3 AtRest, Double3 Target);
+
+/// <summary>Something is thrown.</summary>
+/// <param name="What">Which one.</param>
+/// <param name="AtRest">A point of it, as in <see cref="MotionHand" />.</param>
+/// <param name="Speed">How fast that point should move then, in metres per second.</param>
+public readonly record struct Throw(MotionId What, Double3 AtRest, Double3 Speed);
+
 /// <summary>Two things have begun to touch. One of them at least is loose.</summary>
 /// <param name="One">An object or a group of the level, or a thing.</param>
 /// <param name="Other">The other one.</param>
@@ -174,7 +186,15 @@ public readonly record struct Touch(MotionId One, MotionId Other, Vector3 Place,
 /// <param name="IsSet">The speed was set from outside and not by the level. See <see cref="IMachines.SetSpeed" />.</param>
 /// <param name="Rate">In a machine that feels its weight: how fast <paramref name="Value" /> changes, per second.</param>
 /// <param name="Forces">In a machine that feels its weight: the forces in the last step. Otherwise null.</param>
-public readonly record struct JointState(double Value, double Around = 0, double From = 0, long Since = 0, double? Speed = null, bool IsSet = false, double Rate = 0, JointForces? Forces = null);
+/// <param name="Taken">In a machine that somebody holds, or has let go a short time ago. Otherwise null. Then <paramref name="Rate" /> counts in every machine.</param>
+/// <param name="HasLetGo">The motor has let go and does nothing any more, see <see cref="Motor.LetsGo" />.</param>
+public readonly record struct JointState(double Value, double Around = 0, double From = 0, long Since = 0, double? Speed = null, bool IsSet = false, double Rate = 0, JointForces? Forces = null, TakenJoint? Taken = null,
+    bool HasLetGo = false);
+
+/// <summary>A joint whose machine a hand has taken from its motors.</summary>
+/// <param name="LetGo">The step in which it was let go, or null while it is held.</param>
+/// <param name="Rate">How fast the joint moved then.</param>
+public readonly record struct TakenJoint(long? LetGo, double Rate);
 
 /// <summary>The forces in a joint, each as the middle of one step.</summary>
 /// <param name="Motor">What the motor gives, positive in the direction of the joint: a turning force in N·m for a hinge, a force in N for a slider. 0 without a motor.</param>
@@ -196,7 +216,7 @@ public sealed class LevelMotion
     /// <summary>The time from one step to the next in seconds. It never depends on the computer or on how fast pictures are drawn.</summary>
     public const double TimeStep = 1.0 / 120;
 
-    /// <summary>In so many equal parts a step is calculated where things push each other.</summary>
+    /// <summary>In so many equal parts a step is calculated where things push each other. A machine that is fast or has a stiff spring divides each of them further, for itself.</summary>
     public const int PartsOfStep = 4;
 
     private readonly HashSet<Entity> _covered = [];
@@ -209,6 +229,7 @@ public sealed class LevelMotion
     private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
 
     private readonly List<Push> _pushes = [];
+    private List<Throw> _throws = [], _throwsNext = [];
     private List<Touch> _touches = [], _touchesBefore = [];
 
     // The versions of all parts together, when they were shown last.
@@ -324,6 +345,77 @@ public sealed class LevelMotion
     public void Add(in Push push)
     {
         _pushes.Add(push);
+    }
+
+    /// <summary>What is held by hand, or null. Each mover pulls it when it is one of its own. Only <see cref="ILevelHand" /> changes it.</summary>
+    public MotionHand? Hand
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>What is thrown in the step that is being made.</summary>
+    public IReadOnlyList<Throw> Throws => _throws;
+
+    /// <summary>Holds something else, or nothing. Only for the <see cref="ILevelHand" />.</summary>
+    public void Hold(MotionHand? hand)
+    {
+        Hand = hand;
+    }
+
+    /// <summary>Throws something in the next step. Only for the <see cref="ILevelHand" />.</summary>
+    public void Add(in Throw thrown)
+    {
+        _throwsNext.Add(thrown);
+    }
+
+    /// <summary>What an object moves with, if a hand can move that, or null. What goes where a script says obeys nobody else.</summary>
+    public MotionId? MoverOf(Entity entity)
+    {
+        return MoverOf(PartOf(entity));
+    }
+
+    /// <inheritdoc cref="MoverOf(Entity)" />
+    public static MotionId? MoverOf(MovingPart? part)
+    {
+        return part is null or { GoesEvenly: true } ? null : new MotionId(part.Id);
+    }
+
+    /// <inheritdoc cref="MoverOf(Entity)" />
+    public MotionId? MoverOf(StageThing thing)
+    {
+        return thing.IsLoose ? MotionId.Of(thing.FallsWith!.Value) : thing is { IsOnlyLook: true, Owner: { } owner } ? MoverOf(owner) : null;
+    }
+
+    /// <summary>
+    ///     From where something is at rest to where it is now, or null when it is not there or no hand can move it. For things that a script has made it leads from how the
+    ///     first of them sees itself.
+    /// </summary>
+    public RigidMotion? WayOf(MotionId what)
+    {
+        if (!what.Object.IsNone)
+        {
+            foreach (var part in Parts)
+            {
+                if (part.Id == what.Object)
+                {
+                    return part.GoesEvenly ? null : part.Motion;
+                }
+            }
+
+            return null;
+        }
+
+        foreach (var thing in _things.Values)
+        {
+            if (thing.IsLoose && thing.FallsWith == what.Thing)
+            {
+                var turn = thing.Pose.Rotation;
+                return new RigidMotion(turn.X, turn.Y, turn.Z, turn.W, thing.Pose.Position);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>How many of <see cref="Things" /> are loose.</summary>
@@ -457,6 +549,9 @@ public sealed class LevelMotion
         _touches.Clear();
         _touchesBefore.Clear();
         _pushes.Clear();
+        _throws.Clear();
+        _throwsNext.Clear();
+        Hand = null;
         LooseThings = 0;
         (AreTouchesWanted, ArePlacesWanted) = (false, false);
     }
@@ -473,6 +568,8 @@ public sealed class LevelMotion
         (_touches, _touchesBefore) = (_touchesBefore, _touches);
         _touches.Clear();
         _pushes.Clear();
+        _throws.Clear();
+        (_throws, _throwsNext) = (_throwsNext, _throws);
         foreach (var part in Parts)
         {
             // What is loose knows its speed, and says where it is only after the last of several steps.

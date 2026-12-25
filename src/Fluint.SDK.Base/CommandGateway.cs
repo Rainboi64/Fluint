@@ -91,30 +91,30 @@ public class CommandGateway : ICommandGateway
         }
     }
 
-    public CommandResult Invoke(CommandCaller caller, string name, JsonElement arguments)
+    public CommandResult Invoke(CommandCaller caller, string name, JsonElement arguments, CancellationToken cancellation = default)
     {
-        return Invoke(caller, name, arguments, false);
+        return Invoke(caller, name, arguments, false, cancellation);
     }
 
-    public CommandResult Invoke(CommandCaller caller, string name, IReadOnlyList<string> tokens)
+    public CommandResult Invoke(CommandCaller caller, string name, IReadOnlyList<string> tokens, CancellationToken cancellation = default)
     {
-        return Invoke(caller, name, tokens, false);
+        return Invoke(caller, name, tokens, false, cancellation);
     }
 
-    private CommandResult Invoke(CommandCaller caller, string name, JsonElement arguments, bool isInner)
+    private CommandResult Invoke(CommandCaller caller, string name, JsonElement arguments, bool isInner, CancellationToken cancellation)
     {
         var text = arguments.ValueKind == JsonValueKind.Undefined ? null : arguments.GetRawText();
-        return Invoke(caller, name, text, (runner, context) => runner.Run(name, arguments, context), isInner);
+        return Invoke(caller, name, text, (runner, context) => runner.Run(name, arguments, context), isInner, cancellation);
     }
 
-    private CommandResult Invoke(CommandCaller caller, string name, IReadOnlyList<string> tokens, bool isInner)
+    private CommandResult Invoke(CommandCaller caller, string name, IReadOnlyList<string> tokens, bool isInner, CancellationToken cancellation)
     {
         var text = tokens is null || tokens.Count == 0 ? null : JsonSerializer.Serialize(tokens);
-        return Invoke(caller, name, text, (runner, context) => runner.Run(name, tokens, context), isInner);
+        return Invoke(caller, name, text, (runner, context) => runner.Run(name, tokens, context), isInner, cancellation);
     }
 
     private CommandResult Invoke(CommandCaller caller, string name, string arguments,
-        Func<ICommandRunner, CommandContext, CommandResult> run, bool isInner)
+        Func<ICommandRunner, CommandContext, CommandResult> run, bool isInner, CancellationToken cancellation)
     {
         ArgumentNullException.ThrowIfNull(caller);
 
@@ -144,8 +144,8 @@ public class CommandGateway : ICommandGateway
             // The command is told who called it. If it runs other commands, those come back here as calls
             // of the same caller: checked by the policy and written to the log like any other.
             var context = new CommandContext(caller,
-                (inner, tokens) => Invoke(caller, inner, tokens, true),
-                (inner, json) => Invoke(caller, inner, json, true));
+                (inner, tokens) => Invoke(caller, inner, tokens, true, cancellation),
+                (inner, json) => Invoke(caller, inner, json, true, cancellation), cancellation);
 
             // Whoever follows the caller sees what was asked for, not the commands that it consists of.
             result = (!isInner && FollowerOf(caller) is { } follower
