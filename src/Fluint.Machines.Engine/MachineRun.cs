@@ -231,7 +231,7 @@ internal sealed class MachineRun
             // A motor with a limit just does not get it to move.
             if (Diagnosis.WhyLocked(mechanism, [.. MotorsOf(mechanism, true)]) is { } why)
             {
-                return new LevelEditException("locked", why, "Delete one of these joints, or change a motor so that they fit together.");
+                return why;
             }
         }
 

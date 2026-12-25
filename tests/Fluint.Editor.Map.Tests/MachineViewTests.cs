@@ -222,6 +222,51 @@ public sealed class MachineViewTests : IDisposable
     }
 
     [Fact]
+    public void ASpringIsDrawnToTheNearestThing_AndGetsLongerWithIt()
+    {
+        Do("""{"op": "create_box", "name": "weight", "min": [6, 0, 6], "max": [7, 1, 7]}""");
+        Do("""{"op": "create_box", "name": "ceiling", "min": [5, 4, 5], "max": [8, 5, 8]}""");
+        Do("""{"op": "create_joint", "kind": "slider", "name": "hang", "part": "weight", "at": [6.5, 1, 6.5], "axis": [0, 1, 0]}""");
+        _map.Session.Selection = LevelSelection.Empty;
+        var without = Drawn(Front).OnScreen.Count;
+        Do("""{"op": "set_joint", "joint": "hang", "stiffness": 5000}""");
+        _map.Session.Selection = LevelSelection.Empty;
+        var view = _map.Map.ViewOf(_map.Of(Front))!;
+        var atRest = Spring();
+        Assert.True(Vector2.Distance(view.ToScreen(new(6.5f, 4, 6.5f)), atRest[0].From) < 0.01f);
+        Assert.True(Vector2.Distance(view.ToScreen(new(6.5f, 1, 6.5f)), atRest[^1].To) < 0.01f);
+
+        // As many lines as before, only farther apart.
+        Assert.True(_machines.Drive(_map.Document, Id("hang"), -1).Arrived);
+        _map.Frame();
+        var longer = Spring();
+        Assert.Equal(atRest[0].From, longer[0].From);
+        Assert.True(Vector2.Distance(view.ToScreen(new(6.5f, 0, 6.5f)), longer[^1].To) < 0.01f);
+
+        List<(Vector2 From, Vector2 To)> Spring()
+        {
+            // The spring comes first, and then what the joint has without it.
+            var all = Drawn(Front).OnScreen;
+            return all[..^without];
+        }
+    }
+
+    [Theory]
+    [InlineData(0, 2.5)]
+    [InlineData(360, 3.5)]
+    [InlineData(-360, 1.5)]
+    public void ASpringInAHingeIsASpiralThatIsWoundUp(double degrees, double around)
+    {
+        Hinge();
+        var without = Drawn(Front).OnScreen.Count;
+        Do("""{"op": "set_joint", "joint": "turn", "stiffness": 5}""");
+        _map.Session.Selection = LevelSelection.Empty;
+        _machines.Drive(_map.Document, Id("turn"), degrees);
+        _map.Frame();
+        Assert.Equal((int)Math.Ceiling(around * 20 - 1e-6), Drawn(Front).OnScreen.Count - without);
+    }
+
+    [Fact]
     public void WithScriptsTheButtonsAreThere_AndKeepSaysWhatItKeeps()
     {
         var packet = _map.Host.Packet;

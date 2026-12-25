@@ -255,6 +255,107 @@ public class JointTests
         Assert.Equal(MotionState.Stopped, host.Motion.State);
     }
 
+    // A crank of 1 m, a rod of 3 m, and a block that slides along x, with the crank turned to an angle in the level itself.
+    private static void Crank(MachineHost host, double degrees, string motor = "", string slider = "", string name = "")
+    {
+        var (sin, cos) = Math.SinCos(degrees * Math.PI / 180);
+        var far = cos + Math.Sqrt(9 - sin * sin);
+        host.Block(name + "wheel", 0, 0);
+        host.Block(name + "rod", cos, sin);
+        host.Block(name + "block", far, 0);
+        host.Joint("hinge", name + "turn", name + "wheel", null, $"\"at\": [0, 0, 0], \"axis\": [0, 0, 1]{motor}");
+        host.Joint("hinge", name + "big", name + "rod", name + "wheel", FormattableString.Invariant($"\"at\": [{cos}, {sin}, 0], \"axis\": [0, 0, 1]"));
+        host.Joint("hinge", name + "small", name + "rod", name + "block", FormattableString.Invariant($"\"at\": [{far}, 0, 0], \"axis\": [0, 0, 1]"));
+        host.Joint("slider", name + "slide", name + "block", null, FormattableString.Invariant($"\"at\": [{far}, 0, 0], \"axis\": [1, 0, 0]{slider}"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(180)]
+    [InlineData(40)]
+    public void AJointAtItsTurningPointIsNotLocked(double degrees)
+    {
+        using var host = new MachineHost();
+        Crank(host, degrees);
+        var before = host.State();
+        var report = host.Machines.Inspect(host.Level);
+        Assert.Empty(report.Problems);
+        Assert.Equal(1, report.Freedom);
+        Assert.Equal((before, 0, 0), (host.State(), host.Value("turn"), host.Value("slide")));
+
+        // It has no motor and feels no weight, and may play all the same.
+        host.Runner.Play(host.Level);
+        Assert.Equal(MotionState.Playing, host.Motion.State);
+    }
+
+    [Fact]
+    public void LookingAtAMachineThatRunsChangesNothing()
+    {
+        using var looked = new MachineHost();
+        using var other = new MachineHost();
+        foreach (var host in new[] { looked, other })
+        {
+            Crank(host, 0, ", \"speed\": 60");
+            host.Runner.RunTo(host.Level, 0.5);
+        }
+
+        // Half a turn from the start it is at the other turning point.
+        Assert.Equal(180, looked.Value("turn"), 6);
+        Assert.Empty(looked.Machines.Inspect(looked.Level).Problems);
+        foreach (var joint in new[] { "turn", "big", "small", "slide" })
+        {
+            Assert.Equal(other.Value(joint), looked.Value(joint));
+        }
+
+        looked.Runner.RunTo(looked.Level, 2.3);
+        other.Runner.RunTo(other.Level, 2.3);
+        foreach (var joint in new[] { "turn", "big", "small", "slide" })
+        {
+            Assert.Equal(other.Value(joint), looked.Value(joint));
+        }
+    }
+
+    [Fact]
+    public void WhatIsReallyHeldIsNamed_AlsoWhereItWouldBeAtATurningPoint()
+    {
+        using var host = new MachineHost();
+        Crank(host, 0);
+        host.Joint("fixed", "bolt", "block", null, "");
+        var problem = Assert.Single(host.Machines.Inspect(host.Level).Problems);
+        Assert.Equal("locked", problem.Code);
+        Assert.StartsWith("slide cannot move", problem.Message);
+    }
+
+    [Fact]
+    public void AMotorOnAJointAtItsTurningPointSaysSo()
+    {
+        using var host = new MachineHost();
+        Crank(host, 0, slider: ", \"speed\": -0.5");
+        Assert.Empty(Problems(host));
+        var error = Assert.Throws<LevelEditException>(() => host.Runner.Play(host.Level));
+        Assert.Equal("stuck", error.Code);
+        Assert.Contains("slide is at its turning point", error.Message);
+    }
+
+    [Fact]
+    public void AMachineWithAHeldPartAndATurningPointNamesOnlyTheHeldPart()
+    {
+        using var host = new MachineHost();
+        Crank(host, 0);
+        foreach (var (name, x, y) in new[] { ("a", 0.0, 5.0), ("b", 1.0, 5.0), ("c", 0.5, 5.8660254) })
+        {
+            host.Block(name, x, y);
+            host.Joint("hinge", $"turn-{name}", name, "wheel", FormattableString.Invariant($"\"at\": [{x}, {y}, 0], \"axis\": [0, 0, 1]"));
+        }
+
+        host.Joint("gears", "ab", "a", "b", "\"teeth\": 20, \"on_teeth\": 20");
+        host.Joint("gears", "bc", "b", "c", "\"teeth\": 20, \"on_teeth\": 20");
+        host.Joint("gears", "ca", "c", "a", "\"teeth\": 20, \"on_teeth\": 20");
+        var problem = Assert.Single(host.Machines.Inspect(host.Level).Problems);
+        Assert.Contains("these 6 joints hold each other", problem.Message);
+        Assert.DoesNotContain("slide", problem.Message);
+    }
+
     [Fact]
     public void TwoMotorsAgainstEachOtherAreNamed()
     {
