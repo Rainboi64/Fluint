@@ -191,8 +191,9 @@ public sealed class CommanderTests : IDisposable
         Assert.Contains("0.5 m", string.Join(" ", Texts("commander.line")));
         Assert.Equal(0.5f, Map.Session.Grid.Size);
 
-        // At the bottom in the middle.
-        _lab.Move(new Vector2(800, 868));
+        // At the bottom of the views in the middle.
+        var views = Map.State.Panes.Values;
+        _lab.Move(new Vector2((views.Min(pane => pane.Position.X) + views.Max(pane => pane.Position.X + pane.Size.X)) / 2, views.Max(pane => pane.Position.Y + pane.Size.Y) - 32));
         _lab.Frame(60 * 12);
         Assert.True(Line.IsOpen);
         _lab.Move(new Vector2(800, 300));
