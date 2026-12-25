@@ -66,7 +66,7 @@ internal sealed class BodyCompiler
         return new BodyCompiler(compiler, one.Body, one.Each, one.Grows.Length > 0, Expression.Default(typeof(PieceName)), []).CompileEvent(one);
     }
 
-    /// <summary>Gives when an event is next.</summary>
+    /// <summary>Gives when an event is next. For one that does not wait for a time: 1 when it happens now, and 0 when not.</summary>
     public static Func<ScriptFrame, ScriptClock, double> CompileNext(ScriptCompiler compiler, CheckedEvent one)
     {
         return new BodyCompiler(compiler, one.Body, ScriptEach.Once, false, Expression.Default(typeof(PieceName)), []).CompileWhen(one);
@@ -130,12 +130,15 @@ internal sealed class BodyCompiler
         var region = new Region(Expression.Variable(typeof(ulong), "chance"), []);
         var entry = _body.Boxes[0];
         var code = new Code();
-        var inputs = Evaluate(entry, one.When, region, code);
+        var inputs = Evaluate(entry, one.Needs, region, code);
         var next = 0;
-        var arguments = one.Next.GetParameters().Select(parameter => parameter.ParameterType == typeof(ScriptClock) ? clock
-            : BoxMethod.IsInput(parameter) ? inputs[next++] : throw new FlowException(entry.Label, "The event asks for something that it cannot have before it happens.", "This is a mistake in its module."));
+        var arguments = one.Next.GetParameters().Select(parameter => (Expression)(parameter.ParameterType == typeof(ScriptClock) ? clock
+            : parameter.ParameterType == typeof(IScript) ? _frame
+            : parameter.ParameterType == typeof(ScriptSignal) ? Expression.Field(_frame, nameof(ScriptFrame.News))
+            : BoxMethod.IsInput(parameter) ? inputs[next++] : throw new FlowException(entry.Label, "The event asks for something that it cannot have before it happens.", "This is a mistake in its module.")));
         var time = Expression.Call(one.Next, arguments);
-        Expression result = time.Type == typeof(double) ? time : Expression.Call(time, nameof(Nullable<double>.GetValueOrDefault), null, Expression.Constant(double.NaN));
+        Expression result = time.Type == typeof(bool) ? Expression.Condition(time, Expression.Constant(1.0), Expression.Constant(0.0))
+            : time.Type == typeof(double) ? time : Expression.Call(time, nameof(Nullable<double>.GetValueOrDefault), null, Expression.Constant(double.NaN));
         var body = Expression.Block([_own, region.Key, .. _held.Values, .. code.Variables],
             [Expression.Assign(_own, Expression.Constant(-1)), Expression.Assign(region.Key, Expression.Field(_frame, nameof(ScriptFrame.Seed))), .. _hold, .. code.Statements, NoteBox(entry), result]);
         return Expression.Lambda<Func<ScriptFrame, ScriptClock, double>>(body, one.Name, [_frame, clock]).Compile();
@@ -562,7 +565,9 @@ internal sealed class BodyCompiler
 
     private Expression OwnAs(ScriptType type)
     {
-        return _each == (type == ScriptTypes.Cell ? ScriptEach.Cell : ScriptEach.Block) ? Expression.New(type.Clr.GetConstructor([typeof(int)])!, _own) : Expression.Constant(type.Nothing, type.Clr);
+        return _each == (type == ScriptTypes.Cell ? ScriptEach.Cell : ScriptEach.Block) ? Expression.New(type.Clr.GetConstructor([typeof(int)])!, _own)
+            : type == ScriptTypes.Block ? Expression.Field(_frame, nameof(ScriptFrame.OwnObject))
+            : Expression.Constant(type.Nothing, type.Clr);
     }
 
     private Expression Calculate(int index, CheckedBox box, Expression[] inputs, Region region)

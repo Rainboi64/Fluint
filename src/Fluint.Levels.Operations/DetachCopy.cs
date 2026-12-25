@@ -14,6 +14,7 @@ using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Levels.Operations;
 
@@ -28,7 +29,7 @@ public sealed record DetachCopyRequest
     }
 }
 
-public sealed class DetachCopy : LevelOperation<DetachCopyRequest>
+public sealed class DetachCopy(ILevelScripts? scripts = null) : LevelOperation<DetachCopyRequest>
 {
     public override string Name => "detach_copy";
 
@@ -51,7 +52,39 @@ public sealed class DetachCopy : LevelOperation<DetachCopyRequest>
         }
     }
 
-    private static void Detach(IEditContext context, Entity copy)
+    // What the scripts in the copy do differently from the prefab.
+    private List<ActorSetting> SettingsOf(IEditContext context, Entity copy)
+    {
+        if (!context.Document.Registry.Has<CopySettings>(copy))
+        {
+            return [];
+        }
+
+        var settings = (scripts ?? throw new LevelEditException("no_scripts", $"{context.Document.NameOf(copy)} has its own settings for scripts, and the module that knows them is not loaded."))
+            .SettingsOf(context.Document, copy).Where(setting => setting is { IsOwn: true, Object.Length: > 0, Value: not null }).ToList();
+        context.Remove<CopySettings>(copy);
+        return settings;
+    }
+
+    // Each part has them itself from now on, and a copy in it says them for what is inside of that.
+    private static void Keep(IEditContext context, Entity entity, string name, List<ActorSetting> settings)
+    {
+        var registry = context.Document.Registry;
+        foreach (var setting in settings.Where(setting => setting.Object == name && registry.Has<ObjectScripts>(entity)))
+        {
+            registry.TryGet<ObjectScripts>(entity, out var own);
+            var script = own.Items[setting.Number];
+            context.Set(entity, new ObjectScripts(own.Items.SetItem(setting.Number, script with { Settings = script.Settings.With(setting.Variable.Name, setting.Value!) })));
+        }
+
+        foreach (var setting in settings.Where(setting => setting.Object.StartsWith($"{name}/", StringComparison.Ordinal)))
+        {
+            registry.TryGet<CopySettings>(entity, out var inside);
+            context.Set(entity, new CopySettings(inside.Values.With($"{setting.Object[(name.Length + 1)..]}/{setting.Variable.Name}", setting.Value!)));
+        }
+    }
+
+    private void Detach(IEditContext context, Entity copy)
     {
         var document = context.Document;
         var registry = document.Registry;
@@ -65,6 +98,7 @@ public sealed class DetachCopy : LevelOperation<DetachCopyRequest>
         var mirrors = link.Factor.X * link.Factor.Y * link.Factor.Z < 0;
         var isLoose = registry.Has<Loose>(copy); // It is one piece and stays that.
         var isOnLayer = registry.TryGet<OnLayer>(copy, out var layer);
+        var settings = SettingsOf(context, copy);
         var parts = source.Objects().Where(entity => source.KindOf(entity) != LevelObjectKind.Layer).ToList();
         KeepColors(context, content);
         context.Remove<PrefabLink>(copy);
@@ -83,6 +117,7 @@ public sealed class DetachCopy : LevelOperation<DetachCopyRequest>
             var entity = isSingle ? copy : NewPart(document.IdOf(copy), $"{name}.{source.NameOf(part)}");
             ids.Add(source.IdOf(part), entity);
             Fill(entity, part);
+            Keep(context, entity, source.NameOf(part), settings);
         }
 
         foreach (var part in parts)

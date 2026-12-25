@@ -10,8 +10,10 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using Fluint.Layer.Commands;
+using Fluint.Layer.Ecs;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Commands;
@@ -264,5 +266,93 @@ public sealed class ScriptStatus(LevelWorkspace? workspace = null, IScriptRunner
 
         [Parameter("Which one, by the name that script-status shows. Left out, all of them. To wait, one is needed when several play.")]
         public string? Name { get; init; }
+    }
+}
+
+[Command("script-objects", "Lists the scripts that are on objects of the open level and in its copies of prefabs, in the order in which they run, with their settings and what is wrong with them. " +
+                           "While the level plays (machine-play, machine-run) also what their variables are now. add_script, set_script, remove_script and set_copy_settings of level-edit change them.", Access = CommandAccess.Read)]
+public sealed class ScriptObjects(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null, ILevelScripts? scripts = null) : ScriptCommand<ScriptObjects.Arguments>(workspace, runner, player)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        var all = (scripts ?? throw Missing(nameof(ILevelScripts))).Inspect(Level).Actors;
+        var found = all.Where(actor => actor.Name.Contains(arguments.Name, StringComparison.OrdinalIgnoreCase) || actor.Script.Contains(arguments.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+        var text = new StringBuilder($"{found.Count} scripts on objects.");
+        foreach (var actor in found.Take(arguments.Most))
+        {
+            text.Append($"\n{actor.Name}: {actor.Script}");
+            foreach (var (name, value) in actor.Settings)
+            {
+                text.Append($" {name}={value}");
+            }
+
+            foreach (var problem in actor.Problems)
+            {
+                text.Append("\n  ").Append(TextOf(problem));
+            }
+
+            if (actor.Variables.Count > 0)
+            {
+                text.Append("\n  ").Append(string.Join(", ", actor.Variables.Select(variable => $"{variable.Name} {variable.Value}")));
+            }
+        }
+
+        if (found.Count > arguments.Most)
+        {
+            text.Append($"\nand {found.Count - arguments.Most} more");
+        }
+
+        return Answer(new { found.Count, Scripts = found.Take(arguments.Most) }, text.ToString());
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Only those with this in the name of the object or of the script.")]
+        public string Name { get; init; } = "";
+
+        [Parameter("At most this many.", Minimum = 1, Maximum = 10000)]
+        public int Most { get; init; } = 50;
+    }
+}
+
+[Command("script-tell", "Says something to scripts, as the box \"tell\" does: their event \"told\" happens. While the level plays, the scripts on its objects hear it, and so do those that script-start has started.", Access = CommandAccess.Write)]
+public sealed class ScriptTell(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null, ILevelScripts? scripts = null) : ScriptCommand<ScriptTell.Arguments>(workspace, runner, player)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        var (level, signal) = (Level, new ScriptSignal(ScriptSignal.Told) { Text = arguments.Message, Number = arguments.Number });
+        var plays = level.Motion.State != MotionState.Stopped && scripts != null;
+        var runs = arguments.To == null ? Player.Tell(Playing(null), signal) : 0;
+        if (!plays && (runs == 0 || arguments.To != null))
+        {
+            throw new LevelEditException("nobody_listens", "Nobody listens: the level does not play, and no script that was started has the event \"told\".", "Use machine-play or script-start first.");
+        }
+
+        if (plays)
+        {
+            scripts!.Tell(level, signal, arguments.To == null ? null : Object(level, arguments.To));
+        }
+
+        return Answer(new { Runs = runs, Plays = plays }, $"Said \"{arguments.Message}\"{(arguments.To == null ? "" : $" to {arguments.To}")}.");
+    }
+
+    private static StableId Object(LevelDocument level, string reference)
+    {
+        var named = level.FindByName(reference);
+        return named.Count == 1 ? level.IdOf(named[0])
+            : named.Count == 0 && StableId.TryParse(reference, out var id) && level.Registry.TryGetEntity(id, out _) ? id
+            : throw new LevelEditException("unknown_object", $"There {(named.Count == 0 ? "is no object" : $"are {named.Count} objects")} with the name \"{reference}\".");
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("What to say, such as \"open\".")]
+        public required string Message { get; init; }
+
+        [Parameter("A number that goes with it.")]
+        public double Number { get; init; }
+
+        [Parameter("The name of an object, or of a copy of a prefab with everything in it. Left out, all scripts.")]
+        public string? To { get; init; }
     }
 }

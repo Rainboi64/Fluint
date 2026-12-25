@@ -110,7 +110,7 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
     {
         ArgumentNullException.ThrowIfNull(start);
         var found = script ?? _scripts.Load(start.Path);
-        CheckSettings(start, found);
+        GivenSettings.Check(start.Path, start.Settings, found);
         return _player.Start(session, start, SourceOf(start.Path, found, script != null));
     }
 
@@ -133,18 +133,6 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
     {
         var label = string.Format(CultureInfo.CurrentCulture, _language?.Fetch("scripts.step", "Script {0}") ?? "Script {0}", Path.GetFileNameWithoutExtension(path));
         return new ScriptSource(this, _scripts, _scheduler, path, label, script, isUnsaved);
-    }
-
-    /// <summary>What was set from outside has to fit, before anything is started.</summary>
-    private static void CheckSettings(FlowStart start, ScriptDocument script)
-    {
-        foreach (var (name, json) in start.Settings)
-        {
-            if (ScriptSettings.ProblemWith(start.Path, script, name, json) is { } problem)
-            {
-                throw problem;
-            }
-        }
     }
 
     private static IEnumerable<ScriptBoxInfo> DescribeFunctions(string path, ScriptDocument script)

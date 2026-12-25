@@ -8,6 +8,7 @@ using System;
 using System.Linq;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Levels.Commands;
 
@@ -33,6 +34,12 @@ internal static class LinkCheck
         {
             throw new LevelEditException("material_in_use", $"The material \"{name}\" is used in {where}, which would look different.",
                 "Leave it where it is. Or set break_links: the faces keep the name and look as it suggests, until there is a file for it again.");
+        }
+
+        if (ScriptFiles.IsScript(path))
+        {
+            throw new LevelEditException("script_in_use", $"Objects in {where} have the script \"{path}\", and would stop doing what it says.",
+                "Leave it where it is. Or set break_links: the objects keep the name, and do nothing until a script is at the old path again.");
         }
 
         throw LevelFiles.IsPrefab(path)

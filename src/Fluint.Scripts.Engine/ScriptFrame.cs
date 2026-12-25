@@ -26,6 +26,21 @@ internal sealed class ScriptPart
     /// <summary>What was added to variables of the script.</summary>
     public double[] Adds = [];
 
+    /// <summary>Its place among the parts of the moment.</summary>
+    public int Index;
+
+    /// <summary>What to say to others.</summary>
+    public List<ScriptSignal> Signals
+    {
+        get;
+    } = [];
+
+    /// <summary>Which motors get another speed.</summary>
+    public List<(string Joint, double Speed)> Speeds
+    {
+        get;
+    } = [];
+
     public List<FlowRequest> Requests
     {
         get;
@@ -69,6 +84,8 @@ internal sealed class ScriptPart
         Requests.Clear();
         Shows.Clear();
         Pieces.Clear();
+        Signals.Clear();
+        Speeds.Clear();
         CellAdds.Clear();
         _latest.Clear();
         foreach (var output in Cells.Values)
@@ -131,6 +148,12 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
     /// <summary>The cell or block that the event runs for, or -1.</summary>
     public int Own;
 
+    /// <summary>The object that the script is on, or none.</summary>
+    public readonly ScriptBlock OwnObject;
+
+    /// <summary>What has made the event happen, or null.</summary>
+    public ScriptSignal? News;
+
     /// <summary>For chance: another one for every event and moment.</summary>
     public ulong Seed;
 
@@ -142,6 +165,7 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         _program = program;
         _steps = run.Limits.StepsPerRun;
         _calls = run.Limits.Calls;
+        OwnObject = run.Home?.Self ?? ScriptBlock.None;
         Functions = program.Functions;
         Slots = slots;
         Cells = cells;
@@ -172,6 +196,10 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
     public CancellationToken Stopping => _run.Stopping;
 
     public IScriptChanges Change => this;
+
+    public ScriptBlock Self => OwnObject;
+
+    public ScriptSignal? Signal => News;
 
     // ---------------------------------------------------------------------------------------------------------
     // For the code
@@ -272,6 +300,16 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         return block.IsNone ? null : _run.World.Find(block.Number);
     }
 
+    public ScriptBlock Find(string name)
+    {
+        return new ScriptBlock(_run.World.Find(name));
+    }
+
+    public ScriptJoint? Joint(string name)
+    {
+        return _run.Home?.Joint(name);
+    }
+
     public ScriptList<ScriptBlock> BlocksIn(LevelBounds bounds, ScriptBlock except = default)
     {
         var found = _found ??= [];
@@ -320,14 +358,14 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         Ask(block, number => new FlowRequest(FlowRequestKind.Property, Label, number, Text: property, Number: value));
     }
 
-    void IScriptChanges.Make(ScriptShape shape, PieceName name)
+    ScriptBlock IScriptChanges.Make(ScriptShape shape, PieceName name)
     {
         CheckShape(shape);
         if (_run.GrownFrom == null)
         {
             CheckCount(Part.Requests.Count, _run.Limits.WaitingThings);
             Part.Requests.Add(new FlowRequest(FlowRequestKind.Place, Label, Shape: ToFlow(shape)));
-            return;
+            return NewBlocks.Of(Part.Index, Part.Requests.Count - 1) ?? throw Mistake("It makes too many things at once.", "Make them one after the other, or fewer larger ones.");
         }
 
         if (name.Path.Length > PieceName.Longest)
@@ -343,6 +381,35 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         // The place of a piece is the middle of its underside.
         var below = shape.Place.ToWorld(Pose.At(new Vector3(0, shape.Size.Y * -0.5f, 0)));
         Part.Pieces.Add(new GrownPiece(Label, new SpaceForm(below, shape.Size, name.IsEmpty ? new PieceName("piece") : name), shape.Prefab, shape.Material));
+        return ScriptBlock.None;
+    }
+
+    void IScriptChanges.Tell(ScriptSignal signal)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        CheckGrows();
+        CheckCount(Part.Signals.Count, _run.Limits.WaitingThings);
+        Part.Signals.Add(signal.From.IsNone ? signal with { From = OwnObject } : signal);
+    }
+
+    void IScriptChanges.SetSpeed(string joint, double speed)
+    {
+        if (_run.Home == null)
+        {
+            throw Mistake("Only a script on an object can set the speed of a motor, because joints only move while the level plays.", "Put the script on an object with the operation add_script of level-edit.");
+        }
+
+        if (!double.IsFinite(speed))
+        {
+            throw Mistake("A speed needs a finite number.", null);
+        }
+
+        if (_run.Home.Joint(joint) is not { Speed: not null })
+        {
+            throw Mistake($"There is no joint \"{joint}\" with a motor.", "It needs the name of a joint of the level, and that joint a motor.");
+        }
+
+        Part.Speeds.Add((joint, speed));
     }
 
     void IScriptChanges.Show(ScriptShape shape)
@@ -362,11 +429,26 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         return new FlowException(box, $"It would grow more than {_run.Limits.Pieces} pieces.", "Let it split less often or stop earlier. The limit is in the settings of flows.");
     }
 
-    private void Ask(ScriptBlock block, Func<int, FlowRequest> request)
+    private void CheckGrows()
     {
         if (_run.GrownFrom != null)
         {
             throw Mistake("It wants to change the level, but a living thing only consists of its own pieces.", null);
+        }
+    }
+
+    private void Ask(ScriptBlock block, Func<int, FlowRequest> request)
+    {
+        CheckGrows();
+        if (NewBlocks.PlaceOf(block) is var (part, index))
+        {
+            // It is made in this moment, so it is made like this.
+            if (part == Part.Index && index < Part.Requests.Count)
+            {
+                Part.Requests[index] = NewBlocks.With(Part.Requests[index], request(block.Number));
+            }
+
+            return;
         }
 
         // One that is gone already needs no change.
@@ -383,7 +465,7 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
         var direction = FlowPose.DirectionOf(turn);
 
         // An upright block has no tilt to remember, and is the same as one that a flow makes.
-        return new FlowShape(new FlowPose(shape.Place.Position, direction), shape.Size, shape.Material, shape.Class, shape.NeedsRoom) { Turn = turn.X == 0 && turn.Z == 0 ? null : turn };
+        return new FlowShape(new FlowPose(shape.Place.Position, direction), shape.Size, shape.Material, shape.Class, shape.NeedsRoom) { Turn = turn.X == 0 && turn.Z == 0 ? null : turn, Prefab = shape.Prefab };
     }
 
     private void CheckCount(int count, int most)
@@ -412,6 +494,11 @@ internal sealed class ScriptFrame : IScript, IScriptChanges
     {
         CheckPlace(shape.Place);
         var size = shape.Size;
+        if (shape.Prefab.Length > 0 && _run.GrownFrom == null)
+        {
+            return; // A copy has the size of its prefab.
+        }
+
         if (!IsFinite(size) || size.X < 0.001 || size.Y < 0.001 || size.Z < 0.001)
         {
             throw Mistake("A block is at least 1 mm large in every direction.", "Give it a size, or stop before it gets this small.");

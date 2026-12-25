@@ -200,6 +200,11 @@ public sealed class ScriptGrowth(ModulePacket packet, IScriptChecker checker, IS
             return static () => { };
         }
 
+        public int Find(string name)
+        {
+            return -1;
+        }
+
         public int MadeFor(int request)
         {
             return -1;

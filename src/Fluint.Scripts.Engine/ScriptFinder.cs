@@ -45,6 +45,21 @@ internal sealed class ScriptFinder(IScriptChecker checker, IScriptFormat format,
         return FlowLimits.For(own, configuration);
     }
 
+    /// <summary>What a script consists of, without turning it into code.</summary>
+    public CheckedScript? Check(string path, ScriptDocument script, out IReadOnlyList<FlowProblem> problems)
+    {
+        var read = new Dictionary<string, ScriptDocument>(StringComparer.Ordinal);
+        return checker.Check(path, script, other =>
+        {
+            if (!read.TryGetValue(other, out var document))
+            {
+                read.Add(other, document = Load(other));
+            }
+
+            return document;
+        }, LimitsOf(null), out problems);
+    }
+
     /// <param name="path">Where it is, or will be.</param>
     /// <param name="script">The script.</param>
     /// <param name="limits">What it may use.</param>

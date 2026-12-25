@@ -5,6 +5,7 @@
 //
 
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Flows;
@@ -18,18 +19,45 @@ namespace Fluint.Scripts.Boxes;
 /// <summary>Boxes that make, find and change objects.</summary>
 public sealed class Blocks : IScriptBoxes
 {
+    private const string OfClass = "Only those of this class, such as \"person\". Empty for all.";
+    private const string Others = "Leaves out the object that the script is on, and what is in the same copy of a prefab.";
     private const string Room = "Only when nothing is there. A living thing always gets its piece.";
 
-    [ScriptBox("make-block", "Makes a block that stands on a place: a block of the level, or a piece of a living thing.", Acts = true, Output = "top")]
-    public static Pose Make(IScript script, PieceName name, [Value("The middle of its underside, and how it is turned.")] Pose at, [Value("How long it is, in metres.", Min = 0.001)] double @long = 1,
+    [ScriptBox("make-block", "Makes a block that stands on a place: a block of the level, or a piece of a living thing. Boxes after it can already move the block, change it or tell it something.", Acts = true, Output = "top")]
+    public static (Pose Top, ScriptBlock Block) Make(IScript script, PieceName name, [Value("The middle of its underside, and how it is turned.")] Pose at, [Value("How long it is, in metres.", Min = 0.001)] double @long = 1,
         [Value("How thick it is, in metres.", Min = 0.001)] double thick = 0.2, [Value("How deep it is, in metres. 0 is as deep as it is thick.", Min = 0)] double deep = 0,
         [Value("What it is made of.")] string material = "", [Value("In a living thing: a prefab to put there instead.")] string prefab = "", [Value("On a level: a class such as \"light\".")] string @class = "",
         [Value(Room)] bool needsRoom = false, [Value("In a living thing: one more step in its name.")] string called = "")
     {
         var size = new Vector3((float)thick, (float)@long, (float)(deep > 0 ? deep : thick));
         var middle = at.ToWorld(Pose.At(new Vector3(0, size.Y / 2, 0)));
-        script.Change.Make(new ScriptShape(middle, size, material, @class, prefab, needsRoom), string.IsNullOrWhiteSpace(called) ? name : name.Child(called));
-        return at.ToWorld(Pose.At(new Vector3(0, size.Y, 0)));
+        var isPiece = script.GrownFrom != null;
+        if (!isPiece && prefab.Length > 0)
+        {
+            throw new FlowException("", "A block is no prefab.", "Use \"place-prefab\" on a level.");
+        }
+
+        var made = script.Change.Make(new ScriptShape(middle, size, material, @class, prefab, needsRoom), string.IsNullOrWhiteSpace(called) ? name : name.Child(called));
+        return (at.ToWorld(Pose.At(new Vector3(0, size.Y, 0))), made);
+    }
+
+    [ScriptBox("place-prefab", "Puts a copy of a prefab into the level. While the level plays, the scripts in it begin in the next moment. Boxes after it can already move the copy or tell it something.", Acts = true, Output = "copy")]
+    public static ScriptBlock Place(IScript script, [Value("The file, such as \"prefabs/flower.prefab\".")] string prefab, [Value("Where its origin comes, and how it is turned.")] Pose at,
+        [Value("Only when nothing is there.")] bool needsRoom = false)
+    {
+        return script.Change.Make(new ScriptShape(at, Vector3.One, "", "", prefab, needsRoom), default);
+    }
+
+    [ScriptBox("own-block", "The object or group that the script is on.", Output = "block")]
+    public static ScriptBlock Own(IScript script)
+    {
+        return script.Self;
+    }
+
+    [ScriptBox("find-block", "An object by its name, or none. A script in a prefab finds what is in its own copy first.", Output = "block")]
+    public static ScriptBlock Find(IScript script, [Value("Its name.")] string name)
+    {
+        return script.Find(name);
     }
 
     [ScriptBox("show-block", "Shows a block at a place, for as long as it is asked to every time.", Acts = true)]
@@ -82,23 +110,35 @@ public sealed class Blocks : IScriptBoxes
     }
 
     [ScriptBox("is-something-at", "Whether an object is at a place.")]
-    public static bool IsSomethingAt(IScript script, [Value("Where to look.")] Pose at, [Value("How far around it, in metres.", Min = 0.001)] double within = 0.05, ScriptBlock except = default)
+    public static bool IsSomethingAt(IScript script, [Value("Where to look.")] Pose at, [Value("How far around it, in metres.", Min = 0.001)] double within = 0.05, ScriptBlock except = default,
+        [Value(OfClass)] string @class = "", [Value(Others)] bool others = false)
     {
-        return script.IsSomethingIn(Around(at, within), except);
+        return @class.Length == 0 && !others ? script.IsSomethingIn(Around(at, within), except) : Those(script, at, within, except, "", @class, others).Any();
     }
 
     [ScriptBox("blocks-at", "The objects at a place.", Output = "blocks")]
-    public static ScriptList<ScriptBlock> At(IScript script, [Value("Where to look.")] Pose at, [Value("How far around it, in metres.", Min = 0.001)] double within = 0.05)
+    public static ScriptList<ScriptBlock> At(IScript script, [Value("Where to look.")] Pose at, [Value("How far around it, in metres.", Min = 0.001)] double within = 0.05,
+        [Value(OfClass)] string @class = "", [Value(Others)] bool others = false)
     {
-        return script.BlocksIn(Around(at, within));
+        return @class.Length == 0 && !others ? script.BlocksIn(Around(at, within))
+            : new ScriptList<ScriptBlock>([.. Those(script, at, within, default, "", @class, others).Select(found => new ScriptBlock(found.Number))]);
     }
 
     [ScriptBox("nearest-block", "The object whose middle is nearest to a place, or none.", Output = "block")]
-    public static ScriptBlock Nearest(IScript script, [Value("Where to look.")] Pose at, [Value("How far around it, in metres.", Min = 0.001)] double within = 10, [Value("Only those of this material. Empty for all.")] string material = "")
+    public static ScriptBlock Nearest(IScript script, [Value("Where to look.")] Pose at, [Value("How far around it, in metres.", Min = 0.001)] double within = 10, [Value("Only those of this material. Empty for all.")] string material = "",
+        [Value(OfClass)] string @class = "", [Value(Others)] bool others = false)
     {
         // The first of several that are equally far, and they come in a fixed order.
-        return script.BlocksIn(Around(at, within)).Select(block => script.Find(block)).Where(block => block != null && (material.Length == 0 || block.Material == material))
-            .MinBy(block => (block!.Pose.Position - at.Position).LengthSquared()) is { } found ? new ScriptBlock(found.Number) : ScriptBlock.None;
+        return Those(script, at, within, default, material, @class, others)
+            .MinBy(block => (block.Pose.Position - at.Position).LengthSquared()) is { } found ? new ScriptBlock(found.Number) : ScriptBlock.None;
+    }
+
+    private static IEnumerable<FlowObject> Those(IScript script, Pose at, double within, ScriptBlock except, string material, string @class, bool others)
+    {
+        // What belongs to the script: the object it is on, and all others of the same copy.
+        var (own, copy) = (script.Self, script.Find(script.Self)?.In);
+        return script.BlocksIn(Around(at, within), except).Select(script.Find).OfType<FlowObject>()
+            .Where(block => (material.Length == 0 || block.Material == material) && (@class.Length == 0 || block.Class == @class) && (!others || (block.Number != own.Number && (copy == null || block.In != copy))));
     }
 
     private static LevelBounds Around(Pose at, double within)

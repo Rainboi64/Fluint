@@ -22,6 +22,8 @@ namespace Fluint.Scripts.Engine;
 /// <summary>A box or an event in C#, as its method describes it.</summary>
 internal sealed class BoxMethod
 {
+    private readonly int _main = -1;
+
     /// <summary>One that cannot be used.</summary>
     private BoxMethod(MethodInfo method, string name, string problem)
     {
@@ -46,6 +48,7 @@ internal sealed class BoxMethod
             ScriptEach.Block => [new ScriptPin("block", ScriptTypes.Block.Name)],
             _ => asEvent != null && Gives == null ? [] : OutputsOf(Gives ?? method, asBox?.Output ?? "place")
         };
+        _main = asBox == null ? -1 : Array.FindIndex([.. Outputs], pin => pin.Name == asBox.Output);
         var acts = asEvent != null || asBox!.Acts;
         Info = new ScriptBoxInfo(name, about, Inputs, Outputs, acts ? [""] : [], !acts, true) { IsEvent = asEvent != null, Module = method.DeclaringType!.Assembly.GetName().Name };
     }
@@ -76,6 +79,9 @@ internal sealed class BoxMethod
     {
         get;
     }
+
+    /// <summary>Which output a wire means that does not say from which one it comes, or -1.</summary>
+    public int MainOutput => Outputs.Length == 1 ? 0 : _main;
 
     public ImmutableArray<ScriptPin> Outputs
     {
@@ -124,7 +130,7 @@ internal sealed class BoxMethod
     public static bool IsInput(ParameterInfo parameter)
     {
         return parameter.ParameterType != typeof(IScript) && parameter.ParameterType != typeof(ScriptDice) && parameter.ParameterType != typeof(PieceName)
-               && parameter.ParameterType != typeof(ScriptClock);
+               && parameter.ParameterType != typeof(ScriptClock) && parameter.ParameterType != typeof(ScriptSignal);
     }
 
     /// <summary>Whether it is the name of a variable that cells have.</summary>

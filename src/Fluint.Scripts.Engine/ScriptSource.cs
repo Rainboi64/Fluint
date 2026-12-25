@@ -34,6 +34,25 @@ internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFl
 
     public IModule Owner => owner;
 
+    /// <summary>Every path of one that is written in it, in a box or as the first value of a variable.</summary>
+    public IReadOnlyList<string> Prefabs => PrefabsIn(_inside.Values.Prepend(script));
+
+    /// <summary>The same for the values of settings.</summary>
+    public static IEnumerable<string> PrefabsAmong(PropertyMap settings)
+    {
+        return settings.Select(setting => ScriptTypes.Read(ScriptTypes.Text, setting.Value) as string ?? "").Where(text => text.EndsWith(LevelFiles.PrefabExtension, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static IReadOnlyList<string> PrefabsIn(IEnumerable<ScriptDocument> scripts)
+    {
+        return
+        [
+            .. scripts.SelectMany(one => one.Boxes.SelectMany(box => box.Set.Select(set => set.Value)).Concat(one.Variables.Select(variable => variable.Default ?? "")))
+                .Where(json => json.Length > 2 && json[0] == '"' && json[^1] == '"').Select(json => ScriptTypes.Read(ScriptTypes.Text, json) as string ?? "")
+                .Where(text => text.EndsWith(LevelFiles.PrefabExtension, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.Ordinal)
+        ];
+    }
+
     public IFlowProgram? Prepare(FlowLimits limits, out IReadOnlyList<FlowProblem> problems)
     {
         var program = scripts.Compile(path, script, limits, _inside, out problems);
@@ -51,6 +70,12 @@ internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFl
         if (program.Events.Count == 0)
         {
             problems = [new FlowProblem("", "Nothing starts it.", "It needs an event, such as \"start\", \"beat\" or \"every-cell\"."), .. problems.Where(problem => problem.Box.Length > 0)];
+            return null;
+        }
+
+        if (program.Script.NeedsObject is { } box)
+        {
+            problems = [new FlowProblem(box, "It does not say which block, and this script runs on the level itself and not on an object.", "Lead a wire there, use an event for every block, or put the script on an object with the operation add_script of level-edit."), .. problems];
             return null;
         }
 
