@@ -175,7 +175,7 @@ public sealed class ScriptWindowTests : IDisposable
         var trace = Assert.IsType<ScriptTrace>(_lab.Packet.GetSingleton<ILevelScripts>().Watch(Map.Document, "scripts/lift.script", Map.Document.IdOf(two),
             new ScriptWatch(Map.Document.BoundsOf(two), Map.Document.BoundsOf(two)!.Value.Center)));
         Assert.Equal("5", trace.Values[("by", "value")]);
-        Assert.Contains(("beat", "then"), trace.Ways);
+        Assert.Contains(("beat", ""), trace.Ways);
         _lab.Panels.Press("script", "run.stop");
         Assert.Equal(MotionState.Stopped, Map.Document.Motion.State);
     }

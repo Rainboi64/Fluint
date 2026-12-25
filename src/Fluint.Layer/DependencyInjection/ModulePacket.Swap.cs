@@ -308,7 +308,7 @@ public sealed partial class ModulePacket
             }
 
             // Last, because it interrupts running work, which is a pity if the swap was refused above anyway.
-            var leaving = RetiredInstances().ToArray();
+            var leaving = RetiredInstances().Concat(_retiredSingletons.Values.Select(singleton => singleton.Instance).OfType<IModule>()).Distinct().ToArray();
 
             foreach (var user in _packet._singletons.Values.Select(singleton => singleton.Instance).Distinct()
                          .OfType<IModuleUser>().ToArray())

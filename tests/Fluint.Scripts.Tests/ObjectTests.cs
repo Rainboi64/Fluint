@@ -419,7 +419,7 @@ public sealed class ObjectTests : IDisposable
         Assert.InRange(turned.Value!.Value, 90, 97);
         Assert.InRange(double.Parse(Value(Status("box"), "Seen"), CultureInfo.InvariantCulture), 90, 95);
         Clock.Stop(Level);
-        Assert.Equal(30, _host.Packet.GetSingleton<IMachines>().Read(Level, Level.IdOf(Find("turn"))).Motor);
+        Assert.Equal(30, _host.Packet.GetSingleton<IMachines>().Read(Level, Level.IdOf(Find("turn"))).Motor!.Value, 6);
     }
 
     [Fact]
