@@ -72,14 +72,14 @@ public sealed class ScriptCheck(LevelWorkspace? workspace = null, IScriptRunner?
     }
 }
 
-[Command("script-start", "Starts a script on the open level. It plays beside the window. Everything it does is one undo step of yours when it ends.", Access = CommandAccess.Write)]
+[Command("script-start", "Starts a script on the open level. It plays beside the window. Everything it does is one undo step of yours when it ends. Several can play at once.", Access = CommandAccess.Write)]
 public sealed class ScriptStart(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null) : ScriptCommand<ScriptStart.Arguments>(workspace, runner, player)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
         return Answer(Runner.Start(Session, new FlowStart
         {
-            Path = ScriptFiles.PathFor(arguments.Script), Settings = Read(arguments.Settings), Seed = arguments.Seed, Speed = arguments.Speed, Ticks = arguments.Ticks, Until = arguments.Until,
+            Path = ScriptFiles.PathFor(arguments.Script), Settings = Read(arguments.Settings), Name = arguments.Name, Seed = arguments.Seed, Speed = arguments.Speed, Ticks = arguments.Ticks, Until = arguments.Until,
             KeepOnError = arguments.KeepOnError
         }));
     }
@@ -107,6 +107,9 @@ public sealed class ScriptStart(LevelWorkspace? workspace = null, IScriptRunner?
         [Parameter("The script: \"life\" is scripts/life.script.")]
         public required string Script { get; init; }
 
+        [Parameter("What to call it, so that you can say which one you mean when several play. Left out, it is the name of the file, with a number when that is taken.")]
+        public string? Name { get; init; }
+
         [Parameter("Values for its settings, such as {\"Catch\":0.5}. The others have their defaults.", Json = true)]
         public string? Settings { get; init; }
 
@@ -132,22 +135,34 @@ public sealed class ScriptStep(LevelWorkspace? workspace = null, IScriptRunner? 
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(Player.Step(Playing, arguments.Ticks));
+        return Answer(Player.Step(Playing(arguments.Name), arguments.Ticks));
     }
 
     public sealed class Arguments
     {
         [Parameter("How many moments in which something happens.", Minimum = 1)]
         public int Ticks { get; init; } = 1;
+
+        [Parameter("Which one, by the name that script-status shows. Left out, the only one that is running.")]
+        public string? Name { get; init; }
     }
 }
 
 [Command("script-pause", "Pauses the script after the moment it is in.", Access = CommandAccess.Write)]
-public sealed class ScriptPause(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null) : ScriptCommand<NoArguments>(workspace, runner, player)
+public sealed class ScriptPause(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null) : ScriptCommand<ScriptPause.Arguments>(workspace, runner, player)
 {
-    protected override CommandResult Execute(NoArguments arguments)
+    protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(Player.Pause(Playing));
+        return Answer(arguments.Name, arguments.All, Player.Pause);
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Which one, by the name that script-status shows. Left out, the only one that is running.")]
+        public string? Name { get; init; }
+
+        [Parameter("All of them in one go, instead of one.")]
+        public bool All { get; init; }
     }
 }
 
@@ -156,23 +171,38 @@ public sealed class ScriptPlay(LevelWorkspace? workspace = null, IScriptRunner? 
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(Player.Play(Playing, arguments.Speed));
+        return Answer(arguments.Name, arguments.All, run => Player.Play(run, arguments.Speed));
     }
 
     public sealed class Arguments
     {
         [Parameter("1 is the speed of the clock, 0 as fast as possible. Left out, it stays as it is.", Minimum = 0, Maximum = 1000000)]
         public double? Speed { get; init; }
+
+        [Parameter("Which one, by the name that script-status shows. Left out, the only one that is running.")]
+        public string? Name { get; init; }
+
+        [Parameter("All of them in one go, instead of one.")]
+        public bool All { get; init; }
     }
 }
 
 [Command("script-change", "Reads the file of the running script again. The new rules count from the next moment, and everything else stays: the variables, the cells, the objects, the time. " +
                           "If the file has errors, the script goes on with the old rules and the answer says what is wrong.", Access = CommandAccess.Write)]
-public sealed class ScriptChange(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null) : ScriptCommand<NoArguments>(workspace, runner, player)
+public sealed class ScriptChange(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null) : ScriptCommand<ScriptChange.Arguments>(workspace, runner, player)
 {
-    protected override CommandResult Execute(NoArguments arguments)
+    protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(Runner.Change(Playing), true);
+        return Answer(arguments.Name, arguments.All, run => Runner.Change(run), true);
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Which one, by the name that script-status shows. Left out, the only one that is running.")]
+        public string? Name { get; init; }
+
+        [Parameter("All of them in one go, instead of one.")]
+        public bool All { get; init; }
     }
 }
 
@@ -181,13 +211,19 @@ public sealed class ScriptRestart(LevelWorkspace? workspace = null, IScriptRunne
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(Player.Restart(Playing, arguments.Seed), true);
+        return Answer(arguments.Name, arguments.All, run => Player.Restart(run, arguments.Seed), true);
     }
 
     public sealed class Arguments
     {
         [Parameter("Another seed. Left out, it stays the same one.")]
         public long? Seed { get; init; }
+
+        [Parameter("Which one, by the name that script-status shows. Left out, the only one that is running.")]
+        public string? Name { get; init; }
+
+        [Parameter("All of them in one go, instead of one.")]
+        public bool All { get; init; }
     }
 }
 
@@ -196,28 +232,37 @@ public sealed class ScriptStop(LevelWorkspace? workspace = null, IScriptRunner? 
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(Player.Stop(Playing, !arguments.Undo));
+        return Answer(arguments.Name, arguments.All, run => Player.Stop(run, !arguments.Undo));
     }
 
     public sealed class Arguments
     {
         [Parameter("Put the level back to how it was before instead.")]
         public bool Undo { get; init; }
+
+        [Parameter("Which one, by the name that script-status shows. Left out, the only one that is running.")]
+        public string? Name { get; init; }
+
+        [Parameter("All of them in one go, instead of one.")]
+        public bool All { get; init; }
     }
 }
 
-[Command("script-status", "Shows how the script of the open level is doing, and what its variables are now.", Access = CommandAccess.Read)]
+[Command("script-status", "Shows how the scripts of the open level are doing, and what their variables are now.", Access = CommandAccess.Read)]
 [CommandThread(CommandThread.Caller)] // It may wait, and the main thread has to show meanwhile what happens.
 public sealed class ScriptStatus(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null) : ScriptCommand<ScriptStatus.Arguments>(workspace, runner, player)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(arguments.Wait > 0 ? Player.Wait(Playing, TimeSpan.FromSeconds(arguments.Wait)) : Player.GetStatus(Playing)!);
+        return arguments.Wait > 0 ? Answer(Player.Wait(Playing(arguments.Name), TimeSpan.FromSeconds(arguments.Wait))) : AnswerAll(arguments.Name);
     }
 
     public sealed class Arguments
     {
         [Parameter("Wait up to this many seconds until the script is paused or has ended.", Minimum = 0, Maximum = 600)]
         public double Wait { get; init; }
+
+        [Parameter("Which one, by the name that script-status shows. Left out, all of them. To wait, one is needed when several play.")]
+        public string? Name { get; init; }
     }
 }
