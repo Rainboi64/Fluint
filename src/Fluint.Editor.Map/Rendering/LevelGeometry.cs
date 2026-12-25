@@ -192,7 +192,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         (Bounds, SolidBounds) = (null, null);
         var moving = scene.Moving.ToHashSet();
         // First what stands still, and then what moves, so that only the second has to be done again.
-        foreach (var item in scene.Objects.Where(item => item is { HasGeometry: true, IsHidden: false } && !moving.Contains(item)))
+        foreach (var item in scene.Shown.Where(item => item is { HasGeometry: true, IsHidden: false } && !moving.Contains(item)))
         {
             Include(item);
         }
@@ -226,7 +226,7 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
     {
         var changed = 0;
         _present.Clear();
-        foreach (var item in scene.Objects)
+        foreach (var item in scene.Shown)
         {
             if (item is not { HasGeometry: true, IsHidden: false, Shape: not null })
             {

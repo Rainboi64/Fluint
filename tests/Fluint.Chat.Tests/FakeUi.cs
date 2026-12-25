@@ -7,6 +7,7 @@
 using System.Numerics;
 using System.Text.Json;
 using Fluint.Layer.UI;
+using Fluint.Layer.UI.Nodes;
 using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Chat.Tests;
@@ -203,6 +204,11 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
     }
 
     public PanelDrop? Accept(Func<PanelDrop, DropAnswer?> ask)
+    {
+        throw new NotSupportedException();
+    }
+
+    public IReadOnlyList<NodeAction> Nodes(string id, NodeGraph graph, NodeView view, NodeLive? live = null)
     {
         throw new NotSupportedException();
     }

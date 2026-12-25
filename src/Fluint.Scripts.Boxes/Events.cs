@@ -21,40 +21,85 @@ public sealed class Events : IScriptBoxes
     // As often as time in a run can tell apart.
     private const double Shortest = 0.000001;
 
-    [ScriptEvent("start", "Once, when the script starts.")]
+    [ScriptEvent("start", "Once, when the script starts.", Title = "At the start")]
     public static double? Start(ScriptClock clock)
     {
         return clock.Once;
     }
 
-    [ScriptEvent("beat", "Again and again.", Repeats = true)]
-    public static double? Beat(ScriptClock clock, [Value(Seconds, Min = 0)] double every = 0)
+    [ScriptEvent("beat", "Again and again.", Repeats = true, Title = "Each beat")]
+    public static double? Beat(ScriptClock clock, [Value(Seconds, Min = 0, Unit = "s")] double every = 0)
     {
         return Again(clock, every);
     }
 
-    [ScriptEvent("every-cell-at-start", "Once for every cell of the grid, when the script starts.", Each = ScriptEach.Cell)]
+    [ScriptEvent("every-cell-at-start", "Once for every cell of the grid, when the script starts.", Each = ScriptEach.Cell, Title = "Every cell, at the start")]
     public static double? EveryCellAtStart(ScriptClock clock)
     {
         return clock.Once;
     }
 
-    [ScriptEvent("every-cell", "Again and again for every cell of the grid. All of them see what was before, and change together.", Each = ScriptEach.Cell, Repeats = true)]
-    public static double? EveryCell(ScriptClock clock, [Value(Seconds, Min = 0)] double every = 0)
+    [ScriptEvent("every-cell", "Again and again for every cell of the grid. All of them see what was before, and change together.", Each = ScriptEach.Cell, Repeats = true, Title = "Every cell, each beat")]
+    public static double? EveryCell(ScriptClock clock, [Value(Seconds, Min = 0, Unit = "s")] double every = 0)
     {
         return Again(clock, every);
     }
 
-    [ScriptEvent("every-block-at-start", "Once for every object of the level, when the script starts.", Each = ScriptEach.Block)]
+    [ScriptEvent("every-block-at-start", "Once for every object of the level, when the script starts.", Each = ScriptEach.Block, Title = "Every block, at the start")]
     public static double? EveryBlockAtStart(ScriptClock clock)
     {
         return clock.Once;
     }
 
-    [ScriptEvent("every-block", "Again and again for every object of the level. All of them see what was before, and change together.", Each = ScriptEach.Block, Repeats = true)]
-    public static double? EveryBlock(ScriptClock clock, [Value(Seconds, Min = 0)] double every = 0)
+    [ScriptEvent("every-block", "Again and again for every object of the level. All of them see what was before, and change together.", Each = ScriptEach.Block, Repeats = true, Title = "Every block, each beat")]
+    public static double? EveryBlock(ScriptClock clock, [Value(Seconds, Min = 0, Unit = "s")] double every = 0)
     {
         return Again(clock, every);
+    }
+
+    [ScriptEvent("when", "When something becomes true that was not. It looks before every beat.", When = ScriptWhen.Change, Repeats = true)]
+    public static bool When([Value("What has to be so: a wire from a comparison, for example.")] bool @is)
+    {
+        return @is;
+    }
+
+    [ScriptEvent("after", "At the end of every moment in which the script did something. It sees what is new.", When = ScriptWhen.After, Repeats = true)]
+    public static bool After()
+    {
+        return true;
+    }
+
+    [ScriptEvent("told", "When a script says something, see \"tell\".", When = ScriptWhen.Signal, On = ScriptSignal.Told, Repeats = true, Gives = nameof(NewsOf))]
+    public static bool Told(ScriptSignal signal, [Value("Which message. Empty for every one.")] string message = "")
+    {
+        return message.Length == 0 || message == signal.Text;
+    }
+
+    [ScriptEvent("touched", "When something touches the object that the script is on. It needs a module that notices.", When = ScriptWhen.Signal, On = ScriptSignal.Touched, Repeats = true, Gives = nameof(TouchOf))]
+    public static bool Touched(ScriptSignal signal, [Value("Only when it hits at least this hard, in metres in a second.", Min = 0)] double hard = 0)
+    {
+        return signal.Number >= hard;
+    }
+
+    [ScriptEvent("held", "Again and again while the script is held as a brush.", When = ScriptWhen.Signal, On = ScriptSignal.Held, Repeats = true, Gives = nameof(BrushOf))]
+    public static bool Held(ScriptSignal signal)
+    {
+        return true;
+    }
+
+    public static (ScriptBlock From, string Message, double Number) NewsOf(IScript script)
+    {
+        return script.Signal is { } news ? (news.From, news.Text, news.Number) : default;
+    }
+
+    public static (ScriptBlock From, Pose Place, double Hard) TouchOf(IScript script)
+    {
+        return script.Signal is { } news ? (news.From, news.Place, news.Number) : default;
+    }
+
+    public static (Pose Place, double Size, double Strength) BrushOf(IScript script)
+    {
+        return script.Signal is { } news ? (news.Place, news.Size, news.Number) : default;
     }
 
     [ScriptEvent("grow-from-point", "Grows a living thing from one point. The place is on what it grows on, and upright.", Grows = [StrokeKind.Point], Gives = nameof(PlaceOf))]

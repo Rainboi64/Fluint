@@ -24,7 +24,7 @@ public sealed class MachineStatus(LevelWorkspace? workspace = null, IMachines? m
     }
 }
 
-[Command("machine-play", "Lets the level run, in time with the clock: the machines move, and what is loose falls. This never changes the level; machine-stop puts everything back.", Access = CommandAccess.Write)]
+[Command("machine-play", "Lets the level run, in time with the clock: the machines move, what is loose falls, and the scripts on objects run. This never changes the level; machine-stop puts everything back.", Access = CommandAccess.Write)]
 public sealed class MachinePlay(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<NoArguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(NoArguments arguments)
@@ -34,7 +34,7 @@ public sealed class MachinePlay(LevelWorkspace? workspace = null, IMachines? mac
     }
 }
 
-[Command("machine-pause", "Lets the machines and all loose things stand still where they are. machine-play goes on from there.", Access = CommandAccess.Write)]
+[Command("machine-pause", "Lets the machines, all loose things and the scripts on objects stand still where they are. machine-play goes on from there.", Access = CommandAccess.Write)]
 public sealed class MachinePause(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<NoArguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(NoArguments arguments)
@@ -55,7 +55,7 @@ public sealed class MachineStop(LevelWorkspace? workspace = null, IMachines? mac
     }
 }
 
-[Command("machine-run", "Runs the machines and the loose things to an exact time, as fast as the computer can, and pauses there. An earlier time begins from the start. The same time always gives the same result.", Access = CommandAccess.Write)]
+[Command("machine-run", "Runs the machines, the loose things and the scripts on objects to an exact time, as fast as the computer can, and pauses there. An earlier time begins from the start. The same time always gives the same result.", Access = CommandAccess.Write)]
 public sealed class MachineRunTo(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<MachineRunTo.Arguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(Arguments arguments)

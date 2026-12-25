@@ -218,7 +218,7 @@ public sealed class SceneObject
     internal bool Update(LevelObjectKind kind, Solid? solid, Pose pose, ISolidTriangulator triangulator, bool hasDirection = false)
     {
         // Solids never change after they were created, so the same reference means the same shape.
-        if (Version > 0 && kind == Kind && ReferenceEquals(solid, _solid) && pose == _pose && hasDirection == _hasDirection)
+        if (Version > 0 && kind == Kind && ReferenceEquals(solid, _solid) && pose == _pose && hasDirection == _hasDirection && !ReferenceEquals(_copied, SceneShape.Nothing))
         {
             return false;
         }

@@ -16,7 +16,7 @@ using Fluint.Layer.Scripts;
 namespace Fluint.Scripts.Engine;
 
 /// <summary>A script to be played on a level, with the others that it uses as they were read.</summary>
-internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFlowScheduler scheduler, string path, string label, ScriptDocument script, bool isUnsaved) : IFlowSource
+internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFlowScheduler scheduler, string path, string label, ScriptDocument script, bool isUnsaved, ScriptTracer? tracer = null) : IFlowSource
 {
     private readonly Dictionary<string, ScriptDocument> _inside = new(StringComparer.Ordinal);
 
@@ -30,9 +30,31 @@ internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFl
 
     public bool IsUnsaved => isUnsaved;
 
+    /// <summary>For whoever looks at the run. New rules for the same run have the same one.</summary>
+    public ScriptTracer Tracer { get; } = tracer ?? new ScriptTracer();
+
     public FlowGridInfo? Grid { get; } = script.Grid is { } grid ? grid with { Layers = Checking.LayersOf(script) } : null;
 
     public IModule Owner => owner;
+
+    /// <summary>Every path of one that is written in it, in a box or as the first value of a variable.</summary>
+    public IReadOnlyList<string> Prefabs => PrefabsIn(_inside.Values.Prepend(script));
+
+    /// <summary>The same for the values of settings.</summary>
+    public static IEnumerable<string> PrefabsAmong(PropertyMap settings)
+    {
+        return settings.Select(setting => ScriptTypes.Read(ScriptTypes.Text, setting.Value) as string ?? "").Where(text => text.EndsWith(LevelFiles.PrefabExtension, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static IReadOnlyList<string> PrefabsIn(IEnumerable<ScriptDocument> scripts)
+    {
+        return
+        [
+            .. scripts.SelectMany(one => one.Boxes.SelectMany(box => box.Set.Select(set => set.Value)).Concat(one.Variables.Select(variable => variable.Default ?? "")))
+                .Where(json => json.Length > 2 && json[0] == '"' && json[^1] == '"').Select(json => ScriptTypes.Read(ScriptTypes.Text, json) as string ?? "")
+                .Where(text => text.EndsWith(LevelFiles.PrefabExtension, StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.Ordinal)
+        ];
+    }
 
     public IFlowProgram? Prepare(FlowLimits limits, out IReadOnlyList<FlowProblem> problems)
     {
@@ -54,6 +76,12 @@ internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFl
             return null;
         }
 
+        if (program.Script.NeedsObject is { } box)
+        {
+            problems = [new FlowProblem(box, "It does not say which block, and this script runs on the level itself and not on an object.", "Lead a wire there, use an event for every block, or put the script on an object with the operation add_script of level-edit."), .. problems];
+            return null;
+        }
+
         return program.Events.FirstOrDefault(one => one.Event.Grows.Length > 0) is { } grows
             ? throw new LevelEditException("script_grows", $"\"{path}\" grows a living thing, because it has the event \"{grows.Event.Name}\". It does not run on a level.",
                 "Put one into the level with the operation grow of level-edit.")
@@ -67,6 +95,6 @@ internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFl
 
     public IFlowSimulation Simulate(FlowSimulationStart start)
     {
-        return new ScriptSimulation(start.World, start.Grid, start.Seed, start.Settings, start.Limits, scheduler, start.Cores, start.Stopping);
+        return new ScriptSimulation(start.World, start.Grid, start.Seed, start.Settings, start.Limits, scheduler, start.Cores, start.Stopping) { Tracer = Tracer };
     }
 }

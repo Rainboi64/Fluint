@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Machines;
 
@@ -108,6 +109,13 @@ public sealed record MovingPart(StableId Id, IReadOnlyList<Entity> Objects, bool
     }
 }
 
+/// <summary>Two things have begun to touch. One of them at least is loose.</summary>
+/// <param name="One">An object or a group of the level.</param>
+/// <param name="Other">The other one.</param>
+/// <param name="Place">Where, in the world.</param>
+/// <param name="Speed">How fast they came together, in metres per second.</param>
+public readonly record struct Touch(StableId One, StableId Other, Vector3 Place, double Speed);
+
 /// <summary>What a joint does at the moment. All in radians, metres and steps, in the direction of the joint's axis.</summary>
 /// <param name="Value">How far it has turned or moved since the machine stood still. A hinge keeps counting after a whole turn.</param>
 /// <param name="Around">For gears and cables: how far the line between the two has turned, which also keeps counting.</param>
@@ -142,7 +150,11 @@ public sealed class LevelMotion
     /// <summary>In so many equal parts a step is calculated where things push each other.</summary>
     public const int PartsOfStep = 4;
 
+    private readonly HashSet<Entity> _covered = [];
     private readonly Dictionary<Entity, MovingPart> _partOf = [];
+    private readonly SortedDictionary<int, StageThing> _things = [];
+
+    private List<Touch> _touches = [], _touchesBefore = [];
 
     // The versions of all parts together, when they were shown last.
     private long _moved;
@@ -202,6 +214,31 @@ public sealed class LevelMotion
         private set;
     }
 
+    /// <summary>What is only there while the level runs, by number. See <see cref="StageThing" />.</summary>
+    public IReadOnlyCollection<StageThing> Things => _things.Values;
+
+    /// <summary>Whether anybody wants to know about <see cref="Touches" />. Nobody has to notice them otherwise.</summary>
+    public bool AreTouchesWanted
+    {
+        get;
+        set;
+    }
+
+    /// <summary>What began to touch in the last step that was made, always in the same order.</summary>
+    public IReadOnlyList<Touch> Touches => _touchesBefore;
+
+    /// <summary>Says that two things have begun to touch. Only for the mover that calculates it.</summary>
+    public void Add(in Touch touch)
+    {
+        _touches.Add(touch);
+    }
+
+    /// <summary>Whether an object of the level is not to be seen now, because it is gone or things are there in its place.</summary>
+    public bool IsCovered(Entity entity)
+    {
+        return _covered.Contains(entity);
+    }
+
     /// <summary>The part that an object moves with, or null.</summary>
     public MovingPart? PartOf(Entity entity)
     {
@@ -217,7 +254,7 @@ public sealed class LevelMotion
     /// <summary>Begins with all parts where they are in the level.</summary>
     public void Begin(IReadOnlyList<MovingPart> parts)
     {
-        _partOf.Clear();
+        Clear();
         foreach (var part in parts)
         {
             foreach (var entity in part.Objects)
@@ -232,6 +269,53 @@ public sealed class LevelMotion
         PartsVersion++;
     }
 
+    /// <summary>Adds a part that nobody knew at the beginning would move.</summary>
+    public void Add(MovingPart part)
+    {
+        foreach (var entity in part.Objects)
+        {
+            _partOf[entity] = part;
+        }
+
+        Parts = [.. Parts, part];
+        PartsVersion++;
+    }
+
+    /// <summary>Puts a thing there, in place of the one with the same number.</summary>
+    public void Put(StageThing thing)
+    {
+        _things[thing.Number] = thing;
+        PartsVersion++;
+    }
+
+    /// <summary>Takes a thing away.</summary>
+    public void Take(int number)
+    {
+        if (_things.Remove(number))
+        {
+            PartsVersion++;
+        }
+    }
+
+    /// <summary>An object of the level is not to be seen until the level stops, or is there again.</summary>
+    public void Cover(Entity entity, bool isCovered = true)
+    {
+        if (isCovered ? _covered.Add(entity) : _covered.Remove(entity))
+        {
+            PartsVersion++;
+        }
+    }
+
+    private void Clear()
+    {
+        _partOf.Clear();
+        _covered.Clear();
+        _things.Clear();
+        _touches.Clear();
+        _touchesBefore.Clear();
+        AreTouchesWanted = false;
+    }
+
     /// <summary>What each joint does now. Only for the mover that has joints.</summary>
     public void SetJoints(IReadOnlyDictionary<StableId, JointState> joints)
     {
@@ -241,6 +325,8 @@ public sealed class LevelMotion
     /// <summary>Called before each step: from here on <see cref="MovingPart.Before" /> is where everything is now.</summary>
     public void BeginStep()
     {
+        (_touches, _touchesBefore) = (_touchesBefore, _touches);
+        _touches.Clear();
         foreach (var part in Parts)
         {
             // What is loose knows its speed, and says where it is only after the last of several steps.
@@ -260,6 +346,11 @@ public sealed class LevelMotion
         foreach (var part in Parts)
         {
             moved += part.Version;
+        }
+
+        foreach (var thing in _things.Values)
+        {
+            moved += thing.Version;
         }
 
         if (moved != _moved)
@@ -287,7 +378,7 @@ public sealed class LevelMotion
             return;
         }
 
-        _partOf.Clear();
+        Clear();
         (Parts, Joints, Step, State) = ([], new Dictionary<StableId, JointState>(), 0, MotionState.Stopped);
         Version++;
         PartsVersion++;

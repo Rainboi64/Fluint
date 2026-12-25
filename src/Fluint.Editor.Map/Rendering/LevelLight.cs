@@ -61,7 +61,7 @@ internal sealed class LevelLight : IDisposable
     private ISwapChain? _lampMap;
     private LevelLighting _lighting = LevelLighting.Default;
     private int _lampRows, _shadesOf = -1;
-    private (LevelDocument? Document, int Version) _of;
+    private (LevelDocument? Document, int Version, int Motions) _of;
 
     public LevelLight(IGraphicsFactory factory, LevelGeometry geometry, LookPipelines pipelines, ILevelLights? lights)
     {
@@ -88,10 +88,17 @@ internal sealed class LevelLight : IDisposable
     /// <summary>Follows the lights of the level, once per frame.</summary>
     public void Update(MapScene scene)
     {
-        if (_lights != null && scene.Document is { } document && _of != (document, scene.Version))
+        if (_lights == null || scene.Document is not { } document)
         {
-            _of = (document, scene.Version);
+            return;
+        }
+
+        // What only moves can carry a light along, but it cannot bring one into a level that has none.
+        var of = (document, scene.Version, _lighting.HasOwnSun || _lighting.Lamps.Count > 0 ? scene.Motions : 0);
+        if (_of != of)
+        {
             _lighting = _lights.Of(document);
+            _of = (document, scene.Version, _lighting.HasOwnSun || _lighting.Lamps.Count > 0 ? scene.Motions : 0);
         }
     }
 

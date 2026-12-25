@@ -689,6 +689,18 @@ internal sealed class Dynamics
         AddOpen(open, 1, Speeds);
         AddOpen(open, 1, SpeedChange);
         AddOpen(open, time / 2, _mechanism.Values);
+        // What stood still and still does has not moved. The last digits of falling and being pushed back would add up in hours.
+        const double still = 1e-10;
+        for (var i = 0; i < _ways; i++)
+        {
+            if (!(Math.Abs(_startSpeeds[i]) < still && Math.Abs(Speeds[i]) < still))
+            {
+                return;
+            }
+        }
+
+        _start.CopyTo(_mechanism.Values, 0);
+        Array.Clear(Speeds);
     }
 
     /// <summary>Notes a push from outside on a link, for the loads.</summary>

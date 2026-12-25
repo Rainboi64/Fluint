@@ -30,6 +30,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
     private readonly HashSet<(string, string)> _said = [];
     private readonly Dictionary<string, Unit?> _units = new(StringComparer.Ordinal);
     private readonly List<CheckedVariable> _variables = [];
+    private string? _needsObject;
     private int _boxes;
 
     public CheckedScript? Run(out IReadOnlyList<FlowProblem> problems)
@@ -91,9 +92,35 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
         return HasErrors ? null : new CheckedScript
         {
-            Path = path, Beat = script.Beat, Grid = script.Grid is { } grid ? grid with { Layers = LayersOf(_variables) } : null, Variables = [.. _variables], Functions = functions,
+            NeedsObject = _needsObject, Path = path, Beat = script.Beat, Grid = script.Grid is { } grid ? grid with { Layers = LayersOf(_variables) } : null, Variables = [.. _variables], Functions = functions,
             Events = [.. events.OrderBy(one => one.Name, StringComparer.Ordinal)], Surface = surface
         };
+    }
+
+    /// <summary>The pins of all boxes of the script that are known, after <see cref="Run" />, also when there are mistakes.</summary>
+    public Dictionary<string, ScriptBoxPins> Pins()
+    {
+        var pins = new Dictionary<string, ScriptBoxPins>(StringComparer.Ordinal);
+        if (!_units.TryGetValue(path, out var unit) || unit == null)
+        {
+            return pins;
+        }
+
+        foreach (var box in unit.Groups.Values.SelectMany(group => group.Values).Where(box => box.IsKnown))
+        {
+            pins[box.Label] = new ScriptBoxPins([.. box.Inputs.Select(input => input with { Type = NameOf(input.Type, box.Any), Choices = input.Choices?.ToArray() })],
+                [.. box.Outputs.Select(output => output with { Type = NameOf(output.Type, box.Any) })], [.. box.Then], box.Acts)
+            {
+                Begins = box.Kind is CheckedKind.Event or CheckedKind.Function, Title = box.Method?.Info.Title, About = box.Method?.Info.About ?? ScriptOperations.Find(box.Box.Kind)?.About ?? ScriptSurfaces.Boxes.FirstOrDefault(known => known.Name == box.Box.Kind)?.About ?? ""
+            };
+        }
+
+        return pins;
+    }
+
+    private static string NameOf(string type, ScriptType? any)
+    {
+        return any == null || type is not (ScriptInput.Any or ScriptInput.ListOfAny) ? type : TypeOf(type, any).Name;
     }
 
     // A surface that is the same everywhere does not need to know where it is.
@@ -348,7 +375,9 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         }
 
         unit.IsLookedAt = true;
-        foreach (var box in unit.Script.Boxes)
+        // Only the functions of another script are used. What it does by itself has nothing to do with this one.
+        var boxes = unit.Script.Boxes.Where(box => unit.Prefix.Length == 0 || box.In.Length > 0).ToList();
+        foreach (var box in boxes)
         {
             var one = new BoxState(unit, box);
             if (box.In.Length > 0 && unit.Script.Functions.All(function => function.Name != box.In))
@@ -360,7 +389,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             Recognize(one);
         }
 
-        _boxes += unit.Script.Boxes.Length;
+        _boxes += boxes.Count;
         foreach (var box in unit.Groups.Values.SelectMany(group => group.Values).ToList())
         {
             FindWires(box);
@@ -533,7 +562,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
                 continue;
             }
 
-            var output = wire.Output.Length == 0 && source.Outputs.Length == 1 ? 0 : Array.FindIndex([.. source.Outputs], pin => pin.Name == wire.Output);
+            var output = wire.Output.Length == 0 && (source.Method?.MainOutput ?? (source.Outputs.Length == 1 ? 0 : -1)) is >= 0 and var main ? main : Array.FindIndex([.. source.Outputs], pin => pin.Name == wire.Output);
             if (output < 0)
             {
                 Say(box.Label, wire.Output.Length == 0 ? $"A wire comes from \"{wire.Box}\", but it does not say from which output." : $"\"{wire.Box}\" has no output \"{wire.Output}\".",
@@ -766,7 +795,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             return null;
         }
 
-        return type == ScriptTypes.Cell || type == ScriptTypes.Block ? state with { IsOwn = true, CanBeNone = input.CanBeNone }
+        return (type == ScriptTypes.Cell || type == ScriptTypes.Block) && !input.IsNoneWithoutWire ? state with { IsOwn = true, CanBeNone = input.CanBeNone }
             : box.Operation is ScriptOperation.AllOf or ScriptOperation.AnyOf && box.Kind == CheckedKind.Operation ? null : state with { Typed = type.Nothing };
     }
 
@@ -985,7 +1014,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         var index = body.Boxes.Select((one, i) => (one.Name, i)).ToDictionary(pair => pair.Name, pair => pair.i);
         var states = box.Unit.In("").Values.Where(state => index.ContainsKey(state.Box.Name)).ToDictionary(state => state, state => index[state.Box.Name]);
         var mark = box.Method!.Event!;
-        return new CheckedEvent(box.Box.Name, mark.Each, box.Method.Method, box.Method.Gives, body) { Grows = [.. mark.Grows], Repeats = mark.Repeats, When = InputsOf(box, states) };
+        return new CheckedEvent(box.Box.Name, mark.Each, box.Method.Method, box.Method.Gives, body) { Grows = [.. mark.Grows], Repeats = mark.Repeats, When = mark.When, On = mark.On, Needs = InputsOf(box, states) };
     }
 
     private void SayWhatNeverRuns(Unit unit)
@@ -1002,8 +1031,14 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
     private void Follow(CheckedEvent one, ImmutableArray<CheckedFunction> functions)
     {
-        foreach (var input in one.When.Where(input => IsOwn(input.Value)))
+        foreach (var input in one.Needs.Where(input => IsOwn(input.Value)))
         {
+            if (input.Value.Type == ScriptTypes.Block)
+            {
+                _needsObject ??= one.Name;
+                continue;
+            }
+
             Say(one.Name, $"The input \"{input.Name}\" has nothing.");
         }
 
@@ -1070,6 +1105,12 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         {
             if (IsOwn(input.Value) && one.Each != (input.Value.Type == ScriptTypes.Cell ? ScriptEach.Cell : ScriptEach.Block))
             {
+                if (input.Value.Type == ScriptTypes.Block && one.Grows.IsEmpty)
+                {
+                    _needsObject ??= box.Label; // The object that the script is on.
+                    continue;
+                }
+
                 Say(box.Label, $"It does not say which {input.Value.Type}, and \"{one.Name}\" does not run for one.", $"Lead a wire to \"{input.Name}\", or use an event for every {input.Value.Type}.");
             }
         }

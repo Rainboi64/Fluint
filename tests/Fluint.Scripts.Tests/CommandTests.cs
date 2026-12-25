@@ -44,9 +44,10 @@ public sealed class CommandTests : IDisposable
     public void AgentsAreOfferedEveryScriptCommand()
     {
         var offered = _gateway.List(Ann).Select(command => command.Descriptor).Where(command => command.Name.StartsWith("script", StringComparison.Ordinal)).ToList();
-        Assert.Equal(["script-boxes", "script-change", "script-check", "script-pause", "script-play", "script-restart", "script-start", "script-status", "script-step", "script-stop"],
+        Assert.Equal(["script-boxes", "script-change", "script-check", "script-edit", "script-new", "script-objects", "script-open", "script-pause", "script-play",
+                "script-redo", "script-restart", "script-show", "script-start", "script-status", "script-step", "script-stop", "script-tell", "script-undo"],
             offered.Select(command => command.Name).Order(StringComparer.Ordinal));
-        Assert.Equal(["script-boxes", "script-check", "script-status"], offered.Where(command => command.Access == CommandAccess.Read).Select(command => command.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["script-boxes", "script-check", "script-objects", "script-show", "script-status"], offered.Where(command => command.Access == CommandAccess.Read).Select(command => command.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -68,6 +69,39 @@ public sealed class CommandTests : IDisposable
         Assert.Contains("\"red\"", _host.State());
         Do("level-history", new { @do = "undo" });
         Assert.Empty(_host.Level.Objects());
+    }
+
+    [Fact]
+    public void AnAgentPutsAScriptOnAnObject_PlaysTheLevel_AndTalksToIt()
+    {
+        Do("file-write", new { path = "scripts/hear.script", content = """
+            {"fluint_script":1}
+            {"variable":"Heard","type":"text"}
+            {"variable":"Loud","type":"number","setting":true,"default":1,"max":10}
+            {"name":"told","box":"told","then":"keep"}
+            {"name":"keep","box":"set:Heard","from":{"to":"told.message"}}
+            """ });
+        Do("level-edit", new { operations = JsonSerializer.Deserialize<JsonElement>("""
+            [{"op":"create_box","name":"a","min":[0,0,0],"max":[1,1,1]},{"op":"create_box","name":"b","min":[2,0,0],"max":[3,1,1]},
+             {"op":"add_script","objects":["a","b"],"script":"hear"},{"op":"set_script","objects":["b"],"script":"hear","set":{"Loud":3}}]
+            """) });
+        Assert.Contains("Nobody listens", Call("script-tell", new { message = "hello" }).Message);
+        var scripts = Do("script-objects").GetProperty("scripts");
+        Assert.Equal(2, scripts.GetArrayLength());
+        Assert.Equal(3, scripts[1].GetProperty("settings").GetProperty("Loud").GetInt32());
+
+        Do("machine-run", new { to = 0.1 });
+        Do("script-tell", new { message = "hello", to = "b" });
+        Assert.Contains("nobody", Call("script-tell", new { message = "hello", to = "nobody" }).Message);
+        Do("machine-run", new { to = 0.2 });
+        Assert.Contains("hello", Call("script-objects").Message);
+        Assert.Single(_host.Packet.GetSingleton<Fluint.Layer.Scripts.ILevelScripts>().Inspect(_host.Level).Actors, actor => actor.Variables.Any(variable => variable.Value == "\"hello\""));
+
+        // A file that is used cannot go without a word, and a broken one is found by the check of the level.
+        Assert.Contains("hear", Call("file-delete", new { path = "scripts/hear.script" }).Message);
+        Assert.Equal(CommandStatus.Success, Call("machine-stop").Status);
+        Do("file-write", new { path = "scripts/hear.script", content = "nonsense", overwrite = true });
+        Assert.Contains("hear.script", Do("level-check").ToString());
     }
 
     [Fact]

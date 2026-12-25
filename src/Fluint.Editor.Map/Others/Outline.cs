@@ -26,7 +26,7 @@ internal readonly record struct Outline(Vector3[] Points, (int From, int To)[] E
     /// <summary>Around these objects, and around everything in those that are groups.</summary>
     public static IReadOnlyList<Outline> Of(MapScene scene, HashSet<StableId> ids)
     {
-        var items = scene.Objects.Where(item => item is { HasGeometry: true, IsHidden: false } && scene.IsIn(item, ids)).ToList();
+        var items = scene.Shown.Where(item => item is { HasGeometry: true, IsHidden: false } && scene.IsIn(item, ids)).ToList();
         if (items.Sum(item => item.Shape == null ? item.Edges.Length : BoxEdges.Length) > MostLines)
         {
             return [new Outline(items.Select(item => item.DrawnBounds).Aggregate((all, one) => all.Union(one)).Corners(), BoxEdges)];

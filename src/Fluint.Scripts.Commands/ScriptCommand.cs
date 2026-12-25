@@ -20,9 +20,16 @@ namespace Fluint.Scripts.Commands;
 /// <summary>What the script commands share: the level they work on, and how answers and errors look.</summary>
 public abstract class ScriptCommand<TArguments>(LevelWorkspace? workspace, IScriptRunner? runner, IFlowPlayer? player) : Command<TArguments> where TArguments : class
 {
-    protected IScriptRunner Runner => runner ?? throw new LevelEditException("not_loaded", $"This needs {nameof(IScriptRunner)}, which no loaded module provides.");
+    protected IScriptRunner Runner => runner ?? throw Missing(nameof(IScriptRunner));
 
-    protected IFlowPlayer Player => player ?? throw new LevelEditException("not_loaded", $"This needs {nameof(IFlowPlayer)}, which no loaded module provides.");
+    protected IFlowPlayer Player => player ?? throw Missing(nameof(IFlowPlayer));
+
+    protected static LevelEditException Missing(string contract)
+    {
+        return new LevelEditException("not_loaded", $"This needs {contract}, which no loaded module provides.");
+    }
+
+    protected LevelWorkspace? Workspace => workspace;
 
     protected LevelDocument Level => workspace?.Current ?? throw new LevelEditException("no_level", "No level is open.", "Use level-new or level-open first.");
 

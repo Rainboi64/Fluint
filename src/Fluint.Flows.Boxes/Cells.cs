@@ -186,54 +186,11 @@ public sealed class CellsToBlocks : FlowNode<CellsToBlocks.Options>
         }
 
         var shapes = new List<FlowShape>();
-        foreach (var first in values.Keys.Order().ToList())
+        foreach (var box in grid.TakeBoxes(values))
         {
-            if (!values.TryGetValue(first, out var value))
-            {
-                continue; // It is part of a block already.
-            }
-
-            // As far east as it goes, then this whole row as far south, then the whole floor as far up.
-            var (x, y, z) = grid.CoordinatesOf(first);
-            var (east, south, up) = (1, 1, 1);
-            while (x + east < grid.East && Has(east, 0, 0, 1, 1, 1))
-            {
-                east++;
-            }
-
-            while (z + south < grid.South && Has(0, 0, south, east, 1, 1))
-            {
-                south++;
-            }
-
-            while (y + up < grid.Up && Has(0, up, 0, east, 1, south))
-            {
-                up++;
-            }
-
-            for (var cell = 0; cell < east * south * up; cell++)
-            {
-                values.Remove(grid.IdOf(x + cell % east, y + cell / (east * south), z + cell / east % south));
-            }
-
-            var height = settings.Height > 0 && grid.Up == 1 ? settings.Height : up * grid.CellSize;
-            var size = new Vector3(east * grid.CellSize, (float)height, south * grid.CellSize);
-            var corner = grid.At + new Vector3(x, y, z) * grid.CellSize;
-            shapes.Add(new FlowShape(new FlowPose(corner + size * 0.5f, 0), size, settings.Material.Replace("{value}", FormattableString.Invariant($"{value}")), settings.Class));
-
-            bool Has(int fromEast, int fromUp, int fromSouth, int sizeEast, int sizeUp, int sizeSouth)
-            {
-                for (var i = 0; i < sizeEast * sizeUp * sizeSouth; i++)
-                {
-                    var cell = grid.IdOf(x + fromEast + i % sizeEast, y + fromUp + i / (sizeEast * sizeSouth), z + fromSouth + i / sizeEast % sizeSouth);
-                    if (!values.TryGetValue(cell, out var other) || other != value)
-                    {
-                        return false;
-                    }
-                }
-
-                return true;
-            }
+            var height = settings.Height > 0 && grid.Up == 1 ? settings.Height : box.Up * grid.CellSize;
+            var size = new Vector3(box.East * grid.CellSize, (float)height, box.South * grid.CellSize);
+            shapes.Add(new FlowShape(new FlowPose(box.Corner + size * 0.5f, 0), size, settings.Material.Replace("{value}", FormattableString.Invariant($"{box.Value}")), settings.Class));
         }
 
         flow.Change.Show(shapes);

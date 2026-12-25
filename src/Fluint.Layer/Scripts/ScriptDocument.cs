@@ -60,7 +60,22 @@ public sealed record ScriptDocument
         get;
         init => field = [.. value.OrderBy(box => box.In, StringComparer.Ordinal).ThenBy(box => box.Name, StringComparer.Ordinal)];
     } = [];
+
+    /// <summary>Those outside of functions first.</summary>
+    public ImmutableArray<ScriptNote> Notes
+    {
+        get;
+        init => field = [.. value.OrderBy(note => note.In, StringComparer.Ordinal).ThenBy(note => note.Name, StringComparer.Ordinal)];
+    } = [];
 }
+
+/// <summary>A comment: a frame with a text, behind the boxes. It changes nothing in what the script does.</summary>
+/// <param name="Name">Unique among the comments and boxes of its function, or of those outside of functions.</param>
+/// <param name="In">The function it belongs to, or empty.</param>
+/// <param name="Text">What it says.</param>
+/// <param name="Position">Its upper left corner on the drawing.</param>
+/// <param name="Size">How large it is.</param>
+public sealed record ScriptNote(string Name, string In, string Text, Vector2 Position, Vector2 Size);
 
 /// <summary>Who has a variable of their own.</summary>
 public enum ScriptPer
@@ -165,6 +180,13 @@ public static class ScriptKinds
 
     /// <summary>What a surface looks like, which is the end of it.</summary>
     public const string Surface = "surface";
+
+    /// <summary>The name of the variable that a box reads or changes, or null.</summary>
+    public static string? VariableOf(string kind)
+    {
+        ArgumentNullException.ThrowIfNull(kind);
+        return new[] { Get, Set, Increase }.FirstOrDefault(start => kind.StartsWith(start, StringComparison.Ordinal)) is { } found ? kind[found.Length..] : null;
+    }
 }
 
 /// <summary>Where the scripts of a project are.</summary>
@@ -184,6 +206,13 @@ public static class ScriptFiles
     {
         name = name.Trim();
         return (name.Contains('/') ? "" : $"{Folder}/") + name + (IsScript(name) ? "" : Extension);
+    }
+
+    /// <summary>What <see cref="PathFor" /> makes the path of: <c>life</c> for <c>scripts/life.script</c>, and the path itself for one that is somewhere else.</summary>
+    public static string NameOf(string path)
+    {
+        var isInFolder = path.StartsWith(Folder + "/", StringComparison.Ordinal) && path.LastIndexOf('/') == Folder.Length && path.EndsWith(Extension, StringComparison.Ordinal);
+        return isInFolder ? path[(Folder.Length + 1)..^Extension.Length] : path;
     }
 
     public static IEnumerable<FileEntry> In(IVirtualFileSystem project, string folder = Folder)

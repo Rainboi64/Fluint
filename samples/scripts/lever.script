@@ -1,0 +1,19 @@
+{"fluint_script":1,"about":"Tips over when somebody or something comes near, and says \"on\" or \"off\" to all others. Its number says which lamps are meant.","beat":0.1}
+{"variable":"Line","type":"number","default":1,"setting":true,"about":"Only lamps with the same number listen."}
+{"variable":"Near","type":"number","default":1,"setting":true,"min":0.1,"max":100,"about":"How near somebody has to come, in metres."}
+{"variable":"On","type":"truth"}
+{"variable":"Who","type":"text","default":"person","setting":true,"about":"The class of those who can use it."}
+{"name":"comes","box":"when","from":{"is":"somebody"},"then":"flip","at":[330,60]}
+{"name":"flip","box":"set:On","from":{"to":"other"},"then":"tip","at":[480,60]}
+{"name":"itself","box":"own-block","at":[12,60]}
+{"name":"line","box":"get:Line","at":[760,340]}
+{"name":"message","box":"choose","from":{"is":"on"},"set":{"yes":"on","no":"off"},"at":[760,200]}
+{"name":"near","box":"get:Near","at":[12,130]}
+{"name":"on","box":"get:On","at":[330,200]}
+{"name":"other","box":"not","from":{"a":"on"},"at":[420,200]}
+{"name":"say","box":"tell","from":{"message":"message","number":"line"},"at":[900,60]}
+{"name":"side","box":"choose","from":{"is":"on"},"set":{"yes":60,"no":-60},"at":[480,270]}
+{"name":"somebody","box":"is-something-at","from":{"at":"itself","within":"near","class":"who"},"set":{"others":true},"at":[180,60]}
+{"name":"tip","box":"move-block","from":{"block":"itself","to":"tipped"},"then":"say","at":[620,60]}
+{"name":"tipped","box":"turn","from":{"from":"itself","tilt":"side"},"at":[620,200]}
+{"name":"who","box":"get:Who","at":[12,200]}

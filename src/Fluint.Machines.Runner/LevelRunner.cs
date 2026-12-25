@@ -12,6 +12,7 @@ using System.Runtime.CompilerServices;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Machines.Runner;
 
@@ -35,7 +36,12 @@ public sealed class LevelRunner(ModulePacket packet) : ILevelRunner
     {
         get
         {
-            var movers = new List<IMover>(2);
+            var movers = new List<IMover>(3);
+            if (packet.IsRegistered(typeof(ILevelScripts)))
+            {
+                movers.Add(packet.GetSingleton<ILevelScripts>());
+            }
+
             if (packet.IsRegistered(typeof(IMachines)))
             {
                 movers.Add(packet.GetSingleton<IMachines>());
@@ -146,8 +152,8 @@ public sealed class LevelRunner(ModulePacket packet) : ILevelRunner
             if (!canMove)
             {
                 throw HasJoints(document)
-                    ? new LevelEditException("nothing_moves", "Nothing drives this machine, and nothing in the level is loose.", "Give a hinge or a slider a motor (set_motor), or mark one of its parts as loose (set_loose), so that it moves by its weight.")
-                    : new LevelEditException("nothing_moves", "Nothing in this level would move.", "Mark something that should fall (set_loose), or join two parts and give the joint a motor (create_joint).");
+                    ? new LevelEditException("nothing_moves", "Nothing drives this machine, nothing in the level is loose, and no object has a script.", "Give a hinge or a slider a motor (set_motor), or mark one of its parts as loose (set_loose), so that it moves by its weight.")
+                    : new LevelEditException("nothing_moves", "Nothing in this level would move.", "Mark something that should fall (set_loose), join two parts and give the joint a motor (create_joint), or give something a script (add_script).");
             }
         }
         catch (LevelEditException) when (wasStopped)

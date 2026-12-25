@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using Fluint.Layer.Input;
 using Fluint.Layer.UI.Panels;
+using Fluint.UI.Base.Panels.Nodes;
 
 namespace Fluint.UI.Base.Panels;
 
@@ -82,6 +83,12 @@ internal sealed class PanelMemory
 
     /// <summary>The canvases with other controls on them, which the mouse has to find first.</summary>
     public HashSet<string> Covered
+    {
+        get;
+    } = new(StringComparer.Ordinal);
+
+    /// <summary>The drawings of boxes, by their ids.</summary>
+    public Dictionary<string, NodeBoard> Boards
     {
         get;
     } = new(StringComparer.Ordinal);

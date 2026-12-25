@@ -1,0 +1,28 @@
+//
+// IScriptHome.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using Fluint.Layer.Scripts;
+
+namespace Fluint.Scripts.Engine;
+
+/// <summary>What a script has around it when it is on an object of a level that plays. One that runs on the level itself has none.</summary>
+internal interface IScriptHome
+{
+    /// <summary>The object that it is on.</summary>
+    ScriptBlock Self
+    {
+        get;
+    }
+
+    /// <summary>What a joint does now, or null. Several may ask at once.</summary>
+    ScriptJoint? Joint(string name);
+
+    /// <summary>Sets the speed of a motor. Called when the moment is carried out.</summary>
+    void SetSpeed(string joint, double speed);
+
+    /// <summary>Passes something on to whom it is for. Called when the moment is carried out.</summary>
+    void Tell(ScriptSignal signal);
+}

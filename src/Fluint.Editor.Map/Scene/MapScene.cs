@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
@@ -37,6 +38,10 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     private readonly List<Follower> _moving = [];
     // The blocks among them. Two that look the same share a shape, however many machines there are.
     private Dictionary<(Solid? Solid, Pose Images), SceneShape> _movingShapes = [];
+    // Things that are made of the same pieces share a shape as well.
+    private readonly Dictionary<LevelPiece[], SceneShape> _thingShapes = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<(Vector3 Size, string Material), SceneShape> _boxShapes = [];
+    private readonly Dictionary<int, (StageThing Thing, SceneObject Item)> _things = [];
     private Dictionary<StableId, MaterialLook> _looks = [];
     private LevelDocument? _document;
     private List<SceneObject> _ordered = [];
@@ -65,13 +70,27 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     /// <summary>Goes up whenever something is somewhere else or looks different, for whatever reason.</summary>
     public int Changes => Version + Motions;
 
-    /// <summary>The objects that machines move while they run.</summary>
-    /// <summary>An object that is moved by a run, and which movement it was shown with last.</summary>
-    private sealed record Follower(SceneObject Item, MovingPart Part, Pose AtRest)
+    /// <summary>Something that is moved by a run, and which movement it was shown with last.</summary>
+    private sealed record Follower(SceneObject Item, MovingPart? Part, StageThing? Thing, Pose AtRest)
     {
-        public long Version;
+        public long Shown = Part?.Version ?? Thing!.Version;
+
+        public long Version => Part?.Version ?? Thing!.Version;
+
+        public Pose Now => Part?.Motion.Moved(AtRest) ?? Thing!.Pose;
     }
 
+    /// <summary>What is only there while the level runs, or looks different then. See <see cref="LevelMotion.Things" />.</summary>
+    public IReadOnlyList<SceneObject> Things
+    {
+        get;
+        private set;
+    } = [];
+
+    /// <summary>Everything that can be drawn: <see cref="Objects" /> and <see cref="Things" />.</summary>
+    public IEnumerable<SceneObject> Shown => Things.Count == 0 ? _ordered : _ordered.Concat(Things);
+
+    /// <summary>The objects that move while the level runs.</summary>
     public IEnumerable<SceneObject> Moving => _moving.Select(one => one.Item);
 
     /// <summary>Says whether a material is drawn with an image. Set by whoever draws; without it, nothing is.</summary>
@@ -128,6 +147,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             _revision = -1;
             _looks = [];
             _movingShapes = [];
+            _things.Clear();
             MaterialVersion++;
         }
 
@@ -180,10 +200,18 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             var (pose, part) = (document.PoseOf(entity), motion.PartOf(entity));
             if (part != null)
             {
-                _moving.Add(new Follower(item, part, pose) { Version = part.Version });
+                _moving.Add(new Follower(item, part, null, pose));
             }
 
-            Show(item, document, part, pose, _waiting);
+            if (motion.IsCovered(entity))
+            {
+                item.UpdateCopy(SceneShape.Nothing, pose, document.KindOf(entity));
+            }
+            else
+            {
+                Show(item, document, part, pose, _waiting);
+            }
+
             if (item.Class != classBefore && item.Version == versionBefore)
             {
                 item.Version++; // It has another colour.
@@ -222,6 +250,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             Inherit(item);
         }
 
+        UpdateThings(document, motion);
         return true;
     }
 
@@ -262,6 +291,77 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         }
     }
 
+    private void UpdateThings(LevelDocument document, LevelMotion motion)
+    {
+        if (motion.Things.Count == 0)
+        {
+            _things.Clear();
+            _thingShapes.Clear();
+            _boxShapes.Clear();
+            Things = [];
+            return;
+        }
+
+        var things = new List<SceneObject>(motion.Things.Count);
+        foreach (var thing in motion.Things)
+        {
+            // Another one with the same number is drawn anew, since the item was made for the shape.
+            if (!_things.TryGetValue(thing.Number, out var known) || known.Thing != thing)
+            {
+                var (id, entity) = thing.Owner is { } owner && document.Registry.IsAlive(owner) ? (document.IdOf(owner), owner) : (StableId.None, default);
+                _things[thing.Number] = known = (thing, new SceneObject { Id = id, Entity = entity, Name = thing.Name });
+            }
+
+            var item = known.Item;
+            item.UpdateCopy(ShapeOf(thing), thing.Pose, LevelObjectKind.Copy);
+            if (Find(item.Id) is { } of)
+            {
+                (item.Group, item.Layer, item.Root) = (of.Group, of.Layer, of.Root);
+                if (item.IsHidden != of.IsHidden)
+                {
+                    item.IsHidden = of.IsHidden;
+                    item.Version++;
+                }
+            }
+
+            things.Add(item);
+            _moving.Add(new Follower(item, null, thing, default));
+        }
+
+        if (_things.Count > things.Count)
+        {
+            var numbers = motion.Things.Select(thing => thing.Number).ToHashSet();
+            foreach (var gone in _things.Keys.Where(number => !numbers.Contains(number)).ToList())
+            {
+                _things.Remove(gone);
+            }
+        }
+
+        Things = things;
+    }
+
+    private SceneShape ShapeOf(StageThing thing)
+    {
+        // Thousands of blocks that a script makes are mostly the same box.
+        if (thing.Pieces is [{ Role: null, IsHidden: false, Box: { } box } piece] && piece.Pose == Pose.At(new Vector3(0, box.Size.Y / -2, 0)))
+        {
+            if (!_boxShapes.TryGetValue((box.Size, box.Material), out var known))
+            {
+                _boxShapes.Add((box.Size, box.Material), known = SceneShape.Of([piece], triangulator));
+            }
+
+            return known;
+        }
+
+        var pieces = ImmutableCollectionsMarshal.AsArray(thing.Pieces) ?? [];
+        if (!_thingShapes.TryGetValue(pieces, out var shape))
+        {
+            _thingShapes.Add(pieces, shape = SceneShape.Of([.. pieces.Where(one => !one.IsHidden)], triangulator));
+        }
+
+        return shape;
+    }
+
     private bool Follow(LevelMotion motion)
     {
         if (motion.Version == _motion)
@@ -274,10 +374,11 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         foreach (var follower in _moving)
         {
             // Of thousands of loose things most lie still.
-            if (follower.Version != follower.Part.Version)
+            var version = follower.Version;
+            if (follower.Shown != version)
             {
-                follower.Version = follower.Part.Version;
-                follower.Item.MoveTo(follower.Part.Motion.Moved(follower.AtRest));
+                follower.Shown = version;
+                follower.Item.MoveTo(follower.Now);
             }
         }
 
@@ -313,14 +414,14 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             return null;
         }
 
-        return _ordered.Where(item => item.HasGeometry && IsIn(item, wanted))
+        return Shown.Where(item => item.HasGeometry && IsIn(item, wanted))
             .Aggregate((LevelBounds?)null, (box, item) => LevelBounds.Union(box, item.Bounds));
     }
 
     /// <summary>The box around everything that is not hidden, or null when there is nothing.</summary>
     public LevelBounds? VisibleBounds()
     {
-        return _ordered.Where(item => item is { HasGeometry: true, IsHidden: false })
+        return Shown.Where(item => item is { HasGeometry: true, IsHidden: false })
             .Aggregate((LevelBounds?)null, (box, item) => LevelBounds.Union(box, item.Bounds));
     }
 

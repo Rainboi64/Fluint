@@ -32,7 +32,7 @@ public sealed class ViewsWorkspace(ILocalizationManager texts) : IPanelWorkspace
             [DetailsPanel.PanelId] = new(PanelSide.Above, [MapWorkspace.ChatPanelId], 0.62f),
             [MapWorkspace.ChatPanelId] = new(PanelSide.Below, [DetailsPanel.PanelId], 0.38f),
             [FilesPanel.PanelId] = new(PanelSide.Below, MapWorkspace.Views, 0.26f),
-            [MapWorkspace.FlowPanelId] = MapWorkspace.BesideViews
+            [MapWorkspace.ScriptPanelId] = MapWorkspace.BesideViews
         }
     };
 }
@@ -53,13 +53,13 @@ public sealed class MapWorkspace(ILocalizationManager texts) : IPanelWorkspace
             return new PanelArrangement(new PanelSplit(PanelDirection.Across, 0.8f,
                 WithFiles(new PanelSplit(PanelDirection.Across, 0.206f, new PanelTabs([ObjectsPanel.PanelId]), FourViews)), new PanelSplit(PanelDirection.Down, 0.62f, new PanelTabs([DetailsPanel.PanelId]), new PanelTabs([ChatPanelId]))))
             {
-                Closed = new Dictionary<string, PanelSpot> { [FlowPanelId] = BesideViews }
+                Closed = new Dictionary<string, PanelSpot> { [ScriptPanelId] = BesideViews }
             };
         }
     }
 
     // Of other modules. Where one is missing, its place is missing too.
-    internal const string ChatPanelId = "chat", FlowPanelId = "flow";
+    internal const string ChatPanelId = "chat", ScriptPanelId = "script";
 
     internal static IReadOnlyList<string> Views => [IdOf(1, LevelView.Top), IdOf(2, LevelView.Perspective), IdOf(3, LevelView.Front), IdOf(4, LevelView.Left)];
 
@@ -67,7 +67,7 @@ public sealed class MapWorkspace(ILocalizationManager texts) : IPanelWorkspace
         new PanelSplit(PanelDirection.Across, 0.5f, View(1, LevelView.Top), View(2, LevelView.Perspective)),
         new PanelSplit(PanelDirection.Across, 0.5f, View(3, LevelView.Front), View(4, LevelView.Left)));
 
-    /// <summary>A flow needs more space than a list, and one still sees in the views what it does.</summary>
+    /// <summary>A script needs more space than a list, and one still sees in the views what it does.</summary>
     internal static PanelSpot BesideViews => new(PanelSide.Left, Views, 0.56f);
 
     // Not below the details, which are long and need the height.
@@ -108,7 +108,7 @@ public sealed class ModellingWorkspace(ILocalizationManager texts) : IPanelWorks
                 Closed = new Dictionary<string, PanelSpot>
                 {
                     [MapWorkspace.IdOf(1, LevelView.Top)] = behind, [MapWorkspace.IdOf(3, LevelView.Front)] = behind, [MapWorkspace.IdOf(4, LevelView.Left)] = behind,
-                    [MapWorkspace.FlowPanelId] = MapWorkspace.BesideViews
+                    [MapWorkspace.ScriptPanelId] = MapWorkspace.BesideViews
                 }
             };
         }

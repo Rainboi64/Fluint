@@ -55,6 +55,8 @@ calls. A slice with a `Problem` keeps its place, is faint, and is not run. With 
 The window calls `IWheel.Draw` once at the end of each frame and says where the mouse is and whether the key is down. The wheel keeps no slice from one frame
 to the next, so a panel can be [replaced](module-hot-swap.md) while it is open.
 
+The [script panel](script-panel.md) does this: with nothing selected the wheel adds boxes, and with a box selected it does something with it.
+
 An agent reads the same with `panel-wheel <panel>`. It does those things with the commands for them.
 
 ## For a module of the map editor

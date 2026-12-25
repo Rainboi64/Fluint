@@ -35,12 +35,12 @@ public sealed class LevelLights : ILevelLights
                 lit.Add(content, inside = [.. content.Pieces.Where(piece => piece is { IsHidden: false, Role: { } own } && IsLight(own.ClassName))]);
             }
 
-            if ((!hasRole && inside.Length == 0) || document.IsHidden(entity))
+            if ((!hasRole && inside.Length == 0) || document.IsHidden(entity) || document.Motion.IsCovered(entity))
             {
                 continue;
             }
 
-            var pose = document.PoseOf(entity);
+            var pose = document.Motion.PoseOf(entity, document.PoseOf(entity));
             if (hasRole)
             {
                 Add(role, pose);
@@ -49,6 +49,18 @@ public sealed class LevelLights : ILevelLights
             foreach (var piece in inside)
             {
                 Add(piece.Role!.Value, pose.ToWorld(piece.Pose));
+            }
+        }
+
+        // While the level runs, a script can switch a lamp or carry one around.
+        foreach (var thing in document.Motion.Things)
+        {
+            foreach (var piece in thing.Pieces)
+            {
+                if (piece is { IsHidden: false, Role: { } own } && IsLight(own.ClassName))
+                {
+                    Add(own, thing.Pose.ToWorld(piece.Pose));
+                }
             }
         }
 

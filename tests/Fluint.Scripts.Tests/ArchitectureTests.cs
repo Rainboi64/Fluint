@@ -19,7 +19,7 @@ namespace Fluint.Scripts.Tests;
 /// <summary>The rules that keep every part of the scripts replaceable. The map editor and the levels have the same ones.</summary>
 public class ArchitectureTests
 {
-    private static readonly string[] Modules = ["Fluint.Scripts.Engine", "Fluint.Scripts.Boxes", "Fluint.Scripts.Commands", "Fluint.Scripts.Shaders", "Fluint.Scripts.Materials"];
+    private static readonly string[] Modules = ["Fluint.Scripts.Engine", "Fluint.Scripts.Boxes", "Fluint.Scripts.Commands", "Fluint.Scripts.Operations", "Fluint.Scripts.Editor", "Fluint.Scripts.Panel", "Fluint.Scripts.Shaders", "Fluint.Scripts.Materials"];
 
     public static TheoryData<string> Names => new(Modules);
 
@@ -81,7 +81,7 @@ public class ArchitectureTests
     {
         var contracts = typeof(IScriptBoxes).Assembly.GetExportedTypes()
             .Where(type => type.IsInterface && type.Namespace == typeof(IScriptBoxes).Namespace && typeof(IModule).IsAssignableFrom(type)).ToList();
-        Assert.Equal(["IScriptBoxes", "IScriptChecker", "IScriptFormat", "IScriptGrowth", "IScriptRunner", "IScriptShaders", "IScriptSurfaces"], contracts.Select(contract => contract.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["ILevelScripts", "IScriptBoxes", "IScriptChecker", "IScriptEditor", "IScriptFormat", "IScriptGrowth", "IScriptRunner", "IScriptShaders", "IScriptSurfaces"], contracts.Select(contract => contract.Name).Order(StringComparer.Ordinal));
         foreach (var contract in contracts)
         {
             Assert.NotNull(contract.GetCustomAttribute<InitializationAttribute>());
@@ -106,6 +106,8 @@ public class ArchitectureTests
     [Fact]
     public void OnlyTheCommandModuleHasCommands()
     {
-        Assert.DoesNotContain(Modules.Take(2).SelectMany(module => Load(module).GetTypes()), type => typeof(ICommand).IsAssignableFrom(type));
+        // The panel has the one that opens a script in it, as every panel has.
+        Assert.Equal(["ScriptOpenCommand"], Load("Fluint.Scripts.Panel").GetTypes().Where(type => typeof(ICommand).IsAssignableFrom(type)).Select(type => type.Name));
+        Assert.DoesNotContain(Modules.Where(module => module is not ("Fluint.Scripts.Commands" or "Fluint.Scripts.Panel")).SelectMany(module => Load(module).GetTypes()), type => typeof(ICommand).IsAssignableFrom(type));
     }
 }

@@ -323,6 +323,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
         return kind switch
         {
             FileKind.Levels => Text("files.kind.levels", "Levels"),
+            FileKind.Scripts => Text("files.kind.scripts", "Scripts"),
             FileKind.Flows => Text("files.kind.flows", "Flows"),
             FileKind.Prefabs => Text("files.kind.prefabs", "Prefabs"),
             FileKind.Materials => Text("files.kind.materials", "Materials"),

@@ -43,6 +43,15 @@ Every other flow gets the whole stroke as **one** thing.
 
 Going back over the same stroke fills gaps and plants nothing twice. Past an edge, nothing is planted. One stroke makes at most 2000 things.
 
+## A script as a brush
+
+A [script](scripts.md) with the event `held` can be held as a brush too. It is in the same list. The event comes again and again while the mouse is down, with the place, `size` (half of the width) and `strength`, and the script does what it wants with that. `samples/scripts/plant.script` plants copies of a prefab.
+
+- In a level that does not play, a stroke builds into the level and is one undo step. Escape takes it back.
+- In a level that plays, the script is one more in it. It stays until the level stops, and Stop takes away what it made.
+
+Its settings are those in the file.
+
 ## What it paints on
 
 Whatever is under the stroke: a block, a copy, something living. There is nothing to choose. The new thing then [grows on it](living-things.md#growing-on-other-things): it follows when that is moved, and grows again when that gets another form. Of many things, each grows on the one it stands on. One long thing grows on all that its stroke has touched. Painted on nothing, it stands on the ground.

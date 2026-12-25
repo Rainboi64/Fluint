@@ -12,6 +12,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Scripts;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Flows;
@@ -44,6 +45,12 @@ public interface IFlowPlayer : IModule
 
     /// <inheritdoc cref="IFlowRunner.Stop" />
     FlowStatus Stop(FlowTarget run, bool keep = true);
+
+    /// <summary>Tells runs that something has happened. Their events for it happen in the next moment, see <see cref="ScriptWhen.Signal" />.</summary>
+    /// <param name="runs">Which ones. Without a name, all that go on.</param>
+    /// <param name="signal">What has happened.</param>
+    /// <returns>How many of them listen to anything.</returns>
+    int Tell(FlowTarget runs, ScriptSignal signal);
 
     /// <summary>Gives the run new rules, from the next tick on.</summary>
     /// <param name="run">Which run.</param>
@@ -127,6 +134,9 @@ public interface IFlowSource
     {
         get;
     }
+
+    /// <summary>The prefabs that it may make copies of. They are read before it begins, because it runs on another thread than files and levels.</summary>
+    IReadOnlyList<string> Prefabs => [];
 
     /// <summary>The engine it belongs to. When that goes, the run ends.</summary>
     IModule Owner
@@ -216,6 +226,14 @@ public interface IFlowSimulation
     /// <summary>Carries out what was calculated. When this throws, everything is as it was after the moment before.</summary>
     void Finish();
 
+    /// <summary>Whether something from outside can make it go on, so that it is not over when <see cref="Next" /> is null.</summary>
+    bool IsListening => false;
+
+    /// <summary>Something has happened. Nothing is being calculated now.</summary>
+    void Tell(ScriptSignal signal)
+    {
+    }
+
     /// <summary>Whether something is left to do in the same moment, now that all have finished it. Then <see cref="Calculate" /> comes again.</summary>
     bool HasMore => false;
 
@@ -286,6 +304,9 @@ public interface IFlowWorld
     }
 
     FlowObject? Find(int id);
+
+    /// <summary>The number of an object by its name, or -1.</summary>
+    int Find(string name);
 
     /// <param name="bounds">Where to look. An object that only touches is not in it.</param>
     /// <param name="except">An object to leave out, or -1.</param>

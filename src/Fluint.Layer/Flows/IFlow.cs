@@ -151,6 +151,7 @@ public interface IFlowChanges
 /// <param name="Material">The material, or empty.</param>
 /// <param name="Class">A class such as <c>light</c>, or empty for a plain block.</param>
 /// <param name="NeedsRoom">Only when nothing was there before the tick, and only one of several that want the same place.</param>
+/// <remarks>Compares exactly, because what is shown stays the same object as long as it looks the same.</remarks>
 public readonly record struct FlowShape(FlowPose Pose, Vector3 Size, string Material, string Class = "", bool NeedsRoom = false)
 {
     /// <summary>How it is turned when that is more than a direction, which <see cref="Pose" /> has too. Null for a block that stands upright.</summary>
@@ -160,14 +161,27 @@ public readonly record struct FlowShape(FlowPose Pose, Vector3 Size, string Mate
         init;
     }
 
+    /// <summary>A prefab to put a copy of there instead of a block, or empty. Its origin comes to the place, and the size does not count. The player has to know it, see <see cref="IFlowSource.Prefabs" />.</summary>
+    public string Prefab
+    {
+        get => field ?? "";
+        init;
+    }
+
+    public PropertyMap Properties
+    {
+        get => field ?? PropertyMap.Empty;
+        init;
+    }
+
     public bool Equals(FlowShape other)
     {
-        return (Turn is { } turn ? other.Turn is { } otherTurn && Exact.Same(turn, otherTurn) : other.Turn == null) && Pose.Equals(other.Pose) && Exact.Same(Size, other.Size) && Material == other.Material && Class == other.Class && NeedsRoom == other.NeedsRoom;
+        return Prefab == other.Prefab && Properties.Equals(other.Properties) && (Turn is { } turn ? other.Turn is { } otherTurn && Exact.Same(turn, otherTurn) : other.Turn == null) && Pose.Equals(other.Pose) && Exact.Same(Size, other.Size) && Material == other.Material && Class == other.Class && NeedsRoom == other.NeedsRoom;
     }
 
     public override int GetHashCode()
     {
-        return HashCode.Combine(Pose, Exact.Hash(Size), Material, Class);
+        return HashCode.Combine(Pose, Exact.Hash(Size), Material, Class, Prefab);
     }
 }
 
@@ -205,6 +219,20 @@ public sealed record FlowObject
         get;
         init;
     } = PropertyMap.Empty;
+
+    /// <summary>For a copy that was made while something plays: of which prefab. Otherwise empty.</summary>
+    public string Prefab
+    {
+        get;
+        init;
+    } = "";
+
+    /// <summary>For something in a copy of a prefab whose parts are known one by one: the number of the copy. It can only be seen from inside of that. Otherwise null.</summary>
+    public int? In
+    {
+        get;
+        init;
+    }
 
     /// <summary>The group it is in, or empty.</summary>
     public string Group

@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Text.Json;
+using Fluint.Layer.UI.Nodes;
 
 namespace Fluint.Layer.UI.Panels;
 
@@ -320,6 +321,22 @@ public interface IPanelUi
     /// <param name="draw">Called at once. The canvas cannot be used afterwards.</param>
     /// <param name="description">What it shows now, in words, for those who cannot see it.</param>
     void Canvas(string id, float height, Action<ICanvas> draw, string? description = null);
+
+    /// <summary>
+    ///     A drawing of boxes with wires between them that takes the rest of the panel: moved, zoomed, selected, wired and typed into like everywhere else.
+    ///     It changes nothing but <paramref name="view" />, and says what the person wants.
+    /// </summary>
+    /// <remarks>
+    ///     An agent sees a row for every box, which it can select, and a field for every value that is typed on a pin, with the ids <c>id.box</c> and
+    ///     <c>id.box.pin</c>. To lay a wire it needs a command. <see cref="Accept" /> can follow; <see cref="NodeView.ToDrawing" /> says where something was
+    ///     dropped.
+    /// </remarks>
+    /// <param name="id">Unique in the panel.</param>
+    /// <param name="graph">What there is. The same object as before when nothing has changed.</param>
+    /// <param name="view">What is seen and selected.</param>
+    /// <param name="live">What is going on in it, or null.</param>
+    /// <returns>What the person has done in this frame. Mostly nothing.</returns>
+    IReadOnlyList<NodeAction> Nodes(string id, NodeGraph graph, NodeView view, NodeLive? live = null);
 
     /// <summary>
     ///     Puts the control that follows onto the canvas that was shown last, until the result is disposed: a number that belongs to a

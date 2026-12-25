@@ -238,7 +238,7 @@ public sealed class CommanderTests : IDisposable
         OpenBox();
         _lab.Frame(5);
         var controls = _lab.Panels.Read(IPanelOverlays.Commander).Controls.Where(control => control.Kind == PanelControlKind.Row).Select(control => control.Id);
-        Assert.Equal(["commander.panels/map.objects", "commander.panels/map.details", "commander.panels/map.files", "commander.panels/flow"], controls);
+        Assert.Equal(["commander.panels/map.objects", "commander.panels/map.details", "commander.panels/map.files", "commander.panels/script"], controls);
     }
 
     [Fact]

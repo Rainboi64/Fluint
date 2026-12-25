@@ -6,6 +6,7 @@
 
 #nullable enable
 
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -90,6 +91,63 @@ public sealed record FlowGridInfo(int East, int Up, int South, Vector3 At, float
         return Wraps && size > 1;
     }
 
+    /// <summary>Puts cells with the same value that lie beside each other together into boxes, so that few are needed. The same cells always give the same boxes.</summary>
+    /// <param name="values">The cells that are filled, each with what they are filled with. It is empty afterwards.</param>
+    public List<FlowGridBox<T>> TakeBoxes<T>(Dictionary<int, T> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        var boxes = new List<FlowGridBox<T>>();
+        var same = EqualityComparer<T>.Default;
+        foreach (var first in values.Keys.Order().ToList())
+        {
+            if (!values.TryGetValue(first, out var value))
+            {
+                continue; // It is part of a box already.
+            }
+
+            // As far east as it goes, then this whole row as far south, then the whole floor as far up.
+            var (x, y, z) = CoordinatesOf(first);
+            var (east, south, up) = (1, 1, 1);
+            while (x + east < East && Has(east, 0, 0, 1, 1, 1))
+            {
+                east++;
+            }
+
+            while (z + south < South && Has(0, 0, south, east, 1, 1))
+            {
+                south++;
+            }
+
+            while (y + up < Up && Has(0, up, 0, east, 1, south))
+            {
+                up++;
+            }
+
+            for (var cell = 0; cell < east * south * up; cell++)
+            {
+                values.Remove(IdOf(x + cell % east, y + cell / (east * south), z + cell / east % south));
+            }
+
+            boxes.Add(new FlowGridBox<T>(At + new Vector3(x, y, z) * CellSize, east, up, south, value));
+
+            bool Has(int fromEast, int fromUp, int fromSouth, int sizeEast, int sizeUp, int sizeSouth)
+            {
+                for (var i = 0; i < sizeEast * sizeUp * sizeSouth; i++)
+                {
+                    var cell = IdOf(x + fromEast + i % sizeEast, y + fromUp + i / (sizeEast * sizeSouth), z + fromSouth + i / sizeEast % sizeSouth);
+                    if (!values.TryGetValue(cell, out var other) || !same.Equals(other, value))
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+        }
+
+        return boxes;
+    }
+
     public bool Equals(FlowGridInfo? other)
     {
         return other is not null && (East, Up, South, CellSize, Wraps) == (other.East, other.Up, other.South, other.CellSize, other.Wraps)
@@ -102,6 +160,14 @@ public sealed record FlowGridInfo(int East, int Up, int South, Vector3 At, float
         return HashCode.Combine(East, Up, South, CellSize, Wraps, Layers.Length);
     }
 }
+
+/// <summary>Cells that are one box together.</summary>
+/// <param name="Corner">Its lowest corner in the west and north.</param>
+/// <param name="East">How many cells wide it is.</param>
+/// <param name="Up">How many are above each other.</param>
+/// <param name="South">How many cells deep it is.</param>
+/// <param name="Value">What all of them are filled with.</param>
+public readonly record struct FlowGridBox<T>(Vector3 Corner, int East, int Up, int South, T Value);
 
 /// <summary>What to find out about the cells around a cell.</summary>
 public enum FlowAround

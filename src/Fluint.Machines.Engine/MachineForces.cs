@@ -64,6 +64,20 @@ internal sealed class MachineForces
         }
     }
 
+    /// <summary>Gives a motor another speed.</summary>
+    /// <returns>False when more than that changes, because a joint is given now that was free before, or the other way around. Then <see cref="With" /> does it.</returns>
+    public bool Drive(PlannedJoint joint, double? speed)
+    {
+        var own = _joints[joint];
+        if (own.Strongest <= 0 && own.Speed == null != (speed == null))
+        {
+            return false;
+        }
+
+        own.Speed = speed;
+        return true;
+    }
+
     /// <summary>The same in the same movement, with other motors.</summary>
     public MachineForces With(IReadOnlyList<MovingPart> parts, Func<PlannedJoint, double?> motorOf)
     {

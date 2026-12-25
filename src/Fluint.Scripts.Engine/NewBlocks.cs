@@ -1,0 +1,50 @@
+//
+// NewBlocks.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using Fluint.Layer.Flows;
+using Fluint.Layer.Scripts;
+
+namespace Fluint.Scripts.Engine;
+
+/// <summary>Numbers for objects that a script makes in this moment. The world only gives them their own at its end, and then these are replaced in everything that stays.</summary>
+internal static class NewBlocks
+{
+    private const int First = 1 << 30;
+    private const int BitsOfIndex = 18;
+    private const int MostParts = 1 << 12;
+
+    /// <summary>For the request at this place, or null when there are too many.</summary>
+    public static ScriptBlock? Of(int part, int index)
+    {
+        return part < MostParts && index < 1 << BitsOfIndex ? new ScriptBlock(First | (part << BitsOfIndex) | index) : null;
+    }
+
+    /// <summary>Which request makes it. Null for an object that is there already.</summary>
+    public static (int Part, int Index)? PlaceOf(ScriptBlock block)
+    {
+        return block.Number < First ? null : ((block.Number - First) >> BitsOfIndex, (block.Number - First) & ((1 << BitsOfIndex) - 1));
+    }
+
+    /// <summary>What to make when something else is wanted for it in the same moment.</summary>
+    public static FlowRequest With(in FlowRequest making, in FlowRequest change)
+    {
+        if (making.Kind != FlowRequestKind.Place)
+        {
+            return making; // It has been taken away again.
+        }
+
+        var shape = making.Shape;
+        return change.Kind switch
+        {
+            FlowRequestKind.Remove => new FlowRequest(FlowRequestKind.Remove, change.Box, -1),
+            FlowRequestKind.Move => making with { Shape = shape with { Pose = change.Pose, Turn = change.Turn is { X: 0, Z: 0 } ? null : change.Turn, NeedsRoom = shape.NeedsRoom || change.NeedsRoom } },
+            FlowRequestKind.Material => making with { Shape = shape with { Material = change.Text } },
+            FlowRequestKind.Class => making with { Shape = shape with { Class = change.Text } },
+            FlowRequestKind.Property => making with { Shape = shape with { Class = shape.Class.Length == 0 ? "thing" : shape.Class, Properties = shape.Properties.WithNumber(change.Text, change.Number) } },
+            _ => making
+        };
+    }
+}

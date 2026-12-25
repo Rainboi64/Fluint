@@ -27,12 +27,18 @@
         <ProjectReference Include="..\..\src\Fluint.Scripts.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>
         <ProjectReference Include="..\..\src\Fluint.Growing\Fluint.Growing.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Machines.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>
         <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>
-        <Content Include="..\..\samples\flows\*.flow;..\..\samples\scripts\*.script" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="..\..\samples\flows\*.flow;..\..\samples\scripts\*.script;..\..\samples\scripts\*.json" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
         <Content Include="..\..\samples\materials\materials\*.script" LinkBase="samples\materials" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
     <Target Name="CopyModules" AfterTargets="Build">
         <Copy SourceFiles="@(ScriptModule)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
+        <!-- The library behind the loose things. -->
+        <ItemGroup>
+            <Library Include="..\..\src\Fluint.Machines.Bodies\bin\$(Configuration)\net11.0\Bepu*.dll"/>
+        </ItemGroup>
+        <Copy SourceFiles="@(Library)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
     </Target>
 </Project>

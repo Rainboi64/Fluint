@@ -1,0 +1,11 @@
+[
+{"op": "create_box", "name": "stem", "material": "leaf", "min": [-0.02, 0, -0.02], "max": [0.02, 0.35, 0.02]},
+{"op": "create_box", "name": "middle", "material": "yellow paint", "min": [-0.05, 0.35, -0.05], "max": [0.05, 0.42, 0.05]},
+{"op": "create_box", "name": "petal-north", "material": "pink paint", "min": [-0.05, 0.36, -0.15000000000000002], "max": [0.05, 0.4, -0.05]},
+{"op": "create_box", "name": "petal-east", "material": "pink paint", "min": [0.05, 0.36, -0.05], "max": [0.15000000000000002, 0.4, 0.05]},
+{"op": "create_box", "name": "petal-south", "material": "pink paint", "min": [-0.05, 0.36, 0.05], "max": [0.05, 0.4, 0.15000000000000002]},
+{"op": "create_box", "name": "petal-west", "material": "pink paint", "min": [-0.15000000000000002, 0.36, -0.05], "max": [-0.05, 0.4, 0.05]},
+{"op": "set_entity", "objects": ["stem"], "class": "plant"},
+{"op": "make_prefab", "objects": ["stem", "middle", "petal-north", "petal-east", "petal-south", "petal-west"], "prefab": "flower", "name": "first-flower", "origin": [0, 0, 0]},
+{"op": "create_box", "name": "meadow", "material": "grass", "min": [-6, -0.2, -6], "max": [6, 0, 6]}
+]

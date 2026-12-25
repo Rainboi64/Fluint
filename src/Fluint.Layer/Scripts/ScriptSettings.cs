@@ -95,8 +95,11 @@ public static class ScriptSettings
         return JsonSerializer.Serialize(word);
     }
 
-    private static ValueInfo? Describe(ScriptVariable variable)
+    /// <summary>One setting, described as all other values are.</summary>
+    /// <returns>Null when its type cannot be typed in one field, such as a place.</returns>
+    public static ValueInfo? Describe(ScriptVariable variable)
     {
+        ArgumentNullException.ThrowIfNull(variable);
         var type = ScriptTypes.Find(variable.Type);
         ValueKind? kind = type == ScriptTypes.Number ? ValueKind.Number : type == ScriptTypes.Whole ? ValueKind.WholeNumber : type == ScriptTypes.Truth ? ValueKind.Truth
             : type == ScriptTypes.Color ? ValueKind.Color : type == ScriptTypes.Text ? ValueKind.Text : null;

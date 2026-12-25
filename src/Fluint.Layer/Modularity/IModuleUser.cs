@@ -25,7 +25,7 @@ public interface IModuleUser
     ///     Stops everything that runs inside <paramref name="leaving" /> and starts nothing new in them. Called on
     ///     the main thread, before the switch, on every swap: the list is empty when a module is only added.
     /// </summary>
-    /// <param name="leaving">The objects that are about to be replaced.</param>
+    /// <param name="leaving">The objects that are about to be replaced, singletons too. Whoever has something that one of them made lets go of it here.</param>
     /// <param name="patience">How long to wait for running code.</param>
     /// <returns>
     ///     Disposed when the swap is over, whether it worked or was cancelled. From then on, look up the modules

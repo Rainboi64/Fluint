@@ -288,7 +288,7 @@ internal sealed class MapRenderer : IDisposable
             _insideMoving.Clear();
             var number = 0;
             var group = new HashSet<StableId> { inside };
-            foreach (var item in scene.Objects.Where(item => item is { HasGeometry: true, IsHidden: false } && scene.IsIn(item, group)))
+            foreach (var item in scene.Shown.Where(item => item is { HasGeometry: true, IsHidden: false } && scene.IsIn(item, group)))
             {
                 if (LevelGeometry.ThingOf(item, palette) is { } thing)
                 {
@@ -311,7 +311,7 @@ internal sealed class MapRenderer : IDisposable
 
         AddOutlines(scene, mine, theirs);
         var pointed = hovered.IsNone ? [] : new HashSet<StableId> { hovered };
-        foreach (var item in scene.Objects)
+        foreach (var item in scene.Shown)
         {
             if (!item.HasGeometry || item.IsHidden)
             {

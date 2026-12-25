@@ -149,7 +149,9 @@ public class ForceTests(ITestOutputHelper output)
         // It needs a moment to get going.
         Assert.Equal(18, host.Value("motor"), 0.1);
         Assert.Equal(Weight * Gravity * Math.Sin(host.Value("motor") * Math.PI / 180), Read(host, "motor").MotorForce!.Value, 0.05);
-        host.Runner.RunTo(host.Level, 20);
+        // Slowly, so that it does not come farther by its own movement.
+        host.Machines.SetSpeed(host.Level, host.Id("motor"), 0.05);
+        host.Runner.RunTo(host.Level, 60);
         var stalled = Read(host, "motor");
         output.WriteLine($"It stands at {stalled.Value}°, gives {stalled.MotorForce} of {half} N·m, load {stalled.LoadInNewtons} N.");
         Assert.Equal(30, stalled.Value!.Value, 0.15);
@@ -157,8 +159,8 @@ public class ForceTests(ITestOutputHelper output)
         Assert.Equal(half, stalled.MotorForce!.Value, 1e-3);
         Assert.Equal(half, stalled.MostMotorForce!.Value, 1e-3);
         Assert.Equal(Weight * Gravity, stalled.LoadInNewtons!.Value, 1e-3);
-        host.Runner.RunTo(host.Level, 60);
-        Assert.Equal(stalled.Value!.Value, host.Value("motor"), 1e-6);
+        host.Runner.RunTo(host.Level, 90);
+        Assert.Equal(stalled.Value!.Value, host.Value("motor"), 1e-12);
     }
 
     [Theory]

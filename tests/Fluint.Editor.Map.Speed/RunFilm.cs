@@ -9,6 +9,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Editor.Map.Speed;
 
@@ -20,7 +21,8 @@ internal static class RunFilm
     /// <param name="level">Operations as JSON.</param>
     /// <param name="seconds">How long it runs.</param>
     /// <param name="rate">Pictures per second.</param>
-    public static void Take(Lab lab, string folder, string level, int seconds, int rate)
+    /// <param name="held">A script that is held as a brush meanwhile and goes round over the ground, which is at height 0.</param>
+    public static void Take(Lab lab, string folder, string level, int seconds, int rate, string? held = null)
     {
         Directory.CreateDirectory(folder);
         lab.Session.Grid = lab.Session.Grid with { Snap = false };
@@ -35,6 +37,13 @@ internal static class RunFilm
         {
             if (i > 0)
             {
+                if (held != null)
+                {
+                    var (sine, cosine) = MathF.SinCos(MathF.Tau * i / (seconds * rate));
+                    var place = new Vector3(bounds.Center.X + bounds.Size.X * 0.33f * cosine, 0, bounds.Center.Z + bounds.Size.Z * 0.33f * sine);
+                    lab.Get<ILevelScripts>().Hold(lab.Document, held, PropertyMap.Empty, new ScriptSignal(ScriptSignal.Held) { Place = Pose.At(place), Size = 1, Number = 1 });
+                }
+
                 runner.RunTo(lab.Document, i / (double)rate);
             }
 
