@@ -119,6 +119,8 @@ All four are in `samples/materials/materials`, are made of boxes only, and use n
 
 **`surface` is what it looks like there:** `color`, `roughness`, `metalness`, `glow` and `transparency` as in [How it reflects light](#how-it-reflects-light), and `bumps`, which is how far the point sticks out, in metres. Fluint works out the slopes itself. The box `image` looks into an image of the project.
 
+A variable with `"of":"level"` is a [shared value](shared-values.md) of the level, as it is at that moment. On a surface that also goes for those in every cell, smooth between the cells: that is how ground looks wet where it has rained.
+
 ### Settings, and other parts
 
 A variable with `"setting":true` can be set for each material. They are in the part `settings`, in a `.material` file beside the script, together with parts of modules:

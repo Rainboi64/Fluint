@@ -2,6 +2,10 @@
 
 A script can have variables that belong to the **level**. Every script that names `Water` means the same water. So rules meet that know nothing of each other: rain carves the ground, people settle where it is wet, and what hits the ground leaves a hole that the next rain flows into. Nobody joins these scripts by hand.
 
+![A small island with hills](images/world-rest.png)
+
+![The same after 47 seconds: rivers, houses with roads, and the first holes](images/world-running.png)
+
 ```
 script-values                   every shared value: who reads it, who changes it, and what it is now
 level-edit {"op": "set_grid", "grid": "ground", "size": [128, 1, 128], "at": [-64, 0, -64], "cell": 1}
@@ -34,7 +38,9 @@ machine-keep                    writes what is there now into the level, as one 
 
 Two that mean different things by one name are an error that names both: *"Water" is a number in scripts/rain.script on sky, and a truth in scripts/pond.script on pond.* It is never guessed.
 
-A script with shared values runs while the level plays. `script-start`, which runs a script into a level at rest, refuses it, and so does a living thing.
+A script with shared values runs while the level plays. `script-start`, which runs a script into a level at rest, refuses it, and so does a living thing. When the grids or values of the level are changed while it plays, it stops.
+
+In the [script panel](script-panel.md), Details of a variable has the tick "Shared in the level", and Details of the script the name of its grid.
 
 ## Several change the same value
 
@@ -47,7 +53,7 @@ The result is the same on every number of cores. `rain` can add water while `dry
 
 ## Who does what
 
-`script-values` lists every value with the scripts that read it, set it and add to it, and what does not fit together. Details shows the same for the selected object, and for the whole level when nothing is selected.
+`script-values` lists every value with the scripts that read it, set it and add to it, and what does not fit together. Details shows the same: with nothing selected all values of the level, and for a selected object the ones that its scripts use. A click on a script opens it, and one on an object selects it. While the level plays, the values are there as they are now.
 
 ## Grids of different size
 
@@ -64,18 +70,23 @@ A box that takes a cell (`get:Water` with a wire to `cell`) means a cell of the 
 A surface is an object: a smooth ground over a flat grid, in every cell as high as a value says, in metres above the grid. `Height` is only a name. Snow, lava or a wave are the same thing with another one, and several can lie over each other.
 
 - Things stand on it, copies are placed on it, brushes paint on it, and [loose things](loose-things.md) fall on it and roll down. In a script, `ground-below` says where it is.
-- Its material can be a script. `get:Water` in a [script that is a material](materials.md#a-script-as-a-material) is the water at the point that is drawn, smooth between the cells. On an object that is no surface it is the water of the cell that it is in.
+- Its material can be a script. `get:Water` in a [script that is a material](materials.md#a-script-as-a-material) is the water at the point that is drawn, smooth between the cells. On any other object it can read only values that the level has one of, such as `Sea`; of one that is in every cell it gets the default.
 - Only tiles of 64 × 64 cells in which something has changed are sent to the graphics card and to the calculation of collisions.
+- It can have scripts and be given a material and a class like other objects. It cannot be moved, turned or put into a prefab: its place is that of its grid, which `set_grid` moves. What is in the cells then stays where it is in the level.
+- It has no underside and no sides. A flat view shows its border.
+- An export has it as a mesh with at most 512 squares a side and with the plain colour of its material. The answer says so.
 
 ### By hand
 
-`shape_surface` raises, lowers, smooths or flattens, and so does the tool "Shape". What a person does that way is **a layer of differences on top**. What scripts make of the ground stays under it, and both are saved apart: `clear_shaping` takes the layer away.
+`shape_surface` raises, lowers, smooths or flattens, and so does the tool **Sculpt** (`T`): hold the button down on a surface, and it goes on for as long as you hold it. **Shift** turns raising into lowering and back, **scrolling** changes the size, **Escape** gives it up. How it works and how strongly is in Details. One stroke is one undo step.
+
+What a person does that way is **a layer of differences on top**. What scripts make of the ground stays under it, and both are saved apart: `clear_shaping` takes the layer away.
 
 While the level plays, the layer can be changed too, and the rain flows into the new valley at once. It stays when the level stops, because a person did it.
 
 ## Play, Stop, and keeping it
 
-Playing changes nothing in the level, and Stop puts it back. `machine-keep` writes what is there now into it, as one undo step: places of loose things, and all shared values. Only tiles that are not the default are in the file, packed, one line for each.
+Playing changes nothing in the level, and Stop puts it back. `machine-keep`, or "Keep it like this" beside Stop, writes what is there now into it, as one undo step: places of loose things, and all shared values. What scripts have made, such as houses, is not kept. Only tiles that are not the default are in the file, packed, one line for each.
 
 ## In the file of a level
 
@@ -94,13 +105,52 @@ Values, grids and cells are lines like all others, and no objects:
 
 | File | Shared values | What it does |
 |---|---|---|
-| `levels/world.level` | has the grid `ground`, `Height`, and the surface `land` | hills made by hand, and one object `sky` with the scripts below |
-| `scripts/rain.script` | reads and adds to `Height`, adds to `Water` | drops fall on random cells and run downhill. A fast one takes soil along, a slow one leaves it. So valleys form, and rivers in them |
-| `scripts/dry.script` | sets `Water` | what is wet dries slowly |
-| `scripts/settlers.script` | reads `Height`, `Water`, `Burnt`; adds to `Road` | looks at a few random places in every beat. The best one that is flat, dry and near water gets a house, and a road to the nearest one |
+| `levels/world.level` | has the grid `ground`, `Height`, and the surface `land` | an island that `hills` has made, and one object `sky` with the scripts below |
+| `scripts/hills.script` | sets `Height` | makes the island out of noise. It ran once and was kept, and is in no level any more |
+| `scripts/rain.script` | reads `Rain`, `Sea`; reads and adds to `Height` and `Water` | drops fall on random cells and run downhill. A fast one takes soil along, a slow one leaves it. So valleys form, and rivers in them |
+| `scripts/clouds.script` | adds to `Rain` | a brush: it rains more where it is held |
+| `scripts/dry.script` | sets `Water`, takes from `Rain` and `Burnt` | what is wet dries slowly, clouds go away, and what was burnt grows over |
+| `scripts/slide.script` | reads and adds to `Height` | ground that is too steep slides |
+| `scripts/settlers.script` | reads `Height`, `Water`, `Burnt`, `Sea`; sets `Road` | looks at a few random places in every beat. The best one that is flat, dry and near water gets a house, and a road to the nearest one |
 | `scripts/house.script`, in `prefabs/house.prefab` | reads `Height`, `Water`, `Burnt` | takes its house away when it is flooded, burnt, or the ground has gone from under it |
 | `scripts/asteroids.script` | | a brush: one falls where it is held |
-| `scripts/asteroid.script`, in `prefabs/asteroid.prefab` | reads and adds to `Height`, sets `Burnt` | falls, and where it hits, there is a crater with a rim |
-| `materials/land.json` with `scripts/land.script` | reads `Height`, `Water`, `Road`, `Burnt` | sand, grass, rock and snow by height and slope; wet, worn or burnt on top |
+| `scripts/asteroid.script`, in `prefabs/asteroid.prefab` | reads and adds to `Height`, adds to `Burnt`, sets `Water` | falls, and where it hits, there is a crater with a rim |
+| `materials/land.script` | reads `Height`, `Water`, `Road`, `Burnt`, `Sea` | sand, grass, rock and snow by height and slope; wet, worn or burnt on top |
 
-`rain` does not know that there are people, and `settlers` does not know that there is rain. Take one of them away, and the others go on.
+`rain` does not know that there are people, and `settlers` does not know that there is rain. Take one of them away, and the others go on. Open `levels/world.level`, press Play, and hold the brush (`P`) with `clouds` or `asteroids` over the land.
+
+## Speed
+
+One beat for **1000 × 1000 cells** with numbers, in milliseconds, on a Mac with 10 cores. "All cores" are 4, because tests get no more. `FLUINT_FLOW_SPEED=1 fluint-queue --alone dotnet test tests/Fluint.Scripts.Tests -c Release --filter SharedValues` measures again.
+
+| | 1 core | all cores |
+|---|---|---|
+| one script that adds to a value | 2.9 | 2.2 |
+| one that sets a value from itself | 3.2 | 1.8 |
+| one that adds by chance | 3.7 | 2.9 |
+| one that looks at the cells beside | 26 | 6.7 |
+| one that asks before it adds | 2.2 | 1.0 |
+| all five, which change the same two values | 35 | 12.5 |
+
+A surface of as many cells at 3200 × 1800 pixels, from the start of a picture until the graphics card is done: 4.7 ms at rest while the camera moves, 5.4 ms while one cell changes, and 12.7 ms while every cell does. The first picture takes 0.8 s. `tests/Fluint.Editor.Map.Speed -- Metal --ground 1000` measures it.
+
+A level without shared values pays nothing for them.
+
+## Parts
+
+| In `Fluint.Layer` | |
+|---|---|
+| `LevelValues`, in `LevelDocument.Values` | what there is now, at rest and while the level plays: `FieldOf`, `ValueOf`, `SurfaceOf` |
+| `HeightField` | the form of a surface: height, slope, what is under a point, rays |
+| `SharedValue`, `HeightSurface` and the other components | what is in the file of the level |
+| `ILevelScripts.ValuesOf` | who reads and changes each value |
+| `ILevelDetails` | lets any module show something in Details when nothing is selected |
+
+The rules for several changes are in `SharedHub` in `Fluint.Scripts.Engine`.
+
+## What it does not do yet
+
+- A function that is called from another script cannot use the shared variables of its own script.
+- A script can write to one grid only.
+- What scripts make while the level plays is not there for loose things. The asteroid of the example moves itself.
+- A large surface is drawn with all its cells also when it is far away.

@@ -194,6 +194,7 @@ A level is a text file, `levels/<name>.level`. The first line is about the file,
 
 - Objects are sorted by id, and in a line the name comes first and the other components follow in the order of the alphabet. So a moved door is one changed line in Git, and saving an unchanged level gives the same bytes.
 - It is UTF-8 with `\n` on every system. Reading also accepts the line ends of Windows and objects in another order, as a merge may leave them.
+- [Shared values, their grids and their cells](shared-values.md#in-the-file-of-a-level) are lines too, but no objects.
 - Components that this version does not know are kept as they are.
 - A damaged file is refused with the line and the reason, and so is one with an unresolved merge conflict. Nothing is guessed.
 

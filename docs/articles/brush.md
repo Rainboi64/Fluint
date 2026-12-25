@@ -52,6 +52,8 @@ A [script](scripts.md) with the event `held` can be held as a brush too. It is i
 
 Its settings are those in the file.
 
+A script can also leave the building to others and only raise a [shared value](shared-values.md) where it is held, as `clouds.script` in `samples/world` does. To shape the ground by hand there is the tool [Sculpt](shared-values.md#by-hand).
+
 ## What it paints on
 
 Whatever is under the stroke: a block, a copy, something living. There is nothing to choose. The new thing then [grows on it](living-things.md#growing-on-other-things): it follows when that is moved, and grows again when that gets another form. Of many things, each grows on the one it stands on. One long thing grows on all that its stroke has touched. Painted on nothing, it stands on the ground.

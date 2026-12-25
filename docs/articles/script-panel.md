@@ -32,7 +32,7 @@ What is selected is shown in the same Details panel as the objects of the level:
 
 ## Variables and functions
 
-They are in the list at the right. `+` adds one. Selected, its name, type, first value and limits are in the Details, also who has it (the script, every cell, or every run) and whether it is a setting. A new name goes to every place that uses it, for a function also in other scripts.
+They are in the list at the right. `+` adds one. Selected, its name, type, first value and limits are in the Details, also who has it (the script, every cell, or every run) whether it is a setting, and whether it is [shared in the level](shared-values.md). A new name goes to every place that uses it, for a function also in other scripts.
 
 Drag a variable into the drawing to get or set it, and a function to call it. "Make a function of it" moves the selected boxes into a new function and puts one box in their place.
 

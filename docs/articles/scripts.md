@@ -222,7 +222,7 @@ The compiler for .NET is in `Fluint.Scripts.Engine`. It makes one piece of machi
 
 ## On objects and in prefabs
 
-An object or a group can have scripts. They run while the level plays, together with [machines](machines.md) and [loose things](loose-things.md): the same Play, Pause and Stop. **Nothing they do is ever in the level.** Stop puts everything back.
+An object, a group or a [surface](shared-values.md#a-surface) can have scripts. They run while the level plays, together with [machines](machines.md) and [loose things](loose-things.md): the same Play, Pause and Stop. **Nothing they do is ever in the level.** Stop puts everything back.
 
 ```json
 [
@@ -282,6 +282,8 @@ There is no box "wait" in the middle of a white wire, because everything after i
 
 A copy is moved by its origin, a block by its middle.
 
+`ground-below` is the place straight below or above on a [surface](shared-values.md#a-surface), so that a thing can stand on it. `cell-at` with a grid of one layer finds the cell of a place at any height. `cell-beside-with` is the neighbour that has the most or the least of something: with `Height`, the way downhill.
+
 ### Order
 
 Time goes in the steps of the level, 1/120 s. In each, first the scripts run, then the machines, then the loose things. A motor with a [strongest force](machines.md#weight-and-forces) does not become stronger when a script sets its speed.
@@ -311,6 +313,7 @@ They are in `samples/scripts`, as operations for `level-edit`. Copy the `.script
 | Command | |
 |---|---|
 | `script-objects` | all scripts on objects and in copies, with their settings, their variables and what is wrong |
+| `script-values` | all [shared values](shared-values.md#who-does-what), and which script reads or changes them |
 | `script-tell --message open --to back-door` | says something to one object, or to all scripts |
 | `machine-play`, `machine-run`, `machine-pause`, `machine-stop` | the clock |
 

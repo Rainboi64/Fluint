@@ -105,6 +105,20 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --film-ru
 
 With `--project` a folder that has the scripts, prefabs and materials, and with `--hold scripts/plant.script` a script that is held as a brush and goes round over the level.
 
+`--hold "clouds@14-28,asteroids@44-52"` holds several, each from one second to another, and each goes from the west to the east. This is the film of `samples/world`:
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --project samples/world --level levels/world.level --film-run folder --seconds 56 --rate 12 --hold "clouds@14-28,asteroids@44-52"
+```
+
+`--make levels/new.level --level first.json --then second.json` makes a level as a person would: the first operations, a moment of Play, "Keep it like this", the second operations.
+
+A [surface](../../docs/articles/shared-values.md#a-surface) of 1000 × 1000 cells: at rest, while one cell changes, and while all do.
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --ground 1000
+```
+
 Objects with scripts, and copies of a prefab with one, while the level plays:
 
 ```bash

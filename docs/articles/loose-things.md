@@ -45,6 +45,7 @@ A block with several materials has the values of the one that covers most of it.
 - A block that is hollow, bent or full of holes is divided into simple pieces, so a ball rolls through an arch. When that is not possible, a simpler shape is used, and `machine-status` says so.
 - A block with an open side has no volume and stays where it is. `level-check` names it (rule `loose`).
 - Hidden things and triggers are not there for loose things.
+- On a [surface](shared-values.md#a-surface) things lie, roll and slide as on a block. When scripts or a person change its form while the level plays, what lies there moves with it. Below it there is nothing, and nothing falls through from above.
 - What falls out of the level stops 1000 m below it.
 - In a [shared level](multiplayer.md) everyone runs it for themselves.
 
