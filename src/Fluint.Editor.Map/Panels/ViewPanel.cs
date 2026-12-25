@@ -71,6 +71,11 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
         return TitleOf(MapViews.From(state).Direction);
     }
 
+    public IReadOnlyList<WheelSlice> WheelOf(string panel)
+    {
+        return Window is { } window && MapViews.ViewIn(panel) is { } view ? window.Controller.WheelOf(view) : [];
+    }
+
     private string TitleOf(LevelView view)
     {
         return Texts.NameOf(view);
@@ -91,6 +96,7 @@ public sealed class ViewPanel(ModulePacket packet, ILocalizationManager texts) :
         }
 
         window.Menu.Show(ui, map.MenuView == id);
+        map.MaterialMenu.Show(ui, id);
         window.Looks.Show(ui, id, map.LookMenuView == id);
     }
 

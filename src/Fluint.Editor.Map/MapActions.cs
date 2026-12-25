@@ -73,13 +73,76 @@ public sealed class MapActions(MapController map)
         }
     }
 
+    /// <summary>Removes the selected objects, or in Edit mode the picked faces.</summary>
     public void Delete()
     {
+        if (map.Edit is { IsOn: true, Kind: ElementKind.Faces })
+        {
+            DeleteFaces();
+            return;
+        }
+
         if (!map.Edit.Refuses() && HasSelection && Do("delete") is { } result)
         {
             map.Session.Selection = LevelSelection.Empty;
             map.Say(result.Deleted.Count == 1 ? $"Deleted {result.Deleted[0].Name}" : $"Deleted {result.Deleted.Count} objects");
         }
+    }
+
+    /// <summary>What the operation is called that removes faces.</summary>
+    internal const string DeletesFaces = "delete_faces";
+
+    // The block is open there from then on. That is said, because from outside a missing face can look like a dark one.
+    private void DeleteFaces()
+    {
+        var faces = map.Session.Selection.Faces;
+        if (map.CanWork() && map.Edit.CanUse(DeletesFaces)
+                          && map.ExecuteJson(LevelJson.Serialize(new { op = DeletesFaces, @object = map.Session.Selection.Objects[0].ToString(), faces })) != null)
+        {
+            map.Say(map.Texts.Text("edit.deleted_faces", "Deleted {0}. The block is open there.", map.Texts.Count(ElementKind.Faces, faces.Length)));
+        }
+    }
+
+    /// <summary>Gives the selected objects, or in Edit mode the picked faces, another material. An empty one is none.</summary>
+    public void SetMaterial(string material)
+    {
+        OnFaces("set_material", request => request["material"] = material.Trim());
+    }
+
+    /// <summary>Makes the image just as large as each picked face, or each face of the selected blocks.</summary>
+    public void FitImage()
+    {
+        OnFaces(FitsImages);
+    }
+
+    internal const string FitsImages = "fit_image";
+
+    // An operation on whole objects that also takes some faces of one.
+    private void OnFaces(string operation, Action<Dictionary<string, object>>? more = null)
+    {
+        var request = new Dictionary<string, object> { ["op"] = operation, ["objects"] = Selection };
+        if (map.Edit.IsOn)
+        {
+            request["faces"] = map.Session.Selection.Faces;
+        }
+
+        more?.Invoke(request);
+        map.ExecuteJson(LevelJson.Serialize(request));
+    }
+
+    /// <summary>Takes the tool that draws a shape.</summary>
+    /// <param name="shape">The operation that makes it, such as <c>create_room</c>.</param>
+    public void Draw(string shape)
+    {
+        map.State.Shape = shape;
+        map.State.Tool = BlockTool.ToolId;
+    }
+
+    /// <summary>Takes the tool that cuts holes, which is the one that draws blocks, and says how it does that.</summary>
+    public void Cut()
+    {
+        Draw("create_box");
+        map.Say(map.Texts.Text("cut.how", "Draw on the block, then move or scroll down into it. A click cuts."));
     }
 
     /// <summary>Copies the selection one grid step to the side, where the copy can be seen and grabbed.</summary>

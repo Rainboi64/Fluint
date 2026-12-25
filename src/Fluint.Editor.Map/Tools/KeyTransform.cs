@@ -110,21 +110,29 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
             return;
         }
 
-        // An object that is only a point still looks somewhere, so it can be turned. A corner cannot.
-        var editing = context.Session.Selection.Editing;
-        if ((mode == MapGizmo.Resize || (mode == MapGizmo.Rotate && editing != null)) && box.Size.Length() <= 0)
+        if (WhyNot(context, mode) is { } problem)
         {
-            context.Say(mode == MapGizmo.Resize ? texts.Text("follow.point.scale", "This is only a point, so there is nothing to scale.")
-                : texts.Text("follow.point.turn", "This is only a point, so there is nothing to turn."));
+            context.Say(problem);
             return;
         }
 
-        var what = editing is { } kind ? $" {kind.ToString().ToLowerInvariant()}" : "";
+        var what = context.Session.Selection.Editing is { } kind ? $" {kind.ToString().ToLowerInvariant()}" : "";
         if (Start(context, mode switch { MapGizmo.Move => "move", MapGizmo.Rotate => "rotate", _ => "scale" } + what, box, pointer))
         {
             (_mode, _axis, _grabbed) = (mode, axis, grabbed);
             _now.Number = _since.Number = mode == MapGizmo.Resize ? 1 : 0;
         }
+    }
+
+    /// <summary>Why the selection cannot be turned or scaled, or null when it can.</summary>
+    public string? WhyNot(IMapContext context, MapGizmo mode)
+    {
+        // An object that is only a point still looks somewhere, so it can be turned. A corner cannot.
+        var isPoint = context.SelectionBounds is { } box && box.Size.Length() <= 0;
+        return !isPoint ? null
+            : mode == MapGizmo.Resize ? texts.Text("follow.point.scale", "This is only a point, so there is nothing to scale.")
+            : mode == MapGizmo.Rotate && context.Session.Selection.Editing != null ? texts.Text("follow.point.turn", "This is only a point, so there is nothing to turn.")
+            : null;
     }
 
     /// <summary>Starts with one number of an operation instead of the selection as a whole. See <see cref="IMapContext.BeginAmount" />.</summary>
