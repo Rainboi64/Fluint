@@ -13,6 +13,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Playing;
 using Fluint.Layer.Runtime;
+using Fluint.Layer.Scripts;
 using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 using Fluint.Windowing.Browser;
@@ -254,5 +255,17 @@ public sealed class ProjectsTests : IDisposable
         }
 
         Assert.Equal(2, kept);
+    }
+
+    [Fact]
+    public void AScriptOnItsOwn_NeedsAThread_AndSaysSo()
+    {
+        var (packet, workspace, projects) = Begin(true);
+        using var _ = packet;
+        projects.Open("drums.zip", Zip(("levels/a.level", Level), ("scripts/bell.script", Sample("bell.script"))));
+        var session = LevelWorkspace.SessionFor(workspace.Current!, "tester", LevelUserKind.Person);
+        var exception = Assert.Throws<LevelEditException>(() => packet.GetSingleton<IScriptRunner>().Start(session, new RunStart { Path = "scripts/bell.script" }));
+        Assert.Contains("browser", exception.Message);
+        Assert.Empty(packet.GetSingleton<IRunPlayer>().GetAll(new RunTarget(workspace.Current!)));
     }
 }
