@@ -1,5 +1,9 @@
 <Project>
     <ItemGroup Condition="$(MSBuildProjectName.EndsWith('.Tests'))">
         <Compile Include="$(MSBuildThisFileDirectory)Patient.cs" Link="Patient.cs"/>
+        <Compile Include="$(MSBuildThisFileDirectory)Measured.cs" Link="Measured.cs"/>
+    </ItemGroup>
+    <ItemGroup Condition="'$(MSBuildProjectName)' == 'Fluint.Flows.Tests' or '$(MSBuildProjectName)' == 'Fluint.Scripts.Tests'">
+        <Compile Include="$(MSBuildThisFileDirectory)PatientLimits.cs" Link="PatientLimits.cs"/>
     </ItemGroup>
 </Project>
