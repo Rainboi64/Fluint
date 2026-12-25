@@ -1,0 +1,109 @@
+//
+// VisitInput.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Editor.Map.Tools;
+using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Input;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Machines;
+using Fluint.Layer.Mathematics;
+
+namespace Fluint.Editor.Map;
+
+/// <summary>
+///     Mouse and keyboard for somebody who only looks. The left button works where there is something to take; elsewhere it turns the view, because there is nothing to
+///     select. Keys that would change the level are not heard.
+/// </summary>
+internal sealed class VisitInput(MapController map) : IInputManager
+{
+    private readonly HashSet<Key> _always = KeysOf(map.Keys, MapKeys.Walk, MapKeys.Frame, MapKeys.Cancel);
+
+    private readonly HashSet<Key> _moving =
+        KeysOf(map.Keys, MapKeys.FlyForward, MapKeys.FlyBack, MapKeys.FlyLeft, MapKeys.FlyRight, MapKeys.FlyUp, MapKeys.FlyDown, MapKeys.WalkUp, MapKeys.WalkDown);
+
+    private IInputManager _raw = null!;
+
+    // What the left button is, from when it goes down until it is up.
+    private MouseButton _left = MouseButton.Left;
+
+    public Vector2 MouseScroll => _raw.MouseScroll;
+
+    public Vector2 MouseScrollDelta => _raw.MouseScrollDelta;
+
+    public Vector2 MouseLocation
+    {
+        get => _raw.MouseLocation;
+        set => _raw.MouseLocation = value;
+    }
+
+    public Vector2 LastMouseLocation => _raw.LastMouseLocation;
+
+    public Vector2 MouseMovementDelta => _raw.MouseMovementDelta;
+
+    public Vector2? HeldAt
+    {
+        get => _raw.HeldAt;
+        set => _raw.HeldAt = value;
+    }
+
+    /// <summary>Call it at the beginning of every frame.</summary>
+    public void Follow(IInputManager raw)
+    {
+        _raw = raw;
+        if (raw.IsMouseButtonJustPressed(MouseButton.Left))
+        {
+            _left = map.Document.Motion.State == MotionState.Playing && map.PickMover(raw.MouseLocation) != null ? MouseButton.Left
+                : map.Walk.IsOn(map.State.ActiveView) ? MouseButton.Right : MouseButton.Middle;
+        }
+    }
+
+    public void Load(IWindowProvider bindingContext)
+    {
+    }
+
+    public bool IsKeyHeld(Key key)
+    {
+        return Counts(key) && _raw.IsKeyHeld(key);
+    }
+
+    public bool IsKeyJustPressed(Key key)
+    {
+        return Counts(key) && _raw.IsKeyJustPressed(key);
+    }
+
+    public bool IsKeyJustReleased(Key key)
+    {
+        return Counts(key) && _raw.IsKeyJustReleased(key);
+    }
+
+    public bool IsMouseButtonHeld(MouseButton button)
+    {
+        return (button != MouseButton.Left && _raw.IsMouseButtonHeld(button)) || (button == _left && _raw.IsMouseButtonHeld(MouseButton.Left));
+    }
+
+    public bool IsMouseButtonJustPressed(MouseButton button)
+    {
+        return (button != MouseButton.Left && _raw.IsMouseButtonJustPressed(button)) || (button == _left && _raw.IsMouseButtonJustPressed(MouseButton.Left));
+    }
+
+    public bool IsMouseButtonJustReleased(MouseButton button)
+    {
+        return (button != MouseButton.Left && _raw.IsMouseButtonJustReleased(button)) || (button == _left && _raw.IsMouseButtonJustReleased(MouseButton.Left));
+    }
+
+    private bool Counts(Key key)
+    {
+        return Chord.IsModifier(key) || (!_raw.IsCommandHeld()
+                                         && (_always.Contains(key) || (_moving.Contains(key) && (map.Walk.IsOn(map.State.ActiveView) || _raw.IsMouseButtonHeld(MouseButton.Right)))));
+    }
+
+    private static HashSet<Key> KeysOf(MapKeys keys, params string[] actions)
+    {
+        return [.. actions.SelectMany(keys.CombinationsOf).SelectMany(keys => keys).Where(key => !Chord.IsModifier(key))];
+    }
+}
