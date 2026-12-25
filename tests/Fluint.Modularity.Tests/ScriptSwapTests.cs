@@ -12,6 +12,9 @@ using System.Text;
 using System.Threading;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Machines;
+using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 using Fluint.Levels.Editor;
@@ -163,6 +166,50 @@ public class ScriptSwapTests
         Until(() => Value(lab, level) == "3");
         lab.Packet.GetSingleton<IFlowPlayer>().Stop(level);
         Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
+    }
+
+    [Fact]
+    public void ScriptsOnObjectsGoOnWithTheNewBox_AndEndWithTheirEngine()
+    {
+        using var lab = CreateLab(new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-objects-").FullName));
+        FlowSwapTests.Load(lab, "Fluint.Machines.Runner");
+        lab.Swap(Box(3));
+        lab.Packet.GetSingleton<IVirtualFileSystem>().Write("scripts/up.script", Encoding.UTF8.GetBytes("""
+            {"fluint_script":1,"beat":0.1}
+            {"name":"beat","box":"beat","then":"up"}
+            {"name":"itself","box":"own-block"}
+            {"name":"higher","box":"go","from":{"from":"itself","up":"own"}}
+            {"name":"own","box":"test-own"}
+            {"name":"up","box":"move-block","from":{"block":"itself","to":"higher"}}
+            """));
+        var level = new LevelDocument();
+        var stone = level.Registry.Create();
+        level.Registry.Set(stone, new ObjectName("stone"));
+        level.Registry.Set(stone, Pose.Identity);
+        level.Registry.Set(stone, new SolidShape(Growth.BoxOf(new Piece(new PieceName("box"), Pose.Identity, new Vector3(1, 1, 1), "", ""))));
+        level.Registry.Set(stone, new ObjectScripts([new ObjectScript("scripts/up.script", PropertyMap.Empty)]));
+        Assert.Equal(6, Height(0.25), 3);
+
+        lab.Swap(Box(1));
+        Assert.Equal(8, Height(0.45), 3);
+
+        foreach (var engine in new[] { Engine, "Fluint.Flows.Engine" })
+        {
+            FlowSwapTests.Load(lab, engine, "2"); // This checks that the old one is gone.
+            lab.Packet.GetSingleton<ILevelRunner>().Update(level); // As every picture does.
+            Assert.Equal(MotionState.Stopped, level.Motion.State);
+            Assert.Equal(0, level.Motion.PoseOf(stone, Pose.Identity).Position.Y);
+            Assert.Equal(2, Height(0.25), 3);
+        }
+
+        lab.Packet.GetSingleton<ILevelRunner>().Stop(level);
+        Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
+
+        float Height(double time)
+        {
+            lab.Packet.GetSingleton<ILevelRunner>().RunTo(level, time);
+            return level.Motion.PoseOf(stone, Pose.Identity).Position.Y;
+        }
     }
 
     [Fact]

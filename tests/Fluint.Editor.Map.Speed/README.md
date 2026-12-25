@@ -94,3 +94,11 @@ Pictures of a level that runs, exact steps of its own clock, however long each t
 ```bash
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --film-run folder --level level.json --seconds 10 --rate 30
 ```
+
+With `--project` a folder that has the scripts, prefabs and materials, and with `--hold scripts/plant.script` a script that is held as a brush and goes round over the level.
+
+Objects with scripts, and copies of a prefab with one, while the level plays:
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --scripts --objects 1000 --copies 100
+```

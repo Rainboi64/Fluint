@@ -66,10 +66,11 @@ public class CellTests
         host.Step(30);
         Assert.Equal("41", host.Value("Alive"));
 
-        // What is shown is one block for each cell, a beat behind, because it looks at what was before.
+        // What is shown is what lives, a beat behind, because it looks at what was before. Cells beside each other are one block.
         var status = host.Step(30);
         Assert.Equal("46", host.Value("Alive"));
-        Assert.InRange(status.Made, 41, 60);
+        Assert.InRange(status.Made, 15, 35);
+        Assert.InRange(host.Level.Objects().Sum(one => host.Level.BoundsOf(one) is { } bounds ? Math.Round(bounds.Size.X) * Math.Round(bounds.Size.Z) : 0), 41, 60);
         host.Player.Stop(host.Level);
         Assert.True(host.Editor.Undo(host.Session).Ok);
         Assert.Empty(host.Level.Objects());
@@ -160,5 +161,31 @@ public class CellTests
 
         Assert.NotEqual(With(1), With(2));
         Assert.Equal(With(1), With(1));
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(0.9, 24)]
+    public void ShownCellsThatAreFullAndTouch_BecomeLargerBlocks(double size, int blocks)
+    {
+        using var host = new ScriptHost();
+        host.Start("""
+            {"fluint_script":1,"grid":{"size":[4,2,3],"cell":0.5}}
+            {"name":"all","box":"every-cell-at-start","then":"show"}
+            {"name":"number","box":"numbers-of-cell"}
+            {"name":"west","box":"less-than","from":{"a":"number.east"},"set":{"b":2}}
+            {"name":"what","box":"choose","from":{"is":"west"},"set":{"yes":"brick","no":"wood"}}
+            {"name":"show","box":"show-cell","from":{"material":"what"},"set":{"size":SIZE}}
+            """.Replace("SIZE", size.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        host.Step(2);
+        host.Player.Stop(host.Level);
+        var solids = host.Level.Objects().Where(entity => host.Level.KindOf(entity) == Fluint.Layer.Levels.LevelObjectKind.Solid).ToList();
+        Assert.Equal(blocks, solids.Count);
+        Assert.Equal(24 * 0.125 * Math.Pow(size, 3), solids.Sum(entity => (double)Volume(host.Level.BoundsOf(entity)!.Value.Size)), 4);
+
+        static float Volume(Fluint.Layer.Mathematics.Vector3 box)
+        {
+            return box.X * box.Y * box.Z;
+        }
     }
 }

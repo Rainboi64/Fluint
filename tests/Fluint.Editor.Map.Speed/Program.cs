@@ -70,10 +70,16 @@ internal static class Program
             return 0;
         }
 
+        if (args.Contains("--scripts"))
+        {
+            ScriptTimes.Run(backend, Number("--objects", 1000), Number("--copies", 100), Text("--samples") ?? Path.Combine("samples", "scripts"));
+            return 0;
+        }
+
         if (Text("--film-run") is { } run)
         {
             using var lab = new Lab(backend, Text("--project"));
-            RunFilm.Take(lab, run, Text("--level")!, Number("--seconds", 10), Number("--rate", 30));
+            RunFilm.Take(lab, run, Text("--level")!, Number("--seconds", 10), Number("--rate", 30), Text("--hold"));
             return 0;
         }
 
