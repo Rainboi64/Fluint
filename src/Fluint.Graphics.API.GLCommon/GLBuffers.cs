@@ -93,7 +93,7 @@ public sealed class GLIndexBuffer : GLBuffer, IIndexBuffer
     /// </summary>
     public int IndexSize => Is16Bit ? sizeof(ushort) : sizeof(uint);
 
-    public void Initialize<T>(ReadOnlySpan<T> indices) where T : unmanaged
+    public unsafe void Initialize<T>(ReadOnlySpan<T> indices) where T : unmanaged
     {
         if (typeof(T) != typeof(ushort) && typeof(T) != typeof(uint))
         {
@@ -102,9 +102,11 @@ public sealed class GLIndexBuffer : GLBuffer, IIndexBuffer
 
         Is16Bit = typeof(T) == typeof(ushort);
 
-        // Uploaded through the array-buffer binding point on purpose: the element-array binding is part of
-        // whichever vertex array is bound, and filling a buffer should not rewire someone's vertex array.
-        Allocate(BufferTarget.ArrayBuffer, indices, BufferUsageHint.DynamicDraw);
+        ThrowIfDisposed();
+        fixed (T* pointer = indices)
+        {
+            Device.IndexBufferData(Handle, indices.Length * sizeof(T), (IntPtr)pointer, BufferUsageHint.DynamicDraw);
+        }
     }
 }
 
@@ -162,17 +164,53 @@ public sealed class GLConstantBuffer : BackendConstantBuffer
 }
 
 /// <summary>
+///     An array that shaders can index, four floats per entry. How it reaches the shader depends on the kind of OpenGL.
+/// </summary>
+public abstract class GLStructuredBuffer(GLDevice device) : GLResource(device), IStructuredBuffer
+{
+    /// <summary>Size of one entry in bytes.</summary>
+    protected const int TexelSize = 4 * sizeof(float);
+
+    public unsafe void UpdateData<T>(T[] data, int count) where T : unmanaged
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, data.Length);
+
+        if (sizeof(T) % TexelSize != 0)
+        {
+            throw new ArgumentException(
+                $"{typeof(T).Name} is {sizeof(T)} bytes; structured buffer elements must be a multiple of {TexelSize} bytes of floats.");
+        }
+
+        ThrowIfDisposed();
+        fixed (T* pointer = data)
+        {
+            Upload((IntPtr)pointer, count * sizeof(T));
+        }
+    }
+
+    /// <summary>
+    ///     Lets shaders read it from a texture unit.
+    /// </summary>
+    public abstract void Bind(int unit);
+
+    protected abstract void Upload(IntPtr data, int sizeInBytes);
+}
+
+/// <summary>
 ///     OpenGL 3.3's way of giving a shader an array it can index: a buffer plus a "buffer texture" that exposes the
 ///     buffer's bytes as RGBA float texels, read in the shader with <c>texelFetch</c>.
 /// </summary>
-public sealed class GLStructuredBuffer : GLBuffer, IStructuredBuffer
+public sealed class GLBufferTexture : GLStructuredBuffer
 {
-    private const int TexelSize = 4 * sizeof(float);
+    private readonly int _buffer;
 
-    public GLStructuredBuffer(GLDevice device) : base(device)
+    public GLBufferTexture(GLDevice device) : base(device)
     {
         // The texture follows the buffer: whenever the buffer gets new storage the texture sees it.
-        Texture = device.CreateBufferTexture(Handle);
+        _buffer = device.CreateBuffer();
+        Texture = device.CreateBufferTexture(_buffer);
     }
 
     /// <summary>
@@ -183,24 +221,19 @@ public sealed class GLStructuredBuffer : GLBuffer, IStructuredBuffer
         get;
     }
 
-    public void UpdateData<T>(T[] data, int count) where T : unmanaged
+    public override void Bind(int unit)
     {
-        ArgumentNullException.ThrowIfNull(data);
-        ArgumentOutOfRangeException.ThrowIfNegative(count);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(count, data.Length);
+        Device.BindTextureUnit(unit, TextureTarget.TextureBuffer, Texture);
+    }
 
-        if (Unsafe.SizeOf<T>() % TexelSize != 0)
-        {
-            throw new ArgumentException(
-                $"{typeof(T).Name} is {Unsafe.SizeOf<T>()} bytes; structured buffer elements must be a multiple of {TexelSize} bytes of floats.");
-        }
-
-        Allocate(BufferTarget.TextureBuffer, new ReadOnlySpan<T>(data, 0, count), BufferUsageHint.DynamicDraw);
+    protected override void Upload(IntPtr data, int sizeInBytes)
+    {
+        Device.BufferData(_buffer, BufferTarget.TextureBuffer, sizeInBytes, data, BufferUsageHint.DynamicDraw);
     }
 
     protected override void Release()
     {
         GL.DeleteTexture(Texture);
-        base.Release();
+        GL.DeleteBuffer(_buffer);
     }
 }

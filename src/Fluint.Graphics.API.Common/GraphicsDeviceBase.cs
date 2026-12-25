@@ -6,6 +6,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Fluint.Graphics.API.Common.Windowing;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
@@ -91,6 +92,14 @@ public abstract class GraphicsDeviceBase : IGraphicsDevice
     ///     Called once, right after the window was created. The device starts here, not in its constructor.
     /// </summary>
     public abstract void AttachWindow(NativeWindow window);
+
+    /// <summary>
+    ///     The same for a place to draw that is no window of the desktop, such as the canvas of a page.
+    /// </summary>
+    public virtual void AttachSurface(IWindowSurface surface)
+    {
+        throw new EngineApiException(BackendName, "this backend only draws into windows of the desktop");
+    }
 
     /// <summary>
     ///     Makes the window's next image available as the default render target and clears it.

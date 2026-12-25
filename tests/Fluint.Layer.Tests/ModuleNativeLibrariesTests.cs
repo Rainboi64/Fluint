@@ -54,4 +54,11 @@ public sealed class ModuleNativeLibrariesTests : IDisposable
     {
         Assert.Empty(ModuleNativeLibraries.Candidates(Path.Combine(_folder, "missing"), "glfw"));
     }
+
+    /// <summary>A part of the system is asked for by its place. The folder has nothing to say about that, and must not fail.</summary>
+    [Fact]
+    public void AWholePath_GivesNoCandidates()
+    {
+        Assert.Empty(ModuleNativeLibraries.Candidates(_folder, Path.Combine(Path.GetPathRoot(_folder)!, "usr", "lib", "libobjc.A.dylib")));
+    }
 }

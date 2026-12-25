@@ -86,7 +86,7 @@ public sealed class ModuleLoader
         return found;
     }
 
-    /// <summary>Where a module was loaded from. <c>Assembly.Location</c> is empty for a DLL loaded from memory.</summary>
+    /// <summary>Where a module was loaded from. <c>Assembly.Location</c> is empty for a DLL loaded from memory, and for all of them in a page.</summary>
     internal string GetPath(Assembly assembly)
     {
         return _paths.TryGetValue(assembly, out var path) ? path : assembly.Location;
@@ -106,7 +106,9 @@ public sealed class ModuleLoader
             }
 
             var (level, reason) = GetLevel(file);
-            var module = level == SwapLevel.Live
+            // In a page a room of its own has no use, because .NET cannot throw it away there. And it costs: what is loaded from memory is
+            // interpreted, also when the program has the same code compiled ahead.
+            var module = level == SwapLevel.Live && !OperatingSystem.IsBrowser()
                 ? LoadIsolated(file, 0, reason)
                 : new LoadedModule(file.Name, level, reason, 0, Assembly.LoadFrom(path), null);
 
@@ -217,8 +219,8 @@ public sealed class ModuleLoader
     {
         _loaded.Add(module.Name, module);
 
-        // .NET may answer LoadFrom with a copy that was already loaded from elsewhere, and knows from where.
-        if (module.Context is not null)
+        // .NET may answer LoadFrom with a copy that was already loaded from elsewhere, and knows from where. In a page it does not.
+        if (module.Context is not null || module.Assembly.Location.Length == 0)
         {
             _paths.AddOrUpdate(module.Assembly, path);
         }
