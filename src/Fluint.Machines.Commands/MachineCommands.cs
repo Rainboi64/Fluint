@@ -11,6 +11,7 @@ using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Machines.Commands;
 
@@ -110,28 +111,53 @@ public sealed class MachineRead(LevelWorkspace? workspace = null, IMachines? mac
     }
 }
 
-[Command("machine-keep", "Writes what a run has made into the level, as one undo step, and ends the run: where the loose things lie, and what the values are that scripts share. What joints move stays where the level says.", Access = CommandAccess.Write)]
-public sealed class MachineKeep(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, ILevelEditor? editor = null)
+[Command("machine-keep", "Writes what a run has made into the level, as one undo step, and ends the run: where the loose things lie, what scripts have made, moved, changed and removed, and what the values are that they share. What joints move stays where the level says.", Access = CommandAccess.Write)]
+public sealed class MachineKeep(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, ILevelEditor? editor = null, ILevelScripts? scripts = null)
     : MachineCommand<MachineKeep.Arguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
+        var choice = new KeepChoice
+        {
+            // Whoever names some things wants those, and not all values besides.
+            Things = arguments.Only == Part.Things || (arguments.Only == Part.All && (arguments.Objects != null || arguments.Values == null)),
+            Values = arguments.Only == Part.Values || (arguments.Only == Part.All && (arguments.Values != null || arguments.Objects == null)),
+            Objects = arguments.Objects,
+            ValueNames = arguments.Values
+        };
         Runner.Follow(Level);
+        var count = KeepRequest.Count(Level, scripts);
         var result = (editor ?? throw new LevelEditException("not_loaded", $"This needs {nameof(ILevelEditor)}, which no loaded module provides."))
-            .ExecuteJson(Session, KeepRequest.For(Level, arguments.Objects));
+            .ExecuteJson(Session, KeepRequest.For(Level, scripts, choice));
         if (result.Error is { } error)
         {
             throw new LevelEditException(error.Code, error.Message, error.Hint);
         }
 
         Runner.Stop(Level);
-        return Answer("What the run has made stays. level-history can undo it.");
+        var isAll = choice is { Things: true, Values: true, Objects: null, ValueNames: null };
+        var warnings = string.Concat(result.Warnings.Select(warning => $" {warning}"));
+        return Answer(new { count.Things, count.Values, IsAll = isAll, result.Warnings },
+            $"{(isAll ? $"What the run has made stays: things {count.Things}, values {count.Values}." : "What was asked for stays, and the rest is as before the run.")} level-history can undo it.{warnings}");
+    }
+
+    public enum Part
+    {
+        All,
+        Things,
+        Values
     }
 
     public sealed class Arguments
     {
-        [Parameter("Names or ids of loose things: only their places are kept then, and everything else goes back. All of it when left out.")]
+        [Parameter("Names or ids of objects, or of what scripts have made: the name of a script, of a prefab, or of one thing. Only these are kept then, and everything else goes back. All of it when left out.")]
         public string[]? Objects { get; init; }
+
+        [Parameter("Names of shared values. Only these are kept then, and everything else goes back. All of it when left out.")]
+        public string[]? Values { get; init; }
+
+        [Parameter("Only things, or only values.")]
+        public Part Only { get; init; }
     }
 }
 

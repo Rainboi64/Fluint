@@ -26,6 +26,7 @@
         <ProjectReference Include="..\..\src\Fluint.Scripts.Engine\Fluint.Scripts.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Scripts.Boxes\Fluint.Scripts.Boxes.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Scripts.Operations\Fluint.Scripts.Operations.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Machines.Runner\Fluint.Machines.Runner.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Machines.Operations\Fluint.Machines.Operations.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Networking.Loopback\Fluint.Networking.Loopback.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>

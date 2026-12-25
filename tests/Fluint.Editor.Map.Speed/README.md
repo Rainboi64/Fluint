@@ -111,6 +111,13 @@ With `--project` a folder that has the scripts, prefabs and materials, and with 
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --project samples/world --level levels/world.level --film-run folder --seconds 56 --rate 12 --hold "clouds@14-28,asteroids@44-52"
 ```
 
+Pictures of what a person sees who keeps a run: before, playing, kept, undone, redone, opened again and playing again, with the time of each step and how many points of the picture have changed. A material that moves with time changes points too. It writes `levels/kept.level` into the project, so give it a copy:
+
+```bash
+cp -R samples/world /tmp/world
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --project /tmp/world --level levels/world.level --film-keep folder --seconds 40
+```
+
 `--make levels/new.level --level first.json --then second.json` makes a level as a person would: the first operations, a moment of Play, "Keep it like this", the second operations.
 
 A [surface](../../docs/articles/shared-values.md#a-surface) of 1000 × 1000 cells: at rest, while one cell changes, and while all do.

@@ -349,7 +349,7 @@ public sealed class SharedTests : IDisposable
         Put("sky", Rain);
         Clock.RunTo(Level, 0.25);
         var now = Cells("Water").ToArray();
-        Assert.True(_host.Editor.ExecuteJson(_host.Session, KeepRequest.For(Level)) is { Ok: true });
+        Assert.True(_host.Editor.ExecuteJson(_host.Session, KeepRequest.For(Level, Scripts)) is { Ok: true });
         Assert.Null(Level.Motion.Message); // It could go on.
         Clock.RunTo(Level, 0.26);
         Clock.Stop(Level);

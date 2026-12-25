@@ -14,7 +14,7 @@ What is marked as **loose** falls when the level runs. It collides, stacks, topp
 | A group | is one piece. Tick "Falls apart" too, and each object in it falls for itself, like the bricks of a wall |
 | Play, Pause, Stop | the same ones as for machines, at the top of the 3D view and in the panel "Machine" |
 | Throw something | while the level plays, drag a loose thing with the Select tool. Let go while the mouse moves, and it flies on |
-| Keep it like this | the button next to Stop. Everything loose stays where it lies now, as one undo step |
+| Keep it like this | the button next to Stop. Everything loose stays where it lies now, as one undo step. So does [what scripts have done](shared-values.md#play-stop-and-keeping-it) |
 
 "Keep it like this" is also a way to build: let a heap of stones fall once, and keep it. What joints move is not kept.
 
@@ -65,7 +65,7 @@ A block with several materials has the values of the one that covers most of it.
 | `machine-status` | how many things are loose, how many still move, and what is wrong |
 | `machine-run --to 5` | to an exact time, as fast as the computer can |
 | `machine-read --object crate` | where it is now, how it is turned and how fast it moves |
-| `machine-keep` | writes where the loose things lie into the level and ends the run. With names, only those |
+| `machine-keep` | writes where the loose things lie, and what scripts have done, into the level and ends the run. With names, only those |
 | `machine-stop` | everything goes back |
 
 `level-picture` shows the things where they are now. `samples/loose/bricks-and-dominoes.json` is the level above as operations for `level-edit`.

@@ -13,13 +13,14 @@ using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Machines.Editor;
 
 /// <summary>
-///     Quiet marks for the joints of the level, and Play, Pause, Stop and Keep at the top of the 3D view. A level where nothing can move looks as ever. While it
+///     Quiet marks for the joints of the level, and Play, Pause, Stop and Keep at the top of the 3D view. A level where nothing can move and no script runs looks as ever. While it
 ///     runs, a loose thing can be dragged and thrown.
 /// </summary>
 /// <remarks>
@@ -27,7 +28,7 @@ namespace Fluint.Machines.Editor;
 ///     to watch a level run is what it is for: there the buttons come when the mouse is near them. It also gives the time to the level that is on
 ///     the screen.
 /// </remarks>
-public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? loose = null, ILocalizationManager? texts = null) : IMapOverlay
+public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? loose = null, ILocalizationManager? texts = null, ILevelScripts? scripts = null) : IMapOverlay
 {
     private const float Button = 26, Top = 8, Padding = 8, TimeWidth = 52;
 
@@ -41,6 +42,7 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
     private const float HandleReach = 14;
 
     private readonly JointMarks _marks = new();
+    private readonly KeepHint _keep = new(scripts, texts);
     private (LevelDocument? Document, string? Text) _said;
 
     // Decided before the views are drawn: while they are, the list of them only has those that came first.
@@ -48,6 +50,9 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
 
     // Whether anything is marked as loose, and the revision of the level when that was looked up.
     private (LevelDocument? Document, long Revision, bool Is) _hasLoose;
+
+    // Whether a run can leave something behind that is not in the level.
+    private bool _canKeep;
     private (LevelDocument Document, Entity Object, Vector3 Plane, Vector2 From, bool IsMoving)? _hand;
 
     private enum Part
@@ -80,6 +85,8 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
             _hasLoose = (document, document.ContentRevision, HasLoose(document));
         }
 
+        _canKeep = _hasLoose.Is || CanKeep(document, scripts);
+
         var now = (document, document.Motion.Message);
         if (_said != now)
         {
@@ -103,7 +110,7 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
         {
             if (painter.Pointer is { } near && IsNearBar(motion, painter.View, near))
             {
-                DrawBar(motion, painter);
+                DrawBar(context, painter);
             }
 
             return;
@@ -125,7 +132,7 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
 
         if (painter.View.Id == _barView)
         {
-            DrawBar(motion, painter);
+            DrawBar(context, painter);
         }
 
         if (_hand is { IsMoving: true } hand && motion.PartOf(hand.Object) != null && painter.Pointer is { } end)
@@ -134,7 +141,14 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
         }
     }
 
-    private bool IsShown => _marks.All.Count > 0 || _hasLoose.Is;
+    private bool IsShown => _marks.All.Count > 0 || _canKeep;
+
+    /// <summary>Whether scripts have to do with the level: they are on its objects, or something that they have made is there. What is loose counts besides.</summary>
+    public static bool CanKeep(LevelDocument document, ILevelScripts? scripts)
+    {
+        var motion = document.Motion;
+        return scripts?.HasAny(document) == true || motion.Things.Count > 0 || (motion.State != MotionState.Stopped && motion.Fields.Count + motion.Values.Count > 0);
+    }
 
     private static bool HasLoose(LevelDocument document)
     {
@@ -246,11 +260,11 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
 
     private void Press(IMapContext context, string what)
     {
-        Run(runner, context.Document, json => context.ExecuteJson(json), what, message => context.Say(message, true));
+        Run(runner, scripts, context.Document, json => context.ExecuteJson(json), what, message => context.Say(message, true));
     }
 
     /// <summary>What the buttons do, here and in the panel.</summary>
-    public static void Run(ILevelRunner? runner, LevelDocument document, Func<string, EditResult?>? edit, string what, Action<string> say)
+    public static void Run(ILevelRunner? runner, ILevelScripts? scripts, LevelDocument document, Func<string, EditResult?>? edit, string what, Action<string> say)
     {
         if (runner == null)
         {
@@ -270,13 +284,19 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
                     break;
                 case "keep" when edit != null:
                     runner.Follow(document);
-                    if (edit(KeepRequest.For(document)) is { Ok: false, Error: { } error })
+                    var kept = edit(KeepRequest.For(document, scripts));
+                    if (kept is { Ok: false, Error: { } error })
                     {
                         say(error.Message);
                         break;
                     }
 
                     runner.Stop(document);
+                    if (kept is { Warnings.Count: > 0 })
+                    {
+                        say(string.Join(' ', kept.Warnings));
+                    }
+
                     break;
                 default:
                     runner.Stop(document);
@@ -322,8 +342,8 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
         return (new Vector2(MathF.Round((view.Size.X - width) / 2), Top), width);
     }
 
-    // Without loose things there is nothing to keep.
-    private int Buttons => _hasLoose.Is ? 3 : 2;
+    // What joints move goes back in any case.
+    private int Buttons => _canKeep ? 3 : 2;
 
     private bool IsNearBar(LevelMotion motion, MapView view, Vector2 point)
     {
@@ -347,8 +367,9 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
             : Part.Plate;
     }
 
-    private void DrawBar(LevelMotion motion, IMapPainter painter)
+    private void DrawBar(IMapContext context, IMapPainter painter)
     {
+        var motion = context.Document.Motion;
         var (from, width) = PlaceOf(motion, painter.View);
         painter.Fill(from, from + new Vector2(width, Button), ThemeColor.Raised, 0.92f, 4);
         var pointer = painter.Pointer is { } at ? at - from : new Vector2(-1, -1);
@@ -357,7 +378,7 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
         {
             var corner = from + new Vector2(Button * hot, 0);
             painter.Fill(corner, corner + new Vector2(Button, Button), ThemeColor.Hover, 1, 4);
-            var hint = hot == 2 ? texts.Text("keep.hint", "Keep it like this: what is loose stays where it lies now") : hot == 1 ? texts.Text("stop.hint", "Stop, and put everything back")
+            var hint = hot == 2 ? _keep.For(context.Document) : hot == 1 ? texts.Text("stop.hint", "Stop, and put everything back")
                 : motion.State == MotionState.Playing ? texts.Text("pause", "Pause") : texts.Text("play.hint", "Let everything run");
             painter.Label(from + new Vector2(width / 2, Button + 14), hint, ThemeColor.Text);
         }
@@ -380,7 +401,7 @@ public sealed class MachineOverlay(ILevelRunner? runner = null, ILooseThings? lo
 
         middle += new Vector2(Button, 0);
         painter.Fill(middle - new Vector2(4.5f, 4.5f), middle + new Vector2(4.5f, 4.5f), ThemeColor.Text);
-        if (_hasLoose.Is)
+        if (_canKeep)
         {
             // An arrow down onto a line: it is put down here.
             middle += new Vector2(Button, 0);
