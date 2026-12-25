@@ -5,7 +5,6 @@
 //
 
 using System.Buffers.Binary;
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
@@ -137,11 +136,10 @@ public sealed class MaterialImageTests : IDisposable
         BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(16), size);
         BinaryPrimitives.WriteInt32BigEndian(file.AsSpan(20), size);
         Make("wall", file);
-        var time = Stopwatch.StartNew();
-        var image = Images.Load("wall")!;
-        Assert.Null(image.Pixels);
+        MaterialImage? image = null;
+        Assert.InRange(Measured.Bytes(() => image = Images.Load("wall")), 0, 1_000_000);
+        Assert.Null(image!.Pixels);
         Assert.Contains(problem, image.Problem);
-        Assert.True(time.Elapsed.TotalSeconds < 5);
     }
 
     [Fact]

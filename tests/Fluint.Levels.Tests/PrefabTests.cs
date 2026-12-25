@@ -9,6 +9,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading;
 using Fluint.Layer.Ecs;
@@ -505,12 +506,15 @@ public sealed class PrefabTests : IDisposable
 
         Directory.CreateDirectory(Full("levels"));
         File.WriteAllText(Full("levels/bomb.level"), File.ReadAllText(Full("prefabs/p7.prefab")).Replace("fluint_prefab", "fluint_level").Replace("p6", "p7"));
-        var time = Stopwatch.StartNew();
-        var level = OpenLevel("levels/bomb.level");
-        Assert.Contains("more than 20,000 objects", level.Document.PrefabProblems()[0].Problem);
-        _host.Queries.Describe(level.Document);
-        Assert.True(time.Elapsed.TotalSeconds < 5, $"It took {time.Elapsed}.");
-        Assert.True(level.Document.PiecesOf(level.Document.Objects()[0]).Count() < 1000);
+        Level? level = null;
+        var work = Measured.Bytes(() =>
+        {
+            level = OpenLevel("levels/bomb.level");
+            Assert.Contains("more than 20,000 objects", level.Document.PrefabProblems()[0].Problem);
+            _host.Queries.Describe(level.Document);
+        });
+        Assert.InRange(work, 0, 10_000_000);
+        Assert.True(level!.Document.PiecesOf(level.Document.Objects()[0]).Count() < 1000);
     }
 
     [Fact]
@@ -735,32 +739,39 @@ public sealed class PrefabTests : IDisposable
     public void HundredsOfCopiesAreFast()
     {
         var level = WithPrefab();
-        var place = Measure(() => level.Do("""{"op": "duplicate", "objects": ["door"], "offset": [0,0,3], "count": 999}"""));
-        var move = Measure(() => level.Do("""{"op": "translate", "objects": ["door-500"], "by": [1,0,0]}"""));
+        var place = Measure(() => level.Do("""{"op": "duplicate", "objects": ["door"], "offset": [0,0,3], "count": 999}"""), 200_000_000);
+        var move = Measure(() => level.Do("""{"op": "translate", "objects": ["door-500"], "by": [1,0,0]}"""), 1_000_000);
         var idle = Measure(() =>
         {
             for (var i = 0; i < 1000; i++)
             {
                 Prefabs.Update(level.Document);
             }
-        });
+        }, 2_000_000);
         var prefab = OpenLevel(DoorPath);
         prefab.Do("""{"op": "create_box", "name": "handle", "min": [0.7,1,0], "max": [0.8,1.1,0.5]}""");
         _host.Documents.Save(prefab.Document);
-        var change = Measure(() => Assert.True(Prefabs.Update(level.Document)));
-        var pieces = Measure(() => Assert.Equal(4001, level.Document.Objects().Sum(entity => level.Document.PiecesOf(entity).Count())));
-        var export = Measure(() => _host.Export.Export(level.Document, "glb"));
+        var change = Measure(() => Assert.True(Prefabs.Update(level.Document)), 1_000_000);
+        var pieces = Measure(() => Assert.Equal(4001, level.Document.Objects().Sum(entity => level.Document.PiecesOf(entity).Count())), 5_000_000);
+        var export = Measure(() => _host.Export.Export(level.Document, "glb"), 80_000_000);
         _host.Documents.Save(level.Document, "levels/street.level");
-        var open = Measure(() => _host.Documents.Open("levels/street.level"));
+        var open = Measure(() => _host.Documents.Open("levels/street.level"), 12_000_000);
         _output.WriteLine(FormattableString.Invariant(
             $"1000 copies: place {place:0.0} ms, move one {move:0.0} ms, 1000 frames without a change {idle:0.0} ms, prefab changed {change:0.0} ms, all pieces {pieces:0.0} ms, glb {export:0.0} ms, open {open:0.0} ms, file {new FileInfo(Full("levels/street.level")).Length / 1000} kB"));
-        Assert.True(change < 1000 && move < 1000 && idle < 1000 && open < 3000 && export < 5000);
+        Measured.Under(1000, change, "change");
+        Measured.Under(1000, move, "move");
+        Measured.Under(1000, idle, "idle");
+        Measured.Under(3000, open, "open");
+        Measured.Under(5000, export, "export");
 
-        static double Measure(Action action)
+        double Measure(Action action, long most, [CallerArgumentExpression(nameof(action))] string what = "")
         {
             var time = Stopwatch.StartNew();
-            action();
-            return time.Elapsed.TotalMilliseconds;
+            var work = Measured.Bytes(action);
+            var took = time.Elapsed.TotalMilliseconds;
+            _output.WriteLine($"{work / 1000} kB: {what}");
+            Assert.True(work < most, $"{work} bytes and not {most}: {what}");
+            return took;
         }
     }
 
