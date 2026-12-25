@@ -36,11 +36,17 @@ internal readonly record struct Outline(Vector3[] Points, (int From, int To)[] E
         return [.. items.Select(item => item.Shape == null ? new Outline(item.Points, item.Edges) : new Outline(item.DrawnBounds.Corners(), BoxEdges))];
     }
 
+    /// <summary>Without what the view has cut away.</summary>
     public void Draw(IMapPainter painter, CanvasColor color, float width)
     {
-        foreach (var (from, to) in Edges)
+        var section = painter.View.Section;
+        foreach (var edge in Edges)
         {
-            painter.Line(Points[from], Points[to], color, width);
+            var (from, to) = (Points[edge.From], Points[edge.To]);
+            if (section?.Clip(ref from, ref to) != false)
+            {
+                painter.Line(from, to, color, width);
+            }
         }
     }
 }

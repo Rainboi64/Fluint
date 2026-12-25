@@ -4,6 +4,8 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System;
+using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
@@ -40,7 +42,24 @@ public abstract class MapCommand<TArguments>(LevelWorkspace? workspace) : LevelC
     /// <summary>A view with the size it has on the screen, or a usual one while it is not shown.</summary>
     protected MapView ViewOf(string id)
     {
-        return MapView.Of(Person, id, Map.DirectionOf(id), Map.Panes.TryGetValue(id, out var pane) ? pane.Size : new Vector2(800, 600));
+        return MapView.Of(Person, id, Map.DirectionOf(id), Map.Panes.TryGetValue(id, out var pane) ? pane.Size : new Vector2(800, 600), Map.Views.GetValueOrDefault(id)?.Section);
+    }
+}
+
+/// <summary>A command that changes something about a view, as the person does it: in the layout of the panels, which keeps it and can undo it.</summary>
+public abstract class MapViewCommand<TArguments>(LevelWorkspace? workspace, IPanelLayout? layout) : MapCommand<TArguments>(workspace) where TArguments : class
+{
+    /// <returns>The view that was meant: the wanted one, or else the one that the mouse was in last.</returns>
+    protected string Change(string? view, Func<MapViewInfo, MapViewInfo> change)
+    {
+        var id = view == null ? Map.ActiveView : FindView(view);
+        if (Map.Views.GetValueOrDefault(id) is { } before && change(before) is var now && now != before)
+        {
+            layout?.Change(MapViews.PanelOf(id), MapViews.StateOf(now), Context.Caller.Name);
+            Map.Views[id] = now;
+        }
+
+        return id;
     }
 }
 
@@ -60,6 +79,8 @@ public sealed class MapStatus(LevelWorkspace? workspace = null, IPanelLayout? la
             Panel = MapViews.PanelOf(view.Key),
             Direction = LevelViews.NameOf(view.Value.Direction),
             Look = map.LookOf(view.Key),
+            Cut = view.Value.Section is { } section ? MapCut.Described(section) : null,
+            view.Value.ShowsHidden,
             view.IsShown,
             Position = view.IsShown ? view.Pane.Position : (Vector2?)null,
             Size = view.IsShown ? view.Pane.Size : (Vector2?)null,
@@ -86,7 +107,7 @@ public sealed class MapStatus(LevelWorkspace? workspace = null, IPanelLayout? la
                 map.FrameTime
             },
             $"{map.User} uses the {tool} tool{pending}, grid {person.Grid.Size} m, " +
-            $"views: {(views.Count == 0 ? "none" : string.Join(", ", views.Select(view => $"{view.View} {view.Direction} ({view.Look}){(view.IsShown ? "" : " (not shown)")}")))}, selected: {(selected.Count == 0 ? "nothing" : string.Join(", ", selected))}.{(inside.Count == 0 ? "" : $" Inside of {string.Join(" > ", inside)}.")}{edit} " +
+            $"views: {(views.Count == 0 ? "none" : string.Join(", ", views.Select(view => $"{view.View} {view.Direction} ({view.Look}{(view.Cut == null ? "" : $", cut at {view.Cut}")}){(view.IsShown ? "" : " (not shown)")}")))}, selected: {(selected.Count == 0 ? "nothing" : string.Join(", ", selected))}.{(inside.Count == 0 ? "" : $" Inside of {string.Join(" > ", inside)}.")}{edit} " +
             $"The editor needs {map.FrameTime:0.0} ms per frame.");
     }
 }

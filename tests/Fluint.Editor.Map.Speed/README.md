@@ -50,6 +50,9 @@ has no colour.
 | `--project`, `--level` | a level in the folder of a project. A file ending in `.json` has operations instead, as for `level-edit`. `forest` is one of `--pieces`. Without a level: the sample house, and for `--times` that forest |
 | `--look a,b` | only these |
 | `--view 3d,front` | pictures of only these views |
+| `--cut "y 1.5"` | pictures of the level cut at that height, `"-y 1.5"` with the other side cut away. With `--times` only `--cut`: all views are cut through the middle, and one more column says how long a picture takes while the plane moves |
+| `--hidden` | pictures of Lines with hidden lines |
+| `--select name` | pictures with this object selected |
 
 `levels/edges.json` has what is hard for lines: blocks that touch and are flat with each other, blocks that cut each other, a thin sheet
 and rods, glass and something round. Run it on two backends and `compare` the folders.

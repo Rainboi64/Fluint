@@ -19,34 +19,33 @@ namespace Fluint.Levels.Commands;
 [Command("map-look", "How the views of the map editor on the screen draw the level: finished, as a sketch to build in, as lines, as a blueprint for mechanisms and so on. Lists all looks, and changes that of one view. " +
                      "Nobody can work in a view whose look is finished: it has no grid, handles or marks.",
     Access = CommandAccess.Write)]
-public sealed class MapLook(ModulePacket packet, LevelWorkspace? workspace = null, IPanelLayout? layout = null) : MapCommand<MapLook.Arguments>(workspace)
+public sealed class MapLook(ModulePacket packet, LevelWorkspace? workspace = null, IPanelLayout? layout = null) : MapViewCommand<MapLook.Arguments>(workspace, layout)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
         var map = Map;
         // Asked for now and not in the constructor: looks come and go with their modules.
         var looks = ViewLooks.Among(packet.GetInstances());
+        if (arguments.Hidden is { } hidden)
+        {
+            Change(arguments.View, before => before with { ShowsHidden = hidden });
+        }
+
         if (arguments.Look is { } wanted)
         {
             var look = looks.FirstOrDefault(look => string.Equals(look.Name, wanted, StringComparison.OrdinalIgnoreCase))
                        ?? throw new LevelEditException("unknown_look", $"There is no look \"{wanted}\".", $"There are {string.Join(", ", looks.Select(look => look.Name))}.");
-            var id = arguments.View == null ? map.ActiveView : FindView(arguments.View);
-            if (map.Views.GetValueOrDefault(id) is { } before && before.Look != look.Name)
-            {
-                var now = before with { Look = look.Name };
-                layout?.Change(MapViews.PanelOf(id), MapViews.StateOf(now), Context.Caller.Name);
-                map.Views[id] = now;
-            }
+            Change(arguments.View, before => before with { Look = look.Name });
         }
 
         var views = map.Views.Where(view => arguments.View == null || view.Key == FindView(arguments.View))
-            .Select(view => new { View = view.Key, Direction = LevelViews.NameOf(view.Value.Direction), Look = map.LookOf(view.Key), IsFinished = IsFinished(map.LookOf(view.Key)) }).ToList();
+            .Select(view => new { View = view.Key, Direction = LevelViews.NameOf(view.Value.Direction), Look = map.LookOf(view.Key), IsFinished = IsFinished(map.LookOf(view.Key)), view.Value.ShowsHidden }).ToList();
         var known = looks.Select(look => new
         {
             look.Name, look.About.Title, look.About.Description, look.About.IsFinished, Problem = map.LookProblems.GetValueOrDefault(look.Name)
         }).ToList();
         return Answer(new { Views = views, Looks = known },
-            $"{string.Join(", ", views.Select(view => $"{view.View} {view.Direction}: {view.Look}"))}.\n"
+            $"{string.Join(", ", views.Select(view => $"{view.View} {view.Direction}: {view.Look}{(view.ShowsHidden ? " with hidden lines" : "")}"))}.\n"
             + string.Join('\n', known.Select(look => $"  {look.Name} ({look.Title}{(look.IsFinished ? ", finished" : "")}): {look.Description}{(look.Problem == null ? "" : $" It does not work: {look.Problem}")}")));
 
         bool IsFinished(string name)
@@ -59,6 +58,13 @@ public sealed class MapLook(ModulePacket packet, LevelWorkspace? workspace = nul
     {
         [Parameter("Which view. When left out, a look goes to the one that the mouse was in last. " + ViewHelp)]
         public string? View
+        {
+            get;
+            init;
+        }
+
+        [Parameter("true: looks that can do so, such as lines, show what is behind something else, thin and dashed. false: not any more. When left out, nothing changes.")]
+        public bool? Hidden
         {
             get;
             init;

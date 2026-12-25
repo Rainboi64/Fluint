@@ -140,6 +140,13 @@ internal sealed class Lab : IDisposable
         return Document.IdOf(Document.FindByName(name).Single());
     }
 
+    /// <summary>Whether looks that can do so show hidden lines.</summary>
+    public bool ShowsHidden
+    {
+        get;
+        set;
+    }
+
     public TextureView Draw(MapView view, float scale, IReadOnlyCollection<StableId>? selected = null, IReadOnlyCollection<StableId>? others = null,
         StableId hovered = default, (SceneObject, LevelSelection, IReadOnlyList<SolidElement>)? edited = null, (StableId, PieceName)? piece = null)
     {
@@ -151,7 +158,7 @@ internal sealed class Lab : IDisposable
 
         Scene.Update(Document);
         Renderer.Update(Scene, new Palette(new ThemeValues()), selected ?? [], others ?? [], hovered, edited, piece);
-        return Renderer.Draw(view, new Vector2(scale, scale), 1, Look ?? (view.IsFlat ? "wireframe" : ViewLooks.Materials));
+        return Renderer.Draw(view, new Vector2(scale, scale), 1, Look ?? (view.IsFlat ? "wireframe" : ViewLooks.Materials), ShowsHidden);
     }
 
     /// <summary>Waits until the graphics card has nothing to do any more.</summary>

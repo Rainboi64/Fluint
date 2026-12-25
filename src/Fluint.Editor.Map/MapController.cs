@@ -136,6 +136,13 @@ public sealed class MapController : IMapContext
         set;
     }
 
+    /// <summary>The planes that cut views open. Set by the window.</summary>
+    public SectionChoice? Section
+    {
+        get;
+        set;
+    }
+
     /// <summary>
     ///     The operations of all modules. Set by the window, which works them out only when a module has changed. Without it they are worked out again and again, which
     ///     costs more with every operation there is.
@@ -665,12 +672,14 @@ public sealed class MapController : IMapContext
                     overlay.Draw(this, painter);
                 }
             });
+            Section?.Draw(painter, true);
             return;
         }
 
         Others.Draw(painter); // First, so that it is behind everything the person can grab.
         Edit.Draw(painter);
         ForOverlays(overlay => overlay.Draw(this, painter));
+        Section?.Draw(painter, false);
         if (Transform.IsRunning)
         {
             Transform.Draw(this, painter);
@@ -857,6 +866,22 @@ public sealed class MapController : IMapContext
             });
             _held = isDown ? _held : null;
         }
+        else if (Section is { IsDragging: true } plane)
+        {
+            frame.ConsumeMouse();
+            if (Keys.IsPressed(input, MapKeys.Cancel))
+            {
+                plane.GiveUp();
+            }
+            else if (input.IsMouseButtonHeld(MouseButton.Left))
+            {
+                plane.Drag(View, Pointer);
+            }
+            else if (plane.Release())
+            {
+                LookMenuView = View.Id;
+            }
+        }
         else if (isFree && !isFinished && Inside.StepAt(View.Id, Pointer) is { } step)
         {
             frame.ConsumeMouse();
@@ -869,6 +894,14 @@ public sealed class MapController : IMapContext
         {
             frame.ConsumeMouse();
             LookMenuView = isClicked ? View.Id : null;
+        }
+        else if (isFree && Section?.IsAt(View, Pointer) == true)
+        {
+            frame.ConsumeMouse();
+            if (isClicked)
+            {
+                Section.Click(View, Pointer);
+            }
         }
         else if (isFree && IsForOverlay(isFinished, isClicked))
         {
@@ -959,7 +992,7 @@ public sealed class MapController : IMapContext
             Session.Cameras[id] = before;
         }
 
-        var view = MapView.Of(Session, id, State.DirectionOf(id), size);
+        var view = MapView.Of(Session, id, State.DirectionOf(id), size, State.Views.GetValueOrDefault(id)?.Section);
         // Kept, so that a new level does not zoom out by itself with every block that is added.
         Session.Cameras[id] = view.Camera;
         return view;

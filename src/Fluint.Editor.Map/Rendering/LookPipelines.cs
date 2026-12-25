@@ -11,6 +11,7 @@ using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels.Looks;
+using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
@@ -21,7 +22,9 @@ namespace Fluint.Editor.Map.Rendering;
 internal readonly record struct PipelineSet(IPipeline Hand, IPipeline Boxes, IPipeline Others);
 
 /// <summary>What the passes of looks are drawn with. Each text is compiled once, when it is needed for the first time.</summary>
-internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
+/// <param name="factory">Makes them.</param>
+/// <param name="isCut">Whether for views that are cut by a <see cref="ViewSection" />. Those have shaders of their own, so that all others do not pay for it.</param>
+internal sealed class LookPipelines(IGraphicsFactory factory, bool isCut = false) : IDisposable
 {
     /// <summary>Multiplies what is there with the alpha of the shader. Only the editor itself does that.</summary>
     public const LookBlend Weaken = (LookBlend)(-1);
@@ -48,7 +51,7 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
     {
         var depth = pass switch { FacePass faces => faces.Test, LinePass lines => lines.Test, _ => LookDepth.Any };
         var which = (pass as FacePass)?.Which ?? LookFaces.All;
-        var text = LookShaders.PixelOf(pass, null, isSurface);
+        var text = LookShaders.PixelOf(pass, null, isSurface, isCut);
         isFinished &= pass is not ScreenPass;
         if (_sets.TryGetValue((text, pass.Blend, depth, which, isFinished, isSurface), out var known))
         {
@@ -93,12 +96,12 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
 
         Func<Shader, IPipeline> Faces(string vertex, VertexType type)
         {
-            return Create(vertex, type, CullMode.Back);
+            return Create((isCut ? MapShaders.Cut : "") + vertex, type, CullMode.Back);
         }
 
         Func<Shader, IPipeline> Flat(string vertex)
         {
-            return Create(vertex, VertexType.Unknown, CullMode.None);
+            return Create((isCut && pass is LinePass ? MapShaders.Cut : "") + vertex, VertexType.Unknown, CullMode.None);
         }
 
         Func<Shader, IPipeline> Create(string vertex, VertexType type, CullMode cull)
@@ -147,7 +150,7 @@ internal sealed class LookPipelines(IGraphicsFactory factory) : IDisposable
         var key = (LookShaders.PixelOf(pass), pass.Blend, pass.Test, pass.Which, isFinished, script.Text, isSurface);
         if (!_scripts.TryGetValue(key, out made))
         {
-            _scripts.Add(key, made = new ScriptSet(PartsOf(pass, isFinished, isSurface), LookShaders.PixelOf(pass, script, isSurface), script.Text, [.. colors], depth, isSurface));
+            _scripts.Add(key, made = new ScriptSet(PartsOf(pass, isFinished, isSurface), LookShaders.PixelOf(pass, script, isSurface, isCut), script.Text, [.. colors], depth, isSurface));
             _isChanged = true;
             Start();
         }

@@ -421,7 +421,7 @@ public sealed class LookTests : IDisposable
     }
 
     /// <summary>A graphics card that reads the shaders it is given.</summary>
-    public class Compiler : DispatchProxy
+    internal class Compiler : DispatchProxy
     {
         private IGraphicsFactory _inner = null!;
         private Action<string> _read = null!;

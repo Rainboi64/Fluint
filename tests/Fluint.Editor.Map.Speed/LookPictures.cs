@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Globalization;
 using Fluint.Editor.Map.Rendering;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
@@ -19,11 +20,15 @@ internal static class LookPictures
 {
     private static readonly Vector2 Size = new(900, 600);
 
-    public static void Take(Lab lab, string folder, string? level, string? only, string? views, int pieces)
+    public static void Take(Lab lab, string folder, string? level, string? only, string? views, int pieces, string? cut = null, bool showsHidden = false, string? selected = null)
     {
+        lab.ShowsHidden = showsHidden;
         Directory.CreateDirectory(folder);
         Open(lab, level, pieces);
         var bounds = lab.Document.Bounds()!.Value;
+        // As "y 1.3" or, with the other side cut away, "-y 1.3".
+        ViewSection? section = cut?.Split(' ') is [var side, var position] && Enum.TryParse<LevelAxis>(side.TrimStart('-'), true, out var across)
+            ? ViewSection.Through(across.ToVector() * float.Parse(position, CultureInfo.InvariantCulture), across.ToVector() * (side[0] == '-' ? -1 : 1)) : null;
         foreach (var look in lab.Looks.Select(entry => entry.Name).Where(name => only == null || only.Split(',').Contains(name)))
         {
             lab.Look = look;
@@ -37,10 +42,11 @@ internal static class LookPictures
                     view = new MapView(kind, view.ZoomedAt(Size / 2, 0.62f), Size);
                 }
 
+                view = new MapView(kind, view.Camera, Size, section: section);
                 TextureView picture = null!;
                 for (var (i, images) = (0, -1); i < 40; i++)
                 {
-                    picture = lab.Draw(view, 2);
+                    picture = lab.Draw(view, 2, selected == null ? null : [lab.Id(selected)]);
                     Thread.Sleep(3);
                     if (images != lab.Renderer.Textures.Version)
                     {

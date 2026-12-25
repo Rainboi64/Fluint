@@ -186,10 +186,11 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
         return _words.GetValueOrDefault(view);
     }
 
-    /// <summary>All looks, in the menu of the place that a view is in. The words in its corner open it.</summary>
+    /// <summary>All looks, and below them how the view is cut open, in the menu of the place that a view is in. The words in its corner open it.</summary>
     internal void Show(IPanelUi ui, string view, bool open)
     {
-        if (ui.PlaceMenu("look", texts.Text("look.title", "Look"), open, () => Items(view)) is { } chosen)
+        if (ui.PlaceMenu("look", texts.Text("look.title", "Look"), open, () => map.Section is { } section ? [.. Items(view), .. section.Items(view)] : Items(view)) is { } chosen
+            && map.Section?.Choose(view, chosen) != true)
         {
             Choose(view, chosen);
         }

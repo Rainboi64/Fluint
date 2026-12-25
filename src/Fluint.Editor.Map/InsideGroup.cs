@@ -204,7 +204,7 @@ public sealed class InsideGroup(MapController map, ILocalizationManager? texts)
         var top = map.Edit.IsOn ? PathTop + PathHeight + 4 : PathTop; // Below the title of Edit mode.
         var x = MathF.Round(Math.Max((painter.Size.X - Width()) / 2, 8));
         // Not over the name of the view and its look in the corner.
-        top += x - 8 < map.Looks?.WidthIn(painter.View.Id) && !map.Edit.IsOn ? PathHeight : 0;
+        top += x - 8 < (map.Section?.EndIn(painter.View.Id) ?? 0) && !map.Edit.IsOn ? PathHeight : 0;
         painter.Fill(new Vector2(x - 8, top), new Vector2(x + Width() + 8, top + PathHeight), ThemeColor.Backdrop, 0.9f, 1);
         var steps = _steps[painter.View.Id] = [];
         for (var i = 0; i < path.Count; i++)

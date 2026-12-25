@@ -31,7 +31,7 @@ internal sealed record LookTarget(string Name, Format? Format, float Part) : ILo
 
 /// <summary>Writes down what a look wants.</summary>
 /// <param name="isFinished">Whether it is a finished picture, see <see cref="ViewLookAttribute.IsFinished" />. The usual lines are then drawn as a pass of the look, because the shaders of the editor know nothing about that.</param>
-internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool isInside, float time, Palette palette, bool isFinished = false) : IViewFrame
+internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool isInside, float time, Palette palette, bool isFinished = false, bool showsHidden = false) : IViewFrame
 {
     // As in MapShaders.LinePixel.
     private const string UsualLine = "out_color = vec4(color, strength * clamp(v_half - 0.5 - abs(side), 0.0, 1.0));";
@@ -54,6 +54,15 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
     public float Scale => scale;
 
     public bool IsInside => isInside;
+
+    public bool ShowsHidden => showsHidden;
+
+    /// <summary>What cut faces look like: a sheet of paper in the colour of the pane, unless the look has said something else.</summary>
+    public SectionStyle SectionStyle
+    {
+        get;
+        private set;
+    } = new(new Vector4(Palette.Rgb(palette.Pane), 1), new Vector4(Palette.Rgb(palette.Text), 1));
 
     public float Time
     {
@@ -122,6 +131,11 @@ internal sealed class ViewFrame(MapView view, Vector2 size, float scale, bool is
         {
             _steps.Add(default);
         }
+    }
+
+    public void StyleSection(SectionStyle style)
+    {
+        SectionStyle = style;
     }
 
     private void Add(LookPass pass)

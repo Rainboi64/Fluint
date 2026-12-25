@@ -44,6 +44,12 @@ public interface IViewFrame
         get;
     }
 
+    /// <summary>
+    ///     Whether the person wants to see in this view, thin and dashed, also the lines that are behind something. Only looks that draw lines and
+    ///     leave those out can do something with it; it is off unless somebody has asked for it.
+    /// </summary>
+    bool ShowsHidden => false;
+
     /// <summary>Seconds that go on. A view whose look has asked for them is drawn all the time, so only ask when something really moves.</summary>
     float Time
     {
@@ -85,7 +91,23 @@ public interface IViewFrame
 
     /// <summary>Draws the grid on the ground of the 3D view now. Otherwise it comes when the look is done. Nothing happens in a flat view and in a finished picture.</summary>
     void DrawGround();
+
+    /// <summary>
+    ///     How cut faces look when the view cuts the level open, see <see cref="ViewSection" />. The editor draws them over the picture in every look. A
+    ///     look only says something when the usual ones, on the colour of the pane, do not go with it.
+    /// </summary>
+    void StyleSection(SectionStyle style)
+    {
+    }
 }
+
+/// <summary>What cut faces look like. See <see cref="IViewFrame.StyleSection" />.</summary>
+/// <param name="Paper">The colour of a cut face without a material.</param>
+/// <param name="Ink">The colour of its outline and of its hatching.</param>
+/// <param name="Material">How much of the colour of the material is in it: 0 is only the paper, 1 only the material.</param>
+/// <param name="Hatch">How strong the hatching is, which is another one for every material: 0 is none.</param>
+/// <param name="Outline">How wide the line around it is, compared with a usual edge.</param>
+public readonly record struct SectionStyle(Vector4 Paper, Vector4 Ink, float Material = 0.16f, float Hatch = 0.42f, float Outline = 1.4f);
 
 /// <summary>Something a pass can draw into, and others read. It belongs to the view.</summary>
 public interface ILookTarget

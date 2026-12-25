@@ -13,6 +13,12 @@ namespace Fluint.Editor.Map.Rendering;
 /// </remarks>
 internal static class MapShaders
 {
+    /// <summary>Before a vertex shader that also says how far a place is from the plane at which a view is cut. The pixel shader then leaves out what is behind it.</summary>
+    public const string Cut = "#define CUT\n";
+
+    /// <summary>What a pixel shader needs for that: the first belongs before its functions, the second at its beginning. As much is left out as <see cref="Fluint.Layer.Levels.Map.ViewSection.Slack" /> says.</summary>
+    public const string CutIn = "VARYING(8) in float v_cut;\n", LeaveOut = "if (v_cut > -0.0005) {\ndiscard;\n}\n";
+
     // Everything about a line except where its ends come from.
     private const string Line =
         """
@@ -24,6 +30,9 @@ internal static class MapShaders
         VARYING(4) flat out vec2 v_across;
         VARYING(5) flat out float v_whole;
         float line_whole = 0.0;
+        #endif
+        #ifdef CUT
+        VARYING(8) out float v_cut;
         #endif
 
         void draw_line(vec3 start, vec3 end, float width, float packed_color, int corner)
@@ -44,6 +53,15 @@ internal static class MapShaders
             v_across = vec2(0.0);
             v_whole = line_whole;
             #endif
+            #ifdef CUT
+            float cut_from = dot(start, u_cut.xyz) - u_cut.w;
+            float cut_to = dot(end, u_cut.xyz) - u_cut.w;
+            v_cut = 0.0;
+            if (min(cut_from, cut_to) > -0.0005) {
+                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                return;
+            }
+            #endif
 
             if (u_screen.w > 0.0) {
                 // A point behind the viewer has no place on the screen, so that part of the line is cut off.
@@ -53,8 +71,14 @@ internal static class MapShaders
                     return;
                 }
                 if (from.z > limit) {
+                    #ifdef CUT
+                    cut_from = mix(cut_from, cut_to, (from.z - limit) / (from.z - to.z));
+                    #endif
                     from = mix(from, to, (from.z - limit) / (from.z - to.z));
                 } else if (to.z > limit) {
+                    #ifdef CUT
+                    cut_to = mix(cut_to, cut_from, (to.z - limit) / (to.z - from.z));
+                    #endif
                     to = mix(to, from, (to.z - limit) / (to.z - from.z));
                 }
                 if (u_style.z > 0.0) {
@@ -73,6 +97,10 @@ internal static class MapShaders
                 from.z -= u_style.w;
                 to.z -= u_style.w;
             }
+
+            #ifdef CUT
+            v_cut = mix(cut_from, cut_to, at_end);
+            #endif
 
             vec4 clip_from = projection * from;
             vec4 clip_to = projection * to;
@@ -117,6 +145,9 @@ internal static class MapShaders
             vec4 u_screen; // width and height in pixels, line width in pixels, near plane (0 in a flat view)
             vec4 u_style;  // opacity, how far to pull towards the viewer, distance at which lines are gone (0: never), how far to push away in metres
             vec4 u_short;  // short lines fade: from this distance, fully at this one (0: never), gone at this many pixels, whole at this many
+            #ifdef CUT
+            vec4 u_cut;    // the plane at which the view is cut: its direction, and how far away it is
+            #endif
         };
 
         STRUCTURED_BUFFER(0, u_lines);
@@ -137,11 +168,19 @@ internal static class MapShaders
         VARYING(0) in vec4 v_color;
         VARYING(1) in float v_side;
         VARYING(2) in float v_half;
+        #ifdef CUT
+        VARYING(8) in float v_cut;
+        #endif
 
         layout(location = 0) out vec4 out_color;
 
         void main()
         {
+            #ifdef CUT
+            if (v_cut > -0.0005) {
+                discard;
+            }
+            #endif
             float edge = clamp(v_half - 0.5 - abs(v_side), 0.0, 1.0);
             out_color = vec4(v_color.rgb, v_color.a * edge);
         }
@@ -161,6 +200,9 @@ internal static class MapShaders
             vec4 u_shade;  // how much the direction counts, how much east does, the darkest
             vec4 u_tint;   // what an image is multiplied with
             vec4 u_first;  // first place in the list, number of the material with this image (0: without), width and height of the image in metres
+            #ifdef CUT
+            vec4 u_cut;    // the plane at which the view is cut: its direction, and how far away it is
+            #endif
         };
 
         STRUCTURED_BUFFER(0, u_items);
@@ -192,6 +234,10 @@ internal static class MapShaders
         VARYING(3) out float v_depth;
         VARYING(4) flat out vec2 v_numbers;
         VARYING(5) flat out vec4 v_values;
+        #endif
+
+        #ifdef CUT
+        VARYING(8) out float v_cut;
         #endif
 
         const vec4 nothing = vec4(2.0, 2.0, 2.0, 1.0);
@@ -263,6 +309,9 @@ internal static class MapShaders
             v_numbers = vec2(0.0);
             v_values = vec4(0.0);
             #endif
+            #ifdef CUT
+            v_cut = 0.0;
+            #endif
             if (item >= int(block.z)) {
                 return;
             }
@@ -306,6 +355,9 @@ internal static class MapShaders
                 v_uv = vec2(v_uv.x / u_first.z, -v_uv.y / u_first.w);
             }
             gl_Position = projection * view * vec4(turn(thing_turn, inside) + place.xyz, 1.0);
+            #ifdef CUT
+            v_cut = dot(turn(thing_turn, inside) + place.xyz, u_cut.xyz) - u_cut.w;
+            #endif
             #ifdef LOOK
             v_normal = turn(thing_turn, normal);
             v_depth = -(view * vec4(turn(thing_turn, inside) + place.xyz, 1.0)).z;
@@ -332,6 +384,9 @@ internal static class MapShaders
             v_depth = 0.0;
             v_numbers = vec2(0.0);
             v_values = vec4(0.0);
+            #endif
+            #ifdef CUT
+            v_cut = 0.0;
             #endif
             if (item >= int(block.z)) {
                 return;
@@ -360,6 +415,9 @@ internal static class MapShaders
                 v_uv = vec2(v_uv.x / u_first.z, -v_uv.y / u_first.w);
             }
             gl_Position = projection * view * vec4(turn(thing_turn, at) + place.xyz, 1.0);
+            #ifdef CUT
+            v_cut = dot(turn(thing_turn, at) + place.xyz, u_cut.xyz) - u_cut.w;
+            #endif
             #ifdef LOOK
             v_normal = turn(thing_turn, normal.xyz);
             v_depth = -(view * vec4(turn(thing_turn, at) + place.xyz, 1.0)).z;
@@ -372,11 +430,19 @@ internal static class MapShaders
         """
         VARYING(0) in vec2 v_uv;
         VARYING(1) flat in vec4 v_color;
+        #ifdef CUT
+        VARYING(8) in float v_cut;
+        #endif
 
         layout(location = 0) out vec4 out_color;
 
         void main()
         {
+            #ifdef CUT
+            if (v_cut > -0.0005) {
+                discard;
+            }
+            #endif
             out_color = v_color;
         }
         """;
@@ -449,6 +515,158 @@ internal static class MapShaders
             line_whole = block.y + 1.0;
             #endif
             draw_line(from, to, STRUCTURED_LOAD(u_things, thing + 3).x, place.w, VERTEX_ID % 6);
+        }
+        """;
+
+    /// <summary>Coloured triangles as in the usual shaders for them, in a view that is cut.</summary>
+    public const string CutTriangleVertex =
+        """
+        layout(location = 0) in vec3 i_position;
+        layout(location = 1) in vec4 i_color;
+
+        UNIFORM_BLOCK(0, FaceConstants) {
+            mat4 model;
+            mat4 view;
+            mat4 projection;
+            vec4 u_cut;
+        };
+
+        VARYING(0) out vec4 v_color;
+        VARYING(8) out float v_cut;
+
+        void main()
+        {
+            v_color = i_color;
+            v_cut = dot(i_position, u_cut.xyz) - u_cut.w;
+            gl_Position = projection * view * model * vec4(i_position, 1.0);
+        }
+        """;
+
+    public const string CutTrianglePixel =
+        """
+        VARYING(0) in vec4 v_color;
+        VARYING(8) in float v_cut;
+
+        layout(location = 0) out vec4 out_color;
+
+        void main()
+        {
+            if (v_cut > -0.0005) {
+                discard;
+            }
+            out_color = v_color;
+        }
+        """;
+
+    private const string Section =
+        """
+        UNIFORM_BLOCK(0, SectionConstants) {
+            mat4 view;
+            mat4 projection;
+            vec4 u_paper;  // its colour, and how much of that of the material is in it
+            vec4 u_ink;    // its colour, and how strong the hatching is
+            vec4 u_across; // the directions in the plane, and how far apart the lines are in metres
+            vec4 u_along;  // and how wide they are in pixels
+        };
+
+        """;
+
+    /// <summary>The faces that a section leaves, see <see cref="SectionBatch" />. Per triangle three entries: (corner, colour), (corner, pattern), (corner, nothing).</summary>
+    public const string SectionVertex = Section +
+        """
+        STRUCTURED_BUFFER(0, u_corners);
+
+        VARYING(0) out vec2 v_place;
+        VARYING(1) flat out vec4 v_color;
+        VARYING(2) out float v_depth;
+
+        void main()
+        {
+            int first = VERTEX_ID / 3 * 3;
+            vec4 a = STRUCTURED_LOAD(u_corners, first);
+            vec4 b = STRUCTURED_LOAD(u_corners, first + 1);
+            vec3 at = STRUCTURED_LOAD(u_corners, VERTEX_ID).xyz;
+            float red = floor(a.w / 65536.0);
+            float green = floor((a.w - red * 65536.0) / 256.0);
+            v_color = vec4(vec3(red, green, a.w - red * 65536.0 - green * 256.0) / 255.0, b.w);
+            v_place = vec2(dot(at, u_across.xyz), dot(at, u_along.xyz));
+            vec4 seen = view * vec4(at, 1.0);
+            v_depth = -seen.z;
+            gl_Position = projection * seen;
+        }
+        """;
+
+    /// <summary>The hatching. Every material has one of eight, as in a drawing of a machine; the first one is for what has no material.</summary>
+    public const string SectionPixel = Section +
+        """
+        VARYING(0) in vec2 v_place;
+        VARYING(1) flat in vec4 v_color;
+        VARYING(2) in float v_depth;
+
+        layout(location = 0) out vec4 out_color;
+
+        // Lines across a direction. When they come too close to each other they become an even tone.
+        float lines(vec2 at, vec2 direction, float apart, float shift)
+        {
+            float along = dot(at, direction) / apart + shift;
+            float one = max(length(vec2(dFdx(along), dFdy(along))), 1e-6);
+            float away = abs(fract(along + 0.5) - 0.5) / one;
+            float ink = clamp(u_along.w * 0.5 + 0.5 - away, 0.0, 1.0);
+            return mix(ink, min(u_along.w * one, 1.0), smoothstep(0.2, 0.45, one));
+        }
+
+        // The same, but broken.
+        float dashes(vec2 at, vec2 direction, float apart, float shift)
+        {
+            float row = floor(dot(at, direction) / apart + shift + 0.5);
+            float along = dot(at, vec2(-direction.y, direction.x)) / apart * 0.4 + row * 0.5;
+            float one = max(length(vec2(dFdx(along), dFdy(along))), 1e-6);
+            return lines(at, direction, apart, shift) * clamp((0.32 - abs(fract(along) - 0.5)) / one + 0.5, 0.0, 1.0);
+        }
+
+        void main()
+        {
+            const float half_turn = 0.70710678;
+            vec2 up = vec2(-half_turn, half_turn);
+            vec2 down = vec2(half_turn, half_turn);
+            float apart = u_across.w;
+            int pattern = int(v_color.a + 0.5);
+            float ink = 0.0;
+            if (u_ink.w > 0.0) {
+                if (pattern == 0) {
+                    ink = lines(v_place, up, apart, 0.0);
+                } else if (pattern == 1) {
+                    ink = lines(v_place, down, apart, 0.0);
+                } else if (pattern == 2) {
+                    ink = max(lines(v_place, up, apart * 1.5, 0.0), lines(v_place, up, apart * 1.5, 0.25));
+                } else if (pattern == 3) {
+                    ink = dashes(v_place, up, apart * 0.75, 0.0);
+                } else if (pattern == 4) {
+                    ink = max(lines(v_place, up, apart * 1.25, 0.0), lines(v_place, down, apart * 1.25, 0.0));
+                } else if (pattern == 5) {
+                    ink = max(lines(v_place, down, apart * 1.5, 0.0), dashes(v_place, down, apart * 1.5, 0.5));
+                } else if (pattern == 6) {
+                    ink = lines(v_place, vec2(0.5, 0.866), apart, 0.0);
+                } else {
+                    ink = dashes(v_place, down, apart * 0.75, 0.0);
+                }
+            }
+            out_color = vec4(mix(mix(u_paper.rgb, v_color.rgb, u_paper.w), u_ink.rgb, ink * u_ink.w), 1.0);
+        }
+        """;
+
+    /// <summary>For the picture of a shadow: only how far away they are.</summary>
+    public const string SectionDepthPixel =
+        """
+        VARYING(0) in vec2 v_place;
+        VARYING(1) flat in vec4 v_color;
+        VARYING(2) in float v_depth;
+
+        layout(location = 0) out vec4 out_color;
+
+        void main()
+        {
+            out_color = vec4(v_depth, 0.0, 0.0, 1.0);
         }
         """;
 }

@@ -37,7 +37,7 @@ internal sealed class ElementPicker
     // Where an edge is looked at to find out whether any of it can be seen.
     private static readonly float[] Samples = [0.03f, 0.25f, 0.5f, 0.75f, 0.97f];
 
-    private (SceneObject? Block, int Version, LevelCamera Camera, Vector2 Size) _visibleOf;
+    private (SceneObject? Block, int Version, LevelCamera Camera, Vector2 Size, ViewSection? Section) _visibleOf;
     private bool[] _visible = [];
 
     public IReadOnlyList<ElementHit> At(SceneObject block, MapView view, Vector2 point, ElementKind kind)
@@ -57,7 +57,7 @@ internal sealed class ElementPicker
         var inFront = new bool[screen.Length];
         for (var i = 0; i < screen.Length; i++)
         {
-            inFront[i] = view.TryToScreen(block.Points[i], out screen[i]);
+            inFront[i] = view.TryToScreen(block.Points[i], out screen[i]) && view.Section?.CutsAway(block.Points[i]) != true;
         }
 
         return kind switch
@@ -82,20 +82,31 @@ internal sealed class ElementPicker
 
         bool Touches(int a, int b)
         {
+            if (view.Section is { } section)
+            {
+                var (from, to) = (block.Points[a], block.Points[b]);
+                return section.Clip(ref from, ref to) && view.TryToScreen(from, out var first) && view.TryToScreen(to, out var second) && ScenePicker.Crosses(first, second, min, max);
+            }
+
             return inFront[a] && inFront[b] && ScenePicker.Crosses(screen[a], screen[b], min, max);
         }
     }
 
-    /// <summary>Whether nothing of the block itself is in front of a corner. In a flat view every corner counts as visible.</summary>
+    /// <summary>Whether nothing of the block itself is in front of a corner. In a flat view every corner counts as visible that is not cut away.</summary>
     public bool IsCornerVisible(SceneObject block, MapView view, int index)
     {
+        if (view.Section?.CutsAway(block.Points[index]) == true)
+        {
+            return false;
+        }
+
         if (view.IsFlat)
         {
             return true;
         }
 
         // Asked for on every frame to draw the corners, but only a moved camera or a changed block gives new answers.
-        var now = (block, block.Version, view.Camera, view.Size);
+        var now = (block, block.Version, view.Camera, view.Size, view.Section);
         if (now != _visibleOf || _visible.Length != block.Points.Length)
         {
             _visibleOf = now;
@@ -142,7 +153,7 @@ internal sealed class ElementPicker
         foreach (var edge in block.Edges)
         {
             var (from, to) = (block.Points[edge.From], block.Points[edge.To]);
-            if (!view.ClipToFront(ref from, ref to))
+            if (view.Section?.Clip(ref from, ref to) == false || !view.ClipToFront(ref from, ref to))
             {
                 continue;
             }
@@ -209,12 +220,23 @@ internal sealed class ElementPicker
             var depth = face.Corners.Average(corner => Vector3.Dot(block.Points[corner], view.Forward));
             if (Math.Abs(towards) < 1e-3f)
             {
-                var distance = Indices(corners.Length).Min(at => ScenePicker.Distance(point, corners[at], corners[(at + 1) % corners.Length]));
+                var distance = Sides(face).Min(side =>
+                {
+                    var (from, to) = (block.Points[side.From], block.Points[side.To]);
+                    return view.Section?.Clip(ref from, ref to) == false ? float.PositiveInfinity : ScenePicker.Distance(point, view.ToScreen(from), view.ToScreen(to));
+                });
                 if (distance <= EdgeReach)
                 {
                     hits.Add((new ElementHit([FaceOf(block, i)], world, true), distance));
                 }
 
+                continue;
+            }
+
+            // Where the face is under the mouse.
+            var on = world + view.Forward * (Vector3.Dot(block.Points[face.Corners[0]] - world, face.Normal) / Vector3.Dot(view.Forward, face.Normal));
+            if (view.Section?.CutsAway(on) == true)
+            {
                 continue;
             }
 
@@ -235,10 +257,15 @@ internal sealed class ElementPicker
     private static ElementHit[] SpatialFaces(SceneObject block, MapView view, Vector2 point)
     {
         var ray = view.RayAt(point);
+        if (IsBehindCut(block, view.Section, ray, float.PositiveInfinity))
+        {
+            return []; // A cut face is no face of the block.
+        }
+
         var (nearest, found) = (float.PositiveInfinity, -1);
         for (var i = 0; i < block.Faces.Length; i++)
         {
-            var distance = DistanceTo(block, block.Faces[i], ray);
+            var distance = DistanceTo(block, block.Faces[i], ray, view.Section);
             if (distance < nearest)
             {
                 (nearest, found) = (distance, i);
@@ -292,11 +319,18 @@ internal sealed class ElementPicker
         // The point is on the surface itself, so what is as far away as the point does not hide it.
         var ray = new MapRay(view.Camera.Position, way / length);
         var limit = length - Math.Max(length * 1e-3f, 1e-3f);
-        return !block.Faces.Any(face => DistanceTo(block, face, ray) < limit);
+        return !block.Faces.Any(face => DistanceTo(block, face, ray, view.Section) < limit) && !IsBehindCut(block, view.Section, ray, limit);
     }
 
-    // Like in the picture, the back of a face hides nothing.
-    private static float DistanceTo(SceneObject block, SceneFace face, MapRay ray)
+    // Whether a ray goes into the block through its cut face, before it has gone some way.
+    private static bool IsBehindCut(SceneObject block, ViewSection? section, MapRay ray, float limit)
+    {
+        return section is { } plane && ray is var left && plane.Clip(ref left, out _, out var isThrough) && isThrough
+               && Vector3.Distance(left.Origin, ray.Origin) < limit && ScenePicker.IsInside(block.Points, block.Faces, left);
+    }
+
+    // Like in the picture, the back of a face hides nothing, and neither does what is cut away.
+    private static float DistanceTo(SceneObject block, SceneFace face, MapRay ray, ViewSection? section)
     {
         var nearest = float.PositiveInfinity;
         for (var i = 0; i < face.Triangles.Length; i += 3)
@@ -304,7 +338,8 @@ internal sealed class ElementPicker
             var (a, b, c) = Triangle(block, face, i);
             if (Vector3.Dot(Vector3.Cross(b - a, c - a), ray.Direction) < 0)
             {
-                nearest = Math.Min(nearest, ScenePicker.Distance(ray, a, b, c));
+                var distance = ScenePicker.Distance(ray, a, b, c);
+                nearest = distance < nearest && section?.CutsAway(ray.At(distance)) != true ? distance : nearest;
             }
         }
 

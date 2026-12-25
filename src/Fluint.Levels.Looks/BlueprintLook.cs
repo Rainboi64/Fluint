@@ -6,6 +6,8 @@
 
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels.Looks;
+using Fluint.Layer.Mathematics;
+using Fluint.Layer.UI;
 
 namespace Fluint.Levels.Looks;
 
@@ -17,6 +19,10 @@ public sealed class BlueprintLook : IViewLook
 
     public void Draw(IViewFrame frame)
     {
+        // The same paper as below, a little lighter.
+        var (pane, accent, text) = (frame.ColorOf(ThemeColor.Pane), frame.ColorOf(ThemeColor.Accent), frame.ColorOf(ThemeColor.Text));
+        var paper = Vector4.Lerp(pane, accent, 0.2f);
+        frame.StyleSection(new SectionStyle(new Vector4(paper.X * 0.55f + 0.04f, paper.Y * 0.85f + 0.06f, paper.Z * 1.35f + 0.09f, 1), Vector4.Lerp(text, accent, 0.15f), 0.06f));
         // Each layer is what would be seen if all layers before it were taken away.
         ILookTarget[] layers = [frame.DrawSurfaces(), frame.Target("second", Format.R32G32Float), frame.Target("third", Format.R32G32Float), frame.Target("fourth", Format.R32G32Float)];
         var depth = frame.DepthTarget("behind");

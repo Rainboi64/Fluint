@@ -198,13 +198,14 @@ internal static class Measure
     }
 
     /// <summary>One table with all looks: how long a picture takes that has to be drawn again.</summary>
-    public static void Looks(string backend, string? project, string? level, int pieces, int frames, string? only)
+    /// <param name="isCut">With all views cut through the middle, and one more column: the camera stands still and the plane moves.</param>
+    public static void Looks(string backend, string? project, string? level, int pieces, int frames, string? only, bool isCut = false)
     {
         using var lab = new Lab(backend, project);
         LookPictures.Open(lab, level ?? "forest", pieces);
         var bounds = lab.Document.Bounds()!.Value;
         Console.WriteLine($"{backend}, {(level is null or "forest" ? $"forest of {pieces:#,0} pieces" : Path.GetFileName(level))}, {Size.X * Scale}x{Size.Y * Scale}, processor / graphics card in ms, where it does not say that: processor and both together");
-        Console.WriteLine($"  {"",-12}{"3D",18}{"top",18}{"front",18}{"four views",18}{"standing still",18}");
+        Console.WriteLine($"  {"",-12}{"3D",18}{"top",18}{"front",18}{"four views",18}{"standing still",18}{(isCut ? "moving the plane" : ""),18}");
         foreach (var look in lab.Looks.Select(entry => entry.Name).Where(name => only == null || only.Split(',').Contains(name)))
         {
             lab.Look = look;
@@ -215,7 +216,8 @@ internal static class Measure
             }
 
             Console.WriteLine($"  {look,-12}{Time(i => lab.Draw(View(LevelView.Perspective, i, Size), Scale)),18}{Time(i => lab.Draw(View(LevelView.Top, i, Size), Scale)),18}"
-                              + $"{Time(i => lab.Draw(View(LevelView.Front, i, Size), Scale)),18}{Time(All),18}{Time(_ => lab.Draw(View(LevelView.Perspective, 0, Size), Scale)),18}");
+                              + $"{Time(i => lab.Draw(View(LevelView.Front, i, Size), Scale)),18}{Time(All),18}{Time(_ => lab.Draw(View(LevelView.Perspective, 0, Size), Scale)),18}"
+                              + (isCut ? $"{Time(i => lab.Draw(View(LevelView.Perspective, 0, Size, i * 0.01f), Scale)),18}" : ""));
         }
 
         return;
@@ -229,7 +231,7 @@ internal static class Measure
             }
         }
 
-        MapView View(LevelView kind, int step, Vector2 size)
+        MapView View(LevelView kind, int step, Vector2 size, float moved = 0)
         {
             var (sin, cos) = MathF.SinCos(step * 0.02f + 0.6f);
             var first = kind == LevelView.Perspective
@@ -237,7 +239,7 @@ internal static class Measure
                 : new LevelCamera(bounds.Center, bounds.Center, 1);
             var view = new MapView(kind, new MapView(kind, first, size).Framing(bounds), size);
             view = kind == LevelView.Perspective ? new MapView(kind, view.ZoomedAt(size / 2, 0.62f), size) : view;
-            return new MapView(kind, view.Panned(new Vector2(step, 0)), size);
+            return new MapView(kind, view.Panned(new Vector2(step, 0)), size, section: isCut ? ViewSection.Through(bounds.Center + new Vector3(0, 0, moved), Vector3.UnitZ) : null);
         }
 
         string Time(Action<int> frame)

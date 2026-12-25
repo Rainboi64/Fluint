@@ -24,7 +24,9 @@ public enum MapGizmo
 /// <summary>What a view of the map editor is, apart from its camera, which belongs to the level.</summary>
 /// <param name="Direction">Where it looks from.</param>
 /// <param name="Look">How it draws the level, or null for what is usual for this direction.</param>
-public sealed record MapViewInfo(LevelView Direction, string? Look = null);
+/// <param name="Section">Where it cuts the level open, or null when it shows all of it.</param>
+/// <param name="ShowsHidden">Whether a look that draws lines also shows, dashed, those that are behind something. See <see cref="IViewFrame.ShowsHidden" />.</param>
+public sealed record MapViewInfo(LevelView Direction, string? Look = null, ViewSection? Section = null, bool ShowsHidden = false);
 
 /// <summary>Where a view was last drawn, in points from the window's top-left corner.</summary>
 public readonly record struct MapPane(Vector2 Position, Vector2 Size)
