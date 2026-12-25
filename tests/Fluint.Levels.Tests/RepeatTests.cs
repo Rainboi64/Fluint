@@ -335,4 +335,40 @@ public class RepeatTests
         AssertBounds(level.Info("copy").Bounds, bounds!.Value.Min, bounds.Value.Max);
         Assert.Contains(level.Document.Objects(), entity => level.Document.KindOf(entity) == LevelObjectKind.Repeat);
     }
+
+    [Fact]
+    public void AnExportedFileHasAllOfThem()
+    {
+        using var level = With("""{"op": "repeat", "objects": ["post"], "count": 4, "step": [2, 0, 0], "name": "all"}""");
+        var file = Assert.Single(level.Host.Export.Export(level.Document, "glb").Files);
+        var meshes = SharpGLTF.Schema2.ModelRoot.ReadGLB(new System.IO.MemoryStream(file.Content)).LogicalNodes.Where(node => node.Mesh != null).ToList();
+        Assert.Equal(4, meshes.Count);
+        Assert.Equal([2.5f, 4.5f, 6.5f, 8.5f], meshes.Select(node => node.WorldMatrix.Translation.X).Order());
+    }
+
+    [Fact]
+    public void AMirroredOneInAFileIsNotInsideOut()
+    {
+        using var level = With("""{"op": "repeat", "objects": ["post"], "kind": "mirror", "at": [5, 0, 0], "axis": [1, 0, 0], "name": "all"}""");
+        var file = Assert.Single(level.Host.Export.Export(level.Document, "glb").Files);
+        foreach (var node in SharpGLTF.Schema2.ModelRoot.ReadGLB(new System.IO.MemoryStream(file.Content)).LogicalNodes.Where(node => node.Mesh != null))
+        {
+            var (_, _, volume) = ExportTests.Measure(node);
+            Assert.Equal(2, volume, 3);
+        }
+    }
+
+    [Fact]
+    public void ARepeatInAPrefabComesWithEveryCopy()
+    {
+        var folder = System.IO.Directory.CreateTempSubdirectory("fluint-repeat-").FullName;
+        using var level = new Level(new TestHost(workspace: new LevelWorkspace(folder)));
+        level.Do($$"""[{{Box}}, {"op": "repeat", "objects": ["post"], "count": 4, "step": [2, 0, 0], "name": "all"}]""");
+        level.Do("""{"op": "make_prefab", "objects": ["all"], "prefab": "posts"}""");
+        level.Do("""{"op": "place_copy", "prefab": "posts", "position": [0, 0, 20], "name": "more"}""");
+        var box = level.Document.BoundsOf(level.Document.FindByName("more").Single())!.Value;
+        Assert.Equal(7, box.Size.X, 3);
+        Assert.Equal(4, level.Document.ContentOf(level.Document.FindByName("more").Single())!.Pieces.Count(piece => piece.Solid != null));
+        System.IO.Directory.Delete(folder, true);
+    }
 }

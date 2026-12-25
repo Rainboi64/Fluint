@@ -30,6 +30,9 @@ internal readonly record struct Ghost(SceneObject Item, uint Color, GhostLook Lo
 /// <remarks>Only the objects that a preview changes are looked at, however large the level is, and only when it has changed.</remarks>
 internal sealed class Drafts(MapController map, IPrefabs? prefabs)
 {
+    // Of a repeat in a draft. More of them say nothing new, and each is drawn by itself.
+    private const int MostOthers = 200;
+
     private readonly Dictionary<LevelPreview, Shown> _shown = [];
     private readonly List<Ghost> _ghosts = [];
 
@@ -100,6 +103,8 @@ internal sealed class Drafts(MapController map, IPrefabs? prefabs)
         var (document, scene) = (preview.Document, map.Scene);
         shown.Ghosts.Clear();
         shown.Waiting.Clear();
+        // Whoever changes the first of a repeat changes all others.
+        var repeats = new HashSet<Entity>();
         foreach (var id in preview.Changed)
         {
             var before = scene.Find(id) is { HasGeometry: true, IsHidden: false } real ? real : null;
@@ -107,6 +112,11 @@ internal sealed class Drafts(MapController map, IPrefabs? prefabs)
             {
                 AddBefore();
                 continue;
+            }
+
+            for (var around = document.KindOf(entity) == LevelObjectKind.Repeat ? entity : document.Repeats.Around(entity); around is { } repeat; around = document.Repeats.Around(repeat))
+            {
+                repeats.Add(repeat);
             }
 
             if (!shown.Items.TryGetValue(id, out var item) || item.Entity != entity)
@@ -136,6 +146,8 @@ internal sealed class Drafts(MapController map, IPrefabs? prefabs)
                 }
             }
         }
+
+        shown.Ghosts.AddRange(repeats.SelectMany(repeat => scene.OthersOf(document, repeat, MostOthers, shown.Waiting)).Select(item => new Ghost(item, color, GhostLook.Coming)));
     }
 
     private sealed class Shown

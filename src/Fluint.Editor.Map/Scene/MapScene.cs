@@ -349,6 +349,29 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         }
     }
 
+    /// <summary>The others of a repeat in another document, such as one with a draft in it.</summary>
+    internal IEnumerable<SceneObject> OthersOf(LevelDocument document, Entity repeat, int most, List<Task> waiting)
+    {
+        if (document.Repeats.Of(repeat) is not { Places.Length: > 0 } content)
+        {
+            yield break;
+        }
+
+        var shape = ShapeOf(content.Shape);
+        if (!shape.IsCompleted)
+        {
+            waiting.Add(shape);
+            yield break;
+        }
+
+        foreach (var place in content.Places.Take(most))
+        {
+            var item = new SceneObject { Id = document.IdOf(repeat), Entity = repeat };
+            item.UpdateMoving(shape.Result, null, place, LevelObjectKind.Repeat);
+            yield return item;
+        }
+    }
+
     private void UpdateRepeats(LevelDocument document, LevelMotion motion)
     {
         List<SceneObject>? all = null;

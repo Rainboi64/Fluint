@@ -210,7 +210,7 @@ public sealed class RepeatHandles(ILocalizationManager? texts = null) : IMapOver
 
                 break;
             case RepeatKind.Around:
-                yield return new Handle(Grip.Axis, FootOf(frame, middle));
+                yield return new Handle(Grip.Axis, RepeatMarks.AxisOf(numbers, frame, box).From);
                 if (!numbers.IsFullCircle && numbers.Count > 1)
                 {
                     yield return new Handle(Grip.Angle, RepeatMarks.MiddleOf(numbers, frame, middle, numbers.Count - 1));
@@ -283,7 +283,7 @@ public sealed class RepeatHandles(ILocalizationManager? texts = null) : IMapOver
 
                 // Only as far as the mouse has gone, so that an axis that is not on the grid can stay so in one direction.
                 var by = Snapping.SnapMove(new LevelBounds(handle.At, handle.At), to - handle.At, step);
-                _label = Snapping.Metres(Vector3.Distance(handle.At + by, middle));
+                _label = Snapping.Metres(Vector3.Distance(FootOf(frame, middle) + by, middle));
                 return request with { At = frame.Position + by };
             }
             case Grip.Angle:

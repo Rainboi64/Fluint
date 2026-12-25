@@ -65,7 +65,7 @@ internal static class RepeatMarks
 
                 break;
             case RepeatKind.Around:
-                DrawCircle(painter, numbers, frame, middle, faint);
+                DrawCircle(painter, numbers, frame, box, faint);
                 break;
             default:
                 DrawMirror(painter, frame, box, faint);
@@ -89,13 +89,14 @@ internal static class RepeatMarks
     }
 
     // The way that the middle of the first goes, and the axis.
-    private static void DrawCircle(IMapPainter painter, Repeat numbers, Pose frame, Vector3 middle, CanvasColor color)
+    private static void DrawCircle(IMapPainter painter, Repeat numbers, Pose frame, LevelBounds box, CanvasColor color)
     {
         const int most = 512;
         const float degreesOfLine = 5;
         var (total, up) = (numbers.IsFullCircle ? 360 : (double)numbers.Angle, frame.DirectionToWorld(new Double3(0, 1, 0)));
         var lines = (int)Math.Clamp(Math.Ceiling(Math.Abs(total) / degreesOfLine), 1, most);
         var rise = (double)numbers.Rise * (numbers.Count - 1);
+        var middle = box.Center;
         var before = middle;
         for (var i = 1; i <= lines; i++)
         {
@@ -105,9 +106,18 @@ internal static class RepeatMarks
             before = next;
         }
 
-        var (at, reach) = ((Double3)frame.Position, Math.Max(16 * painter.View.MetresPerPoint(frame.Position), 0.05));
-        var foot = at + up * Double3.Dot((Double3)middle - at, up);
-        painter.Line((foot - up * reach).ToVector3(), (foot + up * (reach + Math.Max(rise, 0))).ToVector3(), color, 2.5f);
+        var axis = AxisOf(numbers, frame, box);
+        painter.Line(axis.From, axis.To, color, 2.5f);
+    }
+
+    /// <summary>The part of the axis that is shown. It ends beside the first and not at its height, where other handles are.</summary>
+    public static (Vector3 From, Vector3 To) AxisOf(Repeat numbers, Pose frame, LevelBounds box)
+    {
+        var up = frame.DirectionToWorld(new Double3(0, 1, 0));
+        var foot = (Double3)frame.Position + up * Double3.Dot((Double3)box.Center - frame.Position, up);
+        var reach = box.Corners().Max(corner => Math.Abs(Double3.Dot((Double3)corner - box.Center, up))) * 1.25 + 0.1;
+        var rise = (double)numbers.Rise * (numbers.Count - 1);
+        return ((foot - up * (reach - Math.Min(rise, 0))).ToVector3(), (foot + up * (reach + Math.Max(rise, 0))).ToVector3());
     }
 
     private static void DrawMirror(IMapPainter painter, Pose frame, LevelBounds box, CanvasColor color)

@@ -217,7 +217,7 @@ public sealed class LevelExport(ISolidTriangulator triangulator, ILevelQueries q
 
             foreach (var member in children[entity])
             {
-                Add(member, index, kind == LevelObjectKind.Living ? pose : null);
+                Add(member, index, kind is LevelObjectKind.Living or LevelObjectKind.Repeat ? pose : null);
             }
 
             foreach (var part in content?.Pieces.Where(part => !part.IsPlaceholder && (includeHidden || !part.IsHidden)) ?? [])
