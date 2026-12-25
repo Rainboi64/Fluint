@@ -60,6 +60,13 @@ public sealed class PageEvents
         private set;
     }
 
+    /// <summary>What was typed, as letters and not as keys.</summary>
+    public string Text
+    {
+        get;
+        private set;
+    } = "";
+
     /// <summary>Whether the pointer is a finger on the screen, which cannot be held anywhere.</summary>
     public bool IsTouch
     {
@@ -93,7 +100,7 @@ public sealed class PageEvents
         _before.UnionWith(_down);
         _changed.Clear();
         LastPointer = Pointer;
-        (Moved, Wheel, Fingers) = (Vector2.Zero, Vector2.Zero, default);
+        (Moved, Wheel, Fingers, Text) = (Vector2.Zero, Vector2.Zero, default, "");
         while (_waiting.TryPeek(out var next) && Take(next.What, next.A, next.B, next.C, next.D))
         {
             _waiting.Dequeue();
@@ -125,6 +132,9 @@ public sealed class PageEvents
                 break;
             case PageEvent.Pinch:
                 Fingers = Fingers with { MagnificationDelta = Fingers.MagnificationDelta + (float)a, RotationDelta = Fingers.RotationDelta + (float)b, HasBegun = Fingers.HasBegun || c != 0 };
+                break;
+            case PageEvent.Text:
+                Text += char.ConvertFromUtf32((int)a);
                 break;
             case PageEvent.Kind:
                 IsTouch = a != 0;
@@ -201,5 +211,8 @@ public enum PageEvent
     LetGoOfAll = 9,
 
     /// <summary>From now on the pointer is a finger on the screen, with 1, or a mouse or touchpad.</summary>
-    Kind = 10
+    Kind = 10,
+
+    /// <summary>A letter was typed: its number in Unicode.</summary>
+    Text = 11
 }

@@ -41,9 +41,10 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
     /// <summary>Whether there is one at all.</summary>
     public bool IsOpen => _unpacked != null;
 
-    /// <summary>Unpacks it and opens its first level. When that goes wrong, everything stays as it was.</summary>
+    /// <summary>Unpacks it and opens its first level, or all that was open when it is what <see cref="Keeper" /> has kept.</summary>
+    /// <returns>What shows it. Until then, and when something goes wrong, everything stays as it was.</returns>
     /// <exception cref="LevelEditException">It is something else, or is damaged. The message is for the person.</exception>
-    public LevelDocument Open(string name, byte[] content)
+    public Func<LevelDocument> Prepare(string name, byte[] content)
     {
         var unpacked = Path.Combine(folder, (++_count).ToString(CultureInfo.InvariantCulture));
         var root = unpacked;
@@ -52,8 +53,8 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
         {
             if (LevelFiles.IsLevel(name))
             {
-                var levels = Directory.CreateDirectory(Path.Combine(root, LevelFiles.Folder));
-                File.WriteAllBytes(Path.Combine(levels.FullName, Path.GetFileName(name)), content);
+                var folderOfIt = Directory.CreateDirectory(Path.Combine(root, LevelFiles.Folder));
+                File.WriteAllBytes(Path.Combine(folderOfIt.FullName, Path.GetFileName(name)), content);
             }
             else if (LevelFiles.IsOld(name))
             {
@@ -61,7 +62,7 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
             }
             else if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
-                root = Unpack(content, root);
+                root = Unpack(content, root, name == Keeper.Name);
             }
             else
             {
@@ -70,18 +71,24 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
 
             string[] found = [.. Directory.EnumerateFiles(root, "*" + LevelFiles.Extension, SearchOption.AllDirectories).Select(path => Path.GetRelativePath(root, path).Replace('\\', '/')).Order(StringComparer.OrdinalIgnoreCase)];
             var operations = Path.Combine(root, Operations);
-            if (found.Length == 0 && !File.Exists(operations))
+            if (found.Length == 0 && !File.Exists(operations) && name != Keeper.Name)
             {
                 throw new LevelEditException("no_level", $"There is no level in \"{name}\".", "The .zip file should have the folder of a project in it, with a .level file somewhere.");
             }
 
             workspace.ProjectFolder = root;
-            var level = found.Length == 0 ? Build(File.ReadAllText(operations)) : documents.Open(found[0]);
-            Levels = found;
-            Show(level);
-            Delete(_unpacked); // Nobody can go back to it.
-            _unpacked = unpacked;
-            return level;
+            var (levels, current) = name == Keeper.Name ? Keeper.Restore(documents, root)
+                : ([found.Length == 0 ? Build(File.ReadAllText(operations)) : documents.Open(found[0])], 0);
+            workspace.ProjectFolder = before;
+            return () =>
+            {
+                workspace.ProjectFolder = root;
+                Levels = found;
+                Show(levels, current);
+                Delete(_unpacked); // Nobody can go back to it.
+                _unpacked = unpacked;
+                return levels[current];
+            };
         }
         catch (Exception exception)
         {
@@ -96,11 +103,17 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
         }
     }
 
+    /// <summary><see cref="Prepare" />, and shows it at once.</summary>
+    public LevelDocument Open(string name, byte[] content)
+    {
+        return Prepare(name, content)();
+    }
+
     /// <summary>Opens another level of the same project.</summary>
     public LevelDocument Open(string level)
     {
         var opened = documents.Open(level);
-        Show(opened);
+        Show([opened], 0);
         return opened;
     }
 
@@ -112,11 +125,11 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
         }
     }
 
-    private void Show(LevelDocument level)
+    private void Show(IReadOnlyList<LevelDocument> levels, int current)
     {
         workspace.Documents.Clear();
-        workspace.Documents.Add(level);
-        workspace.Current = level;
+        workspace.Documents.AddRange(levels);
+        workspace.Current = levels[current];
     }
 
     private LevelDocument Build(string operations)
@@ -125,10 +138,11 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
         var session = level.OpenSession("page");
         session.Grid = session.Grid with { Snap = false }; // The numbers are meant as they are.
         var made = editor.ExecuteJson(session, operations);
+        level.CloseSession(session); // Or the person would see somebody else in their level.
         return made.Ok ? level : throw new LevelEditException("operations", $"{made.Error?.Message} {made.Error?.Hint}");
     }
 
-    private static string Unpack(byte[] content, string root)
+    private static string Unpack(byte[] content, string root, bool isExact)
     {
         using var archive = new ZipArchive(new MemoryStream(content), ZipArchiveMode.Read);
         var inside = Path.GetFullPath(root) + Path.DirectorySeparatorChar;
@@ -160,7 +174,7 @@ internal sealed class Projects(LevelWorkspace workspace, ILevelDocuments documen
 
         // Whoever packs a folder has the folder itself in the archive.
         var at = Directory.CreateDirectory(root).FullName;
-        while (Directory.GetFiles(at).All(file => Path.GetFileName(file).StartsWith('.')) && Directory.GetDirectories(at) is [var only] && Path.GetFileName(only) != LevelFiles.Folder)
+        while (!isExact && Directory.GetFiles(at).All(file => Path.GetFileName(file).StartsWith('.')) && Directory.GetDirectories(at) is [var only] && Path.GetFileName(only) != LevelFiles.Folder)
         {
             at = only;
         }

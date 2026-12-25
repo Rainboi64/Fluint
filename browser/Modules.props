@@ -11,6 +11,9 @@
         <FluintModule Include="Scripts.Boxes;Scripts.Engine;Scripts.Operations;Scripts.Playing;Scripts.Shaders;Scripts.Materials"/>
         <!-- What has to do with pictures and hands. -->
         <FluintModule Include="Input.Base;Windowing.Base;Graphics.API.GLCommon;Levels.Looks;Levels.Rendering;Editor.Map;Machines.Editor" Condition="'$(WithoutWindow)' != 'true'"/>
+        <FluintModule Include="UI.Base;Commander;Measuring.Editor;Scripts.Editor;Scripts.Panel" Condition="'$(WithoutWindow)' != 'true'"/>
+        <!-- What can be done by name, in the Commander. -->
+        <FluintModule Include="SDK.Commands.Base;Levels.Commands;Levels.Checks;Levels.Export;Machines.Commands;Scripts.Commands" Condition="'$(WithoutWindow)' != 'true'"/>
         <ProjectReference Include="@(FluintModule->'$(MSBuildThisFileDirectory)..\src\Fluint.%(Identity)\Fluint.%(Identity).csproj')"/>
         <ProjectReference Include="$(MSBuildThisFileDirectory)..\src\Fluint.Layer\Fluint.Layer.csproj"/>
         <AssemblyMetadata Include="@(FluintModule->'Fluint.%(Identity)')" Value="Module"/>

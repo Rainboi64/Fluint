@@ -26,6 +26,9 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
     // A frame of a usual screen takes 16.7 ms. What the picture leaves of this is for work beside it, and a little in any case.
     private static readonly TimeSpan Frames = TimeSpan.FromMilliseconds(13), Least = TimeSpan.FromMilliseconds(3);
 
+    // As much as on a Mac outside of a browser.
+    private const float NotchesPerPoint = 0.1f;
+
     private readonly GraphicsDeviceBase _device;
     private readonly IJobManager _jobs;
     private readonly ILogger _logger;
@@ -172,7 +175,20 @@ public sealed class BrowserWindowProvider : IWindowProvider, IWindowSurface
 
         _jobs.Invoke(JobSchedule.WindowUpdate, new JobArgs(Client));
         _pump?.RunPending();
+        // Two fingers scroll a panel as a wheel does. The views ask for the fingers themselves.
+        var wheel = Events.Wheel + (Events.Fingers.PanDelta * NotchesPerPoint);
+        if (wheel != Vector2.Zero)
+        {
+            Client!.OnMouseWheelMoved(wheel);
+        }
+
+        foreach (var letter in Events.Text)
+        {
+            Client!.OnTextReceived(letter, letter.ToString());
+        }
+
         Client!.OnUpdate(time);
+        Page.AskBeforeLeaving(Client.AsksBeforeClosing);
 
         _device.BeginFrame(new Color(12, 12, 12, 255));
         _jobs.Invoke(JobSchedule.WindowRender, new JobArgs(Client));
