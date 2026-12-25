@@ -72,7 +72,7 @@ internal static class ScriptTimes
                 text.Append(CultureInfo.InvariantCulture, $$"""{"op":"place_copy","prefab":"door","name":"d{{i}}","position":[{{x}},0,{{z}}]},""");
                 if (i % 10 == 0)
                 {
-                    text.Append(CultureInfo.InvariantCulture, $$"""{"op":"create_box","name":"p{{i}}","min":[{{x - 0.2}},0,{{z + 3}}],"max":[{{x + 0.2}},1.7,{{z + 3.4}}]},{"op":"set_entity","objects":["p{{i}}"],"class":"person"},{"op":"add_script","objects":["p{{i}}"],"script":"walk","settings":{"Far":7}},""");
+                    text.Append(CultureInfo.InvariantCulture, $$"""{"op":"create_box","name":"p{{i}}","min":[{{x - 0.2}},0,{{z + 3}}],"max":[{{x + 0.2}},1.7,{{z + 3.4}}]},{"op":"set_entity","objects":["p{{i}}"],"class":"person"},{"op":"add_script","objects":["p{{i}}"],"script":"walk","settings":{"Far":7} },""");
                 }
             }
 
