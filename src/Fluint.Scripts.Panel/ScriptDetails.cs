@@ -12,10 +12,10 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Nodes;
@@ -464,7 +464,7 @@ public sealed class ScriptDetails : ISelectionDetails
         var hasGrid = script.Grid != null;
         if (ui.Checkbox($"grid.{drawing.Path}", ref hasGrid, Text("grid.has", "Has a grid"), Text("grid.hint", "Cells in the level, each with its own variables.")))
         {
-            SetGrid(hasGrid ? new FlowGridInfo(32, 1, 32, new Vector3(-16, 0, -16), 1, false, []) : null);
+            SetGrid(hasGrid ? new CellGridInfo(32, 1, 32, new Vector3(-16, 0, -16), 1, false, []) : null);
             return;
         }
 
@@ -498,7 +498,7 @@ public sealed class ScriptDetails : ISelectionDetails
         }
     }
 
-    private void SetGrid(FlowGridInfo? grid, bool isContinuing = false)
+    private void SetGrid(CellGridInfo? grid, bool isContinuing = false)
     {
         var json = grid == null ? "false" : JsonSerializer.Serialize(new Dictionary<string, object>
         {

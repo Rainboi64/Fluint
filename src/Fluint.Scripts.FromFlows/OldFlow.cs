@@ -10,8 +10,9 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.FromFlows;
 
@@ -45,7 +46,7 @@ internal sealed record OldFlow
     public double Beat { get; init; } = 1;
 
     /// <summary>With its layers.</summary>
-    public FlowGridInfo? Grid { get; init; }
+    public CellGridInfo? Grid { get; init; }
 
     public PropertyMap Settings { get; init; } = PropertyMap.Empty;
 
@@ -77,13 +78,13 @@ internal sealed record OldFlow
         };
     }
 
-    private static FlowGridInfo ReadGrid(LineFields fields)
+    private static CellGridInfo ReadGrid(LineFields fields)
     {
-        var layers = fields.Map("layers").Select(layer => new FlowLayerInfo(layer.Key, layer.Value switch
+        var layers = fields.Map("layers").Select(layer => new GridLayerInfo(layer.Key, layer.Value switch
         {
-            "\"small\"" => FlowLayerType.Small,
-            "\"whole\"" => FlowLayerType.Whole,
-            _ => FlowLayerType.Number
+            "\"small\"" => GridLayerType.Small,
+            "\"whole\"" => GridLayerType.Whole,
+            _ => GridLayerType.Number
         })).ToImmutableArray();
         return LineFormat.ReadGrid(fields) with { Layers = layers };
     }

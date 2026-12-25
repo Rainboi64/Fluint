@@ -38,13 +38,13 @@ public sealed class Lists : IScriptBoxes
     [ScriptBox("add-item", "A list with one thing more at its end.", Output = "list")]
     public static ScriptList<T> Add<T>(ScriptList<T> list, T item)
     {
-        return list.Count >= Longest ? throw new Layer.Flows.FlowException("", $"The list would have more than {Longest} things.") : new ScriptList<T>([.. list.Items, item]);
+        return list.Count >= Longest ? throw new Layer.Playing.ScriptException("", $"The list would have more than {Longest} things.") : new ScriptList<T>([.. list.Items, item]);
     }
 
     [ScriptBox("join-texts", "Puts two texts behind each other.", Output = "text")]
     public static string Join(string a = "", string b = "")
     {
-        return a.Length + b.Length > Longest ? throw new Layer.Flows.FlowException("", $"The text would have more than {Longest} letters.") : a + b;
+        return a.Length + b.Length > Longest ? throw new Layer.Playing.ScriptException("", $"The text would have more than {Longest} letters.") : a + b;
     }
 
     [ScriptBox("begins-with", "Whether a text begins with another one.")]

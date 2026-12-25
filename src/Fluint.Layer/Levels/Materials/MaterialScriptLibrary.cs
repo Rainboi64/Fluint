@@ -9,7 +9,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using Fluint.Layer.Flows;
+using Fluint.Layer.Playing;
 
 namespace Fluint.Layer.Levels.Materials;
 
@@ -42,4 +42,4 @@ public sealed class MaterialScriptLibrary
 /// <param name="Key">What it was made of: a fingerprint of the script, of all it uses, and of the settings.</param>
 /// <param name="Script">The newest version that worked, or null.</param>
 /// <param name="Problems">What is wrong with the version that <paramref name="Key" /> stands for.</param>
-public sealed record KnownScript(string Key, MaterialScript? Script, IReadOnlyList<FlowProblem> Problems);
+public sealed record KnownScript(string Key, MaterialScript? Script, IReadOnlyList<ScriptProblem> Problems);

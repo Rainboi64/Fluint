@@ -10,8 +10,8 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 
 namespace Fluint.Layer.Scripts;
 
@@ -55,7 +55,7 @@ public readonly struct ScriptCell(int number) : IEquatable<ScriptCell>
 
     public static ScriptCell None => default;
 
-    /// <summary>As <see cref="FlowGridInfo.IdOf" /> counts, or -1 for none.</summary>
+    /// <summary>As <see cref="CellGridInfo.IdOf" /> counts, or -1 for none.</summary>
     public int Number => _next - 1;
 
     public bool IsNone => _next <= 0;
@@ -176,14 +176,14 @@ public readonly record struct ScriptDice(ulong Seed)
     /// <param name="draw">Another one for another number.</param>
     public double Fraction(int draw = 0)
     {
-        return FlowDice.ToFraction(FlowDice.Mix(Seed, (ulong)draw));
+        return SeededDice.ToFraction(SeededDice.Mix(Seed, (ulong)draw));
     }
 }
 
 /// <summary>A variable that every cell has, for a box that looks at many cells. The input of the box is the name of the variable.</summary>
 /// <remarks>Each core has its own, because it remembers what it has counted.</remarks>
 /// <typeparam name="T"><c>bool</c>, <c>int</c> or <c>double</c>, which fits all of them.</typeparam>
-public sealed class ScriptCells<T>(IFlowGrid grid, int layer) where T : struct
+public sealed class ScriptCells<T>(ICellGrid grid, int layer) where T : struct
 {
     // The size of the parts that the engine gives to one core.
     private const int Together = 4096;
@@ -197,9 +197,9 @@ public sealed class ScriptCells<T>(IFlowGrid grid, int layer) where T : struct
     private int _first;
     private int _last = -2;
     private int _streak;
-    private (FlowAround What, FlowNeighbours Which, int Within) _question;
+    private (CellsAround What, CellNeighbours Which, int Within) _question;
 
-    public FlowGridInfo Info => grid.Info;
+    public CellGridInfo Info => grid.Info;
 
     /// <summary>What a cell has. One outside of the grid has nothing.</summary>
     public T this[ScriptCell cell] => (uint)cell.Number < (uint)grid.Info.CellCount ? As(grid.Read(layer, cell.Number)) : default;
@@ -209,7 +209,7 @@ public sealed class ScriptCells<T>(IFlowGrid grid, int layer) where T : struct
     /// <param name="what">What to find out.</param>
     /// <param name="which">Which ones count.</param>
     /// <param name="within">How many steps away they may be.</param>
-    public double Around(ScriptCell cell, FlowAround what, FlowNeighbours which = FlowNeighbours.All, int within = 1)
+    public double Around(ScriptCell cell, CellsAround what, CellNeighbours which = CellNeighbours.All, int within = 1)
     {
         var number = cell.Number;
         if (_question == (what, which, within) && (uint)(number - _first) < (uint)_count)
@@ -226,7 +226,7 @@ public sealed class ScriptCells<T>(IFlowGrid grid, int layer) where T : struct
         (_count, _last, _streak) = (0, -2, 0);
     }
 
-    private double Ask(int number, FlowAround what, FlowNeighbours which, int within)
+    private double Ask(int number, CellsAround what, CellNeighbours which, int within)
     {
         var count = (int)grid.Info.CellCount;
         if ((uint)number >= (uint)count)

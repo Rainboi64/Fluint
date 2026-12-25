@@ -6,9 +6,9 @@
 
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Threading;
 using Fluint.Tasks.Base;
 using Xunit;
@@ -63,7 +63,7 @@ public class PlayingTests
         var (before, steps) = (host.State(), host.Session.History.Undo.Count);
         host.Start(Walk);
         host.Step(5);
-        Assert.Equal(FlowState.Stopped, host.Player.Stop(host.Level, false).State);
+        Assert.Equal(RunState.Stopped, host.Player.Stop(host.Level, false).State);
         Assert.Equal((before, steps), (host.State(), host.Session.History.Undo.Count));
         Assert.Single(host.Level.Sessions);
     }
@@ -83,9 +83,9 @@ public class PlayingTests
             {"name":"now and then one","box":"chance","set":{"of":0.01}}
             {"name":"die","box":"remove-block"}
             """;
-        host.Runner.Start(host.Session, new FlowStart { Path = "scripts/test.script", Seed = 1, Speed = 1, Ticks = 60 }, host.Read(script));
+        host.Runner.Start(host.Session, new RunStart { Path = "scripts/test.script", Seed = 1, Speed = 1, Ticks = 60 }, host.Read(script));
         var seen = new HashSet<string>();
-        PumpUntil(pump, () => host.Player.GetStatus(host.Level)!.State == FlowState.Paused, () => seen.Add(host.State()));
+        PumpUntil(pump, () => host.Player.GetStatus(host.Level)!.State == RunState.Paused, () => seen.Add(host.State()));
         Assert.True(seen.Count > 3, $"The level was seen in {seen.Count} states.");
         Assert.Equal(steps, host.Session.History.Undo.Count);
 
@@ -97,7 +97,7 @@ public class PlayingTests
         host.Editor.Edit(other, "theirs", edit => edit.Set(edit.Find("b1"), Pose.At(new Vector3(500, 0, 500))));
         host.Player.Stop(host.Level);
         var status = host.Player.GetStatus(host.Level)!;
-        Assert.Equal(FlowState.Stopped, status.State);
+        Assert.Equal(RunState.Stopped, status.State);
         Assert.Contains("b1", Assert.Single(status.Notes));
         Assert.Equal(500, host.Level.PoseOf(b1).Position.X);
         Assert.Equal(steps + 1, host.Session.History.Undo.Count);
@@ -140,7 +140,7 @@ public class PlayingTests
         var free = Assert.Single(host.Level.FindByName("b0"));
         var from = host.Level.PoseOf(free).Position.Z;
         sharing.Hold(new LevelHold(host.Level.IdOf(held), 2, false, 1));
-        host.Runner.Start(host.Session, new FlowStart { Path = "scripts/test.script", Speed = 0, Ticks = 10 }, host.Read(Walk));
+        host.Runner.Start(host.Session, new RunStart { Path = "scripts/test.script", Speed = 0, Ticks = 10 }, host.Read(Walk));
         PumpUntil(pump, () => Math.Abs(host.Level.PoseOf(free).Position.Z - (from - 10)) < 0.01f);
         Assert.Equal(from - 10, host.Level.PoseOf(free).Position.Z, 0.01f);
         Assert.Equal(place, host.Level.PoseOf(held));
@@ -157,7 +157,7 @@ public class PlayingTests
         var dispatcher = new MainThreadDispatcher();
         using var host = new ScriptHost(services => services.AddInstance<IMainThreadDispatcher>(dispatcher));
         using var pump = dispatcher.BindToCurrentThread();
-        host.Runner.Start(host.Session, new FlowStart { Path = "scripts/once.script" }, host.Read("""
+        host.Runner.Start(host.Session, new RunStart { Path = "scripts/once.script" }, host.Read("""
             {"name":"start","box":"start","then":"three"}
             {"name":"three","box":"repeat","set":{"times":3},"then":{"each":"put"}}
             {"name":"where","box":"place","from":{"east":"three.number"}}
@@ -165,7 +165,7 @@ public class PlayingTests
             """));
         PumpUntil(pump, () => host.Player.GetStatus(host.Level)!.HasEnded);
         var status = host.Player.GetStatus(host.Level)!;
-        Assert.Equal((FlowState.Finished, 1L, 3), (status.State, status.Ticks, status.Made));
+        Assert.Equal((RunState.Finished, 1L, 3), (status.State, status.Ticks, status.Made));
         Assert.Equal(4, host.Level.Objects().Count);
         Assert.Single(host.Session.History.Undo);
     }
@@ -175,18 +175,18 @@ public class PlayingTests
     {
         using var host = new ScriptHost();
         var clock = Stopwatch.StartNew();
-        host.Runner.Start(host.Session, new FlowStart { Path = "scripts/test.script", Speed = 1, Until = 0.5 }, host.Read(Walk.Replace("\"beat\":0.01", "\"beat\":0.05").Replace("0.03", "0.15")));
+        host.Runner.Start(host.Session, new RunStart { Path = "scripts/test.script", Speed = 1, Until = 0.5 }, host.Read(Walk.Replace("\"beat\":0.01", "\"beat\":0.05").Replace("0.03", "0.15")));
         var status = host.Wait();
-        Assert.Equal(FlowState.Finished, status.State);
+        Assert.Equal(RunState.Finished, status.State);
         Assert.True(clock.Elapsed.TotalSeconds >= 0.45, $"{clock.Elapsed}"); // Never ahead of the clock.
         Measured.Under(1500, clock.Elapsed.TotalMilliseconds, "half a second of the script");
         Assert.Equal(0.5, status.Time, 6);
 
-        host.Runner.Start(host.Session, new FlowStart { Path = "scripts/test.script", Speed = 0.00001 }, host.Read(Walk + "\n" + """{"name":"start","box":"start","then":"put"}"""));
+        host.Runner.Start(host.Session, new RunStart { Path = "scripts/test.script", Speed = 0.00001 }, host.Read(Walk + "\n" + """{"name":"start","box":"start","then":"put"}"""));
         using (var quick = new ScriptHost())
         {
             // While another one goes through many ticks, this one waits for its second.
-            quick.Runner.Start(quick.Session, new FlowStart { Path = "scripts/test.script", Speed = 0 }, quick.Read(Walk));
+            quick.Runner.Start(quick.Session, new RunStart { Path = "scripts/test.script", Speed = 0 }, quick.Read(Walk));
             Patient.Until(() => quick.Player.GetStatus(quick.Level)!.Ticks > 50);
             Patient.Until(() => host.Player.GetStatus(host.Level)!.Ticks > 0);
         }
@@ -195,7 +195,7 @@ public class PlayingTests
         Assert.InRange(host.Wait().Ticks, 1, 2);
         host.Player.Play(host.Level, 0);
         Patient.Until(() => host.Player.GetStatus(host.Level)!.Ticks > 20);
-        Assert.Equal(FlowState.Paused, host.Player.Pause(host.Level).State);
+        Assert.Equal(RunState.Paused, host.Player.Pause(host.Level).State);
         Assert.True(host.Wait().Ticks > 20);
     }
 

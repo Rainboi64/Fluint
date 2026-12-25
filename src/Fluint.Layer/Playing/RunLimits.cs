@@ -1,5 +1,5 @@
 //
-// FlowLimits.cs
+// RunLimits.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -9,11 +9,11 @@
 using System;
 using Fluint.Layer.Configuration;
 
-namespace Fluint.Layer.Flows;
+namespace Fluint.Layer.Playing;
 
 /// <summary>What a script may use at most, so that one from somebody else can neither freeze the program nor fill the memory.</summary>
-[Configuration("Scripts", "What a script may use at most, and on how many cores.", "")]
-public sealed class FlowLimits : IConfiguration
+[Configuration("Scripts", "What a script may use at most, and on how many cores.", "", FormerName = "FlowLimits")]
+public sealed class RunLimits : IConfiguration
 {
     /// <summary>Where a limit can be changed, for messages.</summary>
     public const string Hint = "The limit is in the settings of scripts.";
@@ -117,10 +117,10 @@ public sealed class FlowLimits : IConfiguration
     } = 1000;
 
     /// <summary>What counts for a run: its own limits, those of the person, or the defaults. A person can write anything into the file, and with 0 or less nothing would run at all.</summary>
-    public static FlowLimits For(FlowLimits? own, IConfigurationManager? configuration)
+    public static RunLimits For(RunLimits? own, IConfigurationManager? configuration)
     {
-        var limits = own ?? configuration?.Get<FlowLimits>() ?? new FlowLimits();
-        return new FlowLimits
+        var limits = own ?? configuration?.Get<RunLimits>() ?? new RunLimits();
+        return new RunLimits
         {
             Cores = limits.Cores, Boxes = Math.Max(1, limits.Boxes), Cells = Math.Max(1, limits.Cells), Depth = Math.Max(1, limits.Depth),
             MadeObjects = Math.Max(0, limits.MadeObjects), SecondsPerTick = limits.SecondsPerTick > 0 ? limits.SecondsPerTick : 10,

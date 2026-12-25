@@ -8,8 +8,8 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -72,7 +72,7 @@ internal sealed class ScriptCompiler
 
     /// <param name="script">What to make code of.</param>
     /// <param name="tells">See <see cref="Tells" />.</param>
-    /// <exception cref="FlowException">It would become too much code.</exception>
+    /// <exception cref="ScriptException">It would become too much code.</exception>
     public static ScriptProgram Compile(CheckedScript script, bool tells = false)
     {
         var compiler = new ScriptCompiler(script, tells);
@@ -144,7 +144,7 @@ internal sealed class ScriptCompiler
     {
         if ((_code += size) > MostCode)
         {
-            throw new FlowException(box.Label, "The script leads to too much code.", "Several ways lead to the same boxes again and again. Put those into a function, or keep a value in a variable.");
+            throw new ScriptException(box.Label, "The script leads to too much code.", "Several ways lead to the same boxes again and again. Put those into a function, or keep a value in a variable.");
         }
     }
 

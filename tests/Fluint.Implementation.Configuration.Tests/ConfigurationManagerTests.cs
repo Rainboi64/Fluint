@@ -50,6 +50,16 @@ public class BindingSettings : IConfiguration
     } = new() { ["save"] = "Ctrl+S" };
 }
 
+[Configuration("Limits", "", "", FormerName = "OldLimitSettings")]
+public class LimitSettings : IConfiguration
+{
+    public int Most
+    {
+        get;
+        set;
+    } = 10;
+}
+
 public class BigSettings : IConfiguration
 {
     public List<string> Lines
@@ -190,6 +200,21 @@ public class ConfigurationManagerTests : IDisposable
 
         Assert.Equal(8, seen.Count);
         Assert.All(seen, theme => Assert.Same(manager.Get<ThemeSettings>(), theme));
+        Assert.Empty(_warnings);
+    }
+
+    [Fact]
+    public void Get_FindsTheSettingsOfAClassThatHadAnotherName()
+    {
+        Directory.CreateDirectory(_root);
+        var before = Path.Combine(_root, "OldLimitSettings.json");
+        File.WriteAllText(before, """{ "Most": 500 }""");
+        Assert.Equal(500, NewManager().Get<LimitSettings>().Most);
+        Assert.Equal(["LimitSettings.json"], Directory.GetFiles(_root).Select(Path.GetFileName));
+
+        // Once there is one with the new name, it is the one that counts.
+        File.WriteAllText(before, """{ "Most": 1 }""");
+        Assert.Equal(500, NewManager().Get<LimitSettings>().Most);
         Assert.Empty(_warnings);
     }
 

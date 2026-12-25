@@ -141,7 +141,7 @@ All living things of a level together may have 1 000 000 pieces. Things with the
 | `ByHand`, `PieceMaterial` | a changed piece |
 | `IGrower` | grows in the background. Implemented in `Fluint.Growing` |
 | `LevelDocument.Growths` | what has grown: pieces, progress, problem, and what became of every change by hand (`ChangeState`). Plain data, so it stays when the grower is replaced while Fluint runs |
-| `IFlowCalculator` | works out a flow without a level |
+| `IGrowthCalculator` | works out a flow without a level |
 | `Space`, `PieceName` | what is on the wires |
 
 Whoever draws, clicks or exports asks `document.PiecesOf(entity)`, as for copies of prefabs.

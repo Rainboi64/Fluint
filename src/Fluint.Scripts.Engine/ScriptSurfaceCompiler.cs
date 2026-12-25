@@ -9,10 +9,10 @@ using System.Collections.Concurrent;
 using System.Linq;
 using System.Threading;
 using Fluint.Layer.Configuration;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -20,7 +20,7 @@ namespace Fluint.Scripts.Engine;
 using SurfaceCode = Func<ScriptFrame, int, ulong, PieceName, Pose, Pose, Pose, double, (ScriptColor Color, double Roughness, double Metalness, double Bumps, double Glow, double Transparency)>;
 
 /// <summary>Calculates surfaces with the same code as everything else in scripts.</summary>
-public sealed class ScriptSurfaceCompiler(IFlowScheduler scheduler, IConfigurationManager? configuration = null) : IScriptSurfaces
+public sealed class ScriptSurfaceCompiler(ICoreScheduler scheduler, IConfigurationManager? configuration = null) : IScriptSurfaces
 {
     public ScriptLooks Compile(CheckedScript script, PropertyMap settings, Func<string, ImagePixels?> imageOf)
     {
@@ -33,7 +33,7 @@ public sealed class ScriptSurfaceCompiler(IFlowScheduler scheduler, IConfigurati
 
         var program = ScriptCompiler.Compile(script);
         var code = (SurfaceCode)program.Functions[0];
-        var run = new ScriptSimulation(null!, null, 0, PropertyMap.Empty, FlowLimits.For(null, configuration), scheduler, 1, CancellationToken.None);
+        var run = new ScriptSimulation(null!, null, 0, PropertyMap.Empty, RunLimits.For(null, configuration), scheduler, 1, CancellationToken.None);
         var values = script.Variables.Select(variable => settings[variable.Name] is { } json && variable.IsSetting ? ScriptTypes.Read(variable.Type, json) ?? variable.Default : variable.Default).ToArray();
 
         var perRun = Enumerable.Range(0, values.Length).Where(i => script.Variables[i].Per == ScriptPer.Run).ToArray();

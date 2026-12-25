@@ -14,8 +14,9 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 
-namespace Fluint.Layer.Flows;
+namespace Fluint.Layer.Scripts;
 
 /// <summary>Files with one JSON object in each line, as scripts are saved: reading them with messages that name the line, and writing them.</summary>
 /// <param name="kind">What the file is, for the messages: <c>script</c>.</param>
@@ -107,7 +108,7 @@ public sealed class LineFormat(string kind)
     }
 
     /// <summary>The size and the place of a grid. Its layers are read by whoever knows how they are written.</summary>
-    public static FlowGridInfo ReadGrid(LineFields fields)
+    public static CellGridInfo ReadGrid(LineFields fields)
     {
         ArgumentNullException.ThrowIfNull(fields);
         var size = fields.Numbers("size", 3) ?? throw new FormatException("the grid needs a \"size\" like [64, 1, 64]: cells to the east, up and south");
@@ -125,11 +126,11 @@ public sealed class LineFormat(string kind)
         }
 
         fields.CheckAllRead();
-        return new FlowGridInfo((int)size[0], (int)size[1], (int)size[2], new Vector3((float)at[0], (float)at[1], (float)at[2]), (float)cell, edge == "wrap", []);
+        return new CellGridInfo((int)size[0], (int)size[1], (int)size[2], new Vector3((float)at[0], (float)at[1], (float)at[2]), (float)cell, edge == "wrap", []);
     }
 
     /// <summary>The same the other way round, into an object that was started.</summary>
-    public static void WriteGrid(Utf8JsonWriter writer, FlowGridInfo grid)
+    public static void WriteGrid(Utf8JsonWriter writer, CellGridInfo grid)
     {
         ArgumentNullException.ThrowIfNull(writer);
         ArgumentNullException.ThrowIfNull(grid);

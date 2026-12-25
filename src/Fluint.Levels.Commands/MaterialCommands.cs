@@ -11,9 +11,9 @@ using System.Linq;
 using System.Text.Json;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Values;
 
 namespace Fluint.Levels.Commands;
@@ -59,7 +59,7 @@ public abstract class MaterialCommand<TArguments>(LevelWorkspace? workspace, IMa
         };
     }
 
-    protected static string TextOf(FlowProblem problem)
+    protected static string TextOf(ScriptProblem problem)
     {
         return $"{(problem.Box.Length > 0 ? $"{problem.Box}: " : "")}{problem.Message}{(problem.Hint == null ? "" : $" {problem.Hint}")}";
     }

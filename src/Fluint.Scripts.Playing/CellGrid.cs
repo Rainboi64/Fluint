@@ -1,5 +1,5 @@
 //
-// FlowGrid.cs
+// CellGrid.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -10,17 +10,17 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using Fluint.Layer.Flows;
+using Fluint.Layer.Playing;
 
-namespace Fluint.Flows.Engine;
+namespace Fluint.Scripts.Playing;
 
 /// <summary>Makes grids that keep every cell in one array for each layer.</summary>
-public sealed class FlowGridFactory : IFlowGridFactory
+public sealed class CellGridFactory : ICellGridFactory
 {
-    public IFlowGridStore Create(FlowGridInfo info)
+    public ICellGridStore Create(CellGridInfo info)
     {
         ArgumentNullException.ThrowIfNull(info);
-        return new FlowGrid(info);
+        return new CellGrid(info);
     }
 }
 
@@ -29,7 +29,7 @@ public sealed class FlowGridFactory : IFlowGridFactory
 ///     The new state is not a second set of arrays but the list of writes, which is smaller when little changes. Nothing is
 ///     written while boxes read, so they see the old state.
 /// </remarks>
-internal sealed class FlowGrid : IFlowGridStore
+internal sealed class CellGrid : ICellGridStore
 {
     // Small enough that a core has the piece in its cache.
     private const int Region = 1 << 16;
@@ -38,21 +38,21 @@ internal sealed class FlowGrid : IFlowGridStore
     private readonly ILayer[] _layers;
     private byte _stamp;
 
-    public FlowGrid(FlowGridInfo info)
+    public CellGrid(CellGridInfo info)
     {
         Info = info;
         var count = checked((int)info.CellCount);
         _claimed = new byte[count];
         _layers = info.Layers.Select(ILayer (layer) => layer.Type switch
         {
-            FlowLayerType.Small => new Layer<byte>(count, value => (byte)Math.Clamp(Rounded(value), 0, 255)),
-            FlowLayerType.Whole => new Layer<int>(count, value => (int)Math.Clamp(Rounded(value), int.MinValue, int.MaxValue)),
+            GridLayerType.Small => new Layer<byte>(count, value => (byte)Math.Clamp(Rounded(value), 0, 255)),
+            GridLayerType.Whole => new Layer<int>(count, value => (int)Math.Clamp(Rounded(value), int.MinValue, int.MaxValue)),
             // Adding zero turns -0 into 0. They are equal but have other bits.
             _ => new Layer<float>(count, value => double.IsNaN(value) ? 0 : (float)value + 0f)
         }).ToArray();
     }
 
-    public FlowGridInfo Info
+    public CellGridInfo Info
     {
         get;
     }
@@ -67,7 +67,7 @@ internal sealed class FlowGrid : IFlowGridStore
             }
         }
 
-        throw new FlowException("", $"The grid has no layer \"{name}\".", $"It has {string.Join(", ", Info.Layers.Select(layer => layer.Name))}.");
+        throw new ScriptException("", $"The grid has no layer \"{name}\".", $"It has {string.Join(", ", Info.Layers.Select(layer => layer.Name))}.");
     }
 
     public double Read(int layer, int cell)
@@ -80,13 +80,13 @@ internal sealed class FlowGrid : IFlowGridStore
         _layers[layer].Read(cells, values);
     }
 
-    public void Around(int layer, in CellBatch cells, FlowAround what, FlowNeighbours which, int reach, Span<double> values)
+    public void Around(int layer, in CellBatch cells, CellsAround what, CellNeighbours which, int reach, Span<double> values)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(reach, 1);
-        if (cells is { IsRange: true, Count: > 0 } && which == FlowNeighbours.All && what is FlowAround.Count or FlowAround.Sum
+        if (cells is { IsRange: true, Count: > 0 } && which == CellNeighbours.All && what is CellsAround.Count or CellsAround.Sum
             && _layers[layer] is Layer<byte> small)
         {
-            Rows(small.Cells, cells.First, what == FlowAround.Count, reach, values[..cells.Count]);
+            Rows(small.Cells, cells.First, what == CellsAround.Count, reach, values[..cells.Count]);
             return;
         }
 
@@ -173,7 +173,7 @@ internal sealed class FlowGrid : IFlowGridStore
         return double.IsNaN(value) ? 0 : Math.Round(value, MidpointRounding.AwayFromZero);
     }
 
-    private double Around(ILayer layer, int cell, FlowAround what, FlowNeighbours which, int reach)
+    private double Around(ILayer layer, int cell, CellsAround what, CellNeighbours which, int reach)
     {
         var (x, y, z) = Info.CoordinatesOf(cell);
         double sum = 0, largest = double.NegativeInfinity, smallest = double.PositiveInfinity;
@@ -186,7 +186,7 @@ internal sealed class FlowGrid : IFlowGridStore
                 for (var east = -reachX; east <= reachX; east++)
                 {
                     var steps = Math.Abs(up) + Math.Abs(south) + Math.Abs(east);
-                    if (steps == 0 || (which == FlowNeighbours.Sides && steps > reach))
+                    if (steps == 0 || (which == CellNeighbours.Sides && steps > reach))
                     {
                         continue;
                     }
@@ -213,10 +213,10 @@ internal sealed class FlowGrid : IFlowGridStore
 
         return found == 0 ? 0 : what switch
         {
-            FlowAround.Count => count,
-            FlowAround.Sum => sum,
-            FlowAround.Average => sum / found,
-            FlowAround.Largest => largest,
+            CellsAround.Count => count,
+            CellsAround.Sum => sum,
+            CellsAround.Average => sum / found,
+            CellsAround.Largest => largest,
             _ => smallest
         };
     }
@@ -471,7 +471,7 @@ internal sealed class FlowGrid : IFlowGridStore
 
         private static ulong Weight(ulong seed, int cell, T value)
         {
-            return FlowDice.Mix(FlowDice.Mix(seed, (ulong)cell), BitConverter.DoubleToUInt64Bits(double.CreateTruncating(value)));
+            return SeededDice.Mix(SeededDice.Mix(seed, (ulong)cell), BitConverter.DoubleToUInt64Bits(double.CreateTruncating(value)));
         }
 
         private static double ToDouble(T value)

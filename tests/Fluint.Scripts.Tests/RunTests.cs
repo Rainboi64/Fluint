@@ -4,8 +4,8 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Xunit;
 
 namespace Fluint.Scripts.Tests;
@@ -34,7 +34,7 @@ public class RunTests
             """);
         host.Step();
         var status = host.Step();
-        Assert.Equal((FlowState.Finished, 5), (status.State, status.Made));
+        Assert.Equal((RunState.Finished, 5), (status.State, status.Made));
         Assert.Equal(5, Wooden(host));
         Assert.True(host.Editor.Undo(host.Session).Ok);
         Assert.Empty(host.Level.Objects());

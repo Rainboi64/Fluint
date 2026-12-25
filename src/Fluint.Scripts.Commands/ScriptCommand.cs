@@ -11,18 +11,18 @@ using System.Linq;
 using System.Text;
 using System.Text.Json;
 using Fluint.Layer.Commands;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Commands;
 
 /// <summary>What the script commands share: the level they work on, and how answers and errors look.</summary>
-public abstract class ScriptCommand<TArguments>(LevelWorkspace? workspace, IScriptRunner? runner, IFlowPlayer? player) : Command<TArguments> where TArguments : class
+public abstract class ScriptCommand<TArguments>(LevelWorkspace? workspace, IScriptRunner? runner, IRunPlayer? player) : Command<TArguments> where TArguments : class
 {
     protected IScriptRunner Runner => runner ?? throw Missing(nameof(IScriptRunner));
 
-    protected IFlowPlayer Player => player ?? throw Missing(nameof(IFlowPlayer));
+    protected IRunPlayer Player => player ?? throw Missing(nameof(IRunPlayer));
 
     protected static LevelEditException Missing(string contract)
     {
@@ -35,9 +35,9 @@ public abstract class ScriptCommand<TArguments>(LevelWorkspace? workspace, IScri
 
     /// <summary>The script that is meant.</summary>
     /// <param name="name">Null for the only one.</param>
-    protected FlowTarget Playing(string? name)
+    protected RunTarget Playing(string? name)
     {
-        return new FlowTarget(Level, name, "script");
+        return new RunTarget(Level, name, "script");
     }
 
     /// <summary>The caller's own session: what a script did becomes a step in their undo list.</summary>
@@ -64,13 +64,13 @@ public abstract class ScriptCommand<TArguments>(LevelWorkspace? workspace, IScri
     }
 
     /// <summary>How a run is doing. A change that was not taken is a failure of the command, but not of the run.</summary>
-    protected CommandResult Answer(FlowStatus status, bool isChange = false)
+    protected CommandResult Answer(RunStatus status, bool isChange = false)
     {
         return new CommandResult(StateOf([status], isChange), ToData(DataOf(status)), TextOf(status));
     }
 
     /// <summary>Does something with one, or with all in one go.</summary>
-    protected CommandResult Answer(string? name, bool all, Func<FlowTarget, FlowStatus> action, bool isChange = false)
+    protected CommandResult Answer(string? name, bool all, Func<RunTarget, RunStatus> action, bool isChange = false)
     {
         return all ? Answer(Player.All(Playing(name), action), isChange) : Answer(action(Playing(name)), isChange);
     }
@@ -82,31 +82,31 @@ public abstract class ScriptCommand<TArguments>(LevelWorkspace? workspace, IScri
         return all.Count == 1 ? Answer(all[0]) : all.Count > 1 ? Answer(all, false) : Answer(Player.Wait(Playing(name), TimeSpan.Zero)); // This says what is missing.
     }
 
-    private CommandResult Answer(IReadOnlyList<FlowStatus> all, bool isChange)
+    private CommandResult Answer(IReadOnlyList<RunStatus> all, bool isChange)
     {
         return new CommandResult(StateOf(all, isChange), ToData(new { Scripts = all.Select(DataOf) }), string.Join('\n', [$"{all.Count} scripts.", .. all.Select(TextOf)]));
     }
 
-    private static CommandStatus StateOf(IEnumerable<FlowStatus> all, bool isChange)
+    private static CommandStatus StateOf(IEnumerable<RunStatus> all, bool isChange)
     {
         return isChange && all.Any(status => status.Rejected.Count > 0) ? CommandStatus.Failure : CommandStatus.Success;
     }
 
-    private static object DataOf(FlowStatus status)
+    private static object DataOf(RunStatus status)
     {
         return new
         {
-            status.Name, Script = status.Flow, status.State, status.StartedBy, status.Time, status.Ticks, status.Seed, status.Speed, status.LastTick, status.Made, status.Changed, status.Removed, status.Problem,
+            status.Name, Script = status.Path, status.State, status.StartedBy, status.Time, status.Ticks, status.Seed, status.Speed, status.LastTick, status.Made, status.Changed, status.Removed, status.Problem,
             status.Changes, status.Rejected, status.Notes, status.Fingerprint, Events = status.Boxes, status.Variables
         };
     }
 
-    protected static string TextOf(FlowProblem problem)
+    protected static string TextOf(ScriptProblem problem)
     {
         return $"{(problem.IsError ? "error" : "warning")}{(problem.Box.Length > 0 ? $" in {problem.Box}" : "")}: {problem.Message}{(problem.Hint == null ? "" : $" {problem.Hint}")}";
     }
 
-    private string TextOf(FlowStatus status)
+    private string TextOf(RunStatus status)
     {
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"{TitleOf(status)} is {LevelJson.Serialize(status.State).Trim('"')} at {status.Time:0.######} s, after {status.Ticks} moments.");
@@ -148,9 +148,9 @@ public abstract class ScriptCommand<TArguments>(LevelWorkspace? workspace, IScri
     }
 
     // The name says it all as long as it is that of the file.
-    private static string TitleOf(FlowStatus status)
+    private static string TitleOf(RunStatus status)
     {
-        return status.Flow.EndsWith($"/{status.Name}.script", StringComparison.OrdinalIgnoreCase) ? status.Flow : $"\"{status.Name}\" ({status.Flow})";
+        return status.Path.EndsWith($"/{status.Name}.script", StringComparison.OrdinalIgnoreCase) ? status.Path : $"\"{status.Name}\" ({status.Path})";
     }
 
     // As a finished JSON value it reaches every caller the same way, whatever serializer they use.

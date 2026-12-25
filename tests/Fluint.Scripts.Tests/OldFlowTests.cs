@@ -6,9 +6,9 @@
 
 using System.Text.RegularExpressions;
 using Fluint.Layer.Commands;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Xunit;
 using Xunit.Abstractions;
@@ -45,9 +45,9 @@ public sealed partial class OldFlowTests(ITestOutputHelper output) : IDisposable
         return "scripts/new.script";
     }
 
-    private FlowGrown Grow(string path, GrownFrom from, int seed, ISurface? on = null)
+    private GrowthResult Grow(string path, GrownFrom from, int seed, ISurface? on = null)
     {
-        return _host.Packet.GetSingleton<IFlowCalculator>().Grow(new FlowGrowth(path, seed, PropertyMap.Empty, from) { On = on }, null, CancellationToken.None);
+        return _host.Packet.GetSingleton<IGrowthCalculator>().Grow(new GrowthStart(path, seed, PropertyMap.Empty, from) { On = on }, null, CancellationToken.None);
     }
 
     /// <summary>Whether they fill the same space, however their axes and pieces are called.</summary>
@@ -126,7 +126,7 @@ public sealed partial class OldFlowTests(ITestOutputHelper output) : IDisposable
     public void LifeIsTheSameInEveryGeneration()
     {
         using var old = new ScriptHost();
-        old.Runner.Start(old.Session, new FlowStart { Path = Convert(old, OldSample("life")), Speed = 0, Ticks = 0 });
+        old.Runner.Start(old.Session, new RunStart { Path = Convert(old, OldSample("life")), Speed = 0, Ticks = 0 });
         _host.Start(ScriptHost.Sample("life"));
         old.Step();
         _host.Step();
@@ -145,7 +145,7 @@ public sealed partial class OldFlowTests(ITestOutputHelper output) : IDisposable
     public void AntsWalkAndMarkAsMuch()
     {
         using var old = new ScriptHost();
-        old.Runner.Start(old.Session, new FlowStart { Path = Convert(old, OldSample("ants")), Speed = 0, Ticks = 0, Seed = 3 });
+        old.Runner.Start(old.Session, new RunStart { Path = Convert(old, OldSample("ants")), Speed = 0, Ticks = 0, Seed = 3 });
         _host.Start(ScriptHost.Sample("ants"), 3);
         foreach (var seconds in new[] { 2, 10, 20 })
         {

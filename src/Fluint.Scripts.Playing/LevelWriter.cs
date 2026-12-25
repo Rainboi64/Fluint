@@ -8,13 +8,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 
-namespace Fluint.Flows.Engine;
+namespace Fluint.Scripts.Playing;
 
 /// <summary>What the level holds for one object of a run.</summary>
 /// <param name="Id">Which entity it is.</param>
@@ -22,7 +22,7 @@ namespace Fluint.Flows.Engine;
 /// <param name="Pose">Its place, as it was last read or written.</param>
 /// <param name="Solid">Its shape, or null.</param>
 /// <param name="Class">Its class and properties, or null.</param>
-internal sealed record LevelEntry(StableId Id, FlowObject Shown, Pose Pose, Solid? Solid, EntityClass? Class);
+internal sealed record LevelEntry(StableId Id, WorldObject Shown, Pose Pose, Solid? Solid, EntityClass? Class);
 
 /// <summary>Brings what a run has done into the level, object by object, through an edit of the level editor.</summary>
 /// <remarks>
@@ -93,7 +93,7 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyDictionary<int, 
     /// <param name="wanted">How it should be.</param>
     /// <param name="group">For a new one: the name of the group it comes into.</param>
     /// <returns>False when somebody in a shared level holds it, so that nobody else can change it now.</returns>
-    public bool Write(IEditContext edit, int number, FlowObject? wanted, string group)
+    public bool Write(IEditContext edit, int number, WorldObject? wanted, string group)
     {
         if (Foreign.Contains(number))
         {
@@ -226,15 +226,15 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyDictionary<int, 
 
         // A copy of a prefab is where its origin is, and everything else where the middle of it is.
         var center = level.Registry.Has<PrefabLink>(entity) ? pose.Position : bounds.Center;
-        var direction = FlowPose.DirectionOf(pose.Rotation);
+        var direction = UprightPose.DirectionOf(pose.Rotation);
         EntityClass? role = hasClass ? entityClass : World.ClassOf(level.ContentOf(entity));
-        var item = new FlowObject
+        var item = new WorldObject
         {
             Number = number, Name = level.NameOf(entity), Class = role?.ClassName ?? "",
             Properties = role?.Properties ?? PropertyMap.Empty,
             Material = hasShape && solid.Faces.Length > 0 ? solid.Faces[0].Material : "",
             Group = level.GroupOf(entity) is { } group ? level.NameOf(group) : "",
-            Pose = new FlowPose(center, direction), Shape = new LevelBounds(bounds.Min - center, bounds.Max - center), ShapeDirection = direction, Turn = pose.Rotation
+            Pose = new UprightPose(center, direction), Shape = new LevelBounds(bounds.Min - center, bounds.Max - center), ShapeDirection = direction, Turn = pose.Rotation
         };
         return new LevelEntry(level.IdOf(entity), item, pose, hasShape ? solid : null, hasClass ? entityClass : null);
     }
@@ -270,7 +270,7 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyDictionary<int, 
         _entries.Remove(number);
     }
 
-    private LevelEntry Change(IEditContext edit, Entity entity, LevelEntry entry, FlowObject wanted)
+    private LevelEntry Change(IEditContext edit, Entity entity, LevelEntry entry, WorldObject wanted)
     {
         var shown = entry.Shown;
         if (wanted.Pose != shown.Pose || wanted.Place != shown.Place)
@@ -301,7 +301,7 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyDictionary<int, 
         return entry with { Shown = wanted };
     }
 
-    private LevelEntry Create(IEditContext edit, FlowObject wanted, string group)
+    private LevelEntry Create(IEditContext edit, WorldObject wanted, string group)
     {
         if (!_groups.TryGetValue(group, out var members) || !level.Registry.TryGetEntity(members, out _))
         {

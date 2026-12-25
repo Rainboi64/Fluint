@@ -1,5 +1,5 @@
 //
-// FlowPlayer.cs
+// RunPlayer.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -14,7 +14,7 @@ using Fluint.Layer;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Localization;
@@ -23,7 +23,7 @@ using Fluint.Layer.Scripts;
 using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
-namespace Fluint.Flows.Engine;
+namespace Fluint.Scripts.Playing;
 
 /// <summary>Keeps the runs of every level.</summary>
 /// <remarks>
@@ -32,9 +32,9 @@ namespace Fluint.Flows.Engine;
 ///     because a port is gone, it stays paused and says so. When this module is replaced, or the one that knows what is
 ///     played, the runs end and keep what they have made.
 /// </remarks>
-public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = null, IMainThreadDispatcher? dispatcher = null, IConfigurationManager? configuration = null,
+public sealed class RunPlayer(ICellGridFactory grids, ILevelEditor? editor = null, IMainThreadDispatcher? dispatcher = null, IConfigurationManager? configuration = null,
     IPrefabs? prefabs = null)
-    : IFlowPlayer, IModuleUser, IDisposable
+    : IRunPlayer, IModuleUser, IDisposable
 {
     // How long the others may take to come to the end of their moment before one more joins them.
     private static readonly TimeSpan Patience = TimeSpan.FromMilliseconds(400);
@@ -46,7 +46,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
 
     private ILevelEditor Editor => editor ?? throw new LevelEditException("not_loaded", $"This needs {nameof(ILevelEditor)}, which no loaded module provides.");
 
-    public FlowStatus Start(LevelSession session, FlowStart start, IFlowSource source)
+    public RunStatus Start(LevelSession session, RunStart start, IPlaySource source)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(start);
@@ -54,51 +54,51 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         var level = _levels.GetOrCreateValue(session.Document);
         Settle(level);
         start = start with { Name = NameFor(level, start) };
-        var limits = FlowLimits.For(start.Limits, configuration);
-        return Begin(level, session, start, source, source.Prepare(limits, out var problems) ?? throw FlowProblem.ToException(source.Kind, source.Path, problems), limits, null).Status();
+        var limits = RunLimits.For(start.Limits, configuration);
+        return Begin(level, session, start, source, source.Prepare(limits, out var problems) ?? throw ScriptProblem.ToException(source.Kind, source.Path, problems), limits, null).Status();
     }
 
-    public IFlowSource? SourceOf(FlowTarget run)
+    public IPlaySource? SourceOf(RunTarget run)
     {
         return Find(run)?.Source;
     }
 
-    public FlowStatus Step(FlowTarget run, int ticks)
+    public RunStatus Step(RunTarget run, int ticks)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(ticks, 1);
         return Do(run, found => found.Step(ticks));
     }
 
-    public FlowStatus Pause(FlowTarget run)
+    public RunStatus Pause(RunTarget run)
     {
         return Do(run, found => found.Pause());
     }
 
-    public FlowStatus Play(FlowTarget run, double? speed = null)
+    public RunStatus Play(RunTarget run, double? speed = null)
     {
         return speed is null or (>= 0 and <= 1e6)
             ? Do(run, found => found.Play(speed))
             : throw new LevelEditException("invalid_speed", "The speed is a number of at least 0.", "1 is the speed of the clock, 0 is as fast as possible.");
     }
 
-    public FlowStatus Stop(FlowTarget run, bool keep = true)
+    public RunStatus Stop(RunTarget run, bool keep = true)
     {
         return Do(run, found => Stop(found, keep));
     }
 
-    public int Tell(FlowTarget runs, ScriptSignal signal)
+    public int Tell(RunTarget runs, ScriptSignal signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
         return Those(runs).Count(run => run.Tell(signal));
     }
 
-    public FlowStatus Change(FlowTarget run, Func<IFlowSource> read)
+    public RunStatus Change(RunTarget run, Func<IPlaySource> read)
     {
         ArgumentNullException.ThrowIfNull(read);
         return Do(run, found => Change(found, read));
     }
 
-    public FlowStatus Restart(FlowTarget target, long? seed = null)
+    public RunStatus Restart(RunTarget target, long? seed = null)
     {
         var run = Need(target);
         var before = Settled(run);
@@ -111,10 +111,10 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
             TakeBack(target.Level, run, step, result.Changed);
         }
 
-        var limits = FlowLimits.For(run.StartedWith.Limits, configuration);
+        var limits = RunLimits.For(run.StartedWith.Limits, configuration);
         var source = run.Source;
-        IFlowProgram? program = null;
-        IReadOnlyList<FlowProblem> rejected = [];
+        IPlayProgram? program = null;
+        IReadOnlyList<ScriptProblem> rejected = [];
         try
         {
             source = source.Reload();
@@ -123,17 +123,17 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         }
         catch (LevelEditException exception)
         {
-            rejected = [new FlowProblem("", exception.Message, exception.Hint)];
+            rejected = [new ScriptProblem("", exception.Message, exception.Hint)];
         }
 
         if (program == null)
         {
             // Its file is wrong now. What it ran with was right once, and is still here.
             source = run.Source;
-            program = source.Prepare(limits, out var problems) ?? throw FlowProblem.ToException(source.Kind, source.Path, problems);
+            program = source.Prepare(limits, out var problems) ?? throw ScriptProblem.ToException(source.Kind, source.Path, problems);
         }
 
-        var start = run.StartedWith with { Seed = seed ?? run.StartedWith.Seed, Speed = before.Speed, Ticks = before.State == FlowState.Paused ? 0 : run.StartedWith.Ticks };
+        var start = run.StartedWith with { Seed = seed ?? run.StartedWith.Seed, Speed = before.Speed, Ticks = before.State == RunState.Paused ? 0 : run.StartedWith.Ticks };
         var next = Begin(_levels.GetOrCreateValue(target.Level), run.Starter, start, source, program, limits, run);
         if (rejected.Count > 0)
         {
@@ -143,17 +143,17 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         return next.Status();
     }
 
-    public FlowStatus? GetStatus(FlowTarget run)
+    public RunStatus? GetStatus(RunTarget run)
     {
         return Find(run) is { } found ? Settled(found) : null;
     }
 
-    public IReadOnlyList<FlowStatus> GetAll(FlowTarget runs)
+    public IReadOnlyList<RunStatus> GetAll(RunTarget runs)
     {
         return [.. Those(runs).Select(Settled)];
     }
 
-    public IReadOnlyList<FlowStatus> All(FlowTarget runs, Func<FlowTarget, FlowStatus> action, bool withEnded = false)
+    public IReadOnlyList<RunStatus> All(RunTarget runs, Func<RunTarget, RunStatus> action, bool withEnded = false)
     {
         ArgumentNullException.ThrowIfNull(action);
         var those = Those(runs).Where(run => withEnded || run.IsRunning).ToList();
@@ -170,7 +170,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         }
     }
 
-    public FlowStatus Wait(FlowTarget run, TimeSpan patience)
+    public RunStatus Wait(RunTarget run, TimeSpan patience)
     {
         if (dispatcher is { IsBound: true, IsMainThread: true })
         {
@@ -180,7 +180,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         return Do(run, found => found.Wait(patience, dispatcher is { IsBound: true }));
     }
 
-    public double[] ReadGrid(FlowTarget run, string layer)
+    public double[] ReadGrid(RunTarget run, string layer)
     {
         ArgumentNullException.ThrowIfNull(layer);
         return Need(run).ReadGrid(layer);
@@ -238,7 +238,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         _levels.Clear();
     }
 
-    private FlowRun Begin(LevelRuns level, LevelSession session, FlowStart start, IFlowSource source, IFlowProgram program, FlowLimits limits, FlowRun? before)
+    private PacedRun Begin(LevelRuns level, LevelSession session, RunStart start, IPlaySource source, IPlayProgram program, RunLimits limits, PacedRun? before)
     {
         session.Document.Sharing?.RequireBuild(session); // Said now and not when the run has ended.
         Settle(level);
@@ -261,14 +261,14 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
 
         using (hold)
         {
-            var run = stage.Add(number => new FlowRun(stage, number, session, start, source, program, grids, limits), before);
+            var run = stage.Add(number => new PacedRun(stage, number, session, start, source, program, grids, limits), before);
             level.Add(run, before);
             return run;
         }
     }
 
     /// <summary>Reads the prefabs that it may make copies of, because its own thread never opens a file.</summary>
-    private void Know(LevelStage stage, LevelDocument level, IFlowSource source, PropertyMap settings)
+    private void Know(LevelStage stage, LevelDocument level, IPlaySource source, PropertyMap settings)
     {
         var paths = source.Prefabs.Concat(settings.Select(setting => ScriptTypes.Read(ScriptTypes.Text, setting.Value) as string ?? "").Where(text => text.EndsWith(FilesOfPrefabs, StringComparison.OrdinalIgnoreCase)));
         foreach (var path in paths.Distinct(StringComparer.Ordinal))
@@ -279,7 +279,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
     }
 
     /// <summary>The name that was asked for, or that of the file with a number when others have it.</summary>
-    private static string NameFor(LevelRuns level, FlowStart start)
+    private static string NameFor(LevelRuns level, RunStart start)
     {
         bool IsTaken(string name)
         {
@@ -296,7 +296,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
     }
 
     /// <summary>Undoes what a run has left in the level. What others are doing to the same objects stays.</summary>
-    private void TakeBack(LevelDocument level, FlowRun run, LevelUndoStep step, IReadOnlySet<StableId> changed)
+    private void TakeBack(LevelDocument level, PacedRun run, LevelUndoStep step, IReadOnlySet<StableId> changed)
     {
         var starter = run.Starter;
         if (starter.History.Undo.LastOrDefault() == step)
@@ -320,11 +320,11 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         }
     }
 
-    private void Change(FlowRun run, Func<IFlowSource> read)
+    private void Change(PacedRun run, Func<IPlaySource> read)
     {
-        IFlowSource source;
-        IFlowProgram? program;
-        IReadOnlyList<FlowProblem> problems;
+        IPlaySource source;
+        IPlayProgram? program;
+        IReadOnlyList<ScriptProblem> problems;
         try
         {
             source = read();
@@ -336,7 +336,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         }
         catch (LevelEditException exception)
         {
-            run.Reject([new FlowProblem("", exception.Message, exception.Hint)]);
+            run.Reject([new ScriptProblem("", exception.Message, exception.Hint)]);
             return;
         }
 
@@ -346,7 +346,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         }
         else if (run.Source.Grid is { } old && !(source.Grid is { } wanted && (old with { Layers = wanted.Layers }).Equals(wanted)))
         {
-            run.Reject([new FlowProblem("", $"The size, the place and the edge of the grid cannot change while the {source.Kind} runs, because its cells would lose their places.",
+            run.Reject([new ScriptProblem("", $"The size, the place and the edge of the grid cannot change while the {source.Kind} runs, because its cells would lose their places.",
                 $"Use {source.Kind}-restart. What the cells hold can be changed.")]);
         }
         else
@@ -355,13 +355,13 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         }
     }
 
-    private void Stop(FlowRun run, bool keep)
+    private void Stop(PacedRun run, bool keep)
     {
         run.Stop(keep);
         OnMainThread(run.Stage.Settle);
     }
 
-    private IReadOnlyList<FlowRun> Those(FlowTarget target)
+    private IReadOnlyList<PacedRun> Those(RunTarget target)
     {
         ArgumentNullException.ThrowIfNull(target.Level);
         return _levels.TryGetValue(target.Level, out var level)
@@ -370,7 +370,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
     }
 
     /// <summary>The one that is meant, or null when there is none.</summary>
-    private FlowRun? Find(FlowTarget target)
+    private PacedRun? Find(RunTarget target)
     {
         var all = Those(target);
         var active = all.Where(run => run.IsRunning).ToList();
@@ -383,7 +383,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         return active.FirstOrDefault() ?? all.MaxBy(run => run.Number);
     }
 
-    private FlowRun Need(FlowTarget target)
+    private PacedRun Need(RunTarget target)
     {
         if (Find(target) is { } run)
         {
@@ -406,7 +406,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
         };
     }
 
-    private FlowStatus Do(FlowTarget target, Action<FlowRun> action)
+    private RunStatus Do(RunTarget target, Action<PacedRun> action)
     {
         var run = Need(target);
         action(run);
@@ -414,7 +414,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
     }
 
     /// <summary>With no main loop there is nobody else who could bring the level up to date.</summary>
-    private FlowStatus Settled(FlowRun run)
+    private RunStatus Settled(PacedRun run)
     {
         if (dispatcher is not { IsBound: true })
         {
@@ -448,9 +448,9 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
     private sealed class LevelRuns
     {
         private readonly Lock _gate = new();
-        private FlowRun[] _runs = [];
+        private PacedRun[] _runs = [];
 
-        public IReadOnlyList<FlowRun> All => _runs;
+        public IReadOnlyList<PacedRun> All => _runs;
 
         /// <summary>Where they play. Those that have ended may belong to another one.</summary>
         public LevelStage? Stage
@@ -459,7 +459,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
             set;
         }
 
-        public void Add(FlowRun run, FlowRun? before)
+        public void Add(PacedRun run, PacedRun? before)
         {
             lock (_gate)
             {
@@ -468,7 +468,7 @@ public sealed class FlowPlayer(IFlowGridFactory grids, ILevelEditor? editor = nu
             }
         }
 
-        public void Remove(FlowRun run)
+        public void Remove(PacedRun run)
         {
             lock (_gate)
             {

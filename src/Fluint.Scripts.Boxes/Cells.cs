@@ -5,9 +5,9 @@
 //
 
 using System;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.Values;
 
@@ -21,21 +21,21 @@ public sealed class Cells : IScriptBoxes
 
     [ScriptBox("any-cell-beside", "Whether a cell beside this one has something.", Title = "Any cell beside it")]
     public static bool AnyBeside([Value("A variable that every cell has: something is any number but 0, or true.")] ScriptCells<double> has, ScriptCell cell,
-        [Value(Within, Min = 1, Max = 16)] int within = 1, [Value(Which)] FlowNeighbours which = FlowNeighbours.All)
+        [Value(Within, Min = 1, Max = 16)] int within = 1, [Value(Which)] CellNeighbours which = CellNeighbours.All)
     {
-        return has.Around(cell, FlowAround.Count, which, within) != 0;
+        return has.Around(cell, CellsAround.Count, which, within) != 0;
     }
 
     [ScriptBox("count-cells-beside", "How many cells beside this one have something.", Output = "count", Title = "Count cells beside it")]
     public static int CountBeside([Value("A variable that every cell has: something is any number but 0, or true.")] ScriptCells<double> has, ScriptCell cell,
-        [Value(Within, Min = 1, Max = 16)] int within = 1, [Value(Which)] FlowNeighbours which = FlowNeighbours.All)
+        [Value(Within, Min = 1, Max = 16)] int within = 1, [Value(Which)] CellNeighbours which = CellNeighbours.All)
     {
-        return (int)has.Around(cell, FlowAround.Count, which, within);
+        return (int)has.Around(cell, CellsAround.Count, which, within);
     }
 
     [ScriptBox("cells-beside", "The sum, the average, the largest or the smallest number in the cells beside this one.")]
-    public static double Beside([Value("A variable that every cell has.")] ScriptCells<double> of, ScriptCell cell, [Value("What to find out.")] FlowAround what = FlowAround.Sum,
-        [Value(Within, Min = 1, Max = 16)] int within = 1, [Value(Which)] FlowNeighbours which = FlowNeighbours.All)
+    public static double Beside([Value("A variable that every cell has.")] ScriptCells<double> of, ScriptCell cell, [Value("What to find out.")] CellsAround what = CellsAround.Sum,
+        [Value(Within, Min = 1, Max = 16)] int within = 1, [Value(Which)] CellNeighbours which = CellNeighbours.All)
     {
         return of.Around(cell, what, which, within);
     }

@@ -1,5 +1,5 @@
 //
-// FlowCalculator.cs
+// GrowthCalculator.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -16,16 +16,16 @@ using System.Threading;
 using Fluint.Layer;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Modularity;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
-namespace Fluint.Flows.Engine;
+namespace Fluint.Scripts.Playing;
 
 /// <summary>Lets a script happen without objects until nothing happens any more, and gives back what has grown.</summary>
-public sealed class FlowCalculator(IConfigurationManager? configuration = null, IScriptGrowth? scripts = null) : IFlowCalculator, IModuleUser, IDisposable
+public sealed class GrowthCalculator(IConfigurationManager? configuration = null, IScriptGrowth? scripts = null) : IGrowthCalculator, IModuleUser, IDisposable
 {
     private static readonly TimeSpan ShowEvery = TimeSpan.FromMilliseconds(200);
 
@@ -49,7 +49,7 @@ public sealed class FlowCalculator(IConfigurationManager? configuration = null, 
             : throw new LevelEditException("script_grows_nothing", $"\"{path}\" has no event that grows something, such as \"grow-from-point\".", "Start it on the level with script-start instead.");
     }
 
-    public FlowGrown Grow(FlowGrowth start, Action<ImmutableArray<Piece>, double>? show, CancellationToken stopping)
+    public GrowthResult Grow(GrowthStart start, Action<ImmutableArray<Piece>, double>? show, CancellationToken stopping)
     {
         ArgumentNullException.ThrowIfNull(start);
         var calculation = new Calculation(show, stopping);
@@ -65,10 +65,10 @@ public sealed class FlowCalculator(IConfigurationManager? configuration = null, 
 
         try
         {
-            var limits = FlowLimits.For(start.Limits, configuration);
+            var limits = RunLimits.For(start.Limits, configuration);
 
             // A thread of its own: boxes in boxes need a large stack, and one that hangs must not hold up whoever waits for it.
-            new Thread(() => calculation.Run(limits, () => Known(start.Script == null ? start.Path : null).Prepare(start, limits, calculation.Token)), FlowScheduler.StackSize) { IsBackground = true, Name = "Growth" }.Start();
+            new Thread(() => calculation.Run(limits, () => Known(start.Script == null ? start.Path : null).Prepare(start, limits, calculation.Token)), CoreScheduler.StackSize) { IsBackground = true, Name = "Growth" }.Start();
             return calculation.Wait(limits);
         }
         finally
@@ -156,7 +156,7 @@ public sealed class FlowCalculator(IConfigurationManager? configuration = null, 
         return pieces.MoveToImmutable();
     }
 
-    private sealed class Hold(FlowCalculator owner) : IDisposable
+    private sealed class Hold(GrowthCalculator owner) : IDisposable
     {
         private int _isOver;
 
@@ -177,9 +177,9 @@ public sealed class FlowCalculator(IConfigurationManager? configuration = null, 
         private readonly CancellationTokenSource _cancel = CancellationTokenSource.CreateLinkedTokenSource(stopping);
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private readonly ManualResetEventSlim _ended = new();
-        private FlowGrown? _grown;
+        private GrowthResult? _grown;
         private Exception? _problem;
-        private IFlowGrowing? _simulation;
+        private IGrowingSimulation? _simulation;
         private long _tickStarted = -1;
 
         public CancellationToken Token => _cancel.Token;
@@ -197,7 +197,7 @@ public sealed class FlowCalculator(IConfigurationManager? configuration = null, 
         }
 
         /// <summary>On the thread that calculates.</summary>
-        public void Run(FlowLimits limits, Func<IFlowGrowing> prepare)
+        public void Run(RunLimits limits, Func<IGrowingSimulation> prepare)
         {
             try
             {
@@ -209,14 +209,14 @@ public sealed class FlowCalculator(IConfigurationManager? configuration = null, 
                     _cancel.Token.ThrowIfCancellationRequested();
                     if (simulation.Ticks >= limits.StepsToGrow)
                     {
-                        throw new FlowException(simulation.Fullest ?? "", $"It was not fully grown after {limits.StepsToGrow} steps.",
+                        throw new ScriptException(simulation.Fullest ?? "", $"It was not fully grown after {limits.StepsToGrow} steps.",
                             "Something goes around in a circle without end. Let it stop after some rounds, for example with \"calculate\" and \"if\".");
                     }
 
                     if (_clock.Elapsed.TotalSeconds > limits.SecondsToGrow)
                     {
-                        throw new FlowException(simulation.Fullest ?? "", string.Create(CultureInfo.InvariantCulture, $"It was not fully grown after {limits.SecondsToGrow} seconds."),
-                            $"Let it stop earlier. {FlowLimits.Hint}");
+                        throw new ScriptException(simulation.Fullest ?? "", string.Create(CultureInfo.InvariantCulture, $"It was not fully grown after {limits.SecondsToGrow} seconds."),
+                            $"Let it stop earlier. {RunLimits.Hint}");
                     }
 
                     Volatile.Write(ref _tickStarted, _clock.ElapsedMilliseconds);
@@ -232,7 +232,7 @@ public sealed class FlowCalculator(IConfigurationManager? configuration = null, 
 
                 var same = new Dictionary<string, int>(StringComparer.Ordinal);
                 var pieces = Name(simulation.Pieces, same);
-                _grown = new FlowGrown(pieces, [.. same.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new FlowProblem(pair.Key,
+                _grown = new GrowthResult(pieces, [.. same.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new ScriptProblem(pair.Key,
                     $"{pair.Value} of its pieces have the same name as another one. They get numbers, and what is changed by hand can jump to another piece when a setting changes.",
                     "Call the function that makes them by another name in each place, or use \"called\" of the loop.", false))])
                 {
@@ -241,7 +241,7 @@ public sealed class FlowCalculator(IConfigurationManager? configuration = null, 
             }
             catch (Exception exception)
             {
-                // Everything a box throws is a FlowException by now, with nothing in it that belongs to its module.
+                // Everything a box throws is a ScriptException by now, with nothing in it that belongs to its module.
                 _problem = exception;
             }
             finally
@@ -252,9 +252,9 @@ public sealed class FlowCalculator(IConfigurationManager? configuration = null, 
         }
 
         /// <summary>On the thread that asked for it.</summary>
-        public FlowGrown Wait(FlowLimits limits)
+        public GrowthResult Wait(RunLimits limits)
         {
-            FlowException? slow = null;
+            ScriptException? slow = null;
             while (!_ended.Wait(50))
             {
                 var started = Volatile.Read(ref _tickStarted);
@@ -266,8 +266,8 @@ public sealed class FlowCalculator(IConfigurationManager? configuration = null, 
 
                 if (slow == null)
                 {
-                    slow = new FlowException(Running, string.Create(CultureInfo.InvariantCulture, $"One step took longer than {Math.Min(limits.SecondsPerTick, limits.SecondsToGrow)} seconds."),
-                        FlowLimits.Hint);
+                    slow = new ScriptException(Running, string.Create(CultureInfo.InvariantCulture, $"One step took longer than {Math.Min(limits.SecondsPerTick, limits.SecondsToGrow)} seconds."),
+                        RunLimits.Hint);
                     _cancel.Cancel();
                     _ended.Wait(1000);
                 }
@@ -280,10 +280,10 @@ public sealed class FlowCalculator(IConfigurationManager? configuration = null, 
             return (slow ?? _problem) switch
             {
                 null => _grown!,
-                FlowException exception => throw new FlowException(exception.Box, exception.Message, exception.Hint),
+                ScriptException exception => throw new ScriptException(exception.Box, exception.Message, exception.Hint),
                 LevelEditException exception => throw new LevelEditException(exception.Code, exception.Message, exception.Hint),
                 OperationCanceledException => throw new OperationCanceledException(stopping),
-                var exception => throw new FlowException("", $"{exception.GetType().Name}: {exception.Message}", "This is a fault in the engine.")
+                var exception => throw new ScriptException("", $"{exception.GetType().Name}: {exception.Message}", "This is a fault in the engine.")
             };
         }
     }

@@ -5,20 +5,20 @@
 //
 
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Editor.Map.Tools;
 
 /// <summary>A script that is held as a brush. While the level plays, it is one more script in it, and Stop takes back what it did. Otherwise it builds into the level, and one stroke is one undo step.</summary>
-internal sealed class HeldScript(IScriptRunner? runner, IFlowPlayer? player, ILevelScripts? scripts)
+internal sealed class HeldScript(IScriptRunner? runner, IRunPlayer? player, ILevelScripts? scripts)
 {
-    private FlowTarget? _run;
+    private RunTarget? _run;
 
     /// <summary>Presses it down.</summary>
     /// <returns>Whether it works.</returns>
@@ -38,8 +38,8 @@ internal sealed class HeldScript(IScriptRunner? runner, IFlowPlayer? player, ILe
 
         try
         {
-            var status = runner.Start(context.Session, new FlowStart { Path = path });
-            _run = new FlowTarget(context.Document, status.Name, "script");
+            var status = runner.Start(context.Session, new RunStart { Path = path });
+            _run = new RunTarget(context.Document, status.Name, "script");
             return true;
         }
         catch (LevelEditException exception)

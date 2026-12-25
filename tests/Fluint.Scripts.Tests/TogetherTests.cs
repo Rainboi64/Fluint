@@ -7,8 +7,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Xunit;
 
 namespace Fluint.Scripts.Tests;
@@ -50,16 +50,16 @@ public sealed class TogetherTests : IDisposable
             """;
     }
 
-    private FlowStatus Start(string name, string text, int? cores = null, FlowLimits? limits = null)
+    private RunStatus Start(string name, string text, int? cores = null, RunLimits? limits = null)
     {
-        return _host.Runner.Start(_host.Session, new FlowStart { Path = "scripts/test.script", Name = name, Speed = 0, Ticks = 0, Cores = cores, Limits = limits }, _host.Read(text));
+        return _host.Runner.Start(_host.Session, new RunStart { Path = "scripts/test.script", Name = name, Speed = 0, Ticks = 0, Cores = cores, Limits = limits }, _host.Read(text));
     }
 
-    private IReadOnlyList<FlowStatus> StepAll(int ticks = 1)
+    private IReadOnlyList<RunStatus> StepAll(int ticks = 1)
     {
         foreach (var status in _host.Player.All(Level, run => _host.Player.Step(run, ticks)))
         {
-            _host.Player.Wait(new FlowTarget(Level, status.Name), Patient.Limit);
+            _host.Player.Wait(new RunTarget(Level, status.Name), Patient.Limit);
         }
 
         return _host.Player.GetAll(Level);
@@ -67,8 +67,8 @@ public sealed class TogetherTests : IDisposable
 
     private void Stop(string name, bool keep = true)
     {
-        var status = _host.Player.Stop(new FlowTarget(Level, name), keep);
-        Assert.Equal(FlowState.Stopped, status.State);
+        var status = _host.Player.Stop(new RunTarget(Level, name), keep);
+        Assert.Equal(RunState.Stopped, status.State);
     }
 
     private void Undo()
@@ -87,7 +87,7 @@ public sealed class TogetherTests : IDisposable
     public void TheSameScriptTwice_WithOtherSettings()
     {
         Block();
-        var start = new FlowStart { Path = "scripts/lift.script", Speed = 0, Ticks = 0 };
+        var start = new RunStart { Path = "scripts/lift.script", Speed = 0, Ticks = 0 };
         Assert.Equal("lift", _host.Runner.Start(_host.Session, start, _host.Read(Lift)).Name);
         Assert.Equal("lift 2", _host.Runner.Start(_host.Session, start with { Settings = PropertyMap.Empty.With("by", "5") }, _host.Read(Lift)).Name);
         Assert.Equal(["lift", "lift 2"], _host.Player.GetAll(Level).Select(status => status.Name));
@@ -95,13 +95,13 @@ public sealed class TogetherTests : IDisposable
         // Without a name it is not clear which one is meant.
         var unclear = Assert.Throws<LevelEditException>(() => _host.Player.Pause(Level));
         Assert.Contains("\"lift\", \"lift 2\"", unclear.Message);
-        Assert.Contains("\"lift 2\"", Assert.Throws<LevelEditException>(() => _host.Player.Pause(new FlowTarget(Level, "left"))).Hint);
+        Assert.Contains("\"lift 2\"", Assert.Throws<LevelEditException>(() => _host.Player.Pause(new RunTarget(Level, "left"))).Hint);
         Assert.Throws<LevelEditException>(() => _host.Runner.Start(_host.Session, start with { Name = "lift 2" }, _host.Read(Lift)));
 
         // One of them alone.
-        _host.Player.Step(new FlowTarget(Level, "lift 2"), 2);
-        Assert.Equal(2, _host.Player.Wait(new FlowTarget(Level, "lift 2"), Patient.Limit).Ticks);
-        Assert.Equal(0, _host.Player.GetStatus(new FlowTarget(Level, "lift"))!.Ticks);
+        _host.Player.Step(new RunTarget(Level, "lift 2"), 2);
+        Assert.Equal(2, _host.Player.Wait(new RunTarget(Level, "lift 2"), Patient.Limit).Ticks);
+        Assert.Equal(0, _host.Player.GetStatus(new RunTarget(Level, "lift"))!.Ticks);
         Stop("lift 2");
         Assert.Equal(10, Height);
 
@@ -118,7 +118,7 @@ public sealed class TogetherTests : IDisposable
         Start("a", isLiftFirst ? Lift : Look);
         Start("b", isLiftFirst ? Look : Lift);
         StepAll(4);
-        var seen = _host.Player.GetStatus(new FlowTarget(Level, isLiftFirst ? "b" : "a"))!.Variables.Single().Value;
+        var seen = _host.Player.GetStatus(new RunTarget(Level, isLiftFirst ? "b" : "a"))!.Variables.Single().Value;
 
         // Once: in the first beat one lifts it, and the other sees nothing of that.
         Assert.Equal("1", seen);
@@ -205,7 +205,7 @@ public sealed class TogetherTests : IDisposable
         StepAll(2);
         Stop("lift");
         Assert.Equal(2, Height);
-        _host.Player.Restart(new FlowTarget(Level, "lift"));
+        _host.Player.Restart(new RunTarget(Level, "lift"));
         Assert.Equal(0, Height);
         Assert.Equal(["paint", "lift"], _host.Player.GetAll(Level).Select(status => status.Name));
         StepAll();
@@ -217,7 +217,7 @@ public sealed class TogetherTests : IDisposable
         // One that goes on keeps its place, which is what decides who counts.
         Start("a", Paint("wood"));
         Start("b", Paint("brick"));
-        _host.Player.Restart(new FlowTarget(Level, "a"));
+        _host.Player.Restart(new RunTarget(Level, "a"));
         Assert.Equal(["a", "b"], _host.Player.GetAll(Level).Where(status => !status.HasEnded).Select(status => status.Name));
         StepAll();
         _host.Player.All(Level, run => _host.Player.Stop(run));
@@ -231,10 +231,10 @@ public sealed class TogetherTests : IDisposable
         Start("hang", """
             {"name":"go","box":"start","then":"hang"}
             {"name":"hang","box":"test-hang"}
-            """, limits: new FlowLimits { SecondsPerTick = 1.5 });
+            """, limits: new RunLimits { SecondsPerTick = 1.5 });
         Start("lift", Lift);
         var all = StepAll();
-        Assert.Equal((FlowState.Failed, FlowState.Paused), (all[0].State, all[1].State));
+        Assert.Equal((RunState.Failed, RunState.Paused), (all[0].State, all[1].State));
         Assert.Contains("hang", all[0].Problem!.Box);
         StepAll(2);
         Stop("lift");
@@ -253,7 +253,7 @@ public sealed class TogetherTests : IDisposable
             """);
         Start("lift", Lift);
         var all = StepAll();
-        Assert.Equal((FlowState.Failed, FlowState.Paused), (all[0].State, all[1].State));
+        Assert.Equal((RunState.Failed, RunState.Paused), (all[0].State, all[1].State));
         Stop("lift");
         Assert.Equal(1, Height);
     }
@@ -271,7 +271,7 @@ public sealed class TogetherTests : IDisposable
             {"name":"look","box":"increase:seen"}
             """);
         StepAll();
-        Assert.Equal("2", _host.Player.GetStatus(new FlowTarget(Level, "look"))!.Variables.Single().Value);
+        Assert.Equal("2", _host.Player.GetStatus(new RunTarget(Level, "look"))!.Variables.Single().Value);
     }
 
     [Fact]

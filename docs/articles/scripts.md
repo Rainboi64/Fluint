@@ -370,7 +370,7 @@ At 60 pictures a second the first one needs 8.5 ms for every picture, a little m
 | `IScriptShaders` | turns a surface into code for graphics cards |
 | `IScriptSurfaces` | calculates a surface in .NET |
 | `IScriptGrowth` | prepares scripts that grow living things |
-| `IFlowPlayer`, in `Fluint.Layer.Flows` | plays flows and scripts on a level: time, pause, showing, the undo step |
+| `IRunPlayer`, in `Fluint.Layer.Playing` | plays flows and scripts on a level: time, pause, showing, the undo step |
 
 ## Easy to change
 

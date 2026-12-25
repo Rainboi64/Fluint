@@ -6,7 +6,7 @@
 
 using System.Diagnostics;
 using System.Globalization;
-using Fluint.Layer.Flows;
+using Fluint.Layer.Playing;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -165,12 +165,12 @@ public class SpeedTests(ITestOutputHelper output)
                     var cell = (y * East + z) * East + x;
                     if (fire[cell] == 1)
                     {
-                        if (FlowDice.ToFraction(FlowDice.Mix(FlowDice.Mix(seed, 1), (ulong)cell)) < 0.12)
+                        if (SeededDice.ToFraction(SeededDice.Mix(SeededDice.Mix(seed, 1), (ulong)cell)) < 0.12)
                         {
                             (nextFire[cell], nextFuel[cell]) = (0, 0);
                         }
                     }
-                    else if (fuel[cell] == 1 && IsNear(x, y, z) && FlowDice.ToFraction(FlowDice.Mix(FlowDice.Mix(seed, 2), (ulong)cell)) < 0.35)
+                    else if (fuel[cell] == 1 && IsNear(x, y, z) && SeededDice.ToFraction(SeededDice.Mix(SeededDice.Mix(seed, 2), (ulong)cell)) < 0.35)
                     {
                         nextFire[cell] = 1;
                     }

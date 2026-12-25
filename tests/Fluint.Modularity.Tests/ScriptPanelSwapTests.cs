@@ -48,7 +48,7 @@ public class ScriptPanelSwapTests
             services.AddInstance(DispatchProxy.Create<ILogger, PanelSwapTests.Nothing>());
             services.AddModule(typeof(PanelHost));
         });
-        foreach (var module in new[] { "Fluint.Flows.Engine", Engine, "Fluint.Scripts.Boxes", Editor, Panel })
+        foreach (var module in new[] { "Fluint.Scripts.Playing", Engine, "Fluint.Scripts.Boxes", Editor, Panel })
         {
             GrowingSwapTests.Load(lab, module);
         }

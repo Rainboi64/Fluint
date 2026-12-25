@@ -11,8 +11,8 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -135,7 +135,7 @@ internal sealed class BodyCompiler
         var arguments = one.Next.GetParameters().Select(parameter => (Expression)(parameter.ParameterType == typeof(ScriptClock) ? clock
             : parameter.ParameterType == typeof(IScript) ? _frame
             : parameter.ParameterType == typeof(ScriptSignal) ? Expression.Field(_frame, nameof(ScriptFrame.News))
-            : BoxMethod.IsInput(parameter) ? inputs[next++] : throw new FlowException(entry.Label, "The event asks for something that it cannot have before it happens.", "This is a mistake in its module.")));
+            : BoxMethod.IsInput(parameter) ? inputs[next++] : throw new ScriptException(entry.Label, "The event asks for something that it cannot have before it happens.", "This is a mistake in its module.")));
         var time = Expression.Call(one.Next, arguments);
         Expression result = time.Type == typeof(bool) ? Expression.Condition(time, Expression.Constant(1.0), Expression.Constant(0.0))
             : time.Type == typeof(double) ? time : Expression.Call(time, nameof(Nullable<double>.GetValueOrDefault), null, Expression.Constant(double.NaN));
@@ -424,7 +424,7 @@ internal sealed class BodyCompiler
             statements.Add(Expression.Block(typeof(void), question.Variables, [.. question.Statements, Expression.Assign(called, Static(nameof(ScriptMath.Round), name!, round))]));
             if (inner.IsKeyUsed)
             {
-                statements.Add(Expression.Assign(inner.Key, Expression.Call(typeof(FlowDice).GetMethod(nameof(FlowDice.Mix), [typeof(ulong), typeof(string)])!, Mix(region.UseKey(), Expression.Constant(SeedOf(box))), called)));
+                statements.Add(Expression.Assign(inner.Key, Expression.Call(typeof(SeededDice).GetMethod(nameof(SeededDice.Mix), [typeof(ulong), typeof(string)])!, Mix(region.UseKey(), Expression.Constant(SeedOf(box))), called)));
             }
         }
 
@@ -731,7 +731,7 @@ internal sealed class BodyCompiler
 
     private static ulong SeedOf(CheckedBox box)
     {
-        return FlowDice.Mix(0, box.Label);
+        return SeededDice.Mix(0, box.Label);
     }
 
     private static Expression DiceOf(CheckedBox box, Region region)
@@ -864,7 +864,7 @@ internal sealed class BodyCompiler
 
     private static MethodCallExpression Mix(Expression state, Expression value)
     {
-        return Expression.Call(typeof(FlowDice).GetMethod(nameof(FlowDice.Mix), [typeof(ulong), typeof(ulong)])!, state, value);
+        return Expression.Call(typeof(SeededDice).GetMethod(nameof(SeededDice.Mix), [typeof(ulong), typeof(ulong)])!, state, value);
     }
 
     /// <summary>What belongs to one box that calculates, while the inputs of one that acts are worked out.</summary>

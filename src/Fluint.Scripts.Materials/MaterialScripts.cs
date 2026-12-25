@@ -10,9 +10,9 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Fluint.Layer.Configuration;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -88,7 +88,7 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
         }
     }
 
-    public IReadOnlyList<FlowProblem> ProblemsOf(string material)
+    public IReadOnlyList<ScriptProblem> ProblemsOf(string material)
     {
         Wait(material);
         lock (Library.Gate)
@@ -258,7 +258,7 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
     private void Compile(string material, Work work, string script, PropertyMap settings, string known)
     {
         MaterialCompiler.Result? result = null;
-        IReadOnlyList<FlowProblem> problems = [];
+        IReadOnlyList<ScriptProblem> problems = [];
         var key = "";
         try
         {
@@ -267,16 +267,16 @@ public sealed class MaterialScripts : IMaterialScripts, IDisposable
         }
         catch (LevelEditException exception)
         {
-            problems = [new FlowProblem("", exception.Message, exception.Hint)];
+            problems = [new ScriptProblem("", exception.Message, exception.Hint)];
         }
-        catch (FlowException exception)
+        catch (ScriptException exception)
         {
-            problems = [new FlowProblem(exception.Box, exception.Message, exception.Hint)];
+            problems = [new ScriptProblem(exception.Box, exception.Message, exception.Hint)];
         }
         catch (Exception exception)
         {
             // Whatever it is, on this thread nobody else would hear of it.
-            problems = [new FlowProblem("", $"It cannot be compiled: {exception.Message}")];
+            problems = [new ScriptProblem("", $"It cannot be compiled: {exception.Message}")];
         }
 
         lock (Library.Gate)

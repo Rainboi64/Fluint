@@ -1,5 +1,5 @@
 //
-// IFlowScheduler.cs
+// ICoreScheduler.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -8,7 +8,7 @@
 
 using System;
 
-namespace Fluint.Layer.Flows;
+namespace Fluint.Layer.Playing;
 
 /// <summary>Shares work between the cores of the processor.</summary>
 /// <remarks>
@@ -17,7 +17,7 @@ namespace Fluint.Layer.Flows;
 ///     and waited for, some hundred times a second.
 /// </remarks>
 [Initialization(InitializationMethod.Singleton)]
-public interface IFlowScheduler : IModule
+public interface ICoreScheduler : IModule
 {
     /// <summary>
     ///     Calls <paramref name="work" /> once for every part, on several threads at once, the calling one included, and returns

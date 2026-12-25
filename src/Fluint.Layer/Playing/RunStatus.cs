@@ -1,5 +1,5 @@
 //
-// FlowStatus.cs
+// RunStatus.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -8,9 +8,9 @@
 
 using System.Collections.Generic;
 
-namespace Fluint.Layer.Flows;
+namespace Fluint.Layer.Playing;
 
-public enum FlowState
+public enum RunState
 {
     Playing,
     Paused,
@@ -22,15 +22,15 @@ public enum FlowState
     Finished,
     Stopped,
 
-    /// <summary>A box failed or a limit was reached. <see cref="FlowStatus.Problem" /> says which.</summary>
+    /// <summary>A box failed or a limit was reached. <see cref="RunStatus.Problem" /> says which.</summary>
     Failed
 }
 
 /// <summary>How a run is doing.</summary>
-public sealed record FlowStatus
+public sealed record RunStatus
 {
     /// <summary>The path of what is played.</summary>
-    public required string Flow
+    public required string Path
     {
         get;
         init;
@@ -43,7 +43,7 @@ public sealed record FlowStatus
         init;
     } = "";
 
-    public required FlowState State
+    public required RunState State
     {
         get;
         init;
@@ -116,7 +116,7 @@ public sealed record FlowStatus
     }
 
     /// <summary>What went wrong, or null.</summary>
-    public FlowProblem? Problem
+    public ScriptProblem? Problem
     {
         get;
         init;
@@ -130,7 +130,7 @@ public sealed record FlowStatus
     }
 
     /// <summary>What is wrong with the last change, which was therefore not taken. Empty when all is well.</summary>
-    public IReadOnlyList<FlowProblem> Rejected
+    public IReadOnlyList<ScriptProblem> Rejected
     {
         get;
         init;
@@ -153,23 +153,23 @@ public sealed record FlowStatus
         init;
     }
 
-    public IReadOnlyList<FlowBoxStatus> Boxes
+    public IReadOnlyList<BoxStatus> Boxes
     {
         get;
         init;
     } = [];
 
     /// <summary>What it has in its variables.</summary>
-    public IReadOnlyList<FlowVariableStatus> Variables
+    public IReadOnlyList<VariableStatus> Variables
     {
         get;
         init;
     } = [];
 
-    public bool HasEnded => State is FlowState.Finished or FlowState.Stopped or FlowState.Failed;
+    public bool HasEnded => State is RunState.Finished or RunState.Stopped or RunState.Failed;
 }
 
 /// <summary>What a box has cost.</summary>
 /// <param name="Box">Its name.</param>
 /// <param name="Milliseconds">The time all cores together spent in it since the start.</param>
-public sealed record FlowBoxStatus(string Box, double Milliseconds);
+public sealed record BoxStatus(string Box, double Milliseconds);

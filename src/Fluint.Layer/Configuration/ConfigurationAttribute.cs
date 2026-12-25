@@ -43,4 +43,14 @@ public class ConfigurationAttribute : Attribute
         get;
         set;
     }
+
+    /// <summary>
+    ///     What the class was called before, or empty. The settings of a person are in a file with the name of the
+    ///     class, and would be lost when it gets another one.
+    /// </summary>
+    public string FormerName
+    {
+        get;
+        set;
+    } = "";
 }

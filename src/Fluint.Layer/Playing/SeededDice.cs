@@ -1,5 +1,5 @@
 //
-// FlowDice.cs
+// SeededDice.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -9,10 +9,10 @@
 using System;
 using System.Runtime.CompilerServices;
 
-namespace Fluint.Layer.Flows;
+namespace Fluint.Layer.Playing;
 
 /// <summary>Chance that is calculated and not drawn, so that it does not matter who asks first.</summary>
-public static class FlowDice
+public static class SeededDice
 {
     /// <summary>Mixes a number into another. The steps are those of SplitMix64, which has no visible pattern left.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

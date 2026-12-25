@@ -8,15 +8,15 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
 
 /// <summary>A script to be played on a level, with the others that it uses as they were read.</summary>
-internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFlowScheduler scheduler, string path, string label, ScriptDocument script, bool isUnsaved, ScriptTracer? tracer = null) : IFlowSource
+internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, ICoreScheduler scheduler, string path, string label, ScriptDocument script, bool isUnsaved, ScriptTracer? tracer = null) : IPlaySource
 {
     private readonly Dictionary<string, ScriptDocument> _inside = new(StringComparer.Ordinal);
 
@@ -33,7 +33,7 @@ internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFl
     /// <summary>For whoever looks at the run. New rules for the same run have the same one.</summary>
     public ScriptTracer Tracer { get; } = tracer ?? new ScriptTracer();
 
-    public FlowGridInfo? Grid { get; } = script.Grid is { } grid ? grid with { Layers = Checking.LayersOf(script) } : null;
+    public CellGridInfo? Grid { get; } = script.Grid is { } grid ? grid with { Layers = Checking.LayersOf(script) } : null;
 
     public IModule Owner => owner;
 
@@ -56,7 +56,7 @@ internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFl
         ];
     }
 
-    public IFlowProgram? Prepare(FlowLimits limits, out IReadOnlyList<FlowProblem> problems)
+    public IPlayProgram? Prepare(RunLimits limits, out IReadOnlyList<ScriptProblem> problems)
     {
         var program = scripts.Compile(path, script, limits, _inside, out problems);
         if (program == null)
@@ -72,13 +72,13 @@ internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFl
 
         if (program.Events.Count == 0)
         {
-            problems = [new FlowProblem("", "Nothing starts it.", "It needs an event, such as \"start\", \"beat\" or \"every-cell\"."), .. problems.Where(problem => problem.Box.Length > 0)];
+            problems = [new ScriptProblem("", "Nothing starts it.", "It needs an event, such as \"start\", \"beat\" or \"every-cell\"."), .. problems.Where(problem => problem.Box.Length > 0)];
             return null;
         }
 
         if (program.Script.NeedsObject is { } box)
         {
-            problems = [new FlowProblem(box, "It does not say which block, and this script runs on the level itself and not on an object.", "Lead a wire there, use an event for every block, or put the script on an object with the operation add_script of level-edit."), .. problems];
+            problems = [new ScriptProblem(box, "It does not say which block, and this script runs on the level itself and not on an object.", "Lead a wire there, use an event for every block, or put the script on an object with the operation add_script of level-edit."), .. problems];
             return null;
         }
 
@@ -88,12 +88,12 @@ internal sealed class ScriptSource(ScriptRunner owner, ScriptFinder scripts, IFl
             : program;
     }
 
-    public IFlowSource Reload()
+    public IPlaySource Reload()
     {
         return new ScriptSource(owner, scripts, scheduler, path, label, isUnsaved ? script : scripts.Load(path), isUnsaved);
     }
 
-    public IFlowSimulation Simulate(FlowSimulationStart start)
+    public IPlaySimulation Simulate(SimulationStart start)
     {
         return new ScriptSimulation(start.World, start.Grid, start.Seed, start.Settings, start.Limits, scheduler, start.Cores, start.Stopping) { Tracer = Tracer };
     }

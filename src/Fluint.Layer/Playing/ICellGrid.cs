@@ -1,5 +1,5 @@
 //
-// IFlowGrid.cs
+// ICellGrid.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -12,10 +12,10 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using Fluint.Layer.Mathematics;
 
-namespace Fluint.Layer.Flows;
+namespace Fluint.Layer.Playing;
 
 /// <summary>What a layer of the grid holds for each cell.</summary>
-public enum FlowLayerType
+public enum GridLayerType
 {
     /// <summary>A whole number from 0 to 255. One byte.</summary>
     Small,
@@ -28,7 +28,7 @@ public enum FlowLayerType
 }
 
 /// <summary>A named layer of the grid, such as <c>heat</c>.</summary>
-public sealed record FlowLayerInfo(string Name, FlowLayerType Type);
+public sealed record GridLayerInfo(string Name, GridLayerType Type);
 
 /// <summary>The grid of a script: its size, where it is in the level, and its layers.</summary>
 /// <remarks>
@@ -42,7 +42,7 @@ public sealed record FlowLayerInfo(string Name, FlowLayerType Type);
 /// <param name="CellSize">The length of a side of a cell, in metres.</param>
 /// <param name="Wraps">Whether what leaves on one side comes back on the other. Otherwise there is nothing outside.</param>
 /// <param name="Layers">The layers. All are 0 at the start.</param>
-public sealed record FlowGridInfo(int East, int Up, int South, Vector3 At, float CellSize, bool Wraps, ImmutableArray<FlowLayerInfo> Layers)
+public sealed record CellGridInfo(int East, int Up, int South, Vector3 At, float CellSize, bool Wraps, ImmutableArray<GridLayerInfo> Layers)
 {
     public long CellCount => (long)East * Up * South;
 
@@ -66,10 +66,10 @@ public sealed record FlowGridInfo(int East, int Up, int South, Vector3 At, float
     }
 
     /// <summary>The middle of a cell.</summary>
-    public FlowPose PoseOf(int cell)
+    public UprightPose PoseOf(int cell)
     {
         var (x, y, z) = CoordinatesOf(cell);
-        return new FlowPose(new Vector3((float)(At.X + (x + 0.5) * CellSize), (float)(At.Y + (y + 0.5) * CellSize), (float)(At.Z + (z + 0.5) * CellSize)), 0);
+        return new UprightPose(new Vector3((float)(At.X + (x + 0.5) * CellSize), (float)(At.Y + (y + 0.5) * CellSize), (float)(At.Z + (z + 0.5) * CellSize)), 0);
     }
 
     /// <summary>The middle of something this high that stands on the floor of a cell.</summary>
@@ -100,10 +100,10 @@ public sealed record FlowGridInfo(int East, int Up, int South, Vector3 At, float
 
     /// <summary>Puts cells with the same value that lie beside each other together into boxes, so that few are needed. The same cells always give the same boxes.</summary>
     /// <param name="values">The cells that are filled, each with what they are filled with. It is empty afterwards.</param>
-    public List<FlowGridBox<T>> TakeBoxes<T>(Dictionary<int, T> values)
+    public List<CellBox<T>> TakeBoxes<T>(Dictionary<int, T> values)
     {
         ArgumentNullException.ThrowIfNull(values);
-        var boxes = new List<FlowGridBox<T>>();
+        var boxes = new List<CellBox<T>>();
         var same = EqualityComparer<T>.Default;
         foreach (var first in values.Keys.Order().ToList())
         {
@@ -135,7 +135,7 @@ public sealed record FlowGridInfo(int East, int Up, int South, Vector3 At, float
                 values.Remove(IdOf(x + cell % east, y + cell / (east * south), z + cell / east % south));
             }
 
-            boxes.Add(new FlowGridBox<T>(At + new Vector3(x, y, z) * CellSize, east, up, south, value));
+            boxes.Add(new CellBox<T>(At + new Vector3(x, y, z) * CellSize, east, up, south, value));
 
             bool Has(int fromEast, int fromUp, int fromSouth, int sizeEast, int sizeUp, int sizeSouth)
             {
@@ -155,7 +155,7 @@ public sealed record FlowGridInfo(int East, int Up, int South, Vector3 At, float
         return boxes;
     }
 
-    public bool Equals(FlowGridInfo? other)
+    public bool Equals(CellGridInfo? other)
     {
         return other is not null && (East, Up, South, CellSize, Wraps) == (other.East, other.Up, other.South, other.CellSize, other.Wraps)
                                  && At.X.Equals(other.At.X) && At.Y.Equals(other.At.Y) && At.Z.Equals(other.At.Z)
@@ -174,10 +174,10 @@ public sealed record FlowGridInfo(int East, int Up, int South, Vector3 At, float
 /// <param name="Up">How many are above each other.</param>
 /// <param name="South">How many cells deep it is.</param>
 /// <param name="Value">What all of them are filled with.</param>
-public readonly record struct FlowGridBox<T>(Vector3 Corner, int East, int Up, int South, T Value);
+public readonly record struct CellBox<T>(Vector3 Corner, int East, int Up, int South, T Value);
 
 /// <summary>What to find out about the cells around a cell.</summary>
-public enum FlowAround
+public enum CellsAround
 {
     /// <summary>How many of them are not 0.</summary>
     Count,
@@ -188,7 +188,7 @@ public enum FlowAround
 }
 
 /// <summary>Which cells are around a cell.</summary>
-public enum FlowNeighbours
+public enum CellNeighbours
 {
     /// <summary>Also those that only share a corner or an edge: 8 in a flat grid, 26 in space.</summary>
     All,
@@ -198,15 +198,15 @@ public enum FlowNeighbours
 }
 
 /// <summary>The grid as boxes see it. Always the state before the tick.</summary>
-public interface IFlowGrid
+public interface ICellGrid
 {
-    FlowGridInfo Info
+    CellGridInfo Info
     {
         get;
     }
 
     /// <summary>The number of a layer, for the other members.</summary>
-    /// <exception cref="FlowException">There is no such layer.</exception>
+    /// <exception cref="ScriptException">There is no such layer.</exception>
     int LayerOf(string name);
 
     double Read(int layer, int cell);
@@ -221,11 +221,11 @@ public interface IFlowGrid
     /// <param name="which">Which ones count.</param>
     /// <param name="reach">How many steps away they may be: 1 for those that touch it.</param>
     /// <param name="values">Gets the answer for each cell.</param>
-    void Around(int layer, in CellBatch cells, FlowAround what, FlowNeighbours which, int reach, Span<double> values);
+    void Around(int layer, in CellBatch cells, CellsAround what, CellNeighbours which, int reach, Span<double> values);
 }
 
 /// <summary>The grid as the engine uses it: it can also be written, between two ticks.</summary>
-public interface IFlowGridStore : IFlowGrid
+public interface ICellGridStore : ICellGrid
 {
     /// <summary>
     ///     Writes cells. The order of the batches does not matter: when a cell is in several with different values, the seed
@@ -234,7 +234,7 @@ public interface IFlowGridStore : IFlowGrid
     /// <param name="layer">Which layer.</param>
     /// <param name="writes">Cells with their new values. A number that is no cell is left out: it was outside of the grid.</param>
     /// <param name="seed">Another one for every tick.</param>
-    /// <param name="run">Runs work on several cores. See <see cref="IFlowScheduler.Run" />, without the number of cores.</param>
+    /// <param name="run">Runs work on several cores. See <see cref="ICoreScheduler.Run" />, without the number of cores.</param>
     void Write(int layer, IReadOnlyList<CellBatch> writes, ulong seed, Action<int, Action<int, int>> run);
 
     /// <summary>All cells of a layer as bytes, in the order of their numbers and the byte order of this computer.</summary>
@@ -255,7 +255,7 @@ public interface IFlowGridStore : IFlowGrid
 
 /// <summary>Makes grids. Replace it for another way to keep cells, for example only those that are not 0.</summary>
 [Initialization(InitializationMethod.Singleton)]
-public interface IFlowGridFactory : IModule
+public interface ICellGridFactory : IModule
 {
-    IFlowGridStore Create(FlowGridInfo info);
+    ICellGridStore Create(CellGridInfo info);
 }

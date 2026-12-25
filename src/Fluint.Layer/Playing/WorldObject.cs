@@ -1,5 +1,5 @@
 //
-// FlowObject.cs
+// WorldObject.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -11,7 +11,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
 
-namespace Fluint.Layer.Flows;
+namespace Fluint.Layer.Playing;
 
 /// <summary>A block to be made.</summary>
 /// <param name="Pose">The middle of it, and how it is turned.</param>
@@ -20,7 +20,7 @@ namespace Fluint.Layer.Flows;
 /// <param name="Class">A class such as <c>light</c>, or empty for a plain block.</param>
 /// <param name="NeedsRoom">Only when nothing was there before the tick, and only one of several that want the same place.</param>
 /// <remarks>Compares exactly, because what is shown stays the same object as long as it looks the same.</remarks>
-public readonly record struct FlowShape(FlowPose Pose, Vector3 Size, string Material, string Class = "", bool NeedsRoom = false)
+public readonly record struct WorldShape(UprightPose Pose, Vector3 Size, string Material, string Class = "", bool NeedsRoom = false)
 {
     /// <summary>How it is turned when that is more than a direction, which <see cref="Pose" /> has too. Null for a block that stands upright.</summary>
     public Quaternion? Turn
@@ -29,7 +29,7 @@ public readonly record struct FlowShape(FlowPose Pose, Vector3 Size, string Mate
         init;
     }
 
-    /// <summary>A prefab to put a copy of there instead of a block, or empty. Its origin comes to the place, and the size does not count. The player has to know it, see <see cref="IFlowSource.Prefabs" />.</summary>
+    /// <summary>A prefab to put a copy of there instead of a block, or empty. Its origin comes to the place, and the size does not count. The player has to know it, see <see cref="IPlaySource.Prefabs" />.</summary>
     public string Prefab
     {
         get => field ?? "";
@@ -42,7 +42,7 @@ public readonly record struct FlowShape(FlowPose Pose, Vector3 Size, string Mate
         init;
     }
 
-    public bool Equals(FlowShape other)
+    public bool Equals(WorldShape other)
     {
         return Prefab == other.Prefab && Properties.Equals(other.Properties) && (Turn is { } turn ? other.Turn is { } otherTurn && Exact.Same(turn, otherTurn) : other.Turn == null) && Pose.Equals(other.Pose) && Exact.Same(Size, other.Size) && Material == other.Material && Class == other.Class && NeedsRoom == other.NeedsRoom;
     }
@@ -54,7 +54,7 @@ public readonly record struct FlowShape(FlowPose Pose, Vector3 Size, string Mate
 }
 
 /// <summary>An object while a script runs. It never changes; a changed object is a new one with the same number.</summary>
-public sealed record FlowObject
+public sealed record WorldObject
 {
     /// <summary>Which one it is. Objects that were in the level at the start come first, oldest first.</summary>
     public required int Number
@@ -109,7 +109,7 @@ public sealed record FlowObject
         init;
     } = "";
 
-    public required FlowPose Pose
+    public required UprightPose Pose
     {
         get;
         init;

@@ -17,14 +17,12 @@
         <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Storage\Fluint.Storage.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Jobs.Base\Fluint.Jobs.Base.csproj"/>
-        <ProjectReference Include="..\..\src\Fluint.Tasks.Base\Fluint.Tasks.Base.csproj"/>
         <!-- Compiles the shaders of surfaces, as Vulkan and Metal do. -->
         <ProjectReference Include="..\..\src\Fluint.Graphics.API.Common\Fluint.Graphics.API.Common.csproj"/>
         <!--
             Built before the tests but not referenced: the tests cannot name a class of a module, only ask for its
             contract, exactly like the program. The DLLs are put into a folder that the module loader scans.
         -->
-        <ProjectReference Include="..\..\src\Fluint.Flows.Engine\Fluint.Flows.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>
         <ProjectReference Include="..\..\src\Fluint.Scripts.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>
         <ProjectReference Include="..\..\src\Fluint.Growing\Fluint.Growing.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="ScriptModule"/>

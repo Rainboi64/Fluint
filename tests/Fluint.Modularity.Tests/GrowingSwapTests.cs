@@ -23,7 +23,7 @@ namespace Fluint.Modularity.Tests;
 /// <summary>Boxes, the grower and the engine are replaced while something grows. The lab checks that the old version leaves the memory.</summary>
 public class GrowingSwapTests
 {
-    private const string Engine = "Fluint.Flows.Engine";
+    private const string Engine = "Fluint.Scripts.Playing";
 
     private const string Growing = "Fluint.Growing";
 

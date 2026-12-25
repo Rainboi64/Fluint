@@ -7,10 +7,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.Values;
 
@@ -86,7 +86,7 @@ public sealed class Places : IScriptBoxes
 
         if (!((east - west + 1) * (south - north + 1) <= MostPoints))
         {
-            throw new FlowException("", string.Create(CultureInfo.InvariantCulture, $"The area is too large for something every {every} m."), "Put them farther apart.");
+            throw new ScriptException("", string.Create(CultureInfo.InvariantCulture, $"The area is too large for something every {every} m."), "Put them farther apart.");
         }
 
         var places = new List<Pose>();
@@ -96,7 +96,7 @@ public sealed class Places : IScriptBoxes
             for (var x = west; x <= east; x++)
             {
                 // Chance comes from the square and not from how many came before.
-                var own = new ScriptDice(FlowDice.Mix(dice.Seed, SquareName(x, z)));
+                var own = new ScriptDice(SeededDice.Mix(dice.Seed, SquareName(x, z)));
                 var (ax, az) = ((x + 0.5 + (own.Fraction() - 0.5) * chance) * every, (z + 0.5 + (own.Fraction(1) - 0.5) * chance) * every);
                 if (Contains(points, ax, az))
                 {
@@ -174,7 +174,7 @@ public sealed class Places : IScriptBoxes
 
         if (!(length / every + places.Count <= MostPoints))
         {
-            throw new FlowException("", string.Create(CultureInfo.InvariantCulture, $"The line is {length:0} m long, which is too many places with {every} m between them."), "Put them farther apart.");
+            throw new ScriptException("", string.Create(CultureInfo.InvariantCulture, $"The line is {length:0} m long, which is too many places with {every} m between them."), "Put them farther apart.");
         }
 
         var steps = Math.Max(1, (int)Math.Round(length / every));

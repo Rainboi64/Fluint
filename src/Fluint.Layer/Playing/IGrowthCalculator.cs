@@ -1,5 +1,5 @@
 //
-// IFlowCalculator.cs
+// IGrowthCalculator.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -12,12 +12,12 @@ using System.Collections.Immutable;
 using System.Threading;
 using Fluint.Layer.Levels;
 
-namespace Fluint.Layer.Flows;
+namespace Fluint.Layer.Playing;
 
 /// <summary>Calculates a script from beginning to end, without a level and without a clock. That is how living objects grow.</summary>
-/// <remarks>The limits are those of <see cref="IFlowPlayer" />. It can be called from any thread.</remarks>
+/// <remarks>The limits are those of <see cref="IRunPlayer" />. It can be called from any thread.</remarks>
 [Initialization(InitializationMethod.Singleton)]
-public interface IFlowCalculator : IModule
+public interface IGrowthCalculator : IModule
 {
     /// <summary>What a script consists of right now, as a short text: its file, the functions of others that it calls, and the code of the boxes.</summary>
     /// <exception cref="LevelEditException">A file is missing or damaged.</exception>
@@ -35,12 +35,12 @@ public interface IFlowCalculator : IModule
     /// <param name="show">Called now and then from another thread with what there is so far and a guess from 0 to 1 of how far it is.</param>
     /// <param name="stopping">Gives it up.</param>
     /// <exception cref="LevelEditException">The script cannot run.</exception>
-    /// <exception cref="FlowException">A box failed or a limit was reached.</exception>
+    /// <exception cref="ScriptException">A box failed or a limit was reached.</exception>
     /// <exception cref="OperationCanceledException">It was given up, also because a module in use is being replaced. Then it can be tried again.</exception>
-    FlowGrown Grow(FlowGrowth start, Action<ImmutableArray<Piece>, double>? show, CancellationToken stopping);
+    GrowthResult Grow(GrowthStart start, Action<ImmutableArray<Piece>, double>? show, CancellationToken stopping);
 }
 
-public sealed record FlowGrowth(string Path, int Seed, PropertyMap Settings, GrownFrom From)
+public sealed record GrowthStart(string Path, int Seed, PropertyMap Settings, GrownFrom From)
 {
     /// <summary>The script itself, when it is not saved.</summary>
     public Scripts.ScriptDocument? Script
@@ -63,7 +63,7 @@ public sealed record FlowGrowth(string Path, int Seed, PropertyMap Settings, Gro
         init;
     }
 
-    public FlowLimits? Limits
+    public RunLimits? Limits
     {
         get;
         init;
@@ -72,7 +72,7 @@ public sealed record FlowGrowth(string Path, int Seed, PropertyMap Settings, Gro
 
 /// <param name="Pieces">All of them, each with a name of its own.</param>
 /// <param name="Warnings">Boxes that gave several pieces the same name. Those were numbered, and the numbers can change with every setting.</param>
-public sealed record FlowGrown(ImmutableArray<Piece> Pieces, IReadOnlyList<FlowProblem> Warnings)
+public sealed record GrowthResult(ImmutableArray<Piece> Pieces, IReadOnlyList<ScriptProblem> Warnings)
 {
     /// <summary>See <see cref="Growth.Asked" />.</summary>
     public ImmutableArray<SurfaceQuestion> Asked

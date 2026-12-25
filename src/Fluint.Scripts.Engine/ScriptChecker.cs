@@ -8,7 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.DependencyInjection;
-using Fluint.Layer.Flows;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -28,7 +28,7 @@ public sealed class ScriptChecker(ModulePacket packet) : IScriptChecker
             }).OrderBy(info => info.Name, StringComparer.Ordinal).ToArray();
     }
 
-    public CheckedScript? Check(string path, ScriptDocument script, Func<string, ScriptDocument> load, FlowLimits limits, out IReadOnlyList<FlowProblem> problems)
+    public CheckedScript? Check(string path, ScriptDocument script, Func<string, ScriptDocument> load, RunLimits limits, out IReadOnlyList<ScriptProblem> problems)
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(script);
@@ -37,21 +37,21 @@ public sealed class ScriptChecker(ModulePacket packet) : IScriptChecker
         return new Checking(_methods.Value, path, script, load, limits).Run(out problems);
     }
 
-    public ScriptReading Read(string path, ScriptDocument script, Func<string, ScriptDocument> load, FlowLimits limits)
+    public ScriptReading Read(string path, ScriptDocument script, Func<string, ScriptDocument> load, RunLimits limits)
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(script);
         ArgumentNullException.ThrowIfNull(load);
         ArgumentNullException.ThrowIfNull(limits);
         var checking = new Checking(_methods.Value, path, script, load, limits);
-        IReadOnlyList<FlowProblem> problems;
+        IReadOnlyList<ScriptProblem> problems;
         try
         {
             checking.Run(out problems);
         }
         catch (InsufficientExecutionStackException)
         {
-            problems = [new FlowProblem("", "Its boxes go too deep into each other.", "Put some of them into a function, or keep a value in a variable.")];
+            problems = [new ScriptProblem("", "Its boxes go too deep into each other.", "Put some of them into a function, or keep a value in a variable.")];
         }
 
         return new ScriptReading(problems.ToArray(), checking.Pins());

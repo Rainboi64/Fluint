@@ -8,10 +8,10 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Levels.Operations;
@@ -97,7 +97,7 @@ public sealed record GrowRequest
     }
 }
 
-public sealed class Grow(IFlowCalculator? calculator = null) : LevelOperation<GrowRequest>
+public sealed class Grow(IGrowthCalculator? calculator = null) : LevelOperation<GrowRequest>
 {
     public override string Name => "grow";
 
@@ -198,7 +198,7 @@ public sealed record SetGrowthRequest
     }
 }
 
-public sealed class SetGrowth(IFlowCalculator? calculator = null) : LevelOperation<SetGrowthRequest>
+public sealed class SetGrowth(IGrowthCalculator? calculator = null) : LevelOperation<SetGrowthRequest>
 {
     public override string Name => "set_growth";
 

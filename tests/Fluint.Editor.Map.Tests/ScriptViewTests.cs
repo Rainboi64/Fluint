@@ -7,13 +7,13 @@
 using Fluint.Editor.Map.Rendering;
 using Fluint.Editor.Map.Tools;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Lights;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI;
 using Fluint.Levels.Tests;
@@ -36,13 +36,13 @@ public sealed class ScriptViewTests : IDisposable
         }
 
         _runner = host.Packet.GetSingleton<ILevelRunner>();
-        var brush = new BrushTool(host.Packet.GetSingleton<IStrokes>(), host.Packet.GetSingleton<IFlowCalculator>(), host.Project, host.Packet.GetSingleton<IScriptRunner>(),
-            host.Packet.GetSingleton<IFlowPlayer>(), host.Packet.GetSingleton<ILevelScripts>());
+        var brush = new BrushTool(host.Packet.GetSingleton<IStrokes>(), host.Packet.GetSingleton<IGrowthCalculator>(), host.Project, host.Packet.GetSingleton<IScriptRunner>(),
+            host.Packet.GetSingleton<IRunPlayer>(), host.Packet.GetSingleton<ILevelScripts>());
         _map = new MapDriver(host, [new SelectTool(), brush]);
         _map.Session.Grid = _map.Session.Grid with { Snap = false };
     }
 
-    private IFlowPlayer Player => _map.Host.Packet.GetSingleton<IFlowPlayer>();
+    private IRunPlayer Player => _map.Host.Packet.GetSingleton<IRunPlayer>();
 
     private LevelMotion Motion => _map.Document.Motion;
 

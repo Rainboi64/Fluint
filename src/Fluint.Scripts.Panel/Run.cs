@@ -14,10 +14,10 @@ using System.Linq;
 using System.Text.Json;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
@@ -26,7 +26,7 @@ namespace Fluint.Scripts.Panel;
 
 /// <summary>Runs the script that is open on the level that is open, or grows it there.</summary>
 /// <remarks>A script that is on objects has no run of its own: it plays with the level, and the buttons are those of the level. Many can run on a level. Everything here is about the one run that <see cref="Find" /> gives.</remarks>
-internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player, IScriptGrowth? growth, ILevelEditor? levels, ILevelScripts? objects, ILevelRunner? clock, ILocalizationManager? texts)
+internal sealed class Run(Board board, IScriptRunner runner, IRunPlayer player, IScriptGrowth? growth, ILevelEditor? levels, ILevelScripts? objects, ILevelRunner? clock, ILocalizationManager? texts)
 {
     // More often nobody can read a number.
     private static readonly TimeSpan LookEvery = TimeSpan.FromMilliseconds(100);
@@ -38,14 +38,14 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
     private bool _grows;
     private TimeSpan? _looked;
     private object? _lookedAt;
-    private IReadOnlyList<FlowStatus> _all = [];
+    private IReadOnlyList<RunStatus> _all = [];
     private double _speed = 1;
 
     /// <summary>Which script runs: the one that was opened, also when one looks at a function of another one that it calls.</summary>
     public string? Path => board.View.Trail.FirstOrDefault()?.Path;
 
     /// <summary>The run of the script on the level, also one that has ended, or null.</summary>
-    public FlowStatus? Status
+    public RunStatus? Status
     {
         get;
         private set;
@@ -67,7 +67,7 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
     }
 
     /// <summary>The run as others know it, or null when it was not started.</summary>
-    public FlowTarget? Target => Level is { } level && Status is { } status ? new FlowTarget(level, status.Name, Kind) : (FlowTarget?)null;
+    public RunTarget? Target => Level is { } level && Status is { } status ? new RunTarget(level, status.Name, Kind) : (RunTarget?)null;
 
     private bool IsRunning => Status is { HasEnded: false };
 
@@ -120,9 +120,9 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
     }
 
     /// <summary>The run of this script that one steers: the one that was chosen, or else the last that goes on.</summary>
-    private FlowStatus? Find()
+    private RunStatus? Find()
     {
-        _all = Level is not { } level ? [] : [.. player.GetAll(new FlowTarget(level, Kind: Kind)).Where(status => string.Equals(status.Flow, Path, StringComparison.OrdinalIgnoreCase))];
+        _all = Level is not { } level ? [] : [.. player.GetAll(new RunTarget(level, Kind: Kind)).Where(status => string.Equals(status.Path, Path, StringComparison.OrdinalIgnoreCase))];
         return _all.FirstOrDefault(status => status.Name == board.View.Run) ?? _all.LastOrDefault(status => !status.HasEnded) ?? _all.LastOrDefault();
     }
 
@@ -163,8 +163,8 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
             return;
         }
 
-        var isPlaying = Status?.State == FlowState.Playing;
-        using (ui.Disabled(Status?.State == FlowState.Ending))
+        var isPlaying = Status?.State == RunState.Playing;
+        using (ui.Disabled(Status?.State == RunState.Ending))
         {
             if (ui.Button("run.play", isPlaying ? texts.Text("pause", "Pause") : texts.Text("play", "Play"), icon: isPlaying ? Icons.Pause : Icons.Play))
             {
@@ -305,9 +305,9 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
         Update();
     }
 
-    private FlowStatus Start(LevelDocument level, int? ticks)
+    private RunStatus Start(LevelDocument level, int? ticks)
     {
-        return runner.Start(SessionIn(level), new FlowStart { Path = Path!, Speed = _speed, Ticks = ticks });
+        return runner.Start(SessionIn(level), new RunStart { Path = Path!, Speed = _speed, Ticks = ticks });
     }
 
     private void Grow(LevelDocument level)
@@ -352,13 +352,13 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
     {
         return Status is not { } status ? null : status.State switch
         {
-            FlowState.Stopped or FlowState.Finished => texts.Text("state.ended", "Ended after {0} s", Seconds(status)),
-            FlowState.Failed => texts.Text("state.failed", "Failed after {0} s", Seconds(status)),
+            RunState.Stopped or RunState.Finished => texts.Text("state.ended", "Ended after {0} s", Seconds(status)),
+            RunState.Failed => texts.Text("state.failed", "Failed after {0} s", Seconds(status)),
             _ => texts.Text("state.at", "{0} s", Seconds(status))
         };
     }
 
-    private static string Seconds(FlowStatus status)
+    private static string Seconds(RunStatus status)
     {
         return status.Time.ToString("0.0", CultureInfo.InvariantCulture);
     }

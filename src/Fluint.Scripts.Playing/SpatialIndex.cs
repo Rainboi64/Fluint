@@ -9,7 +9,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Fluint.Layer.Levels;
 
-namespace Fluint.Flows.Engine;
+namespace Fluint.Scripts.Playing;
 
 /// <summary>Finds boxes by where they are, with a rough grid of lists. Many threads may ask at once while nobody changes it.</summary>
 /// <param name="size">The length of a side of a cell. Best is about the size of the usual box.</param>

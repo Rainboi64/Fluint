@@ -6,10 +6,10 @@
 
 using System.Text;
 using Fluint.Graphics.API.Common.Explicit;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Xunit;
 
@@ -26,7 +26,7 @@ public class SurfaceTests
 
     private static CheckedScript Check(ScriptHost host, string text)
     {
-        var script = host.Packet.GetSingleton<IScriptChecker>().Check("materials/test.script", host.Read(text), path => host.Format.Read(path, host.Project.Read(path)), FlowLimits.For(null, null), out var problems);
+        var script = host.Packet.GetSingleton<IScriptChecker>().Check("materials/test.script", host.Read(text), path => host.Format.Read(path, host.Project.Read(path)), RunLimits.For(null, null), out var problems);
         Assert.True(script != null, string.Join('\n', problems));
         return script;
     }

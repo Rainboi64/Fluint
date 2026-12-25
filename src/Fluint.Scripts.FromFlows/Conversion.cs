@@ -10,8 +10,8 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Text.Json;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.FromFlows;
@@ -118,7 +118,7 @@ internal sealed partial class Conversion
             }
 
             _layers.Add(layer.Name, name);
-            _drawing.Variables.Add(new ScriptVariable(name, layer.Type == FlowLayerType.Number ? ScriptTypes.Number.Name : ScriptTypes.Whole.Name, ScriptPer.Cell));
+            _drawing.Variables.Add(new ScriptVariable(name, layer.Type == GridLayerType.Number ? ScriptTypes.Number.Name : ScriptTypes.Whole.Name, ScriptPer.Cell));
         }
 
         if (_boxes.Values.Any(box => Growing.Contains(box.Node)))

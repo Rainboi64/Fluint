@@ -21,7 +21,7 @@
         <ProjectReference Include="..\..\src\Fluint.Multiplayer\Fluint.Multiplayer.csproj"/>
         <!-- Everything else is found in a folder and reached through contracts, exactly like in the program. -->
         <ProjectReference Include="..\..\src\Fluint.Growing\Fluint.Growing.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
-        <ProjectReference Include="..\..\src\Fluint.Flows.Engine\Fluint.Flows.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Scripts.Playing\Fluint.Scripts.Playing.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Scripts.Engine\Fluint.Scripts.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Scripts.Boxes\Fluint.Scripts.Boxes.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>

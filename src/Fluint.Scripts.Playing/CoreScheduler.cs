@@ -1,5 +1,5 @@
 //
-// FlowScheduler.cs
+// CoreScheduler.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -9,9 +9,9 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Threading;
-using Fluint.Layer.Flows;
+using Fluint.Layer.Playing;
 
-namespace Fluint.Flows.Engine;
+namespace Fluint.Scripts.Playing;
 
 /// <summary>Threads that wait for work and take the parts of it one after the other.</summary>
 /// <remarks>
@@ -19,7 +19,7 @@ namespace Fluint.Flows.Engine;
 ///     server for agents included. They end by themselves when there is nothing to do, so a program in which nothing runs has
 ///     none.
 /// </remarks>
-public sealed class FlowScheduler : IFlowScheduler, IDisposable
+public sealed class CoreScheduler : ICoreScheduler, IDisposable
 {
     // Boxes in boxes call each other directly, thousands deep at worst.
     internal const int StackSize = 16 * 1024 * 1024;

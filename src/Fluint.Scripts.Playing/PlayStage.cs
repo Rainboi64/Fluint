@@ -10,17 +10,17 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 
-namespace Fluint.Flows.Engine;
+namespace Fluint.Scripts.Playing;
 
-public sealed class PlayStages(IPrefabs? prefabs = null) : IFlowStages
+public sealed class PlayStages(IPrefabs? prefabs = null) : IPlayStages
 {
-    public IFlowStage Create(LevelDocument document, Func<LevelDocument, Entity, bool> isActor)
+    public IPlayStage Create(LevelDocument document, Func<LevelDocument, Entity, bool> isActor)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(isActor);
@@ -34,9 +34,9 @@ public sealed class PlayStages(IPrefabs? prefabs = null) : IFlowStages
 ///     one that is new, is a <see cref="StageThing" />. A copy of a prefab whose parts move by themselves becomes a thing for each of its parts, but only when the first of them
 ///     has moved. Until then it is drawn like all other copies.
 /// </remarks>
-internal sealed class PlayStage : IFlowStage
+internal sealed class PlayStage : IPlayStage
 {
-    private static readonly FlowObject Nothing = new() { Number = -1, Name = "", Pose = default, Shape = default };
+    private static readonly WorldObject Nothing = new() { Number = -1, Name = "", Pose = default, Shape = default };
 
     // Whether something in a prefab acts. The same object means the same content.
     private readonly ConditionalWeakTable<PrefabContent, StrongBox<bool>> _acting = [];
@@ -52,7 +52,7 @@ internal sealed class PlayStage : IFlowStage
     // What there is to know about an object besides what scripts see. By number, and nothing for what a script has made.
     private readonly List<Origin?> _origins = [];
     private readonly HashSet<int> _split = [];
-    private readonly Dictionary<int, (StageThing Thing, FlowObject Shown)> _things = [];
+    private readonly Dictionary<int, (StageThing Thing, WorldObject Shown)> _things = [];
     private readonly World _world;
     private readonly Queue<(int Number, PrefabContent Content)> _made = [];
     private readonly HashSet<Entity> _acts = [];
@@ -98,7 +98,7 @@ internal sealed class PlayStage : IFlowStage
         return all;
     }
 
-    public IFlowWorld From(ImmutableArray<int> copies)
+    public IPlayWorld From(ImmutableArray<int> copies)
     {
         return _world.For(++_runs, copies);
     }
@@ -173,9 +173,9 @@ internal sealed class PlayStage : IFlowStage
         }
 
         // It has no place of its own, so that is the middle of what is in it.
-        var number = _world.Add(id => new FlowObject
+        var number = _world.Add(id => new WorldObject
         {
-            Number = id, Name = source.NameOf(group), Pose = new FlowPose(around.Center, 0), Shape = new LevelBounds(around.Min - around.Center, around.Max - around.Center), ShapeTurn = Quaternion.Identity,
+            Number = id, Name = source.NameOf(group), Pose = new UprightPose(around.Center, 0), Shape = new LevelBounds(around.Min - around.Center, around.Max - around.Center), ShapeTurn = Quaternion.Identity,
             In = copies.IsEmpty ? null : copies[^1]
         });
         numbers.Add(group, number);
@@ -246,9 +246,9 @@ internal sealed class PlayStage : IFlowStage
             var back = origin.ToWorld(Pose.At(center));
             var world = place.ToWorld(back);
             var role = source.Registry.TryGet<EntityClass>(entity, out var given) ? given : World.ClassOf(source.ContentOf(entity)) ?? new EntityClass("", PropertyMap.Empty);
-            var number = _world.Add(id => new FlowObject
+            var number = _world.Add(id => new WorldObject
             {
-                Number = id, Name = source.NameOf(entity), In = copy, Pose = new FlowPose(world.Position, FlowPose.DirectionOf(world.Rotation)), Turn = world.Rotation,
+                Number = id, Name = source.NameOf(entity), In = copy, Pose = new UprightPose(world.Position, UprightPose.DirectionOf(world.Rotation)), Turn = world.Rotation,
                 Shape = new LevelBounds(local.Min - center, local.Max - center), ShapeTurn = Quaternion.Identity, Material = MaterialOf(own[0]), Class = role.ClassName,
                 Properties = role.Properties, Group = source.GroupOf(entity) is { } group ? source.NameOf(group) : ""
             });
@@ -429,7 +429,7 @@ internal sealed class PlayStage : IFlowStage
         }
     }
 
-    private void Show(LevelMotion motion, int number, FlowObject? item, Origin? origin)
+    private void Show(LevelMotion motion, int number, WorldObject? item, Origin? origin)
     {
         if (_split.Contains(number) || (origin == null && item is { Shape.Size: var size } && (size.X <= 0 || item.MadeBy == null)))
         {
@@ -480,7 +480,7 @@ internal sealed class PlayStage : IFlowStage
         motion.Put(thing);
     }
 
-    private bool IsInMade(FlowObject item)
+    private bool IsInMade(WorldObject item)
     {
         var at = item;
         while (at.In is { } copy)
@@ -560,7 +560,7 @@ internal sealed class PlayStage : IFlowStage
         return false;
     }
 
-    private void Move(LevelMotion motion, Entity entity, FlowObject atRest, FlowObject item)
+    private void Move(LevelMotion motion, Entity entity, WorldObject atRest, WorldObject item)
     {
         if (!_moving.TryGetValue(entity, out var part))
         {
@@ -579,12 +579,12 @@ internal sealed class PlayStage : IFlowStage
         return new[] { entity };
     }
 
-    private static bool LooksLike(FlowObject item, FlowObject other)
+    private static bool LooksLike(WorldObject item, WorldObject other)
     {
         return item.Material == other.Material && item.Class == other.Class && item.Properties.Equals(other.Properties);
     }
 
-    private ImmutableArray<LevelPiece> PiecesFor(FlowObject item, Origin? origin)
+    private ImmutableArray<LevelPiece> PiecesFor(WorldObject item, Origin? origin)
     {
         ImmutableArray<LevelPiece> pieces;
         if (origin is { Pieces: { IsDefault: false } own })
@@ -632,5 +632,5 @@ internal sealed class PlayStage : IFlowStage
     /// <param name="AtRest">How it was at the beginning.</param>
     /// <param name="Name">For a part of a copy, with the copies in front.</param>
     /// <param name="Pieces">For a copy that was made, and for a part of a copy: what it consists of, relative to its place.</param>
-    private sealed record Origin(Entity? Owner, FlowObject AtRest, string? Name, ImmutableArray<LevelPiece> Pieces);
+    private sealed record Origin(Entity? Owner, WorldObject AtRest, string? Name, ImmutableArray<LevelPiece> Pieces);
 }

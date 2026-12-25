@@ -8,9 +8,9 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Fluint.Layer.Commands;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Xunit;
 using Xunit.Abstractions;
@@ -85,7 +85,7 @@ public sealed partial class FromFlowTests(ITestOutputHelper output) : IDisposabl
 
         System.Collections.Immutable.ImmutableArray<Piece> Grow(string path)
         {
-            return _host.Packet.GetSingleton<IFlowCalculator>().Grow(new FlowGrowth(path, 1, settings, from) { On = wall }, null, CancellationToken.None).Pieces;
+            return _host.Packet.GetSingleton<IGrowthCalculator>().Grow(new GrowthStart(path, 1, settings, from) { On = wall }, null, CancellationToken.None).Pieces;
         }
 
         static Piece Read(string line)
@@ -121,7 +121,7 @@ public sealed partial class FromFlowTests(ITestOutputHelper output) : IDisposabl
         Assert.Empty(result.Problems.Where(problem => problem.Box != "random"));
         Assert.Empty(host.Runner.Check(result.Script));
         output.WriteLine(Encoding.UTF8.GetString(host.Project.Read(result.Script)));
-        host.Runner.Start(host.Session, new FlowStart { Path = result.Script, Speed = 0, Seed = 3, Until = seconds });
+        host.Runner.Start(host.Session, new RunStart { Path = result.Script, Speed = 0, Seed = 3, Until = seconds });
 
         var status = host.Wait();
         Assert.True(status.Problem == null, status.Problem?.ToString());
@@ -276,7 +276,7 @@ public sealed partial class FromFlowTests(ITestOutputHelper output) : IDisposabl
             {"name":"cells","box":"cells","to":{"out":["off"]}}
             {"name":"off","box":"write-cells","set":{"value":0}}
             """);
-        _host.Runner.Start(_host.Session, new FlowStart { Path = result.Script, Speed = 0, Ticks = 1 });
+        _host.Runner.Start(_host.Session, new RunStart { Path = result.Script, Speed = 0, Ticks = 1 });
         _host.Wait();
         Assert.Equal(1, _host.Player.ReadGrid(_host.Level, "on").Sum());
     }

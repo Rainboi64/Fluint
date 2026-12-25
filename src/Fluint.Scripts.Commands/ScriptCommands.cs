@@ -11,9 +11,9 @@ using System.Text;
 using System.Text.Json;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -21,7 +21,7 @@ namespace Fluint.Scripts.Commands;
 
 [Command("script-boxes", "Lists the boxes that a script can be built of, with their inputs and outputs. \"get:Name\", \"set:Name\" and \"increase:Name\" for variables and \"call:Name\" for functions " +
                          "of the script itself are not in the list. A script is a text file that file-write makes. See script-check.", Access = CommandAccess.Read)]
-public sealed class ScriptBoxes(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null) : ScriptCommand<ScriptBoxes.Arguments>(workspace, runner, player)
+public sealed class ScriptBoxes(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IRunPlayer? player = null) : ScriptCommand<ScriptBoxes.Arguments>(workspace, runner, player)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -57,7 +57,7 @@ public sealed class ScriptBoxes(LevelWorkspace? workspace = null, IScriptRunner?
                          """{"fluint_script":1,"beat":0.2,"grid":{"size":[32,1,32],"cell":1}} then variables {"variable":"Alive","type":"truth","per":"cell"} and boxes """ +
                          """{"name":"beat","box":"every-cell","then":"next"} {"name":"next","box":"set:Alive","from":{"to":"three"}} {"name":"three","box":"equal","from":{"a":"count"},"set":{"b":3}}. """ +
                          """In a box, "then" is the white wire to what comes next, "from" the wires into inputs, and "set" typed values.""", Access = CommandAccess.Read)]
-public sealed class ScriptCheck(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null) : ScriptCommand<ScriptCheck.Arguments>(workspace, runner, player)
+public sealed class ScriptCheck(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IRunPlayer? player = null) : ScriptCommand<ScriptCheck.Arguments>(workspace, runner, player)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -76,11 +76,11 @@ public sealed class ScriptCheck(LevelWorkspace? workspace = null, IScriptRunner?
 }
 
 [Command("script-start", "Starts a script on the open level. It plays beside the window. Everything it does is one undo step of yours when it ends. Several can play at once.", Access = CommandAccess.Write)]
-public sealed class ScriptStart(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null) : ScriptCommand<ScriptStart.Arguments>(workspace, runner, player)
+public sealed class ScriptStart(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IRunPlayer? player = null) : ScriptCommand<ScriptStart.Arguments>(workspace, runner, player)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
-        return Answer(Runner.Start(Session, new FlowStart
+        return Answer(Runner.Start(Session, new RunStart
         {
             Path = ScriptFiles.PathFor(arguments.Script), Settings = Read(arguments.Settings), Name = arguments.Name, Seed = arguments.Seed, Speed = arguments.Speed, Ticks = arguments.Ticks, Until = arguments.Until,
             KeepOnError = arguments.KeepOnError
@@ -134,7 +134,7 @@ public sealed class ScriptStart(LevelWorkspace? workspace = null, IScriptRunner?
 }
 
 [Command("script-step", "Runs a few moments of the script and pauses it.", Access = CommandAccess.Write)]
-public sealed class ScriptStep(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null) : ScriptCommand<ScriptStep.Arguments>(workspace, runner, player)
+public sealed class ScriptStep(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IRunPlayer? player = null) : ScriptCommand<ScriptStep.Arguments>(workspace, runner, player)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -152,7 +152,7 @@ public sealed class ScriptStep(LevelWorkspace? workspace = null, IScriptRunner? 
 }
 
 [Command("script-pause", "Pauses the script after the moment it is in.", Access = CommandAccess.Write)]
-public sealed class ScriptPause(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null) : ScriptCommand<ScriptPause.Arguments>(workspace, runner, player)
+public sealed class ScriptPause(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IRunPlayer? player = null) : ScriptCommand<ScriptPause.Arguments>(workspace, runner, player)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -170,7 +170,7 @@ public sealed class ScriptPause(LevelWorkspace? workspace = null, IScriptRunner?
 }
 
 [Command("script-play", "Lets a paused script go on, or changes its speed.", Access = CommandAccess.Write)]
-public sealed class ScriptPlay(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null) : ScriptCommand<ScriptPlay.Arguments>(workspace, runner, player)
+public sealed class ScriptPlay(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IRunPlayer? player = null) : ScriptCommand<ScriptPlay.Arguments>(workspace, runner, player)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -192,7 +192,7 @@ public sealed class ScriptPlay(LevelWorkspace? workspace = null, IScriptRunner? 
 
 [Command("script-change", "Reads the file of the running script again. The new rules count from the next moment, and everything else stays: the variables, the cells, the objects, the time. " +
                           "If the file has errors, the script goes on with the old rules and the answer says what is wrong.", Access = CommandAccess.Write)]
-public sealed class ScriptChange(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null) : ScriptCommand<ScriptChange.Arguments>(workspace, runner, player)
+public sealed class ScriptChange(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IRunPlayer? player = null) : ScriptCommand<ScriptChange.Arguments>(workspace, runner, player)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -210,7 +210,7 @@ public sealed class ScriptChange(LevelWorkspace? workspace = null, IScriptRunner
 }
 
 [Command("script-restart", "Puts the level back to how it was before the script and starts again with the file as it is now.", Access = CommandAccess.Write)]
-public sealed class ScriptRestart(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null) : ScriptCommand<ScriptRestart.Arguments>(workspace, runner, player)
+public sealed class ScriptRestart(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IRunPlayer? player = null) : ScriptCommand<ScriptRestart.Arguments>(workspace, runner, player)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -231,7 +231,7 @@ public sealed class ScriptRestart(LevelWorkspace? workspace = null, IScriptRunne
 }
 
 [Command("script-stop", "Ends the script. What it did stays in the level as one undo step.", Access = CommandAccess.Write)]
-public sealed class ScriptStop(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null) : ScriptCommand<ScriptStop.Arguments>(workspace, runner, player)
+public sealed class ScriptStop(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IRunPlayer? player = null) : ScriptCommand<ScriptStop.Arguments>(workspace, runner, player)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -253,7 +253,7 @@ public sealed class ScriptStop(LevelWorkspace? workspace = null, IScriptRunner? 
 
 [Command("script-status", "Shows how the scripts of the open level are doing, and what their variables are now.", Access = CommandAccess.Read)]
 [CommandThread(CommandThread.Caller)] // It may wait, and the main thread has to show meanwhile what happens.
-public sealed class ScriptStatus(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null) : ScriptCommand<ScriptStatus.Arguments>(workspace, runner, player)
+public sealed class ScriptStatus(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IRunPlayer? player = null) : ScriptCommand<ScriptStatus.Arguments>(workspace, runner, player)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -272,7 +272,7 @@ public sealed class ScriptStatus(LevelWorkspace? workspace = null, IScriptRunner
 
 [Command("script-objects", "Lists the scripts that are on objects of the open level and in its copies of prefabs, in the order in which they run, with their settings and what is wrong with them. " +
                            "While the level plays (machine-play, machine-run) also what their variables are now. add_script, set_script, remove_script and set_copy_settings of level-edit change them.", Access = CommandAccess.Read)]
-public sealed class ScriptObjects(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null, ILevelScripts? scripts = null) : ScriptCommand<ScriptObjects.Arguments>(workspace, runner, player)
+public sealed class ScriptObjects(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IRunPlayer? player = null, ILevelScripts? scripts = null) : ScriptCommand<ScriptObjects.Arguments>(workspace, runner, player)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -317,7 +317,7 @@ public sealed class ScriptObjects(LevelWorkspace? workspace = null, IScriptRunne
 }
 
 [Command("script-tell", "Says something to scripts, as the box \"tell\" does: their event \"told\" happens. While the level plays, the scripts on its objects hear it, and so do those that script-start has started.", Access = CommandAccess.Write)]
-public sealed class ScriptTell(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null, ILevelScripts? scripts = null) : ScriptCommand<ScriptTell.Arguments>(workspace, runner, player)
+public sealed class ScriptTell(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IRunPlayer? player = null, ILevelScripts? scripts = null) : ScriptCommand<ScriptTell.Arguments>(workspace, runner, player)
 {
     protected override CommandResult Execute(Arguments arguments)
     {
@@ -360,7 +360,7 @@ public sealed class ScriptTell(LevelWorkspace? workspace = null, IScriptRunner? 
 
 [Command("script-from-flow", "Turns flows from before there were scripts into scripts. The old file stays beside the new one. Living things that grew from it grow from the script, with everything that was changed by hand. " +
                              "Says box by box what could not be turned over.", Access = CommandAccess.Write)]
-public sealed class ScriptFromFlow(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null, IOldFlows? flows = null, IVirtualFileSystem? project = null)
+public sealed class ScriptFromFlow(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IRunPlayer? player = null, IOldFlows? flows = null, IVirtualFileSystem? project = null)
     : ScriptCommand<ScriptFromFlow.Arguments>(workspace, runner, player)
 {
     protected override CommandResult Execute(Arguments arguments)

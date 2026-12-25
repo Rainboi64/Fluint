@@ -184,7 +184,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fluint.Levels.Commands", "s
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fluint.Levels.Tests", "tests\Fluint.Levels.Tests\Fluint.Levels.Tests.csproj", "{259C0D6C-E0C6-5D6B-8261-50D064CD064F}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fluint.Flows.Engine", "src\Fluint.Flows.Engine\Fluint.Flows.Engine.csproj", "{4C7E21B0-93D5-4A1F-8E6B-1F0A5D7C3921}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fluint.Scripts.Playing", "src\Fluint.Scripts.Playing\Fluint.Scripts.Playing.csproj", "{4C7E21B0-93D5-4A1F-8E6B-1F0A5D7C3921}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Fluint.Scripts.Tests", "tests\Fluint.Scripts.Tests\Fluint.Scripts.Tests.csproj", "{AE5C24C3-2917-479D-8201-71A07EA1BA50}"
 EndProject

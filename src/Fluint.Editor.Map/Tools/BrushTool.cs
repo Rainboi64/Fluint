@@ -13,11 +13,11 @@ using Fluint.Editor.Map.Panels;
 using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Editor.Tools;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Input;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
@@ -37,7 +37,7 @@ namespace Fluint.Editor.Map.Tools;
 /// <param name="runner">Starts a script that is held.</param>
 /// <param name="player">Tells it where it is held.</param>
 /// <param name="scripts">The same while the level plays.</param>
-public sealed class BrushTool(IStrokes? strokes = null, IFlowCalculator? calculator = null, IVirtualFileSystem? project = null, IScriptRunner? runner = null, IFlowPlayer? player = null,
+public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calculator = null, IVirtualFileSystem? project = null, IScriptRunner? runner = null, IRunPlayer? player = null,
     ILevelScripts? scripts = null) : IMapTool, IToolSettings
 {
     public const string ToolId = "brush";

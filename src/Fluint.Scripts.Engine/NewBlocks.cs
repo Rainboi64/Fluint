@@ -4,7 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using Fluint.Layer.Flows;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
 namespace Fluint.Scripts.Engine;
@@ -29,9 +29,9 @@ internal static class NewBlocks
     }
 
     /// <summary>What to make when something else is wanted for it in the same moment.</summary>
-    public static FlowRequest With(in FlowRequest making, in FlowRequest change)
+    public static WorldRequest With(in WorldRequest making, in WorldRequest change)
     {
-        if (making.Kind != FlowRequestKind.Place)
+        if (making.Kind != WorldRequestKind.Place)
         {
             return making; // It has been taken away again.
         }
@@ -39,11 +39,11 @@ internal static class NewBlocks
         var shape = making.Shape;
         return change.Kind switch
         {
-            FlowRequestKind.Remove => new FlowRequest(FlowRequestKind.Remove, change.Box, -1),
-            FlowRequestKind.Move => making with { Shape = shape with { Pose = change.Pose, Turn = change.Turn is { X: 0, Z: 0 } ? null : change.Turn, NeedsRoom = shape.NeedsRoom || change.NeedsRoom } },
-            FlowRequestKind.Material => making with { Shape = shape with { Material = change.Text } },
-            FlowRequestKind.Class => making with { Shape = shape with { Class = change.Text } },
-            FlowRequestKind.Property => making with { Shape = shape with { Class = shape.Class.Length == 0 ? "thing" : shape.Class, Properties = shape.Properties.WithNumber(change.Text, change.Number) } },
+            WorldRequestKind.Remove => new WorldRequest(WorldRequestKind.Remove, change.Box, -1),
+            WorldRequestKind.Move => making with { Shape = shape with { Pose = change.Pose, Turn = change.Turn is { X: 0, Z: 0 } ? null : change.Turn, NeedsRoom = shape.NeedsRoom || change.NeedsRoom } },
+            WorldRequestKind.Material => making with { Shape = shape with { Material = change.Text } },
+            WorldRequestKind.Class => making with { Shape = shape with { Class = change.Text } },
+            WorldRequestKind.Property => making with { Shape = shape with { Class = shape.Class.Length == 0 ? "thing" : shape.Class, Properties = shape.Properties.WithNumber(change.Text, change.Number) } },
             _ => making
         };
     }

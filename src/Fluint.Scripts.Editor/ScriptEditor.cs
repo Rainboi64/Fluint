@@ -12,9 +12,9 @@ using System.Collections.Immutable;
 using System.Linq;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Localization;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI.Nodes;
 using Fluint.Layer.VirtualFileSystem;
@@ -22,7 +22,7 @@ using Fluint.Layer.VirtualFileSystem;
 namespace Fluint.Scripts.Editor;
 
 /// <summary>Reads and changes the files of scripts, and keeps their histories in <see cref="LevelWorkspace.Scripts" />.</summary>
-public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, IScriptFormat format, IScriptRunner runner, IFlowPlayer? player = null, IVirtualFileSystem? project = null,
+public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, IScriptFormat format, IScriptRunner runner, IRunPlayer? player = null, IVirtualFileSystem? project = null,
     ILocalizationManager? texts = null, ILogger? logger = null) : IScriptEditor
 {
     private const int MostSteps = 200;
@@ -364,9 +364,9 @@ public sealed class ScriptEditor(ModulePacket packet, LevelWorkspace workspace, 
     {
         foreach (var level in workspace.Documents.ToArray())
         {
-            foreach (var status in player?.GetAll(new FlowTarget(level, Kind: "script")).Where(status => !status.HasEnded && IsIn(path, status.Flow)).ToList() ?? [])
+            foreach (var status in player?.GetAll(new RunTarget(level, Kind: "script")).Where(status => !status.HasEnded && IsIn(path, status.Path)).ToList() ?? [])
             {
-                var run = new FlowTarget(level, status.Name, "script");
+                var run = new RunTarget(level, status.Name, "script");
                 if (player!.SourceOf(run) is not { IsUnsaved: false })
                 {
                     continue;

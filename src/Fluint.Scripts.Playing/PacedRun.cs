@@ -1,5 +1,5 @@
 //
-// FlowRun.cs
+// PacedRun.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -12,18 +12,18 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Fluint.Layer.DependencyInjection;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 
-namespace Fluint.Flows.Engine;
+namespace Fluint.Scripts.Playing;
 
 /// <summary>One run on a level: its pace, and what can be asked of it. Its <see cref="LevelStage" /> lets it go on, together with the others.</summary>
 /// <remarks>
 ///     Whoever wants something from it only leaves a note under the lock of the stage, and the thread of that looks at the notes between two moments.
 ///     That is why a change of the rules can never hit the middle of one.
 /// </remarks>
-internal sealed class FlowRun
+internal sealed class PacedRun
 {
     // Whoever looks at the grid asks again on every frame.
 
@@ -35,19 +35,19 @@ internal sealed class FlowRun
 
     private readonly CancellationTokenSource _cancel = new();
     private readonly object _gate;
-    private readonly IFlowGridFactory _grids;
-    private readonly FlowLimits _limits;
+    private readonly ICellGridFactory _grids;
+    private readonly RunLimits _limits;
     private readonly Stopwatch _clock = Stopwatch.StartNew();
-    private readonly IFlowSimulation _simulation;
+    private readonly IPlaySimulation _simulation;
     private readonly List<ScriptSignal> _news = [];
     private readonly List<string> _notes = [];
     private readonly LevelStage _stage;
-    private readonly FlowStart _start;
+    private readonly RunStart _start;
 
     private int _changed;
     private int _changes;
     private Ending? _ending;
-    private FlowState _endState;
+    private RunState _endState;
     private string? _fingerprint;
     private long _fingerprintAt = -1;
     private bool _isAbandoned;
@@ -57,18 +57,18 @@ internal sealed class FlowRun
     private bool _keep = true;
     private double _lastTick;
     private int _made;
-    private IFlowProgram? _next;
+    private IPlayProgram? _next;
     private (long At, long Time) _origin;
     private long _pausedAt;
     private bool _playing;
-    private FlowProblem? _problem;
-    private IReadOnlyList<FlowProblem> _rejected = [];
+    private ScriptProblem? _problem;
+    private IReadOnlyList<ScriptProblem> _rejected = [];
     private int _removed;
     private byte[][]? _savedGrid;
-    private FlowGridInfo? _savedInfo;
+    private CellGridInfo? _savedInfo;
     private double _speed;
     private TimeSpan _spent;
-    private FlowState _state = FlowState.Playing;
+    private RunState _state = RunState.Playing;
     private TimeSpan? _tickStarted;
     private long _ticks;
     private long? _ticksLeft;
@@ -84,7 +84,7 @@ internal sealed class FlowRun
     /// <param name="program">The same, prepared.</param>
     /// <param name="grids">Makes its grid.</param>
     /// <param name="limits">What it may use.</param>
-    public FlowRun(LevelStage stage, int number, LevelSession starter, FlowStart start, IFlowSource source, IFlowProgram program, IFlowGridFactory grids, FlowLimits limits)
+    public PacedRun(LevelStage stage, int number, LevelSession starter, RunStart start, IPlaySource source, IPlayProgram program, ICellGridFactory grids, RunLimits limits)
     {
         _stage = stage;
         _gate = stage.Gate;
@@ -97,14 +97,14 @@ internal sealed class FlowRun
         Number = number;
         Starter = starter;
         Source = source;
-        _simulation = source.Simulate(new FlowSimulationStart(stage.World.For(number), source.Grid is { } info ? grids.Create(info) : null, FlowDice.Mix(0x464C4F57, (ulong)start.Seed), start.Settings, limits,
+        _simulation = source.Simulate(new SimulationStart(stage.World.For(number), source.Grid is { } info ? grids.Create(info) : null, SeededDice.Mix(0x464C4F57, (ulong)start.Seed), start.Settings, limits,
             limits.CoresFor(start.Cores), _cancel.Token));
         _next = program;
         _origin = (stage.TimeFor(IsFree), 0);
     }
 
     /// <summary>The rules that count, or will from the next moment on.</summary>
-    public IFlowSource Source
+    public IPlaySource Source
     {
         get;
         private set;
@@ -131,14 +131,14 @@ internal sealed class FlowRun
 
     public LevelStage Stage => _stage;
 
-    public FlowLimits Limits => _limits;
+    public RunLimits Limits => _limits;
 
-    public FlowStart StartedWith => _start;
+    public RunStart StartedWith => _start;
 
     /// <summary>What it left in the level, once it has ended and that is done.</summary>
-    public Ending? Result => _state == FlowState.Ending ? null : _ending;
+    public Ending? Result => _state == RunState.Ending ? null : _ending;
 
-    public bool IsRunning => _state == FlowState.Playing;
+    public bool IsRunning => _state == RunState.Playing;
 
     public bool IsPaused => IsRunning && !IsInMoment && !_isStopping && _next == null && (!_playing || !_simulation.IsReady);
 
@@ -163,7 +163,7 @@ internal sealed class FlowRun
     }
 
     /// <summary>Why it cannot go on, found while a moment was calculated.</summary>
-    public (FlowState State, FlowProblem? Problem)? Failure
+    public (RunState State, ScriptProblem? Problem)? Failure
     {
         get;
         private set;
@@ -172,7 +172,7 @@ internal sealed class FlowRun
     public bool HasMore => _simulation.HasMore;
 
     /// <summary>Whether nothing moves and the level shows all of it.</summary>
-    private bool IsStill => IsPaused || _state is FlowState.Finished or FlowState.Stopped or FlowState.Failed;
+    private bool IsStill => IsPaused || _state is RunState.Finished or RunState.Stopped or RunState.Failed;
 
     // ---------------------------------------------------------------------------------------------------------
     // From outside
@@ -221,7 +221,7 @@ internal sealed class FlowRun
     }
 
     /// <summary>Goes on by these rules from the next moment on.</summary>
-    public void Accept(IFlowSource source, IFlowProgram program)
+    public void Accept(IPlaySource source, IPlayProgram program)
     {
         lock (_gate)
         {
@@ -251,7 +251,7 @@ internal sealed class FlowRun
         }
     }
 
-    public void Reject(IReadOnlyList<FlowProblem> problems)
+    public void Reject(IReadOnlyList<ScriptProblem> problems)
     {
         lock (_gate)
         {
@@ -279,11 +279,11 @@ internal sealed class FlowRun
             {
                 if (!_stage.IsInMoment)
                 {
-                    _stage.End(this, FlowState.Stopped, null);
+                    _stage.End(this, RunState.Stopped, null);
                 }
                 else if (_clock.Elapsed > patience && _tickStarted != null)
                 {
-                    _stage.Abandon(this, FlowState.Stopped, null);
+                    _stage.Abandon(this, RunState.Stopped, null);
                     patience = _clock.Elapsed + StopPatience; // The others still finish the moment.
                 }
                 else if (_clock.Elapsed > patience && _stage.IsCalculating)
@@ -306,7 +306,7 @@ internal sealed class FlowRun
         var until = _clock.Elapsed + patience;
         lock (_gate)
         {
-            while (!(IsStill || (_state == FlowState.Ending && !settles)))
+            while (!(IsStill || (_state == RunState.Ending && !settles)))
             {
                 var left = until - _clock.Elapsed;
                 if (left <= TimeSpan.Zero)
@@ -319,7 +319,7 @@ internal sealed class FlowRun
         }
     }
 
-    public FlowStatus Status()
+    public RunStatus Status()
     {
         lock (_gate)
         {
@@ -330,9 +330,9 @@ internal sealed class FlowRun
             }
 
             var isShown = isStill && (!IsRunning || _fingerprintAt == _stage.Moments);
-            return new FlowStatus
+            return new RunStatus
             {
-                Flow = _start.Path, Name = Name, State = IsPaused ? FlowState.Paused : IsRunning && _isStopping ? FlowState.Ending : _state, StartedBy = Starter.User, Time = FlowTime.ToSeconds(_time),
+                Path = _start.Path, Name = Name, State = IsPaused ? RunState.Paused : IsRunning && _isStopping ? RunState.Ending : _state, StartedBy = Starter.User, Time = PlayTime.ToSeconds(_time),
                 Ticks = _ticks, Seed = _start.Seed, Speed = _speed, LastTick = Math.Round(_lastTick, 3), Waiting = _waiting, Made = _made, Changed = _changed,
                 Removed = _removed, Problem = _problem, Changes = _changes, Rejected = _rejected, Notes = isStill ? [.. _notes] : [],
                 Fingerprint = isShown ? _fingerprint : null, Boxes = _simulation.Boxes(), Variables = _simulation.Variables(isStill && _savedGrid == null)
@@ -369,7 +369,7 @@ internal sealed class FlowRun
                 grid.Read(grid.LayerOf(layer), new CellBatch(0, values.Length), values);
                 return values;
             }
-            catch (FlowException exception)
+            catch (ScriptException exception)
             {
                 throw new LevelEditException("no_layer", exception.Message, exception.Hint);
             }
@@ -396,7 +396,7 @@ internal sealed class FlowRun
     /// <summary>Goes on after a swap.</summary>
     /// <param name="program">The rules with the new boxes, or null when they do not fit them.</param>
     /// <param name="problems">What does not fit. The run then waits, paused, until the script or the module is changed.</param>
-    public void GoOn(IFlowProgram? program, IReadOnlyList<FlowProblem> problems)
+    public void GoOn(IPlayProgram? program, IReadOnlyList<ScriptProblem> problems)
     {
         if (_savedGrid is { } saved)
         {
@@ -439,9 +439,9 @@ internal sealed class FlowRun
             return; // Until somebody tells it something.
         }
 
-        if (_simulation.Next is not { } next || FlowTime.ToSeconds(next) > _start.Until)
+        if (_simulation.Next is not { } next || PlayTime.ToSeconds(next) > _start.Until)
         {
-            _stage.End(this, FlowState.Finished, null);
+            _stage.End(this, RunState.Finished, null);
             return;
         }
 
@@ -501,18 +501,18 @@ internal sealed class FlowRun
         if (spent > _limits.SecondsPerTick && !_wasTooSlow)
         {
             _wasTooSlow = true;
-            _problem = new FlowProblem(_simulation.Running ?? "", string.Create(CultureInfo.InvariantCulture, $"One tick took longer than {_limits.SecondsPerTick} seconds."),
-                FlowLimits.Hint);
+            _problem = new ScriptProblem(_simulation.Running ?? "", string.Create(CultureInfo.InvariantCulture, $"One tick took longer than {_limits.SecondsPerTick} seconds."),
+                RunLimits.Hint);
             _cancel.Cancel();
         }
         else if (_wasTooSlow && spent > _limits.SecondsPerTick + 1)
         {
-            _stage.Abandon(this, FlowState.Failed, _problem);
+            _stage.Abandon(this, RunState.Failed, _problem);
         }
     }
 
     /// <summary>The run ends although a box is still running. Nothing of what that does can reach the run any more.</summary>
-    public void Abandon(FlowState state, FlowProblem? problem)
+    public void Abandon(RunState state, ScriptProblem? problem)
     {
         if (_simulation.Running is { } box)
         {
@@ -526,11 +526,11 @@ internal sealed class FlowRun
 
     /// <summary>It is over. The objects are as they were after its last whole moment.</summary>
     /// <returns>What is to be done in the level now.</returns>
-    public Ending End(FlowState state, FlowProblem? problem)
+    public Ending End(RunState state, ScriptProblem? problem)
     {
         if (_wasTooSlow && !_isStopping)
         {
-            (state, problem) = (FlowState.Failed, _problem);
+            (state, problem) = (RunState.Failed, _problem);
         }
 
         Count();
@@ -541,8 +541,8 @@ internal sealed class FlowRun
             Print();
         }
 
-        _keep = state == FlowState.Failed ? _start.KeepOnError : _keep;
-        (_problem, _endState, _state, Due) = (problem, state, FlowState.Ending, null);
+        _keep = state == RunState.Failed ? _start.KeepOnError : _keep;
+        (_problem, _endState, _state, Due) = (problem, state, RunState.Ending, null);
         return _ending = new Ending(Name, Source.Label, Starter, _stage.World.End(Number, _keep), _keep, _notes);
     }
 
@@ -609,7 +609,7 @@ internal sealed class FlowRun
         }
     }
 
-    private (FlowState State, FlowProblem? Problem)? Guard(Action action)
+    private (RunState State, ScriptProblem? Problem)? Guard(Action action)
     {
         try
         {
@@ -618,15 +618,15 @@ internal sealed class FlowRun
         }
         catch (OperationCanceledException) when (_cancel.IsCancellationRequested)
         {
-            return (FlowState.Stopped, null);
+            return (RunState.Stopped, null);
         }
-        catch (FlowException exception)
+        catch (ScriptException exception)
         {
-            return (FlowState.Failed, new FlowProblem(exception.Box, exception.Message, exception.Hint));
+            return (RunState.Failed, new ScriptProblem(exception.Box, exception.Message, exception.Hint));
         }
         catch (Exception exception)
         {
-            return (FlowState.Failed, new FlowProblem("", $"{exception.GetType().Name}: {exception.Message}", "This is a fault in the engine."));
+            return (RunState.Failed, new ScriptProblem("", $"{exception.GetType().Name}: {exception.Message}", "This is a fault in the engine."));
         }
     }
 
@@ -640,7 +640,7 @@ internal sealed class FlowRun
     }
 
     /// <summary>Changes the layers of the grid. The cells of those that stay keep what is in them.</summary>
-    private void FitGrid(FlowGridInfo? wanted)
+    private void FitGrid(CellGridInfo? wanted)
     {
         var old = _simulation.Grid;
         if (wanted == null || (old != null && old.Info.Equals(wanted)))
@@ -653,10 +653,10 @@ internal sealed class FlowRun
             : Restore(wanted, old.Info, [.. Enumerable.Range(0, old.Info.Layers.Length).Select(old.Save)]);
     }
 
-    private IFlowGridStore Restore(FlowGridInfo wanted, FlowGridInfo old, byte[][] layers)
+    private ICellGridStore Restore(CellGridInfo wanted, CellGridInfo old, byte[][] layers)
     {
         var grid = _grids.Create(wanted);
-        IFlowGridStore? source = null;
+        ICellGridStore? source = null;
         for (var i = 0; i < wanted.Layers.Length; i++)
         {
             var from = Array.FindIndex([.. old.Layers], layer => layer.Name == wanted.Layers[i].Name);

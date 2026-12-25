@@ -10,11 +10,11 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Threading;
 
-namespace Fluint.Flows.Engine;
+namespace Fluint.Scripts.Playing;
 
 /// <summary>Everything that plays on one level: one world, one clock and one thread, so that any number of runs get along.</summary>
 /// <remarks>
@@ -40,13 +40,13 @@ internal sealed class LevelStage : IDisposable
 
     private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly IMainThreadDispatcher? _dispatcher;
-    private readonly Queue<(FlowRun Run, Ending Ending)> _endings = [];
+    private readonly Queue<(PacedRun Run, Ending Ending)> _endings = [];
     private readonly LevelLink _link;
-    private readonly List<FlowRun> _runs = [];
+    private readonly List<PacedRun> _runs = [];
     private readonly Timer _watch;
 
     // The moment that is calculated: who is part of it, and who of them is at work.
-    private List<FlowRun> _round = [];
+    private List<PacedRun> _round = [];
     private int _at;
 
     private long _free;
@@ -127,7 +127,7 @@ internal sealed class LevelStage : IDisposable
     /// <param name="make">Makes it, with this number.</param>
     /// <param name="before">In place of which one, or null to come last.</param>
     /// <returns>It is going on already.</returns>
-    public FlowRun Add(Func<int, FlowRun> make, FlowRun? before = null)
+    public PacedRun Add(Func<int, PacedRun> make, PacedRun? before = null)
     {
         Settle();
         lock (Gate)
@@ -208,7 +208,7 @@ internal sealed class LevelStage : IDisposable
     /// <summary>Goes on after a swap, with what the modules have now.</summary>
     public void GoOn()
     {
-        FlowRun[] runs;
+        PacedRun[] runs;
         lock (Gate)
         {
             runs = [.. _runs];
@@ -226,7 +226,7 @@ internal sealed class LevelStage : IDisposable
     }
 
     /// <summary>The run in whose boxes the time is spent right now, or null.</summary>
-    public FlowRun? Busy
+    public PacedRun? Busy
     {
         get
         {
@@ -238,7 +238,7 @@ internal sealed class LevelStage : IDisposable
     }
 
     /// <summary>Whether nothing else moves the objects.</summary>
-    public bool IsStillBut(FlowRun run)
+    public bool IsStillBut(PacedRun run)
     {
         return _runs.All(other => other == run || other.IsPaused);
     }
@@ -254,7 +254,7 @@ internal sealed class LevelStage : IDisposable
     {
         while (true)
         {
-            (FlowRun Run, Ending Ending) next;
+            (PacedRun Run, Ending Ending) next;
             bool isLast;
             lock (Gate)
             {
@@ -298,7 +298,7 @@ internal sealed class LevelStage : IDisposable
     // ---------------------------------------------------------------------------------------------------------
 
     /// <summary>Ends a run between two moments, or where its changes would come in this one.</summary>
-    public void End(FlowRun run, FlowState state, FlowProblem? problem)
+    public void End(PacedRun run, RunState state, ScriptProblem? problem)
     {
         run.IsInMoment = false;
         Collect();
@@ -314,7 +314,7 @@ internal sealed class LevelStage : IDisposable
     }
 
     /// <summary>Goes on without a run whose box does not come back.</summary>
-    public void Abandon(FlowRun run, FlowState state, FlowProblem? problem)
+    public void Abandon(PacedRun run, RunState state, ScriptProblem? problem)
     {
         run.Abandon(state, problem);
         _generation++;
@@ -329,7 +329,7 @@ internal sealed class LevelStage : IDisposable
     private void StartThread()
     {
         var generation = _generation;
-        new Thread(() => Loop(generation), FlowScheduler.StackSize) { IsBackground = true, Name = "Script" }.Start();
+        new Thread(() => Loop(generation), CoreScheduler.StackSize) { IsBackground = true, Name = "Script" }.Start();
     }
 
     private void Loop(int generation)
@@ -361,7 +361,7 @@ internal sealed class LevelStage : IDisposable
 
                 foreach (var run in _runs.Where(run => run.IsStopping).ToArray())
                 {
-                    End(run, FlowState.Stopped, null);
+                    End(run, RunState.Stopped, null);
                 }
 
                 if (_runs.Count == 0)
@@ -450,7 +450,7 @@ internal sealed class LevelStage : IDisposable
     {
         while (true)
         {
-            FlowRun run;
+            PacedRun run;
             lock (Gate)
             {
                 if (generation != _generation)

@@ -9,11 +9,11 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 
-namespace Fluint.Flows.Engine;
+namespace Fluint.Scripts.Playing;
 
 /// <summary>The objects of the level while something runs on it. The level itself only gets to see what comes out.</summary>
 /// <remarks>
@@ -34,7 +34,7 @@ internal sealed class World
     private readonly Dictionary<string, int> _names;
     private readonly ConcurrentDictionary<string, (LevelBounds Bounds, EntityClass? Class)> _prefabs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _nextName = new(StringComparer.Ordinal);
-    private readonly List<FlowObject?> _objects;
+    private readonly List<WorldObject?> _objects;
 
     // Which run has made an object, as long as that run goes on.
     private readonly Dictionary<int, int> _maker = [];
@@ -55,7 +55,7 @@ internal sealed class World
     /// <param name="objects">By number.</param>
     /// <param name="names">All names that are taken in the level.</param>
     /// <param name="forgets">Whether nobody will ask what each run did, because everything is put back at the end.</param>
-    public World(IReadOnlyList<FlowObject> objects, IEnumerable<string> names, bool forgets = false)
+    public World(IReadOnlyList<WorldObject> objects, IEnumerable<string> names, bool forgets = false)
     {
         _forgets = forgets;
         _objects = [.. objects];
@@ -81,7 +81,7 @@ internal sealed class World
     }
 
     /// <summary>All of them by number; null for those that were removed.</summary>
-    public IReadOnlyList<FlowObject?> Objects => _objects;
+    public IReadOnlyList<WorldObject?> Objects => _objects;
 
     public int Alive
     {
@@ -98,14 +98,14 @@ internal sealed class World
     /// <summary>The world as one run sees it. Everything that is changed through it belongs to that run.</summary>
     /// <param name="run">Its number, from 1.</param>
     /// <param name="copies">The copies of prefabs that it is in, from the outermost to the innermost.</param>
-    public IFlowWorld For(int run, ImmutableArray<int> copies = default)
+    public IPlayWorld For(int run, ImmutableArray<int> copies = default)
     {
         return new Seen(this, run, copies.IsDefault ? [] : copies);
     }
 
     /// <summary>Adds an object that is there from the start, or a part of a copy.</summary>
     /// <returns>Its number.</returns>
-    public int Add(Func<int, FlowObject> make)
+    public int Add(Func<int, WorldObject> make)
     {
         var id = _objects.Count;
         _objects.Add(null);
@@ -160,9 +160,9 @@ internal sealed class World
         }
     }
 
-    private static FlowRequest MoveTo(int id, Pose place)
+    private static WorldRequest MoveTo(int id, Pose place)
     {
-        return new FlowRequest(FlowRequestKind.Move, "", id, new FlowPose(place.Position, FlowPose.DirectionOf(place.Rotation))) { Turn = place.Rotation };
+        return new WorldRequest(WorldRequestKind.Move, "", id, new UprightPose(place.Position, UprightPose.DirectionOf(place.Rotation))) { Turn = place.Rotation };
     }
 
     /// <summary>What a run has done so far.</summary>
@@ -182,7 +182,7 @@ internal sealed class World
         return _maker.GetValueOrDefault(id);
     }
 
-    public FlowObject? Find(int id)
+    public WorldObject? Find(int id)
     {
         return (uint)id < (uint)_objects.Count ? _objects[id] : null;
     }
@@ -229,7 +229,7 @@ internal sealed class World
     /// <param name="id">Its number, or the next free one for a new object.</param>
     /// <param name="item">Null when it is gone.</param>
     /// <param name="keepsEdits">Whether what runs have done to it is done to the new one too. Otherwise it does not count any more.</param>
-    public void TakeOver(int id, FlowObject? item, bool keepsEdits = false)
+    public void TakeOver(int id, WorldObject? item, bool keepsEdits = false)
     {
         if (id == _objects.Count)
         {
@@ -312,7 +312,7 @@ internal sealed class World
     }
 
     /// <summary>Puts another object where this one was, whatever it was before.</summary>
-    private void Put(int id, FlowObject? item)
+    private void Put(int id, WorldObject? item)
     {
         var old = _objects[id];
         if (old == item)
@@ -379,7 +379,7 @@ internal sealed class World
     // Requests
     // ---------------------------------------------------------------------------------------------------------
 
-    private Decision Compare(int run, IReadOnlyList<FlowRequest> requests, ulong seed, int mostMade)
+    private Decision Compare(int run, IReadOnlyList<WorldRequest> requests, ulong seed, int mostMade)
     {
         var decision = new Decision();
         if (requests.Count == 0)
@@ -388,41 +388,41 @@ internal sealed class World
         }
 
         // By far the most common: a script on an object moves it. There is nothing to compare it with.
-        if (requests is [{ Kind: FlowRequestKind.Move, NeedsRoom: false } only] && Find(only.Block) != null && !_held.ContainsKey(only.Block))
+        if (requests is [{ Kind: WorldRequestKind.Move, NeedsRoom: false } only] && Find(only.Block) != null && !_held.ContainsKey(only.Block))
         {
             decision.Moves.Add(new Candidate(0, 0, only));
             return decision;
         }
 
-        var best = new Dictionary<(int Block, FlowRequestKind Kind, string What), Candidate>();
+        var best = new Dictionary<(int Block, WorldRequestKind Kind, string What), Candidate>();
         var places = new List<Candidate>();
         for (var i = 0; i < requests.Count; i++)
         {
             var request = requests[i];
-            if (request.Kind is not (FlowRequestKind.Place or FlowRequestKind.Show) && Find(request.Block) == null)
+            if (request.Kind is not (WorldRequestKind.Place or WorldRequestKind.Show) && Find(request.Block) == null)
             {
                 continue; // Another run has removed it in this moment.
             }
 
-            if (request.Kind == FlowRequestKind.Move && _held.TryGetValue(request.Block, out var by))
+            if (request.Kind == WorldRequestKind.Move && _held.TryGetValue(request.Block, out var by))
             {
-                throw new FlowException(request.Box, $"\"{Find(request.Block)!.Name}\" cannot be moved. {by} already.", "Move something else, or let the script set the speed of the motor.");
+                throw new ScriptException(request.Box, $"\"{Find(request.Block)!.Name}\" cannot be moved. {by} already.", "Move something else, or let the script set the speed of the motor.");
             }
 
             switch (request.Kind)
             {
-                case FlowRequestKind.Remove:
+                case WorldRequestKind.Remove:
                     decision.Removed.Add(request.Block);
                     break;
-                case FlowRequestKind.Place:
+                case WorldRequestKind.Place:
                     CheckPrefab(request.Box, request.Shape);
                     places.Add(new Candidate(WeightOf(seed, request), i, request));
                     break;
-                case FlowRequestKind.Show:
+                case WorldRequestKind.Show:
                     Compare(run, request, decision, places, i);
                     break;
                 default:
-                    var key = (request.Block, request.Kind, request.Kind == FlowRequestKind.Property ? request.Text : "");
+                    var key = (request.Block, request.Kind, request.Kind == WorldRequestKind.Property ? request.Text : "");
                     var candidate = new Candidate(WeightOf(seed, request), i, request);
                     if (!best.TryGetValue(key, out var other) || candidate.IsBefore(other))
                     {
@@ -433,8 +433,8 @@ internal sealed class World
             }
         }
 
-        decision.Changes = [.. best.Values.Where(change => change.Request.Kind != FlowRequestKind.Move && !decision.Removed.Contains(change.Request.Block)).OrderBy(change => change.Order)];
-        var moves = best.Values.Where(change => change.Request.Kind == FlowRequestKind.Move && !decision.Removed.Contains(change.Request.Block)).ToList();
+        decision.Changes = [.. best.Values.Where(change => change.Request.Kind != WorldRequestKind.Move && !decision.Removed.Contains(change.Request.Block)).OrderBy(change => change.Order)];
+        var moves = best.Values.Where(change => change.Request.Kind == WorldRequestKind.Move && !decision.Removed.Contains(change.Request.Block)).ToList();
         ShareRoom(moves, places);
         decision.Moves = [.. moves.OrderBy(move => move.Order)];
         decision.Places = [.. places.OrderBy(place => place.Order)];
@@ -442,8 +442,8 @@ internal sealed class World
         var made = TallyOf(run).Made + places.Count - decision.Removed.Count(id => MakerOf(id) == run);
         if (made > mostMade)
         {
-            throw new FlowException(places[^1].Request.Box, $"It would have made {made} objects. At most {mostMade} are allowed.",
-                $"Remove some on the way, or make fewer larger ones. {FlowLimits.Hint}");
+            throw new ScriptException(places[^1].Request.Box, $"It would have made {made} objects. At most {mostMade} are allowed.",
+                $"Remove some on the way, or make fewer larger ones. {RunLimits.Hint}");
         }
 
         return decision;
@@ -467,7 +467,7 @@ internal sealed class World
             }
             else
             {
-                Note(run, new FlowRequest(FlowRequestKind.Remove, "", id));
+                Note(run, new WorldRequest(WorldRequestKind.Remove, "", id));
                 if (!_forgets)
                 {
                     tally.Touched.Add(id);
@@ -522,7 +522,7 @@ internal sealed class World
     }
 
     // What a run did last to an object comes last, also when it did the same before.
-    private void Note(int run, in FlowRequest request)
+    private void Note(int run, in WorldRequest request)
     {
         if (_forgets)
         {
@@ -543,50 +543,50 @@ internal sealed class World
         {
             if (item == null)
             {
-                print = FlowDice.Mix(print, 1);
+                print = SeededDice.Mix(print, 1);
                 continue;
             }
 
-            print = FlowDice.Mix(FlowDice.Mix(FlowDice.Mix(print, item.Name), item.Class), item.Material);
-            print = FlowDice.Mix(FlowDice.Mix(print, item.Group), item.MadeBy ?? "");
+            print = SeededDice.Mix(SeededDice.Mix(SeededDice.Mix(print, item.Name), item.Class), item.Material);
+            print = SeededDice.Mix(SeededDice.Mix(print, item.Group), item.MadeBy ?? "");
             print = AddTo(AddTo(print, item.Pose), item.Turn);
             print = Mix(Mix(print, item.Shape.Min), item.Shape.Max);
-            print = FlowDice.Mix(print, item.ShapeDirection);
-            print = item.Prefab.Length == 0 ? print : FlowDice.Mix(print, item.Prefab);
+            print = SeededDice.Mix(print, item.ShapeDirection);
+            print = item.Prefab.Length == 0 ? print : SeededDice.Mix(print, item.Prefab);
             foreach (var (name, json) in item.Properties)
             {
-                print = FlowDice.Mix(FlowDice.Mix(print, name), json);
+                print = SeededDice.Mix(SeededDice.Mix(print, name), json);
             }
         }
 
         return print;
     }
 
-    public static ulong AddTo(ulong print, in FlowPose pose)
+    public static ulong AddTo(ulong print, in UprightPose pose)
     {
-        return FlowDice.Mix(Mix(print, pose.Position), pose.Direction);
+        return SeededDice.Mix(Mix(print, pose.Position), pose.Direction);
     }
 
     public static ulong AddTo(ulong print, SpaceForm form)
     {
         print = AddTo(Mix(print, form.Pose.Position), form.Pose.Rotation);
-        return FlowDice.Mix(Mix(print, form.Size), form.Name.Path);
+        return SeededDice.Mix(Mix(print, form.Size), form.Name.Path);
     }
 
     private static ulong AddTo(ulong print, Quaternion turn)
     {
-        return FlowDice.Mix(FlowDice.Mix(FlowDice.Mix(FlowDice.Mix(print, turn.X), turn.Y), turn.Z), turn.W);
+        return SeededDice.Mix(SeededDice.Mix(SeededDice.Mix(SeededDice.Mix(print, turn.X), turn.Y), turn.Z), turn.W);
     }
 
     private static ulong Mix(ulong print, Vector3 vector)
     {
-        return FlowDice.Mix(FlowDice.Mix(FlowDice.Mix(print, vector.X), vector.Y), vector.Z);
+        return SeededDice.Mix(SeededDice.Mix(SeededDice.Mix(print, vector.X), vector.Y), vector.Z);
     }
 
-    private FlowObject Make(in FlowShape shape, int number, string name, string by)
+    private WorldObject Make(in WorldShape shape, int number, string name, string by)
     {
         var turn = shape.Turn ?? TurnOf(shape.Pose.Direction);
-        var item = new FlowObject
+        var item = new WorldObject
         {
             Number = number, Name = name, MadeBy = by, Pose = shape.Pose, Material = shape.Material, Class = shape.Class, Properties = shape.Properties,
             Shape = new LevelBounds(shape.Size * -0.5f, shape.Size * 0.5f), Turn = turn, ShapeTurn = shape.Turn == null ? null : Quaternion.Identity
@@ -613,23 +613,23 @@ internal sealed class World
         return turn is { } tilt ? (tilt.X, tilt.Y, tilt.Z, tilt.W) : null;
     }
 
-    private static ulong WeightOf(ulong seed, in FlowRequest request)
+    private static ulong WeightOf(ulong seed, in WorldRequest request)
     {
-        var weight = FlowDice.Mix(FlowDice.Mix(seed, (ulong)request.Block), (ulong)request.Kind);
+        var weight = SeededDice.Mix(SeededDice.Mix(seed, (ulong)request.Block), (ulong)request.Kind);
         weight = AddTo(weight, request.Pose);
         weight = request.Turn is { } turn ? AddTo(weight, turn) : weight;
-        weight = FlowDice.Mix(FlowDice.Mix(weight, request.Text), BitConverter.DoubleToUInt64Bits(request.Number));
-        if (request.Kind == FlowRequestKind.Place)
+        weight = SeededDice.Mix(SeededDice.Mix(weight, request.Text), BitConverter.DoubleToUInt64Bits(request.Number));
+        if (request.Kind == WorldRequestKind.Place)
         {
             weight = AddTo(Mix(weight, request.Shape.Size), request.Shape.Pose);
-            weight = FlowDice.Mix(FlowDice.Mix(weight, request.Shape.Material), request.Shape.Class);
+            weight = SeededDice.Mix(SeededDice.Mix(weight, request.Shape.Material), request.Shape.Class);
         }
 
         return weight;
     }
 
     /// <summary>What a box shows now against what it showed before.</summary>
-    private void Compare(int run, in FlowRequest request, Decision decision, List<Candidate> places, int order)
+    private void Compare(int run, in WorldRequest request, Decision decision, List<Candidate> places, int order)
     {
         var (box, key) = (request.Box, request.Key);
         var before = (_madeBy.GetValueOrDefault((run, key)) ?? []).Select(id => _objects[id]).Where(item => item != null).GroupBy(item => (item!.Pose, Tilt: TiltOf(item.ShapeTurn == null ? null : item.Turn), Size: (item.Shape.Size.X, item.Shape.Size.Y, item.Shape.Size.Z), item.Material, item.Class))
@@ -640,7 +640,7 @@ internal sealed class World
             var size = shape.Size * 0.5f - shape.Size * -0.5f;
             if (!before.TryGetValue((shape.Pose, TiltOf(shape.Turn), (size.X, size.Y, size.Z), shape.Material, shape.Class), out var same) || !same.TryDequeue(out _))
             {
-                places.Add(new Candidate(0, order, new FlowRequest(FlowRequestKind.Place, box, Shape: shape with { NeedsRoom = false }) { Key = key }));
+                places.Add(new Candidate(0, order, new WorldRequest(WorldRequestKind.Place, box, Shape: shape with { NeedsRoom = false }) { Key = key }));
             }
         }
 
@@ -662,7 +662,7 @@ internal sealed class World
         for (var i = 0; i < wanting.Count; i++)
         {
             var request = wanting[i].Request;
-            var isMove = request.Kind == FlowRequestKind.Move;
+            var isMove = request.Kind == WorldRequestKind.Move;
             var item = isMove ? Changed.Moved(Find(request.Block)!, request) : Make(request.Shape, -1, "", "");
             var bounds = item.Bounds;
             if (_index.Find(bounds, isMove ? request.Block : -1, null) || given.Find(bounds, -1, null))
@@ -679,11 +679,11 @@ internal sealed class World
         places.RemoveAll(place => refused.Contains(place.Order));
     }
 
-    private void CheckPrefab(string box, in FlowShape shape)
+    private void CheckPrefab(string box, in WorldShape shape)
     {
         if (shape.Prefab.Length > 0 && !_prefabs.ContainsKey(shape.Prefab))
         {
-            throw new FlowException(box, $"The prefab \"{shape.Prefab}\" is not ready.", "Write its whole path, such as prefabs/flower.prefab, into the box, or into a variable of the script. Then it is read before the script begins.");
+            throw new ScriptException(box, $"The prefab \"{shape.Prefab}\" is not ready.", "Write its whole path, such as prefabs/flower.prefab, into the box, or into a variable of the script. Then it is read before the script begins.");
         }
     }
 
@@ -700,7 +700,7 @@ internal sealed class World
         return $"{prefix}-{number}";
     }
 
-    internal readonly record struct Candidate(ulong Weight, int Order, FlowRequest Request)
+    internal readonly record struct Candidate(ulong Weight, int Order, WorldRequest Request)
     {
         public bool IsBefore(in Candidate other)
         {
@@ -735,18 +735,18 @@ internal sealed class World
     }
 
     /// <summary>What a run did to an object that it did not make.</summary>
-    private readonly record struct Edit(int Run, FlowRequest Request)
+    private readonly record struct Edit(int Run, WorldRequest Request)
     {
-        public bool IsAbout(in FlowRequest other)
+        public bool IsAbout(in WorldRequest other)
         {
-            return Request.Kind == other.Kind && (Request.Kind != FlowRequestKind.Property || Request.Text == other.Text);
+            return Request.Kind == other.Kind && (Request.Kind != WorldRequestKind.Property || Request.Text == other.Text);
         }
     }
 
     private sealed class Changed
     {
         /// <summary>How it is without any of the edits.</summary>
-        public FlowObject? Before
+        public WorldObject? Before
         {
             get;
             set;
@@ -763,13 +763,13 @@ internal sealed class World
             Edits.Add(edit);
         }
 
-        public FlowObject? Now()
+        public WorldObject? Now()
         {
             return Edits.Aggregate(Before, With);
         }
 
         /// <summary>How it is with what one run did. Older edits of others that it has covered are forgotten.</summary>
-        public FlowObject? Take(int run)
+        public WorldObject? Take(int run)
         {
             var result = Edits.Where(edit => edit.Run == run).Aggregate(Before, With);
             for (var i = Edits.Count - 1; i >= 0; i--)
@@ -784,24 +784,24 @@ internal sealed class World
             return result;
         }
 
-        private static FlowObject? With(FlowObject? item, Edit edit)
+        private static WorldObject? With(WorldObject? item, Edit edit)
         {
             return item == null ? null : With(item, edit.Request);
         }
 
-        public static FlowObject? With(FlowObject item, in FlowRequest request)
+        public static WorldObject? With(WorldObject item, in WorldRequest request)
         {
             return request.Kind switch
             {
-                FlowRequestKind.Remove => null,
-                FlowRequestKind.Move => Moved(item, request),
-                FlowRequestKind.Material => item with { Material = request.Text },
-                FlowRequestKind.Class => item with { Class = request.Text },
+                WorldRequestKind.Remove => null,
+                WorldRequestKind.Move => Moved(item, request),
+                WorldRequestKind.Material => item with { Material = request.Text },
+                WorldRequestKind.Class => item with { Class = request.Text },
                 _ => item with { Class = item.Class.Length == 0 ? "thing" : item.Class, Properties = item.Properties.WithNumber(request.Text, request.Number) }
             };
         }
 
-        public static FlowObject Moved(FlowObject item, in FlowRequest request)
+        public static WorldObject Moved(WorldObject item, in WorldRequest request)
         {
             if (request.Turn is { } turn)
             {
@@ -838,15 +838,15 @@ internal sealed class World
     /// <param name="Id">Which object.</param>
     /// <param name="Result">How it is without the others that go on. Null when it is gone.</param>
     /// <param name="IsShared">Whether another run that goes on has changed it too.</param>
-    public readonly record struct Outcome(int Id, FlowObject? Result, bool IsShared);
+    public readonly record struct Outcome(int Id, WorldObject? Result, bool IsShared);
 
-    private sealed class Seen(World world, int run, ImmutableArray<int> copies) : IFlowWorld
+    private sealed class Seen(World world, int run, ImmutableArray<int> copies) : IPlayWorld
     {
         private int[] _made = [];
 
         public int Alive => world.Alive;
 
-        public FlowObject? Find(int id)
+        public WorldObject? Find(int id)
         {
             return world.Find(id);
         }
@@ -930,7 +930,7 @@ internal sealed class World
             return copies.IsEmpty ? world.All() : [.. world.All().Concat(copies.SelectMany(copy => world._parts[copy]).Where(id => world.Find(id) != null)).Where(id => !copies.Contains(id)).Order()];
         }
 
-        public Action Decide(IReadOnlyList<FlowRequest> requests, ulong seed, int mostMade)
+        public Action Decide(IReadOnlyList<WorldRequest> requests, ulong seed, int mostMade)
         {
             var decision = world.Compare(run, requests, seed, mostMade);
             return () =>

@@ -9,7 +9,7 @@
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
 
-namespace Fluint.Layer.Flows;
+namespace Fluint.Layer.Playing;
 
 /// <summary>The space that a piece of a living thing fills.</summary>
 /// <param name="pose">The middle of its underside, and how it is turned and tilted. Up is its own Y axis.</param>

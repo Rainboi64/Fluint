@@ -1,5 +1,5 @@
 //
-// FlowTime.cs
+// PlayTime.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -8,10 +8,10 @@
 
 using System;
 
-namespace Fluint.Layer.Flows;
+namespace Fluint.Layer.Playing;
 
 /// <summary>Time in a run: whole millionths of a second, so that things that are sent to the same moment really meet there.</summary>
-public static class FlowTime
+public static class PlayTime
 {
     private const double Unit = 1e6;
 

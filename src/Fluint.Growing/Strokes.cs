@@ -11,17 +11,17 @@ using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 
 namespace Fluint.Growing;
 
 /// <summary>Works out where the things of a stroke are and what they grow on.</summary>
 /// <param name="surfaces">The outside of what is there.</param>
 /// <param name="calculator">Knows what a script takes. Null when no loaded module does.</param>
-public sealed class Strokes(ISurfaces surfaces, IFlowCalculator? calculator = null) : IStrokes
+public sealed class Strokes(ISurfaces surfaces, IGrowthCalculator? calculator = null) : IStrokes
 {
     // What a person clicks on and what is worked out here differ a little, because the screen uses floats.
     private const double Touching = 0.02;

@@ -1,5 +1,5 @@
 //
-// FlowPose.cs
+// UprightPose.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -11,15 +11,15 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
 
-namespace Fluint.Layer.Flows;
+namespace Fluint.Layer.Playing;
 
 /// <summary>Where a thing is and where it looks.</summary>
 /// <param name="Position">In metres.</param>
 /// <param name="Direction">In degrees about the vertical axis: 0 is north, 90 west, as for every rotation in a level.</param>
-public readonly record struct FlowPose(Vector3 Position, float Direction)
+public readonly record struct UprightPose(Vector3 Position, float Direction)
 {
     /// <summary>The place that is this far ahead. Quarter turns are exact.</summary>
-    public FlowPose Forward(double distance)
+    public UprightPose Forward(double distance)
     {
         var turned = (double)Direction % 360;
         var (sin, cos) = turned switch
@@ -47,7 +47,7 @@ public readonly record struct FlowPose(Vector3 Position, float Direction)
     }
 
     // Vector3.Equals treats nearly equal places as equal. A run has to give the same result to the last bit.
-    public bool Equals(FlowPose other)
+    public bool Equals(UprightPose other)
     {
         return Exact.Same(Position, other.Position) && Direction.Equals(other.Direction);
     }

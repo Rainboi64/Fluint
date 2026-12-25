@@ -12,10 +12,10 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using Fluint.Layer.Configuration;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -72,7 +72,7 @@ internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat
     }
 
     /// <returns>Null when there is an error.</returns>
-    public Result? Compile(string path, PropertyMap settings, Sources sources, out IReadOnlyList<FlowProblem> problems)
+    public Result? Compile(string path, PropertyMap settings, Sources sources, out IReadOnlyList<ScriptProblem> problems)
     {
         var shared = CheckedOnce(path, sources);
         var found = shared.Problems.ToList();
@@ -87,7 +87,7 @@ internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat
         {
             if (ScriptSettings.ProblemWith(path, sources.Scripts[path], name, json) is { } problem)
             {
-                found.Add(new FlowProblem("", $"{problem.Message} Its default is used.", problem.Hint));
+                found.Add(new ScriptProblem("", $"{problem.Message} Its default is used.", problem.Hint));
                 continue;
             }
 
@@ -98,7 +98,7 @@ internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat
         {
             if (images?.LoadPicture(picture) is { Pixels: null, Problem: { } problem })
             {
-                found.Add(new FlowProblem("", problem.Replace("The colour is shown instead.", "It is white instead.")));
+                found.Add(new ScriptProblem("", problem.Replace("The colour is shown instead.", "It is white instead.")));
             }
         }
 
@@ -118,11 +118,11 @@ internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat
                 return known;
             }
 
-            var script = checker.Check(path, scripts[path], other => scripts.GetValueOrDefault(other) ?? format.Read(other, Read(other)), FlowLimits.For(null, configuration), out var problems);
+            var script = checker.Check(path, scripts[path], other => scripts.GetValueOrDefault(other) ?? format.Read(other, Read(other)), RunLimits.For(null, configuration), out var problems);
             ScriptShader? shader = null;
             if (script is { Surface: < 0 })
             {
-                (script, problems) = (null, [new FlowProblem("", "It is no material, because it has no surface.", $"Add a box \"{ScriptKinds.Surface}\", or keep it outside of the folder {MaterialFiles.Folder}.")]);
+                (script, problems) = (null, [new ScriptProblem("", "It is no material, because it has no surface.", $"Add a box \"{ScriptKinds.Surface}\", or keep it outside of the folder {MaterialFiles.Folder}.")]);
             }
             else if (script != null)
             {
@@ -178,5 +178,5 @@ internal sealed class MaterialCompiler(IVirtualFileSystem project, IScriptFormat
     /// <param name="Scripts">The script itself and those that it uses, by path.</param>
     internal sealed record Sources(string Key, Dictionary<string, ScriptDocument> Scripts);
 
-    private sealed record Shared(string Key, CheckedScript? Script, ScriptShader? Shader, IReadOnlyList<FlowProblem> Problems);
+    private sealed record Shared(string Key, CheckedScript? Script, ScriptShader? Shader, IReadOnlyList<ScriptProblem> Problems);
 }

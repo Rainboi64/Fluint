@@ -1,5 +1,5 @@
 //
-// IFlowStages.cs
+// IPlayStages.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -13,29 +13,29 @@ using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
 
-namespace Fluint.Layer.Flows;
+namespace Fluint.Layer.Playing;
 
 /// <summary>Makes the objects of a level known to what moves them while it plays, see <see cref="ILevelRunner" />.</summary>
 [Initialization(InitializationMethod.Singleton)]
-public interface IFlowStages : IModule
+public interface IPlayStages : IModule
 {
     /// <param name="document">The level. Its <see cref="LevelDocument.Motion" /> shows what happens on the stage.</param>
     /// <param name="isActor">
     ///     Whether an object acts by itself. A group that does is one object with all that is in it, and a copy of a prefab in which something does is opened: what is in it
     ///     is known one by one. The document is the level, or the one inside a prefab.
     /// </param>
-    IFlowStage Create(LevelDocument document, Func<LevelDocument, Entity, bool> isActor);
+    IPlayStage Create(LevelDocument document, Func<LevelDocument, Entity, bool> isActor);
 }
 
 /// <summary>The objects of a level that plays. The level itself stays as it is. Belongs to the main thread, except for its worlds.</summary>
-public interface IFlowStage
+public interface IPlayStage
 {
     /// <summary>The actors that there are since somebody last asked: first all, then those in copies that were made meanwhile. In the order in which they act.</summary>
     IReadOnlyList<StageActor> TakeNew();
 
     /// <summary>The objects as somebody inside of these copies sees them: their own parts, and everything outside of copies.</summary>
     /// <param name="copies">From the outermost to the innermost. Empty for somebody outside.</param>
-    IFlowWorld From(ImmutableArray<int> copies);
+    IPlayWorld From(ImmutableArray<int> copies);
 
     /// <summary>The number of an object of the level, or -1.</summary>
     int NumberOf(StableId id);

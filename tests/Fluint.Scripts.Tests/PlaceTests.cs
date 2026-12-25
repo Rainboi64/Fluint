@@ -4,9 +4,9 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Xunit;
 
 namespace Fluint.Scripts.Tests;
@@ -21,10 +21,10 @@ public sealed class PlaceTests : IDisposable
         _host.Dispose();
     }
 
-    private FlowGrown Grow(string script, GrownFrom from, ISurface? on = null)
+    private GrowthResult Grow(string script, GrownFrom from, ISurface? on = null)
     {
         Assert.Equal("", _host.Problems(script));
-        return _host.Packet.GetSingleton<IFlowCalculator>().Grow(new FlowGrowth("scripts/test.script", 1, PropertyMap.Empty, from) { Script = _host.Read(script), On = on }, null, CancellationToken.None);
+        return _host.Packet.GetSingleton<IGrowthCalculator>().Grow(new GrowthStart("scripts/test.script", 1, PropertyMap.Empty, from) { Script = _host.Read(script), On = on }, null, CancellationToken.None);
     }
 
     [Theory]

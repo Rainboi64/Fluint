@@ -12,10 +12,10 @@ using Fluint.Layer;
 using Fluint.Layer.Configuration;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Modularity;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
@@ -28,17 +28,17 @@ namespace Fluint.Scripts.Engine;
 /// </remarks>
 public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
 {
-    private readonly IFlowGridFactory _grids;
+    private readonly ICellGridFactory _grids;
     private readonly IMachines? _machines;
     private readonly IVirtualFileSystem? _project;
     private readonly ConditionalWeakTable<LevelDocument, ActorRun> _runs = [];
-    private readonly IFlowScheduler _scheduler;
+    private readonly ICoreScheduler _scheduler;
     private readonly ScriptFinder _scripts;
-    private readonly IFlowStages _stages;
+    private readonly IPlayStages _stages;
     private readonly ConditionalWeakTable<LevelDocument, Used> _used = [];
     private (long Revision, Dictionary<string, Known> Scripts) _known = (-1, []);
 
-    public LevelScripts(IScriptChecker checker, IScriptFormat format, IFlowScheduler scheduler, IFlowGridFactory grids, IFlowStages stages, IMachines? machines = null, IVirtualFileSystem? project = null,
+    public LevelScripts(IScriptChecker checker, IScriptFormat format, ICoreScheduler scheduler, ICellGridFactory grids, IPlayStages stages, IMachines? machines = null, IVirtualFileSystem? project = null,
         IConfigurationManager? configuration = null)
     {
         _scripts = new ScriptFinder(checker, format, project, configuration);
@@ -95,7 +95,7 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
         return found;
     }
 
-    public IReadOnlyList<FlowProblem> Check(string path, PropertyMap settings)
+    public IReadOnlyList<ScriptProblem> Check(string path, PropertyMap settings)
     {
         GivenSettings.Check(path, settings, _scripts.Load(path));
         return Rules(path).Problems;
@@ -185,7 +185,7 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
             }
             catch (LevelEditException exception)
             {
-                known = new Known(null, [new FlowProblem("", exception.Message, exception.Hint)], []);
+                known = new Known(null, [new ScriptProblem("", exception.Message, exception.Hint)], []);
             }
 
             _known.Scripts.Add(path, known);
@@ -194,7 +194,7 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
         return known;
     }
 
-    private sealed record Known(ScriptDocument? Document, IReadOnlyList<FlowProblem> Problems, HashSet<string> Hears);
+    private sealed record Known(ScriptDocument? Document, IReadOnlyList<ScriptProblem> Problems, HashSet<string> Hears);
 
     public void Tell(LevelDocument document, ScriptSignal signal, StableId? to = null)
     {
@@ -258,7 +258,7 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
     /// <inheritdoc />
     public IDisposable StopUsing(IReadOnlyCollection<IModule> leaving, TimeSpan patience)
     {
-        if (leaving.Any(module => module is IFlowStages or IFlowGridFactory))
+        if (leaving.Any(module => module is IPlayStages or ICellGridFactory))
         {
             // Everything that plays stands on them. The level notices it in the next picture.
             Dispose();

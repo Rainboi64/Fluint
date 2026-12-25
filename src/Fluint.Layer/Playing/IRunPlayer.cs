@@ -1,5 +1,5 @@
 //
-// IFlowPlayer.cs
+// IRunPlayer.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -15,11 +15,11 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.Mathematics;
 
-namespace Fluint.Layer.Flows;
+namespace Fluint.Layer.Playing;
 
 /// <summary>
 ///     Plays something on a level: its thread, its pace, pausing, stopping in the middle, showing what happens, and the one undo
-///     step at the end. What is played is an <see cref="IFlowSource" />.
+///     step at the end. What is played is an <see cref="IPlaySource" />.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -30,7 +30,7 @@ namespace Fluint.Layer.Flows;
 ///         left it, and the status says so.
 ///     </para>
 ///     <para>
-///         <b>Several at once.</b> Any number of runs can play on a level, also the same script twice. They have names, see <see cref="FlowTarget" />. All of
+///         <b>Several at once.</b> Any number of runs can play on a level, also the same script twice. They have names, see <see cref="RunTarget" />. All of
 ///         them live in the same world and on the same clock. In a moment in which several of them do something, all see how it was before, and what they
 ///         changed is carried out in the order in which they were started. When two change the same thing, the later one counts. What each has done stays
 ///         apart: every one becomes its own undo step, and one that is stopped and taken back leaves what the others did.
@@ -43,41 +43,41 @@ namespace Fluint.Layer.Flows;
 ///     <para>After a run ended, its status stays as long as others go on, and until the next start after that.</para>
 /// </remarks>
 [Initialization(InitializationMethod.Singleton)]
-public interface IFlowPlayer : IModule
+public interface IRunPlayer : IModule
 {
     /// <param name="session">Who starts it.</param>
     /// <param name="start">How.</param>
     /// <param name="source">What to play.</param>
     /// <exception cref="LevelEditException">It has errors, or another run has the name.</exception>
-    FlowStatus Start(LevelSession session, FlowStart start, IFlowSource source);
+    RunStatus Start(LevelSession session, RunStart start, IPlaySource source);
 
     /// <summary>What a run plays, or null when there is none.</summary>
-    IFlowSource? SourceOf(FlowTarget run);
+    IPlaySource? SourceOf(RunTarget run);
 
     /// <summary>Runs some ticks and pauses. Returns at once; see <see cref="Wait" />.</summary>
-    FlowStatus Step(FlowTarget run, int ticks);
+    RunStatus Step(RunTarget run, int ticks);
 
-    FlowStatus Pause(FlowTarget run);
+    RunStatus Pause(RunTarget run);
 
     /// <param name="run">Which run.</param>
-    /// <param name="speed">Another speed, or null to keep it. See <see cref="FlowStart.Speed" />.</param>
-    FlowStatus Play(FlowTarget run, double? speed = null);
+    /// <param name="speed">Another speed, or null to keep it. See <see cref="RunStart.Speed" />.</param>
+    RunStatus Play(RunTarget run, double? speed = null);
 
     /// <summary>Ends the run. Works within a moment, also when a box hangs.</summary>
     /// <param name="run">Which run.</param>
     /// <param name="keep">False puts the level back to how it was before.</param>
-    FlowStatus Stop(FlowTarget run, bool keep = true);
+    RunStatus Stop(RunTarget run, bool keep = true);
 
     /// <summary>Tells runs that something has happened. Their events for it happen in the next moment, see <see cref="ScriptWhen.Signal" />.</summary>
     /// <param name="runs">Which ones. Without a name, all that go on.</param>
     /// <param name="signal">What has happened.</param>
     /// <returns>How many of them listen to anything.</returns>
-    int Tell(FlowTarget runs, ScriptSignal signal);
+    int Tell(RunTarget runs, ScriptSignal signal);
 
     /// <summary>Gives the run new rules, from the next tick on.</summary>
     /// <param name="run">Which run.</param>
     /// <param name="read">Gets the new ones. When it throws a <see cref="LevelEditException" />, that is what is wrong with them.</param>
-    FlowStatus Change(FlowTarget run, Func<IFlowSource> read);
+    RunStatus Change(RunTarget run, Func<IPlaySource> read);
 
     /// <summary>
     ///     Puts the level back to how it was before the run and starts again with the rules of now. A run that
@@ -85,43 +85,43 @@ public interface IFlowPlayer : IModule
     /// </summary>
     /// <param name="target">Which run.</param>
     /// <param name="seed">Another seed, or null for the same one.</param>
-    FlowStatus Restart(FlowTarget run, long? seed = null);
+    RunStatus Restart(RunTarget run, long? seed = null);
 
     /// <summary>How a run is doing, or null when there is none.</summary>
-    FlowStatus? GetStatus(FlowTarget run);
+    RunStatus? GetStatus(RunTarget run);
 
     /// <summary>All runs of a level in the order in which they were started, which is also the order in which their changes count. Those that have ended are in it until the next start.</summary>
-    IReadOnlyList<FlowStatus> GetAll(FlowTarget runs);
+    IReadOnlyList<RunStatus> GetAll(RunTarget runs);
 
     /// <summary>Does the same to all of them in one go: nothing moves in between, so those that go on together stay together.</summary>
     /// <param name="runs">Which level, and only which kind.</param>
     /// <param name="action">For example <see cref="Play" />. It is called for one after the other.</param>
     /// <param name="withEnded">Whether also for those that have ended.</param>
-    IReadOnlyList<FlowStatus> All(FlowTarget runs, Func<FlowTarget, FlowStatus> action, bool withEnded = false);
+    IReadOnlyList<RunStatus> All(RunTarget runs, Func<RunTarget, RunStatus> action, bool withEnded = false);
 
     /// <summary>Waits until the run is paused or has ended, but not longer than this. Not for the main thread.</summary>
-    FlowStatus Wait(FlowTarget run, TimeSpan patience);
+    RunStatus Wait(RunTarget run, TimeSpan patience);
 
-    /// <summary>A copy of a layer of the grid of a run that is paused or ended: a value for each cell, in the order of <see cref="FlowGridInfo" />.</summary>
-    double[] ReadGrid(FlowTarget run, string layer);
+    /// <summary>A copy of a layer of the grid of a run that is paused or ended: a value for each cell, in the order of <see cref="CellGridInfo" />.</summary>
+    double[] ReadGrid(RunTarget run, string layer);
 
     /// <summary>Ends all runs of an engine that goes away, keeps what they have made, and forgets them.</summary>
-    /// <param name="owner">See <see cref="IFlowSource.Owner" />.</param>
+    /// <param name="owner">See <see cref="IPlaySource.Owner" />.</param>
     void End(IModule owner);
 }
 
 /// <summary>Which run is meant.</summary>
 /// <param name="Level">On which level.</param>
 /// <param name="Name">
-///     See <see cref="FlowStart.Name" />. Null means the only one that is going on, or the last one when all have ended. When there are several, that is an
+///     See <see cref="RunStart.Name" />. Null means the only one that is going on, or the last one when all have ended. When there are several, that is an
 ///     error which names them.
 /// </param>
-/// <param name="Kind">Only those of this <see cref="IFlowSource.Kind" />, or null for all.</param>
-public readonly record struct FlowTarget(LevelDocument Level, string? Name = null, string? Kind = null)
+/// <param name="Kind">Only those of this <see cref="IPlaySource.Kind" />, or null for all.</param>
+public readonly record struct RunTarget(LevelDocument Level, string? Name = null, string? Kind = null)
 {
-    public static implicit operator FlowTarget(LevelDocument level)
+    public static implicit operator RunTarget(LevelDocument level)
     {
-        return new FlowTarget(level);
+        return new RunTarget(level);
     }
 }
 
@@ -129,7 +129,7 @@ public readonly record struct FlowTarget(LevelDocument Level, string? Name = nul
 ///     Something that can be played, as it was read: the document and the others inside of it. It never changes, and it holds
 ///     nothing of the modules whose boxes are in it, so it stays when they are replaced.
 /// </summary>
-public interface IFlowSource
+public interface IPlaySource
 {
     /// <summary>The word for it in messages, which is also the beginning of its commands: <c>script</c>.</summary>
     string Kind
@@ -154,7 +154,7 @@ public interface IFlowSource
         get;
     }
 
-    FlowGridInfo? Grid
+    CellGridInfo? Grid
     {
         get;
     }
@@ -172,31 +172,31 @@ public interface IFlowSource
     /// <param name="limits">What it may use.</param>
     /// <param name="problems">Everything that is wrong with it.</param>
     /// <returns>Null when there is an error.</returns>
-    IFlowProgram? Prepare(FlowLimits limits, out IReadOnlyList<FlowProblem> problems);
+    IPlayProgram? Prepare(RunLimits limits, out IReadOnlyList<ScriptProblem> problems);
 
     /// <summary>The same from its files as they are now. When it is not saved, only those inside of it are read again.</summary>
     /// <exception cref="LevelEditException">A file cannot be read.</exception>
-    IFlowSource Reload();
+    IPlaySource Reload();
 
-    IFlowSimulation Simulate(FlowSimulationStart start);
+    IPlaySimulation Simulate(SimulationStart start);
 }
 
-/// <summary>What <see cref="IFlowSource.Prepare" /> made. It may hold code of modules, so it is let go when one is replaced.</summary>
-public interface IFlowProgram;
+/// <summary>What <see cref="IPlaySource.Prepare" /> made. It may hold code of modules, so it is let go when one is replaced.</summary>
+public interface IPlayProgram;
 
 /// <param name="World">The objects.</param>
 /// <param name="Grid">The cells, or null.</param>
 /// <param name="Seed">The start of all chance.</param>
-/// <param name="Settings">See <see cref="FlowStart.Settings" />.</param>
+/// <param name="Settings">See <see cref="RunStart.Settings" />.</param>
 /// <param name="Limits">What it may use.</param>
 /// <param name="Cores">How many cores it may use. They never change the result.</param>
 /// <param name="Stopping">Set when it has to end in the middle.</param>
-public sealed record FlowSimulationStart(IFlowWorld World, IFlowGridStore? Grid, ulong Seed, PropertyMap Settings, FlowLimits Limits, int Cores, CancellationToken Stopping);
+public sealed record SimulationStart(IPlayWorld World, ICellGridStore? Grid, ulong Seed, PropertyMap Settings, RunLimits Limits, int Cores, CancellationToken Stopping);
 
 /// <summary>Something in motion: how one moment follows from the one before. Used by one thread at a time.</summary>
-public interface IFlowSimulation
+public interface IPlaySimulation
 {
-    IFlowGridStore? Grid
+    ICellGridStore? Grid
     {
         get;
         set;
@@ -208,7 +208,7 @@ public interface IFlowSimulation
         get;
     }
 
-    /// <summary>The next moment in which something happens, as in <see cref="FlowTime" />, or null when nothing ever will.</summary>
+    /// <summary>The next moment in which something happens, as in <see cref="PlayTime" />, or null when nothing ever will.</summary>
     long? Next
     {
         get;
@@ -239,7 +239,7 @@ public interface IFlowSimulation
 
     /// <summary>Goes on by other rules. Everything that belongs to the run stays.</summary>
     /// <param name="program">The new ones, or null to let go of the old ones for a while.</param>
-    void Use(IFlowProgram? program);
+    void Use(IPlayProgram? program);
 
     /// <summary>
     ///     Calculates the next moment from how everything is. Nobody else can see anything of it yet, because others may be calculating the same moment.
@@ -273,20 +273,20 @@ public interface IFlowSimulation
 
     string Fingerprint();
 
-    IReadOnlyList<FlowBoxStatus> Boxes()
+    IReadOnlyList<BoxStatus> Boxes()
     {
         return [];
     }
 
     /// <param name="isStill">Whether nothing is being calculated, so that everything can be looked at.</param>
-    IReadOnlyList<FlowVariableStatus> Variables(bool isStill)
+    IReadOnlyList<VariableStatus> Variables(bool isStill)
     {
         return [];
     }
 }
 
-/// <summary>A simulation that grows a living thing. It is over when <see cref="IFlowSimulation.Next" /> is null.</summary>
-public interface IFlowGrowing : IFlowSimulation
+/// <summary>A simulation that grows a living thing. It is over when <see cref="IPlaySimulation.Next" /> is null.</summary>
+public interface IGrowingSimulation : IPlaySimulation
 {
     /// <summary>What has grown, in an order that does not depend on the number of cores.</summary>
     IReadOnlyList<GrownPiece> Pieces
@@ -314,7 +314,7 @@ public interface IFlowGrowing : IFlowSimulation
 public readonly record struct GrownPiece(string Box, SpaceForm Form, string Prefab, string Material);
 
 /// <summary>The objects of a level while something plays. Everybody reads them at once; they change between two moments.</summary>
-public interface IFlowWorld
+public interface IPlayWorld
 {
     /// <summary>The number of objects there are.</summary>
     int Alive
@@ -322,7 +322,7 @@ public interface IFlowWorld
         get;
     }
 
-    FlowObject? Find(int id);
+    WorldObject? Find(int id);
 
     /// <summary>The number of an object by its name, or -1.</summary>
     int Find(string name);
@@ -340,8 +340,8 @@ public interface IFlowWorld
     /// <param name="seed">Decides when two want something different.</param>
     /// <param name="mostMade">How many made objects there may be.</param>
     /// <returns>Carries it out.</returns>
-    /// <exception cref="FlowException">There would be too many.</exception>
-    Action Decide(IReadOnlyList<FlowRequest> requests, ulong seed, int mostMade);
+    /// <exception cref="ScriptException">There would be too many.</exception>
+    Action Decide(IReadOnlyList<WorldRequest> requests, ulong seed, int mostMade);
 
     /// <summary>The number of the object that a request of the last <see cref="Decide" /> has made, once it was carried out. -1 when it has made none.</summary>
     /// <param name="request">Its place in the list.</param>
@@ -351,7 +351,7 @@ public interface IFlowWorld
     ulong AddTo(ulong print);
 }
 
-public enum FlowRequestKind
+public enum WorldRequestKind
 {
     Move,
     Remove,
@@ -374,8 +374,8 @@ public enum FlowRequestKind
 /// <param name="Number">The property.</param>
 /// <param name="Shape">What to place.</param>
 /// <param name="Shapes">What to show.</param>
-public readonly record struct FlowRequest(FlowRequestKind Kind, string Box, int Block = 0, FlowPose Pose = default, bool NeedsRoom = false,
-    string Text = "", double Number = 0, FlowShape Shape = default, IReadOnlyList<FlowShape>? Shapes = null)
+public readonly record struct WorldRequest(WorldRequestKind Kind, string Box, int Block = 0, UprightPose Pose = default, bool NeedsRoom = false,
+    string Text = "", double Number = 0, WorldShape Shape = default, IReadOnlyList<WorldShape>? Shapes = null)
 {
     /// <summary>For a move that can also tilt: how it is turned in the end. Null keeps the tilt and only looks at the direction.</summary>
     public Quaternion? Turn
@@ -397,10 +397,10 @@ public readonly record struct FlowRequest(FlowRequestKind Kind, string Box, int 
 /// <param name="Type">Its type.</param>
 /// <param name="Value">What it has now, as JSON. For one that every cell has, how many cells have something else than nothing.</param>
 /// <param name="IsPerCell">Whether every cell has its own.</param>
-public sealed record FlowVariableStatus(string Name, string Type, string Value, bool IsPerCell = false);
+public sealed record VariableStatus(string Name, string Type, string Value, bool IsPerCell = false);
 
 /// <summary>What a living thing grows on, as boxes ask for it. It remembers every question, because a new answer means that it has to grow again.</summary>
-public sealed class FlowSurface(ISurface? surface, CancellationToken stopping)
+public sealed class GrowthSurface(ISurface? surface, CancellationToken stopping)
 {
     // By the exact numbers of the question, from all threads.
     private readonly ConcurrentDictionary<(float, float, float, float, float, float), SurfaceQuestion> _asked = [];

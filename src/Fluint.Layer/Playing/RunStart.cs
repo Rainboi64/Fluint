@@ -1,5 +1,5 @@
 //
-// FlowStart.cs
+// RunStart.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -8,10 +8,10 @@
 
 using Fluint.Layer.Levels;
 
-namespace Fluint.Layer.Flows;
+namespace Fluint.Layer.Playing;
 
 /// <summary>What to run and how.</summary>
-public sealed record FlowStart
+public sealed record RunStart
 {
     /// <summary>The script, as a path in the project. Its name is also the name of the undo step.</summary>
     public required string Path
@@ -77,7 +77,7 @@ public sealed record FlowStart
     }
 
     /// <summary>What the run may use. Null for the setting of the person.</summary>
-    public FlowLimits? Limits
+    public RunLimits? Limits
     {
         get;
         init;

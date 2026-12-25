@@ -8,7 +8,7 @@
 
 using System;
 
-namespace Fluint.Layer.Flows;
+namespace Fluint.Layer.Playing;
 
 /// <summary>Cells of a grid, many at once: which ones, and a value for each.</summary>
 /// <remarks>The numbers are kept as columns and not as one object per cell, so there is one call for thousands of cells.</remarks>
@@ -104,7 +104,7 @@ public sealed class CellWrites(string name, int limit)
     {
         if (Count >= limit)
         {
-            throw new FlowException(name, $"\"{name}\" is set in more than {limit} cells at once.", FlowLimits.Hint);
+            throw new ScriptException(name, $"\"{name}\" is set in more than {limit} cells at once.", RunLimits.Hint);
         }
 
         var size = (int)Math.Min(Math.Max(Smallest, 2L * Count), limit);

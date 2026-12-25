@@ -6,11 +6,11 @@
 
 using System.Diagnostics;
 using System.Text;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Graphics.Common;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Scripts.Tests;
 
@@ -58,7 +58,7 @@ internal static class Surfaces
         var isWrong = false;
         foreach (var (name, text) in SurfaceCases.All.Concat(samples))
         {
-            var script = lab.Get<IScriptChecker>().Check("materials/test.script", lab.Get<IScriptFormat>().Read("materials/test.script", Encoding.UTF8.GetBytes(text)), path => throw new InvalidOperationException(path), FlowLimits.For(null, null), out var problems)
+            var script = lab.Get<IScriptChecker>().Check("materials/test.script", lab.Get<IScriptFormat>().Read("materials/test.script", Encoding.UTF8.GetBytes(text)), path => throw new InvalidOperationException(path), RunLimits.For(null, null), out var problems)
                          ?? throw new InvalidOperationException($"{name}: {string.Join(' ', problems)}");
             var shader = lab.Get<IScriptShaders>().Compile(script, out problems) ?? throw new InvalidOperationException($"{name}: {string.Join(' ', problems)}");
             var points = new ScriptPoint[Side * Side];
