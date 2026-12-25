@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using Fluint.Layer.Scripts;
@@ -13,12 +14,15 @@ using Fluint.Layer.Scripts;
 namespace Fluint.Scripts.Engine;
 
 /// <summary>Between somebody who looks at a run and its thread: what to look at goes one way, what was seen goes the other.</summary>
-/// <remarks>Whoever looks asks again on every frame. Nobody has to say that they stopped: without a question nothing is written down.</remarks>
+/// <remarks>Whoever looks asks again on every frame. Nobody has to say that they stopped: a second after the last question nothing is written down any more. Until then it is every moment, so that what is shown after a pause is the last one.</remarks>
 internal sealed class ScriptTracer
 {
+    private static readonly TimeSpan Lasts = TimeSpan.FromSeconds(1);
+
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Steps> _seen = new(StringComparer.Ordinal);
-    private bool _isAsked;
+    private TimeSpan? _asked;
     private ScriptTrace? _trace;
     private ScriptWatch? _watch;
 
@@ -38,7 +42,7 @@ internal sealed class ScriptTracer
                 _watch = watch;
             }
 
-            _isAsked = true;
+            _asked = _clock.Elapsed;
             return _trace;
         }
     }
@@ -48,9 +52,7 @@ internal sealed class ScriptTracer
     {
         lock (_gate)
         {
-            var watch = _isAsked ? _watch : null;
-            _isAsked = false;
-            return watch;
+            return _asked is { } asked && _clock.Elapsed - asked < Lasts ? _watch : null;
         }
     }
 

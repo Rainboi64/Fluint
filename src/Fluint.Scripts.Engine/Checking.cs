@@ -87,7 +87,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
     public Dictionary<string, ScriptBoxPins> Pins()
     {
         var pins = new Dictionary<string, ScriptBoxPins>(StringComparer.Ordinal);
-        if (!_units.TryGetValue(path, out var unit))
+        if (!_units.TryGetValue(path, out var unit) || unit == null)
         {
             return pins;
         }
@@ -332,7 +332,9 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         }
 
         unit.IsLookedAt = true;
-        foreach (var box in unit.Script.Boxes)
+        // Only the functions of another script are used. What it does by itself has nothing to do with this one.
+        var boxes = unit.Script.Boxes.Where(box => unit.Prefix.Length == 0 || box.In.Length > 0).ToList();
+        foreach (var box in boxes)
         {
             var one = new BoxState(unit, box);
             if (box.In.Length > 0 && unit.Script.Functions.All(function => function.Name != box.In))
@@ -344,7 +346,7 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
             Recognize(one);
         }
 
-        _boxes += unit.Script.Boxes.Length;
+        _boxes += boxes.Count;
         foreach (var box in unit.Groups.Values.SelectMany(group => group.Values).ToList())
         {
             FindWires(box);
