@@ -52,7 +52,8 @@ internal static class PlainRepeats
     }
 
     /// <summary>Makes a copy of the first for each of the others. The repeat becomes a group with all of them.</summary>
-    public static void Convert(IEditContext context, Entity repeat)
+    /// <returns>For each of the others what of it has a place of its own.</returns>
+    public static IReadOnlyList<IReadOnlyList<Entity>> Convert(IEditContext context, Entity repeat)
     {
         var (document, registry) = (context.Document, context.Document.Registry);
         registry.TryGet<Repeat>(repeat, out var numbers);
@@ -72,6 +73,7 @@ internal static class PlainRepeats
         }
 
         var names = new NewNames(document);
+        var made = new List<IReadOnlyList<Entity>>();
         foreach (var place in places)
         {
             var ids = new Dictionary<StableId, StableId>();
@@ -87,6 +89,7 @@ internal static class PlainRepeats
             }
 
             var movable = copies.Where(copy => document.KindOf(copy) != LevelObjectKind.Group && (registry.Has<Pose>(copy) || !registry.Has<ByHand>(copy))).ToList();
+            made.Add(movable);
             if (isMirror)
             {
                 // Blocks exactly as they were shown: which way an image lies in a mirror is a choice.
@@ -109,6 +112,7 @@ internal static class PlainRepeats
 
         context.Remove<Repeat>(repeat);
         context.Remove<Pose>(repeat);
+        return made;
     }
 
     private static void CheckRoom(LevelDocument document, string name, long count)

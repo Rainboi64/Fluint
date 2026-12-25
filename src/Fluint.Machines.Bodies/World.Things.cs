@@ -183,9 +183,15 @@ internal sealed partial class World
             _gone = _motion.Replaced();
             foreach (var entity in before.Except(_gone).Concat(_gone.Except(before)).ToList())
             {
+                var copies = changed.Count;
+                changed.UnionWith(_motion.CopiesOf(entity));
                 if (_motion.PartOf(entity) is { } part)
                 {
                     changed.Add(part);
+                }
+                else if (changed.Count > copies)
+                {
+                    // Each of a repeat falls by itself.
                 }
                 else if (_gone.Contains(entity))
                 {

@@ -85,9 +85,22 @@ internal sealed class SceneModel
             // While a machine runs, its parts are drawn where they are now. A texture stays on them as it is at rest.
             var moving = document.Motion.PartOf(entity);
             var bounds = document.BoundsOf(entity);
+            var copies = document.Motion.CopiesOf(entity).Any() ? document.Repeats.Of(entity) : null;
             scene.Bounds = LevelBounds.Union(scene.Bounds, moving != null && bounds is { } box ? LevelBounds.Around(box.Corners().Select(corner => moving.Motion.Moved(corner).ToVector3())) : bounds);
-            foreach (var piece in document.PiecesOf(entity))
+            var number = 0;
+            foreach (var piece in document.PiecesOf(entity, copies != null))
             {
+                if (copies != null)
+                {
+                    moving = document.Motion.PartOfCopy(entity, copies.PlaceOfPiece(number++));
+                    if (piece.IsHidden)
+                    {
+                        continue;
+                    }
+
+                    scene.Bounds = piece.Bounds() is { } around ? LevelBounds.Union(scene.Bounds, LevelBounds.Around(around.Corners().Select(corner => moving?.Motion.Moved(corner).ToVector3() ?? corner))) : scene.Bounds;
+                }
+
                 Add(piece, moving?.Motion.Moved(piece.Pose) ?? piece.Pose, () => OwnerOf(entity));
             }
         }

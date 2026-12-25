@@ -356,6 +356,11 @@ internal sealed partial class PlayStage : IPlayStage
 
         foreach (var part in _document.Motion.Parts)
         {
+            if (part.Copy != null)
+            {
+                continue; // Scripts know a repeat as one thing, which is where it is in the level.
+            }
+
             var with = -1;
             foreach (var entity in part.Objects)
             {

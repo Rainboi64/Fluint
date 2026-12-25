@@ -383,11 +383,10 @@ public sealed class MapScene(ISolidTriangulator triangulator)
                 _waiting.Add(known.Shape);
             }
 
-            var part = motion.PartOf(of.Entity);
             all ??= [];
             for (var i = 0; i < known.Items.Length; i++)
             {
-                var (item, place) = (known.Items[i], content.Places[i]);
+                var (item, place, part) = (known.Items[i], content.Places[i], motion.PartOfCopy(of.Entity, i));
                 item.UpdateMoving(known.Shape.IsCompleted ? known.Shape.Result : item.Shape ?? SceneShape.Nothing, null, part?.Motion.Moved(place) ?? place, LevelObjectKind.Repeat);
                 if (part != null)
                 {

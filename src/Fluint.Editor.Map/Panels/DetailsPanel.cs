@@ -395,7 +395,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         }
 
         // What is in a copy belongs to its prefab, and what has grown to its script.
-        var solids = (things?.Objects ?? []).Where(item => item.Kind is not (LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece) && item.Class == null && item.HasGeometry).ToList();
+        var solids = (things?.Objects ?? []).Where(item => item.Kind is not (LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece or LevelObjectKind.Repeat) && item.Class == null && item.HasGeometry).ToList();
         if (solids.Count > 0)
         {
             DrawMaterial(ui, map, key, solids.SelectMany(item => item.Materials).Distinct().Take(2).ToList());

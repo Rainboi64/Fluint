@@ -34,6 +34,16 @@ public enum MotionState
 /// <param name="IsLoose">It falls and collides, see <see cref="Loose" />. Otherwise joints move it.</param>
 public sealed record MovingPart(StableId Id, IReadOnlyList<Entity> Objects, bool IsLoose = false)
 {
+    /// <summary>
+    ///     One of the others that a <see cref="Repeat" /> shows, when each falls by itself: which of its <see cref="RepeatContent.Places" />. <see cref="Objects" /> is
+    ///     the repeat then, and <see cref="Id" /> is of nothing in the level. Null for everything else.
+    /// </summary>
+    public int? Copy
+    {
+        get;
+        init;
+    }
+
     /// <summary>From where it is in the level to where it is now.</summary>
     public RigidMotion Motion
     {
@@ -191,6 +201,9 @@ public sealed class LevelMotion
 
     private readonly HashSet<Entity> _covered = [];
     private readonly Dictionary<Entity, MovingPart> _partOf = [];
+
+    // Those of a repeat that move by themselves, by their place in it.
+    private readonly Dictionary<Entity, MovingPart?[]> _copies = [];
     private readonly SortedDictionary<int, StageThing> _things = [];
     private readonly Dictionary<string, LevelField> _fields = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _values = new(StringComparer.Ordinal);
@@ -341,7 +354,21 @@ public sealed class LevelMotion
         return replaced;
     }
 
-    /// <summary>The part that an object moves with, or null.</summary>
+    /// <summary>The part that one of the others of a repeat moves with, or null.</summary>
+    /// <param name="repeat">The repeat.</param>
+    /// <param name="copy">Which of its <see cref="RepeatContent.Places" />.</param>
+    public MovingPart? PartOfCopy(Entity repeat, int copy)
+    {
+        return _copies.TryGetValue(repeat, out var parts) ? parts.ElementAtOrDefault(copy) : PartOf(repeat);
+    }
+
+    /// <summary>Those of the others of a repeat that move by themselves. Empty when they do not, or move together.</summary>
+    public IEnumerable<MovingPart> CopiesOf(Entity repeat)
+    {
+        return _copies.GetValueOrDefault(repeat)?.OfType<MovingPart>() ?? [];
+    }
+
+    /// <summary>The part that an object moves with, or null. For a repeat whose copies move by themselves it is null.</summary>
     public MovingPart? PartOf(Entity entity)
     {
         return _partOf.GetValueOrDefault(entity);
@@ -357,7 +384,16 @@ public sealed class LevelMotion
     public void Begin(IReadOnlyList<MovingPart> parts)
     {
         Clear();
-        foreach (var part in parts)
+        foreach (var copies in parts.Where(part => part.Copy != null).GroupBy(part => part.Objects[0]))
+        {
+            var known = _copies[copies.Key] = new MovingPart?[copies.Max(part => part.Copy!.Value) + 1];
+            foreach (var part in copies)
+            {
+                known[part.Copy!.Value] = part;
+            }
+        }
+
+        foreach (var part in parts.Where(part => part.Copy == null))
         {
             foreach (var entity in part.Objects)
             {
@@ -413,6 +449,7 @@ public sealed class LevelMotion
     private void Clear()
     {
         _partOf.Clear();
+        _copies.Clear();
         _covered.Clear();
         _things.Clear();
         _fields.Clear();

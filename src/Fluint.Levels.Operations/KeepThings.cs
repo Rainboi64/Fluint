@@ -68,7 +68,8 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
         }
 
         CheckRoom(document, changes);
-        foreach (var part in loose.Where(part => part.Motion != RigidMotion.None))
+        MakeRepeatsPlain(context, loose, changes);
+        foreach (var part in loose.Where(part => part.Motion != RigidMotion.None && part.Copy == null))
         {
             context.MoveWithTextures([.. part.Objects.Where(entity => document.Registry.TryGetEntity(document.IdOf(entity), out _) && !replaced.Contains(entity))], part.Motion.Moved, part.Motion.Moved);
         }
@@ -83,6 +84,64 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
         if (changes.Where(change => change is { IsOtherInside: true }).Select(change => change.Name).ToList() is { Count: > 0 } others)
         {
             context.Warn($"In {Some(others)} scripts have moved or changed single parts. A copy is always as its prefab says, so those parts are at rest again. detach_copy, before the level plays, makes normal objects of a copy, and those are kept with all parts.");
+        }
+    }
+
+    // The others of a repeat follow the first. When only some of them have moved that would not be what is seen now, so they become normal objects.
+    private static void MakeRepeatsPlain(IEditContext context, IReadOnlyList<MovingPart> loose, IReadOnlyList<StageChange> changes)
+    {
+        var document = context.Document;
+        if (!document.Repeats.HasAny)
+        {
+            return;
+        }
+
+        var together = new Dictionary<Entity, MovingPart>();
+        var moved = new List<(Entity Entity, bool IsCopy)>();
+        foreach (var part in loose.Where(part => part.Motion != RigidMotion.None))
+        {
+            moved.AddRange(part.Objects.Select(entity => (entity, part.Copy != null)));
+            foreach (var entity in part.Copy == null ? part.Objects : [])
+            {
+                together[entity] = part;
+            }
+        }
+
+        moved.AddRange(changes.Where(change => change.Of != null).Select(change => (change.Of!.Value, false)));
+        var found = new List<Entity>();
+        foreach (var (entity, isCopy) in moved)
+        {
+            // The outermost first: each of its others gets the inner ones as they are, and then the inner one of the first is made plain.
+            for (var repeat = isCopy ? entity : document.Repeats.Around(entity); repeat is { } around; repeat = document.Repeats.Around(around))
+            {
+                if (!(together.TryGetValue(entity, out var part) && together.GetValueOrDefault(around) == part) && !found.Contains(around) && document.Repeats.Of(around) is { Places.Length: > 0 })
+                {
+                    found.Add(around);
+                }
+            }
+        }
+
+        foreach (var repeat in found.OrderBy(repeat => Depth(document, repeat)))
+        {
+            var name = document.NameOf(repeat);
+            var others = PlainRepeats.Convert(context, repeat);
+            foreach (var part in loose.Where(part => part.Copy != null && part.Objects[0] == repeat && part.Motion != RigidMotion.None))
+            {
+                context.MoveWithTextures(others[part.Copy!.Value], part.Motion.Moved, part.Motion.Moved);
+            }
+
+            context.Warn($"{name} is no repeat any more but a group of normal objects, because they have not all moved in the same way.");
+        }
+
+        static int Depth(LevelDocument document, Entity entity)
+        {
+            var depth = 0;
+            for (var group = document.GroupOf(entity); group is { } around && depth < 64; group = document.GroupOf(around))
+            {
+                depth++;
+            }
+
+            return depth;
         }
     }
 
