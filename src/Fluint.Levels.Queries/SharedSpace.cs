@@ -5,7 +5,7 @@
 //
 
 using System;
-using System.Collections.Generic;
+using System.Buffers;
 using Fluint.Layer.Levels.Geometry;
 
 namespace Fluint.Levels.Queries;
@@ -29,19 +29,29 @@ internal static class SharedSpace
 
     private const double SamePlane = 1e-10;
 
-    public static double Volume(IReadOnlyList<Triangle> first, IReadOnlyList<Triangle> second)
+    public static double Volume(ReadOnlySpan<Triangle> first, ReadOnlySpan<Triangle> second)
     {
         var (a, b) = (new Extent(first), new Extent(second));
         var ground = Math.Max(a.Ground, b.Ground);
-        var (tops, others) = (Tops(first, a.Ground, ground, b), Tops(second, b.Ground, ground, a));
-        if (tops.Length == 0 || others.Length == 0)
+        // Borrowed, because a machine that is checked asks thousands of times, and new memory each time would stop the whole program now and then.
+        var (tops, others, reach) = (ArrayPool<Top>.Shared.Rent(first.Length), ArrayPool<Top>.Shared.Rent(second.Length), ArrayPool<double>.Shared.Rent(second.Length));
+        try
         {
-            return 0;
+            var count = Tops(second, b.Ground, ground, a, others);
+            return count == 0 ? 0 : Volume(tops.AsSpan(0, Tops(first, a.Ground, ground, b, tops)), others.AsSpan(0, count), reach.AsSpan(0, count), ground);
         }
+        finally
+        {
+            ArrayPool<Top>.Shared.Return(tops);
+            ArrayPool<Top>.Shared.Return(others);
+            ArrayPool<double>.Shared.Return(reach);
+        }
+    }
 
+    private static double Volume(ReadOnlySpan<Top> tops, Span<Top> others, Span<double> reach, double ground)
+    {
         // From west to east. No triangle before the first one that reaches as far as a column in question can be above it.
-        Array.Sort(others, static (one, other) => one.MinX.CompareTo(other.MinX));
-        var reach = new double[others.Length];
+        others.Sort(static (one, other) => one.MinX.CompareTo(other.MinX));
         var farthest = double.NegativeInfinity;
         for (var i = 0; i < others.Length; i++)
         {
@@ -49,7 +59,7 @@ internal static class SharedSpace
         }
 
         var total = 0.0;
-        foreach (ref readonly var top in tops.AsSpan())
+        foreach (ref readonly var top in tops)
         {
             for (var i = FirstAbove(reach, top.MinX); i < others.Length && others[i].MinX < top.MaxX; i++)
             {
@@ -65,7 +75,7 @@ internal static class SharedSpace
         return Math.Abs(total);
     }
 
-    private static int FirstAbove(double[] reach, double x)
+    private static int FirstAbove(ReadOnlySpan<double> reach, double x)
     {
         var (from, to) = (0, reach.Length);
         while (from < to)
@@ -77,12 +87,11 @@ internal static class SharedSpace
         return from;
     }
 
-    private static Top[] Tops(IReadOnlyList<Triangle> triangles, double own, double ground, in Extent other)
+    private static int Tops(ReadOnlySpan<Triangle> triangles, double own, double ground, in Extent other, Span<Top> result)
     {
-        var result = new List<Top>(triangles.Count);
-        for (var i = 0; i < triangles.Count; i++)
+        var count = 0;
+        foreach (ref readonly var triangle in triangles)
         {
-            var triangle = triangles[i];
             var normal = triangle.AreaVector;
             if (Math.Abs(normal.Y) * (triangle.A.Y + triangle.B.Y + triangle.C.Y - 3 * own) < 1e-12)
             {
@@ -92,11 +101,11 @@ internal static class SharedSpace
             var top = new Top(triangle, normal);
             if (top.MaxY > ground && top.MinX < other.MaxX && other.MinX < top.MaxX && top.MinZ < other.MaxZ && other.MinZ < top.MaxZ)
             {
-                result.Add(top);
+                result[count++] = top;
             }
         }
 
-        return [.. result];
+        return count;
     }
 
     private static double Shared(in Top a, in Top b, double ground)
@@ -244,11 +253,11 @@ internal static class SharedSpace
         public readonly double MinZ = double.PositiveInfinity, MaxZ = double.NegativeInfinity;
         public readonly double Ground = double.PositiveInfinity;
 
-        public Extent(IReadOnlyList<Triangle> triangles)
+        public Extent(ReadOnlySpan<Triangle> triangles)
         {
-            for (var i = 0; i < triangles.Count; i++)
+            foreach (ref readonly var triangle in triangles)
             {
-                var (a, b, c, _) = triangles[i];
+                var (a, b, c, _) = triangle;
                 (MinX, MaxX) = (Math.Min(MinX, Math.Min(a.X, Math.Min(b.X, c.X))), Math.Max(MaxX, Math.Max(a.X, Math.Max(b.X, c.X))));
                 (MinZ, MaxZ) = (Math.Min(MinZ, Math.Min(a.Z, Math.Min(b.Z, c.Z))), Math.Max(MaxZ, Math.Max(a.Z, Math.Max(b.Z, c.Z))));
                 Ground = Math.Min(Ground, Math.Min(a.Y, Math.Min(b.Y, c.Y)));
