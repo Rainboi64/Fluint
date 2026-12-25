@@ -194,7 +194,7 @@ internal sealed class Offers(Board board, ILocalizationManager? texts)
 
     private static string Keys(string key, bool command = false)
     {
-        return !command ? key : OperatingSystem.IsMacOS() ? $"⌘{key}" : $"Ctrl+{key}";
+        return !command ? key : OperatingSystem.IsMacOS() ? $"Cmd+{key}" : $"Ctrl+{key}";
     }
 
     private string Text(string name, string english, params object[] parts)

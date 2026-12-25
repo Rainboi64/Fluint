@@ -105,7 +105,9 @@ public sealed class ScriptWindowTests : IDisposable
         Open();
         _lab.Click(_lab.On(LevelView.Perspective, new V3(5.5f, 0, 2.5f)));
         Assert.Equal((5, 2), ((int)_lab.Workspace.Selection.Place!.Value.X, (int)_lab.Workspace.Selection.Place!.Value.Z));
-        var watch = new ScriptWatch(null, new V3(5.5f, 0.5f, 2.5f));
+        // A run answers the last question, so this has to be the one that the panel asks.
+        Assert.True(Map.Document.Registry.TryGetEntity(Map.Session.Selection.Objects.Single(), out var floor));
+        var watch = new ScriptWatch(Map.Document.BoundsOf(floor), _lab.Workspace.Selection.Place!.Value);
         _lab.Panels.Press("script", "run.step");
         Patient.Until(() =>
         {
@@ -116,6 +118,23 @@ public sealed class ScriptWindowTests : IDisposable
         _lab.Frame(5);
         Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));
         _lab.Panels.Press("script", "run.stop");
+    }
+
+    [Fact]
+    public void ADrawingStaysInSightWhenAPanelTakesSomeOfItsSpace()
+    {
+        Open();
+        var before = View.Drawing!.Size.X;
+        Assert.Equal(Layer.Commands.CommandStatus.Success, _lab.Ask("panel-open", new { panel = "map.details" }).Status);
+        _lab.Frame(6);
+        Assert.True(View.Drawing.Size.X < before);
+        Assert.True(View.Drawing.ToScreen(new V2(0, 0)).X > 0);
+
+        // But not once the person looks at something.
+        View.Drawing.Center = new V2(100, 100);
+        _lab.Ask("panel-close", new { panel = "map.details" });
+        _lab.Frame(6);
+        Assert.Equal(new V2(100, 100), View.Drawing.Center);
     }
 
     [Fact]

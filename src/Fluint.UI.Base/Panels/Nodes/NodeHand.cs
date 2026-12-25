@@ -89,6 +89,7 @@ internal sealed class NodeHand(NodeSheet sheet, ILocalizationManager texts)
     private double _number;
     private Dictionary<string, Vector2> _places = [];
     private Vector2 _pointer;
+    private (Vector2 Center, float Scale, Vector2 Size)? _fitted;
     private bool _hasPointed;
     private Vector2 _pressedAt;
     private NodeHit _pressedOn = NodeHit.Nothing;
@@ -138,7 +139,8 @@ internal sealed class NodeHand(NodeSheet sheet, ILocalizationManager texts)
         _actions = [];
         var input = canvas.Input;
         view.Size = canvas.Size;
-        if (view.ShowsAll && canvas.Size is { X: > 40, Y: > 40 })
+        // Until the person looks somewhere, everything stays in sight, also when a panel beside it takes some of the space.
+        if ((view.ShowsAll || _fitted is { } fitted && fitted.Size != view.Size && (fitted.Center, fitted.Scale) == (view.Center, view.Scale) && _grip == Grip.None) && canvas.Size is { X: > 40, Y: > 40 })
         {
             ShowAll(view);
         }
@@ -231,6 +233,7 @@ internal sealed class NodeHand(NodeSheet sheet, ILocalizationManager texts)
         var size = to - from;
         view.Scale = Math.Clamp(Math.Min(space.X / size.X, space.Y / size.Y), NodeView.Smallest, 1);
         view.Center = (from + to) / 2;
+        _fitted = (view.Center, view.Scale, view.Size);
     }
 
     private bool IsStillThere()

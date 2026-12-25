@@ -10,6 +10,7 @@ using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI.Nodes;
 using Fluint.Layer.UI.Panels;
+using Fluint.Tests;
 using Xunit;
 
 namespace Fluint.Scripts.Tests;
@@ -451,7 +452,6 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
         output.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"300 boxes: a change with its check and its file {change.TotalMilliseconds / 20:0.0} ms, looking at it again {look.TotalMilliseconds / 20:0.000} ms, making the drawing {draw.TotalMilliseconds / 20:0.00} ms"));
 
-        // Many times what it takes, so that a busy computer does not fail it.
-        Assert.InRange((change + look + draw).TotalMilliseconds / 20, 0, 1000);
+        Measured.Under(1000, (change + look + draw).TotalMilliseconds / 20, "A change in a script with 300 boxes");
     }
 }

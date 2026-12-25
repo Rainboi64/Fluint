@@ -13,6 +13,7 @@ using Fluint.Layer.Commands;
 using Fluint.Layer.UI.Nodes;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.Values;
+using Fluint.Tests;
 using ImGuiNET;
 using Assert = Xunit.Assert;
 using Place = Fluint.Layer.Mathematics.Vector2;
@@ -295,6 +296,6 @@ public sealed class NodeEditorTests : IDisposable
         }
 
         Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"300 boxes, all in sight: {clock.Elapsed.TotalMilliseconds / 50:0.00} ms a frame"));
-        Assert.InRange(clock.ElapsedMilliseconds / 50, 0, 30);
+        Measured.Under(30, clock.Elapsed.TotalMilliseconds / 50, "300 boxes in sight");
     }
 }

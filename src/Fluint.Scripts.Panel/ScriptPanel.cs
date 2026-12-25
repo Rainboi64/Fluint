@@ -30,7 +30,7 @@ public sealed class ScriptPanel : IEditorPanel
 {
     public const string PanelId = "script";
 
-    private const float PartsWidth = 180;
+    private const float PartsWidth = 150;
 
     private readonly Board _board;
     private readonly Hand _hand;

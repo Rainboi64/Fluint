@@ -158,6 +158,14 @@ internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native 
 
     public void Fill(Vector2 from, Vector2 to, CanvasColor color, float opacity = 1, float rounding = 0)
     {
+        // ImGui rounds a rectangle a point less than it could, so a small round thing would look square.
+        var extent = to - from;
+        if (rounding > 0 && Math.Abs(extent.X - extent.Y) < 0.01f && rounding >= extent.X / 2 - 0.01f)
+        {
+            list.AddCircleFilled(Place((from + to) / 2), extent.X / 2, Color(color, opacity));
+            return;
+        }
+
         list.AddRectFilled(Place(from), Place(to), Color(color, opacity), rounding);
     }
 
