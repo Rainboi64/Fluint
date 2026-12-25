@@ -274,7 +274,7 @@ internal sealed class PlayStage : IFlowStage
         {
             foreach (var entity in part.Objects)
             {
-                if (_moving.TryGetValue(entity, out var own) && own == part)
+                if (_moving.TryGetValue(entity, out var own) && ReferenceEquals(own, part))
                 {
                     break; // It was moved from here.
                 }

@@ -17,6 +17,7 @@ using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
+using Fluint.Tests;
 using Xunit;
 
 namespace Fluint.Scripts.Tests;
@@ -530,6 +531,103 @@ public sealed class ObjectTests : IDisposable
         Assert.Equal(before, _host.State());
         Clock.Stop(Level);
         Assert.Empty(Level.Motion.Things);
+    }
+
+    // Counted in bytes: whoever follows something, or asks who wants to do something, has to note it somewhere.
+    [Fact]
+    public void ALevelWithoutScripts_PaysNothingForThem()
+    {
+        Assert.Equal(PlayAndStep(400), PlayAndStep(20));
+
+        long PlayAndStep(int count)
+        {
+            using var host = new ScriptHost();
+            var scripts = host.Packet.GetSingleton<ILevelScripts>();
+            host.Do($"[{string.Join(',', Enumerable.Range(0, count).Select(i => $$"""{"op":"create_box","name":"b{{i}}","min":[{{i * 3}},5,0],"max":[{{i * 3 + 1}},6,1]}"""))}]");
+            host.Do($$"""{"op":"set_loose","objects":[{{string.Join(',', Enumerable.Range(0, count).Select(i => $"\"b{i}\""))}}]}""");
+            host.Packet.GetSingleton<ILevelRunner>().RunTo(host.Level, 0.1);
+            Assert.Equal(count, host.Level.Motion.Parts.Count);
+            Assert.Equal(0, Measured.Bytes(() =>
+            {
+                for (var step = 13; step < 113; step++)
+                {
+                    scripts.Step(host.Level, step);
+                    scripts.Show(host.Level);
+                }
+            }));
+
+            // Nor does Play look at everything for them. The second time, because .NET needs a little itself the first time.
+            scripts.Begin(host.Level);
+            return Measured.Bytes(() => scripts.Begin(host.Level));
+        }
+    }
+
+    // Marks where the stone is when it hears something, and when that was.
+    private const string Mark = """
+        {"fluint_script":1,"beat":1}
+        {"variable":"When","type":"number"}
+        {"name":"EVENT","box":"EVENT","then":"when"}
+        {"name":"when","box":"set:When","from":{"to":"time"},"then":"mark"}
+        {"name":"time","box":"time"}
+        {"name":"stone","box":"find-block","set":{"name":"stone"}}
+        {"name":"mark","box":"make-block","from":{"at":"stone"}}
+        """;
+
+    [Fact]
+    public void AScriptThatIsHeldInALevelWithoutScripts_SeesWhereEverythingIsNow()
+    {
+        _host.Write("scripts/mark.script", Mark.Replace("EVENT", "held"));
+        Box("stone", 0, y: 20);
+        _host.Do("""{"op":"set_loose","objects":["stone"]}""");
+        Clock.RunTo(Level, 1);
+        Assert.Empty(Level.Motion.Things);
+        var fallen = Level.Motion.PartOf(Find("stone"))!.Motion.Shift.Y;
+        Assert.InRange(fallen, -5.1, -4.8);
+        Scripts.Hold(Level, "scripts/mark.script", PropertyMap.Empty, new ScriptSignal(ScriptSignal.Held) { Size = 1, Number = 1 });
+        Clock.RunTo(Level, 1 + LevelMotion.TimeStep);
+        Assert.Equal(20.5 + fallen, Assert.Single(Level.Motion.Things).Pose.Position.Y, 0.6);
+
+        Clock.Stop(Level);
+        Assert.Empty(Level.Motion.Things);
+    }
+
+    [Fact]
+    public void TheFirstScriptOfALevel_CanComeWhileItPlays_AndIsTold()
+    {
+        _host.Write("scripts/mark.script", Mark.Replace("EVENT", "told"));
+        Box("stone", 0, y: 20);
+        Box("post", 5);
+        _host.Do("""{"op":"set_loose","objects":["stone"]}""");
+        Clock.RunTo(Level, 1);
+        var told = new ScriptSignal(ScriptSignal.Told) { Text = "now" };
+        Scripts.Tell(Level, told); // Nobody hears it, and it is not kept.
+        Scripts.Tell(Level, told, Level.IdOf(Find("post")));
+        Clock.RunTo(Level, 1.1);
+        Add("mark", "post");
+        Scripts.Tell(Level, told, Level.IdOf(Find("post")));
+        var fallen = Level.Motion.PartOf(Find("stone"))!.Motion.Shift.Y;
+        Clock.RunTo(Level, 1.5);
+        Assert.Null(Level.Motion.Message);
+        Assert.Equal(20.5 + fallen, Assert.Single(Level.Motion.Things).Pose.Position.Y, 0.6);
+        // Its own time began when it came.
+        Assert.InRange(double.Parse(Value(Status("post"), "When"), CultureInfo.InvariantCulture), 0, 0.02);
+    }
+
+    // Something that only waits does not have to know where everything is, but when it is called it does.
+    [Fact]
+    public void AScriptThatWaits_SeesWhereEverythingIsWhenItIsCalled()
+    {
+        _host.Write("scripts/mark.script", Mark.Replace("EVENT", "told"));
+        Box("stone", 0, y: 20);
+        Box("post", 5);
+        Add("mark", "post");
+        _host.Do("""{"op":"set_loose","objects":["stone"]}""");
+        Clock.RunTo(Level, 1);
+        var fallen = Level.Motion.PartOf(Find("stone"))!.Motion.Shift.Y;
+        Scripts.Tell(Level, new ScriptSignal(ScriptSignal.Told) { Text = "now" });
+        Clock.RunTo(Level, 1.5);
+        Assert.Equal(20.5 + fallen, Assert.Single(Level.Motion.Things).Pose.Position.Y, 0.6);
+        Assert.Equal(1, double.Parse(Value(Status("post"), "When"), CultureInfo.InvariantCulture), 0.02);
     }
 
     [Fact]

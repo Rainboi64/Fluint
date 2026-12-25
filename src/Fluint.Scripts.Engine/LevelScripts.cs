@@ -109,6 +109,12 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
     public bool IsOn(LevelDocument document, string path)
     {
         ArgumentNullException.ThrowIfNull(document);
+        return UsedIn(document).Contains(path);
+    }
+
+    /// <summary>The scripts on all objects of a level, and in its copies.</summary>
+    private HashSet<string> UsedIn(LevelDocument document)
+    {
         var used = _used.GetOrCreateValue(document);
         var at = (document.ContentRevision, document.Prefabs.Version);
         if (used.At != at)
@@ -118,7 +124,7 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
             Collect(document, used.Paths);
         }
 
-        return used.Paths.Contains(path);
+        return used.Paths;
     }
 
     private static void Collect(LevelDocument document, HashSet<string> paths)
@@ -279,7 +285,7 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
 
     private ActorRun Make(LevelDocument document)
     {
-        return new ActorRun(document, _stages.Create(document, IsActor), _scripts, _scheduler, _grids, _machines, _project?.Revision ?? 0);
+        return new ActorRun(document, () => _stages.Create(document, IsActor), () => UsedIn(document).Count > 0, _scripts, _scheduler, _grids, _machines, _project?.Revision ?? 0);
     }
 
     private sealed class Held(List<ActorRun> runs) : IDisposable

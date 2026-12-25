@@ -89,7 +89,7 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machine
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machines --engines 1 --lamps 4
 ```
 
-[Loose things](../../docs/articles/loose-things.md): how long a step takes with blocks that fall into a heap. `--beside` is a file with operations for something that runs next to them:
+[Loose things](../../docs/articles/loose-things.md): how long a step takes with blocks that fall into a heap. `--beside` is a file with operations for something that runs next to them, with `--project` a folder that has its scripts:
 
 ```bash
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --loose 1000 --most 8 --beside samples/machines/engine.json
