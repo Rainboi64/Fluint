@@ -375,4 +375,230 @@ public class ForceTests(ITestOutputHelper output)
         host.Runner.RunTo(host.Level, 30);
         Assert.Equal(push.Value!.Value, host.Value("push"), 1e-3);
     }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // The run itself
+    // ---------------------------------------------------------------------------------------------------------
+
+    // A weak lift with crates, a pendulum that hits them, and a weight on a drum.
+    private static MachineHost Yard()
+    {
+        var host = Lift("\"speed\": 0.1, \"strongest\": 2200", 0, 0, 0);
+        host.Block("bob", -1.5, 1.9);
+        Hinge(host, "pin", "bob", -0.5, 1.9, "\"friction\": 2");
+        Loosen(host, "bob");
+        host.Block("drum", 5, 5);
+        host.Block("weight", 5.1, 3);
+        Hinge(host, "axle", "drum", 5, 5, "\"damping\": 0.02");
+        Slider(host, "slide", "weight", "[0, 1, 0]", "\"least\": -2");
+        host.Joint("cable", "rope", "drum", "weight", "\"at\": [5.1, 5, 0], \"on_at\": [5.1, 3.1, 0], \"tied\": \"on\"");
+        Loosen(host, "weight");
+        return host;
+    }
+
+    private static string Bytes(MachineHost host)
+    {
+        return string.Join('\n', host.Motion.Parts.Select(part => $"{part.Motion} {part.Speed} {part.Turning}")) + "\n" + string.Join('\n', host.Motion.Joints.OrderBy(joint => joint.Key).Select(joint => joint.Value));
+    }
+
+    [Fact]
+    public void TheSameRunGivesTheSameBytes_AndStopPutsEverythingBack()
+    {
+        using var once = Yard();
+        var before = once.State();
+        var (revision, content) = (once.Level.Revision, once.Level.ContentRevision);
+        once.Runner.RunTo(once.Level, 4);
+        using var often = Yard();
+        for (var step = 1; step <= 480; step++)
+        {
+            often.Runner.RunTo(often.Level, step * Step);
+        }
+
+        // The ids are others, and nothing else.
+        Assert.Equal(Bytes(once), Bytes(often));
+        Assert.NotEqual(0, once.Value("pin"));
+        Assert.Equal(-2, once.Value("slide"), 1e-9);
+        once.Runner.Stop(once.Level);
+        Assert.Equal(before, once.State());
+        Assert.Equal((revision, content), (once.Level.Revision, once.Level.ContentRevision));
+        Assert.Equal(0, once.Value("pin"));
+        Assert.Null(Read(once, "pin").LoadInNewtons);
+        once.Runner.RunTo(once.Level, 4);
+        Assert.Equal(Bytes(once), Bytes(often));
+    }
+
+    [Fact]
+    public void OtherModulesGoOnInTheMiddle()
+    {
+        using var same = Yard();
+        same.Runner.RunTo(same.Level, 4);
+        using var host = Yard();
+        host.Runner.RunTo(host.Level, 0.4);
+        var before = Read(host, "slide");
+        Assert.NotEqual(0, before.Speed);
+        using var after = new MachineHost(host);
+        Assert.Equal(before.Value!.Value, after.Value("slide"), 12);
+        Assert.Equal(before.Speed!.Value, Read(after, "slide").Speed!.Value, 12);
+        Assert.Equal(before.LoadInNewtons, Read(after, "slide").LoadInNewtons);
+        Assert.Equal(Read(host, "lift").MostMotorForce, Read(after, "lift").MostMotorForce);
+        after.Runner.RunTo(after.Level, 4);
+        Assert.Equal(same.Value("slide"), after.Value("slide"), 1e-9);
+        Assert.Equal(same.Value("lift"), after.Value("lift"), 1e-2);
+    }
+
+    [Fact]
+    public void AMotorCanGetALimitWhileItRuns()
+    {
+        using var host = new MachineHost();
+        host.Block("arm", 1, 0);
+        Hinge(host, "motor", "arm", 0, 0, "\"speed\": 60");
+        host.Runner.RunTo(host.Level, 1);
+        Assert.Null(Read(host, "motor").MotorForce);
+        // It goes on from the speed that it had, and strong enough to keep it.
+        host.Do("""{"op": "set_motor", "joint": "motor", "strongest": 1000}""");
+        host.Runner.RunTo(host.Level, 2);
+        Assert.Equal(720, host.Value("motor"), 1e-3);
+        Assert.Equal(1000, Read(host, "motor").Strongest);
+        // Without a motor nothing in it has a weight any more.
+        host.Do("""{"op": "set_motor", "joint": "motor"}""");
+        Assert.Null(Read(host, "motor").LoadInNewtons);
+        Assert.False(host.Motion.Parts[0].FeelsWeight);
+        host.Do("""[{"op": "set_motor", "joint": "motor", "speed": 60}, {"op": "set_motor", "joint": "motor", "strongest": 0}]""");
+        host.Runner.RunTo(host.Level, 3);
+        Assert.Null(Read(host, "motor").MotorForce);
+        Assert.Equal(60, Read(host, "motor").Speed!.Value, 1e-9);
+    }
+
+    [Fact]
+    public void AProgramSetsTheSpeedOfAWeakMotorAndNotItsStrength()
+    {
+        using var host = Lift("\"speed\": 0, \"strongest\": 2000");
+        host.Runner.RunTo(host.Level, 1);
+        Assert.Equal(0, host.Value("lift"), 1e-12);
+        host.Machines.SetSpeed(host.Level, host.Id("lift"), 0.3);
+        // 38 N are left to make 200 kg faster, so it does not jump to its new speed.
+        host.Runner.RunTo(host.Level, 2);
+        Assert.Equal((2000 - Plate * Gravity) / Plate, Read(host, "lift").Speed!.Value, 1e-6);
+        Assert.Equal(2000, Read(host, "lift").MotorForce!.Value, 1e-6);
+        host.Runner.RunTo(host.Level, 4);
+        Assert.Equal(0.3, Read(host, "lift").Speed!.Value, 1e-9);
+        Assert.Equal(Plate * Gravity, Read(host, "lift").MotorForce!.Value, 1e-3);
+        host.Machines.SetSpeed(host.Level, host.Id("lift"), null);
+        host.Runner.RunTo(host.Level, 5);
+        Assert.Equal(0, Read(host, "lift").Speed!.Value, 1e-9);
+    }
+
+    [Fact]
+    public void AHandStopsWhatSwings()
+    {
+        using var host = new MachineHost();
+        host.Block("bob", 1, 0);
+        Hinge(host, "pin", "bob", 0, 0);
+        Loosen(host, "bob");
+        host.Runner.RunTo(host.Level, 0.3);
+        Assert.True(host.Machines.Drive(host.Level, host.Id("pin"), -90).Arrived);
+        host.Runner.RunTo(host.Level, 2);
+        Assert.Equal(-90, host.Value("pin"), 1e-9);
+    }
+
+    [Fact]
+    public void AnExactMotorStillPausesAtALimit()
+    {
+        using var host = new MachineHost();
+        host.Block("arm", 1, 0);
+        Hinge(host, "motor", "arm", 0, 0, "\"speed\": 10, \"most\": 30");
+        Loosen(host, "arm");
+        var error = Assert.Throws<LevelEditException>(() => host.Runner.RunTo(host.Level, 1));
+        Assert.Contains("motor is at its limit of 30°", error.Message);
+        Assert.Equal(30, host.Value("motor"), 0.2);
+    }
+
+    [Fact]
+    public void OnlyAMarkOrALimitGivesAMachineItsWeight()
+    {
+        using var host = new MachineHost();
+        host.Block("arm", 1, 0);
+        host.Block("hand", 2, 0);
+        Hinge(host, "shoulder", "arm", 0, 0, "\"speed\": 5");
+        Hinge(host, "elbow", "hand", 1, 0, on: "arm");
+        host.Runner.RunTo(host.Level, 2);
+        Assert.Equal(0, host.Value("elbow"), 1e-9);
+        Assert.Null(Read(host, "shoulder").MotorForce);
+        host.Runner.Stop(host.Level);
+        Loosen(host, "arm");
+        host.Runner.RunTo(host.Level, 2);
+        Assert.NotEqual(0, host.Value("elbow"), 1e-3);
+        Assert.Equal(60, host.Value("shoulder"), 9);
+        Assert.NotNull(Read(host, "shoulder").MotorForce);
+    }
+
+    [Fact]
+    public void WhatHasNoInsideIsNamed()
+    {
+        using var host = new MachineHost();
+        host.Block("open", 1, 0);
+        Hinge(host, "pin", "open", 0, 0);
+        host.Do("""{"op": "delete_faces", "object": "open", "faces": ["up"]}""");
+        Assert.Empty(host.Machines.Inspect(host.Level).Problems);
+        Loosen(host, "open");
+        Assert.Equal("no_weight", Assert.Single(host.Machines.Inspect(host.Level).Problems).Code);
+        host.Runner.RunTo(host.Level, 1);
+        Assert.True(double.IsFinite(host.Value("pin")));
+    }
+
+    [Fact]
+    public void TheMassOfABlockIsWhatItsFacesEnclose()
+    {
+        using var host = new MachineHost();
+        host.Do("""
+                [{"op": "create_cylinder", "name": "round", "min": [-0.5, 1, 2], "max": [0.5, 2, 5], "axis": "z", "sides": 32},
+                 {"op": "create_wedge", "name": "wedge", "min": [0, 0, 0], "max": [1, 2, 3], "rises": "east"}]
+                """);
+        var matter = host.Packet.GetSingleton<IMatter>();
+        Mass Of(string name)
+        {
+            return matter.PiecesOf(host.Level, host.Find(name)).Select(matter.MassOf).Aggregate(Mass.None, (sum, piece) => sum + piece);
+        }
+
+        // A regular prism with 32 sides and its corners 0.5 m from the axis.
+        var round = Of("round");
+        var area = 16 * 0.25 * Math.Sin(Math.Tau / 32);
+        Assert.Equal(area * 3 * 1000, round.Kilograms, 1e-3);
+        Assert.Equal((0, 1.5, 3.5), (Math.Round(round.Middle.X, 6), Math.Round(round.Middle.Y, 6), Math.Round(round.Middle.Z, 6)));
+        Assert.Equal(round.Kilograms * 0.25 / 6 * (2 + Math.Cos(Math.Tau / 32)), round.Inertia.ZZ, 1e-2);
+        var wedge = Of("wedge");
+        Assert.Equal(3000, wedge.Kilograms, 1e-3);
+        Assert.Equal(1.5, wedge.Middle.Z, 1e-6);
+        Assert.Equal(2 / 3.0, wedge.Middle.Y, 1e-6);
+        Assert.Equal(3000 * (4 / 18.0 + 9 / 12.0), wedge.Inertia.XX, 1e-2);
+    }
+
+    [Theory]
+    [InlineData("""{"op": "create_joint", "kind": "hinge", "part": "a", "at": [0,0,0], "axis": [0,0,1], "strongest": 5}""", "missing_parameter")]
+    [InlineData("""{"op": "create_joint", "kind": "fixed", "part": "a", "friction": 5}""", "wrong_kind")]
+    [InlineData("""{"op": "set_motor", "joint": "pin", "speed": 5, "strongest": -1}""", "out_of_range")]
+    [InlineData("""{"op": "set_motor", "joint": "pin", "strongest": 1}""", "missing_parameter")]
+    [InlineData("""{"op": "set_joint", "joint": "pin", "damping": -1}""", "out_of_range")]
+    public void AWrongForceSaysWhatIsWrong(string json, string code)
+    {
+        using var host = new MachineHost();
+        host.Block("a", 0, 0);
+        Hinge(host, "pin", "a", 0, 0);
+        Assert.Equal(code, host.Fail(json).Code);
+    }
+
+    [Fact]
+    public void AnOldLevelStaysTheSameFile()
+    {
+        using var host = new MachineHost();
+        host.Block("a", 0, 0);
+        Hinge(host, "pin", "a", 0, 0, "\"speed\": 5");
+        Assert.True(host.Level.Registry.TryGet<Motor>(host.Find("pin"), out var motor));
+        Assert.DoesNotContain("trongest", LevelJson.Serialize(motor));
+        host.Do("""[{"op": "set_motor", "joint": "pin", "strongest": 7}, {"op": "set_motor", "joint": "pin", "speed": 6}, {"op": "set_joint", "joint": "pin", "friction": 2}]""");
+        host.Level.Registry.TryGet(host.Find("pin"), out motor);
+        Assert.Equal(new Motor(6, 7), motor);
+        host.Do("""{"op": "set_joint", "joint": "pin", "friction": 0}""");
+        Assert.False(host.Level.Registry.Has<JointResistance>(host.Find("pin")));
+    }
 }

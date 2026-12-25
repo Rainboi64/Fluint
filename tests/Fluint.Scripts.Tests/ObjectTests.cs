@@ -423,6 +423,38 @@ public sealed class ObjectTests : IDisposable
     }
 
     [Fact]
+    public void AScriptThatSetsAWeakMotorDoesNotMakeItStronger()
+    {
+        _host.Write("scripts/lift.script", """
+            {"fluint_script":1,"beat":0.01}
+            {"variable":"Seen","type":"number"}
+            {"name":"begin","box":"start","then":"go"}
+            {"name":"go","box":"set-motor-speed","set":{"joint":"lift","speed":0.5}}
+            {"name":"beat","box":"beat","then":"seen"}
+            {"name":"height","box":"joint","set":{"name":"lift"}}
+            {"name":"seen","box":"set:Seen","from":{"to":"height.value"}}
+            """);
+        Box("plate", 0);
+        Box("other", 9);
+        Add("lift", "other");
+        var weight = _host.Packet.GetSingleton<IMatter>().MassOf(Level.PiecesOf(Find("plate")).Single()).Kilograms * Mass.Gravity;
+        _host.Do(FormattableString.Invariant($$"""{"op":"create_joint","kind":"slider","name":"lift","part":"plate","axis":[0,1,0],"speed":0,"strongest":{{weight * 0.9}}}"""));
+        Clock.RunTo(Level, 1);
+        var machines = _host.Packet.GetSingleton<IMachines>();
+        var weak = machines.Read(Level, Level.IdOf(Find("lift")));
+        // It cannot even hold the plate, but its brake does as soon as it should go up.
+        Assert.Equal(0.5, weak.Motor!.Value, 6);
+        Assert.Equal(0, weak.Speed!.Value, 1e-9);
+        Assert.Equal(weak.Strongest!.Value, weak.MotorForce!.Value, 1e-3);
+        Clock.Stop(Level);
+        _host.Do(FormattableString.Invariant($$"""{"op":"set_motor","joint":"lift","strongest":{{weight * 2}}}"""));
+        Clock.RunTo(Level, 1);
+        var strong = machines.Read(Level, Level.IdOf(Find("lift")));
+        Assert.Equal(0.5, strong.Speed!.Value, 1e-6);
+        Assert.Equal(strong.Value!.Value, double.Parse(Value(Status("other"), "Seen"), CultureInfo.InvariantCulture), 0.01);
+    }
+
+    [Fact]
     public void AMotorThatIsChanged_DoesNotDependOnHowOftenSomebodyLooks()
     {
         _host.Write("scripts/faster.script", """
