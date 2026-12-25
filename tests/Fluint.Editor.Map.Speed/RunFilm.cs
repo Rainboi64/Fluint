@@ -4,6 +4,7 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System.Diagnostics;
 using System.Globalization;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Map;
@@ -30,17 +31,7 @@ internal static class RunFilm
     {
         Directory.CreateDirectory(folder);
         LookPictures.Open(lab, level, 0);
-        var size = new Vector2(960, 540);
-        var grounds = new List<HeightField>();
-        foreach (var row in lab.Document.Registry.View<HeightSurface>())
-        {
-            grounds.Add(lab.Document.Values.SurfaceOf(row.Entity)!);
-        }
-
-        var bounds = grounds.Count > 0 ? grounds[0].Bounds : lab.Document.Bounds()!.Value;
-        var view = new MapView(LevelView.Perspective, new LevelCamera(bounds.Center + new Vector3(-0.25f, 0.5f, 1) * bounds.Size.Length(), bounds.Center, 40), size);
-        view = new MapView(LevelView.Perspective, view.Framing(bounds), size);
-        view = new MapView(LevelView.Perspective, view.ZoomedAt(size / 2, 1 / near), size);
+        var (view, bounds, grounds) = ViewOf(lab, near);
         var brushes = (held ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(text =>
         {
             var parts = text.Split('@', '-');
@@ -80,6 +71,107 @@ internal static class RunFilm
         }
     }
 
+    // From the south and above, with the first ground in the middle when there is one.
+    private static (MapView View, LevelBounds Bounds, List<HeightField> Grounds) ViewOf(Lab lab, float near)
+    {
+        var size = new Vector2(960, 540);
+        var grounds = new List<HeightField>();
+        foreach (var row in lab.Document.Registry.View<HeightSurface>())
+        {
+            grounds.Add(lab.Document.Values.SurfaceOf(row.Entity)!);
+        }
+
+        var bounds = grounds.Count > 0 ? grounds[0].Bounds : lab.Document.Bounds()!.Value;
+        var view = new MapView(LevelView.Perspective, new LevelCamera(bounds.Center + new Vector3(-0.25f, 0.5f, 1) * bounds.Size.Length(), bounds.Center, 40), size);
+        view = new MapView(LevelView.Perspective, view.Framing(bounds), size);
+        view = new MapView(LevelView.Perspective, view.ZoomedAt(size / 2, 1 / near), size);
+        return (view, bounds, grounds);
+    }
+
+    /// <summary>Lets a level play, keeps what came of it, and looks at it after each step a person can take then. Says how long each takes, and how many points of the picture are other than they were.</summary>
+    /// <param name="lab">With a project that may be written to.</param>
+    /// <param name="folder">Where the pictures go.</param>
+    /// <param name="level">A file of the project, or operations as JSON.</param>
+    /// <param name="seconds">How long it plays before.</param>
+    /// <param name="near">As for <see cref="Take" />.</param>
+    public static void Keep(Lab lab, string folder, string level, int seconds, float near)
+    {
+        Directory.CreateDirectory(folder);
+        LookPictures.Open(lab, level, 0);
+        var (view, _, _) = ViewOf(lab, near);
+        var (runner, scripts, editor) = (lab.Get<ILevelRunner>(), lab.Get<ILevelScripts>(), lab.Get<ILevelEditor>());
+        var clock = new Stopwatch();
+        var before = Picture("1-before", null);
+        Did("play", () => runner.RunTo(lab.Document, seconds));
+        if (lab.Document.Motion.Message is { } message)
+        {
+            throw new InvalidOperationException(message);
+        }
+
+        var playing = Picture("2-playing", null);
+        var count = Time("count", () => KeepRequest.Count(lab.Document, scripts));
+        Console.WriteLine($"         {count.Things} things, {count.Values} values");
+        Did("keep", () => lab.Do(KeepRequest.For(lab.Document, scripts)));
+        Did("stop", () => runner.Stop(lab.Document));
+        Picture("3-kept", playing);
+        Did("undo", () => editor.Undo(lab.Session));
+        Picture("4-undone", before);
+        Did("redo", () => editor.Redo(lab.Session));
+        Picture("5-redone", playing);
+        var file = "levels/kept.level";
+        Did("save", () => lab.Get<ILevelDocuments>().Save(lab.Document, file, true));
+        lab.Restart(Time("open", () => lab.Get<ILevelDocuments>().Open(file)));
+        Picture("6-opened", playing);
+        foreach (var group in lab.Document.Objects().Where(entity => lab.Document.KindOf(entity) == LevelObjectKind.Group))
+        {
+            Console.WriteLine($"         {lab.Document.NameOf(group)}: {string.Join(", ", lab.Document.MembersOf(group).Select(lab.Document.NameOf).Take(4))}, … {lab.Document.MembersOf(group).Count()} in all");
+        }
+
+        Did("again", () => runner.RunTo(lab.Document, 2));
+        Picture("7-playing-again", null);
+        var again = KeepRequest.Count(lab.Document, scripts);
+        Console.WriteLine($"         {again.Things} things, {again.Values} values, {lab.Document.Motion.Message ?? "no problem"}");
+        runner.Stop(lab.Document);
+
+        T Time<T>(string what, Func<T> work)
+        {
+            clock.Restart();
+            var result = work();
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{what,-8} {clock.Elapsed.TotalMilliseconds,8:0.0} ms"));
+            return result;
+        }
+
+        byte[] Picture(string name, byte[]? like)
+        {
+            // Images and materials that are scripts come from other threads. To wait until nothing changes would take for ever with a sea that moves.
+            var drawn = lab.Draw(view, 1);
+            for (var waited = Stopwatch.StartNew(); waited.ElapsedMilliseconds < (like == null ? 2000 : 500); drawn = lab.Draw(view, 1))
+            {
+                lab.Finish();
+                Thread.Sleep(20);
+            }
+
+            var pixels = lab.Read(drawn);
+            LookPictures.Save(lab, drawn, Path.Combine(folder, $"{name}.png"));
+            if (like != null)
+            {
+                var other = Enumerable.Range(0, pixels.Length / 4).Count(i => Enumerable.Range(i * 4, 3).Any(at => Math.Abs(pixels[at] - like[at]) > 8));
+                Console.WriteLine($"         {name}: {other} of {pixels.Length / 4} points are other than before");
+            }
+
+            return pixels;
+        }
+
+        void Did(string what, Action work)
+        {
+            Time(what, () =>
+            {
+                work();
+                return 0;
+            });
+        }
+    }
+
     /// <summary>Makes a level as a person would: does something, lets it play for a moment, keeps what came of it, and goes on.</summary>
     /// <param name="lab">With the project.</param>
     /// <param name="first">Operations as JSON.</param>
@@ -90,7 +182,7 @@ internal static class RunFilm
     {
         LookPictures.Open(lab, first, 0);
         lab.Get<ILevelRunner>().RunTo(lab.Document, seconds);
-        lab.Do(KeepRequest.For(lab.Document));
+        lab.Do(KeepRequest.For(lab.Document, lab.Get<ILevelScripts>()));
         lab.Get<ILevelRunner>().Stop(lab.Document);
         lab.Do(File.ReadAllText(then));
         lab.Get<ILevelDocuments>().Save(lab.Document, file, true);

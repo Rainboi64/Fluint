@@ -271,7 +271,7 @@ public class LooseTests(ITestOutputHelper output)
         host.Runner.RunTo(host.Level, 4);
         var (before, steps) = (host.State(), host.Session.History.Undo.Count);
         var shown = Enumerable.Range(0, 20).Select(i => host.Shown($"b{i}")).ToList();
-        host.Do("""{"op": "keep_places"}""");
+        host.Do("""{"op": "keep_things"}""");
         host.Runner.Stop(host.Level);
         Assert.Equal(steps + 1, host.Session.History.Undo.Count);
         Assert.Equal(shown, Enumerable.Range(0, 20).Select(i => host.Level.PoseOf(host.Find($"b{i}"))));
@@ -281,7 +281,7 @@ public class LooseTests(ITestOutputHelper output)
         host.Runner.Stop(host.Level);
         Assert.True(host.Editor.Undo(host.Session).Ok);
         Assert.Equal(before, host.State());
-        Assert.Equal("not_running", host.Fail("""{"op": "keep_places"}""").Code);
+        Assert.Equal("not_running", host.Fail("""{"op": "keep_things"}""").Code);
     }
 
     [Fact]

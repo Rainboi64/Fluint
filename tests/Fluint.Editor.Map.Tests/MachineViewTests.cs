@@ -13,7 +13,9 @@ using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 using Fluint.Layer.UI;
+using Fluint.Layer.VirtualFileSystem;
 using Fluint.Machines.Editor;
 using Xunit;
 
@@ -216,6 +218,43 @@ public sealed class MachineViewTests : IDisposable
         Assert.Equal(MotionState.Paused, Motion.State);
         ClickBar(-18);
         Assert.Equal(MotionState.Stopped, Motion.State);
+    }
+
+    [Fact]
+    public void WithScriptsTheButtonsAreThere_AndKeepSaysWhatItKeeps()
+    {
+        var packet = _map.Host.Packet;
+        IReadOnlyList<IMapOverlay> overlays = [new MachineOverlay(_runner, packet.GetSingleton<ILooseThings>(), scripts: packet.GetSingleton<ILevelScripts>())];
+        _map.Map.Overlays = () => overlays;
+        _map.Frame();
+        Assert.Empty(Drawn(LevelView.Perspective).Fills);
+
+        packet.GetSingleton<IVirtualFileSystem>().Write("scripts/post.script", """
+            {"fluint_script":1,"beat":1}
+            {"variable":"Made","type":"whole","of":"level"}
+            {"name":"start","box":"start","then":"post"}
+            {"name":"post","box":"make-block","set":{"at":[9,0,9]},"then":"other"}
+            {"name":"other","box":"make-block","set":{"at":[7,0,9]},"then":"count"}
+            {"name":"count","box":"increase:Made"}
+            """u8.ToArray());
+        Do("""{"op": "add_script", "objects": ["slab"], "script": "post"}""");
+        _map.Session.Selection = LevelSelection.Empty;
+        Assert.NotEmpty(Drawn(LevelView.Perspective).Fills);
+
+        _runner.RunTo(_map.Document, 0.1);
+        _map.Input.MouseLocation = _map.Map.State.Panes[LevelView.Perspective.Id()].Position + new Vector2(199, 20);
+        _map.Frame();
+        var paper = new OthersTests.Paper(_map.Map.ViewOf(LevelView.Perspective.Id())!) { Pointer = _map.Map.Pointer };
+        _map.Map.Draw(paper);
+        Assert.Contains("Keep it like this: 2 things, 1 value", paper.Texts);
+
+        var steps = _map.Session.History.Undo.Count;
+        _map.Input.Press(MouseButton.Left);
+        _map.Frame();
+        _map.Input.Release(MouseButton.Left);
+        _map.Frame();
+        Assert.Equal((MotionState.Stopped, steps + 1), (Motion.State, _map.Session.History.Undo.Count));
+        Assert.Equal(2, _map.Document.MembersOf(Assert.Single(_map.Document.FindByName("post"))).Count());
     }
 
     [Fact]

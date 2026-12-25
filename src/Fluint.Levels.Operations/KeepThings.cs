@@ -1,0 +1,321 @@
+//
+// KeepThings.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Globalization;
+using System.Linq;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Levels.Operations;
+using Fluint.Layer.Machines;
+using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
+using Fluint.Layer.Scripts;
+
+namespace Fluint.Levels.Operations;
+
+/// <summary>Makes what a run has done to things a part of the level.</summary>
+public sealed record KeepThingsRequest
+{
+    [Description("Names or ids of objects, \"@selection\" for what is selected, or for what scripts have made: the name of the script, of the prefab, or of a single thing while it plays. Everything when left out.")]
+    public IReadOnlyList<string>? Objects
+    {
+        get;
+        init;
+    }
+}
+
+public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<KeepThingsRequest>
+{
+    // One step in a shared level has room for no more, see Limits in Fluint.Multiplayer. A block says all its corners, and a copy only its prefab.
+    private const int MostOfAGuest = 9_000, MostBlocksOfAGuest = 2_000;
+
+    private const int LongestName = 80;
+
+    public override string Name => "keep_things";
+
+    public override string Description =>
+        "Writes what this moment of a run has made of things into the level: where loose things lie, what scripts have moved, changed or removed, and what they have made. A copy of a prefab stays a copy, and what one script has made is in one group with its name. "
+        + "What joints move is left as it is. machine-keep does this and ends the run.";
+
+    protected override void Execute(KeepThingsRequest request, IEditContext context)
+    {
+        var (document, motion) = (context.Document, context.Document.Motion);
+        if (motion.State == MotionState.Stopped)
+        {
+            throw new LevelEditException("not_running", "Nothing has changed, because the level does not run.", "Use machine-play or machine-run first.");
+        }
+
+        var changes = scripts?.ChangesIn(document) ?? [];
+        var loose = motion.Parts.Where(part => part.IsLoose).ToList();
+        if (request.Objects is { } names)
+        {
+            (loose, changes) = Choose(context, names, loose, changes);
+        }
+
+        if (loose.Count == 0 && !changes.Any(change => change.CanKeep))
+        {
+            throw new LevelEditException("nothing_to_keep", request.Objects == null ? "Nothing here is other than the level says." : $"Nothing in {string.Join(", ", request.Objects)} is other than the level says.",
+                "What is loose (set_loose) falls, and scripts on objects make, move and change things. What joints move is never kept.");
+        }
+
+        CheckRoom(document, changes);
+        foreach (var part in loose.Where(part => part.Motion != RigidMotion.None))
+        {
+            Move(context, [.. part.Objects.Where(entity => document.Registry.TryGetEntity(document.IdOf(entity), out _))], part.Motion.Moved, part.Motion.Moved);
+        }
+
+        foreach (var change in changes.Where(change => change is { Of: not null, IsGone: false }))
+        {
+            Change(context, change.Of!.Value, change);
+        }
+
+        Make(context, [.. changes.Where(change => change.Of == null)]);
+        Remove(context, [.. changes.Where(change => change.IsGone).Select(change => change.Of!.Value)]);
+        if (changes.Where(change => change is { IsOtherInside: true }).Select(change => change.Name).ToList() is { Count: > 0 } others)
+        {
+            context.Warn($"In {Some(others)} scripts have moved or changed single parts. A copy is always as its prefab says, so those parts are at rest again. detach_copy, before the level plays, makes normal objects of a copy, and those are kept with all parts.");
+        }
+    }
+
+    // A name can mean an object, and also what was made: after the second Keep there are a script "settlers" and a group of that name.
+    private static (List<MovingPart>, IReadOnlyList<StageChange>) Choose(IEditContext context, IReadOnlyList<string> names, List<MovingPart> loose, IReadOnlyList<StageChange> changes)
+    {
+        var made = new HashSet<StageChange>(ReferenceEqualityComparer.Instance);
+        var others = new List<string>();
+        foreach (var name in names)
+        {
+            var found = changes.Where(change => change.Of == null && (change.Name == name || change.By == name || TitleOf(change) == name || change.Prefab == name || (change.Prefab.Length > 0 && LevelFiles.PrefabNameOf(change.Prefab) == name))).ToList();
+            made.UnionWith(found);
+            if (found.Count == 0 || context.Document.FindByName(name).Count > 0)
+            {
+                others.Add(name);
+            }
+        }
+
+        var objects = others.Count == 0 ? [] : context.FindAll(others).SelectMany(entity => context.Document.AllMembersOf(entity).Prepend(entity)).ToHashSet();
+        if (others.Count > 0)
+        {
+            objects.UnionWith(others.Where(name => context.FindAll([name]).Any(entity => context.Document.KindOf(entity) == LevelObjectKind.Layer)).SelectMany(name => context.FindMembers([name])));
+        }
+
+        return ([.. loose.Where(part => part.Objects.Any(objects.Contains))], [.. changes.Where(change => change.Of is { } of ? objects.Contains(of) : made.Contains(change))]);
+    }
+
+    private static void CheckRoom(LevelDocument document, IReadOnlyList<StageChange> changes)
+    {
+        if (document.Sharing is not { IsActive: true, Me: not LevelSharing.HostNumber })
+        {
+            return;
+        }
+
+        var (things, blocks) = (changes.Count, changes.Count(change => change.Piece != null));
+        if (things > MostOfAGuest || blocks > MostBlocksOfAGuest)
+        {
+            throw new LevelEditException("too_many_objects", string.Create(CultureInfo.InvariantCulture, $"That would be {things} things, {blocks} of them new blocks. One step of a guest in a shared level can have at most {MostOfAGuest}, and {MostBlocksOfAGuest} new blocks."),
+                "Keep some of them by name, or ask the host of the level to keep it.");
+        }
+    }
+
+    private static void Move(IEditContext context, IReadOnlyList<Entity> objects, Func<Double3, Double3> map, Func<Pose, Pose> place)
+    {
+        var document = context.Document;
+        var ends = new JointEnds(context, objects, map);
+        foreach (var entity in objects)
+        {
+            var before = document.PoseOf(entity);
+            var now = place(before);
+            context.Place(entity, now, objects);
+
+            // While it moved, its texture moved along.
+            if (now != before && document.Registry.TryGet<SolidShape>(entity, out var shape))
+            {
+                context.Set(entity, new SolidShape(shape.Solid.KeepTextures(before, now)));
+            }
+        }
+
+        ends.Keep();
+    }
+
+    private static void Change(IEditContext context, Entity entity, StageChange change)
+    {
+        if (change.Place is { } place)
+        {
+            var before = context.Document.PoseOf(entity);
+            Move(context, [entity], point => place.ToWorld(before.ToLocal(point)), _ => place);
+        }
+
+        if (change.Material is { } material && context.Document.TryGetSolid(entity, out var solid))
+        {
+            context.Set(entity, new SolidShape(solid.WithFaces(face => face with { Material = material })));
+        }
+
+        if (change.Role is { ClassName.Length: > 0 } role)
+        {
+            context.Set(entity, role);
+        }
+        else if (change.Role != null)
+        {
+            context.Remove<EntityClass>(entity);
+        }
+    }
+
+    private static void Make(IEditContext context, IReadOnlyList<StageChange> made)
+    {
+        if (made.Count == 0)
+        {
+            return;
+        }
+
+        var document = context.Document;
+        var names = new NewNames(document);
+        var groups = new Dictionary<string, StableId>(StringComparer.Ordinal);
+        var areLoose = new Dictionary<string, bool>(StringComparer.Ordinal);
+
+        // On a layer that is hidden nobody would see any more what was there a moment ago.
+        var isUnseen = document.Registry.TryGetEntity(context.Session.ActiveLayer, out var layer) && document.IsHidden(layer);
+        foreach (var change in made)
+        {
+            var title = TitleOf(change);
+            if (!groups.TryGetValue(title, out var group))
+            {
+                groups.Add(title, group = document.IdOf(GroupFor(title)));
+            }
+
+            var place = change.Place!.Value;
+            var entity = New(names.Numbered(change.Prefab.Length > 0 ? LevelFiles.PrefabNameOf(change.Prefab) : WithoutNumber(change.Name)));
+            context.Set(entity, new GroupMember(group));
+            context.Set(entity, place);
+            if (change.Prefab.Length > 0)
+            {
+                context.Set(entity, new PrefabLink(change.Prefab));
+                if (!areLoose.TryGetValue(change.Prefab, out var isLoose))
+                {
+                    areLoose.Add(change.Prefab, isLoose = document.ContentOf(entity)?.Source?.IsLoose() == true);
+                }
+
+                if (isLoose)
+                {
+                    context.Set(entity, new Loose());
+                }
+            }
+            else if (change.Piece is { Solid: { } solid } piece)
+            {
+                // Its place is the middle of it, as for every block, and its texture stays as it was seen.
+                var inside = solid.WithPositions(vertex => piece.Pose.ToWorld(vertex.Position).ToVector3());
+                context.Set(entity, new SolidShape(inside.KeepTextures(Pose.Identity, place)));
+            }
+
+            if (change.Role is { ClassName.Length: > 0 } role)
+            {
+                context.Set(entity, role);
+            }
+        }
+
+        Entity New(string name)
+        {
+            var entity = context.Create(name, name);
+            if (isUnseen)
+            {
+                context.Remove<OnLayer>(entity);
+            }
+
+            return entity;
+        }
+
+        // The second time a run is kept, what it has made comes to the rest, unless somebody has given that group a meaning of its own.
+        Entity GroupFor(string title)
+        {
+            foreach (var known in document.FindByName(title))
+            {
+                if (document.KindOf(known) == LevelObjectKind.Group && document.GroupOf(known) == null && !document.IsHidden(known) && !document.Registry.Has<Loose>(known) && !document.Registry.Has<ObjectScripts>(known)
+                    && !document.MembersOf(known).Any(document.Registry.Has<Joint>))
+                {
+                    return known;
+                }
+            }
+
+            var group = New(names.Free(title));
+            context.Set(group, new GroupMarker());
+            return group;
+        }
+    }
+
+    private static void Remove(IEditContext context, IReadOnlyList<Entity> gone)
+    {
+        if (gone.Count == 0)
+        {
+            return;
+        }
+
+        var document = context.Document;
+        var groups = gone.Where(entity => document.KindOf(entity) == LevelObjectKind.Group).ToList();
+        context.DeleteJointsOf(gone);
+        foreach (var entity in gone.Except(groups).Where(document.Registry.IsAlive))
+        {
+            context.Delete(entity);
+        }
+
+        // Something hidden in it was never there for scripts, so it stays.
+        foreach (var group in groups.Where(group => document.AllMembersOf(group).All(groups.Contains)))
+        {
+            context.Delete(group);
+        }
+    }
+
+    private static string TitleOf(StageChange change)
+    {
+        var title = Clean(ScriptFiles.TitleOf(change.By));
+        return title.Length > 0 ? title : "made";
+    }
+
+    // The box "make" makes make-1, make-2 and so on.
+    private static string WithoutNumber(string name)
+    {
+        var dash = name.LastIndexOf('-');
+        var clean = Clean(dash > 0 && int.TryParse(name.AsSpan(dash + 1), NumberStyles.None, CultureInfo.InvariantCulture, out _) ? name[..dash] : name);
+        return clean.Length > 0 ? clean : "block";
+    }
+
+    private static string Clean(string name)
+    {
+        var clean = string.Concat(name.Where(letter => !char.IsControl(letter))).TrimStart('@', ' ');
+        return (clean.Length > LongestName ? clean[..LongestName] : clean).Trim();
+    }
+
+    private static string Some(List<string> names)
+    {
+        return string.Join(", ", names.Take(3)) + (names.Count > 3 ? string.Create(CultureInfo.InvariantCulture, $" and {names.Count - 3} more") : "");
+    }
+
+    /// <summary>Names for thousands of things. To ask the context for each would look through all of them every time.</summary>
+    private sealed class NewNames(LevelDocument document)
+    {
+        private readonly Dictionary<string, int> _last = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _taken = [.. document.Objects().Select(document.NameOf)];
+
+        public string Numbered(string name)
+        {
+            var number = _last.GetValueOrDefault(name);
+            string numbered;
+            do
+            {
+                numbered = string.Create(CultureInfo.InvariantCulture, $"{name}-{++number}");
+            } while (!_taken.Add(numbered));
+
+            _last[name] = number;
+            return numbered;
+        }
+
+        public string Free(string name)
+        {
+            return _taken.Add(name) ? name : Numbered(name);
+        }
+    }
+}

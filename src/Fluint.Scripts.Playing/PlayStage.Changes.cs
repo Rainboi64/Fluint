@@ -1,0 +1,164 @@
+//
+// PlayStage.Changes.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Mathematics;
+using Fluint.Layer.Playing;
+
+namespace Fluint.Scripts.Playing;
+
+// What is different from the level, for whoever wants to keep it.
+internal sealed partial class PlayStage
+{
+    // What moves together is placed anew in every step, so after some minutes its parts are not to the last digit where they would be at once.
+    private const double SamePlace = 2e-3, SameTurn = 1e-6;
+
+    // A copy whose parts have gone in more directions than this is not worth to look at more closely.
+    private const int MostDirections = 16;
+
+    public IReadOnlyList<StageChange> Changes()
+    {
+        OpenMade();
+        var changes = new List<StageChange>();
+        foreach (var (entity, number) in _numbers.OrderBy(pair => pair.Value))
+        {
+            if (_document.Registry.IsAlive(entity) && ChangeOf(entity, number) is { } change)
+            {
+                changes.Add(change);
+            }
+        }
+
+        foreach (var item in _world.Objects)
+        {
+            if (item is { MadeBy: not null, In: null } && NewOne(item) is { } made)
+            {
+                changes.Add(made);
+            }
+        }
+
+        return changes;
+    }
+
+    private StageChange? ChangeOf(Entity entity, int number)
+    {
+        var name = _document.NameOf(entity);
+        var item = _world.Find(number);
+        if (_origins[number] is not { AtRest: var atRest })
+        {
+            // A group is where its objects are, and a ground stays whatever scripts do.
+            return item == null && _document.Registry.Has<GroupMarker>(entity) ? new StageChange(name, entity) { IsGone = true } : null;
+        }
+
+        var inside = item != null && _world.IsOpened(number) ? Inside(item) : null;
+        if (item == null || inside is { IsEmpty: true })
+        {
+            return new StageChange(name, entity) { IsGone = true };
+        }
+
+        // What is loose or joined is moved by somebody else, who knows better where it is.
+        var place = inside?.Place ?? item.Place;
+        var isMoved = !_followed.ContainsKey(entity) && place != atRest.Place;
+        var isPainted = item.Material != atRest.Material;
+        var isBlock = _document.Registry.Has<SolidShape>(entity);
+        var change = new StageChange(name, entity)
+        {
+            Place = isMoved ? place.ToWorld(atRest.Place.ToLocal(_document.PoseOf(entity))) : null,
+            Material = isPainted && isBlock ? item.Material : null,
+            Role = item.Class != atRest.Class || !item.Properties.Equals(atRest.Properties) ? new EntityClass(item.Class, item.Properties) : null,
+            IsOtherInside = inside is { IsOther: true } || (isPainted && !isBlock)
+        };
+        return change.CanKeep || change.IsOtherInside ? change : null;
+    }
+
+    private StageChange? NewOne(WorldObject item)
+    {
+        var by = _makers.GetValueOrDefault(_world.MakerOf(item.Number), "");
+        if (item.Prefab.Length > 0)
+        {
+            var inside = _world.IsOpened(item.Number) ? Inside(item) : null;
+            var own = _known.TryGetValue(item.Prefab, out var content) ? World.ClassOf(content) : null;
+            return inside is { IsEmpty: true } ? null : new StageChange(item.Name, null)
+            {
+                Place = inside?.Place ?? item.Place, Prefab = item.Prefab, By = by, IsOtherInside = inside is { IsOther: true } || item.Material.Length > 0,
+                Role = item.Class != (own?.ClassName ?? "") || !item.Properties.Equals(own?.Properties ?? PropertyMap.Empty) ? new EntityClass(item.Class, item.Properties) : null
+            };
+        }
+
+        var piece = PiecesFor(item, null)[0];
+        var isPoint = item.Shape.Size.X <= 0;
+        return isPoint && item.Class.Length == 0 ? null : new StageChange(item.Name, null)
+        {
+            Place = item.Place, Piece = isPoint ? piece with { Solid = null } : piece, Role = piece.Role, By = by
+        };
+    }
+
+    /// <summary>Where a copy is, going by its parts: they can have been moved by a script on all of them, while its origin stayed.</summary>
+    private Insides Inside(WorldObject copy)
+    {
+        var parts = new List<(Pose AtRest, WorldObject? Now, WorldObject Before)>();
+        Collect(copy.Number, Pose.Identity);
+
+        // Nearly always all of them agree. The place that most of them stand for counts, and of two that of the copy itself.
+        var places = new List<(Pose Place, int Count)> { (copy.Place, 0) };
+        var (alive, isOther) = (0, false);
+        foreach (var (atRest, now, before) in parts)
+        {
+            if (now == null)
+            {
+                isOther = true;
+                continue;
+            }
+
+            alive++;
+            isOther |= !LooksLike(now, before);
+            var known = places.FindIndex(one => IsAt(one.Place.ToWorld(atRest), now.Place));
+            if (known >= 0)
+            {
+                places[known] = (places[known].Place, places[known].Count + 1);
+            }
+            else if (places.Count < MostDirections)
+            {
+                var turn = Quaternion.Normalize(now.Turn * Quaternion.Conjugate(atRest.Rotation));
+                places.Add((new Pose(((Double3)now.Place.Position - Pose.Rotate(turn, atRest.Position)).ToVector3(), turn), 1));
+            }
+        }
+
+        var (place, count) = places.MaxBy(one => one.Count);
+        return new Insides(place, isOther || count < alive, alive == 0);
+
+        void Collect(int whole, Pose at)
+        {
+            foreach (var number in _world.PartsOf(whole) ?? [])
+            {
+                var origin = _origins[number]!;
+                var atRest = at.ToWorld(origin.InCopy);
+                if (_world.IsOpened(number))
+                {
+                    Collect(number, atRest);
+                }
+                else
+                {
+                    parts.Add((atRest, _world.Find(number), origin.AtRest));
+                }
+            }
+        }
+    }
+
+    private static bool IsAt(Pose one, Pose other)
+    {
+        return ((Double3)one.Position - other.Position).Length <= SamePlace && Math.Abs(Quaternion.Dot(one.Rotation, other.Rotation)) >= 1 - SameTurn;
+    }
+
+    /// <param name="Place">Where the copy would have to be for most of its parts to be where they are.</param>
+    /// <param name="IsOther">Whether something in it is not as the prefab says.</param>
+    /// <param name="IsEmpty">Whether nothing is left of it.</param>
+    private sealed record Insides(Pose Place, bool IsOther, bool IsEmpty);
+}

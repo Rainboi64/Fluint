@@ -694,7 +694,15 @@ internal sealed class BodyCompiler
             : parameter.ParameterType == typeof(ScriptDice) ? Expression.New(typeof(ScriptDice).GetConstructor([typeof(ulong)])!, DiceOf(box, region))
             : parameter.ParameterType == typeof(PieceName) ? !_grows ? Expression.Default(typeof(PieceName)) : index == _firstMade && region.Rounds.IsEmpty ? _name : NameOf(box, region)
             : inputs[next++]).ToArray();
-        return Expression.Block(NoteBox(box), Expression.Call(box.Method, arguments));
+        if (box.OnlyCalculates)
+        {
+            return Expression.Block(NoteBox(box), Expression.Call(box.Method, arguments));
+        }
+
+        // What works out an input notes itself. A box that acts gives its name to what it makes, so it is noted when all of them are there.
+        var ready = arguments.Select(argument => argument is ConstantExpression or DefaultExpression or ParameterExpression ? null : Expression.Variable(argument.Type)).ToArray();
+        return Expression.Block(ready.OfType<ParameterExpression>(),
+            [.. arguments.Select((argument, i) => ready[i] is { } variable ? Expression.Assign(variable, argument) : null).OfType<Expression>(), NoteBox(box), Expression.Call(box.Method, arguments.Select((argument, i) => ready[i] ?? argument))]);
     }
 
     private Expression CallFunction(CheckedBox box, Expression[] inputs, Region region)

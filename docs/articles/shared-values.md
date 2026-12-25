@@ -86,7 +86,45 @@ While the level plays, the layer can be changed too, and the rain flows into the
 
 ## Play, Stop, and keeping it
 
-Playing changes nothing in the level, and Stop puts it back. `machine-keep`, or "Keep it like this" beside Stop, writes what is there now into it, as one undo step: places of loose things, and all shared values. What scripts have made, such as houses, is not kept. Only tiles that are not the default are in the file, packed, one line for each.
+Playing changes nothing in the level, and Stop puts it back. `machine-keep`, or "Keep it like this" beside Stop, writes what is there now into it, as one undo step. **Afterwards the level looks as it did a moment ago:**
+
+| | |
+|---|---|
+| All shared values | with their grids. Only tiles that are not the default are in the file, packed, one line for each |
+| Loose things | stay where they lie |
+| Copies that scripts have made | stay linked copies of their [prefab](prefabs.md), called `house-1`, `house-2` and so on |
+| Blocks that scripts have made | become blocks with their material and class, called after the box that made them |
+| Things of the level | what scripts have moved, painted, given another class or removed is so in the level too |
+
+What one script has made is in one group with the name of the script. When you play and keep once more, what is new comes into the same group.
+
+Before you click, the button says how much it is: "Keep it like this: 71 things, 5 values".
+
+### Only a part of it
+
+```
+machine-keep --only things                      no values
+machine-keep --only values                      no things
+machine-keep --objects settlers                 only what this script has made
+machine-keep --objects house stone              copies of this prefab, and this object of the level
+machine-keep --values Height Water              only these values
+```
+
+Everything else goes back, as with Stop. In `level-edit` the same is `keep_things` and `keep_values`. They do not end the run.
+
+### What is not kept
+
+- **What joints move** goes back. Where a joint stands is not a part of the level.
+- **Variables of a single object.** What is kept has its settings and begins again with fresh variables. Nothing hidden is stored that you could not see. What has to last belongs into a shared value.
+- **Single parts of a copy.** A copy is always as its prefab says, so a door that a script has opened halfway is closed again. The answer to `machine-keep` names such copies. Use `detach_copy` before you play to keep them part by part. When everything in a copy has moved together, the copy is where its parts are.
+
+### When you play again
+
+Kept things are normal things. Scripts in kept copies run, and scripts find them as they find everything else. So a script that looks around first, like the settlers below, goes on where it was. **A script that makes something on `start` makes it once more**: remove the script after keeping, or let it look at a shared value first.
+
+### Very much at once
+
+5000 copies take well under a second. One edit of a guest in a [shared level](multiplayer.md) can have at most 9000 things, 2000 of them new blocks. When it would be more, nothing is written, the run stays as it is, and the message says so: keep a part of it by name, or let the host do it.
 
 ## In the file of a level
 

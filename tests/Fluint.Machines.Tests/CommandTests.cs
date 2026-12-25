@@ -103,7 +103,7 @@ public class CommandTests
         Ask(host, "level-history", new { @do = "undo" });
         Assert.Equal(4.905f, host.Level.BoundsOf(host.Find("stone"))!.Value.Min.Y, 4);
         Ask(host, "machine-run", new { to = 0.1 });
-        Assert.Contains("nothing_loose", Ask(host, "machine-keep", new { objects = new[] { "floor" } }, false).Data!.ToString());
+        Assert.Contains("nothing_to_keep", Ask(host, "machine-keep", new { objects = new[] { "floor" } }, false).Data!.ToString());
     }
 
     [Fact]

@@ -262,7 +262,7 @@ The compiler for .NET is in `Fluint.Scripts.Engine`. It makes one piece of machi
 
 ## On objects and in prefabs
 
-An object, a group or a [surface](shared-values.md#a-surface) can have scripts. They run while the level plays, together with [machines](machines.md) and [loose things](loose-things.md): the same Play, Pause and Stop. **Nothing they do is ever in the level.** Stop puts everything back.
+An object, a group or a [surface](shared-values.md#a-surface) can have scripts. They run while the level plays, together with [machines](machines.md) and [loose things](loose-things.md): the same Play, Pause and Stop. **Nothing they do is in the level** until somebody [keeps it](shared-values.md#play-stop-and-keeping-it). Stop puts everything back.
 
 ```json
 [
@@ -318,7 +318,7 @@ There is no box "wait" in the middle of a white wire, because everything after i
 
 ### Placing things
 
-`place-prefab` puts a copy into the level that plays, and `make-block` makes a block. Boxes after them already have the new thing: they can move it, keep it in a variable of the type `block`, or tell it something. The scripts in it begin in the next moment. Stop takes it away again.
+`place-prefab` puts a copy into the level that plays, and `make-block` makes a block. Boxes after them already have the new thing: they can move it, keep it in a variable of the type `block`, or tell it something. The scripts in it begin in the next moment. Stop takes it away again, and "Keep it like this" makes it [a part of the level](shared-values.md#play-stop-and-keeping-it).
 
 A copy is moved by its origin, a block by its middle.
 

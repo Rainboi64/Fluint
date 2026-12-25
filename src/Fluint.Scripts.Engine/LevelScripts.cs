@@ -114,6 +114,17 @@ public sealed class LevelScripts : ILevelScripts, IModuleUser, IDisposable
         return UsedIn(document).Contains(path);
     }
 
+    public bool HasAny(LevelDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return UsedIn(document).Count > 0;
+    }
+
+    public IReadOnlyList<StageChange> ChangesIn(LevelDocument document)
+    {
+        return _runs.TryGetValue(document, out var run) ? run.Changes : [];
+    }
+
     /// <summary>The scripts on all objects of a level, and in its copies.</summary>
     private HashSet<string> UsedIn(LevelDocument document)
     {
