@@ -283,7 +283,7 @@ A copy is moved by its origin, a block by its middle.
 
 ### Order
 
-Time goes in the steps of the level, 1/120 s. In each, first the scripts run, then the machines, then the loose things.
+Time goes in the steps of the level, 1/120 s. In each, first the scripts run, then the machines, then the loose things. A motor with a [strongest force](machines.md#weight-and-forces) does not become stronger when a script sets its speed.
 
 - All scripts calculate from how everything was before. So none is ahead of another, and they can do it on many cores.
 - Then what they want is carried out in one order: that of the objects in the level, in a copy that of the prefab, on one object that of its list. When two move the same thing, the later one counts.

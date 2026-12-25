@@ -22,7 +22,7 @@ public sealed class MachineDetailsTests : IDisposable
 {
     private const string Details = "map.details";
 
-    private readonly WindowLab _lab = new(more: [typeof(JointDetails)]);
+    private readonly WindowLab _lab = new(more: [typeof(JointDetails), typeof(MachinePanel)]);
 
     // An arm of 4 m and 4 tons that lies level and turns about its left end.
     public MachineDetailsTests()
@@ -67,6 +67,10 @@ public sealed class MachineDetailsTests : IDisposable
         var reading = _lab.Packet.GetSingleton<IMachines>().Read(Document, Id);
         Assert.InRange(reading.MotorForce!.Value, 1, 100000);
         Near([reading.MotorForce.Value, reading.MostMotorForce!.Value], @"The motor gives ([\d.]+) N·m, at most ([\d.]+) N·m so far", TextOf(Details));
+        _lab.Layout.Open("machine", "You");
+        _lab.Frame(4);
+        Assert.Contains("shoulder", TextOf("machine"));
+        Assert.All(_lab.Panels.Panels, panel => Assert.Null(panel.Problem));
         Near([reading.LoadInNewtons!.Value], @"The joint holds ([\d.]+) N", TextOf(Details));
     }
 
