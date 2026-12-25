@@ -81,7 +81,7 @@ public sealed class GltfExporter(ILevelLights? lights = null) : ILevelExporter
             files.Add(new LevelExportFile(binaryName, binary));
         }
 
-        files.AddRange(scene.Images.Values.Concat(scene.Normals.Values).Distinct().Select(image => new LevelExportFile(FileFor(image), image.Content)));
+        files.AddRange(scene.Images.Values.Concat(scene.Normals.Values).Concat(scene.Reflections.Values).Distinct().Select(image => new LevelExportFile(FileFor(image), image.Content)));
         return new LevelExportResult(files, []);
 
         string FileFor(ExportImage image)
@@ -113,7 +113,7 @@ internal static class GltfWriter
     /// <param name="imageUri">The same for each image.</param>
     public static (JsonObject Json, byte[] Binary) Write(ExportScene scene, ILevelLights? lights, string? binaryUri, Func<ExportImage, string>? imageUri)
     {
-        var images = scene.Images.Values.Concat(scene.Normals.Values).Distinct().ToList();
+        var images = scene.Images.Values.Concat(scene.Normals.Values).Concat(scene.Reflections.Values).Distinct().ToList();
         var positions = new NumberBuffer();
         var normals = new NumberBuffer();
         var uvs = new NumberBuffer();
@@ -227,7 +227,7 @@ internal static class GltfWriter
 
         AddIfAny("nodes", nodes);
         AddIfAny("materials", new JsonArray(scene.Materials.Select(name => WriteMaterial(name, scene.Colors.GetValueOrDefault(name), scene.Surfaces.TryGetValue(name, out var surface) ? surface : new MaterialSurface(null),
-            scene.Parts.GetValueOrDefault(name), PlaceOf(scene.Images.GetValueOrDefault(name)), PlaceOf(scene.Normals.GetValueOrDefault(name)))).ToArray<JsonNode?>()));
+            scene.Parts.GetValueOrDefault(name), PlaceOf(scene.Images.GetValueOrDefault(name)), PlaceOf(scene.Normals.GetValueOrDefault(name)), PlaceOf(scene.Reflections.GetValueOrDefault(name)))).ToArray<JsonNode?>()));
         AddIfAny("meshes", meshes);
         AddIfAny("accessors", accessors);
         AddIfAny("bufferViews", views);
@@ -347,7 +347,7 @@ internal static class GltfWriter
         };
     }
 
-    private static JsonNode WriteMaterial(string name, MaterialColor color, MaterialSurface surface, PropertyMap? parts, int? texture, int? bumps)
+    private static JsonNode WriteMaterial(string name, MaterialColor color, MaterialSurface surface, PropertyMap? parts, int? texture, int? bumps, int? reflections)
     {
         var (r, g, b) = color.ToLinear();
         var looks = new JsonObject
@@ -358,6 +358,12 @@ internal static class GltfWriter
         if (texture is { } index)
         {
             looks["baseColorTexture"] = new JsonObject { ["index"] = index };
+        }
+
+        if (reflections is { } both)
+        {
+            looks["metallicRoughnessTexture"] = new JsonObject { ["index"] = both };
+            (looks["metallicFactor"], looks["roughnessFactor"]) = (1, 1);
         }
 
         if (bumps is { } normal)
