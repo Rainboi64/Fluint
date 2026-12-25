@@ -194,8 +194,8 @@ public sealed class MachineToolTests : IDisposable
     [Fact]
     public void LooseOnAWheelMeansWhatCarriesIt_AndScrollingTheWheelItself()
     {
-        Do($$"""{"op": "create_joint", "kind": "hinge", "part": "{{Id("small")}}", "on": "{{Id("large")}}", "at": [2.75, 0, 0.2], "axis": "z"}""");
-        Do($$"""{"op": "create_joint", "kind": "hinge", "part": "{{Id("large")}}", "on": "{{Id("plate")}}", "at": [2, 0, 0.2], "axis": "z"}""");
+        Do("""{"op": "create_joint", "kind": "hinge", "part": "small", "on": "large", "at": [2.75, 0, 0.2], "axis": [0, 0, 1]}""");
+        Do("""{"op": "create_joint", "kind": "hinge", "part": "large", "on": "plate", "at": [2, 0, 0.2], "axis": [0, 0, 1]}""");
         _map.Session.Selection = LevelSelection.Empty;
         Take("loose");
         var on = new Vector3(2.75f, 0.1f, 0.2f);
