@@ -157,6 +157,16 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
             }
         }
 
+        if (map.Actions.HasGuides)
+        {
+            all.AddRange(
+            [
+                Entry("guides", Text("menu.guides", "Guides"), MapKeys.Guides, map.Actions.ToggleGuides, startsGroup: true) with { IsChosen = map.State.ShowsGuides },
+                Entry("dimensions", Text("menu.dimensions", "Dimensions"), MapKeys.Dimensions, map.Actions.ToggleDimensions) with { IsChosen = map.State.ShowsDimensions },
+                Entry("delete_guides", Text("menu.delete_guides", "Delete all guides"), MapKeys.DeleteGuides, map.Actions.DeleteGuides)
+            ]);
+        }
+
         all.AddRange(panels.Panels.Where(panel => panel is { IsOverlay: false, IsView: false }).Select((panel, index) =>
         {
             return Entry($"panel.{panel.Id}", panel.Title, PanelKeys.ActionOf(panel.Id), () => keys.Toggle(panel), startsGroup: index == 0) with

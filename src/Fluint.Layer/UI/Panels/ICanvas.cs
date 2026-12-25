@@ -100,6 +100,17 @@ public interface ICanvas
     /// <summary>One line of text that begins at a point.</summary>
     void Text(Vector2 at, string text, CanvasColor color, float size = 13);
 
+    /// <summary>One line of text around a point, turned about it. A canvas that cannot turn text writes it level.</summary>
+    /// <param name="middle">The middle of the text.</param>
+    /// <param name="text">What to write.</param>
+    /// <param name="color">Its colour.</param>
+    /// <param name="angle">In radians, clockwise.</param>
+    /// <param name="size">Its height in points.</param>
+    void TurnedText(Vector2 middle, string text, CanvasColor color, float angle, float size = 13)
+    {
+        Text(middle - new Vector2(WidthOf(text, size) / 2, size / 2), text, color, size);
+    }
+
     /// <summary>How wide a text will be, in points.</summary>
     float WidthOf(string text, float size = 13);
 

@@ -13,6 +13,7 @@ using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Measuring;
 
 namespace Fluint.Levels.Operations;
 
@@ -132,6 +133,16 @@ internal static class OperationHelpers
     public static IReadOnlyList<Entity> FindMovable(this IEditContext context, IReadOnlyList<string> references)
     {
         var members = context.FindMembers(references);
+        if (members.Any(context.Document.Registry.Has<Dimension>))
+        {
+            // It is where the things are that it measures.
+            members = [.. members.Where(entity => !context.Document.Registry.Has<Dimension>(entity))];
+            if (members.Count == 0)
+            {
+                throw new LevelEditException("not_movable", "A dimension is where the things are that it measures.", "Move those, or say with set_dimension where its line is.");
+            }
+        }
+
         var surfaces = members.Where(entity => context.Document.KindOf(entity) == LevelObjectKind.Surface).ToList();
         if (surfaces.Count == 0)
         {
@@ -152,7 +163,7 @@ internal static class OperationHelpers
     public static Vector3 MiddleOf(this IEditContext context, IEnumerable<Entity> objects)
     {
         LevelBounds? all = null;
-        foreach (var entity in objects.Where(entity => context.Document.KindOf(entity) != LevelObjectKind.Joint))
+        foreach (var entity in objects.Where(entity => !context.Document.IsHelper(entity)))
         {
             all = LevelBounds.Union(all, context.Document.BoundsOf(entity));
         }

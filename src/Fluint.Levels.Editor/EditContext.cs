@@ -15,6 +15,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Measuring;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Levels.Editor;
@@ -26,8 +27,9 @@ namespace Fluint.Levels.Editor;
 ///     The step that this edit takes the place of. New objects get the names and ids of the ones it had created, so that
 ///     whoever refers to them still finds them.
 /// </param>
+/// <param name="dimensions">Says what becomes of the dimensions on what is deleted. Null when no loaded module does.</param>
 internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILevelOperation>> operations,
-    IEnumerable<Change>? replaced = null) : IEditContext
+    IEnumerable<Change>? replaced = null, IDimensions? dimensions = null) : IEditContext
 {
     private const string SelectionWord = "@selection";
     private const int LongestName = 100;
@@ -324,6 +326,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
 
     public void Delete(Entity entity)
     {
+        LeaveDimensions(entity);
         if (Registry.Has<GroupMarker>(entity) || Registry.Has<Grown>(entity) || HasJoints())
         {
             foreach (var member in Document.AllMembersOf(entity))
@@ -334,6 +337,27 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
 
         Registry.Destroy(entity);
         _names = null;
+    }
+
+    // What was measured on it stays where it is, and says that something is gone.
+    private void LeaveDimensions(Entity entity)
+    {
+        var isAny = false;
+        foreach (var _ in Registry.View<Dimension>())
+        {
+            isAny = true;
+            break;
+        }
+
+        if (!isAny || dimensions == null)
+        {
+            return;
+        }
+
+        foreach (var (left, dimension) in dimensions.LeaveBehind(Document, [entity, .. Document.AllMembersOf(entity)]))
+        {
+            Set(left, dimension);
+        }
     }
 
     public void Do(string operation, object parameters)

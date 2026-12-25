@@ -53,7 +53,7 @@ internal static class CatchMark
                 painter.Triangle(at - y * 1.3f, at + x * 1.2f + y * 0.8f, at - x * 1.2f + y * 0.8f, ThemeColor.Accent);
                 break;
             case CatchKind.Center:
-                painter.Handle(at, ThemeColor.Accent, true, true);
+                painter.Handle(at, ThemeColor.Accent, false, true);
                 break;
             case CatchKind.Crossing:
                 painter.Line(at - x - y, at + x + y, ThemeColor.Accent, 2);

@@ -137,6 +137,13 @@ public sealed record CatchOptions
         init;
     }
 
+    /// <summary>Whether it also counts while snapping is switched off, because pointing at such places is what the tool is for.</summary>
+    public bool Always
+    {
+        get;
+        init;
+    }
+
     /// <summary>Whether only points count, and no place on a line.</summary>
     public bool PointsOnly
     {

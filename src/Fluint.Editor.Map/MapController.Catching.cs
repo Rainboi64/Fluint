@@ -59,7 +59,7 @@ public sealed partial class MapController
     /// <summary>The same in a view where the mouse is not, such as one that a file is held over.</summary>
     internal MapCatch? CatchIn(MapView view, Vector2 point, CatchOptions options)
     {
-        if (!Catches)
+        if (!Catches && !options.Always)
         {
             return null;
         }

@@ -231,6 +231,14 @@ internal sealed class MapDriver : IDisposable
         Frame();
     }
 
+    /// <summary>An operation as an agent would write it.</summary>
+    public void Do(string json)
+    {
+        var result = Host.Editor.ExecuteJson(Session, json);
+        Assert.True(result.Ok, result.Error?.Message);
+        Frame();
+    }
+
     public LevelBounds Bounds(string name)
     {
         return Document.BoundsOf(Assert.Single(Document.FindByName(name)))!.Value;

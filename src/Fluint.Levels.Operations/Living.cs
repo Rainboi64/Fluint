@@ -14,6 +14,7 @@ using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Operations;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Measuring;
 using Fluint.Layer.Playing;
 
 namespace Fluint.Levels.Operations;
@@ -101,7 +102,7 @@ internal static class Living
 
     /// <summary>
     ///     After objects were copied: a copy grows on the copies of what the original grows on, and on the same as before where there is none.
-    ///     A joint joins the copies in the same way.
+    ///     A joint joins the copies in the same way, and a dimension measures them.
     /// </summary>
     public static void MapOn(this IEditContext context, Entity copy, IReadOnlyDictionary<StableId, StableId> ids)
     {
@@ -110,9 +111,21 @@ internal static class Living
             context.Set(copy, joint with { Part = ids.GetValueOrDefault(joint.Part, joint.Part), On = ids.GetValueOrDefault(joint.On, joint.On) });
         }
 
+        if (context.Document.Registry.TryGet<Dimension>(copy, out var dimension))
+        {
+            context.Set(copy, dimension with { From = Mapped(dimension.From), To = Mapped(dimension.To) });
+        }
+
         if (context.Document.Registry.TryGet<GrownOn>(copy, out var on) && on.Things.Any(ids.ContainsKey))
         {
             context.Set(copy, new GrownOn([.. on.Things.Select(id => ids.TryGetValue(id, out var other) ? other : id).Distinct()]));
+        }
+
+        return;
+
+        DimensionEnd Mapped(in DimensionEnd end)
+        {
+            return end with { Thing = ids.GetValueOrDefault(end.Thing, end.Thing) };
         }
     }
 

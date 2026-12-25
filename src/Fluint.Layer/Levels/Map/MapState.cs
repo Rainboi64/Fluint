@@ -189,6 +189,20 @@ public sealed class MapState
         set;
     } = true;
 
+    /// <summary>Whether guides are to be seen. Those that are not do not catch the mouse either. See <see cref="Measuring.Guide" />.</summary>
+    public bool ShowsGuides
+    {
+        get;
+        set;
+    } = true;
+
+    /// <summary>Whether dimensions are to be seen. See <see cref="Measuring.Dimension" />.</summary>
+    public bool ShowsDimensions
+    {
+        get;
+        set;
+    } = true;
+
     /// <summary>In metres per second, for flying through the 3D view.</summary>
     public float FlySpeed
     {

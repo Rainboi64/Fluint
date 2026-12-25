@@ -75,7 +75,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
     }
 
     /// <summary>Whether the view can be moved meanwhile. In a drag the hand is busy with the button.</summary>
-    public bool LeavesView => _grabbed == null;
+    public bool LeavesView => _grabbed == null && _amount is not { IsDrag: true };
 
     /// <summary>The view it began in. The mouse counts there, wherever it goes.</summary>
     public string View
@@ -211,7 +211,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
 
         Apply(context, input.Pointer);
         if (IsRunning && (keys.IsPressed(input, MapKeys.Build, true)
-                          || (_grabbed == null ? input.IsMouseButtonJustPressed(MouseButton.Left) : !input.Raw.IsMouseButtonHeld(MouseButton.Left))))
+                          || (LeavesView ? input.IsMouseButtonJustPressed(MouseButton.Left) : !input.Raw.IsMouseButtonHeld(MouseButton.Left))))
         {
             IsRunning = false;
             context.Editor.Commit(context.Session);
@@ -500,7 +500,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         amount = Limited(of, amount);
         _now.Number = amount;
         _progress = of.Text?.Invoke(amount) ?? (typed == null || isLimited ? Snapping.Metres(amount) : $"{_typed.Text} m");
-        return amount == 0 ? null : of.Request(amount);
+        return amount == 0 && !of.CountsZero ? null : of.Request(amount);
     }
 
     private object? Rotate(IMapContext context, float? typed)

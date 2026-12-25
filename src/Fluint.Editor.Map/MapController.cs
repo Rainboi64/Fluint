@@ -21,6 +21,7 @@ using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Measuring;
 using Fluint.Layer.UI.Panels;
 
 namespace Fluint.Editor.Map;
@@ -441,8 +442,24 @@ public sealed partial class MapController : IMapContext
                 _selectionBounds = Edit.IsOn ? Edit.Bounds : Scene.BoundsOf(Session.Selection.Objects);
             }
 
-            return _selectionBounds;
+            return _selectionBounds ?? (Edit.IsOn ? null : BoundsOfGuides());
         }
+    }
+
+    // A guide has no size and is not in the scene, but can be moved and turned like anything else: around the point where it is.
+    private LevelBounds? BoundsOfGuides()
+    {
+        LevelBounds? all = null;
+        foreach (var id in Session.Selection.Objects)
+        {
+            if (Document.Registry.TryGetEntity(id, out var entity) && Document.Registry.Has<Guide>(entity))
+            {
+                var at = Document.PoseOf(entity).Position;
+                all = LevelBounds.Union(all, new LevelBounds(at, at));
+            }
+        }
+
+        return all;
     }
 
     /// <summary>The tools there are now, in the order of the menu. Edit mode has its own.</summary>

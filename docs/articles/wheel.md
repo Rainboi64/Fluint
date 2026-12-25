@@ -21,13 +21,14 @@ press, move, let go, without waiting for the picture.
 | down | Brush | Material | | Material |
 | down left | Light | Cut | | Fit image |
 | left | Arch | Group | | Inset |
-| up left | Wedge | Edit | | Delete |
+| up left | Measure | Edit | | Delete |
 
 The same edit is always in the same place, so the hand can learn it. A place with nothing that fits stays empty; nothing else moves there.
 What does not work just now is faint, and says why.
 
 - **Move, Turn, Resize, Pull out and Inset** then follow the mouse, as after G, R, S, E and I. A click ends them, Esc takes them back.
 - **Material** opens a list at the mouse. With faces picked it is for those only.
+- **Measure** takes the tool for [dimensions](measuring.md). Without its module, Wedge is there.
 - **Cut** takes the block tool. Draw on the block, then move or scroll into it; a click cuts.
 - **Edit** opens the block in [Edit mode](edit-mode.md).
 

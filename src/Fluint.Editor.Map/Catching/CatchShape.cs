@@ -109,7 +109,7 @@ internal sealed record CatchShape(bool[] IsEdge, bool[] HasMiddle, bool[] IsCorn
         {
             Double3[] corners = [.. face.Vertices.Select(id => (Double3)solid.Position(id))];
             var normal = solid.Normal(face);
-            if (Array.TrueForAll(corners, corner => Math.Abs(Double3.Dot(corner - corners[0], normal)) < 2e-3) && MiddleOf(corners, normal) is { } middle
+            if (Array.TrueForAll(corners, corner => Math.Abs(Double3.Dot(corner - corners[0], normal)) < 2e-3) && solid.Center(face) is { } middle
                 && !found.Exists(center => (center.Point - middle).Length < 1e-3))
             {
                 found.Add(new CatchCenter(middle, normal, 0, face.Id));
@@ -117,20 +117,6 @@ internal sealed record CatchShape(bool[] IsEdge, bool[] HasMiddle, bool[] IsCorn
         }
 
         return found;
-    }
-
-    // Where it would balance on a needle. The bridges to holes are walked in both directions, so holes are left out by themselves.
-    private static Double3? MiddleOf(Double3[] corners, Double3 normal)
-    {
-        var (area, sum) = (0.0, default(Double3));
-        for (var i = 1; i + 1 < corners.Length; i++)
-        {
-            var part = Double3.Dot(Double3.Cross(corners[i] - corners[0], corners[i + 1] - corners[0]), normal);
-            area += part;
-            sum += (corners[0] + corners[i] + corners[i + 1]) * (part / 3);
-        }
-
-        return Math.Abs(area) < 1e-9 ? null : sum * (1 / area);
     }
 }
 

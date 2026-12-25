@@ -87,6 +87,22 @@ public sealed record MapAmount
         init;
     }
 
+    /// <summary>
+    ///     The mouse button is held while the number changes, and letting it go is what a click is otherwise. The view then cannot be moved meanwhile.
+    /// </summary>
+    public bool IsDrag
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Whether <see cref="Request" /> is asked for 0 too, because something is there then as well.</summary>
+    public bool CountsZero
+    {
+        get;
+        init;
+    }
+
     /// <summary>For the line at the bottom: what more and less mean here. When null it says that in general words.</summary>
     public string? Hint
     {
