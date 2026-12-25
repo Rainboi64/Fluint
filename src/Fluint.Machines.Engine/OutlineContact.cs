@@ -43,12 +43,15 @@ internal static class OutlineContact
         var (count, best) = (0, double.PositiveInfinity);
         // What is inside is as far from the surface as it is deep.
         var around = beyond + Math.Min(own.Size, other.Size) * Deep;
+        // Two pieces only touch where they look at each other. That leaves out nearly all, and costs less than their distance.
+        var turned = Ways.Against(cos, sin);
         foreach (var group in own.Groups)
         {
             var center = Placed(group.Center);
+            var facing = group.Facing.Turned(turned);
             foreach (var there in other.Groups)
             {
-                if (IsFar(center, group.Reach, there.Center, there.Reach, Math.Max(best, 0) + around))
+                if (!facing.Meets(there.Facing) || IsFar(center, group.Reach, there.Center, there.Reach, Math.Max(best, 0) + around))
                 {
                     continue;
                 }
@@ -56,17 +59,23 @@ internal static class OutlineContact
                 for (var i = group.First; i < group.First + group.Count; i++)
                 {
                     ref readonly var piece = ref own.Pieces[i];
+                    var opposite = piece.Facing.Turned(turned);
+                    if (!opposite.Meets(there.Facing))
+                    {
+                        continue;
+                    }
+
                     var middle = Placed(piece.Center);
                     if (IsFar(middle, piece.Reach, there.Center, there.Reach, Math.Max(best, 0) + around))
                     {
                         continue;
                     }
 
-                    var placed = piece with { Middle = Placed(piece.Middle), From = Turned(piece.From), To = piece.IsLine ? Placed(piece.To) : Turned(piece.To) };
+                    var placed = piece with { Middle = Placed(piece.Middle), From = TurnedBy(piece.From), To = piece.IsLine ? Placed(piece.To) : TurnedBy(piece.To) };
                     for (var j = there.First; j < there.First + there.Count; j++)
                     {
                         ref readonly var against = ref other.Pieces[j];
-                        if (IsFar(middle, piece.Reach, against.Center, against.Reach, Math.Max(best, 0) + around))
+                        if (!opposite.Meets(against.Facing) || IsFar(middle, piece.Reach, against.Center, against.Reach, Math.Max(best, 0) + around))
                         {
                             continue;
                         }
@@ -90,14 +99,14 @@ internal static class OutlineContact
 
         return count;
 
-        Double2 Turned(Double2 way)
+        Double2 TurnedBy(Double2 way)
         {
             return new Double2(way.X * cos - way.Y * sin, way.X * sin + way.Y * cos);
         }
 
         Double2 Placed(Double2 point)
         {
-            return Turned(point) + shift;
+            return TurnedBy(point) + shift;
         }
 
         // On the far side of a thin wall the two look at each other as well.
