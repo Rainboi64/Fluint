@@ -22,6 +22,7 @@
         <!-- Built but not referenced, and found by scanning a folder, as in the program. -->
         <ProjectReference Include="..\..\src\Fluint.Growing\Fluint.Growing.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Flows.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Scripts.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Machines.Engine\Fluint.Machines.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Machines.Operations\Fluint.Machines.Operations.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
@@ -29,6 +30,7 @@
     </ItemGroup>
 
     <ItemGroup>
+        <Compile Include="..\Fluint.Scripts.Tests\SurfaceCases.cs" Link="SurfaceCases.cs"/>
         <Content Include="..\..\samples\**\*" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
 

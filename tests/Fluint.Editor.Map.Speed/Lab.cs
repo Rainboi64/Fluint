@@ -92,6 +92,8 @@ internal sealed class Lab : IDisposable
 
     public IReadOnlyList<ViewLookEntry> Looks => _looks.Value;
 
+    public IGraphicsFactory Factory => _factory;
+
     public double GpuMilliseconds => _device.GpuMilliseconds;
 
     public long GpuMemory => _device.GpuMemory;

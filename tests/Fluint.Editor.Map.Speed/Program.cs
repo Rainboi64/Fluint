@@ -40,6 +40,12 @@ internal static class Program
             return LookPictures.CheckWhite(lab);
         }
 
+        if (args.Contains("--surfaces"))
+        {
+            using var lab = new Lab(backend);
+            return Surfaces.Compare(lab);
+        }
+
         if (args.Contains("--times"))
         {
             Measure.Looks(backend, Text("--project"), Text("--level"), Number("--pieces", 100_000), Number("--frames", 40), Text("--look"));

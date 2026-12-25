@@ -54,6 +54,13 @@ has no colour.
 `levels/edges.json` has what is hard for lines: blocks that touch and are flat with each other, blocks that cut each other, a thin sheet
 and rods, glass and something round. Run it on two backends and `compare` the folders.
 
+Materials that are [scripts](../../docs/articles/scripts.md): everything that a surface can use is calculated with the graphics card and in
+.NET at the same 4096 points, and compared. Run it on every backend after a change of either compiler.
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --surfaces
+```
+
 [Machines](../../docs/articles/machines.md) that run: how long the machine takes for a picture, and how long the picture takes.
 
 ```bash
