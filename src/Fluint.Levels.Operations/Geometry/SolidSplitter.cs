@@ -70,7 +70,9 @@ public sealed class SolidSplitter : ISolidSplitter
             var hasBack = loops.Exists(loop => loop.Exists(vertex => side[vertex] < 0));
             if (hasFront && hasBack)
             {
-                DivideFace(face, loops, side, positions, plane, front, back);
+                var (frontEdges, backEdges, normal) = DivideFace(loops, side, positions, plane.Normal);
+                front.AddPieces(face, frontEdges, normal);
+                back.AddPieces(face, backEdges, normal);
             }
             else if (hasFront || hasBack)
             {
@@ -138,14 +140,20 @@ public sealed class SolidSplitter : ISolidSplitter
         return distance > Solid.Tolerance ? 1 : distance < -Solid.Tolerance ? -1 : 0;
     }
 
-    private static void DivideFace(SolidFace face, List<List<int>> loops, Dictionary<int, int> side,
-        Dictionary<int, Double3> positions, SolidPlane plane, Part front, Part back)
+    /// <summary>Divides a face along a plane, also one that is concave or has holes.</summary>
+    /// <param name="loops">Its outlines. No edge of them passes through the plane.</param>
+    /// <param name="side">Of each vertex: 1 in front of the plane, -1 behind it, 0 in it.</param>
+    /// <param name="positions">Where the vertices are.</param>
+    /// <param name="across">The normal of the plane.</param>
+    /// <returns>The edges around what is on each side, for <see cref="FaceRegions.ToOutlines" />, and where the face looks.</returns>
+    internal static (List<(int From, int To)> Front, List<(int From, int To)> Back, Double3 Normal) DivideFace(IReadOnlyList<IReadOnlyList<int>> loops,
+        IReadOnlyDictionary<int, int> side, IReadOnlyDictionary<int, Double3> positions, Double3 across)
     {
         var corners = loops.Select(loop => loop.Select(vertex => positions[vertex]).ToArray()).ToList();
         var normal = corners.Aggregate(Double3.Zero, (sum, loop) => sum + PolygonMath.AreaVector(loop)).Normalized();
 
         // Walking along this direction, the front of the plane is on the left (seen from the face's front).
-        var along = Double3.Cross(plane.Normal, normal).Normalized();
+        var along = Double3.Cross(across, normal).Normalized();
         var frontEdges = new List<(int From, int To)>();
         var backEdges = new List<(int From, int To)>();
         var inPlane = new HashSet<SolidEdge>();
@@ -186,8 +194,7 @@ public sealed class SolidSplitter : ISolidSplitter
             backEdges.Add((to, from));
         }
 
-        front.AddPieces(face, frontEdges, normal);
-        back.AddPieces(face, backEdges, normal);
+        return (frontEdges, backEdges, normal);
 
         Double2 Flat(Double3 point)
         {

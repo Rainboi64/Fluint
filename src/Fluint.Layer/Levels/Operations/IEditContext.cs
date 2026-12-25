@@ -36,8 +36,9 @@ public interface IEditContext
     Entity Find(string reference);
 
     /// <summary>
-    ///     Finds several objects. The word <c>@selection</c> stands for everything the user has selected. Each
-    ///     object is listed once.
+    ///     Finds several objects. The word <c>@selection</c> stands for everything the user has selected, and
+    ///     <c>@created</c> for what this edit has made so far, which is how a step of a list goes on with what the steps before
+    ///     it have built. Each object is listed once.
     /// </summary>
     /// <exception cref="LevelEditException">The list is empty or something in it does not exist.</exception>
     IReadOnlyList<Entity> FindAll(IReadOnlyList<string> references);
