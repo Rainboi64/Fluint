@@ -25,7 +25,7 @@ internal sealed class LineBatch : IDisposable
         _factory = factory;
     }
 
-    public int LineCorners => _lineEntries * 3; // Two entries are one line, and one line is six corners.
+    public int LineCorners => _lineEntries * 3; // Two entries are one line, and one line is six corners. An outline takes the room of two.
 
     public int TriangleCorners
     {
@@ -48,6 +48,13 @@ internal sealed class LineBatch : IDisposable
 
         _ends[_lineEntries++] = new Vector4(from, color);
         _ends[_lineEntries++] = new Vector4(to, width);
+    }
+
+    /// <summary>A line between two faces of something round. It is only drawn in views that see one of the faces and not the other.</summary>
+    public void Outline(Vector3 from, Vector3 to, Vector3 left, Vector3 right, float color, float width = 1)
+    {
+        Line(from, to, color, -width);
+        Line(left, right, 0, 0); // Not a line, but what the one before it needs.
     }
 
     public void Triangle(Vector3 a, Vector3 b, Vector3 c, Vector4 color)

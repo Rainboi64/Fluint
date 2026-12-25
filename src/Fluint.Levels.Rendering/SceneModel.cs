@@ -16,7 +16,8 @@ using Fluint.Layer.Scripts;
 namespace Fluint.Levels.Rendering;
 
 /// <param name="Owner">Index into <see cref="SceneModel.Names" />.</param>
-internal sealed record ScenePolygon(Double3[] Corners, int[] Triangles, Double3 Normal, Color Color, bool IsCut, int Owner, SceneSkin? Skin = null);
+/// <param name="Normals">Where the surface looks at each corner, when it is a part of something round.</param>
+internal sealed record ScenePolygon(Double3[] Corners, int[] Triangles, Double3 Normal, Color Color, bool IsCut, int Owner, SceneSkin? Skin = null, Double3[]? Normals = null);
 
 /// <summary>The image on a polygon.</summary>
 /// <param name="Coordinates">The place in the image for each corner, in repeats.</param>
@@ -27,7 +28,8 @@ internal sealed record SceneSkin(Texture? Texture, Color Tint, (double U, double
 internal sealed record SceneMaterial(Color Color, Color Tint, MaterialImage? Image = null, Texture? Texture = null, ScriptLooks? Script = null, ScriptLooks? Ground = null);
 
 /// <summary>An edge between two faces. The normals are null where a face is missing.</summary>
-internal sealed record SceneEdge(Double3 A, Double3 B, Double3? Left, Double3? Right);
+/// <param name="IsSoft">Whether something round goes on there. Then it is only seen as an outline.</param>
+internal sealed record SceneEdge(Double3 A, Double3 B, Double3? Left, Double3? Right, bool IsSoft = false);
 
 internal sealed record SceneMarker(Double3 Position, Double3 Facing, int Owner);
 
@@ -264,6 +266,7 @@ internal sealed class SceneModel
         }
 
         var owner = findOwner();
+        var shading = SolidShading.Of(solid);
         var normals = new Dictionary<int, Double3>();
         foreach (var face in solid.Faces)
         {
@@ -275,7 +278,8 @@ internal sealed class SceneModel
                 : new SceneSkin(material.Texture, material.Tint, solid.Corners(face)
                     .Select(corner => face.Mapping.Project(corner, solid.Normal(face), texturePose)).Select(at => material.Image?.CoordinateAt(at) ?? at).ToArray(), material.Script);
             Polygons.Add(new ScenePolygon(solid.Corners(face).Select(pose.ToWorld).ToArray(),
-                triangulator.Triangulate(solid, face), normal, material.Color, isCut, owner, skin));
+                triangulator.Triangulate(solid, face), normal, material.Color, isCut, owner, skin,
+                shading?.NormalsOf(face)?.Select(pose.DirectionToWorld).ToArray()));
         }
 
         var halfEdges = solid.Topology.HalfEdges;
@@ -290,7 +294,8 @@ internal sealed class SceneModel
             if (edge.Twin < 0 || edge.Twin > i)
             {
                 Edges.Add(new SceneEdge(pose.ToWorld(solid.Position(edge.From)), pose.ToWorld(solid.Position(edge.To)),
-                    normals[edge.FaceId], edge.Twin < 0 ? null : normals[halfEdges[edge.Twin].FaceId]));
+                    normals[edge.FaceId], edge.Twin < 0 ? null : normals[halfEdges[edge.Twin].FaceId],
+                    shading?.IsSoft(new SolidEdge(edge.From, edge.To)) == true));
             }
         }
     }

@@ -17,7 +17,7 @@ using Fluint.Levels.Operations.Geometry;
 
 namespace Fluint.Levels.Operations;
 
-/// <summary>Cuts a hole: a box, such as a doorway or window, or any outline. The solid keeps its name and the ids of its faces.</summary>
+/// <summary>Cuts a hole: a box, such as a doorway or window, any outline, or other solids. The solid keeps its name and the ids of its faces.</summary>
 public sealed record SubtractRequest
 {
     [Description("One corner of a box-shaped hole, in metres. Let it stick out of the wall a little on both sides. Needs max too.")]
@@ -55,7 +55,21 @@ public sealed record SubtractRequest
         init;
     }
 
-    [Description("What to cut: names or ids. Everything the box touches when left out.")]
+    [Description("Instead of a box or an outline: names or ids of solids to take away. They are deleted afterwards, unless keep is true.")]
+    public IReadOnlyList<string>? With
+    {
+        get;
+        init;
+    }
+
+    [Description("For \"with\": leaves the solids that were taken away where they are, as objects of their own.")]
+    public bool Keep
+    {
+        get;
+        init;
+    }
+
+    [Description("What to cut: names or ids. Everything the hole touches when left out.")]
     public IReadOnlyList<string>? Objects
     {
         get;
@@ -77,30 +91,52 @@ public sealed record SubtractRequest
     }
 }
 
-public sealed class Subtract(ISolidSubtractor subtractor, ISolidTriangulator triangulator) : LevelOperation<SubtractRequest>
+public sealed class Subtract(ISolidCombiner combiner) : LevelOperation<SubtractRequest>
 {
     public override string Name => "subtract";
 
     public override string Description =>
-        "Cuts a hole, a box from min to max or any outline from points and by, through everything it touches or through the solids named. A wall stays one object with a hole in it, however often it is cut.";
+        "Cuts a hole, a box from min to max, any outline from points and by, or the shape of other solids with \"with\", through everything it touches or through the solids named. A wall stays one object with a hole in it, however often it is cut.";
 
     protected override void Execute(SubtractRequest request, IEditContext context)
     {
         var document = context.Document;
+        var cutters = request.With == null ? [] : context.FindSolids(request.With);
+        List<(Solid Shape, Pose Pose, LevelBounds Around)> holes;
+        if (cutters.Count == 0)
+        {
+            var hole = HoleOf(request, context);
+            holes = [(hole, Pose.Identity, hole.Bounds()!.Value)];
+        }
+        else
+        {
+            if (request is not { Min: null, Max: null, Points: null, By: null, Corners: null, Degrees: 0 })
+            {
+                throw new LevelEditException("missing_parameter", "It is not clear what to cut out.", "Give a box, an outline or \"with\", and only one of them.");
+            }
+
+            holes = [.. cutters.Select(cutter => (context.ClosedSolidOf(cutter), document.PoseOf(cutter), document.BoundsOf(cutter)!.Value))];
+        }
+
         var targets = request.Objects != null
             ? context.FindSolids(request.Objects)
-            : document.Objects().Where(entity => document.KindOf(entity) == LevelObjectKind.Solid && !document.IsHidden(entity)).ToList();
+            : document.Objects().Where(entity => document.KindOf(entity) == LevelObjectKind.Solid && !document.IsHidden(entity)).Except(cutters).ToList();
+        if (targets.Intersect(cutters).ToList() is [var both, ..])
+        {
+            throw new LevelEditException("same_object", $"{document.NameOf(both)} cannot be cut with itself.", "Name what to cut in \"objects\" and what to take away in \"with\".");
+        }
 
-        var (parts, around) = HoleOf(request, context);
         var cut = false;
         foreach (var entity in targets)
         {
-            cut |= document.BoundsOf(entity)!.Value.Overlaps(around) && Cut(context, entity, parts, request.Material);
+            var bounds = document.BoundsOf(entity)!.Value;
+            var near = holes.Where(hole => bounds.Overlaps(hole.Around)).Select(hole => (hole.Shape, hole.Pose)).ToList();
+            cut |= near.Count > 0 && Cut(context, entity, near, request.Material);
         }
 
         // A door that stands where its doorway is cut is the usual case, so the copies in the way are only told about.
         var copies = request.Objects != null ? [] : document.Objects().Where(entity => document.KindOf(entity) is LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Repeat
-            && !document.IsHidden(entity) && document.PiecesOf(entity).Any(piece => !piece.IsPoint && piece.Bounds() is { } box && box.Overlaps(around))).ToList();
+            && !document.IsHidden(entity) && document.PiecesOf(entity).Any(piece => !piece.IsPoint && piece.Bounds() is { } box && holes.Exists(hole => box.Overlaps(hole.Around)))).ToList();
         if (cut && copies.Count > 0)
         {
             context.Warn($"{string.Join(", ", copies.Take(5).Select(document.NameOf))}{(copies.Count > 5 ? $" and {copies.Count - 5} more" : "")} {(copies.Count == 1 ? "is" : "are")} in the way but not cut, because copies of prefabs, what has grown and what a repeat shows are not changed here.");
@@ -113,53 +149,56 @@ public sealed class Subtract(ISolidSubtractor subtractor, ISolidTriangulator tri
 
         if (!cut)
         {
-            throw new LevelEditException("misses", "The hole does not reach into any of these solids.",
+            throw new LevelEditException("misses", cutters.Count == 0 ? "The hole does not reach into any of these solids." : "What should be taken away does not reach into any of these solids.",
                 "Check where it is with the description or a rendered view.");
+        }
+
+        if (!request.Keep && cutters.Count > 0)
+        {
+            context.DeleteJointsOf(cutters);
+            foreach (var cutter in cutters)
+            {
+                context.Delete(cutter);
+            }
         }
     }
 
-    /// <summary>What to take away, as convex parts in the world, and the box around it.</summary>
-    private (IReadOnlyList<IReadOnlyList<SolidPlane>> Parts, LevelBounds Around) HoleOf(SubtractRequest request, IEditContext context)
+    /// <summary>What to take away, in the world.</summary>
+    private static Solid HoleOf(SubtractRequest request, IEditContext context)
     {
         if (request is { Points: { } points, By: { } by, Min: null, Max: null, Degrees: 0 })
         {
-            var outline = PulledOutline.Of(points, by, request.Corners);
-            return (outline.ToConvexParts(triangulator), outline.Bounds());
+            return PulledOutline.Of(points, by, request.Corners).ToSolid("");
         }
 
         if (request is not { Min: { } min, Max: { } max, Points: null, By: null, Corners: null })
         {
             throw new LevelEditException("missing_parameter", "It is not clear what to cut out.",
-                "Give either min and max, for a box, or points and by, for any other outline. degrees only goes with min and max, and corners only with points.");
+                "Give either min and max, for a box, points and by, for any other outline, or with, for other solids. degrees only goes with min and max, and corners only with points.");
         }
 
-        // A plane for every side, facing out of the hole.
-        var hole = context.SnapBox(min, max);
-        var turn = Pose.About(LevelAxis.Y, request.Degrees);
-        Double3 middle = hole.Center;
-        var sides = Enum.GetValues<LevelDirection>().Select(side => SolidPlane.FromPointNormal(
-            Turned(side is LevelDirection.East or LevelDirection.Up or LevelDirection.South ? hole.Max : hole.Min),
-            request.Degrees == 0 ? side.ToVector() : Pose.Rotate(turn, side.ToVector()))).ToList();
-        return ([sides], LevelBounds.Around(hole.Corners().Select(corner => Turned(corner).ToVector3()))!.Value);
-
-        Double3 Turned(Vector3 corner)
+        var box = context.SnapBox(min, max);
+        var hole = SolidShapes.Box(box, "");
+        if (request.Degrees == 0)
         {
-            return request.Degrees == 0 ? corner : Pose.Rotate(turn, corner - middle) + middle;
+            return hole;
         }
+
+        var turn = Pose.About(LevelAxis.Y, request.Degrees);
+        Double3 middle = box.Center;
+        return hole.WithPositions(vertex => (Pose.Rotate(turn, vertex.Position - middle) + middle).ToVector3());
     }
 
-    private bool Cut(IEditContext context, Entity entity, IReadOnlyList<IReadOnlyList<SolidPlane>> worldParts, string? material)
+    private bool Cut(IEditContext context, Entity entity, IReadOnlyList<(Solid Shape, Pose Pose)> holes, string? material)
     {
         var document = context.Document;
         var name = document.NameOf(entity);
         var pose = document.PoseOf(entity);
         var before = context.SolidOf(entity);
-        IReadOnlyList<IReadOnlyList<SolidPlane>> parts = [.. worldParts.Select(IReadOnlyList<SolidPlane> (sides) => [.. sides.Select(side =>
-            SolidPlane.FromPointNormal(pose.ToLocal(side.Normal * side.Distance), pose.DirectionToLocal(side.Normal)))])];
-        SolidDifference left;
+        SolidCombination left;
         try
         {
-            left = subtractor.Subtract(before, parts, material);
+            left = combiner.Combine(before, [.. holes.Select(hole => hole.Shape.SeenFrom(pose, hole.Pose))], SolidCombining.Subtract, material);
         }
         catch (LevelEditException e)
         {
@@ -183,15 +222,7 @@ public sealed class Subtract(ISolidSubtractor subtractor, ISolidTriangulator tri
             context.Warn($"{name} was not closed before the cut, so the hole may lack walls.");
         }
 
-        var others = new List<string>();
-        foreach (var part in left.Parts.Skip(1))
-        {
-            var other = context.Copy(entity, context.FreeName($"{name}.part-{others.Count + 2}"));
-            context.SetCutShape(other, before, part);
-            others.Add(document.NameOf(other));
-        }
-
-        context.SetCutShape(entity, before, left.Parts[0]);
+        var others = context.SetParts(entity, before, left.Parts);
         if (others.Count > 0)
         {
             context.Warn($"The hole cut {name} into {others.Count + 1} separate parts. The largest is still called {name}; the others are {string.Join(", ", others)}.");

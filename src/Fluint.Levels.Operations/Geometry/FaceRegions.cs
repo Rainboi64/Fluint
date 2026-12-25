@@ -45,27 +45,32 @@ internal static class FaceRegions
     public static List<(List<int> Outline, List<List<int>> Holes)> ToAreas(IEnumerable<(int From, int To)> edges,
         IReadOnlyDictionary<int, Double3> positions, Double3 normal)
     {
+        return ToCells(Cancel(edges), positions, normal);
+    }
+
+    /// <summary>
+    ///     Like <see cref="ToAreas" />, but an edge that is there in both directions is a cut: the areas on its two sides are not
+    ///     joined.
+    /// </summary>
+    public static List<(List<int> Outline, List<List<int>> Holes)> ToCells(IEnumerable<(int From, int To)> edges,
+        IReadOnlyDictionary<int, Double3> positions, Double3 normal)
+    {
         var outlines = new List<(List<int> Loop, double Area)>();
-        var holes = new List<List<int>>();
-        foreach (var loop in TraceLoops(Cancel(edges), positions, normal))
+        var holes = new List<(List<int> Loop, double Area)>();
+        foreach (var loop in TraceLoops(edges, positions, normal))
         {
             var area = Double3.Dot(PolygonMath.AreaVector(Points(loop, positions)), normal);
-            if (area > 0)
-            {
-                outlines.Add((loop, area));
-            }
-            else
-            {
-                holes.Add(loop);
-            }
+            (area > 0 ? outlines : holes).Add((loop, Math.Abs(area)));
         }
 
         outlines.Sort((a, b) => b.Area.CompareTo(a.Area));
         var areas = outlines.ConvertAll(outline => (outline.Loop, Holes: new List<List<int>>()));
-        foreach (var hole in holes)
+        foreach (var (hole, size) in holes)
         {
-            // The smallest outline around it. There is always one unless the solid was broken before.
-            var owner = areas.FindLastIndex(area => IsInside(area.Loop, hole, positions, normal));
+            // The smallest outline around it. There is always one unless the solid was broken before. What a cut has taken out of
+            // the middle fills the hole exactly, and is not around it.
+            var around = outlines.FindLastIndex(outline => outline.Area > size * (1 + 1e-9));
+            var owner = around < 0 ? -1 : areas.FindLastIndex(around, area => IsInside(area.Loop, hole, positions, normal));
             if (owner >= 0)
             {
                 areas[owner].Holes.Add(hole);
@@ -139,11 +144,18 @@ internal static class FaceRegions
 
         // How far each corner of a hole is from the outline. With it, only few pairs of corners have to be looked at for a bridge.
         var joined = new HashSet<int>(outline);
-        var nearest = waiting.ConvertAll(hole => hole.Select(corner => NearestOf(corner, outline)).ToArray());
-        double NearestOf(int corner, IEnumerable<int> to)
+        Double2[] around = [.. outline.Select(Flat)];
+        var nearest = waiting.ConvertAll(hole => hole.Select(corner => NearestOf(corner, around)).ToArray());
+        double NearestOf(int corner, Double2[] to)
         {
             var here = Flat(corner);
-            return to.Min(vertex => Squared(Flat(vertex) - here));
+            var least = double.PositiveInfinity;
+            foreach (var point in to)
+            {
+                least = Math.Min(least, Squared(point - here));
+            }
+
+            return least;
         }
 
         while (waiting.Count > 0)
@@ -157,11 +169,12 @@ internal static class FaceRegions
             waiting.RemoveAt(bridge.Hole);
             nearest.RemoveAt(bridge.Hole);
             joined.UnionWith(hole);
+            around = [.. hole.Select(Flat)];
             for (var i = 0; i < waiting.Count; i++)
             {
                 for (var corner = 0; corner < nearest[i].Length; corner++)
                 {
-                    nearest[i][corner] = Math.Min(nearest[i][corner], NearestOf(waiting[i][corner], hole));
+                    nearest[i][corner] = Math.Min(nearest[i][corner], NearestOf(waiting[i][corner], around));
                 }
             }
 
@@ -331,10 +344,13 @@ internal static class FaceRegions
         Func<int, Double2> flat)
     {
         var points = loop.ConvertAll(vertex => flat(vertex));
-        var rings = holes.Append(loop).ToArray();
+        // The corners of all outlines, looked up once.
+        Double2[][] rings = [.. holes.Select(hole => hole.Select(flat).ToArray()), [.. points]];
         var candidates = new List<(double Distance, int At, int Hole, int Corner)>();
         var tried = double.NegativeInfinity;
-        for (var reach = nearest.Min(distances => distances.Min()); ; reach = reach > 0 ? reach * 4 : 1e-12)
+        // In rows of holes many pairs are equally near but for rounding. So at first it reaches only a little further each time.
+        var further = 1.0001;
+        for (var reach = nearest.Min(distances => distances.Min());; reach = reach > 0 ? reach * further : 1e-12, further = Math.Min(1 + (further - 1) * 10, 4))
         {
             candidates.Clear();
             var isAll = true;
@@ -348,7 +364,7 @@ internal static class FaceRegions
                         continue;
                     }
 
-                    var here = flat(holes[hole][corner]);
+                    var here = rings[hole][corner];
                     for (var at = 0; at < points.Count; at++)
                     {
                         var distance = Squared(points[at] - here);
@@ -367,8 +383,8 @@ internal static class FaceRegions
             candidates.Sort();
             foreach (var (_, at, hole, corner) in candidates)
             {
-                var (a, b) = (points[at], flat(holes[hole][corner]));
-                if (a != b && LeavesInwards(loop, at, b, flat) && !rings.Any(ring => Blocks(ring, a, b, flat)))
+                var (a, b) = (points[at], rings[hole][corner]);
+                if (a != b && LeavesInwards(loop, at, b, flat) && !Array.Exists(rings, ring => Blocks(ring, a, b)))
                 {
                     return (at, hole, corner);
                 }
@@ -388,11 +404,11 @@ internal static class FaceRegions
         return d.X * d.X + d.Y * d.Y;
     }
 
-    private static bool Blocks(IReadOnlyList<int> ring, Double2 a, Double2 b, Func<int, Double2> flat)
+    private static bool Blocks(Double2[] ring, Double2 a, Double2 b)
     {
-        for (var i = 0; i < ring.Count; i++)
+        for (var i = 0; i < ring.Length; i++)
         {
-            var (c, d) = (flat(ring[i]), flat(ring[(i + 1) % ring.Count]));
+            var (c, d) = (ring[i], ring[(i + 1) % ring.Length]);
             if (c == a || c == b || d == a || d == b)
             {
                 continue;

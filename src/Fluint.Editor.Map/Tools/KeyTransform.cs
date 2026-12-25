@@ -63,6 +63,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
     private Vector3 _way;
     private Vector2 _outwards;
     private Vector2 _size;
+    private LevelSelection? _selected;
     private long _revision;
     private Vector2 _start;
 
@@ -165,6 +166,7 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         _typed.Clear();
         (_amount, _grabbed, _onGround, _isRefused) = (null, null, Vector3.Zero, false);
         _isUnseen = false;
+        _selected = context.Session.Selection;
         _revision = context.Document.Revision;
         return true;
     }
@@ -268,6 +270,12 @@ public sealed class KeyTransform(ILocalizationManager? texts = null)
         if (context.Editor.Rollback(context.Session).Warnings is [var kept, ..])
         {
             context.Say(kept, true);
+        }
+
+        // What was picked could be gone meanwhile, as an edge that is rounded.
+        if (_selected is { Editing: not null } before)
+        {
+            context.Session.Selection = before;
         }
     }
 

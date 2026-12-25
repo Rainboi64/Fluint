@@ -274,4 +274,5 @@ public sealed record ExportPolygon(string Material, Vector3 Normal, ImmutableArr
 /// <summary>A corner of a face.</summary>
 /// <param name="Position">Relative to the node's pose.</param>
 /// <param name="Uv">The texture coordinate, v growing upwards. From 0 to 1 is the image once, or a metre when there is none.</param>
-public readonly record struct ExportCorner(Vector3 Position, Vector2 Uv);
+/// <param name="Normal">Where the surface looks there, length 1, when the face is a part of something round. Otherwise null, and the normal of the face counts.</param>
+public readonly record struct ExportCorner(Vector3 Position, Vector2 Uv, Vector3? Normal = null);

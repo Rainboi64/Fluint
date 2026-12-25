@@ -185,6 +185,12 @@ public static class SolidElements
             : selection.Picking(selection.Picked.Where(Of(solid, selection.Editing ?? default).ToHashSet().Contains));
     }
 
+    /// <summary>The edges around some faces, those of holes too, each once.</summary>
+    public static IEnumerable<SolidEdge> EdgesAround(Solid solid, IEnumerable<int> faces)
+    {
+        return faces.SelectMany(face => EdgesAround(solid, face)).Distinct();
+    }
+
     // Without the bridges to holes, which are no edges.
     private static IEnumerable<SolidEdge> EdgesAround(Solid solid, int face)
     {

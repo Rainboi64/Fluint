@@ -17,7 +17,7 @@ using Fluint.Levels.Operations.Geometry;
 namespace Fluint.Levels.Operations;
 
 /// <summary>Cuts a hole that a solid has into it several times more.</summary>
-public sealed class RepeatHoles(ISolidSubtractor subtractor, ISolidTriangulator triangulator) : LevelOperation<RepeatHolesRequest>
+public sealed class RepeatHoles(ISolidCombiner combiner) : LevelOperation<RepeatHolesRequest>
 {
     private const int Most = 500;
 
@@ -58,43 +58,42 @@ public sealed class RepeatHoles(ISolidSubtractor subtractor, ISolidTriangulator 
             return (Outline: there, By: pose.ToLocal(to(outline[0] - looks * hole.Depth)) - there[0]);
         }).ToList();
 
-        // Most holes touch nothing else and are quick. Only the others have to be sawn out.
-        var (now, left) = ClearHoles.Cut(solid, others, hole.IsThrough, material);
-        var missed = 0;
-        foreach (var (there, by) in left.Select(i => others[i]))
+        // Most holes touch nothing else and are quick. Only the others need the one that can cut everything.
+        var now = ClearHoles.Cut(solid, others, hole.IsThrough, material);
+        var shapes = now.Left.ConvertAll(i =>
         {
+            var (there, by) = others[i];
             var above = by.Normalized() * Above;
-            var parts = PulledOutline.Of([.. there.Select(corner => (corner - above).ToVector3())], (by + above * (hole.IsThrough ? 2 : 1)).ToVector3())
-                .ToConvexParts(triangulator);
-            var cut = Cut(now, parts, material, name);
-            if (cut.Missed)
+            return PulledOutline.Of([.. there.Select(corner => (corner - above).ToVector3())], (by + above * (hole.IsThrough ? 2 : 1)).ToVector3(), null).ToSolid("");
+        });
+        var result = now.Solid;
+        if (shapes.Count > 0)
+        {
+            var left = Cut(result, shapes, material, name);
+            if (left.Missed && shapes.Count == others.Count)
             {
-                missed++;
-                continue;
+                throw new LevelEditException("misses", $"All other holes would be beside {name}, or where it has a hole already.", "Change the distance, the axis or the angle.");
             }
 
-            now = cut.Parts.Length == 1 ? cut.Parts[0]
-                : throw new LevelEditException("falls_apart", cut.Parts.IsEmpty ? $"Nothing would be left of {name}." : $"The holes would cut {name} into {cut.Parts.Length} parts.", "Use fewer, or put them further apart.");
+            result = left.Parts.Length == 1 ? left.Parts[0]
+                : throw new LevelEditException("falls_apart", left.Parts.IsEmpty ? $"Nothing would be left of {name}." : $"The holes would cut {name} into {left.Parts.Length} parts.", "Use fewer, or put them further apart.");
         }
 
-        if (missed == numbers.Total - 1)
+        var box = solid.Bounds()!.Value;
+        var beside = shapes.Count(shape => !box.Overlaps(shape.Bounds()!.Value));
+        if (beside > 0)
         {
-            throw new LevelEditException("misses", $"All other holes would be beside {name}, or where it has a hole already.", "Change the distance, the axis or the angle.");
+            context.Warn($"{beside} of the {numbers.Total} holes {(beside == 1 ? "is" : "are")} beside {name}.");
         }
 
-        if (missed > 0)
-        {
-            context.Warn($"{missed} of the {numbers.Total} holes {(missed == 1 ? "is" : "are")} beside {name}, or where it has a hole already.");
-        }
-
-        context.SetCutShape(entity, solid, now);
+        context.SetCutShape(entity, solid, result);
     }
 
-    private SolidDifference Cut(Solid solid, IReadOnlyList<IReadOnlyList<SolidPlane>> parts, string material, string name)
+    private SolidCombination Cut(Solid solid, IReadOnlyList<Solid> holes, string material, string name)
     {
         try
         {
-            return subtractor.Subtract(solid, parts, material);
+            return combiner.Combine(solid, holes, SolidCombining.Subtract, material);
         }
         catch (LevelEditException e)
         {

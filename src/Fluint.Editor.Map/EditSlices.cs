@@ -54,7 +54,10 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
         yield return Slice("copy", WheelPlace.DownRight, Text("copy", "Copy"), map.Actions.Duplicate);
         var blocks = HasBlocks(map) ? null : Text("only_blocks", "Only blocks have that.");
         yield return Material(map, blocks);
-        yield return Slice("cut", WheelPlace.DownLeft, Text("cut", "Cut"), map.Actions.Cut, map.WhyNotWork() ?? blocks);
+        // One block is cut by drawing on it, several by each other.
+        yield return map.Actions.CanCombine
+            ? Slice("combine", WheelPlace.DownLeft, Text("combine", "Combine"), () => map.Actions.Combine(), map.WhyNotWork())
+            : Slice("cut", WheelPlace.DownLeft, Text("cut", "Cut"), map.Actions.Cut, map.WhyNotWork() ?? blocks);
         // One thing alone is no group, so that place is free then.
         yield return map.Session.Selection.Objects.Length == 1 && map.Tools.OfType<RepeatTool>().FirstOrDefault() is { } repeat
             ? Slice(RepeatTool.ToolId, WheelPlace.Left, Text("repeat", "Repeat"), () => map.Choose(repeat), map.WhyNotWork())
@@ -71,6 +74,11 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
 
         if (map.Edit.Kind != ElementKind.Faces)
         {
+            if (map.Edit.Kind == ElementKind.Edges)
+            {
+                yield return Follow(map, MapKeys.Round, WheelPlace.DownLeft, Text("round", "Round"));
+            }
+
             yield break;
         }
 

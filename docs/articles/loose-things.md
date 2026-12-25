@@ -123,7 +123,9 @@ All three modules can be [replaced](module-hot-swap.md) in the middle of a run. 
 
 ## How it is calculated
 
-[BepuPhysics](https://github.com/bepu/bepuphysics2) 2.4 does the collisions. Only `Fluint.Machines.Bodies` refers to it, and nothing of it can be seen in a contract. [Machines](machines.md#why-not-a-physics-library) keep their exact joints.
+[BepuPhysics](https://github.com/bepu/bepuphysics2) 2.5.0-beta.33 does the collisions. Only `Fluint.Machines.Bodies` refers to it, and nothing of it can be seen in a contract. [Machines](machines.md#why-not-a-physics-library) keep their exact joints.
+
+It is a beta version, because 2.4.0, the last finished one, has a fault that cannot be avoided from outside. Where a flat side lay on a block, it looked at the first 8 corners only. With 16 corners those are all on one half of a disc, so the other half sank and the disc fell through the floor. The new version looks at all of them. `LooseShapeTests` drops things of many forms and sizes, so it shows whether another version can be used.
 
 It uses one thread, because its result depends on the number of threads. Each step is divided into four, which keeps a stack of ten standing. Bouncing is added after each step, because the library only has springs.
 
@@ -145,4 +147,5 @@ How close it is to the formulas, from the tests:
 - Only machines that feel their [weight](machines.md#weight-and-forces) are pushed back. The motor of any other goes on however heavy the thing in its way is, and what is caught between it and a wall can be pressed into the wall.
 - A joint cannot hang on a loose thing that has no joint of its own. That thing falls alone, and `machine-status` says so.
 - A thing made of several blocks slides about 11 % too easily once it moves. At rest it holds as it should.
+- A hollow or bent thing that needs more than about 64 simple pieces, such as a ring with 100 sides, is filled in. A ring with 64 sides still falls over a post. `machine-status` names those that are too much.
 - When very many things fall onto each other at once, time goes slower than the clock.

@@ -113,6 +113,22 @@ public sealed class LooseScriptTests : IDisposable
     }
 
     [Fact]
+    public void RoundPiecesThatAScriptLetsFall_LieOnTheFloor()
+    {
+        Do("""{"op":"create_cylinder","name":"disc","min":[-0.8,0,-0.8],"max":[0.8,0.1,0.8],"sides":64}""",
+            """{"op":"create_cylinder","name":"drum","min":[-0.4,0.1,-0.4],"max":[0.4,1.1,0.4],"sides":128}""", """{"op":"group","objects":["disc","drum"],"name":"all"}""",
+            """{"op":"set_loose","objects":["all"],"apart":true}""", """{"op":"make_prefab","prefab":"round","objects":["all"],"name":"round"}""",
+            """{"op":"delete","objects":["round"]}""");
+        Script("fall", "post", """{"name":"start","box":"start","then":"fall"}""", $$$"""{"name":"fall","box":"place-prefab","set":{"prefab":"prefabs/round.prefab","at":{{{Place(0, 0.5, 0)}}}}}""");
+        Clock.RunTo(Level, 8);
+        var things = Motion.Things.Where(thing => thing.Pieces.Length > 0).ToList();
+        Assert.Equal(2, things.Select(thing => thing.FallsWith).Distinct().Count());
+        Assert.Equal(0, Loose.Inspect(Level).Awake);
+        var lowest = things.SelectMany(thing => thing.Pieces.SelectMany(piece => piece.Solid!.Vertices.Select(vertex => thing.Pose.ToWorld(piece.Pose.ToWorld(vertex.Position)).Y))).Min();
+        Assert.Equal(0, lowest, 0.01);
+    }
+
+    [Fact]
     public void WhatIsTakenAway_HoldsNothingAnyMore()
     {
         Script("away", "post", """{"name":"later","box":"beat","set":{"every":2},"then":"gone"}""", """{"name":"gone","box":"remove-block","from":{"block":"it"}}""",

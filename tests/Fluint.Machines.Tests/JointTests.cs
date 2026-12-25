@@ -50,6 +50,21 @@ public class JointTests
     }
 
     [Fact]
+    public void WhenBlocksAreJoinedTheirJointsHoldOnToTheNewOne()
+    {
+        using var host = Arm();
+        host.Do("""{"op": "create_box", "name": "hand", "min": [1, -0.1, 0], "max": [3, 0.1, 0.1]}""");
+        host.Joint("hinge", "wrist", "hand", "arm", """ "at": [2, 0, 0], "axis": [0, 0, 1]""");
+        host.Do("""{"op": "join", "objects": ["hand", "arm"]}""");
+
+        // The elbow was on the arm, which is a part of the hand now. Nothing can turn at the wrist any more.
+        Assert.Empty(host.Level.FindByName("wrist"));
+        Assert.True(host.Level.Registry.TryGet<Joint>(Assert.Single(host.Level.FindByName("elbow")), out var elbow));
+        Assert.Equal(host.Id("hand"), elbow.Part);
+        Assert.Empty(Problems(host));
+    }
+
+    [Fact]
     public void AMachineIsSavedAtRestAndOpenedAgain()
     {
         using var host = MachineHost.WithEngine();

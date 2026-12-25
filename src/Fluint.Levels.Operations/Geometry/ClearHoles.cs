@@ -17,11 +17,11 @@ namespace Fluint.Levels.Operations.Geometry;
 ///     A hole that begins inside one flat face, ends inside the solid or inside one opposite face, and touches nothing on
 ///     its way changes nothing but those faces. So its walls can be written down, and nothing has to be sawn. That is what
 ///     almost all holes of a row are like, and it makes a hundred of them as quick as one. The others are for the
-///     <see cref="ISolidSubtractor" />.
+///     <see cref="ISolidCombiner" />.
 /// </remarks>
 internal static class ClearHoles
 {
-    // Less than this between a hole and something else is for the subtractor.
+    // Less than this between a hole and something else is for the combiner.
     private const double Gap = 1e-3;
 
     /// <param name="solid">A closed solid that faces outwards.</param>

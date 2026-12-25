@@ -137,6 +137,8 @@ public class EvenShapeTests
         using var level = new Level();
         Assert.Equal(code, level.Fail($$"""{"op": "create_prism", "points": [{{points}}], "by": [0, 1, 0], "corners": {{corners}}}""").Code);
         Assert.Equal("missing_parameter", level.Fail("""{"op": "subtract", "min": [0,0,0], "max": [1,1,1], "corners": 6}""").Code);
+        level.Do("""{"op": "create_box", "name": "other", "min": [0,0,0], "max": [1,1,1]}""");
+        Assert.Equal("missing_parameter", level.Fail("""{"op": "subtract", "with": ["other"], "corners": 6}""").Code);
     }
 
     [Theory]

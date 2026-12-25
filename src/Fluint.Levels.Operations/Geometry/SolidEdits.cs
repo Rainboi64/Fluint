@@ -159,7 +159,7 @@ internal static class SolidEdits
                 {
                     var next = (i + 1) % ids.Length;
                     positions.Add(ids[i], points[i]);
-                    builder.AddFace([loop[i], loop[next], ids[next], ids[i]], face.Material, face.Mapping);
+                    builder.AddFace([loop[i], loop[next], ids[next], ids[i]], face);
                 }
             }
 
@@ -205,7 +205,7 @@ internal static class SolidEdits
                 }
                 else
                 {
-                    builder.AddFace(corners, face.Material, face.Mapping);
+                    builder.AddFace(corners, face);
                 }
             }
         }
@@ -243,7 +243,7 @@ internal static class SolidEdits
                 }
                 else
                 {
-                    builder.AddFace(outlines[i].ToArray(), face.Material, face.Mapping);
+                    builder.AddFace(outlines[i].ToArray(), face);
                 }
             }
         }

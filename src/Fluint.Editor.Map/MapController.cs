@@ -81,10 +81,11 @@ public sealed class MapController : IMapContext
     /// <param name="keys">Which keys do what, or null for the defaults.</param>
     /// <param name="prefabs">Notices when the files of prefabs change. Null when no loaded module does.</param>
     /// <param name="texts">The translations, or null for English.</param>
+    /// <param name="rounder">Knows how round edges can be. Null when no loaded module does.</param>
     /// <param name="materials">Notices when the files of materials change. Null when no loaded module does.</param>
     public MapController(LevelWorkspace workspace, ILevelEditor editor, ILevelDocuments documents,
         ISolidTriangulator triangulator, Func<IEnumerable<IMapTool>> tools, MapKeys? keys = null, IPrefabs? prefabs = null,
-        ILocalizationManager? texts = null, IMaterials? materials = null, IMaterialImages? images = null, IMaterialScripts? scripts = null)
+        ILocalizationManager? texts = null, IMaterials? materials = null, IMaterialImages? images = null, IMaterialScripts? scripts = null, ISolidRounder? rounder = null)
     {
         _navigation = new Navigation(this);
         _workspace = workspace;
@@ -109,7 +110,7 @@ public sealed class MapController : IMapContext
         Transform = new KeyTransform(texts);
         Others = new OthersHere(this, texts);
         Drafts = new Drafts(this, prefabs);
-        Follows = new FollowActions(this, texts);
+        Follows = new FollowActions(this, texts, rounder);
         MaterialMenu = new MaterialMenu(this, texts);
         View = new MapView(LevelView.Top, new LevelCamera(Vector3.Zero, Vector3.Zero, 0.02f), new Vector2(1, 1));
         EnsureLevel();
@@ -295,6 +296,9 @@ public sealed class MapController : IMapContext
 
     /// <summary>Whether a drag is under way. Undo, delete and the like have to wait for its end.</summary>
     public bool IsDragging => Session.History.Transaction != null;
+
+    /// <summary>Whether the open transaction is that of a tool that shows something and waits, see <see cref="IMapTool.LeavesView" />.</summary>
+    internal bool IsToolWaiting => IsDragging && !Transform.IsRunning && Ask(tool => tool.LeavesView(this) ? "yes" : "") == "yes";
 
     public MapState State => _workspace.Map;
 
@@ -836,7 +840,7 @@ public sealed class MapController : IMapContext
         }
 
         // What follows the mouse with no button held leaves the buttons to the view.
-        if (!IsDragging || (Transform.IsRunning ? Transform.LeavesView : Ask(tool => tool.FollowsMouse(this) ? "yes" : "") == "yes"))
+        if (!IsDragging || (Transform.IsRunning ? Transform.LeavesView : IsToolWaiting))
         {
             var isIn = PointedView != null && (!Transform.IsRunning || under == View.Id);
             Walk.Update(View, frame);

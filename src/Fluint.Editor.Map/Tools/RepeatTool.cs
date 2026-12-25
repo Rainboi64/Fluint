@@ -137,7 +137,7 @@ public class RepeatTool(ILocalizationManager? texts = null) : IMapTool, IToolSet
         private set;
     }
 
-    public bool FollowsMouse(IMapContext context)
+    public bool LeavesView(IMapContext context)
     {
         return IsRunning;
     }

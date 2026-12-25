@@ -92,7 +92,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         }
 
         // While something is dragged in a view, or follows the mouse, the level belongs to that.
-        using (ui.Disabled(map.IsDragging))
+        using (ui.Disabled(map.IsDragging && !map.IsToolWaiting))
         {
             if (map.Inside.IsOn)
             {
@@ -516,6 +516,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
 
         DrawHole(ui, map);
         DrawFaces(ui, map, block);
+        DrawRounding(ui, map);
         using (ui.Columns(2))
         {
             if (ui.Button("edit.all", Text("edit.all", "Pick all"), hint: map.Keys.NameOf(MapKeys.SelectAll)))
@@ -647,6 +648,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
     private void DrawActions(IPanelUi ui, MapController map, List<SceneObject> objects)
     {
         var actions = map.Actions;
+        DrawRounding(ui, map);
         using (ui.Columns(2))
         {
             if (ui.Button("duplicate", Text("details.duplicate", "Duplicate"), hint: map.Keys.NameOf(MapKeys.Duplicate)))
@@ -673,6 +675,17 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
                     if (ui.Button("group", Text("details.group", "Group"), hint: Text("details.group.hint", "{0}, with two objects or more", map.Keys.NameOf(MapKeys.Group))))
                     {
                         actions.Group();
+                    }
+                }
+            }
+
+            if (actions.CanCombine)
+            {
+                foreach (var how in Enum.GetValues<SolidCombining>())
+                {
+                    if (ui.Button($"combine.{how}", actions.TitleOf(how), hint: actions.WhatIs(how)))
+                    {
+                        actions.Combine(how);
                     }
                 }
             }

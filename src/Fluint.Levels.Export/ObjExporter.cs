@@ -53,7 +53,13 @@ public sealed class ObjExporter : ILevelExporter
             foreach (var polygon in mesh.Polygons)
             {
                 var corners = new string[polygon.Corners.Length];
-                normalCount++;
+                var isRound = polygon.Corners[0].Normal != null;
+                if (!isRound)
+                {
+                    normalCount++;
+                    Line(text, "vn", node.Pose.DirectionToWorld(polygon.Normal));
+                }
+
                 for (var i = 0; i < corners.Length; i++)
                 {
                     var corner = polygon.Corners[i];
@@ -64,11 +70,16 @@ public sealed class ObjExporter : ILevelExporter
                         Line(text, "v", node.Pose.ToWorld(corner.Position));
                     }
 
+                    if (isRound)
+                    {
+                        normalCount++;
+                        Line(text, "vn", node.Pose.DirectionToWorld(corner.Normal ?? polygon.Normal));
+                    }
+
                     text.Append(CultureInfo.InvariantCulture, $"vt {corner.Uv.X} {corner.Uv.Y}\n");
                     corners[i] = string.Create(CultureInfo.InvariantCulture, $"{position}/{++uvCount}/{normalCount}");
                 }
 
-                Line(text, "vn", node.Pose.DirectionToWorld(polygon.Normal));
                 if (polygon.Material != material)
                 {
                     material = polygon.Material;
