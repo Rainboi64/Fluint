@@ -5,21 +5,23 @@
 //
 
 using System.Text.RegularExpressions;
+using Fluint.Layer.Commands;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 using Xunit;
 using Xunit.Abstractions;
 
 namespace Fluint.Scripts.Tests;
 
-/// <summary>The samples against the old flows that they come from.</summary>
+/// <summary>The samples against the old flows that they come from, turned into scripts. <see cref="FromFlowTests" /> shows that those do what the flows did.</summary>
 public sealed partial class OldFlowTests(ITestOutputHelper output) : IDisposable
 {
     private readonly ScriptHost _host = new();
 
-    private static readonly GrownFrom Bent = new([new Vector3(0, 0, 0), new Vector3(9, 0, 0), new Vector3(9, 0, 7), new Vector3(4, 0, 9)], 0, true);
-    private static readonly GrownFrom Square = new([new Vector3(-6, 0, -5), new Vector3(5, 0, -5), new Vector3(6, 0, 5), new Vector3(-5, 0, 4)], 0);
+    internal static readonly GrownFrom Bent = new([new Vector3(0, 0, 0), new Vector3(9, 0, 0), new Vector3(9, 0, 7), new Vector3(4, 0, 9)], 0, true);
+    internal static readonly GrownFrom Square = new([new Vector3(-6, 0, -5), new Vector3(5, 0, -5), new Vector3(6, 0, 5), new Vector3(-5, 0, 4)], 0);
 
     public void Dispose()
     {
@@ -28,12 +30,23 @@ public sealed partial class OldFlowTests(ITestOutputHelper output) : IDisposable
 
     public static string OldSample(string name)
     {
-        return File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", $"{name}.flow"));
+        return File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "flows", $"{name}.flow"));
     }
 
-    private FlowGrown Grow(string path, string text, GrownFrom from, int seed, ISurface? on = null)
+    private static string Convert(ScriptHost host, string text)
     {
-        _host.Write(path, text);
+        host.Write("flows/old.flow", text);
+        return host.Packet.GetSingleton<IOldFlows>().Convert("flows/old.flow", CommandCaller.Console).Script;
+    }
+
+    private string Write(string text)
+    {
+        _host.Write("scripts/new.script", text);
+        return "scripts/new.script";
+    }
+
+    private FlowGrown Grow(string path, GrownFrom from, int seed, ISurface? on = null)
+    {
         return _host.Packet.GetSingleton<IFlowCalculator>().Grow(new FlowGrowth(path, seed, PropertyMap.Empty, from) { On = on }, null, CancellationToken.None);
     }
 
@@ -77,13 +90,14 @@ public sealed partial class OldFlowTests(ITestOutputHelper output) : IDisposable
             calmScript = calmScript.Replace("\"from\":180,\"to\":180", "\"from\":0,\"to\":0");
         }
 
-        var (before, after) = (Grow("flows/old.flow", calmFlow, from, 1, wall), Grow("scripts/new.script", calmScript, from, 1, wall));
+        var (before, after) = (Grow(Convert(_host, calmFlow), from, 1, wall), Grow(Write(calmScript), from, 1, wall));
         output.WriteLine($"{old} {kind}: {before.Pieces.Length} and {after.Pieces.Length} pieces");
         AssertSame(before.Pieces, after.Pieces);
 
         // With chance they are as large on average.
         var seeds = Enumerable.Range(1, 60).ToList();
-        var sizes = new[] { ("flows/old.flow", OldSample(old)), ("scripts/new.script", ScriptHost.Sample(sample)) }.Select(one => seeds.Select(seed => Grow(one.Item1, one.Item2, from, seed, wall)).SelectMany(grown => grown.Pieces).ToList()).ToList();
+        _host.Project.Delete("scripts/old.script");
+        var sizes = new[] { Convert(_host, OldSample(old)), Write(ScriptHost.Sample(sample)) }.Select(path => seeds.Select(seed => Grow(path, from, seed, wall)).SelectMany(grown => grown.Pieces).ToList()).ToList();
         foreach (var material in sizes[0].Select(piece => piece.Material).Distinct())
         {
             var (a, b) = (Of(sizes[0]), Of(sizes[1]));
@@ -112,19 +126,15 @@ public sealed partial class OldFlowTests(ITestOutputHelper output) : IDisposable
     public void LifeIsTheSameInEveryGeneration()
     {
         using var old = new ScriptHost();
-        old.Write("flows/life.flow", OldSample("life"));
-        var runner = old.Packet.GetSingleton<IFlowRunner>();
-        runner.Start(old.Session, new FlowStart { Path = "flows/life.flow", Speed = 0, Ticks = 0 });
+        old.Runner.Start(old.Session, new FlowStart { Path = Convert(old, OldSample("life")), Speed = 0, Ticks = 0 });
         _host.Start(ScriptHost.Sample("life"));
-        runner.Step(old.Level, 1);
-        old.Wait();
+        old.Step();
         _host.Step();
         for (var generation = 0; generation < 150; generation++)
         {
-            var (a, b) = (runner.ReadGrid(old.Level, "alive"), _host.Player.ReadGrid(_host.Level, "Alive"));
+            var (a, b) = (old.Player.ReadGrid(old.Level, "alive"), _host.Player.ReadGrid(_host.Level, "Alive"));
             Assert.Equal(a, b);
-            runner.Step(old.Level, 1);
-            old.Wait();
+            old.Step();
             _host.Step();
         }
 
@@ -135,15 +145,13 @@ public sealed partial class OldFlowTests(ITestOutputHelper output) : IDisposable
     public void AntsWalkAndMarkAsMuch()
     {
         using var old = new ScriptHost();
-        old.Write("flows/ants.flow", OldSample("ants"));
-        var runner = old.Packet.GetSingleton<IFlowRunner>();
-        runner.Start(old.Session, new FlowStart { Path = "flows/ants.flow", Speed = 0, Ticks = 0, Seed = 3 });
+        old.Runner.Start(old.Session, new FlowStart { Path = Convert(old, OldSample("ants")), Speed = 0, Ticks = 0, Seed = 3 });
         _host.Start(ScriptHost.Sample("ants"), 3);
         foreach (var seconds in new[] { 2, 10, 20 })
         {
             Until(old);
             Until(_host);
-            var (a, b) = (runner.ReadGrid(old.Level, "trail").Sum(), _host.Player.ReadGrid(_host.Level, "Trail").Sum());
+            var (a, b) = (old.Player.ReadGrid(old.Level, "trail").Sum(), _host.Player.ReadGrid(_host.Level, "Trail").Sum());
             output.WriteLine($"after {seconds} s: {a} and {b} cells are marked");
             Assert.InRange(b, a * 0.8, a * 1.2);
 
@@ -165,7 +173,7 @@ public sealed partial class OldFlowTests(ITestOutputHelper output) : IDisposable
     private static partial Regex Random();
 
     /// <summary>A floor and a wall one metre to the north.</summary>
-    private sealed class Corner : ISurface
+    internal sealed class Corner : ISurface
     {
         public SurfacePoint? Find(Vector3 point, Vector3 along = default)
         {

@@ -1,0 +1,13 @@
+{"fluint_flow":1,"about":"Conway's Game of Life with a gun that shoots gliders. Every living cell is shown as a block.","beat":1,"grid":{"size":[64,1,48],"at":[-32,0,-24],"cell":1,"edge":"empty","layers":{"alive":"small"}}}
+{"name":"born","box":"write-cells","set":{"layer":"alive","value":1},"at":[1000,0]}
+{"name":"clock","box":"clock","set":{"seconds":0.15},"at":[0,100],"to":{"out":["then.in"]}}
+{"name":"count","box":"cells-around","set":{"layer":"alive"},"at":[600,100],"to":{"out":["three.in"]}}
+{"name":"die","box":"write-cells","set":{"layer":"alive","value":0},"at":[1200,200]}
+{"name":"every cell","box":"cells","at":[400,100],"to":{"out":["count.in","read.in"]}}
+{"name":"gun","box":"pattern","set":{"east":4,"rows":"........................#/......................#.#/............##......##............##/...........#...#....##............##/##........#.....#...##/##........#...#.##....#.#/..........#.....#.......#/...........#...#/............##","south":6},"at":[0,0],"to":{"out":["start.in"]}}
+{"name":"read","box":"read-cells","set":{"layer":"alive"},"at":[600,300],"to":{"out":["show.in"]}}
+{"name":"show","box":"cells-to-blocks","set":{"material":"green"},"at":[800,300]}
+{"name":"start","box":"write-cells","set":{"layer":"alive","value":1},"at":[200,0]}
+{"name":"then","box":"wait","set":{"seconds":0.15},"at":[200,100],"to":{"out":["every cell.when"]}}
+{"name":"three","box":"if","set":{"is":"equal","than":3},"at":[800,100],"to":{"no":["two.in"],"yes":["born.in"]}}
+{"name":"two","box":"if","set":{"is":"equal","than":2},"at":[1000,200],"to":{"no":["die.in"]}}

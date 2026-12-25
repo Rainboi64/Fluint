@@ -1,0 +1,5 @@
+-0.15 0.85 2.1 to 0.35 1.15 2.5 cardboard parcel
+-1 0 1 to -0.7 2 4 green
+1.05 0.85 2.1 to 1.55 1.15 2.5 cardboard parcel
+2.25 0.85 2.1 to 2.75 1.15 2.5 cardboard parcel
+3 0.5 2 to 3.6 1.5 2.6 metal

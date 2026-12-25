@@ -1,0 +1,4 @@
+0 0 0 to 1 1 1 c1x cell
+0 0 1 to 1 1 2 c3x cell
+1 0 0 to 2 1 1 c2x cell
+1 0 1 to 2 1 2 c4x cell

@@ -1,0 +1,6 @@
+1 0 1 to 2 0.5 2 orange
+2 0 0 to 3 0.5 1 orange
+2 0 2 to 3 0.5 3 orange
+3 0 1 to 4 0.5 2 orange
+3 0 3 to 4 0.5 4 orange
+4 0 2 to 5 0.5 3 orange
