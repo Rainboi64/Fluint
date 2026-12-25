@@ -19,7 +19,7 @@ namespace Fluint.Editor.Map.Speed;
 internal static class WritingTimes
 {
     private const float Scale = 2;
-    private static readonly MapView View = new(LevelView.Perspective, new LevelCamera(new Vector3(25, 30, 45), new Vector3(-30, 30, 0), 0.02f), new Vector2(1600, 900));
+    private static readonly MapView View = new(LevelView.Perspective, new LevelCamera(new Vector3(25, 30, 45), new Vector3(10, 4, 3), 60), new Vector2(1600, 900));
 
     public static void Run(string backend, int pieces, int operations, int frames)
     {

@@ -46,6 +46,12 @@ internal static class Program
             return 0;
         }
 
+        if (Text("--film") is { } film)
+        {
+            Film.Take(backend, film);
+            return 0;
+        }
+
         if (args.Contains("--writing"))
         {
             WritingTimes.Run(backend, Number("--pieces", 5000), Number("--operations", 25), Number("--frames", 100));
