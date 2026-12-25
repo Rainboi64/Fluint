@@ -18,6 +18,8 @@ namespace Fluint.Levels.Queries;
 ///     has at least two; cut one off, and repeat with what is left. The simpler triangle <i>fan</i> from corner 0
 ///     draws triangles outside of an L-shaped face. Of all ears the one with the best-shaped triangle is taken,
 ///     because long thin triangles light and interpolate badly. The result only depends on the input.
+///     Cutting one off changes only its two neighbours, and a corner that was in the way of another ear stays in its way
+///     until it is cut off itself. Remembering both keeps a face with a hundred holes quick.
 /// </remarks>
 public sealed class SolidTriangulator : ISolidTriangulator
 {
@@ -29,10 +31,12 @@ public sealed class SolidTriangulator : ISolidTriangulator
             remaining.Add(i);
         }
 
+        var ears = new Ear[polygon.Length];
+        var isGone = new bool[polygon.Length];
         var triangles = new List<int>((polygon.Length - 2) * 3);
         while (remaining.Count > 3)
         {
-            var ear = FindEar(polygon, remaining);
+            var ear = FindEar(polygon, remaining, ears, isGone);
             if (ear < 0)
             {
                 // Either only a straight line is left (nothing to draw), or the outline crosses itself.
@@ -40,6 +44,9 @@ public sealed class SolidTriangulator : ISolidTriangulator
             }
 
             Emit(polygon, triangles, remaining, ear);
+            isGone[remaining[ear]] = true;
+            ears[remaining[(ear + remaining.Count - 1) % remaining.Count]] = default;
+            ears[remaining[(ear + 1) % remaining.Count]] = default;
             remaining.RemoveAt(ear);
         }
 
@@ -75,48 +82,63 @@ public sealed class SolidTriangulator : ISolidTriangulator
         }
     }
 
-    private static int FindEar(ReadOnlySpan<Double2> polygon, List<int> remaining)
+    private static int FindEar(ReadOnlySpan<Double2> polygon, List<int> remaining, Ear[] ears, bool[] isGone)
     {
         var best = -1;
         var bestShape = 0.0;
         for (var i = 0; i < remaining.Count; i++)
         {
-            var a = polygon[remaining[(i + remaining.Count - 1) % remaining.Count]];
-            var b = polygon[remaining[i]];
-            var c = polygon[remaining[(i + 1) % remaining.Count]];
-            var shape = Shape(a, b, c);
-            if (shape <= 1e-9 || shape <= bestShape * (1 + 1e-9))
+            ref var ear = ref ears[remaining[i]];
+            if (!ear.IsKnown)
+            {
+                ear = new Ear(true, Shape(polygon[remaining[(i + remaining.Count - 1) % remaining.Count]], polygon[remaining[i]],
+                    polygon[remaining[(i + 1) % remaining.Count]]), null);
+            }
+
+            if (ear.Shape <= 1e-9 || ear.Shape <= bestShape * (1 + 1e-9))
             {
                 continue; // Not a corner that sticks out, or no better than what was found.
             }
 
-            var empty = true;
-            foreach (var index in remaining)
+            if (ear.InTheWay is not { } corner || (corner >= 0 && isGone[corner]))
             {
-                var p = polygon[index];
-
-                // Holes are joined to the outline by a double line, so a corner can appear twice.
-                if (p == a || p == b || p == c)
-                {
-                    continue;
-                }
-
-                if (Double2.Turn(a, b, p) >= -1e-12 && Double2.Turn(b, c, p) >= -1e-12
-                                                    && Double2.Turn(c, a, p) >= -1e-12)
-                {
-                    empty = false;
-                    break;
-                }
+                ear = ear with { InTheWay = InTheWay(polygon, remaining, i) };
             }
 
-            if (empty)
+            if (ear.InTheWay < 0)
             {
                 best = i;
-                bestShape = shape;
+                bestShape = ear.Shape;
             }
         }
 
         return best;
+    }
+
+    /// <returns>A corner that lies in the triangle at a corner, or -1.</returns>
+    private static int InTheWay(ReadOnlySpan<Double2> polygon, List<int> remaining, int i)
+    {
+        var a = polygon[remaining[(i + remaining.Count - 1) % remaining.Count]];
+        var b = polygon[remaining[i]];
+        var c = polygon[remaining[(i + 1) % remaining.Count]];
+        foreach (var index in remaining)
+        {
+            var p = polygon[index];
+
+            // Holes are joined to the outline by a double line, so a corner can appear twice.
+            if (p == a || p == b || p == c)
+            {
+                continue;
+            }
+
+            if (Double2.Turn(a, b, p) >= -1e-12 && Double2.Turn(b, c, p) >= -1e-12
+                                                && Double2.Turn(c, a, p) >= -1e-12)
+            {
+                return index;
+            }
+        }
+
+        return -1;
     }
 
     // Area relative to the longest side squared: the largest for an equilateral triangle, 0 for a line,
@@ -148,4 +170,9 @@ public sealed class SolidTriangulator : ISolidTriangulator
 
         return best;
     }
+
+    /// <param name="IsKnown">False until it was looked at, and again when a neighbour is gone.</param>
+    /// <param name="Shape">How well shaped the triangle at this corner is.</param>
+    /// <param name="InTheWay">A corner that lies in it, -1 when there is none, null when nobody has looked.</param>
+    private readonly record struct Ear(bool IsKnown, double Shape, int? InTheWay);
 }
