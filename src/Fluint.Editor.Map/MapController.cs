@@ -901,9 +901,15 @@ public sealed partial class MapController : IMapContext
         {
             frame.ConsumeMouse();
             var isDown = input.IsMouseButtonHeld(MouseButton.Left);
+            var isCancelled = isDown && Keys.IsPressed(frame, MapKeys.Cancel, true);
             ForOverlays(overlay =>
             {
-                if (overlay == held && isDown)
+                if (overlay == held && isCancelled && overlay.GiveUp(this))
+                {
+                    isDown = false; // The rest of the drag is for nobody.
+                    frame.ConsumeKeyboard();
+                }
+                else if (overlay == held && isDown)
                 {
                     overlay.Drag(this, Pointer);
                 }

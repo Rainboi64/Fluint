@@ -93,7 +93,7 @@ public class ExportTests
         }
     }
 
-    private static (V3 Min, V3 Max, double Volume) Measure(Node node)
+    internal static (V3 Min, V3 Max, double Volume) Measure(Node node)
     {
         var (min, max, volume) = (new V3(float.MaxValue), new V3(float.MinValue), 0.0);
         foreach (var primitive in node.Mesh.Primitives)

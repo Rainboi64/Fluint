@@ -130,27 +130,53 @@ internal static class FaceRegions
 
         var (u, v) = PolygonMath.PlaneAxes(normal);
         var origin = positions[outline[0]];
-        var places = new Dictionary<int, Double2>();
+        var known = new Dictionary<int, Double2>();
         Double2 Flat(int vertex)
         {
-            if (!places.TryGetValue(vertex, out var place))
+            if (!known.TryGetValue(vertex, out var point))
             {
                 var offset = positions[vertex] - origin;
-                places.Add(vertex, place = new Double2(Double3.Dot(offset, u), Double3.Dot(offset, v)));
+                known.Add(vertex, point = new Double2(Double3.Dot(offset, u), Double3.Dot(offset, v)));
             }
 
-            return place;
+            return point;
+        }
+
+        // How far each corner of a hole is from the outline. With it, only few pairs of corners have to be looked at for a bridge.
+        var joined = new HashSet<int>(outline);
+        Double2[] around = [.. outline.Select(Flat)];
+        var nearest = waiting.ConvertAll(hole => hole.Select(corner => NearestOf(corner, around)).ToArray());
+        double NearestOf(int corner, Double2[] to)
+        {
+            var here = Flat(corner);
+            var least = double.PositiveInfinity;
+            foreach (var point in to)
+            {
+                least = Math.Min(least, Squared(point - here));
+            }
+
+            return least;
         }
 
         while (waiting.Count > 0)
         {
-            if ((FindTouching(loop, waiting, Flat) ?? FindBridge(loop, waiting, Flat)) is not { } bridge)
+            if ((FindTouching(loop, joined, waiting, Flat) ?? FindBridge(loop, waiting, nearest, Flat)) is not { } bridge)
             {
                 break;
             }
 
             var hole = waiting[bridge.Hole];
             waiting.RemoveAt(bridge.Hole);
+            nearest.RemoveAt(bridge.Hole);
+            joined.UnionWith(hole);
+            around = [.. hole.Select(Flat)];
+            for (var i = 0; i < waiting.Count; i++)
+            {
+                for (var corner = 0; corner < nearest[i].Length; corner++)
+                {
+                    nearest[i][corner] = Math.Min(nearest[i][corner], NearestOf(waiting[i][corner], around));
+                }
+            }
 
             // Around the hole from the corner the bridge ends in, back to that corner. Where the hole touches the
             // outline in a corner no bridge is needed, and the walk just takes the detour.
@@ -288,12 +314,17 @@ internal static class FaceRegions
     }
 
     // A hole that shares a corner with what has been joined so far.
-    private static (int At, int Hole, int Corner)? FindTouching(List<int> loop, List<IReadOnlyList<int>> holes, Func<int, Double2> flat)
+    private static (int At, int Hole, int Corner)? FindTouching(List<int> loop, HashSet<int> joined, List<IReadOnlyList<int>> holes, Func<int, Double2> flat)
     {
         for (var hole = 0; hole < holes.Count; hole++)
         {
             for (var corner = 0; corner < holes[hole].Count; corner++)
             {
+                if (!joined.Contains(holes[hole][corner]))
+                {
+                    continue;
+                }
+
                 for (var at = loop.IndexOf(holes[hole][corner]); at >= 0; at = loop.IndexOf(holes[hole][corner], at + 1))
                 {
                     if (LeavesInwards(loop, at, flat(holes[hole][(corner + 1) % holes[hole].Count]), flat))
@@ -307,52 +338,77 @@ internal static class FaceRegions
         return null;
     }
 
-    // The shortest line between a corner of a hole and one of the outline that touches nothing else.
-    private static (int At, int Hole, int Corner)? FindBridge(List<int> loop, List<IReadOnlyList<int>> holes, Func<int, Double2> flat)
+    // The shortest line between a corner of a hole and one of the outline that touches nothing else. The nearest pairs come
+    // first, and only when none of them will do the ones that are further away.
+    private static (int At, int Hole, int Corner)? FindBridge(List<int> loop, List<IReadOnlyList<int>> holes, List<double[]> nearest,
+        Func<int, Double2> flat)
     {
-        // The first one is nearly always free, so the next shortest is only looked for when it is needed.
-        var from = loop.ConvertAll(vertex => flat(vertex));
-        var to = holes.ConvertAll(hole => hole.Select(flat).ToArray());
-        var rings = holes.Append(loop).ToArray();
-        for (var last = (Length: -1.0, At: -1, Hole: -1, Corner: -1);;)
+        var points = loop.ConvertAll(vertex => flat(vertex));
+        // The corners of all outlines, looked up once.
+        Double2[][] rings = [.. holes.Select(hole => hole.Select(flat).ToArray()), [.. points]];
+        var candidates = new List<(double Distance, int At, int Hole, int Corner)>();
+        var tried = double.NegativeInfinity;
+        // In rows of holes many pairs are equally near but for rounding. So at first it reaches only a little further each time.
+        var further = 1.0001;
+        for (var reach = nearest.Min(distances => distances.Min());; reach = reach > 0 ? reach * further : 1e-12, further = Math.Min(1 + (further - 1) * 10, 4))
         {
-            var next = (Length: double.PositiveInfinity, At: 0, Hole: 0, Corner: 0);
-            for (var at = 0; at < from.Count; at++)
+            candidates.Clear();
+            var isAll = true;
+            for (var hole = 0; hole < holes.Count; hole++)
             {
-                for (var hole = 0; hole < to.Count; hole++)
+                for (var corner = 0; corner < holes[hole].Count; corner++)
                 {
-                    for (var corner = 0; corner < to[hole].Length; corner++)
+                    if (nearest[hole][corner] > reach)
                     {
-                        var d = from[at] - to[hole][corner];
-                        var length = d.X * d.X + d.Y * d.Y;
-                        if (length < next.Length && length >= last.Length && (length > last.Length || (at, hole, corner).CompareTo((last.At, last.Hole, last.Corner)) > 0))
+                        isAll = false;
+                        continue;
+                    }
+
+                    var here = rings[hole][corner];
+                    for (var at = 0; at < points.Count; at++)
+                    {
+                        var distance = Squared(points[at] - here);
+                        if (distance > reach)
                         {
-                            next = (length, at, hole, corner);
+                            isAll = false;
+                        }
+                        else if (distance > tried)
+                        {
+                            candidates.Add((distance, at, hole, corner));
                         }
                     }
                 }
             }
 
-            if (double.IsPositiveInfinity(next.Length))
+            candidates.Sort();
+            foreach (var (_, at, hole, corner) in candidates)
+            {
+                var (a, b) = (points[at], rings[hole][corner]);
+                if (a != b && LeavesInwards(loop, at, b, flat) && !Array.Exists(rings, ring => Blocks(ring, a, b)))
+                {
+                    return (at, hole, corner);
+                }
+            }
+
+            if (isAll || !double.IsFinite(reach))
             {
                 return null;
             }
 
-            var (a, b) = (from[next.At], to[next.Hole][next.Corner]);
-            if (a != b && !rings.Any(ring => Blocks(ring, a, b, flat)) && LeavesInwards(loop, next.At, b, flat))
-            {
-                return (next.At, next.Hole, next.Corner);
-            }
-
-            last = next;
+            tried = reach;
         }
     }
 
-    private static bool Blocks(IReadOnlyList<int> ring, Double2 a, Double2 b, Func<int, Double2> flat)
+    private static double Squared(Double2 d)
     {
-        for (var i = 0; i < ring.Count; i++)
+        return d.X * d.X + d.Y * d.Y;
+    }
+
+    private static bool Blocks(Double2[] ring, Double2 a, Double2 b)
+    {
+        for (var i = 0; i < ring.Length; i++)
         {
-            var (c, d) = (flat(ring[i]), flat(ring[(i + 1) % ring.Count]));
+            var (c, d) = (ring[i], ring[(i + 1) % ring.Length]);
             if (c == a || c == b || d == a || d == b)
             {
                 continue;

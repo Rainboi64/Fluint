@@ -425,7 +425,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         }
 
         // What is in a copy belongs to its prefab, and what has grown to its script.
-        var solids = (things?.Objects ?? []).Where(item => item.Kind is not (LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece) && item.Class == null && item.HasGeometry).ToList();
+        var solids = (things?.Objects ?? []).Where(item => item.Kind is not (LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece or LevelObjectKind.Repeat) && item.Class == null && item.HasGeometry).ToList();
         if (solids.Count > 0)
         {
             DrawMaterial(ui, map, key, solids.SelectMany(item => item.Materials).Distinct().Take(2).ToList());
@@ -514,6 +514,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             }
         }
 
+        DrawHole(ui, map);
         DrawFaces(ui, map, block);
         DrawRounding(ui, map);
         using (ui.Columns(2))
@@ -660,7 +661,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
                 Run(map, new { op = "rotate", objects = Selection, axis = "y", degrees = 90, pivot = map.SelectionBounds?.Center ?? default });
             }
 
-            if (objects.Any(item => item.Kind == LevelObjectKind.Group))
+            if (objects.Any(item => item.Kind is LevelObjectKind.Group or LevelObjectKind.Repeat))
             {
                 if (ui.Button("ungroup", Text("details.ungroup", "Ungroup"), hint: map.Keys.NameOf(MapKeys.Ungroup)))
                 {
@@ -702,7 +703,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             }
 
             if (actions.CanMakePlain && ui.Button("make_plain", Text("details.make_plain", "Make plain blocks"),
-                    hint: Text("details.make_plain.hint", "Turns it into normal objects, which can be edited one by one and do not grow any more.")))
+                    hint: Text("details.make_plain.hint", "Turns it into normal objects, which can be edited one by one and follow nothing any more.")))
             {
                 actions.MakePlain();
             }

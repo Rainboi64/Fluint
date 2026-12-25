@@ -68,6 +68,9 @@ internal sealed partial class PlayStage : IPlayStage
     private readonly Queue<(int Number, PrefabContent Content)> _made = [];
     private readonly HashSet<Entity> _acts = [];
 
+    // A repeat is two things: all others that it shows, by which the rest of the level knows it, and the whole with the first in it, which its script moves.
+    private readonly Dictionary<(Dictionary<Entity, int> Numbers, Entity Repeat), int> _wholes = [];
+
     // What was above the ground when it was last put somewhere. Empty in a level without a ground.
     private readonly HashSet<int> _above = [];
     private bool _hasGround;
@@ -78,7 +81,7 @@ internal sealed partial class PlayStage : IPlayStage
     public PlayStage(LevelDocument document, Func<LevelDocument, Entity, bool> isActor, IPrefabs? prefabs)
     {
         (_document, _isActor, _prefabs) = (document, isActor, prefabs);
-        var entries = LevelWriter.Read(document).Where(entry => document.Registry.TryGetEntity(entry.Id, out var entity) && !document.IsHidden(entity)).Select((entry, i) => entry with { Shown = entry.Shown with { Number = i } }).ToList();
+        var entries = LevelWriter.Read(document, IsMovedWhole).Where(entry => document.Registry.TryGetEntity(entry.Id, out var entity) && !document.IsHidden(entity)).Select((entry, i) => entry with { Shown = entry.Shown with { Number = i } }).ToList();
         _world = new World([.. entries.Select(entry => entry.Shown)], document.Objects().Select(document.NameOf), true) { TakeApart = TakeApart };
         foreach (var entry in entries)
         {
@@ -165,7 +168,8 @@ internal sealed partial class PlayStage : IPlayStage
     private void Act(LevelDocument source, Entity entity, Dictionary<Entity, int> numbers, string name, Entity? owner, ImmutableArray<int> copies, ImmutableArray<(LevelDocument, Entity)?> links)
     {
         var isActor = _isActor(source, entity);
-        if (isActor && !numbers.ContainsKey(entity) && source.Registry.Has<GroupMarker>(entity) && !source.IsHidden(entity))
+        var isRepeat = source.Registry.Has<Repeat>(entity);
+        if (isActor && (isRepeat ? !_wholes.ContainsKey((numbers, entity)) : !numbers.ContainsKey(entity)) && source.Registry.Has<GroupMarker>(entity) && !source.IsHidden(entity))
         {
             Gather(source, entity, numbers, copies);
         }
@@ -177,7 +181,7 @@ internal sealed partial class PlayStage : IPlayStage
             _origins.Add(null);
         }
 
-        if (!numbers.TryGetValue(entity, out var number))
+        if (!(isRepeat && _wholes.TryGetValue((numbers, entity), out var number)) && !numbers.TryGetValue(entity, out number))
         {
             return;
         }
@@ -193,10 +197,30 @@ internal sealed partial class PlayStage : IPlayStage
         }
     }
 
+    // Whether a script is on a repeat or on a group around it.
+    private bool IsMovedWhole(Entity repeat)
+    {
+        var depth = 0;
+        for (Entity? at = repeat; at is { } one && depth < 64; at = _document.GroupOf(one), depth++)
+        {
+            if (_isActor(_document, one))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Makes a group one object.</summary>
     private void Gather(LevelDocument source, Entity group, Dictionary<Entity, int> numbers, ImmutableArray<int> copies)
     {
         var parts = new List<int>();
+        if (source.Registry.Has<Repeat>(group) && numbers.TryGetValue(group, out var others))
+        {
+            parts.Add(others);
+        }
+
         Add(group);
         var bounds = parts.Aggregate((LevelBounds?)null, (box, part) => LevelBounds.Union(box, _world.Find(part)!.Bounds));
         if (bounds is not { } around)
@@ -210,7 +234,15 @@ internal sealed partial class PlayStage : IPlayStage
             Number = id, Name = source.NameOf(group), Pose = new UprightPose(around.Center, 0), Shape = new LevelBounds(around.Min - around.Center, around.Max - around.Center), ShapeTurn = Quaternion.Identity,
             In = copies.IsEmpty ? null : copies[^1]
         });
-        numbers.Add(group, number);
+        if (source.Registry.Has<Repeat>(group))
+        {
+            _wholes.Add((numbers, group), number);
+        }
+        else
+        {
+            numbers.Add(group, number);
+        }
+
         _origins.Add(null);
         _world.Bind(number, parts, false);
 
@@ -218,7 +250,27 @@ internal sealed partial class PlayStage : IPlayStage
         {
             foreach (var member in source.MembersOf(of))
             {
-                if (numbers.TryGetValue(member, out var known))
+                if (source.Registry.Has<Repeat>(member))
+                {
+                    if (_isActor(source, member) && !_wholes.ContainsKey((numbers, member)))
+                    {
+                        Gather(source, member, numbers, copies);
+                    }
+
+                    if (_wholes.TryGetValue((numbers, member), out var whole))
+                    {
+                        parts.Add(whole);
+                        continue;
+                    }
+
+                    if (numbers.TryGetValue(member, out var shown))
+                    {
+                        parts.Add(shown);
+                    }
+
+                    Add(member);
+                }
+                else if (numbers.TryGetValue(member, out var known))
                 {
                     parts.Add(known);
                 }
@@ -356,6 +408,11 @@ internal sealed partial class PlayStage : IPlayStage
 
         foreach (var part in _document.Motion.Parts)
         {
+            if (part.Copy != null)
+            {
+                continue; // Scripts know a repeat as one thing, which is where it is in the level.
+            }
+
             var with = -1;
             foreach (var entity in part.Objects)
             {
@@ -532,7 +589,7 @@ internal sealed partial class PlayStage : IPlayStage
         _prefabVersion = _document.Prefabs.Version;
         LookForGround();
         var seen = new HashSet<int>();
-        foreach (var entry in LevelWriter.Read(_document))
+        foreach (var entry in LevelWriter.Read(_document, IsMovedWhole))
         {
             _document.Registry.TryGetEntity(entry.Id, out var entity);
             if (_document.IsHidden(entity))

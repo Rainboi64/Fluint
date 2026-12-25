@@ -70,6 +70,9 @@ internal static class Icons
 
     public static readonly PanelIcon Group = new("group", [Loop((-7, -5), (-2, -5), (0, -3), (7, -3), (7, 6), (-7, 6))]);
 
+    /// <summary>One that is there, and two that follow it.</summary>
+    public static readonly PanelIcon Repeat = new("repeat", [Square(-5, 3, 2.8f), Square(0.5f, 0, 2.8f), Square(6, -3, 2.8f)]) { Areas = [Line((-7.8f, 0.2f), (-2.2f, 0.2f), (-2.2f, 5.8f), (-7.8f, 5.8f))] };
+
     /// <summary>A sheet of paper with a folded corner.</summary>
     public static readonly PanelIcon Script = new("script", [Square(-6, -4, 2.5f), Square(6, 0, 2.5f), Square(-6, 5, 2.5f), Line((-3.5f, -4), (0, -4), (0, 0), (3.5f, 0)), Line((-3.5f, 5), (0, 5), (0, 0))]);
 
@@ -135,6 +138,7 @@ internal static class Icons
         return kind switch
         {
             LevelObjectKind.Group => Group,
+            LevelObjectKind.Repeat => Repeat,
             LevelObjectKind.Layer => Layer,
             LevelObjectKind.Copy => Copy,
             LevelObjectKind.Living => Living,

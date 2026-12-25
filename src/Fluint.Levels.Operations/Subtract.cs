@@ -135,11 +135,11 @@ public sealed class Subtract(ISolidCombiner combiner) : LevelOperation<SubtractR
         }
 
         // A door that stands where its doorway is cut is the usual case, so the copies in the way are only told about.
-        var copies = request.Objects != null ? [] : document.Objects().Where(entity => document.KindOf(entity) is LevelObjectKind.Copy or LevelObjectKind.Living
+        var copies = request.Objects != null ? [] : document.Objects().Where(entity => document.KindOf(entity) is LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Repeat
             && !document.IsHidden(entity) && document.PiecesOf(entity).Any(piece => !piece.IsPoint && piece.Bounds() is { } box && holes.Exists(hole => box.Overlaps(hole.Around)))).ToList();
         if (cut && copies.Count > 0)
         {
-            context.Warn($"{string.Join(", ", copies.Take(5).Select(document.NameOf))}{(copies.Count > 5 ? $" and {copies.Count - 5} more" : "")} {(copies.Count == 1 ? "is" : "are")} in the way but not cut, because copies of prefabs and what has grown are not changed here.");
+            context.Warn($"{string.Join(", ", copies.Take(5).Select(document.NameOf))}{(copies.Count > 5 ? $" and {copies.Count - 5} more" : "")} {(copies.Count == 1 ? "is" : "are")} in the way but not cut, because copies of prefabs, what has grown and what a repeat shows are not changed here.");
         }
 
         if (!cut && copies.Count > 0)

@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -43,6 +44,8 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     private readonly Dictionary<LevelPiece[], SceneShape> _thingShapes = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<(Vector3 Size, string Material), SceneShape> _boxShapes = [];
     private readonly Dictionary<int, (StageThing Thing, SceneObject Item)> _things = [];
+    // What repeats show beside the first: one item for each place, all with the same shape.
+    private readonly Dictionary<StableId, Repeated> _repeats = [];
     private Dictionary<StableId, MaterialLook> _looks = [];
     private LevelDocument? _document;
     private List<SceneObject> _ordered = [];
@@ -88,8 +91,28 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         private set;
     } = [];
 
-    /// <summary>Everything that can be drawn: <see cref="Objects" /> and <see cref="Things" />.</summary>
-    public IEnumerable<SceneObject> Shown => Things.Count == 0 ? _ordered : _ordered.Concat(Things);
+    /// <summary>
+    ///     What the repeats of the level show beside the first, which is among the <see cref="Objects" />. Each has the <see cref="SceneObject.Id" /> of
+    ///     its repeat, so a click on it selects that.
+    /// </summary>
+    public IReadOnlyList<SceneObject> Repeats
+    {
+        get;
+        private set;
+    } = [];
+
+    /// <summary>Everything that can be drawn: <see cref="Objects" />, <see cref="Repeats" /> and <see cref="Things" />.</summary>
+    public IEnumerable<SceneObject> Shown
+    {
+        get
+        {
+            var shown = Repeats.Count == 0 ? (IEnumerable<SceneObject>)_ordered : _ordered.Concat(Repeats);
+            return Things.Count == 0 ? shown : shown.Concat(Things);
+        }
+    }
+
+    /// <summary>What was made for a repeat.</summary>
+    private sealed record Repeated(RepeatContent Content, Task<SceneShape> Shape, SceneObject[] Items);
 
     /// <summary>The objects that move while the level runs.</summary>
     public IEnumerable<SceneObject> Moving => _moving.Select(one => one.Item);
@@ -153,6 +176,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             _looks = [];
             _movingShapes = [];
             _things.Clear();
+            _repeats.Clear();
             MaterialVersion++;
         }
 
@@ -266,6 +290,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             Inherit(item);
         }
 
+        UpdateRepeats(document, motion);
         UpdateThings(document, motion);
         return true;
     }
@@ -286,6 +311,12 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         if (registry.TryGet<HeightSurface>(entity, out var ground) && document.KindOf(entity) == LevelObjectKind.Surface)
         {
             item.UpdateSurface(document.Values.SurfaceOf(entity), ground.Material);
+            return;
+        }
+
+        if (registry.Has<Repeat>(entity) && document.KindOf(entity) == LevelObjectKind.Repeat)
+        {
+            item.UpdateCopy(SceneShape.Nothing, pose, LevelObjectKind.Repeat); // What it shows has items of its own.
             return;
         }
 
@@ -316,6 +347,95 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         {
             item.Update(document.KindOf(entity), solid, pose, triangulator, form?.HasDirection == true);
         }
+    }
+
+    /// <summary>The others of a repeat in another document, such as one with a draft in it.</summary>
+    internal IEnumerable<SceneObject> OthersOf(LevelDocument document, Entity repeat, int most, List<Task> waiting)
+    {
+        if (document.Repeats.Of(repeat) is not { Places.Length: > 0 } content)
+        {
+            yield break;
+        }
+
+        var shape = ShapeOf(content.Shape);
+        if (!shape.IsCompleted)
+        {
+            waiting.Add(shape);
+            yield break;
+        }
+
+        foreach (var place in content.Places.Take(most))
+        {
+            var item = new SceneObject { Id = document.IdOf(repeat), Entity = repeat };
+            item.UpdateMoving(shape.Result, null, place, LevelObjectKind.Repeat);
+            yield return item;
+        }
+    }
+
+    private void UpdateRepeats(LevelDocument document, LevelMotion motion)
+    {
+        List<SceneObject>? all = null;
+        foreach (var of in _ordered)
+        {
+            if (of.Kind != LevelObjectKind.Repeat || motion.IsCovered(of.Entity) || document.Repeats.Of(of.Entity) is not { Places.Length: > 0 } content)
+            {
+                continue;
+            }
+
+            var known = _repeats.GetValueOrDefault(of.Id);
+            if (known == null || known.Content != content || !known.Shape.IsCompleted)
+            {
+                // With other numbers only the places are others.
+                var shape = known != null && known.Content.Shape == content.Shape ? known.Shape : ShapeOf(content.Shape);
+                var items = known?.Items ?? [];
+                if (items.Length != content.Places.Length)
+                {
+                    var before = items;
+                    items = new SceneObject[content.Places.Length];
+                    for (var i = 0; i < items.Length; i++)
+                    {
+                        items[i] = i < before.Length ? before[i] : new SceneObject { Id = of.Id, Entity = of.Entity };
+                    }
+                }
+
+                _repeats[of.Id] = known = new Repeated(content, shape, items);
+            }
+
+            if (!known.Shape.IsCompleted)
+            {
+                _waiting.Add(known.Shape);
+            }
+
+            all ??= [];
+            for (var i = 0; i < known.Items.Length; i++)
+            {
+                var (item, place, part) = (known.Items[i], content.Places[i], motion.PartOfCopy(of.Entity, i));
+                item.UpdateMoving(known.Shape.IsCompleted ? known.Shape.Result : item.Shape ?? SceneShape.Nothing, null, part?.Motion.Moved(place) ?? place, LevelObjectKind.Repeat);
+                if (part != null)
+                {
+                    _moving.Add(new Follower(item, part, null, place));
+                }
+
+                (item.Name, item.Group, item.Layer, item.Root) = (of.Name, of.Group, of.Layer, of.Root);
+                if (item.IsHidden != of.IsHidden)
+                {
+                    item.IsHidden = of.IsHidden;
+                    item.Version++;
+                }
+
+                all.Add(item);
+            }
+        }
+
+        if (_repeats.Count > 0)
+        {
+            foreach (var gone in _repeats.Keys.Where(id => Find(id)?.Kind != LevelObjectKind.Repeat).ToList())
+            {
+                _repeats.Remove(gone);
+            }
+        }
+
+        Repeats = all ?? (IReadOnlyList<SceneObject>)[];
     }
 
     private void UpdateThings(LevelDocument document, LevelMotion motion)
@@ -430,11 +550,22 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         return shape;
     }
 
+    // Boxes are quick. What has other shapes in it takes much longer.
+    private static bool IsSlow(ImmutableArray<LevelPiece> pieces)
+    {
+        const int many = 200;
+        return pieces.Length > many && pieces.Any(piece => piece.Box == null);
+    }
+
     private Task<SceneShape> ShapeOf(PrefabContent content, LevelObjectKind kind)
     {
-        // Boxes are quick. What has other shapes in it takes much longer.
-        const int many = 200;
-        return kind is LevelObjectKind.Living or LevelObjectKind.Piece && content.Pieces.Length > many && content.Pieces.Any(piece => piece.Box == null) ? Task.Run(() => SceneShape.Of(content, triangulator)) : Task.FromResult(SceneShape.Of(content, triangulator));
+        return kind is LevelObjectKind.Living or LevelObjectKind.Piece && IsSlow(content.Pieces) ? Task.Run(() => SceneShape.Of(content, triangulator)) : Task.FromResult(SceneShape.Of(content, triangulator));
+    }
+
+    private Task<SceneShape> ShapeOf(ImmutableArray<LevelPiece> pieces)
+    {
+        LevelPiece[] seen = [.. pieces.Where(piece => !piece.IsHidden)];
+        return IsSlow(pieces) ? Task.Run(() => SceneShape.Of(seen, triangulator)) : Task.FromResult(SceneShape.Of(seen, triangulator));
     }
 
     /// <summary>The box around objects; a group stands for what is in it.</summary>

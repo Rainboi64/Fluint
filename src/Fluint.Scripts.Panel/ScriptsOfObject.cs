@@ -29,7 +29,7 @@ public sealed class ScriptsOfObject(LevelWorkspace workspace, IScriptEditor edit
 
     public bool Knows(LevelDocument document, Entity entity)
     {
-        return scripts != null && document.KindOf(entity) is LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Group or LevelObjectKind.Living or LevelObjectKind.Surface
+        return scripts != null && document.KindOf(entity) is LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Group or LevelObjectKind.Repeat or LevelObjectKind.Living or LevelObjectKind.Surface
                                && (document.Registry.Has<ObjectScripts>(entity) || document.Registry.Has<PrefabLink>(entity) || Files().Count > 0);
     }
 

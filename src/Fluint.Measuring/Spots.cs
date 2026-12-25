@@ -119,6 +119,62 @@ internal sealed class Spots(IRoundEdges? rounds)
         return new Frame(document.PoseOf(entity), factor, atRest ? null : document.Motion.PartOf(entity)?.Motion);
     }
 
+    /// <summary>One of the others of a repeat, 1 for the first of them, or null when there are not that many. It goes where the numbers of the repeat put it, and along with the first.</summary>
+    private static Frame? FrameOfCopy(LevelDocument document, Entity repeat, int copy, bool atRest)
+    {
+        if (document.Repeats.Of(repeat) is not { } content || copy > content.Places.Length || PartsOf(document, repeat).Select(part => (Entity?)part).FirstOrDefault() is not { } first)
+        {
+            return null;
+        }
+
+        var motion = atRest ? null : (document.Motion.PartOf(repeat) ?? document.Motion.PartOfCopy(repeat, copy - 1))?.Motion;
+        var pose = document.PoseOf(first);
+        document.Registry.TryGet<Repeat>(repeat, out var numbers);
+        if (numbers.Kind == RepeatKind.Mirror)
+        {
+            // Mirrored along its own X axis, and then turned.
+            var mirrored = RepeatContent.Mirror(new LevelPiece(StableId.None, "", null, pose, pose), document.PoseOf(repeat)).Pose;
+            return new Frame(mirrored, new Vector3(-1, 1, 1), motion);
+        }
+
+        return new Frame(content.Places[copy - 1].ToWorld(pose), Vector3.One, motion);
+    }
+
+    private static IEnumerable<Entity> PartsOf(LevelDocument document, Entity repeat)
+    {
+        return document.AllMembersOf(repeat).Where(member => !document.IsHelper(member) && document.KindOf(member) is not (LevelObjectKind.Group or LevelObjectKind.Repeat));
+    }
+
+    // Which of the others is at a place, or 0 for the first. What somebody points at is on its surface, so it is in its box or very near.
+    private static int CopyAt(LevelDocument document, Entity repeat, Double3 at)
+    {
+        if (document.Repeats.Of(repeat) is not { } content
+            || PartsOf(document, repeat).Select(document.BoundsOf).Aggregate((LevelBounds?)null, LevelBounds.Union) is not { } first)
+        {
+            return 0;
+        }
+
+        document.Registry.TryGet<Repeat>(repeat, out var numbers);
+        var frame = document.PoseOf(repeat);
+        var (nearest, least) = (0, Away(at));
+        for (var i = 0; i < content.Places.Length; i++)
+        {
+            var away = Away(numbers.Kind == RepeatKind.Mirror ? Repeat.Reflect(frame, at) : content.Places[i].ToLocal(at));
+            if (away < least - 1e-6)
+            {
+                (nearest, least) = (i + 1, away);
+            }
+        }
+
+        return nearest;
+
+        double Away(Double3 point)
+        {
+            var near = Vector3.Clamp(point.ToVector3(), first.Min, first.Max);
+            return (point - near).Length;
+        }
+    }
+
     /// <summary>Where the end is now.</summary>
     /// <param name="document">The level.</param>
     /// <param name="end">The end.</param>
@@ -142,6 +198,15 @@ internal sealed class Spots(IRoundEdges? rounds)
 
             frame = FrameOf(document, entity, atRest);
             _ = document.TryGetSolid(entity, out solid);
+            if (end.A > 0 && end.Spot is MeasuredSpot.Point or MeasuredSpot.Line or MeasuredSpot.Plane)
+            {
+                if (FrameOfCopy(document, entity, end.A, atRest) is not { } copy)
+                {
+                    return lost with { At = frame.ToWorld(end.At) }; // There are fewer now.
+                }
+
+                frame = copy;
+            }
         }
 
         lost = lost with { At = frame.ToWorld(end.At) };
@@ -247,6 +312,11 @@ internal sealed class Spots(IRoundEdges? rounds)
         if (kind is LevelObjectKind.Group or LevelObjectKind.Layer or LevelObjectKind.Dimension or LevelObjectKind.Joint or LevelObjectKind.Material or LevelObjectKind.Value or LevelObjectKind.Other)
         {
             throw new LevelEditException("not_measurable", $"{name} has no corners or edges of its own that a dimension could hold on to.", kind == LevelObjectKind.Group ? "Name a block in the group." : null);
+        }
+
+        if (kind == LevelObjectKind.Repeat && place is { Corner: null, Edge: null, Face: null, At: { } there } && CopyAt(document, entity, there) is > 0 and var number)
+        {
+            return Free(id, FrameOfCopy(document, entity, number, false)!.Value, place, there) with { A = number };
         }
 
         var frame = FrameOf(document, entity, false);

@@ -212,7 +212,7 @@ public sealed class MapActions(MapController map)
             return;
         }
 
-        var groups = map.Session.Selection.Objects.Where(id => map.Scene.Find(id) is { Kind: LevelObjectKind.Group }).ToList();
+        var groups = map.Session.Selection.Objects.Where(id => map.Scene.Find(id) is { Kind: LevelObjectKind.Group or LevelObjectKind.Repeat }).ToList();
         if (groups.Count == 0)
         {
             return;
@@ -321,23 +321,42 @@ public sealed class MapActions(MapController map)
         }
     }
 
-    /// <summary>Whether something in the selection has grown and is ready to become normal objects.</summary>
+    /// <summary>Whether something in the selection is repeated, or has grown and is ready, so that it can become normal objects.</summary>
     public bool CanMakePlain
     {
         get
         {
             var ids = map.Session.Selection.Objects.ToHashSet();
-            var things = ids.Count == 0 ? [] : map.Scene.Objects.Where(item => item.Kind == LevelObjectKind.Living && map.Scene.IsIn(item, ids)).ToList();
-            return things.Count > 0 && things.TrueForAll(item => map.Document.Growths.Of(item.Id) is { Progress: 1, Problem: null });
+            var things = ids.Count == 0 ? [] : map.Scene.Objects.Where(item => item.Kind is LevelObjectKind.Living or LevelObjectKind.Repeat && map.Scene.IsIn(item, ids)).ToList();
+            return things.Count > 0 && things.TrueForAll(item => item.Kind == LevelObjectKind.Repeat || map.Document.Growths.Of(item.Id) is { Progress: 1, Problem: null });
         }
     }
 
-    /// <summary>What has grown becomes normal objects.</summary>
+    /// <summary>What has grown or is repeated becomes normal objects.</summary>
     public void MakePlain()
     {
         if (CanMakePlain && Do("make_plain") is { } result)
         {
-            Report(result, "These are normal objects now, and do not grow any more.");
+            Report(result, "These are normal objects now, each by itself.");
+        }
+    }
+
+    /// <summary>The repeat that is selected alone, or null.</summary>
+    public SceneObject? SelectedRepeat => !map.Edit.IsOn && map.Session.Selection.Objects is [var only] && map.Scene.Find(only) is { Kind: LevelObjectKind.Repeat } item ? item : null;
+
+    /// <summary>Scrolling and digits say how many the selected repeat has.</summary>
+    public void CountRepeat()
+    {
+        if (SelectedRepeat != null && map.CanWork() && map.Tools.OfType<RepeatTool>().FirstOrDefault() is { } tool)
+        {
+            if (map.Document.Registry.TryGet<Repeat>(SelectedRepeat.Entity, out var numbers) && numbers.Kind == RepeatKind.Mirror)
+            {
+                map.Say(map.Texts.Text("repeat.mirror.count", "A mirror always shows two."));
+                return;
+            }
+
+            tool.CountSelected();
+            map.Choose(tool);
         }
     }
 
@@ -550,6 +569,7 @@ public sealed class MapActions(MapController map)
         yield return (MapKeys.OpenPrefab, OpenPrefab);
         yield return (MapKeys.DetachCopy, DetachCopy);
         yield return (MapKeys.MakePlain, MakePlain);
+        yield return (MapKeys.Counts, CountRepeat);
         yield return (MapKeys.Join, () => Combine(SolidCombining.Join));
         yield return (MapKeys.Overlap, () => Combine(SolidCombining.Overlap));
         yield return (MapKeys.Subtract, () => Combine(SolidCombining.Subtract));

@@ -24,8 +24,8 @@ internal static class OperationHelpers
     public static Loose? MarkFor(this LevelDocument document, Entity member, Loose group)
     {
         var kind = document.KindOf(member);
-        return document.Registry.Has<Loose>(member) || kind is not (LevelObjectKind.Solid or LevelObjectKind.Copy or LevelObjectKind.Group or LevelObjectKind.Living) ? null
-            : new Loose(group.Apart && kind == LevelObjectKind.Group);
+        return document.Registry.Has<Loose>(member) || kind is not (LevelObjectKind.Solid or LevelObjectKind.Copy or LevelObjectKind.Group or LevelObjectKind.Repeat or LevelObjectKind.Living) ? null
+            : new Loose(group.Apart && kind is (LevelObjectKind.Group or LevelObjectKind.Repeat));
     }
 
     /// <summary>Whether everything in a level that has a shape is loose. A copy of it as a prefab is loose too.</summary>
@@ -103,7 +103,7 @@ internal static class OperationHelpers
             target = context.Find(group);
         }
 
-        if (document.KindOf(target) != LevelObjectKind.Group)
+        if (document.KindOf(target) is not (LevelObjectKind.Group or LevelObjectKind.Repeat))
         {
             throw new LevelEditException("not_a_group", $"{document.NameOf(target)} is not a group.",
                 "Create one with the group operation.");
@@ -173,7 +173,7 @@ internal static class OperationHelpers
 
     public static Solid SolidOf(this IEditContext context, Entity entity)
     {
-        return context.Document.KindOf(entity) is LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece ? throw LevelPrefabs.RefuseInside(context.Document, entity)
+        return context.Document.KindOf(entity) is LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece or LevelObjectKind.Repeat ? throw LevelPrefabs.RefuseInside(context.Document, entity)
             : context.Document.TryGetSolid(entity, out var solid) ? solid
             : throw new LevelEditException("not_a_solid", $"{context.Document.NameOf(entity)} is not a solid.",
                 "This works on blocks only.");

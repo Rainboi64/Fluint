@@ -111,6 +111,7 @@ public sealed class PrefabContent
     private const int MostUnusedSizes = 16;
 
     private readonly PrefabContent? _original;
+    private readonly Func<ImmutableArray<LevelPiece>>? _make;
     private readonly Vector3 _factor = Vector3.One;
     private readonly Dictionary<PrefabLink, PrefabContent> _sizes = [];
     private ImmutableArray<LevelPiece> _pieces;
@@ -140,6 +141,12 @@ public sealed class PrefabContent
     internal PrefabContent(ImmutableArray<LevelPiece> pieces, IReadOnlyList<string> problems)
     {
         (Path, Fingerprint, Links, Weight, _pieces, _problems) = ("", "", [], pieces.Length, pieces, problems);
+    }
+
+    /// <summary>What a repeat shows. All pieces one by one are only wanted by some, so they are made when somebody asks.</summary>
+    internal PrefabContent(Func<ImmutableArray<LevelPiece>> pieces, long weight, IReadOnlyList<string> problems)
+    {
+        (Path, Fingerprint, Links, Weight, _make, _problems) = ("", "", [], weight, pieces, problems);
     }
 
     /// <summary>What there is where somebody has removed a piece of a living object.</summary>
@@ -209,7 +216,8 @@ public sealed class PrefabContent
             // Not before somebody looks: of a prefab that is only used inside others, nobody may ever do.
             if (_pieces.IsDefault)
             {
-                _pieces = _original != null
+                _pieces = _make != null ? _make()
+                    : _original != null
                     ? [.. _original.Pieces.Select(Sized)]
                     : [.. Source!.Objects().SelectMany(entity => Source.IsHidden(entity)
                         ? Source.PiecesOf(entity, true).Select(piece => piece with { IsHidden = true })

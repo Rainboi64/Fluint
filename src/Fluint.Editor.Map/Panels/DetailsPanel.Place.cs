@@ -283,7 +283,7 @@ internal sealed record SelectedThings(IReadOnlyList<SelectedThing> Things, IRead
         var ids = selection.Objects.ToHashSet();
         var found = new Dictionary<StableId, (LevelBounds Bounds, Quaternion Turn, bool IsAlike, bool CanStretch)>();
         var objects = new List<SceneObject>();
-        foreach (var item in scene.Objects)
+        foreach (var item in scene.Objects.Concat(scene.Repeats))
         {
             if (!item.HasGeometry || scene.OwnerOf(item, ids) is not { } owner)
             {

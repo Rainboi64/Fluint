@@ -20,7 +20,7 @@ press, move, let go, without waiting for the picture.
 | down right | Stairs | Copy | | Pull out |
 | down | Brush | Material | | Material |
 | down left | Light | Cut, or Combine with several blocks | Round (edges) | Fit image |
-| left | [Measure](measuring.md) | Group | | Inset |
+| left | [Measure](measuring.md) | Repeat, or Group with several objects | | Inset, or Repeat hole in the wall of a hole |
 | up left | [Walk](moving-around.md#walking) | Edit | | Delete |
 
 The same edit is always in the same place, so the hand can learn it. A place with nothing that fits stays empty; nothing else moves there.
@@ -30,6 +30,7 @@ What does not work just now is faint, and says why.
 - **Material** opens a list at the mouse. With faces picked it is for those only.
 - **Measure** takes the tool for [dimensions](measuring.md). Without its module, Arch is there.
 - **Cut** takes the block tool. Draw on the block, then move or scroll into it; a click cuts.
+- **Repeat** shows it several times, in a row, a grid, around an axis or mirrored. See [Repeating and mirroring](repeat.md).
 - **Combine** joins the selected blocks, or leaves what they share, or takes one away from the other: scroll to choose, a click takes it. See
   [Combining blocks](combine.md).
 - **Edit** opens the block in [Edit mode](edit-mode.md).

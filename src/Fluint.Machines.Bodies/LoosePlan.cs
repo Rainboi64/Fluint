@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
@@ -13,8 +14,8 @@ using Fluint.Layer.Machines;
 
 namespace Fluint.Machines.Bodies;
 
-/// <summary>One loose thing: an object, or a group that is one piece.</summary>
-internal sealed record LooseThing(StableId Id, string Name, List<Entity> Objects, List<LevelPiece> Pieces);
+/// <summary>One loose thing: an object, a group that is one piece, or one of the others of a repeat, see <see cref="MovingPart.Copy" />.</summary>
+internal sealed record LooseThing(StableId Id, string Name, List<Entity> Objects, List<LevelPiece> Pieces, int? Copy = null);
 
 /// <summary>What of a level is loose and what stands still, read once and used until something about it changes.</summary>
 internal sealed class LoosePlan
@@ -60,7 +61,8 @@ internal sealed class LoosePlan
             return plan;
         }
 
-        var things = new Dictionary<Entity, LooseThing>();
+        var known = new Dictionary<Entity, LooseThing>();
+        var copies = new List<LooseThing>();
         foreach (var entity in document.Objects())
         {
             var kind = document.KindOf(entity);
@@ -76,6 +78,12 @@ internal sealed class LoosePlan
                 continue;
             }
 
+            if (kind == LevelObjectKind.Repeat && FallsAlone(entity))
+            {
+                copies.AddRange(CopiesOf(document, entity));
+                continue;
+            }
+
             var pieces = matter.PiecesOf(document, entity);
             if (marks.PieceOf(entity) is not { } around)
             {
@@ -83,16 +91,16 @@ internal sealed class LoosePlan
                 continue;
             }
 
-            if (!things.TryGetValue(around, out var thing))
+            if (!known.TryGetValue(around, out var thing))
             {
-                things.Add(around, thing = new LooseThing(document.IdOf(around), document.NameOf(around), [], []));
+                known.Add(around, thing = new LooseThing(document.IdOf(around), document.NameOf(around), [], []));
             }
 
             thing.Objects.Add(entity);
             thing.Pieces.AddRange(pieces);
         }
 
-        foreach (var thing in things.Values.OrderBy(thing => thing.Id))
+        foreach (var thing in known.Values.Concat(copies).OrderBy(thing => thing.Id))
         {
             var parts = thing.Pieces.Select(forms.Of).ToList();
             if (parts.TrueForAll(form => !form.HasInside))
@@ -136,6 +144,36 @@ internal sealed class LoosePlan
 
         return plan;
 
+        // Whether each of the others of a repeat falls by itself: when the first does.
+        bool FallsAlone(Entity repeat)
+        {
+            if (marks.PieceOf(repeat) is { } with && (with != repeat || registry.TryGet<Loose>(repeat, out var own) && !own.Apart))
+            {
+                return false; // All together, with something around it or as one piece.
+            }
+
+            var first = document.AllMembersOf(repeat).Where(member => document.KindOf(member) != LevelObjectKind.Group && document.PiecesOf(member).Any(piece => piece.Solid != null)).Select(marks.PieceOf).ToList();
+            var loose = first.OfType<Entity>().Distinct().Count();
+            if (loose == 0 || document.Repeats.Of(repeat) is not { Places.Length: > 0 })
+            {
+                return false;
+            }
+
+            var name = document.NameOf(repeat);
+            if (first.Contains(null))
+            {
+                plan.Problem("partly_loose_repeat", $"Only a part of what {name} repeats is loose. It falls from the first, and the others stand still. make_plain makes normal objects of all, and then it falls from each.", document.IdOf(repeat));
+                return false;
+            }
+
+            if (loose > 1)
+            {
+                plan.Problem("repeat_in_pieces", $"What {name} repeats is {loose} loose things. Those of the first fall one by one, and each of the others in one piece. make_plain makes normal objects of all, and then all fall one by one.", document.IdOf(repeat));
+            }
+
+            return true;
+        }
+
         void Sign(List<(StableId, object)> signature, StableId thing, Entity entity)
         {
             var id = document.IdOf(entity);
@@ -149,6 +187,24 @@ internal sealed class LoosePlan
                 signature.Add((id, solid));
             }
         }
+    }
+
+    private static IEnumerable<LooseThing> CopiesOf(LevelDocument document, Entity repeat)
+    {
+        var (id, name, content) = (document.IdOf(repeat), document.NameOf(repeat), document.Repeats.Of(repeat)!);
+        for (var i = 0; i < content.Places.Length; i++)
+        {
+            var place = content.Places[i];
+            yield return new LooseThing(IdOf(id, i), string.Create(CultureInfo.InvariantCulture, $"{name}/{i + 2}"), [repeat],
+                [.. content.Shape.Where(piece => piece is { Solid: not null, IsHidden: false }).Select(piece => piece with { Pose = place.ToWorld(piece.Pose) })], i);
+        }
+    }
+
+    // Always the same for the same one, so that a run goes on in another version of this module.
+    private static StableId IdOf(StableId repeat, int copy)
+    {
+        var mixed = (repeat.Peer ^ (repeat.Sequence * 0x9E3779B97F4A7C15)) * 0xBF58476D1CE4E5B9;
+        return new StableId((mixed ^ (mixed >> 29)) | 1, (ulong)copy);
     }
 
     private void Problem(string code, string message, StableId thing)

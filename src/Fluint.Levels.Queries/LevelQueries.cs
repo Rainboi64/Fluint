@@ -63,10 +63,15 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
             Position = hasPose ? Rounded(pose.Position) : null,
             Rotation = hasPose && pose.Rotation != Quaternion.Identity ? Rounded(Pose.RotationToDegrees(pose.Rotation)) : null,
             Bounds = kind == LevelObjectKind.Entity ? null : Rounded(document.BoundsOf(entity)),
-            Members = kind == LevelObjectKind.Group ? document.MembersOf(entity).Select(document.NameOf).ToList() : null,
+            Members = kind is LevelObjectKind.Group or LevelObjectKind.Repeat ? document.MembersOf(entity).Select(document.NameOf).ToList() : null,
             Class = isEntity ? data.ClassName : null,
             Properties = isEntity && data.Properties.Count > 0 ? data.Properties : null
         };
+
+        if (kind == LevelObjectKind.Repeat)
+        {
+            return DescribeRepeat(document, entity, info);
+        }
 
         if (document.ContentOf(entity) is { } content)
         {
@@ -167,7 +172,7 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         return document.Objects().Where(entity =>
         {
             if (document.IsHidden(entity)
-                || document.KindOf(entity) is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece or LevelObjectKind.Surface)
+                || document.KindOf(entity) is not (LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece or LevelObjectKind.Surface or LevelObjectKind.Repeat)
                 || document.BoundsOf(entity) is not { } bounds)
             {
                 return false;
@@ -262,6 +267,29 @@ public sealed class LevelQueries(ISolidTriangulator triangulator) : ILevelQuerie
         var touching = gap <= Solid.Tolerance;
         return new SolidRelationInfo(touching ? SolidRelation.Touching : SolidRelation.Apart,
             touching ? 0 : Math.Round(gap, 5), Rounded(from.ToVector3()), Rounded(to.ToVector3()), shared, null);
+    }
+
+    // Of what it shows only the numbers: the names of a thousand posts help nobody.
+    private static LevelObjectInfo DescribeRepeat(LevelDocument document, Entity entity, LevelObjectInfo info)
+    {
+        var numbers = document.Registry.Get<Repeat>(entity);
+        var frame = document.PoseOf(entity);
+        var axis = frame.DirectionToWorld(new Double3(0, 1, 0)).ToVector3();
+        // As in set_repeat: the way of a row in the world, the distances of a grid along its own sides.
+        var step = numbers.Kind == RepeatKind.Row ? frame.DirectionToWorld(numbers.Step).ToVector3() : numbers.Step;
+        return info with
+        {
+            Repeat = new RepeatInfo(numbers.Kind, (int)Math.Min(numbers.Total, int.MaxValue))
+            {
+                Counts = numbers.Kind == RepeatKind.Grid ? [numbers.Count, numbers.CountY, numbers.CountZ] : null,
+                Step = numbers.Kind is RepeatKind.Row or RepeatKind.Grid ? Rounded(step) : null,
+                Axis = numbers.Kind is RepeatKind.Around or RepeatKind.Mirror ? Rounded(axis) : null,
+                Angle = numbers.Kind == RepeatKind.Around ? Math.Round(numbers.Angle, 3) : null,
+                Rise = numbers is { Kind: RepeatKind.Around, Rise: not 0 } ? Math.Round(numbers.Rise, 5) : null,
+                Upright = numbers is { Kind: RepeatKind.Around, Upright: true } ? true : null
+            },
+            PrefabProblem = document.Repeats.Of(entity)?.Problem
+        };
     }
 
     // Without checking every solid in it for mistakes: that is about the prefab, and there may be hundreds of copies.

@@ -68,9 +68,10 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
         }
 
         CheckRoom(document, changes);
-        foreach (var part in loose.Where(part => part.Motion != RigidMotion.None))
+        MakeRepeatsPlain(context, loose, changes);
+        foreach (var part in loose.Where(part => part.Motion != RigidMotion.None && part.Copy == null))
         {
-            Move(context, [.. part.Objects.Where(entity => document.Registry.TryGetEntity(document.IdOf(entity), out _) && !replaced.Contains(entity))], part.Motion.Moved, part.Motion.Moved);
+            context.MoveWithTextures([.. part.Objects.Where(entity => document.Registry.TryGetEntity(document.IdOf(entity), out _) && !replaced.Contains(entity))], part.Motion.Moved, part.Motion.Moved);
         }
 
         foreach (var change in changes.Where(change => change is { Of: not null, IsGone: false }))
@@ -83,6 +84,66 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
         if (changes.Where(change => change is { IsOtherInside: true }).Select(change => change.Name).ToList() is { Count: > 0 } others)
         {
             context.Warn($"In {Some(others)} scripts have moved or changed single parts. A copy is always as its prefab says, so those parts are at rest again. detach_copy, before the level plays, makes normal objects of a copy, and those are kept with all parts.");
+        }
+    }
+
+    // The others of a repeat follow the first. When only some of them have moved that would not be what is seen now, so they become normal objects.
+    private static void MakeRepeatsPlain(IEditContext context, IReadOnlyList<MovingPart> loose, IReadOnlyList<StageChange> changes)
+    {
+        var document = context.Document;
+        if (!document.Repeats.HasAny)
+        {
+            return;
+        }
+
+        var together = new Dictionary<Entity, MovingPart>();
+        var moved = new List<(Entity Entity, bool IsCopy)>();
+        foreach (var part in loose.Where(part => part.Motion != RigidMotion.None))
+        {
+            moved.AddRange(part.Objects.Select(entity => (entity, part.Copy != null)));
+            foreach (var entity in part.Copy == null ? part.Objects : [])
+            {
+                together[entity] = part;
+            }
+        }
+
+        moved.AddRange(changes.Where(change => change.Of != null).Select(change => (change.Of!.Value, false)));
+        // A script that moves a repeat has moved the first with it.
+        var whole = changes.Where(change => change is { Of: not null, Place: not null, IsGone: false }).Select(change => change.Of!.Value).Where(document.Registry.Has<Repeat>).ToHashSet();
+        var found = new List<Entity>();
+        foreach (var (entity, isCopy) in moved)
+        {
+            // The outermost first: each of its others gets the inner ones as they are, and then the inner one of the first is made plain.
+            for (var repeat = isCopy ? entity : document.Repeats.Around(entity); repeat is { } around; repeat = document.Repeats.Around(around))
+            {
+                if (!(together.TryGetValue(entity, out var part) && together.GetValueOrDefault(around) == part) && !found.Contains(around) && (isCopy || !whole.Contains(around)) && document.Repeats.Of(around) is { Places.Length: > 0 })
+                {
+                    found.Add(around);
+                }
+            }
+        }
+
+        foreach (var repeat in found.OrderBy(repeat => Depth(document, repeat)))
+        {
+            var name = document.NameOf(repeat);
+            var others = PlainRepeats.Convert(context, repeat);
+            foreach (var part in loose.Where(part => part.Copy != null && part.Objects[0] == repeat && part.Motion != RigidMotion.None))
+            {
+                context.MoveWithTextures(others[part.Copy!.Value], part.Motion.Moved, part.Motion.Moved);
+            }
+
+            context.Warn($"{name} is no repeat any more but a group of normal objects, because they have not all moved in the same way.");
+        }
+
+        static int Depth(LevelDocument document, Entity entity)
+        {
+            var depth = 0;
+            for (var group = document.GroupOf(entity); group is { } around && depth < 64; group = document.GroupOf(around))
+            {
+                depth++;
+            }
+
+            return depth;
         }
     }
 
@@ -130,32 +191,12 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
         }
     }
 
-    private static void Move(IEditContext context, IReadOnlyList<Entity> objects, Func<Double3, Double3> map, Func<Pose, Pose> place)
-    {
-        var document = context.Document;
-        var ends = new JointEnds(context, objects, map);
-        foreach (var entity in objects)
-        {
-            var before = document.PoseOf(entity);
-            var now = place(before);
-            context.Place(entity, now, objects);
-
-            // While it moved, its texture moved along.
-            if (now != before && document.Registry.TryGet<SolidShape>(entity, out var shape))
-            {
-                context.Set(entity, new SolidShape(shape.Solid.KeepTextures(before, now)));
-            }
-        }
-
-        ends.Keep();
-    }
-
     private static void Change(IEditContext context, Entity entity, StageChange change)
     {
         if (change.Place is { } place)
         {
             var before = context.Document.PoseOf(entity);
-            Move(context, [entity], point => place.ToWorld(before.ToLocal(point)), _ => place);
+            context.MoveWithTextures([entity], point => place.ToWorld(before.ToLocal(point)), _ => place);
         }
 
         if (change.Material is { } material && context.Document.TryGetSolid(entity, out var solid))
@@ -367,30 +408,5 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
     private static string Some(List<string> names)
     {
         return string.Join(", ", names.Take(3)) + (names.Count > 3 ? string.Create(CultureInfo.InvariantCulture, $" and {names.Count - 3} more") : "");
-    }
-
-    /// <summary>Names for thousands of things. To ask the context for each would look through all of them every time.</summary>
-    private sealed class NewNames(LevelDocument document)
-    {
-        private readonly Dictionary<string, int> _last = new(StringComparer.Ordinal);
-        private readonly HashSet<string> _taken = [.. document.Objects().Select(document.NameOf)];
-
-        public string Numbered(string name)
-        {
-            var number = _last.GetValueOrDefault(name);
-            string numbered;
-            do
-            {
-                numbered = string.Create(CultureInfo.InvariantCulture, $"{name}-{++number}");
-            } while (!_taken.Add(numbered));
-
-            _last[name] = number;
-            return numbered;
-        }
-
-        public string Free(string name)
-        {
-            return _taken.Add(name) ? name : Numbered(name);
-        }
     }
 }

@@ -339,7 +339,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
 
     public void Delete(Entity entity)
     {
-        LeaveDimensions(entity);
+        LeaveDimensions([entity, .. Document.AllMembersOf(entity)]);
         if (Registry.Has<GroupMarker>(entity) || Registry.Has<Grown>(entity) || HasJoints())
         {
             foreach (var member in Document.AllMembersOf(entity))
@@ -352,8 +352,13 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
         _names = null;
     }
 
+    public void LetGoOf(Entity entity)
+    {
+        LeaveDimensions([entity]);
+    }
+
     // What was measured on it stays where it is, and says that something is gone.
-    private void LeaveDimensions(Entity entity)
+    private void LeaveDimensions(IReadOnlyCollection<Entity> gone)
     {
         var isAny = false;
         foreach (var _ in Registry.View<Dimension>())
@@ -367,7 +372,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
             return;
         }
 
-        foreach (var (left, dimension) in dimensions.LeaveBehind(Document, [entity, .. Document.AllMembersOf(entity)]))
+        foreach (var (left, dimension) in dimensions.LeaveBehind(Document, gone))
         {
             Set(left, dimension);
         }
@@ -441,6 +446,9 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
     {
         switch (Document.KindOf(entity))
         {
+            case LevelObjectKind.Repeat:
+                members.Add(entity);
+                goto case LevelObjectKind.Group;
             case LevelObjectKind.Group:
                 members.AddRange(Document.AllMembersOf(entity)
                     .Where(member => Document.KindOf(member) != LevelObjectKind.Group));
@@ -494,7 +502,7 @@ internal sealed class EditContext(LevelSession session, Func<IReadOnlyList<ILeve
     {
         for (var slash = reference.LastIndexOf('/'); slash > 0; slash = reference.LastIndexOf('/', slash - 1))
         {
-            if (Document.FindByName(reference[..slash]).FirstOrDefault(IsWhole) is { IsNull: false } copy)
+            if (Document.FindByName(reference[..slash]).FirstOrDefault(entity => IsWhole(entity) || Registry.Has<Repeat>(entity)) is { IsNull: false } copy)
             {
                 return copy;
             }

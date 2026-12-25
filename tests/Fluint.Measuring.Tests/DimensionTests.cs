@@ -254,4 +254,64 @@ public sealed class DimensionTests : IDisposable
             Assert.Equal(before, after);
         }
     }
+
+    // A box of 2 x 1 x 3 at 0, 5 and 10. From the corner of the first to the same corner of the last.
+    private DimensionReading OverARow()
+    {
+        _host.Box();
+        _host.Do("""{"op": "repeat", "objects": ["box"], "count": 3, "step": [5, 0, 0], "name": "row"}""");
+        return _host.Measure($$"""{"from": {"object": "box", "corner": {{_host.Corner("box", 0, 0, 0)}} }, "to": {"object": "row", "at": [10, 0, 0]} }""");
+    }
+
+    private DimensionReading Now()
+    {
+        _host.Level.Registry.TryGet<Dimension>(_host.Find("measure"), out var dimension);
+        return _host.Dimensions.Read(_host.Level, dimension);
+    }
+
+    [Fact]
+    public void OnOneOfTheOthersOfARepeat_ItGoesWhereTheNumbersPutThat()
+    {
+        Is(10, OverARow());
+        _host.Do("""{"op": "set_repeat", "object": "row", "step": [7, 0, 0]}""");
+        Is(14, Now());
+        _host.Do("""{"op": "translate", "objects": ["row"], "by": [0, 0, 4]}""");
+        Is(14, Now());
+        _host.Do("""{"op": "translate", "objects": ["box"], "by": [1, 0, 0]}""");
+        Is(14, Now()); // All of them have moved.
+        _host.Do("""{"op": "set_repeat", "object": "row", "count": 2}""");
+        Assert.True(Now().IsToLost);
+        _host.Do("""{"op": "set_repeat", "object": "row", "count": 5}""");
+        Is(14, Now());
+    }
+
+    [Fact]
+    public void ARepeatThatBecomesPlain_LetsGoOfItWhereItIs()
+    {
+        OverARow();
+        _host.Do("""{"op": "make_plain", "objects": ["row"]}""");
+        var now = Now();
+        Assert.True(now.IsToLost);
+        Assert.False(now.IsFromLost);
+        Assert.Equal(10, now.To.X, 3);
+    }
+
+    [Fact]
+    public void AcrossAMirror()
+    {
+        _host.Box();
+        _host.Do("""{"op": "repeat", "objects": ["box"], "kind": "mirror", "at": [4, 0, 0], "axis": [1, 0, 0], "name": "pair"}""");
+        Is(8, _host.Measure($$"""{"from": {"object": "box", "corner": {{_host.Corner("box", 0, 0, 0)}} }, "to": {"object": "pair", "at": [8, 0, 0]} }"""));
+        _host.Do("""{"op": "set_repeat", "object": "pair", "at": [5, 0, 0]}""");
+        Is(10, Now());
+        _host.Do("""{"op": "translate", "objects": ["pair"], "by": [3, 0, 1]}""");
+        Is(10, Now());
+    }
+
+    [Fact]
+    public void AGuideCannotBeRepeated()
+    {
+        _host.Do("""{"op": "create_guide", "at": [0, 0, 0], "facing": [1, 0, 0], "name": "axis"}""");
+        Assert.Equal("not_groupable", _host.Fail("""{"op": "repeat", "objects": ["axis"]}""").Code);
+    }
 }

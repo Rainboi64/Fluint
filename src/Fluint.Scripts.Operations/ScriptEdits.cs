@@ -28,7 +28,7 @@ internal static class ScriptEdits
         {
             case LevelObjectKind.Piece:
                 throw LevelPrefabs.RefuseInside(document, entity);
-            case LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Group or LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Surface:
+            case LevelObjectKind.Solid or LevelObjectKind.Entity or LevelObjectKind.Group or LevelObjectKind.Repeat or LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Surface:
                 return;
             default:
                 throw new LevelEditException("no_place", $"{document.NameOf(entity)} is nowhere in the level, so it can have no script.", "Name a block, an entity, a group, a copy, a surface or something living.");

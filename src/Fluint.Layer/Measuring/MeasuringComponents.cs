@@ -67,7 +67,7 @@ public enum MeasuredSpot
 ///     meant, which says on which side an angle is.
 /// </param>
 /// <param name="Along">For <see cref="MeasuredSpot.Line" /> and <see cref="MeasuredSpot.Plane" />: the direction, or away from the plane, in the same coordinates.</param>
-/// <param name="A">The id of a corner or a face.</param>
+/// <param name="A">The id of a corner or a face. For a point, a line or a plane on a <see cref="Repeat" />: which of its others it is on, from 1.</param>
 /// <param name="B">The id of the other corner of an edge.</param>
 public readonly record struct DimensionEnd(
     StableId Thing,

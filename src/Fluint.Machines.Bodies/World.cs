@@ -272,11 +272,16 @@ internal sealed partial class World : IDisposable
     private void AddLoose(MovingPart part)
     {
         var thing = _loose[part.Id];
+        if (part.Copy != null && _gone.Contains(part.Objects[0]))
+        {
+            return;
+        }
+
         // Most have not lost anything.
         var pieces = _gone.Count == 0 || !thing.Objects.Exists(_gone.Contains) ? thing.Pieces : [.. thing.Objects.Where(entity => !_gone.Contains(entity)).SelectMany(entity => _piecesOf(entity))];
         if (pieces.Count > 0)
         {
-            AddLoose(part, -1, new MotionId(part.Id), pieces, part.Motion, middle => (pieces == thing.Pieces ? part.Speed : part.SpeedOf(middle), part.Turning));
+            AddLoose(part, -1, new MotionId(part.Copy == null ? part.Id : _idOf(part.Objects[0])), pieces, part.Motion, middle => (pieces == thing.Pieces ? part.Speed : part.SpeedOf(middle), part.Turning));
         }
     }
 

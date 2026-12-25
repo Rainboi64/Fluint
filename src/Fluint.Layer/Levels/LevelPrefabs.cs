@@ -91,6 +91,14 @@ public sealed class LevelPrefabs
                 $"Use change_piece to change one piece and set_growth to grow {name} differently. make_plain turns it into normal objects.");
         }
 
+        if (document.Registry.Has<Repeat>(copy))
+        {
+            return new LevelEditException("inside_repeat", part != null
+                    ? $"\"{part}\" is one of the others in the repeat {name}. It is no object of its own and follows the first."
+                    : $"{name} is a repeat. Only the first in it can be changed.",
+                $"Change what is in {name}, and all others follow. set_repeat changes how many there are and where. make_plain turns it into normal objects.");
+        }
+
         if (document.Registry.Has<ByHand>(copy))
         {
             return new LevelEditException("inside_living", $"{name} is a piece of a living object, so this cannot be done with it.",

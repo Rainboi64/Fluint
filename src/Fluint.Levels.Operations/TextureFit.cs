@@ -4,6 +4,8 @@
 // Copyright (C) 2026 Yaman Alhalabi
 //
 
+using System;
+using System.Linq;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
@@ -34,13 +36,15 @@ internal static class TextureFit
             var normal = solid.Normal(face);
             var (u, v) = face.Mapping.Project(corner, normal, from);
             var (newU, newV) = mapping.Project(corner, normal, to);
-            return face with
+            var shifted = mapping with { Offset = new Vector2((float)(mapping.Offset.X + u - newU), (float)(mapping.Offset.Y + v - newV)) };
+
+            // What is upwards on a slanted face depends on the axis it is closest to, and that can be another one now.
+            var isSame = face.Vertices.All(id =>
             {
-                Mapping = mapping with
-                {
-                    Offset = new Vector2((float)(mapping.Offset.X + u - newU), (float)(mapping.Offset.Y + v - newV))
-                }
-            };
+                var ((oldU, oldV), (nowU, nowV)) = (face.Mapping.Project(solid.Position(id), normal, from), shifted.Project(solid.Position(id), normal, to));
+                return Math.Abs(oldU - nowU) < 1e-3 && Math.Abs(oldV - nowV) < 1e-3;
+            });
+            return face with { Mapping = isSame || normal == Double3.Zero ? shifted : mapping.LyingAs(face.Mapping, corner, normal, from, point => point, normal, to) };
         });
     }
 }

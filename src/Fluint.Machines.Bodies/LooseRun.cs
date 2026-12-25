@@ -71,7 +71,7 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
     public IReadOnlyList<MovingPart> Begin()
     {
         End();
-        return [.. _plan.Things.Select(thing => new MovingPart(thing.Id, thing.Objects, true))];
+        return [.. _plan.Things.Select(thing => new MovingPart(thing.Id, thing.Objects, true) { Copy = thing.Copy })];
     }
 
     public bool CanMove => _plan.Things.Count > 0;

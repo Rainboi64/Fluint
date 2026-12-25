@@ -192,6 +192,12 @@ public sealed class DetachCopy(ILevelScripts? scripts = null) : LevelOperation<D
                 var place = source.PoseOf(part);
                 FillSolid(entity, solid, place, place);
             }
+            else if (link.Size != null && source.Registry.TryGet<Repeat>(part, out var repeat))
+            {
+                var (frame, numbers) = Repeats.Map(source.PoseOf(part), repeat, Stretch, mirrors);
+                context.Set(entity, pose.ToWorld(frame));
+                context.Set(entity, numbers);
+            }
             else if (source.Registry.TryGet<Pose>(part, out var place))
             {
                 context.Set(entity, pose.ToWorld(place with { Position = Stretch(place.Position).ToVector3() }));

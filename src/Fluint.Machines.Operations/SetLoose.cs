@@ -62,12 +62,12 @@ public sealed class SetLoose : LevelOperation<SetLooseRequest>
                 continue;
             }
 
-            if (kind is not (LevelObjectKind.Solid or LevelObjectKind.Copy or LevelObjectKind.Group or LevelObjectKind.Living))
+            if (kind is not (LevelObjectKind.Solid or LevelObjectKind.Copy or LevelObjectKind.Group or LevelObjectKind.Repeat or LevelObjectKind.Living))
             {
                 throw new LevelEditException("cannot_fall", $"{name} has no shape that could fall.", "Name a block, a copy, a group or something living.");
             }
 
-            if (request.Apart == true && kind != LevelObjectKind.Group)
+            if (request.Apart == true && kind is not (LevelObjectKind.Group or LevelObjectKind.Repeat))
             {
                 throw new LevelEditException("not_a_group", $"{name} is one piece, so it cannot fall apart.", "Only a group can. detach_copy makes one from a copy.");
             }

@@ -97,6 +97,9 @@ public interface IEditContext
     /// <summary>Copies an object with all its components under a new id. The name is not copied; give it one.</summary>
     Entity Copy(Entity entity, string name);
 
+    /// <summary>Dimensions that hold on to an object let go of it and stay where they are. For something that goes on as another kind of object; <see cref="Delete" /> does it by itself.</summary>
+    void LetGoOf(Entity entity);
+
     /// <summary>Deletes an object. Deleting a group deletes what is in it.</summary>
     void Delete(Entity entity);
 

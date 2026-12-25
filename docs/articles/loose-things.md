@@ -12,6 +12,7 @@ What is marked as **loose** falls when the level runs. It collides, stacks, topp
 |---|---|
 | Mark something | select it and tick "Loose" in Details |
 | A group | is one piece. Tick "Falls apart" too, and each object in it falls for itself, like the bricks of a wall |
+| A [repeat](repeat.md) | each of its copies falls for itself |
 | Play, Pause, Stop | the same ones as for machines, at the top of the 3D view and in the panel "Machine" |
 | Throw something | while the level plays, drag a loose thing with the Select tool. Let go while the mouse moves, and it flies on |
 | Keep it like this | the button next to Stop. Everything loose stays where it lies now, as one undo step. So does [what scripts have done](shared-values.md#play-stop-and-keeping-it) |

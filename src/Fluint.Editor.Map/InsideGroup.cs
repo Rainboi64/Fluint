@@ -58,7 +58,7 @@ public sealed class InsideGroup(MapController map, ILocalizationManager? texts)
     /// <returns>False when it is nothing to go into, or when the person is there already.</returns>
     internal bool Enter(StableId id, IReadOnlyList<MapHit> hits)
     {
-        if (id == map.Session.Inside || map.Scene.Find(id) is not { Kind: LevelObjectKind.Group or LevelObjectKind.Living } group)
+        if (id == map.Session.Inside || map.Scene.Find(id) is not { Kind: LevelObjectKind.Group or LevelObjectKind.Repeat or LevelObjectKind.Living } group)
         {
             return false;
         }
@@ -71,10 +71,17 @@ public sealed class InsideGroup(MapController map, ILocalizationManager? texts)
         }
 
         map.Session.Inside = id;
-        map.Session.Selection = LevelSelection.Of(StepTo(hit.Id, id));
+        // One of the others of a repeat is none that can be selected. What it follows can.
+        map.Session.Selection = LevelSelection.Of(hit.Id == id && group.Kind == LevelObjectKind.Repeat ? FirstOf(id) : [StepTo(hit.Id, id)]);
         map.Piece = isLiving && hit.Piece is { } piece ? (hit.Id, piece) : null;
         map.Say(""); // So that the line at the bottom shows the way out.
         return true;
+    }
+
+    // When there are several, nobody knows which one was meant.
+    private IEnumerable<StableId> FirstOf(StableId repeat)
+    {
+        return map.Scene.Objects.Where(item => item.Group == repeat && item.Kind != LevelObjectKind.Joint).Take(2).Select(item => item.Id).ToList() is [var only] ? [only] : [];
     }
 
     /// <summary>One step out. What is selected stays selected.</summary>
@@ -124,7 +131,7 @@ public sealed class InsideGroup(MapController map, ILocalizationManager? texts)
 
         bool IsThere(StableId id)
         {
-            return map.Scene.Find(id) is { Kind: LevelObjectKind.Group or LevelObjectKind.Living, IsHidden: false };
+            return map.Scene.Find(id) is { Kind: LevelObjectKind.Group or LevelObjectKind.Repeat or LevelObjectKind.Living, IsHidden: false };
         }
     }
 

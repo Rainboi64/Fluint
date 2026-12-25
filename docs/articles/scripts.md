@@ -275,7 +275,7 @@ An object, a group or a [surface](shared-values.md#a-surface) can have scripts. 
 
 In Details, "Scripts" lists them with their settings, and a click on the name of one shows it in the [script panel](script-panel.md). The list is part of the level: it is saved, copied, undone and shared. When an object has the same script twice, `number` says which one is meant, counted from 1.
 
-**A script knows its object.** `own-block` is the object or group that it is on. Move that, and a group moves with all that is in it.
+**A script knows its object.** `own-block` is the object or group that it is on. Move that, and a group moves with all that is in it. On a [repeat](repeat.md) it moves all of it; on the first of a repeat only that one.
 
 ### A prefab with a script is an actor
 

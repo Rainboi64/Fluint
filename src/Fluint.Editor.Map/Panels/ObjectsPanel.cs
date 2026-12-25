@@ -132,7 +132,8 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
     // Why a copy is a placeholder.
     private static string? ProblemOf(MapController map, SceneObject item)
     {
-        return item.Kind is not (LevelObjectKind.Copy or LevelObjectKind.Living) ? null
+        return item.Kind == LevelObjectKind.Repeat ? map.Document.Repeats.Of(item.Entity)?.Problem
+            : item.Kind is not (LevelObjectKind.Copy or LevelObjectKind.Living) ? null
             : map.Document.ContentOf(item.Entity)?.Problem ?? (item.Kind == LevelObjectKind.Living ? map.Document.Growths.LostText(item.Entity) : null);
     }
 

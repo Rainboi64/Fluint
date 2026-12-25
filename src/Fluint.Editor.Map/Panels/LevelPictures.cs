@@ -100,7 +100,7 @@ internal sealed class LevelPictures(ILevelDocuments documents, IPrefabs? prefabs
         }
 
         _open = null;
-        var objects = scene.Objects.Where(item => item.Solid != null || item.Shape != null).ToList();
+        var objects = scene.Shown.Where(item => item.Solid != null || item.Shape != null).ToList();
         if (objects.Count > 0 && _known.TryGetValue(path, out var entry))
         {
             entry.Drawing = ObjectDrawing.Of(objects, objects.Select(item => item.Bounds).Aggregate((all, one) => all.Union(one)), MostParts);

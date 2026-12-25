@@ -104,6 +104,18 @@ public sealed class DraftTests : IDisposable
     }
 
     [Fact]
+    public void AllOfARepeatAreSeen_AlsoWhenItsFirstChanges()
+    {
+        int Others() => _map.Map.Drafts.Ghosts.Count(ghost => ghost.Item.Kind == LevelObjectKind.Repeat && ghost.Item.HasGeometry);
+        Write("""{"op":"repeat","objects":["wall"],"count":4,"step":[0,0,3],"name":"walls"}""");
+        _map.Frame(10);
+        Assert.Equal(3, Others());
+        Write("""{"op":"translate","objects":["wall"],"by":[0,1,0]}""");
+        _map.Frame(10);
+        Assert.Equal(3, Others());
+    }
+
+    [Fact]
     public void WhoHidesTheOthers_DoesNotSeeWhatTheyWrite_AndACallThatIsOverIsNeverShown()
     {
         Write("""{"op":"create_box","min":[0,2,0],"max":[2,3,1]}""");
