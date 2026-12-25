@@ -43,6 +43,15 @@ public sealed record StageThing(int Number, Entity? Owner, string Name, Immutabl
         init;
     }
 
+    /// <summary>
+    ///     Whether it was above the ground when it was last put somewhere. The ground can come up over what stands still, and when that begins to fall, it belongs on top of it.
+    /// </summary>
+    public bool StoodAbove
+    {
+        get;
+        init;
+    }
+
     /// <summary>For a loose one: how fast the place of its <see cref="Pose" /> moves, in metres per second.</summary>
     public Vector3 Speed
     {

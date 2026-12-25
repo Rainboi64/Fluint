@@ -67,6 +67,9 @@ internal sealed partial class PlayStage : IPlayStage
     private readonly HashSet<Entity> _left = [];
     private readonly Queue<(int Number, PrefabContent Content)> _made = [];
     private readonly HashSet<Entity> _acts = [];
+
+    // What was above the ground when it was last put somewhere. Empty in a level without a ground.
+    private readonly HashSet<int> _above = [];
     private long _prefabVersion;
     private long _revision;
     private int _runs;
@@ -86,6 +89,11 @@ internal sealed partial class PlayStage : IPlayStage
         foreach (var entity in document.Objects())
         {
             Act(document, entity, _numbers, document.NameOf(entity), entity, [], []);
+        }
+
+        foreach (var number in _numbers.Values)
+        {
+            NoteGround(_world.Find(number)!);
         }
 
         _world.Dirty.Clear();
@@ -402,6 +410,31 @@ internal sealed partial class PlayStage : IPlayStage
         }
     }
 
+    private void NoteGround(WorldObject item)
+    {
+        var (isAbove, middle) = (false, item.Bounds.Center);
+        foreach (var row in _document.Registry.View<HeightSurface>())
+        {
+            if (_document.Values.SurfaceOf(row.Entity)?.Under(middle) is { } under)
+            {
+                isAbove = under.Position.Y <= middle.Y;
+                if (!isAbove)
+                {
+                    break;
+                }
+            }
+        }
+
+        if (isAbove)
+        {
+            _above.Add(item.Number);
+        }
+        else
+        {
+            _above.Remove(item.Number);
+        }
+    }
+
     // Whether the thing in place of an object of the level goes its own way, and is not only another look of it.
     private bool IsTaken(Entity entity, int number)
     {
@@ -451,6 +484,11 @@ internal sealed partial class PlayStage : IPlayStage
             _falling.Remove(number);
             _looks.Remove(number);
             _document.Motion.Take(number);
+        }
+
+        if (_above.Contains(number))
+        {
+            _above.UnionWith(_world.LeavesOf(number));
         }
 
         // Something that flies goes on flying when it breaks.
@@ -667,6 +705,7 @@ internal sealed partial class PlayStage : IPlayStage
         {
             if (!known.Thing.IsLoose)
             {
+                NoteGround(item);
                 known.Thing.MoveTo(item.Place);
             }
 
@@ -680,6 +719,7 @@ internal sealed partial class PlayStage : IPlayStage
                 return; // Something else moves it.
             }
 
+            NoteGround(item);
             Move(motion, origin.Owner!.Value, origin.AtRest, item);
             return;
         }
@@ -695,7 +735,12 @@ internal sealed partial class PlayStage : IPlayStage
     private void Put(LevelMotion motion, WorldObject item, Origin? origin)
     {
         var number = item.Number;
-        var thing = new StageThing(number, origin?.Owner, origin?.Name ?? item.Name, PiecesFor(item, origin)) { FallsWith = item.FallsWith, IsOnlyLook = origin?.Owner is { } owner && IsOnlyLook(owner, item.FallsWith) }
+        if (item.FallsWith == null || (origin?.Owner == null && !_things.ContainsKey(number) && !_above.Contains(number)))
+        {
+            NoteGround(item);
+        }
+
+        var thing = new StageThing(number, origin?.Owner, origin?.Name ?? item.Name, PiecesFor(item, origin)) { FallsWith = item.FallsWith, StoodAbove = _above.Contains(number), IsOnlyLook = origin?.Owner is { } owner && IsOnlyLook(owner, item.FallsWith) }
             .Fall(item.Place, item.Speed, item.Turning, item.IsAsleep);
         if (thing is { Owner: { } left, IsOnlyLook: false })
         {

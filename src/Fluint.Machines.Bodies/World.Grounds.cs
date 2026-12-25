@@ -110,6 +110,13 @@ internal sealed partial class World
                 isAwake = true;
             }
 
+            // Perhaps the ground has come up while it still stood fast. Then it is in it now, or even under it.
+            if (!before.IsKnown)
+            {
+                reference.UpdateBounds();
+                before.IsAbove = body.Things.Exists(one => one.Thing.StoodAbove) || reference.BoundingBox.Max.Y > place.Position.Y;
+            }
+
             // The ground has come up through it, or it was too fast. From below a surface is open, so it would fall for ever.
             if (before.IsAbove && position.Y < place.Position.Y)
             {
@@ -126,11 +133,11 @@ internal sealed partial class World
             }
 
             // What sleeps is compared with how it was when it fell asleep, so that slow changes add up.
-            before = (position.Y >= place.Position.Y, isAwake ? place.Position.Y : before.Height);
+            before = (true, position.Y >= place.Position.Y, isAwake ? place.Position.Y : before.Height);
         }
         else
         {
-            before = default;
+            before = (true, false, 0);
         }
 
         if (!isAwake && !isFirst)

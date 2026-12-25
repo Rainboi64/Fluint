@@ -87,8 +87,8 @@ internal sealed partial class World : IDisposable
 
         public int InPlace;
 
-        /// <summary>By ground, whether it is above it, and how high that was under it when it was last looked at.</summary>
-        public (bool IsAbove, float Height)[] Under = [];
+        /// <summary>By ground, whether it is above it, and how high that was under it when it was last looked at. Not known as long as nobody has looked.</summary>
+        public (bool IsKnown, bool IsAbove, float Height)[] Under = [];
     }
 
     private sealed record Driven(MovingPart Part, BodyHandle Handle, ShapeUse Shapes, Double3 Middle)

@@ -7,6 +7,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Machines;
@@ -408,5 +409,50 @@ public sealed class LooseScriptTests : IDisposable
         _host.Do("""{"op":"set_loose","objects":["crate"]}""");
         var problem = Assert.Single(Assert.Single(Scripts.Inspect(Level).Actors).Problems);
         Assert.Contains("which is loose", problem.Message, StringComparison.Ordinal);
+    }
+
+    // The sample drums: nothing of it knows anything of houses.
+    [Fact]
+    public void DrumsRollDownTheRamps_AndRingTheBells()
+    {
+        foreach (var name in new[] { "bell", "drop", "walk" })
+        {
+            _host.Write($"scripts/{name}.script", ScriptHost.Sample(name));
+        }
+
+        _host.Do("""{"op":"delete","objects":["floor","post"]}""");
+        _host.Do(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "drums.json")));
+        Clock.RunTo(Level, 40);
+        Assert.Null(Motion.Message);
+        Assert.Equal(20, Motion.LooseThings);
+        var rings = Scripts.Inspect(Level).Actors.Where(actor => actor.Script == "scripts/bell.script").Select(actor => int.Parse(actor.Variables.Single(one => one.Name == "Rings").Value, CultureInfo.InvariantCulture)).ToList();
+        Assert.True(rings.All(ring => ring is >= 5 and < 200), string.Join(", ", rings));
+    }
+
+    // The ground comes up over it, and only then it begins to fall.
+    [Theory]
+    [InlineData(0.8)]
+    [InlineData(3)]
+    public void WhatStoodOnTheGround_IsOnTopOfItWhenItBeginsToFall(double higher)
+    {
+        const string grid = """{"fluint_script":1,"beat":0.5,"grid":{"name":"ground","size":[16,1,16],"at":[-8,0,-8],"cell":1}}""";
+        _host.Do("""{"op":"delete","objects":["floor"]}""");
+        _host.Write("scripts/rise.script", $$$"""
+            {{{grid}}}
+            {"variable":"Height","type":"number","per":"cell","of":"level"}
+            {"name":"cells","box":"every-cell","then":"rise"}
+            {"name":"rise","box":"set:Height","set":{"to":{{{higher.ToString(CultureInfo.InvariantCulture)}}}}}
+            """);
+        _host.Do("""{"op":"set_grid","grid":"ground","size":[16,1,16],"at":[-8,0,-8]}""");
+        _host.Do("""{"op":"set_value","value":"Height","grid":"ground","default":0}""");
+        _host.Do("""{"op":"create_surface","name":"land","value":"Height"}""");
+        Box("crate", -0.5f, 0, -0.5f, 0.5f, 1, 0.5f);
+        _host.Do("""{"op":"add_script","script":"rise","objects":["post"]}""");
+        Script("later", "crate", """{"name":"start","box":"start","then":"wait"}""", """{"name":"wait","box":"tell","set":{"message":"now","itself":true,"after":1}}""",
+            """{"name":"now","box":"told","set":{"message":"now"},"then":"loose"}""", """{"name":"loose","box":"set-loose"}""");
+        Clock.RunTo(Level, 3);
+        Assert.Null(Motion.Message);
+        Assert.Equal(1, Motion.LooseThings);
+        Assert.InRange(Height("crate"), higher - 0.01, higher + 0.51);
     }
 }
