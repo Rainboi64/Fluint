@@ -88,7 +88,7 @@ public sealed class MapWindow : IDisposable
         IInputScript? script = null, IBindingsManager? bindings = null, ITheme? themes = null,
         IApprovalRequests? approvals = null, ILocalizationManager? texts = null, IPrefabs? prefabs = null,
         IMaterials? library = null, IMaterialImages? images = null, IPanelOverlays? overlays = null, ILevelLights? lights = null, IMaterialScripts? scripts = null, IWheel? wheel = null,
-        IApplicationStorage? storage = null)
+        IApplicationStorage? storage = null, ISolidRounder? rounder = null)
     {
         (_themes, _texts, _graphics) = (themes, texts, factory);
         _theme = new Theme(themes?.Current ?? new ThemeValues());
@@ -99,7 +99,7 @@ public sealed class MapWindow : IDisposable
         _tools = packet.ViewInstances<IReadOnlyList<IMapTool>>(modules => [.. modules.OfType<IMapTool>()]);
         _entities = packet.ViewInstances<IReadOnlyList<string>>(modules =>
             [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Classes).Distinct(StringComparer.Ordinal)]);
-        _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings), prefabs, texts, library, images, scripts);
+        _controller = new MapController(workspace, editor, documents, triangulator, () => _tools.Value, new MapKeys(bindings), prefabs, texts, library, images, scripts, rounder);
         var operations = packet.ViewInstances<IReadOnlyList<OperationInfo>>(_ => editor.GetOperations());
         _controller.KnownOperations = () => operations.Value;
         var forms = packet.ViewInstances<IReadOnlyList<EntityForm>>(modules => [.. modules.OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms)]);

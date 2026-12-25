@@ -89,6 +89,9 @@ public sealed class MapKeys
     public const string FlyForward = "map.fly.forward", FlyBack = "map.fly.back", FlyLeft = "map.fly.left", FlyRight = "map.fly.right",
         FlyUp = "map.fly.up", FlyDown = "map.fly.down";
 
+    /// <summary>One shape of several blocks: the tool, with what it did last, and the three things that it can do.</summary>
+    public const string Combine = "map.tool.combine", Join = "map.join", Overlap = "map.overlap", Subtract = "map.subtract";
+
     /// <summary>In and out of walking through the 3D view. Meanwhile <see cref="FlyForward" /> and the like move without a mouse button, and these go up and down.</summary>
     public const string Walk = "map.walk", WalkUp = "map.walk.up", WalkDown = "map.walk.down";
 
@@ -101,6 +104,9 @@ public sealed class MapKeys
     /// <summary>In Edit mode: the picked faces follow the mouse outwards, or get a smaller face inside.</summary>
     public const string Extrude = "map.edit.extrude", Inset = "map.edit.inset";
 
+    /// <summary>The picked edges, those around the picked faces, or all of a block become round, as much as the mouse says.</summary>
+    public const string Round = "map.edit.round";
+
     private static readonly (string Action, Key[] Main, Key[] Second)[] Defaults =
     [
         (New, [Key.LeftControl, Key.N], []), (Open, [Key.LeftControl, Key.O], []), (Save, [Key.LeftControl, Key.S], []),
@@ -111,7 +117,7 @@ public sealed class MapKeys
         (NextWorkspace, [Key.LeftControl, Key.D9], []),
         // No keys, but a person can give them some.
         (NewPrefab, [], []), (SaveAsPrefab, [], []), (Back, [], []), (MakePrefab, [], []), (OpenPrefab, [], []), (DetachCopy, [], []),
-        (MakePlain, [], []),
+        (MakePlain, [], []), (Combine, [Key.LeftControl, Key.J], []), (Join, [], []), (Overlap, [], []), (Subtract, [], []),
         (Undo, [Key.LeftControl, Key.Z], []), (Redo, [Key.LeftControl, Key.LeftShift, Key.Z], [Key.LeftControl, Key.Y]),
         (Duplicate, [Key.LeftControl, Key.D], [Key.LeftShift, Key.D]), (Delete, [Key.Delete], [Key.X]),
         (SelectAll, [Key.LeftControl, Key.A], []), (SelectNothing, [Key.Escape], []),
@@ -130,7 +136,7 @@ public sealed class MapKeys
         (Walk, [Key.GraveAccent], []), (WalkUp, [Key.Space], []), (WalkDown, [Key.LeftShift], []),
         (Build, [Key.Enter], [Key.KeyPadEnter]), (Cancel, [Key.Escape], []), (EditMode, [Key.Tab], []),
         (Corners, [Key.D1], []), (Edges, [Key.D2], []), (Faces, [Key.D3], []),
-        (Extrude, [Key.E], []), (Inset, [Key.I], [])
+        (Extrude, [Key.E], []), (Inset, [Key.I], []), (Round, [Key.O], [Key.LeftControl, Key.B])
     ];
 
     /// <summary>What the keys were before G, R and S moved, turned and scaled.</summary>
@@ -180,7 +186,7 @@ public sealed class MapKeys
     public void DefineTools(IEnumerable<IMapTool> tools)
     {
         Define(tools.Where(tool => !_actions.ContainsKey(ToolAction(tool.Id)))
-            .Select(tool => (ToolAction(tool.Id), (Key[])[tool.Shortcut], (Key[])[])).ToList());
+            .Select(tool => (ToolAction(tool.Id), tool.Shortcut == Key.Unknown ? [] : (Key[])[tool.Shortcut], (Key[])[])).ToList());
     }
 
     /// <summary>Whether the keys of an action went down in this frame.</summary>

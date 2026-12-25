@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Text.Json.Serialization;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Levels.Geometry;
@@ -53,10 +54,21 @@ public readonly record struct SolidVertex(int Id, Vector3 Position)
 /// <param name="Mapping">How the texture lies on the face.</param>
 public sealed record SolidFace(int Id, ImmutableArray<int> Vertices, string Material, TextureMapping Mapping)
 {
+    /// <summary>
+    ///     0 for a flat face, which nearly all are. Otherwise the face is a small part of something round: 31 marks, one per bit, and
+    ///     neighbours that share a mark are shaded as one surface, see <see cref="SolidShading" />. (<i>Smoothing groups</i>.)
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Smooth
+    {
+        get;
+        init;
+    }
+
     public bool Equals(SolidFace? other)
     {
         return ReferenceEquals(this, other)
-               || (other is not null && Id == other.Id && Material == other.Material && Mapping == other.Mapping
+               || (other is not null && Id == other.Id && Smooth == other.Smooth && Material == other.Material && Mapping == other.Mapping
                    && Vertices.AsSpan().SequenceEqual(other.Vertices.AsSpan()));
     }
 
@@ -577,6 +589,13 @@ public sealed class SolidBuilder
     public int AddFace(ReadOnlySpan<int> vertices, string material, TextureMapping mapping)
     {
         _faces.Add(_nextFace, new SolidFace(_nextFace, [.. vertices], material, mapping));
+        return _nextFace++;
+    }
+
+    /// <summary>Adds a face that is a part of another one: it has the same material and image, and is round where that is.</summary>
+    public int AddFace(ReadOnlySpan<int> vertices, SolidFace like)
+    {
+        _faces.Add(_nextFace, like with { Id = _nextFace, Vertices = [.. vertices] });
         return _nextFace++;
     }
 

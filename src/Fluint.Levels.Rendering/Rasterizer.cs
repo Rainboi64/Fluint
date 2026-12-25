@@ -27,7 +27,7 @@ internal sealed class Rasterizer
     private readonly int[] _owners;
 
     // A script is only calculated for what is seen in the end. For each pixel: which of the scripts, from 1, and the point.
-    private readonly List<(SceneSkin Skin, Func<Color, Color> Finish)> _scripts = [];
+    private readonly List<(ScenePolygon Polygon, Func<Color, Double3, Color> Finish)> _scripts = [];
     private int[]? _waiting;
     private ScriptPoint[]? _points;
 
@@ -49,13 +49,13 @@ internal sealed class Rasterizer
     }
 
     /// <param name="polygon">What to draw. Its image is used when it has one.</param>
-    /// <param name="finish">Makes the colour of the picture from that of the material, for example darker.</param>
-    public void Fill(ScenePolygon polygon, Func<Color, Color> finish)
+    /// <param name="finish">Makes the colour of the picture from that of the material, for example darker, and from where the surface looks.</param>
+    public void Fill(ScenePolygon polygon, Func<Color, Double3, Color> finish)
     {
-        var color = finish(polygon.Color);
+        var color = finish(polygon.Color, polygon.Normal);
         if (polygon.Skin?.Script != null)
         {
-            _scripts.Add((polygon.Skin, finish));
+            _scripts.Add((polygon, finish));
             _waiting ??= new int[_nearness.Length];
             _points ??= new ScriptPoint[_nearness.Length];
         }
@@ -67,7 +67,7 @@ internal sealed class Rasterizer
             {
                 var corner = polygon.Triangles[i + j];
                 var (u, v) = polygon.Skin?.Coordinates[corner] ?? default;
-                corners.Add(new ViewCorner(_camera.ToView(polygon.Corners[corner]), u, v, polygon.Corners[corner]));
+                corners.Add(new ViewCorner(_camera.ToView(polygon.Corners[corner]), u, v, polygon.Corners[corner], polygon.Normals?[corner] ?? polygon.Normal));
             }
 
             if (_camera.IsPerspective)
@@ -103,13 +103,15 @@ internal sealed class Rasterizer
                 {
                     if (before > 0)
                     {
-                        var (skin, finish) = _scripts[before - 1];
+                        var (polygon, finish) = _scripts[before - 1];
+                        var skin = polygon.Skin!;
                         looks = looks.Length >= points.Count ? looks : new ScriptLook[points.Count];
                         skin.Script!(CollectionsMarshal.AsSpan(points), looks.AsSpan(0, points.Count));
                         for (var i = 0; i < points.Count; i++)
                         {
                             var (r, g, b) = looks[i].Color.ToMaterialColor();
-                            Canvas.Blend(start + i, row, finish(new Color(r / 255f, g / 255f, b / 255f).Times(skin.Tint)));
+                            Canvas.Blend(start + i, row, finish(new Color(r / 255f, g / 255f, b / 255f).Times(skin.Tint),
+                                polygon.Normals == null ? polygon.Normal : points[i].Facing));
                         }
                     }
 
@@ -202,10 +204,10 @@ internal sealed class Rasterizer
         return false;
     }
 
-    private void FillTriangle(ViewCorner first, ViewCorner second, ViewCorner third, Color color, ScenePolygon polygon, Func<Color, Color> finish)
+    private void FillTriangle(ViewCorner first, ViewCorner second, ViewCorner third, Color color, ScenePolygon polygon, Func<Color, Double3, Color> finish)
     {
         var (skin, owner) = (polygon.Skin, polygon.Owner);
-        var facing = polygon.Normal.ToVector3();
+        var (isRound, facing) = (polygon.Normals != null, polygon.Normal.ToVector3());
         var (a, b, c) = (_camera.ToScreen(first.At), _camera.ToScreen(second.At), _camera.ToScreen(third.At));
         var area = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
         if (Math.Abs(area) < 1e-9)
@@ -243,7 +245,8 @@ internal sealed class Rasterizer
                         _points![i] = skin?.Script == null ? default : PointAt(px, py);
                     }
 
-                    Canvas.Blend(x, y, skin?.Texture == null ? color : finish(ColorAt(px, py)));
+                    Canvas.Blend(x, y, skin?.Texture == null && !isRound ? color
+                        : finish(skin?.Texture == null ? polygon.Color : ColorAt(px, py), isRound ? NormalAt(px, py) : polygon.Normal));
                 }
             }
         }
@@ -261,7 +264,13 @@ internal sealed class Rasterizer
         ScriptPoint PointAt(double px, double py)
         {
             var (wa, wb, wc) = SharesAt(px, py);
-            return new ScriptPoint((first.World * wa + second.World * wb + third.World * wc).ToVector3(), new Vector2((float)(wa * first.U + wb * second.U + wc * third.U), (float)(wa * first.V + wb * second.V + wc * third.V)), facing);
+            return new ScriptPoint((first.World * wa + second.World * wb + third.World * wc).ToVector3(), new Vector2((float)(wa * first.U + wb * second.U + wc * third.U), (float)(wa * first.V + wb * second.V + wc * third.V)), isRound ? NormalAt(px, py).ToVector3() : facing);
+        }
+
+        Double3 NormalAt(double px, double py)
+        {
+            var (wa, wb, wc) = SharesAt(px, py);
+            return (first.Normal * wa + second.Normal * wb + third.Normal * wc).Normalized();
         }
 
         (double U, double V) CoordinateAt(double px, double py)
@@ -301,7 +310,7 @@ internal sealed class Rasterizer
             if (a.At.Z >= Camera.Near != b.At.Z >= Camera.Near)
             {
                 var t = (Camera.Near - a.At.Z) / (b.At.Z - a.At.Z);
-                kept.Add(new ViewCorner(a.At + (b.At - a.At) * t, a.U + (b.U - a.U) * t, a.V + (b.V - a.V) * t, a.World + (b.World - a.World) * t));
+                kept.Add(new ViewCorner(a.At + (b.At - a.At) * t, a.U + (b.U - a.U) * t, a.V + (b.V - a.V) * t, a.World + (b.World - a.World) * t, a.Normal + (b.Normal - a.Normal) * t));
             }
         }
 
@@ -348,5 +357,5 @@ internal sealed class Rasterizer
     }
 
     /// <summary>A corner as the camera sees it, and the place in the image that belongs there.</summary>
-    private readonly record struct ViewCorner(Double3 At, double U, double V, Double3 World);
+    private readonly record struct ViewCorner(Double3 At, double U, double V, Double3 World, Double3 Normal);
 }

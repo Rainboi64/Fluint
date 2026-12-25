@@ -460,7 +460,7 @@ internal static class LookShaders
 
         VARYING(0) out vec2 v_uv;
         VARYING(1) flat out vec4 v_color;
-        VARYING(2) flat out vec3 v_normal;
+        VARYING(2) out vec3 v_normal;
         VARYING(3) out float v_depth;
         VARYING(4) flat out vec2 v_numbers;
         VARYING(5) flat out vec4 v_values;
@@ -546,19 +546,17 @@ internal static class LookShaders
         }
         """;
 
-    // Of a ground the same comes in, but smooth from corner to corner.
+    // Of a ground there is more.
     private const string SurfaceFaces = "#define SURFACE\n";
 
     private const string Faces =
         """
         VARYING(0) in vec2 v_uv;
         VARYING(1) flat in vec4 v_color;
-        #ifdef SURFACE
         VARYING(2) in vec3 v_normal;
+        #ifdef SURFACE
         VARYING(6) in vec4 v_shared0;
         VARYING(7) in vec4 v_shared1;
-        #else
-        VARYING(2) flat in vec3 v_normal;
         #endif
         VARYING(3) in float v_depth;
         VARYING(4) flat in vec2 v_numbers;
@@ -692,7 +690,7 @@ internal static class LookShaders
 
         var (parts, start) = pass switch
         {
-            FacePass faces => ((isSurface ? SurfaceFaces : "") + Faces + (script != null ? CalculatedBy(script) : faces.WithImages ? Bent : ""), "color = v_color.rgb; normal = " + (isSurface ? "normalize(v_normal)" : "v_normal") + "; depth = v_depth; part = v_numbers.x; whole = v_numbers.y; point = world(pixel, depth);\n"
+            FacePass faces => ((isSurface ? SurfaceFaces : "") + Faces + (script != null ? CalculatedBy(script) : faces.WithImages ? Bent : ""), "color = v_color.rgb; normal = normalize(v_normal); depth = v_depth; part = v_numbers.x; whole = v_numbers.y; point = world(pixel, depth);\n"
                                       + "roughness = v_values.x; metalness = v_values.y; glow = v_values.z; transparency = v_values.w; bent_normal = normal;\n"
                                       + (script != null ? "calculate();\n" : faces.WithImages ? "color *= texture(u_image, v_uv).rgb; bent_normal = bent_by(texture(u_bumps, v_uv).rgb);\n" : "")),
             LinePass => (Lines, "color = v_color.rgb; strength = v_color.a; side = v_side; across = v_across; depth = v_depth; whole = v_whole; point = world(pixel - across * side, depth);\n"),

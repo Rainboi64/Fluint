@@ -282,9 +282,10 @@ internal static class GltfWriter
                     }
 
                     // Faces do not share vertices, because each has its own normal: that is what makes edges sharp.
-                    var normal = Vector3.Normalize(polygon.Normal);
+                    // Something round has one for each corner, and there it goes on smoothly.
                     foreach (var corner in polygon.Corners)
                     {
+                        var normal = Vector3.Normalize(corner.Normal ?? polygon.Normal);
                         positions.Add(corner.Position.X, corner.Position.Y, corner.Position.Z);
                         normals.Add(normal.X, normal.Y, normal.Z);
                         uvs.Add(corner.Uv.X, -corner.Uv.Y); // glTF counts v from the top of the image down.

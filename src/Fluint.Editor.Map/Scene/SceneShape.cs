@@ -190,9 +190,10 @@ internal sealed class SceneShape
         var (triangles, edges) = (new List<SceneTriangle>(), new List<SceneEdge>());
         foreach (var mesh in meshes)
         {
-            foreach (var (from, to) in mesh.Edges)
+            for (var i = 0; i < mesh.Edges.Length; i++)
             {
-                edges.Add(new SceneEdge(mesh.Points[from], mesh.Points[to], mesh.Middle != null));
+                var (from, to) = mesh.Edges[i];
+                edges.Add(new SceneEdge(mesh.Points[from], mesh.Points[to], mesh.Middle != null, mesh.SoftEdges?[i]));
             }
 
             foreach (var face in mesh.Faces)
@@ -213,7 +214,8 @@ internal sealed class SceneShape
             for (var i = 0; i < face.Triangles.Length; i += 3)
             {
                 var (a, b, c) = (face.Triangles[i], face.Triangles[i + 1], face.Triangles[i + 2]);
-                triangles.Add(new SceneTriangle(mesh.Points[face.Corners[a]], mesh.Points[face.Corners[b]], mesh.Points[face.Corners[c]], face.Normal, look,
+                triangles.Add(new SceneTriangle(mesh.Points[face.Corners[a]], mesh.Points[face.Corners[b]], mesh.Points[face.Corners[c]],
+                    face.Normals is { } normals ? new Vector3(PackedNormal.Of(normals[a]), PackedNormal.Of(normals[b]), PackedNormal.Of(normals[c])) : face.Normal, face.Normals == null ? look : look + SceneTriangle.Round,
                     Place(face, a), Place(face, b), Place(face, c), mesh.Part));
             }
         }
@@ -458,8 +460,11 @@ internal readonly struct SceneBox(Vector3 center, float look, Quaternion rotatio
 [StructLayout(LayoutKind.Sequential)]
 internal readonly struct SceneTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, float look, Vector2 placeA, Vector2 placeB, Vector2 placeC, float part) : ISceneItem
 {
-    /// <summary>Added to the look of what is only there in a finished picture. There are no other flags, because the place in the image is known.</summary>
+    /// <summary>Added to the look of what is only there in a finished picture. How an image lies on it is no flag here, because the place in the image is known.</summary>
     public const float Finished = 1;
+
+    /// <summary>Added to the look of what is a part of something round. In place of its normal it has one for each corner, see <see cref="PackedNormal" />.</summary>
+    public const float Round = 2;
 
     public readonly Vector4 A = new(a, look), B = new(b, placeA.X), C = new(c, placeA.Y), Normal = new(normal, placeB.X), Places = new(placeB.Y, placeC.X, placeC.Y, part);
 
@@ -476,10 +481,13 @@ internal readonly struct SceneTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 
 }
 
 /// <summary>A line of a part that is no box, as the graphics card gets it. That of a mark is in no finished picture.</summary>
+/// <remarks>Where something round goes on it has the <see cref="PackedNormal" /> of the faces on both sides, the first with <see cref="Soft" /> added, and is only drawn when one of them is seen.</remarks>
 [StructLayout(LayoutKind.Sequential)]
-internal readonly struct SceneEdge(Vector3 from, Vector3 to, bool isMark) : ISceneItem
+internal readonly struct SceneEdge(Vector3 from, Vector3 to, bool isMark, (Vector3 Left, Vector3 Right)? soft = null) : ISceneItem
 {
-    public readonly Vector4 From = new(from, isMark ? 1 : 0), To = new(to, 0);
+    public const float Mark = 1, Soft = 2;
+
+    public readonly Vector4 From = new(from, soft is var (left, _) ? Soft + PackedNormal.Of(left) : isMark ? Mark : 0), To = new(to, soft is var (_, right) ? PackedNormal.Of(right) : 0);
 
     public int Material => -1;
 
@@ -497,7 +505,8 @@ internal readonly struct SceneEdge(Vector3 from, Vector3 to, bool isMark) : ISce
 /// <param name="Edges">Positions in <paramref name="Points" />.</param>
 /// <param name="Faces">With corners that are positions in <paramref name="Points" />.</param>
 /// <param name="Middle">For the diamond that stands for an entity: where that is.</param>
-internal sealed record SceneMesh(int Part, Vector3[] Points, (int From, int To)[] Edges, SceneFace[] Faces, Vector3? Middle)
+/// <param name="SoftEdges">See <see cref="SceneObject.SoftEdges" />.</param>
+internal sealed record SceneMesh(int Part, Vector3[] Points, (int From, int To)[] Edges, SceneFace[] Faces, Vector3? Middle, (Vector3 Left, Vector3 Right)?[]? SoftEdges = null)
 {
     public static SceneMesh Of(LevelPiece piece, int number, ISolidTriangulator triangulator)
     {
@@ -505,7 +514,7 @@ internal sealed record SceneMesh(int Part, Vector3[] Points, (int From, int To)[
         part.Update(piece.IsPoint ? LevelObjectKind.Entity : LevelObjectKind.Solid, piece.Solid, piece.Pose, triangulator);
         var isMarker = piece.Role != null;
         return new SceneMesh(number, part.Points, part.Edges,
-            Array.ConvertAll(part.Faces, face => face with { IsMarker = isMarker, Skin = face.Skin with { Pose = piece.TexturePose } }), piece.IsPoint ? piece.Pose.Position : null);
+            Array.ConvertAll(part.Faces, face => face with { IsMarker = isMarker, Skin = face.Skin with { Pose = piece.TexturePose } }), piece.IsPoint ? piece.Pose.Position : null, part.SoftEdges);
     }
 }
 

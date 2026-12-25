@@ -28,17 +28,24 @@ namespace Fluint.Editor.Map.Tools;
 public sealed record FollowAction(string Key, string Title, PanelIcon Icon, bool IsForElements, Action Begin, Func<string?> WhyNot);
 
 /// <summary>
-///     Move, turn, scale, and in Edit mode extrude and inset. The keys, the menu all take them from here.
+///     Move, turn, scale and round, and in Edit mode extrude and inset. The keys, the wheel and the menu all take them from here.
 /// </summary>
-public sealed class FollowActions(MapController map, ILocalizationManager? texts)
+public sealed class FollowActions(MapController map, ILocalizationManager? texts, ISolidRounder? rounder = null)
 {
+    /// <summary>Round edges, and how many steps they get.</summary>
+    public RoundAction Round
+    {
+        get;
+    } = new(map, rounder, texts);
+
     public IReadOnlyList<FollowAction> All =>
     [
         new(MapKeys.Move, texts.Text("action.move", "Move"), Icons.Move, false, () => Transform(MapGizmo.Move), () => WhyNot(MapGizmo.Move)),
         new(MapKeys.Rotate, texts.Text("action.rotate", "Rotate"), Icons.Rotate, false, () => Transform(MapGizmo.Rotate), () => WhyNot(MapGizmo.Rotate)),
         new(MapKeys.Scale, texts.Text("action.scale", "Scale"), Icons.Resize, false, () => Transform(MapGizmo.Resize), () => WhyNot(MapGizmo.Resize)),
         new(MapKeys.Extrude, texts.Text("action.extrude", "Extrude"), Icons.Extrude, true, Extrude, () => map.WhyNotWork() ?? map.Edit.WhyNot(ExtrudeFaces, OnlyFacesExtrude)),
-        new(MapKeys.Inset, texts.Text("action.inset", "Inset"), Icons.Inset, true, Inset, () => map.WhyNotWork() ?? map.Edit.WhyNot(InsetFaces, OnlyFacesInset))
+        new(MapKeys.Inset, texts.Text("action.inset", "Inset"), Icons.Inset, true, Inset, () => map.WhyNotWork() ?? map.Edit.WhyNot(InsetFaces, OnlyFacesInset)),
+        Round.Follow
     ];
 
     private const string ExtrudeFaces = "extrude_faces", InsetFaces = "inset_faces";

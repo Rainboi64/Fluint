@@ -127,6 +127,12 @@ internal static class Program
             return 0;
         }
 
+        if (args.Contains("--solids"))
+        {
+            SolidTimes.Run(backend, Number("--times-each", 30));
+            return 0;
+        }
+
         if (args.Contains("--machines"))
         {
             MachineTimes.Run(backend, Number("--engines", 0), Number("--gears", 100), Number("--lamps", 0), Number("--frames", 200));

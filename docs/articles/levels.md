@@ -41,15 +41,7 @@ An agent reads every character of an answer, so the commands say little unless a
 
 `subtract` leaves a real hole: a wall with a door and two windows is one object with its old name. Only when a cut really separates it does it become several, called `wall`, `wall.part-2` and so on, with a warning.
 
-How it works, in `SolidSubtractor`:
-
-1. The planes of the cutting shape saw the solid into pieces. Each piece is outside of the shape or inside.
-2. The surface of the result is the old surface outside, plus the sides of the shape where they were inside the solid, turned around.
-3. Pieces of the same face are put back together: an edge that two of them share cancels out. So a face that was not touched stays as it was, with its id and texture.
-4. A face can now have a hole, but a face is one closed outline. So the outline gets a **bridge**: it goes in to the hole, around it and back along the same line. `Solid.Loops` takes a face apart into its outline and holes again, `SolidTopology` does not count bridges as edges and pictures do not draw them.
-5. The result is checked: closed, no new problems, and the volume that is missing is the volume that was cut.
-
-It refuses with `cannot_cut`, and changes nothing, when parts would hang together only by a line or a point, when the solid goes through itself, when a face is strongly bent, or when the check in step 5 fails. For a bent face, `triangulate_faces` first helps. Nothing is cut a little wrong.
+It also takes other blocks away, with `with`. How the cutting works, what is refused, and how to join blocks is in [Combining blocks](combine.md).
 
 ## Outlines
 
@@ -71,7 +63,7 @@ With `corners` the points are only a rectangle, and the outline is an even shape
 
 3 to 128 are polygons, and 4 is the rectangle itself. 1 is an ellipse of 64 lines, 2 a lens of 48. `EvenOutline` calculates them.
 
-For a hole the outline is cut into convex parts, because step 1 above needs planes that bound one. The parts leave no trace: the hole has one wall for each line and one floor.
+The hole has one wall for each line and one floor.
 
 ### Turned around an axis, or pulled along a line
 
@@ -125,6 +117,8 @@ A face stays the one face that was made, whatever its number of corners, also wh
 - `{"op": "triangulate_faces", "object": "floor", "faces": "up"}` cuts faces in the level itself, all of them without `faces`. The first triangle keeps the id of the face, and all keep its material and texture settings. On a strongly bent face the texture can shift, because each triangle now looks in its own direction.
 
 `move_elements`, `rotate_elements`, `scale_elements`, `extrude_faces` and `inset_faces` refuse what would collapse a solid, let it cross or touch itself or turn it inside out. In the map editor a person does the same with the mouse; see [Edit mode](edit-mode.md).
+
+`{"op": "round_edges", "object": "table", "faces": "up", "size": 0.05, "steps": 6}` rounds the rim of a table; `edges` names single edges, without both it is every edge, and with `steps` 1 it is a bevel. See [Round edges](edit-mode.md#round-edges).
 
 `SolidReport.IsPlanar` says whether all faces are flat, for calculations that need to know.
 
@@ -207,7 +201,7 @@ A whole number that says how many there are of something, such as the sides of a
 | `ILevelLinks` | singleton | `Fluint.Levels.Editor` | replace |
 | `ILevelOperation` | instanced | `Fluint.Levels.Operations` | **add your own**: a new operation appears in `level-edit` by itself |
 | | | `Fluint.Levels.Blocks` | doors, windows, roofs, railings, spiral stairs |
-| `ISolidSplitter`, `ISolidSubtractor` | singleton | `Fluint.Levels.Operations` | replace, for a better cutting algorithm |
+| `ISolidSplitter`, `ISolidCombiner` | singleton | `Fluint.Levels.Operations` | replace, for a better cutting algorithm |
 | `ISolidTriangulator` | singleton | `Fluint.Levels.Queries` | replace |
 | `ILevelQueries` | singleton | `Fluint.Levels.Queries` | replace |
 | `IMaterialPalette` | singleton | `Fluint.Levels.Queries` | replace, to guess other colours |
