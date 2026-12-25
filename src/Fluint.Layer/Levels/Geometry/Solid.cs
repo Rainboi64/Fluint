@@ -218,6 +218,13 @@ public sealed class Solid : IEquatable<Solid>
     /// <summary>Who is next to whom, calculated on first use.</summary>
     public SolidTopology Topology => _topology ??= new SolidTopology(this);
 
+    /// <summary>Kept for <see cref="SolidShading.Of" />, which is the way to ask.</summary>
+    internal SolidShading? Shading
+    {
+        get;
+        set;
+    }
+
     public bool HasVertex(int id)
     {
         return _vertexIndex.ContainsKey(id);

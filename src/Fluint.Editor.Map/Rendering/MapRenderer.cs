@@ -921,7 +921,7 @@ internal sealed class MapRenderer : IDisposable
                         var set = pass.Test switch { LookDepth.Any => editor.Lines, LookDepth.Behind => editor.Hidden, _ => editor.Spatial };
                         var pull = pass.Test == LookDepth.Any || view.IsFlat ? 0 : Pull;
                         Lines("Map: edges", set, pass.Opacity, pull, part.Blocks.Select(blocks => blocks.Lines), part.Things, push: view.IsFlat && pass.Test != LookDepth.Any ? -2 * view.Camera.Zoom : 0,
-                            fading: pass.Fading, width: pass.Width);
+                            fading: pass.Fading, width: pass.Width, withSeams: pass.WithSeams);
                         break;
                     case { Pass: LinePass pass }:
                         OwnLines(pass, part);
@@ -1221,6 +1221,7 @@ internal sealed class MapRenderer : IDisposable
             var isPulled = pass.Test is LookDepth.InFront or LookDepth.Solid;
             own.Style = new Vector4(pass.Opacity, isPulled && !view.IsFlat ? Pull : 0, 0, isPulled && view.IsFlat ? -2 * view.Camera.Zoom : 0);
             own.Short = ShortFor(pass.Fading, pass.Width);
+            own.Seam = new Vector4(pass.WithSeams ? 1 : 0, 1, scale, 0); // Its shader says how they look.
             begin(set.Hand);
             _commands.SetConstantBuffer(_lineConstants, 0);
             _commands.UpdateConstantBuffer(_lineConstants, in own);
@@ -1230,7 +1231,7 @@ internal sealed class MapRenderer : IDisposable
             }
 
             _commands.End();
-            var of = ConstantsOf(default) with { Screen = own.Screen, Style = own.Style, Short = own.Short };
+            var of = ConstantsOf(default) with { Screen = own.Screen, Style = own.Style, Short = own.Short, Seam = own.Seam };
             part.Things.DrawLines(_commands, () => Things(set.Boxes), () => Things(set.Others));
 
             Action<int> Things(IPipeline pipeline)
@@ -1288,10 +1289,11 @@ internal sealed class MapRenderer : IDisposable
         // Passes of the editor
         // -----------------------------------------------------------------------------------------------------
 
-        void Lines(string name, PipelineSet pipelines, float opacity, float pull, IEnumerable<LineBatch> batches, ThingBatch? things = null, float fade = 0, float push = 0, LineFading? fading = null, float width = 1)
+        void Lines(string name, PipelineSet pipelines, float opacity, float pull, IEnumerable<LineBatch> batches, ThingBatch? things = null, float fade = 0, float push = 0, LineFading? fading = null, float width = 1, bool withSeams = false)
         {
             constants.Style = new Vector4(opacity, pull, fade, push);
             constants.Short = ShortFor(fading, width);
+            constants.Seam = new Vector4(withSeams ? 0.45f : 0, 0.7f, scale, 0);
             constants.Screen.Z = scale * 1.15f * width;
             Begin(name, pipelines.Hand);
             _commands.SetConstantBuffer(_lineConstants, 0);
@@ -1329,7 +1331,7 @@ internal sealed class MapRenderer : IDisposable
         {
             return new ThingConstants
             {
-                View = constants.View, Projection = constants.Projection, Screen = constants.Screen, Style = constants.Style, Short = constants.Short,
+                View = constants.View, Projection = constants.Projection, Screen = constants.Screen, Style = constants.Style, Short = constants.Short, Seam = constants.Seam,
                 Eye = view.IsFlat ? new Vector4(-view.Forward, 0) : new Vector4(view.Camera.Position, 1), Light = Palette.Light, Shades = Palette.Shades, Tint = tint, Cut = plane
             };
         }

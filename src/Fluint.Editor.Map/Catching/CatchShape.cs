@@ -35,7 +35,7 @@ internal sealed record CatchShape(bool[] IsEdge, bool[] HasMiddle, bool[] IsCorn
     private static CatchShape Make(Solid solid, IRoundEdges? rounds)
     {
         var edges = solid.Topology.Edges;
-        var round = SmoothForm.Of(solid).Edges.ToHashSet();
+        var round = (SolidShading.Of(solid)?.Edges ?? []).Select(edge => edge.Number).ToHashSet();
         var isEdge = new bool[edges.Length];
         var places = new Dictionary<int, int>(solid.Vertices.Length);
         for (var i = 0; i < solid.Vertices.Length; i++)
@@ -71,7 +71,7 @@ internal sealed record CatchShape(bool[] IsEdge, bool[] HasMiddle, bool[] IsCorn
                 for (var b = a + 1; b < ways[i].Count; b++)
                 {
                     var (one, other) = (ways[i][a], ways[i][b]);
-                    if (-Double3.Dot(one.Way, other.Way) is > SmoothForm.Roundest and < SmoothForm.Flattest && Math.Max(one.Length, other.Length) < Math.Min(one.Length, other.Length) * Longer)
+                    if (-Double3.Dot(one.Way, other.Way) is > SolidShading.Roundest and < SolidShading.Flattest && Math.Max(one.Length, other.Length) < Math.Min(one.Length, other.Length) * Longer)
                     {
                         isCorner[i] = hasMiddle[one.Edge] = hasMiddle[other.Edge] = false;
                     }

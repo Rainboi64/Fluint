@@ -32,13 +32,13 @@ public sealed class SolidLook : IViewLook
     }
 }
 
-/// <summary>All edges, also those behind something. It draws no faces at all, so nothing is cheaper.</summary>
+/// <summary>All lines, also those behind something. It draws no faces at all, so nothing is cheaper.</summary>
 [ViewLook("wireframe", "Wireframe", 50, Description = "All edges, also those that are behind something.")]
 public sealed class WireframeLook : IViewLook
 {
     public void Draw(IViewFrame frame)
     {
-        frame.DrawLines(new LinePass { Test = LookDepth.Any, Opacity = frame.IsInside ? 1 : 0.85f, Fading = frame.IsInside ? null : new LineFading(1, 5) });
+        frame.DrawLines(new LinePass { Test = LookDepth.Any, Opacity = frame.IsInside ? 1 : 0.85f, WithSeams = true, Fading = frame.IsInside ? null : new LineFading(1, 5) });
     }
 }
 
@@ -54,7 +54,7 @@ public sealed class XrayLook : IViewLook
             // A face seen from the side is longer to look through.
             Shader = "out_color = vec4(mix(color, theme_text, 0.2) * light(normal), mix(0.3, 0.12, abs(dot(normal, normalize(u_forward.xyz)))));"
         });
-        frame.DrawLines(new LinePass { Test = LookDepth.Any, Opacity = 0.5f, Fading = frame.IsInside ? null : LineFading.Usual });
+        frame.DrawLines(new LinePass { Test = LookDepth.Any, Opacity = 0.5f, WithSeams = true, Fading = frame.IsInside ? null : LineFading.Usual });
     }
 }
 

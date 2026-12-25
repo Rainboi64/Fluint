@@ -192,11 +192,11 @@ public sealed class SceneObject
         : Array.ConvertAll(_copied!.Details.Faces, face => face.TurnedBy(_pose));
 
     /// <summary>
-    ///     For each of the <see cref="Edges" /> where something round goes on: where the faces beside it look. Such an edge is only seen when it is the outline.
+    ///     For each of the <see cref="Edges" /> that is only there because something round is made of flat faces: where those beside it look.
     ///     Null for every other edge, and null altogether when there is nothing round.
     /// </summary>
-    internal SoftEdge?[]? SoftEdges => _copied == null ? _solid == null ? null : SmoothForm.Of(_solid).EdgesAt(_solid, _pose) : _copied.Details.SoftEdges is not { } soft ? null
-        : Array.ConvertAll(soft, sides => sides is { } edge ? edge with { Left = _pose.DirectionToWorld(edge.Left).ToVector3(), Right = _pose.DirectionToWorld(edge.Right).ToVector3() } : default(SoftEdge?));
+    internal SoftEdge?[]? SoftEdges => _copied == null ? _solid == null ? null : SoftEdge.Of(_solid, _pose) : _copied.Details.SoftEdges is not { } soft ? null
+        : Array.ConvertAll(soft, sides => sides?.TurnedBy(_pose));
 
     /// <summary>For the ground over a grid: its form now. Its <see cref="Points" /> and <see cref="Edges" /> are only its border, and it has no <see cref="Faces" />.</summary>
     public HeightField? Surface
@@ -423,7 +423,7 @@ public sealed class SceneObject
             index.Add(solid.Vertices[i].Id, i);
         }
 
-        _shading = SmoothForm.Of(solid).Shading;
+        _shading = SolidShading.Of(solid);
         _edges = solid.Topology.Edges.Select(edge => (index[edge.A], index[edge.B])).ToArray();
         _faces = solid.Faces.Select((face, i) => new SceneFace(Normal(solid, i, pose),
             face.Vertices.Select(id => index[id]).ToArray(), triangulator.Triangulate(solid, face), face.Material) { Normals = NormalsOf(solid, i, pose), Skin = new SceneSkin(solid, i, pose) }).ToArray();

@@ -481,14 +481,13 @@ internal readonly struct SceneTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 
 }
 
 /// <summary>A line of a part that is no box, as the graphics card gets it. That of a mark is in no finished picture.</summary>
-/// <remarks>Where something round goes on it has the <see cref="PackedNormal" /> of the faces on both sides, the first with <see cref="Soft" /> added, and is only drawn when one of them is seen.
-///     The second is below 0 when only drawings leave it out, see <see cref="SoftEdge.IsPlain" />.</remarks>
+/// <remarks>One that is <see cref="Soft" /> has the <see cref="PackedNormal" /> of the faces on both sides, and after its second end <see cref="SoftEdge.Room" />.</remarks>
 [StructLayout(LayoutKind.Sequential)]
 internal readonly struct SceneEdge(Vector3 from, Vector3 to, bool isMark, SoftEdge? soft = null) : ISceneItem
 {
     public const float Mark = 1, Soft = 2;
 
-    public readonly Vector4 From = new(from, soft is { } one ? Soft + PackedNormal.Of(one.Left) : isMark ? Mark : 0), To = new(to, soft is not { } other ? 0 : other.IsPlain ? -1 - PackedNormal.Of(other.Right) : PackedNormal.Of(other.Right));
+    public readonly Vector4 From = new(from, soft != null ? Soft : isMark ? Mark : 0), To = new(to, soft?.Room ?? 0), Sides = soft is { } sides ? new(PackedNormal.Of(sides.Left), PackedNormal.Of(sides.Right), 0, 0) : default;
 
     public int Material => -1;
 

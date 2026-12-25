@@ -29,9 +29,8 @@ internal static class MapShaders
         VARYING(3) out float v_depth;
         VARYING(4) flat out vec2 v_across;
         VARYING(5) flat out float v_whole;
-        VARYING(6) flat out float v_round;
+        VARYING(6) flat out float v_seam;
         float line_whole = 0.0;
-        float line_round = 0.0;
         #endif
         #ifdef CUT
         VARYING(8) out float v_cut;
@@ -39,6 +38,10 @@ internal static class MapShaders
 
         // Where an outline has the outside of its body. 0: the line is no outline.
         vec3 line_out = vec3(0.0);
+
+        // How strong the line is, and whether it is a seam, see SolidShading.
+        float line_strength = 1.0;
+        float line_seam = 0.0;
 
         // Whether the viewer sees only one of two faces that meet in a line at this place.
         bool is_outline(vec3 at, vec3 left, vec3 right)
@@ -48,17 +51,25 @@ internal static class MapShaders
             return dot((view * vec4(left, 0.0)).xyz, to_eye) > 0.0 != dot((view * vec4(right, 0.0)).xyz, to_eye) > 0.0;
         }
 
-        // Whether there is a line at all where something round goes on. A plain one is only left out by a look that wants that.
-        bool is_drawn(vec3 at, vec3 left, vec3 right, bool is_plain)
+        // Whether there is a line at all at an edge of something round: where it is the outline, and at a seam when the look wants those. A seam gets
+        // weaker the less room there is to the next line on the screen, in the direction that the surface has there.
+        bool is_drawn(vec3 start, vec3 end, vec3 left, vec3 right, float room, int corner)
         {
-            bool is_seen = is_outline(at, left, right);
-            #ifdef LOOK
-            line_round = is_seen ? 0.0 : 1.0;
-            #endif
-            if (is_plain && !is_seen) {
-                line_out = vec3(0.0);
+            if (is_outline(start, left, right)) {
+                return true;
             }
-            return is_seen || is_plain;
+            if (room <= 0.0 || u_seam.x <= 0.0) {
+                return false;
+            }
+            vec3 seen = (view * vec4((corner == 2 || corner == 4 || corner == 5) ? end : start, 1.0)).xyz;
+            vec3 way = (view * vec4(normalize(cross(end - start, line_out)) * room, 0.0)).xyz;
+            float away = max(-seen.z, u_screen.w);
+            vec2 on_screen = u_screen.w > 0.0 ? (way.xy + seen.xy * way.z / away) / away : way.xy;
+            float points = length(on_screen) * abs(projection[1][1]) * u_screen.y * 0.5 / u_seam.z;
+            line_strength = u_seam.x * smoothstep(4.0, 12.0, points);
+            line_seam = 1.0;
+            line_out = vec3(0.0);
+            return line_strength > 0.0;
         }
 
         void no_line()
@@ -76,8 +87,8 @@ internal static class MapShaders
 
             vec4 from = view * vec4(start, 1.0);
             vec4 to = view * vec4(end, 1.0);
-            float half_width = max(u_screen.z * width, 1.0) * 0.5 + 1.0;
-            float fade = 1.0;
+            float half_width = max(u_screen.z * width * (line_seam > 0.5 ? u_seam.y : 1.0), 1.0) * 0.5 + 1.0;
+            float fade = line_strength;
 
             v_side = side * half_width;
             v_half = half_width;
@@ -86,7 +97,7 @@ internal static class MapShaders
             v_depth = 0.0;
             v_across = vec2(0.0);
             v_whole = line_whole;
-            v_round = line_round;
+            v_seam = line_seam;
             #endif
             #ifdef CUT
             float cut_from = dot(start, u_cut.xyz) - u_cut.w;
@@ -178,7 +189,7 @@ internal static class MapShaders
 
         """;
 
-    /// <summary>Per line two entries: (start, colour) and (end, width). The colour is packed into one number. With a width below 0 the next two are where the faces beside it look, see <see cref="LineBatch.Outline" />. The first of them has 1 instead of a colour when only drawings leave the line out.</summary>
+    /// <summary>Per line two entries: (start, colour) and (end, width). The colour is packed into one number. With a width below 0 the next two are where the faces beside it look, see <see cref="LineBatch.Outline" />. The first of them has <see cref="Scene.SoftEdge.Room" /> instead of a colour.</summary>
     public const string LineVertex =
         """
         UNIFORM_BLOCK(0, LineConstants) {
@@ -187,6 +198,7 @@ internal static class MapShaders
             vec4 u_screen; // width and height in pixels, line width in pixels, near plane (0 in a flat view)
             vec4 u_style;  // opacity, how far to pull towards the viewer, distance at which lines are gone (0: never), how far to push away in metres
             vec4 u_short;  // short lines fade: from this distance, fully at this one (0: never), gone at this many pixels, whole at this many
+            vec4 u_seam;   // seams, see SolidShading: their strength (0: none) and width in parts of that of other lines, pixels per point
             #ifdef CUT
             vec4 u_cut;    // the plane at which the view is cut: its direction, and how far away it is
             #endif
@@ -204,7 +216,7 @@ internal static class MapShaders
             bool is_there = b.w != 0.0;
             if (b.w < 0.0) {
                 vec4 left = STRUCTURED_LOAD(u_lines, line_index * 2 + 2);
-                is_there = is_drawn(a.xyz, left.xyz, STRUCTURED_LOAD(u_lines, line_index * 2 + 3).xyz, left.w > 0.5);
+                is_there = is_drawn(a.xyz, b.xyz, left.xyz, STRUCTURED_LOAD(u_lines, line_index * 2 + 3).xyz, left.w, VERTEX_ID % 6);
             }
             if (!is_there) {
                 no_line();
@@ -251,6 +263,7 @@ internal static class MapShaders
             vec4 u_shade;  // how much the direction counts, how much east does, the darkest
             vec4 u_tint;   // what an image is multiplied with
             vec4 u_first;  // first place in the list, number of the material with this image (0: without), width and height of the image in metres
+            vec4 u_seam;   // as for a line
             #ifdef CUT
             vec4 u_cut;    // the plane at which the view is cut: its direction, and how far away it is
             #endif
@@ -552,7 +565,7 @@ internal static class MapShaders
         }
         """;
 
-    /// <summary>Any other line, two entries each.</summary>
+    /// <summary>Any other line, three entries each. See <c>SceneEdge</c>.</summary>
     public const string EdgeLineVertex = Things + Line +
         """
         void main()
@@ -561,7 +574,7 @@ internal static class MapShaders
             int item = VERTEX_ID / 6;
             bool is_there = item < int(block.z);
             #ifdef FINISHED
-            is_there = is_there && STRUCTURED_LOAD(u_items, (int(block.x) + item) * 2).w != 1.0; // No marks.
+            is_there = is_there && STRUCTURED_LOAD(u_items, (int(block.x) + item) * 3).w != 1.0; // No marks.
             #endif
             if (!is_there) {
                 gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -572,16 +585,19 @@ internal static class MapShaders
             }
 
             int thing = int(block.y) * 4;
-            int entry = (int(block.x) + item) * 2;
+            int entry = (int(block.x) + item) * 3;
             vec4 place = STRUCTURED_LOAD(u_things, thing);
             vec4 thing_turn = STRUCTURED_LOAD(u_things, thing + 1);
             vec4 a = STRUCTURED_LOAD(u_items, entry);
             vec4 b = STRUCTURED_LOAD(u_items, entry + 1);
             vec3 from = turn(thing_turn, a.xyz) + place.xyz;
             vec3 to = turn(thing_turn, b.xyz) + place.xyz;
-            if (a.w > 1.5 && !is_drawn(from, turn(thing_turn, unpack_normal(a.w - 2.0)), turn(thing_turn, unpack_normal(b.w < 0.0 ? -1.0 - b.w : b.w)), b.w < 0.0)) {
-                no_line();
-                return;
+            if (a.w > 1.5) {
+                vec4 sides = STRUCTURED_LOAD(u_items, entry + 2);
+                if (!is_drawn(from, to, turn(thing_turn, unpack_normal(sides.x)), turn(thing_turn, unpack_normal(sides.y)), b.w, VERTEX_ID % 6)) {
+                    no_line();
+                    return;
+                }
             }
             #ifdef LOOK
             line_whole = block.y + 1.0;

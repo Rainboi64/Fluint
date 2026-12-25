@@ -46,7 +46,7 @@ internal readonly record struct Outline(Vector3[] Points, (int From, int To)[] E
         for (var i = 0; i < Edges.Length; i++)
         {
             var (from, to) = (Points[Edges[i].From], Points[Edges[i].To]);
-            if (Soft?[i] is { IsPlain: false } sides && Sees(painter.View, from, sides.Left) == Sees(painter.View, from, sides.Right))
+            if (Soft?[i] is { } sides && Sees(painter.View, from, sides.Left) == Sees(painter.View, from, sides.Right))
             {
                 continue; // Something round goes on here.
             }

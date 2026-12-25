@@ -28,8 +28,9 @@ internal sealed record SceneSkin(Texture? Texture, Color Tint, (double U, double
 internal sealed record SceneMaterial(Color Color, Color Tint, MaterialImage? Image = null, Texture? Texture = null, ScriptLooks? Script = null, ScriptLooks? Ground = null);
 
 /// <summary>An edge between two faces. The normals are null where a face is missing.</summary>
-/// <param name="IsSoft">Whether something round goes on there. Then it is only seen as an outline.</param>
-internal sealed record SceneEdge(Double3 A, Double3 B, Double3? Left, Double3? Right, bool IsSoft = false);
+/// <param name="IsSoft">Whether something round goes on there, see <see cref="SolidShading" />. Then it is only seen as an outline, or as a seam.</param>
+/// <param name="IsSeam">Whether that is a seam, see <see cref="SoftSolidEdge.IsSeam" />.</param>
+internal sealed record SceneEdge(Double3 A, Double3 B, Double3? Left, Double3? Right, bool IsSoft = false, bool IsSeam = false);
 
 internal sealed record SceneMarker(Double3 Position, Double3 Facing, int Owner);
 
@@ -280,9 +281,10 @@ internal sealed class SceneModel
 
             if (edge.Twin < 0 || edge.Twin > i)
             {
+                var line = new SolidEdge(edge.From, edge.To);
                 Edges.Add(new SceneEdge(pose.ToWorld(solid.Position(edge.From)), pose.ToWorld(solid.Position(edge.To)),
                     normals[edge.FaceId], edge.Twin < 0 ? null : normals[halfEdges[edge.Twin].FaceId],
-                    shading?.IsSoft(new SolidEdge(edge.From, edge.To)) == true));
+                    shading?.IsSoft(line) == true, shading?.IsSeam(line) == true));
             }
         }
     }

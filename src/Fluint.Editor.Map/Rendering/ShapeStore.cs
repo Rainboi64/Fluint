@@ -28,7 +28,7 @@ internal sealed class ShapeStore(IGraphicsFactory factory) : IDisposable
 
     public PageSet Triangles { get; } = new(factory, SceneShape.TrianglesInBlock, 5);
 
-    public PageSet Edges { get; } = new(factory, SceneShape.EdgesInBlock, 2);
+    public PageSet Edges { get; } = new(factory, SceneShape.EdgesInBlock, 3);
 
     /// <summary>Every material that a shape or a block had, by number. Number 0 is no material but the diamonds of entities.</summary>
     public List<string?> Materials { get; } = [null];

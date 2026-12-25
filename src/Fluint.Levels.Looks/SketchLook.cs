@@ -67,17 +67,17 @@ public sealed class SketchLook : IViewLook
         Vector4[] values = [new Vector4(Strength, 0, 0, 0)];
         frame.DrawLines(new LinePass
         {
-            Name = "edges", Into = [ink], Inputs = [seen], Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.8f, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines,
+            Name = "edges", Into = [ink], Inputs = [seen], Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.8f, WithSeams = true, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines,
             Values = values,
             Shader = """
                      float gap = room(input0);
                      if (gap < -slack()) {
                          discard;
                      }
-                     float weight = outline(gap);
+                     float weight = is_seam ? 0.0 : outline(gap);
                      vec2 width = mix(vec2(0.8, 1.1), vec2(1.1, 1.8), values[0].x);
                      vec2 dark = mix(vec2(0.45, 0.7), vec2(0.7, 1.0), values[0].x);
-                     out_color = vec4(cover(mix(width.x, width.y, weight) * frame_scale) * mix(dark.x, dark.y, weight) * strength);
+                     out_color = vec4(cover(mix(width.x, width.y, weight) * (is_seam ? 0.7 : 1.0) * frame_scale) * mix(dark.x, dark.y, weight) * (is_seam ? 0.55 : 1.0) * strength);
                      """
         });
         frame.DrawScreen(new ScreenPass

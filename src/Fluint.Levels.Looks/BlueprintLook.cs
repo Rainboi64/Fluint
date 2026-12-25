@@ -64,13 +64,13 @@ public sealed class BlueprintLook : IViewLook
         var ink = frame.Target("ink");
         frame.DrawLines(new LinePass
         {
-            Name = "edges", Into = [ink], Inputs = layers, Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.6f, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines,
+            Name = "edges", Into = [ink], Inputs = layers, Test = LookDepth.Any, Blend = LookBlend.Most, Width = 1.6f, WithSeams = true, Fading = frame.IsInside ? null : LineFading.Usual, Functions = Drawing.OfLines,
             Shader = """
                      float gap = room(input0);
                      float ink = 1.0;
-                     float width = mix(1.0, 1.6, outline(gap));
+                     float width = is_seam ? 0.7 : mix(1.0, 1.6, outline(gap));
                      if (gap < -slack()) {
-                         width = 0.9;
+                         width = is_seam ? 0.7 : 0.9;
                          ink = 0.42;
                          if (room(input1) < -slack()) {
                              ink = 0.26;
@@ -79,7 +79,7 @@ public sealed class BlueprintLook : IViewLook
                              }
                          }
                      }
-                     ink *= cover(width * frame_scale) * strength;
+                     ink *= cover(width * frame_scale) * (is_seam ? 0.45 : 1.0) * strength;
                      out_color = vec4(ink);
                      """
         });

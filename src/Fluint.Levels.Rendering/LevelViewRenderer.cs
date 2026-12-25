@@ -159,13 +159,21 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
             }
         }
 
+        if (options.View != LevelView.Perspective)
+        {
+            foreach (var edge in scene.Edges.Where(edge => IsSeam(edge, camera)))
+            {
+                rasterizer.Line(edge.A, edge.B, Ink, 0.3f, false, 1);
+            }
+        }
+
         foreach (var edge in edges)
         {
             rasterizer.Line(edge.A, edge.B, Ink, 1);
         }
     }
 
-    // A line where the surface bends clearly, and along the outline. The facets of a round pillar get none, nor does a round edge.
+    // A line wherever the surface bends, and where something round is the outline.
     private static bool IsDrawn(SceneEdge edge, Camera camera, bool showHidden)
     {
         if (edge.Left is not { } left || edge.Right is not { } right)
@@ -174,8 +182,13 @@ public sealed class LevelViewRenderer(ISolidSplitter splitter, ISolidTriangulato
         }
 
         var (facesLeft, facesRight) = (camera.Faces(edge.A, left), camera.Faces(edge.A, right));
-        var bend = Double3.Dot(left, right);
-        return (facesLeft || facesRight || showHidden) && ((bend < 0.85 && !edge.IsSoft) || (facesLeft != facesRight && (edge.IsSoft || bend < 0.9999)));
+        return (facesLeft || facesRight || showHidden) && (edge.IsSoft ? facesLeft != facesRight : Double3.Dot(left, right) < SolidShading.Flattest);
+    }
+
+    // A thin line in views that have no light to show what is round.
+    private static bool IsSeam(SceneEdge edge, Camera camera)
+    {
+        return edge is { IsSeam: true, Left: { } left, Right: { } right } && camera.Faces(edge.A, left) && camera.Faces(edge.A, right);
     }
 
     // ---------------------------------------------------------------------------------------------------------

@@ -19,6 +19,7 @@ internal struct LineConstants
     public Vector4 Screen;
     public Vector4 Style;
     public Vector4 Short;
+    public Vector4 Seam;
     public Vector4 Cut;
 }
 
@@ -35,6 +36,7 @@ internal struct ThingConstants
     public Vector4 Shades;
     public Vector4 Tint;
     public Vector4 First;
+    public Vector4 Seam;
     public Vector4 Cut;
 }
 

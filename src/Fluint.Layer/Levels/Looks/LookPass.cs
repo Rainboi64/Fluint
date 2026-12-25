@@ -205,7 +205,7 @@ public sealed record FacePass : LookPass
 ///         <item><term><c>float cover(float width)</c></term><description>How much of this pixel a line covers that is so many pixels wide.</description></item>
 ///         <item><term><c>float depth, vec3 point</c></term><description>Of the edge itself: how far away, and where in the level.</description></item>
 ///         <item><term><c>float whole</c></term><description>As for faces. 0 for blocks that are in nothing.</description></item>
-///         <item><term><c>bool is_round</c></term><description>Whether the edge is only there because something round is made of flat sides, up to 24 degrees between two of them, and is not its outline from here.</description></item>
+///         <item><term><c>bool is_seam</c></term><description>Whether it is no edge but a seam, see <see cref="WithSeams" />. It should be thinner and quieter than an edge.</description></item>
 ///     </list>
 /// </remarks>
 public sealed record LinePass : LookPass
@@ -227,6 +227,16 @@ public sealed record LinePass : LookPass
         get;
         init;
     } = 1;
+
+    /// <summary>
+    ///     Whether there is a line where something round ends at a flat face and where a round edge ends at a round corner, as on the plans of machines. A look
+    ///     without light needs that, or a rounded block is only an outline. The line fades where there is little room to the next one. Of anything else that is round there is only ever the outline.
+    /// </summary>
+    public bool WithSeams
+    {
+        get;
+        init;
+    }
 
     public LookDepth Test
     {
