@@ -422,10 +422,25 @@ public sealed class MachineToolTests : IDisposable
     [Fact]
     public void WhereItCannotKnow_ItAsksForASecondClick()
     {
-        // Held by two things at the same time, which are not one: about the same axis, but each would move it differently.
+        // A rod on two wheels that both turn: on either of them it would move in another way.
+        Do("""
+           [{"op": "create_cylinder", "name": "left", "min": [-0.3, 2.7, 0], "max": [0.3, 3.3, 0.2], "axis": "z", "sides": 32},
+            {"op": "create_cylinder", "name": "right", "min": [1.7, 2.7, 0], "max": [2.3, 3.3, 0.2], "axis": "z", "sides": 32},
+            {"op": "create_joint", "kind": "hinge", "part": "left", "at": [0, 3, 0], "axis": [0, 0, 1]}, {"op": "create_joint", "kind": "hinge", "part": "right", "at": [2, 3, 0], "axis": [0, 0, 1]}]
+           """);
+        _map.Box("rod", new(-0.1f, 2.9f, 0.2f), new(2.1f, 3.1f, 0.3f));
+        Take("hinge");
+        _map.Click(Front, new(1, 3, 0.3f));
+        Assert.Equal(2, Joints.Count);
+        Assert.Contains("rod: now click what it sits on", _map.Map.Hint);
+        _map.Click(Front, new(2.2f, 3.2f, 0.2f));
+        Assert.Equal((JointKind.Hinge, "rod", "right"), Tell(Joints.Single(joint => Tell(joint).Part == "rod")));
+    }
+
+    [Fact]
+    public void ShiftAndClickSaysWhatItSitsOn()
+    {
         _map.Box("beam", new(-1, 1, -0.2f), new(1, 1.2f, 0.2f));
-        var guess = _map.Host.Packet.GetSingleton<IJointFinder>().Find(_map.Document, new JointQuestion(_map.Document.FindByName("wheel").Single()));
-        Assert.True(guess!.IsSure);
         Take("motor");
         _map.Input.Press(Key.LeftShift);
         _map.Click(Front, new(0.3f, 0.1f, 0.2f));
@@ -456,9 +471,9 @@ public sealed class MachineToolTests : IDisposable
 
         Press(20, 52);
         Assert.Equal("motor", _map.Map.State.Tool);
-        Press(20, 52 + 26);
+        Press(20, 52 + 24);
         Assert.Equal("hinge", _map.Map.State.Tool);
-        Press(20, 52 + 26);
+        Press(20, 52 + 24);
         Assert.Equal("select", _map.Map.State.Tool);
         var paper = new OthersTests.Paper(_map.Map.ViewOf(view)!) { Pointer = new Vector2(20, 52) };
         _map.Map.Draw(paper);

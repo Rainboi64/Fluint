@@ -1,5 +1,57 @@
 # Machines
 
+**To put a motor on something:** press `J`, click it, press Play at the top of the 3D view. It turns or slides, and Stop puts everything back.
+
+![The tool Motor points at a wheel: it shows the axis and which way it will turn](images/motor-before.png)
+
+![After the click: a small card has the speed, the other way, and what it sits on](images/motor-after.png)
+
+Before the click the part swings a little, an arrow shows which way it will go, and the line at the bottom says what it moves on. After it a small card is beside the part. Scroll over the speed to change it.
+
+## With the mouse
+
+There is a tool for each thing. They are at the left side of the 3D view, in the menu *Tools › Machine*, and in the panel "Machine" as long as nothing moves. `J` takes the one that was used last.
+
+| Tool | Click | |
+|---|---|---|
+| **Motor** | a wheel, a bar or a box | it turns or slides by itself |
+| **Hinge** | a wheel or a bar | it turns freely |
+| **Slider** | a box | it slides freely |
+| **Spring** | a box or a bar | pulls it back to where it is now |
+| **Loose** | anything | it [falls](loose-things.md); a second click lets it stand still again |
+| **Cable** | one end, then the other | ties them together. Around a wheel that turns it does not slip |
+| **Gears** | one wheel, then the other | they turn each other. What turns on nothing yet gets a hinge |
+| **Fixed** | a part, then what holds it | it goes where the other one goes |
+
+Each click is one step to undo. A tool adds to what is there already: Motor on something with a hinge puts a motor into that hinge.
+
+Fluint finds out which part is meant, what it sits on and its axis: round things turn about their middle, a box slides on what is below it. **When it is wrong**, say it before the click:
+
+| | |
+|---|---|
+| Scroll | a larger or smaller part, when it is in a group. With Cmd or Ctrl the view zooms, as ever |
+| `X` `Y` `Z` | the axis. The same key again: as it was found |
+| Shift-click | then click what it sits on, or empty space for the level |
+
+When it cannot know, for example for a rod on two wheels that both turn, it asks for this second click by itself.
+
+**On the wheel** hold `Q`, let go, and hold it again: the second page has the same tools. They are for what is under the mouse, so to point at a wheel and choose Motor there is enough. See [The wheel](wheel.md#pages).
+
+**On the card** is what the part is on (click it to choose another thing), the speed or the stiffness (scroll over it), "Other way" and "Remove". Everything else is in Details. The card comes back when the joint is selected.
+
+| | |
+|---|---|
+| Play, Pause, Stop | at the top of the 3D view as soon as the level has a joint, and in the panel "Machine". In [Render](view-looks.md#the-finished-picture) they come when the mouse is near |
+| Pull and throw a machine | while it plays, drag a part with Select or one of these tools. [Time goes on](#a-hand-on-a-running-machine), and letting go throws it |
+| Move a machine by hand | while it is stopped or paused, drag a part with one of these tools. Everything that is joined goes along, to an exact place |
+| Select a joint | click its mark with the Select tool, easiest in the look [Blueprint](view-looks.md), or its name in "Objects" or "Machine" |
+| Change it | in Details: motor and how strong it is, spring, limits, teeth, wheels. "Move to" turns the machine to an angle |
+| Remove it | `Delete` |
+
+While the level is stopped or paused, a drag with the Select tool changes the level, as always.
+
+## What it is
+
 A mechanism in a level can run: a crank turns, a piston goes up and down, gears turn each other in the exact ratio of their teeth. You join parts with **joints**, put a **motor** on one of them and press Play. Stop puts everything back. Running never changes the level.
 
 ![An engine that lifts a weight, at rest](images/machine-rest.png)
@@ -7,27 +59,6 @@ A mechanism in a level can run: a crank turns, a piston goes up and down, gears 
 ![The same engine after 3.4 seconds](images/machine-running.png)
 
 This is exact motion. A machine can also feel its [weight](#weight-and-forces): then motors can be too weak, pendulums swing, and [loose things](loose-things.md) push back. Parts of machines do not push each other when they touch.
-
-## With the mouse
-
-The tool **Joint** (`J`) connects two parts:
-
-1. Choose in Details which joint it will be, and the speed of a motor if you want one.
-2. Click a round edge or a hole of the part that **moves**. The part swings a little, so that you see what you chose. Scroll for a larger or smaller group.
-3. Click what it moves **on**, or empty space for the level.
-
-Without anything round, a straight edge or the face under the mouse gives the axis.
-
-| | |
-|---|---|
-| Play, Pause, Stop | at the top of the 3D view as soon as the level has a joint, and in the panel "Machine". In [Render](view-looks.md#the-finished-picture) they come when the mouse is near |
-| Pull and throw a machine | while it plays, drag a part with Select or with Joint. [Time goes on](#a-hand-on-a-running-machine), and letting go throws it |
-| Move a machine by hand | while it is stopped or paused, drag a part with the tool Joint. Everything that is joined goes along, to an exact place |
-| Select a joint | click its mark with the Select tool, easiest in the look [Blueprint](view-looks.md), or its name in "Objects" or "Machine" |
-| Change it | in Details: motor and how strong it is, spring, limits, teeth, wheels. "Move to" turns the machine to an angle |
-| Remove it | `Delete` |
-
-While the level is stopped or paused, a drag with the Select tool changes the level, as always.
 
 ## Joints
 
@@ -142,7 +173,9 @@ Joints are made with `level-edit`. No window is needed.
 ]
 ```
 
-A hinge without `at` and `axis` goes where both parts have something round on one axis. Teeth are counted when they are left out. `strongest` 0 is as much as it takes, `lets_go` 0 is never, and `stiffness` 0 takes the spring away. `set_motor` with nothing but the joint takes the motor away. `delete` removes a joint, and `arrange` renames it.
+For a wheel, a bar or a box the part is enough: `{"op": "create_joint", "part": "wheel", "speed": 30}`. What it sits on and its axis are found as for a click, and a warning in the answer says what was found. When it could be one thing or another, or the part has a joint already, nothing is made and the answer says what to give.
+
+A hinge with `on` but without `at` and `axis` goes where both parts have something round on one axis. Teeth are counted when they are left out. `strongest` 0 is as much as it takes, `lets_go` 0 is never, and `stiffness` 0 takes the spring away. `set_motor` with nothing but the joint takes the motor away. `delete` removes a joint, and `arrange` renames it.
 
 | Command | Access | |
 |---|---|---|

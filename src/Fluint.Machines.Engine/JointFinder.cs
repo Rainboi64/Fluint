@@ -363,7 +363,9 @@ public sealed class JointFinder(IRoundEdges edges, ILevelQueries queries, IMatte
         Double3[] axes = [Direction(1, 0, 0), Direction(0, 1, 0), Direction(0, 0, 1)];
         var box = PartForm.BoxOf(pieces, axes);
         var up = Enumerable.Range(0, 3).MaxBy(axis => Math.Abs(axes[axis].Y));
-        var contacts = ContactsOf(pieces, others, axes);
+        // What lies on a floor does not hold the floor. A beam that something hangs from is not smaller than that.
+        var contacts = ContactsOf(pieces, others, axes)
+            .Where(one => one.Normal != up || one.IsBelow || Enumerable.Range(0, 3).Any(axis => axis != up && one.Other[axis].Length >= box[axis].Length)).ToList();
         var middle = axes[0] * box.A.Middle + axes[1] * box.B.Middle + axes[2] * box.C.Middle;
 
         var held = contacts.Count == 0 ? null
@@ -399,7 +401,13 @@ public sealed class JointFinder(IRoundEdges edges, ILevelQueries queries, IMatte
 
         JointGuess Guess(JointKind kind, Double3 at, Double3 axis, Entity? on)
         {
-            return new JointGuess(part, kind, at, Forward(axis), question.IsOnLevel ? null : question.On ?? on);
+            // On two things that both move, it would move with either of them.
+            List<Entity> open = question.On != null || question.IsOnLevel || held is not { Moves: true } || on != held.On ? []
+                : [.. contacts.Where(one => one.On != held.On && one.Normal == held.Normal && one.Area > held.Area * 0.5).Select(one => one.On).Distinct()];
+            return new JointGuess(part, kind, at, Forward(axis), question.IsOnLevel ? null : question.On ?? on)
+            {
+                Others = open.Count > 0 ? [held!.On, .. open] : []
+            };
         }
     }
 

@@ -32,7 +32,10 @@ internal static class JointIcons
     }
 
     // Round and round, with a tip.
-    private static readonly PanelIcon Motor = new("motor", [Arc(6.5f, 30, 330), Line((9, -7), (5.8f, -3.2f), (1.2f, -4.6f))]) { Areas = [Circle(1.8f)] };
+    private static readonly PanelIcon Motor = new("motor", [Arc(7, 0, 290), Line((7.5f, -7.5f), (3, -7), (3.5f, -2.5f))]) { Areas = [Circle(2)] };
+    private static readonly PanelIcon Turning = new("hinge", [Circle(3), Line((-8, 7), (-2.2f, 2)), Line((8, 7), (2.2f, 2)), Arc(8, 215, 325)]);
+    private static readonly PanelIcon Sliding = new("slider", [Line((-9, 6), (9, 6)), Line((-4, 6), (-4, -4), (4, -4), (4, 6)), Line((6, 1), (9, 1)), Line((-6, 1), (-9, 1))]);
+    private static readonly PanelIcon Tied = new("cable", [Circle(4, -4), Line((0, 0), (0, 9)), Line((-8, 0), (-8, 9)), Line((-2.5f, 9), (2.5f, 9))]);
     private static readonly PanelIcon Spring = new("spring", [Line((-8, 0), (-5.5f, 0), (-4, -5), (-1.5f, 5), (1.5f, -5), (4, 5), (5.5f, 0), (8, 0))]);
     private static readonly PanelIcon Loose = new("loose", [Line((-4, -8), (4, -8), (4, 0), (-4, 0), (-4, -8)), Line((0, 2.5f), (0, 8)), Line((-3, 5), (0, 8), (3, 5))]);
 
@@ -41,11 +44,11 @@ internal static class JointIcons
         return verb switch
         {
             MachineVerb.Motor => Motor,
-            MachineVerb.Hinge => Hinge,
-            MachineVerb.Slider => Slider,
+            MachineVerb.Hinge => Turning,
+            MachineVerb.Slider => Sliding,
             MachineVerb.Spring => Spring,
             MachineVerb.Loose => Loose,
-            MachineVerb.Cable => Cable,
+            MachineVerb.Cable => Tied,
             MachineVerb.Gears => Gears,
             _ => Fixed
         };

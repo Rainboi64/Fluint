@@ -9,6 +9,7 @@ press, move, let go, without waiting for the picture.
 | move, in any direction and as far as you like | the slice in that direction is chosen; its name is in the middle |
 | let go of Q | does it |
 | let go in the middle, or Esc | nothing |
+| Q again, right after that | the next [page](#pages) |
 
 **What is offered** depends on what is selected:
 
@@ -37,6 +38,14 @@ What does not work just now is faint, and says why.
 
 While the right mouse button is down, Q flies down as before. While you type, it writes a Q. Beside the border of the window the wheel moves in, so that
 all of it can be seen; the mouse stays where it is. The key is `map.wheel` in the settings of the keys.
+
+## Pages
+
+Eight places are not many. When there is more, a quiet line below the wheel says so: "Q again: Machine". Let go in the middle and press Q again, or click that line. The same key goes back.
+The first page always opens first, and its places never change.
+
+**Machine** is for what is under the mouse, or else for what is selected: point at a wheel, Q, Q, up, and it has a motor. Clockwise from the top: Motor, Hinge, Slider, Spring, Loose, Cable, Gears.
+When it is clear what is meant, it is done at once. Otherwise the tool begins with that thing, and the line at the bottom says what to click. See [Machines](machines.md#with-the-mouse).
 
 ## For a panel
 
@@ -79,5 +88,8 @@ public sealed class Measure : IMapSlices
 }
 ```
 
-There are eight places. The editor's own slices come first, then those of modules in the order of their class names. When two want the same place, the first one has it
+Something with several slices of its own gives them a page: `new WheelSlice(...) { Page = new WheelPage("machine", "Machine") }`. Slices with the same page id are together, and the title is what the line
+calls it. `IMapContext.OpenedAt` is where the mouse was when the wheel was opened.
+
+Each page has eight places. The editor's own slices come first, then those of modules in the order of their class names. When two want the same place, the first one has it
 and the other is not shown.
