@@ -243,6 +243,40 @@ public sealed class SectionTests : IDisposable
     }
 
     // ---------------------------------------------------------------------------------------------------------
+    // What is round
+    // ---------------------------------------------------------------------------------------------------------
+
+    [Fact]
+    public void OnlyTheSidesOfWhatIsRoundHaveEdgesThatAreLeftOut()
+    {
+        Do("""{"op":"create_cylinder","name":"round","min":[-1,0,-1],"max":[1,2,1],"sides":48}""");
+        Do("""{"op":"create_cylinder","name":"six","min":[3,0,-1],"max":[5,2,1],"sides":6}""");
+        _map.Box("box", new Vector3(6, 0, 0), new Vector3(7, 1, 1));
+        Assert.Null(Item("six").SoftEdges);
+        Assert.Null(Item("box").SoftEdges);
+        Do("""{"op":"rotate","objects":["round"],"axis":"z","degrees":35}""");
+        var round = Item("round");
+        var soft = round.SoftEdges!;
+        Assert.Equal(48, soft.Count(edge => edge != null)); // Not the two circles.
+        for (var i = 0; i < soft.Length; i++)
+        {
+            if (soft[i] is { } edge)
+            {
+                Assert.True(edge.IsPlain); // Its sides are shaded flat, so only drawings leave them out.
+                var (from, to) = round.Edges[i];
+                var beside = round.Faces.Where(face => face.Corners.Contains(from) && face.Corners.Contains(to)).ToList();
+                Assert.Contains(beside, face => Vector3.Distance(face.Normal, edge.Left) < 1e-5f);
+                Assert.Contains(beside, face => Vector3.Distance(face.Normal, edge.Right) < 1e-5f);
+
+                // Both sides are packed, and the second one says too who leaves it out.
+                var line = new SceneEdge(round.Points[from], round.Points[to], false, edge);
+                Assert.True(Vector3.Distance(edge.Left, PackedNormal.Read(line.From.W - SceneEdge.Soft)) < 1e-3f);
+                Assert.True(line.To.W < 0 && Vector3.Distance(edge.Right, PackedNormal.Read(-1 - line.To.W)) < 1e-3f);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
     // Drawing
     // ---------------------------------------------------------------------------------------------------------
 
@@ -394,6 +428,39 @@ public sealed class SectionWindowTests : IDisposable
         Assert.Equal(changes + 1, _lab.Layout.Version);
         Assert.Empty(_lab.Map.Session.Selection.Objects);
         Assert.Equal(4, _lab.Map.Document.BoundsOf(_lab.Map.Document.FindByName("crate").Single())!.Value.Max.Y);
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(1, 1)]
+    public void ThePlaneCannotBeDraggedOutOfTheLevel_ButOneThatIsThereCanComeBack(float y, float x)
+    {
+        _lab.Map.Session.Grid = _lab.Map.Session.Grid with { Size = 0.5f, Snap = true };
+        var plane = ViewSection.Through(new Vector3(0, 2, 0), new Vector3(x, y, 0));
+        _lab.Map.Section!.Set("1", plane);
+        _lab.Frame(4);
+        var pane = _lab.Map.State.Panes["1"];
+        var highest = Vector3.Dot(new Vector3(2 * x, 4, 0), plane.Normal);
+        var lowest = Vector3.Dot(new Vector3(-2 * x, 0, 0), plane.Normal);
+        Drag(400);
+        Assert.Equal(highest, Of("1")!.Value.Distance, 1e-3f);
+        Drag(-8000);
+        Assert.Equal(lowest, Of("1")!.Value.Distance, 1e-3f);
+
+        // Somebody has put it there with numbers.
+        _lab.Map.Section!.Set("1", plane with { Distance = highest + 5 });
+        _lab.Frame(4);
+        Drag(8000);
+        Assert.Equal(highest + 5, Of("1")!.Value.Distance, 1e-3f);
+        Drag(-8000);
+        Assert.Equal(lowest, Of("1")!.Value.Distance, 1e-3f);
+
+        void Drag(float by)
+        {
+            var at = Over(pane, _lab.Map.Looks!.WidthIn("1") + 20, 14);
+            _lab.Drag(at, at + new System.Numerics.Vector2(by, 0));
+            _lab.Frame(2);
+        }
     }
 
     [Fact]

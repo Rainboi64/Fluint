@@ -481,13 +481,14 @@ internal readonly struct SceneTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 
 }
 
 /// <summary>A line of a part that is no box, as the graphics card gets it. That of a mark is in no finished picture.</summary>
-/// <remarks>Where something round goes on it has the <see cref="PackedNormal" /> of the faces on both sides, the first with <see cref="Soft" /> added, and is only drawn when one of them is seen.</remarks>
+/// <remarks>Where something round goes on it has the <see cref="PackedNormal" /> of the faces on both sides, the first with <see cref="Soft" /> added, and is only drawn when one of them is seen.
+///     The second is below 0 when only drawings leave it out, see <see cref="SoftEdge.IsPlain" />.</remarks>
 [StructLayout(LayoutKind.Sequential)]
-internal readonly struct SceneEdge(Vector3 from, Vector3 to, bool isMark, (Vector3 Left, Vector3 Right)? soft = null) : ISceneItem
+internal readonly struct SceneEdge(Vector3 from, Vector3 to, bool isMark, SoftEdge? soft = null) : ISceneItem
 {
     public const float Mark = 1, Soft = 2;
 
-    public readonly Vector4 From = new(from, soft is var (left, _) ? Soft + PackedNormal.Of(left) : isMark ? Mark : 0), To = new(to, soft is var (_, right) ? PackedNormal.Of(right) : 0);
+    public readonly Vector4 From = new(from, soft is { } one ? Soft + PackedNormal.Of(one.Left) : isMark ? Mark : 0), To = new(to, soft is not { } other ? 0 : other.IsPlain ? -1 - PackedNormal.Of(other.Right) : PackedNormal.Of(other.Right));
 
     public int Material => -1;
 
@@ -506,7 +507,9 @@ internal readonly struct SceneEdge(Vector3 from, Vector3 to, bool isMark, (Vecto
 /// <param name="Faces">With corners that are positions in <paramref name="Points" />.</param>
 /// <param name="Middle">For the diamond that stands for an entity: where that is.</param>
 /// <param name="SoftEdges">See <see cref="SceneObject.SoftEdges" />.</param>
-internal sealed record SceneMesh(int Part, Vector3[] Points, (int From, int To)[] Edges, SceneFace[] Faces, Vector3? Middle, (Vector3 Left, Vector3 Right)?[]? SoftEdges = null)
+/// <param name="Solid">Its own form, with corners, edges and faces in the same order. Null for that diamond.</param>
+/// <param name="Place">Where that is.</param>
+internal sealed record SceneMesh(int Part, Vector3[] Points, (int From, int To)[] Edges, SceneFace[] Faces, Vector3? Middle, SoftEdge?[]? SoftEdges, Solid? Solid, Pose Place)
 {
     public static SceneMesh Of(LevelPiece piece, int number, ISolidTriangulator triangulator)
     {
@@ -514,7 +517,7 @@ internal sealed record SceneMesh(int Part, Vector3[] Points, (int From, int To)[
         part.Update(piece.IsPoint ? LevelObjectKind.Entity : LevelObjectKind.Solid, piece.Solid, piece.Pose, triangulator);
         var isMarker = piece.Role != null;
         return new SceneMesh(number, part.Points, part.Edges,
-            Array.ConvertAll(part.Faces, face => face with { IsMarker = isMarker, Skin = face.Skin with { Pose = piece.TexturePose } }), piece.IsPoint ? piece.Pose.Position : null, part.SoftEdges);
+            Array.ConvertAll(part.Faces, face => face with { IsMarker = isMarker, Skin = face.Skin with { Pose = piece.TexturePose } }), piece.IsPoint ? piece.Pose.Position : null, part.SoftEdges, piece.IsPoint ? null : piece.Solid, piece.Pose);
     }
 }
 

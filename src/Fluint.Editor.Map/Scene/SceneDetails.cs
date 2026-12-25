@@ -19,13 +19,13 @@ namespace Fluint.Editor.Map.Scene;
 /// <param name="Faces">With corners that are positions in <paramref name="Points" />.</param>
 /// <param name="SoftEdges">See <see cref="SceneObject.SoftEdges" />.</param>
 /// <param name="Parts">The names of what it consists of, each with the first of its <paramref name="Points" />, in the order of these.</param>
-internal sealed record SceneDetails(Vector3[] Points, (int From, int To)[] Edges, SceneFace[] Faces, (Vector3 Left, Vector3 Right)?[]? SoftEdges, (int First, string Name)[] Parts)
+internal sealed record SceneDetails(Vector3[] Points, (int From, int To)[] Edges, SceneFace[] Faces, SoftEdge?[]? SoftEdges, (int First, string Name)[] Parts)
 {
     public static SceneDetails Of(IReadOnlyList<LevelPiece> pieces, ISolidTriangulator triangulator)
     {
         var (points, edges, faces) = (new List<Vector3>(), new List<(int, int)>(), new List<SceneFace>());
         var parts = new List<(int, string)>();
-        List<(Vector3, Vector3)?>? soft = null;
+        List<SoftEdge?>? soft = null;
         foreach (var piece in pieces)
         {
             var first = points.Count;
@@ -34,8 +34,8 @@ internal sealed record SceneDetails(Vector3[] Points, (int From, int To)[] Edges
             points.AddRange(part.Points);
             if (part.SoftEdges != null || soft != null)
             {
-                soft ??= [.. new (Vector3, Vector3)?[edges.Count]];
-                soft.AddRange(part.SoftEdges ?? new (Vector3, Vector3)?[part.Edges.Length]);
+                soft ??= [.. new SoftEdge?[edges.Count]];
+                soft.AddRange(part.SoftEdges ?? new SoftEdge?[part.Edges.Length]);
             }
 
             edges.AddRange(part.Edges.Select(edge => (edge.From + first, edge.To + first)));

@@ -373,6 +373,12 @@ public sealed class BrushTool(IStrokes? strokes = null, IGrowthCalculator? calcu
     private MapHit Snapped(IMapContext context, Vector2 pointer, Brush brush)
     {
         var hit = Surface(context, pointer, brush);
+        if (context.Catch(pointer) is { } caught && Math.Abs(Vector3.Dot(caught.Point - hit.Point, hit.Direction)) < 1e-3f)
+        {
+            context.Caught = caught;
+            return hit with { Point = caught.Point };
+        }
+
         if (context.GridStep <= 0)
         {
             return hit;

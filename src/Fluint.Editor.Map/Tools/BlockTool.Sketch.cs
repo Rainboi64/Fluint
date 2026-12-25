@@ -148,23 +148,10 @@ public sealed partial class BlockTool
                 keys.NameOf(MapKeys.Build), MapKeys.Command, keys.NameOf(MapKeys.Cancel));
     }
 
-    private static Vector2? FirstPoint(IMapContext context, SketchPlane plane, Vector2 pointer)
-    {
-        if (plane.At(context.View, pointer) is not { } at)
-        {
-            return null;
-        }
-
-        // On a face that is not on the grid, its corners are what one wants to begin at.
-        var corner = plane.Corners.Where(_ => context.GridStep > 0).Select(point => (Vector2?)point)
-            .MinBy(point => Vector2.Distance(context.View.ToScreen(plane.ToWorld(point!.Value)), pointer));
-        return corner is { } near && Vector2.Distance(context.View.ToScreen(plane.ToWorld(near)), pointer) <= DoubleClickReach ? near : SketchPlane.Snap(at, context.GridStep);
-    }
-
     private void BeginSketch(IMapContext context)
     {
         var plane = _plane ?? SketchPlane.Under(context, _pressed);
-        var first = FirstPoint(context, plane, _pressed);
+        var first = plane.FirstPoint(context, _pressed);
         Finish(context);
         if (first is not { } start)
         {
@@ -214,7 +201,7 @@ public sealed partial class BlockTool
         if (isHere)
         {
             _pointer = input.Pointer;
-            sketch.Follow(context.View, input.Pointer, context.GridStep, input.Raw.IsCommandHeld(), _length.Value);
+            context.Caught = sketch.Follow(context.View, input.Pointer, context.GridStep, input.Raw.IsCommandHeld(), _length.Value, sketch.Plane.Catch(context, input.Pointer, sketch.Last));
             sketch.Bend += context.Scroll * Snapping.ScrollStep(context, input.Raw.IsShiftHeld()) / 2;
         }
 
@@ -383,12 +370,13 @@ public sealed partial class BlockTool
 
     private void DrawOnPlane(IMapContext context, InputFrame input)
     {
-        if (FirstPoint(context, _plane!, _pressed) is not { } from || _plane!.At(context.View, input.Pointer) is not { } at)
+        if (_plane!.FirstPoint(context, _pressed) is not { } from || _plane!.At(context.View, input.Pointer) is not { } at)
         {
             return;
         }
 
-        var to = SketchPlane.Snap(at, context.GridStep);
+        context.Caught = _plane.Catch(context, input.Pointer);
+        var to = context.Caught is { } caught ? _plane.ToPlane(caught.Point) : SketchPlane.Snap(at, context.GridStep);
         var least = context.GridStep > 0 ? context.GridStep * 0.5f : 0.01f;
         _pointer = input.Pointer;
         _rectangle = Math.Abs(to.X - from.X) < least || Math.Abs(to.Y - from.Y) < least ? null : (from, to);

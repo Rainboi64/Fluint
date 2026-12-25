@@ -119,6 +119,7 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
                     IsChosen = !map.Edit.IsOn && map.State.Gizmo == gizmo
                 }),
             Entry("snap", Text("menu.snap", "Snap to the grid"), MapKeys.Snap, map.Actions.ToggleSnap, startsGroup: true) with { IsChosen = grid.Snap },
+            Entry("snap_objects", Text("menu.snap_objects", "Snap to objects"), MapKeys.SnapObjects, map.Actions.ToggleCatching) with { IsChosen = map.State.CatchesObjects },
             Entry("grid_smaller", Text("menu.grid_smaller", "Smaller grid"), MapKeys.GridSmaller, () => map.Actions.SetGrid(grid.Size / 2)),
             Entry("grid_larger", Text("menu.grid_larger", "Larger grid"), MapKeys.GridLarger, () => map.Actions.SetGrid(grid.Size * 2)),
             .. MapActions.GridSizes.Select(size => Entry($"grid.{size}", Text("menu.grid", "Grid {0}", Snapping.Metres(size)), "", () => map.Actions.SetGrid(size)) with
@@ -156,6 +157,16 @@ internal sealed class MainMenu(MapController map, MapFiles files, Dialogs dialog
                     Submenu = item.Id == "hidden_lines" ? null : cuts, IsChosen = item.IsChosen
                 }));
             }
+        }
+
+        if (map.Actions.HasGuides)
+        {
+            all.AddRange(
+            [
+                Entry("guides", Text("menu.guides", "Guides"), MapKeys.Guides, map.Actions.ToggleGuides, startsGroup: true) with { IsChosen = map.State.ShowsGuides },
+                Entry("dimensions", Text("menu.dimensions", "Dimensions"), MapKeys.Dimensions, map.Actions.ToggleDimensions) with { IsChosen = map.State.ShowsDimensions },
+                Entry("delete_guides", Text("menu.delete_guides", "Delete all guides"), MapKeys.DeleteGuides, map.Actions.DeleteGuides)
+            ]);
         }
 
         all.AddRange(panels.Panels.Where(panel => panel is { IsOverlay: false, IsView: false }).Select((panel, index) =>

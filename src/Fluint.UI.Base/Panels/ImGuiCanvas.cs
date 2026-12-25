@@ -175,6 +175,28 @@ internal sealed class ImGuiCanvas(ImDrawListPtr list, ThemeValues theme, Native 
         list.AddText(ImGui.GetFont(), size, new Native(MathF.Round(origin.X + at.X), MathF.Round(origin.Y + at.Y)), Color(color), text);
     }
 
+    public void TurnedText(Vector2 middle, string text, CanvasColor color, float angle, float size = Small)
+    {
+        var first = list.VtxBuffer.Size;
+        var middleInWindow = Place(middle);
+        var corner = middleInWindow - new Native(WidthOf(text, size), size) / 2;
+        // Level text stays on whole points, where it is sharp. ImGui leaves out what is outside of the clip rectangle, before it is turned.
+        corner = angle == 0 ? new Native(MathF.Round(corner.X), MathF.Round(corner.Y)) : corner;
+        list.AddText(ImGui.GetFont(), size, corner, Color(color), text);
+        if (angle == 0)
+        {
+            return;
+        }
+
+        var (sin, cos) = MathF.SinCos(angle);
+        for (var i = first; i < list.VtxBuffer.Size; i++)
+        {
+            var vertex = list.VtxBuffer[i];
+            var from = vertex.pos - middleInWindow;
+            vertex.pos = middleInWindow + new Native(from.X * cos - from.Y * sin, from.X * sin + from.Y * cos);
+        }
+    }
+
     public float WidthOf(string text, float size = Small)
     {
         return ImGui.CalcTextSize(text).X * size / ImGui.GetFontSize();

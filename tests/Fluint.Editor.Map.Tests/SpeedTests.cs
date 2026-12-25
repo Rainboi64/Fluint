@@ -56,4 +56,30 @@ public class SpeedTests(ITestOutputHelper output)
         Assert.InRange(ofScene, 0, 50_000);
         Measured.Under(50, frames[100], "one step of a drag");
     }
+
+    [Theory]
+    [InlineData(LevelView.Top)]
+    [InlineData(LevelView.Perspective)]
+    public void FindingWhatToCatchInALargeLevelIsFast(LevelView view)
+    {
+        const int count = 20_000;
+        using var map = new MapDriver();
+        MapDriver.Fill(map.Host.Editor, map.Session, count, i => ($"b{i}", new Vector3(i % 200 * 2 - 200, 0, i / 200 * 2 - 100)));
+        map.MoveTo(view, new(0, 0, 0));
+        Assert.NotNull(map.Map.Catch(map.Map.Pointer));
+
+        var (times, work) = (new List<double>(), 0L);
+        for (var i = 0; i < 100; i++)
+        {
+            var point = map.Map.Pointer + new Vector2(i % 10, i / 10);
+            var start = Stopwatch.GetTimestamp();
+            work = Math.Max(work, Measured.Bytes(() => map.Map.Catch(point)));
+            times.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        }
+
+        times.Sort();
+        output.WriteLine($"{count} objects, {view}: {times[50]:0.00} ms (95%: {times[95]:0.00}), {work} bytes");
+        Assert.InRange(work, 0, 1_000_000);
+        Measured.Under(16, times[50], "finding what to catch");
+    }
 }

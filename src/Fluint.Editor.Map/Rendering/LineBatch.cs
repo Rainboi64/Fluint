@@ -5,6 +5,7 @@
 //
 
 using System;
+using Fluint.Editor.Map.Scene;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Mathematics;
 
@@ -50,11 +51,11 @@ internal sealed class LineBatch : IDisposable
         _ends[_lineEntries++] = new Vector4(to, width);
     }
 
-    /// <summary>A line between two faces of something round. It is only drawn in views that see one of the faces and not the other.</summary>
-    public void Outline(Vector3 from, Vector3 to, Vector3 left, Vector3 right, float color, float width = 1)
+    /// <summary>A line between two faces of something round. It is only drawn in views that see one of the faces and not the other, or, when it is plain, left out like that by drawings.</summary>
+    public void Outline(Vector3 from, Vector3 to, SoftEdge sides, float color, float width = 1)
     {
         Line(from, to, color, -width);
-        Line(left, right, 0, 0); // Not a line, but what the one before it needs.
+        Line(sides.Left, sides.Right, sides.IsPlain ? 1 : 0, 0); // Not a line, but what the one before it needs.
     }
 
     public void Triangle(Vector3 a, Vector3 b, Vector3 c, Vector4 color)

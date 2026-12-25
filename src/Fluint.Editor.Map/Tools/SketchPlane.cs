@@ -145,6 +145,38 @@ internal sealed record SketchPlane(Vector3 Origin, Vector3 Right, Vector3 Up, Ve
         return SpatialGizmo.InPlane(view.RayAt(pointer), Origin, Normal) is { } point && Vector3.Distance(point, view.Camera.Position) < Farthest ? ToPlane(point) : null;
     }
 
+    /// <summary>What the mouse catches in it, or null.</summary>
+    /// <param name="context">The editor.</param>
+    /// <param name="pointer">In the view.</param>
+    /// <param name="from">Where the line begins that is being drawn.</param>
+    public MapCatch? Catch(IMapContext context, Vector2 pointer, Vector2? from = null)
+    {
+        return context.Catch(pointer, new CatchOptions { Plane = (Origin, Normal), From = from is { } start ? ToWorld(start) : null });
+    }
+
+    /// <summary>The point to begin at: what the mouse catches, a corner of what it is drawn on when one is near, or a place on the grid. Null above the horizon.</summary>
+    /// <param name="context">The editor.</param>
+    /// <param name="pointer">In the view.</param>
+    /// <param name="marks">Whether to mark what the point has caught. Not when it is the place where the button went down.</param>
+    public Vector2? FirstPoint(IMapContext context, Vector2 pointer, bool marks = false)
+    {
+        if (Catch(context, pointer) is { } caught)
+        {
+            context.Caught = marks ? caught : context.Caught;
+            return ToPlane(caught.Point);
+        }
+
+        if (At(context.View, pointer) is not { } at)
+        {
+            return null;
+        }
+
+        // On a face that is not on the grid, its corners are what one wants to begin at.
+        var corner = Corners.Where(_ => context.GridStep > 0).Select(point => (Vector2?)point)
+            .MinBy(point => Vector2.Distance(context.View.ToScreen(ToWorld(point!.Value)), pointer));
+        return corner is { } near && Vector2.Distance(context.View.ToScreen(ToWorld(near)), pointer) <= LineDrawing.DoubleClickReach ? near : Snap(at, context.GridStep);
+    }
+
     public static Vector2 Snap(Vector2 point, float step)
     {
         return new Vector2(Snapping.Snap(point.X, step), Snapping.Snap(point.Y, step));

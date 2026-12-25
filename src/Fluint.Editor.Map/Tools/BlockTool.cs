@@ -195,14 +195,15 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
                 state.LastBlock = Deeper(context, state.LastBlock, input);
             }
 
-            DrawRectangle(context, context.View.ToWorld(input.Pointer), step);
+            DrawRectangle(context, input.Pointer, step);
         }
         else if (_drag != Drag.Draw && PointAt(context, input.Pointer) is { } point)
         {
             var by = point - _startPoint;
+            var except = new CatchOptions { Except = Current(context)?.Selection.Objects.ToHashSet() };
             var box = _drag == Drag.Move ? Moved(_startBounds, Snapping.SnapMove(_startBounds, by, step))
-                : _part is { } part ? Snapping.MoveSide(_startBounds, part.Axis, part.Sign, by[part.Axis], step)
-                : BoxHandles.Drag(context.View, _startBounds, _handle!.Value, by, step);
+                : _part is { } part ? BoxHandles.Pull(context, _startBounds, part.Axis, part.Sign, by[part.Axis], input.Pointer, _pressed, except)
+                : BoxHandles.Drag(context, _startBounds, _handle!.Value, by, input.Pointer, _pressed, except);
             if (Adjusted(context) != null)
             {
                 Adjust(context, box);
@@ -527,7 +528,7 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
 
         if (context.HasPointer && input.MouseAvailable && _hotHandle == null && _hotPart == null && SketchPlane.Under(context, input.Pointer) is var plane)
         {
-            _dot = FirstPoint(context, plane, input.Pointer) is { } first ? plane.ToWorld(first) : null;
+            _dot = plane.FirstPoint(context, input.Pointer, true) is { } first ? plane.ToWorld(first) : null;
             _isOverBlock = plane.Block != StableId.None;
         }
     }
@@ -555,11 +556,13 @@ public sealed partial class BlockTool(ILocalizationManager? texts = null) : IMap
         _plane = SketchPlane.Under(context, pointer);
     }
 
-    private void DrawRectangle(IMapContext context, Vector3 corner, float step)
+    private void DrawRectangle(IMapContext context, Vector2 pointer, float step)
     {
         // Nothing happens until the rectangle has an area, so that a click does not end the adjusting of the last block.
         var depth = (int)context.View.Depth;
-        var (from, to) = (Snapping.Snap(_startPoint, step), Snapping.Snap(corner, step));
+        var from = context.Catch(_pressed)?.Point ?? Snapping.Snap(_startPoint, step);
+        context.Caught = context.Catch(pointer);
+        var to = context.Caught?.Point ?? Snapping.Snap(context.View.ToWorld(pointer), step);
         var size = to - from;
         var least = step > 0 ? step * 0.5f : 0.01f;
         if (Math.Abs(size[(int)context.View.Across]) < least || Math.Abs(size[(int)context.View.Along]) < least)

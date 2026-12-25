@@ -501,9 +501,9 @@ internal sealed class LevelGeometry(IGraphicsFactory factory, IMaterialPalette m
         for (var i = 0; i < edges.Length; i++)
         {
             var (from, to) = edges[i];
-            if (soft?[i] is var (left, right))
+            if (soft?[i] is { } sides)
             {
-                batch.Outline(points[from], points[to], left, right, color, width);
+                batch.Outline(points[from], points[to], sides, color, width);
             }
             else
             {

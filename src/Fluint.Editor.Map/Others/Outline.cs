@@ -18,7 +18,7 @@ namespace Fluint.Editor.Map.Others;
 /// <param name="Points">Their ends.</param>
 /// <param name="Edges">The lines.</param>
 /// <param name="Soft">See <see cref="SceneObject.SoftEdges" />.</param>
-internal readonly record struct Outline(Vector3[] Points, (int From, int To)[] Edges, (Vector3 Left, Vector3 Right)?[]? Soft = null)
+internal readonly record struct Outline(Vector3[] Points, (int From, int To)[] Edges, SoftEdge?[]? Soft = null)
 {
     // Somebody took or built a whole house at once: then there is only one box, around all of it.
     private const int MostLines = 1500;
@@ -46,7 +46,7 @@ internal readonly record struct Outline(Vector3[] Points, (int From, int To)[] E
         for (var i = 0; i < Edges.Length; i++)
         {
             var (from, to) = (Points[Edges[i].From], Points[Edges[i].To]);
-            if (Soft?[i] is var (left, right) && Sees(painter.View, from, left) == Sees(painter.View, from, right))
+            if (Soft?[i] is { IsPlain: false } sides && Sees(painter.View, from, sides.Left) == Sees(painter.View, from, sides.Right))
             {
                 continue; // Something round goes on here.
             }

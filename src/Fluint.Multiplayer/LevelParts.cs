@@ -16,6 +16,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Measuring;
 using Fluint.Layer.Playing;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
@@ -484,6 +485,17 @@ internal static class LevelParts
             case Cable cable:
                 RequireNear(cable.Other);
                 Require(float.IsFinite(cable.Radius) && float.IsFinite(cable.OnRadius), "The cable has no size.");
+                break;
+            case Dimension dimension:
+                RequireNear(dimension.Aside);
+                Require(Enum.IsDefined(dimension.Kind) && Enum.IsDefined(dimension.Way), "A dimension measures something that does not exist.");
+                foreach (var end in (ReadOnlySpan<DimensionEnd>)[dimension.From, dimension.To])
+                {
+                    RequireNear(end.At);
+                    RequireNear(end.Along);
+                    Require(Enum.IsDefined(end.Spot), "A dimension holds on to something that does not exist.");
+                }
+
                 break;
             case Motor motor:
                 Require(float.IsFinite(motor.Speed), "The motor has no speed.");

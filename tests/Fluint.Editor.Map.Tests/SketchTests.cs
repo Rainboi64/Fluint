@@ -528,8 +528,9 @@ public class SketchTests
         Assert.Equal(3, map.Session.History.Undo.Count);
         IsWell(map);
 
-        // The bottom of a pocket goes on until it is a hole.
+        // The bottom of a pocket goes on until it is a hole. Closer, so that no edge of the block is near enough to be caught.
         map.Press(Key.Enter);
+        map.Session.Cameras["2"] = new LevelCamera(V(1.5f, 6, 2), V(-0.5f, 2, -0.75f), 60) { View = Space };
         Clicks(map, Space, V(-1, 2, -1.5f), V(0, 2, -1.5f), V(0, 2, 0), V(-1, 2, 0), V(-1, 2, -1.5f));
         map.Wheel(-1);
         map.Press(Key.Enter);

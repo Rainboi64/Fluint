@@ -24,6 +24,9 @@ namespace Fluint.Editor.Map;
 /// <remarks>It only says where things are. What they do is in <see cref="FollowActions" /> and <see cref="MapActions" />, where the keys and menus have it from.</remarks>
 public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
 {
+    /// <summary>The id of the tool that puts dimensions into the level.</summary>
+    private const string Measuring = "measure";
+
     public IReadOnlyList<WheelSlice> Of(IMapContext context)
     {
         return context is not MapController map ? []
@@ -40,7 +43,8 @@ public sealed class EditSlices(ILocalizationManager? texts = null) : IMapSlices
             : Slice(BrushTool.ToolId, WheelPlace.Down, Text("brush", "Brush"), () => map.Choose(brush), map.WhyNotWork());
         yield return map.FormOf(LevelLighting.LampClass) == null ? null
             : Slice(LevelLighting.LampClass, WheelPlace.DownLeft, Text("light", "Light"), () => map.Actions.AddEntity(LevelLighting.LampClass), map.WhyNotWork());
-        yield return Shape(map, "create_arch", WheelPlace.Left, Text("arch", "Arch"));
+        // Measuring has its place there when its module is loaded. The block tool has the arch as well.
+        yield return map.Tools.Any(tool => tool.Id == Measuring) ? null : Shape(map, "create_arch", WheelPlace.Left, Text("arch", "Arch"));
         yield return Slice("walk", WheelPlace.UpLeft, map.Walk.IsOnNow ? Text("walk.end", "Stop walking") : Text("walk", "Walk"), map.Walk.Toggle);
     }
 

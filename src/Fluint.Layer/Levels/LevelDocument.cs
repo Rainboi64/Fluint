@@ -12,6 +12,7 @@ using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
+using Fluint.Layer.Measuring;
 
 namespace Fluint.Layer.Levels;
 
@@ -260,6 +261,12 @@ public sealed class LevelDocument
             : IdOf(entity).ToString();
     }
 
+    /// <summary>Whether it takes up no room in the level: a joint, a guide or a dimension. No box is drawn around it, and no game gets it.</summary>
+    public bool IsHelper(Entity entity)
+    {
+        return Registry.Has<Joint>(entity) || Registry.Has<Guide>(entity) || Registry.Has<Dimension>(entity);
+    }
+
     public LevelObjectKind KindOf(Entity entity)
     {
         return Registry.Has<ByHand>(entity) ? LevelObjectKind.Piece
@@ -270,6 +277,8 @@ public sealed class LevelDocument
             : Registry.Has<GroupMarker>(entity) ? LevelObjectKind.Group
             : Registry.Has<LayerMarker>(entity) ? LevelObjectKind.Layer
             : Registry.Has<Joint>(entity) ? LevelObjectKind.Joint
+            : Registry.Has<Guide>(entity) ? LevelObjectKind.Guide
+            : Registry.Has<Dimension>(entity) ? LevelObjectKind.Dimension
             : Registry.Has<EntityClass>(entity) ? LevelObjectKind.Entity
             : Registry.Has<MaterialLook>(entity) ? LevelObjectKind.Material
             : IsSetting(entity) ? LevelObjectKind.Value
@@ -471,7 +480,7 @@ public sealed class LevelDocument
 
         if (Registry.Has<GroupMarker>(entity))
         {
-            return AllMembersOf(entity).Where(member => !Registry.Has<GroupMarker>(member) && !Registry.Has<Joint>(member))
+            return AllMembersOf(entity).Where(member => !Registry.Has<GroupMarker>(member) && !IsHelper(member))
                 .Select(BoundsOf).Aggregate((LevelBounds?)null, LevelBounds.Union);
         }
 
@@ -483,7 +492,7 @@ public sealed class LevelDocument
     /// <summary>The box around the whole level, or null when it is empty.</summary>
     public LevelBounds? Bounds()
     {
-        return Objects().Where(entity => !Registry.Has<GroupMarker>(entity) && !Registry.Has<Joint>(entity)).Select(BoundsOf)
+        return Objects().Where(entity => !Registry.Has<GroupMarker>(entity) && !IsHelper(entity)).Select(BoundsOf)
             .Aggregate((LevelBounds?)null, LevelBounds.Union);
     }
 }

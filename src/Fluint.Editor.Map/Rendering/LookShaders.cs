@@ -648,6 +648,7 @@ internal static class LookShaders
         VARYING(3) in float v_depth;
         VARYING(4) flat in vec2 v_across;
         VARYING(5) flat in float v_whole;
+        VARYING(6) flat in float v_round;
 
         vec3 color;
         float strength;
@@ -656,6 +657,7 @@ internal static class LookShaders
         float depth;
         vec3 point;
         float whole;
+        bool is_round;
 
         float cover(float width)
         {
@@ -693,7 +695,7 @@ internal static class LookShaders
             FacePass faces => ((isSurface ? SurfaceFaces : "") + Faces + (script != null ? CalculatedBy(script) : faces.WithImages ? Bent : ""), "color = v_color.rgb; normal = normalize(v_normal); depth = v_depth; part = v_numbers.x; whole = v_numbers.y; point = world(pixel, depth);\n"
                                       + "roughness = v_values.x; metalness = v_values.y; glow = v_values.z; transparency = v_values.w; bent_normal = normal;\n"
                                       + (script != null ? "calculate();\n" : faces.WithImages ? "color *= texture(u_image, v_uv).rgb; bent_normal = bent_by(texture(u_bumps, v_uv).rgb);\n" : "")),
-            LinePass => (Lines, "color = v_color.rgb; strength = v_color.a; side = v_side; across = v_across; depth = v_depth; whole = v_whole; point = world(pixel - across * side, depth);\n"),
+            LinePass => (Lines, "color = v_color.rgb; strength = v_color.a; side = v_side; across = v_across; depth = v_depth; whole = v_whole; is_round = v_round > 0.5; point = world(pixel - across * side, depth);\n"),
             _ => ("", "")
         };
         if (pass is FacePass { WithImages: true } && script == null)

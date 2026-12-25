@@ -185,6 +185,22 @@ public interface IMapContext
     }
 
     /// <summary>
+    ///     What there is to catch near a point of <see cref="View" />: corners, the middles of edges, centres, crossings, edges, and lines along
+    ///     and square to them. In 3D only what can be seen. It comes before the grid. Null when nothing is near, and while the person holds
+    ///     the key for no snapping. Whoever uses it says so with <see cref="Caught" />.
+    /// </summary>
+    MapCatch? Catch(Vector2 point, CatchOptions? options = null) => null;
+
+    /// <summary>What the tool has caught and used in this frame. The editor marks it and writes a word beside it. The tool sets it on every update.</summary>
+    MapCatch? Caught
+    {
+        get => null;
+        set
+        {
+        }
+    }
+
+    /// <summary>
     ///     How many steps were scrolled in this frame for the tool that asked for it with <see cref="IMapTool.TakesScroll" />;
     ///     0 for all others. Positive is more: the wheel or the fingers went away from the hand. One notch of a wheel is one step, and
     ///     small movements on a touchpad are collected until they are one.
