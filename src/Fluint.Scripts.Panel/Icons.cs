@@ -27,6 +27,11 @@ internal static class Icons
 
     public static readonly PanelIcon Add = new("add", [[new Vector2(0.5f, 0.15f), new Vector2(0.5f, 0.85f)], [new Vector2(0.15f, 0.5f), new Vector2(0.85f, 0.5f)]]);
 
+    /// <summary>A hill, and what pulls it up.</summary>
+    public static readonly PanelIcon Sculpt = new("sculpt",
+        [[new Vector2(0.06f, 0.88f), new Vector2(0.24f, 0.84f), new Vector2(0.38f, 0.66f), new Vector2(0.5f, 0.58f), new Vector2(0.62f, 0.66f), new Vector2(0.76f, 0.84f), new Vector2(0.94f, 0.88f)],
+            [new Vector2(0.5f, 0.46f), new Vector2(0.5f, 0.1f)], [new Vector2(0.36f, 0.24f), new Vector2(0.5f, 0.1f), new Vector2(0.64f, 0.24f)]]);
+
     /// <summary>A box with a pin on each side.</summary>
     public static readonly PanelIcon Function = new("function",
         [[new Vector2(0.22f, 0.2f), new Vector2(0.78f, 0.2f), new Vector2(0.78f, 0.8f), new Vector2(0.22f, 0.8f), new Vector2(0.22f, 0.2f)], [new Vector2(0.04f, 0.5f), new Vector2(0.22f, 0.5f)], [new Vector2(0.78f, 0.5f), new Vector2(0.96f, 0.5f)]]);

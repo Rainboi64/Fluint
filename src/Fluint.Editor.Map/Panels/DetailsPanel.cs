@@ -57,6 +57,9 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
     // What modules know about components of their own.
     private readonly InstancedView<IReadOnlyList<IObjectDetails>> _more = packet.ViewInstances<IReadOnlyList<IObjectDetails>>(modules => [.. modules.OfType<IObjectDetails>()]);
 
+    // And what they know about a whole level.
+    private readonly InstancedView<IReadOnlyList<ILevelDetails>> _ofLevel = packet.ViewInstances<IReadOnlyList<ILevelDetails>>(modules => [.. modules.OfType<ILevelDetails>()]);
+
     // What other modules have that can be selected, such as the boxes of a script.
     private readonly InstancedView<IReadOnlyList<ISelectionDetails>> _others = packet.ViewInstances<IReadOnlyList<ISelectionDetails>>(modules => [.. modules.OfType<ISelectionDetails>()]);
 
@@ -351,7 +354,11 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         ui.Heading(single?.Name ?? Text("details.several", "{0} objects", objects.Count), true, single == null ? null : map.Scene.Find(single.Group)?.Name);
         // Asked for first, because it brings the scene up to date in the middle of a drag.
         var things = map.SelectionBounds == null ? null : ThingsOf(map);
-        if (things != null)
+        if (single is { Kind: LevelObjectKind.Surface })
+        {
+            ui.Text(Text("details.surface", "A surface. It is where its grid is, and as high as its value says. The tool Sculpt changes it."), ThemeColor.Muted);
+        }
+        else if (things != null)
         {
             DrawPlace(ui, map, key, things);
         }
@@ -689,6 +696,11 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         {
             ui.Heading(map.Document.IsPrefab ? Text("details.prefab_size", "Size of the prefab") : Text("details.level_size", "Size of the level"));
             ui.Text(Snapping.Metres(box.Size));
+        }
+
+        foreach (var details in _ofLevel.Value.Where(details => details.Knows(map.Document)))
+        {
+            details.Draw(ui, map);
         }
 
         var keys = map.Keys;

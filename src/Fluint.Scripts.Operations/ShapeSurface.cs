@@ -89,7 +89,7 @@ public sealed record ShapeSurfaceRequest
         init;
     }
 
-    [Description("Where: one point, or several for a line. Only x and z count, but for flatten the y of the first one can say how high.")]
+    [Description("Where: one point, or several for a line. Only x and z count.")]
     public required IReadOnlyList<Vector3> Points
     {
         get;
@@ -102,6 +102,13 @@ public sealed record ShapeSurfaceRequest
         get;
         init;
     } = 4;
+
+    [Description("For flatten: how high it should be, as a y in the level. As high as it is at the first point when left out.")]
+    public float? Height
+    {
+        get;
+        init;
+    }
 
     [Description("How much: metres for raise and lower, 0 to 1 for smooth and flatten.")]
     public float Strength
@@ -127,7 +134,7 @@ public sealed class ShapeSurface : LevelOperation<ShapeSurfaceRequest>
 
         var (_, value, heights) = SharedEdits.Surface(context, request.Surface);
         var level = heights.Field;
-        var target = request.Points.Count == 0 ? 0 : (heights.Under(request.Points[0])?.Position.Y ?? request.Points[0].Y) - level.Info.At.Y;
+        var target = (request.Height ?? (request.Points.Count == 0 ? 0 : heights.Under(request.Points[0])?.Position.Y ?? request.Points[0].Y)) - level.Info.At.Y;
         var share = Math.Clamp(request.Strength, 0, 1);
         Brush.Over(context, value, level, request.Points, request.Size, (cell, by, hand) =>
         {

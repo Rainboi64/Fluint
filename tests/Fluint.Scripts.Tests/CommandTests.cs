@@ -45,9 +45,9 @@ public sealed class CommandTests : IDisposable
     {
         var offered = _gateway.List(Ann).Select(command => command.Descriptor).Where(command => command.Name.StartsWith("script", StringComparison.Ordinal)).ToList();
         Assert.Equal(["script-boxes", "script-change", "script-check", "script-edit", "script-new", "script-objects", "script-open", "script-pause", "script-play",
-                "script-redo", "script-restart", "script-show", "script-start", "script-status", "script-step", "script-stop", "script-tell", "script-undo"],
+                "script-redo", "script-restart", "script-show", "script-start", "script-status", "script-step", "script-stop", "script-tell", "script-undo", "script-values"],
             offered.Select(command => command.Name).Order(StringComparer.Ordinal));
-        Assert.Equal(["script-boxes", "script-check", "script-objects", "script-show", "script-status"], offered.Where(command => command.Access == CommandAccess.Read).Select(command => command.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["script-boxes", "script-check", "script-objects", "script-show", "script-status", "script-values"], offered.Where(command => command.Access == CommandAccess.Read).Select(command => command.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -171,5 +171,40 @@ public sealed class CommandTests : IDisposable
         Assert.All(boxes.Where(box => !box.GetProperty("name").GetString()!.StartsWith("test-", StringComparison.Ordinal)), box => Assert.NotEqual("", box.GetProperty("about").GetString()));
         Assert.All(boxes.Where(box => !box.GetProperty("name").GetString()!.StartsWith("test-", StringComparison.Ordinal)).SelectMany(box => box.GetProperty("inputs").EnumerateArray()),
             input => Assert.True(input.GetProperty("about").GetString() is { Length: > 0 } || input.GetProperty("name").GetString() is "cell" or "block" or "except" or "at" or "from" or "list" or "item" or "otherwise" or "a" or "b" or "number", input.ToString()));
+    }
+
+    [Fact]
+    public void AnAgentSeesWhoDoesWhatWithSharedValues()
+    {
+        _host.Write("scripts/rain.script", """
+            {"fluint_script":1,"beat":0.1,"grid":{"name":"ground","size":[4,1,4]}}
+            {"variable":"Water","type":"number","per":"cell","of":"level","max":9}
+            {"variable":"Days","type":"whole","of":"level"}
+            {"name":"cells","box":"every-cell","then":"more"}
+            {"name":"more","box":"increase:Water","set":{"by":1}}
+            {"name":"beat","box":"beat","then":"count"}
+            {"name":"days","box":"get:Days"}
+            {"name":"next","box":"plus","from":{"a":"days"},"set":{"b":1}}
+            {"name":"count","box":"set:Days","from":{"to":"next"}}
+            """);
+        foreach (var name in new[] { "one", "two" })
+        {
+            _host.Do($$"""{"op":"create_box","name":"{{name}}","min":[0,0,0],"max":[1,1,1]}""");
+            _host.Do($$"""{"op":"add_script","script":"rain","objects":["{{name}}"]}""");
+        }
+
+        var text = Call("script-values").Message;
+        Assert.Contains("2 shared values.", text);
+        Assert.Contains("Water: number in every cell of ground", text);
+        Assert.Contains("at most 9, brought by a script", text);
+        Assert.Contains("scripts/rain.script adds: one, two", text);
+        Assert.Contains("scripts/rain.script reads, sets: one, two", text);
+        Assert.Contains("grid ground: 4 x 1 x 4 cells of 1 m", text);
+        var data = Do("script-values", new { name = "days" });
+        Assert.Equal(2, Assert.Single(data.GetProperty("values").EnumerateArray()).GetProperty("users").GetArrayLength());
+
+        _host.Packet.GetSingleton<Fluint.Layer.Machines.ILevelRunner>().RunTo(_host.Level, 0.35);
+        Assert.Contains("Days: whole, starts with 0, brought by a script, now 3", Call("script-values").Message);
+        Assert.Contains("something in 16 cells", Call("script-values").Message);
     }
 }

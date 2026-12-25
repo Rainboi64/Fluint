@@ -315,6 +315,50 @@ public sealed class ScriptObjects(LevelWorkspace? workspace = null, IScriptRunne
     }
 }
 
+[Command("script-values", "Lists the values that scripts share by name in the open level, with every script that reads, sets or adds to each of them. Those that several scripts have are where they meet. " +
+                          "Also says what does not fit together, and while the level plays what they are now. set_value, set_grid and remove_value of level-edit change them; an object's own variables are in script-objects.", Access = CommandAccess.Read)]
+public sealed class ScriptValues(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null, ILevelScripts? scripts = null) : ScriptCommand<ScriptValues.Arguments>(workspace, runner, player)
+{
+    protected override CommandResult Execute(Arguments arguments)
+    {
+        var level = scripts ?? throw Missing(nameof(ILevelScripts));
+        var grids = level.GridsOf(Level);
+        var values = level.ValuesOf(Level).Where(value => value.Value.Name.Contains(arguments.Name, StringComparison.OrdinalIgnoreCase)).ToList();
+        var text = new StringBuilder($"{values.Count} shared values.");
+        foreach (var report in values)
+        {
+            var value = report.Value;
+            text.Append($"\n{value.Name}: {value.Type}{(value.Grid.Length == 0 ? "" : $" in every cell of {value.Grid}")}");
+            text.Append(value.Default == null ? "" : $", starts with {value.Default}").Append(value.Min is { } min ? FormattableString.Invariant($", at least {min}") : "").Append(value.Max is { } max ? FormattableString.Invariant($", at most {max}") : "");
+            text.Append(report.IsInLevel ? "" : ", brought by a script").Append(report.Now == null ? "" : $", now {report.Now}").Append(report.Cells == 0 ? "" : $", something in {report.Cells} cells");
+            foreach (var who in report.Users.GroupBy(user => (user.Script, user.Reads, user.Sets, user.Adds)))
+            {
+                var names = who.Select(user => user.Name).Distinct().ToList();
+                string[] does = [.. new[] { who.Key.Reads ? "reads" : "", who.Key.Sets ? "sets" : "", who.Key.Adds ? "adds" : "" }.Where(word => word.Length > 0)];
+                text.Append($"\n  {who.Key.Script} {(does.Length == 0 ? "names it only" : string.Join(", ", does))}: {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" and {names.Count - 5} more" : "")}");
+            }
+
+            foreach (var problem in report.Problems)
+            {
+                text.Append("\n  ").Append(TextOf(problem));
+            }
+        }
+
+        foreach (var grid in grids)
+        {
+            text.Append(FormattableString.Invariant($"\ngrid {grid.Name}: {grid.East} x {grid.Up} x {grid.South} cells of {grid.Cell} m from {grid.At.X}, {grid.At.Y}, {grid.At.Z}"));
+        }
+
+        return Answer(new { Values = values, Grids = grids }, text.ToString());
+    }
+
+    public sealed class Arguments
+    {
+        [Parameter("Only those with this in their name.")]
+        public string Name { get; init; } = "";
+    }
+}
+
 [Command("script-tell", "Says something to scripts, as the box \"tell\" does: their event \"told\" happens. While the level plays, the scripts on its objects hear it, and so do those that script-start has started.", Access = CommandAccess.Write)]
 public sealed class ScriptTell(LevelWorkspace? workspace = null, IScriptRunner? runner = null, IFlowPlayer? player = null, ILevelScripts? scripts = null) : ScriptCommand<ScriptTell.Arguments>(workspace, runner, player)
 {
