@@ -43,14 +43,17 @@ public sealed class CombineTool(ILocalizationManager? texts = null) : IMapTool, 
     public const string ToolId = "combine";
 
     // More lines than this say no more about what was there, and each costs time in every view.
-    private const int MostLines = 600;
+    private const int MostLines = 2000;
+
+    // The cosine of the angle between two faces that look like one round surface.
+    private const double Round = 0.94;
 
     // What is combined, in the order of the selection. Empty while there are fewer than two blocks.
     private IReadOnlyList<StableId> _objects = [];
 
     // What was selected before, which can be a group with all of them.
     private LevelSelection _selected = LevelSelection.Empty;
-    private List<(Vector3 From, Vector3 To)> _lines = [];
+    private List<OldLine> _lines = [];
 
     // Asked for before, because some of them are not there while the result is shown.
     private Dictionary<StableId, string> _names = [];
@@ -70,7 +73,8 @@ public sealed class CombineTool(ILocalizationManager? texts = null) : IMapTool, 
 
     public PanelIcon Icon => Icons.Combine;
 
-    public Key Shortcut => Key.U;
+    /// <summary>It has two keys at once, see <see cref="MapKeys.Combine" />.</summary>
+    public Key Shortcut => Key.Unknown;
 
     public int Order => 15;
 
@@ -248,16 +252,27 @@ public sealed class CombineTool(ILocalizationManager? texts = null) : IMapTool, 
         return true;
     }
 
-    private static List<(Vector3 From, Vector3 To)> LinesOf(LevelDocument document, IEnumerable<StableId> ids)
+    private static List<OldLine> LinesOf(LevelDocument document, IEnumerable<StableId> ids)
     {
-        var lines = new List<(Vector3 From, Vector3 To)>();
+        var lines = new List<OldLine>();
         foreach (var piece in SolidsOf(document, ids).SelectMany(entity => document.PiecesOf(entity)).Where(piece => !piece.IsPoint))
         {
             var solid = piece.Solid!;
-            lines.AddRange(solid.Topology.Edges.Select(edge => (piece.Pose.ToWorld(solid.Position(edge.A)).ToVector3(), piece.Pose.ToWorld(solid.Position(edge.B)).ToVector3())));
+            var normals = solid.Faces.ToDictionary(face => face.Id, solid.Normal);
+            foreach (var half in solid.Topology.HalfEdges.Where(half => half.Twin < 0 || half.From < half.To))
+            {
+                var normal = normals[half.FaceId];
+                var other = half.Twin < 0 ? -normal : normals[solid.Topology.HalfEdges[half.Twin].FaceId];
+                if (half.Twin < 0 || solid.Topology.HalfEdges[half.Twin].FaceId != half.FaceId)
+                {
+                    lines.Add(new OldLine(piece.Pose.ToWorld(solid.Position(half.From)).ToVector3(), piece.Pose.ToWorld(solid.Position(half.To)).ToVector3(),
+                        piece.Pose.DirectionToWorld(normal).ToVector3(), piece.Pose.DirectionToWorld(other).ToVector3(), Double3.Dot(normal, other) < Round));
+                }
+            }
         }
 
-        return lines.Count <= MostLines ? lines : [.. lines.OrderByDescending(line => (line.To - line.From).LengthSquared()).Take(MostLines)];
+        return lines.Count <= MostLines ? lines
+            : [.. lines.OrderByDescending(line => line.IsSharp).ThenByDescending(line => (line.To - line.From).LengthSquared()).Take(MostLines)];
     }
 
     // Somebody else has done something. If it was to these blocks, their version stays.
@@ -433,9 +448,15 @@ public sealed class CombineTool(ILocalizationManager? texts = null) : IMapTool, 
 
         // What was there, thin, so that it can be seen what is gone.
         CanvasColor color = (CanvasColor)ThemeColor.Pending with { Opacity = 0.45f };
-        foreach (var (from, to) in _lines)
+        var view = painter.View;
+        foreach (var line in _lines)
         {
-            painter.Line(from, to, color, 1);
+            // Of something round only the rim, where one of the two faces looks away.
+            var look = view.IsFlat ? view.Forward : line.From - view.Camera.Position;
+            if (line.IsSharp || Vector3.Dot(line.Normal, look) > 0 != Vector3.Dot(line.Other, look) > 0)
+            {
+                painter.Line(line.From, line.To, color, 1);
+            }
         }
 
         if (painter.View.Id == _view)
@@ -503,4 +524,7 @@ public sealed class CombineTool(ILocalizationManager? texts = null) : IMapTool, 
     {
         return null;
     }
+
+    /// <summary>An edge of a block as it was, with the directions of its two faces.</summary>
+    private readonly record struct OldLine(Vector3 From, Vector3 To, Vector3 Normal, Vector3 Other, bool IsSharp);
 }

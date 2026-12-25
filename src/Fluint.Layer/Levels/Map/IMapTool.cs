@@ -68,7 +68,7 @@ public interface IMapTool : IModule
 
     /// <summary>
     ///     The key that chooses it, until the person sets another one: the key binding is called <c>map.tool.</c> and then
-    ///     <see cref="Id" />.
+    ///     <see cref="Id" />. <see cref="Key.Unknown" /> for none.
     /// </summary>
     Key Shortcut
     {

@@ -92,6 +92,12 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machine
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machines --engines 1 --lamps 4
 ```
 
+[Combining blocks](../../docs/articles/combine.md): how long holes, join, overlap and subtract take, each the middle of several times:
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --solids --times-each 15
+```
+
 [Loose things](../../docs/articles/loose-things.md): how long a step takes with blocks that fall into a heap. `--beside` is a file with operations for something that runs next to them, with `--project` a folder that has its scripts. With `--made`, a script makes the blocks when the level begins, and lets them fall:
 
 ```bash

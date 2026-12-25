@@ -86,8 +86,8 @@ public sealed class MapKeys
     public const string FlyForward = "map.fly.forward", FlyBack = "map.fly.back", FlyLeft = "map.fly.left", FlyRight = "map.fly.right",
         FlyUp = "map.fly.up", FlyDown = "map.fly.down";
 
-    /// <summary>One shape of several blocks. The tool that all three take has a key of its own.</summary>
-    public const string Join = "map.join", Overlap = "map.overlap", Subtract = "map.subtract";
+    /// <summary>One shape of several blocks: the tool, with what it did last, and the three things that it can do.</summary>
+    public const string Combine = "map.tool.combine", Join = "map.join", Overlap = "map.overlap", Subtract = "map.subtract";
 
     /// <summary>Done; and stop, put it back or throw it away.</summary>
     public const string Build = "map.build", Cancel = "map.cancel";
@@ -108,7 +108,7 @@ public sealed class MapKeys
         (NextWorkspace, [Key.LeftControl, Key.D9], []),
         // No keys, but a person can give them some.
         (NewPrefab, [], []), (SaveAsPrefab, [], []), (Back, [], []), (MakePrefab, [], []), (OpenPrefab, [], []), (DetachCopy, [], []),
-        (MakePlain, [], []), (Join, [], []), (Overlap, [], []), (Subtract, [], []),
+        (MakePlain, [], []), (Combine, [Key.LeftControl, Key.J], []), (Join, [], []), (Overlap, [], []), (Subtract, [], []),
         (Undo, [Key.LeftControl, Key.Z], []), (Redo, [Key.LeftControl, Key.LeftShift, Key.Z], [Key.LeftControl, Key.Y]),
         (Duplicate, [Key.LeftControl, Key.D], [Key.LeftShift, Key.D]), (Delete, [Key.Delete], [Key.X]),
         (SelectAll, [Key.LeftControl, Key.A], []), (SelectNothing, [Key.Escape], []),
@@ -166,7 +166,7 @@ public sealed class MapKeys
     public void DefineTools(IEnumerable<IMapTool> tools)
     {
         Define(tools.Where(tool => !_actions.ContainsKey(ToolAction(tool.Id)))
-            .Select(tool => (ToolAction(tool.Id), (Key[])[tool.Shortcut], (Key[])[])).ToList());
+            .Select(tool => (ToolAction(tool.Id), tool.Shortcut == Key.Unknown ? [] : (Key[])[tool.Shortcut], (Key[])[])).ToList());
     }
 
     /// <summary>Whether the keys of an action went down in this frame.</summary>

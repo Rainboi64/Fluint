@@ -11,6 +11,7 @@ using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Map;
 using Fluint.Layer.Mathematics;
 using Fluint.Levels.Tests;
+using Fluint.Machines.Editor;
 using Xunit;
 
 namespace Fluint.Editor.Map.Tests;
@@ -75,7 +76,7 @@ public class CombineToolTests
         using var map = Two();
         var steps = map.Session.History.Undo.Count;
         map.MoveTo(LevelView.Top, V(0, 0, 3));
-        map.Press(Key.U);
+        map.Press(Key.LeftSuper, Key.J);
         Assert.Equal(["a", "far"], Names(map));
         Assert.Equal(Joined, Volume(map, "a"), 1e-4);
         Assert.NotNull(map.Session.History.Transaction);
@@ -91,12 +92,30 @@ public class CombineToolTests
         Assert.Equal(["a", "b", "far"], Names(map));
     }
 
+    /// <summary>J alone is the tool Joint.</summary>
+    [Fact]
+    public void CommandAndJIsNotTheKeyOfJoints()
+    {
+        using var map = new MapDriver(tools: [new SelectTool(), new JointTool(), new CombineTool()]);
+        map.Press(Key.LeftSuper, Key.J);
+        Assert.Equal("combine", map.Map.State.Tool);
+        map.Press(Key.Escape);
+        map.Press(Key.LeftControl, Key.J);
+        Assert.Equal("combine", map.Map.State.Tool);
+        map.Press(Key.Escape);
+        map.Press(Key.U);
+        Assert.Equal("select", map.Map.State.Tool);
+        map.Press(Key.J);
+        Assert.Equal("joint", map.Map.State.Tool);
+        Assert.EndsWith("+J", map.Map.Keys.NameOf(MapKeys.Combine));
+    }
+
     [Fact]
     public void ScrollingGoesThroughAllThatCanBeMade()
     {
         using var map = Two();
         map.MoveTo(LevelView.Top, V(0, 0, 3));
-        map.Press(Key.U);
+        map.Press(Key.LeftSuper, Key.J);
         map.Wheel(1);
         Assert.Equal(Shared, Volume(map, "a"), 1e-4);
         map.Wheel(1);
@@ -120,7 +139,7 @@ public class CombineToolTests
         using var map = Two();
         var steps = map.Session.History.Undo.Count;
         map.MoveTo(LevelView.Top, V(0, 0, 3));
-        map.Press(Key.U);
+        map.Press(Key.LeftSuper, Key.J);
         map.Wheel(1);
         if (withMouse)
         {
@@ -142,7 +161,7 @@ public class CombineToolTests
     {
         using var map = Two();
         var steps = map.Session.History.Undo.Count;
-        map.Press(Key.U);
+        map.Press(Key.LeftSuper, Key.J);
         map.Map.State.Tool = "block";
         map.Frame();
         map.Map.State.Tool = "select";
@@ -155,7 +174,7 @@ public class CombineToolTests
     {
         using var map = Two(false);
         map.Session.Selection = LevelSelection.Empty;
-        map.Press(Key.U);
+        map.Press(Key.LeftSuper, Key.J);
         map.Click(LevelView.Top, V(0.5f, 2, 1));
         Assert.Null(map.Session.History.Transaction);
         Assert.Equal(["a"], map.Selected());
@@ -171,7 +190,7 @@ public class CombineToolTests
         using var map = Two();
         map.Box("c", V(2, 0, 1), V(4, 2, 3));
         Select(map, "a", "b");
-        map.Press(Key.U);
+        map.Press(Key.LeftSuper, Key.J);
         map.Click(LevelView.Top, V(3.5f, 2, 2.5f), Key.LeftShift);
         Assert.Equal(["a", "far"], Names(map));
         Assert.Equal(18, Volume(map, "a"), 1e-4);
@@ -189,7 +208,7 @@ public class CombineToolTests
         Select(map, "a", "far");
         var steps = map.Session.History.Undo.Count;
         map.MoveTo(LevelView.Top, V(0, 0, 3));
-        map.Press(Key.U);
+        map.Press(Key.LeftSuper, Key.J);
         Assert.Contains("far does not touch a", map.Map.Message.Text);
         map.Press(Key.Enter);
         map.Frame();
@@ -206,7 +225,7 @@ public class CombineToolTests
     {
         using var map = Two();
         map.MoveTo(LevelView.Perspective, V(0, 0, 3));
-        map.Press(Key.U);
+        map.Press(Key.LeftSuper, Key.J);
         var before = map.Session.Cameras["2"];
         map.Input.Press(MouseButton.Right);
         map.Frame();
@@ -267,7 +286,7 @@ public class CombineToolTests
     public void SomebodyElseMayGoOnMeanwhile()
     {
         using var map = Two();
-        map.Press(Key.U);
+        map.Press(Key.LeftSuper, Key.J);
         var other = map.Document.OpenSession("somebody", LevelUserKind.Agent);
         map.Box("new", V(-4, 0, 2), V(-3, 1, 3), other);
         map.Frame(2);
