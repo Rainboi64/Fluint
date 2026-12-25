@@ -90,8 +90,14 @@ internal static class Placing
                 return null;
             }
 
+            if (!view.IsFlat && view.TryToScreen(center, out var seen))
+            {
+                // Seen flat, the plane of a circle goes far away within a few points. The line stays about as long as it looks.
+                far = Math.Min(far, 2 * Vector2.Distance(seen, pointer) * view.MetresPerPoint(center));
+            }
+
             var snapped = step > 0 && reading.Kind == DimensionKind.Angle ? Math.Max(MathF.Round(far / step) * step, step) : far;
-            return (on - center) / far * snapped;
+            return Vector3.Normalize(on - center) * snapped;
         }
 
         var way = (reading.LineTo - reading.LineFrom).Normalized().ToVector3();

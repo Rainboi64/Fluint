@@ -44,7 +44,7 @@ internal static class Texts
         return reading.Kind switch
         {
             DimensionKind.Angle => $"{number}°",
-            DimensionKind.Circle => reading.IsRadius ? $"R {number}" : $"⌀ {number}",
+            DimensionKind.Circle => reading.IsRadius ? $"R {number}" : $"Ø {number}",
             _ => number
         };
     }

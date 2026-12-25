@@ -67,8 +67,13 @@ public sealed class LevelMeasure(LevelWorkspace? workspace = null, IDimensions? 
         level.Registry.TryGet<Dimension>(entity, out var dimension);
         var reading = measuring.Read(level, dimension);
         var (from, to) = (NameOf(dimension.From), NameOf(dimension.To));
-        var text = TextOf(reading) + (from == null && to == null ? "" : from == to || to == null ? $", {from}" : $", {from ?? "a place"} to {to}");
+        var text = TextOf(reading) + (from == null && to == null ? "" : from == to || dimension.To.Thing.IsNone ? $", {from}" : $", {from ?? WithoutName(dimension.From)} to {to ?? WithoutName(dimension.To)}");
         return new Measured(level.NameOf(entity), reading.Kind, reading.Value, text, from, to);
+
+        static string WithoutName(in DimensionEnd end)
+        {
+            return end.Thing.IsNone ? "a place" : "something that is gone";
+        }
 
         string? NameOf(in DimensionEnd end)
         {
@@ -80,7 +85,7 @@ public sealed class LevelMeasure(LevelWorkspace? workspace = null, IDimensions? 
     {
         if (reading.Value is not { } value)
         {
-            return "what it measured is gone";
+            return "lost";
         }
 
         var number = value.ToString("0.#####", CultureInfo.InvariantCulture);

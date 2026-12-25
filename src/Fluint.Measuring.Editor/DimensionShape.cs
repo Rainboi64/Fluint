@@ -41,6 +41,11 @@ internal sealed class DimensionShape
     /// <summary>How it looks in a view, or null when nothing of it is to be seen there.</summary>
     public static DimensionShape? Of(MapView view, DimensionReading reading, Func<string, float>? widthOf = null)
     {
+        if (IsFromTheSide(view, reading))
+        {
+            return null;
+        }
+
         var text = Texts.NumberOf(reading);
         var shape = new DimensionShape { _text = text, _textWidth = widthOf?.Invoke(text) ?? text.Length * 7 };
         var isSeen = reading.Kind switch
@@ -50,6 +55,23 @@ internal sealed class DimensionShape
             _ => shape.Straight(view, reading)
         };
         return isSeen ? shape : null;
+    }
+
+    // As in a drawing: a flat view shows what is drawn in its plane. From its thin side a dimension only lies over what it measures.
+    private static bool IsFromTheSide(MapView view, DimensionReading reading)
+    {
+        if (!view.IsFlat)
+        {
+            return false;
+        }
+
+        var normal = reading.Kind switch
+        {
+            DimensionKind.Circle => reading.Axis,
+            DimensionKind.Angle when !reading.IsLost => Double3.Cross(reading.LineFrom - reading.Center, reading.LineTo - reading.Center),
+            _ => Double3.Cross(reading.LineTo - reading.LineFrom, (reading.LineFrom + reading.LineTo) * 0.5 - reading.Middle)
+        };
+        return normal.Length > 1e-6 && Math.Abs(Vector3.Dot(normal.Normalized().ToVector3(), view.Forward)) < 0.01f;
     }
 
     private bool Straight(MapView view, DimensionReading reading)
@@ -111,11 +133,12 @@ internal sealed class DimensionShape
         _lines.Add((start, end, 1, true));
     }
 
-    // From left to right, and from the bottom to the top.
+    // From left to right, and what is about upright from the bottom to the top.
     private static float Upright(Vector2 way)
     {
         var angle = MathF.Atan2(way.Y, way.X);
-        return angle > 1.569f ? angle - MathF.PI : angle < -1.5725f ? angle + MathF.PI : angle;
+        const float steepest = 75 * MathF.PI / 180;
+        return angle > steepest ? angle - MathF.PI : angle <= steepest - MathF.PI ? angle + MathF.PI : angle;
     }
 
     private void Extension(MapView view, Double3 from, Double3 to)
