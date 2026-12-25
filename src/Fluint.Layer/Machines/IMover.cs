@@ -38,6 +38,15 @@ public interface IMover
     /// <returns>Why time cannot go on, as a sentence, or null.</returns>
     string? Step(LevelDocument document, long step);
 
+    /// <summary>
+    ///     Called when every mover has made this step. Whoever has waited for what the others do in it, such as parts that loose things push, ends it here.
+    /// </summary>
+    /// <returns>As <see cref="Step" />.</returns>
+    string? Finish(LevelDocument document, long step)
+    {
+        return null;
+    }
+
     /// <summary>Called after some steps, before anybody looks: writes what else others want to know, such as <see cref="LevelMotion.Joints" />.</summary>
     void Show(LevelDocument document);
 

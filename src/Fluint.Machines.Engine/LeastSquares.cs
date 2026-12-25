@@ -132,7 +132,14 @@ internal static class LeastSquares
         return free;
     }
 
-    private static int Triangle(Span<double> a, int rows, int columns, Span<int> order, Span<double> factors)
+    /// <summary>Makes a triangle of the columns, the longest first.</summary>
+    /// <param name="a">Column after column. Gets the triangle, and below it the mirrors that <see cref="Reflect" /> takes.</param>
+    /// <param name="rows">How long a column is.</param>
+    /// <param name="columns">How many there are.</param>
+    /// <param name="order">Gets which column has become which.</param>
+    /// <param name="factors">Gets one number for each mirror.</param>
+    /// <returns>How many columns are independent.</returns>
+    public static int Triangle(Span<double> a, int rows, int columns, Span<int> order, Span<double> factors)
     {
         for (var j = 0; j < columns; j++)
         {
@@ -202,7 +209,7 @@ internal static class LeastSquares
         return -start / end;
     }
 
-    private static void Reflect(ReadOnlySpan<double> mirror, double factor, Span<double> column)
+    public static void Reflect(ReadOnlySpan<double> mirror, double factor, Span<double> column)
     {
         if (factor == 0)
         {

@@ -80,6 +80,20 @@ public sealed record SetJointRequest
         init;
     }
 
+    [Description("Friction in a hinge in N·m, in a slider in N: always the same against the movement, and what it takes to begin to move. It only matters where the machine feels its weight. 0 for none.")]
+    public float? Friction
+    {
+        get;
+        init;
+    }
+
+    [Description("Damping, which grows with the speed: N·m for each turn per minute, or N for each metre per second. It only matters where the machine feels its weight. 0 for none.")]
+    public float? Damping
+    {
+        get;
+        init;
+    }
+
     [Description("How many teeth the part's gear has.")]
     public int? Teeth
     {
@@ -120,7 +134,7 @@ public sealed class SetJoint : LevelOperation<SetJointRequest>
 {
     public override string Name => "set_joint";
 
-    public override string Description => "Changes a joint: its parts, its axis, its limits, the teeth of its gears or the wheels of its cable. arrange renames a joint and delete removes it, as with everything else.";
+    public override string Description => "Changes a joint: its parts, its axis, its limits, its friction, the teeth of its gears or the wheels of its cable. arrange renames a joint and delete removes it, as with everything else.";
 
     protected override void Execute(SetJointRequest request, IEditContext context)
     {
@@ -178,6 +192,11 @@ public sealed class SetJoint : LevelOperation<SetJointRequest>
         }
 
         SetLimits(request, context, entity, joint.Kind);
+        if (request.Friction != null || request.Damping != null)
+        {
+            JointParts.SetResistance(context, entity, joint.Kind, request.Friction, request.Damping);
+        }
+
         if (request.Teeth != null || request.OnTeeth != null || request.Inside != null)
         {
             if (!registry.TryGet<GearPair>(entity, out var gears))
@@ -248,19 +267,32 @@ public sealed record SetMotorRequest
         get;
         init;
     }
+
+    [Description("The most that the motor can give: the turning force in N·m for a hinge, the force in N for a slider. With it the whole machine feels its weight, and the motor becomes slower or stands still when it has too much to do. 0 is as much as it takes, so that it always keeps its speed. Left out, it stays as it is.")]
+    public float? Strongest
+    {
+        get;
+        init;
+    }
 }
 
 public sealed class SetMotor : LevelOperation<SetMotorRequest>
 {
     public override string Name => "set_motor";
 
-    public override string Description => "Gives a hinge or a slider a motor, changes its speed or takes it away. A machine that is running goes on with the new speed.";
+    public override string Description => "Gives a hinge or a slider a motor, changes its speed or how strong it is, or takes it away. A machine that is running goes on with the new speed.";
 
     protected override void Execute(SetMotorRequest request, IEditContext context)
     {
         var entity = context.FindJoint(request.Joint);
         context.Document.Registry.TryGet<Joint>(entity, out var joint);
-        if (request.Speed is not { } speed)
+        var hasMotor = context.Document.Registry.TryGet<Motor>(entity, out var before);
+        if (request.Strongest != null && request.Speed == null && !hasMotor)
+        {
+            throw new LevelEditException("missing_parameter", $"{context.Document.NameOf(entity)} has no motor yet, so it needs speed too.", "For example speed: 30.");
+        }
+
+        if ((request.Speed ?? (request.Strongest != null ? before.Speed : null)) is not { } speed)
         {
             context.Remove<Motor>(entity);
             return;
@@ -272,6 +304,6 @@ public sealed class SetMotor : LevelOperation<SetMotorRequest>
         }
 
         JointParts.CheckSpeed(speed);
-        context.Set(entity, new Motor(speed));
+        context.Set(entity, new Motor(speed, JointParts.CheckForce("strongest", request.Strongest ?? before.Strongest)));
     }
 }

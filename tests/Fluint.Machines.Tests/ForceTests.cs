@@ -1,0 +1,265 @@
+//
+// ForceTests.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Machines;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Fluint.Machines.Tests;
+
+/// <summary>Machines that feel their weight. Everything is compared with a formula from a textbook.</summary>
+public class ForceTests(ITestOutputHelper output)
+{
+    private const double Gravity = Mass.Gravity, Step = LevelMotion.TimeStep;
+
+    // A block of MachineHost is a cube of 0.2 m of the usual matter.
+    private const double Side = 0.2;
+    private static readonly double Weight = Side * Side * Side * MaterialMatter.Usual.Density;
+
+    private static JointReading Read(MachineHost host, string joint)
+    {
+        return host.Machines.Read(host.Level, host.Id(joint));
+    }
+
+    private static void Hinge(MachineHost host, string name, string part, double x, double y, string more = "", string? on = null)
+    {
+        host.Joint("hinge", name, part, on, FormattableString.Invariant($"\"at\": [{x}, {y}, 0], \"axis\": [0, 0, 1]") + (more.Length > 0 ? ", " + more : ""));
+    }
+
+    private static void Slider(MachineHost host, string name, string part, string axis, string more = "")
+    {
+        host.Joint("slider", name, part, null, $"\"axis\": {axis}" + (more.Length > 0 ? ", " + more : ""));
+    }
+
+    private static void Loosen(MachineHost host, params string[] names)
+    {
+        host.Do($$"""{"op": "set_loose", "objects": ["{{string.Join("\", \"", names)}}"]}""");
+    }
+
+    /// <summary>The time from one passage through the lowest point to the next but one.</summary>
+    private static double Period(MachineHost host, double lowest)
+    {
+        var times = new List<double>();
+        var before = host.Value("pin") - lowest;
+        for (var step = 1; times.Count < 11 && step < 6000; step++)
+        {
+            host.Runner.RunTo(host.Level, step * Step);
+            var now = host.Value("pin") - lowest;
+            if (before < 0 != now < 0)
+            {
+                times.Add((step - 1 + before / (before - now)) * Step);
+            }
+
+            before = now;
+        }
+
+        return (times[10] - times[0]) / 5;
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(90)]
+    [InlineData(160)]
+    public void APendulumSwingsAsLongAsTheFormulaSays(double degrees)
+    {
+        using var host = new MachineHost();
+        const double length = 1;
+        var angle = degrees * Math.PI / 180;
+        host.Block("bob", length * Math.Sin(angle), -length * Math.Cos(angle));
+        Hinge(host, "pin", "bob", 0, 0);
+        Loosen(host, "bob");
+        // The block stands upright and not along the rod, but a cube is as hard to turn in every direction.
+        var small = Math.Tau * Math.Sqrt((length * length + Side * Side / 6) / (Gravity * length));
+        // The complete elliptic integral, by the mean of Gauss.
+        var (a, b) = (1.0, Math.Cos(angle / 2));
+        while (Math.Abs(a - b) > 1e-14)
+        {
+            (a, b) = ((a + b) / 2, Math.Sqrt(a * b));
+        }
+
+        var measured = Period(host, -degrees);
+        output.WriteLine($"{degrees}°: {measured:0.0000000} s, formula {small / a:0.0000000} s");
+        Assert.Equal(small / a, measured, 2e-5);
+    }
+
+    [Fact]
+    public void ADoublePendulumKeepsItsEnergy()
+    {
+        using var host = new MachineHost();
+        host.Block("upper", 1, 0);
+        host.Block("lower", 1.8, 0);
+        Hinge(host, "pin", "upper", 0, 0);
+        Hinge(host, "elbow", "lower", 1, 0, on: "upper");
+        Loosen(host, "lower");
+        var (worst, swing) = (0.0, 0.0);
+        for (var time = 0.0; time <= 60; time += 0.25)
+        {
+            host.Runner.RunTo(host.Level, time);
+            var (pin, elbow) = (Read(host, "pin"), Read(host, "elbow"));
+            var (a, b) = (pin.Value!.Value * Math.PI / 180, (pin.Value!.Value + elbow.Value!.Value) * Math.PI / 180);
+            var (da, db) = (pin.Speed!.Value * Math.Tau / 60, (pin.Speed!.Value + elbow.Speed!.Value) * Math.Tau / 60);
+            var own = Side * Side / 6;
+            var kinetic = 0.5 * Weight * (da * da * (1 + own) + db * db * own + da * da + 0.64 * db * db + 2 * 0.8 * da * db * Math.Cos(a - b));
+            var height = Weight * Gravity * (2 * Math.Sin(a) + 0.8 * Math.Sin(b));
+            (worst, swing) = (Math.Max(worst, Math.Abs(kinetic + height)), Math.Max(swing, kinetic));
+        }
+
+        output.WriteLine($"Off by at most {worst:0.000000} J of {swing:0.0} J in 60 s.");
+        Assert.True(worst < swing * 1e-3, $"{worst} J of {swing} J");
+    }
+
+    [Fact]
+    public void AWeightOnACablePullsItsDrumAsFastAsTheInertiaSays()
+    {
+        using var host = new MachineHost();
+        host.Block("drum", 0, 5);
+        host.Block("weight", 0.1, 3);
+        Hinge(host, "axle", "drum", 0, 5);
+        Slider(host, "slide", "weight", "[0, 1, 0]");
+        host.Joint("cable", "rope", "drum", "weight", "\"at\": [0.1, 5, 0], \"on_at\": [0.1, 3.1, 0], \"tied\": \"on\"");
+        Loosen(host, "weight");
+        host.Runner.RunTo(host.Level, 1);
+        const double radius = 0.1;
+        var inertia = Weight * Side * Side / 6;
+        var falls = Weight * Gravity / (Weight + inertia / (radius * radius));
+        var rope = Read(host, "rope");
+        output.WriteLine($"{host.Value("slide")} m, formula {-falls / 2} m; rope {rope.LoadInNewtons} N");
+        // Places and materials have single precision.
+        Assert.Equal(-falls / 2, host.Value("slide"), 1e-5);
+        Assert.Equal(-falls, Read(host, "slide").Speed!.Value, 1e-5);
+        Assert.Equal(Weight * (Gravity - falls), rope.LoadInNewtons!.Value, 1e-4);
+        Assert.Equal(host.Value("slide"), -Math.Abs(host.Value("axle")) * Math.PI / 180 * radius, 1e-6);
+    }
+
+    [Fact]
+    public void AMotorStandsStillWhereTheLoadIsAsStrongAsItIs()
+    {
+        using var host = new MachineHost();
+        host.Block("arm", 0, -1);
+        // Half of what it takes to hold the arm out straight, so it comes to 30 degrees.
+        var half = Weight * Gravity / 2;
+        Hinge(host, "motor", "arm", 0, 0, FormattableString.Invariant($"\"speed\": 1, \"strongest\": {half}"));
+        host.Runner.RunTo(host.Level, 3);
+        Assert.Equal(1, Read(host, "motor").Speed!.Value, 1e-9);
+        // It needs a moment to get going.
+        Assert.Equal(18, host.Value("motor"), 0.1);
+        Assert.Equal(Weight * Gravity * Math.Sin(host.Value("motor") * Math.PI / 180), Read(host, "motor").MotorForce!.Value, 0.05);
+        host.Runner.RunTo(host.Level, 20);
+        var stalled = Read(host, "motor");
+        output.WriteLine($"It stands at {stalled.Value}°, gives {stalled.MotorForce} of {half} N·m, load {stalled.LoadInNewtons} N.");
+        Assert.Equal(30, stalled.Value!.Value, 0.15);
+        Assert.Equal(0, stalled.Speed!.Value, 1e-9);
+        Assert.Equal(half, stalled.MotorForce!.Value, 1e-3);
+        Assert.Equal(half, stalled.MostMotorForce!.Value, 1e-3);
+        Assert.Equal(Weight * Gravity, stalled.LoadInNewtons!.Value, 1e-3);
+        host.Runner.RunTo(host.Level, 60);
+        Assert.Equal(stalled.Value!.Value, host.Value("motor"), 1e-6);
+    }
+
+    [Theory]
+    [InlineData(10, 40)]
+    [InlineData(40, 10)]
+    public void GearsChangeTheForceByTheirTeeth(int teeth, int onTeeth)
+    {
+        using var host = new MachineHost();
+        host.Block("small", 0, 0);
+        host.Block("big", 1, 0);
+        host.Block("load", 2, 0);
+        Hinge(host, "motor", "small", 0, 0, "\"speed\": 0");
+        Hinge(host, "axle", "big", 1, 0);
+        host.Joint("fixed", "bolt", "load", "big", "");
+        host.Joint("gears", "teeth", "small", "big", $"\"teeth\": {teeth}, \"on_teeth\": {onTeeth}");
+        Loosen(host, "load");
+        host.Runner.RunTo(host.Level, 0.5);
+        var motor = Read(host, "motor");
+        output.WriteLine($"{motor.MotorForce} N·m, load of the teeth {Read(host, "teeth").LoadInNewtons} N");
+        Assert.Equal(0, host.Value("axle"), 1e-9);
+        Assert.Equal(Weight * Gravity * teeth / onTeeth, Math.Abs(motor.MotorForce!.Value), 1e-3);
+        // At the edge of the driven gear, whose radius is its part of the metre between them.
+        Assert.Equal(Weight * Gravity / (onTeeth / (double)(teeth + onTeeth)), Math.Abs(Read(host, "teeth").LoadInNewtons!.Value), 1e-2);
+        Assert.Equal(Weight * Gravity, Read(host, "bolt").LoadInNewtons!.Value, 1e-3);
+    }
+
+    [Fact]
+    public void TheForceOnACrankFollowsItsAngle()
+    {
+        const double radius = 0.3, rod = 1;
+        using var host = new MachineHost();
+        host.Block("crank", 0, 0);
+        host.Do("""[{"op": "create_box", "name": "rod", "min": [0.29, 0.4, 0.5], "max": [0.31, 0.5, 0.52]}]""");
+        var top = Math.Sqrt(rod * rod - radius * radius);
+        host.Block("piston", 0, top, 0);
+        Hinge(host, "motor", "crank", 0, 0, "\"speed\": 0.5");
+        Hinge(host, "pin", "rod", radius, 0, on: "crank");
+        Slider(host, "slide", "piston", "[0, 1, 0]");
+        Hinge(host, "wrist", "piston", 0, top, on: "rod");
+        Loosen(host, "piston");
+        var worst = 0.0;
+        for (var degrees = 9; degrees <= 360; degrees += 9)
+        {
+            host.Runner.RunTo(host.Level, degrees / 3.0);
+            var angle = degrees * Math.PI / 180;
+            var (sin, cos) = Math.SinCos(angle);
+            // How far the piston goes for each radian: the derivative of r sin + root(l² - r² cos²).
+            var arm = radius * cos + radius * radius * sin * cos / Math.Sqrt(rod * rod - radius * radius * cos * cos);
+            worst = Math.Max(worst, Math.Abs(Weight * Gravity * arm - Read(host, "motor").MotorForce!.Value));
+        }
+
+        output.WriteLine($"Off by at most {worst} N·m of {Weight * Gravity * radius}.");
+        // The rod weighs a little, and the piston has a little inertia.
+        Assert.True(worst < Weight * Gravity * radius * 0.01, $"{worst}");
+    }
+
+    [Fact]
+    public void FrictionHoldsAndDampingSlowsDown()
+    {
+        using var host = new MachineHost();
+        host.Block("stuck", 0, 0);
+        host.Block("sliding", 1, 0);
+        host.Block("oiled", 2, 0);
+        var force = Weight * Gravity;
+        Slider(host, "a", "stuck", "[0, 1, 0]", FormattableString.Invariant($"\"friction\": {force * 1.01}"));
+        Slider(host, "b", "sliding", "[0, 1, 0]", FormattableString.Invariant($"\"friction\": {force * 0.75}"));
+        Slider(host, "c", "oiled", "[0, 1, 0]", FormattableString.Invariant($"\"damping\": {force / 2}"));
+        Loosen(host, "stuck", "sliding", "oiled");
+        host.Runner.RunTo(host.Level, 2);
+        Assert.Equal(0, host.Value("a"), 1e-12);
+        Assert.Equal(-Gravity / 4 * 2, host.Value("b"), 1e-5);
+        Assert.Equal(-2, Read(host, "c").Speed!.Value, 1e-3);
+    }
+
+    [Fact]
+    public void WhatFallsStopsAtTheEndOfItsJoint()
+    {
+        using var host = new MachineHost();
+        host.Block("flap", 1, 0);
+        Hinge(host, "pin", "flap", 0, 0, "\"least\": -40");
+        Loosen(host, "flap");
+        host.Runner.RunTo(host.Level, 3);
+        var pin = Read(host, "pin");
+        Assert.Equal(-40, pin.Value!.Value, 1e-9);
+        Assert.Equal(0, pin.Speed!.Value, 1e-9);
+        Assert.Null(host.Motion.Message);
+        Assert.Null(pin.MotorForce);
+    }
+
+    [Fact]
+    public void AMotorWithoutALimitKeepsItsSpeedInAHeavyMachine()
+    {
+        using var host = new MachineHost();
+        host.Block("arm", 1, 0);
+        Hinge(host, "motor", "arm", 0, 0, "\"speed\": 7");
+        host.Block("bob", 1, -1);
+        Hinge(host, "pin", "bob", 1, 0, on: "arm");
+        Loosen(host, "bob");
+        host.Runner.RunTo(host.Level, 30);
+        Assert.Equal(7 * 360 / 2.0, host.Value("motor"), 9);
+        Assert.NotEqual(0, host.Value("pin"));
+        Assert.True(Read(host, "motor").MotorForce > 0 || Read(host, "motor").MotorForce < 0);
+    }
+}

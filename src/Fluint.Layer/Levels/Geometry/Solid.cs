@@ -345,6 +345,18 @@ public sealed class Solid : IEquatable<Solid>
         return LevelBounds.Around(Vertices.Select(vertex => vertex.Position));
     }
 
+    /// <summary>When it is nothing but a box along its own axes: that box. Otherwise null.</summary>
+    public LevelBounds? AsBox()
+    {
+        if (Vertices.Length != 8 || Bounds() is not { } box)
+        {
+            return null;
+        }
+
+        var corners = new HashSet<Vector3>(box.Corners());
+        return Vertices.All(vertex => corners.Remove(vertex.Position)) ? box : null;
+    }
+
     /// <summary>
     ///     The enclosed volume in cubic metres: positive when the faces look outwards, negative when they look
     ///     inwards. Only meaningful when the solid is closed.

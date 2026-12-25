@@ -156,7 +156,10 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
         var (unit, speed) = joint.Kind == JointKind.Slider ? (" m", "m/s") : ("°", "turns/min");
         var text = $"{joint.Name}: {joint.Kind.ToString().ToLowerInvariant()}, {joint.Part} on {joint.On ?? "the level"}";
         text += joint.Value is { } value ? string.Create(CultureInfo.InvariantCulture, $", at {value:0.######}{unit}, {joint.Speed:0.####} {speed}") : "";
-        return text + (joint.Motor is { } motor ? string.Create(CultureInfo.InvariantCulture, $", motor {motor:0.####} {speed}") : "");
+        text += joint.Motor is { } motor ? string.Create(CultureInfo.InvariantCulture, $", motor {motor:0.####} {speed}") : "";
+        text += joint.Strongest is { } strongest ? string.Create(CultureInfo.InvariantCulture, $" with at most {strongest:0.####} {joint.ForceUnit}") : "";
+        text += joint.MotorForce is { } force ? string.Create(CultureInfo.InvariantCulture, $", gives {force:0.####} {joint.ForceUnit}, most so far {joint.MostMotorForce:0.####} {joint.ForceUnit}") : "";
+        return text + (joint.LoadInNewtons is { } load ? string.Create(CultureInfo.InvariantCulture, $", load {load:0.####} N") : "");
     }
 
     protected static string TextOf(IReadOnlyList<PartOverlap> overlaps)
