@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <IsPackable>false</IsPackable>
+        <WithoutWindow>true</WithoutWindow>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="xunit" Version="2.9.3"/>
+        <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
+            <PrivateAssets>all</PrivateAssets>
+            <IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
+        </PackageReference>
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0"/>
+    </ItemGroup>
+    <!--
+        The parts of the page that are usual .NET. The programs in browser need the wasm-tools workload and are not in Fluint.sln, so
+        their files are compiled into the tests.
+    -->
+    <Import Project="..\..\browser\Modules.props"/>
+    <ItemGroup>
+        <Compile Include="..\..\browser\Fluint.Windowing.Browser\Slices.cs;..\..\browser\Fluint.Windowing.Browser\PageEvents.cs" Link="Page\%(Filename).cs"/>
+        <Compile Include="..\..\browser\Fluint.Browser\BuiltIn.cs;..\..\browser\Fluint.Browser\PageInstance.cs;..\..\browser\Fluint.Browser\Projects.cs;..\..\browser\Fluint.Browser\Run.cs" Link="Page\%(Filename).cs"/>
+        <Content Include="..\..\samples\scripts\drums.json;..\..\samples\scripts\*.script" Link="samples\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+    </ItemGroup>
+</Project>

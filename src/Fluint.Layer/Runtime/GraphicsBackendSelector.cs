@@ -46,12 +46,18 @@ public static class GraphicsBackendSelector
     /// <exception cref="ModuleException">The requested backend does not exist or cannot run here.</exception>
     public static string Select(ModuleManifest manifest, string requested, string relativeTo)
     {
+        return Select(manifest, requested, relativeTo, null);
+    }
+
+    /// <param name="loader">Knows the modules that are part of the program.</param>
+    internal static string Select(ModuleManifest manifest, string requested, string relativeTo, ModuleLoader loader)
+    {
         ArgumentNullException.ThrowIfNull(manifest);
 
         var candidates = new List<Candidate>();
         var families = new List<(string Assembly, string Family)>();
 
-        foreach (var (name, assembly) in LoadAssemblies(manifest, relativeTo))
+        foreach (var (name, assembly) in LoadAssemblies(manifest, relativeTo, loader))
         {
             if (assembly.GetCustomAttribute<GraphicsBackendAttribute>() is { } backend)
             {
@@ -113,7 +119,7 @@ public static class GraphicsBackendSelector
     }
 
     private static IEnumerable<(string Name, Assembly Assembly)> LoadAssemblies(ModuleManifest manifest,
-        string relativeTo)
+        string relativeTo, ModuleLoader loader)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -125,6 +131,12 @@ public static class GraphicsBackendSelector
             }
 
             var path = Path.GetFullPath(module.AssemblyPath.Replace('\\', Path.DirectorySeparatorChar), relativeTo);
+
+            if (loader?.BuiltIn(path) is { } builtIn)
+            {
+                yield return (builtIn.GetName().Name, builtIn);
+                continue;
+            }
 
             // Only the DLLs this is about are loaded here. Loading a module that can be swapped would add a second
             // copy of it that never goes away.

@@ -55,6 +55,12 @@ public static class ScenePicker
         return AtSpatial(objects, ray, view.Section, counts) is [var first, ..] ? first : null;
     }
 
+    /// <summary>The first surface that a ray meets, however one looks at it.</summary>
+    public static MapHit? First(MapScene scene, MapRay ray)
+    {
+        return AtSpatial(Visible(scene).Where(item => !item.IsMark), ray, null) is [var first, ..] ? first : null;
+    }
+
     /// <summary>What a hand can take under a point. See <see cref="IMapContext.PickMover" />.</summary>
     public static MapHit? Mover(MapScene scene, MapView view, Vector2 point)
     {

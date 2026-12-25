@@ -368,7 +368,7 @@ public sealed class MapKeys
         }
     }
 
-    private IEnumerable<Key[]> CombinationsOf(string action)
+    internal IEnumerable<Key[]> CombinationsOf(string action)
     {
         if (!_actions.TryGetValue(action, out var binding))
         {

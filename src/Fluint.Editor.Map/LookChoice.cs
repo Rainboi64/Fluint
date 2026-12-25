@@ -44,6 +44,13 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
     private readonly Dictionary<string, float> _words = [];
     private IReadOnlyList<ViewLookEntry>? _checked;
 
+    /// <summary>Whether nobody works in any view, whatever its look: all are only there to be looked at.</summary>
+    public bool OnlyShowsAll
+    {
+        get;
+        init;
+    }
+
     /// <summary>All there are, in the order of the list.</summary>
     public IReadOnlyList<ViewLookEntry> All => looks();
 
@@ -81,7 +88,7 @@ public sealed class LookChoice(MapController map, Func<IReadOnlyList<ViewLookEnt
     /// <summary>Whether a view shows a finished picture. See <see cref="IMapContext.IsFinished" />.</summary>
     public bool IsFinished(string view)
     {
-        return Shown(view)?.About.IsFinished == true;
+        return OnlyShowsAll || Shown(view)?.About.IsFinished == true;
     }
 
     /// <summary>Whether marks stand out in a view. See <see cref="IMapContext.HasClearMarks" />.</summary>

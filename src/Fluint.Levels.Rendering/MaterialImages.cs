@@ -9,21 +9,21 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Threading;
-using System.Threading.Tasks;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
+using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Levels.Rendering;
 
 /// <summary>The images that the files of materials name, read from the project.</summary>
 /// <param name="workspace">Keeps what was read.</param>
+/// <param name="background">Where it is read.</param>
 /// <param name="materials">Says which file. Null when no loaded module does: then no material has an image.</param>
 /// <param name="project">Where the files are.</param>
 /// <param name="reader">Turns them into pixels.</param>
-public sealed class MaterialImages(LevelWorkspace workspace, IMaterials? materials = null, IVirtualFileSystem? project = null, IImageReader? reader = null) : IMaterialImages, IDisposable
+public sealed class MaterialImages(LevelWorkspace workspace, IBackground background, IMaterials? materials = null, IVirtualFileSystem? project = null, IImageReader? reader = null) : IMaterialImages, IDisposable
 {
     /// <summary>The longer side in pixels. A wall on the screen rarely shows more, and one such image needs 16 MB.</summary>
     public const int Most = 2048;
@@ -149,13 +149,16 @@ public sealed class MaterialImages(LevelWorkspace workspace, IMaterials? materia
     public void Dispose()
     {
         // Reading runs code of this module, which can only be unloaded once it has ended.
-        Task[] reading;
+        IBackgroundWork[] reading;
         lock (Library.Gate)
         {
-            reading = [.. Library.Images.Values.Select(entry => entry.Reading).OfType<Task>()];
+            reading = [.. Library.Images.Values.Select(entry => entry.Reading).OfType<IBackgroundWork>()];
         }
 
-        Task.WaitAll(reading);
+        foreach (var work in reading)
+        {
+            work.Wait(TimeSpan.MaxValue);
+        }
     }
 
     private MaterialSurface? SurfaceOf(string material)
@@ -173,7 +176,7 @@ public sealed class MaterialImages(LevelWorkspace workspace, IMaterials? materia
     {
         while (true)
         {
-            Task? reading;
+            IBackgroundWork? reading;
             lock (Library.Gate)
             {
                 var known = Look(path, true);
@@ -184,7 +187,7 @@ public sealed class MaterialImages(LevelWorkspace workspace, IMaterials? materia
                 }
             }
 
-            reading.Wait();
+            reading.Wait(TimeSpan.MaxValue);
         }
     }
 
@@ -239,9 +242,18 @@ public sealed class MaterialImages(LevelWorkspace workspace, IMaterials? materia
             return; // Its turn comes: it still counts as not looked at.
         }
 
+        if (entry.File == null)
+        {
+            Show(entry, null, null); // It was missing and is there now, so nobody has to hear about it any more.
+        }
+
         entry.Seen = revision;
         var known = hasRoom ? "" : entry.Fingerprint;
-        entry.Reading = Task.Run(() => Read(path, entry, file, known));
+        entry.Reading = background.Start("Picture", () =>
+        {
+            Read(path, entry, file, known);
+            return false;
+        });
     }
 
     private (FileEntry? File, string? Problem) FileAt(string path)

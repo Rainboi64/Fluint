@@ -2,17 +2,70 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
     <title>Fluint</title>
+    <link rel="icon" href="data:,">
     <style>
-        html, body { margin: 0; height: 100%; background: #1b1b1f; overflow: hidden; }
-        #canvas { display: block; width: 100vw; height: 100vh; }
-        #note { position: fixed; inset: auto 0 24px; text-align: center; color: #b9b5c9; font: 13px system-ui; white-space: pre-wrap; }
+        :root { color-scheme: dark; --text: #e9e7f0; --muted: #a29eb2; --raised: #2a2932ee; --hover: #3a3846; --line: #45434f; --accent: #b9a7f2; }
+        html, body { margin: 0; height: 100%; background: #1b1b1f; color: var(--text); font: 13px system-ui; overflow: hidden; overscroll-behavior: none; }
+        [hidden] { display: none !important; }
+        #canvas { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+        [data-hand=can] #canvas { cursor: grab; }
+        [data-hand=holds] #canvas { cursor: grabbing; }
+        [data-hand=can] #cross { scale: 1.6; }
+        button, select { height: 28px; padding: 0 10px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
+        button:hover, select:hover { background: var(--hover); }
+        button:focus-visible, select:focus-visible { outline: 1px solid var(--accent); }
+        select { max-width: 190px; }
+        /* The editor has its own buttons at the top of a 3D view. They are not drawn here but would hear a click, so this lies over them. */
+        #bar { position: fixed; top: 6px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; min-width: 180px; justify-content: center; padding: 3px; border-radius: 6px; background: var(--raised); box-shadow: 0 1px 8px #0006; white-space: nowrap; }
+        #time { min-width: 48px; text-align: right; padding: 0 8px; color: var(--muted); font-variant-numeric: tabular-nums; }
+        .gap { width: 1px; height: 18px; margin: 0 4px; background: var(--line); }
+        #hint, #click { position: fixed; bottom: 12px; left: 0; right: 0; margin: auto; width: max-content; max-width: 90vw; box-sizing: border-box; white-space: pre-wrap; padding: 5px 10px; border-radius: 4px; background: #1b1b1fb0; color: var(--muted); text-align: center; pointer-events: none; }
+        #said { position: fixed; top: 52px; left: 0; right: 0; margin: auto; width: max-content; box-sizing: border-box; max-width: min(560px, 88vw); padding: 8px 12px; border-radius: 6px; background: var(--raised); white-space: pre-wrap; overflow-wrap: anywhere; }
+        #said.problem { box-shadow: inset 3px 0 #e0a458; }
+        #note { position: fixed; bottom: 48px; left: 0; right: 0; margin: auto; width: max-content; box-sizing: border-box; max-width: 80vw; padding: 6px 12px; border-radius: 6px; background: var(--raised); color: var(--text); white-space: pre-wrap; }
+        #cross { position: fixed; left: 50%; top: 50%; width: 15px; height: 15px; transform: translate(-50%, -50%); pointer-events: none; display: none;
+            background: linear-gradient(#fff, #fff) center / 15px 1.5px no-repeat, linear-gradient(#fff, #fff) center / 1.5px 15px no-repeat; filter: drop-shadow(0 0 1px #000); }
+        body.held #cross { display: block; }
+        #click { display: none; bottom: 44px; color: var(--text); }
+        body.wants:not(.held):not(.touch) #click { display: block; }
+        #drop { position: fixed; inset: 12px; display: none; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: 8px; background: #1b1b1fc0; pointer-events: none; }
+        body.dropping #drop { display: flex; }
+        #pad { position: fixed; left: 20px; bottom: 56px; display: none; grid-template-columns: repeat(3, 52px); gap: 6px; touch-action: none; user-select: none; -webkit-user-select: none; }
+        body.touch.walks #pad { display: grid; }
+        body.touch.walks #hint { display: none; }
+        #pad button { height: 52px; background: var(--raised); font-size: 18px; touch-action: none; }
+        #pad button:nth-child(1) { grid-column: 2; }
+        #pad button:nth-child(2) { grid-column: 1; }
+        @media (max-width: 720px) { #bar { flex-wrap: wrap; width: 94vw; } }
     </style>
 </head>
 <body>
-    <canvas id="canvas"></canvas>
+    <canvas id="canvas" tabindex="0"></canvas>
+    <div id="cross"></div>
+    <div id="bar">
+        <button id="play" hidden></button>
+        <button id="pause" hidden></button>
+        <button id="stop" hidden></button>
+        <span id="time" hidden></span>
+        <span class="gap"></span>
+        <button id="walk" hidden></button>
+        <button id="fly" hidden></button>
+        <button id="leave" hidden></button>
+        <button id="all" hidden></button>
+        <span class="gap"></span>
+        <select id="samples" aria-label="Samples"></select>
+        <select id="levels" aria-label="Levels" hidden></select>
+        <button id="open" hidden></button>
+        <input id="file" type="file" accept=".level,.zip" hidden>
+    </div>
+    <div id="said" role="status" hidden></div>
+    <div id="click"></div>
+    <div id="hint" hidden></div>
     <div id="note">Loading…</div>
+    <div id="drop"></div>
+    <div id="pad"><button data-key="KeyW">▲</button><button data-key="KeyA">◀</button><button data-key="KeyS">▼</button><button data-key="KeyD">▶</button></div>
     <script type="module" src="main.js"></script>
 </body>
 </html>

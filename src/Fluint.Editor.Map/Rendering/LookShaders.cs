@@ -495,7 +495,7 @@ internal static class LookShaders
             vec4 u_grid;  // where the grid begins (x, z), the size of a cell, number of the ground
             vec4 u_tile;  // first corner to the east and to the south, corners in a row, entries for each
             vec4 u_count; // cells to the east and to the south, number of the material
-            vec4 u_image; // width and height of an image in metres, or 0
+            vec4 u_image_size; // width and height of an image in metres, or 0
             vec4 u_tint;  // a colour instead of that of the material, when there is a 1 at the end
             #ifdef CUT
             vec4 u_cut;    // the plane at which the view is cut: its direction, and how far away it is
@@ -541,7 +541,7 @@ internal static class LookShaders
             v_color = vec4(u_tint.w > 0.5 ? u_tint.rgb : STRUCTURED_LOAD(u_looks, material * 2).rgb, 1.0);
             // Whole repeats make no difference, and far away there are many. A script does not repeat.
             vec2 first = u_grid.xy + u_tile.xy * u_grid.z;
-            v_uv = u_image.x > 0.0 ? at.xz / u_image.xy - floor(first / u_image.xy) : at.xz;
+            v_uv = u_image_size.x > 0.0 ? at.xz / u_image_size.xy - floor(first / u_image_size.xy) : at.xz;
             gl_Position = is_wanted(float(material), v_values.w) ? projection * seen : vec4(2.0, 2.0, 2.0, 1.0);
         }
         """;

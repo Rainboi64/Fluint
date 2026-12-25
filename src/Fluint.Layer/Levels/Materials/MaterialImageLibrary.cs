@@ -9,8 +9,8 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using System.Threading.Tasks;
 using Fluint.Layer.Graphics.API;
+using Fluint.Layer.Threading;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Layer.Levels.Materials;
@@ -69,7 +69,7 @@ public sealed class KnownImage
     public DateTime ReadAt;
 
     /// <summary>The work of reading the file, or null when nothing is being read.</summary>
-    public Task? Reading;
+    public IBackgroundWork? Reading;
 
     /// <summary>How many bytes the pixels will have that are being read.</summary>
     public long Reserved;

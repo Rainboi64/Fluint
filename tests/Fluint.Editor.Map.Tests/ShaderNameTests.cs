@@ -5,6 +5,7 @@
 //
 
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Fluint.Editor.Map.Rendering;
 using Xunit;
@@ -20,6 +21,9 @@ public partial class ShaderNameTests
     [GeneratedRegex(@"^\s*(?:mat4|vec[234]|float|int)\s+(?<name>\w+)", RegexOptions.Multiline)]
     private static partial Regex Fields();
 
+    [GeneratedRegex(@"TEXTURE(?:_\w+)?\([^,()]+, (?<name>\w+)\)")]
+    private static partial Regex Textures();
+
     /// <summary>A vertex and a pixel shader that have different constant buffers cannot be put together in WebGL when a value in both has the same name.</summary>
     [Fact]
     public void ValuesInDifferentSlots_HaveDifferentNames()
@@ -33,5 +37,15 @@ public partial class ShaderNameTests
         Assert.Contains("u_thing_eye", slots.Keys);
         Assert.Contains("u_eye", slots.Keys);
         Assert.Empty(slots.Where(pair => pair.Value.Count > 1).Select(pair => pair.Key));
+
+        // The same is true for a value and a texture. Their names are put into the text when a look is made, so they are only in the source.
+        var textures = Directory.GetFiles(Source(), "*.cs").SelectMany(file => Textures().Matches(File.ReadAllText(file))).Select(match => match.Groups["name"].Value).ToHashSet();
+        Assert.Contains("u_image", textures);
+        Assert.Empty(slots.Keys.Intersect(textures));
+    }
+
+    private static string Source([CallerFilePath] string file = "")
+    {
+        return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, "..", "..", "src", "Fluint.Editor.Map", "Rendering"));
     }
 }

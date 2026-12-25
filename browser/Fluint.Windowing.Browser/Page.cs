@@ -43,4 +43,12 @@ internal static partial class Page
     /// <summary>Gives the canvas this many pixels.</summary>
     [JSImport("resize", Module)]
     public static partial void Resize(int width, int height);
+
+    /// <summary>What was done with mouse, keys and fingers since the last time. See <see cref="PageEvents" />.</summary>
+    [JSImport("takeEvents", Module)]
+    public static partial double[] TakeEvents();
+
+    /// <summary>Hides the pointer and lets it stay where it is, or lets it go.</summary>
+    [JSImport("holdPointer", Module)]
+    public static partial void HoldPointer(bool isHeld);
 }

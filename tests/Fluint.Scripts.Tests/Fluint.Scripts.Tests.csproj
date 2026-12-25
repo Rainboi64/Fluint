@@ -40,6 +40,8 @@
         <ItemGroup>
             <Library Include="..\..\src\Fluint.Machines.Bodies\bin\$(Configuration)\net11.0\Bepu*.dll"/>
         </ItemGroup>
+        <!-- Also referenced above, so it is in the output already. -->
+        <Copy SourceFiles="$(OutDir)Fluint.Jobs.Base.dll" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
         <Copy SourceFiles="@(Library)" DestinationFolder="$(OutDir)base" SkipUnchangedFiles="true"/>
     </Target>
 </Project>

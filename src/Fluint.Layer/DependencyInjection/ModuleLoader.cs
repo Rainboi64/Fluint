@@ -28,6 +28,7 @@ public sealed class ModuleLoader
 {
     private static readonly Lazy<IReadOnlySet<string>> HostAssemblies = new(FindHostAssemblies);
 
+    private readonly HashSet<string> _builtIn = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, ModuleFile> _files = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _gate = new();
     private readonly Dictionary<string, LoadedModule> _loaded = new(StringComparer.OrdinalIgnoreCase);
@@ -75,7 +76,11 @@ public sealed class ModuleLoader
         {
             foreach (var path in paths)
             {
-                if (File.Exists(path) && ModuleFile.Read(path) is { } file)
+                if (_files.Values.FirstOrDefault(known => known.Path == path && IsBuiltIn(known)) is { } builtIn)
+                {
+                    found.Add(builtIn);
+                }
+                else if (File.Exists(path) && ModuleFile.Read(path) is { } file)
                 {
                     _files.TryAdd(file.Name, file);
                     found.Add(file);
@@ -84,6 +89,39 @@ public sealed class ModuleLoader
         }
 
         return found;
+    }
+
+    /// <summary>
+    ///     Takes a module that is part of the program and has no DLL in the modules folder, as in a page. From then on it is like one that was found there,
+    ///     only that it cannot be swapped.
+    /// </summary>
+    /// <returns>Where its DLL would be.</returns>
+    internal string Include(Assembly assembly)
+    {
+        lock (_gate)
+        {
+            var name = assembly.GetName().Name!;
+            var path = Path.Combine(_modulesFolder, name + ".dll");
+            _files.Add(name, ModuleFile.Of(assembly, path));
+            _loaded.Add(name, new LoadedModule(name, SwapLevel.RestartRequired, "it is part of the program", 0, assembly, null));
+            _paths.AddOrUpdate(assembly, path);
+            _builtIn.Add(name);
+            ComponentTypes.RegisterAssembly(assembly);
+            return path;
+        }
+    }
+
+    internal Assembly? BuiltIn(string path)
+    {
+        lock (_gate)
+        {
+            return Path.GetFileNameWithoutExtension(path) is var name && _builtIn.Contains(name) ? _loaded[name].Assembly : null;
+        }
+    }
+
+    private bool IsBuiltIn(ModuleFile file)
+    {
+        return _builtIn.Contains(file.Name);
     }
 
     /// <summary>Where a module was loaded from. <c>Assembly.Location</c> is empty for a DLL loaded from memory, and for all of them in a page.</summary>
