@@ -177,6 +177,7 @@ public sealed class DimensionTests : IDisposable
         Assert.Equal((false, true), (lost.IsFromLost, lost.IsToLost));
         Assert.True((lost.To - before.To).Length < 1e-4);
         Assert.True((lost.LineTo - before.LineTo).Length < 1e-4);
+        Assert.Contains("measure: lost, box to something that is gone", _host.List());
 
         _host.Editor.Undo(_host.Session);
         Is(3, _host.Read());

@@ -112,7 +112,7 @@ internal static class Lines
             var fits = length < 2 ? 0 : Vector2.Dot(shown / length, Vector2.Normalize(moved)) * Math.Min(length / 15, 1);
             if (Math.Abs(fits) > most)
             {
-                (best, most) = (way, Math.Abs(fits));
+                (best, most) = (fits < 0 ? -way : way, Math.Abs(fits));
             }
         }
 

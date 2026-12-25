@@ -271,8 +271,17 @@ public sealed class MeasureViewTests : IDisposable
         _map.Click(Top, new(-2, 0, -1));
         _map.MoveTo(Top, new(-2, 0, -2));
         _map.MoveTo(Top, new(-2, 0, -2.1f));
+        Assert.Null(_map.Map.Caught); // Not itself.
         _map.Press(Key.Escape);
         Assert.Single(All<Guide>());
+
+        // The way the mouse goes is more, also there.
+        _map.Host.Editor.Undo(_map.Session);
+        _map.Click(Top, new(-2, 0, -1));
+        _map.MoveTo(Top, new(-2, 0, -2));
+        _map.Press(Key.D3);
+        _map.Press(Key.Enter);
+        Assert.Equal(-4, Guide(out _).Position.Z, 4);
     }
 
     [Fact]

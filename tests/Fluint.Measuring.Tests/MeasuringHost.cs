@@ -5,6 +5,7 @@
 //
 
 using Fluint.Layer.DependencyInjection;
+using Fluint.Layer.Commands;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
@@ -115,6 +116,13 @@ internal sealed class MeasuringHost : IDisposable
     {
         Assert.True(Level.Registry.TryGet<Dimension>(Find(name), out var dimension));
         return dimension;
+    }
+
+    /// <summary>What the command level-measure says about the level.</summary>
+    public string List()
+    {
+        var command = Packet.GetInstances<ICommand>().Single(item => item.Descriptor.Name == "level-measure");
+        return command.Run(CommandBinder.FromTokens(command.Descriptor, [])).Message;
     }
 
     public DimensionReading Read(string name = "measure")

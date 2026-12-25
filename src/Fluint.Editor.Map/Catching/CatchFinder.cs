@@ -81,11 +81,19 @@ internal sealed class CatchFinder(MapScene scene, IEnumerable<SceneObject> near,
 
     public void Point(CatchKind kind, Vector3 at, StableId id, string? word = null)
     {
-        Take(new MapCatch(kind, at, at) { Id = id, Word = word });
+        if (!IsLeftOut(id))
+        {
+            Take(new MapCatch(kind, at, at) { Id = id, Word = word });
+        }
     }
 
     void ICatchCollector.Line(Vector3 from, Vector3 to, bool isEndless, StableId id, string? word)
     {
+        if (IsLeftOut(id))
+        {
+            return;
+        }
+
         if (isEndless && Vector3.Normalize(to - from) is var way && float.IsFinite(way.X))
         {
             // From the place that is nearest to the mouse. From far away a float would be out by centimetres.
@@ -98,6 +106,11 @@ internal sealed class CatchFinder(MapScene scene, IEnumerable<SceneObject> near,
 
     public void Plane(Vector3 point, Vector3 normal, StableId id, string? word = null)
     {
+        if (IsLeftOut(id))
+        {
+            return;
+        }
+
         if (view.IsFlat)
         {
             var way = Vector3.Cross(normal, view.Forward);
@@ -127,6 +140,12 @@ internal sealed class CatchFinder(MapScene scene, IEnumerable<SceneObject> near,
             var start = on + towards * (Vector3.Dot(point - on, normal) / away);
             ((ICatchCollector)this).Line(start, start + along, true, id, word);
         }
+    }
+
+    // What a hand is moving would catch itself wherever it is.
+    private bool IsLeftOut(StableId id)
+    {
+        return _except?.Contains(id) == true;
     }
 
     private bool Counts(SceneObject item)

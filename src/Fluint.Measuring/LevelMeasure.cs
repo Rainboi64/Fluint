@@ -67,12 +67,17 @@ public sealed class LevelMeasure(LevelWorkspace? workspace = null, IDimensions? 
         level.Registry.TryGet<Dimension>(entity, out var dimension);
         var reading = measuring.Read(level, dimension);
         var (from, to) = (NameOf(dimension.From), NameOf(dimension.To));
-        var text = TextOf(reading) + (from == null && to == null ? "" : from == to || dimension.To.Thing.IsNone ? $", {from}" : $", {from ?? WithoutName(dimension.From)} to {to ?? WithoutName(dimension.To)}");
+        var text = TextOf(reading) + (from == null && to == null ? "" : from == to || (dimension.To.Thing.IsNone && !IsGone(dimension.To)) ? $", {from}" : $", {from ?? WithoutName(dimension.From)} to {to ?? WithoutName(dimension.To)}");
         return new Measured(level.NameOf(entity), reading.Kind, reading.Value, text, from, to);
 
         static string WithoutName(in DimensionEnd end)
         {
-            return end.Thing.IsNone ? "a place" : "something that is gone";
+            return IsGone(end) ? "something that is gone" : "a place";
+        }
+
+        static bool IsGone(in DimensionEnd end)
+        {
+            return end.Spot == MeasuredSpot.Lost || !end.Thing.IsNone;
         }
 
         string? NameOf(in DimensionEnd end)
