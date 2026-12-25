@@ -27,7 +27,7 @@ namespace Fluint.Machines.Bodies;
 ///     first step, a changed wall and a replaced module all do the same. One thread calculates it, because the result of the library depends on how many there
 ///     are, and a level should not fall down differently on a computer with more cores.
 /// </remarks>
-internal sealed class World : IDisposable
+internal sealed partial class World : IDisposable
 {
     // Each step is calculated in four parts, with one round each. That holds a stack better than one part with four rounds.
     private const int Rounds = 1, Substeps = 4;
@@ -80,6 +80,9 @@ internal sealed class World : IDisposable
         public RigidPose Place;
 
         public int InPlace;
+
+        /// <summary>By ground, whether it is above it, and how high that was under it when it was last looked at.</summary>
+        public (bool IsAbove, float Height)[] Under = [];
     }
 
     private sealed record Driven(MovingPart Part, BodyHandle Handle, Double3 Middle)
@@ -87,7 +90,8 @@ internal sealed class World : IDisposable
         public bool WasMoving;
     }
 
-    public World(LevelMotion motion, LoosePlan plan, ConvexParts forms, ISolidTriangulator? triangulator, Func<string, MaterialMatter> matterOf, Func<Entity, StableId> idOf)
+    public World(LevelMotion motion, LoosePlan plan, ConvexParts forms, ISolidTriangulator? triangulator, Func<string, MaterialMatter> matterOf, Func<Entity, StableId> idOf,
+        Func<Entity, HeightField?> surfaceOf)
     {
         (_forms, _matterOf, _triangulator, _motion) = (forms, matterOf, triangulator, motion);
         _simulation = Simulation.Create(_pool, new Contacts(_book), new Falling(), new SolveDescription(Rounds, Substeps));
@@ -125,6 +129,14 @@ internal sealed class World : IDisposable
                 AddLoose(parts[thing.Id], thing);
             }
 
+            _surfaceOf = surfaceOf;
+            foreach (var (id, entity, material) in plan.Grounds)
+            {
+                _grounds.Add(new Ground(id, entity, matterOf(material)));
+                lowest = Math.Min(lowest, surfaceOf(entity)?.Bounds.Min.Y ?? 0);
+            }
+
+            FollowGrounds(true);
             _lowest = lowest - Bottomless;
         }
         catch
@@ -430,6 +442,7 @@ internal sealed class World : IDisposable
     public void Step()
     {
         MoveDriven();
+        FollowGrounds(false);
         _book.IsNoticing = _motion.AreTouchesWanted;
         _simulation.Timestep((float)LevelMotion.TimeStep);
         _book.Bounce();

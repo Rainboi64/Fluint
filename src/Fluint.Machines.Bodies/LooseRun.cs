@@ -128,7 +128,7 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
                 }
 
                 return matter;
-            }, document.IdOf);
+            }, document.IdOf, document.Values.SurfaceOf);
             if (_held is { } held)
             {
                 _world.Hold(held.Part, held.AtRest, held.Target);

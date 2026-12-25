@@ -27,6 +27,9 @@ internal sealed class LoosePlan
     /// <summary>What stands still, and what joints move, with the object that says which it is at the moment.</summary>
     public List<(Entity Object, LevelPiece Piece)> Others { get; } = [];
 
+    /// <summary>Surfaces over a grid. They can change while the level plays, so what they look like is asked for later.</summary>
+    public List<(StableId Id, Entity Entity, string Material)> Grounds { get; } = [];
+
     public List<LooseProblem> Problems { get; } = [];
 
     /// <summary>Whether the same things are loose, and nothing has happened to them.</summary>
@@ -80,6 +83,13 @@ internal sealed class LoosePlan
 
             if (kind is LevelObjectKind.Group or LevelObjectKind.Layer or LevelObjectKind.Joint || document.IsHidden(entity))
             {
+                continue;
+            }
+
+            if (registry.TryGet<HeightSurface>(entity, out var ground))
+            {
+                plan.Grounds.Add((document.IdOf(entity), entity, ground.Material));
+                plan._fixedSignature.Add((document.IdOf(entity), ground));
                 continue;
             }
 
