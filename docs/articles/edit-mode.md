@@ -192,6 +192,33 @@ numbers of a cylinder and the like stay, because they are the options in Details
 Lines that are not closed yet are only in the tool: nobody else sees them, and there is nothing to undo. Other tools and agents get
 the same results from the operations `create_prism` and `subtract`, see [outlines](levels.md#outlines).
 
+## Spin and pipes
+
+Two more tools make a block from lines. Both are in the menu Tools and in the [commander](commander.md).
+
+**Spin (K)** turns an outline around an axis: a vase, a wheel, a dome, a bend.
+
+1. Click the corners of the outline and close it, as with the block tool. Scrolling bends the last line.
+2. Click the axis: one of the lines of the outline, or two points beside it. The result is shown before you click.
+3. It is there, all the way around. Scrolling changes the angle by 15 degrees, with Shift by 1; digits give it exactly, with - for the other way. **N** makes
+   scrolling and digits set how many steps it has, and N again goes back.
+
+**Pipe (U)** needs only the line.
+
+1. Click its points. **X**, **Y** or **Z** sends the next piece along that axis, also straight up; after it one goes on at that height. Scrolling bends the last piece, digits give its length.
+2. A double click or Enter ends the line. A click on the first point closes it.
+3. Scrolling or digits change the radius, with Shift finer, and **N** the number of sides: 4 is a square duct. The next pipe begins with the same numbers.
+
+For a rail or a cornice, choose *outline* in the details of the tool. You draw the outline first, and then the line it goes along; scrolling changes its size.
+
+**A face instead of an outline**: double click it with one of the two tools, or pick it in Edit mode and press K or U. The line then begins in the middle of the face.
+The block it belongs to stays as it is, and the new one is a block of its own.
+
+Until the last click it can still be changed, also in the details. The click or Enter keeps it, Esc takes it back, and all of it is one undo step. When a pipe is too thick for a
+bend, the number turns red and the line at the bottom says what would fit.
+
+Agents have the operations `spin` and `follow`, see [outlines](levels.md#turned-around-an-axis-or-pulled-along-a-line).
+
 ## Scrolling while something is made
 
 Scrolling moves the view, except while something is being made that it can change. Then it goes in steps, and the mouse counts on from there:
@@ -204,6 +231,8 @@ Scrolling moves the view, except while something is being made that it can chang
 | R, or turning with the ring or the knob | 15°, up is counter-clockwise | 1° |
 | S | 0.1 | 0.01 |
 | **N** while a block is made | one corner, or one part | the same |
+| The angle of a spin | 15° | 1° |
+| The radius of a pipe | half of its first digit: 10 cm, 15, 20 | a tenth |
 | A stroke of the [brush](brush.md) | a grid step wider, or further apart | Shift already means "straight" |
 
 Up, away from you, is always more, also with "natural" scrolling on macOS. Windows and Linux do not tell which way
