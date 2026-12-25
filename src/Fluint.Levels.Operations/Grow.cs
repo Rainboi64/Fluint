@@ -18,7 +18,7 @@ namespace Fluint.Levels.Operations;
 /// <summary>Puts something into the level that a flow grows.</summary>
 public sealed record GrowRequest
 {
-    [Description("The flow: \"tree\" is flows/tree.flow. A path with a folder also works.")]
+    [Description("The flow: \"tree\" is flows/tree.flow. A path with a folder also works, and \"tree.script\" is scripts/tree.script.")]
     public required string Flow
     {
         get;
@@ -111,7 +111,7 @@ public sealed class Grow(IFlowCalculator? flows = null) : LevelOperation<GrowReq
             throw new LevelEditException("unknown_flow", "The name of the flow is empty.", "For example \"tree\".");
         }
 
-        var path = FlowFiles.PathFor(request.Flow);
+        var path = FlowFiles.GrowPathFor(request.Flow);
         var settings = flows.Need().With(path, PropertyMap.Empty, request.Settings);
         var seed = request.Seed ?? context.Document.Growths.NextSeed(path);
         var entity = context.Create(request.Name, FlowFiles.NameOf(path));
@@ -211,7 +211,7 @@ public sealed class SetGrowth(IFlowCalculator? flows = null) : LevelOperation<Se
         {
             registry.TryGet<Grown>(entity, out var grown);
             registry.TryGet<GrownFrom>(entity, out var from);
-            var path = request.Flow == null ? grown.Flow : FlowFiles.PathFor(request.Flow);
+            var path = request.Flow == null ? grown.Flow : FlowFiles.GrowPathFor(request.Flow);
             var settings = request.Unset.Aggregate(grown.Settings, (map, name) => map.Without(name));
             if (path != grown.Flow)
             {

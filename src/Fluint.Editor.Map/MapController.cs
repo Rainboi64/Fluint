@@ -66,6 +66,7 @@ public sealed class MapController : IMapContext
     private (int, LevelSelection?) _selectionBoundsOf;
     private LevelSharing? _sharing;
     private long _sharingVersion, _lastNotice;
+    private string? _toldThatItOnlyShows;
     private readonly ConditionalWeakTable<IMapOverlay, string> _brokenOverlays = [];
 
     /// <param name="workspace">What is open.</param>
@@ -91,6 +92,7 @@ public sealed class MapController : IMapContext
         Documents = documents;
         Scene = new MapScene(triangulator) { FormOf = name => FormOf(name) };
         Actions = new MapActions(this);
+        Texts = texts;
         Edit = new EditMode(this, texts);
         Inside = new InsideGroup(this, texts);
         Transform = new KeyTransform(texts);
@@ -184,8 +186,14 @@ public sealed class MapController : IMapContext
         get;
     }
 
-    /// <summary>What can be made to follow the mouse, for keys, menu and tool bar.</summary>
+    /// <summary>What can be made to follow the mouse, for keys and menu.</summary>
     public FollowActions Follows
+    {
+        get;
+    }
+
+    /// <summary>The translations, or null for English.</summary>
+    internal ILocalizationManager? Texts
     {
         get;
     }
@@ -309,10 +317,17 @@ public sealed class MapController : IMapContext
         private set;
     }
 
-    /// <summary>What can be done right now, for the status bar.</summary>
-    public string Hint => Transform.IsRunning ? Transform.Hint(this) : Ask(tool => tool.Hint(this)) ?? "";
+    /// <summary>What can be done right now, for the line at the bottom.</summary>
+    public string Hint => Transform.IsRunning ? Transform.Hint(this) : PointedView is { } view && IsFinished(view) ? "" : Ask(tool => tool.Hint(this)) ?? "";
 
     public bool HasPointer
+    {
+        get;
+        private set;
+    }
+
+    /// <summary>The view the mouse is in, or null. Also when it is a finished picture, where tools do not have it.</summary>
+    public string? PointedView
     {
         get;
         private set;
@@ -359,7 +374,7 @@ public sealed class MapController : IMapContext
         }
     }
 
-    /// <summary>The tools there are now, in the order of the tool bar. Edit mode has its own.</summary>
+    /// <summary>The tools there are now, in the order of the menu. Edit mode has its own.</summary>
     public IReadOnlyList<IMapTool> Tools
     {
         get;
@@ -439,6 +454,12 @@ public sealed class MapController : IMapContext
     public void Say(string message, bool isProblem = false)
     {
         Message = (message, isProblem, message.Length == 0 ? double.PositiveInfinity : 0);
+    }
+
+    /// <summary>The person has seen the message, so it goes.</summary>
+    public void Dismiss()
+    {
+        Message = Message with { Age = double.PositiveInfinity };
     }
 
     private void SayMaterialProblem(IMaterials materials)
@@ -538,9 +559,43 @@ public sealed class MapController : IMapContext
         }
     }
 
-    /// <summary>Draws the marks of whoever has the input over one view.</summary>
+    public bool IsFinished(string view)
+    {
+        return Looks?.IsFinished(view) == true;
+    }
+
+    public bool HasClearMarks(string view)
+    {
+        return Looks?.HasClearMarks(view) == true;
+    }
+
+    /// <summary>Whether somebody can work in the view that was used last. If not, the person is told, because they have just tried it.</summary>
+    internal bool CanWork()
+    {
+        if (!IsFinished(State.ActiveView))
+        {
+            return true;
+        }
+
+        Say(Looks!.OnlyShows(State.ActiveView));
+        return false;
+    }
+
+    /// <summary>Draws the marks of whoever has the input over one view. Over a finished picture there is only what an <see cref="IMapOverlay" /> has for it.</summary>
     public void Draw(IMapPainter painter)
     {
+        if (Looks is { } looks && looks.IsFinished(painter.View.Id))
+        {
+            ForOverlays(overlay =>
+            {
+                if (overlay.IsForFinished)
+                {
+                    overlay.Draw(this, painter);
+                }
+            });
+            return;
+        }
+
         Others.Draw(painter); // First, so that it is behind everything the person can grab.
         Edit.Draw(painter);
         ForOverlays(overlay => overlay.Draw(this, painter));
@@ -616,7 +671,7 @@ public sealed class MapController : IMapContext
 
         if (IsWaiting)
         {
-            (_captured, HasPointer, Cursor, Hovered, HoveredElements, MenuView) = (null, false, null, StableId.None, [], null);
+            (_captured, PointedView, HasPointer, Cursor, Hovered, HoveredElements, MenuView) = (null, null, false, null, StableId.None, [], null);
             return;
         }
 
@@ -641,10 +696,13 @@ public sealed class MapController : IMapContext
         // Pressed somewhere else, on a list or a border: the views do not react until all buttons are up.
         // What follows the mouse without a button stays in the view where it began.
         var kind = Transform.IsRunning ? Transform.View : _captured ?? (isHeld ? null : under);
-        HasPointer = kind != null && State.Panes.ContainsKey(kind);
-        if (HasPointer)
+        PointedView = kind != null && State.Panes.ContainsKey(kind) ? kind : null;
+        // What follows the mouse goes on, also when its view becomes a finished picture meanwhile.
+        var isFinished = PointedView != null && !Transform.IsRunning && IsFinished(PointedView);
+        HasPointer = PointedView != null && !isFinished;
+        if (PointedView != null)
         {
-            State.ActiveView = kind!;
+            State.ActiveView = PointedView;
         }
         else if (State.Panes.Count > 0 && !State.Panes.ContainsKey(State.ActiveView))
         {
@@ -654,7 +712,7 @@ public sealed class MapController : IMapContext
         var pane = State.Panes.GetValueOrDefault(State.ActiveView, new MapPane(Vector2.Zero, new Vector2(800, 600)));
         View = ViewOf(State.ActiveView, pane.Size);
         Pointer = pointer - pane.Position;
-        var frame = new InputFrame(input, Pointer, time, HasPointer, keyboard);
+        var frame = new InputFrame(input, Pointer, time, PointedView != null, keyboard);
         GridStep = Session.Grid.Snap && !(keyboard && input.IsCommandHeld()) ? Session.Grid.Size : 0;
         Hovered = StableId.None;
         HoveredElements = [];
@@ -673,7 +731,7 @@ public sealed class MapController : IMapContext
         // What follows the mouse with no button held leaves the buttons to the view.
         if (!IsDragging || (Transform.IsRunning && Transform.LeavesView))
         {
-            var isIn = HasPointer && (!Transform.IsRunning || under == View.Id);
+            var isIn = PointedView != null && (!Transform.IsRunning || under == View.Id);
             _navigation.Update(State, Session, View, isIn, SelectionBounds?.Center ?? View.Camera.Target, frame, Keys, fingers.IsTouchpadScroll);
             Follow(fingers, input, time, under, pointer, isHeld);
             View = ViewOf(State.ActiveView, pane.Size);
@@ -698,7 +756,7 @@ public sealed class MapController : IMapContext
 
         // The path at the top of a view is over the level. A drag that ends there belongs to the tool.
         var isClicked = input.IsMouseButtonJustPressed(MouseButton.Left);
-        var isFree = HasPointer && (isClicked || (!isHeld && !JustReleased(input)));
+        var isFree = PointedView != null && (isClicked || (!isHeld && !JustReleased(input)));
         if (_held is { } held)
         {
             frame.ConsumeMouse();
@@ -716,7 +774,7 @@ public sealed class MapController : IMapContext
             });
             _held = isDown ? _held : null;
         }
-        else if (isFree && Inside.StepAt(View.Id, Pointer) is { } step)
+        else if (isFree && !isFinished && Inside.StepAt(View.Id, Pointer) is { } step)
         {
             frame.ConsumeMouse();
             if (isClicked)
@@ -729,24 +787,22 @@ public sealed class MapController : IMapContext
             frame.ConsumeMouse();
             LookMenuView = isClicked ? View.Id : null;
         }
-        else if (isFree)
+        else if (isFree && IsForOverlay(isFinished, isClicked))
         {
-            var isTaken = false;
-            ForOverlays(overlay =>
+            frame.ConsumeMouse();
+        }
+        else if (isFinished)
+        {
+            frame.ConsumeMouse();
+            if (isClicked && _toldThatItOnlyShows != View.Id)
             {
-                if (isTaken || !overlay.TakesClick(this, Pointer))
-                {
-                    return;
-                }
-
-                isTaken = true;
-                frame.ConsumeMouse();
-                if (isClicked)
-                {
-                    _held = overlay;
-                    overlay.Click(this, Pointer);
-                }
-            });
+                _toldThatItOnlyShows = View.Id;
+                Say(Looks!.OnlyShows(View.Id));
+            }
+        }
+        else if (HasPointer)
+        {
+            _toldThatItOnlyShows = null; // Whoever has worked since then may have forgotten it.
         }
 
         Ask(tool => { tool.Update(this, frame); return ""; });
@@ -897,6 +953,27 @@ public sealed class MapController : IMapContext
         {
             Choose(wanted);
         }
+    }
+
+    // The first one that wants a click gets it. In a finished picture only those that have something for it are asked.
+    private bool IsForOverlay(bool isFinished, bool isClicked)
+    {
+        var isTaken = false;
+        ForOverlays(overlay =>
+        {
+            if (isTaken || (isFinished && !overlay.IsForFinished) || !overlay.TakesClick(this, Pointer))
+            {
+                return;
+            }
+
+            isTaken = true;
+            if (isClicked)
+            {
+                _held = overlay;
+                overlay.Click(this, Pointer);
+            }
+        });
+        return isTaken;
     }
 
     // One that fails is left out until its module is replaced. The others and the tools go on.

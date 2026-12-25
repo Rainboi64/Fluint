@@ -41,7 +41,7 @@ public sealed class LookTests : IDisposable
 
     public LookTests()
     {
-        _looks = [.. ViewLooks.Among(_map.Host.Packet.GetInstances()), new ViewLookEntry(new ViewLookAttribute(ViewLooks.Materials, "Materials", 0), new MaterialsLook())];
+        _looks = [.. ViewLooks.Among(_map.Host.Packet.GetInstances()), new ViewLookEntry(new ViewLookAttribute(ViewLooks.Materials, "Render", 0) { IsFinished = true }, new MaterialsLook())];
         var graphics = Compiler.Around(new ThemeTests.FakeGraphics().Factory, text =>
         {
             _shaders++;
@@ -83,7 +83,7 @@ public sealed class LookTests : IDisposable
     [Fact]
     public void AllLooksDrawEverythingThereCanBe()
     {
-        Assert.Equal(["colours", "solid", "lines", "wireframe", "xray", "blueprint", "sketch", "materials"], _looks.Select(look => look.Name));
+        Assert.Equal(["sketch", "colours", "solid", "lines", "wireframe", "xray", "blueprint", "materials"], _looks.Select(look => look.Name));
         DrawAll(); // Nothing is in the level.
         _map.Box("a", Vector3.Zero, Vector3.One);
         _map.Box("b", new Vector3(1, 0, 0), new Vector3(2, 1, 1));
@@ -168,6 +168,63 @@ public sealed class LookTests : IDisposable
     }
 
     [Fact]
+    public void ShadowsOfLampsAreDrawnWhenTheLevelOrALampChanges_ForTheStrongestOnes()
+    {
+        _map.Box("a", Vector3.Zero, Vector3.One);
+        Do("lamp", 3);
+        Update();
+        Draw(ViewLooks.Materials);
+        Assert.Equal(2, _renderer.Light.Drawn); // That of the sun and that of the lamp.
+        Assert.Equal((0, 0), (Draw(ViewLooks.Materials), _renderer.Light.Drawn - 2));
+        Draw(ViewLooks.Materials, LevelView.Top);
+        Assert.Equal(2, _renderer.Light.Drawn); // One for all views.
+
+        Assert.True(_map.Host.Editor.ExecuteJson(_map.Session, """{"op":"translate","objects":["lamp"],"by":[0.5,0,0]}""").Ok);
+        Update();
+        Draw(ViewLooks.Materials);
+        Assert.Equal(4, _renderer.Light.Drawn);
+
+        // The strongest ones come first, and moving the camera away from all of them changes nothing.
+        for (var i = 0; i < LookShaders.MostShades + 2; i++)
+        {
+            Do($"more-{i}", i + 5);
+        }
+
+        Update();
+        Draw(ViewLooks.Materials);
+        Assert.Equal(6, _renderer.Light.Drawn);
+        _map.Map.Session.Cameras[LevelView.Perspective.Id()] = new LevelCamera(new Vector3(9, 5, 9), Vector3.Zero, 50) { View = LevelView.Perspective };
+        Assert.Equal((1, 6), (Draw(ViewLooks.Materials), _renderer.Light.Drawn));
+        Assert.Empty(_failed);
+
+        void Do(string name, float intensity)
+        {
+            var result = _map.Host.Editor.ExecuteJson(_map.Session, FormattableString.Invariant($$$"""{"op":"create_entity","name":"{{{name}}}","class":"light","position":[3,3,3],"properties":{"intensity":{{{intensity}}}}}"""));
+            Assert.True(result.Ok, result.Error?.Message);
+        }
+    }
+
+    [Fact]
+    public void AFinishedPictureIsNotDrawnAgainForTheSelection_AndHasNoAreasForTheGame()
+    {
+        var forms = _map.Host.Packet.GetInstances().OfType<IEntityCatalog>().SelectMany(catalog => catalog.Forms).ToList();
+        _map.Map.FormOf = name => forms.Find(form => form.ClassName == name);
+        _map.Box("a", Vector3.Zero, Vector3.One);
+        _map.Box("area", new Vector3(5, 0, 0), new Vector3(6, 1, 1));
+        Update();
+        var a = _map.Map.Scene.Objects.Single(item => item.Name == "a").Id;
+        Assert.Equal((1, 1), (Draw(ViewLooks.Materials), Draw("solid", LevelView.Front)));
+        Update(a);
+        Assert.Equal((0, 1), (Draw(ViewLooks.Materials), Draw("solid", LevelView.Front)));
+
+        Assert.Equal(6, _renderer.Geometry.SolidBounds!.Value.Max.X);
+        Assert.True(_map.Host.Editor.ExecuteJson(_map.Session, """{"op":"set_entity","objects":["area"],"class":"trigger"}""").Ok);
+        Update(a);
+        Assert.Equal(1, _renderer.Geometry.SolidBounds!.Value.Max.X); // It throws no shadow either.
+        Assert.Equal(1, Draw(ViewLooks.Materials));
+    }
+
+    [Fact]
     public void ShadowsGoAlongWithAMachineThatRuns()
     {
         var runner = _map.Host.Packet.GetSingleton<ILevelRunner>();
@@ -215,7 +272,7 @@ public sealed class LookTests : IDisposable
     }
 
     [Fact]
-    public void ALookThatFailsOrDoesNotCompile_ShowsTheMaterials_AndIsReportedOnce()
+    public void ALookThatFailsOrDoesNotCompile_ShowsThePlainOne_AndIsReportedOnce()
     {
         Add("failing", _ => throw new InvalidOperationException("no"));
         Add("wrong", frame => frame.DrawFaces(new FacePass { Name = "faces", Shader = "nonsense" }));
@@ -225,7 +282,7 @@ public sealed class LookTests : IDisposable
         {
             Assert.Equal(1, Draw(name));
             Assert.Equal(0, Draw(name));
-            Assert.Equal(0, Draw(ViewLooks.Materials)); // It is that picture already.
+            Assert.Equal(0, Draw(ViewLooks.Plain)); // It is that picture already.
             Assert.True(_renderer.IsCovering(LevelView.Perspective.Id()));
             Draw("wireframe");
         }
@@ -325,11 +382,11 @@ public sealed class LookTests : IDisposable
     }
 
     [Fact]
-    public void WithoutTheModuleOfTheLooks_AllViewsShowMaterials()
+    public void WithoutTheModuleOfTheLooks_AllViewsCanStillBeWorkedIn()
     {
         _looks = [_looks[^1]];
         var choice = new LookChoice(_map.Map, () => _looks);
-        Assert.Equal(ViewLooks.Materials, choice.ShownIn(LevelView.Top.Id()));
+        Assert.Equal((ViewLooks.Plain, false), (choice.ShownIn(LevelView.Top.Id()), choice.IsFinished(LevelView.Top.Id())));
         choice.Next(LevelView.Top.Id());
         Update();
         Assert.Equal(1, Draw("lines", LevelView.Top));
@@ -344,7 +401,7 @@ public sealed class LookTests : IDisposable
         choice.Choose(LevelView.Top.Id(), "mine");
         choice.Report(_looks[^1], new InvalidOperationException("no"));
         choice.Follow();
-        Assert.Equal((ViewLooks.Materials, "no"), (choice.ShownIn(LevelView.Top.Id()), _map.Map.State.LookProblems["mine"]));
+        Assert.Equal((ViewLooks.Plain, "no"), (choice.ShownIn(LevelView.Top.Id()), _map.Map.State.LookProblems["mine"]));
         Assert.Contains("no", _map.Map.Message.Text);
         Assert.True(_map.Map.Message.IsProblem);
 
@@ -416,8 +473,10 @@ public sealed class LookWindowTests : IDisposable
         Assert.Single(_lab.Map.Session.Selection.Objects); // A click into the empty view would have ended it.
         Assert.All(_lab.Map.State.Views.Values, view => Assert.Null(view.Look));
 
-        // The first line of the menu is right below the mouse.
-        _lab.Click(Over(pane, 50, 32));
+        // The menu is below the mouse: the seven directions, then the looks behind one line.
+        var line = 26 + 8 + 7 * (ImGuiNET.ImGui.GetTextLineHeight() + 8) + 9 + 6;
+        _lab.Click(Over(pane, 40, line));
+        _lab.Click(Over(pane, 300, line));
         Assert.Equal(ViewLooks.Materials, _lab.Map.State.LookOf(LevelView.Top.Id()));
         Assert.Equal(ViewLooks.Lines, _lab.Map.State.LookOf(LevelView.Front.Id()));
         Assert.Single(_lab.Map.Session.Selection.Objects);
@@ -439,10 +498,35 @@ public sealed class LookWindowTests : IDisposable
     }
 
     [Fact]
+    public void WhatAsksForItIsDrawnOverAFinishedPicture()
+    {
+        var overlay = new Counted();
+        IReadOnlyList<IMapOverlay> overlays = [overlay];
+        _lab.Map.Overlays = () => overlays;
+        _lab.Window.Looks.Choose("2", ViewLooks.Materials);
+        _lab.Frame(3);
+        overlay.Views.Clear();
+        _lab.Frame();
+        Assert.Contains("2", overlay.Views);
+    }
+
+    private sealed class Counted : IMapOverlay
+    {
+        public List<string> Views { get; } = [];
+
+        public bool IsForFinished => true;
+
+        public void Draw(IMapContext context, IMapPainter painter)
+        {
+            Views.Add(painter.View.Id);
+        }
+    }
+
+    [Fact]
     public void AnAgentSeesAndUsesTheMenu()
     {
         var panel = MapViews.PanelOf("2");
-        Assert.Equal(true, _lab.Panels.Read(panel).Controls.Single(control => control.Id == "look.materials").Value);
+        Assert.Equal(true, _lab.Panels.Read(panel).Controls.Single(control => control.Id == "look.sketch").Value);
         Assert.Null(_lab.Panels.Read(panel).Controls.Single(control => control.Id == "look.xray").Value);
         _lab.Panels.Press(panel, "look.xray");
         Assert.Equal("xray", _lab.Map.State.LookOf(LevelView.Perspective.Id()));
@@ -466,13 +550,13 @@ public sealed class LookWindowTests : IDisposable
             lab.Layout.Show("map.view#5", "map.view:back", "You");
             lab.Layout.Show("map.view#1", "map.view:3d", "You");
             lab.Frame(2);
-            Assert.Equal(("sketch", ViewLooks.Materials), (lab.Map.State.LookOf("5"), lab.Map.State.LookOf("1")));
+            Assert.Equal(("sketch", ViewLooks.Spatial), (lab.Map.State.LookOf("5"), lab.Map.State.LookOf("1")));
             Assert.Equal(CommandStatus.Success, lab.Ask("map-look", new { view = "front", look = "wireframe" }).Status);
             Assert.Contains("claude", lab.Layout.LastChange!.Text);
         }
 
         using var next = new WindowLab(states: states);
-        Assert.Equal(["materials", "xray", "wireframe", "lines", "sketch"], new[] { "1", "2", "3", "4", "5" }.Select(next.Map.State.LookOf));
+        Assert.Equal(["sketch", "xray", "wireframe", "lines", "sketch"], new[] { "1", "2", "3", "4", "5" }.Select(next.Map.State.LookOf));
     }
 
     private string[] ViewLooksOf()

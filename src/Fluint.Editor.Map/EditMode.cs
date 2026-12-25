@@ -80,7 +80,7 @@ public sealed class EditMode(MapController map, ILocalizationManager? texts)
         try
         {
             map.Session.Selection = SolidElements.Enter(map.Document, map.Session.Selection.Objects, map.State.ElementKind);
-            map.Say(""); // So that the status bar shows the keys.
+            map.Say(""); // So that the line at the bottom shows the keys.
         }
         catch (LevelEditException reason)
         {

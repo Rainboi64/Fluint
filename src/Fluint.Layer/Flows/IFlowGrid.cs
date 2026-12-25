@@ -169,6 +169,15 @@ public interface IFlowGridStore : IFlowGrid
 
     /// <summary>The opposite of <see cref="Save" />.</summary>
     void Load(int layer, byte[] cells);
+
+    /// <summary>
+    ///     The cells of a layer in the order of their numbers, for code that was compiled for it: a <c>byte[]</c>, <c>int[]</c> or
+    ///     <c>float[]</c>, by its type.
+    /// </summary>
+    Array CellsOf(int layer);
+
+    /// <summary>Puts other cells into a layer, of the same type and number, and gives back the old ones. Between two ticks, like <see cref="Write" />.</summary>
+    Array Exchange(int layer, Array cells);
 }
 
 /// <summary>Makes grids. Replace it for another way to keep cells, for example only those that are not 0.</summary>

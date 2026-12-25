@@ -6,6 +6,7 @@
 
 #nullable enable
 
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -47,6 +48,33 @@ public sealed class ThemeValues
 
     /// <summary>A value the way it is written in the theme file and in commands.</summary>
     public string this[ThemeRole role] => role.IsColor ? $"#{_colors[role.Index]:X6}" : role.Write(_sizes[role.Index]);
+
+    /// <summary>
+    ///     The role that text has on a filled area: the light or the dark one, whichever can be read better there. So nobody can
+    ///     choose a colour for a button that hides what is written on it.
+    /// </summary>
+    public ThemeColor TextOn(ThemeColor fill)
+    {
+        return Contrast(this[ThemeColor.Hovered], this[fill]) >= Contrast(this[ThemeColor.Backdrop], this[fill]) ? ThemeColor.Hovered : ThemeColor.Backdrop;
+    }
+
+    /// <summary>How well two colours can be told apart, from 1 to 21, as the web measures it. Text needs 4.5.</summary>
+    public static double Contrast(uint one, uint other)
+    {
+        var (a, b) = (Light(one), Light(other));
+        return (Math.Max(a, b) + 0.05) / (Math.Min(a, b) + 0.05);
+
+        static double Light(uint rgb)
+        {
+            return 0.2126 * Part(rgb >> 16) + 0.7152 * Part(rgb >> 8) + 0.0722 * Part(rgb);
+        }
+
+        static double Part(uint color)
+        {
+            var part = (color & 255) / 255.0;
+            return part <= 0.04045 ? part / 12.92 : Math.Pow((part + 0.055) / 1.055, 2.4);
+        }
+    }
 
     /// <summary>The same with some values replaced.</summary>
     /// <exception cref="ThemeException">A value cannot be used.</exception>

@@ -73,6 +73,7 @@ public sealed class SceneObject
     private (int From, int To)[] _edges = [];
     private SceneFace[]? _faces = [];
     private Vector3[]? _points = [];
+    private string[]? _materials;
     private Pose _pose;
     private bool _hasDirection;
     private Solid? _solid;
@@ -109,6 +110,16 @@ public sealed class SceneObject
     {
         get;
         internal set;
+    }
+
+    /// <summary>Whether it is only a mark for whoever works on the level: a light or another point, or an area that only the game knows about.</summary>
+    public bool IsMark => Kind == LevelObjectKind.Entity || IsUnseen;
+
+    /// <summary>See <see cref="EntityForm.IsUnseen" />.</summary>
+    internal bool IsUnseen
+    {
+        get;
+        set;
     }
 
     /// <summary>The group it is directly in, or <see cref="StableId.None" />.</summary>
@@ -168,7 +179,7 @@ public sealed class SceneObject
     internal Pose Pose => _pose;
 
     /// <summary>The materials of its faces, each once.</summary>
-    public IReadOnlyList<string> Materials => _copied?.Materials ?? [.. Faces.Select(face => face.Material).Distinct()];
+    public IReadOnlyList<string> Materials => _copied?.Materials ?? (_materials ??= [.. Faces.Select(face => face.Material).Distinct()]);
 
     /// <summary>Around what is drawn. For a marker that is more than the point the entity is at.</summary>
     public LevelBounds DrawnBounds
@@ -216,6 +227,7 @@ public sealed class SceneObject
         (Kind, _pose, _hasDirection) = (kind, pose, hasDirection);
         Version++;
         _copied = null;
+        _materials = sameShape ? _materials : null;
         if (solid != null)
         {
             Place(solid, pose, sameShape, triangulator);

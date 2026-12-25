@@ -16,7 +16,7 @@ namespace Fluint.Levels.Operations;
 /// <summary>One stroke with the brush.</summary>
 public sealed record PaintRequest
 {
-    [Description("The flow that grows what is painted: \"tree\" is flows/tree.flow.")]
+    [Description("The flow that grows what is painted: \"tree\" is flows/tree.flow, and \"tree.script\" is scripts/tree.script.")]
     public required string Flow
     {
         get;
@@ -111,7 +111,7 @@ public sealed class Paint(IFlowCalculator? flows = null, IStrokes? strokes = nul
 
     protected override void Execute(PaintRequest request, IEditContext context)
     {
-        var path = FlowFiles.PathFor(request.Flow);
+        var path = FlowFiles.GrowPathFor(request.Flow);
         var settings = flows.Need().With(path, PropertyMap.Empty, request.Settings);
         if (strokes == null)
         {

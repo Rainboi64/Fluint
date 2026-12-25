@@ -45,6 +45,11 @@ internal sealed class Palette(ThemeValues theme)
 
     public uint Accent => theme[ThemeColor.Accent];
 
+    public uint AccentFill => theme[ThemeColor.AccentFill];
+
+    /// <summary>What is written on it.</summary>
+    public uint OnAccentFill => theme[theme.TextOn(ThemeColor.AccentFill)];
+
     public uint AccentHover => theme[ThemeColor.AccentHover];
 
     public uint AccentPressed => theme[ThemeColor.AccentPressed];

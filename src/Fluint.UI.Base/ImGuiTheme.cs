@@ -21,7 +21,7 @@ internal static class ImGuiTheme
         (ImGuiCol.MenuBarBg, ThemeColor.Panel, 1), (ImGuiCol.ModalWindowDimBg, ThemeColor.Backdrop, 0.6f),
         (ImGuiCol.TitleBg, ThemeColor.Panel, 1), (ImGuiCol.TitleBgActive, ThemeColor.Panel, 1), (ImGuiCol.TitleBgCollapsed, ThemeColor.Panel, 1),
         (ImGuiCol.Border, ThemeColor.Pressed, 0.7f), (ImGuiCol.BorderShadow, ThemeColor.Backdrop, 0),
-        (ImGuiCol.FrameBg, ThemeColor.Backdrop, 1), (ImGuiCol.FrameBgHovered, ThemeColor.Raised, 1), (ImGuiCol.FrameBgActive, ThemeColor.Backdrop, 1),
+        (ImGuiCol.FrameBg, ThemeColor.Field, 1), (ImGuiCol.FrameBgHovered, ThemeColor.Hover, 1), (ImGuiCol.FrameBgActive, ThemeColor.Field, 1),
         (ImGuiCol.Button, ThemeColor.Raised, 1), (ImGuiCol.ButtonHovered, ThemeColor.Hover, 1), (ImGuiCol.ButtonActive, ThemeColor.Pressed, 1),
         (ImGuiCol.Header, ThemeColor.Raised, 1), (ImGuiCol.HeaderHovered, ThemeColor.Hover, 1), (ImGuiCol.HeaderActive, ThemeColor.Pressed, 1),
         (ImGuiCol.CheckMark, ThemeColor.Accent, 1), (ImGuiCol.SliderGrab, ThemeColor.Accent, 1), (ImGuiCol.SliderGrabActive, ThemeColor.AccentPressed, 1),
@@ -51,6 +51,7 @@ internal static class ImGuiTheme
         style.WindowPadding = theme[ThemeSize.WindowPadding];
         style.WindowRounding = theme[ThemeSize.WindowRounding].X;
         style.WindowBorderSize = theme[ThemeSize.WindowBorderSize].X;
+        style.DockingSeparatorSize = SeparatorOf(theme);
         style.ChildRounding = theme[ThemeSize.ChildRounding].X;
         style.PopupRounding = theme[ThemeSize.PopupRounding].X;
         style.PopupBorderSize = theme[ThemeSize.PopupBorderSize].X;
@@ -64,8 +65,14 @@ internal static class ImGuiTheme
         style.GrabMinSize = theme[ThemeSize.GrabMinSize].X;
         style.GrabRounding = theme[ThemeSize.GrabRounding].X;
         style.TabRounding = theme[ThemeSize.TabRounding].X;
-        style.TabBarOverlineSize = 2; // The line that says which tab is in front.
+        style.TabBarOverlineSize = 0; // The tab in front is lighter, and a line does not go with round corners.
         style.WindowMenuButtonPosition = ImGuiDir.None; // It would hide the tab, and there is a menu for that.
+    }
+
+    /// <summary>How wide the line between two docked panels is. At least one point, because it is what the mouse takes hold of.</summary>
+    public static float SeparatorOf(ThemeValues theme)
+    {
+        return float.Max(theme[ThemeSize.WindowBorderSize].X, 1);
     }
 
     /// <summary>The same as the number that a draw list takes. Asked for with every line and letter, so it stays out of native code.</summary>

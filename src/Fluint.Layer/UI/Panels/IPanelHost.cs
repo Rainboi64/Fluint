@@ -91,6 +91,13 @@ public interface IPanelHost : IModule
 /// <param name="IsOverlay">Whether it is an <see cref="IPanelOverlay" />, which has no place among the others.</param>
 public sealed record PanelInfo(string Id, string Title, string? Problem, bool IsView = false, bool IsOverlay = false)
 {
+    /// <inheritdoc cref="IEditorPanel.IsTallWhileTyping" />
+    public bool IsTallWhileTyping
+    {
+        get;
+        init;
+    }
+
     /// <inheritdoc cref="IEditorPanel.AllowsCopies" />
     public bool AllowsCopies
     {

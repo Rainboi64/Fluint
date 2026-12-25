@@ -13,6 +13,7 @@ using System.Linq;
 using System.Numerics;
 using System.Text.Json;
 using Fluint.Layer.Localization;
+using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 
 namespace Fluint.UI.Base.Panels;
@@ -30,6 +31,8 @@ internal abstract class PanelRules(string panel, ILocalizationManager language, 
     // All copies of a panel say the same, so there is one translation.
     private readonly string _texts = PanelId.PanelOf(panel);
     private int _disabled;
+    private bool _hasCanvas;
+    private bool _isOnCanvas;
     private int _personOnly;
 
     public string Panel => panel;
@@ -124,6 +127,23 @@ internal abstract class PanelRules(string panel, ILocalizationManager language, 
         return new Scope(() => ColumnCount = count);
     }
 
+    public virtual IDisposable On(Layer.Mathematics.Vector2 center, float width)
+    {
+        if (!_hasCanvas || _isOnCanvas || ColumnCount > 0 || IsLine)
+        {
+            throw new PanelException(_hasCanvas ? $"In the panel \"{panel}\", On is inside another On, a line or columns." : $"In the panel \"{panel}\", On does not follow a canvas.");
+        }
+
+        _isOnCanvas = true;
+        return new Scope(() => _isOnCanvas = false);
+    }
+
+    /// <summary>A canvas was shown, so controls can be put onto it.</summary>
+    protected void AllowOn()
+    {
+        _hasCanvas = true;
+    }
+
     protected void CheckOffer(PanelDrag item)
     {
         ArgumentNullException.ThrowIfNull(item);
@@ -146,6 +166,7 @@ internal abstract class PanelRules(string panel, ILocalizationManager language, 
     protected void Claim(string id)
     {
         Last = null;
+        _hasCanvas &= _isOnCanvas;
         if (string.IsNullOrWhiteSpace(id))
         {
             throw new PanelException($"A control in the panel \"{panel}\" has no id.");
@@ -196,19 +217,22 @@ internal abstract class PanelRules(string panel, ILocalizationManager language, 
         return value.ToString(null, CultureInfo.InvariantCulture);
     }
 
-    /// <summary>Reads what a person or an agent wrote. Without limits, but never something that is not a number of this type.</summary>
-    protected static bool TryRead<T>(string text, string? unit, out T value) where T : struct, INumber<T>
+    /// <summary>
+    ///     Reads what a person or an agent wrote: a number, or a sum that may go on from the one before. Without limits, but never
+    ///     something that is not a number of this type.
+    /// </summary>
+    protected static bool TryRead<T>(string text, string? unit, T before, out T value) where T : struct, INumber<T>
     {
         value = default;
-        text = text.Trim();
-        if (unit != null && text.EndsWith(unit, StringComparison.OrdinalIgnoreCase))
+        if (!NumberChange.TryParse(text, unit, out var change))
         {
-            text = text[..^unit.Length];
+            return false;
         }
 
-        // A comma is what a German or Arabic keyboard has beside the zero.
-        if (!double.TryParse(text.Replace(',', '.').Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
-            || !double.IsFinite(number) || (IsWhole<T>() && !double.IsInteger(number)))
+        // Rounded, because 0.1 + 0.2 is not 0.3 for a computer.
+        var number = change.Times == 0 ? change.Plus : change.Of(Exactly(before));
+        number = NumberChange.IsSum(text) ? Math.Round(number, 9) : number;
+        if (!double.IsFinite(number) || (IsWhole<T>() && !double.IsInteger(number)))
         {
             return false;
         }
@@ -222,6 +246,24 @@ internal abstract class PanelRules(string panel, ILocalizationManager language, 
         {
             return false;
         }
+    }
+
+    /// <summary>A number as it is written. 0.1f as a double is 0.10000000149.</summary>
+    protected static double Exactly<T>(T value) where T : struct, INumber<T>
+    {
+        return double.Parse(Write(value), CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>What each part of a vector is, for a control that shows several numbers.</summary>
+    protected static PanelNumber[] PartsOf(string id, Layer.Mathematics.Vector3 value, string label, float? min, float step, string? unit, string? hint)
+    {
+        return
+        [
+            .. Enumerable.Range(0, 3).Select(axis => new PanelNumber(PartOf(id, axis), "XYZ"[axis].ToString(), Exactly(value[axis]), $"{label} {"xyz"[axis]}".TrimStart())
+            {
+                Color = ThemeColor.AxisX + axis, Min = min is { } low ? Exactly(low) : null, Step = Exactly(step), Unit = unit, Hint = hint
+            })
+        ];
     }
 
     protected static string WriteColor(uint color)

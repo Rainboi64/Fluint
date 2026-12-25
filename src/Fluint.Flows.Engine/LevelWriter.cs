@@ -194,29 +194,16 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
         }
 
         var center = bounds.Center;
-        var direction = DirectionOf(pose.Rotation);
+        var direction = FlowPose.DirectionOf(pose.Rotation);
         var item = new FlowObject
         {
             Number = number, Name = level.NameOf(entity), Class = hasClass ? entityClass.ClassName : "",
             Properties = hasClass ? entityClass.Properties : PropertyMap.Empty,
             Material = hasShape && solid.Faces.Length > 0 ? solid.Faces[0].Material : "",
             Group = level.GroupOf(entity) is { } group ? level.NameOf(group) : "",
-            Pose = new FlowPose(center, direction), Shape = new LevelBounds(bounds.Min - center, bounds.Max - center), ShapeDirection = direction
+            Pose = new FlowPose(center, direction), Shape = new LevelBounds(bounds.Min - center, bounds.Max - center), ShapeDirection = direction, Turn = pose.Rotation
         };
         return new LevelEntry(level.IdOf(entity), item, pose, hasShape ? solid : null, hasClass ? entityClass : null);
-    }
-
-    /// <summary>Where the north side of an object looks, whatever other way it is tilted.</summary>
-    private static float DirectionOf(Quaternion rotation)
-    {
-        var north = Pose.Rotate(rotation, new Double3(0, 0, -1));
-        if (Math.Abs(north.X) < 1e-9 && Math.Abs(north.Z) < 1e-9)
-        {
-            return 0; // It looks straight up or down.
-        }
-
-        // Rounded, because a quarter turn should be 90 and not 89.99999.
-        return (float)Math.Round(Math.Atan2(-north.X, -north.Z) * 180 / Math.PI, 3) + 0f;
     }
 
     private bool IsHeld(StableId id)
@@ -253,15 +240,16 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
     private LevelEntry Change(IEditContext edit, Entity entity, LevelEntry entry, FlowObject wanted)
     {
         var shown = entry.Shown;
-        if (wanted.Pose != shown.Pose)
+        if (wanted.Pose != shown.Pose || wanted.Place != shown.Place)
         {
             // The shape of an object need not be around its zero point, and a flow counts from the middle.
             var turn = (double)wanted.Pose.Direction - shown.Pose.Direction;
-            var rotation = turn == 0 ? Quaternion.Identity : Pose.About(LevelAxis.Y, turn);
+            var isTilted = wanted.ShapeTurn != null;
+            var rotation = isTilted ? wanted.Turn * Quaternion.Conjugate(shown.Turn) : turn == 0 ? Quaternion.Identity : Pose.About(LevelAxis.Y, turn);
             Double3 middle = shown.Pose.Position;
             Double3 target = wanted.Pose.Position;
             var place = Pose.Rotate(rotation, (Double3)entry.Pose.Position - middle) + target;
-            entry = entry with { Pose = new Pose(place.ToVector3(), turn == 0 ? entry.Pose.Rotation : Quaternion.Normalize(rotation * entry.Pose.Rotation)) };
+            entry = entry with { Pose = new Pose(place.ToVector3(), turn == 0 && !isTilted ? entry.Pose.Rotation : Quaternion.Normalize(rotation * entry.Pose.Rotation)) };
             edit.Set(entity, entry.Pose);
         }
 
@@ -290,7 +278,7 @@ internal sealed class LevelWriter(LevelDocument level, IReadOnlyList<LevelEntry>
         }
 
         var entity = edit.Create(wanted.Name, wanted.Name);
-        var pose = new Pose(wanted.Pose.Position, wanted.Pose.Direction == 0 ? Quaternion.Identity : Pose.About(LevelAxis.Y, wanted.Pose.Direction));
+        var pose = wanted.Place;
         edit.Set(entity, pose);
         edit.Set(entity, new GroupMember(_group));
         var size = wanted.Shape.Size;

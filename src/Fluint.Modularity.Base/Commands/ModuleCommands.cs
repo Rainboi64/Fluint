@@ -359,7 +359,7 @@ internal static class Report
         var state = request.State.ToString().ToLowerInvariant();
         var text = request.State switch
         {
-            ApprovalState.Waiting => "The person has not answered yet. The question is in the menu bar of the map editor.",
+            ApprovalState.Waiting => "The person has not answered yet. The question is in the line at the top of the map editor.",
             ApprovalState.Running => "The person allowed it. It is being tested and swapped in.",
             ApprovalState.Undone => $"It was swapped in, and then the person took it back.\n{request.Text}",
             _ => request.Text

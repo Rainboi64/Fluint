@@ -1,0 +1,629 @@
+//
+// ScriptSimulation.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Threading;
+using Fluint.Layer.Flows;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Scripts;
+
+namespace Fluint.Scripts.Engine;
+
+/// <summary>A script in motion: its variables, its cells and its time, and how one moment follows from the one before.</summary>
+/// <remarks>
+///     <b>Why the number of cores does not matter.</b> Events that run once run one after the other. Those for every cell or block
+///     are cut into parts of a fixed size. All of them read the old state, and what they want is kept for each part and put
+///     together in the order of the parts. A cell that sets itself writes into the new state, where nobody else writes.
+/// </remarks>
+internal sealed class ScriptSimulation(IFlowWorld world, IFlowGridStore? grid, ulong seed, PropertyMap settings, FlowLimits limits, IFlowScheduler scheduler, int cores, CancellationToken stopping) : IFlowGrowing
+{
+    // As large as what ScriptCells counts at once.
+    private const int CellsPerPart = 4096;
+    private const int BlocksPerPart = 256;
+
+    // Nanoseconds. Below this it is faster to do it alone than to wake others.
+    private const double WorthSharing = 250_000;
+
+    private readonly HashSet<string> _filled = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _last = new(StringComparer.Ordinal);
+    private readonly List<ScriptPart> _parts = [];
+    private readonly List<GrownPiece> _pieces = [];
+    private readonly Dictionary<(string Event, string Box), bool> _shown = [];
+    private readonly Dictionary<string, long> _spent = new(StringComparer.Ordinal);
+    private readonly Lock _statistics = new();
+    private object?[] _before = [];
+    private Array?[] _cells = [];
+    private ScriptFrame?[] _frames = [];
+    private bool _hasVanished;
+    private volatile bool _isFinishing;
+    private Dictionary<string, Kept> _kept = new(StringComparer.Ordinal);
+    private long?[] _next = [];
+    private Array?[] _nextCells = [];
+    private int _partsUsed;
+    private ScriptProgram? _program;
+    private Slot?[] _slots = [];
+
+    public IFlowWorld World => world;
+
+    public IFlowGridStore? Grid
+    {
+        get;
+        set;
+    } = grid;
+
+    public FlowLimits Limits => limits;
+
+    public CancellationToken Stopping => stopping;
+
+    /// <summary>What a living thing grows from, or null on a level.</summary>
+    public GrownFrom? GrownFrom
+    {
+        get;
+        init;
+    }
+
+    public FlowSurface On
+    {
+        get;
+        init;
+    } = new(null, CancellationToken.None);
+
+    /// <summary>Which events happen at all.</summary>
+    public Func<CheckedEvent, bool> Happens
+    {
+        get;
+        init;
+    } = _ => true;
+
+    public IEnumerable<SurfaceQuestion> Asked => On.Asked;
+
+    public IReadOnlyList<GrownPiece> Pieces => _pieces;
+
+    public string? Fullest => _program?.Events.Where((_, i) => _next[i] != null).Select(one => one.Event.Name).FirstOrDefault();
+
+    public bool IsReady => _program != null;
+
+    public long Now
+    {
+        get;
+        private set;
+    }
+
+    public long Ticks
+    {
+        get;
+        private set;
+    }
+
+    public long WaitingThings => 0;
+
+    public bool IsFinishing => _isFinishing;
+
+    public string? Running => _frames.Where(frame => frame is { IsWorking: true }).Select(frame => frame!.Label).FirstOrDefault();
+
+    public long? Next
+    {
+        get
+        {
+            var next = _next.Min();
+            return _hasVanished && !(next <= Now + 1) ? Now + 1 : next;
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Rules
+    // ---------------------------------------------------------------------------------------------------------
+
+    public void Use(IFlowProgram? program)
+    {
+        Remember();
+        _program = null;
+        _frames = [];
+        _next = [];
+        if (program is not ScriptProgram next)
+        {
+            return;
+        }
+
+        var variables = next.Script.Variables;
+        _slots = [.. variables.Select(variable => variable.Per == ScriptPer.Script ? Slot.For(variable.Type, FirstValueOf(variable)) : null)];
+        _cells = new Array?[variables.Length];
+        _nextCells = new Array?[variables.Length];
+        _before = [];
+        _frames = new ScriptFrame?[cores];
+        foreach (var variable in variables.Where(variable => variable.Layer >= 0 && _filled.Add($"{variable.Name} {variable.Type}")))
+        {
+            Fill(Grid!.CellsOf(variable.Layer), variable.Default);
+        }
+
+        // An event that is new starts like all the others did.
+        var events = next.Events.Select(one => one.Event.Name).ToHashSet(StringComparer.Ordinal);
+        foreach (var gone in _last.Keys.Where(name => !events.Contains(name)).ToList())
+        {
+            _last.Remove(gone);
+        }
+
+        _hasVanished = _shown.Keys.Any(key => !events.Contains(key.Event));
+        _program = next;
+        _next = [.. next.Events.Select(NextOf)];
+    }
+
+    /// <summary>Keeps the variables by their names, for the next rules.</summary>
+    private void Remember()
+    {
+        if (_program is not { } program)
+        {
+            return;
+        }
+
+        _kept = program.Script.Variables.Select((variable, i) => (variable, i)).Where(pair => _slots[pair.i] != null)
+            .ToDictionary(pair => pair.variable.Name, pair => new Kept(pair.variable.Type, _slots[pair.i]!.Boxed, pair.variable.IsSet), StringComparer.Ordinal);
+    }
+
+    private object FirstValueOf(CheckedVariable variable)
+    {
+        // One that the script has never set follows what is written in it.
+        if (_kept.TryGetValue(variable.Name, out var kept) && kept.IsSet && kept.Type == variable.Type)
+        {
+            return kept.Value;
+        }
+
+        var value = variable.IsSetting && settings[variable.Name] is { } json ? ScriptTypes.Read(variable.Type, json) : null;
+        return value switch
+        {
+            null => variable.Default,
+            double number => ScriptMath.Within(number, variable.Min ?? double.NegativeInfinity, variable.Max ?? double.PositiveInfinity),
+            int whole => ScriptMath.ToWhole(ScriptMath.Within((double)whole, variable.Min ?? int.MinValue, variable.Max ?? int.MaxValue)),
+            _ => value
+        };
+    }
+
+    private static void Fill(Array cells, object value)
+    {
+        switch (cells)
+        {
+            case byte[] small:
+                Array.Fill(small, (byte)(value is true ? 1 : 0));
+                break;
+            case int[] whole:
+                Array.Fill(whole, (int)value);
+                break;
+            case float[] numbers:
+                Array.Fill(numbers, ScriptMath.ToCell((double)value));
+                break;
+        }
+    }
+
+    /// <summary>When an event is next, or null for never.</summary>
+    private long? NextOf(EventCode one)
+    {
+        if (!Happens(one.Event))
+        {
+            return null;
+        }
+
+        var frame = FrameOf(0);
+        var hasHappened = _last.TryGetValue(one.Event.Name, out var last);
+        var clock = new ScriptClock(hasHappened ? FlowTime.ToSeconds(last) : null, FlowTime.ToSeconds(Now), _program!.Script.Beat);
+        frame.Seed = SeedOf(one);
+        var seconds = Guard(frame, () => one.Next(frame, clock));
+        if (double.IsNaN(seconds) || seconds > FlowTime.Longest)
+        {
+            return null;
+        }
+
+        var time = (long)Math.Round(Math.Max(0, seconds) * 1e6);
+        return Ticks == 0 ? time : Math.Max(time, Now + 1);
+    }
+
+    private ulong SeedOf(EventCode one)
+    {
+        return FlowDice.Mix(FlowDice.Mix(seed, (ulong)Now), one.Seed);
+    }
+
+    private ScriptFrame FrameOf(int worker)
+    {
+        if (_frames[worker] is { } known)
+        {
+            return known;
+        }
+
+        var variables = _program!.Script.Variables;
+        Slot?[] slots = [.. _slots.Select((slot, i) => variables[i].Per == ScriptPer.Run ? Slot.For(variables[i].Type, variables[i].Default) : slot)];
+        return _frames[worker] = new ScriptFrame(this, _program, slots, _cells, _nextCells);
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // A moment
+    // ---------------------------------------------------------------------------------------------------------
+
+    public void Tick()
+    {
+        var program = _program!;
+        var now = Next!.Value;
+        var before = Now;
+        _before = [.. _slots.Select(slot => slot?.Boxed)];
+        try
+        {
+            Now = now;
+            Calculate(program, now);
+        }
+        catch
+        {
+            // As it was after the last whole moment.
+            Now = before;
+            for (var i = 0; i < _slots.Length; i++)
+            {
+                if (_slots[i] is { } slot)
+                {
+                    slot.Boxed = _before[i]!;
+                }
+            }
+
+            throw;
+        }
+
+        Ticks++;
+        for (var i = 0; i < _next.Length; i++)
+        {
+            if (_next[i] == now)
+            {
+                _last[program.Events[i].Event.Name] = now;
+            }
+        }
+
+        _next = [.. program.Events.Select(NextOf)];
+    }
+
+    private void Calculate(ScriptProgram program, long now)
+    {
+        _partsUsed = 0;
+        foreach (var forget in _frames.Where(frame => frame != null).SelectMany(frame => frame!.Forgets))
+        {
+            forget();
+        }
+
+        for (var i = 0; i < _cells.Length; i++)
+        {
+            _cells[i] = program.Script.Variables[i].Layer is >= 0 and var layer ? Grid!.CellsOf(layer) : null;
+        }
+
+        var due = program.Events.Where((_, i) => _next[i] == now).ToList();
+        var parts = new List<(EventCode Event, int From, int To)>();
+        foreach (var one in due.Where(one => one.Event.Each == ScriptEach.Once))
+        {
+            var from = _partsUsed;
+            Share(one, 1, 1, []);
+            parts.Add((one, from, _partsUsed));
+        }
+
+        var written = due.SelectMany(one => one.Writes).Distinct().Order().ToList();
+        foreach (var variable in written)
+        {
+            var cells = _cells[variable]!;
+            var next = _nextCells[variable] ??= Array.CreateInstance(cells.GetType().GetElementType()!, cells.Length);
+            Array.Copy(cells, next, cells.Length);
+        }
+
+        int[]? blocks = null;
+        foreach (var one in due.Where(one => one.Event.Each != ScriptEach.Once))
+        {
+            var from = _partsUsed;
+            if (one.Event.Each == ScriptEach.Cell)
+            {
+                Share(one, Grid == null ? 0 : (int)Grid.Info.CellCount, CellsPerPart, []);
+            }
+            else
+            {
+                blocks ??= BlockNumbers();
+                Share(one, blocks.Length, BlocksPerPart, blocks);
+            }
+
+            parts.Add((one, from, _partsUsed));
+        }
+
+        Finish(parts, written, now);
+    }
+
+    private int[] BlockNumbers()
+    {
+        var all = world.All();
+        var numbers = new int[all.Count];
+        for (var i = 0; i < numbers.Length; i++)
+        {
+            numbers[i] = all.IdOf(i);
+        }
+
+        return numbers;
+    }
+
+    /// <summary>Runs an event for everything it is for, on as many cores as are worth it.</summary>
+    private void Share(EventCode one, int count, int size, int[] ids)
+    {
+        if (count == 0)
+        {
+            return;
+        }
+
+        var parts = (count + size - 1) / size;
+        var first = _partsUsed;
+        for (var i = 0; i < parts; i++)
+        {
+            if (_partsUsed == _parts.Count)
+            {
+                _parts.Add(new ScriptPart());
+            }
+
+            _parts[_partsUsed++].Clear(_slots.Length);
+        }
+
+        var expected = count * one.Cost;
+        var helpers = expected < WorthSharing ? 1 : (int)Math.Min(cores, 1 + expected / (WorthSharing / 2));
+        var seedOfAll = SeedOf(one);
+        var busy = 0L;
+        scheduler.Run(parts, helpers, (part, worker) =>
+        {
+            stopping.ThrowIfCancellationRequested();
+            var frame = FrameOf(worker);
+            (frame.Seed, frame.Ids, frame.Part) = (seedOfAll, ids, _parts[first + part]);
+            var started = Stopwatch.GetTimestamp();
+            Guard(frame, () =>
+            {
+                one.Run(frame, part * size, Math.Min(count, (part + 1) * size));
+                return 0;
+            });
+            Interlocked.Add(ref busy, Stopwatch.GetTimestamp() - started);
+        });
+        one.Cost = one.Cost * 0.7 + busy * 1e9 / Stopwatch.Frequency / count * 0.3;
+        lock (_statistics)
+        {
+            _spent[one.Event.Name] = _spent.GetValueOrDefault(one.Event.Name) + busy;
+        }
+    }
+
+    /// <summary>Turns everything that goes wrong into a message that names the box.</summary>
+    private T Guard<T>(ScriptFrame frame, Func<T> run)
+    {
+        frame.IsWorking = true;
+        try
+        {
+            return run();
+        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (FlowException exception)
+        {
+            throw new FlowException(frame.Label, exception.Message, exception.Hint);
+        }
+        catch (Exception exception)
+        {
+            // Only the text. The exception itself knows the code of the box and would keep its module in memory.
+            throw new FlowException(frame.Label, $"{exception.GetType().Name}: {exception.Message}", "This is a fault in the box, and not in the script.");
+        }
+        finally
+        {
+            frame.IsWorking = false;
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // The end of the moment
+    // ---------------------------------------------------------------------------------------------------------
+
+    private void Finish(List<(EventCode Event, int From, int To)> events, List<int> written, long now)
+    {
+        var parts = _parts.GetRange(0, _partsUsed);
+        var requests = parts.SelectMany(part => part.Requests).ToList();
+        CheckCount(parts, requests.Count);
+        var shown = Shown(events, requests);
+        var seedOfEnd = FlowDice.Mix(FlowDice.Mix(seed, (ulong)now), 0x7153);
+        var change = world.Decide(requests, seedOfEnd, limits.MadeObjects);
+        stopping.ThrowIfCancellationRequested();
+
+        // Nothing fails from here on.
+        _isFinishing = true;
+        try
+        {
+            var variables = _program!.Script.Variables;
+            foreach (var variable in written)
+            {
+                _nextCells[variable] = Grid!.Exchange(variables[variable].Layer, _nextCells[variable]!);
+            }
+
+            for (var i = 0; i < variables.Length; i++)
+            {
+                if (variables[i].Layer >= 0)
+                {
+                    WriteElsewhere(i, variables[i].Layer, parts, seedOfEnd);
+                }
+
+                // In the order of the parts, because sums of numbers depend on it in the last bit.
+                foreach (var part in parts.Where(part => part.Adds[i] != 0))
+                {
+                    _slots[i]!.Add(part.Adds[i]);
+                }
+            }
+
+            change();
+            foreach (var (key, isShown) in shown)
+            {
+                if (isShown)
+                {
+                    _shown[key] = true;
+                }
+                else
+                {
+                    _shown.Remove(key);
+                }
+            }
+
+            _hasVanished = false;
+            _pieces.AddRange(parts.SelectMany(part => part.Pieces));
+        }
+        finally
+        {
+            _isFinishing = false;
+        }
+    }
+
+    private void CheckCount(List<ScriptPart> parts, int requests)
+    {
+        if (requests + parts.Sum(part => (long)part.Shows.Count) > limits.WaitingThings)
+        {
+            var most = parts.SelectMany(part => part.Requests.Select(request => request.Box).Concat(part.Shows.Select(show => show.Box))).GroupBy(name => name).MaxBy(group => group.Count())!.Key;
+            throw new FlowException(most, $"More than {limits.WaitingThings} things would change at once.", "The limit is in the settings of flows.");
+        }
+
+        if (_pieces.Count + parts.Sum(part => (long)part.Pieces.Count) > limits.Pieces)
+        {
+            throw FrameOf(0).TooManyPieces(parts.SelectMany(part => part.Pieces).GroupBy(piece => piece.Box).MaxBy(group => group.Count())!.Key);
+        }
+    }
+
+    /// <summary>
+    ///     Adds what is shown. A box shows its things as long as its event happens and it still wants to: what it does not show
+    ///     again is taken away.
+    /// </summary>
+    private List<((string Event, string Box) Key, bool IsShown)> Shown(List<(EventCode Event, int From, int To)> events, List<FlowRequest> requests)
+    {
+        var shown = new List<((string Event, string Box) Key, bool IsShown)>();
+        foreach (var (one, from, to) in events)
+        {
+            var shapes = new Dictionary<string, List<FlowShape>>(StringComparer.Ordinal);
+            foreach (var (box, shape) in _parts.GetRange(from, to - from).SelectMany(part => part.Shows))
+            {
+                if (!shapes.TryGetValue(box, out var list))
+                {
+                    shapes.Add(box, list = []);
+                }
+
+                list.Add(shape);
+            }
+
+            foreach (var gone in _shown.Keys.Where(key => key.Event == one.Event.Name && !shapes.ContainsKey(key.Box)))
+            {
+                shown.Add((gone, false));
+            }
+
+            shown.AddRange(shapes.Select(pair => ((one.Event.Name, pair.Key), true)));
+            requests.AddRange(shapes.Select(pair => new FlowRequest(FlowRequestKind.Show, pair.Key, Shapes: pair.Value) { Key = KeyOf((one.Event.Name, pair.Key)) }));
+        }
+
+        if (_hasVanished)
+        {
+            var known = _program!.Events.Select(one => one.Event.Name).ToHashSet(StringComparer.Ordinal);
+            shown.AddRange(_shown.Keys.Where(key => !known.Contains(key.Event)).Select(key => (key, false)));
+        }
+
+        requests.AddRange(shown.Where(one => !one.IsShown).Select(one => new FlowRequest(FlowRequestKind.Show, one.Key.Box, Shapes: []) { Key = KeyOf(one.Key) }));
+        return shown;
+
+        static string KeyOf((string Event, string Box) key)
+        {
+            return $"{key.Event}>{key.Box}";
+        }
+    }
+
+    private void WriteElsewhere(int variable, int layer, List<ScriptPart> parts, ulong seedOfEnd)
+    {
+        var writes = new List<FlowBatch>();
+        foreach (var part in parts)
+        {
+            if (part.Cells.TryGetValue(variable, out var output) && output.Count > 0)
+            {
+                writes.Add(output.Look());
+            }
+        }
+
+        Grid!.Write(layer, writes, FlowDice.Mix(seedOfEnd, (ulong)layer), (count, work) => scheduler.Run(count, count < 4 ? 1 : cores, work));
+        foreach (var (_, cell, by) in parts.SelectMany(part => part.CellAdds).Where(add => add.Variable == variable))
+        {
+            switch (Grid.CellsOf(layer))
+            {
+                case int[] whole when (uint)cell < (uint)whole.Length:
+                    whole[cell] = ScriptMath.ToWhole(whole[cell] + by);
+                    break;
+                case float[] numbers when (uint)cell < (uint)numbers.Length:
+                    numbers[cell] = ScriptMath.ToCell(numbers[cell] + by);
+                    break;
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // To look at
+    // ---------------------------------------------------------------------------------------------------------
+
+    public string Fingerprint()
+    {
+        var print = world.AddTo(FlowDice.Mix(FlowDice.Mix(seed, (ulong)Now), (ulong)Ticks));
+        foreach (var variable in Variables(true).Where(variable => !variable.IsPerCell).OrderBy(variable => variable.Name, StringComparer.Ordinal))
+        {
+            print = FlowDice.Mix(FlowDice.Mix(print, variable.Name), variable.Value);
+        }
+
+        for (var layer = 0; layer < (Grid?.Info.Layers.Length ?? 0); layer++)
+        {
+            print = FlowDice.Mix(print, BitConverter.ToUInt64(SHA256.HashData(Grid!.Save(layer))));
+        }
+
+        return print.ToString("x16", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>How long every event took so far.</summary>
+    public IReadOnlyList<FlowBoxStatus> Boxes()
+    {
+        lock (_statistics)
+        {
+            return [.. _spent.OrderBy(one => one.Key, StringComparer.Ordinal).Select(one => new FlowBoxStatus(one.Key, Math.Round(one.Value * 1000.0 / Stopwatch.Frequency, 3)))];
+        }
+    }
+
+    public IReadOnlyList<FlowVariableStatus> Variables(bool isStill)
+    {
+        if (_program is not { } program)
+        {
+            return [.. _kept.Select(pair => new FlowVariableStatus(pair.Key, pair.Value.Type.Name, ScriptTypes.Write(pair.Value.Value)))];
+        }
+
+        var found = new List<FlowVariableStatus>();
+        var (values, variables) = (_before, program.Script.Variables);
+        for (var i = 0; i < variables.Length; i++)
+        {
+            if (_slots[i] is { } slot && !ScriptFiles.IsFunctionElsewhere(variables[i].Name, out _, out _))
+            {
+                // While it calculates, what they were before this moment.
+                found.Add(new FlowVariableStatus(variables[i].Name, variables[i].Type.Name, ScriptTypes.Write(isStill || values.Length == 0 ? slot.Boxed : values[i]!)));
+            }
+            else if (variables[i].Layer >= 0 && Grid is { } cells)
+            {
+                found.Add(new FlowVariableStatus(variables[i].Name, variables[i].Type.Name, CountOf(cells.CellsOf(variables[i].Layer)).ToString(CultureInfo.InvariantCulture), true));
+            }
+        }
+
+        return found;
+    }
+
+    private static int CountOf(Array cells)
+    {
+        return cells switch
+        {
+            byte[] small => small.Length - small.AsSpan().Count((byte)0),
+            int[] whole => whole.Length - whole.AsSpan().Count(0),
+            float[] numbers => numbers.Length - numbers.AsSpan().Count(0f),
+            _ => 0
+        };
+    }
+
+    private sealed record Kept(ScriptType Type, object Value, bool IsSet);
+}

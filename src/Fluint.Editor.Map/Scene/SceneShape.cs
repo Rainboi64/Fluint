@@ -192,22 +192,31 @@ internal sealed class SceneShape
         {
             foreach (var (from, to) in mesh.Edges)
             {
-                edges.Add(new SceneEdge(mesh.Points[from], mesh.Points[to]));
+                edges.Add(new SceneEdge(mesh.Points[from], mesh.Points[to], mesh.Middle != null));
             }
 
             foreach (var face in mesh.Faces)
             {
-                var look = face.IsMarker ? SceneBox.Marker : Array.IndexOf(materials, face.Material) * SceneBox.Flags;
-                for (var i = 0; i < face.Triangles.Length; i += 3)
+                var own = Array.IndexOf(materials, face.Material) * SceneBox.Flags;
+                Add(mesh, face, face.IsMarker ? SceneBox.Marker : own);
+                if (face.IsMarker && mesh.Middle == null)
                 {
-                    var (a, b, c) = (face.Triangles[i], face.Triangles[i + 1], face.Triangles[i + 2]);
-                    triangles.Add(new SceneTriangle(mesh.Points[face.Corners[a]], mesh.Points[face.Corners[b]], mesh.Points[face.Corners[c]], face.Normal, look,
-                        Place(face, a), Place(face, b), Place(face, c), mesh.Part));
+                    Add(mesh, face, own + SceneTriangle.Finished); // What means something to the game has its own material in a finished picture.
                 }
             }
         }
 
         return ([.. triangles], [.. edges]);
+
+        void Add(SceneMesh mesh, SceneFace face, float look)
+        {
+            for (var i = 0; i < face.Triangles.Length; i += 3)
+            {
+                var (a, b, c) = (face.Triangles[i], face.Triangles[i + 1], face.Triangles[i + 2]);
+                triangles.Add(new SceneTriangle(mesh.Points[face.Corners[a]], mesh.Points[face.Corners[b]], mesh.Points[face.Corners[c]], face.Normal, look,
+                    Place(face, a), Place(face, b), Place(face, c), mesh.Part));
+            }
+        }
 
         static Vector2 Place(SceneFace face, int corner)
         {
@@ -449,6 +458,9 @@ internal readonly struct SceneBox(Vector3 center, float look, Quaternion rotatio
 [StructLayout(LayoutKind.Sequential)]
 internal readonly struct SceneTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, float look, Vector2 placeA, Vector2 placeB, Vector2 placeC, float part) : ISceneItem
 {
+    /// <summary>Added to the look of what is only there in a finished picture. There are no other flags, because the place in the image is known.</summary>
+    public const float Finished = 1;
+
     public readonly Vector4 A = new(a, look), B = new(b, placeA.X), C = new(c, placeA.Y), Normal = new(normal, placeB.X), Places = new(placeB.Y, placeC.X, placeC.Y, part);
 
     public int Material => (int)MathF.Floor(A.W / SceneBox.Flags);
@@ -463,11 +475,11 @@ internal readonly struct SceneTriangle(Vector3 a, Vector3 b, Vector3 c, Vector3 
     }
 }
 
-/// <summary>A line of a part that is no box, as the graphics card gets it.</summary>
+/// <summary>A line of a part that is no box, as the graphics card gets it. That of a mark is in no finished picture.</summary>
 [StructLayout(LayoutKind.Sequential)]
-internal readonly struct SceneEdge(Vector3 from, Vector3 to) : ISceneItem
+internal readonly struct SceneEdge(Vector3 from, Vector3 to, bool isMark) : ISceneItem
 {
-    public readonly Vector4 From = new(from, 0), To = new(to, 0);
+    public readonly Vector4 From = new(from, isMark ? 1 : 0), To = new(to, 0);
 
     public int Material => -1;
 

@@ -77,6 +77,17 @@ public interface ICanvas
 
     void Triangle(Vector2 a, Vector2 b, Vector2 c, CanvasColor color);
 
+    /// <summary>A filled shape without dents.</summary>
+    /// <param name="corners">Three or more, around it.</param>
+    /// <param name="color">Its colour.</param>
+    void Area(ReadOnlySpan<Vector2> corners, CanvasColor color)
+    {
+        for (var i = 2; i < corners.Length; i++)
+        {
+            Triangle(corners[0], corners[i - 1], corners[i], color);
+        }
+    }
+
     /// <summary>Something to grab with the mouse.</summary>
     void Handle(Vector2 center, CanvasColor color, bool isHot, bool round = false);
 

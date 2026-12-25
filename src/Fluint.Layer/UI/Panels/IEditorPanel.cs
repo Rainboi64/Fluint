@@ -40,6 +40,12 @@ public interface IEditorPanel : IModule
     bool IsView => false;
 
     /// <summary>
+    ///     Whether it has the space of the panels above and below it while the person types in it, and until the mouse is somewhere else
+    ///     after that. For a panel that is small beside others and still a place to write.
+    /// </summary>
+    bool IsTallWhileTyping => false;
+
+    /// <summary>
     ///     Whether it can be open in several places at once. All copies are drawn by this one object, so what belongs to a single copy goes
     ///     into a table by <see cref="IPanelUi.Panel" />, or into <see cref="IPanelUi.State" /> and <see cref="IPanelUi.Note" /> when it
     ///     has to be there again tomorrow.

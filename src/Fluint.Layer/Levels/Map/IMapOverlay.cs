@@ -18,6 +18,12 @@ namespace Fluint.Layer.Levels.Map;
 [Initialization(InitializationMethod.Instanced)]
 public interface IMapOverlay : IModule
 {
+    /// <summary>
+    ///     Whether it also has something for a finished picture, see <see cref="IMapContext.IsFinished" />, such as buttons for what one watches there.
+    ///     Otherwise it is not asked for those views. No marks there, and nothing that is always to be seen: only what is needed, while the mouse is near it.
+    /// </summary>
+    bool IsForFinished => false;
+
     /// <summary>Called once for every picture, before the editor looks at what has changed.</summary>
     void Update(IMapContext context)
     {

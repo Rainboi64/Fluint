@@ -104,32 +104,17 @@ public sealed class LinesLook : IViewLook
                      """
         });
         var dense = frame.Target("dense", part: 0.125f);
-        frame.DrawScreen(new ScreenPass
-        {
-            Name = "how dense", Into = [dense], Inputs = [ink],
-            Shader = """
-                     float sum = 0.0;
-                     for (int i = 0; i < 16; i++) {
-                         sum += texture(input0, place + (vec2(i % 4, i / 4) - 1.5) * 2.0 / frame_size).a;
-                     }
-                     out_color = vec4(sum / 16.0);
-                     """
-        });
+        frame.DrawScreen(Drawing.HowDense(ink, dense));
         frame.DrawGround();
         frame.DrawScreen(new ScreenPass
         {
-            Name = "ink", Inputs = [ink, dense], Blend = LookBlend.Mix,
+            Name = "ink", Inputs = [ink, dense], Blend = LookBlend.Mix, Functions = Drawing.Density,
             Shader = """
                      vec4 ink = texelFetch(input0, ivec2(pixel), 0);
                      if (ink.a <= 0.0) {
                          discard;
                      }
-                     // Many lines close together would be one bright spot. There each of them is weaker.
-                     float around = 0.0;
-                     for (int i = 0; i < 9; i++) {
-                         around += texture(input1, place + (vec2(i % 3, i / 3) - 1.0) * 10.0 / frame_size).r / 9.0;
-                     }
-                     out_color = vec4(ink.rgb / ink.a, ink.a * min(1.0, 0.3 / max(around, 0.001)));
+                     out_color = vec4(ink.rgb / ink.a, ink.a * thinned(input1));
                      """
         });
     }

@@ -13,27 +13,12 @@ using Fluint.Layer.Mathematics;
 
 namespace Fluint.Flows.Engine;
 
-internal enum RequestKind
-{
-    Move,
-    Remove,
-    Material,
-    Class,
-    Property,
-    Place,
-    Show
-}
-
-/// <summary>Something a box wants to change. All of them are carried out together at the end of the tick.</summary>
-internal readonly record struct Request(RequestKind Kind, PlanNode Node, int Block = 0, FlowPose Pose = default, bool NeedsRoom = false,
-    string Text = "", double Number = 0, FlowShape Shape = default, IReadOnlyList<FlowShape>? Shapes = null);
-
 /// <summary>The objects of the level while a flow runs. The level itself only gets to see what comes out.</summary>
 /// <remarks>
 ///     Not the registry of the level: that belongs to one thread, and here many of them read at once. The objects are never
 ///     changed but replaced, so whoever shows them in the level can take them without waiting.
 /// </remarks>
-internal sealed class World
+internal sealed class World : IFlowWorld
 {
     private readonly SpatialIndex _index;
     private readonly HashSet<string> _names;
@@ -121,11 +106,14 @@ internal sealed class World
         return new FlowBatch(FlowKind.Block, ids, null, poses, 0, 0, ids.Length);
     }
 
-    /// <summary>Works out what the requests of a tick lead to. Nothing is changed yet, so a limit that is reached leaves no half tick.</summary>
-    /// <param name="requests">In an order that does not depend on the number of cores.</param>
-    /// <param name="seed">Decides when two want something different.</param>
-    /// <param name="mostMade">How many made objects there may be.</param>
-    public Decision Decide(IReadOnlyList<Request> requests, ulong seed, int mostMade)
+    /// <inheritdoc />
+    public Action Decide(IReadOnlyList<FlowRequest> requests, ulong seed, int mostMade)
+    {
+        var decision = Compare(requests, seed, mostMade);
+        return () => Apply(decision);
+    }
+
+    private Decision Compare(IReadOnlyList<FlowRequest> requests, ulong seed, int mostMade)
     {
         var decision = new Decision();
         if (requests.Count == 0)
@@ -133,24 +121,24 @@ internal sealed class World
             return decision;
         }
 
-        var best = new Dictionary<(int Block, RequestKind Kind, string What), Candidate>();
+        var best = new Dictionary<(int Block, FlowRequestKind Kind, string What), Candidate>();
         var places = new List<Candidate>();
         for (var i = 0; i < requests.Count; i++)
         {
             var request = requests[i];
             switch (request.Kind)
             {
-                case RequestKind.Remove:
+                case FlowRequestKind.Remove:
                     decision.Removed.Add(request.Block);
                     break;
-                case RequestKind.Place:
+                case FlowRequestKind.Place:
                     places.Add(new Candidate(WeightOf(seed, request), i, request));
                     break;
-                case RequestKind.Show:
+                case FlowRequestKind.Show:
                     Compare(request, decision, places, i);
                     break;
                 default:
-                    var key = (request.Block, request.Kind, request.Kind == RequestKind.Property ? request.Text : "");
+                    var key = (request.Block, request.Kind, request.Kind == FlowRequestKind.Property ? request.Text : "");
                     var candidate = new Candidate(WeightOf(seed, request), i, request);
                     if (!best.TryGetValue(key, out var other) || candidate.IsBefore(other))
                     {
@@ -161,8 +149,8 @@ internal sealed class World
             }
         }
 
-        decision.Changes = [.. best.Values.Where(change => change.Request.Kind != RequestKind.Move && !decision.Removed.Contains(change.Request.Block)).OrderBy(change => change.Order)];
-        var moves = best.Values.Where(change => change.Request.Kind == RequestKind.Move && !decision.Removed.Contains(change.Request.Block)).ToList();
+        decision.Changes = [.. best.Values.Where(change => change.Request.Kind != FlowRequestKind.Move && !decision.Removed.Contains(change.Request.Block)).OrderBy(change => change.Order)];
+        var moves = best.Values.Where(change => change.Request.Kind == FlowRequestKind.Move && !decision.Removed.Contains(change.Request.Block)).ToList();
         ShareRoom(moves, places);
         decision.Moves = [.. moves.OrderBy(move => move.Order)];
         decision.Places = [.. places.OrderBy(place => place.Order)];
@@ -170,14 +158,14 @@ internal sealed class World
         var made = Made + places.Count - decision.Removed.Count(id => Find(id)?.MadeBy != null);
         if (made > mostMade)
         {
-            throw new FlowException(places[^1].Request.Node.Name, $"The flow would have made {made} objects. At most {mostMade} are allowed.",
+            throw new FlowException(places[^1].Request.Box, $"The flow would have made {made} objects. At most {mostMade} are allowed.",
                 "Remove some on the way, make fewer larger ones, or raise the limit in the settings of flows.");
         }
 
         return decision;
     }
 
-    public void Apply(Decision decision)
+    private void Apply(Decision decision)
     {
         foreach (var id in decision.Removed)
         {
@@ -201,22 +189,22 @@ internal sealed class World
 
         foreach (var (_, _, request) in decision.Moves)
         {
-            Replace(request.Block, item => item with { Pose = request.Pose });
+            Replace(request.Block, item => Moved(item, request));
         }
 
         foreach (var (_, _, request) in decision.Changes)
         {
             Replace(request.Block, item => request.Kind switch
             {
-                RequestKind.Material => item with { Material = request.Text },
-                RequestKind.Class => item with { Class = request.Text },
+                FlowRequestKind.Material => item with { Material = request.Text },
+                FlowRequestKind.Class => item with { Class = request.Text },
                 _ => item with { Class = item.Class.Length == 0 ? "thing" : item.Class, Properties = item.Properties.WithNumber(request.Text, request.Number) }
             });
         }
 
         foreach (var (_, _, request) in decision.Places)
         {
-            var made = Make(request.Shape, _objects.Count, NameFor(request.Node), request.Node.Name);
+            var made = Make(request.Shape, _objects.Count, NameFor(request.Box), request.Key);
             _objects.Add(made);
             _index.Add(made.Number, made.Bounds);
             Dirty.Add(made.Number);
@@ -236,18 +224,18 @@ internal sealed class World
         {
             if (item == null)
             {
-                print = Dice.Mix(print, 1);
+                print = FlowDice.Mix(print, 1);
                 continue;
             }
 
-            print = Dice.Mix(Dice.Mix(Dice.Mix(print, item.Name), item.Class), item.Material);
-            print = Dice.Mix(Dice.Mix(print, item.Group), item.MadeBy ?? "");
-            print = AddTo(print, item.Pose);
+            print = FlowDice.Mix(FlowDice.Mix(FlowDice.Mix(print, item.Name), item.Class), item.Material);
+            print = FlowDice.Mix(FlowDice.Mix(print, item.Group), item.MadeBy ?? "");
+            print = AddTo(AddTo(print, item.Pose), item.Turn);
             print = Mix(Mix(print, item.Shape.Min), item.Shape.Max);
-            print = Dice.Mix(print, item.ShapeDirection);
+            print = FlowDice.Mix(print, item.ShapeDirection);
             foreach (var (name, json) in item.Properties)
             {
-                print = Dice.Mix(Dice.Mix(print, name), json);
+                print = FlowDice.Mix(FlowDice.Mix(print, name), json);
             }
         }
 
@@ -256,19 +244,23 @@ internal sealed class World
 
     public static ulong AddTo(ulong print, in FlowPose pose)
     {
-        return Dice.Mix(Mix(print, pose.Position), pose.Direction);
+        return FlowDice.Mix(Mix(print, pose.Position), pose.Direction);
     }
 
     public static ulong AddTo(ulong print, SpaceForm form)
     {
-        var turn = form.Pose.Rotation;
-        print = Dice.Mix(Dice.Mix(Dice.Mix(Dice.Mix(Mix(print, form.Pose.Position), turn.X), turn.Y), turn.Z), turn.W);
-        return Dice.Mix(Mix(print, form.Size), form.Name.Path);
+        print = AddTo(Mix(print, form.Pose.Position), form.Pose.Rotation);
+        return FlowDice.Mix(Mix(print, form.Size), form.Name.Path);
+    }
+
+    private static ulong AddTo(ulong print, Quaternion turn)
+    {
+        return FlowDice.Mix(FlowDice.Mix(FlowDice.Mix(FlowDice.Mix(print, turn.X), turn.Y), turn.Z), turn.W);
     }
 
     private static ulong Mix(ulong print, Vector3 vector)
     {
-        return Dice.Mix(Dice.Mix(Dice.Mix(print, vector.X), vector.Y), vector.Z);
+        return FlowDice.Mix(FlowDice.Mix(FlowDice.Mix(print, vector.X), vector.Y), vector.Z);
     }
 
     private static FlowObject Make(in FlowShape shape, int number, string name, string by)
@@ -276,37 +268,61 @@ internal sealed class World
         return new FlowObject
         {
             Number = number, Name = name, MadeBy = by, Pose = shape.Pose, Material = shape.Material, Class = shape.Class,
-            Shape = new LevelBounds(shape.Size * -0.5f, shape.Size * 0.5f)
+            Shape = new LevelBounds(shape.Size * -0.5f, shape.Size * 0.5f), Turn = shape.Turn ?? TurnOf(shape.Pose.Direction), ShapeTurn = shape.Turn == null ? null : Quaternion.Identity
         };
     }
 
-    private static ulong WeightOf(ulong seed, in Request request)
+    private static Quaternion TurnOf(double direction)
     {
-        var weight = Dice.Mix(Dice.Mix(seed, (ulong)request.Block), (ulong)request.Kind);
+        return direction == 0 ? Quaternion.Identity : Pose.About(LevelAxis.Y, direction);
+    }
+
+    /// <summary>How a made object is tilted, or null when it stands upright.</summary>
+    // As numbers, because Quaternion treats nearly equal ones as equal, which a key must not.
+    private static (float X, float Y, float Z, float W)? TiltOf(Quaternion? turn)
+    {
+        return turn is { } tilt ? (tilt.X, tilt.Y, tilt.Z, tilt.W) : null;
+    }
+
+    private static FlowObject Moved(FlowObject item, in FlowRequest request)
+    {
+        if (request.Turn is { } turn)
+        {
+            return item with { Pose = request.Pose, Turn = turn, ShapeTurn = item.ShapeTurn ?? Quaternion.Conjugate(TurnOf((double)item.Pose.Direction - item.ShapeDirection)) * item.Turn };
+        }
+
+        var by = (double)request.Pose.Direction - item.Pose.Direction;
+        return item with { Pose = request.Pose, Turn = by == 0 ? item.Turn : Quaternion.Normalize(TurnOf(by) * item.Turn) };
+    }
+
+    private static ulong WeightOf(ulong seed, in FlowRequest request)
+    {
+        var weight = FlowDice.Mix(FlowDice.Mix(seed, (ulong)request.Block), (ulong)request.Kind);
         weight = AddTo(weight, request.Pose);
-        weight = Dice.Mix(Dice.Mix(weight, request.Text), BitConverter.DoubleToUInt64Bits(request.Number));
-        if (request.Kind == RequestKind.Place)
+        weight = request.Turn is { } turn ? AddTo(weight, turn) : weight;
+        weight = FlowDice.Mix(FlowDice.Mix(weight, request.Text), BitConverter.DoubleToUInt64Bits(request.Number));
+        if (request.Kind == FlowRequestKind.Place)
         {
             weight = AddTo(Mix(weight, request.Shape.Size), request.Shape.Pose);
-            weight = Dice.Mix(Dice.Mix(weight, request.Shape.Material), request.Shape.Class);
+            weight = FlowDice.Mix(FlowDice.Mix(weight, request.Shape.Material), request.Shape.Class);
         }
 
         return weight;
     }
 
     /// <summary>What a box shows now against what it showed before.</summary>
-    private void Compare(in Request request, Decision decision, List<Candidate> places, int order)
+    private void Compare(in FlowRequest request, Decision decision, List<Candidate> places, int order)
     {
-        var node = request.Node;
-        var before = _objects.Where(item => item?.MadeBy == node.Name).GroupBy(item => (item!.Pose, Size: (item.Shape.Size.X, item.Shape.Size.Y, item.Shape.Size.Z), item.Material, item.Class))
+        var (box, key) = (request.Box, request.Key);
+        var before = _objects.Where(item => item?.MadeBy == key).GroupBy(item => (item!.Pose, Tilt: TiltOf(item.ShapeTurn == null ? null : item.Turn), Size: (item.Shape.Size.X, item.Shape.Size.Y, item.Shape.Size.Z), item.Material, item.Class))
             .ToDictionary(group => group.Key, group => new Queue<int>(group.Select(item => item!.Number)));
         foreach (var shape in request.Shapes!)
         {
             // The size goes through the same calculation as that of a made object, or rounding would make a difference.
             var size = shape.Size * 0.5f - shape.Size * -0.5f;
-            if (!before.TryGetValue((shape.Pose, (size.X, size.Y, size.Z), shape.Material, shape.Class), out var same) || !same.TryDequeue(out _))
+            if (!before.TryGetValue((shape.Pose, TiltOf(shape.Turn), (size.X, size.Y, size.Z), shape.Material, shape.Class), out var same) || !same.TryDequeue(out _))
             {
-                places.Add(new Candidate(0, order, new Request(RequestKind.Place, node, Shape: shape with { NeedsRoom = false })));
+                places.Add(new Candidate(0, order, new FlowRequest(FlowRequestKind.Place, box, Shape: shape with { NeedsRoom = false }) { Key = key }));
             }
         }
 
@@ -328,8 +344,8 @@ internal sealed class World
         for (var i = 0; i < wanting.Count; i++)
         {
             var request = wanting[i].Request;
-            var isMove = request.Kind == RequestKind.Move;
-            var item = isMove ? Find(request.Block)! with { Pose = request.Pose } : Make(request.Shape, -1, "", "");
+            var isMove = request.Kind == FlowRequestKind.Move;
+            var item = isMove ? Moved(Find(request.Block)!, request) : Make(request.Shape, -1, "", "");
             var bounds = item.Bounds;
             if (_index.Find(bounds, isMove ? request.Block : -1, null) || given.Find(bounds, -1, null))
             {
@@ -358,7 +374,7 @@ internal sealed class World
             return;
         }
 
-        if (item.Pose != old.Pose)
+        if (item.Place != old.Place || item.Pose != old.Pose)
         {
             _index.Remove(id, old.Bounds);
             _index.Add(id, item.Bounds);
@@ -368,9 +384,9 @@ internal sealed class World
         Dirty.Add(id);
     }
 
-    private string NameFor(PlanNode node)
+    private string NameFor(string box)
     {
-        var prefix = node.Name.Replace('/', ' ');
+        var prefix = box.Replace('/', ' ');
         var number = _nextName.GetValueOrDefault(prefix, 1);
         while (!_names.Add($"{prefix}-{number}"))
         {
@@ -381,7 +397,7 @@ internal sealed class World
         return $"{prefix}-{number}";
     }
 
-    internal readonly record struct Candidate(ulong Weight, int Order, Request Request)
+    internal readonly record struct Candidate(ulong Weight, int Order, FlowRequest Request)
     {
         public bool IsBefore(in Candidate other)
         {

@@ -23,8 +23,9 @@ internal static class MachineTimes
     /// <param name="backend">Metal, GL33 or VK.</param>
     /// <param name="copies">So many of the sample engine. 0 for one train of gears instead.</param>
     /// <param name="gears">How long the train is.</param>
+    /// <param name="lamps">So many lamps around it, whose shadows go along.</param>
     /// <param name="frames">How many frames per line.</param>
-    public static void Run(string backend, int copies, int gears, int frames)
+    public static void Run(string backend, int copies, int gears, int lamps, int frames)
     {
         using var lab = new Lab(backend);
         lab.Session.Grid = lab.Session.Grid with { Snap = false };
@@ -36,7 +37,14 @@ internal static class MachineTimes
             lab.Do(string.Create(CultureInfo.InvariantCulture, $$"""{"op": "duplicate", "objects": ["machine"], "offset": [{{i % across * 9}}, 0, {{i / across * 5}}]}"""));
         }
 
-        Console.WriteLine($"{backend}, {(copies > 0 ? $"{copies} engines" : $"a train of {gears} gears")}, built in {clock.Elapsed.TotalSeconds:0.0} s, {Size.X * Scale}x{Size.Y * Scale}"
+        var bounds = lab.Document.Bounds()!.Value;
+        for (var i = 0; i < lamps; i++)
+        {
+            var (x, z) = (bounds.Min.X + bounds.Size.X * (i + 0.5f) / lamps, bounds.Max.Z + 1.5f);
+            lab.Do(string.Create(CultureInfo.InvariantCulture, $$"""{"op": "create_entity", "name": "lamp-{{i}}", "class": "light", "position": [{{x}}, {{bounds.Max.Y + 1}}, {{z}}], "properties": {"intensity": 3} }"""));
+        }
+
+        Console.WriteLine($"{backend}, {(copies > 0 ? $"{copies} engines" : $"a train of {gears} gears")}, {lamps} lamps, built in {clock.Elapsed.TotalSeconds:0.0} s, {Size.X * Scale}x{Size.Y * Scale}"
 #if DEBUG
                           + ", debug build"
 #endif

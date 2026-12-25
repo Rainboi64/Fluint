@@ -176,6 +176,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
                 membership = true;
             }
 
+            var (classBefore, versionBefore) = (item.Class, item.Version);
             var (pose, part) = (document.PoseOf(entity), motion.PartOf(entity));
             if (part != null)
             {
@@ -183,6 +184,11 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             }
 
             Show(item, document, part, pose, _waiting);
+            if (item.Class != classBefore && item.Version == versionBefore)
+            {
+                item.Version++; // It has another colour.
+            }
+
             item.Name = document.NameOf(entity);
             item.Piece = registry.TryGet<ByHand>(entity, out var by) ? by.Piece : default;
             item.Group = registry.TryGet<GroupMember>(entity, out var member) ? member.Group : registry.TryGet<Joint>(entity, out var joint) ? joint.Part : StableId.None;
@@ -230,6 +236,8 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         var (registry, entity) = (document.Registry, item.Entity);
         var now = part?.Motion.Moved(pose) ?? pose;
         item.Class = registry.TryGet<EntityClass>(entity, out var role) ? role.ClassName : null;
+        var form = item.Class == null ? null : FormOf(item.Class);
+        item.IsUnseen = form?.IsUnseen == true;
         if (document.ContentOf(entity) is { } content)
         {
             var kind = document.KindOf(entity);
@@ -250,7 +258,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         }
         else
         {
-            item.Update(document.KindOf(entity), solid, pose, triangulator, item.Class != null && (FormOf(item.Class)?.HasDirection ?? false));
+            item.Update(document.KindOf(entity), solid, pose, triangulator, form?.HasDirection == true);
         }
     }
 
@@ -319,9 +327,20 @@ public sealed class MapScene(ISolidTriangulator triangulator)
     /// <summary>Whether the object is one of these or in a group or layer that is.</summary>
     public bool IsIn(SceneObject item, HashSet<StableId> ids)
     {
-        if (ids.Contains(item.Id) || (!item.Layer.IsNone && ids.Contains(item.Layer)))
+        return OwnerOf(item, ids) != null;
+    }
+
+    /// <summary>Which of these an object belongs to: itself, its layer or a group around it. Null for none.</summary>
+    public StableId? OwnerOf(SceneObject item, HashSet<StableId> ids)
+    {
+        if (ids.Contains(item.Id))
         {
-            return true;
+            return item.Id;
+        }
+
+        if (!item.Layer.IsNone && ids.Contains(item.Layer))
+        {
+            return item.Layer;
         }
 
         var current = item;
@@ -329,18 +348,18 @@ public sealed class MapScene(ISolidTriangulator triangulator)
         {
             if (ids.Contains(current.Group))
             {
-                return true;
+                return current.Group;
             }
 
             if (Find(current.Group) is not { } group)
             {
-                return false;
+                return null;
             }
 
             current = group;
         }
 
-        return false;
+        return null;
     }
 
     // What an object takes over from the groups and layers around it. The limit is for two users who put two groups

@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Layer.Flows;
@@ -152,9 +153,16 @@ public interface IFlowChanges
 /// <param name="NeedsRoom">Only when nothing was there before the tick, and only one of several that want the same place.</param>
 public readonly record struct FlowShape(FlowPose Pose, Vector3 Size, string Material, string Class = "", bool NeedsRoom = false)
 {
+    /// <summary>How it is turned when that is more than a direction, which <see cref="Pose" /> has too. Null for a block that stands upright.</summary>
+    public Quaternion? Turn
+    {
+        get;
+        init;
+    }
+
     public bool Equals(FlowShape other)
     {
-        return Pose.Equals(other.Pose) && Exact.Same(Size, other.Size) && Material == other.Material && Class == other.Class && NeedsRoom == other.NeedsRoom;
+        return (Turn is { } turn ? other.Turn is { } otherTurn && Exact.Same(turn, otherTurn) : other.Turn == null) && Pose.Equals(other.Pose) && Exact.Same(Size, other.Size) && Material == other.Material && Class == other.Class && NeedsRoom == other.NeedsRoom;
     }
 
     public override int GetHashCode()
@@ -224,6 +232,23 @@ public sealed record FlowObject
         init;
     }
 
+    /// <summary>How it is turned, with every tilt.</summary>
+    public Quaternion Turn
+    {
+        get;
+        init;
+    } = Quaternion.Identity;
+
+    /// <summary>How it was turned when <see cref="Shape" /> was measured. Null when it has only been turned about the axis up since, so that <see cref="ShapeDirection" /> says enough.</summary>
+    public Quaternion? ShapeTurn
+    {
+        get;
+        init;
+    }
+
+    /// <summary>Where it is, with every tilt.</summary>
+    public Pose Place => new(Pose.Position, Turn);
+
     /// <summary>The box of the flow that made it, or null when it was in the level at the start.</summary>
     public string? MadeBy
     {
@@ -239,6 +264,11 @@ public sealed record FlowObject
     {
         get
         {
+            if (ShapeTurn is { } before)
+            {
+                return Tilted(Turn * Quaternion.Conjugate(before));
+            }
+
             var turn = Math.Abs((double)Pose.Direction - ShapeDirection) % 180;
             if (turn == 0)
             {
@@ -258,6 +288,20 @@ public sealed record FlowObject
             return new LevelBounds(new Vector3((float)(x - wide), Shape.Min.Y, (float)(z - deep)) + Pose.Position,
                 new Vector3((float)(x + wide), Shape.Max.Y, (float)(z + deep)) + Pose.Position);
         }
+    }
+
+    private LevelBounds Tilted(Quaternion turn)
+    {
+        var least = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+        var most = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+        for (var corner = 0; corner < 8; corner++)
+        {
+            Double3 at = new Vector3((corner & 1) == 0 ? Shape.Min.X : Shape.Max.X, (corner & 2) == 0 ? Shape.Min.Y : Shape.Max.Y, (corner & 4) == 0 ? Shape.Min.Z : Shape.Max.Z);
+            var turned = Levels.Pose.Rotate(turn, at).ToVector3();
+            (least, most) = (Vector3.Min(least, turned), Vector3.Max(most, turned));
+        }
+
+        return new LevelBounds(least + Pose.Position, most + Pose.Position);
     }
 
     /// <summary>A property as a number: <c>true</c> is 1, and what is missing or is no number is the default.</summary>

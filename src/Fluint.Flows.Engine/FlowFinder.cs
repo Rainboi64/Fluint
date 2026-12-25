@@ -28,18 +28,13 @@ internal sealed class FlowFinder(ModulePacket packet, IFlowFormat format, IVirtu
         return project == null ? [] : FlowFiles.In(project);
     }
 
-    public static LevelEditException Invalid(string path, IReadOnlyList<FlowProblem> problems)
+    /// <param name="path">Where it is, or null.</param>
+    /// <param name="flow">The flow.</param>
+    /// <param name="limits">What it may use.</param>
+    /// <param name="read">The flows inside of it that were read already. Those that are read now are added.</param>
+    /// <param name="problems">What is wrong with it.</param>
+    public FlowPlan? Compile(string? path, FlowDocument flow, FlowLimits limits, Dictionary<string, FlowDocument> read, out IReadOnlyList<FlowProblem> problems)
     {
-        var errors = problems.Where(problem => problem.IsError).ToList();
-        var first = errors[0];
-        return new LevelEditException("invalid_flow", $"\"{path}\" cannot run. {(first.Box.Length > 0 ? $"{first.Box}: " : "")}{first.Message}{(errors.Count > 1 ? $" There are {errors.Count - 1} more errors; flow-check shows them." : "")}",
-            first.Hint);
-    }
-
-    public FlowPlan? Compile(string? path, FlowDocument flow, FlowLimits limits, out IReadOnlyDictionary<string, FlowDocument> inside, out IReadOnlyList<FlowProblem> problems)
-    {
-        var read = new Dictionary<string, FlowDocument>(StringComparer.Ordinal);
-        inside = read;
         return new FlowCompiler(Types, LoadOnce, limits).Compile(path, flow, out problems);
 
         FlowDocument LoadOnce(string other)
@@ -72,15 +67,6 @@ internal sealed class FlowFinder(ModulePacket packet, IFlowFormat format, IVirtu
 
     public FlowLimits LimitsOf(FlowLimits? own)
     {
-        var limits = own ?? configuration?.Get<FlowLimits>() ?? new FlowLimits();
-
-        // A person can write anything into the file. With 0 or less no flow would run at all.
-        return new FlowLimits
-        {
-            Cores = limits.Cores, Boxes = Math.Max(1, limits.Boxes), Cells = Math.Max(1, limits.Cells), Depth = Math.Max(1, limits.Depth),
-            MadeObjects = Math.Max(0, limits.MadeObjects), SecondsPerTick = limits.SecondsPerTick > 0 ? limits.SecondsPerTick : 10,
-            ThingsPerWire = Math.Max(1, limits.ThingsPerWire), WaitingThings = Math.Max(1, limits.WaitingThings),
-            Pieces = Math.Max(1, limits.Pieces), SecondsToGrow = limits.SecondsToGrow > 0 ? limits.SecondsToGrow : 30, StepsToGrow = Math.Max(1, limits.StepsToGrow)
-        };
+        return FlowLimits.For(own, configuration);
     }
 }

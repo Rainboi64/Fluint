@@ -86,7 +86,7 @@ public sealed class CommanderTests : IDisposable
         Assert.False(Commander.IsOpen);
         OpenBox();
         Box("crate", new V3(0, 0, 0), new V3(4, 4, 4));
-        _lab.Click(_lab.On(LevelView.Top, new V3(2, 4, 2)));
+        _lab.Click(_lab.On(LevelView.Front, new V3(2, 2, 4)));
         Assert.False(Commander.IsOpen);
         Assert.Empty(Selected()); // The click only closed it.
         OpenBox();
@@ -95,7 +95,7 @@ public sealed class CommanderTests : IDisposable
     [Fact]
     public void FromATextField_TheKeyboardGoesBackToIt()
     {
-        _lab.Click(new Vector2(120, 122));
+        _lab.Click(new Vector2(120, 50));
         Assert.True(ImGui.GetIO().WantTextInput);
         Type("ab");
         OpenBox();
@@ -185,6 +185,7 @@ public sealed class CommanderTests : IDisposable
     [Fact]
     public void TheLineFadesByItself_ButNotUnderTheMouse()
     {
+        Box("crate", new V3(0, 0, 0), new V3(1, 1, 1)); // An empty level has a line of its own.
         OpenBox();
         Type("level-grid --size 0.5");
         Wait("level-grid");
@@ -194,8 +195,8 @@ public sealed class CommanderTests : IDisposable
         Assert.Contains("0.5 m", string.Join(" ", Texts("commander.line")));
         Assert.Equal(0.5f, Map.Session.Grid.Size);
 
-        // At the bottom in the middle, above the status bar.
-        _lab.Move(new Vector2(800, 840));
+        // At the bottom in the middle.
+        _lab.Move(new Vector2(800, 868));
         _lab.Frame(60 * 12);
         Assert.True(Line.IsOpen);
         _lab.Move(new Vector2(800, 300));

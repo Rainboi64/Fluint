@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Fluint.Editor.Map.Scene;
 using Fluint.Editor.Map.Tools;
@@ -20,17 +21,23 @@ using Fluint.Layer.UI.Panels;
 namespace Fluint.Editor.Map.Panels;
 
 /// <summary>Everything in the level by name: layers, groups with their members, and the rest.</summary>
-public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts) : MapPanel(packet, texts)
+/// <param name="packet">Has the open map editor.</param>
+/// <param name="texts">The translations.</param>
+/// <param name="palette">The colours of the materials, for the small squares.</param>
+public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts, IMaterialPalette? palette = null) : MapPanel(packet, texts)
 {
     public const string PanelId = "map.objects";
 
+    private readonly MaterialColors _colors = new(palette);
     private readonly HashSet<StableId> _expanded = [];
-    private readonly List<(SceneObject Item, int Depth, bool HasMembers)> _rows = [];
-    private string _filter = "";
+    private readonly List<StableId> _found = [];
+    private readonly List<(SceneObject Item, int Depth, int Members)> _rows = [];
+    private ObjectFilter _filter = new("");
 
     // Counts the selections that were made somewhere else, because the list scrolls to each of them once.
     private int _reveals;
-    private (MapScene?, int, int, string) _rowsOf;
+    private (MapScene?, int, int, ObjectFilter?) _rowsOf;
+    private string _search = "";
     private LevelSelection? _seen;
 
     public override string Id => PanelId;
@@ -40,11 +47,28 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
     internal override void Draw(IPanelUi ui, MapWindow window)
     {
         var map = window.Controller;
-        ui.TextField("search", ref _filter, "", Text("objects.search", "Search"), true);
+        var key = ui.Search("search", ref _search, Text("objects.search", "brick, w>2"), small: true);
+        if (_filter.Text != _search)
+        {
+            _filter = new ObjectFilter(_search);
+        }
+
         Rebuild(map);
+        if (!_filter.IsEmpty && _found.Count > 0)
+        {
+            using (ui.Disabled(map.IsDragging || map.Edit.IsOn))
+            {
+                if (ui.Link("found", _found.Count == 1 ? Text("objects.found.one", "Select the one found") : Text("objects.found", "Select all {0} found", _found.Count), hint: Text("objects.found.hint", "Enter in the field does the same."))
+                    || (key == SearchKey.Enter && !map.IsDragging && !map.Edit.IsOn))
+                {
+                    map.Session.Selection = _seen = LevelSelection.Of(_found);
+                }
+            }
+        }
+
         if (_rows.Count == 0)
         {
-            ui.Text(_filter.Length > 0 ? Text("objects.nothing", "Nothing has that in its name.")
+            ui.Text(!_filter.IsEmpty ? Text("objects.nothing", "Nothing is like that. A word is a part of a name, a class or a material; w, h and d are sizes, as in w>2.")
                 : Text("objects.empty", "The level is empty. Press {0} and drag a rectangle in the top view.",
                     map.Keys.NameOf(MapKeys.ToolAction(BlockTool.ToolId))), ThemeColor.Muted);
         }
@@ -93,12 +117,16 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
 
     private RowAction DrawRow(IPanelUi ui, MapController map, int index, HashSet<StableId> selected, Dictionary<StableId, string> others, Func<SceneObject, RowButton> eye)
     {
-        var (item, depth, hasMembers) = _rows[index];
+        var (item, depth, members) = _rows[index];
         var mark = others.TryGetValue(item.Id, out var user) ? new RowMark(ThemeColor.Other, Text("objects.other", "Selected by {0}", user))
             : ProblemOf(map, item) is { } problem ? new RowMark(ThemeColor.Problem, problem) : null;
-        bool? isOpen = hasMembers ? _expanded.Contains(item.Id) || _filter.Length > 0 : null;
+        bool? isOpen = members > 0 ? _expanded.Contains(item.Id) || !_filter.IsEmpty : null;
         return ui.Row($"object.{item.Id}", item.Name, depth, selected.Contains(item.Id), isOpen,
-            look: new RowLook(Icons.Of(item.Kind, item.Class), item.Class == null ? ThemeColor.Muted : ThemeColor.Entity, item.IsHidden, mark, eye(item)));
+            look: new RowLook(Icons.Of(item.Kind, item.Class), item.Class == null ? ThemeColor.Muted : ThemeColor.Entity, item.IsHidden, mark, eye(item))
+            {
+                End = members > 0 ? members.ToString(CultureInfo.InvariantCulture) : null,
+                Swatch = item is { HasGeometry: true, Class: null, Materials: [{ Length: > 0 } material, ..] } ? _colors.Of(map, material) : null
+            });
     }
 
     // Why a copy is a placeholder.
@@ -189,13 +217,14 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
 
         _rowsOf = key;
         _rows.Clear();
+        _found.Clear();
         var members = scene.Objects.Where(item => !item.Group.IsNone).ToLookup(item => item.Group);
-        var matches = _filter.Length == 0 ? null : new HashSet<StableId>();
+        var matches = _filter.IsEmpty ? null : new HashSet<StableId>();
         if (matches != null)
         {
-            foreach (var item in scene.Objects.Where(item => item.Name.Contains(_filter, StringComparison.OrdinalIgnoreCase)
-                                                             || (item.Class?.Contains(_filter, StringComparison.OrdinalIgnoreCase) ?? false)))
+            foreach (var item in scene.Objects.Where(_filter.Matches))
             {
+                _found.Add(item.Id);
                 for (var (current, depth) = (item, 0); current != null && depth < 64; current = scene.Find(current.Group), depth++)
                 {
                     matches.Add(current.Id);
@@ -223,9 +252,9 @@ public sealed class ObjectsPanel(ModulePacket packet, ILocalizationManager texts
                 return;
             }
 
-            var hasMembers = members[item.Id].Any();
-            _rows.Add((item, depth, hasMembers));
-            if (hasMembers && (matches != null || _expanded.Contains(item.Id)))
+            var count = members[item.Id].Count();
+            _rows.Add((item, depth, count));
+            if (count > 0 && (matches != null || _expanded.Contains(item.Id)))
             {
                 foreach (var member in members[item.Id])
                 {

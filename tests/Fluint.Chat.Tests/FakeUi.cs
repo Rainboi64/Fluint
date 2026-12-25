@@ -36,7 +36,7 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
 
     public bool HasKeyboard => false;
 
-    public void Heading(string text, bool main = false)
+    public void Heading(string text, bool main = false, string? note = null)
     {
         Show(null, text);
     }
@@ -59,7 +59,7 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
     }
 
     public bool Choice(string id, ref string chosen, IReadOnlyList<string> choices, string? label = null, bool allowOther = false, string? placeholder = null,
-        string? hint = null)
+        string? hint = null, bool open = false)
     {
         var isUsed = Show(id, chosen);
         chosen = isUsed ? choices.Single(choice => choice == value) : chosen;
@@ -73,7 +73,7 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
         return isUsed;
     }
 
-    public SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false)
+    public SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false, bool small = false)
     {
         var isUsed = Show(id, text);
         var isTyped = isUsed && value != null && value != text;
@@ -99,7 +99,7 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
         below();
     }
 
-    public IDisposable Card()
+    public IDisposable Card(bool filled = false)
     {
         return new Scope(() => { });
     }
@@ -144,6 +144,16 @@ internal sealed class FakeUi(string? use = null, string? value = null, SearchKey
     }
 
     public bool Slider<T>(string id, ref T number, T min, T max, string? label = null, string? hint = null) where T : struct, INumber<T>
+    {
+        throw new NotSupportedException();
+    }
+
+    public (int Number, NumberChange Change)? Numbers(string id, IReadOnlyList<PanelNumber> numbers, string? label = null)
+    {
+        throw new NotSupportedException();
+    }
+
+    public IDisposable On(Layer.Mathematics.Vector2 center, float width)
     {
         throw new NotSupportedException();
     }

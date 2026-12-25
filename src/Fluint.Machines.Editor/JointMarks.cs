@@ -41,7 +41,11 @@ internal readonly record struct JointMark(StableId Id, JointKind Kind, Double3 A
 /// <summary>The joints of a level, collected again only when the level has changed.</summary>
 internal sealed class JointMarks
 {
-    private const float Reach = 6;
+    // How far from a mark a click still counts, in points: quiet ones, and those that stand out and are larger.
+    private const float Reach = 6, ClearReach = 11;
+
+    // How much larger and wider a mark is that stands out.
+    private const float ClearSize = 1.35f, ClearWeight = 1.25f;
 
     private (LevelDocument? Document, long Revision) _of;
 
@@ -102,10 +106,10 @@ internal sealed class JointMarks
     }
 
     /// <summary>The joint whose mark is at a point of a view, or null.</summary>
-    public JointMark? At(LevelMotion motion, MapView view, Vector2 point)
+    public JointMark? At(LevelMotion motion, MapView view, Vector2 point, bool isClear)
     {
         JointMark? best = null;
-        var least = Reach;
+        var least = isClear ? ClearReach : Reach;
         foreach (var mark in All)
         {
             var (from, to) = EndsOf(motion, mark);
@@ -136,17 +140,32 @@ internal sealed class JointMarks
         return (from, mark.IsLine ? to : from);
     }
 
-    public static void Draw(LevelMotion motion, IMapPainter painter, JointMark mark, CanvasColor color)
+    /// <param name="motion">Where the parts are now.</param>
+    /// <param name="painter">The view.</param>
+    /// <param name="mark">What to draw.</param>
+    /// <param name="color">In which colour.</param>
+    /// <param name="isClear">Whether it stands out: larger and wider, with a dark rim that keeps it apart from the lines behind it.</param>
+    public static void Draw(LevelMotion motion, IMapPainter painter, JointMark mark, CanvasColor color, bool isClear)
     {
-        const float length = 13, wing = 3.5f, radius = 4.5f;
+        if (isClear)
+        {
+            Draw(motion, painter, mark, (CanvasColor)ThemeColor.Pane with { Opacity = 0.75f }, ClearSize, ClearWeight, 2.5f);
+        }
+
+        Draw(motion, painter, mark, color, isClear ? ClearSize : 1, isClear ? ClearWeight : 1, 0);
+    }
+
+    private static void Draw(LevelMotion motion, IMapPainter painter, JointMark mark, CanvasColor color, float size, float weight, float rim)
+    {
+        var (length, wing, radius) = (13 * size, 3.5f * size, 4.5f * size);
         var view = painter.View;
         var (from, to) = EndsOf(motion, mark);
         if (mark.IsLine)
         {
-            painter.Line(from.ToVector3(), to.ToVector3(), color, mark.Kind == JointKind.Cable ? 2 : 1);
+            painter.Line(from.ToVector3(), to.ToVector3(), color, Wide(mark.Kind == JointKind.Cable ? 2 : 1));
             if (view.TryToScreen(((from + to) / 2).ToVector3(), out var middle))
             {
-                Diamond(middle, 3);
+                Diamond(middle, 3 * size);
             }
 
             return;
@@ -169,21 +188,21 @@ internal sealed class JointMarks
         var along = view.ToScreen((from + axis).ToVector3()) - center;
         if (mark.Kind == JointKind.Hinge)
         {
-            Ring(painter, center, radius, color);
-            painter.Line(center - along * length, center - along * radius, color, 1);
-            painter.Line(center + along * radius, center + along * length, color, 1);
+            Ring(painter, center, radius, color, Wide(1.2f));
+            painter.Line(center - along * length, center - along * radius, color, Wide(1));
+            painter.Line(center + along * radius, center + along * length, color, Wide(1));
             return;
         }
 
-        painter.Line(center - along * length, center + along * length, color, 1.5f);
+        painter.Line(center - along * length, center + along * length, color, Wide(1.5f));
         if (along.Length() > 0.2f)
         {
             var side = new Vector2(-along.Y, along.X);
             foreach (var end in (ReadOnlySpan<float>)[-1, 1])
             {
                 var tip = center + along * (length * end);
-                painter.Line(tip, tip - along * (wing * end) + side * wing, color, 1.5f);
-                painter.Line(tip, tip - along * (wing * end) - side * wing, color, 1.5f);
+                painter.Line(tip, tip - along * (wing * end) + side * wing, color, Wide(1.5f));
+                painter.Line(tip, tip - along * (wing * end) - side * wing, color, Wide(1.5f));
             }
         }
         else
@@ -193,12 +212,17 @@ internal sealed class JointMarks
 
         return;
 
-        void Diamond(Vector2 at, float size)
+        float Wide(float width)
         {
-            Span<Vector2> corners = [at + new Vector2(0, -size), at + new Vector2(size, 0), at + new Vector2(0, size), at + new Vector2(-size, 0)];
+            return width * weight + rim;
+        }
+
+        void Diamond(Vector2 at, float reach)
+        {
+            Span<Vector2> corners = [at + new Vector2(0, -reach), at + new Vector2(reach, 0), at + new Vector2(0, reach), at + new Vector2(-reach, 0)];
             for (var i = 0; i < 4; i++)
             {
-                painter.Line(corners[i], corners[(i + 1) % 4], color, 1.2f);
+                painter.Line(corners[i], corners[(i + 1) % 4], color, Wide(1.2f));
             }
         }
     }

@@ -61,6 +61,10 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
     // Where the control that was shown last is, if it can be seen, and whether the mouse holds it.
     private (Vector2 From, Vector2 To, bool IsHeld)? _last;
 
+    // The last canvas, and the place on it for the control that comes next.
+    private (string Id, Vector2 At, Vector2 Size) _canvas;
+    private (Vector2 At, float Width)? _on;
+
     // How large each tile of the list is that is being shown, or null outside of one with tiles.
     private Vector2? _tile;
 
@@ -124,14 +128,34 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         return base.Line();
     }
 
-    public void Heading(string text, bool main = false)
+    public void Heading(string text, bool main = false, string? note = null)
     {
         var width = Place();
         var size = ImGui.GetFontSize() * (main ? 1 : 0.8f);
+        if (!main && ColumnCount == 0 && !IsLine)
+        {
+            // Above each group a line from one side of the panel to the other.
+            var (line, inside) = (ImGui.GetCursorScreenPos() + new Vector2(0, theme[ThemeSize.ItemSpacing].Y / 2), theme[ThemeSize.WindowPadding].X);
+            var paper = ImGui.GetWindowDrawList();
+            // Over the empty edge of the panel too, but not over what is above or below it.
+            var left = ImGui.GetWindowPos().X;
+            paper.PushClipRect(new Vector2(left, paper.GetClipRectMin().Y), new Vector2(left + ImGui.GetWindowWidth(), paper.GetClipRectMax().Y));
+            paper.AddRectFilled(line - new Vector2(inside, 0), line + new Vector2(width + inside, 1), Color(ThemeColor.Border));
+            paper.PopClipRect();
+            ImGui.Dummy(new Vector2(1, theme[ThemeSize.ItemSpacing].Y));
+        }
+
         var at = ImGui.GetCursorScreenPos() + new Vector2(0, main ? 0 : theme[ThemeSize.ItemSpacing].Y / 2);
         var list = ImGui.GetWindowDrawList();
         list.PushClipRect(at, at + new Vector2(width, size * 1.4f), true);
         list.AddText(ImGui.GetFont(), size, at, Color(main ? ThemeColor.Text : ThemeColor.Muted), text);
+        if (note != null)
+        {
+            var (small, after) = (ImGui.GetFontSize() * 0.8f, ImGui.CalcTextSize(text).X * size / ImGui.GetFontSize() + theme[ThemeSize.ItemSpacing].X);
+            // On the line that the letters stand on, not in the middle.
+            list.AddText(ImGui.GetFont(), small, at + new Vector2(after, MathF.Round((size - small) * 0.8f)), Color(ThemeColor.Muted), note);
+        }
+
         list.PopClipRect();
         ImGui.Dummy(new Vector2(1, size + (main ? 2 : theme[ThemeSize.ItemSpacing].Y / 2)));
     }
@@ -157,10 +181,10 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         var width = Place(!IsLine ? null : icon != null ? ImGui.GetFrameHeight() : ImGui.CalcTextSize(label).X + theme[ThemeSize.FramePadding].X * 2);
         if (primary)
         {
-            ImGui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.ColorOf(theme, ThemeColor.Accent));
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ImGuiTheme.ColorOf(theme, ThemeColor.AccentHover));
-            ImGui.PushStyleColor(ImGuiCol.ButtonActive, ImGuiTheme.ColorOf(theme, ThemeColor.AccentPressed));
-            ImGui.PushStyleColor(ImGuiCol.Text, ImGuiTheme.ColorOf(theme, ThemeColor.Backdrop));
+            ImGui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.ColorOf(theme, ThemeColor.AccentFill));
+            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ImGuiTheme.ColorOf(theme, ThemeColor.AccentPressed));
+            ImGui.PushStyleColor(ImGuiCol.ButtonActive, ImGuiTheme.ColorOf(theme, ThemeColor.AccentFill));
+            ImGui.PushStyleColor(ImGuiCol.Text, ImGuiTheme.ColorOf(theme, theme.TextOn(ThemeColor.AccentFill)));
         }
 
         ImGui.BeginDisabled(!IsEnabled);
@@ -171,7 +195,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         if (icon != null)
         {
             var center = at + new Vector2(size.X, ImGui.GetFrameHeight()) / 2;
-            var color = Color(primary ? ThemeColor.Backdrop : ImGui.IsItemHovered() ? ThemeColor.Text : ThemeColor.Muted, Opacity);
+            var color = Color(primary ? theme.TextOn(ThemeColor.AccentFill) : ImGui.IsItemHovered() ? ThemeColor.Text : ThemeColor.Muted, Opacity);
             PanelDrawing.Icon(ImGui.GetWindowDrawList(), icon, center, color, ImGui.GetFontSize() * 0.75f);
         }
 
@@ -227,10 +251,22 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
     public bool Vector(string id, ref Layer.Mathematics.Vector3 value, string? label = null, float? min = null, float step = 0.05f, string? unit = null,
         string? hint = null)
     {
-        Claim(id);
-        if (ColumnCount > 0)
+        var text = LabelOf(id, label);
+        if (Numbers(id, PartsOf(id, value, text, min, step, unit, hint), text) is not var (axis, change))
         {
-            throw new PanelException($"The control \"{id}\" has three columns of its own, so it cannot be in one.");
+            return false;
+        }
+
+        value[axis] = change.Of(value[axis]);
+        return true;
+    }
+
+    public (int Number, NumberChange Change)? Numbers(string id, IReadOnlyList<PanelNumber> numbers, string? label = null)
+    {
+        Claim(id);
+        if (ColumnCount > 0 || numbers.Count == 0)
+        {
+            throw new PanelException(numbers.Count == 0 ? $"There are no numbers in the control \"{id}\"." : $"The control \"{id}\" has columns of its own, so it cannot be in one.");
         }
 
         if (LabelOf(id, label) is { Length: > 0 } text)
@@ -238,37 +274,57 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             Heading(text);
         }
 
-        var isUsed = false;
+        (int, NumberChange)? used = null;
         var wasContinuing = false;
-        var letter = ImGui.GetFontSize() * 0.9f;
-        using (Columns(3))
+        var letters = ImGui.GetFontSize() * 0.75f;
+        using (Columns(numbers.Count))
         {
-            for (var axis = 0; axis < 3; axis++)
+            for (var i = 0; i < numbers.Count; i++)
             {
-                var (name, part) = (PartOf(id, axis), value[axis]);
-                Claim(name);
-                var width = Place();
-                var at = ImGui.GetCursorScreenPos();
-                var size = new Vector2(width, ImGui.GetFrameHeight());
+                var number = numbers[i];
+                Claim(number.Id, number.Min, number.Max);
+                var (width, height) = (Place(), ImGui.GetFrameHeight());
+                var (at, size) = (ImGui.GetCursorScreenPos(), new Vector2(width, height));
+                var letter = 10 + ImGui.CalcTextSize(number.Letter).X * 0.75f;
+                var isPointed = IsEnabled && hand.Item == null && ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(at, at + size);
                 var list = ImGui.GetWindowDrawList();
-                list.AddRectFilled(at, at + size, Color(ThemeColor.Backdrop, Opacity), theme[ThemeSize.FrameRounding].X);
-                var isPart = Handle(name, new Vector2(letter, size.Y)) && Drag(name, ref part, min, null, step);
-                list.AddText(ImGui.GetFont(), ImGui.GetFontSize() * 0.75f, at + new Vector2(6, size.Y * 0.24f),
-                    Color(ThemeColor.AxisX + axis, Opacity), "xyz"[axis].ToString());
+                list.AddRectFilled(at, at + size, Color(isPointed ? ThemeColor.Hover : ThemeColor.Field, Opacity), theme[ThemeSize.FrameRounding].X);
+                var value = number.Value ?? 0;
+                NumberChange? change = Handle(number.Id, new Vector2(letter, height)) && number.Value != null
+                                       && Drag(number.Id, ref value, number.Min, number.Max, number.Step) ? NumberChange.To(value) : null;
+                list.AddText(ImGui.GetFont(), letters, at + new Vector2(7, MathF.Round((height - letters) / 2)), Color(number.Color, Opacity), number.Letter);
                 ImGui.SameLine(0, 0);
-                ImGui.SetNextItemWidth(MathF.Max(width - letter, 1));
-                isPart |= Entry(name, ref part, min, null, unit, 3);
-                Hint(hint);
-                if (isPart)
+                if (Typed(number.Id, number.Value is { } shown ? Shown(shown, 3) + (number.Unit == "°" ? "°" : "") : "", number.Unit, MathF.Max(width - letter, 1), 1, out var typed))
                 {
-                    value[axis] = part;
-                    (isUsed, wasContinuing) = (true, IsContinuing);
+                    change = typed;
                 }
+
+                Frame(number.Id, number.Unit, at, at + size);
+                Hint(number.Hint == null ? number.Label : $"{number.Label}. {number.Hint}");
+                if (change is not { } wanted)
+                {
+                    continue;
+                }
+
+                // Of several things each has a limit of its own, and that is for whoever knows them.
+                if (number.Value is { } before)
+                {
+                    var after = wanted.Of(before);
+                    after = number.Min is { } low && after < low ? low : number.Max is { } high && after > high ? high : after;
+                    if (after.Equals(before))
+                    {
+                        continue;
+                    }
+
+                    wanted = after.Equals(wanted.Of(before)) ? wanted : NumberChange.To(after);
+                }
+
+                (used, wasContinuing) = ((i, wanted), IsContinuing);
             }
         }
 
         IsContinuing = wasContinuing;
-        return isUsed;
+        return used;
     }
 
     public bool Slider<T>(string id, ref T value, T min, T max, string? label = null, string? hint = null) where T : struct, INumber<T>
@@ -346,13 +402,18 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         return isSent;
     }
 
-    public SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false)
+    public SearchKey Search(string id, ref string text, string? placeholder = null, bool focus = false, bool small = false)
     {
         Claim(id);
-        var (width, height) = (Place(), MathF.Round(ImGui.GetFontSize() * 2.6f));
+        var (width, height) = (Place(), small ? ImGui.GetFrameHeight() : MathF.Round(ImGui.GetFontSize() * 2.6f));
         var at = ImGui.GetCursorScreenPos();
         var side = MathF.Round(height * 0.95f);
-        PanelDrawing.Icon(ImGui.GetWindowDrawList(), Magnifier, at + new Vector2(side / 2, height / 2), Color(ThemeColor.Muted), ImGui.GetFontSize());
+        if (small)
+        {
+            ImGui.GetWindowDrawList().AddRectFilled(at, at + new Vector2(width, height), Color(ThemeColor.Field, Opacity), theme[ThemeSize.FrameRounding].X);
+        }
+
+        PanelDrawing.Icon(ImGui.GetWindowDrawList(), Magnifier, at + new Vector2(side / 2, height / 2), Color(ThemeColor.Muted), ImGui.GetFontSize() * (small ? 0.75f : 1));
         var had = memory.Typing == id;
         if ((focus || memory.Refocus == id) && IsEnabled)
         {
@@ -365,15 +426,29 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(0, (height - ImGui.GetFontSize()) / 2));
         ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 0);
         ImGui.PushStyleColor(ImGuiCol.FrameBg, 0);
+        ImGui.PushStyleColor(ImGuiCol.FrameBgHovered, 0);
+        ImGui.PushStyleColor(ImGuiCol.FrameBgActive, 0);
         var (before, wasEmpty) = (text, text.Length == 0);
         var room = (uint)Math.Max(LongestText * 4, Encoding.UTF8.GetByteCount(text) + 1);
         ImGui.BeginDisabled(!IsEnabled);
-        ImGui.InputTextWithHint(Named("", id), placeholder ?? "", ref text, room);
+        // A large one is what one looks for something with and leaves again. A small one stays, and gets the keyboard back like every field.
+        var (flags, end) = small ? Returning(id) : default;
+        ImGui.InputTextWithHint(Named("", id), placeholder ?? "", ref text, room, flags, end);
         ImGui.EndDisabled();
-        ImGui.PopStyleColor();
+        ImGui.PopStyleColor(3);
         ImGui.PopStyleVar(2);
         text = text.Length > LongestText ? text[..LongestText] : text;
         HasKeyboard = ImGui.IsItemActive();
+        if (small)
+        {
+            Typing(id);
+        }
+
+        if (small && HasKeyboard)
+        {
+            Outline(at, at + new Vector2(width, height), ThemeColor.Accent);
+        }
+
         memory.Typing = HasKeyboard ? id : memory.Typing == id ? null : memory.Typing;
 
         // Enter ends the typing for ImGui, but here the person goes on with what comes next.
@@ -431,15 +506,21 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
     }
 
     public bool Choice(string id, ref string value, IReadOnlyList<string> choices, string? label = null, bool allowOther = false,
-        string? placeholder = null, string? hint = null)
+        string? placeholder = null, string? hint = null, bool open = false)
     {
         Claim(id);
+        if (open && !allowOther)
+        {
+            return Beside(id, ref value, choices, hint);
+        }
+
         Label(LabelOf(id, label));
         var chosen = value;
         if (!allowOther)
         {
             ImGui.BeginDisabled(!IsEnabled);
-            var isOpen = ImGui.BeginCombo(Named("", id), Shown(value, placeholder));
+            var right = ImGui.GetCursorScreenPos() + new Vector2(ImGui.CalcItemWidth() - ImGui.GetFrameHeight() / 2, ImGui.GetFrameHeight() / 2);
+            var isOpen = ImGui.BeginCombo(Named("", id), Shown(value, placeholder), ImGuiComboFlags.NoArrowButton);
             if (isOpen)
             {
                 chosen = Pick(choices, value, placeholder);
@@ -449,6 +530,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             ImGui.EndDisabled();
             if (!isOpen)
             {
+                PanelDrawing.Chevron(ImGui.GetWindowDrawList(), right, ImGui.GetFontSize() * 0.24f, true, Color(ThemeColor.Muted, Opacity));
                 Hint(hint);
             }
 
@@ -462,10 +544,15 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         Hint(hint);
         ImGui.SameLine(0, gap);
         ImGui.BeginDisabled(!IsEnabled || choices.Count == 0);
-        if (ImGui.ArrowButton($"{id}/list", ImGuiDir.Down))
+        ImGui.PushStyleColor(ImGuiCol.Button, ImGuiTheme.ColorOf(theme, ThemeColor.Field));
+        if (ImGui.Button(Named("", $"{id}/list"), new Vector2(button, button)))
         {
             ImGui.OpenPopup($"{id}/choices");
         }
+
+        ImGui.PopStyleColor();
+        PanelDrawing.Chevron(ImGui.GetWindowDrawList(), (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2, ImGui.GetFontSize() * 0.24f, true,
+            Color(ThemeColor.Muted, choices.Count == 0 ? 0.4f : Opacity));
 
         ImGui.EndDisabled();
         if (ImGui.BeginPopup($"{id}/choices"))
@@ -480,6 +567,45 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         }
 
         return isDone && Take(ref value, chosen);
+    }
+
+    // Words beside each other, of which one has a plate.
+    private bool Beside(string id, ref string value, IReadOnlyList<string> choices, string? hint)
+    {
+        var (padding, height) = (theme[ThemeSize.FramePadding].X, ImGui.GetFrameHeight());
+        var widths = choices.Select(choice => MathF.Round(ImGui.CalcTextSize(choice).X + padding * 2)).ToList();
+        Place(widths.Sum());
+        var (from, chosen) = (ImGui.GetCursorScreenPos(), value);
+        var at = from;
+        var list = ImGui.GetWindowDrawList();
+        ImGui.BeginDisabled(!IsEnabled);
+        for (var i = 0; i < choices.Count; i++)
+        {
+            ImGui.SetCursorScreenPos(at);
+            var size = new Vector2(MathF.Max(widths[i], 1), height);
+            if (ImGui.InvisibleButton(Named("", $"{id}/{i}"), size) && !hand.IsBusy)
+            {
+                chosen = choices[i];
+            }
+
+            var (isChosen, isHovered) = (choices[i] == value, ImGui.IsItemHovered());
+            if (isChosen || isHovered)
+            {
+                list.AddRectFilled(at + new Vector2(0, 1), at + size - new Vector2(0, 1), isChosen ? Color(ThemeColor.Accent, 0.18f) : Color(ThemeColor.Hover),
+                    theme[ThemeSize.FrameRounding].X);
+            }
+
+            list.AddText(at + new Vector2(padding, theme[ThemeSize.FramePadding].Y), Color(isChosen || isHovered ? ThemeColor.Text : ThemeColor.Muted, Opacity), choices[i]);
+            at.X += size.X;
+        }
+
+        ImGui.EndDisabled();
+        // One thing for whatever comes next to it.
+        ImGui.SetCursorScreenPos(from);
+        ImGui.Dummy(new Vector2(MathF.Max(at.X - from.X, 1), height));
+        Remember(PanelControlKind.Choice, from, at + new Vector2(0, height));
+        Hint(hint);
+        return Take(ref value, chosen);
     }
 
     public bool Color(string id, ref uint value, string? label = null, string? hint = null)
@@ -665,9 +791,18 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         memory.HeightBelow[id] = MathF.Max(ImGui.GetCursorPosY() - top - spacing, 0);
     }
 
-    public IDisposable Card()
+    public IDisposable Card(bool filled = false)
     {
         var padding = theme[ThemeSize.FramePadding].X;
+        var before = filled ? padding * 2 : 0;
+        if (filled)
+        {
+            // How high the plate is comes out only after what is on it.
+            ImGui.Indent(before);
+            ImGui.GetWindowDrawList().ChannelsSplit(2);
+            ImGui.GetWindowDrawList().ChannelsSetCurrent(1);
+        }
+
         var from = ImGui.GetCursorScreenPos();
         var width = MathF.Max(ImGui.GetContentRegionAvail().X - _inset, 1);
         ImGui.Dummy(new Vector2(1, 0));
@@ -679,7 +814,17 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             ImGui.Unindent(padding);
             ImGui.Dummy(new Vector2(1, 0));
             var bottom = ImGui.GetItemRectMax().Y;
-            ImGui.GetWindowDrawList().AddRect(from, new Vector2(from.X + width, bottom), Color(ThemeColor.Border), theme[ThemeSize.FrameRounding].X);
+            var (list, to) = (ImGui.GetWindowDrawList(), new Vector2(from.X + width, bottom));
+            if (!filled)
+            {
+                list.AddRect(from, to, Color(ThemeColor.Border), theme[ThemeSize.FrameRounding].X);
+                return;
+            }
+
+            list.ChannelsSetCurrent(0);
+            list.AddRectFilled(from, to, Color(ThemeColor.Raised), theme[ThemeSize.FrameRounding].X);
+            list.ChannelsMerge();
+            ImGui.Unindent(before);
         });
     }
 
@@ -727,7 +872,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         var list = ImGui.GetWindowDrawList();
         if (selected || isHovered || isButtonHovered)
         {
-            list.AddRectFilled(at, at + size - new Vector2(0, 1), selected ? Color(ThemeColor.Accent, isHovered ? 0.24f : 0.18f) : Color(ThemeColor.Hover),
+            list.AddRectFilled(at, at + size - new Vector2(0, 1), selected ? Color(ThemeColor.Accent, isHovered ? 0.2f : 0.14f) : Color(ThemeColor.Field),
                 theme[ThemeSize.FrameRounding].X);
         }
 
@@ -737,17 +882,14 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         var middle = at.Y + size.Y / 2;
         if (expanded is { } isOpen)
         {
-            var (center, half) = (new Vector2(x + arrow / 2, middle), arrow * 0.3f);
-            if (isOpen)
-            {
-                list.AddTriangleFilled(center + new Vector2(-half, -half / 2), center + new Vector2(half, -half / 2), center + new Vector2(0, half),
-                    Color(ThemeColor.Muted, opacity));
-            }
-            else
-            {
-                list.AddTriangleFilled(center + new Vector2(-half / 2, -half), center + new Vector2(half, 0), center + new Vector2(-half / 2, half),
-                    Color(ThemeColor.Muted, opacity));
-            }
+            PanelDrawing.Chevron(list, new Vector2(x + arrow / 2, middle), arrow * 0.27f, isOpen, Color(ThemeColor.Muted, opacity));
+        }
+
+        // What belongs together hangs on one line, from the arrow above it down to the last of it.
+        for (var level = 0; level < depth; level++)
+        {
+            var line = MathF.Round(at.X + theme[ThemeSize.ItemInnerSpacing].X + level * theme[ThemeSize.IndentSpacing].X + arrow / 2);
+            list.AddRectFilled(new Vector2(line, at.Y), new Vector2(line + 1, at.Y + size.Y), Color(ThemeColor.Pressed, 0.7f));
         }
 
         var right = at.X + size.X - (isButtonShown || look?.Mark != null ? size.Y : 0);
@@ -756,6 +898,15 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
             right -= 8;
             list.AddCircleFilled(new Vector2(right, middle), 3.5f, Color(mark.Color));
             right -= 8;
+        }
+
+        // The button takes its place while the mouse is there, so that nothing else moves.
+        if (look?.Swatch is { } swatch && !isButtonShown)
+        {
+            var half = 5;
+            var spot = new Vector2(MathF.Round(right - 9 - half), MathF.Round(middle));
+            list.AddRectFilled(spot - new Vector2(half, half), spot + new Vector2(half, half), ImGuiTheme.PackedColorOf(swatch, opacity), 2);
+            right -= size.Y;
         }
 
         if (look?.End is { Length: > 0 } last)
@@ -779,7 +930,7 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         var place = new Vector2(MathF.Round(left), MathF.Round(middle - font / 2 - 1));
         var isMarked = look?.Marked.Count > 0;
         // With marked letters the others stay in the usual colour, or the marks would not be seen in the chosen row.
-        list.AddText(ImGui.GetFont(), font, place, Color(selected && !isMarked ? ThemeColor.Accent : ThemeColor.Text, opacity), label);
+        list.AddText(ImGui.GetFont(), font, place, Color(selected && !isMarked ? ThemeColor.AccentHover : ThemeColor.Text, opacity), label);
         if (isMarked)
         {
             Mark(list, label, look!.Marked, place, font, Color(ThemeColor.Accent, opacity));
@@ -874,33 +1025,59 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         }
 
         var opacity = look?.IsFaded == true ? 0.45f : Opacity;
-        var space = size.X * TilePicture;
-        var middle = new Vector2(at.X + size.X / 2, at.Y + 4 + space / 2);
-        if (look?.Picture is { Width: > 0, Height: > 0 } picture)
-        {
-            var most = space - 8;
-            // Small ones are not blown up more than twice: an icon of 16 pixels says more when it looks like one.
-            var scale = MathF.Min(most / Math.Max(picture.Width, picture.Height), 2);
-            var half = new Vector2(MathF.Max(picture.Width * scale, 1), MathF.Max(picture.Height * scale, 1)) / 2;
-            list.AddImage(picture.Id, middle - half, middle + half, Vector2.Zero, Vector2.One, ImGui.GetColorU32(new Vector4(1, 1, 1, opacity)));
-        }
-        else if (look?.Icon is { } icon)
-        {
-            PanelDrawing.Icon(list, icon, middle, Color(selected ? ThemeColor.Accent : look.IconColor, opacity), space * 0.6f);
-        }
+        Plate(list, at + new Vector2(6, 6), at + new Vector2(size.X - 6, size.X * TilePicture), look, opacity);
 
         if (look?.Mark is { } mark)
         {
-            list.AddCircleFilled(new Vector2(to.X - 8, from.Y + 8), 3.5f, Color(mark.Color));
+            list.AddCircleFilled(new Vector2(to.X - 11, from.Y + 11), 3.5f, Color(mark.Color));
         }
 
         var small = ImGui.GetFontSize() * RowText;
         var name = Shorten(label, (size.X - 10) / RowText);
         var width = ImGui.CalcTextSize(name).X * RowText;
-        list.AddText(ImGui.GetFont(), small, new Vector2(MathF.Round(at.X + (size.X - width) / 2), MathF.Round(to.Y - small - 5)),
-            Color(selected ? ThemeColor.Accent : ThemeColor.Text, opacity), name);
+        list.AddText(ImGui.GetFont(), small, new Vector2(MathF.Round(at.X + (size.X - width) / 2), MathF.Round(to.Y - small - 3)),
+            Color(selected ? ThemeColor.AccentHover : ThemeColor.Text, opacity), name);
         Hint(look?.Mark?.Text ?? hint ?? (name == label ? null : label));
         return ActionOf(isClicked, isHovered, false);
+    }
+
+    // What a tile shows of the thing: a drawing, a picture, a colour or an icon, on a plate of always the same size.
+    private void Plate(ImDrawListPtr list, Vector2 from, Vector2 to, RowLook? look, float opacity)
+    {
+        var (size, middle, rounding) = (to - from, (from + to) / 2, theme[ThemeSize.FrameRounding].X);
+        list.AddRectFilled(from, to, look is { Picture: null, Drawing: null, Swatch: { } color } ? ImGuiTheme.PackedColorOf(color, opacity) : Color(ThemeColor.Field, opacity), rounding);
+        if (look?.Drawing is { } draw)
+        {
+            list.PushClipRect(from, to, true);
+            try
+            {
+                draw(new ImGuiCanvas(list, theme, from, size, null, false, isUpsideDown));
+            }
+            finally
+            {
+                list.PopClipRect();
+            }
+        }
+        else if (look?.Picture is { Width: > 0, Height: > 0 } picture)
+        {
+            var (width, height) = ((float)picture.Width, (float)picture.Height);
+            var white = ImGui.GetColorU32(new Vector4(1, 1, 1, opacity));
+            if (width >= size.X && height >= size.Y && width / height is > 0.5f and < 2.5f)
+            {
+                var part = size / (new Vector2(width, height) * MathF.Max(size.X / width, size.Y / height));
+                list.AddImageRounded(picture.Id, from, to, (Vector2.One - part) / 2, (Vector2.One + part) / 2, white, rounding);
+                return;
+            }
+
+            // Small ones are not blown up more than twice: an icon of 16 pixels says more when it looks like one.
+            var scale = MathF.Min(MathF.Min((size.X - 6) / width, (size.Y - 6) / height), 2);
+            var half = new Vector2(MathF.Max(width * scale, 1), MathF.Max(height * scale, 1)) / 2;
+            list.AddImage(picture.Id, middle - half, middle + half, Vector2.Zero, Vector2.One, white);
+        }
+        else if (look is { Icon: { } icon, Swatch: null })
+        {
+            PanelDrawing.Icon(list, icon, middle, Color(look.IconColor, opacity), size.Y * 0.42f);
+        }
     }
 
     // The end stays, because that is where files differ: "brick_wa...01.png".
@@ -972,6 +1149,16 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
         hand.Take();
         return drop;
+    }
+
+    // Drawn by the dock, which knows the place. So what was chosen comes a frame later.
+    public string? PlaceMenu(string id, string title, bool open, Func<IReadOnlyList<PanelMenuItem>> items)
+    {
+        Claim(id);
+        memory.Place = new PlaceLines(title, open && IsEnabled, items);
+        var chosen = memory.PlaceChoice;
+        memory.PlaceChoice = null;
+        return chosen;
     }
 
     public string? Menu(string id, bool open, Func<IReadOnlyList<PanelMenuItem>> items, string? search = null)
@@ -1064,6 +1251,11 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         var size = new Vector2(width, MathF.Max(height > 0 ? height : ImGui.GetContentRegionAvail().Y, 1));
         var at = ImGui.GetCursorScreenPos();
         ImGui.BeginDisabled(!IsEnabled);
+        if (memory.Covered.Contains(id))
+        {
+            ImGui.SetNextItemAllowOverlap();
+        }
+
         // All buttons, so that ImGui knows that a drag that began here is not for another control.
         ImGui.InvisibleButton(Named("", id), size, ImGuiButtonFlags.MouseButtonLeft | ImGuiButtonFlags.MouseButtonRight | ImGuiButtonFlags.MouseButtonMiddle);
         ImGui.EndDisabled();
@@ -1091,6 +1283,27 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         {
             hand.Keep(_panel, IsEnabled && ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows | ImGuiHoveredFlags.AllowWhenBlockedByActiveItem));
         }
+
+        _canvas = (id, at, size);
+        AllowOn();
+    }
+
+    public override IDisposable On(Layer.Mathematics.Vector2 center, float width)
+    {
+        var scope = base.On(center, width);
+        var (canvas, at, size) = _canvas;
+        memory.Covered.Add(canvas);
+        var half = new Vector2(width, ImGui.GetFrameHeight()) / 2;
+        // Never outside, where it could not be seen and ImGui would make the panel larger for it.
+        var place = Vector2.Clamp(at + new Vector2(center.X, center.Y) - half, at, Vector2.Max(at + size - half * 2, at));
+        _on = (new Vector2(MathF.Round(place.X), MathF.Round(place.Y)), MathF.Min(width, size.X));
+        return new Scope(() =>
+        {
+            _on = null;
+            scope.Dispose();
+            ImGui.SetCursorScreenPos(new Vector2(at.X, at.Y + size.Y));
+            ImGui.Dummy(Vector2.Zero);
+        });
     }
 
     public void Side(string id, float width, Action main, Action side)
@@ -1186,6 +1399,9 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         [new Layer.Mathematics.Vector2(0.64f, 0.64f), new Layer.Mathematics.Vector2(0.9f, 0.9f)]
     ]);
 
+    // Stands where several things have different numbers.
+    private const string Differs = "–";
+
     // How wide a menu with a search is, whatever is found.
     private const float SearchWidth = 260;
 
@@ -1275,9 +1491,25 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
 
     private bool Entry<T>(string id, ref T value, T? min, T? max, string? unit, int digits) where T : struct, INumber<T>
     {
-        var shown = value.ToString(IsWhole<T>() ? null : digits == 3 ? "0.###" : "0.####", CultureInfo.InvariantCulture);
-        var text = shown is "-0" ? "0" : shown;
-        if (!Input(id, ref text, "", false) || !TryRead<T>(text, unit, out var entered))
+        var text = IsWhole<T>() ? value.ToString(null, CultureInfo.InvariantCulture) : Shown(double.CreateSaturating(value), _on != null ? 3 : digits);
+        var isOn = _on != null;
+        var (at, size) = (ImGui.GetCursorScreenPos(), new Vector2(ImGui.CalcItemWidth(), ImGui.GetFrameHeight()));
+        if (isOn)
+        {
+            var isPointed = IsEnabled && hand.Item == null && ImGui.IsWindowHovered() && ImGui.IsMouseHoveringRect(at, at + size);
+            // Also when nothing points at it, because the line it belongs to runs behind it.
+            ImGui.GetWindowDrawList().AddRectFilled(at, at + size, Color(isPointed || memory.Entry == id ? ThemeColor.Field : ThemeColor.Panel), theme[ThemeSize.FrameRounding].X);
+            ImGui.PushStyleColor(ImGuiCol.Text, ImGuiTheme.ColorOf(theme, isPointed ? ThemeColor.AccentHover : ThemeColor.Accent));
+        }
+
+        var isTyped = Typed(id, text, unit, size.X, isOn ? 0.5f : 0, out _);
+        if (isOn)
+        {
+            ImGui.PopStyleColor();
+        }
+
+        Frame(id, unit, at, at + size);
+        if (!isTyped || !TryRead(_typed, unit, value, out T entered))
         {
             return false;
         }
@@ -1285,6 +1517,61 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         entered = min is { } low && entered < low ? low : entered;
         entered = max is { } high && entered > high ? high : entered;
         return Take(ref value, entered);
+    }
+
+    // What stands in the field for a number that was shown last, also while it is typed.
+    private string _typed = "";
+
+    /// <summary>A field for a number or a sum. While nobody types, the number stands where it is wanted: 0 is left, 1 is right.</summary>
+    private bool Typed(string id, string shown, string? unit, float width, float align, out NumberChange change)
+    {
+        change = default;
+        var padding = theme[ThemeSize.FramePadding];
+        if (memory.Entry != id && align > 0)
+        {
+            var word = ImGui.CalcTextSize(shown.Length > 0 ? shown : Differs).X;
+            padding.X = MathF.Max((width - word) * align - (align == 1 ? padding.X : 0), 0);
+        }
+
+        var isBare = align > 0;
+        ImGui.SetNextItemWidth(width);
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, padding);
+        if (isBare)
+        {
+            ImGui.PushStyleColor(ImGuiCol.FrameBg, 0);
+            ImGui.PushStyleColor(ImGuiCol.FrameBgHovered, 0);
+            ImGui.PushStyleColor(ImGuiCol.FrameBgActive, 0);
+        }
+
+        _typed = shown;
+        var isDone = Input(id, ref _typed, shown.Length > 0 ? "" : Differs, false, ImGuiInputTextFlags.AutoSelectAll);
+        if (isBare)
+        {
+            ImGui.PopStyleColor(3);
+        }
+
+        ImGui.PopStyleVar();
+        memory.Entry = HasKeyboard ? id : memory.Entry == id ? null : memory.Entry;
+        return isDone && NumberChange.TryParse(_typed, unit, out change);
+    }
+
+    // Around a field for a number while somebody types into it: red as long as what is there says nothing.
+    private void Frame(string id, string? unit, Vector2 from, Vector2 to)
+    {
+        if (memory.Entry == id)
+        {
+            Outline(from, to, _typed.Trim().Length == 0 || NumberChange.TryParse(_typed, unit, out _) ? ThemeColor.Accent : ThemeColor.Problem);
+        }
+    }
+
+    private void Outline(Vector2 from, Vector2 to, ThemeColor color)
+    {
+        ImGui.GetWindowDrawList().AddRect(from, to, Color(color, 0.8f), theme[ThemeSize.FrameRounding].X);
+    }
+
+    private static string Shown(double number, int digits)
+    {
+        return number.ToString(digits == 3 ? "0.###" : "0.####", CultureInfo.InvariantCulture) is var text && text == "-0" ? "0" : text;
     }
 
     // For Offer and Accept, which come after it.
@@ -1297,6 +1584,12 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
     private float Place(float? needed = null)
     {
         (IsContinuing, HasKeyboard) = (false, false);
+        if (_on is var (place, wide))
+        {
+            ImGui.SetCursorScreenPos(place);
+            return wide;
+        }
+
         if (IsLine)
         {
             var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X - _inset;
@@ -1329,7 +1622,8 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
         var width = Place();
         var left = ImGui.GetCursorPosX();
         var isHeld = false;
-        if (text.Length > 0)
+        // On a drawing, the line that it belongs to says what it is.
+        if (text.Length > 0 && _on == null)
         {
             var needed = ImGui.CalcTextSize(text).X + Gap;
             var part = MathF.Min(width * LabelPart, LongestLabel);
@@ -1383,14 +1677,14 @@ internal sealed class ImGuiPanelUi(string panel, ThemeValues theme, ILocalizatio
     }
 
     // True when the person is done, or after every letter when that is wanted.
-    private bool Input(string id, ref string text, string placeholder, bool whileTyping)
+    private bool Input(string id, ref string text, string placeholder, bool whileTyping, ImGuiInputTextFlags more = ImGuiInputTextFlags.None)
     {
         // ImGui counts bytes and cuts off what does not fit, so a longer text that is there already gets its room.
         var room = (uint)Math.Max(LongestText * 4, Encoding.UTF8.GetByteCount(text) + 1);
         var before = text;
         var (flags, end) = Returning(id);
         ImGui.BeginDisabled(!IsEnabled);
-        var isChanged = ImGui.InputTextWithHint(Named("", id), placeholder, ref text, room, flags, end);
+        var isChanged = ImGui.InputTextWithHint(Named("", id), placeholder, ref text, room, flags | more, end);
         ImGui.EndDisabled();
         Typing(id);
         if (!(whileTyping ? isChanged : ImGui.IsItemDeactivatedAfterEdit()) || text == before)

@@ -193,6 +193,13 @@ public sealed class PanelLab : IDisposable
             throw new NotSupportedException();
         }
 
+        public IReadOnlyList<ThemePreset> Presets => [];
+
+        public ThemeChange? Use(string preset, string by)
+        {
+            throw new NotSupportedException();
+        }
+
         public ThemeChange Undo(string by)
         {
             throw new NotSupportedException();

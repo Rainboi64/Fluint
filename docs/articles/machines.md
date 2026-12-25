@@ -20,9 +20,9 @@ Without anything round, a straight edge or the face under the mouse gives the ax
 
 | | |
 |---|---|
-| Play, Pause, Stop | at the top of the 3D view as soon as the level has a joint, and in the panel "Machine" |
+| Play, Pause, Stop | at the top of the 3D view as soon as the level has a joint, and in the panel "Machine". In [Render](view-looks.md#the-finished-picture) they come when the mouse is near |
 | Move a machine by hand | drag a part with the tool Joint. Everything that is joined goes along |
-| Select a joint | click its mark with the Select tool, or its name in "Objects" or "Machine" |
+| Select a joint | click its mark with the Select tool, easiest in the look [Blueprint](view-looks.md), or its name in "Objects" or "Machine" |
 | Change it | in Details: motor, limits, teeth, wheels. "Move to" turns the machine to an angle |
 | Remove it | `Delete` |
 
