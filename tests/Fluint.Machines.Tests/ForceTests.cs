@@ -264,4 +264,115 @@ public class ForceTests(ITestOutputHelper output)
         Assert.NotEqual(0, host.Value("pin"));
         Assert.True(Read(host, "motor").MotorForce > 0 || Read(host, "motor").MotorForce < 0);
     }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Together with loose things
+    // ---------------------------------------------------------------------------------------------------------
+
+    // A plate of 1 m that goes up and down, 0.2 m thick.
+    private static MachineHost Lift(string motor, params double[] crates)
+    {
+        var host = new MachineHost();
+        host.Do("""{"op": "create_box", "name": "plate", "min": [-0.5, -0.2, -0.5], "max": [0.5, 0, 0.5]}""");
+        Slider(host, "lift", "plate", "[0, 1, 0]", motor);
+        for (var i = 0; i < crates.Length; i++)
+        {
+            host.Block($"crate-{i}", 0, 0.1 + 0.2 * i + crates[i]);
+            Loosen(host, $"crate-{i}");
+        }
+
+        return host;
+    }
+
+    private const double Plate = 200;
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public void WhatStandsOnALiftWeighsWhatItShould(int crates)
+    {
+        using var host = Lift("\"speed\": 0.1, \"strongest\": 5000", new double[crates]);
+        host.Runner.RunTo(host.Level, 3);
+        var lift = Read(host, "lift");
+        output.WriteLine($"{lift.MotorForce} N at {lift.Value} m, formula {(Plate + crates * Weight) * Gravity} N");
+        Assert.Equal(0.1, lift.Speed!.Value, 1e-8);
+        Assert.Equal((Plate + crates * Weight) * Gravity, lift.MotorForce!.Value, 0.5);
+        Assert.Equal(0.1 + lift.Value!.Value, host.Shown("crate-0").Position.Y, 1e-3);
+    }
+
+    [Fact]
+    public void ALiftThatIsTooWeakStandsStillUntilTheLoadIsGone()
+    {
+        // Strong enough for the plate and two crates.
+        var strongest = (Plate + 2.5 * Weight) * Gravity;
+        using var host = Lift(FormattableString.Invariant($"\"speed\": 0.1, \"strongest\": {strongest}"), 0, 0, 0, 0);
+        host.Runner.RunTo(host.Level, 2);
+        var stalled = Read(host, "lift");
+        // The crates come to rest on each other first.
+        Assert.Equal(0, stalled.Value!.Value, 1e-4);
+        Assert.Equal(0, stalled.Speed!.Value, 1e-9);
+        Assert.Equal(strongest, stalled.MotorForce!.Value, 0.01);
+        foreach (var crate in (string[])["crate-2", "crate-3"])
+        {
+            host.Loose.Hold(host.Level, host.Find(crate), host.Shown(crate).Position, new Fluint.Layer.Mathematics.Vector3(3, 2, 0));
+            host.Runner.RunTo(host.Level, host.Motion.Time + 2);
+            host.Loose.LetGo(host.Level);
+        }
+
+        host.Runner.RunTo(host.Level, 8);
+        var goes = Read(host, "lift");
+        output.WriteLine($"{goes.Value} m, {goes.Speed} m/s, {goes.MotorForce} N");
+        Assert.Equal(0.1, goes.Speed!.Value, 1e-4);
+        Assert.Equal((Plate + 2 * Weight) * Gravity, goes.MotorForce!.Value, 2);
+    }
+
+    [Fact]
+    public void APendulumThatHitsAWallOfBricksLosesItsSpeed()
+    {
+        using var host = new MachineHost();
+        host.Do("""[{"op": "create_box", "name": "ground", "min": [-4, -2.4, -2], "max": [6, -2.2, 2]}]""");
+        host.Block("bob", -2, 0);
+        Hinge(host, "pin", "bob", 0, 0);
+        Loosen(host, "bob");
+        for (var i = 0; i < 6; i++)
+        {
+            host.Do(FormattableString.Invariant($$"""{"op": "create_box", "name": "brick-{{i}}", "min": [0.12, {{-2.2 + 0.1 * i}}, -0.2], "max": [0.32, {{-2.1 + 0.1 * i}}, 0.2]}"""));
+            Loosen(host, $"brick-{i}");
+        }
+
+        // It would go up to 180 degrees without them. It hits two or three bricks that are as heavy as it is, and gives them its speed.
+        var highest = 0.0;
+        for (var time = 0.1; time < 3; time += 0.05)
+        {
+            host.Runner.RunTo(host.Level, time);
+            highest = Math.Max(highest, host.Value("pin"));
+        }
+
+        output.WriteLine($"It comes to {highest}°.");
+        Assert.InRange(highest, 92, 97);
+        Assert.InRange(host.Shown("brick-1").Position.X, 0.3, 0.7);
+    }
+
+    [Fact]
+    public void WhatIsCaughtBeforeAWallStopsTheMotor()
+    {
+        using var host = new MachineHost();
+        host.Do("""
+                [{"op": "create_box", "name": "ground", "min": [-3, -0.2, -1], "max": [3, 0, 1]}, {"op": "create_box", "name": "wall", "min": [1, 0, -1], "max": [1.2, 1, 1]},
+                 {"op": "create_box", "name": "ram", "min": [-0.5, 0.01, -0.1], "max": [-0.3, 0.21, 0.1]}]
+                """);
+        host.Block("crate", 0.2, 0.1);
+        Loosen(host, "crate");
+        Slider(host, "push", "ram", "[1, 0, 0]", "\"speed\": 0.5, \"strongest\": 300");
+        host.Runner.RunTo(host.Level, 6);
+        var push = Read(host, "push");
+        output.WriteLine($"{push.Value} m, {push.MotorForce} N, crate at {host.Shown("crate").Position}");
+        // From -0.3 to 0.8, with the crate between it and the wall.
+        Assert.Equal(1.1, push.Value!.Value, 2e-3);
+        Assert.Equal(0, push.Speed!.Value, 1e-6);
+        Assert.Equal(300, push.MotorForce!.Value, 0.1);
+        Assert.Equal(0.9, host.Shown("crate").Position.X, 2e-3);
+        host.Runner.RunTo(host.Level, 30);
+        Assert.Equal(push.Value!.Value, host.Value("push"), 1e-3);
+    }
 }

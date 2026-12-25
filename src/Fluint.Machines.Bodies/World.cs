@@ -30,7 +30,7 @@ namespace Fluint.Machines.Bodies;
 internal sealed class World : IDisposable
 {
     // Each step is calculated in four parts, with one round each. That holds a stack better than one part with four rounds.
-    private const int Rounds = 1, Substeps = 4;
+    private const int Rounds = 1, Substeps = LevelMotion.PartsOfStep;
 
     // What has fallen this far below everything in the level will not hit anything any more.
     private const float Bottomless = 1000;
@@ -39,7 +39,9 @@ internal sealed class World : IDisposable
 
     // The library lets sleep what is slow. Two blocks that lie on each other's edges can tremble for minutes, too fast for that and without going anywhere. So
     // what has stayed in the same place for a second may be a little faster. The values are the squares of a speed, in m/s and turns in radians per second.
-    private const float Slow = 0.01f, SlowInPlace = 0.25f;
+    public const float Slow = 0.01f;
+
+    private const float SlowInPlace = 0.25f;
 
     private const int StepsInPlace = 120;
 
@@ -50,7 +52,8 @@ internal sealed class World : IDisposable
     private readonly ContactBook _book = new();
     private readonly Simulation _simulation;
     private readonly ConvexParts _forms;
-    private readonly Func<string, MaterialMatter> _matterOf;
+    private readonly IMatter _matter;
+    private readonly MachineTouches _touches;
     private readonly ISolidTriangulator? _triangulator;
     private readonly Dictionary<Solid, List<Convex>> _shapes = [];
     private readonly List<Body> _bodies = [];
@@ -66,10 +69,7 @@ internal sealed class World : IDisposable
     private bool _isDisposed;
 
     /// <summary>A shape in the library, with its middle relative to the block's origin.</summary>
-    private readonly record struct Convex(TypedIndex Shape, Vector3 Middle, float Volume, Symmetric Inertia);
-
-    /// <summary>The inertia of a shape with a mass of 1.</summary>
-    private readonly record struct Symmetric(BodyInertia Of1);
+    private readonly record struct Convex(TypedIndex Shape, Vector3 Middle);
 
     private sealed record Body(MovingPart Part, BodyHandle Handle, Double3 Middle, Quaternion AtRest, float Mass)
     {
@@ -87,10 +87,12 @@ internal sealed class World : IDisposable
         public bool WasMoving;
     }
 
-    public World(LevelMotion motion, LoosePlan plan, ConvexParts forms, ISolidTriangulator? triangulator, Func<string, MaterialMatter> matterOf, Func<Entity, StableId> idOf)
+    public World(LevelMotion motion, LoosePlan plan, ConvexParts forms, ISolidTriangulator? triangulator, IMatter matter, Func<Entity, StableId> idOf, Func<Touching, string?> stepTogether)
     {
-        (_forms, _matterOf, _triangulator, _motion) = (forms, matterOf, triangulator, motion);
-        _simulation = Simulation.Create(_pool, new Contacts(_book), new Falling(), new SolveDescription(Rounds, Substeps));
+        (_forms, _matter, _triangulator, _motion) = (forms, matter, triangulator, motion);
+        _touches = new MachineTouches(stepTogether);
+        _simulation = Simulation.Create(_pool, new Contacts(_book, _touches), new Falling(_touches), new SolveDescription(Rounds, Substeps));
+        _touches.Use(_simulation);
         _simulation.Deterministic = true;
         try
         {
@@ -156,7 +158,7 @@ internal sealed class World : IDisposable
 
     private void AddFixed(LevelPiece piece, StableId who)
     {
-        var matter = MatterOf(piece);
+        var matter = _matter.Of(piece);
         if (ShapesOf(piece, true) is { Count: > 0 } shapes)
         {
             foreach (var shape in shapes)
@@ -207,69 +209,53 @@ internal sealed class World : IDisposable
         void Add(TypedIndex shape)
         {
             var handle = _simulation.Bodies.Add(BodyDescription.CreateKinematic(PoseOf(part.Motion, middle, Quaternion.Identity), new CollidableDescription(shape), new BodyActivityDescription(Slow)));
-            Put(_book.Bodies, handle.Value, MatterOf(pieces[0]));
+            Put(_book.Bodies, handle.Value, _matter.Of(pieces[0]));
             Put(_whoMoves, handle.Value, part.Id);
             _driven.Add(new Driven(part, handle, middle));
+            _touches.Add(handle, part);
         }
     }
 
     private void AddLoose(MovingPart part, LooseThing thing)
     {
-        var found = new List<(Convex Shape, RigidPose Pose, float Mass)>();
-        var (heaviest, matter) = (0f, MaterialMatter.Usual);
+        var found = new List<(TypedIndex Shape, RigidPose Pose)>();
+        var (heaviest, matter, all) = (0.0, MaterialMatter.Usual, Mass.None);
         foreach (var piece in thing.Pieces)
         {
-            var own = MatterOf(piece);
-            var mass = 0f;
-            foreach (var shape in ShapesOf(piece, false))
+            found.AddRange(ShapesOf(piece, false).Select(shape => (shape.Shape, new RigidPose(ToNumerics(piece.Pose.ToWorld(shape.Middle.ToDouble())), ToNumerics(piece.Pose.Rotation)))));
+            var mass = _matter.MassOf(piece);
+            all += mass;
+            if (mass.Kilograms > heaviest)
             {
-                var weight = Math.Max(shape.Volume * own.Density, 1e-6f);
-                mass += weight;
-                found.Add((shape, new RigidPose(ToNumerics(piece.Pose.ToWorld(shape.Middle.ToDouble())), ToNumerics(piece.Pose.Rotation)), weight));
-            }
-
-            if (mass > heaviest)
-            {
-                (heaviest, matter) = (mass, own);
+                (heaviest, matter) = (mass.Kilograms, _matter.Of(piece));
             }
         }
 
-        var all = found.Sum(one => one.Mass);
+        var kilograms = Math.Max((float)all.Kilograms, 1e-6f);
         Vector3 middle;
         Quaternion atRest;
-        BodyInertia inertia;
+        BepuUtilities.Symmetric3x3 ease;
         TypedIndex form;
-        if (found.Count == 1)
+        // A single block keeps its own axes. The library is quickest with that.
+        if (found.Count == 1 && thing.Pieces.Count == 1 && Vector3.Distance(found[0].Pose.Position, ToNumerics(all.Middle)) < 1e-5f)
         {
-            var (shape, pose, mass) = found[0];
-            (middle, atRest, form, inertia) = (pose.Position, pose.Orientation, shape.Shape, shape.Inertia.Of1);
-            inertia = new BodyInertia { InverseMass = 1 / mass, InverseInertiaTensor = Scaled(inertia.InverseInertiaTensor, 1 / mass) };
+            (form, (atRest, middle)) = (found[0].Shape, (found[0].Pose.Orientation, found[0].Pose.Position));
+            ease = EaseOf(_matter.MassOf(thing.Pieces[0] with { Pose = Pose.Identity }), kilograms);
         }
         else
         {
-            middle = found.Aggregate(Vector3.Zero, (sum, one) => sum + one.Pose.Position * (one.Mass / all));
-            atRest = Quaternion.Identity;
-            var tensor = default(BepuUtilities.Symmetric3x3);
-            foreach (var (shape, pose, mass) in found)
-            {
-                BepuUtilities.Symmetric3x3.Invert(Scaled(shape.Inertia.Of1.InverseInertiaTensor, 1 / mass), out var own);
-                BepuUtilities.Matrix3x3.CreateFromQuaternion(pose.Orientation, out var turn);
-                BepuUtilities.Symmetric3x3.RotationSandwich(turn, own, out var turned);
-                BepuUtilities.Symmetric3x3.Add(tensor, turned, out tensor);
-                BepuUtilities.Symmetric3x3.Add(tensor, Offset(pose.Position - middle, mass), out tensor);
-            }
-
-            BepuUtilities.Symmetric3x3.Invert(tensor, out var inverse);
-            inertia = new BodyInertia { InverseMass = 1 / all, InverseInertiaTensor = inverse };
-            form = CompoundOf([.. found.Select(one => (one.Shape.Shape, one.Pose with { Position = one.Pose.Position - middle }))]);
+            (middle, atRest) = (ToNumerics(all.Middle), Quaternion.Identity);
+            ease = EaseOf(all, kilograms);
+            form = CompoundOf([.. found.Select(one => (one.Shape, one.Pose with { Position = one.Pose.Position - middle }))]);
         }
 
+        var inertia = new BodyInertia { InverseMass = 1 / kilograms, InverseInertiaTensor = ease };
         var description = BodyDescription.CreateDynamic(PoseOf(part.Motion, middle.ToDouble(), atRest), new BodyVelocity(part.Speed.ToVector3().ToNumerics(), part.Turning.ToVector3().ToNumerics()),
             inertia, new CollidableDescription(form), new BodyActivityDescription(Slow));
         var handle = _simulation.Bodies.Add(description);
         Put(_book.Bodies, handle.Value, matter);
         Put(_whoMoves, handle.Value, part.Id);
-        var body = new Body(part, handle, middle.ToDouble(), atRest, all);
+        var body = new Body(part, handle, middle.ToDouble(), atRest, kilograms);
         _bodies.Add(body);
         while (_byHandle.Count <= handle.Value)
         {
@@ -279,24 +265,23 @@ internal sealed class World : IDisposable
         _byHandle[handle.Value] = body;
     }
 
-    // Of a mass that is away from the middle.
-    private static BepuUtilities.Symmetric3x3 Offset(Vector3 offset, float mass)
+    // The inverse of the inertia.
+    private static BepuUtilities.Symmetric3x3 EaseOf(in Mass mass, float kilograms)
     {
-        return new BepuUtilities.Symmetric3x3
+        var (own, all) = (mass.Inertia, mass.Kilograms);
+        if (own.IsDiagonal)
         {
-            XX = mass * (offset.Y * offset.Y + offset.Z * offset.Z),
-            YY = mass * (offset.X * offset.X + offset.Z * offset.Z),
-            ZZ = mass * (offset.X * offset.X + offset.Y * offset.Y),
-            YX = -mass * offset.X * offset.Y,
-            ZX = -mass * offset.X * offset.Z,
-            ZY = -mass * offset.Y * offset.Z
-        };
-    }
+            return new BepuUtilities.Symmetric3x3 { XX = Of(own.XX), YY = Of(own.YY), ZZ = Of(own.ZZ) };
+        }
 
-    private static BepuUtilities.Symmetric3x3 Scaled(BepuUtilities.Symmetric3x3 tensor, float factor)
-    {
-        BepuUtilities.Symmetric3x3.Scale(tensor, factor, out var scaled);
-        return scaled;
+        var ease = own.Inverse();
+        return new BepuUtilities.Symmetric3x3 { XX = (float)ease.XX, YY = (float)ease.YY, ZZ = (float)ease.ZZ, YX = (float)ease.XY, ZY = (float)ease.YZ, ZX = (float)ease.ZX };
+
+        // In the same order as the library does it for a box, so that a run is the same to the last digit as one with the library's own numbers.
+        float Of(double inertia)
+        {
+            return 3 / (float)(inertia * 3 / all) * (1 / kilograms);
+        }
     }
 
     private TypedIndex CompoundOf(List<(TypedIndex Shape, RigidPose Pose)> children)
@@ -323,7 +308,7 @@ internal sealed class World : IDisposable
         {
             var size = bounds.Size;
             var box = new Box(size.X, size.Y, size.Z);
-            return [new Convex(_simulation.Shapes.Add(box), bounds.Center.ToNumerics(), size.X * size.Y * size.Z, new Symmetric(box.ComputeInertia(1)))];
+            return [new Convex(_simulation.Shapes.Add(box), bounds.Center.ToNumerics())];
         }
 
         if (!_shapes.TryGetValue(piece.Solid!, out var shapes))
@@ -333,29 +318,11 @@ internal sealed class World : IDisposable
             {
                 var points = part.Select(point => point.ToNumerics()).ToArray();
                 var hull = new ConvexHull(points, _pool, out var middle);
-                shapes.Add(new Convex(_simulation.Shapes.Add(hull), middle, VolumeOf(hull), new Symmetric(hull.ComputeInertia(1))));
+                shapes.Add(new Convex(_simulation.Shapes.Add(hull), middle));
             }
         }
 
         return shapes;
-    }
-
-    private static float VolumeOf(in ConvexHull hull)
-    {
-        var volume = 0f;
-        for (var face = 0; face < hull.FaceToVertexIndicesStart.Length; face++)
-        {
-            hull.GetVertexIndicesForFace(face, out var corners);
-            hull.GetPoint(corners[0], out var a);
-            for (var i = 2; i < corners.Length; i++)
-            {
-                hull.GetPoint(corners[i - 1], out var b);
-                hull.GetPoint(corners[i], out var c);
-                volume += Vector3.Dot(a, Vector3.Cross(b, c));
-            }
-        }
-
-        return Math.Abs(volume) / 6;
     }
 
     private TypedIndex? SurfaceOf(List<(LevelPiece Piece, Pose Pose)> pieces, Double3 middle)
@@ -394,20 +361,6 @@ internal sealed class World : IDisposable
         return _simulation.Shapes.Add(new Mesh(buffer, Vector3.One, _pool));
     }
 
-    // The material that covers most of it.
-    private MaterialMatter MatterOf(LevelPiece piece)
-    {
-        if (piece.Box is { } box)
-        {
-            return _matterOf(box.Material);
-        }
-
-        var solid = piece.Solid!;
-        var first = solid.Faces[0].Material;
-        return _matterOf(solid.Faces.All(face => face.Material == first) ? first
-            : solid.Faces.GroupBy(face => face.Material).OrderByDescending(group => group.Sum(face => PolygonMath.AreaVector(solid.Corners(face)).Length)).ThenBy(group => group.Key, StringComparer.Ordinal).First().Key);
-    }
-
     private static void Put(List<(float, float)> list, int index, MaterialMatter matter)
     {
         Put(list, index, (matter.Friction, matter.Bounciness));
@@ -427,9 +380,11 @@ internal sealed class World : IDisposable
     // Running
     // ---------------------------------------------------------------------------------------------------------
 
-    public void Step()
+    /// <summary>Makes one step, and says why time cannot go on, or null.</summary>
+    public string? Step()
     {
         MoveDriven();
+        _touches.Begin(_driven.Exists(driven => driven.Part.FeelsWeight));
         _book.IsNoticing = _motion.AreTouchesWanted;
         _simulation.Timestep((float)LevelMotion.TimeStep);
         _book.Bounce();
@@ -462,7 +417,11 @@ internal sealed class World : IDisposable
                 body.Pose.Position.Y = _lowest;
             }
 
-            if (Vector3.DistanceSquared(body.Pose.Position, own.Place.Position) > SamePlace || Math.Abs(Quaternion.Dot(body.Pose.Orientation, own.Place.Orientation)) < SameTurn)
+            if (_touches.Has(handle))
+            {
+                own.InPlace = 0; // A machine may give way under it at any time, so it stays awake.
+            }
+            else if (Vector3.DistanceSquared(body.Pose.Position, own.Place.Position) > SamePlace || Math.Abs(Quaternion.Dot(body.Pose.Orientation, own.Place.Orientation)) < SameTurn)
             {
                 (own.Place, own.InPlace) = (body.Pose, 0);
                 body.Activity.SleepThreshold = Slow;
@@ -472,6 +431,8 @@ internal sealed class World : IDisposable
                 body.Activity.SleepThreshold = SlowInPlace;
             }
         }
+
+        return _touches.Stuck;
     }
 
     private StableId WhoIs(CollidableReference one)
@@ -486,12 +447,13 @@ internal sealed class World : IDisposable
         {
             var (from, to) = (driven.Part.Before, driven.Part.Motion);
             var isMoving = from != to;
-            if (!isMoving && !driven.WasMoving)
+            // What feels its weight can have moved without having a speed now.
+            if (!isMoving && !driven.WasMoving && !driven.Part.FeelsWeight)
             {
                 continue;
             }
 
-            if (isMoving && !driven.WasMoving)
+            if (isMoving && !driven.WasMoving && !driven.Part.FeelsWeight)
             {
                 // What lies on it has gone to sleep and would not notice that it goes away.
                 WakeAll();

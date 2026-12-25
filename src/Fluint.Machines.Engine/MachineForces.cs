@@ -26,7 +26,8 @@ internal sealed class MachineForces
     private readonly Dictionary<Mechanism, Dynamics> _of = [];
     private readonly Dictionary<PlannedJoint, ForceJoint> _joints = [];
     private readonly Dictionary<Rule, double> _loads = [];
-    private readonly Dictionary<MovingPart, (Dynamics Machine, Link Link)> _parts = [];
+    // By which one it is. What is in it changes at every step.
+    private readonly Dictionary<MovingPart, (Dynamics Machine, Link Link)> _parts = new(ReferenceEqualityComparer.Instance);
     private readonly List<Dynamics> _together = [];
     private readonly Dynamics[] _alone = new Dynamics[1];
     private readonly Pushes _pushes = new();

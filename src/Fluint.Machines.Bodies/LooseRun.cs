@@ -9,16 +9,15 @@ using System.Collections.Generic;
 using System.Linq;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
-using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Machines;
 
 namespace Fluint.Machines.Bodies;
 
 /// <summary>The loose things of one open level. All that has to outlive this module is in <see cref="LevelMotion" />; a new one of these goes on from there.</summary>
-internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolidTriangulator? triangulator, IMaterials? materials) : IDisposable
+internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolidTriangulator? triangulator, IMatter matter, IMachines? machines) : IDisposable
 {
     private readonly LevelMotion _motion = document.Motion;
-    private LoosePlan _plan = LoosePlan.Read(document, forms);
+    private LoosePlan _plan = LoosePlan.Read(document, forms, matter);
     private long _revision = document.ContentRevision;
     private bool _isNew = true;
     private World? _world;
@@ -45,7 +44,7 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
 
         _revision = document.ContentRevision;
         var before = _plan;
-        _plan = LoosePlan.Read(document, forms);
+        _plan = LoosePlan.Read(document, forms, matter);
         if (_motion.State == MotionState.Stopped)
         {
             return null;
@@ -72,12 +71,10 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
 
     public bool CanMove => _plan.Things.Count > 0;
 
-    public void Step()
+    /// <summary>Makes one step, and says why time cannot go on, or null.</summary>
+    public string? Step()
     {
-        if (_plan.Things.Count > 0)
-        {
-            Present().Step();
-        }
+        return _plan.Things.Count > 0 ? Present().Step() : null;
     }
 
     public void Show()
@@ -119,16 +116,7 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
     {
         if (_world == null)
         {
-            var known = new Dictionary<string, MaterialMatter>();
-            _world = new World(_motion, _plan, forms, triangulator, name =>
-            {
-                if (!known.TryGetValue(name, out var matter))
-                {
-                    known.Add(name, matter = materials?.Find(name)?.TryGet(out MaterialMatter own) == true ? own : MaterialMatter.Usual);
-                }
-
-                return matter;
-            }, document.IdOf);
+            _world = new World(_motion, _plan, forms, triangulator, matter, document.IdOf, touching => machines?.StepTogether(document, touching));
             if (_held is { } held)
             {
                 _world.Hold(held.Part, held.AtRest, held.Target);
