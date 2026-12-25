@@ -81,10 +81,11 @@ public sealed class MapController : IMapContext
     /// <param name="keys">Which keys do what, or null for the defaults.</param>
     /// <param name="prefabs">Notices when the files of prefabs change. Null when no loaded module does.</param>
     /// <param name="texts">The translations, or null for English.</param>
+    /// <param name="rounder">Knows how round edges can be. Null when no loaded module does.</param>
     /// <param name="materials">Notices when the files of materials change. Null when no loaded module does.</param>
     public MapController(LevelWorkspace workspace, ILevelEditor editor, ILevelDocuments documents,
         ISolidTriangulator triangulator, Func<IEnumerable<IMapTool>> tools, MapKeys? keys = null, IPrefabs? prefabs = null,
-        ILocalizationManager? texts = null, IMaterials? materials = null, IMaterialImages? images = null, IMaterialScripts? scripts = null)
+        ILocalizationManager? texts = null, IMaterials? materials = null, IMaterialImages? images = null, IMaterialScripts? scripts = null, ISolidRounder? rounder = null)
     {
         _workspace = workspace;
         _tools = tools;
@@ -107,7 +108,7 @@ public sealed class MapController : IMapContext
         Transform = new KeyTransform(texts);
         Others = new OthersHere(this, texts);
         Drafts = new Drafts(this, prefabs);
-        Follows = new FollowActions(this, texts);
+        Follows = new FollowActions(this, texts, rounder);
         MaterialMenu = new MaterialMenu(this, texts);
         View = new MapView(LevelView.Top, new LevelCamera(Vector3.Zero, Vector3.Zero, 0.02f), new Vector2(1, 1));
         EnsureLevel();

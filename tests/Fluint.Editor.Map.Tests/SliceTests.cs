@@ -147,7 +147,8 @@ public class SliceTests
     public void CornersAndEdgesHaveWhatThereIsForThem_WhereItAlwaysIs(ElementKind kind)
     {
         using var map = Editing(kind);
-        Assert.Equal(["Up Move", "UpRight Turn", "Right Resize"], Offered(map));
+        string[] all = ["Up Move", "UpRight Turn", "Right Resize"];
+        Assert.Equal(kind == ElementKind.Edges ? [.. all, "DownLeft Round"] : all, Offered(map));
         Assert.All(map.Map.WheelOf(map.Map.State.ActiveView), slice => Assert.Null(slice.Problem));
     }
 
