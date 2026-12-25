@@ -113,9 +113,9 @@ public sealed class GLPipeline : BackendPipeline
 
         for (var index = 0; index < blockCount; index++)
         {
-            GL.GetActiveUniformBlockName(Program, index, 256, out _, out string blockName);
+            var blockName = GL.GetActiveUniformBlockName(Program, index);
             GL.GetActiveUniformBlock(Program, index, ActiveUniformBlockParameter.UniformBlockDataSize,
-                out int size);
+                out var size);
 
             if (!vertexShader.UniformBlockSlots.TryGetValue(blockName, out var slot) &&
                 !pixelShader.UniformBlockSlots.TryGetValue(blockName, out slot))

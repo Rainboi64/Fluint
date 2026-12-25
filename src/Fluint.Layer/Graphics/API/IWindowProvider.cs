@@ -75,6 +75,11 @@ public interface IWindowProvider : IModule
 
     public void SetMouseLocation(Vector2 location);
     public void Adopt(IWindow window);
+
+    /// <summary>
+    ///     Begins with the frames. Where the program owns its loop, as on the desktop, this returns when the window was closed. Where
+    ///     somebody else does, as in a page, it returns at once and the frames come later.
+    /// </summary>
     public void Start();
     void Close();
 }

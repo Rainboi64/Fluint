@@ -7,6 +7,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Fluint.Graphics.API.Common;
+using Fluint.Graphics.API.Common.Windowing;
 using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Diagnostics;
 using Fluint.Layer.Graphics.API;
@@ -51,7 +52,7 @@ public abstract class GLDevice : GraphicsDeviceBase
     private readonly List<FramebufferEntry> _framebuffers = [];
     private string _pendingDebugError;
 
-    private NativeWindow _window;
+    private IWindowSurface _surface;
 
     protected GLDevice(ModulePacket packet) : base(packet)
     {
@@ -74,6 +75,11 @@ public abstract class GLDevice : GraphicsDeviceBase
     {
         get;
     }
+
+    /// <summary>
+    ///     What the macros of <see cref="ShaderText" /> mean to this backend. It comes right after the version line.
+    /// </summary>
+    public virtual string GlslPrelude => ShaderText.OpenGLPrelude;
 
     /// <summary>
     ///     macOS only creates core contexts that are also forward compatible, so that flag is always present.
@@ -112,6 +118,11 @@ public abstract class GLDevice : GraphicsDeviceBase
     }
 
     /// <summary>
+    ///     Whether an error is thrown at the end of the pass that made it. Everywhere except where asking takes long.
+    /// </summary>
+    public virtual bool ChecksEveryPass => true;
+
+    /// <summary>
     ///     The device behind the <see cref="IGraphicsDevice" /> the module system handed out, or a clear error when
     ///     OpenGL code is running without an OpenGL backend.
     /// </summary>
@@ -132,14 +143,19 @@ public abstract class GLDevice : GraphicsDeviceBase
         settings.DepthBits = 24;
     }
 
-    /// <summary>
-    ///     Checks that the context the window created is new enough and turns on the driver's debug output where it
-    ///     exists.
-    /// </summary>
     public override void AttachWindow(NativeWindow window)
     {
-        _window = window;
-        window.MakeCurrent();
+        AttachSurface(new DesktopSurface(window));
+    }
+
+    /// <summary>
+    ///     Checks that the context of the window is new enough and turns on the driver's debug output where it exists.
+    /// </summary>
+    public override void AttachSurface(IWindowSurface surface)
+    {
+        _surface = surface;
+        surface.MakeCurrent();
+        GL.Load(FindFunction);
 
         ActualVersion = new Version(GL.GetInteger(GetPName.MajorVersion), GL.GetInteger(GetPName.MinorVersion));
 
@@ -178,10 +194,18 @@ public abstract class GLDevice : GraphicsDeviceBase
         }
     }
 
+    /// <summary>
+    ///     Where a function of OpenGL is, or 0 when there is none with this name.
+    /// </summary>
+    protected virtual nint FindFunction(string name)
+    {
+        return GLFW.GetProcAddress(name);
+    }
+
     public override void BeginFrame(Color4 clearColor)
     {
         SetRenderTargets([], null);
-        GL.Viewport(0, 0, _window.FramebufferSize.X, _window.FramebufferSize.Y);
+        GL.Viewport(0, 0, _surface.FramebufferSize.X, _surface.FramebufferSize.Y);
         GL.Disable(EnableCap.ScissorTest);
         GL.ColorMask(true, true, true, true);
         GL.DepthMask(true);
@@ -191,12 +215,12 @@ public abstract class GLDevice : GraphicsDeviceBase
 
     public override void EndFrame()
     {
-        _window.Context.SwapBuffers();
+        _surface.Present();
     }
 
     public override void SetVSync(bool enabled)
     {
-        _window.VSync = enabled ? VSyncMode.On : VSyncMode.Off;
+        _surface.VSync = enabled;
     }
 
     /// <summary>
@@ -211,11 +235,8 @@ public abstract class GLDevice : GraphicsDeviceBase
         var format = GLFormat.From(glView.Format);
         var pixels = new byte[glView.Width * glView.Height * TextureFormats.BytesPerPixel(glView.Format)];
 
-        GL.ActiveTexture(TextureUnit.Texture0);
-        GL.BindTexture(TextureTarget.Texture2D, glView.Name);
         GL.PixelStore(PixelStoreParameter.PackAlignment, 1);
-        GL.GetTexImage(TextureTarget.Texture2D, 0, format.PixelFormat, format.PixelType, pixels);
-        GL.BindTexture(TextureTarget.Texture2D, 0);
+        ReadPixels(glView, format, pixels);
         return pixels;
     }
 
@@ -381,7 +402,7 @@ public abstract class GLDevice : GraphicsDeviceBase
                 return CurrentColorTargets[0].Height;
             }
 
-            return CurrentDepthTarget?.Height ?? GetWindowFramebufferHeight();
+            return CurrentDepthTarget?.Height ?? _surface?.FramebufferSize.Y ?? 0;
         }
     }
 
@@ -395,7 +416,7 @@ public abstract class GLDevice : GraphicsDeviceBase
         CurrentDepthTarget = depth;
     }
 
-    internal int GetFramebuffer(GLTextureView[] colors, GLTextureView depth)
+    protected internal int GetFramebuffer(GLTextureView[] colors, GLTextureView depth)
     {
         foreach (var entry in _framebuffers)
         {
@@ -449,16 +470,24 @@ public abstract class GLDevice : GraphicsDeviceBase
         }
     }
 
-    private static unsafe int GetWindowFramebufferHeight()
+    private sealed class DesktopSurface(NativeWindow window) : IWindowSurface
     {
-        var window = GLFW.GetCurrentContext();
-        if (window == null)
+        public Vector2i FramebufferSize => OpenTKConversions.ToFluint(window.FramebufferSize);
+
+        public bool VSync
         {
-            return 0;
+            set => window.VSync = value ? VSyncMode.On : VSyncMode.Off;
         }
 
-        GLFW.GetFramebufferSize(window, out _, out var height);
-        return height;
+        public void MakeCurrent()
+        {
+            window.MakeCurrent();
+        }
+
+        public void Present()
+        {
+            window.Context.SwapBuffers();
+        }
     }
 
     #endregion
@@ -490,6 +519,16 @@ public abstract class GLDevice : GraphicsDeviceBase
     {
         GL.BindBuffer(target, buffer);
         GL.BufferSubData(target, IntPtr.Zero, sizeInBytes, data);
+    }
+
+    /// <summary>
+    ///     Fills an index buffer.
+    /// </summary>
+    public virtual void IndexBufferData(int buffer, int sizeInBytes, IntPtr data, BufferUsageHint usage)
+    {
+        // Through the array-buffer binding point on purpose: the element-array binding is part of whichever vertex
+        // array is bound, and filling a buffer should not rewire someone's vertex array.
+        BufferData(buffer, BufferTarget.ArrayBuffer, sizeInBytes, data, usage);
     }
 
     /// <summary>
@@ -526,6 +565,14 @@ public abstract class GLDevice : GraphicsDeviceBase
     {
         GL.BindTexture(TextureTarget.Texture2D, texture);
         GL.TexParameter(TextureTarget.Texture2D, name, value);
+    }
+
+    /// <summary>
+    ///     Creates an array that shaders can index.
+    /// </summary>
+    public virtual GLStructuredBuffer CreateStructuredBuffer()
+    {
+        return new GLBufferTexture(this);
     }
 
     /// <summary>
@@ -571,8 +618,7 @@ public abstract class GLDevice : GraphicsDeviceBase
 
         if (colors.Length == 0)
         {
-            GL.DrawBuffer(DrawBufferMode.None);
-            GL.ReadBuffer(ReadBufferMode.None);
+            DrawNoColors();
         }
         else
         {
@@ -652,6 +698,59 @@ public abstract class GLDevice : GraphicsDeviceBase
         // The index buffer binding is stored inside the vertex array that is bound at the time.
         GL.BindVertexArray(vertexArray);
         GL.BindBuffer(BufferTarget.ElementArrayBuffer, buffer);
+    }
+
+    /// <summary>
+    ///     Draws triangles or lines by index. <paramref name="baseVertex" /> is added to every index.
+    /// </summary>
+    public virtual void DrawElements(PrimitiveType type, int count, DrawElementsType indexType, IntPtr offset, int baseVertex)
+    {
+        GL.DrawElementsBaseVertex(type, count, indexType, offset, baseVertex);
+    }
+
+    /// <summary>
+    ///     Whether triangles are filled, or drawn as their edges.
+    /// </summary>
+    public virtual void SetFillMode(FillMode mode)
+    {
+        GL.PolygonMode(TriangleFace.FrontAndBack, mode == FillMode.Wireframe ? PolygonMode.Line : PolygonMode.Fill);
+    }
+
+    /// <summary>
+    ///     A switch that not every kind of OpenGL has. One that is missing stays as it is.
+    /// </summary>
+    public virtual void SetOptional(EnableCap capability, bool enabled)
+    {
+        GLState.Set(capability, enabled);
+    }
+
+    /// <summary>
+    ///     Sets the depth that a clear writes.
+    /// </summary>
+    public virtual void ClearDepthValue(float depth)
+    {
+        // The cast matters: with a float argument the binding picks glClearDepthf, which is OpenGL 4.1.
+        GL.ClearDepth((double)depth);
+    }
+
+    /// <summary>
+    ///     Copies the first level of a texture back, tightly packed.
+    /// </summary>
+    protected virtual void ReadPixels(GLTextureView view, in GLFormat format, byte[] pixels)
+    {
+        GL.ActiveTexture(TextureUnit.Texture0);
+        GL.BindTexture(TextureTarget.Texture2D, view.Name);
+        GL.GetTexImage(TextureTarget.Texture2D, 0, format.PixelFormat, format.PixelType, pixels);
+        GL.BindTexture(TextureTarget.Texture2D, 0);
+    }
+
+    /// <summary>
+    ///     Says that the framebuffer that is bound has no colours.
+    /// </summary>
+    protected virtual void DrawNoColors()
+    {
+        GL.DrawBuffer(DrawBufferMode.None);
+        GL.ReadBuffer(ReadBufferMode.None);
     }
 
     /// <summary>

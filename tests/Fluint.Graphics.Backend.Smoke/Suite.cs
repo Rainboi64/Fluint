@@ -158,6 +158,7 @@ internal sealed class Suite
         public Vector4 Screen;
         public Vector4 Style;
         public Vector4 Short;
+        public Vector4 Seam;
     }
 
     // The block of SkinVertexText.

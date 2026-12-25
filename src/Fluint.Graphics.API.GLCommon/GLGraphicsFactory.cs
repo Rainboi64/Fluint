@@ -67,7 +67,7 @@ public sealed class GLGraphicsFactory : GraphicsFactoryBase
 
     public override IStructuredBuffer CreateStructuredBuffer()
     {
-        return new GLStructuredBuffer(_device);
+        return _device.CreateStructuredBuffer();
     }
 
     protected override Shader NewShader()

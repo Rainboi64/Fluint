@@ -55,6 +55,12 @@ public static class ModuleNativeLibraries
     /// <summary>The files in the modules folder that could be the library <paramref name="name" />, best first.</summary>
     public static IEnumerable<string> Candidates(string modulesFolder, string name)
     {
+        // Whoever says where a library is means that one, for example a part of macOS. It cannot be in the folder too.
+        if (Path.IsPathRooted(name))
+        {
+            yield break;
+        }
+
         var architecture = RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
         var (system, prefix, extension) = OperatingSystem.IsWindows() ? ("win", "", ".dll")
             : OperatingSystem.IsMacOS() ? ("osx", "lib", ".dylib")

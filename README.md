@@ -73,6 +73,7 @@ There are also engine modules, which house components for rendering in different
 * [``Fluint.Graphics.API.VK``](.) is the Vulkan 1.3 backend. On macOS it runs on MoltenVK, which comes with it.
 * [``Fluint.Graphics.API.D3D11``](.) **[NOT STARTED]** is the placeholder for a Direct3D 11 backend.
 * [``Fluint.Graphics.API.D3D12``](.) **[NOT STARTED]** is the placeholder for a Direct3D 12 backend.
+* ``Fluint.Graphics.API.WebGL``, in `browser`, is the WebGL2 backend, for [Fluint in a browser](docs/articles/browser.md).
 
 One backend is active at a time. Choose it when starting the editor: `./run.sh --backend Metal` (or `GL33`, `GL46`, `Vulkan`).
 

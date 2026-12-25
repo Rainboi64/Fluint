@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- The same program for the desktop, to compare the times. -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <OutputType>Exe</OutputType>
+        <Nullable>enable</Nullable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Compile Include="..\*.cs"/>
+        <PackageReference Include="BepuPhysics" Version="2.5.0-beta.33"/>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.13.0"/>
+        <EmbeddedResource Include="$(NetCoreTargetingPackRoot)\Microsoft.NETCore.App.Ref\$(BundledNETCoreAppPackageVersion)\ref\net11.0\System.Runtime.dll" LogicalName="System.Runtime.dll"/>
+        <EmbeddedResource Include="$(NetCoreTargetingPackRoot)\Microsoft.NETCore.App.Ref\$(BundledNETCoreAppPackageVersion)\ref\net11.0\System.Linq.dll" LogicalName="System.Linq.dll"/>
+        <EmbeddedResource Include="$(NetCoreTargetingPackRoot)\Microsoft.NETCore.App.Ref\$(BundledNETCoreAppPackageVersion)\ref\net11.0\System.Collections.dll" LogicalName="System.Collections.dll"/>
+    </ItemGroup>
+
+</Project>
