@@ -26,7 +26,7 @@ internal sealed class TestHost : IDisposable
     public TestHost(string folder = "base", LevelWorkspace? workspace = null, ModuleStore? modules = null)
     {
         Workspace = workspace ?? new LevelWorkspace(Path.Combine(AppContext.BaseDirectory, "projects"));
-        Modules = ModulesManager.LoadManifest(ManifestOf(folder), configure: services =>
+        Modules = LoadedOnce.LoadManifest(ManifestOf(folder), configure: services =>
         {
             services.AddInstance<ILevelFileStore>(new LevelFileStore());
             services.AddInstance(Workspace);

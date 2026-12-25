@@ -690,6 +690,9 @@ public sealed class MaterialImageTests : IDisposable
         return Png(4, 4, (_, _) => (r, g, b, 255));
     }
 
+    // Only writes files, so one is enough for all of them.
+    private static readonly Lazy<TestHost> Painter = new(() => new TestHost());
+
     internal static byte[] Png(int width, int height, Func<int, int, (int R, int G, int B, int A)> pixel)
     {
         var pixels = new byte[width * height * 4];
@@ -699,8 +702,7 @@ public sealed class MaterialImageTests : IDisposable
             (pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2], pixels[i * 4 + 3]) = ((byte)r, (byte)g, (byte)b, (byte)a);
         }
 
-        using var host = new TestHost();
-        return host.Renderer.ToPng(new LevelImage(width, height, pixels, []));
+        return Painter.Value.Renderer.ToPng(new LevelImage(width, height, pixels, []));
     }
 
     private static Dictionary<string, IReadOnlyList<KeyValuePair<string, string>>> Values(string name, params (string Name, string Value)[] values)
