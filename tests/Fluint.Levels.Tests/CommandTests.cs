@@ -7,6 +7,8 @@
 using System.Text.Json;
 using Fluint.Layer.Commands;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Levels.Map;
+using Fluint.Layer.Mathematics;
 using Fluint.Layer.Threading;
 using Xunit;
 
@@ -561,6 +563,40 @@ public sealed class CommandTests : IDisposable
 
         _host.Workspace.Map.LookProblems["sketch"] = "it is broken";
         Assert.Contains("it is broken", Do("map-look").GetRawText());
+    }
+
+    [Fact]
+    public void MapCutOpensAViewWithAPlane_MovesItAndTurnsItRound()
+    {
+        Do("level-new");
+        Do("level-edit", new { operations = """[{"op":"create_box","name":"a","min":[0,0,0],"max":[2,4,6]}]""" });
+        _host.Workspace.Map.IsOpen = true;
+        Assert.Contains("not cut", Text("map-cut"));
+        Do("map-cut", new { view = "top", across = "y" }); // Through the middle, and what is above it is gone.
+        Assert.Equal(new ViewSection(Vector3.UnitY, 2), _host.Workspace.Map.Views["1"].Section);
+        Do("map-cut", new { view = "top", at = 1.3 });
+        Assert.Equal(1.3f, _host.Workspace.Map.Views["1"].Section!.Value.Position, 1e-5f);
+        Do("map-cut", new { view = "top", flip = true });
+        Assert.Equal(new ViewSection(-Vector3.UnitY, -1.3f), _host.Workspace.Map.Views["1"].Section);
+        Assert.Contains("less is cut away", Text("map-cut"));
+        Assert.Contains("cut at y = 1.3 m", Text("map"));
+        Do("map-cut", new { view = "front", across = "1 1 0", at = 0.5 });
+        Assert.Null(_host.Workspace.Map.Views["3"].Section!.Value.Axis);
+        Assert.Contains("no direction", Fail("map-cut", new { across = "w" }));
+        Assert.Contains("not cut", Fail("map-cut", new { view = "left", at = 1 }));
+        Do("map-cut", new { view = "top", across = "off" });
+        Assert.Null(_host.Workspace.Map.Views["1"].Section);
+
+        Do("map-look", new { view = "front", hidden = true });
+        Assert.True(_host.Workspace.Map.Views["3"].ShowsHidden);
+        Assert.NotNull(_host.Workspace.Map.Views["3"].Section);
+        Do("map-look", new { view = "front", hidden = false });
+        Assert.False(_host.Workspace.Map.Views["3"].ShowsHidden);
+    }
+
+    private string Text(string command)
+    {
+        return Call(command).Message;
     }
 
     [Fact]
