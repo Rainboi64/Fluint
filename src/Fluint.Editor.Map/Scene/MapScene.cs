@@ -233,6 +233,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
 
             var (classBefore, versionBefore) = (item.Class, item.Version);
             var (pose, part) = (document.PoseOf(entity), motion.PartOf(entity));
+            item.Mover = LevelMotion.MoverOf(part);
             if (part != null)
             {
                 _moving.Add(new Follower(item, part, null, pose));
@@ -411,6 +412,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
             {
                 var (item, place, part) = (known.Items[i], content.Places[i], motion.PartOfCopy(of.Entity, i));
                 item.UpdateMoving(known.Shape.IsCompleted ? known.Shape.Result : item.Shape ?? SceneShape.Nothing, null, part?.Motion.Moved(place) ?? place, LevelObjectKind.Repeat);
+                item.Mover = LevelMotion.MoverOf(part);
                 if (part != null)
                 {
                     _moving.Add(new Follower(item, part, null, place));
@@ -471,6 +473,7 @@ public sealed class MapScene(ISolidTriangulator triangulator)
                 }
             }
 
+            item.Mover = motion.MoverOf(thing);
             things.Add(item);
             _moving.Add(new Follower(item, null, thing, default));
         }

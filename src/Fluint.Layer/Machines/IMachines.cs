@@ -50,11 +50,17 @@ public interface IMachines : IModule, IMover
     /// <param name="speed">Null goes back to what the level says.</param>
     void SetSpeed(LevelDocument document, StableId joint, double? speed);
 
-    /// <summary>Turns a hinge to an angle, or moves a slider to a place, and everything that is joined goes along. The motors let go meanwhile.</summary>
+    /// <summary>
+    ///     Turns a hinge to an angle, or moves a slider to a place, and everything that is joined goes along. It is an exact place and has no speed, so time stands still
+    ///     afterwards. To push a machine that goes on, use <see cref="ILevelHand" />.
+    /// </summary>
     /// <returns>Whether it got there, or what is in the way.</returns>
     MoveResult Drive(LevelDocument document, StableId joint, double value);
 
-    /// <summary>Pulls a part by one point, as with a hand. It goes as near to the target as the joints allow, and everything that is joined goes along.</summary>
+    /// <summary>
+    ///     Moves a part by one point while time stands still, and pauses it if it does not. The part goes as near to the target as the joints allow, and everything that is
+    ///     joined goes along. <see cref="ILevelHand" /> pulls while time goes on.
+    /// </summary>
     /// <param name="document">The level.</param>
     /// <param name="entity">An object in the part.</param>
     /// <param name="point">Where it is held, in the world as it is shown now.</param>

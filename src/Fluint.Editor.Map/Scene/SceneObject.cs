@@ -10,6 +10,7 @@ using System.Linq;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
+using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
 
 namespace Fluint.Editor.Map.Scene;
@@ -139,6 +140,13 @@ public sealed class SceneObject
     {
         get;
         set;
+    }
+
+    /// <summary>What it moves with while the level runs, when a hand can move that. See <see cref="LevelMotion.MoverOf(Entity)" />.</summary>
+    public MotionId? Mover
+    {
+        get;
+        internal set;
     }
 
     /// <summary>The group it is directly in, or <see cref="StableId.None" />.</summary>

@@ -140,7 +140,7 @@ public sealed class FinishedTests : IDisposable
     [Fact]
     public void AMachineRunsInIt_WithButtonsOnlyNearTheMouse()
     {
-        var overlay = new MachineOverlay(_map.Host.Packet.GetSingleton<ILevelRunner>(), _map.Host.Packet.GetSingleton<ILooseThings>());
+        var overlay = new MachineOverlay(_map.Host.Packet.GetSingleton<ILevelRunner>(), _map.Host.Packet.GetSingleton<ILevelHand>());
         IReadOnlyList<IMapOverlay> overlays = [overlay];
         _map.Map.Overlays = () => overlays;
         Assert.True(_map.Host.Editor.ExecuteJson(_map.Session, """{"op":"create_joint","kind":"hinge","name":"turn","part":"crate","at":[0,0,0],"axis":[0,0,1],"speed":60}""").Ok);

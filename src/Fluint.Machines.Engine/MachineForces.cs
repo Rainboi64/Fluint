@@ -16,12 +16,19 @@ namespace Fluint.Machines.Engine;
 /// <remarks>
 ///     A step has <see cref="LevelMotion.PartsOfStep" /> parts. When there are loose things, whoever moves them calls <see cref="Move" /> for each, with what touches the
 ///     machines. What is left of the step is made at its end.
+///     <para>
+///         It also moves machines without weight while a hand has them and until their motors have them back. Then there is no gravity in it, and what touches them does
+///         not count.
+///     </para>
 /// </remarks>
 internal sealed class MachineForces
 {
     private const double Part = LevelMotion.TimeStep / LevelMotion.PartsOfStep;
 
+    private static readonly double Coasting = Math.Exp(-Part / HandFeel.Coasts);
+
     private readonly MachinePlan _plan;
+    private readonly bool _haveWeight;
     private readonly List<Dynamics> _machines = [];
     private readonly Dictionary<Mechanism, Dynamics> _of = [];
     private readonly Dictionary<PlannedJoint, ForceJoint> _joints = [];
@@ -37,25 +44,34 @@ internal sealed class MachineForces
     /// <param name="plan">What there is.</param>
     /// <param name="parts">The moving parts of the run, in the order of the plan.</param>
     /// <param name="motorOf">The speed of a motor as it is now.</param>
-    public MachineForces(MachinePlan plan, IReadOnlyList<MovingPart> parts, Func<PlannedJoint, double?> motorOf)
+    /// <param name="isTaken">Whether a hand has a machine, or had it a moment ago.</param>
+    /// <param name="haveWeight">Whether this is about the machines that feel their weight, or about those of the others that a hand has.</param>
+    public MachineForces(MachinePlan plan, IReadOnlyList<MovingPart> parts, Func<PlannedJoint, double?> motorOf, Func<Mechanism, bool> isTaken, bool haveWeight = true)
     {
-        _plan = plan;
-        foreach (var mechanism in plan.Mechanisms.Where(plan.Weighed.Contains))
+        (_plan, _haveWeight) = (plan, haveWeight);
+        foreach (var mechanism in plan.Mechanisms.Where(mechanism => plan.Weighed.Contains(mechanism) == haveWeight && (haveWeight || isTaken(mechanism))))
         {
             var joints = new List<ForceJoint>();
             foreach (var joint in plan.Joints.Where(joint => joint.Mechanism == mechanism && joint is { Used: not null, Joint.Kind: JointKind.Hinge or JointKind.Slider }))
             {
-                var own = new ForceJoint(joint.Used!) { Speed = motorOf(joint), Strongest = joint.Strongest, Friction = joint.Friction, Damping = joint.Damping };
+                var own = new ForceJoint(joint.Used!) 
+                {
+                    Speed = motorOf(joint), Strongest = joint.Strongest, Friction = joint.Friction, Damping = joint.Damping, IsReturning = joint.Strongest <= 0 && isTaken(mechanism)
+                };
                 _joints.Add(joint, own);
                 joints.Add(own);
             }
 
-            var machine = new Dynamics(mechanism, plan.MassesOf(mechanism), [.. joints]);
+            var machine = new Dynamics(mechanism, plan.MassesOf(mechanism), [.. joints])
+            {
+                Gravity = haveWeight ? Mass.Gravity : 0, Calm = haveWeight ? 1 : Coasting, IsTaken = isTaken(mechanism)
+            };
             _machines.Add(machine);
             _of.Add(mechanism, machine);
         }
 
-        for (var i = 0; i < parts.Count; i++)
+        // The others say where their parts are only at the end of a step.
+        for (var i = 0; i < parts.Count && haveWeight; i++)
         {
             parts[i].FeelsWeight = _of.TryGetValue(plan.Parts[i].Mechanism, out var machine);
             if (machine != null)
@@ -79,10 +95,24 @@ internal sealed class MachineForces
         return true;
     }
 
-    /// <summary>The same in the same movement, with other motors.</summary>
-    public MachineForces With(IReadOnlyList<MovingPart> parts, Func<PlannedJoint, double?> motorOf)
+    /// <summary>The motor of a machine that a hand had gets a part of its speed back.</summary>
+    public void Return(PlannedJoint joint, double? speed)
     {
-        var next = new MachineForces(_plan, parts, motorOf);
+        _joints[joint].Speed = speed;
+    }
+
+    /// <summary>What hands do to a machine in the step that is made next.</summary>
+    public void Take(Mechanism mechanism, IEnumerable<HandPull> hands)
+    {
+        var all = _of[mechanism].Hands;
+        all.Clear();
+        all.AddRange(hands);
+    }
+
+    /// <summary>The same in the same movement, with other motors.</summary>
+    public MachineForces With(IReadOnlyList<MovingPart> parts, Func<PlannedJoint, double?> motorOf, Func<Mechanism, bool> isTaken)
+    {
+        var next = new MachineForces(_plan, parts, motorOf, isTaken, _haveWeight);
         foreach (var joint in _plan.Joints)
         {
             next.Continue(joint, RateOf(joint), ForcesOf(joint));
@@ -135,7 +165,7 @@ internal sealed class MachineForces
 
     public JointForces? ForcesOf(PlannedJoint joint)
     {
-        if (joint.Mechanism is not { } mechanism || !_of.ContainsKey(mechanism))
+        if (!_haveWeight || joint.Mechanism is not { } mechanism || !_of.ContainsKey(mechanism))
         {
             return null;
         }
@@ -236,7 +266,13 @@ internal sealed class MachineForces
                 _pushes.Solve(_alone, null, LinkOf, Part);
             }
 
-            stuck ??= Fit(machine);
+            var why = Fit(machine);
+            stuck ??= machine.IsTaken ? null : why;
+            machine.Slow();
+            if (machine.Hands.Count > 0)
+            {
+                machine.Hands.RemoveAll(hand => hand.Target == null); // A throw is one push.
+            }
         }
 
         if (stuck != null)
@@ -316,7 +352,7 @@ internal sealed class MachineForces
             stuck = Move(null);
         }
 
-        if (stuck == null)
+        if (stuck == null && _haveWeight)
         {
             foreach (var machine in _machines)
             {

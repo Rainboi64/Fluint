@@ -45,6 +45,27 @@ public class CommandTests
     }
 
     [Fact]
+    public void AnAgentFlingsAMachineAndALooseThing()
+    {
+        using var host = Built();
+        Ask(host, "level-edit", new
+        {
+            operations = JsonSerializer.Deserialize<JsonElement>("""[{"op": "create_box", "name": "crate", "min": [3, 5, 0], "max": [4, 6, 1]}, {"op": "set_loose", "objects": ["crate"]}, {"op": "create_box", "name": "rock", "min": [8, 0, 0], "max": [9, 1, 1]}]""")
+        });
+        Assert.Contains("stopped", Ask(host, "machine-fling", new { @object = "crate", speed = new[] { 1, 0, 0 } }, false).Data!.ToString());
+        Ask(host, "machine-run", new { to = 0 });
+        Assert.Contains("as soon as time goes on", Ask(host, "machine-fling", new { @object = "crate", speed = new[] { 3, 0, 0 } }).Message);
+        Ask(host, "machine-fling", new { @object = "wheel", speed = new[] { 0, -4, 0 }, at = new[] { 0.4, 0, 0.05 } });
+        Ask(host, "machine-run", new { @for = LevelMotion.TimeStep });
+        Assert.Equal(3, host.Motion.PartOf(host.Find("crate"))!.Speed.X, 3);
+        Assert.InRange(host.Machines.Read(host.Level, host.Id("turn")).Speed!.Value, -96, -94);
+        Assert.InRange(host.Machines.Read(host.Level, host.Id("swing")).Speed!.Value, 282, 288);
+        Assert.Contains("does_not_move", Ask(host, "machine-fling", new { @object = "rock", speed = new[] { 1, 0, 0 } }, false).Data!.ToString());
+        Assert.Contains("not_a_point", Ask(host, "machine-fling", new { @object = "crate", speed = new[] { 1, 0 } }, false).Data!.ToString());
+        Assert.Contains("25 m/s", Ask(host, "machine-fling", new { @object = "crate", speed = new[] { 100, 0, 0 } }).Message);
+    }
+
+    [Fact]
     public void AMachineIsBuiltRunAndRead()
     {
         using var host = Built();

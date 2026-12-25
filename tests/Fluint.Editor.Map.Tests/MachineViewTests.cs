@@ -27,6 +27,7 @@ public sealed class MachineViewTests : IDisposable
     private const LevelView Front = LevelView.Front;
 
     private readonly MapDriver _map;
+    private readonly HandClock _clock = new();
     private readonly IMachines _machines;
     private readonly ILevelRunner _runner;
 
@@ -38,7 +39,7 @@ public sealed class MachineViewTests : IDisposable
         _runner = host.Packet.GetSingleton<ILevelRunner>();
         var edges = host.Packet.GetSingleton<IRoundEdges>();
         _map = new MapDriver(host, [new SelectTool(), new JointTool(_machines, edges)]);
-        IReadOnlyList<IMapOverlay> overlays = [new MachineOverlay(_runner, host.Packet.GetSingleton<ILooseThings>())];
+        IReadOnlyList<IMapOverlay> overlays = [new MachineOverlay(_runner, host.Packet.GetSingleton<ILevelHand>(), clock: _clock)];
         _map.Map.Overlays = () => overlays;
         _map.Session.Grid = new LevelGrid(0.25f, false);
         _map.Box("slab", new(-4, -3, -1), new(4, 3, 0));
@@ -224,7 +225,7 @@ public sealed class MachineViewTests : IDisposable
     public void WithScriptsTheButtonsAreThere_AndKeepSaysWhatItKeeps()
     {
         var packet = _map.Host.Packet;
-        IReadOnlyList<IMapOverlay> overlays = [new MachineOverlay(_runner, packet.GetSingleton<ILooseThings>(), scripts: packet.GetSingleton<ILevelScripts>())];
+        IReadOnlyList<IMapOverlay> overlays = [new MachineOverlay(_runner, packet.GetSingleton<ILevelHand>(), scripts: packet.GetSingleton<ILevelScripts>())];
         _map.Map.Overlays = () => overlays;
         _map.Frame();
         Assert.Empty(Drawn(LevelView.Perspective).Fills);

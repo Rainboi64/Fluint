@@ -26,8 +26,11 @@ internal sealed class ForceJoint(MechanismJoint joint)
     /// <summary>In N·m or N, and per radian or metre per second.</summary>
     public double Friction, Damping;
 
+    /// <summary>Somebody has thrown its machine, and its motor brings it back to its speed. Until then it gives way to the ends of the joints.</summary>
+    public bool IsReturning;
+
     /// <summary>Whether its number is given and not calculated.</summary>
-    public bool IsExact => Speed != null && Strongest <= 0;
+    public bool IsExact => Speed != null && Strongest <= 0 && !IsReturning;
 
     // What works in it in this step, as pushes in N·s or N·m·s: the motor alone, and all of it together.
     public double MotorPush, AllPush;
@@ -43,6 +46,17 @@ internal sealed class ForceJoint(MechanismJoint joint)
 
     /// <summary>The pushes of its rows the last time, to begin with.</summary>
     public readonly double[] Last = new double[5];
+}
+
+/// <summary>A hand on a point of a part. It is one more push among the others, see <see cref="Pushes" />.</summary>
+/// <param name="Link">What it holds.</param>
+/// <param name="AtRest">The point, as it is at rest.</param>
+/// <param name="Target">Where the point should go, or null when it is thrown.</param>
+/// <param name="Speed">For a throw: how fast the point should move.</param>
+internal sealed record HandPull(Link Link, Double3 AtRest, Double3? Target, Double3 Speed)
+{
+    /// <summary>The pushes along the three axes the last time, to begin with.</summary>
+    public readonly double[] Last = new double[3];
 }
 
 /// <summary>
@@ -105,6 +119,18 @@ internal sealed class Dynamics
     public Mechanism Mechanism => _mechanism;
 
     public ForceJoint[] Joints { get; }
+
+    /// <summary>The hands on it in this part of a step.</summary>
+    public List<HandPull> Hands { get; } = [];
+
+    /// <summary>In metres per second and second. 0 for a machine that does not feel its weight and only coasts.</summary>
+    public double Gravity { get; init; } = Mass.Gravity;
+
+    /// <summary>What is left of its speed after each part of a step.</summary>
+    public double Calm { get; init; } = 1;
+
+    /// <summary>A hand has it, or had it until a moment ago. Then nothing that is in its way stops the time.</summary>
+    public bool IsTaken { get; init; }
 
     /// <summary>For each way how fast its number changes.</summary>
     public double[] Speeds { get; }
@@ -546,7 +572,7 @@ internal sealed class Dynamics
             // Standing still in the pull of the earth is the same as being pulled up without it.
             var (turning, speed, turned, sped) = links[i].Parent!.Index is var parent and >= 0
                 ? (_links[parent].Turning, _links[parent].Speed, _links[parent].Turned, _links[parent].Sped)
-                : (Double3.Zero, Double3.Zero, Double3.Zero, new Double3(0, Mass.Gravity, 0));
+                : (Double3.Zero, Double3.Zero, Double3.Zero, new Double3(0, Gravity, 0));
             if (links[i].Way is { } way)
             {
                 var (turn, go) = _twists[way.Index];
@@ -654,6 +680,11 @@ internal sealed class Dynamics
     /// <param name="time">How long the part of the step is.</param>
     public bool NeedsPushes(double time)
     {
+        if (Hands.Count > 0)
+        {
+            return true;
+        }
+
         foreach (var joint in Joints)
         {
             if (joint is { IsExact: false, Speed: not null } or { Friction: > 0 } or { Damping: > 0 })
@@ -686,6 +717,11 @@ internal sealed class Dynamics
     /// <param name="time">How long the part of the step is. The pushes have worked evenly all that time.</param>
     public void Push(ReadOnlySpan<double> open, double time)
     {
+        if (Hands.Count > 0)
+        {
+            open = Limited(open);
+        }
+
         AddOpen(open, 1, Speeds);
         AddOpen(open, 1, SpeedChange);
         AddOpen(open, time / 2, _mechanism.Values);
@@ -701,6 +737,47 @@ internal sealed class Dynamics
 
         _start.CopyTo(_mechanism.Values, 0);
         Array.Clear(Speeds);
+    }
+
+    // Near its axis a hand could make a wheel turn as fast as it likes, and a small gear still faster. What was that fast before may stay so.
+    private double[] Limited(ReadOnlySpan<double> open)
+    {
+        var after = (double[])Speeds.Clone();
+        AddOpen(open, 1, after);
+        var part = 1.0;
+        for (var i = 0; i < _ways; i++)
+        {
+            var most = Math.Max(_mechanism.Ways[i].Slides ? HandFeel.Fastest : HandFeel.FastestTurn, Math.Abs(_startSpeeds[i]));
+            part = Math.Abs(after[i]) * part > most ? most / Math.Abs(after[i]) : part;
+        }
+
+        var less = open.ToArray();
+        if (part < 1)
+        {
+            // All ways together, or the rules would not hold any more.
+            var (heavy, now) = (new double[_ways], new double[Open]);
+            Heavy(Speeds, heavy);
+            ToOpen(heavy, now);
+            Give(now);
+            for (var i = 0; i < Open; i++)
+            {
+                less[i] = less[i] * part - now[i] * (1 - part);
+            }
+        }
+
+        return less;
+    }
+
+    /// <summary>It coasts and gets slower.</summary>
+    public void Slow()
+    {
+        if (Calm < 1)
+        {
+            for (var i = 0; i < _ways; i++)
+            {
+                Speeds[i] *= Calm;
+            }
+        }
     }
 
     /// <summary>Notes a push from outside on a link, for the loads.</summary>

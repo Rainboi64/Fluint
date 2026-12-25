@@ -55,6 +55,44 @@ public static class ScenePicker
         return AtSpatial(objects, ray, view.Section, counts) is [var first, ..] ? first : null;
     }
 
+    /// <summary>What a hand can take under a point. See <see cref="IMapContext.PickMover" />.</summary>
+    public static MapHit? Mover(MapScene scene, MapView view, Vector2 point)
+    {
+        // Marks for whoever works on the level are in nobody's way.
+        var objects = Visible(scene).Where(item => item.Mover != null || (!view.IsFlat && !item.IsMark)).ToList();
+        var ray = view.IsFlat ? FlatRay(objects, view, point) : view.RayAt(point);
+        (MapHit Hit, float Distance)? nearest = null;
+        if (view.Section is { } section)
+        {
+            if (!section.Clip(ref ray, out var end, out var isThrough))
+            {
+                return null;
+            }
+
+            Look(end, isThrough);
+        }
+        else
+        {
+            Look(float.PositiveInfinity, false);
+        }
+
+        return nearest?.Hit is { Mover: not null } hit ? hit : null;
+
+        void Look(float end, bool isThrough)
+        {
+            foreach (var item in objects)
+            {
+                if (MeetsBox(ray, item.DrawnBounds.Min, item.DrawnBounds.Max) && HitOn(item, ray, isThrough) is var (hit, distance) && distance <= end && !(distance >= nearest?.Distance))
+                {
+                    // A flat view does not show how deep one takes it. On its front side the thing would tumble about an axis that nobody sees.
+                    var at = hit.Point;
+                    at = view.IsFlat ? at + view.Forward * Vector3.Dot(item.DrawnBounds.Center - at, view.Forward) : at;
+                    nearest = (hit with { Mover = item.Mover, Point = at }, distance);
+                }
+            }
+        }
+    }
+
     // From just in front of everything. From as far away as a flat view really looks, a float would be out by centimetres.
     private static MapRay FlatRay(List<SceneObject> objects, MapView view, Vector2 point)
     {

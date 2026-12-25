@@ -58,7 +58,7 @@ internal sealed partial class World : IDisposable
     private readonly List<Body> _moved = [];
     private readonly List<Driven> _driven = [];
     private readonly float _lowest;
-    private (Body Body, Vector3 Offset, Vector3 Target, ConstraintHandle Pull, ConstraintHandle Calm)? _held;
+    private (Body Body, Double3 AtRest, ConstraintHandle Pull, ConstraintHandle Calm)? _held;
     private bool _isDisposed;
 
     /// <summary>One loose piece: a part of the level, or things that fall together.</summary>
@@ -444,6 +444,7 @@ internal sealed partial class World : IDisposable
     public string? Step()
     {
         Follow();
+        FollowHand();
         MoveDriven();
         FollowGrounds(false);
         _touches.Begin(_driven.Exists(driven => driven.Part.FeelsWeight));
@@ -477,6 +478,12 @@ internal sealed partial class World : IDisposable
                 // It stops there instead of falling for ever.
                 body.Velocity = default;
                 body.Pose.Position.Y = _lowest;
+            }
+
+            // The library chooses who may fall asleep before it moves anything. What was hit since then would stop in the air.
+            if (body.Velocity.Linear.LengthSquared() + body.Velocity.Angular.LengthSquared() > SlowInPlace)
+            {
+                body.Activity.SleepCandidate = false;
             }
 
             if (_touches.Has(handle))
@@ -586,41 +593,68 @@ internal sealed partial class World : IDisposable
     // By hand
     // ---------------------------------------------------------------------------------------------------------
 
-    public bool Hold(MovingPart part, Double3 pointAtRest, Double3 target)
+    // What the hand holds is in LevelMotion. So it holds on when this world is made again, and when a script gives the thing another colour.
+    private void FollowHand()
     {
-        if (_bodies.Find(one => one.Part == part) is not { } body)
+        var hand = _motion.Hand;
+        if (hand == null && _held == null && _motion.Throws.Count == 0)
         {
-            return false;
+            return;
         }
 
-        if (_held is { } before && before.Body != body)
+        var body = hand == null ? null : BodyOf(hand.What);
+        if (_held is { } before && (before.Body != body || before.AtRest != hand!.AtRest))
         {
             LetGo();
         }
 
+        if (body != null)
+        {
+            Hold(body, hand!.AtRest, hand.Target);
+        }
+
+        foreach (var thrown in _motion.Throws)
+        {
+            if (BodyOf(thrown.What) is { } own)
+            {
+                Throw(own, thrown.AtRest, thrown.Speed);
+            }
+        }
+    }
+
+    private Body? BodyOf(MotionId what)
+    {
+        return what.Object.IsNone ? _falling.GetValueOrDefault(what.Thing) : _bodies.Find(one => one.Part?.Id == what.Object);
+    }
+
+    // Where a point is, as the body itself sees it.
+    private static Vector3 OffsetOf(Body body, Double3 atRest)
+    {
+        return Vector3.Transform(ToNumerics(atRest - body.Middle), Quaternion.Conjugate(body.AtRest));
+    }
+
+    private void Hold(Body body, Double3 atRest, Double3 target)
+    {
         var reference = _simulation.Bodies[body.Handle];
         reference.Awake = true;
-        var offset = _held?.Offset ?? Vector3.Transform(ToNumerics(pointAtRest - body.Middle), Quaternion.Conjugate(body.AtRest));
-        // Strong enough to lift it quickly, and too weak to push it through a wall.
         var pull = new OneBodyLinearServo
         {
-            LocalOffset = offset, Target = ToNumerics(target), SpringSettings = new SpringSettings(6, 1), ServoSettings = new ServoSettings(float.MaxValue, 0, 400 * body.Mass)
+            LocalOffset = OffsetOf(body, atRest), Target = ToNumerics(target), SpringSettings = new SpringSettings((float)HandFeel.Quickness, 1),
+            ServoSettings = new ServoSettings(float.MaxValue, 0, (float)HandFeel.Strength * body.Mass)
         };
         if (_held is { } held)
         {
             _simulation.Solver.ApplyDescription(held.Pull, pull);
-            _held = held with { Target = pull.Target };
-            return true;
+            return;
         }
 
         // It swings a little and does not spin for ever.
         BepuUtilities.Symmetric3x3.Invert(reference.LocalInertia.InverseInertiaTensor, out var inertia);
         var calm = new OneBodyAngularMotor { TargetVelocity = Vector3.Zero, Settings = new MotorSettings(20 * (inertia.XX + inertia.YY + inertia.ZZ), 0.01f) };
-        _held = (body, offset, pull.Target, _simulation.Solver.Add(body.Handle, pull), _simulation.Solver.Add(body.Handle, calm));
-        return true;
+        _held = (body, atRest, _simulation.Solver.Add(body.Handle, pull), _simulation.Solver.Add(body.Handle, calm));
     }
 
-    public void LetGo()
+    private void LetGo()
     {
         if (_held is { } held)
         {
@@ -628,6 +662,32 @@ internal sealed partial class World : IDisposable
             _simulation.Solver.Remove(held.Pull);
             _simulation.Solver.Remove(held.Calm);
             _held = null;
+        }
+    }
+
+    // One push at a point that gives this point its speed. Off the middle a part of it goes into turning.
+    private void Throw(Body body, Double3 atRest, Double3 speed)
+    {
+        _simulation.Awakener.AwakenBody(body.Handle);
+        var reference = _simulation.Bodies[body.Handle];
+        reference.Activity.SleepCandidate = false;
+        reference.ComputeInverseInertia(out var tensor);
+        var (lightness, ease) = ((double)reference.LocalInertia.InverseMass, new Inertia(tensor.XX, tensor.YY, tensor.ZZ, tensor.YX, tensor.ZY, tensor.ZX));
+        var arm = Vector3.Transform(OffsetOf(body, atRest), reference.Pose.Orientation).ToDouble();
+        ref var velocity = ref reference.Velocity;
+        var (linear, turning) = (velocity.Linear.ToDouble(), velocity.Angular.ToDouble());
+
+        // How much faster the point gets by a push of 1 along each axis.
+        var (x, y, z) = (Answer(new Double3(1, 0, 0)), Answer(new Double3(0, 1, 0)), Answer(new Double3(0, 0, 1)));
+        var push = new Inertia(x.X, y.Y, z.Z, x.Y, y.Z, z.X).Inverse() * (speed - linear - Double3.Cross(turning, arm));
+        turning += ease * Double3.Cross(arm, push);
+        var fast = turning.Length;
+        turning = fast > HandFeel.FastestTurn ? turning * (HandFeel.FastestTurn / fast) : turning;
+        velocity = new BodyVelocity(ToNumerics(linear + push * lightness), ToNumerics(turning));
+
+        Double3 Answer(Double3 way)
+        {
+            return way * lightness + Double3.Cross(ease * Double3.Cross(arm, way), arm);
         }
     }
 
