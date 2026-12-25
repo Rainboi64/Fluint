@@ -71,8 +71,9 @@ screen is out. **I** works the same way: the further the mouse goes, whichever w
 
 ## Round edges
 
-**O** makes edges round: the picked ones, all around the picked faces, or, outside of Edit mode, all edges of the selected block. Then the size
-follows the mouse. The further it goes, whichever way, the rounder. Scroll and digits set it too. A click or Enter ends it, Esc takes it back.
+**O** makes edges round: the picked ones, all around the picked faces, or, outside of Edit mode, all edges of the selected block. Of a cylinder those are its
+two rims. Then the size follows the mouse. The further it goes, whichever way, the rounder. Scroll and digits set it too. A click or Enter ends it, Esc takes
+it back.
 
 - **The size is the radius**: the edge looks as if a ball of that size had rolled along it. At square edges that is also how far the faces beside it
   become shorter.
@@ -89,8 +90,9 @@ Refused are edges where the block is open (`open_edge`), edges that do not bend 
 into something tiny (`too_many_steps`).
 
 What is round is marked on the face: `SolidFace.Smooth`. Two faces that share a mark are one surface. `SolidShading` says from it where the surface looks at each
-corner. The views, the pictures and the exports all ask it, so they agree. The lines inside of a round surface are only drawn where they are its outline. In
-Edit mode all of them are there.
+corner. The views, the pictures and the exports all ask it, so they agree. It also finds the sides of cylinders and the like, which have no marks. The lines inside
+of a round surface are only drawn where they are its outline, and some looks show with a thin line where it ends, see [What is round](view-looks.md#what-is-round).
+In Edit mode all edges are there.
 
 ## Materials and images
 

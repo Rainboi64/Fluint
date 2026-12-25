@@ -67,8 +67,25 @@ drawn, are not cut.
 In **Lines** the edges behind something can be shown thin and dashed: **Hidden lines** in the menu **Look**, or
 `map-look front lines --hidden`. It is off in the beginning, belongs to the view as well, and makes no difference in other looks.
 
-Lines draws no lines on what is round. Sides of one block that are turned by less than 24 degrees to each other count as round, so a pillar with 16 sides
-or more is smooth and one with six has its edges. The same goes for hidden lines: of a pillar behind a wall there are its two circles and its outline.
+## What is round
+
+![Round things in Sketch](images/looks/round-sketch.png)
+
+A pillar, an arch, a pipe or a vase consists of many flat sides, and nobody wants to see them. So no look draws lines between them. There are only the rims and
+the outline, and the light goes over the sides as over one surface. In Edit mode every edge is there.
+
+- **Round** is a row of sides with less than 23.5 degrees from one to the next. A cylinder with 16 sides or more is round, and one with six has its edges. One bend alone, such as
+  the ridge of a low roof, is an edge.
+- **Where something round ends at a flat face** there is a thin line, a *seam*, in the looks without light: Sketch, Lines, Blueprint, Wireframe and X-ray. Without it a
+  rounded block is only an outline. The line goes on over the round edges where those end at a round corner. A pill and a ball have none, because nothing of them is flat.
+- **A seam goes away when there is little room** to the next line on the screen: it fades below 12 points and is gone at 4. So the rim of a table top has its lines when
+  one is near.
+- Hidden lines and views that are cut treat a seam like any other line, only quieter. The looks with light need none.
+
+A cylinder with few sides that is stretched a lot can have both: at its narrow ends the sides turn by more than 23.5 degrees, and there it has edges.
+
+`SolidShading` decides all of this, for the views, `level-picture` and the exports alike. A look of your own asks for seams with `WithSeams` of a `LinePass`, and its shader knows them
+by `is_seam`.
 
 ## The finished picture
 
