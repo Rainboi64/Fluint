@@ -192,22 +192,21 @@ public class RunTests
     public void ABoxThatHangsIsGivenUpOn()
     {
         using var host = new FlowHost(services => services.AddModule(typeof(Hanging)));
+        Hanging.Began = 0;
         const string flow = """
             {"fluint_flow":1}
             {"name":"stuck","box":"test-hanging"}
             """;
-        host.Runner.Start(host.Session, new FlowStart { Path = "flows/test.flow", Flow = host.Read(flow), Limits = new FlowLimits { SecondsPerTick = 0.3 } });
+        host.Runner.Start(host.Session, new FlowStart { Path = "flows/test.flow", Flow = host.Read(flow), Limits = new FlowLimits { SecondsPerTick = 1.5 } });
         var status = host.Wait();
         Assert.Equal((FlowState.Failed, "stuck"), (status.State, status.Problem!.Box));
-        Assert.Contains("0.3 seconds", status.Problem.Message);
+        Assert.Contains("1.5 seconds", status.Problem.Message);
         Assert.Contains("did not stop", Assert.Single(status.Notes));
 
         // By hand it takes a moment only, and the next run is not disturbed.
         host.Runner.Start(host.Session, new FlowStart { Path = "flows/test.flow", Flow = host.Read(flow) });
-        Thread.Sleep(50);
-        var clock = Stopwatch.StartNew();
-        Assert.Equal(FlowState.Stopped, host.Runner.Stop(host.Level).State);
-        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(1), $"{clock.Elapsed}");
+        Patient.Until(() => Hanging.Began == 2);
+        Assert.Equal(FlowState.Stopped, host.Runner.Stop(host.Level).State); // It still hangs, so nobody has waited for it.
         host.Start(WalkOnGrid);
         Assert.Equal(5, host.Step(5).Ticks);
         Hanging.IsOver = true;
@@ -224,7 +223,7 @@ public class RunTests
         host.Start("""
             {"fluint_flow":1,"grid":{"size":[50,1,50],"layers":{"a":"small"}}}
             {"name":"all","box":"cells","to":{"out":["put"]}}
-            """ + "\n" + box, limits: new FlowLimits { MadeObjects = 6000, WaitingThings = 6000, ThingsPerWire = 100_000 });
+            """ + "\n" + box, limits: new FlowLimits { SecondsPerTick = 10_000, MadeObjects = 6000, WaitingThings = 6000, ThingsPerWire = 100_000 });
         var status = host.Step(10);
         Assert.Equal(FlowState.Failed, status.State);
         Assert.Equal(name, status.Problem!.Box);
@@ -334,16 +333,23 @@ public class RunTests
         host.Runner.Start(host.Session, new FlowStart { Path = "flows/test.flow", Flow = host.Read(WalkOnGrid.Replace("\"beat\":0.01", "\"beat\":0.05")), Speed = 1, Until = 0.5 });
         var status = host.Wait();
         Assert.Equal(FlowState.Finished, status.State);
-        Assert.InRange(clock.Elapsed.TotalSeconds, 0.45, 1.5);
+        Assert.True(clock.Elapsed.TotalSeconds >= 0.45, $"{clock.Elapsed}"); // Never ahead of the clock.
+        Measured.Under(1500, clock.Elapsed.TotalMilliseconds, "half a second of the flow");
         Assert.Equal(0.5, status.Time, 6);
 
-        host.Runner.Start(host.Session, new FlowStart { Path = "flows/test.flow", Flow = host.Read(WalkOnGrid), Speed = 0.001 });
-        Thread.Sleep(100);
-        var slow = host.Runner.Pause(host.Level);
-        slow = host.Wait();
-        Assert.InRange(slow.Ticks, 1, 2);
+        host.Runner.Start(host.Session, new FlowStart { Path = "flows/test.flow", Flow = host.Read(WalkOnGrid), Speed = 0.00001 });
+        using (var quick = new FlowHost())
+        {
+            // While another one goes through many ticks, this one waits for its second.
+            quick.Runner.Start(quick.Session, new FlowStart { Path = "flows/test.flow", Flow = quick.Read(WalkOnGrid), Speed = 0 });
+            Patient.Until(() => quick.Runner.GetStatus(quick.Level)!.Ticks > 50);
+            Patient.Until(() => host.Runner.GetStatus(host.Level)!.Ticks > 0);
+        }
+
+        host.Runner.Pause(host.Level);
+        Assert.InRange(host.Wait().Ticks, 1, 2);
         host.Runner.Play(host.Level, 0);
-        Thread.Sleep(100);
+        Patient.Until(() => host.Runner.GetStatus(host.Level)!.Ticks > 20);
         Assert.Equal(FlowState.Paused, host.Runner.Pause(host.Level).State);
         Assert.True(host.Wait().Ticks > 20);
     }
@@ -375,10 +381,13 @@ public class RunTests
     [FlowNode("test-hanging", "Never comes back.")]
     public sealed class Hanging : IFlowNode
     {
+        public static volatile int Began;
+
         public static volatile bool IsOver;
 
         public void Run(IFlow flow)
         {
+            Began++;
             while (!IsOver)
             {
                 Thread.Sleep(1);

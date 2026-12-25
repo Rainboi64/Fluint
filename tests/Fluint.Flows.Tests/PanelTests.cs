@@ -134,9 +134,7 @@ public sealed class PanelTests(ITestOutputHelper output) : IDisposable
         var person = Open();
         person.Move(person.Input("find", "when"));
         Assert.DoesNotContain(person.Drawn.Texts, text => text.Contains("signal", StringComparison.Ordinal));
-        Thread.Sleep(400);
-        person.Frame();
-        Assert.Contains(person.Drawn.Texts, text => text.Contains("signal", StringComparison.Ordinal));
+        Patient.Until(() => person.Drawn.Texts.Any(text => text.Contains("signal", StringComparison.Ordinal)), () => person.Frame());
     }
 
     [Fact]
@@ -441,21 +439,16 @@ public sealed class PanelTests(ITestOutputHelper output) : IDisposable
         _host.Wait();
         person.Use("run.step");
         _host.Wait();
-        Thread.Sleep(150);
-        person.Frame();
+        Patient.Until(() => person.All.Contains("tick 2", StringComparison.Ordinal), () => person.Frame());
         var status = _host.Runner.GetStatus(_host.Level)!;
         Assert.Equal((7L, 2L, FlowState.Paused), (status.Seed, status.Ticks, status.State));
         Assert.True(status.Wires.Max(wire => wire.Total) > 0);
         Assert.Contains(person.Drawn.Texts, text => text.Contains(" · ", StringComparison.Ordinal) || int.TryParse(text, out _));
-        Assert.Contains("tick 2", person.All);
 
         // The picture of the grid is on the boxes that work with it.
         var empty = person.Drawn.Fills.Count;
         person.Use("run.play");
-        _host.Runner.Wait(_host.Level, TimeSpan.FromMilliseconds(300));
-        Thread.Sleep(150);
-        person.Frame(2);
-        Assert.True(person.Drawn.Fills.Count > empty + 20, $"{person.Drawn.Fills.Count} after {empty}");
+        Patient.Until(() => person.Drawn.Fills.Count > empty + 20, () => person.Frame(), () => $"{person.Drawn.Fills.Count} after {empty}");
 
         // A change while it plays counts from the next tick, and it plays on.
         person.Click(person.On("three"));
@@ -484,15 +477,11 @@ public sealed class PanelTests(ITestOutputHelper output) : IDisposable
         person.Use("run.step");
         _host.Wait();
         person.Use("flow.layer.heat.remove");
-        Thread.Sleep(120);
-        person.Frame();
-        Assert.Contains("rules from before", person.All);
+        Patient.Until(() => person.All.Contains("rules from before", StringComparison.Ordinal), () => person.Frame());
         person.Use("run.step");
         Assert.Equal(2, _host.Wait().Ticks);
         person.Use("undo");
-        Thread.Sleep(120);
-        person.Frame();
-        Assert.DoesNotContain("rules from before", person.All);
+        Patient.Until(() => !person.All.Contains("rules from before", StringComparison.Ordinal), () => person.Frame());
     }
 
     [Fact]
@@ -505,10 +494,8 @@ public sealed class PanelTests(ITestOutputHelper output) : IDisposable
         prefabs.Update(_host.Level, TimeSpan.MaxValue);
         var tree = Assert.Single(_host.Level.Objects());
         var before = _host.Level.Growths.Of(_host.Level.IdOf(tree)).Pieces.Length;
-        Thread.Sleep(120);
-        person.Frame();
-        Assert.Contains("One in this level grows again", person.All);
-        Assert.Contains(person.Drawn.Texts, text => text.StartsWith("363", StringComparison.Ordinal) || text.StartsWith("120", StringComparison.Ordinal));
+        Patient.Until(() => person.All.Contains("One in this level grows again", StringComparison.Ordinal), () => person.Frame());
+        Patient.Until(() => person.Drawn.Texts.Any(text => text.StartsWith("363", StringComparison.Ordinal) || text.StartsWith("120", StringComparison.Ordinal)), () => person.Frame());
 
         person.Use("flow.set.branches", 4);
         prefabs.Update(_host.Level, TimeSpan.MaxValue);
@@ -532,13 +519,9 @@ public sealed class PanelTests(ITestOutputHelper output) : IDisposable
             """);
         person.Use("run.step");
         output.WriteLine(string.Join('\n', _host.Wait().Wires.Select(wire => $"{wire.From} > {wire.To}: {wire.Total}")));
-        Thread.Sleep(120);
-        person.Frame();
-        Assert.Equal(2, person.Drawn.Texts.Count(text => text.StartsWith("1 · ", StringComparison.Ordinal)));
+        Patient.Until(() => person.Drawn.Texts.Count(text => text.StartsWith("1 · ", StringComparison.Ordinal)) == 2, () => person.Frame());
         person.Click(person.On("inner"), isDouble: true);
-        Thread.Sleep(120);
-        person.Frame();
-        Assert.Equal(2, person.Drawn.Texts.Count(text => text.StartsWith("1 · ", StringComparison.Ordinal)));
+        Patient.Until(() => person.Drawn.Texts.Count(text => text.StartsWith("1 · ", StringComparison.Ordinal)) == 2, () => person.Frame());
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -644,6 +627,7 @@ public sealed class PanelTests(ITestOutputHelper output) : IDisposable
             $$$"""{"name":"box {{{i}}}","box":"calculate","at":[{{{i % 25 * 200}}},{{{i / 25 * 120}}}],"to":{"out":["box {{{(i + 1) % 500}}}.in","box {{{(i + 26) % 500}}}.in"]}}"""));
         var person = Open(string.Join('\n', lines.Prepend("""{"fluint_flow":1}""")));
         person.Move(new Vector2(500, 350));
+        var work = Measured.Bytes(() => person.Frame(100)) / 100;
         var looking = Time(() => person.Frame(100)) / 100;
         person.Move(new Vector2(500, 350), new CanvasInput { Wheel = 5 });
         var near = Time(() => person.Frame(100)) / 100;
@@ -655,9 +639,11 @@ public sealed class PanelTests(ITestOutputHelper output) : IDisposable
         person.At = null;
         output.WriteLine($"no mouse {Time(() => person.Frame(100)) / 100:0.00}");
         output.WriteLine($"500 boxes: {looking:0.00} ms to draw all, {near:0.00} ms near, {dragging:0.00} ms for a frame while all are dragged");
-        Assert.InRange(looking, 0, 12);
-        Assert.InRange(near, 0, 12);
-        Assert.InRange(dragging, 0, 40);
+        output.WriteLine($"{work} bytes for a frame");
+        Assert.InRange(work, 0, 1_500_000);
+        Measured.Under(12, looking, "a frame with all");
+        Measured.Under(12, near, "a frame from near");
+        Measured.Under(40, dragging, "a frame of a drag");
     }
 
     private static double Time(Action action)

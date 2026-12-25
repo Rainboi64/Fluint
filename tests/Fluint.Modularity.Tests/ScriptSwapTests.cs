@@ -83,9 +83,10 @@ public class ScriptSwapTests
         return level;
     }
 
-    private static string Value(Lab lab, LevelDocument level)
+    // Null before the first tick, when there are no variables yet.
+    private static string? Value(Lab lab, LevelDocument level)
     {
-        return lab.Packet.GetSingleton<IFlowPlayer>().GetStatus(level)!.Variables.Single(variable => variable.Name == "n").Value;
+        return lab.Packet.GetSingleton<IFlowPlayer>().GetStatus(level)!.Variables.SingleOrDefault(variable => variable.Name == "n")?.Value;
     }
 
     private static void Until(Func<bool> isSo, [CallerArgumentExpression(nameof(isSo))] string what = "")

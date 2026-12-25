@@ -265,16 +265,15 @@ public sealed class OthersTests : IDisposable
         _map.Box("a", V(-1, 0, -1), V(1, 1, 1));
         var revision = _map.Document.Revision;
         var undo = _map.Session.History.Undo.Count;
-        Thread.Sleep(110); // It is not looked up in every frame.
+        // It is not looked up in every frame.
         _map.MoveTo(LevelView.Top, V(2, 0, 3));
-        _map.Frame();
+        Patient.Until(() => _map.Session.Work.Pointer is { View: LevelView.Top } now && (MathF.Round(now.Position.X, 2), MathF.Round(now.Position.Z, 2)) == (2, 3), () => _map.Frame());
         var flat = _map.Session.Work.Pointer!;
         Assert.Equal(LevelView.Top, flat.View);
         Assert.Equal((2, 3), (MathF.Round(flat.Position.X, 2), MathF.Round(flat.Position.Z, 2)));
 
-        Thread.Sleep(110);
         _map.MoveTo(LevelView.Perspective, V(0, 1, 0));
-        _map.Frame();
+        Patient.Until(() => _map.Session.Work.Pointer is { View: LevelView.Perspective } now && Vector3.Distance(V(0, 1, 0), now.Position) < 0.02f, () => _map.Frame());
         var spatial = _map.Session.Work.Pointer!;
         Assert.Equal(LevelView.Perspective, spatial.View);
         Assert.Equal(_map.Document.IdOf(_map.Document.FindByName("a").Single()), spatial.Object);

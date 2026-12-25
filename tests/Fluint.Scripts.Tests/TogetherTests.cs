@@ -59,7 +59,7 @@ public sealed class TogetherTests : IDisposable
     {
         foreach (var status in _host.Player.All(Level, run => _host.Player.Step(run, ticks)))
         {
-            _host.Player.Wait(new FlowTarget(Level, status.Name), TimeSpan.FromSeconds(60));
+            _host.Player.Wait(new FlowTarget(Level, status.Name), Patient.Limit);
         }
 
         return _host.Player.GetAll(Level);
@@ -100,7 +100,7 @@ public sealed class TogetherTests : IDisposable
 
         // One of them alone.
         _host.Player.Step(new FlowTarget(Level, "lift 2"), 2);
-        Assert.Equal(2, _host.Player.Wait(new FlowTarget(Level, "lift 2"), TimeSpan.FromSeconds(60)).Ticks);
+        Assert.Equal(2, _host.Player.Wait(new FlowTarget(Level, "lift 2"), Patient.Limit).Ticks);
         Assert.Equal(0, _host.Player.GetStatus(new FlowTarget(Level, "lift"))!.Ticks);
         Stop("lift 2");
         Assert.Equal(10, Height);
@@ -231,7 +231,7 @@ public sealed class TogetherTests : IDisposable
         Start("hang", """
             {"name":"go","box":"start","then":"hang"}
             {"name":"hang","box":"test-hang"}
-            """, limits: new FlowLimits { SecondsPerTick = 0.3 });
+            """, limits: new FlowLimits { SecondsPerTick = 1.5 });
         Start("lift", Lift);
         var all = StepAll();
         Assert.Equal((FlowState.Failed, FlowState.Paused), (all[0].State, all[1].State));

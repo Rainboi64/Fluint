@@ -233,17 +233,18 @@ public class CopyTests(ITestOutputHelper output)
         Do(map, """{"op": "duplicate", "objects": ["second"], "offset": [0,0,3], "count": 1000}""");
         map.Click(LevelView.Top, new(-0.75f, 0, -0.5f));
         map.Hold(map.On(LevelView.Top, new(-0.75f, 0, -0.5f)), map.On(LevelView.Top, new(0, 0, 0)));
-        var frames = new List<double>();
+        var (frames, work) = (new List<double>(), 0L);
         for (var i = 0; i < 100; i++)
         {
             map.Input.MouseLocation = map.On(LevelView.Top, new(i % 2 * 2, 0, i % 3));
             var start = Stopwatch.GetTimestamp();
-            map.Frame();
+            work = Math.Max(work, Measured.Bytes(() => map.Frame()));
             frames.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
         }
 
         frames.Sort();
         output.WriteLine($"1002 copies: one step of a drag {frames[50]:0.00} ms (95%: {frames[95]:0.00})");
-        Assert.True(frames[50] < 50, $"{frames[50]} ms");
+        Assert.InRange(work, 0, 3_000_000);
+        Measured.Under(50, frames[50], "one step of a drag");
     }
 }

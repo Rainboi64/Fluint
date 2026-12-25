@@ -23,9 +23,6 @@ namespace Fluint.Scripts.Engine;
 /// <summary>Finds and prepares scripts. <see cref="IFlowPlayer" /> plays them.</summary>
 public sealed class ScriptRunner : IScriptRunner, IDisposable
 {
-    // For looking whether a living thing would grow at all.
-    private const double SecondsToTry = 3;
-
     private readonly IFlowCalculator? _calculator;
     private readonly IScriptChecker _checker;
     private readonly ILocalizationManager? _language;
@@ -87,7 +84,7 @@ public sealed class ScriptRunner : IScriptRunner, IDisposable
         }
 
         // Whether pieces have names shows only when they grow, so that is tried.
-        limits.SecondsToGrow = Math.Min(limits.SecondsToGrow, SecondsToTry);
+        limits.SecondsToGrow = Math.Min(limits.SecondsToGrow, limits.SecondsToTry);
         try
         {
             return

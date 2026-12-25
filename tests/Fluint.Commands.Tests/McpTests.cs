@@ -629,25 +629,11 @@ public class McpTests
 
         Assert.StartsWith("http://127.0.0.1:", http.Transport.Url);
 
-        // The same port on every other address of this computer: nothing answers there. Depending on the
-        // firewall the attempt is refused at once or simply never answered, so it is given a moment.
-        foreach (var address in Dns.GetHostAddresses(Dns.GetHostName())
-                     .Where(address => address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(address)))
-        {
-            using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-            var attempt = socket.ConnectAsync(address, http.Transport.Port);
-
-            try
-            {
-                attempt.Wait(TimeSpan.FromMilliseconds(750));
-            }
-            catch (AggregateException)
-            {
-                // Refused.
-            }
-
-            Assert.False(socket.Connected, $"The MCP server answers on {address}; it must listen on 127.0.0.1 only.");
-        }
+        // What the system says. Trying to connect to the other addresses would need a clock, because a firewall may not answer.
+        var listeners = System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners()
+            .Where(listener => listener.Port == http.Transport.Port).ToList();
+        Assert.NotEmpty(listeners);
+        Assert.All(listeners, listener => Assert.Equal(IPAddress.Loopback, listener.Address));
     }
 
     // ---- the token ----

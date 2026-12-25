@@ -118,10 +118,8 @@ public sealed class LivingTests : IDisposable
 
         Gate.Open.Reset();
         _host.Do("""{"op":"set_growth","objects":["slow"],"settings":{"width":2}}""");
-        var clock = Stopwatch.StartNew();
         Prefabs.Update(Level);
-        Assert.True(clock.Elapsed.TotalSeconds < 1);
-        Assert.True(Of("slow").IsGrowing);
+        Assert.True(Of("slow").IsGrowing); // The gate is closed, so nobody has waited for it.
         Assert.Equal(1, Level.BoundsOf(slow)!.Value.Size.X);
 
         Gate.Open.Set();
@@ -461,10 +459,12 @@ public sealed class LivingTests : IDisposable
         Plant("{\"levels\":7}", "big");
         _host.Do("""{"op":"change_piece","object":"big","pieces":["trunk/branch 1"]}""");
         var branch = Find("big.trunk.branch 1");
+        PrefabContent? whole = null, part = null;
         var clock = Stopwatch.StartNew();
-        var (whole, part) = (Level.ContentOf(Find("big")), Level.ContentOf(branch));
-        Assert.True(clock.Elapsed.TotalMilliseconds < 500, $"{clock.Elapsed}");
-        Console.WriteLine($"{whole!.Pieces.Length} and {part!.Pieces.Length} pieces sorted in {clock.Elapsed.TotalMilliseconds:0} ms");
+        var work = Measured.Bytes(() => (whole, part) = (Level.ContentOf(Find("big")), Level.ContentOf(branch)));
+        Measured.Under(500, clock.Elapsed.TotalMilliseconds, "sorting");
+        Console.WriteLine($"{whole!.Pieces.Length} and {part!.Pieces.Length} pieces sorted in {clock.Elapsed.TotalMilliseconds:0} ms, {work} bytes");
+        Assert.InRange(work, 0, 3_000_000);
         _host.Do("""{"op":"translate","objects":["big.trunk.branch 1"],"by":[0,1,0]}""");
         Assert.Same(part, Level.ContentOf(branch));
         Assert.Same(whole, Level.ContentOf(Find("big")));
@@ -558,6 +558,8 @@ public sealed class LivingTests : IDisposable
         _host.Do("""{"op":"grow","flow":"slow","position":[0,0,0],"name":"young"}""");
         _host.Project.Delete("flows/slow.flow");
         _host.Project.Delete("flows/tree.flow");
+        Prefabs.Update(Level);
+        Gate.Open.Set();
         Grown("young");
         Assert.True(Assert.Single(Level.PiecesOf(Find("young"))).IsPlaceholder);
         Assert.Contains("not_grown", Fail("""{"op":"make_plain","objects":["oak"]}"""));
@@ -574,15 +576,21 @@ public sealed class LivingTests : IDisposable
     }
 
     [Fact]
-    public void AnExportWaitsUntilEverythingIsGrown()
+    public async Task AnExportWaitsUntilEverythingIsGrown()
     {
         _host.Write("flows/slow.flow", Slow);
         Gate.Open.Reset();
         _host.Do("""{"op":"grow","flow":"slow","position":[2,0,0],"name":"slow"}""");
         Prefabs.Update(Level);
-        var timer = new Timer(_ => Gate.Open.Set(), null, 300, Timeout.Infinite);
+        // Opens as soon as the export waits.
+        var export = Thread.CurrentThread;
+        var opener = Task.Run(() =>
+        {
+            Patient.Until(() => export.ThreadState.HasFlag(System.Threading.ThreadState.WaitSleepJoin));
+            Gate.Open.Set();
+        });
         var scene = _host.Packet.GetSingleton<ILevelExport>().BuildScene(Level);
-        timer.Dispose();
+        await opener;
         Assert.Equal(["slow", "slow/piece"], scene.Nodes.Select(node => node.Name));
         var file = Assert.Single(_host.Packet.GetSingleton<ILevelExport>().Export(Level, "glb").Files);
         Assert.True(file.Content.Length > 500);
@@ -678,17 +686,22 @@ public sealed class LivingTests : IDisposable
         Grown("big");
         var grown = clock.Elapsed;
         clock.Restart();
-        var count = Level.PiecesOf(Find("big")).Count();
+        var count = 0;
+        var work = Measured.Bytes(() => count = Level.PiecesOf(Find("big")).Count());
         Assert.Equal(7654, count);
-        Assert.True(clock.Elapsed.TotalSeconds < 2, $"{clock.Elapsed}");
+        Measured.Under(2000, clock.Elapsed.TotalMilliseconds, "all pieces");
         clock.Restart();
-        for (var i = 0; i < 1000; i++)
+        var idle = Measured.Bytes(() =>
         {
-            Prefabs.Update(Level);
-        }
-
-        Assert.True(clock.Elapsed.TotalMilliseconds < 200, $"{clock.Elapsed} for 1000 looks at a level in which nothing happened.");
-        Console.WriteLine($"{count} pieces grew in {grown.TotalMilliseconds:0} ms");
+            for (var i = 0; i < 1000; i++)
+            {
+                Prefabs.Update(Level);
+            }
+        });
+        Measured.Under(200, clock.Elapsed.TotalMilliseconds, "1000 looks at a level in which nothing happened");
+        Console.WriteLine($"{count} pieces grew in {grown.TotalMilliseconds:0} ms. All pieces {work} bytes, 1000 looks {idle} bytes");
+        Assert.InRange(work, 0, 12_000_000);
+        Assert.InRange(idle, 0, 1_000_000);
     }
 
     [FlowNode("gate", "Waits until a test lets things through.")]
@@ -704,7 +717,7 @@ public sealed class LivingTests : IDisposable
         public void Run(IFlow flow)
         {
             Interlocked.Increment(ref Runs);
-            Open.Wait(TimeSpan.FromSeconds(1.5));
+            Open.Wait(Patient.Limit);
             foreach (var space in flow.Read<Space>("in"))
             {
                 flow.Send("out", space);

@@ -50,7 +50,7 @@ public class ArchitectureTests
     public void TheScannerFindsAnImplementationOfEveryContract()
     {
         using var host = new TestHost("base-scripts"); // What scripts calculate is in modules of its own.
-        Assert.Empty(host.Modules.Conflicts);
+        Assert.Empty(ModulesManager.LoadManifest(ModulesManager.GenerateManifest(Path.Combine(AppContext.BaseDirectory, "base-scripts"))).Conflicts);
         var contracts = typeof(LevelDocument).Assembly.GetExportedTypes()
             .Where(type => type.IsInterface && type.Namespace!.StartsWith("Fluint.Layer.Levels", StringComparison.Ordinal) && typeof(Fluint.Layer.IModule).IsAssignableFrom(type)
                            && type.Namespace != typeof(Fluint.Layer.Levels.Map.MapState).Namespace).ToList(); // The map editor has tests of its own.

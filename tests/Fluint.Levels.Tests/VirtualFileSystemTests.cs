@@ -5,7 +5,9 @@
 //
 
 using System.Diagnostics;
+using System.Reflection;
 using System.Text;
+using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Runtime;
 using Fluint.Layer.VirtualFileSystem;
@@ -336,20 +338,18 @@ public sealed class VirtualFileSystemTests : IDisposable
             Patient.Until(() => Project.Revision > before);
         }
 
-        // The revision once it has stayed the same for longer than the pause between two looks.
+        // The revision after a look at everything there is now. The look is asked for by its name, because from outside only a
+        // clock could tell that one has happened when it has found nothing.
         long Settle()
         {
-            var (revision, since) = (Project.Revision, Stopwatch.StartNew());
-            while (since.ElapsedMilliseconds < 1200)
-            {
-                Thread.Sleep(10);
-                if (Project.Revision != revision)
-                {
-                    (revision, since) = (Project.Revision, Stopwatch.StartNew());
-                }
-            }
-
-            return revision;
+            const BindingFlags inside = BindingFlags.Instance | BindingFlags.NonPublic;
+            // Behind what everybody holds, which stays the same when the module is replaced.
+            var target = ((SingletonSlot)Project.GetType().GetField("_slot", inside)!.GetValue(Project)!).Enter();
+            var (project, type) = (target.Instance, target.Instance.GetType());
+            target.Exit();
+            Assert.True(((Task)type.GetField("_look", inside)!.GetValue(project)!).Wait(Patient.Limit));
+            type.GetMethod("Look", inside)!.Invoke(project, null);
+            return Project.Revision;
         }
     }
 
@@ -362,12 +362,16 @@ public sealed class VirtualFileSystemTests : IDisposable
         }
 
         var clock = Stopwatch.StartNew();
-        for (var i = 0; i < 100_000; i++)
+        var work = Measured.Bytes(() =>
         {
-            _ = Project.Revision;
-        }
+            for (var i = 0; i < 100_000; i++)
+            {
+                _ = Project.Revision;
+            }
+        });
 
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 2000); // 20 µs each would already be far too slow.
+        Assert.InRange(work, 0, 100_000);
+        Measured.Under(2000, clock.ElapsedMilliseconds, "asking 100,000 times");
     }
 
     [Fact]

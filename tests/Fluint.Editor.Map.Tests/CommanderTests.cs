@@ -174,7 +174,7 @@ public sealed class CommanderTests : IDisposable
     public void WhatACommandChanges_IsAStepInTheUndoListOfThePerson()
     {
         var steps = Map.Session.History.Undo.Count;
-        var found = Finder.FindNow("level-edit").Groups.SelectMany(group => group.Items).First(item => item.Item.Id == "level-edit");
+        var found = Finder.FindAll("level-edit").Groups.SelectMany(group => group.Items).First(item => item.Item.Id == "level-edit");
         var values = new Dictionary<string, string> { ["operations"] = """[{"op":"create_box","name":"post","min":[0,0,0],"max":[1,1,1]}]""" };
         var outcome = Finder.Choose(found, new FoundChoice(CommandCaller.Person("Ann"), values)).Result;
         Assert.False(outcome.IsProblem, outcome.Text);
@@ -250,9 +250,7 @@ public sealed class CommanderTests : IDisposable
             File.WriteAllBytes(Directory.CreateDirectory(Path.Combine(_lab.Workspace.ProjectFolder, $"folder{i % 50}")).FullName + $"/picture{i}.png", []);
         }
 
-        var boxes = Enumerable.Range(0, count).Select(i => new V3(i % 250 * 2, 0, i / 250 * 2))
-            .Select((at, i) => new { op = "create_box", name = $"{(i % 2 == 0 ? "brick" : "stone")}-{i}", min = at, max = at + V3.One });
-        Assert.True(Map.Editor.ExecuteJson(Map.Session, LevelJson.Serialize(boxes)).Ok);
+        MapDriver.Fill(Map.Editor, Map.Session, count, i => ($"{(i % 2 == 0 ? "brick" : "stone")}-{i}", new V3(i % 250 * 2, 0, i / 250 * 2)));
         _lab.Frame(5);
         var plain = new List<double>();
         for (var i = 0; i < 60; i++)
@@ -260,16 +258,14 @@ public sealed class CommanderTests : IDisposable
             plain.Add(Time(() => _lab.Frame()));
         }
 
-        Finder.FindNow("a");
+        Finder.FindAll("a");
+        var work = 0L;
         var (first, whole, thread) = (0.0, new List<double>(), new List<double>());
         foreach (var words in new[] { "b", "br", "bri", "brick", "brick-4", "brick-47", "brick-471", "wall", "sotne 77", "picture 499", "pic", "p" })
         {
             var start = Stopwatch.GetTimestamp();
-            thread.Add(Time(() => Finder.Find(words)));
-            while (!Finder.Find(words).IsDone)
-            {
-                Thread.Sleep(1);
-            }
+            thread.Add(Time(() => work = Math.Max(work, Measured.Bytes(() => Finder.Find(words)))));
+            Patient.Until(() => Finder.Find(words).IsDone);
 
             whole.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
             first = first == 0 ? whole[0] : first;
@@ -294,8 +290,9 @@ public sealed class CommanderTests : IDisposable
 
         _output.WriteLine($"{count} objects, 5000 files. First letter {first:0.0} ms. All results after {whole[whole.Count / 2]:0.0} ms (worst {whole[^1]:0.0}). "
                          + $"Of the main thread {thread[thread.Count / 2]:0.00} ms (worst {thread[^1]:0.00}). Frame without the box {plain[30]:0.0} ms, with it {open[open.Count / 2]:0.0} ms (worst {open[^1]:0.0}).");
-        Assert.True(whole[^1] < 1000);
-        Assert.True(thread[^1] < 50);
+        Assert.InRange(work, 0, 500_000); // Of the frame. The names are looked through on another thread.
+        Measured.Under(1000, whole[^1], "all results");
+        Measured.Under(50, thread[^1], "of the main thread");
     }
 
     private static double Time(Action action)
@@ -375,17 +372,14 @@ public sealed class CommanderTests : IDisposable
 
     private void Choose(string words, string start)
     {
-        var found = Finder.FindNow(words).Groups.SelectMany(group => group.Items).First(item => $"{item.Source}/{item.Item.Id}".StartsWith(start, StringComparison.Ordinal));
+        var found = Finder.FindAll(words).Groups.SelectMany(group => group.Items).First(item => $"{item.Source}/{item.Item.Id}".StartsWith(start, StringComparison.Ordinal));
         OpenBox();
         Type(words);
-        for (var i = 0; i < 60; i++)
-        {
-            _lab.Frame();
-            Thread.Sleep(2);
-        }
+        Patient.Until(() => Finder.Find(words).IsDone, () => _lab.Frame());
+        _lab.Frame(2);
 
         // With the keys, wherever it is in the list.
-        var rows = Finder.FindNow(words).Groups.SelectMany(group => group.Items).ToList();
+        var rows = Finder.FindAll(words).Groups.SelectMany(group => group.Items).ToList();
         for (var i = rows.FindIndex(item => (item.Source, item.Item.Id) == (found.Source, found.Item.Id)); i > 0; i--)
         {
             Tap(Key.Down, ImGuiKey.DownArrow);
@@ -394,5 +388,16 @@ public sealed class CommanderTests : IDisposable
         Tap(Key.Enter, ImGuiKey.Enter);
         _lab.Frame(4);
         Assert.False(Commander.IsOpen);
+    }
+}
+
+internal static class Finding
+{
+    /// <summary>Like <see cref="IFinder.FindNow" />, which gives up after a second.</summary>
+    public static FindResults FindAll(this IFinder finder, string words)
+    {
+        FindResults? results = null;
+        Patient.Until(() => (results = finder.FindNow(words)).IsDone, what: $"\"{words}\" is found");
+        return results!;
     }
 }

@@ -397,13 +397,16 @@ public sealed class EditorTests(ITestOutputHelper output) : IDisposable
         _host.Write(Path, text.ToString());
         AssertReadable(Do(new TidyFlow()));
         var clock = Stopwatch.StartNew();
-        for (var i = 0; i < 10; i++)
+        var work = Measured.Bytes(() =>
         {
-            Editor.Change(Path, [new SetFlowBox("b7", PropertyMap.Empty.WithNumber("by", i))], "person", null, "drag");
-        }
-
-        Assert.True(clock.ElapsedMilliseconds < 3000, $"Ten changes took {clock.ElapsedMilliseconds} ms.");
-        output.WriteLine($"{clock.ElapsedMilliseconds / 10.0} ms for each change");
+            for (var i = 0; i < 10; i++)
+            {
+                Editor.Change(Path, [new SetFlowBox("b7", PropertyMap.Empty.WithNumber("by", i))], "person", null, "drag");
+            }
+        });
+        output.WriteLine($"{clock.ElapsedMilliseconds / 10.0} ms and {work / 10} bytes for each change");
+        Assert.InRange(work / 10, 0, 40_000_000);
+        Measured.Under(3000, clock.ElapsedMilliseconds, "ten changes");
     }
 
     [Fact]

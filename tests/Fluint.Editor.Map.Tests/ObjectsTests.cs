@@ -77,10 +77,11 @@ public sealed class ObjectsTests : IDisposable
         List<SceneObject> many = [.. Enumerable.Range(0, 50_000).Select(i => pieces[i % pieces.Count])];
         var filter = new ObjectFilter("brick w>2");
         _ = many.Count(filter.Matches);
-        var watch = Stopwatch.StartNew();
-        Assert.Equal(12_500, many.Count(filter.Matches));
-        // It takes about 5 ms. Much more room, because the computer may be busy.
-        Assert.True(watch.ElapsedMilliseconds < 200, $"{watch.ElapsedMilliseconds} ms");
+        var (count, watch) = (0, Stopwatch.StartNew());
+        var work = Measured.Bytes(() => count = many.Count(filter.Matches));
+        Assert.Equal(12_500, count);
+        Assert.InRange(work, 0, 3_000_000);
+        Measured.Under(200, watch.ElapsedMilliseconds, "50,000 objects"); // It takes about 5 ms.
     }
 
     private List<PanelControl> Rows()

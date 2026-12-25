@@ -149,12 +149,16 @@ public class UnfinishedJsonTests
         var call = $$"""{"operations":[{{string.Join(',', Enumerable.Repeat("""{"op":"create_box","min":[0,0,0],"max":[1,1,1]}""", 5000))}}]}""";
         var json = new UnfinishedJson();
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        for (var at = 0; at < call.Length; at += 20)
+        var work = Measured.Bytes(() =>
         {
-            json.Write(call.Substring(at, Math.Min(20, call.Length - at)));
-        }
+            for (var at = 0; at < call.Length; at += 20)
+            {
+                json.Write(call.Substring(at, Math.Min(20, call.Length - at)));
+            }
+        });
 
         Assert.Equal(5000, json.ItemsOf("operations").Count);
-        Assert.InRange(clock.ElapsedMilliseconds, 0, 2000);
+        Assert.InRange(work, 0, 25_000_000);
+        Measured.Under(2000, clock.ElapsedMilliseconds, "a long call");
     }
 }

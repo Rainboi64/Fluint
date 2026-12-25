@@ -229,7 +229,7 @@ Not built yet. This is what the first stage was made for:
 
 ## Speed
 
-Millions of cells in a second, on a Mac with 10 cores that was busy with other work, so they are only rough. "All cores" are 4, because tests get no more. `FLUINT_FLOW_SPEED=1 dotnet test tests/Fluint.Scripts.Tests -c Release --filter SpeedTests` measures again.
+Millions of cells in a second, on a Mac with 10 cores that was busy with other work, so they are only rough. "All cores" are 4, because tests get no more. `FLUINT_FLOW_SPEED=1 fluint-queue --alone dotnet test tests/Fluint.Scripts.Tests -c Release --filter SpeedTests` measures again.
 
 | | simple loop in C# | careful loop in C# | script, 1 core | script, 4 cores | flow, 1 core | flow, 4 cores |
 |---|---|---|---|---|---|---|
