@@ -20,11 +20,21 @@ internal static class LooseTimes
     private const float Scale = 2;
     private static readonly Vector2 Size = new(1600, 900);
 
-    public static void Run(string backend, int count, double most)
+    /// <param name="backend">Metal, GL33 or VK.</param>
+    /// <param name="count">So many blocks.</param>
+    /// <param name="most">When they are not still after so many seconds, it does not wait for them.</param>
+    /// <param name="beside">A file with operations that build something next to them, such as a machine, or null.</param>
+    /// <param name="project">A folder with the scripts of that, or null.</param>
+    public static void Run(string backend, int count, double most, string? beside = null, string? project = null)
     {
-        using var lab = new Lab(backend);
+        using var lab = new Lab(backend, project);
         lab.Session.Grid = lab.Session.Grid with { Snap = false };
         lab.Do(Heap(count));
+        if (beside != null)
+        {
+            lab.Do(File.ReadAllText(beside));
+        }
+
         Console.WriteLine($"{backend}, {count} loose blocks"
 #if DEBUG
                           + ", debug build"

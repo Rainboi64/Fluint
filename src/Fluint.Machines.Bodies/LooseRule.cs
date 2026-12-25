@@ -15,7 +15,7 @@ public sealed class LooseRule(ILooseThings things) : ILevelRule
     public string Name => "loose";
 
     public string Description =>
-        "Things that are marked as loose and cannot fall as they should: without an inside, too jagged, moved by a joint, or holding a joint. Not noticed: whether something falls over (machine-run does that).";
+        "Things that are marked as loose and cannot fall as they should: without an inside, too jagged, or holding a joint. Not noticed: whether something falls over (machine-run does that).";
 
     public IReadOnlyList<LevelRuleSetting> Settings => [];
 

@@ -22,20 +22,22 @@ internal sealed class MachineRun
 {
     private readonly LevelDocument _document;
     private readonly LevelMotion _motion;
+    private readonly IMatter? _matter;
     private MachinePlan _plan;
     private long _revision;
     private Dictionary<PlannedJoint, JointState> _motors = [];
     private Dictionary<Mechanism, (MechanismJoint, double)[]>? _drives;
     private MovingPart[] _parts = [];
+    private MachineForces? _forces;
     private bool _isLost;
 
     // The last one that was made. What the level says is only as new as the last picture.
     private long _step;
 
-    public MachineRun(LevelDocument document)
+    public MachineRun(LevelDocument document, IMatter? matter)
     {
-        (_document, _motion, _revision) = (document, document.Motion, document.Revision);
-        _plan = MachinePlan.Read(document);
+        (_document, _motion, _revision, _matter) = (document, document.Motion, document.Revision, matter);
+        _plan = MachinePlan.Read(document, matter);
         _isLost = _motion.State != MotionState.Stopped && !TakeUp(_plan);
     }
 
@@ -56,13 +58,13 @@ internal sealed class MachineRun
         }
 
         _revision = _document.Revision;
-        var plan = MachinePlan.Read(_document);
+        var plan = MachinePlan.Read(_document, _matter);
         if (_motion.State != MotionState.Stopped && plan.IsSameMachine(_plan) && TakeUp(plan))
         {
             return null;
         }
 
-        (_plan, _motors, _drives) = (plan, [], null);
+        (_plan, _motors, _drives, _forces) = (plan, [], null, null);
         return _motion.State == MotionState.Stopped ? null : "The machine was stopped and put back, because one of its parts or joints was changed.";
     }
 
@@ -106,7 +108,35 @@ internal sealed class MachineRun
             }
         }
 
+        TakeUpForces(states);
         return true;
+    }
+
+    private void TakeUpForces(IReadOnlyDictionary<StableId, JointState> states)
+    {
+        // Somebody may just have given a motor a strongest force. Until now its machine went as the motors say, and it goes on from there.
+        var didWeigh = _plan.Parts.Zip(_parts).Where(pair => pair.Second.FeelsWeight).Select(pair => pair.First.Mechanism).ToHashSet();
+        _forces = new MachineForces(_plan, _parts, SpeedOf);
+        foreach (var mechanism in _plan.Weighed.Where(mechanism => !didWeigh.Contains(mechanism) && _motion.Step > 0))
+        {
+            mechanism.Speeds([.. MotorsOf(mechanism)], _forces.SpeedsOf(mechanism));
+        }
+
+        foreach (var joint in _plan.Joints.Where(joint => joint.Mechanism is { } mechanism && didWeigh.Contains(mechanism)))
+        {
+            _forces.Continue(joint, states[joint.Id].Rate, states[joint.Id].Forces);
+        }
+    }
+
+    private double? SpeedOf(PlannedJoint joint)
+    {
+        return _motors.TryGetValue(joint, out var state) ? state.Speed : null;
+    }
+
+    // Those that always keep their speed, unless all are wanted.
+    private IEnumerable<(MechanismJoint Joint, double Speed)> MotorsOf(Mechanism mechanism, bool onlyExact = false)
+    {
+        return _motors.Where(pair => pair.Key.Mechanism == mechanism && !(onlyExact && pair.Key.Strongest > 0)).Select(pair => (pair.Key.Used!, pair.Value.Speed!.Value));
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -124,25 +154,27 @@ internal sealed class MachineRun
         _motors = _plan.Joints.Where(joint => joint.Motor != null && joint.Used != null).ToDictionary(joint => joint, joint => new JointState(0, Speed: joint.Motor));
         (_drives, _step) = (null, 0);
         // New ones, because whoever has the parts of the last run may still look at them.
-        return _parts = [.. _plan.Parts.Select(one => one.Part with { })];
+        _parts = [.. _plan.Parts.Select(one => one.Part with { })];
+        _forces = new MachineForces(_plan, _parts, SpeedOf);
+        return _parts;
     }
 
     public void End()
     {
-        (_motors, _drives, _parts) = ([], null, []);
+        (_motors, _drives, _parts, _forces) = ([], null, [], null);
     }
 
     public bool CanMove()
     {
-        return _motors.Count != 0 && (Locked() is not { } problem ? true : throw problem);
+        return (_motors.Count != 0 || _plan.Weighed.Count != 0) && (Locked() is not { } problem ? true : throw problem);
     }
 
     private LevelEditException? Locked()
     {
         foreach (var mechanism in _plan.Mechanisms)
         {
-            var drives = _motors.Where(pair => pair.Key.Mechanism == mechanism).Select(pair => (pair.Key.Used!, pair.Value.Speed!.Value)).ToList();
-            if (Diagnosis.WhyLocked(mechanism, drives) is { } why)
+            // A motor with a limit just does not get it to move.
+            if (Diagnosis.WhyLocked(mechanism, [.. MotorsOf(mechanism, true)]) is { } why)
             {
                 return new LevelEditException("locked", why, "Delete one of these joints, or change a motor so that they fit together.");
             }
@@ -159,19 +191,15 @@ internal sealed class MachineRun
     public string? Advance(long next)
     {
         _step = next;
-        _drives ??= _motors.GroupBy(pair => pair.Key.Mechanism!).ToDictionary(group => group.Key, group => new (MechanismJoint, double)[group.Count()]);
+        _drives ??= _motors.Where(pair => pair.Key.Strongest <= 0).GroupBy(pair => pair.Key.Mechanism!).ToDictionary(group => group.Key, group => new (MechanismJoint, double)[group.Count()]);
         foreach (var (mechanism, drives) in _drives)
         {
-            var count = 0;
-            foreach (var (joint, state) in _motors)
+            if (_forces!.Has(mechanism))
             {
-                if (joint.Mechanism == mechanism)
-                {
-                    // From the beginning and not from the last step, so that nothing adds up.
-                    drives[count++] = (joint.Used!, state.From + state.Speed!.Value * ((next - state.Since) * LevelMotion.TimeStep));
-                }
+                continue;
             }
 
+            Fill(mechanism, drives, next);
             if (!mechanism.MoveTo(drives))
             {
                 Rebase(next);
@@ -181,7 +209,52 @@ internal sealed class MachineRun
         }
 
         Place();
+        _forces!.Begin((machine, missing) =>
+        {
+            if (!_drives.TryGetValue(machine.Mechanism, out var drives))
+            {
+                return [];
+            }
+
+            Fill(machine.Mechanism, drives, next - missing);
+            return drives;
+        });
         return null;
+    }
+
+    private void Fill(Mechanism mechanism, (MechanismJoint, double)[] drives, double step)
+    {
+        var count = 0;
+        foreach (var (joint, state) in _motors)
+        {
+            if (joint.Mechanism == mechanism && joint.Strongest <= 0)
+            {
+                // From the beginning and not from the last step, so that nothing adds up.
+                drives[count++] = (joint.Used!, state.From + state.Speed!.Value * ((step - state.Since) * LevelMotion.TimeStep));
+            }
+        }
+    }
+
+    /// <summary>Moves what feels its weight by a part of the step, together with the loose things that touch it.</summary>
+    public string? StepTogether(Touching touching)
+    {
+        return Stuck(_forces?.Move(touching), _step);
+    }
+
+    /// <summary>Ends a step for what feels its weight.</summary>
+    public string? Finish(long step)
+    {
+        return Stuck(_forces?.Finish(), step);
+    }
+
+    private string? Stuck(string? why, long step)
+    {
+        if (why != null)
+        {
+            Rebase(step);
+        }
+
+        return why;
     }
 
     /// <summary>Tells everybody where the parts are.</summary>
@@ -219,15 +292,22 @@ internal sealed class MachineRun
     {
         return _motion.State == MotionState.Stopped ? default : _motors.GetValueOrDefault(joint) with
         {
-            Value = joint is { Used: { } used, Mechanism: { } mechanism } ? mechanism.ValueOf(used) : 0, Around = joint.Rule?.Around ?? 0
+            Value = joint is { Used: { } used, Mechanism: { } mechanism } ? mechanism.ValueOf(used) : 0, Around = joint.Rule?.Around ?? 0,
+            Rate = _forces?.RateOf(joint) ?? 0, Forces = _forces?.ForcesOf(joint)
         };
     }
 
-    /// <summary>What the motors of a mechanism do at this moment.</summary>
-    public IReadOnlyList<(MechanismJoint Joint, double Speed)> SpeedsNow(Mechanism mechanism)
+    /// <summary>How fast the numbers of a mechanism change at this moment.</summary>
+    public double[] SpeedsNow(Mechanism mechanism)
     {
-        return _motion.State != MotionState.Playing && _motion.Step == 0 ? []
-            : [.. _motors.Where(pair => pair.Key.Mechanism == mechanism).Select(pair => (pair.Key.Used!, pair.Value.Speed!.Value))];
+        if (_forces?.Has(mechanism) == true)
+        {
+            return _forces.SpeedsOf(mechanism);
+        }
+
+        var speeds = new double[mechanism.Ways.Length];
+        mechanism.Speeds(_motion.State != MotionState.Playing && _motion.Step == 0 ? [] : [.. MotorsOf(mechanism)], speeds);
+        return speeds;
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -264,12 +344,18 @@ internal sealed class MachineRun
         {
             _motors[joint] = new JointState(0, From: joint.Mechanism!.ValueOf(joint.Used!), Since: _step, Speed: own, IsSet: speed.HasValue);
         }
+
+        if (_forces?.Has(joint.Mechanism!) == true)
+        {
+            _forces = _forces.Drive(joint, SpeedOf(joint)) ? _forces : _forces.With(_parts, SpeedOf);
+        }
     }
 
     public MoveResult Drive(PlannedJoint joint, double value)
     {
         var mechanism = joint.Mechanism!;
         var arrived = mechanism.MoveTo([(joint.Used!, joint.Joint.Kind == JointKind.Slider ? value : value * Math.PI / 180)]);
+        _forces?.Rest(mechanism);
         return Released(arrived ? null : WhyStuck(mechanism, joint));
     }
 
@@ -277,6 +363,7 @@ internal sealed class MachineRun
     {
         var (_, link, mechanism) = _plan.Parts.Find(one => one.Part.Id == part.Id);
         var distance = mechanism.Pull(link, link.Motion.Back(point), target);
+        _forces?.Rest(mechanism);
         // Whoever pulls with a mouse is never exactly on the way that the part can go.
         return Released(distance < 1e-4 ? null
             : mechanism.AtLimit is { } limit ? $"{limit.Name} is at its limit."
@@ -306,15 +393,11 @@ internal sealed class MachineRun
     {
         if (mechanism.AtLimit is { } limit)
         {
-            var value = mechanism.ValueOf(limit);
-            return limit.Kind == JointKind.Slider
-                ? string.Create(CultureInfo.InvariantCulture, $"{limit.Name} is at its limit of {value:0.###} m.")
-                : string.Create(CultureInfo.InvariantCulture, $"{limit.Name} is at its limit of {value * 180 / Math.PI:0.#}°.");
+            return MachineForces.AtLimit(limit, mechanism.ValueOf(limit));
         }
 
-        var name = mechanism.Broken?.Joint.Name ?? "something";
         return driven is { Used: { } used }
-            ? string.Create(CultureInfo.InvariantCulture, $"{driven.Name} cannot go further than {mechanism.ValueOf(used) * (driven.Joint.Kind == JointKind.Slider ? 1 : 180 / Math.PI):0.###}{(driven.Joint.Kind == JointKind.Slider ? " m" : "°")}, because {name} cannot follow.")
-            : $"The machine got stuck, because {name} cannot follow.";
+            ? string.Create(CultureInfo.InvariantCulture, $"{driven.Name} cannot go further than {mechanism.ValueOf(used) * (driven.Joint.Kind == JointKind.Slider ? 1 : 180 / Math.PI):0.###}{(driven.Joint.Kind == JointKind.Slider ? " m" : "°")}, because {mechanism.Broken?.Joint.Name ?? "something"} cannot follow.")
+            : MachineForces.WhyStuck(mechanism);
     }
 }

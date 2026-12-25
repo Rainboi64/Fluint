@@ -16,7 +16,7 @@ namespace Fluint.Layer.Machines;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Time goes in steps of <see cref="LevelMotion.TimeStep" />. In each, first the joints move their parts, and then the loose things meet them. The
+///         Time goes in steps of <see cref="LevelMotion.TimeStep" />. In each, first the joints move their parts, and then the loose things meet them; where a machine feels its weight, both move together. The
 ///         same run always gives the same result on the same computer, no matter how fast it was played.
 ///     </para>
 ///     <para>

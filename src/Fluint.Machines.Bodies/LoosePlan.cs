@@ -41,7 +41,7 @@ internal sealed class LoosePlan
         return _fixedSignature.SequenceEqual(other._fixedSignature);
     }
 
-    public static LoosePlan Read(LevelDocument document, ConvexParts forms)
+    public static LoosePlan Read(LevelDocument document, ConvexParts forms, IMatter matter)
     {
         var plan = new LoosePlan();
         var registry = document.Registry;
@@ -73,17 +73,12 @@ internal sealed class LoosePlan
         foreach (var entity in document.Objects())
         {
             var kind = document.KindOf(entity);
-            if (registry.Has<Loose>(entity) && joined.ContainsKey(entity))
-            {
-                plan.Problem("joined", $"{document.NameOf(entity)} is marked as loose, but a joint moves it. So it goes where the joint says and does not fall.", document.IdOf(entity));
-            }
-
             if (kind is LevelObjectKind.Group or LevelObjectKind.Layer or LevelObjectKind.Joint || document.IsHidden(entity))
             {
                 continue;
             }
 
-            var pieces = document.PiecesOf(entity).Where(piece => piece is { IsPoint: false, IsPlaceholder: false } && !IsTrigger(piece)).ToList();
+            var pieces = matter.PiecesOf(document, entity);
             var (root, apart) = Owner(entity, 0);
             if (root is not { } around)
             {
@@ -179,12 +174,6 @@ internal sealed class LoosePlan
                 signature.Add((id, solid));
             }
         }
-    }
-
-    // People walk through it, so stones fall through it.
-    private static bool IsTrigger(LevelPiece piece)
-    {
-        return piece.Role is { } role && role.ClassName.StartsWith("trigger", StringComparison.OrdinalIgnoreCase);
     }
 
     private void Problem(string code, string message, StableId thing)

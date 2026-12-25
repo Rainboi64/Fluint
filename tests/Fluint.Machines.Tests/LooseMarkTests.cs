@@ -107,8 +107,12 @@ public class LooseMarkTests
     public void TheLevelCheckNamesWhatCannotFall()
     {
         using var host = Built();
-        host.Joint("hinge", "turn", "g", null, "\"at\": [0, 0, 0], \"axis\": [0, 0, 1]");
         var rule = host.Packet.GetInstances<ILevelRule>().Single(rule => rule.Name == "loose");
-        Assert.Contains("a joint moves it", Assert.Single(rule.Check(new LevelRuleContext(host.Level, new Dictionary<string, double?>()))).Message);
+        Assert.Empty(rule.Check(new LevelRuleContext(host.Level, new Dictionary<string, double?>())));
+        // A part of a machine may be loose: then the machine feels its weight.
+        host.Joint("hinge", "turn", "g", null, "\"at\": [0, 0, 0], \"axis\": [0, 0, 1]");
+        Assert.Empty(rule.Check(new LevelRuleContext(host.Level, new Dictionary<string, double?>())));
+        host.Do("""[{"op": "create_box", "name": "open", "min": [5, 0, 0], "max": [6, 1, 1]}, {"op": "delete_faces", "object": "open", "faces": ["up"]}, {"op": "set_loose", "objects": ["open"]}]""");
+        Assert.Contains("it has no weight", Assert.Single(rule.Check(new LevelRuleContext(host.Level, new Dictionary<string, double?>()))).Message);
     }
 }

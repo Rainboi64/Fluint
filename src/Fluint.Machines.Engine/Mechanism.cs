@@ -18,6 +18,12 @@ internal sealed class Link
     /// <summary>What it hangs on, or null for the level.</summary>
     public Link? Parent;
 
+    /// <summary>Its place in <see cref="Mechanism.Links" />, or -1 for the level.</summary>
+    public int Index = -1;
+
+    /// <summary>How hard it and what it hangs on pull or push at each other, in N. See <see cref="Dynamics.Weigh" />.</summary>
+    public double Load;
+
     /// <summary>The way in which it moves on its parent, or null when it is fixed to it.</summary>
     public Way? Way;
 
@@ -33,6 +39,9 @@ internal sealed class Link
 internal sealed class Way(MechanismJoint joint, bool forward)
 {
     public int Index;
+
+    /// <summary>The number of the link that it moves.</summary>
+    public int Link;
 
     public MechanismJoint Joint => joint;
 
@@ -82,8 +91,7 @@ internal sealed class MechanismJoint
 ///         long a machine runs. (<i>Joint coordinates on a spanning tree, with loop closure on the level of positions by Newton's method.</i>)
 ///     </para>
 ///     <para>
-///         For forces nothing here has to change: the same numbers and the same <see cref="Rule" /> derivatives are what the equations of motion
-///         need.
+///         Forces need the same numbers and the same <see cref="Rule" /> derivatives. See <see cref="Dynamics" />.
 ///     </para>
 /// </remarks>
 internal sealed class Mechanism
@@ -109,6 +117,15 @@ internal sealed class Mechanism
             ways[i].Index = i;
         }
 
+        for (var i = 0; i < links.Length; i++)
+        {
+            links[i].Index = i;
+            if (links[i].Way is { } way)
+            {
+                way.Link = i;
+            }
+        }
+
         (_values, _start, _before) = (new double[ways.Length], new double[ways.Length], new double[ways.Length]);
         Place();
     }
@@ -126,6 +143,9 @@ internal sealed class Mechanism
 
     /// <summary>One number for each way.</summary>
     public double[] Values => _values;
+
+    /// <summary>Whether <see cref="MoveTo" /> fails beyond the limits of a joint. Not where the joint is held there by a force.</summary>
+    public bool StopsAtLimits { get; set; } = true;
 
     /// <summary>The joint that stopped the last movement at its limit, or null.</summary>
     public MechanismJoint? AtLimit { get; private set; }
@@ -269,7 +289,7 @@ internal sealed class Mechanism
             }
         }
 
-        foreach (var joint in Joints)
+        foreach (var joint in StopsAtLimits ? Joints : [])
         {
             // Being at the limit already is no reason not to go back.
             if (joint.Limits is { } limits && ValueOf(joint) is var value && (value < limits.Least - 1e-9 || value > limits.Most + 1e-9)

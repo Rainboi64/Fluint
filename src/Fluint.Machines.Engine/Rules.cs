@@ -71,6 +71,20 @@ internal abstract class Rule
     /// <summary>How much the expressions change when one of <see cref="Ways" /> does.</summary>
     public abstract void Slope(Mechanism mechanism, int way, Span<double> into);
 
+    /// <summary>The force with which the rule holds the part, when it pushes with these strengths along its expressions. It pulls the other side as much the other way.</summary>
+    /// <param name="strengths">One for each expression.</param>
+    /// <param name="force">In N.</param>
+    /// <param name="torque">About the origin of the world, in N·m.</param>
+    public abstract void Wrench(ReadOnlySpan<double> strengths, out Double3 force, out Double3 torque);
+
+    /// <summary>What an engineer calls the load of it. See <see cref="JointForces.Load" />.</summary>
+    /// <param name="strength">The first of the strengths.</param>
+    /// <param name="force">From <see cref="Wrench" />.</param>
+    public virtual double LoadOf(double strength, Double3 force)
+    {
+        return force.Length;
+    }
+
     /// <summary>The movement has succeeded.</summary>
     public virtual void Keep()
     {
@@ -277,6 +291,31 @@ internal sealed class Loop : Rule
         }
     }
 
+    public override void Wrench(ReadOnlySpan<double> strengths, out Double3 force, out Double3 torque)
+    {
+        var (u, v) = (On.Motion.Turned(_u), On.Motion.Turned(_v));
+        var axis = Part.Motion.Turned(Joint.Axis);
+        (force, torque) = (Double3.Zero, Double3.Zero);
+        switch (_form)
+        {
+            case Form.FlatHinge:
+                force = Frame.Motion.Turned(_u) * strengths[0] + Frame.Motion.Turned(_v) * strengths[1];
+                break;
+            case Form.FlatSlider:
+                (force, torque) = (u * strengths[1], Frame.Motion.Turned(_v) * strengths[0]);
+                break;
+            case Form.Hinge:
+                (force, torque) = (new Double3(strengths[0], strengths[1], strengths[2]), Double3.Cross(axis, u) * strengths[3] + Double3.Cross(axis, v) * strengths[4]);
+                break;
+            default:
+                torque = Double3.Cross(axis, u) * strengths[0] + Double3.Cross(axis, v) * strengths[1] + Double3.Cross(Part.Motion.Turned(_v), u) * strengths[2];
+                force = _form == Form.Slider ? u * strengths[3] + v * strengths[4] : new Double3(strengths[3], strengths[4], strengths[5]);
+                break;
+        }
+
+        torque += Double3.Cross(Part.Motion.Moved(Joint.Point), force);
+    }
+
     private double Turned(double[] values)
     {
         var sum = 0.0;
@@ -306,6 +345,12 @@ internal sealed class Drive(Loop loop) : Rule(loop.Joint, loop.Part, loop.On, 1)
     public override void Slope(Mechanism mechanism, int way, Span<double> into)
     {
         into[0] = loop.ValueSlope(way);
+    }
+
+    // It is never among the rules of a mechanism, and what a motor gives is asked elsewhere.
+    public override void Wrench(ReadOnlySpan<double> strengths, out Double3 force, out Double3 torque)
+    {
+        throw new NotSupportedException();
     }
 
     public override void Keep()
@@ -422,6 +467,13 @@ internal sealed class Gears : Wheels
         }
     }
 
+    public override void Wrench(ReadOnlySpan<double> strengths, out Double3 force, out Double3 torque)
+    {
+        var (x, y) = Flat(Between);
+        force = (Frame.Motion.Turned(U) * y - Frame.Motion.Turned(V) * x) * (strengths[0] * _line / (x * x + y * y));
+        torque = Frame.Motion.Turned(Joint.Axis) * (strengths[0] * _own) + Double3.Cross(Part.Motion.Moved(Center), force);
+    }
+
     public override void Slope(Mechanism mechanism, int way, Span<double> into)
     {
         if (Factors != null)
@@ -513,6 +565,20 @@ internal sealed class CableRule : Wheels
         var (sin, cos) = Math.SinCos(angle);
         var (dx, dy) = Flat(MovesBetween(way));
         into[0] = dx * cos + dy * sin + Turns[way]!.Value * (way < OfPart ? -_own : _others);
+    }
+
+    public override void Wrench(ReadOnlySpan<double> strengths, out Double3 force, out Double3 torque)
+    {
+        var (sin, cos) = _isTiedTwice ? default : Math.SinCos(Straight().Angle);
+        var along = _isTiedTwice ? Between.Normalized() : Frame.Motion.Turned(U) * cos + Frame.Motion.Turned(V) * sin;
+        force = along * -strengths[0];
+        torque = Frame.Motion.Turned(Joint.Axis) * (_isTiedTwice ? 0 : -_own * strengths[0]) + Double3.Cross(Part.Motion.Moved(Center), force);
+    }
+
+    // It holds its two ends together with its strength, so one that is pulled has less than 0.
+    public override double LoadOf(double strength, Double3 force)
+    {
+        return -strength;
     }
 
     // The piece that touches neither wheel, and its direction.

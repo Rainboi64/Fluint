@@ -19,7 +19,7 @@ using Fluint.Layer.Values;
 
 namespace Fluint.Machines.Editor;
 
-/// <summary>A selected joint in the panel "Details": what it joins, where it is now, its motor, its limits, its teeth or its wheels.</summary>
+/// <summary>A selected joint in the panel "Details": what it joins, where it is now, its motor, the forces, its limits, its teeth or its wheels.</summary>
 public sealed class JointDetails(IMachines? machines = null, ILocalizationManager? texts = null) : IObjectDetails
 {
     // The undo step that the drag in progress has made.
@@ -36,13 +36,17 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
         document.Registry.TryGet<Joint>(entity, out var joint);
         ui.Text(joint.On.IsNone ? texts.Text("joins.level", "{0}: {1} on the level", texts.NameOf(joint.Kind), NameOf(document, joint.Part))
             : texts.Text("joins", "{0}: {1} on {2}", texts.NameOf(joint.Kind), NameOf(document, joint.Part), NameOf(document, joint.On)), ThemeColor.Muted);
+        var now = Read(context, document.IdOf(entity));
         var isDriven = joint.Kind is JointKind.Hinge or JointKind.Slider;
         if (isDriven)
         {
             DrawNow(ui, context, joint.Kind, document.IdOf(entity));
             DrawMotor(ui, context, entity, joint.Kind, id);
+            DrawResistance(ui, context, entity, joint.Kind, id, now);
             DrawLimits(ui, context, entity, joint.Kind, id);
         }
+
+        DrawForces(ui, now);
 
         if (document.Registry.TryGet<GearPair>(entity, out var gears))
         {
@@ -97,7 +101,55 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
 
         if (has)
         {
-            Values(ui, context, "set_motor", id, motor, kind == JointKind.Hinge ? "rpm" : "m/s");
+            Values(ui, context, "set_motor", id, motor, name => (name, kind) switch
+            {
+                ("strongest", JointKind.Hinge) => "N·m",
+                ("strongest", _) => "N",
+                (_, JointKind.Hinge) => "rpm",
+                _ => "m/s"
+            });
+        }
+    }
+
+    // Only while it runs, and only in a machine that feels its weight: nothing else knows a force.
+    private void DrawForces(IPanelUi ui, JointReading? now)
+    {
+        if (now is { MotorForce: { } force, MostMotorForce: { } most })
+        {
+            ui.Text(texts.Text("force", "The motor gives {0}, at most {1} so far", Texts.ForceOf(now, force), Texts.ForceOf(now, most)), ThemeColor.Muted);
+        }
+
+        if (now?.LoadInNewtons is { } load)
+        {
+            ui.Text(texts.Text("load", "The joint holds {0}", Texts.LoadOf(load)), ThemeColor.Muted);
+        }
+    }
+
+    // What holds a joint back changes nothing in a machine that only moves as its motors say.
+    private void DrawResistance(IPanelUi ui, IMapContext context, Entity entity, JointKind kind, string id, JointReading? now)
+    {
+        if (context.Document.Registry.TryGet<JointResistance>(entity, out var resistance) || now is { FeelsWeight: true })
+        {
+            Values(ui, context, "set_joint", id, resistance, name => (name, kind) switch
+            {
+                ("friction", JointKind.Hinge) => "N·m",
+                ("friction", _) => "N",
+                (_, JointKind.Hinge) => "N·m/rpm",
+                _ => "N·s/m"
+            });
+        }
+    }
+
+    private JointReading? Read(IMapContext context, StableId id)
+    {
+        try
+        {
+            return machines?.Read(context.Document, id);
+        }
+        catch (LevelEditException)
+        {
+            // What is wrong with it is said by the panel "Machine".
+            return null;
         }
     }
 
@@ -113,18 +165,18 @@ public sealed class JointDetails(IMachines? machines = null, ILocalizationManage
 
         if (has)
         {
-            Values(ui, context, "set_joint", id, limits, kind == JointKind.Hinge ? "°" : "m");
+            Values(ui, context, "set_joint", id, limits, _ => kind == JointKind.Hinge ? "°" : "m");
         }
     }
 
     /// <summary>The values of a component. The operations call them like the component does.</summary>
-    private void Values(IPanelUi ui, IMapContext context, string operation, string id, object component, string? unit)
+    private void Values(IPanelUi ui, IMapContext context, string operation, string id, object component, Func<string, string>? unitOf)
     {
         var described = DescribedValues.Of(component.GetType());
         foreach (var info in described.Values)
         {
             var json = described.Get(component, info.Name);
-            if (!ui.Value($"{info.Name}.{id}", unit == null ? info : info with { Unit = unit }, ref json) || json == null)
+            if (!ui.Value($"{info.Name}.{id}", unitOf == null ? info : info with { Unit = unitOf(info.Name) }, ref json) || json == null)
             {
                 continue;
             }

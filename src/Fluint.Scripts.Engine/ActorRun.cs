@@ -22,6 +22,10 @@ namespace Fluint.Scripts.Engine;
 /// <remarks>
 ///     In every step all that have something to do calculate, each only from how everything was before, so they can do that on many cores. Then what they want is carried
 ///     out one after the other, always in the same order.
+///     <para>
+///         A level without a script has no stage and pays nothing in a step. The stage is made when the first script comes: with the level, by an edit while it plays, or as a
+///         brush that is held.
+///     </para>
 /// </remarks>
 internal sealed class ActorRun : IDisposable
 {
@@ -42,23 +46,39 @@ internal sealed class ActorRun : IDisposable
     private readonly List<ScriptSignal> _news = [];
     private readonly IFlowScheduler _scheduler;
     private readonly ScriptFinder _scripts;
-    private readonly IFlowStage _stage;
+    private readonly Func<bool> _hasScripts;
+    private readonly Func<IFlowStage> _makeStage;
     private CancellationTokenSource _cancel = new();
     private long _files;
     private long _now;
     private long _revision;
+    private IFlowStage? _stage;
 
-    public ActorRun(LevelDocument document, IFlowStage stage, ScriptFinder scripts, IFlowScheduler scheduler, IFlowGridFactory grids, IMachines? machines, long files)
+    /// <param name="document">The level.</param>
+    /// <param name="makeStage">Makes what the scripts see of the level, as it is at rest.</param>
+    /// <param name="hasScripts">Whether there is a script on an object of the level now, or in a copy.</param>
+    /// <param name="scripts">Reads scripts.</param>
+    /// <param name="scheduler">Shares the work.</param>
+    /// <param name="grids">Makes the grid of a script that has one.</param>
+    /// <param name="machines">Knows the joints.</param>
+    /// <param name="files">The revision of the project.</param>
+    public ActorRun(LevelDocument document, Func<IFlowStage> makeStage, Func<bool> hasScripts, ScriptFinder scripts, IFlowScheduler scheduler, IFlowGridFactory grids, IMachines? machines, long files)
     {
-        (_document, _stage, _scripts, _scheduler, _grids, _machines, _files) = (document, stage, scripts, scheduler, grids, machines, files);
+        (_document, _makeStage, _hasScripts, _scripts, _scheduler, _grids, _machines, _files) = (document, makeStage, hasScripts, scripts, scheduler, grids, machines, files);
         _limits = scripts.LimitsOf(null);
         _revision = document.ContentRevision;
-        AddNew();
+        if (hasScripts())
+        {
+            AddNew();
+        }
     }
+
+    // Whoever asks for it has a script for it. What moves is where it is now as soon as the first of them calculates, see Step.
+    private IFlowStage Stage => _stage ??= _makeStage();
 
     public IReadOnlyList<MovingPart> Begin()
     {
-        return [.. _actors.Where(actor => actor.Who is { Copies.IsEmpty: true }).SelectMany(actor => _stage.Move(actor.Who!.Number))];
+        return [.. _actors.Where(actor => actor.Who is { Copies.IsEmpty: true }).SelectMany(actor => Stage.Move(actor.Who!.Number))];
     }
 
     /// <exception cref="LevelEditException">A script has errors.</exception>
@@ -90,7 +110,7 @@ internal sealed class ActorRun : IDisposable
 
     private void AddNew()
     {
-        foreach (var who in _stage.TakeNew())
+        foreach (var who in Stage.TakeNew())
         {
             Add(who);
         }
@@ -118,7 +138,7 @@ internal sealed class ActorRun : IDisposable
                 GivenSettings.Check(path, actor.Settings, document);
                 foreach (var prefab in rules.Prefabs.Concat(ScriptSource.PrefabsAmong(actor.Settings)))
                 {
-                    _stage.Know(prefab);
+                    Stage.Know(prefab);
                 }
             }
             catch (LevelEditException exception)
@@ -133,7 +153,7 @@ internal sealed class ActorRun : IDisposable
         }
 
         var hasGrid = program.Script.Grid != null;
-        actor.Simulation = new ScriptSimulation(_stage.From(who?.Copies ?? []), hasGrid ? _grids.Create(program.Script.Grid!) : null, FlowDice.Mix(FlowDice.Mix((ulong)index, path), who?.Name ?? ""), actor.Settings, _limits,
+        actor.Simulation = new ScriptSimulation(Stage.From(who?.Copies ?? []), hasGrid ? _grids.Create(program.Script.Grid!) : null, FlowDice.Mix(FlowDice.Mix((ulong)index, path), who?.Name ?? ""), actor.Settings, _limits,
             _scheduler, hasGrid ? _limits.CoresFor(null) : 1, _cancel.Token) { Home = actor };
         actor.Simulation.Use(program);
         return actor;
@@ -187,6 +207,15 @@ internal sealed class ActorRun : IDisposable
     /// <returns>Why time cannot go on, or null.</returns>
     public string? Step(long step)
     {
+        if (_actors.Count == 0)
+        {
+            // Nobody hears it. One that comes later begins at this time.
+            (_now, _document.Motion.AreTouchesWanted) = (TimeAt(step), false);
+            _news.Clear();
+            _stage?.Show();
+            return null;
+        }
+
         if (_actors.Find(actor => actor.Error != null) is { } broken)
         {
             return Say(broken, broken.Error!);
@@ -203,6 +232,17 @@ internal sealed class ActorRun : IDisposable
             }
         }
 
+        var before = _now;
+        NoticeTouches();
+        Deliver(before);
+        _now = TimeAt(step);
+        if (!_actors.Exists(actor => actor.Next <= _now))
+        {
+            // Nobody looks at the level in this step, so nobody has to know where everything is.
+            Stage.Show();
+            return null;
+        }
+
         _cancel.CancelAfter(TimeSpan.FromSeconds(_limits.SecondsPerTick));
         try
         {
@@ -211,11 +251,7 @@ internal sealed class ActorRun : IDisposable
                 _joints.Clear();
             }
 
-            _stage.Follow();
-            var before = _now;
-            NoticeTouches();
-            Deliver(before);
-            _now = (long)Math.Round(step * LevelMotion.TimeStep * 1e6);
+            Stage.Follow();
             for (var round = 0; round < MostRounds; round++)
             {
                 var due = _actors.FindAll(actor => actor.Next <= _now);
@@ -253,13 +289,18 @@ internal sealed class ActorRun : IDisposable
             }
 
             // Now and not only when somebody looks, because what is loose meets it in this step.
-            _stage.Show();
+            Stage.Show();
             return null;
         }
         finally
         {
             _cancel.CancelAfter(Timeout.InfiniteTimeSpan);
         }
+    }
+
+    private static long TimeAt(long step)
+    {
+        return (long)Math.Round(step * LevelMotion.TimeStep * 1e6);
     }
 
     private void Calculate(List<Actor> due)
@@ -282,7 +323,7 @@ internal sealed class ActorRun : IDisposable
 
     public void Show()
     {
-        _stage.Show();
+        _stage?.Show();
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -294,7 +335,17 @@ internal sealed class ActorRun : IDisposable
     {
         if (to is { } id)
         {
-            var number = _stage.NumberOf(id);
+            if (_stage == null)
+            {
+                Update(_files); // Somebody may just have given it its first script.
+            }
+
+            if (_actors.Count == 0 && _document.Registry.TryGetEntity(id, out _))
+            {
+                return;
+            }
+
+            var number = Stage.NumberOf(id);
             signal = signal with { To = number >= 0 ? new ScriptBlock(number) : throw new LevelEditException("no_listener", "No script is on this object or in it.", "script-objects lists them all.") };
         }
 
@@ -304,7 +355,12 @@ internal sealed class ActorRun : IDisposable
     /// <summary>What one of the scripts did last. The others write nothing down.</summary>
     public ScriptTrace? Watch(string path, StableId on, ScriptWatch watch)
     {
-        var number = _stage.NumberOf(on);
+        if (_actors.Count == 0)
+        {
+            return null;
+        }
+
+        var number = Stage.NumberOf(on);
         var all = _actors.FindAll(actor => actor.Simulation != null && string.Equals(actor.Path, path, StringComparison.OrdinalIgnoreCase));
         var one = all.Find(actor => number >= 0 && actor.Who is { } who && (who.Number == number || who.Copies.Contains(number))) ?? all.FirstOrDefault();
         return one == null ? null : (one.Simulation!.Tracer ??= new ScriptTracer()).Look(watch);
@@ -345,10 +401,10 @@ internal sealed class ActorRun : IDisposable
                 return;
             }
 
-            var number = _stage.NumberOf(from);
+            var number = Stage.NumberOf(from);
             for (Entity? at = entity; at is { } one; at = _document.GroupOf(one))
             {
-                if (_stage.NumberOf(_document.IdOf(one)) is var it and >= 0)
+                if (Stage.NumberOf(_document.IdOf(one)) is var it and >= 0)
                 {
                     _news.Add(new ScriptSignal(ScriptSignal.Touched)
                     {
@@ -388,7 +444,7 @@ internal sealed class ActorRun : IDisposable
             return block;
         }
 
-        foreach (var copy in _stage.CopiesAround(block.Number))
+        foreach (var copy in Stage.CopiesAround(block.Number))
         {
             if (actor.Who?.Copies.Contains(copy) != true)
             {
@@ -447,6 +503,16 @@ internal sealed class ActorRun : IDisposable
         }
 
         _revision = _document.ContentRevision;
+        if (_stage == null)
+        {
+            if (_hasScripts())
+            {
+                AddNew();
+            }
+
+            return null;
+        }
+
         if (_stage.Update() is { } reason)
         {
             return reason;
@@ -520,7 +586,7 @@ internal sealed class ActorRun : IDisposable
         _rules[path] = rules;
         foreach (var prefab in rules.Prefabs)
         {
-            _stage.Know(prefab);
+            Stage.Know(prefab);
         }
 
         foreach (var actor in _actors.Where(actor => actor.Path == path))

@@ -147,13 +147,26 @@ public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines =
             var look = new RowLook(JointIcons.Of(joint.Kind), isWrong ? ThemeColor.Problem : ThemeColor.Muted)
             {
                 Note = note,
-                End = joint.Value is { } value ? Texts.ValueOf(joint.Kind, value) : null
+                End = EndOf(joint)
             };
             if (ui.Row($"{joint.Id}", joint.Name, selected: selected.Contains(joint.Id), look: look) != RowAction.None)
             {
                 workspace.Map.SessionIn(document).Selection = LevelSelection.Of(joint.Id);
             }
         });
+    }
+
+    // The whole of a joint is in its details. Here is what one compares: where it is, and what its motor gives or, without one, what it holds.
+    private string? EndOf(JointReading joint)
+    {
+        var place = joint.Value is { } value ? Texts.ValueOf(joint.Kind, value) : null;
+        var force = joint switch
+        {
+            { MotorForce: { } motor, MostMotorForce: { } most } => texts.Text("row.motor", "motor {0}, most {1}", Texts.ForceOf(joint, motor), Texts.ForceOf(joint, most)),
+            { LoadInNewtons: { } load } => texts.Text("row.load", "holds {0}", Texts.LoadOf(load)),
+            _ => null
+        };
+        return place == null || force == null ? place ?? force : $"{force}   {place}";
     }
 
     private MachineReport Look(LevelDocument document)

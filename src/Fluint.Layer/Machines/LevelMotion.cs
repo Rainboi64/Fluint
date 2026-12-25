@@ -67,6 +67,17 @@ public sealed record MovingPart(StableId Id, IReadOnlyList<Entity> Objects, bool
         private set;
     }
 
+    /// <summary>
+    ///     For a part that joints move: its machine feels its weight, so it gives way when something pushes it, and <see cref="IMachines.StepTogether" /> moves
+    ///     it. Until it has done that, <see cref="Motion" /> is where the part would go if nothing were in the way. Only for the <see cref="IMover" /> whose
+    ///     part it is.
+    /// </summary>
+    public bool FeelsWeight
+    {
+        get;
+        set;
+    }
+
     /// <summary>Goes up when it has moved.</summary>
     public long Version
     {
@@ -112,7 +123,18 @@ public readonly record struct Touch(StableId One, StableId Other, Vector3 Place,
 /// <param name="Since">For a motor: the step when it got its speed. Its value is calculated from there, so that no errors add up.</param>
 /// <param name="Speed">For a motor: per second. Null without a motor.</param>
 /// <param name="IsSet">The speed was set from outside and not by the level. See <see cref="IMachines.SetSpeed" />.</param>
-public readonly record struct JointState(double Value, double Around = 0, double From = 0, long Since = 0, double? Speed = null, bool IsSet = false);
+/// <param name="Rate">In a machine that feels its weight: how fast <paramref name="Value" /> changes, per second.</param>
+/// <param name="Forces">In a machine that feels its weight: the forces in the last step. Otherwise null.</param>
+public readonly record struct JointState(double Value, double Around = 0, double From = 0, long Since = 0, double? Speed = null, bool IsSet = false, double Rate = 0, JointForces? Forces = null);
+
+/// <summary>The forces in a joint, each as the middle of one step.</summary>
+/// <param name="Motor">What the motor gives, positive in the direction of the joint: a turning force in N·m for a hinge, a force in N for a slider. 0 without a motor.</param>
+/// <param name="Most">The most that the motor has given since the level stood still, without a sign.</param>
+/// <param name="Load">
+///     In N. For a hinge, a slider and a fixed joint how hard the two parts pull or push at each other, for gears the force between two teeth along their
+///     circles, and for a cable how hard it is pulled; less than 0 when it would have to push.
+/// </param>
+public readonly record struct JointForces(double Motor, double Most, double Load);
 
 /// <summary>
 ///     Where the moving parts of a level are while it runs, joined ones and loose ones. It is not part of the level: never saved, never undone, and it does not
@@ -124,6 +146,9 @@ public sealed class LevelMotion
 {
     /// <summary>The time from one step to the next in seconds. It never depends on the computer or on how fast pictures are drawn.</summary>
     public const double TimeStep = 1.0 / 120;
+
+    /// <summary>In so many equal parts a step is calculated where things push each other.</summary>
+    public const int PartsOfStep = 4;
 
     private readonly HashSet<Entity> _covered = [];
     private readonly Dictionary<Entity, MovingPart> _partOf = [];

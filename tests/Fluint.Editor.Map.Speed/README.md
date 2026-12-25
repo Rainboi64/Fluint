@@ -89,11 +89,19 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machine
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machines --engines 1 --lamps 4
 ```
 
+[Loose things](../../docs/articles/loose-things.md): how long a step takes with blocks that fall into a heap. `--beside` is a file with operations for something that runs next to them, with `--project` a folder that has its scripts:
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --loose 1000 --most 8 --beside samples/machines/engine.json
+```
+
 Pictures of a level that runs, exact steps of its own clock, however long each takes. `--level` is a file with operations as JSON:
 
 ```bash
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --film-run folder --level level.json --seconds 10 --rate 30
 ```
+
+`--near 100` shows all of the level, and 160, unless said, is nearer: percent.
 
 With `--project` a folder that has the scripts, prefabs and materials, and with `--hold scripts/plant.script` a script that is held as a brush and goes round over the level.
 

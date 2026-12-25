@@ -18,7 +18,7 @@ What is marked as **loose** falls when the level runs. It collides, stacks, topp
 
 "Keep it like this" is also a way to build: let a heap of stones fall once, and keep it. What joints move is not kept.
 
-The nearest mark counts. A loose cup in a loose cupboard is a thing of its own. What a joint moves goes where its joint says, even if it is marked, and `machine-status` mentions it.
+The nearest mark counts. A loose cup in a loose cupboard is a thing of its own. What a joint moves stays in its joint, even if it is marked. Then its whole machine feels its [weight](machines.md#weight-and-forces).
 
 The mark is part of the level: it is saved, copied, undone and shared, and a [prefab](prefabs.md) can have it. When a loose group is taken apart, its objects take the mark over.
 
@@ -83,9 +83,10 @@ runner.Stop(level);
 | `ILevelRunner` | `Fluint.Machines.Runner` | the one clock with Play, Pause and Stop |
 | `IMachines` | `Fluint.Machines.Engine` | moves what has joints |
 | `ILooseThings` | `Fluint.Machines.Bodies` | moves what is loose |
+| `IMatter` | `Fluint.Machines.Runner` | how heavy something is, for loose things and machines alike |
 | `Loose`, `MaterialMatter` | `Fluint.Layer` | the mark, and the values of a material |
 
-In each step the runner first asks the [scripts](scripts.md#on-objects-and-in-prefabs), then the machines and then the loose things, so a crank knows nothing about the box that it pushes. All write into `LevelMotion`, and everyone who draws reads only that.
+In each step the runner first asks the [scripts](scripts.md#on-objects-and-in-prefabs), then the machines and then the loose things, so a crank knows nothing about the box that it pushes. Machines that feel their weight are the exception: they move together with the loose things that touch them, four times in each step (`IMachines.StepTogether`). All write into `LevelMotion`, and everyone who draws reads only that.
 
 All three modules can be [replaced](module-hot-swap.md) in the middle of a run. Places and speeds are in `LevelMotion`, and a new version makes its world from them.
 
@@ -109,7 +110,7 @@ How close it is to the formulas, from the tests:
 
 ## What it does not do yet
 
-- Loose things do not push machines back. A motor goes on however heavy the thing in its way is, and what is caught between a machine and a wall can be pressed into the wall.
-- A joint on a loose thing does not hold it.
+- Only machines that feel their [weight](machines.md#weight-and-forces) are pushed back. The motor of any other goes on however heavy the thing in its way is, and what is caught between it and a wall can be pressed into the wall.
+- A joint cannot hang on a loose thing that has no joint of its own. That thing falls alone, and `machine-status` says so.
 - A thing made of several blocks slides about 11 % too easily once it moves. At rest it holds as it should.
 - When very many things fall onto each other at once, time goes slower than the clock.

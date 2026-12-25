@@ -14,7 +14,7 @@ using Fluint.Layer.Machines;
 
 namespace Fluint.Machines.Commands;
 
-[Command("machine-status", "Lists the joints of the level with their angles, places, speeds and motors, how many loose things there are, and everything that is wrong with them. " +
+[Command("machine-status", "Lists the joints of the level with their angles, places, speeds, motors and forces, how many loose things there are, and everything that is wrong with them. " +
                            "Joints are made and changed with level-edit: create_joint, set_joint, set_motor, delete. set_loose says what falls.", Access = CommandAccess.Read)]
 public sealed class MachineStatus(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<NoArguments>(workspace, machines, runner, loose)
 {
@@ -79,7 +79,7 @@ public sealed class MachineRunTo(LevelWorkspace? workspace = null, IMachines? ma
     }
 }
 
-[Command("machine-read", "Tells the exact angle or place of one joint and its speed, or where an object is now, how it is turned and how fast it moves.", Access = CommandAccess.Read)]
+[Command("machine-read", "Tells the exact angle or place of one joint, its speed, what its motor gives and how much the joint holds, or where an object is now, how it is turned and how fast it moves.", Access = CommandAccess.Read)]
 public sealed class MachineRead(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null) : MachineCommand<MachineRead.Arguments>(workspace, machines, runner, loose)
 {
     protected override CommandResult Execute(Arguments arguments)
