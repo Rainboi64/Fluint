@@ -11,6 +11,7 @@ using System.Numerics;
 using BepuPhysics;
 using BepuPhysics.Collidables;
 using BepuPhysics.Constraints;
+using BepuUtilities;
 using BepuUtilities.Memory;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Levels;
@@ -37,11 +38,17 @@ internal sealed partial class World : IDisposable
 
     private const int MostInSmallCompound = 8;
 
+    // A part of a free machine is looked at from this far away, also when it is slow. Between two that it does not move itself the library would look only as far as they go.
+    private const float LookAhead = 0.02f;
+
     // The library lets sleep what is slow. Two blocks that lie on each other's edges can tremble for minutes, too fast for that and without going anywhere. So
     // what stays in its place may be a little faster: see Stillness. The values are the squares of a speed, in m/s and turns in radians per second.
     public const float Slow = 0.01f;
 
     private const float SlowInPlace = 0.25f;
+
+    // Slower than this, something loose that lies on a machine does not wake it. In m/s.
+    private const float Trembling = 0.1f;
 
     private readonly BufferPool _pool = new();
     private readonly ContactBook _book = new();
@@ -83,10 +90,20 @@ internal sealed partial class World : IDisposable
         public (bool IsKnown, bool IsAbove, float Height)[] Under = [];
     }
 
-    private sealed record Driven(MovingPart Part, BodyHandle Handle, ShapeUse Shapes, Double3 Middle)
+    /// <param name="Part">The part.</param>
+    /// <param name="Handle">The number in the library.</param>
+    /// <param name="Shapes">What it uses.</param>
+    /// <param name="Middle">Where the body is while the part is at rest.</param>
+    /// <param name="AtRest">How it is turned there.</param>
+    private sealed record Driven(MovingPart Part, BodyHandle Handle, ShapeUse Shapes, Double3 Middle, Quaternion AtRest)
     {
         public bool WasMoving;
         public Pace Pace;
+
+        /// <summary>For one of a free machine: whether that was asleep before this step, and how high each ground was under it then.</summary>
+        public bool WasAsleep;
+
+        public float?[] Under = [];
     }
 
     public World(LevelMotion motion, LoosePlan plan, ConvexParts forms, ISolidTriangulator? triangulator, IMatter matter, Func<Entity, StableId> idOf, Func<Entity, IReadOnlyList<LevelPiece>> piecesOf, Func<Entity, HeightField?> surfaceOf,
@@ -234,6 +251,12 @@ internal sealed partial class World : IDisposable
             return;
         }
 
+        if (part.IsFree)
+        {
+            AddFree(part, pieces);
+            return;
+        }
+
         var use = new ShapeUse();
         var middle = pieces.Aggregate((LevelBounds?)null, (box, piece) => LevelBounds.Union(box, piece.Bounds()))!.Value.Center;
         var children = new List<(TypedIndex Shape, RigidPose Pose)>();
@@ -264,9 +287,46 @@ internal sealed partial class World : IDisposable
         {
             var handle = _simulation.Bodies.Add(BodyDescription.CreateKinematic(PoseOf(begins ? part.Before : part.Motion, middle, Quaternion.Identity), new CollidableDescription(shape), new BodyActivityDescription(Slow)));
             Put(_book.Bodies, handle.Value, _matter.Of(pieces[0]), _book.NumberOf(new MotionId(part.Id)));
-            _driven.Add(new Driven(part, handle, use, middle) { Pace = new Pace(begins ? -1 : part.Version, _step) });
-            _touches.Add(handle, part);
+            _driven.Add(new Driven(part, handle, use, middle, Quaternion.Identity) { Pace = new Pace(begins ? -1 : part.Version, _step) });
+            _touches.Add(handle, part, []);
         }
+    }
+
+    // Like something loose, but its machine moves it. What is round rolls on a circle.
+    private void AddFree(MovingPart part, List<LevelPiece> pieces)
+    {
+        var (use, rounds, children) = (new ShapeUse(), new List<RoundForm>(), new List<(TypedIndex Shape, RigidPose Pose)>());
+        foreach (var piece in pieces)
+        {
+            if (piece.Solid is { } solid && _forms.Of(piece).HasInside && RoundForm.Of(solid) is { } form)
+            {
+                var round = form.At(piece.Pose);
+                rounds.Add(round);
+                BepuUtilities.QuaternionEx.GetQuaternionBetweenNormalizedVectors(Vector3.UnitY, ToNumerics(round.Shape.Axis), out var turn);
+                children.Add((use.Keep(_simulation.Shapes.Add(new Cylinder((float)round.Shape.Radius, (float)round.HalfWidth * 2))), new RigidPose(ToNumerics(round.Shape.Middle), turn)));
+                continue;
+            }
+
+            children.AddRange(ShapesOf(piece, false, use).Select(shape => (shape.Shape, new RigidPose(ToNumerics(piece.Pose.ToWorld(shape.Middle.ToDouble())), ToNumerics(piece.Pose.Rotation)))));
+        }
+
+        if (children.Count == 0)
+        {
+            return; // It has no inside, so nothing can touch it.
+        }
+
+        var (shape, (atRest, middle)) = (children[0].Shape, (children[0].Pose.Orientation, children[0].Pose.Position));
+        if (children.Count > 1)
+        {
+            (atRest, middle) = (Quaternion.Identity, children.Aggregate(Vector3.Zero, (sum, child) => sum + child.Pose.Position) / children.Count);
+            shape = CompoundOf([.. children.Select(child => (child.Shape, child.Pose with { Position = child.Pose.Position - middle }))], use);
+        }
+
+        var handle = _simulation.Bodies.Add(BodyDescription.CreateKinematic(PoseOf(part.Motion, middle.ToDouble(), atRest), new CollidableDescription(shape, LookAhead, float.MaxValue, ContinuousDetection.Passive),
+            new BodyActivityDescription(Slow)));
+        Put(_book.Bodies, handle.Value, MatterOf(pieces), _book.NumberOf(new MotionId(part.Id)));
+        _driven.Add(new Driven(part, handle, use, middle.ToDouble(), atRest) { Pace = new Pace(part.Version, _step) });
+        _touches.Add(handle, part, rounds);
     }
 
     private void AddLoose(MovingPart part)
@@ -445,9 +505,10 @@ internal sealed partial class World : IDisposable
     {
         Follow();
         FollowHand();
+        Rouse();
         MoveDriven();
         FollowGrounds(false);
-        _touches.Begin(_driven.Exists(driven => driven.Part.FeelsWeight));
+        _touches.Begin(_driven.Exists(driven => driven.Part is { FeelsWeight: true, IsAsleep: false }));
         _book.IsNoticing = _motion.AreTouchesWanted;
         _simulation.Timestep((float)LevelMotion.TimeStep);
         _book.Bounce();
@@ -516,6 +577,11 @@ internal sealed partial class World : IDisposable
                 continue;
             }
 
+            if (driven.Part.IsFree && !Awake(driven))
+            {
+                continue;
+            }
+
             var (from, to) = (driven.Part.Before, driven.Part.Motion);
             var isMoving = from != to;
             // What feels its weight can have moved without having a speed now.
@@ -533,11 +599,94 @@ internal sealed partial class World : IDisposable
             driven.WasMoving = isMoving;
             var body = _simulation.Bodies[driven.Handle];
             body.Awake = true;
-            var pose = PoseOf(from, driven.Middle, Quaternion.Identity);
-            var end = PoseOf(to, driven.Middle, Quaternion.Identity);
+            var pose = PoseOf(from, driven.Middle, driven.AtRest);
+            var end = PoseOf(to, driven.Middle, driven.AtRest);
             body.Pose = pose;
             var way = to.Moved(driven.Middle) - from.Moved(driven.Middle);
             body.Velocity = new BodyVelocity(ToNumerics(way / LevelMotion.TimeStep), TurningOf(pose.Orientation, end.Orientation));
+        }
+    }
+
+    // While a free machine is awake the library must not put its parts to sleep because they are slow: then they would touch nothing. When it sleeps itself, they cost nothing.
+    private bool Awake(Driven driven)
+    {
+        var body = _simulation.Bodies[driven.Handle];
+        if (driven.Part.IsAsleep)
+        {
+            if (!driven.WasAsleep)
+            {
+                (body.Pose, body.Velocity) = (PoseOf(driven.Part.Motion, driven.Middle, driven.AtRest), default);
+                body.Activity.SleepThreshold = Slow;
+                (driven.WasAsleep, driven.WasMoving, driven.Under) = (true, false, []);
+            }
+
+            return false;
+        }
+
+        if (driven.WasAsleep)
+        {
+            driven.WasAsleep = false;
+            WakeAround(body.BoundingBox);
+            body.Awake = true;
+        }
+
+        body.Activity.SleepThreshold = -1;
+        return true;
+    }
+
+    // What comes near a free machine that is asleep wakes it before they touch. Otherwise it would bounce off as if the machine were a rock.
+    private void Rouse()
+    {
+        foreach (var driven in _driven)
+        {
+            if (driven.Part is not { IsFree: true, IsAsleep: true })
+            {
+                continue;
+            }
+
+            var own = _simulation.Bodies[driven.Handle].BoundingBox;
+            var found = new Found([]);
+            _simulation.BroadPhase.GetOverlaps(own.Min - new Vector3(Farthest), own.Max + new Vector3(Farthest), _pool, ref found);
+            foreach (var one in found.All)
+            {
+                if (one.Mobility != CollidableMobility.Static && _touches.PartOf(one) is var part && part?.Machine != driven.Part.Machine && IsComing(one, own))
+                {
+                    WakeMachine(driven.Part.Machine);
+                    break;
+                }
+            }
+        }
+    }
+
+    private bool IsComing(CollidableReference one, in BoundingBox to)
+    {
+        var body = _simulation.Bodies[one.BodyHandle];
+        if (!body.Awake)
+        {
+            return false;
+        }
+
+        var (speed, box) = (body.Velocity, body.BoundingBox);
+        // What motors move comes, however slowly it does. What lies on something trembles a little.
+        var least = one.Mobility == CollidableMobility.Kinematic && _touches.PartOf(one) is not { IsFree: true } ? 0 : Trembling;
+        if (speed.Linear.Length() + speed.Angular.Length() * (box.Max - box.Min).Length() / 2 <= least)
+        {
+            return false;
+        }
+
+        var way = speed.Linear * (float)LevelMotion.TimeStep;
+        var (min, max) = (Vector3.Min(box.Min, box.Min + way) - new Vector3(Beside), Vector3.Max(box.Max, box.Max + way) + new Vector3(Beside));
+        return Vector3.Min(min, to.Max) == min && Vector3.Max(max, to.Min) == max;
+    }
+
+    private void WakeMachine(int machine)
+    {
+        foreach (var driven in _driven)
+        {
+            if (driven.Part.IsFree && driven.Part.Machine == machine)
+            {
+                driven.Part.Wake();
+            }
         }
     }
 

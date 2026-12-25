@@ -61,6 +61,8 @@ internal sealed class LoosePlan
             return plan;
         }
 
+        // What carries a machine is a part of it.
+        var carriers = marks.Carriers.ToHashSet();
         var known = new Dictionary<Entity, LooseThing>();
         var copies = new List<LooseThing>();
         foreach (var entity in document.Objects())
@@ -85,7 +87,7 @@ internal sealed class LoosePlan
             }
 
             var pieces = matter.PiecesOf(document, entity);
-            if (marks.PieceOf(entity) is not { } around)
+            if (marks.PieceOf(entity) is not { } around || carriers.Contains(around))
             {
                 plan.Others.AddRange(pieces.Select(piece => (entity, piece)));
                 continue;
@@ -118,15 +120,6 @@ internal sealed class LoosePlan
             }
 
             plan.Things.Add(thing);
-        }
-
-        foreach (var row in registry.View<Joint>())
-        {
-            var joint = row.Item1;
-            if (joint.Carries && registry.TryGetEntity(joint.On, out var on) && marks.PieceOf(on) != null && registry.TryGetEntity(joint.Part, out var part))
-            {
-                plan.Problem("joint_on_loose", $"{document.NameOf(row.Entity)} joins {document.NameOf(part)} with {document.NameOf(on)}, which is loose. {document.NameOf(on)} falls alone, because joints cannot hold loose things yet.", document.IdOf(on));
-            }
         }
 
         foreach (var thing in plan.Things)

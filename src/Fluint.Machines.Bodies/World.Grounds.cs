@@ -81,7 +81,43 @@ internal sealed partial class World
             {
                 Follow(ground, index, field, body, isNew, isFirst);
             }
+
+            foreach (var driven in _driven)
+            {
+                if (driven.Part is { IsFree: true, IsAsleep: true })
+                {
+                    Watch(index, field, driven, isNew);
+                }
+                else if (driven.Part.IsFree)
+                {
+                    Bring(ground, field, _simulation.Bodies[driven.Handle]);
+                }
+            }
         }
+    }
+
+    // When the ground under a machine that sleeps comes up or goes down, it wakes. Slow changes add up.
+    private void Watch(int index, HeightField field, Driven driven, bool isNew)
+    {
+        if (driven.Under.Length != _grounds.Count)
+        {
+            driven.Under = new float?[_grounds.Count];
+            isNew = true;
+        }
+
+        if (!isNew)
+        {
+            return;
+        }
+
+        var position = _simulation.Bodies[driven.Handle].Pose.Position;
+        var height = field.Under(new Layer.Mathematics.Vector3(position.X, position.Y, position.Z))?.Position.Y;
+        if (driven.Under[index] is { } before && (height == null || Math.Abs(height.Value - before) > Noticed))
+        {
+            WakeMachine(driven.Part.Machine);
+        }
+
+        driven.Under[index] ??= height;
     }
 
     private void Follow(Ground ground, int index, HeightField field, Body body, bool isNew, bool isFirst)
@@ -145,6 +181,12 @@ internal sealed partial class World
             return;
         }
 
+        Bring(ground, field, reference);
+    }
+
+    // The patches around where something is and goes.
+    private void Bring(Ground ground, HeightField field, BodyReference reference)
+    {
         reference.UpdateBounds();
         var box = reference.BoundingBox;
         var ahead = reference.Velocity.Linear * (float)Layer.Machines.LevelMotion.TimeStep;
