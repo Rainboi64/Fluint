@@ -312,7 +312,7 @@ internal sealed class Run(Board board, IScriptRunner runner, IFlowPlayer player,
 
     private void Grow(LevelDocument level)
     {
-        var result = levels!.ExecuteJson(SessionIn(level), $"{{\"op\":\"grow\",\"flow\":{JsonSerializer.Serialize(Path)},\"position\":[0,0,0]}}");
+        var result = levels!.ExecuteJson(SessionIn(level), $"{{\"op\":\"grow\",\"script\":{JsonSerializer.Serialize(Path)},\"position\":[0,0,0]}}");
         if (result.Error is { } error)
         {
             board.Say($"{error.Message} {error.Hint}".TrimEnd(), true);

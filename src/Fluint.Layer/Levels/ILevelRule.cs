@@ -84,7 +84,7 @@ public sealed class LevelRuleContext
 
         string? PrefabOf(Entity entity)
         {
-            return document.Registry.TryGet<Grown>(WholeOf(entity), out var grown) ? grown.Flow : document.Registry.TryGet<PrefabLink>(entity, out var link) ? link.Path : null;
+            return document.Registry.TryGet<Grown>(WholeOf(entity), out var grown) ? grown.Script : document.Registry.TryGet<PrefabLink>(entity, out var link) ? link.Path : null;
         }
 
         // What was changed by hand still belongs to the living object.
@@ -164,7 +164,7 @@ public sealed record LevelRuleSolid(Entity Entity, string Name, Solid Solid, Pos
         init;
     } = Entity;
 
-    /// <summary>Whether both are in the same copy or living object. How they lie is then a matter of the prefab or the flow and not of this level.</summary>
+    /// <summary>Whether both are in the same copy or living object. How they lie is then a matter of the prefab or the script and not of this level.</summary>
     public bool IsInSameCopyAs(LevelRuleSolid other)
     {
         ArgumentNullException.ThrowIfNull(other);

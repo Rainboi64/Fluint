@@ -27,13 +27,13 @@ public class LivingTests(ITestOutputHelper output)
 {
     private string? _last;
 
-    private static byte[] Tree => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "samples", "tree.flow"));
+    private static byte[] Tree => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "samples", "leafy-tree.script"));
 
     private static MapDriver Planted(string settings)
     {
         var map = new MapDriver();
-        map.Host.Project.Write("flows/tree.flow", Tree);
-        Assert.True(map.Host.Editor.ExecuteJson(map.Session, $$"""{"op":"grow","flow":"tree","name":"oak","position":[0,0,0],"settings":{{settings}}}""").Ok);
+        map.Host.Project.Write("scripts/tree.script", Tree);
+        Assert.True(map.Host.Editor.ExecuteJson(map.Session, $$"""{"op":"grow","script":"tree","name":"oak","position":[0,0,0],"settings":{{settings}}}""").Ok);
         Until(map, () => map.Document.Growths.Of(map.Document.IdOf(map.Document.FindByName("oak")[0])).Progress == 1);
         return map;
     }
@@ -48,7 +48,7 @@ public class LivingTests(ITestOutputHelper output)
     [Fact]
     public void AClickSelectsTheTree_AndWithAltOnePiece()
     {
-        using var map = Planted("{\"levels\":0}");
+        using var map = Planted("{\"Levels\":1}");
         var on = new Vector3(0, 0.5f, 0); // On the trunk, in the front view.
         map.Click(LevelView.Front, on);
         Assert.Equal(["oak"], map.Selected());
@@ -71,7 +71,7 @@ public class LivingTests(ITestOutputHelper output)
     [Fact]
     public void ADoubleClickGoesInsideOfTheTree_WhereEachClickPicksAPiece()
     {
-        using var map = Planted("{\"levels\":1}");
+        using var map = Planted("{\"Levels\":2}");
         var on = new Vector3(0, 0.5f, 0);
         Quickly(on);
         Assert.Equal(["oak"], map.Selected());
@@ -107,25 +107,25 @@ public class LivingTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void AFlowDraggedFromTheFilesGrows_AndDetailsChangesIt()
+    public void AScriptDraggedFromTheFilesGrows_AndDetailsChangesIt()
     {
         using var lab = new WindowLab();
-        lab.Project.Write("flows/tree.flow", Tree);
-        Until(() => Ask(lab, "panel-drop", new { panel = "map.files", control = "file.flows/tree.flow", to_panel = "map.view:top", to_control = "view" }).Status == CommandStatus.Success);
+        lab.Project.Write("scripts/tree.script", Tree);
+        Until(() => Ask(lab, "panel-drop", new { panel = "map.files", control = "file.scripts/tree.script", to_panel = "map.view:top", to_control = "view" }).Status == CommandStatus.Success);
         var document = lab.Map.Document;
         var tree = Assert.Single(document.Objects(), entity => document.KindOf(entity) == LevelObjectKind.Living);
         var id = document.IdOf(tree);
         Until(() => document.Growths.Of(id).Progress == 1);
         lab.Map.Session.Selection = LevelSelection.Of(id);
         lab.Frame(4);
-        Assert.Contains("Has grown from flows/tree.flow", Read());
+        Assert.Contains("Has grown from scripts/tree.script", Read());
         Assert.Contains("283 pieces", Read());
 
         var before = document.Growths.Of(id).Pieces;
         Press("new_seed");
         Until(() => document.Growths.Of(id).Pieces != before);
-        Set($"setting.{id}.branches", "2");
-        Set($"setting.{id}.leaf", "gold");
+        Set($"setting.{id}.Branches", "2");
+        Set($"setting.{id}.Leaf", "gold");
         Until(() => document.Growths.Of(id) is { Progress: 1 } growth && growth.Pieces.Length == 1 + 2 + 4 + 8 + 16 + 32 && growth.Pieces.Any(piece => piece.Material == "gold"));
         Assert.Equal(["grow", "set_growth", "set_growth", "set_growth"], lab.Map.Session.History.Undo.Select(step => step.Label));
 
@@ -183,7 +183,7 @@ public class LivingTests(ITestOutputHelper output)
     [Fact]
     public void AltOnAChangedBranchChoosesAPieceOnIt()
     {
-        using var map = Planted("{\"levels\":2}");
+        using var map = Planted("{\"Levels\":2}");
         Do("""{"op":"change_piece","object":"oak","pieces":["trunk/branch 1"]}""");
         var branch = map.Document.FindByName("oak.trunk.branch 1")[0];
         var (id, tree) = (map.Document.IdOf(branch), map.Document.IdOf(map.Document.FindByName("oak")[0]));
@@ -207,7 +207,7 @@ public class LivingTests(ITestOutputHelper output)
     [Fact]
     public void ASelectedTreeKeepsItsColours_AndAChosenPieceAndWhatIsOnItLightUp()
     {
-        using var map = Planted("{\"levels\":2}");
+        using var map = Planted("{\"Levels\":2}");
         Assert.True(map.Host.Editor.ExecuteJson(map.Session, """{"op":"create_box","name":"box","min":[20,0,0],"max":[21,1,1]}""").Ok);
         map.Frame();
         var (tree, box) = (map.Document.IdOf(map.Document.FindByName("oak")[0]), map.Document.IdOf(map.Document.FindByName("box")[0]));
@@ -241,8 +241,8 @@ public class LivingTests(ITestOutputHelper output)
     [InlineData(7)]
     public void ALargeTreeIsPutIntoTheViewsWithoutALongFrame(int levels)
     {
-        using var map = Planted("{\"levels\":2}");
-        Assert.True(map.Host.Editor.ExecuteJson(map.Session, $$"""{"op":"set_growth","objects":["oak"],"settings":{"levels":{{levels}} } }""").Ok);
+        using var map = Planted("{\"Levels\":2}");
+        Assert.True(map.Host.Editor.ExecuteJson(map.Session, $$"""{"op":"set_growth","objects":["oak"],"settings":{"Levels":{{levels}} } }""").Ok);
         var id = map.Document.IdOf(map.Document.FindByName("oak")[0]);
         var (longest, work, clock) = (0.0, 0L, Stopwatch.StartNew());
         Patient.Until(() => map.Document.Growths.Of(id).Progress == 1 && map.Map.Scene.Find(id)!.Points.Length == 8 * map.Document.Growths.Of(id).Pieces.Length, () =>

@@ -13,6 +13,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 
 namespace Fluint.Levels.Checks;
 
@@ -253,8 +254,8 @@ public sealed class GeometryRule(ILevelQueries queries) : ILevelRule
     {
         // All copies of a prefab share one shape, so what is wrong with it is said once.
         var seen = new HashSet<object>(ReferenceEqualityComparer.Instance);
-        // What a flow grows is made of simple blocks, which are never wrong.
-        return context.Solids.Where(solid => solid.Prefab == null || (!FlowFiles.CanGrow(solid.Prefab) && seen.Add(solid.Solid))).SelectMany(solid => queries.Validate(solid.Solid).Problems.Select(problem =>
+        // What a script grows is made of simple blocks, which are never wrong.
+        return context.Solids.Where(solid => solid.Prefab == null || (!ScriptFiles.IsScript(solid.Prefab) && seen.Add(solid.Solid))).SelectMany(solid => queries.Validate(solid.Solid).Problems.Select(problem =>
             new LevelFinding($"{solid.Name}: {problem.Message}{(solid.Prefab == null ? "" : $" This is in \"{solid.Prefab}\", so other copies have it too.")}",
                 [solid.Name], RuleHelpers.Rounded(solid.Bounds.Center))));
     }
@@ -287,8 +288,8 @@ public sealed class LivingRule : ILevelRule
     public string Name => "living";
 
     public string Description =>
-        "Living objects that could not grow, because their flow is missing, damaged, never ends or grows too much, and changes made by hand to pieces that do not grow any more, and what grew on something that was deleted. " +
-        "Nothing is lost: both come back when the flow or the setting does. Not noticed: whether it has grown into what was meant.";
+        "Living objects that could not grow, because their script is missing, damaged, never ends or grows too much, and changes made by hand to pieces that do not grow any more, and what grew on something that was deleted. " +
+        "Nothing is lost: both come back when the script or the setting does. Not noticed: whether it has grown into what was meant.";
 
     public IReadOnlyList<LevelRuleSetting> Settings => [];
 

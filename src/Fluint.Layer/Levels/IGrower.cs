@@ -33,7 +33,7 @@ public interface IGrower : IModule
     bool Wait(LevelDocument document, TimeSpan patience);
 }
 
-/// <summary>A piece as the flow has grown it: a box, or a copy of a prefab. It is no object of the level.</summary>
+/// <summary>A piece as the script has grown it: a box, or a copy of a prefab. It is no object of the level.</summary>
 /// <param name="Name">No other piece of the same living object has it.</param>
 /// <param name="Pose">Relative to the living object. The position is the middle of its underside, and up is its own Y axis.</param>
 /// <param name="Size">In metres. For a prefab: how many times as large as the prefab.</param>
@@ -63,7 +63,7 @@ public sealed record Growth
         init;
     } = [];
 
-    /// <summary>From 0 to 1, which means that <see cref="Pieces" /> is what the recipe says. It is a guess: a flow does not know how long it will take.</summary>
+    /// <summary>From 0 to 1, which means that <see cref="Pieces" /> is what the recipe says. It is a guess: a script does not know how long it will take.</summary>
     public double Progress
     {
         get;
@@ -84,7 +84,7 @@ public sealed record Growth
         init;
     } = [];
 
-    /// <summary>How many things went through every wire of the flow while it grew, to look at.</summary>
+    /// <summary>How many things went through every wire of the script while it grew, to look at.</summary>
     public IReadOnlyList<FlowWireStatus> Wires
     {
         get;
@@ -98,7 +98,7 @@ public sealed record Growth
         init;
     }
 
-    /// <summary>What the flow asked about the things it grows on, in a fixed order. Kept for the moment when one of them is deleted.</summary>
+    /// <summary>What the script asked about the things it grows on, in a fixed order. Kept for the moment when one of them is deleted.</summary>
     public ImmutableArray<SurfaceQuestion> Asked
     {
         get;

@@ -78,7 +78,7 @@ public sealed partial class FromFlowTests(ITestOutputHelper output) : IDisposabl
         var few = name.StartsWith("tree", StringComparison.Ordinal) ? "{\"levels\":3}" : name == "ivy" ? "{\"levels\":4}" : "{}";
         var settings = System.Text.Json.JsonDocument.Parse(few).RootElement.EnumerateObject().Aggregate(PropertyMap.Empty, (map, setting) => map.With(setting.Name, setting.Value.GetRawText()));
         var after = Grow(result.Script);
-        var before = Before($"{name} {kind}", () => Grow(result.Flow).Select(Write)).Select(Read).ToList();
+        var before = Before($"{name} {kind}").Select(Read).ToList();
         output.WriteLine($"{before.Count} and {after.Length} pieces");
         OldFlowTests.AssertSame(before, after);
         Assert.Equal(before.Select(piece => piece.Name.ToString()).Order(), after.Select(piece => piece.Name.ToString()).Order());
@@ -86,12 +86,6 @@ public sealed partial class FromFlowTests(ITestOutputHelper output) : IDisposabl
         System.Collections.Immutable.ImmutableArray<Piece> Grow(string path)
         {
             return _host.Packet.GetSingleton<IFlowCalculator>().Grow(new FlowGrowth(path, 1, settings, from) { On = wall }, null, CancellationToken.None).Pieces;
-        }
-
-        static string Write(Piece piece)
-        {
-            var (at, turn) = (piece.Pose.Position, piece.Pose.Rotation);
-            return $"{piece.Name}|{piece.Material}|{string.Join(' ', new[] { piece.Size.X, piece.Size.Y, piece.Size.Z, at.X, at.Y, at.Z, turn.X, turn.Y, turn.Z, turn.W }.Select(one => one.ToString("0.#####", CultureInfo.InvariantCulture)))}";
         }
 
         static Piece Read(string line)
@@ -102,19 +96,14 @@ public sealed partial class FromFlowTests(ITestOutputHelper output) : IDisposabl
         }
     }
 
-    /// <summary>What the old flow gave. The results were written down before the old system was deleted.</summary>
-    private static IReadOnlyList<string> Before(string name, Func<IEnumerable<string>> old)
+    /// <summary>What the old flow gave. It was written down before the old system was deleted.</summary>
+    private static IReadOnlyList<string> Before(string name)
     {
-        if (Environment.GetEnvironmentVariable("FLUINT_RECORD_FLOWS") is { Length: > 0 } folder)
-        {
-            File.WriteAllLines(Path.Combine(folder, $"{name}.txt"), old());
-        }
-
         return File.ReadAllLines(Path.Combine(AppContext.BaseDirectory, "flows", "results", $"{name}.txt"));
     }
 
     /// <summary>What there is in the level after some seconds: every block with where it is and what it is.</summary>
-    private List<string> Play(bool isOld, string text, double seconds, string? level, string? other = null)
+    private List<string> Play(string text, double seconds, string? level, string? other = null)
     {
         using var host = new ScriptHost();
         if (level != null)
@@ -128,23 +117,15 @@ public sealed partial class FromFlowTests(ITestOutputHelper output) : IDisposabl
             host.Write("flows/other.flow", other);
         }
 
-        var start = new FlowStart { Path = "flows/x.flow", Speed = 0, Seed = 3, Until = seconds };
-        if (isOld)
-        {
-            host.Packet.GetSingleton<IFlowRunner>().Start(host.Session, start);
-        }
-        else
-        {
-            var result = host.Packet.GetSingleton<IOldFlows>().Convert("flows/x.flow", CommandCaller.Console);
-            Assert.Empty(result.Problems.Where(problem => problem.Box != "random"));
-            Assert.Empty(host.Runner.Check(result.Script));
-            output.WriteLine(Encoding.UTF8.GetString(host.Project.Read(result.Script)));
-            host.Runner.Start(host.Session, start with { Path = result.Script });
-        }
+        var result = host.Packet.GetSingleton<IOldFlows>().Convert("flows/x.flow", CommandCaller.Console);
+        Assert.Empty(result.Problems.Where(problem => problem.Box != "random"));
+        Assert.Empty(host.Runner.Check(result.Script));
+        output.WriteLine(Encoding.UTF8.GetString(host.Project.Read(result.Script)));
+        host.Runner.Start(host.Session, new FlowStart { Path = result.Script, Speed = 0, Seed = 3, Until = seconds });
 
         var status = host.Wait();
         Assert.True(status.Problem == null, status.Problem?.ToString());
-        output.WriteLine($"{(isOld ? "flow" : "script")}: {status.Time} s, made {status.Made}, changed {status.Changed}, removed {status.Removed}");
+        output.WriteLine($"{status.Time} s, made {status.Made}, changed {status.Changed}, removed {status.Removed}");
         var registry = host.Level.Registry;
         return host.Level.Objects().Where(registry.Has<SolidShape>).Select(entity =>
         {
@@ -162,7 +143,7 @@ public sealed partial class FromFlowTests(ITestOutputHelper output) : IDisposabl
 
     private void AssertPlaysTheSame(string name, string text, double seconds, string? level, string? other = null)
     {
-        var (before, after) = (Before(name, () => Play(true, text, seconds, level, other)), Play(false, text, seconds, level, other));
+        var (before, after) = (Before(name), Play(text, seconds, level, other));
         output.WriteLine(string.Join('\n', before.Take(30)));
         output.WriteLine($"{before.Count} and {after.Count} objects");
         Assert.Equal(before, after);
@@ -301,7 +282,7 @@ public sealed partial class FromFlowTests(ITestOutputHelper output) : IDisposabl
     }
 
     private const string Tree = """
-        [{"op":"grow","flow":"tree","name":"oak","position":[1,0,2],"seed":3,"settings":{"height":8,"levels":2}},{"op":"grow","flow":"tree","name":"elm","position":[9,0,2],"seed":4,"settings":{"levels":2}},
+        [{"op":"grow","script":"tree","name":"oak","position":[1,0,2],"seed":3,"settings":{"height":8,"levels":2}},{"op":"grow","script":"tree","name":"elm","position":[9,0,2],"seed":4,"settings":{"levels":2}},
          {"op":"change_piece","object":"oak","pieces":["trunk/branch 2"],"material":"gold"},{"op":"change_piece","object":"elm","pieces":["trunk/branch 1"],"removed":true}]
         """;
 
@@ -311,11 +292,30 @@ public sealed partial class FromFlowTests(ITestOutputHelper output) : IDisposabl
         _host.Write("flows/tree.flow", ByChance().Replace(Flow("tree"), "\"$1_by_chance\":0"));
         var prefabs = _host.Packet.GetSingleton<IPrefabs>();
         var documents = _host.Packet.GetSingleton<ILevelDocuments>();
+        // With the script first, to know the form. Then the levels are as an older version of Fluint has saved them.
+        Convert("tree", Encoding.UTF8.GetString(_host.Project.Read("flows/tree.flow")));
         _host.Do(Tree);
-        documents.Save(_host.Level, "levels/open.level");
-        documents.SaveCopy(_host.Level, "levels/closed.level");
         var before = ShapeOf(_host.Level);
         Assert.Contains(before, one => one.EndsWith("gold", StringComparison.Ordinal));
+        documents.SaveCopy(_host.Level, "levels/closed.level");
+        _host.Project.Delete("scripts/tree.script");
+        var saved = Encoding.UTF8.GetString(_host.Project.Read("levels/closed.level"));
+        Assert.Contains("\"script\":\"scripts/tree.script\"", saved);
+        _host.Write("levels/closed.level", saved.Replace("\"script\":\"scripts/tree.script\"", "\"flow\":\"flows/tree.flow\""));
+        foreach (var entity in _host.Level.Objects().Where(_host.Level.Registry.Has<Grown>).ToList())
+        {
+            _host.Level.Registry.TryGet<Grown>(entity, out var one);
+            _host.Level.Registry.Set(entity, one with { Script = "flows/tree.flow" });
+        }
+
+        documents.Save(_host.Level, "levels/open.level");
+
+        // Nobody has turned the flow into a script yet. The level opens with everything in it, and says what to do.
+        var old = documents.Open("levels/closed.level");
+        prefabs.Update(old, TimeSpan.MaxValue);
+        Assert.All(Grown(old), grown => Assert.Equal("flows/tree.flow", grown.Script));
+        Assert.Equal(2, old.PrefabProblems().Count(problem => problem.Problem.Contains("script-from-flow", StringComparison.Ordinal)));
+        Assert.Equal(_host.Level.Objects().Count, old.Objects().Count);
 
         var result = _host.Packet.GetSingleton<IOldFlows>().Convert("flows/tree.flow", CommandCaller.Console);
         Assert.Equal(["levels/closed.level", "levels/open.level"], result.Levels.Order());
@@ -324,7 +324,7 @@ public sealed partial class FromFlowTests(ITestOutputHelper output) : IDisposabl
         Assert.NotNull(_host.Project.Find("flows/tree.flow"));
         foreach (var level in new[] { _host.Level, documents.Open("levels/closed.level") })
         {
-            Assert.All(Grown(level), grown => Assert.Equal("scripts/tree.script", grown.Flow));
+            Assert.All(Grown(level), grown => Assert.Equal("scripts/tree.script", grown.Script));
             Assert.Equal("{\"height\":8,\"levels\":2}", LevelJson.Serialize(Grown(level)[0].Settings));
             Assert.Equal(before, ShapeOf(level));
         }

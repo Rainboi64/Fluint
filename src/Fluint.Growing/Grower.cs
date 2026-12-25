@@ -17,6 +17,7 @@ using Fluint.Layer.DependencyInjection;
 using Fluint.Layer.Ecs;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
+using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Growing;
@@ -27,10 +28,10 @@ namespace Fluint.Growing;
 ///     <see cref="Update" />, which the main thread calls, takes it from there.
 /// </remarks>
 /// <param name="packet">To notice when boxes were replaced.</param>
-/// <param name="flows">Null when no loaded module has it.</param>
-/// <param name="project">Where the flows are.</param>
+/// <param name="calculator">Null when no loaded module has it.</param>
+/// <param name="project">Where the scripts are.</param>
 /// <param name="surfaces">For what grows on other things. Null when no loaded module has it.</param>
-public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, IVirtualFileSystem? project = null,
+public sealed class Grower(ModulePacket packet, IFlowCalculator? calculator = null, IVirtualFileSystem? project = null,
     ISurfaces? surfaces = null) : IGrower, IDisposable
 {
     // Each one already uses all cores. With two, a small object does not have to wait for a large one.
@@ -203,15 +204,15 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
         {
             var id = document.IdOf(entity);
             document.Registry.TryGet<Grown>(entity, out var grown);
-            if (!fingerprints.TryGetValue(grown.Flow, out var flow))
+            if (!fingerprints.TryGetValue(grown.Script, out var script))
             {
-                fingerprints.Add(grown.Flow, flow = FingerprintOf(document, grown.Flow));
+                fingerprints.Add(grown.Script, script = FingerprintOf(document, grown.Script));
             }
 
             var isWaiting = false;
             var isOn = document.Registry.TryGet<GrownOn>(entity, out var on) && on.Things.Length > 0;
             garden.HasLinks |= isOn;
-            problem ??= flow.Problem ?? (isOn && surfaces == null ? "It grows on something, and the module that knows the outside of things is not loaded." : null);
+            problem ??= script.Problem ?? (isOn && surfaces == null ? "It grows on something, and the module that knows the outside of things is not loaded." : null);
             foreach (var lower in problem == null ? Below(entity) : [])
             {
                 var growth = document.Growths.Of(document.IdOf(lower));
@@ -227,7 +228,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
             if (problem == null && !isWaiting)
             {
                 document.Registry.TryGet<GrownOnGone>(entity, out var gone);
-                Grow(document, garden, entity, id, grown, flow.Fingerprint!, isOn ? surfaces!.Of(document, on.Things, document.PoseOf(entity), gone, links) : null);
+                Grow(document, garden, entity, id, grown, script.Fingerprint!, isOn ? surfaces!.Of(document, on.Things, document.PoseOf(entity), gone, links) : null);
                 return;
             }
 
@@ -244,10 +245,10 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
         }
     }
 
-    private void Grow(LevelDocument document, Garden garden, Entity entity, StableId id, Grown grown, string flow, PlacedSurface? on)
+    private void Grow(LevelDocument document, Garden garden, Entity entity, StableId id, Grown grown, string script, PlacedSurface? on)
     {
         var from = document.Registry.TryGet<GrownFrom>(entity, out var own) ? own : GrownFrom.Point;
-        var recipe = garden.RecipeOf(id, flow, grown, from, on?.Fingerprint);
+        var recipe = garden.RecipeOf(id, script, grown, from, on?.Fingerprint);
         var growth = document.Growths.Of(id);
         if (garden.Jobs.TryGetValue(id, out var job))
         {
@@ -280,7 +281,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
             document.Growths.Set(id, growth with { Progress = 0, Problem = null });
             if (!garden.Growing.TryGetValue(recipe, out job) || job.IsCancelled)
             {
-                garden.Growing[recipe] = job = new Job(recipe, new FlowGrowth(grown.Flow, grown.Seed, grown.Settings, from) { On = on?.Surface });
+                garden.Growing[recipe] = job = new Job(recipe, new FlowGrowth(grown.Script, grown.Seed, grown.Settings, from) { On = on?.Surface });
                 Start(job);
             }
 
@@ -290,23 +291,23 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
 
     private (string? Fingerprint, string? Problem) FingerprintOf(LevelDocument document, string path)
     {
-        if (flows == null)
+        if (calculator == null)
         {
-            return (null, "Nothing can grow, because the module that calculates flows is not loaded.");
+            return (null, "Nothing can grow, because the module that lets scripts grow is not loaded.");
         }
 
-        if (project != null && path.Length > 0 && FlowFiles.CanGrow(path) && project.Find(path) is not { IsFolder: false } && document.Sharing is { Me: not LevelSharing.HostNumber })
+        if (project != null && path.Length > 0 && ScriptFiles.IsScript(path) && project.Find(path) is not { IsFolder: false } && document.Sharing is { Me: not LevelSharing.HostNumber })
         {
             return (null, $"Your project has no \"{path}\". What it grows is shown as a block until the file is there.");
         }
 
         try
         {
-            return (flows.FingerprintOf(path), null);
+            return (calculator.FingerprintOf(path), null);
         }
         catch (LevelEditException exception)
         {
-            return (null, exception.Message);
+            return (null, exception.Hint is { } hint ? $"{exception.Message} {hint}" : exception.Message);
         }
         // This runs on every frame, and the path can come from anybody.
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -386,7 +387,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
 
             // While something is dragged, most of them are out of date before it is their turn.
 
-            job.Run(flows!);
+            job.Run(calculator!);
         }
     }
 
@@ -409,7 +410,7 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
             get;
         } = [];
 
-        public Dictionary<StableId, (string Flow, Grown Grown, GrownFrom From, string? On, string Recipe)> Recipes
+        public Dictionary<StableId, (string Script, Grown Grown, GrownFrom From, string? On, string Recipe)> Recipes
         {
             get;
         } = [];
@@ -453,16 +454,16 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
         }
 
         /// <summary>Everything that decides the form, as a short text. Something is dragged on every frame, so it is only worked out when it is needed.</summary>
-        public string RecipeOf(StableId id, string flow, in Grown grown, in GrownFrom from, string? on)
+        public string RecipeOf(StableId id, string script, in Grown grown, in GrownFrom from, string? on)
         {
-            if (Recipes.TryGetValue(id, out var known) && known.Flow == flow && known.Grown == grown && known.From == from && known.On == on)
+            if (Recipes.TryGetValue(id, out var known) && known.Script == script && known.Grown == grown && known.From == from && known.On == on)
             {
                 return known.Recipe;
             }
 
-            var text = $"{flow} {LevelJson.Serialize(grown)} {LevelJson.Serialize(from)}{(on == null ? "" : $" {on}")}";
+            var text = $"{script} {LevelJson.Serialize(grown)} {LevelJson.Serialize(from)}{(on == null ? "" : $" {on}")}";
             var recipe = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
-            Recipes[id] = (flow, grown, from, on, recipe);
+            Recipes[id] = (script, grown, from, on, recipe);
             return recipe;
         }
     }
@@ -509,12 +510,12 @@ public sealed class Grower(ModulePacket packet, IFlowCalculator? flows = null, I
             }
         }
 
-        public void Run(IFlowCalculator flows)
+        public void Run(IFlowCalculator calculator)
         {
             try
             {
                 _cancel.Token.ThrowIfCancellationRequested();
-                var grown = flows.Grow(start, Show, _cancel.Token);
+                var grown = calculator.Grow(start, Show, _cancel.Token);
                 Result = new Growth { Pieces = grown.Pieces, Asked = grown.Asked, Wires = grown.Wires.ToArray() }.Prepare();
             }
             catch (FlowException exception)

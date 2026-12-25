@@ -30,7 +30,7 @@ public sealed class GrowthTests : IDisposable
 
     private Entity Plant(string more = "")
     {
-        _host.Do($$"""{"op":"grow","flow":"tree.script","position":[10,0,0],"seed":3,"name":"oak"{{more}}}""");
+        _host.Do($$"""{"op":"grow","script":"tree.script","position":[10,0,0],"seed":3,"name":"oak"{{more}}}""");
         return Oak();
     }
 
@@ -87,7 +87,7 @@ public sealed class GrowthTests : IDisposable
     [Fact]
     public void TheBrushPaintsWithAScript()
     {
-        _host.Do("""{"op":"paint","flow":"tree.script","points":[[1,0,1],[11,0,1]],"spacing":2,"settings":{"Steps left":1}}""");
+        _host.Do("""{"op":"paint","script":"tree.script","points":[[1,0,1],[11,0,1]],"spacing":2,"settings":{"Steps left":1}}""");
         Prefabs.Update(_host.Level, TimeSpan.MaxValue);
         var trees = _host.Level.Objects().Where(_host.Level.Registry.Has<Grown>).Select(tree => _host.Level.Growths.Of(_host.Level.IdOf(tree))).ToList();
         Assert.Equal(6, trees.Count);

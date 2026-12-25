@@ -54,9 +54,9 @@ public sealed class CommandTests : IDisposable
     public void AllOldFlowsOfAProjectBecomeScripts()
     {
         Assert.Contains("no old flows", Call("script-from-flow").Message);
-        Do("file-write", new { path = "flows/life.flow", content = OldFlowTests.OldSample("life") });
-        Do("file-write", new { path = "flows/more/odd.flow", content = "{\"fluint_flow\":1}\n{\"name\":\"go\",\"box\":\"start\",\"to\":{\"out\":[\"all.in\"]}}\n{\"name\":\"all\",\"box\":\"count\"}" });
-        Do("file-write", new { path = "flows/broken.flow", content = "{" });
+        _host.Write("flows/life.flow", OldFlowTests.OldSample("life"));
+        _host.Write("flows/more/odd.flow", "{\"fluint_flow\":1}\n{\"name\":\"go\",\"box\":\"start\",\"to\":{\"out\":[\"all.in\"]}}\n{\"name\":\"all\",\"box\":\"count\"}");
+        _host.Write("flows/broken.flow", "{");
         var answer = Call("script-from-flow");
         Assert.True(answer.Status == CommandStatus.Success, answer.Message);
         Assert.Contains("flows/life.flow is now scripts/life.script.", answer.Message);

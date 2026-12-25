@@ -30,7 +30,7 @@ internal static class Scenes
             var entity = document.Registry.Create();
             document.Registry.Set(entity, new ObjectName(string.Create(CultureInfo.InvariantCulture, $"tree-{i}")));
             document.Registry.Set(entity, PlaceOf(i, things, 7));
-            document.Registry.Set(entity, new Grown("flows/speed.flow", i % grown.Count, PropertyMap.Empty));
+            document.Registry.Set(entity, new Grown("scripts/speed.script", i % grown.Count, PropertyMap.Empty));
             document.Registry.Set(entity, GrownFrom.Point);
             document.Growths.Set(document.IdOf(entity), grown[i % grown.Count]);
         }

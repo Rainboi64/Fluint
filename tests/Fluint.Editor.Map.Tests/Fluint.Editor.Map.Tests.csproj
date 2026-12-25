@@ -25,7 +25,7 @@
         <ProjectReference Include="..\..\src\Fluint.UI.Base\Fluint.UI.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Input.Base\Fluint.Input.Base.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Growing\Fluint.Growing.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
-        <ProjectReference Include="..\..\src\Fluint.Flows.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Flows.Engine\Fluint.Flows.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Scripts.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.Machines.Engine\Fluint.Machines.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
@@ -35,7 +35,7 @@
         <ProjectReference Include="..\..\src\Fluint.VirtualFileSystem.Base\Fluint.VirtualFileSystem.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\..\src\Fluint.SDK.Base\Fluint.SDK.Base.csproj" ReferenceOutputAssembly="false" OutputItemType="LevelModule"/>
         <ProjectReference Include="..\Fluint.Levels.Tests.Extension\Fluint.Levels.Tests.Extension.csproj" ReferenceOutputAssembly="false" OutputItemType="ExtensionModule"/>
-        <Content Include="..\..\samples\flows\tree.flow;..\..\samples\scripts\*.*" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="..\..\samples\scripts\*.*" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
         <Compile Include="..\Fluint.Levels.Tests\TestHost.cs" Link="TestHost.cs"/>
         <Compile Include="..\Fluint.Levels.Tests\OldLevelFile.cs" Link="OldLevelFile.cs"/>
         <Compile Include="..\..\src\Fluint.Graphics.API.Common\ImageReader.cs" Link="ImageReader.cs"/>

@@ -201,10 +201,15 @@ public static class ScriptFiles
         return path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>The path for a name that somebody typed: <c>life</c> is <c>scripts/life.script</c>.</summary>
+    /// <summary>The path for a name that somebody typed: <c>life</c> is <c>scripts/life.script</c>. An old flow stays what it is, so that whoever looks for it can say what to do with it.</summary>
     public static string PathFor(string name)
     {
         name = name.Trim();
+        if (OldFlowFiles.IsFlow(name))
+        {
+            return OldFlowFiles.PathFor(name);
+        }
+
         return (name.Contains('/') ? "" : $"{Folder}/") + name + (IsScript(name) ? "" : Extension);
     }
 
@@ -213,6 +218,12 @@ public static class ScriptFiles
     {
         var isInFolder = path.StartsWith(Folder + "/", StringComparison.Ordinal) && path.LastIndexOf('/') == Folder.Length && path.EndsWith(Extension, StringComparison.Ordinal);
         return isInFolder ? path[(Folder.Length + 1)..^Extension.Length] : path;
+    }
+
+    /// <summary>A short name for a heading: <c>life</c>, wherever it is.</summary>
+    public static string TitleOf(string path)
+    {
+        return Path.GetFileNameWithoutExtension(path);
     }
 
     public static IEnumerable<FileEntry> In(IVirtualFileSystem project, string folder = Folder)

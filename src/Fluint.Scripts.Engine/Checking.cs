@@ -108,8 +108,9 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
         foreach (var box in unit.Groups.Values.SelectMany(group => group.Values).Where(box => box.IsKnown))
         {
-            pins[box.Label] = new ScriptBoxPins([.. box.Inputs.Select(input => input with { Type = NameOf(input.Type, box.Any), Choices = input.Choices?.ToArray() })],
-                [.. box.Outputs.Select(output => output with { Type = NameOf(output.Type, box.Any) })], [.. box.Then], box.Acts)
+            // Arrays, because an open script keeps them, and the list that [..] makes is a type of this module, which could never be replaced then.
+            pins[box.Label] = new ScriptBoxPins(box.Inputs.Select(input => input with { Type = NameOf(input.Type, box.Any), Choices = input.Choices?.ToArray() }).ToArray(),
+                box.Outputs.Select(output => output with { Type = NameOf(output.Type, box.Any) }).ToArray(), box.Then.ToArray(), box.Acts)
             {
                 Begins = box.Kind is CheckedKind.Event or CheckedKind.Function, Title = box.Method?.Info.Title, About = box.Method?.Info.About ?? ScriptOperations.Find(box.Box.Kind)?.About ?? ScriptSurfaces.Boxes.FirstOrDefault(known => known.Name == box.Box.Kind)?.About ?? ""
             };

@@ -11,45 +11,50 @@ using Fluint.Layer.Mathematics;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace Fluint.Flows.Tests;
+namespace Fluint.Scripts.Tests;
 
 /// <summary>Many small things on one large one. The limits of the work are far away from what it takes, so that they only notice when something is done once for each pair.</summary>
 public class PaintSpeedTests(ITestOutputHelper output)
 {
     private const string Ground = """
-        {"fluint_flow":1,"takes":["area"],"settings":{"high":0.5}}
-        {"name":"lie","box":"scatter","set":{"every":0.5,"chance":0,"turn":false},"to":{"out":["size.in"]}}
-        {"name":"size","box":"size","set":{"width":0.5,"height":"$high","depth":0.5},"to":{"out":["piece.in"]}}
-        {"name":"piece","box":"piece"}
+        {"fluint_script":1}
+        {"variable":"high","type":"number","default":0.5,"setting":true}
+        {"name":"area","box":"grow-from-area","then":"each"}
+        {"name":"high","box":"get:high"}
+        {"name":"lie","box":"points-in-area","set":{"every":0.5,"chance":0,"turn":false},"from":{"points":"area.points"}}
+        {"name":"each","box":"for-each","from":{"list":"lie"},"then":{"each":"piece"}}
+        {"name":"piece","box":"make-block","set":{"thick":0.5},"from":{"at":"each.item","long":"high"}}
         """;
 
     private const string Small = """
-        {"fluint_flow":1}
-        {"name":"seed","box":"grown-from","to":{"out":["size.in"]}}
-        {"name":"size","box":"size","set":{"width":0.1,"height":0.6,"depth":0.1},"to":{"out":["on.in"]}}
-        {"name":"on","box":"on","set":{"turn":"away"},"to":{"out":["piece.in","split.in"]}}
-        {"name":"split","box":"split","set":{"count":5},"to":{"out":["piece.in"]}}
-        {"name":"piece","box":"piece","set":{"name":"stem"}}
+        {"fluint_script":1}
+        {"name":"seed","box":"grow-from-point","then":"stem"}
+        {"name":"on","box":"on-surface","from":{"at":"seed.place"}}
+        {"name":"stem","box":"make-block","set":{"long":0.6,"thick":0.1},"from":{"at":"on.place"},"then":"five"}
+        {"name":"five","box":"repeat","set":{"times":5},"then":{"each":"twig"}}
+        {"name":"around","box":"times","set":{"b":72},"from":{"a":"five.number"}}
+        {"name":"side","box":"turn","set":{"tilt":40},"from":{"from":"stem.top","around":"around"}}
+        {"name":"twig","box":"make-block","set":{"long":0.4,"thick":0.07},"from":{"at":"side"}}
         """;
 
     [Fact]
     public void AStrokeOf500ThingsOnSomethingWith20000PiecesStaysCheap()
     {
-        using var host = new FlowHost();
-        host.Write("flows/ground.flow", Ground);
-        host.Write("flows/small.flow", Small);
-        host.Do("""{"op":"paint","flow":"ground","points":[[0,0,0],[50,0,0],[50,0,100],[0,0,100]]}""");
+        using var host = new ScriptHost();
+        host.Write("scripts/ground.script", Ground);
+        host.Write("scripts/small.script", Small);
+        host.Do("""{"op":"paint","script":"ground","points":[[0,0,0],[50,0,0],[50,0,100],[0,0,100]]}""");
         var ground = host.Level.IdOf(host.Level.FindByName("ground-1")[0]);
         Grow("the ground grows");
         Assert.Equal(20000, host.Level.Growths.Of(ground).Pieces.Length);
 
-        var stroke = new Stroke(new Brush("flows/small.flow", StrokeKind.Point, 1, 4, 0.5f), [new Vector3(5, 0.5f, 5), new Vector3(45, 0.5f, 50), new Vector3(8, 0.5f, 90)]);
+        var stroke = new Stroke(new Brush("scripts/small.script", StrokeKind.Point, 1, 4, 0.5f), [new Vector3(5, 0.5f, 5), new Vector3(45, 0.5f, 50), new Vector3(8, 0.5f, 90)]);
         var strokes = host.Packet.GetSingleton<IStrokes>();
         Time("the first preview", () => strokes.Plan(host.Level, stroke), 5000, 60_000);
         Time("the next previews, each", () => { for (var i = 0; i < 20; i++) { strokes.Plan(host.Level, stroke with { Seed = i }); } }, 20 * 250, 4_000, 20);
         var count = strokes.Plan(host.Level, stroke).Length;
         Assert.InRange(count, 400, 600);
-        Time($"paint {count} things", () => host.Do("""{"op":"paint","flow":"small","points":[[5,0.5,5],[45,0.5,50],[8,0.5,90]],"spacing":1,"width":4,"chance":0.5}"""), 5000, 170_000);
+        Time($"paint {count} things", () => host.Do("""{"op":"paint","script":"small","points":[[5,0.5,5],[45,0.5,50],[8,0.5,90]],"spacing":1,"width":4,"chance":0.5}"""), 5000, 170_000);
         Grow($"{count} things grow");
         var before = Recipes();
         Time("move the ground", () => host.Do("""{"op":"translate","objects":["ground-1"],"by":[3,1,0]}"""), 5000, 180_000);

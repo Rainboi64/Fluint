@@ -11,7 +11,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Scripts;
 using Fluint.Layer.UI.Nodes;
@@ -32,19 +31,25 @@ internal sealed class ScriptGraphs(ILocalizationManager? texts)
     private const int Many = 5;
     private const uint Unknown = 0x9A9AA2;
     private static readonly uint White = ColorOf(ScriptTypes.OrderColor);
-    private readonly ConditionalWeakTable<ScriptDrawing, Dictionary<string, NodeGraph>> _known = [];
+
+    // Not by the drawing in a weak table: the drawing outlives this module, and would keep it in the memory by way of WhyNot.
+    private readonly Dictionary<(string Path, string Function), (ScriptDrawing Drawing, NodeGraph Graph)> _known = [];
 
     public NodeGraph Of(ScriptDrawing drawing, string function, Func<ScriptDrawing, string, NodeEnd, NodeEnd, string?>? whyNot)
     {
-        var graphs = _known.GetOrCreateValue(drawing);
-        lock (graphs)
+        lock (_known)
         {
-            if (!graphs.TryGetValue(function, out var graph))
+            var place = (drawing.Path, function);
+            var isKnown = _known.TryGetValue(place, out var known) && ReferenceEquals(known.Drawing, drawing);
+            if (isKnown && (whyNot == null || known.Graph.WhyNot != null))
             {
-                graphs.Add(function, graph = Make(drawing, function));
+                return known.Graph;
             }
 
-            return whyNot == null || graph.WhyNot != null ? graph : graphs[function] = graph with { WhyNot = (from, to) => whyNot(drawing, function, from, to) };
+            var graph = isKnown ? known.Graph : Make(drawing, function);
+            graph = whyNot == null ? graph : graph with { WhyNot = (from, to) => whyNot(drawing, function, from, to) };
+            _known[place] = (drawing, graph);
+            return graph;
         }
     }
 

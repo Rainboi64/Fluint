@@ -160,7 +160,7 @@ public sealed record LevelObjectInfo
         init;
     }
 
-    /// <summary>For something that a flow has grown.</summary>
+    /// <summary>For something that a script has grown.</summary>
     public LivingInfo? Living
     {
         get;
@@ -389,14 +389,14 @@ public sealed record EditResult
 }
 
 /// <summary>A living object: its recipe and how far it is.</summary>
-/// <param name="Flow">The file.</param>
+/// <param name="Script">The file.</param>
 /// <param name="Seed">Decides what is left to chance.</param>
-/// <param name="Settings">Those that are not left at the defaults of the flow.</param>
+/// <param name="Settings">Those that are not left at the defaults of the script.</param>
 /// <param name="From">What it grows from.</param>
 /// <param name="Pieces">How many there are now.</param>
 /// <param name="Growing">How far it is, from 0 to 1, or null when it is grown.</param>
 /// <param name="Lost">What was changed by hand and does not grow any more.</param>
-public sealed record LivingInfo(string Flow, int Seed, PropertyMap Settings, GrownFrom From, int Pieces, double? Growing, IReadOnlyList<string>? Lost)
+public sealed record LivingInfo(string Script, int Seed, PropertyMap Settings, GrownFrom From, int Pieces, double? Growing, IReadOnlyList<string>? Lost)
 {
     /// <summary>The names of what it grows on, or null when it stands by itself.</summary>
     public IReadOnlyList<string>? On

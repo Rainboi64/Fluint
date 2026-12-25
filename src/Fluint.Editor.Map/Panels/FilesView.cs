@@ -44,7 +44,6 @@ internal enum FileKind
     All,
     Levels,
     Scripts,
-    Flows,
     Prefabs,
     Materials,
 
@@ -192,8 +191,7 @@ internal static class FilePaths
     {
         return LevelFiles.IsLevel(name) || LevelFiles.IsOld(name) ? FileKind.Levels
             : LevelFiles.IsPrefab(name) ? FileKind.Prefabs
-            : ScriptFiles.IsScript(name) ? FileKind.Scripts
-            : FlowFiles.IsFlow(name) ? FileKind.Flows
+            : ScriptFiles.IsScript(name) || OldFlowFiles.IsFlow(name) ? FileKind.Scripts
             : MaterialFiles.IsMaterial(name) ? FileKind.Materials : null;
     }
 

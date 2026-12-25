@@ -46,7 +46,7 @@ public sealed class OldFlows(IVirtualFileSystem project, IScriptFormat format, I
         {
             // The names of the pieces are the same, so what was changed by hand stays on them.
             var session = user.IsOpen ? workspace.SessionFor(user.Level, by) : LevelWorkspace.SessionFor(user.Level, by.ToString(), LevelUserKind.Console);
-            var result = editor.ExecuteJson(session, LevelJson.Serialize(new { Op = "set_growth", Objects = user.Things.Select(thing => thing.Id.ToString()), Flow = target }));
+            var result = editor.ExecuteJson(session, LevelJson.Serialize(new { Op = "set_growth", Objects = user.Things.Select(thing => thing.Id.ToString()), Script = target }));
             if (!result.Ok)
             {
                 problems = [.. problems, new OldFlowProblem("", $"{user.Name} still has the flow: {result.Error?.Message}")];
@@ -132,7 +132,7 @@ public sealed class OldFlows(IVirtualFileSystem project, IScriptFormat format, I
         var found = new List<(StableId, StrokeKind)>();
         foreach (var row in level.Registry.View<Grown>())
         {
-            if (row.Item1.Flow == flow)
+            if (row.Item1.Script == flow)
             {
                 found.Add((level.IdOf(row.Entity), level.Registry.TryGet<GrownFrom>(row.Entity, out var from) ? from.Kind : StrokeKind.Point));
             }

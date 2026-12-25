@@ -129,7 +129,7 @@ public class RunTests
     }
 
     [Fact]
-    public void RestartBeginsAgain_AndScriptsAndFlowsKeepOutOfEachOther()
+    public void RestartBeginsAgain()
     {
         using var host = new ScriptHost();
         host.Start(Counting, settings: """{"by":4}""");
@@ -140,15 +140,6 @@ public class RunTests
         host.Player.Stop(host.Level);
         host.Start(Counting, settings: """{"by":4}""");
         Assert.Equal(first.Fingerprint, host.Step(3).Fingerprint);
-
-        var flows = host.Packet.GetSingleton<IFlowRunner>();
-        Assert.Contains("script-change", Assert.Throws<LevelEditException>(() => flows.Change(host.Level)).Hint);
-        host.Player.Stop(host.Level);
-        flows.Start(host.Session, new FlowStart { Path = "flows/a.flow", Ticks = 0, Flow = host.Packet.GetSingleton<IFlowFormat>().Read("flows/a.flow", System.Text.Encoding.UTF8.GetBytes("""
-            {"fluint_flow":1}
-            {"name":"clock","box":"clock"}
-            """)) });
-        Assert.Contains("flow-change", Assert.Throws<LevelEditException>(() => host.Runner.Change(host.Level)).Hint);
     }
 
     [Fact]

@@ -55,8 +55,8 @@ public sealed class PlaceTests : IDisposable
         const string stones = """
             {"name":"area","box":"grow-from-area","then":"each"}
             {"name":"scattered","box":"points-in-area","from":{"points":"area.points"}}
-            {"name":"each","box":"for-each","from":{"list":"scattered.places","called":"square"},"then":{"each":"stone"}}
-            {"name":"square","box":"item","from":{"list":"scattered.names","number":"each.number"},"set":{"otherwise":""}}
+            {"name":"each","box":"for-each","from":{"list":"scattered","called":"square"},"then":{"each":"stone"}}
+            {"name":"square","box":"square-name","from":{"place":"each.item"}}
             {"name":"how high","box":"random","set":{"from":1,"to":2}}
             {"name":"stone","box":"make-block","from":{"at":"each.item","long":"how high"}}
             """;

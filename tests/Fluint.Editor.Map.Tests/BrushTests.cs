@@ -23,27 +23,37 @@ namespace Fluint.Editor.Map.Tests;
 [Collection("ImGui")] // ImGui has one current context for the whole process, so these take turns.
 public class BrushTests
 {
-    private const string Post = """
-        {"fluint_flow":1,"settings":{"height":1}}
-        {"name":"seed","box":"grown-from","to":{"out":["size.in"]}}
-        {"name":"size","box":"size","set":{"width":0.2,"height":"$height","depth":0.2},"to":{"out":["piece.in"]}}
-        {"name":"piece","box":"piece"}
-        """;
-
-    private static byte[] Flow(string? takes = null)
+    /// <summary>One post for a point, or one at every point of a line or area.</summary>
+    private static byte[] Script(params string[] kinds)
     {
-        return System.Text.Encoding.UTF8.GetBytes(takes == null ? Post : Post.Replace("\"settings\"", $"\"takes\":[{takes}],\"settings\""));
+        var text = """
+            {"fluint_script":1}
+            {"variable":"height","type":"number","default":1,"setting":true}
+            {"name":"height","box":"get:height"}
+            """;
+        return System.Text.Encoding.UTF8.GetBytes(string.Join('\n', [text, .. kinds.Length == 0
+            ? new[]
+            {
+                """{"name":"seed","box":"grow-from-point","then":"piece"}""",
+                """{"name":"piece","box":"make-block","from":{"at":"seed.place","long":"height"}}"""
+            }
+            : kinds.SelectMany(kind => new[]
+            {
+                $$$"""{"name":"{{{kind}}}","box":"grow-from-{{{kind}}}","then":"each of {{{kind}}}"}""",
+                $$$"""{"name":"each of {{{kind}}}","box":"for-each","from":{"list":"{{{kind}}}.points"},"then":{"each":"post of {{{kind}}}"}}""",
+                $$$"""{"name":"post of {{{kind}}}","box":"make-block","from":{"at":"each of {{{kind}}}.item","long":"height"}}"""
+            })]));
     }
 
     internal static MapDriver Painting(StrokeKind kind = StrokeKind.Point, float spacing = 1)
     {
         var host = new TestHost(workspace: new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-map-").FullName));
-        host.Project.Write("flows/post.flow", Flow());
-        host.Project.Write("flows/row.flow", Flow("\"line\""));
-        host.Project.Write("flows/field.flow", Flow("\"area\",\"volume\""));
+        host.Project.Write("scripts/post.script", Script());
+        host.Project.Write("scripts/row.script", Script("line"));
+        host.Project.Write("scripts/field.script", Script("area", "volume"));
         var brush = new BrushTool(host.Packet.GetSingleton<IStrokes>(), host.Packet.GetSingleton<IFlowCalculator>(), host.Project);
         var map = new MapDriver(host, [new SelectTool(), new BlockTool(), brush, new ElementTool()]);
-        map.Map.State.Brush = new Brush(kind switch { StrokeKind.Point => "flows/post.flow", StrokeKind.Line => "flows/row.flow", _ => "flows/field.flow" }, kind, spacing);
+        map.Map.State.Brush = new Brush(kind switch { StrokeKind.Point => "scripts/post.script", StrokeKind.Line => "scripts/row.script", _ => "scripts/field.script" }, kind, spacing);
         map.Press(Key.P);
         Assert.Equal(BrushTool.ToolId, map.Map.State.Tool);
         return map;
@@ -219,7 +229,7 @@ public class BrushTests
         using var map = Painting();
         var agent = map.Document.OpenSession("claude", LevelUserKind.Agent);
         map.Hold(map.On(LevelView.Top, new Vector3(-3, 0, 0)), map.On(LevelView.Top, new Vector3(3, 0, 0)));
-        Paint("""{"op":"paint","flow":"post","points":[[-3,0,2],[3,0,2]],"spacing":1}""");
+        Paint("""{"op":"paint","script":"post","points":[[-3,0,2],[3,0,2]],"spacing":1}""");
         map.Input.Release(MouseButton.Left);
         map.Frame();
         Assert.Equal(14, Painted(map).Count);
@@ -227,10 +237,10 @@ public class BrushTests
         map.Host.Editor.Undo(map.Session); // Only what the person did.
         Assert.All(Painted(map), one => Assert.Equal(2, one.Pose.Position.Z));
 
-        map.Map.State.Brush = new Brush("flows/field.flow", StrokeKind.Volume);
+        map.Map.State.Brush = new Brush("scripts/field.script", StrokeKind.Volume);
         map.Drag(LevelView.Top, new Vector3(-2, 0, -2), new Vector3(1, 0, 1), Key.LeftShift);
         map.Press(Key.D2);
-        Paint("""{"op":"paint","flow":"post","points":[[9,0,9]]}""");
+        Paint("""{"op":"paint","script":"post","points":[[9,0,9]]}""");
         map.Frame();
         map.Press(Key.Enter);
         Assert.Equal(7 + 1 + 1, Painted(map).Count);
@@ -242,21 +252,21 @@ public class BrushTests
     }
 
     [Fact]
-    public void DetailsOffersWhatFitsTheFlowAndSaysWhatAThingGrowsOn()
+    public void DetailsOffersWhatFitsTheScriptAndSaysWhatAThingGrowsOn()
     {
         using var lab = new WindowLab();
-        lab.Project.Write("flows/post.flow", Flow());
-        lab.Project.Write("flows/more/field.flow", Flow("\"area\",\"volume\""));
+        lab.Project.Write("scripts/post.script", Script());
+        lab.Project.Write("scripts/more/field.script", Script("area", "volume"));
         lab.Map.State.Tool = BrushTool.ToolId;
         lab.Frame(4);
-        Assert.Contains("flows/more/field.flow", Read());
+        Assert.Contains("scripts/more/field.script", Read());
         Assert.DoesNotContain("tool.brush.spacing", Read());
-        Set("tool.brush.flow", "post");
+        Set("tool.brush.script", "post");
         Assert.Contains("tool.brush.spacing", Read());
         Assert.DoesNotContain("tool.brush.kind", Read()); // It takes only one.
         Set("tool.brush.spacing", "0.5");
-        Set("tool.brush.flow", "flows/more/field.flow");
-        Assert.Equal(new Brush("flows/more/field.flow", StrokeKind.Area, 0.5f), lab.Map.State.Brush);
+        Set("tool.brush.script", "scripts/more/field.script");
+        Assert.Equal(new Brush("scripts/more/field.script", StrokeKind.Area, 0.5f), lab.Map.State.Brush);
         Assert.DoesNotContain("tool.brush.spacing", Read());
         Assert.DoesNotContain("point", Read());
         Set("tool.brush.kind", "volume");
@@ -264,7 +274,7 @@ public class BrushTests
 
         lab.Map.State.Tool = SelectTool.ToolId;
         Do("""{"op":"create_box","name":"rock","min":[0,-1,0],"max":[5,0,5]}""");
-        Do("""{"op":"paint","flow":"post","points":[[1,0,1]]}""");
+        Do("""{"op":"paint","script":"post","points":[[1,0,1]]}""");
         lab.Map.Session.Selection = LevelSelection.Of(lab.Map.Document.IdOf(lab.Map.Document.FindByName("post-1")[0]));
         lab.Frame(4);
         Assert.Contains("Grows on rock", Read());

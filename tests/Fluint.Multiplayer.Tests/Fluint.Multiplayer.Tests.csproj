@@ -14,16 +14,17 @@
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0"/>
     </ItemGroup>
     <ItemGroup>
-        <Content Include="..\..\samples\flows\tree.flow" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
+        <Content Include="..\..\samples\scripts\leafy-tree.script" LinkBase="samples" CopyToOutputDirectory="PreserveNewest"/>
         <ProjectReference Include="..\..\src\Fluint.Layer\Fluint.Layer.csproj"/>
         <ProjectReference Include="..\..\src\Fluint.Storage\Fluint.Storage.csproj"/>
         <!-- Referenced for the tests that put host and guests together without a network, to control what arrives when. -->
         <ProjectReference Include="..\..\src\Fluint.Multiplayer\Fluint.Multiplayer.csproj"/>
         <!-- Everything else is found in a folder and reached through contracts, exactly like in the program. -->
         <ProjectReference Include="..\..\src\Fluint.Growing\Fluint.Growing.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
-        <ProjectReference Include="..\..\src\Fluint.Flows.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Flows.Engine\Fluint.Flows.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Levels.*\*.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Scripts.Engine\Fluint.Scripts.Engine.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
+        <ProjectReference Include="..\..\src\Fluint.Scripts.Boxes\Fluint.Scripts.Boxes.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Scripts.Operations\Fluint.Scripts.Operations.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Machines.Operations\Fluint.Machines.Operations.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>
         <ProjectReference Include="..\..\src\Fluint.Networking.Loopback\Fluint.Networking.Loopback.csproj" ReferenceOutputAssembly="false" OutputItemType="TestedModule"/>

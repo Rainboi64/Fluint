@@ -18,13 +18,14 @@ using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Levels.Materials;
 using Fluint.Layer.Localization;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Editor.Map.Panels;
 
-/// <summary>What the project is made of, as pictures: its levels, flows, prefabs and materials, or one folder after the other. From here they are dragged into the views.</summary>
+/// <summary>What the project is made of, as pictures: its levels, scripts, prefabs and materials, or one folder after the other. From here they are dragged into the views.</summary>
 /// <remarks>It changes files only with the commands for files, so that the same rules hold for everybody.</remarks>
 public sealed class FilesPanel : MapPanel, IDisposable
 {
@@ -46,21 +47,21 @@ public sealed class FilesPanel : MapPanel, IDisposable
     private FileEntry? _renaming;
     private FileKind _kind;
     private readonly LevelPictures? _levels;
-    private readonly FlowPictures? _flows;
+    private readonly ScriptPictures? _scripts;
     private readonly MaterialColors _colors;
     private string _search = "";
     private string? _selected;
 
     public FilesPanel(ModulePacket packet, ILocalizationManager texts, IVirtualFileSystem? project = null, ICommandRunner? commands = null,
         IImageReader? images = null, ILevelDocuments? documents = null, IPrefabs? prefabs = null, ISolidTriangulator? triangulator = null,
-        IMaterialPalette? palette = null, IFlowFormat? flows = null) : base(packet, texts)
+        IMaterialPalette? palette = null, IScriptFormat? scripts = null) : base(packet, texts)
     {
         (_project, _commands) = (project, commands);
         _openers = packet.ViewInstances<IReadOnlyList<IFileOpener>>(modules => [.. modules.OfType<IFileOpener>()]);
         _files = project == null ? null : new FilesLookup(project);
         _thumbnails = new Thumbnails(images);
         _levels = documents == null || triangulator == null ? null : new LevelPictures(documents, prefabs, triangulator);
-        _flows = project == null || flows == null ? null : new FlowPictures(flows, project);
+        _scripts = project == null || scripts == null ? null : new ScriptPictures(scripts, project);
         _colors = new MaterialColors(palette);
     }
 
@@ -89,7 +90,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
         {
             _thumbnails.Begin(window.Graphics);
             _levels?.Begin();
-            _flows?.Begin();
+            _scripts?.Begin();
         }
 
         Follow();
@@ -324,7 +325,6 @@ public sealed class FilesPanel : MapPanel, IDisposable
         {
             FileKind.Levels => Text("files.kind.levels", "Levels"),
             FileKind.Scripts => Text("files.kind.scripts", "Scripts"),
-            FileKind.Flows => Text("files.kind.flows", "Flows"),
             FileKind.Prefabs => Text("files.kind.prefabs", "Prefabs"),
             FileKind.Materials => Text("files.kind.materials", "Materials"),
             FileKind.Folders => Text("files.kind.folders", "Folders"),
@@ -336,20 +336,26 @@ public sealed class FilesPanel : MapPanel, IDisposable
     private string LabelOf(FileEntry file)
     {
         return file.IsFolder ? file.Name
-            : LevelFiles.IsOld(file.Name) ? Text("files.old", "{0} (old)", file.Name)
+            : IsOld(file) ? Text("files.old", "{0} (old)", file.Name)
             : FilePaths.KindOf(file.Name) != null ? file.Name[..^FilePaths.EndingOf(file).Length] : file.Name;
     }
 
     private string? HintOf(FileEntry file, bool isSearch)
     {
         var place = isSearch || file.Name.Length > 14 ? file.Path : null;
-        return file.IsFolder || !LevelFiles.IsOld(file.Name) ? place
+        return !IsOld(file) ? place
+            : OldFlowFiles.IsFlow(file.Name) ? Text("files.old_flow.hint", "A flow of an older version of Fluint. Opening it makes a script of it, and the old file stays.")
             : Text("files.old.hint", "A level of an older version of Fluint. It can be opened, and is saved as a .level file.");
+    }
+
+    private static bool IsOld(FileEntry file)
+    {
+        return !file.IsFolder && (LevelFiles.IsOld(file.Name) || OldFlowFiles.IsFlow(file.Name));
     }
 
     private RowLook LookOf(FileEntry file, MapController map)
     {
-        var look = new RowLook(Icons.Of(file), ThemeColor.Muted, !file.IsFolder && LevelFiles.IsOld(file.Name));
+        var look = new RowLook(Icons.Of(file), ThemeColor.Muted, IsOld(file));
         if (file.IsFolder || IsForAgent)
         {
             return look;
@@ -360,9 +366,9 @@ public sealed class FilesPanel : MapPanel, IDisposable
             return look with { Picture = map.Images?.Find(material)?.Pixels is { } pixels ? _thumbnails.Of(pixels) : null, Swatch = _colors.Of(map, material) };
         }
 
-        if (_flows?.Of(file) is { } flow)
+        if (_scripts?.Of(file) is { } script)
         {
-            return look with { Drawing = canvas => flow.Draw(canvas, new Vector2(8, 7), canvas.Size - new Vector2(8, 7)) };
+            return look with { Drawing = canvas => script.Draw(canvas, new Vector2(8, 7), canvas.Size - new Vector2(8, 7)) };
         }
 
         return _levels?.Of(file) is { } drawing
@@ -444,7 +450,7 @@ public sealed class FilesPanel : MapPanel, IDisposable
 
     private bool CanOpen(FileEntry file)
     {
-        return OpenerOf(file) != null || file.IsFolder || MapFiles.CanOpen(file.Name);
+        return OpenerOf(file) != null || file.IsFolder || OldFlowFiles.IsFlow(file.Name) || MapFiles.CanOpen(file.Name);
     }
 
     private void Open(FileEntry file, MapWindow window)
@@ -464,6 +470,10 @@ public sealed class FilesPanel : MapPanel, IDisposable
             {
                 _problem = exception.Message;
             }
+        }
+        else if (OldFlowFiles.IsFlow(file.Name))
+        {
+            Run("script-from-flow", new { flow = file.Path }, window);
         }
         else if (!CanOpen(file))
         {

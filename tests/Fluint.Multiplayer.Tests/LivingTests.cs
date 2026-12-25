@@ -16,11 +16,15 @@ namespace Fluint.Multiplayer.Tests;
 public sealed class LivingTests : IDisposable
 {
     private const string Tree = """
-        {"fluint_flow":1,"settings":{"count":3}}
-        {"name":"seed","box":"grown-from","to":{"out":["size.in"]}}
-        {"name":"size","box":"size","set":{"width":1,"height":3,"depth":1},"to":{"out":["twigs.in"]}}
-        {"name":"twigs","box":"split","set":{"count":"$count","length_by_chance":0.5,"name":"twig"},"to":{"out":["piece.in"]}}
-        {"name":"piece","box":"piece"}
+        {"fluint_script":1}
+        {"variable":"count","type":"whole","default":3,"setting":true}
+        {"name":"seed","box":"grow-from-point","then":"twigs"}
+        {"name":"count","box":"get:count"}
+        {"name":"twigs","box":"repeat","from":{"times":"count"},"then":{"each":"twig"}}
+        {"name":"around","box":"times","set":{"b":70},"from":{"a":"twigs.number"}}
+        {"name":"aside","box":"turn","set":{"tilt":40},"from":{"from":"seed.place","around":"around"}}
+        {"name":"how long","box":"random","set":{"from":1,"to":3}}
+        {"name":"twig","box":"make-block","from":{"at":"aside","long":"how long"}}
         """;
 
     private readonly string _folder = Directory.CreateTempSubdirectory("fluint-shared-living-").FullName;
@@ -33,7 +37,7 @@ public sealed class LivingTests : IDisposable
         _world = new World(project: Directory.CreateDirectory(Path.Combine(_folder, "hana")).FullName);
         _annModules = new TestHost(Directory.CreateDirectory(Path.Combine(_folder, "ann")).FullName);
         Write("hana");
-        _world.Must(_world.HostSession, """{"op":"grow","flow":"tree","position":[0,0,0],"name":"oak","seed":4}""");
+        _world.Must(_world.HostSession, """{"op":"grow","script":"tree","position":[0,0,0],"name":"oak","seed":4}""");
         _ann = _world.Join("Ann");
     }
 
@@ -46,8 +50,8 @@ public sealed class LivingTests : IDisposable
 
     private void Write(string who)
     {
-        Directory.CreateDirectory(Path.Combine(_folder, who, "flows"));
-        File.WriteAllText(Path.Combine(_folder, who, "flows", "tree.flow"), Tree);
+        Directory.CreateDirectory(Path.Combine(_folder, who, "scripts"));
+        File.WriteAllText(Path.Combine(_folder, who, "scripts", "tree.script"), Tree);
     }
 
     private static Growth Grown(TestHost modules, LevelDocument level)
@@ -87,11 +91,11 @@ public sealed class LivingTests : IDisposable
     {
         foreach (var who in (string[])["hana", "ann"])
         {
-            File.WriteAllText(Path.Combine(_folder, Directory.CreateDirectory(Path.Combine(_folder, who, "flows")).FullName, "big.flow"),
-                File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "tree.flow")));
+            File.WriteAllText(Path.Combine(_folder, Directory.CreateDirectory(Path.Combine(_folder, who, "scripts")).FullName, "big.script"),
+                File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "leafy-tree.script")));
         }
 
-        _world.Must(_world.HostSession, """{"op":"grow","flow":"big","position":[5,0,0],"name":"big","seed":4,"settings":{"levels":2}}""");
+        _world.Must(_world.HostSession, """{"op":"grow","script":"big","position":[5,0,0],"name":"big","seed":4,"settings":{"Levels":2}}""");
         _world.Settle();
         Grown(_annModules, _ann.Level);
         Must("""{"op":"change_piece","object":"big","pieces":["trunk/branch 1"],"removed":true}""");
@@ -113,24 +117,25 @@ public sealed class LivingTests : IDisposable
     public void AGuestPaintsOnAThing_AndItFollowsForEverybody()
     {
         const string standing = """
-            {"fluint_flow":1,"settings":{"height":1}}
-            {"name":"seed","box":"grown-from","to":{"out":["size.in"]}}
-            {"name":"size","box":"size","set":{"width":0.31,"height":"$height","depth":0.31},"to":{"out":["on.in"]}}
-            {"name":"on","box":"on","set":{"turn":"away"},"to":{"out":["piece.in"]}}
-            {"name":"piece","box":"piece"}
+            {"fluint_script":1}
+            {"variable":"height","type":"number","default":1,"setting":true}
+            {"name":"seed","box":"grow-from-point","then":"piece"}
+            {"name":"height","box":"get:height"}
+            {"name":"on","box":"on-surface","from":{"at":"seed.place"}}
+            {"name":"piece","box":"make-block","set":{"thick":0.31},"from":{"at":"on.place","long":"height"}}
             """;
         Write("ann");
         foreach (var who in (string[])["hana", "ann"])
         {
-            File.WriteAllText(Path.Combine(_folder, who, "flows", "low.flow"), standing);
-            File.WriteAllText(Path.Combine(_folder, who, "flows", "high.flow"), standing);
+            File.WriteAllText(Path.Combine(_folder, who, "scripts", "low.script"), standing);
+            File.WriteAllText(Path.Combine(_folder, who, "scripts", "high.script"), standing);
         }
 
         _world.Must(_world.HostSession, """[{"op":"create_box","name":"rock","min":[-10,-1,-10],"max":[10,0,10]},{"op":"rotate","objects":["rock"],"axis":"z","degrees":13,"pivot":[0,0,0]}]""");
         _world.Settle();
-        Must("""{"op":"paint","flow":"low","points":[[-3,0,1],[3,0,1]],"on":["rock"],"spacing":3,"width":3}""");
+        Must("""{"op":"paint","script":"low","points":[[-3,0,1],[3,0,1]],"on":["rock"],"spacing":3,"width":3}""");
         Same("low-1");
-        Must("""{"op":"grow","flow":"high","position":[0,1,1],"on":["low-1"],"name":"top"}""");
+        Must("""{"op":"grow","script":"high","position":[0,1,1],"on":["low-1"],"name":"top"}""");
         Same("top");
 
         // The host moves the lowest, and the guest gives the middle another form.
@@ -153,7 +158,7 @@ public sealed class LivingTests : IDisposable
         Assert.Null(_world.Level.Growths.GoneText(Assert.Single(_world.Level.FindByName("top"))));
 
         // Each alone is fine, and together they would be a circle.
-        Must("""[{"op":"grow","flow":"low","position":[20,0,0],"name":"a"},{"op":"grow","flow":"low","position":[21,0,0],"name":"b"}]""");
+        Must("""[{"op":"grow","script":"low","position":[20,0,0],"name":"a"},{"op":"grow","script":"low","position":[21,0,0],"name":"b"}]""");
         _world.Must(_world.HostSession, """{"op":"set_growth","objects":["a"],"on":["b"]}""");
         Assert.True(_annModules.Editor.ExecuteJson(_ann.Session, """{"op":"set_growth","objects":["b"],"on":["a"]}""").Ok);
         _world.Settle();
@@ -182,9 +187,9 @@ public sealed class LivingTests : IDisposable
     }
 
     [Fact]
-    public void SomebodyWithoutTheFlowSeesABlock_UntilTheFileIsThere()
+    public void SomebodyWithoutTheScriptSeesABlock_UntilTheFileIsThere()
     {
-        Assert.Equal("Your project has no \"flows/tree.flow\". What it grows is shown as a block until the file is there.", Grown(_annModules, _ann.Level).Problem);
+        Assert.Equal("Your project has no \"scripts/tree.script\". What it grows is shown as a block until the file is there.", Grown(_annModules, _ann.Level).Problem);
         var oak = Assert.Single(_ann.Level.FindByName("oak"));
         Assert.True(Assert.Single(_ann.Level.PiecesOf(oak)).IsPlaceholder);
         Must("""{"op":"translate","objects":["oak"],"by":[3,0,0]}""");
@@ -196,10 +201,10 @@ public sealed class LivingTests : IDisposable
     }
 
     [Theory]
-    [InlineData("fluint.grown", """{"flow":"../x.flow","seed":1,"settings":{}}""")]
-    [InlineData("fluint.grown", """{"flow":"flows/x.level","seed":1,"settings":{}}""")]
+    [InlineData("fluint.grown", """{"script":"../x.script","seed":1,"settings":{}}""")]
+    [InlineData("fluint.grown", """{"script":"scripts/x.level","seed":1,"settings":{}}""")]
     [InlineData("fluint.grown", """{}""")]
-    [InlineData("fluint.grown", """{"flow":null}""")]
+    [InlineData("fluint.grown", """{"script":null}""")]
     [InlineData("fluint.grown-from", """{"outline":[],"height":0}""")]
     [InlineData("fluint.grown-from", """{"outline":[[1e30,0,0]],"height":0}""")]
     [InlineData("fluint.grown-from", """{"outline":[[0,0,0]],"height":-1}""")]

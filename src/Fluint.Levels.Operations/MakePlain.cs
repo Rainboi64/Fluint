@@ -51,7 +51,7 @@ public sealed class MakePlain(IPrefabs prefabs) : LevelOperation<MakePlainReques
         var growth = document.Growths.Of(id);
         if (growth.Problem != null || growth.Progress < 1)
         {
-            throw new LevelEditException("not_grown", $"{name} cannot become normal objects. {growth.Problem ?? "It is still growing."}", "Bring the flow or the settings in order first.");
+            throw new LevelEditException("not_grown", $"{name} cannot become normal objects. {growth.Problem ?? "It is still growing."}", "Bring the script or the settings in order first.");
         }
 
         if (document.Prefabs.Excess.TryGetValue(id, out var excess))

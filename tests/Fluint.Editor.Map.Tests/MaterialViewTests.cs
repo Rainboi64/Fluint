@@ -171,15 +171,16 @@ public sealed class MaterialViewTests : IDisposable
     [Fact]
     public void WhatHasGrownShowsImagesInTheView_InPicturesAndInExports()
     {
-        _map.Host.Project.Write("flows/post.flow", """
-            {"fluint_flow":1}
-            {"name":"foot","box":"grown-from","to":{"out":["thick.in"]}}
-            {"name":"thick","box":"size","set":{"width":1,"height":4,"depth":1},"to":{"out":["arms.in","post.in"]}}
-            {"name":"post","box":"piece","set":{"material":"bark","name":"post"}}
-            {"name":"arms","box":"split","set":{"count":2,"lean":90,"name":"arm"},"to":{"out":["arm.in"]}}
-            {"name":"arm","box":"piece","set":{"material":"wood"}}
+        _map.Host.Project.Write("scripts/post.script", """
+            {"fluint_script":1}
+            {"name":"foot","box":"grow-from-point","then":"post"}
+            {"name":"post","box":"make-block","set":{"long":4,"thick":1,"material":"bark"},"from":{"at":"foot.place"},"then":"arms"}
+            {"name":"arms","box":"repeat","set":{"times":2},"then":{"each":"arm"}}
+            {"name":"around","box":"times","set":{"b":180},"from":{"a":"arms.number"}}
+            {"name":"aside","box":"turn","set":{"tilt":90},"from":{"from":"post.top","around":"around"}}
+            {"name":"arm","box":"make-block","set":{"long":3,"thick":0.6,"material":"wood"},"from":{"at":"aside"}}
             """u8.ToArray());
-        Do("""{"op":"grow","flow":"post","name":"post","position":[0,0,0]}""");
+        Do("""{"op":"grow","script":"post","name":"post","position":[0,0,0]}""");
         _map.Host.Packet.GetSingleton<IPrefabs>().Update(_map.Document, TimeSpan.MaxValue);
         var plain = Picture();
         Material("bark");

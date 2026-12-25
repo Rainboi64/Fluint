@@ -36,7 +36,7 @@ public class MaterialImageSwapTests
         });
         try
         {
-            FlowSwapTests.Load(lab, Module);
+            GrowingSwapTests.Load(lab, Module);
             var project = lab.Packet.GetSingleton<IVirtualFileSystem>();
             foreach (var name in Enumerable.Range(0, 20).Select(i => $"wall{i}"))
             {
@@ -51,10 +51,10 @@ public class MaterialImageSwapTests
                 Images().Find($"wall{i}"); // Starts reading them, and does not wait.
             }
 
-            FlowSwapTests.Load(lab, Module, "2");
+            GrowingSwapTests.Load(lab, Module, "2");
             Assert.Same(before, Load("wall0")); // Not read again.
             Assert.All(Enumerable.Range(1, 19), i => Assert.Equal(2, Load($"wall{i}").Width));
-            FlowSwapTests.Load(lab, Module, "3");
+            GrowingSwapTests.Load(lab, Module, "3");
             Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
         }
         finally

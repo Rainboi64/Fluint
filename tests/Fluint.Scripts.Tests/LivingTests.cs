@@ -6,31 +6,32 @@
 
 using System.Diagnostics;
 using Fluint.Layer.Ecs;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 using Xunit;
 
-namespace Fluint.Flows.Tests;
+namespace Fluint.Scripts.Tests;
 
 /// <summary>Living objects in a level: they grow in the background, stay changed, and are never saved as pieces.</summary>
 public sealed class LivingTests : IDisposable
 {
     private const string Slow = """
-        {"fluint_flow":1,"settings":{"width":1}}
-        {"name":"seed","box":"grown-from","to":{"out":["size.in"]}}
-        {"name":"size","box":"size","set":{"width":"$width","height":3,"depth":1},"to":{"out":["wait.in"]}}
-        {"name":"wait","box":"gate","to":{"out":["piece.in"]}}
-        {"name":"piece","box":"piece"}
+        {"fluint_script":1}
+        {"variable":"width","type":"number","default":1,"setting":true}
+        {"name":"seed","box":"grow-from-point","then":"wait"}
+        {"name":"wait","box":"test-gate","then":"piece"}
+        {"name":"width","box":"get:width"}
+        {"name":"piece","box":"make-block","set":{"long":3,"deep":1},"from":{"at":"seed.place","thick":"width"}}
         """;
 
-    private readonly FlowHost _host = new(modules => modules.AddInstanced(typeof(Gate)));
+    private readonly ScriptHost _host = new(typeof(Gate));
 
     public LivingTests()
     {
         Gate.Open.Set();
-        _host.Write("flows/tree.flow", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "tree.flow")));
+        _host.Write("scripts/tree.script", ScriptHost.Sample("leafy-tree"));
     }
 
     private LevelDocument Level => _host.Level;
@@ -43,9 +44,9 @@ public sealed class LivingTests : IDisposable
         _host.Dispose();
     }
 
-    private Entity Plant(string settings = "{\"levels\":2}", string name = "oak")
+    private Entity Plant(string settings = "{\"Levels\":2}", string name = "oak")
     {
-        _host.Do($$"""{"op":"grow","flow":"tree","position":[10,0,0],"seed":3,"settings":{{settings}},"name":"{{name}}"}""");
+        _host.Do($$"""{"op":"grow","script":"tree","position":[10,0,0],"seed":3,"settings":{{settings}},"name":"{{name}}"}""");
         return Grown(name);
     }
 
@@ -112,8 +113,8 @@ public sealed class LivingTests : IDisposable
     [Fact]
     public void ItGrowsInTheBackgroundAndTheOldFormStays()
     {
-        _host.Write("flows/slow.flow", Slow);
-        _host.Do("""{"op":"grow","flow":"slow","position":[0,0,0],"name":"slow"}""");
+        _host.Write("scripts/slow.script", Slow);
+        _host.Do("""{"op":"grow","script":"slow","position":[0,0,0],"name":"slow"}""");
         Assert.Equal(1, Grown("slow") is var slow ? Level.BoundsOf(slow)!.Value.Size.X : 0);
 
         Gate.Open.Reset();
@@ -133,12 +134,12 @@ public sealed class LivingTests : IDisposable
     [Fact]
     public void ThingsWithTheSameRecipeGrowOnceAndShareWhatHasGrown()
     {
-        _host.Write("flows/slow.flow", Slow);
+        _host.Write("scripts/slow.script", Slow);
         Gate.Open.Reset();
         Gate.Runs = 0;
         foreach (var name in new[] { "a", "b", "c" })
         {
-            _host.Do($$"""{"op":"grow","flow":"slow","position":[0,0,0],"seed":1,"name":"{{name}}"}""");
+            _host.Do($$"""{"op":"grow","script":"slow","position":[0,0,0],"seed":1,"name":"{{name}}"}""");
         }
 
         Prefabs.Update(Level);
@@ -151,7 +152,7 @@ public sealed class LivingTests : IDisposable
         Assert.Same(Level.ContentOf(Find("b")), Level.ContentOf(Find("c")));
 
         // One that is added later gets it too, and one that is different has its own.
-        _host.Do("""{"op":"grow","flow":"slow","position":[5,0,0],"seed":1,"name":"d"}""");
+        _host.Do("""{"op":"grow","script":"slow","position":[5,0,0],"seed":1,"name":"d"}""");
         _host.Do("""{"op":"set_growth","objects":["c"],"settings":{"width":2}}""");
         Grown("d");
         Assert.Equal(2, Gate.Runs);
@@ -165,13 +166,13 @@ public sealed class LivingTests : IDisposable
         Plant();
         for (var i = 0; i < 60; i++)
         {
-            _host.Do($$"""{"op":"set_growth","objects":["oak"],"settings":{"levels":5,"height":{{4 + i % 20}} } }""");
+            _host.Do($$"""{"op":"set_growth","objects":["oak"],"settings":{"Levels":5,"Height":{{4 + i % 20}} } }""");
             Prefabs.Update(Level);
         }
 
         Grown();
         var last = Of();
-        _host.Do($$"""{"op":"grow","flow":"tree","position":[0,0,0],"seed":3,"settings":{"levels":5,"height":{{4 + 59 % 20}} },"name":"same"}""");
+        _host.Do($$"""{"op":"grow","script":"tree","position":[0,0,0],"seed":3,"settings":{"Levels":5,"Height":{{4 + 59 % 20}} },"name":"same"}""");
         Grown("same");
         Assert.Equal(last.Pieces.ToList(), Of("same").Pieces.ToList());
         Assert.Equal(1, last.Progress);
@@ -188,19 +189,19 @@ public sealed class LivingTests : IDisposable
         Assert.All(Level.PiecesOf(changed).First().Solid!.Faces, face => Assert.Equal("gold", face.Material));
         Assert.Equal(["trunk/branch 3/branch 1", "trunk/branch 3/branch 1/leaves 1", "trunk/branch 3/branch 1/leaves 2"], Level.PiecesOf(changed).Select(piece => piece.Name[(piece.Name.IndexOf('/') + 1)..]));
 
-        _host.Do("""{"op":"set_growth","objects":["oak"],"settings":{"height":9}}""");
+        _host.Do("""{"op":"set_growth","objects":["oak"],"settings":{"Height":9}}""");
         Grown();
         Assert.True(Level.Growths.TryGetPiece(changed, out _, out var piece));
         Assert.Equal(piece.Size.Y, Level.PiecesOf(changed).First().Solid!.Bounds()!.Value.Size.Y, 4); // The rest still grows.
 
-        _host.Do("""{"op":"set_growth","objects":["oak"],"settings":{"branches":2}}""");
+        _host.Do("""{"op":"set_growth","objects":["oak"],"settings":{"Branches":2}}""");
         Grown();
         Assert.Equal([new PieceName("trunk/branch 3/branch 1")], Of().Lost);
         Assert.Empty(Level.PiecesOf(changed));
         Assert.Contains("trunk/branch 3/branch 1", Level.Growths.LostText(Find("oak")));
         Assert.Equal("lost", _host.Packet.GetSingleton<ILevelQueries>().Describe(Level, changed).PieceState);
 
-        _host.Do("""{"op":"set_growth","objects":["oak"],"settings":{"branches":3}}""");
+        _host.Do("""{"op":"set_growth","objects":["oak"],"settings":{"Branches":3}}""");
         Grown();
         Assert.Empty(Of().Lost);
         Assert.Equal("gold", Level.PiecesOf(changed).First().Solid!.Faces[0].Material);
@@ -214,7 +215,7 @@ public sealed class LivingTests : IDisposable
         string[] steps =
         [
             """{"op":"set_growth","objects":["oak"],"new_seed":true}""",
-            """{"op":"set_growth","objects":["oak"],"settings":{"branches":4}}""",
+            """{"op":"set_growth","objects":["oak"],"settings":{"Branches":4}}""",
             """{"op":"change_piece","object":"oak","pieces":["trunk"],"size":[1,2,1]}""",
             """{"op":"change_piece","object":"oak","pieces":["trunk/branch 1","trunk/branch 2/branch 1"],"removed":true}""",
             """{"op":"change_piece","object":"oak","pieces":["trunk/branch 3/branch 1"],"position":[12,4,0]}""",
@@ -310,7 +311,7 @@ public sealed class LivingTests : IDisposable
     [Fact]
     public void ARemovedPieceTakesAllThatGrowsOnItAlong()
     {
-        Plant("{\"levels\":3,\"branches\":11}");
+        Plant("{\"Levels\":3,\"Branches\":11}");
         var all = Everything();
         _host.Do("""{"op":"change_piece","object":"oak","pieces":["trunk/branch 1/branch 2/branch 3"],"material":"gold"}""");
         var gold = Find("oak.trunk.branch 1.branch 2.branch 3");
@@ -325,7 +326,7 @@ public sealed class LivingTests : IDisposable
         Assert.Null(Level.Growths.LostText(Find("oak")));
         Assert.Contains("removed with", _host.Packet.GetSingleton<ILevelQueries>().Describe(Level, gold).PieceState);
 
-        foreach (var step in (string[])["""{"op":"set_growth","objects":["oak"],"new_seed":true}""", """{"op":"set_growth","objects":["oak"],"settings":{"height":9,"branches":12}}"""])
+        foreach (var step in (string[])["""{"op":"set_growth","objects":["oak"],"new_seed":true}""", """{"op":"set_growth","objects":["oak"],"settings":{"Height":9,"Branches":12}}"""])
         {
             _host.Do(step);
             Grown();
@@ -358,8 +359,22 @@ public sealed class LivingTests : IDisposable
     [Fact]
     public void WhatIsOnANameThatIsNoPieceCanBeRemovedToo()
     {
-        // Only leaves are pieces here, so "trunk/branch 1" is a name and nothing else.
-        _host.Write("flows/tree.flow", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "tree.flow")).Replace("\"bark.in\",", ""));
+        // Only the trunk and the leaves are pieces here, so "trunk/branch 1" is a name and nothing else.
+        _host.Write("scripts/tree.script", """
+            {"fluint_script":1}
+            {"variable":"Levels","type":"whole","default":2,"setting":true}
+            {"function":"Trunk","takes":[{"name":"Place","type":"place"}]}
+            {"function":"Branch","takes":[{"name":"Place","type":"place"}]}
+            {"name":"seed","box":"grow-from-point","then":"trunk"}
+            {"name":"trunk","box":"call:Trunk","from":{"Place":"seed.place"}}
+            {"in":"Trunk","name":"begin","box":"function","then":"wood"}
+            {"in":"Trunk","name":"wood","box":"make-block","from":{"at":"begin.Place"},"then":"branches"}
+            {"in":"Trunk","name":"branches","box":"repeat","set":{"times":3},"then":{"each":"branch"}}
+            {"in":"Trunk","name":"branch","box":"call:Branch","from":{"Place":"wood.top"}}
+            {"in":"Branch","name":"begin","box":"function","then":"twigs"}
+            {"in":"Branch","name":"twigs","box":"repeat","set":{"times":6},"then":{"each":"leaf"}}
+            {"in":"Branch","name":"leaf","box":"make-block","from":{"at":"begin.Place"}}
+            """);
         Plant();
         Assert.Equal(1 + 18, Everything().Count);
         Assert.Contains("unknown_piece", Fail("""{"op":"change_piece","object":"oak","pieces":["trunk/branch 1"],"material":"gold"}"""));
@@ -378,7 +393,7 @@ public sealed class LivingTests : IDisposable
     [Fact]
     public void WhatGrowsOnAMovedPieceMovesAndTurnsWithIt()
     {
-        Plant("{\"levels\":3}");
+        Plant("{\"Levels\":3}");
         _host.Do("""{"op":"rotate","objects":["oak"],"degrees":40}""");
         _host.Do("""{"op":"change_piece","object":"oak","pieces":["trunk/branch 1/branch 2"],"material":"gold"}""");
         _host.Do("""{"op":"change_piece","object":"oak","pieces":["trunk/branch 1/branch 3"],"rotation":[0,0,0]}""");
@@ -392,8 +407,8 @@ public sealed class LivingTests : IDisposable
         var turn = new Pose(new Vector3(10, 0, 0), Pose.About(LevelAxis.Y, 90)).ToWorld(new Pose(new Vector3(-10, 2, 0), Quaternion.Identity));
         AssertPlaces(before, Places(), turn.ToWorld);
 
-        // The branch is still what the flow says, only elsewhere, so all on it is still in the right place when it gets longer.
-        _host.Do("""{"op":"set_growth","objects":["oak"],"settings":{"height":9}}""");
+        // The branch is still what the script says, only elsewhere, so all on it is still in the right place when it gets longer.
+        _host.Do("""{"op":"set_growth","objects":["oak"],"settings":{"Height":9}}""");
         Grown();
         var (branch, twig) = (Find("oak.trunk.branch 1"), Places()["trunk/branch 1/branch 1"]);
         Assert.True(Level.Growths.TryGetPiece(branch, out _, out var piece));
@@ -456,7 +471,7 @@ public sealed class LivingTests : IDisposable
     [Fact]
     public void ManyPiecesAreSortedByWhatTheyAreOnQuickly_AndMovingABranchWorksNothingOutAgain()
     {
-        Plant("{\"levels\":7}", "big");
+        Plant("{\"Levels\":7}", "big");
         _host.Do("""{"op":"change_piece","object":"big","pieces":["trunk/branch 1"]}""");
         var branch = Find("big.trunk.branch 1");
         PrefabContent? whole = null, part = null;
@@ -473,7 +488,7 @@ public sealed class LivingTests : IDisposable
     [Fact]
     public void ATreeThatGrowsIntoAHouseIsReportedOnce()
     {
-        Plant("{\"levels\":3}");
+        Plant("{\"Levels\":3}");
         Assert.Empty(Check("overlap"));
         _host.Do("""{"op":"change_piece","object":"oak","pieces":["trunk/branch 1"],"material":"gold"}""");
         Assert.Empty(Check("overlap")); // A changed piece is still a piece of the same tree.
@@ -486,7 +501,7 @@ public sealed class LivingTests : IDisposable
         Assert.Matches(@"\d+ of its pieces share", tree.Message);
 
         _host.Do("""{"op":"delete","objects":["wall","roof","crate"]}""");
-        _host.Do("""{"op":"grow","flow":"tree","position":[11,0,0],"seed":8,"settings":{"levels":3},"name":"elm"}""");
+        _host.Do("""{"op":"grow","script":"tree","position":[11,0,0],"seed":8,"settings":{"Levels":3},"name":"elm"}""");
         Grown("elm");
         Assert.Equal(["oak", "elm"], Assert.Single(Check("overlap")).Objects); // Two trees are one finding.
         _host.Do("""{"op":"translate","objects":["oak.trunk.branch 1"],"by":[0,30,0]}""");
@@ -526,7 +541,7 @@ public sealed class LivingTests : IDisposable
     {
         Plant();
         Assert.Contains("unknown_setting", Fail("""{"op":"set_growth","objects":["oak"],"settings":{"hight":3}}"""));
-        Assert.Contains("height", Fail("""{"op":"grow","flow":"tree","position":[0,0,0],"settings":{"hight":3}}"""));
+        Assert.Contains("Height", Fail("""{"op":"grow","script":"tree","position":[0,0,0],"settings":{"hight":3}}"""));
         Assert.Contains("trunk/branch 1/branch 1", Fail("""{"op":"change_piece","object":"oak","pieces":["trunk/branch 1/branch 9"],"material":"x"}"""));
         Assert.Contains("make_plain", Fail("""{"op":"extrude_faces","object":"oak","faces":"all","distance":1}"""));
         Assert.Contains("change_piece", Fail("""{"op":"set_material","objects":["oak/trunk/branch 1"],"material":"x"}"""));
@@ -536,28 +551,28 @@ public sealed class LivingTests : IDisposable
     }
 
     [Fact]
-    public void ADamagedMissingOrEndlessFlowKeepsTheLastForm()
+    public void ADamagedMissingOrEndlessScriptKeepsTheLastForm()
     {
         var oak = Plant();
-        var good = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "tree.flow"));
+        var good = ScriptHost.Sample("leafy-tree");
         var pieces = Of().Pieces;
-        _host.Write("flows/tree.flow", "{\"fluint_flow\":1}\nnonsense");
-        Broken("tree.flow");
-        _host.Project.Delete("flows/tree.flow");
-        Broken("tree.flow");
-        _host.Write("flows/tree.flow", good.Replace("\"$levels\"", "1000000"));
+        _host.Write("scripts/tree.script", "{\"fluint_script\":1}\nnonsense");
+        Broken("tree.script");
+        _host.Project.Delete("scripts/tree.script");
+        Broken("tree.script");
+        _host.Write("scripts/tree.script", good.Replace("\"set\":{\"b\":0},\"from\":{\"a\":\"begin.Levels left\"}", "\"set\":{\"b\":-1000000},\"from\":{\"a\":\"begin.Levels left\"}"));
         Broken("pieces", "waiting", "limit", "end");
-        _host.Write("flows/tree.flow", good);
+        _host.Write("scripts/tree.script", good);
         Grown();
         Assert.Null(Of().Problem);
         Assert.Equal(pieces.ToList(), Of().Pieces.ToList());
 
         // One that has never grown has a block in its place. The gate keeps it from being done before its file is gone.
-        _host.Write("flows/slow.flow", Slow);
+        _host.Write("scripts/slow.script", Slow);
         Gate.Open.Reset();
-        _host.Do("""{"op":"grow","flow":"slow","position":[0,0,0],"name":"young"}""");
-        _host.Project.Delete("flows/slow.flow");
-        _host.Project.Delete("flows/tree.flow");
+        _host.Do("""{"op":"grow","script":"slow","position":[0,0,0],"name":"young"}""");
+        _host.Project.Delete("scripts/slow.script");
+        _host.Project.Delete("scripts/tree.script");
         Prefabs.Update(Level);
         Gate.Open.Set();
         Grown("young");
@@ -578,9 +593,9 @@ public sealed class LivingTests : IDisposable
     [Fact]
     public async Task AnExportWaitsUntilEverythingIsGrown()
     {
-        _host.Write("flows/slow.flow", Slow);
+        _host.Write("scripts/slow.script", Slow);
         Gate.Open.Reset();
-        _host.Do("""{"op":"grow","flow":"slow","position":[2,0,0],"name":"slow"}""");
+        _host.Do("""{"op":"grow","script":"slow","position":[2,0,0],"name":"slow"}""");
         Prefabs.Update(Level);
         // Opens as soon as the export waits.
         var export = Thread.CurrentThread;
@@ -599,14 +614,14 @@ public sealed class LivingTests : IDisposable
     [Fact]
     public void ARayAndABoxFindTheTreeAndTellThePiece()
     {
-        var oak = Plant("{\"levels\":0}");
+        var oak = Plant("{\"Levels\":1}");
         var queries = _host.Packet.GetSingleton<ILevelQueries>();
         var hit = queries.Raycast(Level, new Vector3(10, 0.5f, 10), new Vector3(0, 0, -1))[0];
         Assert.Equal(Level.IdOf(oak), hit.Id);
         Assert.Equal("oak/trunk", hit.Name);
         Assert.Contains(oak, queries.InBox(Level, Level.BoundsOf(oak)!.Value, true));
         var living = queries.Describe(Level, oak).Living!;
-        Assert.Equal(("flows/tree.flow", 3, (double?)null), (living.Flow, living.Seed, living.Growing));
+        Assert.Equal(("scripts/tree.script", 3, (double?)null), (living.Script, living.Seed, living.Growing));
     }
 
     [Fact]
@@ -622,7 +637,7 @@ public sealed class LivingTests : IDisposable
         _host.Do("""{"op":"place_copy","prefab":"potted","position":[30,0,0],"size":[1,2,1],"name":"tall"}""");
         Grown("tall");
         Assert.Equal(2 * Level.BoundsOf(Find("potted"))!.Value.Size.Y, Level.BoundsOf(Find("tall"))!.Value.Size.Y, 2);
-        _host.Write("flows/tree.flow", _host.Project.Read("flows/tree.flow") is var bytes ? System.Text.Encoding.UTF8.GetString(bytes).Replace("\"count\":2", "\"count\":1") : "");
+        _host.Write("scripts/tree.script", _host.Project.Read("scripts/tree.script") is var bytes ? System.Text.Encoding.UTF8.GetString(bytes).Replace("\"times\":2", "\"times\":1") : "");
         Grown("tall");
         Assert.Equal(count + 1 - 9, Level.PiecesOf(Find("tall")).Count());
         _host.Do("""{"op":"detach_copy","objects":["potted"]}""");
@@ -635,12 +650,12 @@ public sealed class LivingTests : IDisposable
     {
         _host.Do("""{"op":"create_box","name":"ball","min":[-0.5,0,-0.5],"max":[0.5,1,0.5],"material":"red"}""");
         _host.Do("""{"op":"make_prefab","objects":["ball"],"prefab":"ball"}""");
-        Plant("{\"levels\":0}");
+        Plant("{\"Levels\":1}");
         _host.Do("""{"op":"change_piece","object":"oak","pieces":["trunk/branch 1/leaves 1"],"prefab":"ball"}""");
         Grown();
         var changed = Find("oak.trunk.branch 1.leaves 1");
         Assert.Equal("red", Assert.Single(Level.PiecesOf(changed)).Solid!.Faces[0].Material);
-        _host.Write("flows/tree.flow", File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", "tree.flow")).Replace("{\"material\":\"$leaf\"}", "{\"prefab\":\"prefabs/ball.prefab\"}"));
+        _host.Write("scripts/tree.script", ScriptHost.Sample("leafy-tree").Replace("\"material\":\"leaf\",", "").Replace("\"name\":\"leaves\",\"box\":\"make-block\",", "\"name\":\"leaves\",\"box\":\"make-block\",\"set\":{\"prefab\":\"prefabs/ball.prefab\"},"));
         Grown();
         Assert.Empty(Level.PrefabProblems());
         Assert.Contains(Level.PiecesOf(Find("oak")), piece => piece.Name.StartsWith("oak/trunk/branch 1/leaves 2/", StringComparison.Ordinal) && piece.Solid!.Faces[0].Material == "red");
@@ -651,29 +666,29 @@ public sealed class LivingTests : IDisposable
     [Fact]
     public void ItCanBeGrownAndChangedInOneEdit()
     {
-        _host.Do("""[{"op":"grow","flow":"tree","position":[0,0,0],"name":"oak"},{"op":"change_piece","object":"oak","pieces":["trunk/branch 2"],"removed":true}]""");
+        _host.Do("""[{"op":"grow","script":"tree","position":[0,0,0],"name":"oak"},{"op":"change_piece","object":"oak","pieces":["trunk/branch 2"],"removed":true}]""");
         Assert.DoesNotContain("oak/trunk/branch 2", Shown());
         Undo();
         Assert.Empty(Level.Objects());
     }
 
     [Fact]
-    public void LinksKnowThatALevelUsesAFlow()
+    public void LinksKnowThatALevelUsesAScript()
     {
         Plant();
         _host.Packet.GetSingleton<ILevelDocuments>().Save(Level, "levels/garden.level");
         var links = _host.Packet.GetSingleton<ILevelLinks>();
-        Assert.Contains(links.UsersOf("flows/tree.flow"), user => user.Path == "levels/garden.level");
-        Assert.Contains(links.UsersOf("flows"), user => user.Path == "levels/garden.level");
-        Assert.Empty(links.UsersOf("flows/other.flow"));
+        Assert.Contains(links.UsersOf("scripts/tree.script"), user => user.Path == "levels/garden.level");
+        Assert.Contains(links.UsersOf("scripts"), user => user.Path == "levels/garden.level");
+        Assert.Empty(links.UsersOf("scripts/other.script"));
     }
 
     [Fact]
-    public void DraggingAFlowIntoAViewPlantsIt()
+    public void DraggingAScriptIntoAViewPlantsIt()
     {
-        var placer = Assert.Single(_host.Packet.GetInstances().OfType<IFilePlacer>(), placer => placer.CanPlace("flows/tree.flow"));
-        _host.Do(placer.Place("flows/tree.flow", new Vector3(1, 0, 2)).ToJsonString());
-        _host.Do(placer.Place("flows/tree.flow", new Vector3(4, 0, 2)).ToJsonString());
+        var placer = Assert.Single(_host.Packet.GetInstances().OfType<IFilePlacer>(), placer => placer.CanPlace("scripts/tree.script"));
+        _host.Do(placer.Place("scripts/tree.script", new Vector3(1, 0, 2)).ToJsonString());
+        _host.Do(placer.Place("scripts/tree.script", new Vector3(4, 0, 2)).ToJsonString());
         Grown("tree-1");
         Assert.NotEqual(Of("tree-1").Pieces.ToList(), Of("tree-2").Pieces.ToList()); // Each has another seed.
     }
@@ -681,7 +696,7 @@ public sealed class LivingTests : IDisposable
     [Fact]
     public void ManyPiecesAreShownQuickly()
     {
-        _host.Do("""{"op":"grow","flow":"tree","position":[0,0,0],"seed":1,"settings":{"levels":7},"name":"big"}""");
+        _host.Do("""{"op":"grow","script":"tree","position":[0,0,0],"seed":1,"settings":{"Levels":7},"name":"big"}""");
         var clock = Stopwatch.StartNew();
         Grown("big");
         var grown = clock.Elapsed;
@@ -704,24 +719,17 @@ public sealed class LivingTests : IDisposable
         Assert.InRange(idle, 0, 1_000_000);
     }
 
-    [FlowNode("gate", "Waits until a test lets things through.")]
-    [Reach(0)]
-    [In<Space>("in")]
-    [Out<Space>("out")]
-    public sealed class Gate : IFlowNode
+    public sealed class Gate : IScriptBoxes
     {
         public static readonly ManualResetEventSlim Open = new(true);
 
         public static int Runs;
 
-        public void Run(IFlow flow)
+        [ScriptBox("test-gate", "Waits until a test lets it go on.", Acts = true)]
+        public static void Wait()
         {
             Interlocked.Increment(ref Runs);
             Open.Wait(Patient.Limit);
-            foreach (var space in flow.Read<Space>("in"))
-            {
-                flow.Send("out", space);
-            }
         }
     }
 }

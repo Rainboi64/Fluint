@@ -20,8 +20,8 @@ namespace Fluint.Growing;
 
 /// <summary>Works out where the things of a stroke are and what they grow on.</summary>
 /// <param name="surfaces">The outside of what is there.</param>
-/// <param name="flows">Knows what a flow takes. Null when no loaded module does.</param>
-public sealed class Strokes(ISurfaces surfaces, IFlowCalculator? flows = null) : IStrokes
+/// <param name="calculator">Knows what a script takes. Null when no loaded module does.</param>
+public sealed class Strokes(ISurfaces surfaces, IFlowCalculator? calculator = null) : IStrokes
 {
     // What a person clicks on and what is worked out here differ a little, because the screen uses floats.
     private const double Touching = 0.02;
@@ -33,19 +33,19 @@ public sealed class Strokes(ISurfaces surfaces, IFlowCalculator? flows = null) :
 
     private readonly ConditionalWeakTable<LevelDocument, Ground> _grounds = [];
 
-    public ISurface SurfaceFor(LevelDocument document, string flow)
+    public ISurface SurfaceFor(LevelDocument document, string script)
     {
-        return GroundOf(document, flow).Surface;
+        return GroundOf(document, script).Surface;
     }
 
-    public bool CanPaintOn(LevelDocument document, StableId thing, string flow)
+    public bool CanPaintOn(LevelDocument document, StableId thing, string script)
     {
         ArgumentNullException.ThrowIfNull(document);
         return document.Registry.TryGetEntity(thing, out var entity) && !document.IsHidden(entity) && document.KindOf(entity) switch
         {
             LevelObjectKind.Solid or LevelObjectKind.Copy => true,
-            LevelObjectKind.Living => document.Registry.TryGet<Grown>(entity, out var grown) && grown.Flow != flow,
-            LevelObjectKind.Piece => document.GroupOf(entity) is { } whole && document.Registry.TryGet<Grown>(whole, out var from) && from.Flow != flow,
+            LevelObjectKind.Living => document.Registry.TryGet<Grown>(entity, out var grown) && grown.Script != script,
+            LevelObjectKind.Piece => document.GroupOf(entity) is { } whole && document.Registry.TryGet<Grown>(whole, out var from) && from.Script != script,
             _ => false
         };
     }
@@ -56,9 +56,9 @@ public sealed class Strokes(ISurfaces surfaces, IFlowCalculator? flows = null) :
         ArgumentNullException.ThrowIfNull(stroke);
         var brush = stroke.Brush;
         Check(stroke);
-        var ground = stroke.On == null ? GroundOf(document, brush.Flow) : new Ground(surfaces.Of(document, stroke.On, Pose.Identity).Surface, stroke.On, 0, "");
+        var ground = stroke.On == null ? GroundOf(document, brush.Script) : new Ground(surfaces.Of(document, stroke.On, Pose.Identity).Surface, stroke.On, 0, "");
         var spots = stroke.Points.Select(point => Touch(ground, point, stroke.On == null ? Touching : double.PositiveInfinity)).ToList();
-        var seed = stroke.Seed ?? document.Growths.NextSeed(brush.Flow);
+        var seed = stroke.Seed ?? document.Growths.NextSeed(brush.Script);
         if (brush.Kind != StrokeKind.Point)
         {
             return [Whole(ground, stroke, spots, seed)];
@@ -74,18 +74,18 @@ public sealed class Strokes(ISurfaces surfaces, IFlowCalculator? flows = null) :
     // What is there
     // ---------------------------------------------------------------------------------------------------------
 
-    private Ground GroundOf(LevelDocument document, string flow)
+    private Ground GroundOf(LevelDocument document, string script)
     {
         ArgumentNullException.ThrowIfNull(document);
-        if (_grounds.TryGetValue(document, out var known) && known.Revision == document.ContentRevision && known.Flow == flow)
+        if (_grounds.TryGetValue(document, out var known) && known.Revision == document.ContentRevision && known.Script == script)
         {
             return known;
         }
 
         // What was changed by hand belongs to the object it is in, which brings it along.
         var things = document.Objects().Where(entity => document.KindOf(entity) != LevelObjectKind.Piece).Select(document.IdOf)
-            .Where(id => CanPaintOn(document, id, flow)).ToList();
-        var made = new Ground(surfaces.Of(document, things, Pose.Identity).Surface, things, document.ContentRevision, flow);
+            .Where(id => CanPaintOn(document, id, script)).ToList();
+        var made = new Ground(surfaces.Of(document, things, Pose.Identity).Surface, things, document.ContentRevision, script);
         _grounds.AddOrUpdate(document, made);
         return made;
     }
@@ -265,7 +265,7 @@ public sealed class Strokes(ISurfaces surfaces, IFlowCalculator? flows = null) :
         return new Planted(pose, new GrownFrom([.. points.Select(point => point.ToVector3())], stroke.Brush.Kind == StrokeKind.Volume ? stroke.Height : 0, isLine), OnOf(ground, touched), seed);
     }
 
-    // Seen along its own up, which is how flows look at it.
+    // Seen along its own up, which is how scripts look at it.
     private static double AreaOf(List<Double3> points)
     {
         var sum = 0.0;
@@ -281,20 +281,20 @@ public sealed class Strokes(ISurfaces surfaces, IFlowCalculator? flows = null) :
     private void Check(Stroke stroke)
     {
         var (brush, points) = (stroke.Brush, stroke.Points);
-        if (brush.Flow.Length == 0)
+        if (brush.Script.Length == 0)
         {
-            throw new LevelEditException("unknown_flow", "The brush has no flow.", "Choose the one that grows what is painted.");
+            throw new LevelEditException("unknown_script", "The brush has no script.", "Choose the one that grows what is painted.");
         }
 
-        if (flows == null)
+        if (calculator == null)
         {
-            throw new LevelEditException("nothing_grows", "Nothing can grow, because the module that calculates flows is not loaded.");
+            throw new LevelEditException("nothing_grows", "Nothing can grow, because the module that lets scripts grow is not loaded.");
         }
 
-        var takes = flows.TakesOf(brush.Flow);
+        var takes = calculator.TakesOf(brush.Script);
         if (!takes.Contains(brush.Kind))
         {
-            throw new LevelEditException("flow_takes", $"\"{brush.Flow}\" does not take {Named(brush.Kind)}.", $"It takes {string.Join(" or ", takes.Select(Named))}.");
+            throw new LevelEditException("script_takes", $"\"{brush.Script}\" does not take {Named(brush.Kind)}.", $"It takes {string.Join(" or ", takes.Select(Named))}.");
         }
 
         var most = brush.Kind == StrokeKind.Point ? Stroke.MostPoints : GrownFrom.MostPoints;
@@ -337,7 +337,7 @@ public sealed class Strokes(ISurfaces surfaces, IFlowCalculator? flows = null) :
         };
     }
 
-    private sealed record Ground(ISurface Surface, IReadOnlyList<StableId> Things, long Revision, string Flow);
+    private sealed record Ground(ISurface Surface, IReadOnlyList<StableId> Things, long Revision, string Script);
 
     /// <param name="Away">From the surface; up where there is none.</param>
     /// <param name="Thing">Its place in the list of what is there.</param>

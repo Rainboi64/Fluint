@@ -17,6 +17,7 @@ using Fluint.Layer.Levels;
 using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Machines;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Multiplayer;
@@ -500,8 +501,8 @@ internal static class LevelParts
                 Require(LevelPrefabs.IsUsable(link.Factor), "A copy has a size that cannot be shown.");
                 break;
             case Grown grown:
-                Require(grown.Flow.Length <= LevelFiles.LongestPrefabPath && FlowFiles.CanGrow(grown.Flow), "A living object names something that is not a flow.");
-                ProjectPaths.Split(grown.Flow);
+                Require(grown.Script.Length <= LevelFiles.LongestPrefabPath && (ScriptFiles.IsScript(grown.Script) || OldFlowFiles.IsFlow(grown.Script)), "A living object names something that is not a script.");
+                ProjectPaths.Split(grown.Script);
                 Require(grown.Settings.Count <= Limits.Properties && text.Length <= Limits.TextBytes, "A living object has too many settings.");
                 break;
             case GrownFrom from:

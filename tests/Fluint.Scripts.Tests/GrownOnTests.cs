@@ -11,47 +11,62 @@ using Fluint.Layer.Levels.Geometry;
 using Fluint.Layer.Mathematics;
 using Xunit;
 
-namespace Fluint.Flows.Tests;
+namespace Fluint.Scripts.Tests;
 
 /// <summary>Living objects that grow on other things.</summary>
 public sealed class GrownOnTests : IDisposable
 {
     // As high as its setting, and it stands on whatever is there.
     private const string Block = """
-        {"fluint_flow":1,"settings":{"height":1,"width":4,"colour":"grey"}}
-        {"name":"seed","box":"grown-from","to":{"out":["size.in"]}}
-        {"name":"size","box":"size","set":{"width":"$width","height":"$height","depth":"$width"},"to":{"out":["piece.in"]}}
-        {"name":"piece","box":"piece","set":{"material":"$colour"}}
+        {"fluint_script":1}
+        {"variable":"colour","type":"text","default":"grey","setting":true}
+        {"variable":"height","type":"number","default":1,"setting":true}
+        {"variable":"width","type":"number","default":4,"setting":true}
+        {"name":"seed","box":"grow-from-point","then":"piece"}
+        {"name":"colour","box":"get:colour"}
+        {"name":"height","box":"get:height"}
+        {"name":"width","box":"get:width"}
+        {"name":"piece","box":"make-block","from":{"at":"seed.place","long":"height","thick":"width","material":"colour"}}
         """;
 
     // Creeps over a surface in short parts that lie on it.
     private const string Creeper = """
-        {"fluint_flow":1,"settings":{"parts":6}}
-        {"name":"seed","box":"grown-from","to":{"out":["size.in"]}}
-        {"name":"size","box":"size","set":{"width":0.1,"height":0.5,"depth":0.1},"to":{"out":["lay.in"]}}
-        {"name":"lay","box":"on","set":{"turn":"along"},"to":{"out":["piece.in","count.in"]}}
-        {"name":"piece","box":"piece","set":{"name":"part"}}
-        {"name":"count","box":"calculate","to":{"out":["more.in"]}}
-        {"name":"more","box":"if","set":{"is":"less","than":"$parts"},"to":{"yes":["next.in"]}}
-        {"name":"next","box":"split","set":{"count":1,"lean":0,"length":1,"thickness":1,"name":"on"},"to":{"out":["wait.in"]}}
-        {"name":"wait","box":"wait","set":{"seconds":0.001},"to":{"out":["lay.in"]}}
+        {"fluint_script":1}
+        {"variable":"parts","type":"whole","default":6,"setting":true}
+        {"function":"Creep","takes":[{"name":"From","type":"place"},{"name":"Left","type":"whole"}]}
+        {"name":"seed","box":"grow-from-point","then":"on"}
+        {"name":"parts","box":"get:parts"}
+        {"name":"on","box":"call:Creep","from":{"From":"seed.place","Left":"parts"}}
+        {"in":"Creep","name":"begin","box":"function","then":"part"}
+        {"in":"Creep","name":"lie","box":"on-surface","set":{"lie":true},"from":{"at":"begin.From"}}
+        {"in":"Creep","name":"part","box":"make-block","set":{"long":0.5,"thick":0.1},"from":{"at":"lie.place"},"then":"more"}
+        {"in":"Creep","name":"left","box":"minus","set":{"b":1},"from":{"a":"begin.Left"}}
+        {"in":"Creep","name":"are there more","box":"more-than","set":{"b":0},"from":{"a":"left"}}
+        {"in":"Creep","name":"more","box":"if","from":{"is":"are there more"},"then":{"yes":"on"}}
+        {"in":"Creep","name":"on","box":"call:Creep","from":{"From":"part.top","Left":"left"}}
         """;
 
     private const string Pebbles = """
-        {"fluint_flow":1,"takes":["area"],"settings":{"every":1,"size":0.3}}
-        {"name":"lie","box":"scatter","set":{"every":"$every"},"to":{"out":["size.in"]}}
-        {"name":"size","box":"size","set":{"width":"$size","height":"$size","depth":"$size"},"to":{"out":["on.in"]}}
-        {"name":"on","box":"on","set":{"turn":"away"},"to":{"out":["piece.in"]}}
-        {"name":"piece","box":"piece"}
+        {"fluint_script":1}
+        {"variable":"every","type":"number","default":1,"setting":true}
+        {"variable":"size","type":"number","default":0.3,"setting":true}
+        {"name":"area","box":"grow-from-area","then":"each"}
+        {"name":"every","box":"get:every"}
+        {"name":"size","box":"get:size"}
+        {"name":"lie","box":"points-in-area","from":{"points":"area.points","every":"every"}}
+        {"name":"each","box":"for-each","from":{"list":"lie","called":"square"},"then":{"each":"piece"}}
+        {"name":"square","box":"square-name","from":{"place":"each.item","every":"every"}}
+        {"name":"on","box":"on-surface","set":{"upright":true},"from":{"at":"each.item"}}
+        {"name":"piece","box":"make-block","from":{"at":"on.place","long":"size","thick":"size"}}
         """;
 
-    private readonly FlowHost _host = new();
+    private readonly ScriptHost _host = new();
 
     public GrownOnTests()
     {
-        _host.Write("flows/block.flow", Block);
-        _host.Write("flows/creeper.flow", Creeper);
-        _host.Write("flows/pebbles.flow", Pebbles);
+        _host.Write("scripts/block.script", Block);
+        _host.Write("scripts/creeper.script", Creeper);
+        _host.Write("scripts/pebbles.script", Pebbles);
     }
 
     private LevelDocument Level => _host.Level;
@@ -106,9 +121,9 @@ public sealed class GrownOnTests : IDisposable
     private void Chain()
     {
         Box("rock", "[-10,-1,-10]", "[10,0,10]");
-        _host.Do("""{"op":"grow","flow":"block","position":[2,0,0],"on":["rock"],"name":"low"}""");
-        _host.Do("""{"op":"grow","flow":"block","position":[2,1,0],"on":["low"],"settings":{"width":2},"name":"middle"}""");
-        _host.Do("""{"op":"grow","flow":"block","position":[2,2,0],"on":["middle"],"settings":{"width":1},"name":"top"}""");
+        _host.Do("""{"op":"grow","script":"block","position":[2,0,0],"on":["rock"],"name":"low"}""");
+        _host.Do("""{"op":"grow","script":"block","position":[2,1,0],"on":["low"],"settings":{"width":2},"name":"middle"}""");
+        _host.Do("""{"op":"grow","script":"block","position":[2,2,0],"on":["middle"],"settings":{"width":1},"name":"top"}""");
     }
 
     [Fact]
@@ -137,7 +152,7 @@ public sealed class GrownOnTests : IDisposable
     public void MovingWhatIsBelowMovesTheRestInOneStepWithoutGrowingItAgain()
     {
         Chain();
-        _host.Do("""{"op":"grow","flow":"block","position":[8,0,8],"name":"apart"}""");
+        _host.Do("""{"op":"grow","script":"block","position":[8,0,8],"name":"apart"}""");
         var (top, recipe, before) = (Foot("top"), Of("top").Recipe, _host.State());
         _host.Do("""{"op":"translate","objects":["rock"],"by":[5,1,0.5]}""");
         Assert.Equal(new Vector3(7, 3, 0.5f), Foot("top"));
@@ -163,7 +178,7 @@ public sealed class GrownOnTests : IDisposable
     public void ALargerThingBelowDoesNotPushWhatIsOnIt()
     {
         Box("rock", "[-10,-1,-10]", "[10,0,10]");
-        _host.Do("""{"op":"grow","flow":"block","position":[2,0,0],"on":["rock"],"name":"low"}""");
+        _host.Do("""{"op":"grow","script":"block","position":[2,0,0],"on":["rock"],"name":"low"}""");
         _host.Do("""{"op":"scale","objects":["rock"],"factor":[1,3,1],"pivot":[0,-1,0]}""");
         Assert.Equal(new Vector3(2, 0, 0), Level.PoseOf(Find("low")).Position);
         Assert.Equal(2, Foot("low").Y, 3);
@@ -179,7 +194,7 @@ public sealed class GrownOnTests : IDisposable
         // Also by way of a group.
         _host.Do("""{"op":"group","objects":["rock"],"name":"base"}""");
         _host.Do("""{"op":"set_growth","objects":["low"],"on":["base"]}""");
-        Assert.Equal("grows_in_circle", Fail("""{"op":"grow","flow":"block","position":[0,0,0],"on":["top"],"group":"base"}"""));
+        Assert.Equal("grows_in_circle", Fail("""{"op":"grow","script":"block","position":[0,0,0],"on":["top"],"group":"base"}"""));
     }
 
     [Fact]
@@ -204,7 +219,7 @@ public sealed class GrownOnTests : IDisposable
         // A slope, so that every place is different.
         Box("rock", "[-6,-1,-6]", "[6,0,6]");
         _host.Do("""{"op":"rotate","objects":["rock"],"axis":"z","degrees":17}""");
-        _host.Do("""{"op":"grow","flow":"pebbles","position":[0,0,0],"outline":[[-4,0,-4],[4,0,-4],[4,0,4],[-4,0,4]],"on":["rock"],"name":"pebbles"}""");
+        _host.Do("""{"op":"grow","script":"pebbles","position":[0,0,0],"outline":[[-4,0,-4],[4,0,-4],[4,0,4],[-4,0,4]],"on":["rock"],"name":"pebbles"}""");
         var form = Of("pebbles").Pieces;
         Assert.InRange(form.Length, 50, 70);
         Assert.True(form.Max(piece => piece.Pose.Position.Y) - form.Min(piece => piece.Pose.Position.Y) > 1.5);
@@ -217,9 +232,9 @@ public sealed class GrownOnTests : IDisposable
         // Saved and opened, by a program that never saw the rock.
         var documents = _host.Packet.GetSingleton<ILevelDocuments>();
         documents.Save(Level, "levels/left.level");
-        using (var other = new FlowHost())
+        using (var other = new ScriptHost())
         {
-            other.Write("flows/pebbles.flow", Pebbles);
+            other.Write("scripts/pebbles.script", Pebbles);
             other.Project.Write("levels/left.level", _host.Project.Read("levels/left.level"));
             var level = other.Packet.GetSingleton<ILevelDocuments>().Open("levels/left.level");
             other.Packet.GetSingleton<IPrefabs>().Update(level, TimeSpan.MaxValue);
@@ -246,7 +261,7 @@ public sealed class GrownOnTests : IDisposable
     {
         Box("left", "[-6,-1,-3]", "[0,0,3]");
         Box("right", "[0,-1,-3]", "[6,1,3]");
-        _host.Do("""{"op":"grow","flow":"pebbles","position":[0,0,0],"outline":[[-4,0,-2],[4,0,-2],[4,0,2],[-4,0,2]],"on":["left","right"],"name":"pebbles"}""");
+        _host.Do("""{"op":"grow","script":"pebbles","position":[0,0,0],"outline":[[-4,0,-2],[4,0,-2],[4,0,2],[-4,0,2]],"on":["left","right"],"name":"pebbles"}""");
         var form = Of("pebbles").Pieces;
         Assert.Equal([0f, 1f], form.Select(piece => MathF.Round(piece.Pose.Position.Y, 3)).Distinct().Order());
         _host.Do("""{"op":"delete","objects":["right"]}""");
@@ -265,7 +280,7 @@ public sealed class GrownOnTests : IDisposable
     public void ItCreepsUpAWallAndAlongACeiling()
     {
         Box("wall", "[-5,0,-1]", "[5,6,0]");
-        _host.Do("""{"op":"grow","flow":"creeper","position":[0,0.5,0.2],"on":["wall"],"name":"up"}""");
+        _host.Do("""{"op":"grow","script":"creeper","position":[0,0.5,0.2],"on":["wall"],"name":"up"}""");
         var parts = Of("up").Pieces;
         Assert.Equal(6, parts.Length);
         Assert.All(parts, part => Assert.Equal(-0.2, part.Pose.Position.Z, 3)); // On the wall, 0.2 m from where it was planted.
@@ -273,7 +288,7 @@ public sealed class GrownOnTests : IDisposable
         Assert.All(parts, part => Assert.InRange(part.Pose.DirectionToWorld(new Double3(0, 0, 1)).Z, 0.9999, 1.0001));
 
         Box("slab", "[-5,8,-5]", "[5,9,5]");
-        _host.Do("""{"op":"grow","flow":"creeper","position":[0,7.8,0],"on":["slab"],"rotation":[90,0,0],"name":"below"}""");
+        _host.Do("""{"op":"grow","script":"creeper","position":[0,7.8,0],"on":["slab"],"rotation":[90,0,0],"name":"below"}""");
         var level = Level.PoseOf(Find("below"));
         Assert.All(Of("below").Pieces, part =>
         {
@@ -291,7 +306,7 @@ public sealed class GrownOnTests : IDisposable
         var surface = _host.Packet.GetSingleton<ISurfaces>().Of(Level, [Level.IdOf(Find("rock"))], Pose.Identity);
         var calculator = _host.Packet.GetSingleton<IFlowCalculator>();
         var from = new GrownFrom([new Vector3(-15, 0, -15), new Vector3(15, 0, -15), new Vector3(15, 0, 15), new Vector3(-15, 0, 15)], 0);
-        var results = new[] { 1, 3, 8 }.Select(cores => calculator.Grow(new FlowGrowth("flows/pebbles.flow", 1, PropertyMap.Empty.WithNumber("every", 0.5), from) { On = surface.Surface, Cores = cores },
+        var results = new[] { 1, 3, 8 }.Select(cores => calculator.Grow(new FlowGrowth("scripts/pebbles.script", 1, PropertyMap.Empty.WithNumber("every", 0.5), from) { On = surface.Surface, Cores = cores },
             null, CancellationToken.None)).ToList();
         Assert.True(results[0].Pieces.Length > 3000);
         Assert.All(results, result => Assert.Equal(results[0].Pieces.AsEnumerable(), result.Pieces.AsEnumerable()));

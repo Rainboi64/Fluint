@@ -34,10 +34,10 @@ namespace Fluint.Editor.Map.Panels;
 /// </remarks>
 /// <param name="packet">Has the modules with entity classes.</param>
 /// <param name="texts">The translations.</param>
-/// <param name="flows">Knows the settings of flows. Null when no loaded module does.</param>
+/// <param name="calculator">Knows the settings of what has grown. Null when no loaded module does.</param>
 /// <param name="project">To read the settings again only when a file changed.</param>
 /// <param name="palette">The colours of materials without an image.</param>
-public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManager texts, IFlowCalculator? flows = null, IVirtualFileSystem? project = null,
+public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManager texts, IFlowCalculator? calculator = null, IVirtualFileSystem? project = null,
     IMaterialPalette? palette = null) : MapPanel(packet, texts), IDisposable
 {
     public const string PanelId = "map.details";
@@ -387,7 +387,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
             details.Draw(ui, map, single.Entity);
         }
 
-        // What is in a copy belongs to its prefab, and what has grown to its flow.
+        // What is in a copy belongs to its prefab, and what has grown to its script.
         var solids = (things?.Objects ?? []).Where(item => item.Kind is not (LevelObjectKind.Copy or LevelObjectKind.Living or LevelObjectKind.Piece) && item.Class == null && item.HasGeometry).ToList();
         if (solids.Count > 0)
         {
@@ -696,7 +696,7 @@ public sealed partial class DetailsPanel(ModulePacket packet, ILocalizationManag
         ui.Heading(Text("help.title", "Getting around"));
         Rows(
             (Text("help.draw", "Draw a block"), Text("help.draw.how", "{0}, then drag", keys.NameOf(MapKeys.ToolAction(BlockTool.ToolId)))),
-            (Text("help.brush", "Paint with a flow"), Text("help.draw.how", "{0}, then drag", keys.NameOf(MapKeys.ToolAction(BrushTool.ToolId)))),
+            (Text("help.brush", "Paint with a script"), Text("help.draw.how", "{0}, then drag", keys.NameOf(MapKeys.ToolAction(BrushTool.ToolId)))),
             (Text("help.select", "Select"), Text("help.select.how", "{0}, then click", keys.NameOf(MapKeys.ToolAction(SelectTool.ToolId)))),
             (Text("help.inside", "Go inside of a group"), Text("help.inside.how", "double click")),
             (Text("help.outside", "Go out again"), keys.NameOf(MapKeys.SelectNothing)),

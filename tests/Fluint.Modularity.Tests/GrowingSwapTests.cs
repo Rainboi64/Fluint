@@ -1,0 +1,185 @@
+//
+// GrowingSwapTests.cs
+//
+// Copyright (C) 2026 Yaman Alhalabi
+//
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using Fluint.Layer.Ecs;
+using Fluint.Layer.Levels;
+using Fluint.Layer.Mathematics;
+using Fluint.Layer.VirtualFileSystem;
+using Fluint.Levels.Editor;
+using Fluint.Levels.Queries;
+using Fluint.VirtualFileSystem.Base;
+using Xunit;
+
+namespace Fluint.Modularity.Tests;
+
+/// <summary>Boxes, the grower and the engine are replaced while something grows. The lab checks that the old version leaves the memory.</summary>
+public class GrowingSwapTests
+{
+    private const string Engine = "Fluint.Flows.Engine";
+
+    private const string Growing = "Fluint.Growing";
+
+    private static Lab CreateLab()
+    {
+        var lab = new Lab(services =>
+        {
+            services.AddInstance(new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-growing-").FullName));
+            services.AddModule(typeof(FolderFileSystem));
+            services.AddModule(typeof(LevelEditor));
+            services.AddModule(typeof(LevelQueries));
+            services.AddModule(typeof(SolidTriangulator));
+        });
+        Load(lab, Engine);
+        Load(lab, "Fluint.Scripts.Engine");
+        Load(lab, "Fluint.Scripts.Boxes");
+        return lab;
+    }
+
+    /// <summary>The real module, but from the module store, so that it can leave again.</summary>
+    internal static void Load(Lab lab, string module, string note = "1")
+    {
+        var version = lab.Store.AddVersion(module, new Dictionary<string, byte[]>
+        {
+            [$"{module}.dll"] = File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "swapped", $"{module}.dll")),
+            ["note.txt"] = Encoding.UTF8.GetBytes(note)
+        });
+        var report = lab.Swapper.Swap(module, version);
+        Assert.True(report.Succeeded, report.ToString());
+        Assert.True(report.Unload?.Collected != false, report.ToString());
+    }
+
+    [Fact]
+    public void WhatHasGrownStays_AndGrowsAgainWithTheNewBox()
+    {
+        using var lab = CreateLab();
+        lab.Swap(Sized(1));
+        Load(lab, Growing);
+        var level = new LevelDocument();
+        lab.Packet.GetSingleton<ILevelEditor>().Edit(level.OpenSession("a", LevelUserKind.Agent), "Grow", context =>
+        {
+            var thing = context.Create("thing", "thing");
+            context.Set(thing, Pose.Identity);
+            context.Set(thing, new Grown("scripts/thing.script", 1, PropertyMap.Empty));
+        });
+        lab.Packet.GetSingleton<IVirtualFileSystem>().Write("scripts/thing.script", """
+            {"fluint_script":1}
+            {"name":"seed","box":"grow-from-point","then":"piece"}
+            {"name":"own","box":"test-size"}
+            {"name":"piece","box":"make-block","from":{"at":"seed.place","thick":"own"}}
+            """u8.ToArray());
+        Assert.Equal(1, Width());
+
+        lab.Swap(Sized(2));
+        Assert.Equal(2, Width());
+
+        Load(lab, Growing, "2"); // This checks that the old grower is gone, with its threads.
+        Assert.Equal(2, Assert.Single(level.Growths.Of(level.IdOf(level.Objects()[0])).Pieces).Size.X); // The form does not wait for the new one.
+        Assert.Equal(2, Width());
+        lab.Swap(Sized(3));
+        Assert.Equal(3, Width());
+        Load(lab, Engine, "2");
+        Assert.Equal(3, Width());
+        Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
+
+        float Width()
+        {
+            var grower = lab.Packet.GetSingleton<IGrower>();
+            do
+            {
+                grower.Update(level);
+                Assert.True(grower.Wait(level, Patient.Limit));
+            } while (grower.Update(level));
+
+            var growth = level.Growths.Of(level.IdOf(level.Objects()[0]));
+            Assert.Null(growth.Problem);
+            Assert.False(growth.IsGrowing);
+            return Assert.Single(growth.Pieces).Size.X;
+        }
+    }
+
+    [Fact]
+    public void ABoxAndTheSurfacesAreReplacedWhileSomethingGrowsOnABlock()
+    {
+        using var lab = CreateLab();
+        lab.Swap(Sized(1));
+        Load(lab, Growing);
+        var level = new LevelDocument();
+        var rock = StableId.None;
+        lab.Packet.GetSingleton<ILevelEditor>().Edit(level.OpenSession("a", LevelUserKind.Agent), "Grow", context =>
+        {
+            var block = context.Create("rock", "rock");
+            context.Set(block, new Pose(new Vector3(0, -1, 0), Quaternion.Identity));
+            context.Set(block, new SolidShape(Growth.BoxOf(new Piece(new PieceName("rock"), Pose.Identity, new Vector3(100, 3, 100), "", ""))));
+            rock = context.Document.IdOf(block);
+        });
+        lab.Packet.GetSingleton<IVirtualFileSystem>().Write("scripts/thing.script", """
+            {"fluint_script":1}
+            {"name":"seed","box":"grow-from-point","then":"piece"}
+            {"name":"own","box":"test-size"}
+            {"name":"on","box":"on-surface","from":{"at":"seed.place"}}
+            {"name":"piece","box":"make-block","from":{"at":"on.place","thick":"own"}}
+            """u8.ToArray());
+        Paint(40);
+        lab.Packet.GetSingleton<IGrower>().Update(level); // It has begun, and nobody waits for it.
+        lab.Swap(Sized(2));
+        Check(40, 2);
+        lab.Packet.GetSingleton<ISurfaces>(); // So that somebody has used the ones that go now.
+        Paint(3);
+        lab.Packet.GetSingleton<IGrower>().Update(level);
+        Load(lab, Growing, "2");
+        Check(43, 2);
+        Paint(2);
+        Check(45, 2);
+        Assert.DoesNotContain(lab.Swapper.CheckUnloads(), unload => !unload.Collected);
+
+        void Paint(int count)
+        {
+            var plan = lab.Packet.GetSingleton<IStrokes>().Plan(level, new Stroke(new Brush("scripts/thing.script", StrokeKind.Point, 1), [new Vector3(0, 2, 0), new Vector3(count - 1, 2, 0)]) { On = [rock] });
+            Assert.Equal(count, plan.Length);
+            lab.Packet.GetSingleton<ILevelEditor>().Edit(level.OpenSession("b", LevelUserKind.Agent), "Paint", context =>
+            {
+                foreach (var one in plan)
+                {
+                    var thing = context.Create(null, "thing");
+                    context.Set(thing, one.Pose with { Position = one.Pose.Position + new Vector3(0, 0.25f, 0) });
+                    context.Set(thing, new Grown("scripts/thing.script", one.Seed, PropertyMap.Empty));
+                    context.Set(thing, one.On);
+                }
+            });
+        }
+
+        void Check(int count, float width)
+        {
+            var grower = lab.Packet.GetSingleton<IGrower>();
+            do
+            {
+                grower.Update(level);
+                Assert.True(grower.Wait(level, Patient.Limit));
+            } while (grower.Update(level));
+
+            var things = level.Objects().Where(level.Registry.Has<Grown>).Select(entity => level.Growths.Of(level.IdOf(entity))).ToList();
+            Assert.Equal(count, things.Count);
+            Assert.All(things, growth => Assert.Null(growth.Problem));
+            Assert.All(things, growth => Assert.Equal((width, -0.25f), (Assert.Single(growth.Pieces).Size.X, growth.Pieces[0].Pose.Position.Y)));
+        }
+    }
+
+    private static string Sized(int size)
+    {
+        return $$"""
+                 public sealed class Own : Fluint.Layer.Scripts.IScriptBoxes
+                 {
+                     [Fluint.Layer.Scripts.ScriptBox("test-size", "Gives a size of {{size}}.")]
+                     public static double Size() => {{size}};
+                 }
+                 """;
+    }
+}

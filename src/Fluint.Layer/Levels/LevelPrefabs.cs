@@ -86,8 +86,8 @@ public sealed class LevelPrefabs
         if (document.Registry.TryGet<Grown>(copy, out var grown))
         {
             return new LevelEditException("inside_living", part != null
-                    ? $"\"{part}\" is a piece of {name}, which has grown from \"{grown.Flow}\". It cannot be used by itself."
-                    : $"{name} has grown from \"{grown.Flow}\", so its pieces are no objects that this could work on.",
+                    ? $"\"{part}\" is a piece of {name}, which has grown from \"{grown.Script}\". It cannot be used by itself."
+                    : $"{name} has grown from \"{grown.Script}\", so its pieces are no objects that this could work on.",
                 $"Use change_piece to change one piece and set_growth to grow {name} differently. make_plain turns it into normal objects.");
         }
 

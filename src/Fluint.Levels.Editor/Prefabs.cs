@@ -409,7 +409,7 @@ public sealed class Prefabs(IVirtualFileSystem? project = null, IGrower? grower 
         {
             var (id, weight) = (document.IdOf(row.Entity), document.Growths.WeightOf(document.IdOf(row.Entity), contents));
             total += weight;
-            copies.Add((id, row.Item1.Flow, weight));
+            copies.Add((id, row.Item1.Script, weight));
         }
 
         if (total <= MostInLevel)

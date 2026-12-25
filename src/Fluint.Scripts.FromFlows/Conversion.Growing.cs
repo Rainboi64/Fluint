@@ -181,8 +181,8 @@ internal sealed partial class Conversion
         var name = NameOf(box, "name", "spot");
         var every = Number(box, "every", 1);
         var scattered = part.Calculate($"{box.Name} places", "points-in-area", ("points", from.Points), ("every", every), ("chance", Number(box, "chance", 1)), ("turn", Truth(IsSet(box, "turn", true))));
-        var loop = part.Act(box.Name, "for-each", ("list", Value.Of(scattered, "places")));
-        part.Put(loop, "called", Value.Of(part.Calculate("its square", "item", ("list", Value.Of(scattered, "names")), ("number", Value.Of(loop, "number")), ("otherwise", Value.Of("")))));
+        var loop = part.Act(box.Name, "for-each", ("list", Value.Of(scattered)));
+        part.Put(loop, "called", Value.Of(part.Calculate("its square", "square-name", ("place", Value.Of(loop, "item")), ("every", every))));
         part.Loop(loop, () =>
         {
             var ground = part.Calculate("on the ground", "on-surface", ("at", Value.Of(loop, "item")), ("turn", Truth(false)), ("upright", Truth(true)));

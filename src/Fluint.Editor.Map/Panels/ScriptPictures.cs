@@ -1,5 +1,5 @@
 //
-// FlowPictures.cs
+// ScriptPictures.cs
 //
 // Copyright (C) 2026 Yaman Alhalabi
 //
@@ -8,27 +8,24 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using Fluint.Layer.Flows;
 using Fluint.Layer.Levels;
 using Fluint.Layer.Mathematics;
+using Fluint.Layer.Scripts;
 using Fluint.Layer.UI;
 using Fluint.Layer.UI.Panels;
 using Fluint.Layer.VirtualFileSystem;
 
 namespace Fluint.Editor.Map.Panels;
 
-/// <summary>Small drawings of the flows in a project: their boxes where they are, and the wires between them. For the main thread.</summary>
-internal sealed class FlowPictures(IFlowFormat format, IVirtualFileSystem project)
+/// <summary>Small drawings of the scripts in a project: their boxes where they are, without those in functions, and the wires between them. For the main thread.</summary>
+internal sealed class ScriptPictures(IScriptFormat format, IVirtualFileSystem project)
 {
-    // Drawn by hand or by an agent, a flow has a few thousand letters. A larger one would stop the frame it is read in.
+    // Drawn by hand or by an agent, a script has some thousand letters. A larger one would stop the frame it is read in.
     private const long LargestFile = 1_000_000;
 
     private const int Most = 500;
 
-    // Where the boxes are is what one looks for. What is in them cannot be seen at this size.
-    private readonly Dictionary<string, FlowNodeInfo> _noNodes = [];
-
-    private readonly Dictionary<string, (DateTime? Changed, FlowSketch? Drawing)> _known = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (DateTime? Changed, ScriptSketch? Drawing)> _known = new(StringComparer.Ordinal);
     private bool _hasRead;
 
     /// <summary>Once per frame, before the first <see cref="Of" />.</summary>
@@ -41,10 +38,10 @@ internal sealed class FlowPictures(IFlowFormat format, IVirtualFileSystem projec
         }
     }
 
-    /// <summary>The drawing of a flow, or null when there is none yet or the file cannot be read. One file is read per frame.</summary>
-    public FlowSketch? Of(FileEntry file)
+    /// <summary>The drawing of a script, or null when there is none yet or the file cannot be read. One file is read per frame.</summary>
+    public ScriptSketch? Of(FileEntry file)
     {
-        if (file.Size > LargestFile || !FlowFiles.IsFlow(file.Path))
+        if (file.Size > LargestFile || !ScriptFiles.IsScript(file.Path))
         {
             return null;
         }
@@ -59,12 +56,13 @@ internal sealed class FlowPictures(IFlowFormat format, IVirtualFileSystem projec
         return entry.Drawing;
     }
 
-    private FlowSketch? Read(string path)
+    private ScriptSketch? Read(string path)
     {
         try
         {
-            var flow = format.Read(path, project.Read(path));
-            return flow.Boxes.IsEmpty ? null : new FlowSketch(FlowLayout.Places(flow, _noNodes), flow);
+            // One that was written by hand can have no places yet. Then all boxes are on top of each other.
+            var boxes = format.Read(path, project.Read(path)).Boxes.Where(box => box.In.Length == 0).ToList();
+            return boxes.Count == 0 || (boxes.Count > 1 && boxes.TrueForAll(box => box.Position == boxes[0].Position)) ? null : new ScriptSketch(boxes);
         }
         catch (Exception exception) when (exception is LevelEditException or IOException or UnauthorizedAccessException)
         {
@@ -74,11 +72,11 @@ internal sealed class FlowPictures(IFlowFormat format, IVirtualFileSystem projec
     }
 }
 
-/// <summary>The boxes and wires of a flow without anything that can be read.</summary>
-internal sealed class FlowSketch
+/// <summary>The boxes and wires of a script without anything that can be read.</summary>
+internal sealed class ScriptSketch
 {
-    // In the units of the flow. A real box is flatter than this, but then it would be a line on a tile.
-    private static readonly Vector2 Box = new(FlowBoxShape.Width, 80);
+    // In the units of the drawing. A real box is flatter than this, but then it would be a line on a tile.
+    private static readonly Vector2 Box = new(110, 70);
 
     // One box alone would fill the tile.
     private const float MostScale = 0.13f;
@@ -88,11 +86,13 @@ internal sealed class FlowSketch
     private readonly Vector2 _low;
     private readonly Vector2 _high;
 
-    public FlowSketch(IReadOnlyDictionary<string, Vector2> places, FlowDocument flow)
+    public ScriptSketch(IReadOnlyList<ScriptBox> boxes)
     {
-        _boxes = [.. flow.Boxes.Select(box => places[box.Name])];
-        _wires = [.. flow.Boxes.SelectMany(box => box.Wires.Where(wire => places.ContainsKey(wire.To))
-            .Select(wire => (places[box.Name] + new Vector2(Box.X, Box.Y / 2), places[wire.To] + new Vector2(0, Box.Y / 2)))).Distinct()];
+        var places = boxes.ToDictionary(box => box.Name, box => box.Position);
+        _boxes = [.. places.Values];
+        _wires = [.. boxes.SelectMany(box => box.Then.Select(step => (From: box.Name, To: step.Box)).Concat(box.From.Select(wire => (From: wire.Box, To: box.Name))))
+            .Where(wire => places.ContainsKey(wire.From) && places.ContainsKey(wire.To))
+            .Select(wire => (places[wire.From] + new Vector2(Box.X, Box.Y / 2), places[wire.To] + new Vector2(0, Box.Y / 2))).Distinct()];
         _low = _boxes.Aggregate(Vector2.Min);
         _high = _boxes.Aggregate(Vector2.Max) + Box;
     }

@@ -125,7 +125,7 @@ public enum LevelObjectKind
     /// <summary>It has none of the components that would say, for example because they were removed by hand.</summary>
     Other,
 
-    /// <summary>Something that a flow has grown. See <see cref="Grown" />.</summary>
+    /// <summary>Something that a script has grown. See <see cref="Grown" />.</summary>
     Living,
 
     /// <summary>A piece of a living object that somebody has changed by hand. See <see cref="ByHand" />.</summary>

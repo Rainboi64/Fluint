@@ -71,8 +71,8 @@ public sealed class Places : IScriptBoxes
         return (Pose.At(new Vector3((min.X + max.X) / 2, min.Y, (min.Z + max.Z) / 2)), max.X - min.X, max.Y - min.Y, max.Z - min.Z);
     }
 
-    [ScriptBox("points-in-area", "Places that lie scattered in an area, one in every square of a grid. When the corners change, those that are still inside stay where they are.")]
-    public static (ScriptList<Pose> Places, ScriptList<string> Names) InArea(IScript script, ScriptDice dice, [Value("The corners of the area.")] ScriptList<Pose> points,
+    [ScriptBox("points-in-area", "Places that lie scattered in an area, one in every square of a grid. When the corners change, those that are still inside stay where they are.", Output = "places")]
+    public static ScriptList<Pose> InArea(IScript script, ScriptDice dice, [Value("The corners of the area.")] ScriptList<Pose> points,
         [Value("How large a square is, in metres.", Min = 0.01, Unit = "m")] double every = 1, [Value("0 puts them in straight rows, 1 anywhere in their square.", Min = 0, Max = 1)] double chance = 1,
         [Value("Whether each looks somewhere else.")] bool turn = true)
     {
@@ -81,7 +81,7 @@ public sealed class Places : IScriptBoxes
         var (north, south) = (Math.Floor((middle.Position.Z - deep / 2) / every) + 0.0, Math.Floor((middle.Position.Z + deep / 2) / every));
         if (points.Count < 3)
         {
-            return (ScriptList<Pose>.Empty, ScriptList<string>.Empty);
+            return ScriptList<Pose>.Empty;
         }
 
         if (!((east - west + 1) * (south - north + 1) <= MostPoints))
@@ -89,25 +89,34 @@ public sealed class Places : IScriptBoxes
             throw new FlowException("", string.Create(CultureInfo.InvariantCulture, $"The area is too large for something every {every} m."), "Put them farther apart.");
         }
 
-        var (places, names) = (new List<Pose>(), new List<string>());
+        var places = new List<Pose>();
         for (var z = north; z <= south; z++)
         {
             script.Stopping.ThrowIfCancellationRequested();
             for (var x = west; x <= east; x++)
             {
                 // Chance comes from the square and not from how many came before.
-                var name = string.Create(CultureInfo.InvariantCulture, $"{x},{z}");
-                var own = new ScriptDice(FlowDice.Mix(dice.Seed, name));
+                var own = new ScriptDice(FlowDice.Mix(dice.Seed, SquareName(x, z)));
                 var (ax, az) = ((x + 0.5 + (own.Fraction() - 0.5) * chance) * every, (z + 0.5 + (own.Fraction(1) - 0.5) * chance) * every);
                 if (Contains(points, ax, az))
                 {
                     places.Add(new Pose(new Vector3((float)ax, (float)HeightAt(points, ax, az), (float)az), turn ? Pose.About(LevelAxis.Y, own.Fraction(2) * 360) : Quaternion.Identity));
-                    names.Add(name);
                 }
             }
         }
 
-        return (new ScriptList<Pose>([.. places]), new ScriptList<string>([.. names]));
+        return new ScriptList<Pose>([.. places]);
+    }
+
+    [ScriptBox("square-name", "What the square of a grid is called that a place is in, such as \"3,-2\". It stays the same as long as something is in that square, so it is a good name for a round.", Output = "name")]
+    public static string SquareOf([Value("What is in it.")] Pose place, [Value("How large a square is, in metres. The same as for the box that made the places.", Min = 0.01, Unit = "m")] double every = 1)
+    {
+        return SquareName(Math.Floor(place.Position.X / every) + 0.0, Math.Floor(place.Position.Z / every) + 0.0);
+    }
+
+    private static string SquareName(double x, double z)
+    {
+        return string.Create(CultureInfo.InvariantCulture, $"{x},{z}");
     }
 
     [ScriptBox("points-along", "Places along a line, all equally far from each other. They look along it.", Output = "places")]

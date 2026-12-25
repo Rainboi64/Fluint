@@ -1,6 +1,6 @@
 {"fluint_script":1,"about":"A tree: a trunk, branches that split and get thinner, and leaves on the last ones. Copy it and change what you like."}
 {"variable":"Bark","type":"text","default":"wood","setting":true,"about":"The material of the wood."}
-{"variable":"Branches","type":"whole","default":3,"setting":true,"min":0,"max":10,"about":"How many grow from each branch."}
+{"variable":"Branches","type":"whole","default":3,"setting":true,"min":0,"max":100,"about":"How many grow from each branch."}
 {"variable":"Height","type":"number","default":6,"setting":true,"min":0.1,"max":100,"about":"About how high it becomes, in metres."}
 {"variable":"Leaf","type":"text","default":"leaves","setting":true,"about":"The material of the leaves."}
 {"variable":"Lean","type":"number","default":38,"setting":true,"min":0,"max":180,"about":"How far branches lean away, in degrees."}

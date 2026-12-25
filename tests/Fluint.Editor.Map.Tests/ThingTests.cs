@@ -51,7 +51,7 @@ public sealed class ThingTests : IDisposable
         var entity = Level.Registry.Create();
         Level.Registry.Set(entity, new ObjectName($"thing {Level.Registry.EntityCount}"));
         Level.Registry.Set(entity, pose);
-        Level.Registry.Set(entity, new Grown("flows/x.flow", 0, PropertyMap.Empty));
+        Level.Registry.Set(entity, new Grown("scripts/x.script", 0, PropertyMap.Empty));
         Level.Registry.Set(entity, GrownFrom.Point);
         Level.Growths.Set(Level.IdOf(entity), growth);
         return entity;
@@ -280,7 +280,7 @@ public sealed class ThingTests : IDisposable
             var form = Form(1, 50);
             var entity = level.Registry.Create();
             level.Registry.Set(entity, Pose.Identity);
-            level.Registry.Set(entity, new Grown("flows/x.flow", 0, PropertyMap.Empty));
+            level.Registry.Set(entity, new Grown("scripts/x.script", 0, PropertyMap.Empty));
             level.Growths.Set(level.IdOf(entity), form);
             _scene.Update(level);
             renderer.Update(_scene, new Palette(new ThemeValues()), [level.IdOf(entity)], [], StableId.None);
