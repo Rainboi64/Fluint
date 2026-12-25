@@ -70,6 +70,12 @@ internal static class Program
             return 0;
         }
 
+        if (args.Contains("--ground"))
+        {
+            GroundTimes.Run(backend, Number("--ground", 1000));
+            return 0;
+        }
+
         if (args.Contains("--scripts"))
         {
             ScriptTimes.Run(backend, Number("--objects", 1000), Number("--copies", 100), Text("--samples") ?? Path.Combine("samples", "scripts"));
