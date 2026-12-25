@@ -125,10 +125,11 @@ internal sealed class ScriptGraphs(ILocalizationManager? texts)
             });
         }
 
+        var hasInside = box.Kind.StartsWith(ScriptKinds.Call, StringComparison.Ordinal) || ScriptFiles.IsFunctionElsewhere(box.Kind, out _, out _);
         var title = ScriptWords.TitleOf(texts, box.Kind, pins.Title);
         return new NodeBox(box.Name, box.Kind == ScriptKinds.Function ? box.In : title, box.Position)
         {
-            Look = isGet ? NodeLook.Pill : pins.Begins ? NodeLook.Start : pins.Acts || known == null ? NodeLook.Plain : NodeLook.Quiet, Inputs = inputs.ToImmutable(), Outputs = Outputs(pins, isGet),
+            Look = isGet ? NodeLook.Pill : pins.Begins || hasInside ? NodeLook.Start : pins.Acts || known == null ? NodeLook.Plain : NodeLook.Quiet, Inputs = inputs.ToImmutable(), Outputs = Outputs(pins, isGet),
             Hint = $"{box.Name}\n{(pins.About.Length > 0 ? pins.About : ScriptWords.AboutOf(texts, script, box.Kind))}".TrimEnd()
         };
     }

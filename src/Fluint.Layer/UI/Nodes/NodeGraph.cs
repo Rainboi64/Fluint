@@ -62,7 +62,7 @@ public enum NodeLook
     /// <summary>One that does something.</summary>
     Plain,
 
-    /// <summary>Where something begins: its title is on the main colour.</summary>
+    /// <summary>Where something begins, or one with an inside of its own: its title is on the main colour.</summary>
     Start,
 
     /// <summary>One that only works something out.</summary>

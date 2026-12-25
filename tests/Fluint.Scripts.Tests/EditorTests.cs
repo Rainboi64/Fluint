@@ -73,6 +73,9 @@ public sealed class EditorTests(Xunit.Abstractions.ITestOutputHelper output) : I
         Assert.Empty(drawing.Problems);
         var graph = Editor.Graph(drawing, function);
         Assert.Same(graph, Editor.Graph(Editor.Look(Test), function));
+        var calls = drawing.Script.Boxes.Where(box => box.In == function && box.Kind.StartsWith(ScriptKinds.Call, StringComparison.Ordinal)).Select(box => box.Name).ToHashSet();
+        Assert.Equal(sample == "tree", calls.Count > 0);
+        Assert.All(graph.Boxes.Where(box => calls.Contains(box.Id)), box => Assert.Equal(NodeLook.Start, box.Look));
         var boxes = graph.Boxes.ToDictionary(box => box.Id);
         Assert.Equal(drawing.Script.Boxes.Where(box => box.In == function).Sum(box => box.From.Length + box.Then.Length), graph.Wires.Length);
         Assert.All(graph.Wires, wire =>
