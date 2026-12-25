@@ -12,7 +12,7 @@ using Fluint.Layer.Machines;
 
 namespace Fluint.Editor.Map.Speed;
 
-/// <summary>Times each step of a level that runs, without drawing it: a line for each second of its own clock.</summary>
+/// <summary>Times each step of a level that runs, without drawing it: a line for each second of its own clock. It runs once before, because .NET is still translating then.</summary>
 internal static class StepTimes
 {
     public static void Run(string backend, string operations, string name, int seconds)
@@ -26,6 +26,9 @@ internal static class StepTimes
                           + ", debug build"
 #endif
         );
+        runner.RunTo(lab.Document, seconds);
+        runner.Stop(lab.Document);
+        runner.RunTo(lab.Document, 0);
         var (step, all) = (0, new List<double>());
         for (var second = 1; second <= seconds; second++)
         {
