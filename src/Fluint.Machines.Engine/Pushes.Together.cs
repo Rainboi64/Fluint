@@ -6,6 +6,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Fluint.Layer.Machines;
 
 namespace Fluint.Machines.Engine;
@@ -35,6 +36,10 @@ internal sealed partial class Pushes
     private double[] _all = [], _start = [], _pushes = [], _best = [], _careful = [];
     private sbyte[] _places = [];
 
+    // The numbers of _all column after column, and what the pushes make of them.
+    private double[] _turned = [], _speeds = [];
+    private readonly List<int> _held = [];
+
     private static bool IsFree(IReadOnlyList<Dynamics> machines)
     {
         foreach (var machine in machines)
@@ -48,7 +53,8 @@ internal sealed partial class Pushes
         return false;
     }
 
-    /// <summary>Solves all rows, and returns whether it could. If not, nothing has changed.</summary>
+    /// <summary>Solves all rows, and returns whether it could. If not, the pushes are the nearest it has found, from where <see cref="Solve(ReadOnlySpan{TouchingThing}, long)" /> can go on.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private bool SolveTogether(ReadOnlySpan<TouchingThing> things)
     {
         var size = _count;
@@ -59,8 +65,10 @@ internal sealed partial class Pushes
 
         if (_start.Length < size)
         {
-            (_all, _start, _places) = (new double[size * size * 4], new double[size * 2], new sbyte[size * 2]);
-            (_pushes, _best, _careful) = (new double[size * 2], new double[size * 2], new double[size * 2]);
+            var room = RoomFor(size);
+            (_all, _start, _places) = (new double[room * room], new double[room], new sbyte[room]);
+            (_turned, _speeds) = (new double[room * room], new double[room]);
+            (_pushes, _best, _careful) = (new double[room], new double[room], new double[room]);
         }
 
         var all = _all.AsSpan(0, size * size);
@@ -70,8 +78,10 @@ internal sealed partial class Pushes
             var speed = Missing(row);
             for (var j = 0; j < size; j++)
             {
-                all[i * size + j] = row.Ease > 0 && _rows[j].Ease > 0 ? Between(row, _rows[j], things) : 0;
-                speed -= all[i * size + j] * _rows[j].Push;
+                ref var known = ref _between[i * size + j];
+                known = row.Ease > 0 && _rows[j].Ease > 0 ? Between(row, _rows[j], things) : 0;
+                all[i * size + j] = known;
+                speed -= known * _rows[j].Push;
             }
 
             _start[i] = speed - row.Soft * row.Push;
@@ -79,11 +89,15 @@ internal sealed partial class Pushes
             all[i * size + i] += row.Soft + row.Ease * (row is { Kind: BrakeKind, Joint: not null } ? BrakeGives : Gives);
         }
 
-        if (!Find(all, size))
+        for (var i = 0; i < size; i++)
         {
-            return false;
+            for (var j = 0; j < size; j++)
+            {
+                _turned[j * size + i] = all[i * size + j];
+            }
         }
 
+        var isSolved = Find(all, size);
         for (var i = 0; i < size; i++)
         {
             ref var row = ref _rows[i];
@@ -94,7 +108,7 @@ internal sealed partial class Pushes
             }
         }
 
-        return true;
+        return isSolved;
     }
 
     // Finds _pushes. Sorting can go in circles, or jump away from what was nearly right: where many points share a weight, a tiny change of one means a big one of another.
@@ -168,11 +182,13 @@ internal sealed partial class Pushes
             if (more > 0)
             {
                 all[i * size + i] += way * more;
+                _turned[i * size + i] = all[i * size + i];
                 _start[i] -= way * more * _careful[i];
             }
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void Sweep(ReadOnlySpan<double> all, int size)
     {
         for (var i = 0; i < size; i++)
@@ -205,8 +221,20 @@ internal sealed partial class Pushes
     }
 
     // Which rows are at a limit: -1 at the least, 1 at the most, 0 at none. Returns how far the worst one is from where it should be, as a speed.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private double Sort(ReadOnlySpan<double> all, int size)
     {
+        // As in SpeedOf and in the same order, but for all rows at once.
+        var speeds = _speeds.AsSpan(0, size);
+        _start.AsSpan(0, size).CopyTo(speeds);
+        for (var i = 0; i < size; i++)
+        {
+            if (_pushes[i] != 0)
+            {
+                LeastSquares.Subtract(-_pushes[i], _turned.AsSpan(i * size, size), speeds);
+            }
+        }
+
         var most = 0.0;
         for (var i = 0; i < size; i++)
         {
@@ -217,7 +245,7 @@ internal sealed partial class Pushes
                 continue;
             }
 
-            var speed = SpeedOf(all, i, size);
+            var speed = speeds[i];
             var (low, high) = LimitsOf(row);
             var ease = all[i * size + i];
             var wanted = _pushes[i] - speed / ease;
@@ -231,9 +259,11 @@ internal sealed partial class Pushes
     }
 
     // The pushes with which all that are at no limit are as fast as they should be, while the others stay at theirs. Friction at its limit follows the push of its contact.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void SolveOpen(ReadOnlySpan<double> all, int size)
     {
         _free.Clear();
+        _held.Clear();
         for (var i = 0; i < size; i++)
         {
             ref readonly var row = ref _rows[i];
@@ -244,13 +274,26 @@ internal sealed partial class Pushes
             else if (_places[i] != 2)
             {
                 _pushes[i] = row.Normal >= 0 ? 0 : _places[i] < 0 ? row.Low : row.High;
+                if (_pushes[i] != 0)
+                {
+                    _held.Add(i);
+                }
             }
         }
 
         var open = _free.Count;
         if (_right.Length < open)
         {
-            (_table, _right) = (new double[open * 2 * (open * 2)], new double[open * 2]);
+            var room = RoomFor(open);
+            (_table, _right) = (new double[room * room], new double[room]);
+        }
+
+        _columns = _columns.Length >= open ? _columns : new (int, double, double)[open * 2];
+        var columns = _columns.AsSpan(0, open);
+        for (var j = 0; j < open; j++)
+        {
+            var other = _free[j];
+            columns[j] = _rows[other].IsContact ? (other, Slides(other + 1), Slides(other + 2)) : (other, 0, 0);
         }
 
         var table = _table.AsSpan(0, open * open);
@@ -259,26 +302,20 @@ internal sealed partial class Pushes
         {
             var line = all.Slice(_free[i] * size, size);
             var sum = -_start[_free[i]];
-            for (var j = 0; j < size; j++)
+            foreach (var j in _held)
             {
-                sum -= _places[j] != 0 && _rows[j].Normal < 0 ? line[j] * _pushes[j] : 0;
+                sum -= line[j] * _pushes[j];
             }
 
             right[i] = sum;
             for (var j = 0; j < open; j++)
             {
-                var other = _free[j];
-                var number = line[other];
-                for (var k = 1; k <= 2 && _rows[other].IsContact; k++)
-                {
-                    number += _places[other + k] is -1 or 1 ? line[other + k] * _places[other + k] * _rows[other + k].Grip : 0;
-                }
-
-                table[i * open + j] = number;
+                var (other, first, second) = columns[j];
+                table[i * open + j] = first == 0 && second == 0 ? line[other] : line[other] + line[other + 1] * first + line[other + 2] * second;
             }
         }
 
-        Eliminate(table, right, open);
+        Elimination.Solve(table, right, open);
         for (var i = 0; i < open; i++)
         {
             _pushes[_free[i]] = right[i];
@@ -292,56 +329,12 @@ internal sealed partial class Pushes
                 _pushes[i] = _places[i] * row.Grip * Math.Max(0, _pushes[row.Normal]);
             }
         }
-    }
 
-    // Gaussian elimination with pivoting. The answer is in the right side afterwards.
-    private static void Eliminate(Span<double> table, Span<double> right, int size)
-    {
-        for (var k = 0; k < size; k++)
+        return;
+
+        double Slides(int row)
         {
-            var best = k;
-            for (var i = k + 1; i < size; i++)
-            {
-                best = Math.Abs(table[i * size + k]) > Math.Abs(table[best * size + k]) ? i : best;
-            }
-
-            if (best != k)
-            {
-                for (var j = k; j < size; j++)
-                {
-                    (table[k * size + j], table[best * size + j]) = (table[best * size + j], table[k * size + j]);
-                }
-
-                (right[k], right[best]) = (right[best], right[k]);
-            }
-
-            var upper = table.Slice(k * size, size);
-            for (var i = k + 1; i < size && upper[k] != 0; i++)
-            {
-                var lower = table.Slice(i * size, size);
-                var factor = lower[k] / upper[k];
-                if (factor != 0)
-                {
-                    for (var j = k + 1; j < size; j++)
-                    {
-                        lower[j] -= factor * upper[j];
-                    }
-
-                    right[i] -= factor * right[k];
-                }
-            }
-        }
-
-        for (var i = size - 1; i >= 0; i--)
-        {
-            var sum = right[i];
-            for (var j = i + 1; j < size; j++)
-            {
-                sum -= table[i * size + j] * right[j];
-            }
-
-            var answer = table[i * size + i] != 0 ? sum / table[i * size + i] : 0;
-            right[i] = double.IsFinite(answer) ? answer : 0;
+            return _places[row] is -1 or 1 ? _places[row] * _rows[row].Grip : 0;
         }
     }
 }
