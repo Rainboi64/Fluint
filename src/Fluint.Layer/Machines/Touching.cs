@@ -42,11 +42,53 @@ public struct TouchingThing
     public Double3 SpeedBefore, TurningBefore;
 }
 
-/// <summary>A point in which a loose thing touches something, or soon will.</summary>
+/// <summary>A round part of a machine, such as a wheel. It rolls on the circle through its corners and not on them.</summary>
+/// <param name="Middle">On its axis, where the part is at rest.</param>
+/// <param name="Axis">With length 1, where the part is at rest.</param>
+/// <param name="Radius">In metres. 0 when it is not round.</param>
+public readonly record struct RoundShape(Double3 Middle, Double3 Axis, double Radius)
+{
+    // Looked at more from the side than this, it is its flat end that touches.
+    private const double LeastAcross = 0.3;
+
+    /// <summary>The place on its surface that is farthest in a direction.</summary>
+    /// <param name="motion">From where the part is at rest to where it is now.</param>
+    /// <param name="near">A point of the part at rest. The place is as far along the axis as this.</param>
+    /// <param name="direction">With length 1, in the world.</param>
+    public Double3 Toward(in RigidMotion motion, Double3 near, Double3 direction)
+    {
+        var axis = motion.Turned(Axis);
+        var across = direction - axis * Double3.Dot(direction, axis);
+        var length = across.Length;
+        return length < LeastAcross ? motion.Moved(near) : motion.Moved(Middle + Axis * Double3.Dot(near - Middle, Axis)) + across * (Radius / length);
+    }
+
+    /// <summary>The place on its surface that is nearest to a corner beside it, and the direction from the corner to it.</summary>
+    /// <param name="motion">From where the part is at rest to where it is now.</param>
+    /// <param name="corner">In the world.</param>
+    public (Double3 At, Double3 Normal) Over(in RigidMotion motion, Double3 corner)
+    {
+        var (axis, middle) = (motion.Turned(Axis), motion.Moved(Middle));
+        var foot = middle + axis * Double3.Dot(corner - middle, axis);
+        var normal = (foot - corner).Normalized();
+        return (foot - normal * Radius, normal);
+    }
+}
+
+/// <summary>A point in which a loose thing, or a part of a machine that is free, touches something, or soon will.</summary>
 public struct TouchingPoint
 {
-    /// <summary>Its number in <see cref="Touching.Things" />.</summary>
+    /// <summary>Its number in <see cref="Touching.Things" />, or -1 when it is a part of a machine: <see cref="Own" />.</summary>
     public int Thing;
+
+    /// <summary>The part of a free machine that touches something, instead of a thing. It must be null when there is a <see cref="Thing" />.</summary>
+    public MovingPart? Own;
+
+    /// <summary>Where <see cref="Own" /> is round there. Then the place where it touches does not turn with it.</summary>
+    public RoundShape Round;
+
+    /// <summary>For something round: it touches an edge or a corner and not a side, so the direction of the push changes while it goes over it.</summary>
+    public bool IsEdge;
 
     /// <summary>The number of another loose thing that it touches, or -1.</summary>
     public int Other;

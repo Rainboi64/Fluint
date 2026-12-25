@@ -38,6 +38,7 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
     private const double Part = LevelMotion.TimeStep / LevelMotion.PartsOfStep;
 
     private readonly List<MovingPart?> _partOf = [];
+    private readonly Dictionary<int, IReadOnlyList<RoundForm>> _roundOf = [];
     private readonly Dictionary<int, ConstraintHandle> _touched = [];
     private readonly HashSet<int> _together = [];
     private readonly List<(int A, int B)> _neighbours = [];
@@ -60,12 +61,23 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
         public (ulong Pair, int Feature) Key;
         public BodyHandle Thing;
         public CollidableReference Other;
+
+        /// <summary>The part of a free machine that touches something, instead of a thing.</summary>
+        public MovingPart? Own;
+
+        /// <summary>What is round there: the own part, or that of the machine that a thing touches.</summary>
+        public RoundShape Round;
+
+        public bool IsEdge;
         public Double3 At, Normal;
         public double Gap, Friction, Bounciness;
 
         // The same point as each side sees it, to know how far they have come since then.
         public Vector3 OnThing, OnOther;
         public Double3 OnPart;
+
+        /// <summary>The place on <see cref="Own" /> as it is at rest.</summary>
+        public Double3 OnOwn;
     }
 
     /// <summary>Why the machines cannot go on, or null.</summary>
@@ -82,8 +94,16 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
         simulation.Solver.SubstepEnded += Exchange;
     }
 
-    public void Add(BodyHandle handle, MovingPart part)
+    /// <param name="handle">The body.</param>
+    /// <param name="part">What it is.</param>
+    /// <param name="rounds">What of it is round, where it is at rest.</param>
+    public void Add(BodyHandle handle, MovingPart part, IReadOnlyList<RoundForm> rounds)
     {
+        if (rounds.Count > 0)
+        {
+            _roundOf[handle.Value] = rounds;
+        }
+
         while (_partOf.Count <= handle.Value)
         {
             _partOf.Add(null);
@@ -102,6 +122,7 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
 
         _together.Remove(handle.Value);
         _pushed.Remove(handle.Value);
+        _roundOf.Remove(handle.Value);
         if (handle.Value < _partOf.Count)
         {
             _partOf[handle.Value] = null;
@@ -110,7 +131,25 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
 
     private MovingPart? HeavyPart(CollidableReference one)
     {
-        return one.Mobility == CollidableMobility.Kinematic && one.BodyHandle.Value < _partOf.Count && _partOf[one.BodyHandle.Value] is { FeelsWeight: true } part ? part : null;
+        return one.Mobility == CollidableMobility.Kinematic && one.BodyHandle.Value < _partOf.Count && _partOf[one.BodyHandle.Value] is { FeelsWeight: true, IsAsleep: false } part ? part : null;
+    }
+
+    private MovingPart? FreePart(CollidableReference one)
+    {
+        return HeavyPart(one) is { IsFree: true } part ? part : null;
+    }
+
+    /// <summary>Whether two that the library does not move itself can touch: something that belongs to a free machine and something that does not belong to the same.</summary>
+    public bool CanTouch(CollidableReference a, CollidableReference b)
+    {
+        var (one, other) = (FreePart(a), FreePart(b));
+        return (one != null || other != null) && (HeavyPart(a) ?? PartOf(a)) is var first && (HeavyPart(b) ?? PartOf(b)) is var second && (first == null || second == null || first.Machine != second.Machine);
+    }
+
+    /// <summary>The part of a machine that a body is, or null.</summary>
+    public MovingPart? PartOf(CollidableReference one)
+    {
+        return one.Mobility == CollidableMobility.Kinematic && one.BodyHandle.Value < _partOf.Count ? _partOf[one.BodyHandle.Value] : null;
     }
 
     /// <summary>Whether a thing touches a machine, or something else that does.</summary>
@@ -161,6 +200,12 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
             return;
         }
 
+        if (pair.A.Mobility != CollidableMobility.Dynamic && pair.B.Mobility != CollidableMobility.Dynamic)
+        {
+            MeetOwn(pair, ref manifold, friction, bounciness);
+            return;
+        }
+
         var isFirst = pair.A.Mobility == CollidableMobility.Dynamic;
         var (thing, other) = isFirst ? (pair.A, pair.B) : (pair.B, pair.A);
         var from = PoseOf(pair.A).Position;
@@ -174,9 +219,58 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
                 Key = (((ulong)pair.A.Packed << 32) | pair.B.Packed, feature), Thing = thing.BodyHandle, Other = other, At = at.ToDouble(), Normal = (isFirst ? normal : -normal).ToDouble().Normalized(),
                 Gap = -depth, Friction = friction, Bounciness = bounciness,
                 OnThing = Vector3.Transform(at - own.Position, Quaternion.Conjugate(own.Orientation)), OnOther = Vector3.Transform(at - others.Position, Quaternion.Conjugate(others.Orientation)),
-                OnPart = HeavyPart(other) is { } part ? part.Before.Back(at.ToDouble()) : default
+                OnPart = HeavyPart(other) is { } part ? part.Before.Back(at.ToDouble()) : default, Round = HeavyPart(other) is { } round ? RoundAt(other, round.Before.Back(at.ToDouble()), depth) : default
             });
         }
+    }
+
+    // A part of a free machine and something that no library has to move.
+    private void MeetOwn<TManifold>(CollidablePair pair, ref TManifold manifold, float friction, float bounciness) where TManifold : unmanaged, IContactManifold<TManifold>
+    {
+        var isFirst = FreePart(pair.A) != null;
+        var (own, other) = isFirst ? (pair.A, pair.B) : (pair.B, pair.A);
+        var part = FreePart(own)!;
+        var from = PoseOf(pair.A).Position;
+        for (var i = 0; i < manifold.Count; i++)
+        {
+            manifold.GetContact(i, out var offset, out var direction, out var depth, out var feature);
+            var normal = (isFirst ? direction : -direction).ToDouble().Normalized();
+            // The library gives the place on the first of the two.
+            var at = (from + offset).ToDouble() - normal * (isFirst ? 0 : depth);
+            var round = RoundAt(own, part.Before.Back(at), depth);
+            var isEdge = round.Radius > 0 && !IsFlatAt(other, at - normal * -depth, normal);
+            var onOwn = part.Before.Back(at);
+            at = round.Radius > 0 ? round.Toward(part.Before, onOwn, -normal) : at;
+            var place = at + normal * depth;
+            _contacts.Add(new Contact
+            {
+                Key = (((ulong)pair.A.Packed << 32) | pair.B.Packed, feature), Own = part, Other = other, At = place, Normal = normal, Gap = -depth, Friction = friction, Bounciness = bounciness, Round = round,
+                IsEdge = isEdge, OnOwn = onOwn, OnPart = HeavyPart(other) is { } heavy ? heavy.Before.Back(place) : default
+            });
+        }
+    }
+
+    private RoundShape RoundAt(CollidableReference one, Double3 atRest, float depth)
+    {
+        const double nearly = 0.002;
+        if (_roundOf.TryGetValue(one.BodyHandle.Value, out var rounds))
+        {
+            foreach (var round in rounds)
+            {
+                if (round.IsOnRim(atRest, nearly + Math.Abs(depth)))
+                {
+                    return round.Shape;
+                }
+            }
+        }
+
+        return default;
+    }
+
+    private bool IsFlatAt(CollidableReference one, Double3 at, Double3 normal)
+    {
+        var shape = one.Mobility == CollidableMobility.Static ? _simulation.Statics[one.StaticHandle].Shape : _simulation.Bodies[one.BodyHandle].Collidable.Shape;
+        return Sides.IsFlatAt(_simulation.Shapes, shape, PoseOf(one), at.ToVector3().ToNumerics(), normal.ToVector3().ToNumerics());
     }
 
     private RigidPose PoseOf(CollidableReference one)
@@ -197,6 +291,11 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
         _numberOf.Clear();
         foreach (var contact in _contacts)
         {
+            if (contact.Own != null)
+            {
+                continue;
+            }
+
             Number(contact.Thing);
             if (contact.Other.Mobility == CollidableMobility.Dynamic)
             {
@@ -250,7 +349,7 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
         _together.Clear();
         foreach (var contact in _contacts)
         {
-            if (HeavyPart(contact.Other) != null)
+            if (contact.Own == null && HeavyPart(contact.Other) != null)
             {
                 _together.Add(contact.Thing.Value);
             }
@@ -353,7 +452,7 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
 
         foreach (ref var contact in CollectionsMarshal.AsSpan(_contacts))
         {
-            _touching.Points.Add(PointOf(contact, part));
+            _touching.Points.Add(contact.Own != null ? OwnPointOf(contact, part) : PointOf(contact, part));
         }
 
         var before = CollectionsMarshal.AsSpan(_touching.Things).ToArray();
@@ -379,6 +478,39 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
         }
     }
 
+    // Everything is known where it is at rest, so nothing adds up from one part of a step to the next.
+    private TouchingPoint OwnPointOf(in Contact contact, int part)
+    {
+        var motion = part == 0 ? contact.Own!.Before : contact.Own!.Motion;
+        var (other, speed, normal, heavy) = (contact.At, Double3.Zero, contact.Normal, HeavyPart(contact.Other));
+        if (heavy != null)
+        {
+            other = (part == 0 ? heavy.Before : heavy.Motion).Moved(contact.OnPart);
+        }
+        else if (contact.Other.Mobility != CollidableMobility.Static)
+        {
+            var body = _simulation.Bodies[contact.Other.BodyHandle];
+            speed = (body.Velocity.Linear + Vector3.Cross(body.Velocity.Angular, contact.At.ToVector3().ToNumerics() - body.Pose.Position)).ToDouble();
+            other += speed * (part * Part);
+        }
+
+        Double3 at;
+        if (contact.IsEdge)
+        {
+            (at, normal) = contact.Round.Over(motion, other);
+        }
+        else
+        {
+            at = contact.Round.Radius > 0 ? contact.Round.Toward(motion, contact.OnOwn, -normal) : motion.Moved(contact.OnOwn);
+        }
+
+        return new TouchingPoint
+        {
+            Thing = -1, Other = -1, Own = contact.Own, Part = heavy, Round = contact.Round, IsEdge = contact.IsEdge, Speed = speed, At = at, Normal = normal, Gap = Double3.Dot(at - other, normal),
+            Friction = contact.Friction, Bounciness = contact.Bounciness, Push = _pushes.GetValueOrDefault(contact.Key)
+        };
+    }
+
     private TouchingPoint PointOf(in Contact contact, int part)
     {
         var thing = _simulation.Bodies[contact.Thing].Pose;
@@ -388,7 +520,9 @@ internal sealed class MachineTouches(Func<Touching, string?> stepTogether)
         if (heavy != null)
         {
             // Before the first part of a step it says where it would like to go.
-            moved -= (part == 0 ? heavy.Before : heavy.Motion).Moved(contact.OnPart) - contact.At;
+            var motion = part == 0 ? heavy.Before : heavy.Motion;
+            moved -= contact.Round.Radius > 0 ? contact.Round.Toward(motion, contact.OnPart, contact.Normal) - contact.Round.Toward(heavy.Before, contact.OnPart, contact.Normal)
+                : motion.Moved(contact.OnPart) - contact.At;
         }
         else if (contact.Other.Mobility != CollidableMobility.Static)
         {

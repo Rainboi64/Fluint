@@ -544,7 +544,7 @@ internal sealed partial class World
             return;
         }
 
-        Go(driven.Handle, PoseOf(driven.Part.Motion, driven.Middle, Quaternion.Identity), next, driven.WasMoving);
+        Go(driven.Handle, PoseOf(driven.Part.Motion, driven.Middle, driven.AtRest), next, driven.WasMoving);
         driven.WasMoving = next != null;
     }
 
@@ -598,6 +598,22 @@ internal sealed partial class World
             {
                 _simulation.Awakener.AwakenBody(one.BodyHandle);
             }
+            else if (_touches.PartOf(one) is { IsFree: true, IsAsleep: true } part)
+            {
+                WakeMachine(part.Machine);
+            }
+        }
+    }
+
+    // The library does this for loose things by itself when something that stands still goes away.
+    private void WakeMachinesAround(BoundingBox box)
+    {
+        foreach (var driven in _driven)
+        {
+            if (driven.Part is { IsFree: true, IsAsleep: true } && _simulation.Bodies[driven.Handle].BoundingBox is var own && BoundingBox.Intersects(box.Min - new Vector3(Beside), box.Max + new Vector3(Beside), own.Min, own.Max))
+            {
+                WakeMachine(driven.Part.Machine);
+            }
         }
     }
 
@@ -618,6 +634,7 @@ internal sealed partial class World
 
     private void Remove(StaticHandle handle)
     {
+        WakeMachinesAround(_simulation.Statics[handle].BoundingBox);
         _removed.Add(_simulation.Statics[handle].CollidableReference.Packed);
         _simulation.Statics.Remove(handle);
     }

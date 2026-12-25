@@ -83,7 +83,7 @@ internal sealed class ConvexParts(ISolidSplitter? splitter)
         {
             if (PlaneThrough(next) is not { } plane)
             {
-                if (Math.Abs(next.SignedVolume()) > LeastVolume)
+                if (Math.Abs(next.SignedVolume()) > LeastVolume && (next == solid || !IsThin(next)))
                 {
                     parts.Add(Corners(next));
                 }
@@ -114,6 +114,16 @@ internal sealed class ConvexParts(ISolidSplitter? splitter)
         }
 
         return parts.Count > 0 ? parts : null;
+    }
+
+    // What a cut leaves of a block that bends only a little can be thinner than the cut is exact. Nothing can collide with that, and the library does not take it.
+    private static bool IsThin(Solid solid)
+    {
+        return solid.Faces.Any(face =>
+        {
+            var plane = SolidPlane.FromPointNormal(solid.Position(face.Vertices[0]), solid.Normal(face));
+            return solid.Vertices.All(vertex => Math.Abs(plane.DistanceTo(vertex.Position)) <= Flat);
+        });
     }
 
     // The plane of a side that has some of the block in front of it, so the block is bent inwards there. Null when it is convex. Of all those the

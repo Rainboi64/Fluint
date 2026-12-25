@@ -432,7 +432,7 @@ internal readonly struct Contacts(ContactBook book, MachineTouches touches) : IN
 
     public bool AllowContactGeneration(int worker, CollidableReference a, CollidableReference b, ref float speculativeMargin)
     {
-        return a.Mobility == CollidableMobility.Dynamic || b.Mobility == CollidableMobility.Dynamic;
+        return a.Mobility == CollidableMobility.Dynamic || b.Mobility == CollidableMobility.Dynamic || touches.CanTouch(a, b);
     }
 
     public bool AllowContactGeneration(int worker, CollidablePair pair, int childA, int childB)

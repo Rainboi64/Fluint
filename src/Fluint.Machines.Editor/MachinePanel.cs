@@ -74,6 +74,12 @@ public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines =
                 : texts.Text("ways", "{0} moving parts, {1} independent movements.", report.Parts, report.Freedom), ThemeColor.Muted);
         }
 
+        if (report.Free > 0)
+        {
+            ui.Text(report.State == MotionState.Stopped ? texts.Text("free", "Free machines, which fall and roll as a whole: {0}", report.Free)
+                : texts.Text("free.awake", "Free machines: {0}, still moving: {1}", report.Free, report.Awake), ThemeColor.Muted);
+        }
+
         DrawJoints(ui, document, report);
     }
 
@@ -112,7 +118,7 @@ public sealed class MachinePanel(LevelWorkspace workspace, IMachines? machines =
         using (ui.Line())
         {
             var isPlaying = report.State == MotionState.Playing;
-            var canKeep = _loose is { Things: > 0 } || MachineOverlay.CanKeep(document, scripts);
+            var canKeep = _loose is { Things: > 0 } || report.Free > 0 || MachineOverlay.CanKeep(document, scripts);
             string? pressed = null;
             using (ui.Disabled(report.Joints.Count == 0 && !canKeep))
             {

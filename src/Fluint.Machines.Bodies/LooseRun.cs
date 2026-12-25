@@ -24,6 +24,9 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
     private bool _isWanted;
     private World? _world;
 
+    // Whether a machine falls and rolls as a whole. It needs to know what stands still too.
+    private (long Version, bool HasAny) _free = (-1, false);
+
     public LoosePlan Plan => _plan;
 
     /// <summary>What of the things that scripts have made loose does not work.</summary>
@@ -87,7 +90,17 @@ internal sealed class LooseRun(LevelDocument document, ConvexParts forms, ISolid
             }
         }
 
-        return _plan.Things.Count > 0 || _motion.LooseThings > 0 ? Present().Step() : null;
+        return _plan.Things.Count > 0 || _motion.LooseThings > 0 || HasFree() ? Present().Step() : null;
+    }
+
+    private bool HasFree()
+    {
+        if (_free.Version != _motion.PartsVersion)
+        {
+            _free = (_motion.PartsVersion, _motion.Parts.Any(part => part.IsFree));
+        }
+
+        return _free.HasAny;
     }
 
     public void Show()

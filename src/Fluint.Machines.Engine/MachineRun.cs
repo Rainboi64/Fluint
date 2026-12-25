@@ -80,6 +80,8 @@ internal sealed class MachineRun
         var plan = MachinePlan.Read(_document, _matter);
         if (_motion.State != MotionState.Stopped && plan.IsSameMachine(_plan) && TakeUp(plan))
         {
+            // What a machine stands on may be another one now.
+            _plan.Mechanisms.ForEach(_forces!.Wake);
             return null;
         }
 
@@ -99,6 +101,14 @@ internal sealed class MachineRun
         if (parts.Length != plan.Parts.Count || states.Count != plan.Joints.Count || !plan.Joints.TrueForAll(joint => states.ContainsKey(joint.Id)))
         {
             return false;
+        }
+
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (plan.Parts[i].Link.Base is { } free)
+            {
+                free.Put(parts[i].Motion);
+            }
         }
 
         foreach (var mechanism in plan.Mechanisms)
@@ -168,6 +178,14 @@ internal sealed class MachineRun
             _forces.Continue(joint, states[joint.Id].Rate, states[joint.Id].Forces);
             _coasting?.Continue(joint, states[joint.Id].Rate, null);
         }
+
+        for (var i = 0; i < _parts.Length; i++)
+        {
+            if (_plan.Parts[i].Link.Base != null)
+            {
+                _forces.Continue(_plan.Parts[i].Mechanism, _parts[i]);
+            }
+        }
     }
 
     private double? SpeedOf(PlannedJoint joint)
@@ -202,6 +220,7 @@ internal sealed class MachineRun
     {
         foreach (var mechanism in _plan.Mechanisms)
         {
+            mechanism.Base?.Put(RigidMotion.None);
             mechanism.Restore(new double[mechanism.Ways.Length], new double[mechanism.Rules.Length]);
         }
 
@@ -364,6 +383,7 @@ internal sealed class MachineRun
         foreach (var (mechanism, taken) in _taken)
         {
             var forces = ForcesOf(mechanism)!;
+            forces.Wake(mechanism);
             forces.Take(mechanism, pulls.Where(pull => pull.Mechanism == mechanism).Select(pull => pull.Pull));
             foreach (var joint in _motors.Keys.Where(joint => joint.Mechanism == mechanism && joint.Strongest <= 0 && taken.LetGo != null))
             {
@@ -479,8 +499,24 @@ internal sealed class MachineRun
             }
         }
 
+        ShowFree();
         return Stuck(stuck, step);
     }
+
+    // What nothing joins to the level says how fast it is too, like something loose.
+    private void ShowFree()
+    {
+        for (var i = 0; i < _parts.Length; i++)
+        {
+            if (_parts[i].IsFree)
+            {
+                _forces?.Show(i, _parts[i]);
+            }
+        }
+    }
+
+    /// <summary>How many of the machines that nothing joins to the level move, or could at any moment.</summary>
+    public int AwakeMachines => _motion.State == MotionState.Stopped ? 0 : _parts.Where(part => part is { IsFree: true, IsAsleep: false }).Select(part => part.Machine).Distinct().Count();
 
     /// <summary>Into how many parts the machine of a joint divides a step now, or null when it does not feel its weight.</summary>
     public int? PartsOfStep(PlannedJoint joint)
@@ -522,6 +558,8 @@ internal sealed class MachineRun
         {
             _parts[i].Move(_plan.Parts[i].Link.Motion);
         }
+
+        ShowFree();
     }
 
     // From now on the motors count from where everything is.
@@ -617,6 +655,7 @@ internal sealed class MachineRun
         else if (_forces?.Has(joint.Mechanism!) == true)
         {
             _forces = _forces.Drive(joint, SpeedOf(joint)) ? _forces : _forces.With(_parts, MotorOf, _taken.ContainsKey);
+            _forces.Wake(joint.Mechanism!);
         }
     }
 
@@ -648,6 +687,12 @@ internal sealed class MachineRun
         }
 
         _forces?.Rest(mechanism);
+        _forces?.Wake(mechanism);
+        if (mechanism.Base is { } free)
+        {
+            free.Settle(mechanism.Values, new double[mechanism.Ways.Length]);
+            mechanism.Place();
+        }
     }
 
     private static void Require(PlannedJoint joint)

@@ -21,13 +21,16 @@ namespace Fluint.Machines.Engine;
 ///     Going through the rows one by one finds which are at their limit, by projected Gauss-Seidel; then the others are solved exactly in one go. Without the second, a
 ///     heavy machine that presses on something light would take thousands of rounds.</i>)
 /// </remarks>
-internal sealed class Pushes
+internal sealed partial class Pushes
 {
     // Slower than this, nothing bounces. The loose things do the same among themselves.
     private const double LeastBounce = 0.4;
 
     // What is a little inside of something else is pushed out of it, but not shot.
     private const double Slack = 0.0005, FastestOut = 0.3, OutPerStep = 0.1;
+
+    // What a part of a free machine will still be farther away from than this at the end does not push it. In metres.
+    private const double Far = 0.005;
 
     // With more rows, solving them in one go takes longer than it is worth.
     private const int MostAtOnce = 160;
@@ -59,6 +62,10 @@ internal sealed class Pushes
 
         // Where in _numbers its own numbers and those of the answer are, one for each open way of the machine; and where the machine's changes of speed are.
         public int Own, Answer, Open, Change;
+
+        // The same for a second machine, where two of them touch.
+        public Dynamics? Against;
+        public int AgainstOwn, AgainstAnswer, AgainstOpen, AgainstChange;
         public int Thing, Other;
         public Double3 Along, Arm, OtherArm, Turn, OtherTurn;
 
@@ -100,12 +107,16 @@ internal sealed class Pushes
     private double[] _table = [], _right = [];
     private int _count;
 
+    // The first of the three rows of each point, or -1 when it does not matter.
+    private int[] _firstOf = [];
+
     /// <summary>Changes the speeds of machines, and of the loose things that touch them, so that everything holds.</summary>
     /// <param name="machines">After <see cref="Dynamics.Fall" /> and <see cref="Dynamics.Settle" />.</param>
     /// <param name="touching">What touches them, or null.</param>
     /// <param name="partOf">Which link of which machine a part is.</param>
     /// <param name="time">How long the part of the step is.</param>
-    public void Solve(IReadOnlyList<Dynamics> machines, Touching? touching, Func<MovingPart, (Dynamics Machine, Link Link)?> partOf, double time)
+    /// <param name="before">For each point of a free machine how far apart both were when it began. The points say how far apart they would be at the end.</param>
+    public void Solve(IReadOnlyList<Dynamics> machines, Touching? touching, Func<MovingPart, (Dynamics Machine, Link Link)?> partOf, double time, ReadOnlySpan<double> before = default)
     {
         _count = 0;
         _numbers.Clear();
@@ -147,16 +158,16 @@ internal sealed class Pushes
         if (touching != null)
         {
             var points = CollectionsMarshal.AsSpan(touching.Points);
+            _firstOf = _firstOf.Length >= points.Length ? _firstOf : new int[points.Length * 2];
             for (var i = 0; i < points.Length; i++)
             {
-                var side = points[i].Part is { } part ? partOf(part) : null;
-                var change = 0;
-                for (var k = 0; k < machines.Count && side != null; k++)
+                var (side, change) = SideOf(points[i].Part, changes);
+                var (own, ownChange) = SideOf(points[i].Own, changes);
+                _firstOf[i] = own != null && points[i].Gap > Far ? -1 : _count;
+                if (_firstOf[i] >= 0)
                 {
-                    change = machines[k] == side.Value.Machine ? changes[k] : change;
+                    AddPoint(CollectionsMarshal.AsSpan(touching.Things), points[i], side, change, own, ownChange, time, own == null ? 0 : before[i]);
                 }
-
-                AddPoint(CollectionsMarshal.AsSpan(touching.Things), points[i], side, change, time);
             }
         }
 
@@ -171,7 +182,11 @@ internal sealed class Pushes
             }
         }
 
-        Solve(things);
+        if (!IsFree(machines) || !SolveTogether(things))
+        {
+            Solve(things);
+        }
+
         for (var i = 0; i < things.Length; i++)
         {
             things[i].Speed += _things[i].Speed;
@@ -209,13 +224,12 @@ internal sealed class Pushes
         if (touching != null)
         {
             var points = CollectionsMarshal.AsSpan(touching.Points);
-            var first = _count - points.Length * 3;
             for (var i = 0; i < points.Length; i++)
             {
                 var push = Double3.Zero;
-                for (var k = 0; k < 3; k++)
+                for (var k = 0; k < 3 && _firstOf[i] >= 0; k++)
                 {
-                    push += _rows[first + i * 3 + k].Along * _rows[first + i * 3 + k].Push;
+                    push += _rows[_firstOf[i] + k].Along * _rows[_firstOf[i] + k].Push;
                 }
 
                 points[i].Push = push;
@@ -223,12 +237,30 @@ internal sealed class Pushes
                 {
                     side.Machine.Note(side.Link, points[i].At, -push);
                 }
+
+                if (points[i].Own is { } own && partOf(own) is { } pushed)
+                {
+                    pushed.Machine.Note(pushed.Link, points[i].At, push);
+                }
             }
         }
 
         for (var i = 0; i < machines.Count; i++)
         {
             machines[i].Push(CollectionsMarshal.AsSpan(_numbers).Slice(changes[i], machines[i].Open), time);
+        }
+
+        return;
+
+        ((Dynamics Machine, Link Link)? Side, int Change) SideOf(MovingPart? part, ReadOnlySpan<int> changes)
+        {
+            var (side, change) = (part == null ? null : partOf(part), 0);
+            for (var k = 0; k < machines.Count && side != null; k++)
+            {
+                change = machines[k] == side.Value.Machine ? changes[k] : change;
+            }
+
+            return (side, change);
         }
     }
 
@@ -459,10 +491,19 @@ internal sealed class Pushes
         }
     }
 
-    private void AddPoint(ReadOnlySpan<TouchingThing> things, in TouchingPoint point, (Dynamics Machine, Link Link)? side, int change, double time)
+    private void AddPoint(ReadOnlySpan<TouchingThing> things, in TouchingPoint point, (Dynamics Machine, Link Link)? side, int change, (Dynamics Machine, Link Link)? own, int ownChange, double time, double before)
     {
-        ref readonly var thing = ref things[point.Thing];
-        var speed = thing.Speed + Double3.Cross(thing.Turning, point.At - thing.Middle) - point.Speed;
+        Double3 speed;
+        if (own is { } free)
+        {
+            speed = free.Machine.SpeedAt(free.Link, point.At) - point.Speed;
+        }
+        else
+        {
+            ref readonly var thing = ref things[point.Thing];
+            speed = thing.Speed + Double3.Cross(thing.Turning, point.At - thing.Middle) - point.Speed;
+        }
+
         if (point.Other >= 0)
         {
             ref readonly var other = ref things[point.Other];
@@ -488,18 +529,25 @@ internal sealed class Pushes
             second = Double3.Cross(normal, first);
         }
 
-        var target = point.Gap > 0 ? -point.Gap / time : Math.Min(FastestOut, Math.Max(0, -point.Gap - Slack) * OutPerStep / time);
-        if (point.Bounciness > 0 && toward < -LeastBounce && point.Gap + toward * time < 0)
+        // A free machine is pushed so that it just touches at the end. The push works evenly all that time, so half of the speed that it gives counts.
+        var target = own != null ? Math.Max(Math.Min(0, toward - 2 * point.Gap / time), OutOf(before)) : point.Gap > 0 ? -point.Gap / time : OutOf(point.Gap);
+        if (point.Bounciness > 0 && toward < -LeastBounce && (own != null ? point.Gap : point.Gap + toward * time) < 0)
         {
             target = -toward * point.Bounciness;
         }
 
         var row = _count;
-        Add(things, point, side, change, normal, toward, target, -1, 0);
-        Add(things, point, side, change, first, Double3.Dot(speed, first), 0, row, point.Friction);
-        Add(things, point, side, change, second, Double3.Dot(speed, second), 0, row, point.Friction);
+        Add(things, point, normal, toward, target, -1, 0);
+        Add(things, point, first, Double3.Dot(speed, first), 0, row, point.Friction);
+        Add(things, point, second, Double3.Dot(speed, second), 0, row, point.Friction);
+        return;
 
-        void Add(ReadOnlySpan<TouchingThing> things, in TouchingPoint point, (Dynamics Machine, Link Link)? side, int change, Double3 along, double speed, double target, int contact, double grip)
+        double OutOf(double gap)
+        {
+            return gap > 0 ? double.NegativeInfinity : Math.Min(FastestOut, Math.Max(0, -gap - Slack) * OutPerStep / time);
+        }
+
+        void Add(ReadOnlySpan<TouchingThing> things, in TouchingPoint point, Double3 along, double speed, double target, int contact, double grip)
         {
             ref var row = ref this.Add();
             (row.Along, row.Speed, row.Target, row.Normal, row.Grip, row.Thing, row.Other) = (along, speed, target, contact, grip, point.Thing, point.Other);
@@ -517,10 +565,28 @@ internal sealed class Pushes
                 Connect(ref row, known.Machine, change, slope);
             }
 
-            ref readonly var thing = ref things[point.Thing];
-            row.Arm = Double3.Cross(point.At - thing.Middle, along);
-            row.Turn = thing.Ease * row.Arm;
-            row.Ease += thing.Lightness + Double3.Dot(row.Arm, row.Turn);
+            if (own is { } free)
+            {
+                (row.Against, row.AgainstOwn, row.AgainstAnswer, row.AgainstOpen, row.AgainstChange) = (row.Machine, row.Own, row.Answer, row.Open, row.Change);
+                row.Machine = null;
+                var ways = free.Machine.Mechanism.Ways.Length;
+                var slope = ways <= 128 ? stackalloc double[ways] : new double[ways];
+                slope.Clear();
+                foreach (var way in free.Link.Path)
+                {
+                    slope[way.Index] = Double3.Dot(along, way.Pull(point.At));
+                }
+
+                Connect(ref row, free.Machine, ownChange, slope);
+            }
+            else
+            {
+                ref readonly var thing = ref things[point.Thing];
+                row.Arm = Double3.Cross(point.At - thing.Middle, along);
+                row.Turn = thing.Ease * row.Arm;
+                row.Ease += thing.Lightness + Double3.Dot(row.Arm, row.Turn);
+            }
+
             if (point.Other >= 0)
             {
                 ref readonly var other = ref things[point.Other];
@@ -546,6 +612,15 @@ internal sealed class Pushes
             for (var i = 0; i < row.Open; i++)
             {
                 numbers[row.Change + i] += numbers[row.Answer + i] * push;
+            }
+        }
+
+        if (row.Against != null)
+        {
+            var numbers = CollectionsMarshal.AsSpan(_numbers);
+            for (var i = 0; i < row.AgainstOpen; i++)
+            {
+                numbers[row.AgainstChange + i] += numbers[row.AgainstAnswer + i] * push;
             }
         }
 
@@ -575,6 +650,15 @@ internal sealed class Pushes
             }
         }
 
+        if (row.Against != null)
+        {
+            var numbers = CollectionsMarshal.AsSpan(_numbers);
+            for (var i = 0; i < row.AgainstOpen; i++)
+            {
+                speed += numbers[row.AgainstOwn + i] * numbers[row.AgainstChange + i];
+            }
+        }
+
         if (row.Thing >= 0)
         {
             speed += Double3.Dot(row.Along, _things[row.Thing].Speed) + Double3.Dot(row.Arm, _things[row.Thing].Turning);
@@ -601,6 +685,11 @@ internal sealed class Pushes
             }
         }
 
+        if (row.Against != null || pushed.Against != null)
+        {
+            speed += BetweenAgainst(row, pushed);
+        }
+
         speed += Side(row.Thing, row.Arm, pushed, things, row.Along);
         return speed - Side(row.Other, row.OtherArm, pushed, things, row.Along);
 
@@ -610,6 +699,40 @@ internal sealed class Pushes
                 : thing == pushed.Thing ? Double3.Dot(along, pushed.Along) * things[thing].Lightness + Double3.Dot(arm, pushed.Turn)
                 : thing == pushed.Other ? -Double3.Dot(along, pushed.Along) * things[thing].Lightness - Double3.Dot(arm, pushed.OtherTurn)
                 : 0;
+        }
+    }
+
+    // The same for the second machines of both rows.
+    private double BetweenAgainst(in Row row, in Row pushed)
+    {
+        var speed = 0.0;
+        if (row.Machine != null && row.Machine == pushed.Against)
+        {
+            speed += Dot(row.Own, pushed.AgainstAnswer, row.Open);
+        }
+
+        if (row.Against != null && row.Against == pushed.Machine)
+        {
+            speed += Dot(row.AgainstOwn, pushed.Answer, row.AgainstOpen);
+        }
+
+        if (row.Against != null && row.Against == pushed.Against)
+        {
+            speed += Dot(row.AgainstOwn, pushed.AgainstAnswer, row.AgainstOpen);
+        }
+
+        return speed;
+
+        double Dot(int own, int answer, int count)
+        {
+            var sum = 0.0;
+            var numbers = CollectionsMarshal.AsSpan(_numbers);
+            for (var i = 0; i < count; i++)
+            {
+                sum += numbers[own + i] * numbers[answer + i];
+            }
+
+            return sum;
         }
     }
 

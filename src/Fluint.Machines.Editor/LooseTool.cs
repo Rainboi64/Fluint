@@ -37,7 +37,42 @@ public sealed class LooseTool(IMachines? machines = null, ILocalizationManager? 
 
         var name = context.Document.NameOf(thing);
         var more = TakesScroll(context) ? Texts.Text("hint.scroll", "   Scroll: larger or smaller part") : "";
-        return context.Document.Registry.Has<Loose>(thing) ? Texts.Text("hint.loose.has", "{0} falls   Click: stands still again{1}", name, more) : Texts.Text("hint.loose", "{0}   Click: it falls{1}", name, more);
+        if (context.Document.Registry.Has<Loose>(thing))
+        {
+            return Texts.Text("hint.loose.has", "{0} falls   Click: stands still again{1}", name, more);
+        }
+
+        return RoleOf(context.Document, thing) switch
+        {
+            Role.Carries => Texts.Text("hint.loose.carries", "{0}   Click: the whole machine is free, it falls and rolls with all that is joined to it{1}", name, more),
+            Role.Joined => Texts.Text("hint.loose.joined", "{0}   Click: its machine feels its weight. To let all of it roll, click what carries it{1}", name, more),
+            _ => Texts.Text("hint.loose", "{0}   Click: it falls{1}", name, more)
+        };
+    }
+
+    private enum Role
+    {
+        Alone,
+        Joined,
+        Carries
+    }
+
+    // Something that a joint moves stays in it. What others are joined to takes them along.
+    private static Role RoleOf(LevelDocument document, Entity thing)
+    {
+        var (id, role) = (document.IdOf(thing), Role.Alone);
+        foreach (var row in document.Registry.View<Joint>())
+        {
+            var joint = row.Item1;
+            if (joint.Carries && joint.Part == id)
+            {
+                return Role.Joined;
+            }
+
+            role = joint.Carries && joint.On == id ? Role.Carries : role;
+        }
+
+        return role;
     }
 
     public override bool TakesScroll(IMapContext context)

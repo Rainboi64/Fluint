@@ -105,6 +105,14 @@ dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machine
 dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --machines --engines 1 --lamps 4
 ```
 
+Free machines, which fall and roll as a whole, on a floor, with loose blocks in front of the first; and each step of any level, without drawing:
+
+```bash
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --free 10
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --free 1 --crates 50
+dotnet run -c Release --project tests/Fluint.Editor.Map.Speed -- Metal --steps --level samples/machines/cart-with-a-motor.json --seconds 11
+```
+
 [Combining blocks](../../docs/articles/combine.md): how long holes, join, overlap and subtract take, each the middle of several times:
 
 ```bash

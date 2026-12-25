@@ -31,6 +31,9 @@ internal sealed class Link
     public Way[] Path = [];
 
     public RigidMotion Motion = RigidMotion.None;
+
+    /// <summary>For the part that carries a machine which nothing joins to the level: how that moves as a whole.</summary>
+    public FreeBase? Base;
 }
 
 /// <summary>One way to move, which is one unknown number: the angle of a hinge or the place of a slider.</summary>
@@ -109,9 +112,9 @@ internal sealed class Mechanism
     private Schedule? _schedule;
     private double[] _a = [], _b = [], _x = [];
 
-    public Mechanism(Link ground, Link[] links, Way[] ways, Rule[] rules, MechanismJoint[] joints, CamRule[] cams)
+    public Mechanism(Link ground, Link[] links, Way[] ways, Rule[] rules, MechanismJoint[] joints, CamRule[] cams, FreeBase? freeBase = null)
     {
-        (Ground, Links, Ways, Rules, Joints, Cams) = (ground, links, ways, rules, joints, cams);
+        (Ground, Links, Ways, Rules, Joints, Cams, Base) = (ground, links, ways, rules, joints, cams, freeBase);
         for (var i = 0; i < ways.Length; i++)
         {
             ways[i].Index = i;
@@ -144,6 +147,9 @@ internal sealed class Mechanism
     /// <summary>What rides on an outline and can lift off from it, so that it is not one of the <see cref="Rules" />.</summary>
     public CamRule[] Cams { get; }
 
+    /// <summary>How it moves as a whole, or null when something joins it to the level.</summary>
+    public FreeBase? Base { get; }
+
     /// <summary>One number for each way.</summary>
     public double[] Values => _values;
 
@@ -172,6 +178,10 @@ internal sealed class Mechanism
             (way.Axis, way.Point) = (parent.Turned(joint.Axis), parent.Moved(joint.Point));
             var value = _values[way.Index] * way.Sign;
             link.Motion = parent.After(way.Slides ? RigidMotion.Along(joint.Axis * value) : RigidMotion.About(joint.Point, joint.Axis, value));
+            if (link.Base is { } free)
+            {
+                link.Motion = link.Motion.After(free.Before);
+            }
         }
     }
 

@@ -30,7 +30,9 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         var speeds = SpeedsOf(run);
         return new MachineReport(motion.State, motion.Time, run.Plan.Parts.Count, freedom, [.. run.Plan.Joints.Select(joint => Reading(run, joint, speeds))], [.. problems, .. run.TooFast()])
         {
-            Message = motion.Message
+            Message = motion.Message,
+            Free = run.Plan.Mechanisms.Count(mechanism => mechanism.Base != null),
+            Awake = run.AwakeMachines
         };
     }
 
@@ -158,12 +160,13 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
                 [.. plan.Joints.Where(joint => joint.Used is { } used && one.Joints.Contains(used)).Select(joint => joint.Id)])));
         }
 
-        foreach (var (_, link, mechanism) in plan.Parts.Where(part => plan.Weighed.Contains(part.Mechanism) && plan.WeightOf(part.Link).Kilograms <= 0))
+        foreach (var (part, link, mechanism) in plan.Parts.Where(part => plan.Weighed.Contains(part.Mechanism) && plan.WeightOf(part.Link).Kilograms <= 0))
         {
             var own = plan.Joints.Where(joint => joint.Mechanism == mechanism && joint.Used is { } used && used.Part == link).ToList();
-            problems.Add(new MachineProblem("no_weight", $"{own.FirstOrDefault()?.PartName ?? "Something"} is open or as thin as nothing, so it has no weight in a machine that feels its weight.", [.. own.Select(joint => joint.Id)]));
+            problems.Add(new MachineProblem("no_weight", $"{own.FirstOrDefault()?.PartName ?? NameOf(part)} is open or as thin as nothing, so it has no weight in a machine that feels its weight.", [.. own.Select(joint => joint.Id)]));
         }
 
+        problems.AddRange(StandCheck.Look(document, plan));
         problems.AddRange(CamCheck.Look(plan));
         if (edges != null)
         {
@@ -171,6 +174,12 @@ public sealed class Machines(ILevelRunner runner, ILevelQueries? queries = null,
         }
 
         return (freedom, problems);
+
+        // What carries a machine has no joint that names it.
+        string NameOf(MovingPart part)
+        {
+            return document.Registry.TryGetEntity(part.Id, out var entity) ? document.NameOf(entity) : "Something";
+        }
     }
 
     private MachineRun Present(LevelDocument document)

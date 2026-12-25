@@ -141,7 +141,7 @@ public sealed class MachineRead(LevelWorkspace? workspace = null, IMachines? mac
     }
 }
 
-[Command("machine-keep", "Writes what a run has made into the level, as one undo step, and ends the run: where the loose things lie, what scripts have made, moved, changed and removed, and what the values are that they share. What joints move stays where the level says.", Access = CommandAccess.Write)]
+[Command("machine-keep", "Writes what a run has made into the level, as one undo step, and ends the run: where the loose things lie, where machines have come to that nothing joins to the level, what scripts have made, moved, changed and removed, and what the values are that they share. What other joints move stays where the level says.", Access = CommandAccess.Write)]
 public sealed class MachineKeep(LevelWorkspace? workspace = null, IMachines? machines = null, ILevelRunner? runner = null, ILooseThings? loose = null, ILevelEditor? editor = null, ILevelScripts? scripts = null)
     : MachineCommand<MachineKeep.Arguments>(workspace, machines, runner, loose)
 {

@@ -42,7 +42,7 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
 
     public override string Description =>
         "Writes what this moment of a run has made of things into the level: where loose things lie, what scripts have moved, changed or removed, and what they have made. A copy of a prefab stays a copy, and what one script has made is in one group with its name. A copy that fell apart becomes a group of blocks. What is new and loose stays loose. "
-        + "What joints move is left as it is. machine-keep does this and ends the run.";
+        + "A machine that nothing joins to the level stays where it has come to, with its joints at rest. What other joints move is left as it is. machine-keep does this and ends the run.";
 
     protected override void Execute(KeepThingsRequest request, IEditContext context)
     {
@@ -56,22 +56,33 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
         // What a script has taken out of it is among the changes.
         var replaced = motion.Replaced();
         var loose = motion.Parts.Where(part => part.IsLoose && !part.Objects.All(replaced.Contains)).ToList();
+        var machines = motion.Parts.Where(part => part.IsFree && !part.Objects.All(replaced.Contains)).ToList();
         if (request.Objects is { } names)
         {
-            (loose, changes) = Choose(context, names, loose, changes);
+            var parts = loose.Concat(machines).ToList();
+            (parts, changes) = Choose(context, names, parts, changes);
+            loose = [.. parts.Where(part => part.IsLoose)];
+            // Whoever names a wheel means the machine. Without the others it would come apart.
+            var named = parts.Where(part => part.IsFree).Select(part => part.Machine).ToHashSet();
+            machines.RemoveAll(part => !named.Contains(part.Machine));
         }
 
-        if (loose.Count == 0 && !changes.Any(change => change.CanKeep))
+        if (loose.Count == 0 && machines.Count == 0 && !changes.Any(change => change.CanKeep))
         {
             throw new LevelEditException("nothing_to_keep", request.Objects == null ? "Nothing here is other than the level says." : $"Nothing in {string.Join(", ", request.Objects)} is other than the level says.",
-                "What is loose (set_loose) falls, and scripts on objects make, move and change things. What joints move is never kept.");
+                "What is loose (set_loose) falls, and scripts on objects make, move and change things. What joints move is only kept as a whole, when nothing joins it to the level.");
         }
 
         CheckRoom(document, changes);
-        MakeRepeatsPlain(context, loose, changes);
+        MakeRepeatsPlain(context, [.. loose, .. machines], changes);
         foreach (var part in loose.Where(part => part.Motion != RigidMotion.None && part.Copy == null))
         {
             context.MoveWithTextures([.. part.Objects.Where(entity => document.Registry.TryGetEntity(document.IdOf(entity), out _) && !replaced.Contains(entity))], part.Motion.Moved, part.Motion.Moved);
+        }
+
+        foreach (var machine in machines.GroupBy(part => part.Machine))
+        {
+            MoveMachine(context, [.. machine]);
         }
 
         foreach (var change in changes.Where(change => change is { Of: not null, IsGone: false }))
@@ -85,6 +96,28 @@ public sealed class KeepThings(ILevelScripts? scripts = null) : LevelOperation<K
         {
             context.Warn($"In {Some(others)} scripts have moved or changed single parts. A copy is always as its prefab says, so those parts are at rest again. detach_copy, before the level plays, makes normal objects of a copy, and those are kept with all parts.");
         }
+    }
+
+    // All of it as what carries it has moved. So the joints fit as before, and the wheels are turned as the level says.
+    private static void MoveMachine(IEditContext context, IReadOnlyList<MovingPart> parts)
+    {
+        var document = context.Document;
+        var motion = parts.Single(part => part.Carries).Motion;
+        if (motion == RigidMotion.None)
+        {
+            return;
+        }
+
+        var objects = parts.SelectMany(part => part.Objects).ToHashSet();
+        foreach (var part in parts)
+        {
+            if (document.Registry.TryGetEntity(part.Id, out var entity))
+            {
+                objects.UnionWith(document.AllMembersOf(entity).Where(document.Registry.Has<Joint>));
+            }
+        }
+
+        context.MoveWithTextures([.. objects.OrderBy(document.IdOf)], motion.Moved, motion.Moved);
     }
 
     // The others of a repeat follow the first. When only some of them have moved that would not be what is seen now, so they become normal objects.

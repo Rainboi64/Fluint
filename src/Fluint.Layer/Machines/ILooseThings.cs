@@ -31,7 +31,7 @@ public interface ILooseThings : IModule, IMover
 public sealed record LooseReport(int Things, int Awake, IReadOnlyList<LooseProblem> Problems);
 
 /// <summary>Something about a loose thing that does not work or is not exact.</summary>
-/// <param name="Code">Always the same for the same kind of problem: <c>no_volume</c>, <c>rough_shape</c>, <c>joint_on_loose</c>.</param>
+/// <param name="Code">Always the same for the same kind of problem: <c>no_volume</c>, <c>rough_shape</c>.</param>
 /// <param name="Message">As a sentence.</param>
 /// <param name="Thing">The object or group it is about.</param>
 public sealed record LooseProblem(string Code, string Message, StableId Thing);

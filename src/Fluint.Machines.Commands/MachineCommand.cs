@@ -147,8 +147,8 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
         var axis = new Double3(motion.X, motion.Y, motion.Z) * (motion.W < 0 ? -1 : 1);
         var turned = 2 * Math.Atan2(axis.Length, Math.Abs(motion.W)) * 180 / Math.PI;
         return new Whereabouts(level.NameOf(entity), now.ToVector3(), (now - center).ToVector3(), Math.Round(turned, 6), axis.Length > 1e-12 ? (axis / axis.Length).ToVector3() : default,
-            (part.IsLoose ? part.Speed : part.SpeedAt(center)).ToVector3(),
-            part.IsLoose ? (part.Turning * (180 / Math.PI)).ToVector3() : null, part.IsLoose ? "loose" : part.GoesEvenly ? "script" : "joint", part.IsLoose ? part.IsAsleep : null);
+            (part.IsLoose ? part.Speed : part.IsFree ? part.SpeedOf(now) : part.SpeedAt(center)).ToVector3(),
+            part.IsLoose || part.IsFree ? (part.Turning * (180 / Math.PI)).ToVector3() : null, part.IsLoose ? "loose" : part.GoesEvenly ? "script" : "joint", part.IsLoose || part.IsFree ? part.IsAsleep : null);
     }
 
     // A block is at rest upright and in the middle of itself, so what is new has only moved when it is an object of the level.
@@ -165,7 +165,7 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
 
     protected static string TextOf(Whereabouts place)
     {
-        var text = string.Create(CultureInfo.InvariantCulture, $"{place.Name}: {(place.By == null ? "nothing moves it" : place.By is "joint" or "script" ? $"a {place.By} moves it" : place.Asleep == true ? "loose, at rest" : "loose")}, at [{place.Center.X:0.####}, {place.Center.Y:0.####}, {place.Center.Z:0.####}]");
+        var text = string.Create(CultureInfo.InvariantCulture, $"{place.Name}: {(place.By == null ? "nothing moves it" : place.By is "joint" or "script" ? $"a {place.By} moves it{(place.Asleep == true ? ", at rest" : "")}" : place.Asleep == true ? "loose, at rest" : "loose")}, at [{place.Center.X:0.####}, {place.Center.Y:0.####}, {place.Center.Z:0.####}]");
         return place.By == null ? text : text + string.Create(CultureInfo.InvariantCulture, $", moved by [{place.Moved.X:0.####}, {place.Moved.Y:0.####}, {place.Moved.Z:0.####}], turned by {place.Turned:0.##}°, speed [{place.Speed.X:0.###}, {place.Speed.Y:0.###}, {place.Speed.Z:0.###}] m/s");
     }
 
@@ -183,6 +183,11 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
         var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture,
             $"{(report.State == MotionState.Stopped ? "Stopped" : report.State == MotionState.Playing ? "Playing" : "Paused")} at {report.Time:0.###} s. {report.Parts} moving parts, {report.Joints.Count} joints"));
         text.Append(report.Freedom < 0 ? "." : $", {report.Freedom} independent {(report.Freedom == 1 ? "movement" : "movements")}.");
+        if (report.Free > 0)
+        {
+            text.Append($" {report.Free} {(report.Free == 1 ? "machine is" : "machines are")} free to fall and roll{(report.State == MotionState.Stopped ? "" : $", {report.Awake} of them moving")}.");
+        }
+
         if (loose is { Things: > 0 })
         {
             text.Append($" {loose.Things} loose {(loose.Things == 1 ? "thing" : "things")}{(report.State == MotionState.Stopped ? "" : $", {loose.Awake} of them moving")}.");
