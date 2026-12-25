@@ -109,9 +109,9 @@ internal sealed class Mechanism
     private Schedule? _schedule;
     private double[] _a = [], _b = [], _x = [];
 
-    public Mechanism(Link ground, Link[] links, Way[] ways, Rule[] rules, MechanismJoint[] joints)
+    public Mechanism(Link ground, Link[] links, Way[] ways, Rule[] rules, MechanismJoint[] joints, CamRule[] cams)
     {
-        (Ground, Links, Ways, Rules, Joints) = (ground, links, ways, rules, joints);
+        (Ground, Links, Ways, Rules, Joints, Cams) = (ground, links, ways, rules, joints, cams);
         for (var i = 0; i < ways.Length; i++)
         {
             ways[i].Index = i;
@@ -140,6 +140,9 @@ internal sealed class Mechanism
     public Rule[] Rules { get; }
 
     public MechanismJoint[] Joints { get; }
+
+    /// <summary>What rides on an outline and can lift off from it, so that it is not one of the <see cref="Rules" />.</summary>
+    public CamRule[] Cams { get; }
 
     /// <summary>One number for each way.</summary>
     public double[] Values => _values;

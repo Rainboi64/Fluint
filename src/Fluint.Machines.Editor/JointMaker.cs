@@ -123,7 +123,7 @@ internal sealed class JointMaker(IJointFinder? finder, IMatter? matter, ILocaliz
     }
 
     /// <summary>A spring that suits the weight of the part, as a round number: N for each metre, or N·m for each degree.</summary>
-    private float StiffnessOf(LevelDocument document, JointGuess guess)
+    public float StiffnessOf(LevelDocument document, JointGuess guess)
     {
         const double gravity = 9.81;
         double kilograms = 0, reach = 0;

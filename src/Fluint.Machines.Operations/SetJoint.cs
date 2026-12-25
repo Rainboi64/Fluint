@@ -38,7 +38,7 @@ public sealed record SetJointRequest
         init;
     }
 
-    [Description("Another point on the axis.")]
+    [Description("Another point on the axis. For a cam: another point in the plane in which the two touch.")]
     public Vector3? At
     {
         get;
@@ -165,6 +165,11 @@ public sealed class SetJoint : LevelOperation<SetJointRequest>
             if (joint.Part == joint.On)
             {
                 throw new LevelEditException("same_part", "A part cannot be joined with itself.");
+            }
+
+            if (joint is { Kind: JointKind.Cam, On.IsNone: true })
+            {
+                throw new LevelEditException("missing_parameter", "A cam needs on: the block whose outline pushes the part.");
             }
 
             context.Set(entity, joint);

@@ -44,7 +44,7 @@ all of it can be seen; the mouse stays where it is. The key is `map.wheel` in th
 Eight places are not many. When there is more, a quiet line below the wheel says so: "Q again: Machine". Let go in the middle and press Q again, or click that line. The same key goes back.
 The first page always opens first, and its places never change.
 
-**Machine** is for what is under the mouse, or else for what is selected: point at a wheel, Q, Q, up, and it has a motor. Clockwise from the top: Motor, Hinge, Slider, Spring, Loose, Cable, Gears.
+**Machine** is for what is under the mouse, or else for what is selected: point at a wheel, Q, Q, up, and it has a motor. Clockwise from the top: Motor, Hinge, Slider, Spring, Loose, Cable, Gears, Cam.
 When it is clear what is meant, it is done at once. Otherwise the tool begins with that thing, and the line at the bottom says what to click. See [Machines](machines.md#with-the-mouse).
 
 ## For a panel

@@ -24,11 +24,12 @@ namespace Fluint.Machines.Editor;
 /// </summary>
 public sealed class MachineSlices(IJointFinder? finder = null, IMatter? matter = null, IRoundEdges? edges = null, ILocalizationManager? texts = null) : IMapSlices
 {
-    // The place at the upper left stays free. Fixed is only among the tools.
+    // Fixed is only among the tools.
     private static readonly (MachineVerb Verb, WheelPlace Place)[] Places =
     [
         (MachineVerb.Motor, WheelPlace.Up), (MachineVerb.Hinge, WheelPlace.UpRight), (MachineVerb.Slider, WheelPlace.Right), (MachineVerb.Spring, WheelPlace.DownRight),
-        (MachineVerb.Loose, WheelPlace.Down), (MachineVerb.Cable, WheelPlace.DownLeft), (MachineVerb.Gears, WheelPlace.Left)
+        (MachineVerb.Loose, WheelPlace.Down), (MachineVerb.Cable, WheelPlace.DownLeft), (MachineVerb.Gears, WheelPlace.Left),
+        (MachineVerb.Cam, WheelPlace.UpLeft)
     ];
 
     private readonly JointMaker _maker = new(finder, matter, texts);
@@ -106,7 +107,7 @@ public sealed class MachineSlices(IJointFinder? finder = null, IMatter? matter =
                 return;
             }
 
-            if (verb is not (MachineVerb.Cable or MachineVerb.Gears))
+            if (verb is not (MachineVerb.Cable or MachineVerb.Gears or MachineVerb.Cam))
             {
                 var round = at is { } point && _axes.Find(context, point, false) is { IsRound: true } axis && axis.Object == id ? new RoundEdge(axis.Point, axis.Axis, axis.Radius, false, true) : (RoundEdge?)null;
                 if (_maker.Find(document, verb, new JointQuestion(entity) { Round = round }) is { IsSure: true } guess)

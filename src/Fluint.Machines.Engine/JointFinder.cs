@@ -150,6 +150,7 @@ public sealed class JointFinder(IRoundEdges edges, ILevelQueries queries, IMatte
         var box = new LevelBounds(bounds.Min - reach, bounds.Max + reach);
         var own = document.AllMembersOf(part).Prepend(part).ToHashSet();
         var allowed = question.On is { } on ? document.AllMembersOf(on).Prepend(on).ToHashSet() : null;
+        var except = question.Except is { } pushes ? PartChoice.Of(document, pushes, part) : (Entity?)null;
         var (id, found) = (document.IdOf(part), new List<Neighbour>());
         foreach (var entity in question.IsOnLevel ? [] : document.Objects())
         {
@@ -160,6 +161,11 @@ public sealed class JointFinder(IRoundEdges edges, ILevelQueries queries, IMatte
             }
 
             var around = PartChoice.Around(document, entity);
+            if (except is { } outer && around.Contains(outer))
+            {
+                continue;
+            }
+
             var mover = around.Select(document.IdOf).FirstOrDefault(carriers.ContainsKey);
             if (!mover.IsNone && IsCarriedBy(mover, id, carriers))
             {

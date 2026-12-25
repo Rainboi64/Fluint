@@ -76,12 +76,18 @@ public abstract class TwoClickTool : MachineTool
             First = Whole(document, begin);
         }
 
-        Hover = float.IsNaN(point.X) ? null : Axes.Find(context, point, true);
+        Hover = float.IsNaN(point.X) ? null : Look(context, point, hit);
         context.Hovered = Hover?.Object ?? StableId.None;
     }
 
+    /// <summary>What a click at a point would take.</summary>
+    private protected virtual FoundAxis? Look(IMapContext context, Vector2 point, MapHit? hit)
+    {
+        return Axes.Find(context, point, true);
+    }
+
     // Pointed at as a whole: the largest round thing on it, or its middle.
-    private FoundAxis? Whole(LevelDocument document, StableId id)
+    private protected FoundAxis? Whole(LevelDocument document, StableId id)
     {
         if (!document.Registry.TryGetEntity(id, out var entity))
         {
@@ -158,6 +164,12 @@ public abstract class TwoClickTool : MachineTool
     /// <summary>The hinge that an object turns on: its own or that of the nearest group around it.</summary>
     private protected static Pose? HingeOf(LevelDocument document, StableId id)
     {
+        return MovedBy(document, id) is { } joint && document.Registry.Get<Joint>(joint).Kind == JointKind.Hinge ? document.PoseOf(joint) : null;
+    }
+
+    /// <summary>The joint that moves an object: its own or that of the nearest group around it.</summary>
+    internal static Entity? MovedBy(LevelDocument document, StableId id)
+    {
         if (!document.Registry.TryGetEntity(id, out var entity))
         {
             return null;
@@ -169,12 +181,46 @@ public abstract class TwoClickTool : MachineTool
             {
                 if (row.Item1.Part == part && row.Item1.Carries)
                 {
-                    return row.Item1.Kind == JointKind.Hinge ? document.PoseOf(row.Entity) : null;
+                    return row.Entity;
                 }
             }
         }
 
         return null;
+    }
+
+    /// <summary>How to make the joint that was found.</summary>
+    private protected static Dictionary<string, object> RequestOf(LevelDocument document, JointGuess guess)
+    {
+        var request = new Dictionary<string, object>
+        {
+            ["op"] = "create_joint", ["kind"] = guess.Kind.ToString().ToLowerInvariant(), ["part"] = document.IdOf(guess.Part).ToString(), ["at"] = guess.At.ToVector3(), ["axis"] = guess.Axis.ToVector3()
+        };
+        if (guess.On is { } on)
+        {
+            request["on"] = document.IdOf(on).ToString();
+        }
+
+        return request;
+    }
+
+    /// <summary>The axis that a wheel turns about. When it turns on nothing yet, the hinge that it needs is added to the requests. Null when it cannot turn.</summary>
+    private protected static (Double3 At, Double3 Axis)? TurnOf(LevelDocument document, IJointFinder? finder, FoundAxis wheel, List<Dictionary<string, object>> requests)
+    {
+        if (HingeOf(document, wheel.Object) is { } pose)
+        {
+            return (pose.Position, pose.DirectionToWorld(new Double3(0, 1, 0)).Normalized());
+        }
+
+        var question = document.Registry.TryGetEntity(wheel.Object, out var entity)
+            ? new JointQuestion(entity) { Kind = JointKind.Hinge, Round = wheel.IsRound ? new RoundEdge(wheel.Point, wheel.Axis, wheel.Radius, false, true) : null } : null;
+        if (question == null || finder?.Find(document, question) is not { Joint: null } guess)
+        {
+            return null;
+        }
+
+        requests.Add(RequestOf(document, guess));
+        return (guess.At, guess.Axis);
     }
 }
 
@@ -227,34 +273,14 @@ public sealed class GearsTool(IMachines? machines = null, IRoundEdges? edges = n
 
     private bool Hinge(IMapContext context, FoundAxis wheel, List<Dictionary<string, object>> requests, out (Double3 At, Double3 Axis) axis)
     {
-        var document = context.Document;
-        if (HingeOf(document, wheel.Object) is { } pose)
+        axis = TurnOf(context.Document, finder, wheel, requests) ?? default;
+        if (axis != default)
         {
-            axis = (pose.Position, pose.DirectionToWorld(new Double3(0, 1, 0)).Normalized());
             return true;
         }
 
-        axis = default;
-        var guess = document.Registry.TryGetEntity(wheel.Object, out var entity)
-            ? finder?.Find(document, new JointQuestion(entity) { Kind = JointKind.Hinge, Round = wheel.IsRound ? new RoundEdge(wheel.Point, wheel.Axis, wheel.Radius, false, true) : null }) : null;
-        if (guess is not { Joint: null })
-        {
-            context.Say(Texts.Text("cannot_turn", "{0} cannot turn.", document.NameOf(entity)), true);
-            return false;
-        }
-
-        axis = (guess.At, guess.Axis);
-        var request = new Dictionary<string, object>
-        {
-            ["op"] = "create_joint", ["kind"] = "hinge", ["part"] = document.IdOf(guess.Part).ToString(), ["at"] = guess.At.ToVector3(), ["axis"] = guess.Axis.ToVector3()
-        };
-        if (guess.On is { } on)
-        {
-            request["on"] = document.IdOf(on).ToString();
-        }
-
-        requests.Add(request);
-        return true;
+        context.Say(Texts.Text("cannot_turn", "{0} cannot turn.", context.Document.Registry.TryGetEntity(wheel.Object, out var entity) ? context.Document.NameOf(entity) : ""), true);
+        return false;
     }
 
     private (int? Teeth, double Radius) SizeOf(LevelDocument document, FoundAxis wheel, (Double3 At, Double3 Axis) axis)

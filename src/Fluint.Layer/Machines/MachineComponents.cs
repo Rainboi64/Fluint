@@ -29,7 +29,13 @@ public enum JointKind
     Gears,
 
     /// <summary>A cable that is always tight runs from the part to the other one. See <see cref="Cable" />.</summary>
-    Cable
+    Cable,
+
+    /// <summary>
+    ///     The part rides on the outline of the other one, which pushes it and never pulls it. Both outlines are those of the blocks themselves where the plane through the
+    ///     position of the joint, at right angles to its axis, cuts them. So there is nothing to say about them here.
+    /// </summary>
+    Cam
 }
 
 /// <summary>

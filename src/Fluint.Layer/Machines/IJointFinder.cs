@@ -72,6 +72,13 @@ public sealed record JointQuestion(Entity Object)
         init;
     }
 
+    /// <summary>Something that it touches and does not sit on, such as the cam that pushes it. The rest of its group does not count either.</summary>
+    public Entity? Except
+    {
+        get;
+        init;
+    }
+
     /// <summary>It sits on the level and on no part.</summary>
     public bool IsOnLevel
     {

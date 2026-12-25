@@ -47,6 +47,18 @@ internal static class JointParts
     /// <summary>The hinge that this turns on: its own or that of the nearest group around it.</summary>
     public static Pose? HingeOf(this LevelDocument document, Entity? part)
     {
+        return document.CarriersOf(part) is { Count: > 0 } own && own.Exists(joint => joint.Kind == JointKind.Hinge) ? document.PoseOf(own.Where(joint => joint.Kind == JointKind.Hinge).MinBy(joint => joint.Id).Entity) : null;
+    }
+
+    /// <summary>How this moves, by its own hinge or slider or that of the nearest group around it, and along which axis.</summary>
+    public static (JointKind Kind, Double3 Axis)? CarrierOf(this LevelDocument document, Entity? part)
+    {
+        var own = document.CarriersOf(part).Where(joint => joint.Kind != JointKind.Fixed).OrderBy(joint => joint.Kind).ThenBy(joint => joint.Id).ToList();
+        return own.Count > 0 ? (own[0].Kind, document.PoseOf(own[0].Entity).AxisOf()) : null;
+    }
+
+    private static List<(StableId Id, Entity Entity, JointKind Kind)> CarriersOf(this LevelDocument document, Entity? part)
+    {
         var hinges = document.Registry.View<Joint>();
         var seen = new HashSet<Entity>();
         for (var current = part; current is { } item && seen.Add(item); current = document.GroupOf(item))
@@ -63,11 +75,27 @@ internal static class JointParts
 
             if (own.Count > 0)
             {
-                return own.Exists(joint => joint.Kind == JointKind.Hinge) ? document.PoseOf(own.Where(joint => joint.Kind == JointKind.Hinge).MinBy(joint => joint.Id).Entity) : null;
+                return own;
             }
         }
 
-        return null;
+        return [];
+    }
+
+    /// <summary>From where to where the blocks of a part are along an axis, counted from the origin of the world. Null when there are none.</summary>
+    public static (double Least, double Most)? ReachOf(this LevelDocument document, Entity part, Double3 axis)
+    {
+        var (least, most) = (double.PositiveInfinity, double.NegativeInfinity);
+        foreach (var piece in document.AllMembersOf(part).Prepend(part).SelectMany(one => document.PiecesOf(one)).Where(piece => !piece.IsPoint))
+        {
+            foreach (var vertex in piece.Solid!.Vertices)
+            {
+                var along = Double3.Dot(piece.Pose.ToWorld(vertex.Position), axis);
+                (least, most) = (Math.Min(least, along), Math.Max(most, along));
+            }
+        }
+
+        return least < most ? (least, most) : null;
     }
 
     public static Double3 AxisOf(this Pose pose)

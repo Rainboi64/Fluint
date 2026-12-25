@@ -20,6 +20,7 @@ internal enum MachineVerb
     Loose,
     Cable,
     Gears,
+    Cam,
     Fixed
 }
 
@@ -38,6 +39,7 @@ internal static class MachineVerbs
             MachineVerb.Loose => LooseTool.ToolId,
             MachineVerb.Cable => CableTool.ToolId,
             MachineVerb.Gears => GearsTool.ToolId,
+            MachineVerb.Cam => CamTool.ToolId,
             _ => FixedTool.ToolId
         };
     }
@@ -45,7 +47,7 @@ internal static class MachineVerbs
     /// <summary>Whether one of the tools for machines has this id.</summary>
     public static bool IsTool(string id)
     {
-        return id is MotorTool.ToolId or HingeTool.ToolId or SliderTool.ToolId or SpringTool.ToolId or LooseTool.ToolId or CableTool.ToolId or GearsTool.ToolId or FixedTool.ToolId;
+        return id is MotorTool.ToolId or HingeTool.ToolId or SliderTool.ToolId or SpringTool.ToolId or LooseTool.ToolId or CableTool.ToolId or GearsTool.ToolId or CamTool.ToolId or FixedTool.ToolId;
     }
 
     public static ToolGroup GroupOf(ILocalizationManager? texts)
@@ -64,6 +66,7 @@ internal static class MachineVerbs
             MachineVerb.Loose => texts.Text("tool.loose", "Loose"),
             MachineVerb.Cable => texts.Text("tool.cable", "Cable"),
             MachineVerb.Gears => texts.Text("tool.gears", "Gears"),
+            MachineVerb.Cam => texts.Text("tool.cam", "Cam"),
             _ => texts.Text("tool.fixed", "Fixed")
         };
     }
@@ -79,6 +82,7 @@ internal static class MachineVerbs
             MachineVerb.Loose => texts.Text("about.loose", "Lets it fall. Click anything."),
             MachineVerb.Cable => texts.Text("about.cable", "Ties two things together. Click one end, then the other."),
             MachineVerb.Gears => texts.Text("about.gears", "Makes two wheels turn each other. Click one, then the other."),
+            MachineVerb.Cam => texts.Text("about.cam", "Lets it ride on the edge of something that turns. Click what rides, then what pushes it."),
             _ => texts.Text("about.fixed", "Holds one thing to another. Click the part, then what holds it.")
         };
     }

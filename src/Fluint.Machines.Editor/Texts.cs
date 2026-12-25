@@ -38,6 +38,7 @@ internal static class Texts
             JointKind.Slider => texts.Text("kind.slider", "Slider"),
             JointKind.Fixed => texts.Text("kind.fixed", "Fixed"),
             JointKind.Gears => texts.Text("kind.gears", "Gears"),
+            JointKind.Cam => texts.Text("kind.cam", "Cam"),
             _ => texts.Text("kind.cable", "Cable")
         };
     }
@@ -51,6 +52,12 @@ internal static class Texts
     public static string LoadOf(double newtons)
     {
         return $"{Short(newtons)} N";
+    }
+
+    /// <summary>How far something has lifted off: 0.42 mm or 12.5 mm.</summary>
+    public static string LengthOf(double metres)
+    {
+        return $"{Short(metres * 1000)} mm";
     }
 
     // Four digits are what one can read while it changes. No 0.0001 for what is really nothing.

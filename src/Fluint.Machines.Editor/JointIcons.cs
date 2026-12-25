@@ -19,6 +19,9 @@ internal static class JointIcons
     private static readonly PanelIcon Gears = new("gears", [Circle(3.5f, -4.5f), Circle(4.5f, 3.5f)]);
     private static readonly PanelIcon Cable = new("cable", [Circle(3.5f, -4), Line((-0.5f, 0), (-0.5f, 8))]);
 
+    // An egg that lifts a bar.
+    private static readonly PanelIcon Cam = new("cam", [Line((-7, -7), (7, -7)), Line((0, -7), (3, -5.5f), (4.6f, -1), (5.6f, 3), (4.4f, 6.4f), (0, 8), (-4.4f, 6.4f), (-5.6f, 3), (-4.6f, -1), (-3, -5.5f), (0, -7))]) { Areas = [Circle(1.5f)] };
+
     public static PanelIcon Of(JointKind kind)
     {
         return kind switch
@@ -27,6 +30,7 @@ internal static class JointIcons
             JointKind.Slider => Slider,
             JointKind.Fixed => Fixed,
             JointKind.Gears => Gears,
+            JointKind.Cam => Cam,
             _ => Cable
         };
     }
@@ -50,6 +54,7 @@ internal static class JointIcons
             MachineVerb.Loose => Loose,
             MachineVerb.Cable => Tied,
             MachineVerb.Gears => Gears,
+            MachineVerb.Cam => Cam,
             _ => Fixed
         };
     }

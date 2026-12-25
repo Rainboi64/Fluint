@@ -160,6 +160,31 @@ public sealed class MachineViewTests : IDisposable
         }
     }
 
+    [Fact]
+    public void TheMarkOfACamShowsWhetherItTouches()
+    {
+        Do("""{"op": "create_box", "name": "plate", "min": [-1, 1, 0], "max": [1, 1.2, 0.5]}""");
+        Do("""{"op": "create_joint", "kind": "hinge", "name": "shaft", "part": "wheel", "at": [-0.2, 0, 0], "axis": [0, 0, 1], "speed": 100}""");
+        Do("""{"op": "create_joint", "kind": "slider", "name": "slide", "part": "plate", "axis": [0, 1, 0], "stiffness": 10}""");
+        _map.Session.Selection = LevelSelection.Empty;
+        var without = Drawn(Front).OnScreen.Count;
+        Do("""{"op": "create_joint", "kind": "cam", "name": "ride", "part": "plate", "on": "wheel"}""");
+        _map.Session.Selection = LevelSelection.Empty;
+        Assert.Equal(15, Drawn(Front).OnScreen.Count - without);
+        var touching = Height();
+        _runner.RunTo(_map.Document, 0.4);
+        _map.Frame();
+        Assert.True(_machines.Read(_map.Document, Id("ride")).Gap > 0);
+        Assert.True(Height() > touching * 1.5f);
+
+        // It is drawn first. From the middle of its ring to the bar that lies on it.
+        float Height()
+        {
+            var mark = Drawn(Front).OnScreen[..15];
+            return mark[..14].Average(line => line.From.Y) - mark[14].From.Y;
+        }
+    }
+
     [Theory]
     [InlineData(0, 2.5)]
     [InlineData(360, 3.5)]

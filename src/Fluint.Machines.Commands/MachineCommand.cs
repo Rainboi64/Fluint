@@ -222,6 +222,12 @@ public abstract class MachineCommand<TArguments>(LevelWorkspace? workspace, IMac
         text += joint.HasLetGo ? ", has let go" : joint.LetsGo is { } fast ? string.Create(CultureInfo.InvariantCulture, $", lets go above {fast:0.####} {speed}") : "";
         text += joint.SpringForce is { } spring ? string.Create(CultureInfo.InvariantCulture, $", spring {spring:0.####} {joint.ForceUnit}") : "";
         text += joint.PartsOfStep is { } parts and > LevelMotion.PartsOfStep ? string.Create(CultureInfo.InvariantCulture, $", {parts} parts in a step") : "";
+        text += joint.Gap is not { } gap ? "" : gap <= 0 ? ", touches" : string.Create(CultureInfo.InvariantCulture, $", has lifted off by {gap:0.######} m");
+        if (joint.Kind == JointKind.Cam)
+        {
+            return text + (joint.LoadInNewtons is { } push ? string.Create(CultureInfo.InvariantCulture, $", pushes with {push:0.####} N") : "");
+        }
+
         return text + (joint.LoadInNewtons is { } load ? string.Create(CultureInfo.InvariantCulture, $", load {load:0.####} N") : "");
     }
 

@@ -108,9 +108,11 @@ internal static class Diagnosis
         }
 
         var before = (double[])mechanism.Values.Clone();
+        var aside = Aside(free);
+        var largest = aside.Max(Math.Abs);
         for (var step = FirstTry; step >= LastTry; step /= 4)
         {
-            if (MoveAside(mechanism, rules, free, before, step))
+            if (MoveBy(mechanism, rules, before, aside, step / largest))
             {
                 var there = mechanism.Freedom(rules);
                 still.RemoveAll(joint => !IsStill(mechanism, joint, there, step * 1e-4));
@@ -118,15 +120,82 @@ internal static class Diagnosis
             }
         }
 
-        before.CopyTo(mechanism.Values, 0);
+        PutBack(mechanism, before);
+        if (still.Count > 0 && rules.OfType<CamRule>().Any())
+        {
+            LookAround(mechanism, still, rules, aside);
+        }
+
+        return still;
+    }
+
+    /// <summary>Takes away what only stands still because it rides on a round piece of its outline.</summary>
+    /// <remarks>
+    ///     Such a piece can be long, so a small step is not enough. Everything is led once around the outlines, or as far as it goes, and then back the same way.
+    /// </remarks>
+    private static void LookAround(Mechanism mechanism, List<MechanismJoint> still, IReadOnlyList<Rule> rules, double[] first)
+    {
+        const double piece = 0.1, others = 0.25;
+        const int mostPieces = 400;
+        var cams = rules.OfType<CamRule>().ToList();
+        // How much of each way is one piece, and how much is all of it.
+        var (pieces, all) = (new double[first.Length], new double[first.Length]);
+        Array.Fill(pieces, others);
+        foreach (var cam in cams)
+        {
+            foreach (var way in cam.Ways)
+            {
+                pieces[way.Index] = Math.Min(pieces[way.Index], way.Slides ? piece * cam.Size : piece);
+                all[way.Index] = Math.Max(all[way.Index], way.Slides ? cam.LargestSize : Math.Tau);
+            }
+        }
+
+        var start = (double[])mechanism.Values.Clone();
+        foreach (var sign in (int[])[1, -1])
+        {
+            var been = new List<double[]> { start };
+            var way = first.Select(number => number * sign).ToArray();
+            while (still.Count > 0 && been.Count <= mostPieces)
+            {
+                var size = way.Select((number, i) => Math.Abs(number) < Nearly ? double.PositiveInfinity : pieces[i] / Math.Abs(number)).Min();
+                if (!double.IsFinite(size) || !MoveBy(mechanism, rules, been[^1], way, size))
+                {
+                    break;
+                }
+
+                been.Add((double[])mechanism.Values.Clone());
+                var free = mechanism.Freedom(rules);
+                still.RemoveAll(joint => !IsStill(mechanism, joint, free, 1e-5));
+                if (cams.All(cam => cam.Ways.All(one => Math.Abs(way[one.Index]) < Nearly || Math.Abs(been[^1][one.Index] - start[one.Index]) >= all[one.Index])))
+                {
+                    break;
+                }
+
+                // On in the direction in which it came here.
+                way = [.. Enumerable.Range(0, way.Length).Select(i => free.Sum(one => one[i] * Dot(one, way)))];
+            }
+
+            for (var i = been.Count - 1; i >= 0; i--)
+            {
+                PutBack(mechanism, been[i]);
+            }
+        }
+
+        static double Dot(double[] a, double[] b)
+        {
+            return a.Zip(b, (x, y) => x * y).Sum();
+        }
+    }
+
+    private static void PutBack(Mechanism mechanism, double[] values)
+    {
+        values.CopyTo(mechanism.Values, 0);
         mechanism.Place();
         foreach (var rule in mechanism.Rules)
         {
             // A rule remembers the angle that it has seen last.
             rule.Residual(mechanism, new double[rule.Count]);
         }
-
-        return still;
     }
 
     private static bool IsStill(Mechanism mechanism, MechanismJoint joint, double[][] ways, double nearly = Nearly)
@@ -134,13 +203,10 @@ internal static class Diagnosis
         return ways.All(way => Math.Abs(mechanism.SpeedOf(joint, way)) < nearly);
     }
 
-    // A step in all free directions at once, and then back to where the rules are kept. Limits do not matter: a joint at its limit is not locked.
-    private static bool MoveAside(Mechanism mechanism, IReadOnlyList<Rule> rules, double[][] free, double[] before, double step)
+    // All free directions at once.
+    private static double[] Aside(double[][] free)
     {
-        const int mostTries = 12;
-        const double exact = 1e-10;
-        var values = mechanism.Values;
-        var aside = new double[values.Length];
+        var aside = new double[free[0].Length];
         for (var i = 0; i < free.Length; i++)
         {
             // Not all as far, so that no two of them cancel each other out.
@@ -151,7 +217,16 @@ internal static class Diagnosis
             }
         }
 
-        var size = step / aside.Max(Math.Abs);
+        return aside;
+    }
+
+    // A step, and then back to where the rules are kept. Limits do not matter: a joint at its limit is not locked.
+    private static bool MoveBy(Mechanism mechanism, IReadOnlyList<Rule> rules, double[] before, double[] aside, double size)
+    {
+        const int mostTries = 12;
+        const double exact = 1e-10;
+        var values = mechanism.Values;
+        var step = aside.Max(Math.Abs) * size;
         for (var k = 0; k < aside.Length; k++)
         {
             values[k] = before[k] + aside[k] * size;

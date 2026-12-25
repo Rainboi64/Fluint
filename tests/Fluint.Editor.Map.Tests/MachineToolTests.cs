@@ -30,7 +30,7 @@ public sealed class MachineToolTests : IDisposable
         var host = new Levels.Tests.TestHost(workspace: new LevelWorkspace(Directory.CreateTempSubdirectory("fluint-map-").FullName));
         _machines = host.Packet.GetSingleton<IMachines>();
         _map = new MapDriver(host, [new SelectTool(), .. ToolsOf(host)]);
-        IReadOnlyList<IMapOverlay> overlays = [new JointCard()];
+        IReadOnlyList<IMapOverlay> overlays = [new JointCard(host.Packet.GetSingleton<IOutlines>(), host.Packet.GetSingleton<IMatter>())];
         _map.Map.Overlays = () => overlays;
         _map.Session.Grid = new LevelGrid(0.25f, false);
         _map.Box("post", new(-0.2f, -1, -0.5f), new(0.2f, 0.2f, 0));
@@ -56,7 +56,7 @@ public sealed class MachineToolTests : IDisposable
         return
         [
             new MotorTool(machines, edges, finder, matter), new HingeTool(machines, edges, finder, matter), new SliderTool(machines, edges, finder, matter), new SpringTool(machines, edges, finder, matter),
-            new LooseTool(machines), new CableTool(machines, edges), new GearsTool(machines, edges, finder), new FixedTool(machines, edges)
+            new LooseTool(machines), new CableTool(machines, edges), new GearsTool(machines, edges, finder), new CamTool(machines, edges, finder, packet.GetSingleton<IOutlines>()), new FixedTool(machines, edges)
         ];
     }
 
@@ -316,6 +316,16 @@ public sealed class MachineToolTests : IDisposable
         Assert.Equal("gears", _map.Map.State.Tool);
     }
 
+    private void Press(string text)
+    {
+        _map.Input.MouseLocation = _map.Map.State.Panes[_map.Of(Front)].Position + Drawn().Words.Single(one => one.Text == text).At + new Vector2(4, 5);
+        _map.Frame();
+        _map.Input.Press(MouseButton.Left);
+        _map.Frame();
+        _map.Input.Release(MouseButton.Left);
+        _map.Frame();
+    }
+
     [Fact]
     public void TheCardChangesTheSpeedAndTheWay_AndTakesItAway()
     {
@@ -355,16 +365,6 @@ public sealed class MachineToolTests : IDisposable
         {
             return _map.Document.Registry.Get<Motor>(Assert.Single(Joints)).Speed;
         }
-
-        void Press(string text)
-        {
-            _map.Input.MouseLocation = pane + Drawn().Words.Single(one => one.Text == text).At + new Vector2(4, 5);
-            _map.Frame();
-            _map.Input.Press(MouseButton.Left);
-            _map.Frame();
-            _map.Input.Release(MouseButton.Left);
-            _map.Frame();
-        }
     }
 
     // The page of the wheel for machines, opened where the mouse is.
@@ -383,7 +383,7 @@ public sealed class MachineToolTests : IDisposable
     {
         var steps = Steps;
         var wheel = Wheel(new(0.3f, 0.1f, 0.2f));
-        Assert.Equal("Up motor, UpRight hinge, Right slider, DownRight spring, Down loose, DownLeft cable, Left gears", string.Join(", ", wheel.Values.OrderBy(slice => slice.Place).Select(slice => $"{slice.Place} {slice.Id}")));
+        Assert.Equal("Up motor, UpRight hinge, Right slider, DownRight spring, Down loose, DownLeft cable, Left gears, UpLeft cam", string.Join(", ", wheel.Values.OrderBy(slice => slice.Place).Select(slice => $"{slice.Place} {slice.Id}")));
         wheel["motor"].Run();
         _map.Frame();
         Assert.Equal((JointKind.Hinge, "wheel", "post"), Tell(Assert.Single(Joints)));
@@ -478,5 +478,70 @@ public sealed class MachineToolTests : IDisposable
         var paper = new OthersTests.Paper(_map.Map.ViewOf(view)!) { Pointer = new Vector2(20, 52) };
         _map.Map.Draw(paper);
         Assert.Contains(paper.Texts, text => text.StartsWith("Makes it turn", StringComparison.Ordinal));
+    }
+
+    // A round disc that turns about a place beside its middle, and three things over it.
+    private void Cam()
+    {
+        Do("""
+           [{"op": "create_box", "name": "back", "min": [-1.5, 0.5, -0.4], "max": [2.5, 5.5, -0.2]},
+            {"op": "create_cylinder", "name": "disc", "min": [-0.5, 2, -0.2], "max": [0.5, 3, 0], "axis": "z", "sides": 64},
+            {"op": "create_box", "name": "follower", "min": [-0.4, 3, -0.2], "max": [0.4, 3.1, 0]}]
+           """);
+        _map.Session.Selection = LevelSelection.Empty;
+    }
+
+    [Fact]
+    public void ACamMakesTheHingeAndTheSliderToo()
+    {
+        Cam();
+        Do("""{"op": "create_joint", "kind": "hinge", "name": "turn", "part": "disc", "on": "back", "at": [-0.2, 2.5, 0], "axis": [0, 0, 1], "speed": 30}""");
+        Take("cam");
+        var steps = Steps;
+        _map.Click(Front, new(-0.1f, 3.05f, 0));
+        Assert.Contains("follower: now click what pushes it", _map.Map.Hint);
+        _map.Input.MouseLocation = _map.On(Front, new(0.1f, 2.6f, 0));
+        _map.Frame(2);
+        Assert.Contains("follower rides on disc", _map.Map.Hint);
+        _map.Click(Front, new(0.1f, 2.6f, 0));
+        Assert.Equal(steps + 1, Steps);
+        Assert.Equal([(JointKind.Hinge, "disc", "back"), (JointKind.Slider, "follower", "back"), (JointKind.Cam, "follower", "disc")], Joints.Select(Tell).OrderBy(joint => joint.Item1));
+        Assert.Contains("Add a spring", Drawn().Texts);
+
+        // After half a turn the middle of the disc is as far on the other side: the plate has gone nowhere. After a quarter it is lower or higher.
+        _map.Host.Packet.GetSingleton<ILevelRunner>().RunTo(_map.Document, 0.5);
+        var slide = _map.Document.IdOf(Joints.Single(joint => Tell(joint).Kind == JointKind.Slider));
+        Assert.Equal(0.2, Math.Abs(_map.Document.Motion.Joints[slide].Value), 3);
+        _map.Host.Packet.GetSingleton<ILevelRunner>().Stop(_map.Document);
+    }
+
+    [Fact]
+    public void TheCardOfACamAddsASpringThatPressesThePartOn()
+    {
+        Cam();
+        Take("cam");
+        _map.Click(Front, new(-0.1f, 3.05f, 0));
+        _map.Click(Front, new(0.1f, 2.6f, 0));
+        var slide = Joints.Single(joint => Tell(joint).Kind == JointKind.Slider);
+        var steps = Steps;
+        Press("Add a spring");
+        Assert.Equal(steps + 1, Steps);
+        var spring = _map.Document.Registry.Get<JointSpring>(slide);
+        Assert.True(spring.Stiffness > 0);
+        // Down, onto the disc.
+        Assert.True(spring.Relaxed * _map.Document.PoseOf(slide).DirectionToWorld(new(0, 1, 0)).Y < 0);
+        Assert.Contains("How stiff", Drawn().Texts);
+    }
+
+    [Fact]
+    public void ABarOverACamRocks()
+    {
+        Cam();
+        Do("""[{"op": "delete", "objects": ["follower"]}, {"op": "create_box", "name": "lever", "min": [-0.1, 3, -0.15], "max": [2.3, 3.1, 0]}, {"op": "create_box", "name": "pivot", "min": [2.1, 2.9, 0], "max": [2.3, 3.2, 0.2]}]""");
+        Take("cam");
+        _map.Click(Front, new(1.1f, 3.05f, 0));
+        _map.Click(Front, new(0.1f, 2.6f, 0));
+        Assert.Contains((JointKind.Hinge, "lever", "pivot"), Joints.Select(Tell));
+        Assert.Contains((JointKind.Cam, "lever", "disc"), Joints.Select(Tell));
     }
 }

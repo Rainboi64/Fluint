@@ -71,6 +71,10 @@ internal sealed class MachineForces
             };
             _machines.Add(machine);
             _of.Add(mechanism, machine);
+            foreach (var cam in mechanism.Cams)
+            {
+                cam.Begin();
+            }
         }
 
         // The others say where their parts are only at the end of a step.
@@ -175,6 +179,10 @@ internal sealed class MachineForces
             }
 
             SetLoad(joint, before.Load);
+            if (joint.Cam is { } cam)
+            {
+                cam.Gap = before.Gap;
+            }
         }
     }
 
@@ -186,12 +194,12 @@ internal sealed class MachineForces
         }
 
         var own = _joints.GetValueOrDefault(joint);
-        return new JointForces(own?.Motor ?? 0, own?.Most ?? 0, joint.Rule is { } rule ? _loads.GetValueOrDefault(rule) : FartherOf(joint)?.Load ?? 0);
+        return new JointForces(own?.Motor ?? 0, own?.Most ?? 0, (joint.Rule ?? joint.Cam) is { } rule ? _loads.GetValueOrDefault(rule) : FartherOf(joint)?.Load ?? 0, joint.Cam?.Gap ?? 0);
     }
 
     private void SetLoad(PlannedJoint joint, double load)
     {
-        if (joint.Rule is { } rule)
+        if ((joint.Rule ?? joint.Cam) is { } rule)
         {
             _loads[rule] = load;
         }
@@ -445,6 +453,22 @@ internal sealed class MachineForces
         mechanism.StopsAtLimits = false;
         try
         {
+            if (mechanism.Cams.Length > 0)
+            {
+                var stuck = machine.BackTogether(_drives(machine, missing)) is var (end, rule) ? WhyHeld(mechanism, end, rule) : null;
+                foreach (var cam in mechanism.Cams)
+                {
+                    cam.Measure();
+                }
+
+                if (stuck != null)
+                {
+                    machine.Undo();
+                }
+
+                return stuck;
+            }
+
             foreach (var joint in machine.Joints)
             {
                 if (joint.Joint.Limits is { } limits && mechanism.ValueOf(joint.Joint) is var value && Math.Clamp(value, limits.Least, limits.Most) - value is var by && Math.Abs(by) > least
@@ -467,6 +491,12 @@ internal sealed class MachineForces
         }
 
         return null;
+    }
+
+    private static string WhyHeld(Mechanism mechanism, MechanismJoint? end, Rule? rule)
+    {
+        return end != null ? AtLimit(end, end.Limits!.Value is var (low, high) && mechanism.ValueOf(end) > (low + high) / 2 ? high : end.Limits!.Value.Least)
+            : rule is CamRule cam ? $"The machine got stuck, because nothing at {cam.Joint.Name} can give way." : WhyStuck(mechanism);
     }
 
     public static string WhyStuck(Mechanism mechanism)

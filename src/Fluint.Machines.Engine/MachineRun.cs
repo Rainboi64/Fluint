@@ -60,6 +60,8 @@ internal sealed class MachineRun
 
     public MachinePlan Plan => _plan;
 
+    public bool IsStopped => _motion.State == MotionState.Stopped;
+
     /// <summary>Notices what somebody has done to the level since the last time, and says why the run cannot go on with it, or null.</summary>
     public string? Update()
     {
@@ -203,6 +205,8 @@ internal sealed class MachineRun
             mechanism.Restore(new double[mechanism.Ways.Length], new double[mechanism.Rules.Length]);
         }
 
+        Seat();
+
         _motors = _plan.Joints.Where(joint => joint.Motor != null && joint.Used != null).ToDictionary(joint => joint, joint => new JointState(0, Speed: joint.Motor));
         (_drives, _step) = (null, 0);
         // New ones, because whoever has the parts of the last run may still look at them.
@@ -210,6 +214,18 @@ internal sealed class MachineRun
         _taken.Clear();
         (_forces, _coasting) = (new MachineForces(_plan, _parts, MotorOf, _taken.ContainsKey), null);
         return _parts;
+    }
+
+    // What rides on an outline and cannot lift off from it lies on it from the beginning, also where the level leaves a gap. The motors stay where they are.
+    private void Seat()
+    {
+        foreach (var mechanism in _plan.Mechanisms.Where(mechanism => Array.Exists(mechanism.Rules, rule => rule is CamRule)))
+        {
+            if (!mechanism.MoveTo([.. _plan.Joints.Where(joint => joint is { Motor: not null, Used: not null } && joint.Mechanism == mechanism).Select(joint => (joint.Used!, 0.0))]))
+            {
+                mechanism.Restore(new double[mechanism.Ways.Length], new double[mechanism.Rules.Length]);
+            }
+        }
     }
 
     public void End()

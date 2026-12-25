@@ -25,8 +25,10 @@ namespace Fluint.Machines.Editor;
 ///     rest at the same time.
 /// </summary>
 /// <remarks>It shows what the level says, so it is there after any way to select a joint, and in the next version of this module too. Agents use the operations.</remarks>
-public sealed class JointCard(ILocalizationManager? texts = null) : IMapOverlay
+public sealed class JointCard(IOutlines? outlines = null, IMatter? matter = null, ILocalizationManager? texts = null) : IMapOverlay
 {
+    private readonly JointMaker _maker = new(null, matter, texts);
+
     private const float Width = 172, Row = 22, Padding = 9, Gap = 22;
 
     // While somebody says what the part sits on, for this joint.
@@ -69,6 +71,8 @@ public sealed class JointCard(ILocalizationManager? texts = null) : IMapOverlay
         }
 
         var (isDriven, hasMotor, hasSpring) = (joint.Kind is JointKind.Hinge or JointKind.Slider, document.Registry.Has<Motor>(entity), document.Registry.Has<JointSpring>(entity));
+        // What rides on a cam is brought back by the spring of its own slider or hinge.
+        var way = joint.Kind == JointKind.Cam ? TwoClickTool.MovedBy(document, joint.Part) : null;
         // By the name of the tool that somebody has clicked with.
         var what = hasMotor ? texts.TitleOf(MachineVerb.Motor) : hasSpring ? texts.TitleOf(MachineVerb.Spring) : texts.NameOf(joint.Kind);
         var lines = new List<Line> { new(LineKind.Title, "title", document.NameOf(part), what) };
@@ -79,9 +83,10 @@ public sealed class JointCard(ILocalizationManager? texts = null) : IMapOverlay
             lines.Add(new Line(LineKind.Number, "speed", texts.Text("card.speed", "Speed"), Number(Math.Abs(motor.Speed), joint.Kind == JointKind.Hinge ? "rpm" : "m/s")));
         }
 
-        if (document.Registry.TryGet<JointSpring>(entity, out var spring))
+        var kind = way is { } carrier ? document.Registry.Get<Joint>(carrier).Kind : joint.Kind;
+        if (document.Registry.TryGet<JointSpring>(way ?? entity, out var spring))
         {
-            lines.Add(new Line(LineKind.Number, "stiffness", texts.Text("card.stiff", "How stiff"), Number(spring.Stiffness, joint.Kind == JointKind.Hinge ? "N·m/°" : "N/m")));
+            lines.Add(new Line(LineKind.Number, "stiffness", texts.Text("card.stiff", "How stiff"), Number(spring.Stiffness, kind == JointKind.Hinge ? "N·m/°" : "N/m")));
         }
 
         if (isDriven && !hasMotor && !hasSpring)
@@ -89,7 +94,7 @@ public sealed class JointCard(ILocalizationManager? texts = null) : IMapOverlay
             lines.Add(new Line(LineKind.Note, "free", joint.Kind == JointKind.Hinge ? texts.Text("card.turns", "Turns freely") : texts.Text("card.slides", "Slides freely")));
         }
 
-        lines.Add(new Line(LineKind.Buttons, "buttons", motor.Speed != 0 ? texts.Text("card.way", "Other way") : "", texts.Text("card.remove", "Remove")));
+        lines.Add(new Line(LineKind.Buttons, "buttons", motor.Speed != 0 ? texts.Text("card.way", "Other way") : way != null && spring == default ? texts.Text("card.spring", "Add a spring") : "", texts.Text("card.remove", "Remove")));
         return new Card(id, entity, joint.Kind, PlaceOf(document, view, entity, part, lines.Count), lines);
     }
 
@@ -180,6 +185,9 @@ public sealed class JointCard(ILocalizationManager? texts = null) : IMapOverlay
             case "on":
                 _asksFor = _asksFor == card.Id ? StableId.None : card.Id;
                 break;
+            case "way" when card.Kind == JointKind.Cam:
+                PressOn(context, card);
+                break;
             case "way" when context.Document.Registry.TryGet<Motor>(card.Joint, out var motor):
                 context.ExecuteJson(LevelJson.Serialize(new { op = "set_motor", joint, speed = -motor.Speed }));
                 break;
@@ -187,6 +195,33 @@ public sealed class JointCard(ILocalizationManager? texts = null) : IMapOverlay
                 context.ExecuteJson(LevelJson.Serialize(new { op = "delete", objects = new[] { joint } }));
                 break;
         }
+    }
+
+    // The joint whose spring the card shows.
+    private static Entity SpringOf(LevelDocument document, Card card)
+    {
+        return card.Kind == JointKind.Cam && TwoClickTool.MovedBy(document, document.Registry.Get<Joint>(card.Joint).Part) is { } way ? way : card.Joint;
+    }
+
+    // A spring that holds the part on its cam.
+    private void PressOn(IMapContext context, Card card)
+    {
+        var document = context.Document;
+        var way = SpringOf(document, card);
+        var (joint, cam) = (document.Registry.Get<Joint>(way), document.Registry.Get<Joint>(card.Joint));
+        if (way == card.Joint || !document.Registry.TryGetEntity(joint.Part, out var part) || !document.Registry.TryGetEntity(cam.Part, out var rider) || !document.Registry.TryGetEntity(cam.On, out var on))
+        {
+            return;
+        }
+
+        var (place, plane) = (document.PoseOf(way), document.PoseOf(card.Joint));
+        var (at, axis) = ((Double3)place.Position, place.DirectionToWorld(new Double3(0, 1, 0)).Normalized());
+        var push = outlines?.Between(document, rider, on, plane.Position, plane.DirectionToWorld(new Double3(0, 1, 0)).Normalized())?.Push ?? new Double3(0, 1, 0);
+        var away = joint.Kind == JointKind.Slider ? Double3.Dot(push, axis) : Double3.Dot(Double3.Cross((Double3)plane.Position - at, push), axis);
+        // It is relaxed a little farther in than the part can go, so that it always presses.
+        var relaxed = (away < 0 ? 1 : -1) * (joint.Kind == JointKind.Slider ? 0.1f : 20f);
+        var stiffness = _maker.StiffnessOf(document, new JointGuess(part, joint.Kind, at, axis, null));
+        context.ExecuteJson(LevelJson.Serialize(new { op = "set_joint", joint = document.IdOf(way).ToString(), stiffness, relaxed }), texts.TitleOf(MachineVerb.Spring));
     }
 
     private void SitOn(IMapContext context, Card card, Vector2 point)
@@ -223,15 +258,16 @@ public sealed class JointCard(ILocalizationManager? texts = null) : IMapOverlay
             return;
         }
 
-        var joint = card.Id.ToString();
+        var spring = SpringOf(context.Document, card);
+        var joint = (what == "speed" ? card.Id : context.Document.IdOf(spring)).ToString();
         object request;
         if (what == "speed" && context.Document.Registry.TryGet<Motor>(card.Joint, out var motor))
         {
             request = new { op = "set_motor", joint, speed = Faster(motor.Speed, steps, card.Kind) };
         }
-        else if (context.Document.Registry.TryGet<JointSpring>(card.Joint, out var spring))
+        else if (context.Document.Registry.TryGet<JointSpring>(spring, out var now))
         {
-            request = new { op = "set_joint", joint, stiffness = Math.Clamp(JointMaker.Next(spring.Stiffness, steps), 0.001f, 1e9f) };
+            request = new { op = "set_joint", joint, stiffness = Math.Clamp(JointMaker.Next(now.Stiffness, steps), 0.001f, 1e9f) };
         }
         else
         {
