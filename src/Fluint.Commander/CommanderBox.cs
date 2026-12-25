@@ -209,7 +209,7 @@ public sealed class CommanderBox : IPanelOverlay
         }
     }
 
-    private static string AskKeys => OperatingSystem.IsMacOS() ? "Cmd+Enter" : "Ctrl+Enter";
+    private static string AskKeys => $"{CommandKey.Name}+Enter";
 
     private IReadOnlyList<FoundGroup> GroupsFor(string words, FindResults results)
     {

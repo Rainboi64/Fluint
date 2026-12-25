@@ -170,7 +170,7 @@ public sealed class MapKeys
     }
 
     /// <summary>What the key that most shortcuts begin with is called on this computer.</summary>
-    public static string Command => OperatingSystem.IsMacOS() ? "Cmd" : "Ctrl";
+    public static string Command => CommandKey.Name;
 
     /// <summary>The keys that a tool should use: those of the editor it runs in.</summary>
     public static MapKeys Of(IMapContext context)
