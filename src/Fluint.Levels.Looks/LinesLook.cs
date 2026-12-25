@@ -76,7 +76,7 @@ public sealed class LinesLook : IViewLook
             Functions = Drawing.OfLines + Drawing.Nearness + Far,
             Shader = "float gap = room(input0);\n" + (frame.ShowsHidden ? Hidden : LeftOut) + """
                      float weight = outline(gap);
-                     float ink = cover(mix(0.9, 1.7, weight) * frame_scale) * mix(0.6, 1.0, weight) * mix(0.5, 1.0, nearness(depth)) * strength;
+                     float ink = cover(mix(0.9, 1.7, weight) * frame_scale) * mix(0.6, 1.0, weight) * mix(0.5, 1.0, nearness(depth)) * strength * max(weight, sharpness(input0));
                      if (whole > 0.0) {
                          vec2 middle = (pixel - across * side) / 4.0;
                          bool is_inside = texelFetch(input1, ivec2(middle + across * 1.5), 0).x == whole && texelFetch(input1, ivec2(middle - across * 1.5), 0).x == whole;
