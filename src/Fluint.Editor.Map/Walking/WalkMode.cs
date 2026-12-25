@@ -304,6 +304,11 @@ public sealed class WalkMode(MapController map, ILocalizationManager? texts)
     /// <summary>The cross in the middle, and that one walks here.</summary>
     internal void Draw(IMapPainter painter)
     {
+        if (map.State.Walks.Count == 0)
+        {
+            return;
+        }
+
         var id = painter.View.Id;
         if (!IsOn(id))
         {
