@@ -99,7 +99,8 @@ public sealed class Cells : IScriptBoxes
     }
 
     [ScriptBox("show-cell", "Fills a cell with a block, for as long as it is asked to every time.", Acts = true)]
-    public static void Show(IScript script, ScriptCell cell, [Value("What it is made of.")] string material = "", [Value("How large it is: 1 fills the cell.", Min = 0.01, Max = 100)] double size = 1)
+    public static void Show(IScript script, ScriptCell cell, [Value("What it is made of.")] string material = "", [Value("How large it is: 1 fills the cell.", Min = 0.01, Max = 100)] double size = 1,
+        [Value("Another height, in metres. It stands on the floor of the cell then. 0 is as high as it is wide.", Min = 0, Unit = "m")] double high = 0, [Value("A class such as \"light\".")] string @class = "")
     {
         if (cell.IsNone)
         {
@@ -107,6 +108,7 @@ public sealed class Cells : IScriptBoxes
         }
 
         var side = (float)(script.Grid.CellSize * size);
-        script.Change.Show(new ScriptShape(Pose.At(script.Grid.PoseOf(cell.Number).Position), new Vector3(side, side, side), material));
+        var place = high > 0 ? script.Grid.StandingIn(cell.Number, (float)high) : script.Grid.PoseOf(cell.Number).Position;
+        script.Change.Show(new ScriptShape(Pose.At(place), new Vector3(side, high > 0 ? (float)high : side, side), material, @class));
     }
 }

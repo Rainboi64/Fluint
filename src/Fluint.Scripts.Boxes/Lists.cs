@@ -47,6 +47,12 @@ public sealed class Lists : IScriptBoxes
         return a.Length + b.Length > Longest ? throw new Layer.Flows.FlowException("", $"The text would have more than {Longest} letters.") : a + b;
     }
 
+    [ScriptBox("begins-with", "Whether a text begins with another one.")]
+    public static bool BeginsWith([Value("The text to look at.")] string text = "", [Value("What it begins with. Every text begins with an empty one.")] string with = "")
+    {
+        return text.StartsWith(with, StringComparison.Ordinal);
+    }
+
     [ScriptBox("text-of-number", "Writes a number.", Output = "text")]
     public static string TextOf(double number, [Value("How many digits after the point, at most.", Min = 0, Max = 15)] int digits = 2)
     {

@@ -164,6 +164,23 @@ public class CellTests
         Assert.Equal(With(1), With(1));
     }
 
+    [Fact]
+    public void ShownCellsOfAnotherHeightStandOnTheFloor_AndStillBecomeLargerBlocks()
+    {
+        using var host = new ScriptHost();
+        host.Start("""
+            {"fluint_script":1,"grid":{"size":[4,1,3],"at":[0,2,0],"cell":0.7}}
+            {"name":"all","box":"every-cell-at-start","then":"show"}
+            {"name":"show","box":"show-cell","set":{"high":0.1,"class":"light"}}
+            """);
+        host.Step(2);
+        host.Player.Stop(host.Level);
+        var bounds = host.Level.BoundsOf(Assert.Single(host.Level.Objects(), entity => host.Level.KindOf(entity) == Fluint.Layer.Levels.LevelObjectKind.Solid))!.Value;
+        Assert.Equal((2f, 2.1f), (bounds.Min.Y, bounds.Max.Y));
+        Assert.Equal(2.8f, bounds.Size.X, 4);
+        Assert.Equal(2.1f, bounds.Size.Z, 4);
+    }
+
     [Theory]
     [InlineData(1, 2)]
     [InlineData(0.9, 24)]

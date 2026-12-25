@@ -364,7 +364,8 @@ internal sealed class BodyCompiler
     {
         var round = code.Variable(typeof(int));
         var (head, done) = (Expression.Label("round"), Expression.Label("done"));
-        var inner = new Region(code.Variable(typeof(ulong)), region.Rounds.Add(round));
+        var called = box.Operation == ScriptOperation.ForEach && box.Inputs[1].Value is not CheckedValue.Typed { Value: "" } ? code.Variable(typeof(string)) : null;
+        var inner = new Region(code.Variable(typeof(ulong)), region.Rounds.Add(called ?? round));
         var number = box.Outputs.Length - 1;
         var isWhile = box.Operation == ScriptOperation.RepeatWhile;
         var statements = code.Statements;
@@ -372,7 +373,7 @@ internal sealed class BodyCompiler
         Expression? count = null;
         if (!isWhile)
         {
-            var input = Evaluate(box, box.Inputs, region, code)[0];
+            var input = Evaluate(box, box.Inputs[..1], region, code)[0];
             if (box.Operation == ScriptOperation.ForEach)
             {
                 list = code.Variable(input.Type);
@@ -387,6 +388,7 @@ internal sealed class BodyCompiler
         // What is asked before a round belongs to that round, also its chance.
         var question = new Code();
         var goesOn = isWhile ? Evaluate(box, box.Inputs, inner, question)[0] : null;
+        var name = called != null ? Evaluate(box, box.Inputs[1..], inner, question)[0] : null;
         var work = From(box.Then[0].Box, inner);
         statements.Add(Expression.Assign(round, Expression.Constant(0)));
         statements.Add(Expression.Label(head));
@@ -415,6 +417,15 @@ internal sealed class BodyCompiler
         if (_given.TryGetValue((index, number), out var place))
         {
             statements.Add(Expression.Assign(place, round));
+        }
+
+        if (called != null)
+        {
+            statements.Add(Expression.Block(typeof(void), question.Variables, [.. question.Statements, Expression.Assign(called, Static(nameof(ScriptMath.Round), name!, round))]));
+            if (inner.IsKeyUsed)
+            {
+                statements.Add(Expression.Assign(inner.Key, Expression.Call(typeof(FlowDice).GetMethod(nameof(FlowDice.Mix), [typeof(ulong), typeof(string)])!, Mix(region.UseKey(), Expression.Constant(SeedOf(box))), called)));
+            }
         }
 
         statements.AddRange(Enumerable.Range(0, box.Outputs.Length).Where(output => _given.ContainsKey((index, output))).Select(output => Gave(box, output, _given[(index, output)])));
@@ -710,7 +721,7 @@ internal sealed class BodyCompiler
 
     private Expression NameOf(CheckedBox box, Region region)
     {
-        return Static(nameof(ScriptMath.Child), _name, Expression.Constant(box.Name), Expression.NewArrayInit(typeof(int), region.Rounds));
+        return Static(nameof(ScriptMath.Child), _name, Expression.Constant(box.Name), Expression.NewArrayInit(typeof(string), region.Rounds.Select(round => round.Type == typeof(string) ? round : Static(nameof(ScriptMath.Round), Expression.Constant(""), round))));
     }
 
     private BinaryExpression NoteBox(CheckedBox box)
@@ -896,7 +907,7 @@ internal sealed class BodyCompiler
 
 /// <summary>What is run in one go: an event, a function, or the inside of a loop.</summary>
 /// <param name="key">Where chance starts in it.</param>
-/// <param name="rounds">The rounds of all loops around it.</param>
+/// <param name="rounds">The rounds of all loops around it: their numbers, or the texts that they are called.</param>
 internal sealed class Region(ParameterExpression key, ImmutableList<Expression> rounds)
 {
     public LabelTarget End

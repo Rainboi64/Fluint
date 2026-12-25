@@ -676,7 +676,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
         {
             for (var i = 0; i < part.Signals.Count; i++)
             {
-                part.Signals[i] = part.Signals[i] with { To = Known(part.Signals[i].To), From = Known(part.Signals[i].From) };
+                part.Signals[i] = part.Signals[i] with { To = Known(part.Signals[i].To), From = Known(part.Signals[i].From), About = Known(part.Signals[i].About) };
             }
         }
 
@@ -749,7 +749,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
         }
     }
 
-    /// <summary>Boxes that fill a cell each and are made of the same become larger boxes where they lie beside each other.</summary>
+    /// <summary>Boxes that cover a cell each and are made of the same become larger boxes where they lie beside each other.</summary>
     private List<FlowShape> Joined(List<FlowShape> shapes)
     {
         if (Grid?.Info is not { } grid)
@@ -757,13 +757,15 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
             return shapes;
         }
 
-        var full = new Vector3(grid.CellSize, grid.CellSize, grid.CellSize);
         var cells = new Dictionary<int, FlowShape>();
         var others = new List<FlowShape>();
         foreach (var shape in shapes)
         {
-            // Only the same values that the grid calculates, so nothing moves by a rounding error.
-            if (shape is { Prefab.Length: 0, Pose.Direction: 0 } && shape.Size == full && grid.CellAt(shape.Pose.Position) is var cell and >= 0 && grid.PoseOf(cell).Position == shape.Pose.Position)
+            // Only the same values that the grid calculates, so nothing moves by a rounding error. Those of another height can only lie beside each other.
+            var size = shape.Size;
+            if (shape is { Prefab.Length: 0, Pose.Direction: 0 } && size.X == grid.CellSize && size.Z == grid.CellSize && (size.Y == grid.CellSize || grid.Up == 1)
+                && grid.CellAt(new Vector3(shape.Pose.Position.X, shape.Pose.Position.Y - size.Y / 2 + grid.CellSize / 2, shape.Pose.Position.Z)) is var cell and >= 0
+                && grid.StandingIn(cell, size.Y) == shape.Pose.Position)
             {
                 cells[cell] = shape with { Pose = default };
             }
@@ -775,7 +777,7 @@ internal sealed partial class ScriptSimulation(IFlowWorld world, IFlowGridStore?
 
         foreach (var box in grid.TakeBoxes(cells))
         {
-            var size = new Vector3(box.East, box.Up, box.South) * grid.CellSize;
+            var size = new Vector3(box.East * grid.CellSize, box.Up == 1 ? box.Value.Size.Y : box.Up * grid.CellSize, box.South * grid.CellSize);
             others.Add(box.Value with { Pose = new FlowPose(box.Corner + size * 0.5f, 0), Size = size });
         }
 

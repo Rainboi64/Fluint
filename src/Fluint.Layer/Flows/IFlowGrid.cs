@@ -72,6 +72,13 @@ public sealed record FlowGridInfo(int East, int Up, int South, Vector3 At, float
         return new FlowPose(new Vector3((float)(At.X + (x + 0.5) * CellSize), (float)(At.Y + (y + 0.5) * CellSize), (float)(At.Z + (z + 0.5) * CellSize)), 0);
     }
 
+    /// <summary>The middle of something this high that stands on the floor of a cell.</summary>
+    public Vector3 StandingIn(int cell, float height)
+    {
+        var middle = PoseOf(cell).Position;
+        return height == CellSize ? middle : middle with { Y = (float)(At.Y + (double)CoordinatesOf(cell).Up * CellSize + height / 2.0) };
+    }
+
     /// <summary>The cell this many steps away, or -1 when there is none.</summary>
     public int Neighbour(int cell, int east, int up, int south)
     {

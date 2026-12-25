@@ -41,6 +41,13 @@ public sealed record ScriptSignal(string Kind)
         init;
     }
 
+    /// <summary>An object that goes with it, or none.</summary>
+    public ScriptBlock About
+    {
+        get;
+        init;
+    }
+
     public string Text
     {
         get;

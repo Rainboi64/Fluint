@@ -635,6 +635,12 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
         var values = new List<InputState>();
         foreach (var input in box.Inputs)
         {
+            if (IsAboutTheRound(box, input))
+            {
+                // It is worked out in the round, so it can use what the box gives. All other inputs are known by now.
+                box.Types = isRight ? TypeState.Done : box.Types;
+            }
+
             if (ValueOf(box, input, any) is { } value)
             {
                 values.Add(value);
@@ -647,6 +653,11 @@ internal sealed class Checking(Dictionary<string, BoxMethod> methods, string pat
 
         box.Values = [.. values];
         return isRight;
+    }
+
+    private static bool IsAboutTheRound(BoxState box, ScriptInput input)
+    {
+        return box is { Kind: CheckedKind.Operation, Operation: ScriptOperation.ForEach } && input.Name == ScriptOperationInfo.Called;
     }
 
     private static bool IsOpen(ScriptInput input)

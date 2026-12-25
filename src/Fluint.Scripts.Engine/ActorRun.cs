@@ -372,7 +372,7 @@ internal sealed class ActorRun : IDisposable
             {
                 if (actor.Simulation != null && (signal.To.IsNone || (actor.Who is { } who && (who.Number == signal.To.Number || who.Copies.Contains(signal.To.Number)))))
                 {
-                    actor.Simulation.Tell(signal with { From = SeenBy(actor, signal.From) }, now - actor.Born);
+                    actor.Simulation.Tell(signal with { From = SeenBy(actor, signal.From), About = SeenBy(actor, signal.About) }, now - actor.Born);
                 }
             }
         }

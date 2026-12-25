@@ -6,7 +6,6 @@
 
 using System;
 using System.Globalization;
-using System.Linq;
 using Fluint.Layer.Flows;
 using Fluint.Layer.Graphics.API;
 using Fluint.Layer.Levels;
@@ -210,8 +209,14 @@ internal static class ScriptMath
     }
 
     /// <summary>A name one step further in, with the rounds of all loops around it.</summary>
-    public static PieceName Child(PieceName name, string step, params int[] rounds)
+    public static PieceName Child(PieceName name, string step, params string[] rounds)
     {
-        return rounds.Length == 0 ? name.Child(step) : name.Child($"{step} {string.Join('-', rounds.Select(round => round.ToString(CultureInfo.InvariantCulture)))}");
+        return rounds.Length == 0 ? name.Child(step) : name.Child($"{step} {string.Join('-', rounds)}");
+    }
+
+    /// <summary>What a round of a loop is called.</summary>
+    public static string Round(string called, int round)
+    {
+        return called.Length == 0 ? round.ToString(CultureInfo.InvariantCulture) : called;
     }
 }
