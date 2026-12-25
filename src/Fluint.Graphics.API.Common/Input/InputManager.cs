@@ -19,6 +19,9 @@ public class InputManager(IInputScript script) : IInputManager
     private MouseState _nativeMouse;
     private IWindowProvider _windowProvider;
 
+    // Where the pointer was let go. The window says so only once the hand has moved again.
+    private Vector2? _letGoAt;
+
     public void Load(IWindowProvider windowProvider)
     {
         _windowProvider = windowProvider;
@@ -90,8 +93,38 @@ public class InputManager(IInputScript script) : IInputManager
 
     Vector2 IInputManager.MouseLocation
     {
-        get => script.Current?.Pointer ?? OpenTKConversions.ToFluint(_nativeMouse.Position);
+        get => HeldAt ?? script.Current?.Pointer ?? LetGoAt ?? OpenTKConversions.ToFluint(_nativeMouse.Position);
         set => _windowProvider.SetMouseLocation(value);
+    }
+
+    public Vector2? HeldAt
+    {
+        get;
+        set
+        {
+            var before = field;
+            field = value;
+            if (value.HasValue == before.HasValue || script.IsEnabled)
+            {
+                return; // A test must not take the pointer away from the person who works in another window.
+            }
+
+            _windowProvider.IsPointerHeld = value.HasValue;
+            _letGoAt = before;
+            if (before is { } last)
+            {
+                _windowProvider.SetMouseLocation(last);
+            }
+        }
+    }
+
+    private Vector2? LetGoAt
+    {
+        get
+        {
+            _letGoAt = _nativeMouse.Delta == default ? _letGoAt : null;
+            return _letGoAt;
+        }
     }
 
     public Vector2 LastMouseLocation => script.Previous?.Pointer ?? OpenTKConversions.ToFluint(_nativeMouse.PreviousPosition);

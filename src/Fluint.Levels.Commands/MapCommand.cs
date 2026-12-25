@@ -81,6 +81,7 @@ public sealed class MapStatus(LevelWorkspace? workspace = null, IPanelLayout? la
             Look = map.LookOf(view.Key),
             Cut = view.Value.Section is { } section ? MapCut.Described(section) : null,
             view.Value.ShowsHidden,
+            Walk = map.Walks.TryGetValue(view.Key, out var walk) ? walk : (MapWalk?)null,
             view.IsShown,
             Position = view.IsShown ? view.Pane.Position : (Vector2?)null,
             Size = view.IsShown ? view.Pane.Size : (Vector2?)null,
